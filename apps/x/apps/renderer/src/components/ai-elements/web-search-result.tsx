@@ -254,7 +254,7 @@ export function WebSearchResult({ query, results, status, title = "Searched the 
                       e.preventDefault();
                       window.open(result.url, "_blank");
                     }}
-                    className="-mx-1.5 flex items-center justify-between gap-3 rounded-md px-1.5 py-1 text-sm transition-colors hover:bg-muted/50"
+                    className="-mx-1.5 flex items-center justify-between gap-3 rounded-md px-1.5 py-1 text-sm transition-colors hover:bg-accent"
                   >
                     <div className="flex min-w-0 items-center gap-2">
                       <img

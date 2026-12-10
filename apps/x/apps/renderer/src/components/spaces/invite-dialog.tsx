@@ -60,7 +60,7 @@ export function InviteDialog({ org, open, onOpenChange }: {
                     <fieldset className="flex max-h-60 flex-col gap-0.5 overflow-auto">
                         <legend className="sr-only">Spaces to add</legend>
                         {listable.map((space) => (
-                            <label key={space.id} className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-base hover:bg-accent/50">
+                            <label key={space.id} className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-base hover:bg-accent">
                                 <Checkbox checked={chosen.includes(space.id)} onChange={() => toggle(space.id)} />
                                 {space.visibility === 'open'
                                     ? <Hash className="size-3.5 shrink-0 text-muted-foreground" />

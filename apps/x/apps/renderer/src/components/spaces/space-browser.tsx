@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { Hash } from 'lucide-react'
 import { useSpaceDirectory, loadSpaceDirectory } from '@/hooks/use-space-directory'
 import { Badge } from '@/components/kit/badge'
-import { Button, RowButton } from '@/components/kit/button'
+import { Button } from '@/components/kit/button'
+import { List, ListRow, ListRowTarget } from '@/components/kit/list'
 import { SearchField } from '@/components/kit/search-field'
 import { EmptyState, Page } from '@/components/kit/page'
 
@@ -18,12 +19,13 @@ export function SpaceBrowser({ orgId, onOpenSpace, active }: { orgId: string; me
         : !directory.supported ? <p>This server needs an update to support open spaces.</p>
         : !directory.loaded ? <p role="status">Loading spaces…</p>
         : rows.length === 0 ? <EmptyState title={query ? 'No spaces match your search' : 'No open spaces yet'} />
-        : <ul className="divide-y divide-border">{rows.map(({ space, joined }) => <li key={space.id} className="flex items-center gap-1">
-            <RowButton type="button" aria-label={`${space.name} ${joined ? 'Joined' : 'Preview'}`} className="flex flex-1 items-center gap-3 p-3" onClick={() => onOpenSpace(orgId, space.id)}>
-                <Hash className="size-4 shrink-0 text-muted-foreground" /><span className="min-w-0 flex-1 truncate">{space.name}</span>
-                {space.isDefault && <Badge variant="outline" size="md" title="Everyone who joins the server joins this space">Default</Badge>}
-                <span className="text-sm text-muted-foreground">{joined ? 'Joined' : 'Preview'}</span>
-            </RowButton>
-        </li>)}</ul>}
+        // The kit's list (2026-12-10, "pages look the same"): a card of rows, where the
+        // rows had rounded hovers between full-width rules.
+        : <List aria-label="Open spaces">{rows.map(({ space, joined }) => <ListRow key={space.id}>
+            <Hash className="size-4 shrink-0 text-muted-foreground" />
+            <ListRowTarget aria-label={`${space.name} ${joined ? 'Joined' : 'Preview'}`} className="min-w-0 flex-1 truncate" onClick={() => onOpenSpace(orgId, space.id)}>{space.name}</ListRowTarget>
+            {space.isDefault && <Badge variant="outline" size="md" title="Everyone who joins the server joins this space">Default</Badge>}
+            <span className="text-sm text-muted-foreground">{joined ? 'Joined' : 'Preview'}</span>
+        </ListRow>)}</List>}
     </Page>
 }

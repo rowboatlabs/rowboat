@@ -351,6 +351,43 @@ describe('the kit', () => {
         expect(found, found.join('\n')).toEqual([])
     })
 
+    // Lists of rows from the kit (2026-12-10, "pages look the same" in rowboat,
+    // part 2): rows hovered in a dozen washes, a div or a span with role="button"
+    // held buttons of its own out of the keyboard's reach, and table rows opened
+    // on a click alone. A row is the kit's ListRow (or a RowButton), its hover the
+    // theme's; one that has to differ says why in an "Exception" comment.
+    it('draws lists of rows from the kit', () => {
+        const LOOK = /^(?:bg-|rounded|border|shadow|ring|hover:|divide-)/
+        const found = sources(SRC)
+            .map((p) => relative(SRC, p))
+            .filter((f) => f.endsWith('.tsx') && !f.endsWith('.test.tsx') && !UNDERNEATH.some((dir) => f.startsWith(dir)))
+            .flatMap((file) => {
+                const text = readFileSync(join(SRC, file), 'utf8')
+                const lines = text.split('\n')
+                const at = (index: number) => text.slice(0, index).split('\n').length
+                const excused = (line: number) => lines.slice(Math.max(0, line - 4), line - 1).some((l) => /Exception/.test(l))
+                const out: string[] = []
+                for (const m of text.matchAll(/(?<![\w-])hover:bg-(?:accent|muted|foreground)\/[\w.[\]]+/g)) {
+                    const line = at(m.index!)
+                    if (!excused(line)) out.push(`${file}:${line}  a hover wash of its own: ${m[0]} (use ListRow, RowButton, or hover:bg-accent)`)
+                }
+                for (const m of text.matchAll(/<(div|span|li|tr|List|ListRow|ListHeader)\b/g)) {
+                    const line = at(m.index!)
+                    const attrs = tagAttrs(text, m.index!)
+                    if (/^(?:div|span|li|tr)$/.test(m[1]!) && /(?:^|\s)role=["']button["']/.test(attrs) && !excused(line)) {
+                        out.push(`${file}:${line}  a <${m[1]}> with role="button" (use ListRowTarget, RowButton or Pressable)`)
+                    } else if (m[1] === 'tr' && /(?:^|\s)onClick=/.test(attrs) && !excused(line)) {
+                        out.push(`${file}:${line}  a table row opened on a click alone (put a button in it)`)
+                    } else if (/^List/.test(m[1]!)) {
+                        const cls = ownClassName(attrs).split(/[\s'"`]+/).map((c) => c.replace(/^(?:[\w-]+(?:-\[[^\]]*\])?:)*(?=[\w-])/, (p) => (/hover:/.test(p) ? 'hover:' : '')))
+                        for (const c of cls) if (LOOK.test(c)) out.push(`${file}:${line}  ${m[1]} restyled through className: ${c} (choose a variant or a size)`)
+                    }
+                }
+                return out
+            })
+        expect(found, found.join('\n')).toEqual([])
+    })
+
     // Pages and the bars over panes from the kit (2026-12-10, "pages look the
     // same" in rowboat): every page had its own column (1120px at 30px, 720px,
     // max-w-4xl, the pane's edge), so the title moved from page to page, and the

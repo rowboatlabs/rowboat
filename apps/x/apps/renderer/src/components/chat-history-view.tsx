@@ -4,11 +4,12 @@ import { ExternalLink, MessagesSquare, MoreVertical, Pencil, SearchIcon, SquareP
 import type { SessionOrigin, SpaceThreadOrigin } from '@x/shared/src/origins.js'
 import { isChatListSession } from '@x/shared/src/sessions.js'
 
-import { Button, IconButton, RowButton } from '@/components/kit/button'
+import { Button, IconButton } from '@/components/kit/button'
 import { Badge } from '@/components/kit/badge'
 import { Input } from '@/components/kit/input'
 import { Segmented } from '@/components/kit/segmented'
 import { EmptyState, Page } from '@/components/kit/page'
+import { List, ListHeader, ListRow, ListRowActions, ListRowTarget } from '@/components/kit/list'
 import { cn } from '@/lib/utils'
 import {
   ContextMenu,
@@ -347,12 +348,14 @@ export function ChatHistoryView({
       {visibleRuns.length === 0 ? (
         <EmptyState align="center" title={empty.title}>{empty.hint}</EmptyState>
       ) : (
-        <div className="overflow-hidden rounded-xl border border-border/60 bg-card">
-          <div className="flex items-center border-b border-border/60 bg-muted/30 px-4 py-3 text-sm text-muted-foreground">
-            <div className="min-w-0 flex-1">{showMentions ? 'Thread' : 'Conversation'}</div>
-            <div className="w-28 shrink-0 text-right">Last modified</div>
-            <div className="w-7 shrink-0" />
-          </div>
+        // The kit's list (2026-12-10, "pages look the same"): one hover and the selected
+        // look, where the row drew a faint wash under the button's own.
+        <List aria-label={showMentions ? 'Threads' : 'Conversations'}>
+          <ListHeader className="flex items-center gap-3">
+            <span className="min-w-0 flex-1">{showMentions ? 'Thread' : 'Conversation'}</span>
+            <span className="w-28 shrink-0 text-right">Last modified</span>
+            <span className="w-7 shrink-0" />
+          </ListHeader>
 
           {visibleRuns.map((run) => {
             const isActive = currentRunId === run.id
@@ -365,14 +368,8 @@ export function ChatHistoryView({
             return (
               <ContextMenu key={run.id}>
                 <ContextMenuTrigger asChild>
-                  <div
-                    className={cn(
-                      'group relative border-b border-border/50 transition-colors last:border-b-0 hover:bg-muted/20',
-                      isActive && 'bg-muted/30',
-                    )}
-                  >
+                  <ListRow selected={isActive} className={renamingId === run.id ? 'py-1.5' : undefined}>
                     {renamingId === run.id ? (
-                      <div className="flex items-center px-4 py-1.5">
                         <Input
                           variant="inline"
                           size="sm"
@@ -391,11 +388,9 @@ export function ChatHistoryView({
                           onBlur={() => commitRename(run.id)}
                           className="min-w-0 flex-1 text-base"
                         />
-                      </div>
                     ) : (
                       <>
-                        <RowButton
-                          type="button"
+                        <ListRowTarget
                           onClick={(e) => {
                             if (e.metaKey && onOpenInNewTab) {
                               onOpenInNewTab(run.id)
@@ -403,26 +398,22 @@ export function ChatHistoryView({
                               onSelectRun(run.id)
                             }
                           }}
-                          className="flex items-center gap-3 px-4 py-2.5 text-base"
+                          className="min-w-0 flex-1 truncate font-medium text-foreground"
                         >
-                          <span className="min-w-0 flex-1 truncate font-medium text-foreground">
-                            {run.title || (threadOrigin ? '(Untitled thread)' : '(Untitled chat)')}
-                          </span>
-                          {projects.find((p) => p.chats.some((chat) => chat.id === run.id)) && <span className="rounded-xs bg-accent px-2 py-0.5 text-sm text-muted-foreground">{projects.find((p) => p.chats.some((chat) => chat.id === run.id))?.name}</span>}
-                          {facet && <SpaceChip facet={facet} />}
-                          <span className="w-28 shrink-0 text-right text-sm text-muted-foreground tabular-nums">
-                            {formatRelativeTime(run.modifiedAt)}
-                          </span>
-                          <span className="w-7 shrink-0" />
-                        </RowButton>
+                          {run.title || (threadOrigin ? '(Untitled thread)' : '(Untitled chat)')}
+                        </ListRowTarget>
+                        {projects.find((p) => p.chats.some((chat) => chat.id === run.id)) && <span className="rounded-xs bg-accent px-2 py-0.5 text-sm text-muted-foreground">{projects.find((p) => p.chats.some((chat) => chat.id === run.id))?.name}</span>}
+                        {facet && <SpaceChip facet={facet} />}
+                        <span className="w-28 shrink-0 text-right text-sm text-muted-foreground tabular-nums">
+                          {formatRelativeTime(run.modifiedAt)}
+                        </span>
+                        <ListRowActions reveal className="w-7 justify-center">
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
                             <IconButton
                               type="button"
                               label="Chat options"
                               size="sm"
-                              onClick={(e) => e.stopPropagation()}
-                              className="absolute right-2 top-1/2 -translate-y-1/2 opacity-0 transition-opacity group-hover:opacity-100 data-[state=open]:opacity-100"
                             >
                               <MoreVertical className="size-4" />
                             </IconButton>
@@ -458,9 +449,10 @@ export function ChatHistoryView({
                             )}
                           </DropdownMenuContent>
                         </DropdownMenu>
+                        </ListRowActions>
                       </>
                     )}
-                  </div>
+                  </ListRow>
                 </ContextMenuTrigger>
                 <ContextMenuContent className="w-52">
                   {openThread && (
@@ -495,7 +487,7 @@ export function ChatHistoryView({
               </ContextMenu>
             )
           })}
-        </div>
+        </List>
       )}
 
       <Dialog open={!!pendingDeleteId} onOpenChange={(open) => { if (!open) setPendingDeleteId(null) }}>

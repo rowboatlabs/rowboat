@@ -26,11 +26,11 @@ import { Input } from '@/components/kit/input'
 import { Button, TextButton } from '@/components/kit/button'
 import { Segmented } from '@/components/kit/segmented'
 import { EmptyState, Page } from '@/components/kit/page'
+import { List, ListRow, ListRowTarget } from '@/components/kit/list'
 import { VoiceNoteButton } from '@/components/voice-note-button'
 import { getViewerType } from '@/lib/file-types'
 import { formatRelativeTime } from '@/lib/relative-time'
 import { toast } from '@/lib/toast'
-import { cn } from '@/lib/utils'
 import { GoogleDriveIcon } from "@/components/onboarding/provider-icons"
 
 interface TreeNode {
@@ -230,10 +230,29 @@ export function KnowledgeView({
               {folders.length === 0 ? (
                 <EmptyState title="No folders yet" />
               ) : (
-                <div className="overflow-hidden rounded-xl border border-border">
-                  {folders.map((node, i) => (
-                    <div key={node.path} className={cn(i > 0 && 'border-t border-border/60')}>
-                      <FolderCard
+                <List aria-label="Folders">
+                  {folders.map((node) => (
+                    <FolderCard
+                      key={node.path}
+                      node={node}
+                      actions={actions}
+                      renameTarget={renameTarget}
+                      onRequestRename={setRenameTarget}
+                      onClearRename={() => setRenameTarget(null)}
+                      onOpenFolder={openFolder}
+                      onOpenNote={onOpenNote}
+                    />
+                  ))}
+                </List>
+              )}
+
+              {looseNotes.length > 0 && (
+                <div className="mt-8">
+                  <SectionHeader label={`Loose notes · ${looseNotes.length}`} />
+                  <List aria-label="Loose notes">
+                    {looseNotes.map((node) => (
+                      <ItemRow
+                        key={node.path}
                         node={node}
                         actions={actions}
                         renameTarget={renameTarget}
@@ -242,29 +261,8 @@ export function KnowledgeView({
                         onOpenFolder={openFolder}
                         onOpenNote={onOpenNote}
                       />
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {looseNotes.length > 0 && (
-                <div className="mt-8">
-                  <SectionHeader label={`Loose notes · ${looseNotes.length}`} />
-                  <div className="overflow-hidden rounded-xl border border-border">
-                    {looseNotes.map((node, i) => (
-                      <div key={node.path} className={cn(i > 0 && 'border-t border-border/60')}>
-                        <ItemRow
-                          node={node}
-                          actions={actions}
-                          renameTarget={renameTarget}
-                          onRequestRename={setRenameTarget}
-                          onClearRename={() => setRenameTarget(null)}
-                          onOpenFolder={openFolder}
-                          onOpenNote={onOpenNote}
-                        />
-                      </div>
                     ))}
-                  </div>
+                  </List>
                 </div>
               )}
             </>
@@ -386,19 +384,11 @@ function FolderCard({
   const modified = formatModified(latestMtime(node))
   const renameActive = renameTarget === node.path
 
+  // A kit row (2026-12-10, "pages look the same"): a real button opens the folder,
+  // from anywhere on the row or the keyboard, with the kit's focus ring; the
+  // newest notes it names stay links of their own above it.
   const card = (
-    <div
-      role="button"
-      tabIndex={0}
-      onClick={() => onOpenFolder(node.path)}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault()
-          onOpenFolder(node.path)
-        }
-      }}
-      className="group flex w-full cursor-pointer items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-accent/50"
-    >
+    <ListRow size="lg">
       <div className="min-w-0 flex-1">
         {renameActive ? (
           <RenameField
@@ -409,26 +399,20 @@ function FolderCard({
             onDone={onClearRename}
           />
         ) : (
-          <span className="block truncate text-base font-semibold text-foreground">
+          <ListRowTarget onClick={() => onOpenFolder(node.path)} className="block w-full truncate font-semibold text-foreground">
             {node.name}
-          </span>
+          </ListRowTarget>
         )}
         <div className="mt-0.5 flex min-w-0 items-baseline gap-1.5 text-sm text-muted-foreground">
           <span className="shrink-0">
             {count} {count === 1 ? 'note' : 'notes'}
           </span>
           {peek.length > 0 && (
-            <span className="truncate text-muted-foreground/70">
+            <span className="truncate">
               {peek.map((n) => (
                 <span key={n.path}>
-                  <span className="text-muted-foreground/40">{' · '}</span>
-                  <TextButton
-                    variant="inherit"
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      onOpenNote(n.path)
-                    }}
-                  >
+                  <span aria-hidden="true">{' · '}</span>
+                  <TextButton variant="inherit" className="relative z-10" onClick={() => onOpenNote(n.path)}>
                     {displayName(n)}
                   </TextButton>
                 </span>
@@ -441,9 +425,9 @@ function FolderCard({
         <span className="text-sm text-muted-foreground tabular-nums whitespace-nowrap">
           {modified}
         </span>
-        <ChevronRight className="size-4 text-muted-foreground/40 opacity-0 transition-opacity group-hover:opacity-100" />
+        <ChevronRight className="size-4 text-muted-foreground opacity-0 transition-opacity group-hover/row:opacity-100" />
       </div>
-    </div>
+    </ListRow>
   )
 
   return (
@@ -520,21 +504,20 @@ function FolderDetail({
       {items.length === 0 ? (
         <EmptyState title="This folder is empty" />
       ) : (
-        <div className="overflow-hidden rounded-xl border border-border">
-          {items.map((node, i) => (
-            <div key={node.path} className={cn(i > 0 && 'border-t border-border/60')}>
-              <ItemRow
-                node={node}
-                actions={actions}
-                renameTarget={renameTarget}
-                onRequestRename={onRequestRename}
-                onClearRename={onClearRename}
-                onOpenFolder={onOpenFolder}
-                onOpenNote={onOpenNote}
-              />
-            </div>
+        <List aria-label={folder.name}>
+          {items.map((node) => (
+            <ItemRow
+              key={node.path}
+              node={node}
+              actions={actions}
+              renameTarget={renameTarget}
+              onRequestRename={onRequestRename}
+              onClearRename={onClearRename}
+              onOpenFolder={onOpenFolder}
+              onOpenNote={onOpenNote}
+            />
           ))}
-        </div>
+        </List>
       )}
     </>
   )
@@ -567,19 +550,9 @@ function ItemRow({
     else onOpenNote(node.path)
   }, [isDir, node.path, onOpenFolder, onOpenNote])
 
+  // A kit row (2026-12-10, "pages look the same"): a real button opens it.
   const row = (
-    <div
-      role="button"
-      tabIndex={0}
-      onClick={handleOpen}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault()
-          handleOpen()
-        }
-      }}
-      className="group flex w-full cursor-pointer items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-accent/50"
-    >
+    <ListRow>
       <div className="min-w-0 flex-1">
         {renameActive ? (
           <RenameField
@@ -590,9 +563,9 @@ function ItemRow({
             onDone={onClearRename}
           />
         ) : (
-          <span className="block truncate text-base font-semibold text-foreground">
+          <ListRowTarget onClick={handleOpen} className="block w-full truncate font-semibold text-foreground">
             {displayName(node)}
-          </span>
+          </ListRowTarget>
         )}
       </div>
       <div className="flex shrink-0 items-center gap-2 text-sm text-muted-foreground">
@@ -601,17 +574,17 @@ function ItemRow({
             <span className="whitespace-nowrap">
               {count} {count === 1 ? 'note' : 'notes'}
             </span>
-            <span className="text-muted-foreground/40">·</span>
+            <span aria-hidden="true">·</span>
           </>
         )}
         <span className="tabular-nums whitespace-nowrap">
           {modified}
         </span>
         {isDir && (
-          <ChevronRight className="size-4 text-muted-foreground/40 opacity-0 transition-opacity group-hover:opacity-100" />
+          <ChevronRight className="size-4 text-muted-foreground opacity-0 transition-opacity group-hover/row:opacity-100" />
         )}
       </div>
-    </div>
+    </ListRow>
   )
 
   return (

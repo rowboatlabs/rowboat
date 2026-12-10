@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useState } from 'react'
-import { RadioIcon, Square, AlertCircle } from 'lucide-react'
+import { RadioIcon } from 'lucide-react'
 
-import { Button, TextButton } from '@/components/kit/button'
-import { Switch } from '@/components/kit/switch'
+import { Button } from '@/components/kit/button'
 import { stripKnowledgePrefix, wikiLabel } from '@/lib/wiki-links'
 import { toast } from '@/lib/toast'
-import { formatRelativeTime } from '@/lib/relative-time'
 import * as analytics from '@/lib/analytics'
 import { useLiveNoteAgentStatus } from '@/hooks/use-live-note-agent-status'
 import { EmptyState, Page, Spinner } from '@/components/kit/page'
+import { List, ListHeader, ListRow } from '@/components/kit/list'
+import { AgentRowName, AgentRowState } from '@/components/agent-rows'
+import { formatLastRanLabel } from '@/lib/relative-time'
 
 type LiveNoteRow = {
   path: string
@@ -36,10 +37,8 @@ function formatDateLabel(iso: string | null): string {
   })
 }
 
-function formatLastRanLabel(iso: string | null): string {
-  if (!iso) return 'Never'
-  return formatRelativeTime(iso) || 'Never'
-}
+// The list's columns, its header's and its rows' (the table's 50 / 15 / 15 / 20%).
+const LIVE_NOTE_COLUMNS = 'grid grid-cols-[minmax(0,10fr)_minmax(0,3fr)_minmax(0,3fr)_minmax(0,4fr)] gap-x-6'
 
 function isKnowledgeMarkdownPath(path: string | undefined): boolean {
   return typeof path === 'string' && path.startsWith('knowledge/') && path.endsWith('.md')
@@ -211,119 +210,30 @@ export function LiveNotesView({ onOpenNote, onAddNewLiveNote }: LiveNotesViewPro
             <EmptyState align="center" icon={<RadioIcon />} title={error || 'No live notes yet'} />
           </div>
         ) : (
-          <div className="overflow-hidden rounded-xl border border-border/60 bg-card">
-            <table className="w-full table-fixed border-collapse">
-              <colgroup>
-                <col className="w-[50%]" />
-                <col className="w-[15%]" />
-                <col className="w-[15%]" />
-                <col className="w-[20%]" />
-              </colgroup>
-              <thead>
-                <tr className="border-b border-border/60 bg-muted/30 text-left">
-                  <th className="px-4 py-3 text-sm text-muted-foreground">Note</th>
-                  <th className="px-4 py-3 text-sm text-muted-foreground">Created</th>
-                  <th className="px-4 py-3 text-sm text-muted-foreground">Last ran</th>
-                  <th className="px-4 py-3 text-sm text-muted-foreground">State</th>
-                </tr>
-              </thead>
-              <tbody>
-                {notes.map((note) => {
-                  const isUpdating = updatingPaths.has(note.path)
-                  const isStopping = stoppingPaths.has(note.path)
-                  const knowledgeRel = note.path.replace(/^knowledge\//, '')
-                  const runState = agentStatus.get(knowledgeRel)
-                  const isRunning = runState?.status === 'running'
-                  const objectivePreview = note.objective.split('\n')[0].trim()
-                  const hasError = !isRunning && !!note.lastRunError
-                  return (
-                    <tr
-                      key={note.path}
-                      className={`border-b border-border/50 last:border-b-0 transition-colors ${isRunning ? 'bg-selected' : 'hover:bg-muted/20'}`}
-                    >
-                      <td className="px-4 py-3 align-top">
-                        <div className="flex min-w-0 flex-col gap-1">
-                          <div className="flex items-center gap-1.5 text-base font-medium text-foreground">
-                            {hasError && (
-                              <AlertCircle
-                                className="size-3.5 shrink-0 text-warning"
-                                aria-label="Last run failed"
-                              >
-                                <title>Last run failed: {note.lastRunError}</title>
-                              </AlertCircle>
-                            )}
-                            <TextButton
-                              type="button"
-                              variant="inherit"
-                              onClick={() => onOpenNote(note.path)}
-                              className="truncate"
-                              tooltip={note.path}
-                            >
-                              {wikiLabel(note.path)}
-                            </TextButton>
-                          </div>
-                          <div className="truncate text-sm text-muted-foreground">
-                            {stripKnowledgePrefix(note.path)}
-                          </div>
-                          {objectivePreview && (
-                            <div className="truncate text-sm text-muted-foreground/80" title={note.objective}>
-                              {objectivePreview}
-                            </div>
-                          )}
-                          {hasError && note.lastRunError && (
-                            <div className="truncate text-sm text-warning" title={note.lastRunError}>
-                              {note.lastRunError}
-                            </div>
-                          )}
-                        </div>
-                      </td>
-                      <td className="px-4 py-3 text-base text-foreground/80">
-                        {formatDateLabel(note.createdAt)}
-                      </td>
-                      <td className="px-4 py-3 text-base text-foreground/80">
-                        {formatLastRanLabel(note.lastRunAt)}
-                      </td>
-                      <td className="px-4 py-3">
-                        {isRunning ? (
-                          <div className="flex items-center gap-2">
-                            <span className="inline-flex items-center gap-1.5 rounded-md bg-selected px-2 py-0.5 text-sm font-medium text-foreground animate-pulse">
-                              <Spinner size="xs" />
-                              Updating…
-                            </span>
-                            <Button
-                              variant="destructive"
-                              size="sm"
-                              onClick={() => handleStop(note)}
-                              disabled={isStopping}
-                            >
-                              {isStopping ? <Spinner size="xs" /> : <Square className="size-3" />}
-                              Stop
-                            </Button>
-                          </div>
-                        ) : (
-                          <div className="flex items-center gap-3">
-                            {isUpdating ? (
-                              <Spinner size="md" className="text-muted-foreground" />
-                            ) : (
-                              <span className="size-4 shrink-0" aria-hidden="true" />
-                            )}
-                            <Switch aria-label={`Live: ${wikiLabel(note.path)}`}
-                              checked={note.isActive}
-                              onCheckedChange={(checked) => { void handleToggleState(note, checked) }}
-                              disabled={isUpdating}
-                            />
-                            <span className="min-w-16 text-sm font-medium text-foreground/80">
-                              {note.isActive ? 'Active' : 'Inactive'}
-                            </span>
-                          </div>
-                        )}
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
+          // The kit's list (2026-12-10, "pages look the same"), with Background tasks'
+          // rows: a click anywhere on a row opens the note.
+          <List aria-label="Live notes">
+            <ListHeader className={LIVE_NOTE_COLUMNS}><span>Note</span><span>Created</span><span>Last ran</span><span>State</span></ListHeader>
+            {notes.map((note) => {
+              const isUpdating = updatingPaths.has(note.path)
+              const isStopping = stoppingPaths.has(note.path)
+              const runState = agentStatus.get(note.path.replace(/^knowledge\//, ''))
+              const isRunning = runState?.status === 'running'
+              const hasError = !isRunning && !!note.lastRunError
+              return (
+                <ListRow key={note.path} className={LIVE_NOTE_COLUMNS}>
+                  <AgentRowName name={wikiLabel(note.path)} onOpen={() => onOpenNote(note.path)}
+                    detail={stripKnowledgePrefix(note.path)}
+                    preview={note.objective.split('\n')[0].trim()}
+                    {...(hasError && note.lastRunError ? { error: note.lastRunError } : {})} />
+                  <span className="text-foreground">{formatDateLabel(note.createdAt)}</span>
+                  <span className="text-foreground">{formatLastRanLabel(note.lastRunAt)}</span>
+                  <AgentRowState label={`Live: ${wikiLabel(note.path)}`} running={isRunning} stopping={isStopping} updating={isUpdating}
+                    active={note.isActive} onStop={() => handleStop(note)} onToggle={(checked) => { void handleToggleState(note, checked) }} />
+                </ListRow>
+              )
+            })}
+          </List>
         )}
     </Page>
   )

@@ -15,8 +15,8 @@ import {
     type AssigneeFilter, type TaskColumnId, type TaskDraft,
 } from '@/lib/spaces-tasks'
 import { toast } from '@/lib/toast'
-import { cn } from '@/lib/utils'
 import { EmptyState, Page, SectionTitle, Spinner } from '@/components/kit/page'
+import { List } from '@/components/kit/list'
 
 // The Tasks tab (2026-12-01, "pods, org charts and tasks"; harbor spec §7
 // Tasks): who is doing what in a space, and what got done, without reading
@@ -219,9 +219,9 @@ export function SpaceTasksView({ orgId, space, spaceLabel, members, selfMemberId
                         {log.map((group) => (
                             <section key={group.day} aria-label={group.day} className="mb-5">
                                 <SectionTitle as="h3" size="label" className="mx-1 mb-1.5">{group.day}</SectionTitle>
-                                <ul className="rounded-xl border border-border bg-background">
+                                <List>
                                     {group.tasks.map((task) => <TaskDoneEntry key={task.id} task={task} onOpen={() => onOpenTask(task.id)} />)}
-                                </ul>
+                                </List>
                             </section>
                         ))}
                 </div>
@@ -230,12 +230,12 @@ export function SpaceTasksView({ orgId, space, spaceLabel, members, selfMemberId
                     {shown.length === 0
                         ? <EmptyState title="No task matches these filters" />
                         : (
-                            <ul aria-label="Tasks" className={cn('rounded-xl border border-border bg-background')}>
+                            <List aria-label="Tasks">
                                 {shown.map((task) => (
                                     <TaskRow key={task.id} task={task} refs={refs} onOpen={() => onOpenTask(task.id)} taking={taking === task.id}
                                         {...(writable ? { onTake: () => void take(task) } : {})} />
                                 ))}
-                            </ul>
+                            </List>
                         )}
                 </div>
             )}

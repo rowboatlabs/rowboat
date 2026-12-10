@@ -45,7 +45,7 @@ export function ChoiceRow({ icon, title, tag, note, selected, onClick, children 
 }) {
     const radio = selected !== undefined
     return (
-        <div className={cn('rounded-lg border transition-colors', selected ? 'border-foreground/50 bg-accent ring-1 ring-foreground/20' : 'border-border hover:bg-accent/50')}>
+        <div className={cn('rounded-lg border transition-colors', selected ? 'border-foreground/50 bg-accent ring-1 ring-foreground/20' : 'border-border hover:bg-accent')}>
             <RowButton
                 type="button"
                 {...(radio ? { role: 'radio', 'aria-checked': selected } : {})}

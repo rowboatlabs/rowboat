@@ -384,7 +384,7 @@ function ThemeOption({
         "flex flex-col items-center gap-2 p-4 rounded-lg border-2 transition-all",
         isSelected
           ? "border-primary bg-selected"
-          : "border-border hover:border-primary/50 hover:bg-muted/50"
+          : "border-border hover:border-primary/50 hover:bg-accent"
       )}
     >
       <Icon className={cn("size-6", isSelected ? "text-primary" : "text-muted-foreground")} />

@@ -86,4 +86,14 @@ describe('TabBar context menu', () => {
     expect(onCloseTab).toHaveBeenCalledExactlyOnceWith('Second')
     expect(onSwitchTab).not.toHaveBeenCalled()
   })
+
+  // The close is a button beside the tab's, where it was a span with
+  // role="button" inside it that Tab never reached (2026-12-10).
+  it('closes a tab from a real button, outside the tab\'s own', () => {
+    renderTabs()
+    const close = screen.getAllByRole('button', { name: 'Close tab' })[1]!
+    expect(close.tagName).toBe('BUTTON')
+    expect(close.closest('button')).toBe(close)
+    expect(close.tabIndex).toBe(0)
+  })
 })

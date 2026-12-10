@@ -32,7 +32,7 @@ import {
     AlertDialogTitle,
 } from '@/components/kit/alert-dialog'
 import { useBackgroundTaskAgentStatus } from '@/hooks/use-bg-task-agent-status'
-import { formatRelativeTime } from '@/lib/relative-time'
+import { formatLastRanLabel, formatRelativeTime } from '@/lib/relative-time'
 import { toast } from '@/lib/toast'
 import * as analytics from '@/lib/analytics'
 import type { ConversationItem } from '@/lib/chat-conversation'
@@ -43,6 +43,8 @@ import { ModelSelector, modelOverrideToRef, refToModelOverride } from '@/compone
 import { RichMarkdownViewer } from '@/components/rich-markdown-viewer'
 import { HtmlFileViewer } from '@/components/html-file-viewer'
 import { EmptyState, Page, PaneHeader, Spinner } from '@/components/kit/page'
+import { List, ListHeader, ListRow, ListRowActions, ListRowTarget } from '@/components/kit/list'
+import { AgentRowName, AgentRowState } from '@/components/agent-rows'
 
 // ---------------------------------------------------------------------------
 // Trigger helpers (inlined; extract to shared <TriggersEditor> as a follow-up)
@@ -1096,17 +1098,14 @@ function RunsHistoryTab({ slug, task }: { slug: string; task: BackgroundTask }) 
                     Click <span className="font-medium text-foreground">Run now</span> below.
                 </EmptyState>
             ) : (
-                <div className="divide-y divide-border">
+                // A kit list, its rules edge to edge in the pane (2026-12-10, "pages look the same").
+                <List variant="flush" aria-label="Runs">
                     {rows.map(row => {
                         const inFlight = row.runId === currentInFlightRunId
                         const isError = !!row.error
                         return (
-                            <RowButton
-                                key={row.runId}
-                                type="button"
-                                onClick={() => setSelectedRunId(row.runId)}
-                                className="flex items-center gap-3 px-4 py-2.5"
-                            >
+                            <ListRow key={row.runId}>
+                            <ListRowTarget onClick={() => setSelectedRunId(row.runId)} className="flex min-w-0 flex-1 items-center gap-3">
                                 <div className={`size-1.5 shrink-0 rounded-full ${
                                     inFlight ? 'bg-progress animate-pulse'
                                         : isError ? 'bg-destructive'
@@ -1134,10 +1133,11 @@ function RunsHistoryTab({ slug, task }: { slug: string; task: BackgroundTask }) 
                                     )}
                                 </div>
                                 <ChevronRight className="size-3 shrink-0 text-muted-foreground" />
-                            </RowButton>
+                            </ListRowTarget>
+                            </ListRow>
                         )
                     })}
-                </div>
+                </List>
             )}
         </div>
     )
@@ -1738,10 +1738,8 @@ export interface BgTasksViewProps {
     slugVersion?: number
 }
 
-function formatLastRanLabel(iso: string | null | undefined): string {
-    if (!iso) return 'Never'
-    return formatRelativeTime(iso) || 'Never'
-}
+// The list's columns, its header's and its rows' (the table's 43 / 16 / 13 / 23%, then the menu).
+const BG_TASK_COLUMNS = 'grid grid-cols-[minmax(0,43fr)_minmax(0,16fr)_minmax(0,13fr)_minmax(0,23fr)_2.25rem] gap-x-6'
 
 export function BgTasksView({ onCreateWithCopilot, onEditWithCopilot, initialSlug, slugVersion }: BgTasksViewProps = {}) {
     const [items, setItems] = useState<BackgroundTaskSummary[]>([])
@@ -1919,149 +1917,61 @@ export function BgTasksView({ onCreateWithCopilot, onEditWithCopilot, initialSlu
                     />
                 </div>
             ) : (
-                <div className="overflow-hidden rounded-xl border border-border/60 bg-card">
-                    <table className="w-full table-fixed border-collapse">
-                        <colgroup>
-                            <col className="w-[43%]" />
-                            <col className="w-[16%]" />
-                            <col className="w-[13%]" />
-                            <col className="w-[23%]" />
-                            <col className="w-[5%]" />
-                        </colgroup>
-                        <thead>
-                            <tr className="border-b border-border/60 bg-muted/30 text-left">
-                                <th className="px-4 py-3 text-sm text-muted-foreground">Task</th>
-                                <th className="px-4 py-3 text-sm text-muted-foreground">Schedule</th>
-                                <th className="px-4 py-3 text-sm text-muted-foreground">Last ran</th>
-                                <th className="px-4 py-3 text-sm text-muted-foreground">State</th>
-                                <th className="px-2 py-3"><span className="sr-only">Actions</span></th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {items.map(task => {
-                                const live = agentStatus.get(task.slug)
-                                const isRunning = live?.status === 'running'
-                                const isUpdating = updatingSlugs.has(task.slug)
-                                const isStopping = stoppingSlugs.has(task.slug)
-                                const hasError = !isRunning && !!task.lastRunError
-                                const instructionsPreview = task.instructions.split('\n')[0].trim()
-                                const menuProps = {
-                                    active: task.active,
-                                    busy: isRunning || isStopping || startingSlugs.has(task.slug),
-                                    updating: isUpdating,
-                                    onOpen: () => setSelectedSlug(task.slug),
-                                    onDetails: () => setDetailsTask(task),
-                                    onToggleActive: () => { void handleToggleActive(task.slug, !task.active) },
-                                    onRun: () => { void handleRunNow(task.slug) },
-                                    onDelete: () => setDeleteTarget(task),
-                                }
-                                return (
-                                    <ContextMenu key={task.slug}>
-                                        <ContextMenuTrigger asChild>
-                                            <tr
-                                                className={`border-b border-border/50 last:border-b-0 transition-colors ${isRunning ? 'bg-selected' : 'hover:bg-muted/20'}`}
-                                            >
-                                                <td className="px-4 py-3 align-top">
-                                                    <div className="flex min-w-0 flex-col gap-1">
-                                                        <div className="flex items-center gap-1.5 text-base font-medium text-foreground">
-                                                            {hasError && (
-                                                                <AlertCircle
-                                                                    className="size-3.5 shrink-0 text-warning"
-                                                                    aria-label="Last run failed"
-                                                                >
-                                                                    <title>Last run failed: {task.lastRunError}</title>
-                                                                </AlertCircle>
-                                                            )}
-                                                            <TextButton
-                                                                type="button"
-                                                                variant="inherit"
-                                                                onClick={() => setSelectedSlug(task.slug)}
-                                                                className="truncate"
-                                                                tooltip={task.name}
-                                                            >
-                                                                {task.name}
-                                                            </TextButton>
-                                                        </div>
-                                                        <div className="truncate font-mono text-xs text-muted-foreground">
-                                                            {task.slug}
-                                                        </div>
-                                                        {instructionsPreview && (
-                                                            <div className="truncate text-sm text-muted-foreground/80" title={task.instructions}>
-                                                                {instructionsPreview}
-                                                            </div>
-                                                        )}
-                                                        {hasError && task.lastRunError && (
-                                                            <div className="truncate text-sm text-warning" title={task.lastRunError}>
-                                                                {task.lastRunError}
-                                                            </div>
-                                                        )}
-                                                    </div>
-                                                </td>
-                                                <td className="px-4 py-3 text-base text-foreground/80">
-                                                    {summarizeSchedule(task.triggers)}
-                                                </td>
-                                                <td className="px-4 py-3 text-base text-foreground/80">
-                                                    {formatLastRanLabel(task.lastRunAt)}
-                                                </td>
-                                                <td className="px-4 py-3">
-                                                    {isRunning ? (
-                                                        <div className="flex flex-wrap items-center gap-2">
-                                                            <span className="inline-flex items-center gap-1.5 rounded-md bg-selected px-2 py-0.5 text-sm font-medium text-foreground animate-pulse">
-                                                                <Spinner size="xs" />
-                                                                Updating
-                                                            </span>
-                                                            <Button
-                                                                variant="destructive"
-                                                                size="xs"
-                                                                onClick={() => handleStop(task.slug)}
-                                                                disabled={isStopping}
-                                                            >
-                                                                {isStopping ? <Spinner size="xs" /> : <Square className="size-3" />}
-                                                                Stop
-                                                            </Button>
-                                                        </div>
-                                                    ) : (
-                                                        <div className="flex items-center gap-3">
-                                                            <Switch aria-label={`Active: ${task.name}`}
-                                                                checked={task.active}
-                                                                onCheckedChange={(checked) => { void handleToggleActive(task.slug, checked) }}
-                                                                disabled={isUpdating}
-                                                            />
-                                                            <span className="min-w-16 text-sm font-medium text-foreground/80">
-                                                                {task.active ? 'Active' : 'Inactive'}
-                                                            </span>
-                                                            {isUpdating && (
-                                                                <Spinner size="md" className="text-muted-foreground" />
-                                                            )}
-                                                        </div>
-                                                    )}
-                                                </td>
-                                                <td className="px-2 py-3">
-                                                    <DropdownMenu>
-                                                        <DropdownMenuTrigger asChild>
-                                                            <IconButton
-                                                                type="button"
-                                                                label={`Options for ${task.name}`}
-                                                            >
-                                                                <MoreVertical />
-                                                            </IconButton>
-                                                        </DropdownMenuTrigger>
-                                                        <DropdownMenuContent align="end" className="w-44">
-                                                            <BgTaskMenuItems {...menuProps} />
-                                                        </DropdownMenuContent>
-                                                    </DropdownMenu>
-                                                </td>
-                                            </tr>
-                                        </ContextMenuTrigger>
-                                        <ContextMenuContent className="w-44">
-                                            <BgTaskMenuItems context {...menuProps} />
-                                        </ContextMenuContent>
-                                    </ContextMenu>
-                                )
-                            })}
-                        </tbody>
-                    </table>
-                </div>
+                // The kit's list (2026-12-10, "pages look the same"): the table Live notes
+                // copied, now one list; a click anywhere on a row opens the task.
+                <List aria-label="Background tasks">
+                    <ListHeader className={BG_TASK_COLUMNS}>
+                        <span>Task</span><span>Schedule</span><span>Last ran</span><span>State</span><span className="sr-only">Actions</span>
+                    </ListHeader>
+                    {items.map(task => {
+                        const live = agentStatus.get(task.slug)
+                        const isRunning = live?.status === 'running'
+                        const isUpdating = updatingSlugs.has(task.slug)
+                        const isStopping = stoppingSlugs.has(task.slug)
+                        const hasError = !isRunning && !!task.lastRunError
+                        const menuProps = {
+                            active: task.active,
+                            busy: isRunning || isStopping || startingSlugs.has(task.slug),
+                            updating: isUpdating,
+                            onOpen: () => setSelectedSlug(task.slug),
+                            onDetails: () => setDetailsTask(task),
+                            onToggleActive: () => { void handleToggleActive(task.slug, !task.active) },
+                            onRun: () => { void handleRunNow(task.slug) },
+                            onDelete: () => setDeleteTarget(task),
+                        }
+                        return (
+                            <ContextMenu key={task.slug}>
+                                <ContextMenuTrigger asChild>
+                                    <ListRow className={BG_TASK_COLUMNS}>
+                                        <AgentRowName name={task.name} onOpen={() => setSelectedSlug(task.slug)}
+                                            detail={<span className="font-mono text-xs">{task.slug}</span>}
+                                            preview={task.instructions.split('\n')[0].trim()}
+                                            {...(hasError && task.lastRunError ? { error: task.lastRunError } : {})} />
+                                        <span className="text-foreground">{summarizeSchedule(task.triggers)}</span>
+                                        <span className="text-foreground">{formatLastRanLabel(task.lastRunAt)}</span>
+                                        <AgentRowState label={`Active: ${task.name}`} running={isRunning} stopping={isStopping} updating={isUpdating}
+                                            active={task.active} onStop={() => handleStop(task.slug)} onToggle={(checked) => { void handleToggleActive(task.slug, checked) }} />
+                                        <ListRowActions>
+                                            <DropdownMenu>
+                                                <DropdownMenuTrigger asChild>
+                                                    <IconButton type="button" label={`Options for ${task.name}`}>
+                                                        <MoreVertical />
+                                                    </IconButton>
+                                                </DropdownMenuTrigger>
+                                                <DropdownMenuContent align="end" className="w-44">
+                                                    <BgTaskMenuItems {...menuProps} />
+                                                </DropdownMenuContent>
+                                            </DropdownMenu>
+                                        </ListRowActions>
+                                    </ListRow>
+                                </ContextMenuTrigger>
+                                <ContextMenuContent className="w-44">
+                                    <BgTaskMenuItems context {...menuProps} />
+                                </ContextMenuContent>
+                            </ContextMenu>
+                        )
+                    })}
+                </List>
             )}
 
             <NewTaskDialog
