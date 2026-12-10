@@ -1045,7 +1045,7 @@ export class HarborService {
   }
   search(
     ctx: ActorCtx,
-    spaceId: string,
+    spaceId: string | undefined,
     rawQuery: string,
     opts?: { kinds?: SearchKind[]; limit?: number },
   ): Promise<SearchResults> {

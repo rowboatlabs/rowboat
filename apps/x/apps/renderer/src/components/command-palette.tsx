@@ -57,8 +57,8 @@ import { spaceVisitedAt, useSpaceVisitsVersion } from '@/lib/spaces-visits'
 // (ranked locally, instantly), and under that what the text turned up across
 // spaces (messages, discussions, files), your chats, and Brain (fetched after
 // a debounce). Scope chips narrow it; Tab cycles them. A leading "#" names a
-// space and "@" a person, as people write them. The space header's own bar
-// (⌘⇧K) stays for a search confined to one space with its filter grammar.
+// space and "@" a person, as people write them. Inside Spaces, ⌘K is Spaces'
+// own search bar instead (2026-12-10), with its filter grammar and a scope.
 //
 // Spaces and people read the same stores the sidebar and the assistant's @
 // menu do: the org listing, the org rosters (so "@" reaches anyone, not only
@@ -584,7 +584,7 @@ export function CommandPalette({ open, onOpenChange, chats, notes, defaultScope,
         : Promise.resolve(setContent(EMPTY_CONTENT))
       const targets = spaceRefsRef.current
       const remote = wantSpaces && targets.length > 0
-        ? searchAllSpaces(targets, text, { perSpace: scope === 'all' ? 3 : 5, limit: scope === 'all' ? 6 : 15 })
+        ? searchAllSpaces(targets, text, { limit: scope === 'all' ? 6 : 15 })
           .then((r) => { if (seq.current === mine) setSpaceHits(r) })
         : Promise.resolve(setSpaceHits(EMPTY_CROSS_SPACE))
       analytics.searchExecuted([...types, ...(wantSpaces ? ['spaces'] : [])])
@@ -780,7 +780,7 @@ export function CommandPalette({ open, onOpenChange, chats, notes, defaultScope,
             ))}
             {spaceHits.truncated && (
               <div className="px-3 pb-1.5 pt-0.5 text-xs text-muted-foreground/80">
-                Showing the top matches across spaces. Refine the query, or search inside one space with {chord('K', { shift: true })}.
+                Showing the top matches across spaces. Refine the query, or search one space from Spaces with {chord('K')}.
               </div>
             )}
           </CommandList>

@@ -43,7 +43,7 @@ export type HarborChannel =
   | 'spaces:createInvite' | 'spaces:resolveInvite' | 'spaces:acceptInvite'
   | 'spaces:listAssets' | 'spaces:createAsset' | 'spaces:moveAsset' | 'spaces:deleteAsset' | 'spaces:restoreAsset'
   | 'spaces:readAsset' | 'spaces:proposeChange' | 'spaces:assetHistory' | 'spaces:diff'
-  | 'spaces:listTopics' | 'spaces:createTopic' | 'spaces:manageTopic' | 'spaces:archiveThread' | 'spaces:listArchivedThreads' | 'spaces:setSession' | 'spaces:myThreads' | 'spaces:search'
+  | 'spaces:listTopics' | 'spaces:createTopic' | 'spaces:manageTopic' | 'spaces:archiveThread' | 'spaces:listArchivedThreads' | 'spaces:setSession' | 'spaces:myThreads' | 'spaces:search' | 'spaces:searchOrg'
   | 'spaces:listStream' | 'spaces:getMessage' | 'spaces:readMessageSecret' | 'spaces:listThread' | 'spaces:postMessage'
   | 'spaces:reactToMessage' | 'spaces:deleteMessage' | 'spaces:editMessage' | 'spaces:votePoll' | 'spaces:endPoll'
   | 'spaces:listInvocations' | 'spaces:cancelInvocation' | 'spaces:getAgentCapabilities' | 'spaces:setAgentOptionDefaults'
@@ -390,6 +390,14 @@ export function harborChannelHandlers({ getClient, getLive, subscriptions, emit,
     'spaces:search': async (args) =>
       getClient(args.orgId).search(args.spaceId, {
         q: args.q,
+        ...(args.kinds !== undefined ? { kinds: args.kinds } : {}),
+        ...(args.limit !== undefined ? { limit: args.limit } : {}),
+      }),
+
+    'spaces:searchOrg': async (args) =>
+      getClient(args.orgId).searchOrg({
+        q: args.q,
+        ...(args.spaceId !== undefined ? { spaceId: args.spaceId } : {}),
         ...(args.kinds !== undefined ? { kinds: args.kinds } : {}),
         ...(args.limit !== undefined ? { limit: args.limit } : {}),
       }),

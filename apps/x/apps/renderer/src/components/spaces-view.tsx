@@ -47,7 +47,7 @@ import { getStreamView, setStreamView, useStreamView } from '@/lib/spaces-stream
 import { SpaceThreadsView } from '@/components/spaces/space-threads-view'
 import { SpaceFilesView } from '@/components/spaces/space-files-view'
 import { SpaceGraphView } from '@/components/spaces/space-graph-view'
-import { SpaceSearch } from '@/components/spaces/space-search'
+import { SpacesSearchBar } from '@/components/spaces/spaces-search-bar'
 import { railKey, type RailSelection } from '@/lib/spaces-selection'
 import { ThreadPane } from '@/components/spaces/thread-pane'
 import { loadOlderStreamMessages, STREAM_READ_KEY, useSpacePresence, useSpacesUnreadCounts, useStream } from '@/hooks/use-space-chat'
@@ -148,7 +148,7 @@ const SpaceCalendarView = lazy(() => import('@/components/spaces/space-calendar-
 // Root view: the selected space (the org/space list lives in the app sidebar)
 // ---------------------------------------------------------------------------
 
-export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, onRailSelect, onOpenSession, onOpenMessage, onOpenActivity, onOpenBrowse, onOpenAgents, onOpenThreads, onOpenChart, active = true, accountMenu }: {
+export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, onRailSelect, onOpenSession, onOpenMessage, onOpenActivity, onOpenBrowse, onOpenAgents, onOpenThreads, onOpenChart, active = true, accountMenu, searchAtTop = false }: {
     selection: SpaceSelection
     onSelect: (selection: SpaceSelection) => void
     /** Navigate to the destination and its rail together, without using the current space's selection. */
@@ -176,6 +176,12 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
     active?: boolean
     /** Your account row at the sidebar's foot, from the host (2026-11-09). */
     accountMenu?: ReactNode
+    /**
+     * The search bar in a strip above the rail and the space, Slack's place
+     * (2026-12-10, the web app). The desktop's titlebar band holds its own
+     * controls there, so it keeps the bar in the space's header.
+     */
+    searchAtTop?: boolean
 }) {
     const { orgs, loading } = useSpacesOrgs()
     // No Rowboat session → the empty state offers the sign-in first (one
@@ -272,7 +278,17 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
 
         // The warm canvas (2026-12-07, "warm grey" in rowboat): the rail sits on it and
         // the conversation is one white sheet inset on it (spaces.css).
-        return <div className="spaces-surface spaces-canvas flex min-h-0 flex-1">
+        const openFromSearch = (spaceId: string, rail?: RailSelection) => {
+            if (selectedSpace && spaceId === selectedSpace.id) onRailSelect(rail ?? { kind: 'general' })
+            else onSwitchSpace(selectedOrg.id, spaceId, rail)
+        }
+        return <div className="spaces-surface spaces-canvas flex min-h-0 flex-1 flex-col">
+            {searchAtTop && (
+                <div className="spaces-topbar flex shrink-0 items-center justify-center">
+                    <SpacesSearchBar org={selectedOrg} spaceId={selectedSpace?.id} active={active} onOpen={openFromSearch} className="spaces-topbar-search" />
+                </div>
+            )}
+            <div className="flex min-h-0 flex-1">
             <SpaceRail
                 org={selectedOrg}
                 onOpenBrowse={onOpenBrowse}
@@ -315,6 +331,7 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
                 <SpaceAccessProvider orgId={selectedOrg.id} space={selectedSpace} member={member} joining={joining} join={() => void join()}>
                 <SpacePane
                     key={`${selectedOrg.id}/${selectedSpace.id}`}
+                    headerSearch={!searchAtTop}
                     org={selectedOrg}
                     space={selectedSpace}
                     selection={railSelection}
@@ -357,6 +374,7 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
                 </div>
             )}
             </div>
+            </div>
         </div>
     }
 
@@ -392,8 +410,10 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
 // One space: header across the top, then the space rail | the selected thing
 // ---------------------------------------------------------------------------
 
-function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSession, onOpenChart, active = true, railOpen, onToggleRail, railPeekRef }: {
+function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSession, onOpenChart, active = true, railOpen, onToggleRail, railPeekRef, headerSearch = true }: {
     org: OrgWithSpaces
+    /** The search bar sits in this header (the desktop) rather than above the view (the web). */
+    headerSearch?: boolean
     space: spaces.Space
     /** The sidebar, hoisted to SpacesView (2026-11-09): docked or tucked away, its lock, and its hover peek — for the header's "Show sidebar" button. */
     railOpen: boolean
@@ -1222,11 +1242,15 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                 {/* The tabs take the free room and fold into More when it runs out (2026-12-07); search shrinks to its icon partway. */}
                 <SpaceContentTabs orgId={org.id} spaceId={space.id} direct={isDirect}
                     entries={entries} unreadAssetIds={unreadAssetIds} selection={selection} onSelect={select}
-                    searchRef={searchBoxRef} titleRef={titleRef} onCompact={setHeaderCompact} />
+                    searchRef={headerSearch ? searchBoxRef : undefined} titleRef={titleRef} onCompact={setHeaderCompact} />
 
-                <div ref={searchBoxRef} className="shrink-0">
-                    <SpaceSearch orgId={org.id} spaceId={space.id} selfMemberId={org.memberId} onNavigate={select} className={cn('spaces-header-search', headerCompact && 'is-compact')} />
-                </div>
+                {headerSearch && (
+                    <div ref={searchBoxRef} className="shrink-0">
+                        <SpacesSearchBar org={org} spaceId={space.id} active={active}
+                            onOpen={(spaceId, rail) => (spaceId === space.id ? select(rail ?? { kind: 'general' }) : onSwitchSpace(org.id, spaceId, rail))}
+                            placement="header" className={cn('spaces-header-search', headerCompact && 'is-compact')} />
+                    </div>
+                )}
 
                 {/* Members and invites are one control: the face pile opens the
                     roster with Invite on top (a DM's membership is fixed). */}

@@ -1203,6 +1203,21 @@ export function buildHttpApp(deps: {
     return reply(c, routes.search.response, results);
   });
 
+  // The org's search (2026-12-10): every space the caller is in, or one.
+  app.get(routes.searchOrg.path, async (c) => {
+    const q = parseWith(routes.searchOrg.query, {
+      q: c.req.query('q'),
+      ...(c.req.query('spaceId') !== undefined ? { spaceId: c.req.query('spaceId') } : {}),
+      ...(c.req.query('kinds') !== undefined ? { kinds: c.req.query('kinds') } : {}),
+      ...(c.req.query('limit') !== undefined ? { limit: c.req.query('limit') } : {}),
+    });
+    const results = await service.search(actor(c), q.spaceId, q.q, {
+      ...(q.kinds !== undefined ? { kinds: q.kinds } : {}),
+      ...(q.limit !== undefined ? { limit: q.limit } : {}),
+    });
+    return reply(c, routes.searchOrg.response, results);
+  });
+
   app.get('/v1/spaces/:spaceId/stream', async (c) => {
     const { spaceId } = parseWith(routes.listStream.params, c.req.param());
     const q = parseWith(routes.listStream.query, {

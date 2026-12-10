@@ -714,7 +714,7 @@ async function dispatch(
     case 'delete_agent':
       return service.superAgentDelete(ctx, args as { spaceId: string; threadRootId: string; agentId: string; reason: string });
     case 'search_space': {
-      const a = args as { spaceId: string; query: string; kinds?: SearchKind[]; limit?: number };
+      const a = args as { spaceId?: string; query: string; kinds?: SearchKind[]; limit?: number };
       return service.search(ctx, a.spaceId, a.query, {
         ...(a.kinds !== undefined ? { kinds: a.kinds } : {}),
         ...(a.limit !== undefined ? { limit: a.limit } : {}),

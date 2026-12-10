@@ -2081,6 +2081,13 @@ export const MIGRATIONS: Migration[] = [
       `create index if not exists agent_connection_threads_workspace on agent_connection_threads (org_id, (data->>'workspaceId')) where data ? 'workspaceId'`,
     ],
   },
+  {
+    // The org's search (2026-12-10) scopes every query to the caller's
+    // memberships, and the only index on memberships led with space_id, so
+    // finding one member's spaces scanned the table. listSpacesFor gains too.
+    id: '084-memberships-by-member',
+    statements: [`create index if not exists memberships_member on memberships (member_id, space_id)`],
+  },
 ];
 
 /**

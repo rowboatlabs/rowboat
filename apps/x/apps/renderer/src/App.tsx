@@ -6255,8 +6255,8 @@ function App() {
   }, [toggleChatSidebar])
 
   // Keyboard shortcut: Cmd+K / Ctrl+K toggles the palette (navigation and
-  // search, Spotlight-style). Plain K only — ⌘⇧K belongs to the open space's
-  // own search bar, which claims it in the capture phase.
+  // search, Spotlight-style). While Spaces is on screen ⌘K is Spaces' own
+  // search bar instead (2026-12-10), which claims it in the capture phase.
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') {

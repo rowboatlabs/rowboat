@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { Asset } from './changeset.js';
 import { Attribution, Topic } from './core.js';
-import { MessageId, StreamOffset } from './ids.js';
+import { MessageId, SpaceId, StreamOffset } from './ids.js';
 
 // Space search (2026-09-02): one contract, served identically on both faces
 // (GET /v1/spaces/:spaceId/search and the search_space MCP tool). Results come
@@ -27,12 +27,22 @@ import { MessageId, StreamOffset } from './ids.js';
 // message hits on the server, AND-ed with the words and each other. A query of
 // filters alone is a search, newest first. A filtered query returns messages
 // only: discussions and files have no author, mention, thread or link.
+//
+// The org's search (2026-12-10, the "search" thread in rowboat): the same
+// query over every space and DM the caller is a member of in this org,
+// archived ones included and open spaces they have not joined left out
+// (GET /v1/search, and search_space without a spaceId). Every hit names its
+// space. Names in the query resolve against the org's roster instead of one
+// space's. Messages from several spaces order by postedAt: offsets only
+// compare within one space.
 
 export const SearchKind = z.enum(['messages', 'topics', 'assets']);
 export type SearchKind = z.infer<typeof SearchKind>;
 
 /** A body match. Navigate: open the thread at `threadRootId`, land on `messageId`. */
 export const MessageSearchHit = z.object({
+  /** The space the hit lives in (2026-12-10): the org's search runs over every space you are in. */
+  spaceId: SpaceId,
   messageId: MessageId,
   /** The thread the hit lives in: its root's id (the hit's own id when it IS a root). */
   threadRootId: MessageId,
@@ -52,6 +62,8 @@ export type TopicSearchHit = z.infer<typeof TopicSearchHit>;
 
 /** A file match: by extracted content (snippet present) or by path (snippet absent). Live files only. */
 export const AssetSearchHit = Asset.omit({ state: true }).extend({
+  /** The space the file lives in (2026-12-10). */
+  spaceId: SpaceId,
   /** Excerpt of the extracted searchable text around the first matched term. */
   snippet: z.string().optional(),
 });

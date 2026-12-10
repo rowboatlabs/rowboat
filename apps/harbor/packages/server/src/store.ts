@@ -302,9 +302,17 @@ export interface MessageSearchRow {
 
 /** An asset search hit: snippet present only for extracted-content matches. */
 export interface AssetSearchRow {
+  spaceId: string;
   record: AssetRecord;
   snippet?: string;
 }
+
+/**
+ * Where a search looks: one space, or every space a member is in, in this
+ * org (2026-12-10, the org's search). The member's spaces are worked out in
+ * the query itself, so no list of space ids crosses into the store.
+ */
+export type SearchScope = { spaceId: string } | { memberId: string };
 
 /** A member's row for one thread: the follow flag and the cursor (read state, 2026-09-09). */
 export interface ActivityQuery {
@@ -639,15 +647,16 @@ export interface Store {
   /** Stamps only (the backfill): derived data, no content change, no event. */
   restampMessage(spaceId: string, messageId: string, stamps: MentionStamps): Promise<void>;
 
-  // search — space-scoped, per kind (the contract categorizes; see
-  // protocol search.ts for ordering semantics). Tombstones never match
-  // (their bodies are blank); deleted assets are filtered, not de-indexed.
-  /** Body matches, newest first. */
-  searchMessages(spaceId: string, query: SearchQuery, limit: number): Promise<MessageSearchRow[]>;
+  // search — one space or a member's spaces (SearchScope), per kind (the
+  // contract categorizes; see protocol search.ts for ordering semantics).
+  // Tombstones never match (their bodies are blank); deleted assets are
+  // filtered, not de-indexed.
+  /** Body matches, newest first: by offset in one space, by postedAt across spaces. */
+  searchMessages(scope: SearchScope, query: SearchQuery, limit: number): Promise<MessageSearchRow[]>;
   /** Title matches, best first. */
-  searchTopics(spaceId: string, query: SearchQuery, limit: number): Promise<Topic[]>;
+  searchTopics(scope: SearchScope, query: SearchQuery, limit: number): Promise<Topic[]>;
   /** Live assets by extracted content or path; path matches rank first. */
-  searchAssets(spaceId: string, query: SearchQuery, limit: number): Promise<AssetSearchRow[]>;
+  searchAssets(scope: SearchScope, query: SearchQuery, limit: number): Promise<AssetSearchRow[]>;
 
   // reactions — per-(member, emoji) toggles on messages
   getReaction(spaceId: string, messageId: string, emoji: string, memberId: string): Promise<StoredReaction | undefined>;
