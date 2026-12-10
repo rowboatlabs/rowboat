@@ -59,18 +59,13 @@ export function useHuddleWork({ orgId, agentId, agentName, linesRef, endedRef, o
     const seenEventsRef = useRef(new Set<string>())
     // This huddle's thread in the DM with the agent, once its first question is posted.
     const threadRef = useRef<Promise<HuddleQuestionThread> | null>(null)
-    // Settles once the warm-up turn is over; questions are posted after it (lib/huddle-ask.ts warmHuddleAgent).
-    const readyRef = useRef<Promise<void> | null>(null)
-    const warmStopRef = useRef(new AbortController())
 
     // The agent is woken when the call starts (2026-12-07), so its machine and harness start
     // during the hellos, not on the first question. Once per call: StrictMode runs effects twice.
     useEffect(() => {
         if (threadRef.current || endedRef.current) return
-        const warmed = warmHuddleAgent({ orgId, agent: { id: agentId, name: agentName }, signal: warmStopRef.current.signal })
-        const started = warmed.then((w) => w.thread)
+        const started = warmHuddleAgent({ orgId, agent: { id: agentId, name: agentName } }).then((w) => w.thread)
         threadRef.current = started
-        readyRef.current = warmed.then((w) => w.ready, () => {})
         // A warm-up that never got posted leaves no thread: the first question starts it, as before.
         started.catch(() => { if (threadRef.current === started) threadRef.current = null })
     }, [orgId, agentId, agentName, endedRef])
@@ -96,15 +91,14 @@ export function useHuddleWork({ orgId, agentId, agentName, linesRef, endedRef, o
         }
         const agent = { id: agentId, name: agentName }
         const signal = check.stop.signal
-        // One thread for the whole huddle, so one agent session: the first question starts it, and
-        // the rest wait for it to exist before replying in it (2026-11-25).
+        // One thread for the whole huddle, so one agent session: the warm-up or the first question
+        // starts it, and the rest wait for it to exist before replying in it (2026-11-25). Not for the
+        // warm-up's reply (2026-12-10): the agent takes a question up as soon as it can.
         const prior = threadRef.current
-        const ready = readyRef.current
         const lines = linesRef.current
         const posted = (async () => {
             const thread = (await prior?.catch(() => undefined)) ?? undefined
-            await ready
-            // Stopped, or the call ended, while the warm-up ran: never posted.
+            // Stopped, or the call ended, while the thread was being started: never posted.
             if (signal.aborted) throw new Error('Stopped')
             return postHuddleQuestion({ orgId, agent, question, lines, thread })
         })()
@@ -215,7 +209,6 @@ export function useHuddleWork({ orgId, agentId, agentName, linesRef, endedRef, o
 
     /** Stops every question out: the call is over. */
     const stopAll = useCallback(() => {
-        warmStopRef.current.abort()
         for (const c of checksRef.current) c.stop.abort()
     }, [])
 
