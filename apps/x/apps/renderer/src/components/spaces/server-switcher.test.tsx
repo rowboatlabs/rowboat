@@ -4,10 +4,15 @@ import { ServerSwitcher } from './server-switcher'
 import type { OrgWithSpaces } from '@/hooks/use-spaces'
 
 const { servers } = vi.hoisted(() => ({ servers: [
-    { id: 'one', name: 'Rowboat', address: 'one.test', spaces: [{ id: 'main' }], directs: [] },
-    { id: 'two', name: 'Founders', address: 'two.test', spaces: [{ id: 'main' }], directs: [] },
+    { id: 'one', memberId: 'me', name: 'Rowboat', address: 'one.test', spaces: [{ id: 'main', name: 'Main' }], directs: [] },
+    { id: 'two', name: 'Founders', address: 'two.test', spaces: [{ id: 'main', name: 'Main' }], directs: [] },
     { id: 'empty', name: 'New server', address: 'new.test', spaces: [], directs: [] },
 ] }))
+const { role } = vi.hoisted(() => ({ role: { current: 'member' } }))
+vi.mock('@/hooks/use-space-members', async original => ({
+    ...await original<typeof import('@/hooks/use-space-members')>(),
+    useOrgRoster: () => [{ id: 'me', role: role.current, kind: 'human', displayName: 'Me' }],
+}))
 vi.mock('@/hooks/use-spaces', () => ({
     useSpacesOrgs: () => ({ orgs: servers, refresh: async () => {} }),
 }))
@@ -17,7 +22,7 @@ vi.mock('@/components/spaces/atoms', () => ({
 // The dialogs are hosted once in App; the switcher only asks for one by intent.
 const { openServerDialog } = vi.hoisted(() => ({ openServerDialog: vi.fn() }))
 vi.mock('@/lib/server-dialog', () => ({ openServerDialog }))
-afterEach(cleanup)
+afterEach(() => { cleanup(); role.current = 'member' })
 function setup() {
     const onOpenSpace = vi.fn()
     render(<ServerSwitcher org={servers[0] as unknown as OrgWithSpaces} onOpenSpace={onOpenSpace} />)
@@ -46,6 +51,21 @@ describe('ServerSwitcher', () => {
         const onOpenSpace = setup()
         fireEvent.click(screen.getByRole('menuitem', { name: /New server/ }))
         expect(onOpenSpace).toHaveBeenCalledWith('empty', '')
+    })
+    it('hides Slack import from organization members', () => {
+        setup()
+        expect(screen.queryByRole('menuitem', { name: 'Import from Slack' })).toBeNull()
+    })
+    it('opens the Slack import directly below Create an organization for admins', async () => {
+        role.current = 'admin'
+        setup()
+        const items = screen.getAllByRole('menuitem')
+        const create = screen.getByRole('menuitem', { name: 'Create an organization' })
+        const item = screen.getByRole('menuitem', { name: 'Import from Slack' })
+        expect(items[items.indexOf(create) + 1]).toBe(item)
+        fireEvent.click(item)
+        expect(await screen.findByRole('dialog', { name: 'Import from Slack' })).toBeVisible()
+        expect(screen.getByRole('button', { name: 'Browse files' })).toBeVisible()
     })
     it.each(['create', 'join'] as const)('asks the app-level host for the %s dialog', (kind) => {
         setup()

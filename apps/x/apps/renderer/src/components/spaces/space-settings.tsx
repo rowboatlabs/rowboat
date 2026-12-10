@@ -1,3 +1,5 @@
+import { SlackSuggestionQueue } from './slack-suggestion-queue'
+import { SlackImportPreviewPanel } from './slack-import-preview'
 import { useMemo, useState } from 'react'
 import { ArrowLeft, PanelLeft, Bot } from 'lucide-react'
 import { spaces } from '@x/shared'
@@ -22,7 +24,7 @@ import { driChoices, setAutonomy } from '@/lib/spaces-chart'
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction } from '@/components/kit/alert-dialog'
 import { SearchField } from '@/components/kit/search-field'
 
-type Tab = 'general' | 'people' | 'agents' | 'connections' | 'actions'
+type Tab = 'imports' | 'general' | 'people' | 'agents' | 'connections' | 'actions'
 type Confirmation = { title: string; description: string; run: () => Promise<unknown> }
 
 // 2026-11-12: Use Harbor's existing operations and live roster for space settings.
@@ -59,7 +61,7 @@ export function SpaceSettings({ org, space, members, onBack, onShowSidebar }: {
         catch (error) { toast(error instanceof Error ? error.message : 'Could not save changes', 'error') }
         finally { setBusy(false) }
     }
-    const tabs: {id: Tab; label: string; count?: number}[] = [{id:'general',label:'General'}, {id:'people',label:'People',count:people.length}, {id:'agents',label:'Agents',count:agents.length}, {id:'connections',label:'Connections',...(connections ? {count:connections.length} : {})}, {id:'actions',label:'Space actions'}]
+    const tabs: {id: Tab; label: string; count?: number}[] = [{id:'general',label:'General'}, {id:'people',label:'People',count:people.length}, {id:'agents',label:'Agents',count:agents.length}, {id:'connections',label:'Connections',...(connections ? {count:connections.length} : {})}, {id:'imports',label:'Imports'}, {id:'actions',label:'Space actions'}]
     const roster = (tab === 'agents' ? agents : people).filter(m => m.displayName.toLowerCase().includes(query.trim().toLowerCase())).sort((a,b) => a.displayName.localeCompare(b.displayName))
     if (!admin) return <div className="flex flex-1 flex-col items-center justify-center gap-4 p-8">
         <PageHeader title="Space settings" />
@@ -73,6 +75,7 @@ export function SpaceSettings({ org, space, members, onBack, onShowSidebar }: {
             <PageHeader title="Space settings" description={<>Manage {space.name}, the people and agents who work here, and the apps that post here.</>} />
             {/* Exception (kit/button): an underline tab, its bottom border is the selected state; the kit has no tab bar yet. */}
             <nav aria-label="Space settings sections" className="mt-7 flex gap-6 overflow-x-auto border-b border-border">{tabs.map(t => <Pressable key={t.id} aria-current={tab === t.id ? 'page' : undefined} className={cn('flex shrink-0 items-center gap-2 border-b-2 py-3 text-base',tab === t.id ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground')} onClick={() => {setTab(t.id);setQuery('')}}>{t.label}{t.count !== undefined && <span className="rounded-xs bg-muted px-1.5 text-sm">{t.count}</span>}</Pressable>)}</nav>
+            {tab === 'imports' && <><SlackSuggestionQueue key={org.id} orgId={org.id} /><SlackImportPreviewPanel orgId={org.id} /></>}
             {tab === 'general' && <div className="space-y-8 py-7"><form onSubmit={e => {e.preventDefault();if(!space.isDefault && name.trim() && writable) void perform(() => window.ipc.invoke('spaces:renameSpace',{orgId:org.id,spaceId:space.id,name:name.trim()}),'Space renamed')}}>
                 <SectionTitle>Space details</SectionTitle><p className="mt-1 text-base text-muted-foreground">Give this space a name people recognize.</p><label htmlFor="settings-space-name" className="mt-6 mb-2 block text-base">Space name</label><Input id="settings-space-name" className="max-w-lg" value={name} onChange={e => setName(e.target.value)} required maxLength={100} disabled={space.isDefault || !writable || busy} /><div className="mt-5 flex gap-2"><Button type="submit" disabled={space.isDefault || !writable || busy || !name.trim() || name.trim() === space.name}>Save changes</Button><Button type="button" variant="outline" disabled={busy || name === space.name} onClick={() => setName(space.name)}>Discard</Button></div>
             </form>

@@ -173,6 +173,7 @@ export async function buildOrgRuntime(input: OrgRuntimeInput): Promise<OrgRuntim
     });
   }
   await connectors.startAll();
+  service.startImports();
   // The space agents' wake-ups (spec §8 The space agent, 2026-12-05): one scheduler for the org, where it can run a space agent at all.
   // A read-only org runs none: the turn could write nothing.
   const wakeUps = spaceAgent
@@ -214,7 +215,7 @@ export async function buildOrgRuntime(input: OrgRuntimeInput): Promise<OrgRuntim
     );
     service.startConnections();
   }
-  const auth = bindAuth(input.auth, store);
+  const auth = bindAuth(input.auth, store, () => !service.readOnly);
   const issuer = input.auth.metadata?.()?.authorizationServers[0];
   const render = getRequestListener(
     buildHttpApp({
@@ -239,6 +240,7 @@ export async function buildOrgRuntime(input: OrgRuntimeInput): Promise<OrgRuntim
     },
     live: { service, hub, auth, webOrigins: new Set(input.webOrigins ?? []) },
     close: async () => {
+      await service.stopImports();
       service.closePresence();
       await service.stopHosting();
       await service.stopGraph();

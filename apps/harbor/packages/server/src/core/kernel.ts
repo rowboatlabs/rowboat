@@ -22,13 +22,7 @@ export interface ActorCtx {
   agent?: boolean;
 }
 
-/** What bindInvite needs from an authenticated identity (auth.ts AuthIdentity satisfies this). */
-export interface BindIdentity {
-  iss: string;
-  sub: string;
-  email?: string;
-  name?: string;
-}
+export type BindIdentity = import('../auth.js').AuthIdentity;
 
 export interface OrgInfo {
   name: string;
@@ -126,7 +120,7 @@ export class Kernel {
   private readonly chartTouched = new AsyncLocalStorage<{ changed: boolean }>();
 
   /** The space lock, with the hub held back until the commit is durable; a thrown lock publishes nothing. */
-  async locked<T>(spaceId: string, fn: () => Promise<T>): Promise<T> {
+  async locked<T>(spaceId: string | string[], fn: () => Promise<T>): Promise<T> {
     const pending: Array<{ spaceId: string; frame: ServerFrame }> = [];
     const chart = { changed: false };
     const result = await this.store.withSpaceLock(spaceId, () => this.chartTouched.run(chart, () => this.outbox.run(pending, fn)));
@@ -201,6 +195,13 @@ export class Kernel {
       }
       return fn(membership!);
     });
+  }
+
+  async addMembershipLocked(spaceId: string, memberId: string, joinedAt: string, by: Attribution): Promise<Membership> {
+    const membership = { spaceId, memberId, joinedAt };
+    await this.store.putMembership(membership);
+    await this.appendNext(spaceId, joinedAt, { type: 'membership', membership, action: 'joined', by });
+    return membership;
   }
 
   /** Append a durable event at `offset` (allocated by the caller inside the space lock) and fan it out after commit. */

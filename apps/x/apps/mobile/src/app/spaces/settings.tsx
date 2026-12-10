@@ -18,6 +18,7 @@ export default function SettingsScreen() {
   const account = useSpacesAccount();
   const [theme, setTheme] = useState<ThemePref | null>(null);
   const me = account.orgs?.[0];
+  const adminOrgs = account.orgs?.filter(org => org.role === 'admin') ?? [];
   const name = me?.displayName;
   const myAvatar = useMyAvatar(me);
   const version = Constants.expoConfig?.version ?? '';
@@ -49,6 +50,13 @@ export default function SettingsScreen() {
           </Row>
         </Group>
       ) : null}
+
+      {adminOrgs.length ? <Group label="Imports">
+        {adminOrgs.map((org, i) => <Row key={org.address} first={i === 0} onPress={() => router.push({ pathname: '/spaces/slack-import', params: { org: org.address, me: org.memberId, all: '1' } })}>
+          <Text style={{ flex: 1, fontSize: 16, color: colors.label }}>Import from Slack{account.orgs!.length > 1 ? ` · ${org.address}` : ''}</Text>
+          <Chevron />
+        </Row>)}
+      </Group> : null}
 
       <Group label="Appearance">
         {THEME_PREFS.map((t, i) => (

@@ -385,7 +385,7 @@ export class SpacesClient {
   }
 
   /** The listing whole: the spaces, and whether the org is a group chat (absent from older servers). */
-  async listing(opts: { includeDirect?: boolean } = {}): Promise<{ spaces: Space[]; groupChat?: boolean }> {
+  async listing(opts: { includeDirect?: boolean } = {}) {
     const qs = opts.includeDirect ? '?includeDirect=true' : '';
     return this.request('GET', `${routes.listSpaces.path}${qs}`, routes.listSpaces.response);
   }
@@ -393,6 +393,29 @@ export class SpacesClient {
   /** Get-or-create the DM with another member — idempotent from either side (api.ts openDirect). */
   async openDirect(memberId: string): Promise<{ space: Space; created: boolean }> {
     return this.request('POST', routes.openDirect.path, routes.openDirect.response, { memberId });
+  }
+
+  getSlackProfile(spaceId: string, messageId: string) {
+    return this.request('GET', this.space(spaceId, `/messages/${encodeURIComponent(messageId)}/slack-profile`), routes.getSlackProfile.response);
+  }
+  linkSlackProfile(spaceId: string, messageId: string, memberId: string | null) {
+    return this.request('PUT', this.space(spaceId, `/messages/${encodeURIComponent(messageId)}/slack-profile`), routes.linkSlackProfile.response, { memberId });
+  }
+  previewSlackPeople(input: import('@rowboat/spaces-protocol').SlackImportSelection & { bytes: string }) {
+    return this.request('POST', routes.previewSlackPeople.path, routes.previewSlackPeople.response, input);
+  }
+  startSlackImport(input: import('@rowboat/spaces-protocol').SlackImportSelection & { bytes: string }) {
+    return this.request('POST', routes.startSlackImport.path, routes.startSlackImport.response, input);
+  }
+  listSlackSuggestions() { return this.request('GET', routes.listSlackSuggestions.path, routes.listSlackSuggestions.response); }
+  reviewSlackSuggestion(input: import('@rowboat/spaces-protocol').ReviewSlackSuggestion) {
+    return this.request('POST', routes.reviewSlackSuggestion.path, routes.reviewSlackSuggestion.response, input);
+  }
+  listSlackImports() { return this.request('GET', routes.listSlackImports.path, routes.listSlackImports.response); }
+  getSlackImport(jobId: string) { return this.request('GET', routes.getSlackImport.path.replace(':jobId', encodeURIComponent(jobId)), routes.getSlackImport.response); }
+  retrySlackImport(jobId: string) { return this.request('POST', routes.retrySlackImport.path.replace(':jobId', encodeURIComponent(jobId)), routes.retrySlackImport.response); }
+  async previewSlackImport(bytes: Uint8Array) {
+    return this.putBytes(routes.previewSlackImport.path, routes.previewSlackImport.response, bytes, { 'content-type': 'application/zip' });
   }
 
   async browseSpaces() {

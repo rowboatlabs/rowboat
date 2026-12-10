@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { SlackSuggestion, ReviewSlackSuggestion, SlackPeoplePreview, SlackProfileLink, LinkSlackProfileInput, StartSlackImportInput, SlackImportJob, SlackImportPreview, SlackPreviewInput } from './slack-import.js';
 import { MENTION_GRAMMAR } from './mentions.js';
 import { ActivityKind, NewPoll, ThreadListing } from './api.js';
 import { CalendarEntryPatch, CalendarOccurrence, NewCalendarEntry } from './calendar.js';
@@ -168,6 +169,23 @@ export const listAssets = tool({
   description: 'List files in a readable space, including an open space you have not joined. Returns asset IDs for read_asset, asset_history and diff. Set includeDeleted to also list trashed files.',
   input: z.object({ spaceId: SpaceId, includeDeleted: z.boolean().optional() }),
   output: z.object({ entries: z.array(Asset) }),
+});
+
+export const getSlackProfile = tool({ name: 'get_slack_profile', description: 'Read the legacy Slack author and optional Rowboat profile link for an imported message. Requires space membership.', input: z.object({ spaceId: z.string(), messageId: z.string() }), output: SlackProfileLink });
+export const linkSlackProfile = tool({ name: 'link_slack_profile', description: 'As an organization admin, link a Slack sender to an active organization member or unlink with memberId null. A linked member joins this space if listed on the exported channel roster.', input: z.object({ spaceId: z.string(), messageId: z.string() }).extend(LinkSlackProfileInput.shape), output: SlackProfileLink });
+export const previewSlackPeople = tool({ name: 'preview_slack_people', description: 'As an organization admin, review Slack senders and email suggestions before confirming individual member links.', input: StartSlackImportInput, output: SlackPeoplePreview });
+export const startSlackImport = tool({ name: 'start_slack_import', description: 'As an organization admin, import selected Slack channels as private spaces. Each explicitly confirmed link adds the member where the Slack roster includes them. Poll get_slack_import for progress. Supply the same workspace domain and existingChannels append to add unseen messages to your previous destinations.', input: StartSlackImportInput, output: SlackImportJob });
+export const listSlackSuggestions = tool({ name: 'list_slack_suggestions', description: 'As an organization admin, review pending and dismissed email matches for imported spaces you belong to.', input: z.object({}), output: z.object({ suggestions: z.array(SlackSuggestion) }) });
+export const reviewSlackSuggestion = tool({ name: 'review_slack_suggestion', description: 'As an organization admin, approve, dismiss or reopen an individual Slack sender suggestion.', input: ReviewSlackSuggestion, output: z.object({ reviewed: z.literal(true) }) });
+export const listSlackImports = tool({ name: 'list_slack_imports', description: 'List your most recent Slack import jobs.', input: z.object({}), output: z.object({ jobs: z.array(SlackImportJob) }) });
+export const getSlackImport = tool({ name: 'get_slack_import', description: 'Read progress and destinations of your Slack import job.', input: z.object({ jobId: z.string() }), output: SlackImportJob });
+export const retrySlackImport = tool({ name: 'retry_slack_import', description: 'Retry a failed Slack import job, retaining already completed channels.', input: z.object({ jobId: z.string() }), output: SlackImportJob });
+
+export const previewSlackImport = tool({
+  name: 'preview_slack_import',
+  description: 'Preview a Slack JSON export ZIP supplied as base64 (maximum 100 MiB). Returns channel summaries and warnings; creates no spaces, memberships or messages and does not retain the archive.',
+  input: SlackPreviewInput,
+  output: SlackImportPreview,
 });
 
 export const browseSpaces = tool({
@@ -1325,6 +1343,9 @@ export const deleteAgent = tool({
 });
 
 export const mcpTools = [
+  getSlackProfile, linkSlackProfile,
+  previewSlackPeople, startSlackImport, listSlackSuggestions, reviewSlackSuggestion, listSlackImports, getSlackImport, retrySlackImport,
+  previewSlackImport,
   whoami,
   updateProfile,
   listMembers,
@@ -1417,6 +1438,8 @@ export const agentOnlyMcpToolNames: ReadonlySet<string> = new Set([createAgent.n
 
 /** Tool names whose only effect is reading — no event is appended, nothing is written. */
 export const readOnlyMcpToolNames: ReadonlySet<string> = new Set([
+  getSlackProfile.name, listSlackSuggestions.name, listSlackImports.name, getSlackImport.name,
+  previewSlackPeople.name, previewSlackImport.name,
   whoami.name,
   listMembers.name,
   listSpaces.name,

@@ -32,7 +32,7 @@ export type SpaceKindChoice = 'regular' | 'autonomous'
 /** The DRI choice that is the space's own agent, turned on with it. */
 const OWN_AGENT = '__space-agent__'
 
-export function NewSpaceDialog({ orgId, open, onOpenChange, roster, selfIsAdmin = false, initial, onCreated }: {
+export function NewSpaceDialog({ orgId, open, onOpenChange, roster, selfIsAdmin = false, initial, onCreated, onImport }: {
     orgId: string
     open: boolean
     onOpenChange: (open: boolean) => void
@@ -43,6 +43,8 @@ export function NewSpaceDialog({ orgId, open, onOpenChange, roster, selfIsAdmin 
     /** What the form opens with: the chart opens it autonomous, with the agent dropped there as DRI. */
     initial?: { kind?: SpaceKindChoice; dri?: string }
     onCreated: (space: spaces.Space) => void
+    /** Offered to org admins only: Slack import is an admin tool (2026-12-04). */
+    onImport?: () => void
 }) {
     const directory = useSpaceDirectory(orgId, open)
     const [name, setName] = useState('')
@@ -102,6 +104,7 @@ export function NewSpaceDialog({ orgId, open, onOpenChange, roster, selfIsAdmin 
                     <DialogTitle>Create a space</DialogTitle>
                     <DialogDescription>Choose who can discover and read this space, and whether an agent runs it.</DialogDescription>
                 </DialogHeader>
+                {selfIsAdmin && onImport && <Button variant="outline" disabled={submitting} onClick={() => { onOpenChange(false); onImport() }}>Import from Slack</Button>}
                 <form className="flex flex-col gap-4" onSubmit={(event) => { event.preventDefault(); void create() }}>
                     <label className="text-base">Name<Input autoFocus maxLength={128} value={name} onChange={(event) => setName(event.target.value)} placeholder="Space name" /></label>
                     <fieldset className="space-y-3" disabled={submitting}>

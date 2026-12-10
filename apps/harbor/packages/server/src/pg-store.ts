@@ -590,6 +590,108 @@ function connectionEventOf(r: ConnectionEventRow): StoredConnectionEvent {
 }
 
 export class PgStore implements Store {
+  async recordProfileEmail(memberId: string, email: string | null) {
+    if (email === null) {
+      await this.sql.query('delete from profile_emails where org_id=$1 and member_id=$2', [this.orgId, memberId]);
+      return;
+    }
+    await this.sql.query(`insert into profile_emails(org_id,member_id,email)
+      select org_id,id,$3 from members where org_id=$1 and id=$2 and removed_at is null and deactivated_at is null
+      on conflict (org_id,member_id) do update set email=excluded.email
+      where profile_emails.email is distinct from excluded.email`, [this.orgId, memberId, email]);
+  }
+  async reviewEmails(): Promise<{ id: string; email: string }[]> {
+    return this.sql.query('select member_id as id, email from profile_emails where org_id=$1 and email is not null', [this.orgId]);
+  }
+  async saveSlackCandidates(spaceId: string, workspace: string, people: import('./imports/slack.js').SlackEmailCandidate[]) {
+    await this.sql.query(`insert into slack_suggestions(org_id,space_id,workspace,user_id,email_hash,name,deactivated)
+      select $1,$2,$3,x."userId",x.hash,x.name,x.deactivated from jsonb_to_recordset($4::jsonb)
+        as x("userId" text, hash text, name text, deactivated boolean)
+      where x.hash is not null or exists (select 1 from slack_suggestions p
+        where p.space_id=$2 and p.workspace=$3 and p.user_id=x."userId")
+      on conflict(space_id,workspace,user_id) do update set
+        email_hash=excluded.email_hash, name=excluded.name, deactivated=excluded.deactivated`,
+      [this.orgId, spaceId, workspace, JSON.stringify(people)]);
+  }
+  async setSlackRoster(spaceId: string, memberIds: string[]) {
+    await this.sql.query('update slack_import_sources set member_ids=$3::jsonb where org_id=$1 and space_id=$2',
+      [this.orgId, spaceId, JSON.stringify(memberIds)]);
+  }
+  async onSlackRoster(spaceId: string, workspace: string, userId: string) {
+    const rows = await this.sql.query('select 1 from slack_import_sources where org_id=$1 and space_id=$2 and workspace=$3 and member_ids ? $4',
+      [this.orgId, spaceId, workspace, userId]);
+    return rows.length > 0;
+  }
+  async slackSuggestions(actorId: string, key?: import('@rowboat/spaces-protocol').ReviewSlackSuggestion) {
+    type Suggestion = import('./store.js').StoredSlackSuggestion;
+    const args = key ? [this.orgId, actorId, key.destinations.map(d => d.spaceId), key.workspace, key.userId] : [this.orgId, actorId];
+    const target = key ? 'and p.space_id=any($3::text[]) and p.workspace=$4 and p.user_id=$5' : '';
+    const dismissed = await this.sql.query<{ match: Suggestion }>(`
+      select p.dismissed_match as match from slack_suggestions p join memberships a on a.space_id=p.space_id and a.member_id=$2
+      where p.org_id=$1 and p.dismissed_match is not null ${target}
+      order by p.dismissed_match->>'spaceName',p.space_id,p.workspace,p.user_id`, args);
+    const current = await this.sql.query<Suggestion>(`
+      with pending as (select p.* from slack_suggestions p
+        join memberships a on a.space_id=p.space_id and a.member_id=$2
+        where p.org_id=$1 and p.email_hash is not null and p.dismissed_match is null ${target}
+          and not exists (select 1 from slack_profile_links l where (l.space_id,l.workspace,l.user_id)=(p.space_id,p.workspace,p.user_id))),
+      eligible as (select e.email,min(e.member_id) member_id from profile_emails e
+        join members m on m.org_id=e.org_id and m.id=e.member_id
+        where e.org_id=$1 and m.kind='human' and m.deactivated_at is null and m.removed_at is null
+        and e.email is not null group by e.email having count(*)=1),
+      digests as materialized (select w.workspace,e.*,encode(sha256(convert_to(w.workspace || chr(10) || e.email,'UTF8')),'hex') hash
+        from (select distinct workspace from pending) w cross join eligible e)
+      select p.space_id as "spaceId",p.workspace,p.user_id as "userId",coalesce(p.name,p.user_id) as name,p.deactivated,
+        e.email,e.member_id as "memberId",m.display_name as "memberName",s.name as "spaceName",s.archived,false as dismissed,
+        src.member_ids ? p.user_id as "onRoster"
+      from pending p join digests e on e.workspace=p.workspace and e.hash=p.email_hash
+      join members m on m.org_id=p.org_id and m.id=e.member_id
+      join profile_emails v on v.org_id=m.org_id and v.member_id=m.id and v.email=e.email
+      join spaces s on s.id=p.space_id join slack_import_sources src on src.space_id=s.id and src.workspace=p.workspace
+      order by s.name,p.space_id,p.workspace,p.user_id ${key ? 'for share of m,v' : ''}`,
+      args);
+    return [...current, ...dismissed.map(row => row.match)];
+  }
+  async setSlackSuggestionDismissed(spaceId: string, workspace: string, userId: string, match: import('./store.js').StoredSlackSuggestion | null) {
+    await this.sql.query('update slack_suggestions set dismissed_match=$5::jsonb where org_id=$1 and space_id=$2 and workspace=$3 and user_id=$4',
+      [this.orgId, spaceId, workspace, userId, match ? JSON.stringify({ ...match, dismissed: true }) : null]);
+  }
+  async resolveSlackSuggestion(spaceId: string, workspace: string, userId: string) {
+    await this.sql.query('update slack_suggestions set email_hash=null,dismissed_match=null where org_id=$1 and space_id=$2 and workspace=$3 and user_id=$4',
+      [this.orgId, spaceId, workspace, userId]);
+  }
+  async getSlackProfileLink(spaceId: string, workspace: string, userId: string): Promise<string | undefined> {
+    return (await this.sql.query<{member_id: string}>('select member_id from slack_profile_links where space_id=$1 and workspace=$2 and user_id=$3', [spaceId, workspace, userId]))[0]?.member_id;
+  }
+  async putSlackProfileLink(spaceId: string, workspace: string, userId: string, memberId: string | null): Promise<void> {
+    if (memberId === null) { await this.sql.query('delete from slack_profile_links where space_id=$1 and workspace=$2 and user_id=$3', [spaceId, workspace, userId]); return; }
+    await this.sql.query('insert into slack_profile_links(space_id,workspace,user_id,member_id,org_id) values($1,$2,$3,$4,$5) on conflict(space_id,workspace,user_id) do update set member_id=excluded.member_id', [spaceId,workspace,userId,memberId,this.orgId]);
+  }
+  async getSlackJobByKey(key: string): Promise<import('./store.js').StoredSlackJob | undefined> {
+    const rows = await this.sql.query<{id:string}>('select id from slack_import_jobs where dedupe_key=$1 and org_id=$2', [key,this.orgId]);
+    return rows[0] ? this.getSlackJob(rows[0].id) : undefined;
+  }
+  async putSlackJob(r: import('./store.js').StoredSlackJob): Promise<void> {
+    await this.sql.query(`insert into slack_import_jobs(id, owner_id, dedupe_key, job, payload, org_id) values ($1,$2,$3,$4::jsonb,$5::jsonb,$6)
+      on conflict(id) do update set job=excluded.job, payload=excluded.payload`, [r.job.id, r.ownerId, r.key, JSON.stringify(r.job), r.payload ? JSON.stringify(r.payload) : null,this.orgId]);
+  }
+  async getSlackJob(id: string): Promise<import('./store.js').StoredSlackJob | undefined> {
+    const rows = await this.sql.query<{owner_id:string;dedupe_key:string;job:import('@rowboat/spaces-protocol').SlackImportJob;payload:import('./imports/slack.js').SlackPreview|null}>('select * from slack_import_jobs where id=$1 and org_id=$2',[id,this.orgId]);
+    const r=rows[0]; return r ? {ownerId:r.owner_id,key:r.dedupe_key,job:r.job,payload:r.payload} : undefined;
+  }
+  async listSlackJobs(ownerId?: string): Promise<import('./store.js').StoredSlackJob[]> {
+    const rows = await this.sql.query<{owner_id:string;dedupe_key:string;job:import('@rowboat/spaces-protocol').SlackImportJob}>(ownerId === undefined
+      ? `select owner_id,dedupe_key,job from slack_import_jobs where org_id=$1 and job->>'status' in ('queued','running') order by job->>'createdAt' limit 20`
+      : `select owner_id,dedupe_key,job from slack_import_jobs where owner_id=$1 and org_id=$2 order by (job->>'status' in ('queued','running')) desc, job->>'createdAt' desc limit 100`, ownerId === undefined ? [this.orgId] : [ownerId,this.orgId]);
+    return rows.map(r=>({ownerId:r.owner_id,key:r.dedupe_key,job:r.job,payload:null}));
+  }
+  async getSlackSource(ownerId:string, workspace:string, channelId:string): Promise<string|undefined> {
+    return (await this.sql.query<{space_id:string}>('select space_id from slack_import_sources where owner_id=$1 and workspace=$2 and channel_id=$3 and org_id=$4',[ownerId,workspace,channelId,this.orgId]))[0]?.space_id;
+  }
+  async putSlackSource(ownerId:string, workspace:string, channelId:string, spaceId:string): Promise<void> {
+    await this.sql.query('insert into slack_import_sources(owner_id,workspace,channel_id,space_id,org_id) values($1,$2,$3,$4,$5)',[ownerId,workspace,channelId,spaceId,this.orgId]);
+  }
+
   private readonly als = new AsyncLocalStorage<SqlExecutor>();
 
   /**
@@ -648,9 +750,12 @@ export class PgStore implements Store {
     return this.als.getStore() ?? this.db;
   }
 
-  async withSpaceLock<T>(spaceId: string, fn: () => Promise<T>): Promise<T> {
+  async withSpaceLock<T>(spaceId: string | string[], fn: () => Promise<T>): Promise<T> {
     return this.db.withTransaction(async (tx) => {
-      await tx.query('select pg_advisory_xact_lock(hashtext($1))', [spaceId]);
+      // A sender approval can cover several channels. Consistent ordering avoids competing approvals deadlocking (PR #1381, 2026-12-04).
+      for (const id of Array.isArray(spaceId) ? [...new Set(spaceId)].sort() : [spaceId]) {
+        await tx.query('select pg_advisory_xact_lock(hashtext($1))', [id]);
+      }
       return this.als.run(tx, fn);
     });
   }
@@ -755,6 +860,7 @@ export class PgStore implements Store {
          where org_id = $1 and id = $2`,
         [this.orgId, memberId, at],
       );
+      await tx.query('delete from profile_emails where org_id = $1 and member_id = $2', [this.orgId, memberId]);
       await tx.query('delete from push_tokens where org_id = $1 and member_id = $2', [this.orgId, memberId]);
       await tx.query(
         `update agent_keys set revoked_at = coalesce(revoked_at, $3)
@@ -771,6 +877,7 @@ export class PgStore implements Store {
          where org_id = $1 and id = $2`,
         [this.orgId, memberId, at],
       );
+      await tx.query('delete from profile_emails where org_id = $1 and member_id = $2', [this.orgId, memberId]);
       await tx.query('delete from push_tokens where org_id = $1 and member_id = $2', [this.orgId, memberId]);
       await tx.query(
         `update agent_keys set revoked_at = coalesce(revoked_at, $3)
@@ -1617,8 +1724,8 @@ export class PgStore implements Store {
 
   async appendMessage(message: Message): Promise<void> {
     await this.sql.query(
-      `insert into messages (id, space_id, thread_root, author, body, posted_at, stream_offset, reply_count, last_reply_at, anchor_change_set_id, poll, mentions, mentions_here, mentions_rowboat, search_text, approval, summary, people_only, secrets, session_title, calendar_entry, task, chart_proposal, browser_login)
-       values ($1, $2, $3, $4::jsonb, $5, $6, $7, $8, $9, $10, $11::jsonb, $12::jsonb, $13, $14, $15, $16::jsonb, $17, $18, $19::jsonb, $20, $21::jsonb, $22::jsonb, $23::jsonb, $24::jsonb)`,
+      `insert into messages (id, space_id, thread_root, author, body, posted_at, stream_offset, reply_count, last_reply_at, anchor_change_set_id, poll, mentions, mentions_here, mentions_rowboat, search_text, approval, summary, people_only, secrets, session_title, edited_at, deleted_at, calendar_entry, task, chart_proposal, browser_login)
+       values ($1, $2, $3, $4::jsonb, $5, $6, $7, $8, $9, $10, $11::jsonb, $12::jsonb, $13, $14, $15, $16::jsonb, $17, $18, $19::jsonb, $20, $21, $22, $23::jsonb, $24::jsonb, $25::jsonb, $26::jsonb)`,
       [
         message.id,
         message.spaceId,
@@ -1640,6 +1747,8 @@ export class PgStore implements Store {
         message.peopleOnly === true,
         message.secrets ? JSON.stringify(message.secrets) : null,
         message.session?.title ?? null,
+        message.editedAt ?? null,
+        message.deletedAt ?? null,
         message.calendarEntry ? JSON.stringify(message.calendarEntry) : null,
         message.task ? JSON.stringify(message.task) : null,
         message.chartProposal ? JSON.stringify(message.chartProposal) : null,

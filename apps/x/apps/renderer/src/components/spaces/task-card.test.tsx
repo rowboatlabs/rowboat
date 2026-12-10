@@ -48,6 +48,10 @@ beforeEach(() => {
 })
 
 describe('the task card', () => {
+    // A fixed today (2026-12-10): a due date that is today reads "Due today", so these failed on the 10th.
+    beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-12-01T12:00:00')) })
+    afterEach(() => { vi.useRealTimers() })
+
     it('shows the task: title, status, description, who has it, who reviews it, when it is due and how many outputs', () => {
         mount(task({ description: 'Everything before 1.3', status: 'in_progress', assignee: 'gagan', reviewer: 'arjun', due: '2026-12-10', outputs: [{ title: 'PR', url: 'https://example.com/1' }, { title: 'Doc', url: 'https://example.com/2' }] }))
         expect(screen.getByText('Ship the launch')).toBeInTheDocument()

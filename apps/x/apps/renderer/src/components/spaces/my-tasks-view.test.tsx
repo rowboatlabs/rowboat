@@ -29,6 +29,10 @@ afterEach(cleanup)
 beforeEach(() => { resetTaskStore(); onOpenTask.mockClear(); onOpenSpaceTasks.mockClear() })
 
 describe('My tasks', () => {
+    // A fixed today (2026-12-10): a due date that is today reads "Due today", so these failed on the 10th.
+    beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-12-01T12:00:00')) })
+    afterEach(() => { vi.useRealTimers() })
+
     it('lists the caller’s tasks grouped by space, in the rail’s order, with a count', () => {
         mine.entry = { loaded: true, tasks: [task('a', 'D1'), task('b', 'S2', { status: 'blocked', blocked: 'needs a key' }), task('c', 'S1', { due: '2026-12-10' }), task('d', 'S2')] }
         mount()

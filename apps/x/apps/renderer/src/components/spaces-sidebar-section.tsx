@@ -1,3 +1,4 @@
+import { SlackImportDialog } from './spaces/slack-import-preview'
 import { canInvite, useOrgSettings } from '@/hooks/use-org-settings'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Archive, Bell, ChevronDown, ChevronRight, CornerDownRight, Hash, LogIn, MessagesSquare, MoreHorizontal, Settings, Pencil, Plus, RotateCw, UserPlus, Lock } from 'lucide-react'
@@ -73,6 +74,7 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
     let forYou = 0
     for (const [key, badge] of unread) if (key.startsWith(`${org.id}/`)) forYou += badge.forYou
     // The New chat sheet, opened on the screen the click meant: a group, a message, or the menu.
+    const [importing, setImporting] = useState(false)
     const [creating, setCreating] = useState(false)
     // Rename-in-place: the row's label becomes an input.
     const [renamingId, setRenamingId] = useState<string | null>(null)
@@ -415,8 +417,9 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
                     </SidebarMenu>
                 </div>
             )}
-            <NewSpaceDialog orgId={org.id} open={creating} onOpenChange={setCreating} roster={profileRoster} selfIsAdmin={selfIsAdmin}
+            <NewSpaceDialog orgId={org.id} open={creating} onOpenChange={setCreating} roster={profileRoster} selfIsAdmin={selfIsAdmin} onImport={() => setImporting(true)}
                 onCreated={(space) => { onChanged(); onOpenSpace(org.id, space.id) }} />
+            {selfIsAdmin && <SlackImportDialog orgId={org.id} open={importing} onOpenChange={setImporting} onOpenSpace={onOpenSpace} />}
             <NewDirectDialog org={org} open={newDirectOpen} onOpenChange={setNewDirectOpen} onOpened={onOpenSpace} />
             <InviteDialog org={org} open={inviteOpen} onOpenChange={setInviteOpen} />
         </>

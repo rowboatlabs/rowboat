@@ -408,7 +408,31 @@ export interface StoredWakeUpRun {
   attempts: number;
 }
 
+type SlackSuggestion = import('@rowboat/spaces-protocol').SlackSuggestion;
+export type StoredSlackSuggestion = Omit<SlackSuggestion, 'destinations'> & SlackSuggestion['destinations'][number];
+
+export interface StoredSlackJob {
+  ownerId: string;
+  key: string;
+  job: import('@rowboat/spaces-protocol').SlackImportJob;
+  payload: import('./imports/slack.js').SlackPreview | null;
+}
+
 export interface Store {
+  getSlackProfileLink(spaceId: string, workspace: string, userId: string): Promise<string | undefined>;
+  putSlackProfileLink(spaceId: string, workspace: string, userId: string, memberId: string | null): Promise<void>;
+  saveSlackCandidates(spaceId: string, workspace: string, people: import('./imports/slack.js').SlackEmailCandidate[]): Promise<void>;
+  slackSuggestions(actorId: string, key?: import('@rowboat/spaces-protocol').ReviewSlackSuggestion): Promise<StoredSlackSuggestion[]>;
+  setSlackSuggestionDismissed(spaceId: string, workspace: string, userId: string, match: StoredSlackSuggestion | null): Promise<void>;
+  resolveSlackSuggestion(spaceId: string, workspace: string, userId: string): Promise<void>;
+  setSlackRoster(spaceId: string, memberIds: string[]): Promise<void>;
+  onSlackRoster(spaceId: string, workspace: string, userId: string): Promise<boolean>;
+  getSlackJobByKey(key: string): Promise<StoredSlackJob | undefined>;
+  putSlackJob(record: StoredSlackJob): Promise<void>;
+  getSlackJob(id: string): Promise<StoredSlackJob | undefined>;
+  listSlackJobs(ownerId?: string): Promise<StoredSlackJob[]>;
+  getSlackSource(ownerId: string, workspace: string, channelId: string): Promise<string | undefined>;
+  putSlackSource(ownerId: string, workspace: string, channelId: string, spaceId: string): Promise<void>;
   // members (org-level)
   getMember(id: string): Promise<Member | undefined>;
   putMember(member: Member): Promise<void>;
@@ -419,6 +443,8 @@ export interface Store {
   setAgentSuper(id: string, superAgent: SuperAgent | null): Promise<void>;
   /** An agent's description (its title) and instructions, both whole: null clears one (2026-10-29). */
   setAgentProfile(id: string, profile: { title: string | null; instructions: string | null }): Promise<void>;
+  recordProfileEmail(memberId: string, email: string | null): Promise<void>;
+  reviewEmails(): Promise<{ id: string; email: string }[]>;
   /** The whole org roster — operator-side reads only (the mentions backfill). */
   listAllMembers(): Promise<Member[]>;
   /** A space's roster in join order — one statement (2026-09-22). */
@@ -950,5 +976,5 @@ export interface Store {
   clearGraph(spaceId: string): Promise<void>;
 
   // atomicity
-  withSpaceLock<T>(spaceId: string, fn: () => Promise<T>): Promise<T>;
+  withSpaceLock<T>(spaceId: string | string[], fn: () => Promise<T>): Promise<T>;
 }
