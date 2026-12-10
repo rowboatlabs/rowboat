@@ -222,12 +222,12 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, k
     // What a handover's tool did, the moment it is done, rather than after the turn has put it into words.
     useEffect(() => window.ipc.on('huddle:tool', ({ turnId, event }) => {
         const active = activeRef.current.get(turnId)
-        const line = active ? quickResult(event) : null
+        const line = active ? quickResult(event, (id) => team?.find((m) => m.id === id)?.name) : null
         if (!active || !line || endedRef.current) return
         if (!active.told) resultMsRef.current.push(Date.now() - active.at)
         active.told = true
         tell('commentary', line, active.handover)
-    }), [tell])
+    }), [tell, team])
 
     const reconnectRef = useRef<(why: string) => void>(() => {})
     const onEvent = useCallback((event: LiveServerEvent) => {
