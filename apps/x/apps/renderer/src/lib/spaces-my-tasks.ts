@@ -1,7 +1,7 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import type { spaces } from '@x/shared'
 import { subscribeSpacesFeed } from '@/lib/spaces-feed'
-import { noteTaskRefs, noteTasks } from '@/lib/spaces-tasks'
+import { newerTask, noteTaskRefs, noteTasks, useSpaceTasks } from '@/lib/spaces-tasks'
 
 // Your tasks in an org (harbor myTasks, 2026-12-01, "pods, org charts and
 // tasks"): the rail's My tasks row and its page read one list per org.
@@ -96,6 +96,49 @@ export function tasksBySpace(tasks: readonly spaces.Task[], spaceOrder: readonly
         return at === -1 ? spaceOrder.length : at
     }
     return [...groups.entries()].sort(([a], [b]) => rank(a) - rank(b)).map(([spaceId, list]) => ({ spaceId, tasks: list }))
+}
+
+// --- the Tasks tab's badge ----------------------------------------------------------
+
+// The Tasks tab counts what waits on you (2026-12-10, spaces-ux
+// plans/tasks-tab-badge.md). Every other header tab said when something was
+// waiting and Tasks said nothing, and with the rail's My tasks row gone
+// (2026-12-07) the only way to know was to open the tab and read the list. The
+// rule is narrower than Harbor's myTasks: a task of yours that is in review
+// waits on its reviewer, not on you.
+
+const YOURS_TO_DO: ReadonlySet<spaces.TaskStatus> = new Set(['open', 'in_progress', 'blocked'])
+
+/** Whether a task is yours to act on: yours to do, or yours to review. */
+export function waitsOnYou(task: Pick<spaces.Task, 'assignee' | 'reviewer' | 'status'>, self: string | undefined): boolean {
+    if (!self) return false
+    return (task.assignee === self && YOURS_TO_DO.has(task.status)) || (task.reviewer === self && task.status === 'in_review')
+}
+
+/**
+ * How many of a space's tasks wait on you, from every copy the app holds. The
+ * newer copy of a task decides, so a `task` event that reaches the space's
+ * store moves the count before Harbor's myTasks is asked again.
+ */
+export function countWaitingOnYou(lists: ReadonlyArray<readonly spaces.Task[]>, spaceId: string, self: string | undefined): number {
+    const latest = new Map<string, spaces.Task>()
+    for (const list of lists) {
+        for (const task of list) {
+            if (task.spaceId !== spaceId) continue
+            const known = latest.get(task.id)
+            latest.set(task.id, known ? newerTask(known, task) : task)
+        }
+    }
+    let count = 0
+    for (const task of latest.values()) if (waitsOnYou(task, self)) count++
+    return count
+}
+
+/** The Tasks tab's count for a space: your tasks across the org (read on open) and the space's own store (live). */
+export function useWaitingOnYou(orgId: string, spaceId: string, self: string | undefined): number {
+    const mine = useMyTasks(orgId).tasks
+    const here = useSpaceTasks(orgId, spaceId)
+    return countWaitingOnYou([mine, here], spaceId, self)
 }
 
 /** Forget everything: tests, and nothing else. */

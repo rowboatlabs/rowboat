@@ -18,7 +18,12 @@ vi.mock('@/lib/spaces-my-threads', async (actual) => ({
         { spaceId: 'other', status: 'needs_you' },
     ] }),
 }))
-afterEach(cleanup)
+// Tasks waiting on you here (2026-12-10): the count is lib/spaces-my-tasks.ts's, tested there.
+const waiting = vi.hoisted(() => ({ count: 2, args: [] as unknown[] }))
+vi.mock('@/lib/spaces-my-tasks', () => ({
+    useWaitingOnYou: (...args: unknown[]) => { waiting.args = args; return waiting.count },
+}))
+afterEach(() => { cleanup(); waiting.count = 2 })
 
 const entries: spaces.SpacesAssetEntry[] = [
     { id: 'old', path: 'README.md', version: 1, updatedAt: '2026-09-10T10:00:00Z' },
@@ -27,7 +32,7 @@ const entries: spaces.SpacesAssetEntry[] = [
 ]
 function mount({ direct = false, selection = { kind: 'general' } as RailSelection } = {}) {
     const onSelect = vi.fn()
-    render(<SpaceContentTabs orgId="org" spaceId="space" direct={direct} entries={entries}
+    render(<SpaceContentTabs orgId="org" spaceId="space" selfMemberId="me" direct={direct} entries={entries}
         unreadAssetIds={new Set(['new', 'deleted'])} selection={selection} onSelect={onSelect} />)
     return onSelect
 }
@@ -112,5 +117,21 @@ describe('space content tabs', () => {
             expect(more).toHaveAttribute('aria-current', 'page')
             expect(more).toHaveTextContent('Tasks')
         })
+    })
+
+    it('counts the tasks waiting on you on the Tasks tab, and says so (2026-12-10)', () => {
+        mount()
+        expect(waiting.args).toEqual(['org', 'space', 'me'])
+        expect(tab('Tasks')).toHaveAccessibleName('Tasks 2 tasks waiting on you')
+        cleanup()
+        waiting.count = 1
+        mount()
+        expect(tab('Tasks')).toHaveAccessibleName('Tasks 1 task waiting on you')
+    })
+
+    it('shows no badge on Tasks when nothing waits on you', () => {
+        waiting.count = 0
+        mount()
+        expect(tab('Tasks')).toHaveAccessibleName('Tasks')
     })
 })

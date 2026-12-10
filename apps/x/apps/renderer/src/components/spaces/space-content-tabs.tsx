@@ -5,6 +5,7 @@ import { Pressable } from '@/components/kit/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/kit/dropdown-menu'
 import { UnreadBadge } from '@/components/spaces/unread-badge'
 import { needsYouIn, useMyThreads } from '@/lib/spaces-my-threads'
+import { useWaitingOnYou } from '@/lib/spaces-my-tasks'
 import { streamBadge, useReadStateVersion, type SpaceBadge } from '@/lib/spaces-read-state'
 import type { RailSelection } from '@/lib/spaces-selection'
 import { ALWAYS_SHOWN, HUDDLE_COMPACT_WIDTH, SEARCH_COMPACT_WIDTH, SEARCH_FULL_WIDTH, fitHeader, minimumWidth, type HeaderFit } from '@/lib/spaces-header-fit'
@@ -37,9 +38,11 @@ function titleShortfall(title: HTMLElement) {
 
 const ICONS: Partial<Record<Tab, LucideIcon>> = { files: FileText, calendar: CalendarDays, tasks: ListChecks, graph: Network }
 
-export function SpaceContentTabs({ orgId, spaceId, direct, entries, unreadAssetIds, selection, onSelect, searchRef, titleRef, onCompact, centered = false }: {
+export function SpaceContentTabs({ orgId, spaceId, selfMemberId, direct, entries, unreadAssetIds, selection, onSelect, searchRef, titleRef, onCompact, centered = false }: {
     orgId: string
     spaceId: string
+    /** Whose tasks the Tasks tab counts. */
+    selfMemberId?: string
     direct: boolean
     entries: spaces.SpacesAssetEntry[]
     unreadAssetIds: ReadonlySet<string>
@@ -59,6 +62,11 @@ export function SpaceContentTabs({ orgId, spaceId, direct, entries, unreadAssetI
     // Threads row narrowed to this space, so the two always agree.
     const needsYou = needsYouIn(useMyThreads(orgId).threads, spaceId)
     const discussionBadge = { unread: needsYou, forYou: needsYou }
+    // Tasks counts the tasks that wait on you (2026-12-10, spaces-ux plans/tasks-tab-badge.md):
+    // yours to do or yours to review. A task is always for you, so the dot is red.
+    const waiting = useWaitingOnYou(orgId, spaceId, selfMemberId)
+    const tasksBadge = { unread: waiting, forYou: waiting }
+    const tasksLabel = `${waiting} ${waiting === 1 ? 'task' : 'tasks'} waiting on you`
     const filesBadge = { unread: entries.filter((entry) => !entry.state && unreadAssetIds.has(entry.id)).length, forYou: 0 }
     // A thread opened from the stream or the rail belongs to Messages (2026-12-07): Threads is the list, lit only while it shows.
     const current: Tab = selection.kind === 'discussions' ? 'discussions'
@@ -68,14 +76,14 @@ export function SpaceContentTabs({ orgId, spaceId, direct, entries, unreadAssetI
             : selection.kind === 'graph' ? 'graph'
             : 'messages'
 
-    const tabs: { id: Tab; label: string; badge: SpaceBadge; go: RailSelection }[] = [
+    const tabs: { id: Tab; label: string; badge: SpaceBadge; badgeLabel?: string; go: RailSelection }[] = [
         { id: 'messages', label: 'Messages', badge: streamBadge(orgId, spaceId, direct), go: { kind: 'general' } },
         { id: 'discussions', label: 'Threads', badge: discussionBadge, go: { kind: 'discussions' } },
         { id: 'files', label: 'Files', badge: filesBadge, go: { kind: 'files' } },
         // The space calendar (2026-11-28): every space has one, a DM included.
         { id: 'calendar', label: 'Calendar', badge: { unread: 0, forYou: 0 }, go: { kind: 'calendar' } },
         // The space's tasks (2026-12-01): every space has them, a DM included.
-        { id: 'tasks', label: 'Tasks', badge: { unread: 0, forYou: 0 }, go: { kind: 'tasks' } },
+        { id: 'tasks', label: 'Tasks', badge: tasksBadge, badgeLabel: tasksLabel, go: { kind: 'tasks' } },
         // The Graph tab (2026-11-12) is in every shared space since 2026-12-09: its Team map needs nothing turned on. A DM is two members, and has none.
         ...(direct ? [] : [{ id: 'graph' as const, label: 'Graph', badge: { unread: 0, forYou: 0 }, go: { kind: 'graph' as const } }]),
     ]
@@ -194,7 +202,7 @@ export function SpaceContentTabs({ orgId, spaceId, direct, entries, unreadAssetI
                 className={cn('spaces-segmented-tab', current === tab.id && 'is-selected')}
                 onClick={() => onSelect(tab.go)}>
                 <span>{tab.label}</span>{' '}
-                <UnreadBadge badge={tab.badge} direct={direct} />
+                <UnreadBadge badge={tab.badge} direct={direct} label={tab.badgeLabel} />
             </Pressable>)}
             {folded.length > 0 && <DropdownMenu>
                 <DropdownMenuTrigger asChild>
@@ -218,7 +226,7 @@ export function SpaceContentTabs({ orgId, spaceId, direct, entries, unreadAssetI
                             onSelect={() => onSelect(tab.go)}>
                             {Icon && <Icon />}
                             <span className="flex-1">{tab.label}</span>
-                            <UnreadBadge badge={tab.badge} direct={direct} />
+                            <UnreadBadge badge={tab.badge} direct={direct} label={tab.badgeLabel} />
                         </DropdownMenuItem>
                     })}
                 </DropdownMenuContent>
@@ -226,7 +234,7 @@ export function SpaceContentTabs({ orgId, spaceId, direct, entries, unreadAssetI
         </nav>
         <div ref={measureRef} aria-hidden="true" className="spaces-tabs-measure">
             {tabs.map((tab) => <span key={tab.id} data-measure="tab" className="spaces-segmented-tab is-selected">
-                <span>{tab.label}</span>{' '}<UnreadBadge badge={tab.badge} direct={direct} />
+                <span>{tab.label}</span>{' '}<UnreadBadge badge={tab.badge} direct={direct} label={tab.badgeLabel} />
             </span>)}
             {[{ id: 'more', label: 'More' }, ...foldable].map(({ id, label }) => <span key={id} data-measure="more" data-tab={id}
                 className="spaces-segmented-tab spaces-segmented-more is-selected">
