@@ -822,6 +822,8 @@ export interface Store {
   listInvocationsForAgent(agentId: string, states: InvocationState[]): Promise<Invocation[]>;
   /** One agent's invocations in one conversation, in the order their messages were posted. */
   listConversationInvocations(agentId: string, spaceId: string, threadRootId: string): Promise<Invocation[]>;
+  /** Conversations where a message is queued behind a working turn last heard from before `before`. */
+  listSilentConversations(before: string): Promise<Array<{ agentId: string; spaceId: string; threadRootId: string }>>;
   /** A space's invocations (one thread's, when given), newest message first. */
   listSpaceInvocations(spaceId: string, threadRootId: string | null, limit: number): Promise<Invocation[]>;
   /** A space's delivered invocations since a time, counted by who asked which agent, most asked first (getSpaceTeam, 2026-12-09). */

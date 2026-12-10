@@ -54,13 +54,22 @@ const ACTIVITY_EVERY_MS = 5_000;
  * stream connects (a new workspace refuses the stream while it boots, and a
  * short turn is over in seconds), and Replicas keeps the stream busy with
  * events about other things, so only events about this chat count (found
- * live 2026-10-01). Tests shorten both.
+ * live 2026-10-01). `startWithinMs` is how long a chat with nothing running
+ * may go without showing this request before it counts as never started, as
+ * Conductor's does (2026-12-10): reports that it is working keep Harbor's own
+ * thirty-minute limit away, so the wait needs an end here. Tests shorten all three.
  */
 export interface FollowTiming {
   quietMs: number;
   tickMs: number;
+  startWithinMs: number;
 }
-const DEFAULT_TIMING: FollowTiming = { quietMs: 20_000, tickMs: 5_000 };
+const DEFAULT_TIMING: FollowTiming = { quietMs: 20_000, tickMs: 5_000, startWithinMs: 20 * 60_000 };
+/** Reading back through a chat's history for a request: a page (Replicas ends one at about 4 MB, so often far fewer events; live 2026-12-10), and the most pages. */
+const HISTORY_PAGE = 500;
+const MAX_HISTORY_PAGES = 40;
+/** How far Replicas's clock may be from Harbor's when history older than a request is ruled out. */
+const CLOCK_MARGIN_MS = 10 * 60_000;
 /** How long Replicas trouble is retried before the invocation fails. */
 const RETRY_FOR_MS = 5 * 60_000;
 /** Coding agents whose steering and Stop through Replicas were checked live (2026-12-05); the others keep queueing and offer no Stop. */
@@ -118,12 +127,15 @@ export class ReplicasConnector implements RunningConnector {
   /** Ends every retry wait at once when the connector stops. */
   private readonly stopping = new AbortController();
   private declared = '';
+  private readonly timing: FollowTiming;
 
   constructor(
     private readonly env: ConnectorEnv,
     private readonly api: () => Promise<ReplicasApi>,
-    private readonly timing: FollowTiming = DEFAULT_TIMING,
-  ) {}
+    timing: Partial<FollowTiming> = {},
+  ) {
+    this.timing = { ...DEFAULT_TIMING, ...timing };
+  }
 
   start(): this {
     this.unsubscribe = this.env.subscribe((frame) => this.onFrame(frame));
@@ -397,8 +409,7 @@ export class ReplicasConnector implements RunningConnector {
       : await this.withReplicas(correction, async (api) => {
           const queued = (await api.queue(workspaceId, chatId)).find((m) => m.message.includes(marker));
           if (queued) return queued.steered || (await api.steer(workspaceId, chatId, queued.id)) ? 'folded' : 'own';
-          const history = await api.history(workspaceId, chatId, 500);
-          return history.some((e) => JSON.stringify(e.payload ?? '').includes(marker)) ? 'heard' : 'never';
+          return (await this.turnFromHistory(api, record, correction)) ? 'heard' : 'never';
         });
     if (where === undefined) return; // failed already
     if (where === 'never') return this.report(correction, { state: 'queued', steers: correction.steers! });
@@ -413,12 +424,27 @@ export class ReplicasConnector implements RunningConnector {
   private async follow(invocation: Invocation, record: ThreadRecord): Promise<void> {
     const events: AgentEvent[] = [];
     let started = false;
+    /** The chat's history has shown this request begun: not looked for again. */
+    let begun = false;
+    let idleSince: number | undefined;
     let lastReport = Date.now();
     let lastActivity = '';
     let lastActivityAt = 0;
     let backoff = 1_000;
     const deadline = () => Date.now() + RETRY_FOR_MS;
     let giveUpAt = deadline();
+    // Whether it is over, from the chat itself. With nothing running there for `startWithinMs` and no sign of this
+    // request, it is: ended, if the stream said it started, else it never will.
+    const check = async (api: ReplicasApi): Promise<'finished' | 'never started' | undefined> => {
+      const now = await this.meanwhile(api, invocation, record, begun);
+      if (now === 'finished') return now;
+      if (now === 'running') started = begun = true;
+      idleSince = now === 'idle' ? (idleSince ?? Date.now()) : undefined;
+      if (idleSince === undefined || Date.now() - idleSince < this.timing.startWithinMs) return undefined;
+      return started ? 'finished' : 'never started';
+    };
+    const over = (how: 'finished' | 'never started'): Promise<void> =>
+      how === 'finished' ? this.finish(invocation, record, events, false) : this.neverStarted(invocation);
 
     const link = workspaceLink(record.workspaceId!);
     this.followed.set(invocation.id, record);
@@ -431,7 +457,7 @@ export class ReplicasConnector implements RunningConnector {
       // The last word about this thread's chat; silence past `quietMs` means check the chat directly.
       let lastOursAt = Date.now();
       let checking = false;
-      let finishedMeanwhile = false;
+      let overMeanwhile: 'finished' | 'never started' | undefined;
       const tick = setInterval(() => {
         void this.interrupt(invocation.id, record);
         if (Date.now() - lastReport >= HEARTBEAT_MS) {
@@ -442,13 +468,8 @@ export class ReplicasConnector implements RunningConnector {
         checking = true;
         void (async () => {
           try {
-            const now = await this.meanwhile(await this.api(), invocation, record);
-            if (now === 'finished') {
-              finishedMeanwhile = true;
-              abort.abort();
-            } else if (now === 'running') {
-              started = true;
-            }
+            overMeanwhile = await check(await this.api());
+            if (overMeanwhile) abort.abort();
           } catch {
             // the stream loop deals with Replicas trouble
           } finally {
@@ -460,10 +481,9 @@ export class ReplicasConnector implements RunningConnector {
       try {
         const api = await this.api();
         // What happened while no stream was open shows in the chat's state and history.
-        const meanwhile = await this.meanwhile(api, invocation, record);
+        const how = await check(api);
         giveUpAt = deadline(); // Replicas answered: trouble so far is over
-        if (meanwhile === 'finished') return this.finish(invocation, record, events, false);
-        if (meanwhile === 'running') started = true;
+        if (how) return over(how);
         for await (const event of api.events(record.workspaceId!, abort.signal)) {
           backoff = 1_000;
           giveUpAt = deadline();
@@ -481,6 +501,7 @@ export class ReplicasConnector implements RunningConnector {
           }
           if (chatId !== record.chatId) continue;
           lastOursAt = Date.now();
+          idleSince = undefined; // something runs there, if only what this waits behind
           if (event.type === 'chat.interrupted' && this.stops.has(invocation.id)) return this.cancelled(invocation);
           if (event.type === 'chat.turn.started') {
             const ours = !record.turn?.replicasMessageId || payload.messageId === record.turn.replicasMessageId;
@@ -510,7 +531,7 @@ export class ReplicasConnector implements RunningConnector {
         this.aborts.delete(abort);
       }
       if (this.stopped) return;
-      if (finishedMeanwhile) return this.finish(invocation, record, events, false);
+      if (overMeanwhile) return over(overMeanwhile);
       if (Date.now() > giveUpAt) return this.fail(invocation, 'Lost touch with Replicas for several minutes. Mention me again to pick it back up.');
       await sleep(backoff, this.stopping.signal);
       backoff = Math.min(backoff * 2, 30_000);
@@ -521,33 +542,57 @@ export class ReplicasConnector implements RunningConnector {
    * On (re)connecting, where this request stands, from the chat's state and
    * history: `finished` only when the chat is idle AND the agent answered after
    * this request's marker (idle alone can mean it hasn't started: queued, or
-   * the workspace waking); `running` when the agent has begun on it.
+   * the workspace waking); `running` when the agent has begun on it. Not begun
+   * is `waiting` behind other work in the chat, or `idle` when there is none.
    */
-  private async meanwhile(api: ReplicasApi, invocation: Invocation, record: ThreadRecord): Promise<'finished' | 'running' | 'waiting'> {
+  private async meanwhile(api: ReplicasApi, invocation: Invocation, record: ThreadRecord, begun: boolean): Promise<'finished' | 'running' | 'waiting' | 'idle'> {
     const chats = await api.chats(record.workspaceId!);
     if (!record.chatId) {
       const ours = pickChat(chats, this.codingAgent());
-      if (!ours) return 'waiting'; // not created yet: the stream will say
+      if (!ours) return 'idle'; // not created yet: the stream will say
       record.chatId = ours;
       await this.patch(invocation.conversation.spaceId, invocation.conversation.threadRootId, (r) => ({ ...r, chatId: ours }));
     }
     const chat = chats.find((c) => c.id === record.chatId);
+    if (!chat) return 'idle';
+    const idle = chat.processing === false;
     // Interrupted and idle is the end, even before it said anything.
-    if (chat?.processing === false && this.interrupted.has(invocation.id)) return 'finished';
-    const after = await this.turnFromHistory(api, record, invocation.trigger.messageId);
-    if (!chat || !after || after.length === 0) return 'waiting';
-    return chat.processing === false ? 'finished' : 'running';
+    if (idle && this.interrupted.has(invocation.id)) return 'finished';
+    if (begun || (await this.turnFromHistory(api, record, invocation))?.length) return idle ? 'finished' : 'running';
+    return idle ? 'idle' : 'waiting';
   }
 
-  /** This request's events in the chat's history: everything after its marker. */
-  private async turnFromHistory(api: ReplicasApi, record: ThreadRecord, triggerMessageId: string): Promise<AgentEvent[] | undefined> {
-    const history = await api.history(record.workspaceId!, record.chatId!, 500);
-    const marker = requestMarker(triggerMessageId);
-    let at = -1;
-    history.forEach((event, i) => {
-      if (JSON.stringify(event.payload ?? '').includes(marker)) at = i;
-    });
-    return at < 0 ? undefined : history.slice(at + 1);
+  /**
+   * This request's events in the chat's history, everything after its marker
+   * (of a turn longer than a page, its newest page), or undefined when the
+   * request isn't there. Read back a page at a time, as far as the request
+   * could be: a long turn puts its marker pages back, and looking only at the
+   * newest made one that Harbor restarted during read as never started, so its
+   * end went unnoticed and its thread waited forever (found live 2026-12-09,
+   * when the newest page of a 67-minute turn held its last 28 minutes).
+   */
+  private async turnFromHistory(api: ReplicasApi, record: ThreadRecord, invocation: Invocation): Promise<AgentEvent[] | undefined> {
+    const marker = requestMarker(invocation.trigger.messageId);
+    const earliest = Date.parse(invocation.createdAt) - CLOCK_MARGIN_MS;
+    let newest: AgentEvent[] | undefined;
+    let cursor: string | undefined;
+    for (let page = 0; page < MAX_HISTORY_PAGES; page++) {
+      const { events, before } = await api.history(record.workspaceId!, record.chatId!, HISTORY_PAGE, cursor);
+      newest ??= events;
+      let at = -1;
+      events.forEach((event, i) => {
+        if (JSON.stringify(event.payload ?? '').includes(marker)) at = i;
+      });
+      if (at >= 0) return page === 0 ? events.slice(at + 1) : newest;
+      if (!before || before === cursor || Date.parse(events[0]?.timestamp ?? '') < earliest) return undefined;
+      cursor = before;
+    }
+    return undefined;
+  }
+
+  private async neverStarted(invocation: Invocation): Promise<void> {
+    if (this.stops.has(invocation.id)) return this.cancelled(invocation);
+    await this.fail(invocation, 'Replicas didn\'t start on this within 20 minutes. Mention me again to retry.');
   }
 
   private async finish(invocation: Invocation, record: ThreadRecord, streamed: AgentEvent[], interrupted: boolean): Promise<void> {
@@ -555,7 +600,7 @@ export class ReplicasConnector implements RunningConnector {
     if (this.stops.has(invocation.id)) return this.cancelled(invocation);
     const kind = this.env.agent.agentKind ?? '';
     // The history is the whole turn; the stream may have gaps from a reconnect.
-    const events = (await this.safe(async () => this.turnFromHistory(await this.api(), record, invocation.trigger.messageId), undefined)) ?? streamed;
+    const events = (await this.safe(async () => this.turnFromHistory(await this.api(), record, invocation), undefined)) ?? streamed;
     const failure = failureOf(kind, events) ?? (interrupted ? 'Replicas stopped before finishing this' : undefined);
     // Only post_message publishes agent speech (2026-12-03). Finishing can release the next
     // invocation, which owns the next delivery record, so update only this invocation here.
@@ -580,8 +625,7 @@ export class ReplicasConnector implements RunningConnector {
       }
       const chats = await api.chats(record.workspaceId!);
       for (const chat of record.chatId ? chats.filter((c) => c.id === record.chatId) : chats) {
-        const history = await api.history(record.workspaceId!, chat.id, 500);
-        if (history.some((e) => JSON.stringify(e.payload ?? '').includes(requestMarker(invocation.trigger.messageId)))) {
+        if (await this.turnFromHistory(api, { ...record, chatId: chat.id }, invocation)) {
           record = { ...record, chatId: chat.id };
           return true;
         }

@@ -387,6 +387,15 @@ describe('the Replicas connector', () => {
     expect(await org.thread(message.id)).toEqual([]);
   });
 
+  it('fails a turn Replicas never starts, rather than show it working forever', async () => {
+    const usual = PLATFORMS.replicas;
+    PLATFORMS.replicas = replicasPlatform(fake.url, { quietMs: 100, tickMs: 50, startWithinMs: 500 });
+    const impatient = await org.agent('claude-code', 'Impatient').finally(() => (PLATFORMS.replicas = usual!));
+    fake.nextTurn = { events: [], hold: true };
+    const { invocations } = await org.post(`${mention(impatient)} anyone there?`);
+    expect(await org.ended(invocations[0]!.id)).toMatchObject({ state: 'failed', error: expect.stringMatching(/didn't start on this/) });
+  });
+
   it('fails at Replicas’s workspace limit with its reason', async () => {
     fake.refuse = { status: 429, error: 'Too many workspaces', paths: /^\/v1\/replica$/ };
     const { invocations } = await org.post(`${mention(claude)} one more thing`);
@@ -712,6 +721,75 @@ describe('the Replicas connector after a restart', () => {
     release();
     await org.harbor.close();
     await store.db.close();
+  });
+
+  // Found live 2026-12-09: a 67-minute turn that a deploy restarted Harbor during. Its marker was no longer on
+  // the history's newest page, so it read as never started: its end was ignored, Stop had nothing to interrupt
+  // in a workspace gone to sleep, and the thread's next message waited behind it for good.
+  describe('in a turn whose request is many pages back in the history', () => {
+    /** Harbor goes down during a long turn; `meanwhile` happens; it comes back. */
+    async function restarted(meanwhile: (held: Awaited<ReturnType<typeof heldTurn>>, store: Awaited<ReturnType<typeof freshStore>>, claude: Member) => Promise<void>) {
+      const store = await freshStore();
+      let org = await new Org(store).start();
+      const spaceId = await org.space();
+      const claude = await org.agent('claude-code', 'Claude');
+      await steering(org, claude);
+      const held = await heldTurn(org, claude, 'ok build this');
+      await until(async () => held.workspace.streams.size > 0, 'the connector to follow');
+      fake.work(held.workspace, 1_200);
+      await org.harbor.close();
+      await meanwhile(held, store, claude);
+      org = new Org(store);
+      org.spaceId = spaceId;
+      await org.start();
+      const close = async () => (await org.harbor.close(), await store.db.close());
+      return { org, claude, ...held, close };
+    }
+
+    it('finishes when the turn does', async () => {
+      const { org, turn, workspace, release, close } = await restarted(async () => {});
+      await until(async () => workspace.streams.size > 0, 'the connector to follow again');
+      release();
+      expect((await org.ended(turn.id)).state).toBe('done');
+      await close();
+    });
+
+    it('says why a turn that ended while Harbor was down failed', async () => {
+      const { org, turn, close } = await restarted(async ({ workspace, release }) => {
+        release();
+        await until(async () => !workspace.chat.busy, 'the turn to end');
+        workspace.chat.history.push({ type: 'claude-result', payload: { type: 'result', subtype: 'error_during_execution', is_error: true, errors: ['Credit balance is too low'] } });
+      });
+      expect(await org.ended(turn.id)).toMatchObject({ state: 'failed', error: 'Credit balance is too low' });
+      await close();
+    });
+
+    it('lets go of one someone stopped, its workspace asleep, and the next message runs', async () => {
+      const { org, claude, root, turn, close } = await restarted(async ({ turn, workspace, release }, store) => {
+        release();
+        await until(async () => !workspace.chat.busy, 'the turn to end');
+        fake.sleep(workspace);
+        await store.store.putInvocation({ ...(await store.store.getInvocation(turn.id))!, stopRequested: true });
+      });
+      expect((await org.ended(turn.id)).state).toBe('cancelled');
+      const { invocations: [next] } = await org.post(`${mention(claude)} it has merge conflicts`, { threadRoot: root.id });
+      expect((await org.ended(next!.id)).state).toBe('done');
+      await close();
+    });
+
+    it('never sends it again when Harbor went down during the send', async () => {
+      const { org, turn, workspace, release, close } = await restarted(async ({ turn, root }, store, claude) => {
+        const at = [claude.id, turn.conversation.spaceId, root.id] as const;
+        const record = (await store.store.getConnectionThread(...at)) as { turn: object };
+        await store.store.putConnectionThread(...at, { ...record, turn: { ...record.turn, sending: true } }, new Date().toISOString());
+      });
+      const sends = fake.sends().length;
+      await until(async () => workspace.streams.size > 0, 'the connector to follow again');
+      release();
+      expect((await org.ended(turn.id)).state).toBe('done');
+      expect(fake.sends()).toHaveLength(sends);
+      await close();
+    });
   });
 
   it('sends a request that never reached Replicas, once it is back', async () => {

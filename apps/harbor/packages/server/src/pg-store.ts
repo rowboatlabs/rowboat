@@ -2487,6 +2487,20 @@ export class PgStore implements Store {
     return rows.map((r) => r.data);
   }
 
+  // `updatedAt` is an ISO string in UTC, so it orders as text.
+  async listSilentConversations(before: string): Promise<Array<{ agentId: string; spaceId: string; threadRootId: string }>> {
+    const rows = await this.sql.query<{ agent_id: string; space_id: string; thread_root_id: string }>(
+      `select distinct agent_id, space_id, thread_root_id
+       from invocations turn
+       where org_id = $1 and state = 'working' and data->>'updatedAt' < $2 and data->>'foldedAt' is null
+         and exists (select 1 from invocations next
+           where next.org_id = turn.org_id and next.agent_id = turn.agent_id and next.state = 'queued'
+             and next.space_id = turn.space_id and next.thread_root_id = turn.thread_root_id)`,
+      [this.orgId, before],
+    );
+    return rows.map((r) => ({ agentId: r.agent_id, spaceId: r.space_id, threadRootId: r.thread_root_id }));
+  }
+
   async listSpaceInvocations(spaceId: string, threadRootId: string | null, limit: number): Promise<Invocation[]> {
     const rows = await this.sql.query<{ data: Invocation }>(
       `select data from invocations

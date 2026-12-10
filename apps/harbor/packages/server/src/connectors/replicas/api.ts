@@ -115,8 +115,8 @@ export interface ReplicasApi {
   /** Workspaces this key created through the API, newest first. */
   recent(limit: number): Promise<Array<{ id: string; name: string }>>;
   chats(workspaceId: string): Promise<ReplicasChat[]>;
-  /** The newest `limit` events of a chat's history. */
-  history(workspaceId: string, chatId: string, limit: number): Promise<AgentEvent[]>;
+  /** A page of a chat's history, oldest event first: its newest `limit`, or those before `cursor`. `before` is the cursor of the page before it, null at the start. */
+  history(workspaceId: string, chatId: string, limit: number, cursor?: string): Promise<{ events: AgentEvent[]; before: string | null }>;
   /** The workspace's event stream until `signal` aborts or the stream ends. */
   events(workspaceId: string, signal: AbortSignal): AsyncGenerator<EngineEvent>;
 }
@@ -209,11 +209,12 @@ export function replicasApi(key: string, base = REPLICAS_API): ReplicasApi {
       const body = await call<{ chats?: ReplicasChat[] }>(`/v1/replica/${encodeURIComponent(workspaceId)}/chats`);
       return body.chats ?? [];
     },
-    async history(workspaceId, chatId, limit) {
-      const body = await call<{ events?: AgentEvent[] }>(
-        `/v1/replica/${encodeURIComponent(workspaceId)}/history?chat_id=${encodeURIComponent(chatId)}&limit=${limit}`,
+    async history(workspaceId, chatId, limit, cursor) {
+      // The OpenAPI spells the cursor in snake case, where the live API has used camel case for the queue (below): take either.
+      const body = await call<{ events?: AgentEvent[]; before_cursor?: string | null; beforeCursor?: string | null }>(
+        `/v1/replica/${encodeURIComponent(workspaceId)}/history?chat_id=${encodeURIComponent(chatId)}&limit=${limit}${cursor ? `&before_cursor=${encodeURIComponent(cursor)}` : ''}`,
       );
-      return body.events ?? [];
+      return { events: body.events ?? [], before: body.before_cursor ?? body.beforeCursor ?? null };
     },
     async *events(workspaceId, signal) {
       let res: Response;
