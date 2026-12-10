@@ -48,11 +48,13 @@ describe('liveHistory', () => {
         expect(items.slice(0, -1).reduce((n, i) => n + i.text.length, 0)).toBeLessThanOrEqual(20_000);
     });
     // What the agent can reach (2026-12-03): app requests go to the full agent, and an app it lacks is said plainly.
-    it('sends app lookups to the full agent, read-only, and says plainly when an app isn’t connected', () => {
+    // 2026-12-10: an app the briefing doesn't list may be connected to the Space, so it is handed over, not refused.
+    it('sends app lookups to the backend, which checks the Space’s apps first, and the full agent read-only', () => {
         const text = liveInstructions('Atlas', 'What you can reach: You are Hermes, hosted by Rowboat.');
         expect(text).toContain('anything in the apps it can reach ("What you can reach" in the briefing)');
         expect(text).toContain('"check my Gmail"');
-        expect(text).toContain("They ask for an app the briefing says you don't have: say plainly it isn't connected to you.");
+        expect(text).toContain('hand over even for an app the briefing doesn\'t list');
+        expect(text).not.toContain("say plainly it isn't connected to you");
         expect(text).toContain("it doesn't send, book or change anything during the call");
         expect(text).not.toContain('coding agent');
     });
