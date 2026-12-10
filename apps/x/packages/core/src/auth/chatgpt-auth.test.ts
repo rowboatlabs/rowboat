@@ -26,6 +26,11 @@ const {
     CHATGPT_AUTH_CLAIM_NAMESPACE,
     CHATGPT_PROFILE_CLAIM_NAMESPACE,
 } = await import('./chatgpt-constants.js');
+// signOutChatGPT lazily imports the model catalog chain; cold, that import
+// alone took ~3s and pushed the first sign-out test past vitest's 5s timeout
+// on loaded CI shards (2026-12-10, PR #1599 CI). Load it here, at collection,
+// where no per-test timeout applies.
+await import('../models/chatgpt-selection.js');
 
 const AUTH_FILE = path.join(tmpWorkDir, 'config', 'chatgpt-auth.json');
 
