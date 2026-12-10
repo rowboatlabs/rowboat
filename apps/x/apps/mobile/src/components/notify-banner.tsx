@@ -72,6 +72,9 @@ function Banner({ shown, onClose }: { shown: Shown; onClose: () => void }) {
   const open = () => {
     onClose();
     const base = { org: org.address, space: frame.spaceId, me: org.memberId };
+    // As a tapped push does (_layout.tsx): back to the tabs first, since pushing
+    // a chat over a chat only changed its params and left the open one on screen.
+    if (router.canDismiss()) router.dismissAll();
     router.push({ pathname: '/spaces/chat', params: base });
     if (frame.threadRootId) router.push({ pathname: '/spaces/thread', params: { ...base, root: frame.threadRootId, title: 'Thread', focus: 'latest' } });
   };
