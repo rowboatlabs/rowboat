@@ -6,7 +6,7 @@ import {
 } from '@/components/kit/alert-dialog'
 import { Input } from '@/components/kit/input'
 import { refreshSpacesOrgs } from '@/hooks/use-spaces'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 
 // An admin archives or deletes a shared space (harbor #1186 and #1189,
 // 2026-10-14). Archive is reversible and asks once; delete is not, so it
@@ -24,10 +24,10 @@ export function ArchiveSpaceDialog({ orgId, space, open, onOpenChange }: {
         try {
             await window.ipc.invoke('spaces:archiveSpace', { orgId, spaceId: space.id })
             await refreshSpacesOrgs()
-            toast(`Archived ${space.name}`, 'success')
+            toast.success(`Archived ${space.name}`)
             onOpenChange(false)
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not archive the space', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not archive the space')
         } finally {
             setBusy(false)
         }
@@ -68,10 +68,10 @@ export function DeleteSpaceDialog({ orgId, space, open, onOpenChange }: {
             await window.ipc.invoke('spaces:deleteSpace', { orgId, spaceId: space.id })
             // The space_removed frame drops it everywhere; the refetch covers a missed frame.
             await refreshSpacesOrgs()
-            toast(`Deleted ${space.name}`, 'success')
+            toast.success(`Deleted ${space.name}`)
             onOpenChange(false)
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not delete the space', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not delete the space')
         } finally {
             setBusy(false)
         }
@@ -118,10 +118,10 @@ export function SpaceVisibilityDialog({ orgId, orgName, space, open, onOpenChang
         try {
             await window.ipc.invoke('spaces:setSpaceVisibility', { orgId, spaceId: space.id, visibility: next })
             await refreshSpacesOrgs()
-            toast(next === 'open' ? `${space.name} is now open` : `${space.name} is now private`, 'success')
+            toast.success(next === 'open' ? `${space.name} is now open` : `${space.name} is now private`)
             onOpenChange(false)
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not change who can see the space', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not change who can see the space')
         } finally {
             setBusy(false)
         }

@@ -14,7 +14,7 @@ import { threadBadge, useReadStateVersion, useUnfollowedThreads } from '@/lib/sp
 import { useFallbackReplyAuthors } from '@/lib/spaces-thread-participants'
 import { threadTitleOf } from '@/lib/spaces-conventions'
 import { resolveMentions } from '@/lib/spaces-presentation'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { Button, TextButton } from '@/components/kit/button'
 import { Segmented } from '@/components/kit/segmented'
 import { ParticipantFilter, ThreadList, participantsOf, type ThreadItem } from '@/components/spaces/thread-list'
@@ -158,7 +158,7 @@ export function SpaceThreadsView({ orgId, orgAddress, spaceId, direct, selfMembe
             await invokeSpace('spaces:manageTopic', { orgId, spaceId, topicId: id, action })
             await refreshSpaceFeed(orgId, spaceId)
         } catch (error) {
-            toast(error instanceof Error ? error.message : 'Could not update the discussion', 'error')
+            toast.error(error instanceof Error ? error.message : 'Could not update the discussion')
         } finally { setPending(null) }
     }
     const archivePlain = async (root: spaces.Message, archive: boolean) => {
@@ -168,7 +168,7 @@ export function SpaceThreadsView({ orgId, orgAddress, spaceId, direct, selfMembe
             updateStreamMessage(orgId, spaceId, res.root)
             setFetchedArchived((prev) => [...prev.filter((m) => m.id !== res.root.id), res.root])
         } catch (error) {
-            toast(error instanceof Error ? error.message : 'Could not archive the thread', 'error')
+            toast.error(error instanceof Error ? error.message : 'Could not archive the thread')
         } finally { setPending(null) }
     }
     // A session's title (harbor setSession, 2026-11-06), from the same Rename as a discussion's.
@@ -178,7 +178,7 @@ export function SpaceThreadsView({ orgId, orgAddress, spaceId, direct, selfMembe
             const res = await invokeSpace('spaces:setSession', { orgId, spaceId, rootMessageId, session: { title } })
             updateStreamMessage(orgId, spaceId, res.root)
         } catch (error) {
-            toast(error instanceof Error ? error.message : 'Could not rename the session', 'error')
+            toast.error(error instanceof Error ? error.message : 'Could not rename the session')
         } finally { setPending(null) }
     }
     const items: ThreadItem[] = rows.map(({ rootMessageId, topic, root, activityAt }) => ({

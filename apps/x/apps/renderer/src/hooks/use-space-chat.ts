@@ -1,7 +1,7 @@
 import { canActInSpace } from '@/lib/spaces-access'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { spaces } from '@x/shared'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { subscribeSpacesFeed } from '@/lib/spaces-feed'
 import { useSpaceAgentActivity } from '@/lib/spaces-agent-activity'
 import { applyReaction, mergeMessages, withArchived, withSession } from '@/lib/spaces-conventions'
@@ -522,7 +522,7 @@ export function failPendingStreamMessage(orgId: string, spaceId: string, pending
     const k = streamKey(orgId, spaceId)
     const state = streamState.get(k)
     if (!state?.messages.some((m) => m.id === pendingId)) {
-        if (body !== undefined) toast(`Could not send: “${excerptOf(body)}”`, 'error')
+        if (body !== undefined) toast.error(`Could not send: “${excerptOf(body)}”`)
         return
     }
     setStream(k, { messages: state.messages.map((m) => (m.id === pendingId ? { ...m, pending: false, failed: true } : m)) })

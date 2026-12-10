@@ -290,6 +290,13 @@ libraries anywhere else, and on a kit export nothing uses.
   input, not a SearchField.
 - **Tests mock the kit**, not the module underneath it, except a library mocked for what
   it does (sonner's toast).
+- **One toast** (`kit/toast`, 2026-12-10): sonner's API (`toast`, `toast.success`,
+  `toast.error`, a description, an action, an id), with one rule added: a notice whose
+  words are text and that has no id of its own replaces one showing with the same kind
+  and words, instead of stacking a second. A plain notice is `toast(…)`, never
+  `toast.info` for no reason. A test mocks it with
+  `vi.mock('@/components/kit/toast', () => import('@/test/toast'))` and reads
+  `toastsShown()`.
 
 ### Buttons
 

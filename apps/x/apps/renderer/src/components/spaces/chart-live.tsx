@@ -15,7 +15,7 @@ import {
     type DraftChart, type Gesture, type SpaceFacts,
 } from '@/lib/spaces-chart-draft'
 import { invokeSpace } from '@/lib/spaces-invoke'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { Spinner } from '@/components/kit/page'
 
 // The chart, edited in place (2026-12-02, Arjun: make the org chart editable
@@ -104,10 +104,10 @@ export function ChartLive({ org, chart, roster, members, self, palette, filter, 
         if (ops.length === 0) return
         try {
             await applyChart(org.id, ops)
-            toast('Undone', 'success')
+            toast.success('Undone')
             void refreshSpacesOrgs()
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not undo that', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not undo that')
             void refreshChart(org.id)
         }
     }, [org.id])
@@ -117,13 +117,13 @@ export function ChartLive({ org, chart, roster, members, self, palette, filter, 
         try {
             const applied = await applyChart(org.id, ops)
             const said = spaces.describeChartOps(ops)
-            toast(`${said[0]!.toUpperCase()}${said.slice(1)} applied`, 'success', UNDO_MS, { label: 'Undo', onClick: () => void undo(before, next, applied) })
+            toast.success(`${said[0]!.toUpperCase()}${said.slice(1)} applied`, { duration: UNDO_MS, action: { label: 'Undo', onClick: () => void undo(before, next, applied) } })
             // A new team is a new space, and holders join channels: the listing learns them.
             void refreshSpacesOrgs()
             return true
         } catch (err) {
             // Harbor's own words, and the chart as Harbor has it.
-            toast(err instanceof Error ? err.message : 'Could not change the org chart', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not change the org chart')
             void refreshChart(org.id)
             return false
         }
@@ -142,10 +142,10 @@ export function ChartLive({ org, chart, roster, members, self, palette, filter, 
     const act = useCallback((gesture: (draft: DraftChart) => Gesture): string | undefined => {
         const result = gesture(draft)
         if ('refused' in result) {
-            if (result.refused) toast(result.refused, 'info')
+            if (result.refused) toast(result.refused)
             return undefined
         }
-        if (result.note) toast(result.note, 'info')
+        if (result.note) toast(result.note)
         commit(result.draft)
         return result.id
     }, [draft, commit])
@@ -154,7 +154,7 @@ export function ChartLive({ org, chart, roster, members, self, palette, filter, 
     const create = useCallback((gesture: (draft: DraftChart) => Gesture): string | undefined => {
         const result = gesture(draft)
         if ('refused' in result) {
-            if (result.refused) toast(result.refused, 'info')
+            if (result.refused) toast(result.refused)
             return undefined
         }
         setStaged(diffChartOps(chart, result.draft))
@@ -229,7 +229,7 @@ export function ChartLive({ org, chart, roster, members, self, palette, filter, 
                     onApplied={() => setProposing(null)}
                     onProposed={(spaceId) => {
                         setProposing(null)
-                        toast(`Proposed in #${shareable.find((s) => s.id === spaceId)?.name ?? 'the space'}`, 'success')
+                        toast.success(`Proposed in #${shareable.find((s) => s.id === spaceId)?.name ?? 'the space'}`)
                     }} />
             )}
         </div>

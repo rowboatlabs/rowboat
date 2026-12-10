@@ -20,7 +20,7 @@ import { noteChartProposal } from '@/lib/spaces-chart-proposals'
 import { invokeSpace } from '@/lib/spaces-invoke'
 import { memberLabel } from '@/lib/spaces-direct'
 import type { RailSelection } from '@/lib/spaces-selection'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 
 export { accepts } from '@/components/spaces/chart-edit'
 
@@ -81,12 +81,12 @@ export function ChartDraft({ org, chart, roster, members, self, session, filter,
     const act = useCallback((gesture: (draft: DraftChart) => Gesture): string | undefined => {
         const result = gesture(draft)
         if ('refused' in result) {
-            if (result.refused) toast(result.refused, 'info')
+            if (result.refused) toast(result.refused)
             return undefined
         }
         const next = diffChartOps(chart, result.draft)
         changeDraft(org.id, (history) => pushHistory(history, next))
-        if (result.note) toast(result.note, 'info')
+        if (result.note) toast(result.note)
         return result.id
     }, [draft, chart, org.id])
 
@@ -113,7 +113,7 @@ export function ChartDraft({ org, chart, roster, members, self, session, filter,
         if (!self.memberId) return
         const template = spaces.chartTemplate(id, self.memberId)
         const taken = new Set([...draft.positions.map((p) => p.id), ...draft.teams.map((t) => t.id)])
-        if (template.some((op) => (op.op === 'create_position' || op.op === 'name_team') && op.ref !== undefined && taken.has(op.ref))) return toast('That template is already in this draft.', 'info')
+        if (template.some((op) => (op.op === 'create_position' || op.op === 'name_team') && op.ref !== undefined && taken.has(op.ref))) { toast('That template is already in this draft.'); return }
         changeDraft(org.id, (history) => pushHistory(history, [...history.ops, ...template]))
     }
 
@@ -178,13 +178,13 @@ export function ChartDraft({ org, chart, roster, members, self, session, filter,
                         // Its card says so at once; the `chart_proposal` event says the same when it arrives.
                         if (session.proposal && self.memberId) noteChartProposal(org.id, { ...session.proposal, state: 'applied', decidedBy: { memberId: self.memberId, actingMode: 'direct' }, decidedAt: new Date().toISOString() })
                         endDraft(org.id)
-                        toast(`Applied: ${count}`, 'success')
+                        toast.success(`Applied: ${count}`)
                         // New teams are new spaces, and holders were added to others.
                         void refreshSpacesOrgs()
                     }}
                     onProposed={(spaceId) => {
                         endDraft(org.id)
-                        toast(`Proposed in #${shareable.find((s) => s.id === spaceId)?.name ?? 'the space'}`, 'success')
+                        toast.success(`Proposed in #${shareable.find((s) => s.id === spaceId)?.name ?? 'the space'}`)
                         onOpenSpace(spaceId)
                     }} />
             )}

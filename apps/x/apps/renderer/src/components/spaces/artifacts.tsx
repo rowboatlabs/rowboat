@@ -12,7 +12,7 @@ import type { OrgWithSpaces } from '@/hooks/use-spaces'
 import { stripThreadRef, type ArtifactGroup } from '@/lib/spaces-conventions'
 import { MemberText } from '@/components/spaces/member-text'
 import { attributionLabel, formatFeedTime } from '@/lib/spaces-presentation'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { PaneHeader, Spinner } from '@/components/kit/page'
 
 // Files changed here — output only: the change-sets made from a topic, grouped
@@ -86,7 +86,7 @@ export function ArtifactsRail({ org, space, groups, memberNames, working, entrie
             const res = await window.ipc.invoke('spaces:diff', { orgId: org.id, spaceId: space.id, assetId: g.assetId, from: g.fromVersion, to: g.toVersion })
             setDiffView({ title: `${g.assetPath} · ${versionLabel(g)}`, unified: res.unified })
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not load the diff', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not load the diff')
         } finally {
             setDiffBusy(null)
         }

@@ -37,7 +37,7 @@ vi.mock('@/hooks/use-spaces', async (importOriginal) => ({
     useSpacesOrgs: () => ({ orgs: [listing], loading: false, refresh: async () => {} }),
 }))
 vi.mock('@/lib/spaces-feed', () => ({ subscribeSpacesFeed: () => () => {} }))
-vi.mock('@/lib/toast', () => ({ toast: vi.fn() }))
+vi.mock('@/components/kit/toast', () => import('@/test/toast'))
 
 const me = { id: 'me', displayName: 'Arjun', role: 'admin', kind: 'human' } as spaces.Member
 const scout = { id: 'scout', displayName: 'Linear Scout', role: 'member', kind: 'agent', agentKind: 'claude-code', agentConnection: 'replicas', ownerId: 'me' } as spaces.Member

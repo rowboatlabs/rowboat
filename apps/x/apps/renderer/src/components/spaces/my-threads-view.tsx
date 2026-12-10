@@ -15,7 +15,7 @@ import { invokeSpace } from '@/lib/spaces-invoke'
 import { refreshMyThreads, useMyThreads } from '@/lib/spaces-my-threads'
 import { threadTitleOf } from '@/lib/spaces-conventions'
 import { resolveMentions } from '@/lib/spaces-presentation'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { isHuddleSession } from '@/lib/huddle-session'
 import { EmptyState, LoadingState, Page } from '@/components/kit/page'
 
@@ -117,7 +117,7 @@ export function MyThreadsView({ org, active = true, onOpenThread }: {
             await run()
             await Promise.all([refreshMyThreads(org.id), loadArchived()])
         } catch (err) {
-            toast(err instanceof Error ? err.message : failure, 'error')
+            toast.error(err instanceof Error ? err.message : failure)
         } finally {
             setPending(null)
         }

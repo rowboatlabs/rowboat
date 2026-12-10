@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { spaces } from '@x/shared'
 import { SectionTitle } from '@/components/kit/page'
 import { Switch } from '@/components/kit/switch'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 
 // Super agents (Harbor spec §4 Agent members, 2026-11-02): an admin lets an
 // agent create agents to hand work to, which belong to its owner; the owner
@@ -31,7 +31,7 @@ export function SuperAgentSection({ orgId, agent, isAdmin, ownerName, onChanged 
             await window.ipc.invoke('spaces:setAgentSuper', { orgId, agentId: agent.id, superAgent: next })
             await onChanged()
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not change what it can do', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not change what it can do')
         } finally {
             setBusy(false)
         }

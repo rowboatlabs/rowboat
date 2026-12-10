@@ -37,7 +37,7 @@ import type { AutoRouteMode } from '@/lib/spaces-auto-route'
 import { draftStorageKey, readComposerPicks, writeComposerPicks } from '@/lib/spaces-thread-draft'
 import { schedulePresets } from '@/lib/spaces-schedule'
 import { blobAppUrl, blobWireUrl, formatBytes, isImageMime } from '@/lib/spaces-presentation'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { Spinner } from '@/components/kit/page'
 
 // The space composer. A plain message box — Enter sends, Shift+Enter breaks a
@@ -298,7 +298,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                 } catch (err) {
                     const message = err instanceof Error ? err.message : 'upload failed'
                     setAttachments((prev) => prev.map((a) => (a.id === id ? { ...a, status: 'error', error: message } : a)))
-                    toast(`Could not upload ${name}: ${message}`, 'error')
+                    toast.error(`Could not upload ${name}: ${message}`)
                 }
             })()
         }
@@ -587,11 +587,11 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
         const raw = draft.trim()
         const m = COMMAND_RE.exec(raw)
         if (m && allCommands.some((c) => c.name === m[1]!.toLowerCase())) {
-            toast('Commands run now — schedule a plain message instead', 'info')
+            toast('Commands run now — schedule a plain message instead')
             return
         }
         if (secrets.length > 0) {
-            toast('A message with a secret is sent now — remove the secret to schedule it', 'info')
+            toast('A message with a secret is sent now — remove the secret to schedule it')
             return
         }
         const body = buildBody(raw)
@@ -614,7 +614,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
             if (m && found) {
                 const args = (m[2] ?? '').trim()
                 if (!args && found.args) {
-                    toast(`Usage: /${found.name} ${found.args}`, 'info')
+                    toast(`Usage: /${found.name} ${found.args}`)
                     return
                 }
                 if (found.run) {
@@ -634,7 +634,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
         const body = buildBody(raw)
         if (!body) return
         if (secrets.length > 0 && secretReaders(raw).length === 0) {
-            toast('Mention who should read the secret, or remove it', 'info')
+            toast('Mention who should read the secret, or remove it')
             return
         }
         // From the text actually going out — an /ask rewrite mentions @rowboat

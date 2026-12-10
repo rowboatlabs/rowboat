@@ -51,7 +51,7 @@ import { FindBanner } from '@/components/spaces/find-banner'
 import { sessionCommand } from '@/components/spaces/session-command'
 import { refreshMyThreads, sessionsOf, useMyThreads } from '@/lib/spaces-my-threads'
 import { runFind, searchInstead } from '@/lib/spaces-find'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { Button, IconButton, RowButton, TextButton } from '@/components/kit/button'
 // The Spaces toast queue has no renderer; sonner is what the person sees.
 import { toast as notify } from '@/components/kit/toast'
@@ -715,9 +715,9 @@ export function GeneralStream({
         try {
             const { sessionId } = await invokeSpace('spaces:topicSession', { orgId: org.id, spaceId: space.id, threadRootId: rootMessageId })
             if (sessionId && onOpenSession) onOpenSession(sessionId)
-            else if (!sessionId) toast('No agent chat for this thread yet', 'info')
+            else if (!sessionId) toast('No agent chat for this thread yet')
         } catch {
-            toast('Could not open the agent chat', 'error')
+            toast.error('Could not open the agent chat')
         }
     }
 
@@ -731,9 +731,9 @@ export function GeneralStream({
     const stopAgent = async (rootMessageId: string) => {
         try {
             const { stopped } = await invokeSpace('spaces:stopRowboat', { orgId: org.id, spaceId: space.id, threadRootId: rootMessageId })
-            if (!stopped) toast('Nothing to stop — the run already finished', 'info')
+            if (!stopped) toast('Nothing to stop — the run already finished')
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not stop the run', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not stop the run')
         }
     }
 
@@ -768,7 +768,7 @@ export function GeneralStream({
     const savedIds = useMemo(() => new Set(savedList.map((s) => s.messageId)), [savedList])
     const toggleSave = (message: spaces.Message) => {
         const nowSaved = toggleSaved(org.id, space.id, message)
-        toast(nowSaved ? 'Saved for later' : 'Removed from saved', 'success')
+        toast.success(nowSaved ? 'Saved for later' : 'Removed from saved')
     }
 
     /** The message being forwarded — non-null renders the destination dialog. */
@@ -786,7 +786,7 @@ export function GeneralStream({
             onOpenThread(res.message.id)
             void refreshMyThreads(org.id)
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not start the session', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not start the session')
         }
     }
     const createPoll = async (input: spaces.SpacesNewPollInput) => {
@@ -797,7 +797,7 @@ export function GeneralStream({
             markStreamRead(org.id, space.id, posted.offset, { sync: false })
             analytics.spacesMessagePosted({ kind: 'general', mentionsRowboat: false })
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not post the poll', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not post the poll')
             throw err
         }
     }
@@ -823,7 +823,7 @@ export function GeneralStream({
             if (updated) updateStreamMessage(org.id, space.id, updated)
         } catch (err) {
             updateStreamMessage(org.id, space.id, message)
-            toast(err instanceof Error ? err.message : 'Could not vote', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not vote')
         }
     }
 
@@ -847,7 +847,7 @@ export function GeneralStream({
             if (updated) updateStreamMessage(org.id, space.id, updated)
         } catch (err) {
             updateStreamMessage(org.id, space.id, message)
-            toast(err instanceof Error ? err.message : 'Could not remove the vote', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not remove the vote')
         }
     }
 
@@ -859,7 +859,7 @@ export function GeneralStream({
             })
             updateStreamMessage(org.id, space.id, updated)
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not end the poll', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not end the poll')
         }
     }
 
@@ -881,7 +881,7 @@ export function GeneralStream({
             analytics.spacesReactionToggled({ action })
         } catch (err) {
             updateStreamMessage(org.id, space.id, message)
-            toast(err instanceof Error ? err.message : 'Could not react', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not react')
         }
     }
 
@@ -896,7 +896,7 @@ export function GeneralStream({
             updateStreamMessage(org.id, space.id, updated)
         } catch (err) {
             updateStreamMessage(org.id, space.id, message)
-            toast(err instanceof Error ? err.message : 'Could not edit', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not edit')
         }
     }
 
@@ -909,7 +909,7 @@ export function GeneralStream({
             updateStreamMessage(org.id, space.id, deleted)
             analytics.spacesMessageDeleted()
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not delete', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not delete')
         }
     }
 
@@ -1028,7 +1028,7 @@ export function GeneralStream({
         if (jump.settled) {
             // The org sent the window around it and the row still isn't
             // rendered: deleted (no tombstone without a thread), or not a root.
-            if (streamMessages.some((m) => m.id === jump.anchor.messageId)) toast('That message is no longer here', 'info')
+            if (streamMessages.some((m) => m.id === jump.anchor.messageId)) toast('That message is no longer here')
             setJump(null)
             return
         }
@@ -1039,7 +1039,7 @@ export function GeneralStream({
             try {
                 await loadStreamAround(org.id, space.id, await resolveJumpOffset(org.id, space.id, jump.anchor))
             } catch (err) {
-                toast(jumpFailureMessage(err), 'info')
+                toast(jumpFailureMessage(err))
                 setJump((j) => (j?.anchor.messageId === messageId ? null : j))
                 return
             }
@@ -1552,7 +1552,7 @@ export function GeneralStream({
                     await invokeSpace('spaces:schedule', {
                         orgId: org.id, spaceId: space.id, body, at: at.toISOString(), kind: 'message',
                     })
-                    toast(`Scheduled — sends ${formatScheduleTime(at)}`, 'success')
+                    toast.success(`Scheduled — sends ${formatScheduleTime(at)}`)
                 }}
                 onCreatePoll={() => openPollRef.current?.()}
                 onType={onType}
@@ -1575,9 +1575,9 @@ export function GeneralStream({
                                 const result = await invokeSpace('spaces:createInvite', { orgId: org.id, spaceIds: [space.id] })
                                 await navigator.clipboard.writeText(result.link)
                                 analytics.spacesInviteLinkCopied()
-                                toast('Invite link copied to clipboard', 'success')
+                                toast.success('Invite link copied to clipboard')
                             } catch (err) {
-                                toast(err instanceof Error ? err.message : 'Could not create an invite', 'error')
+                                toast.error(err instanceof Error ? err.message : 'Could not create an invite')
                             }
                         },
                     },
@@ -1624,16 +1624,16 @@ export function GeneralStream({
                         run: async (args: string) => {
                             const parsed = parseRemindArgs(args)
                             if (typeof parsed === 'string') {
-                                toast(parsed, 'info')
+                                toast(parsed)
                                 return
                             }
                             try {
                                 await invokeSpace('spaces:schedule', {
                                     orgId: org.id, spaceId: space.id, body: parsed.text, at: parsed.at.toISOString(), kind: 'reminder',
                                 })
-                                toast(`Reminder set for ${formatScheduleTime(parsed.at)}`, 'success')
+                                toast.success(`Reminder set for ${formatScheduleTime(parsed.at)}`)
                             } catch (err) {
-                                toast(err instanceof Error ? err.message : 'Could not set the reminder', 'error')
+                                toast.error(err instanceof Error ? err.message : 'Could not set the reminder')
                             }
                         },
                     }] : []),
@@ -1644,7 +1644,7 @@ export function GeneralStream({
                             const state = getSpaceReadState(org.id, space.id)
                             markStreamRead(org.id, space.id, Math.max(state?.head ?? 0, newestSettledOffset()))
                             for (const [root, t] of state?.threads ?? []) if (t.following) markThreadRead(org.id, space.id, root, t.lastReplyOffset)
-                            toast('Marked read', 'success')
+                            toast.success('Marked read')
                         },
                     },
                 ]}

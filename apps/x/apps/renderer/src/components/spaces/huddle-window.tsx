@@ -19,7 +19,7 @@ import { useVoiceInputAvailable } from '@/hooks/use-voice-available'
 import { postHuddle } from '@/lib/huddle-post'
 import { huddleAccent } from '@/lib/huddle-orb'
 import { humanizeModelError } from '@/lib/billing-error'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { cn } from '@/lib/utils'
 import { dropPrestarted, liveKey, prestartLive } from '@/lib/huddle-live-connection'
 import { liveInstructions } from '@x/spaces-client/dist/huddle-live.js'
@@ -199,7 +199,7 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
             setReading(null)
         } catch (err) {
             // The gateway refuses with a bare 403 when credits run out (2026-11-25); say so.
-            toast(err instanceof Error ? humanizeModelError(err.message) : 'Couldn’t read the standup', 'error')
+            toast.error(err instanceof Error ? humanizeModelError(err.message) : 'Couldn’t read the standup')
             setReading('failed')
         }
         setStep('review')
@@ -232,7 +232,7 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
             const rootMessageId = await postHuddle({ orgId, spaceId, agent: { id: agent.id, name: agent.name }, summary, tasks, ...(team ? { team } : {}) })
             await window.ipc.invoke('huddle:posted', { orgId, spaceId, rootMessageId })
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Couldn’t post the huddle', 'error')
+            toast.error(err instanceof Error ? err.message : 'Couldn’t post the huddle')
             setStep('review')
         }
     }

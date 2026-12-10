@@ -7,7 +7,7 @@ import { useMemberNames } from '@/components/spaces/member-text'
 import { messageExcerpt } from '@/components/spaces/bookmarks'
 import { useSpaceNames } from '@/hooks/use-spaces'
 import { formatScheduleTime } from '@/lib/spaces-schedule'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { LoadingState } from '@/components/kit/page'
 import { List, ListRow, ListRowActions } from '@/components/kit/list'
 
@@ -45,7 +45,7 @@ export function ScheduledDialog({ orgId, spaceId, onClose }: {
             await window.ipc.invoke('spaces:cancelScheduled', { id })
             setItems((prev) => prev?.filter((i) => i.id !== id) ?? prev)
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not cancel', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not cancel')
         }
     }
 

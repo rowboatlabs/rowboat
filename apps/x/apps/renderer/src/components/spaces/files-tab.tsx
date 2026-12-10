@@ -30,7 +30,7 @@ import {
     rewriteRelativeImages, toggleTaskAt,
     type FileTreeNode,
 } from '@/lib/spaces-presentation'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { copySpacesLink } from '@/lib/spaces-copy-link'
 import { copySpaceFile, downloadSpaceFile, spaceFileCopyLabel } from '@/lib/space-file-actions'
 import { readSpaceDraft, writeSpaceDraft, type SpaceDraft } from '@/lib/space-drafts'
@@ -131,10 +131,10 @@ export function FileTree({ orgId, orgAddress, spaceId, entries, draftFolders = [
             const res = await invokeSpace('spaces:moveAsset', {
                 orgId, spaceId, assetId: entry.id, toPath, baseVersion: entry.version,
             })
-            if (res.outcome === 'conflict') toast(`${entry.path} changed meanwhile — try again`, 'error')
-            else toast(`Moved to ${toPath}`, 'success')
+            if (res.outcome === 'conflict') toast.error(`${entry.path} changed meanwhile — try again`)
+            else toast.success(`Moved to ${toPath}`)
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not move', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not move')
         }
     }
 
@@ -517,14 +517,14 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
                 },
             })
             if (result.outcome === 'applied') {
-                toast(`Applied — now v${result.version}`, 'success')
+                toast.success(`Applied — now v${result.version}`)
                 setDraft(null)
                 await load()
                 onChanged()
             } else if (result.outcome === 'merged') {
                 // The base moved while drafting but the merge was clean: what
                 // now exists is mergedContent, not the draft (contract rule).
-                toast(`Applied with concurrent changes folded in — now v${result.version}`, 'success')
+                toast.success(`Applied with concurrent changes folded in — now v${result.version}`)
                 setDraft(null)
                 await load()
                 onChanged()
@@ -532,7 +532,7 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
                 setDraft({ ...draft, conflict: result })
             }
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not apply', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not apply')
         } finally {
             setApplying(false)
         }
@@ -546,7 +546,7 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
             const res = await invokeSpace('spaces:diff', { orgId: org.id, spaceId: space.id, assetId, from, to })
             setDiffView({ title: `${path} · v${from} → v${to}`, unified: res.unified, restorable })
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not load the diff', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not load the diff')
         }
     }
 
@@ -564,13 +564,13 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
                 spaceId: space.id,
                 input: { assetId, baseVersion: asset.version, newContent: next },
             })
-            if (result.outcome === 'conflict') toast('Someone changed this line at the same time — refresh and retry', 'error')
+            if (result.outcome === 'conflict') toast.error('Someone changed this line at the same time — refresh and retry')
             else {
                 await load()
                 onChanged()
             }
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not apply', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not apply')
         }
     }
 
@@ -615,8 +615,8 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
                 }
             })()
             void invokeSpace('spaces:saveBlob', { ...blobRef, ...(name ? { suggestedName: name } : {}) })
-                .then((res) => { if (res.saved) toast('Saved', 'success') })
-                .catch((err: unknown) => toast(err instanceof Error ? err.message : 'Could not download', 'error'))
+                .then((res) => { if (res.saved) toast.success('Saved') })
+                .catch((err: unknown) => toast.error(err instanceof Error ? err.message : 'Could not download'))
             return true
         }
         const wire = parseAssetWireUrl(href)
@@ -629,7 +629,7 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
         if (relative) {
             const target = entryByPath.get(relative)
             if (target && target.state !== 'deleted') onOpenFile?.(target.id)
-            else toast(`No file at ${relative}`, 'error')
+            else toast.error(`No file at ${relative}`)
             return true
         }
         return false
@@ -657,14 +657,14 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
                 input: { assetId, baseVersion: asset.version, blob: uploaded.blob.hash, reason: `replace with ${file.name}` },
             })
             if (result.outcome === 'conflict') {
-                toast(`Someone changed this file meanwhile (now v${result.currentVersion}) — it reloaded; replace again to overwrite`, 'error')
+                toast.error(`Someone changed this file meanwhile (now v${result.currentVersion}) — it reloaded; replace again to overwrite`)
             } else {
-                toast(`Replaced — now v${result.outcome === 'applied' ? result.version : asset.version}`, 'success')
+                toast.success(`Replaced — now v${result.outcome === 'applied' ? result.version : asset.version}`)
             }
             await load()
             onChanged()
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not replace', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not replace')
         } finally {
             setReplacing(false)
         }
@@ -688,14 +688,14 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
                 orgId: org.id, spaceId: space.id, assetId, toPath, baseVersion: asset.version,
             })
             if (res.outcome === 'conflict') {
-                toast('The file changed meanwhile — it reloaded, try again', 'error')
+                toast.error('The file changed meanwhile — it reloaded, try again')
             } else {
-                toast(`Moved to ${toPath}`, 'success')
+                toast.success(`Moved to ${toPath}`)
                 onChanged()
             }
             await load()
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not move', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not move')
         }
     }
 
@@ -895,7 +895,7 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
                                 try {
                                     await invokeSpace('export:note', { markdown: draft.text, format, title: fileName })
                                 } catch (err) {
-                                    toast(err instanceof Error ? err.message : 'Could not export', 'error')
+                                    toast.error(err instanceof Error ? err.message : 'Could not export')
                                 }
                             }}
                             onImageUpload={async (file) => {
@@ -1204,18 +1204,15 @@ export function RestoreVersionDialog({ orgId, spaceId, assetId, path, version, c
                 // Someone committed inside that window. Nothing was written;
                 // the dialog stays open so confirming again retries on the new head.
                 setHead(result.currentVersion)
-                toast(`${fileName} changed while restoring - it's now v${result.currentVersion}, try again`, 'error')
+                toast.error(`${fileName} changed while restoring - it's now v${result.currentVersion}, try again`)
                 return
             }
-            toast(
-                result.outcome === 'merged'
+            toast.success(result.outcome === 'merged'
                     ? `Restored v${version} with concurrent changes folded in - now v${result.version}`
-                    : `Restored v${version} - now v${result.version}`,
-                'success',
-            )
+                    : `Restored v${version} - now v${result.version}`)
             onClose()
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not restore', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not restore')
         } finally {
             setBusy(false)
         }
@@ -1265,14 +1262,14 @@ export function DeleteAssetDialog({ orgId, spaceId, entry, onClose, onDeleted }:
                 orgId, spaceId, assetId: entry.id, baseVersion: entry.version,
             })
             if (res.outcome === 'conflict') {
-                toast(`${entry.path} changed meanwhile — review and try again`, 'error')
+                toast.error(`${entry.path} changed meanwhile — review and try again`)
             } else {
-                toast(`Moved to Trash — restorable any time`, 'success')
+                toast.success(`Moved to Trash — restorable any time`)
                 onDeleted?.()
             }
             onClose()
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not delete', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not delete')
         } finally {
             setBusy(false)
         }
@@ -1328,10 +1325,10 @@ export function TrashDialog({ org, space, onClose }: {
         setRestoring(entry.id)
         try {
             await invokeSpace('spaces:restoreAsset', { orgId: org.id, spaceId: space.id, assetId: entry.id })
-            toast(`Restored ${entry.path}`, 'success')
+            toast.success(`Restored ${entry.path}`)
             await load()
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not restore', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not restore')
         } finally {
             setRestoring(null)
         }

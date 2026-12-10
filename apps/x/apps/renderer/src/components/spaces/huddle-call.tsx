@@ -9,7 +9,7 @@ import { ACK_MS, NUDGE_QUIET_MS, SLOW_MS, dueNudge, wantsReply, type QuickKind }
 import { HUDDLE_MAX_MS, hearsEcho, isBackchannel, isBargeIn, sentences, spokenUpTo } from '@/lib/huddle-voice'
 import { spokenDoing } from '@/lib/huddle-ask'
 import { LatencyMeter, latencyText, type LatencyReport } from '@/lib/huddle-latency'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { waitUntil } from '@/lib/wait-until'
 import { humanizeModelError } from '@/lib/billing-error'
 
@@ -283,7 +283,7 @@ export function HuddleCall({ orgId, spaceId, agentId, agentName, briefing, keyte
             }
         } catch (err) {
             if (turn !== turnRef.current || endedRef.current) return
-            if (!talkerFailedRef.current) toast(err instanceof Error ? humanizeModelError(err.message) : `${agentName} couldn’t answer`, 'error')
+            if (!talkerFailedRef.current) toast.error(err instanceof Error ? humanizeModelError(err.message) : `${agentName} couldn’t answer`)
             talkerFailedRef.current = true
             if (wants && waiting()) sayQuickRef.current('failed')
         } finally {
@@ -348,7 +348,7 @@ export function HuddleCall({ orgId, spaceId, agentId, agentName, briefing, keyte
             void takeTurn(wants, wants || answering ? 'reply' : undefined)
         },
         onStolen: () => {
-            toast('The huddle ended: something else took the microphone', 'error')
+            toast.error('The huddle ended: something else took the microphone')
             hangUp()
         },
     }, keyterms)
@@ -358,7 +358,7 @@ export function HuddleCall({ orgId, spaceId, agentId, agentName, briefing, keyte
         void listener.start().then((result) => {
             if (cancelled || result === 'stopped') return
             if (result === 'ok') { setStarted(true); return }
-            toast(result === 'mic-denied' ? 'Allow the microphone to start a huddle' : 'Voice needs a Rowboat sign-in or a Deepgram key', 'error')
+            toast.error(result === 'mic-denied' ? 'Allow the microphone to start a huddle' : 'Voice needs a Rowboat sign-in or a Deepgram key')
             endedRef.current = true
             onHangUp([], [], [])
         })
@@ -425,7 +425,7 @@ export function HuddleCall({ orgId, spaceId, agentId, agentName, briefing, keyte
             const ms = Date.now() - at
             setElapsed(ms)
             if (ms >= HUDDLE_MAX_MS) {
-                toast('Huddles end at 30 minutes', 'info')
+                toast('Huddles end at 30 minutes')
                 hangUpRef.current()
             }
         }, 1000)

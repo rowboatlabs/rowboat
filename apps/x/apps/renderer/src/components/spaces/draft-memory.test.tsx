@@ -14,7 +14,7 @@ vi.mock('@/components/markdown-editor', () => ({
 }))
 vi.mock('@/components/rich-markdown-viewer', () => ({ RichMarkdownViewer: () => null }))
 vi.mock('./document-viewer', () => ({ SpaceDocumentViewer: () => null }))
-vi.mock('@/lib/toast', () => ({ toast: vi.fn() }))
+vi.mock('@/components/kit/toast', () => import('@/test/toast'))
 
 const org = { id: 'org', address: 'spaces.example.com' } as OrgWithSpaces
 const space = { id: 'space', name: 'Team' } as spaces.Space

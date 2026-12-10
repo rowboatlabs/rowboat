@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/kit/alert-dialog'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 
 export function RemoveServerDialog({ org, open, onOpenChange, onRemoved }: {
     org: { id: string; name: string }
@@ -17,7 +17,7 @@ export function RemoveServerDialog({ org, open, onOpenChange, onRemoved }: {
             onOpenChange(false)
             onRemoved()
         } catch (error) {
-            toast(error instanceof Error ? error.message : 'Could not remove the server', 'error')
+            toast.error(error instanceof Error ? error.message : 'Could not remove the server')
         } finally {
             setRemoving(false)
         }

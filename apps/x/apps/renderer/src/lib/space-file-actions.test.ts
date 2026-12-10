@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { copySpaceFile, downloadSpaceFile, spaceFileCopyLabel } from './space-file-actions'
-import { toast } from './toast'
+import { toast } from '@/components/kit/toast'
+import { toastsShown } from '@/test/toast'
 
-vi.mock('./toast', () => ({ toast: vi.fn() }))
+vi.mock('@/components/kit/toast', () => import('@/test/toast'))
 const ref = { orgId: 'org', spaceId: 'space', assetId: 'file' }
 const blob = (mime: string) => ({ hash: 'a'.repeat(64), size: 12, mime })
 const invoke = vi.fn()
@@ -44,7 +45,7 @@ describe('copyable space files', () => {
     await copySpaceFile(ref)
     expect(invoke).toHaveBeenCalledWith('spaces:readAsset', ref)
     expect(writeText).toHaveBeenCalledWith(content)
-    expect(toast).toHaveBeenCalledWith('Markdown copied', 'success')
+    expect(toast.success).toHaveBeenCalledWith('Markdown copied')
   })
 
   it('copies uploaded text from its blob instead of the empty inline field', async () => {
@@ -61,21 +62,21 @@ describe('copyable space files', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false }))
     await copySpaceFile(ref)
     expect(writeText).not.toHaveBeenCalled()
-    expect(toast).toHaveBeenCalledWith('Could not load file contents', 'error')
+    expect(toast.error).toHaveBeenCalledWith('Could not load file contents')
   })
 
   it('rechecks copyability after a file changes to binary', async () => {
     invoke.mockResolvedValue({ path: 'notes.md', content: '', blob: blob('application/pdf') })
     await copySpaceFile(ref)
     expect(writeText).not.toHaveBeenCalled()
-    expect(toast).toHaveBeenCalledWith('This file cannot be copied as text', 'error')
+    expect(toast.error).toHaveBeenCalledWith('This file cannot be copied as text')
   })
 
   it('handles clipboard rejection', async () => {
     invoke.mockResolvedValue({ path: 'notes.txt', content: '' })
     writeText.mockRejectedValueOnce(new Error('Clipboard unavailable'))
     await copySpaceFile(ref)
-    expect(toast).toHaveBeenCalledWith('Clipboard unavailable', 'error')
+    expect(toast.error).toHaveBeenCalledWith('Clipboard unavailable')
   })
 })
 
@@ -84,18 +85,18 @@ describe('download feedback', () => {
     invoke.mockResolvedValue({ saved: true, path: '/downloads/notes.md' })
     await downloadSpaceFile(ref)
     expect(invoke).toHaveBeenCalledWith('spaces:saveAsset', ref)
-    expect(toast).toHaveBeenCalledWith('Saved', 'success')
+    expect(toast.success).toHaveBeenCalledWith('Saved')
   })
 
   it('does not report cancellation as success or failure', async () => {
     invoke.mockResolvedValue({ saved: false })
     await downloadSpaceFile(ref)
-    expect(toast).not.toHaveBeenCalled()
+    expect(toastsShown()).toEqual([])
   })
 
   it('reports save errors', async () => {
     invoke.mockRejectedValueOnce(new Error('Disk full'))
     await downloadSpaceFile(ref)
-    expect(toast).toHaveBeenCalledWith('Disk full', 'error')
+    expect(toast.error).toHaveBeenCalledWith('Disk full')
   })
 })

@@ -10,7 +10,7 @@ import { MemberPicker } from '@/components/spaces/task-pickers'
 import { invalidateSpaceDirectory, useSpaceDirectory } from '@/hooks/use-space-directory'
 import * as analytics from '@/lib/analytics'
 import { driChoices } from '@/lib/spaces-chart'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { Spinner } from '@/components/kit/page'
 
 // Making a space (moved out of the sidebar 2026-12-02 so the chart opens the
@@ -84,14 +84,14 @@ export function NewSpaceDialog({ orgId, open, onOpenChange, roster, selfIsAdmin 
                 orgId, name: name.trim(), visibility,
                 ...(autonomous && dri ? { autonomous: { ...(dri === OWN_AGENT ? {} : { dri }), ...(words ? { charter: words } : {}) } } : {}),
             })
-            if (space.visibility !== visibility) toast('The server created this space as private. Update the server to create open spaces.', 'info')
-            if (autonomous && !space.autonomous) toast('The server created a regular space. Update the server to make autonomous spaces.', 'info')
+            if (space.visibility !== visibility) toast('The server created this space as private. Update the server to create open spaces.')
+            if (autonomous && !space.autonomous) toast('The server created a regular space. Update the server to make autonomous spaces.')
             invalidateSpaceDirectory(orgId)
             analytics.spacesSpaceCreated()
             onOpenChange(false)
             onCreated(space)
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not create the space', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not create the space')
         } finally {
             setSubmitting(false)
         }

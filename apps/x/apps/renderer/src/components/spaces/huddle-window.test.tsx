@@ -4,8 +4,7 @@ import { MotionGlobalConfig } from 'motion/react'
 import type { spaces } from '@x/shared'
 import type { HuddleWindowPayload } from '@x/shared/dist/huddle.js'
 
-vi.mock('@/lib/toast', () => ({ toast: vi.fn() }))
-vi.mock('@/components/kit/toast', () => ({ Toaster: () => null }))
+vi.mock('@/components/kit/toast', () => import('@/test/toast'))
 vi.mock('./huddle-call', () => ({
     HuddleCall: (props: { spaceId: string; onHangUp: (lines: unknown[], tasks: unknown[], dropped: string[]) => void }) => {
         h.hangUp = props.onHangUp

@@ -5,7 +5,7 @@ import { Button, IconButton, TextButton } from '@/components/kit/button'
 import { Card } from '@/components/kit/card'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/kit/dialog'
 import { Input } from '@/components/kit/input'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { Spinner } from '@/components/kit/page'
 
 // Secrets in a thread (Harbor spec §8, 2026-11-04, "secrets card" in Main): a
@@ -146,7 +146,7 @@ function SecretRow({ name, reveal }: { name: string; reveal?: { orgId: string; s
         try {
             setValue((await window.ipc.invoke('spaces:readMessageSecret', { ...reveal, name })).value)
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not read the secret', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not read the secret')
         } finally {
             setLoading(false)
         }
@@ -154,7 +154,7 @@ function SecretRow({ name, reveal }: { name: string; reveal?: { orgId: string; s
     const copy = async () => {
         if (value === null) return
         await navigator.clipboard.writeText(value)
-        toast(`${name} copied`, 'success')
+        toast.success(`${name} copied`)
     }
     return (
         <Card asChild variant="soft" size="none" className="inline-flex w-fit max-w-full items-center gap-1.5 px-2 py-1 text-sm">

@@ -12,7 +12,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { useProjects, type Project } from '@/hooks/use-projects'
 import { useSessionTitle } from '@/lib/session-title'
 import { cn } from '@/lib/utils'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { PaneHeader, Spinner } from '@/components/kit/page'
 
 type TreeNode = { path: string; name: string; kind: 'file' | 'dir'; children?: TreeNode[] }
@@ -66,7 +66,7 @@ export function ProjectsRail({ tree, selectedPath, selectedFile, selectedChat, p
         }
     }
     const run = async (fn: () => Promise<unknown>) => {
-        try { await fn(); await refresh() } catch (e) { toast(e instanceof Error ? e.message : 'Project action failed', 'error') }
+        try { await fn(); await refresh() } catch (e) { toast.error(e instanceof Error ? e.message : 'Project action failed') }
     }
     const upload = async (files: File[]) => {
         const target = uploadTarget.current ?? project?.path

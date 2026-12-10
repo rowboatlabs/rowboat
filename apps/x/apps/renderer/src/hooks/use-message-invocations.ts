@@ -2,7 +2,7 @@ import { createContext, useContext, useMemo, useState } from 'react'
 import type { spaces } from '@x/shared'
 import { canActInSpace, useSpaceAccess } from '@/lib/spaces-access'
 import { noteInvocations, useAgentCapabilities } from '@/hooks/use-space-invocations'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 
 // What a space's agents are doing, for whatever shows it: the row at the end
 // of a thread and the line under a message (invocation-lines.tsx; the row
@@ -40,7 +40,7 @@ export function useInvocationAct(list: readonly spaces.Invocation[]): (invocatio
             const { invocation: updated } = await window.ipc.invoke('spaces:cancelInvocation', { orgId, invocationId: invocation.id })
             noteInvocations(orgId, invocation.conversation.spaceId, [updated])
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not stop it', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not stop it')
         } finally {
             setBusy(null)
         }

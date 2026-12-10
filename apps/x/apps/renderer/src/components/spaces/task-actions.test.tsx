@@ -3,13 +3,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { spaces } from '@x/shared'
 
 vi.mock('@/lib/spaces-feed', () => ({ subscribeSpacesFeed: () => () => {} }))
-vi.mock('@/lib/toast', () => ({ toast: vi.fn() }))
+vi.mock('@/components/kit/toast', () => import('@/test/toast'))
 vi.mock('@/lib/spaces-access', () => ({ canActInSpace: () => true, isSpaceArchived: () => false }))
 
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { resetTaskStore } from '@/lib/spaces-tasks'
 import { TaskActionDialog, useTaskMoves, type TaskPromptKind } from './task-actions'
 import { later, members, task } from './task-fixtures.test-util'
+import { clearToasts, toastsShown } from '@/test/toast'
 
 // The changes to a task that need words, and Harbor's refusals (2026-12-01).
 
@@ -32,7 +33,7 @@ beforeEach(() => {
     refusal = null
     invoke.mockClear()
     onClose.mockClear()
-    vi.mocked(toast).mockClear()
+    clearToasts()
     Object.defineProperty(window, 'ipc', { configurable: true, value: { invoke } })
 })
 
@@ -168,10 +169,10 @@ describe('moving a task to a status', () => {
         const { unmount } = render(<Harness of={task()} to="in_progress" onRefused={onRefused} />)
         move()
         await waitFor(() => expect(onRefused).toHaveBeenCalledWith('you are not a member of this space'))
-        expect(toast).not.toHaveBeenCalled()
+        expect(toastsShown()).toEqual([])
         unmount()
         render(<Harness of={task()} to="in_progress" />)
         move()
-        await waitFor(() => expect(toast).toHaveBeenCalledWith('you are not a member of this space', 'error'))
+        await waitFor(() => expect(toast.error).toHaveBeenCalledWith('you are not a member of this space'))
     })
 })

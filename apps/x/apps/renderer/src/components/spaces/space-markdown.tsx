@@ -16,7 +16,7 @@ import { Input } from '@/components/kit/input'
 import { ImageLightbox as SharedImageLightbox } from '@/components/kit/image-lightbox'
 import { useLinkGate } from '@/components/spaces/link-gate'
 import { userMessageRemarkPlugins } from '@/lib/markdown-render'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { MemberProfilePopover } from '@/components/spaces/atoms'
 import { SpacePre } from '@/components/spaces/space-mermaid'
 import { SpaceNavContext, SpaceRefsContext, SpaceRefsProvider, useSpaceNav, useSpaceRefs, type SpaceNav } from '@/components/spaces/space-nav'
@@ -142,9 +142,9 @@ function BlobLinkCard({ href, children }: { href: string; children?: ReactNode }
                 hash: parsed.hash,
                 ...(suggestedName ? { suggestedName } : {}),
             })
-            if (res.saved) toast('Saved', 'success')
+            if (res.saved) toast.success('Saved')
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not download', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not download')
         } finally {
             setSaving(false)
         }
@@ -264,7 +264,7 @@ function SpaceImageActions({ src }: { src: string }) {
                     suggestedName: new URL(src).searchParams.get('name') ?? undefined,
                 })
                 : await window.ipc.invoke('spaces:saveImageUrl', { url: src })
-            if (res.saved) toast('Saved', 'success')
+            if (res.saved) toast.success('Saved')
         } catch (err) {
             setError(err instanceof Error ? err.message : 'Could not download')
         } finally {
@@ -368,7 +368,7 @@ function SaveToSpaceDialog({ src, suggestedName, onSaved, onClose }: { src: stri
         try {
             const saved = await fileSave.save({ path: cleaned, getBlob: async () => parsed.hash, reason: 'saved from chat' })
             if (!saved) { onClose(); return }
-            toast('Saved to space files', 'success')
+            toast.success('Saved to space files')
             onSaved?.(saved)
             onClose()
         } catch (err) {
@@ -447,9 +447,9 @@ export function BlobImage({ src, alt }: { src: string; alt: string }) {
                 hash: parsed.hash,
                 ...(name ? { suggestedName: name } : {}),
             })
-            if (res.saved) toast('Saved', 'success')
+            if (res.saved) toast.success('Saved')
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not download', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not download')
         } finally {
             setSaving(false)
         }
@@ -542,9 +542,9 @@ function ExternalImage({ src, alt }: { src: string; alt: string }) {
         setSaving(true)
         try {
             const res = await window.ipc.invoke('spaces:saveImageUrl', { url: src })
-            if (res.saved) toast('Saved', 'success')
+            if (res.saved) toast.success('Saved')
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not download', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not download')
         } finally {
             setSaving(false)
         }
@@ -985,7 +985,7 @@ export function AttachmentColumn({ src, onDismiss, onSaved }: { src: string; onD
         try {
             await window.ipc.invoke('spaces:saveBlob', { ...parsed, suggestedName: name })
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not download', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not download')
         } finally { setDownloading(false) }
     }
     return (

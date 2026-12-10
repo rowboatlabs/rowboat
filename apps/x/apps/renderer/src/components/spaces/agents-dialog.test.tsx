@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { spaces } from '@x/shared'
 import type { OrgWithSpaces } from '@/hooks/use-spaces'
 
-vi.mock('@/lib/toast', () => ({ toast: vi.fn() }))
+vi.mock('@/components/kit/toast', () => import('@/test/toast'))
 
 // The Terminal tab: xterm needs a real canvas, so a stand-in records what the screen does with it.
 const term = { open: vi.fn(), loadAddon: vi.fn(), write: vi.fn(), focus: vi.fn(), dispose: vi.fn(), onData: vi.fn(() => ({ dispose: vi.fn() })), cols: 80, rows: 24, options: {} as Record<string, unknown> }
@@ -58,7 +58,7 @@ class FakeSocket {
 }
 
 import { AgentsDialog } from './agents-dialog'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 
 afterEach(cleanup)
 
@@ -298,7 +298,7 @@ describe('AgentsDialog', () => {
         // The app is its connector: no key to paste, straight to its page.
         expect(invoke).not.toHaveBeenCalledWith('spaces:addAgent', expect.anything())
         expect(await screen.findByRole('heading', { name: "Ramnique's Claude Code" })).toBeInTheDocument()
-        expect(toast).toHaveBeenCalledWith("Ramnique's Claude Code added", 'success', 2000)
+        expect(toast.success).toHaveBeenCalledWith("Ramnique's Claude Code added", { duration: 2000 })
         expect(screen.queryByText(/only time its key is shown/)).toBeNull()
     })
 
@@ -1328,7 +1328,7 @@ describe('AgentsDialog', () => {
         // The owner signs in on the ChatGPT page; the next check finds it with no button pressed.
         signedIn = true
         expect(await screen.findByText('Runs on your ChatGPT plan', {}, { timeout: 6000 })).toBeInTheDocument()
-        await waitFor(() => expect(toast).toHaveBeenCalledWith('Cx now runs on your ChatGPT plan', 'success'))
+        await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Cx now runs on your ChatGPT plan'))
         expect(screen.queryByRole('region', { name: 'ChatGPT sign-in' })).toBeNull()
         expect(screen.queryByText(/trial credit/)).toBeNull()
         expect(screen.getByRole('button', { name: 'Use a key instead' })).toBeInTheDocument()
@@ -1336,7 +1336,7 @@ describe('AgentsDialog', () => {
         const checks = invoke.mock.calls.filter(([c]) => c === 'spaces:checkHostingSignIn').length
         fireEvent.click(screen.getByRole('button', { name: 'Check again' }))
         await waitFor(() => expect(invoke.mock.calls.filter(([c]) => c === 'spaces:checkHostingSignIn')).toHaveLength(checks + 1))
-        await waitFor(() => expect(toast).toHaveBeenCalledWith("Cx's ChatGPT sign-in is confirmed and its setup applied again", 'success'))
+        await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Cx's ChatGPT sign-in is confirmed and its setup applied again"))
         // Sign out sits beside the plan, and asks once more; the agent then has no model access.
         fireEvent.click(screen.getByRole('button', { name: 'Sign out' }))
         fireEvent.click(screen.getByRole('button', { name: 'Confirm sign out' }))
@@ -1361,7 +1361,7 @@ describe('AgentsDialog', () => {
             fireEvent.click(await screen.findByRole('button', { name: /Cx/ }))
             const access = await screen.findByRole('group', { name: 'Model access' })
             fireEvent.click(within(access).getByRole('button', { name: 'Sign in with ChatGPT' }))
-            await waitFor(() => expect(toast).toHaveBeenCalledWith('Maritime: Codex did not give a sign-in code', 'error'))
+            await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Maritime: Codex did not give a sign-in code'))
             expect(within(access).queryByRole('region', { name: 'ChatGPT sign-in' })).toBeNull()
             expect(within(access).getByRole('button', { name: 'Sign in with ChatGPT' })).toBeEnabled()
         } finally {
@@ -1383,12 +1383,12 @@ describe('AgentsDialog', () => {
         // Its own button, nothing there yet.
         fireEvent.click(screen.getByRole('button', { name: 'Check sign-in' }))
         await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:checkHostingSignIn', { orgId: 'org-1', agentId: 'cx' }))
-        await waitFor(() => expect(toast).toHaveBeenCalledWith("No ChatGPT sign-in on Cx's VM yet. Use Sign in with ChatGPT on Overview, or run codex login --device-auth here.", 'error'))
+        await waitFor(() => expect(toast.error).toHaveBeenCalledWith("No ChatGPT sign-in on Cx's VM yet. Use Sign in with ChatGPT on Overview, or run codex login --device-auth here."))
         // The session ends after the owner signed in: asked once more, and found.
         signedIn = true
         act(() => ws.close(1000, ''))
         await waitFor(() => expect(invoke.mock.calls.filter(([c]) => c === 'spaces:checkHostingSignIn')).toHaveLength(2))
-        await waitFor(() => expect(toast).toHaveBeenCalledWith('Cx now runs on your ChatGPT plan', 'success'))
+        await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Cx now runs on your ChatGPT plan'))
         expect(await screen.findByText('Runs on your ChatGPT plan')).toBeInTheDocument()
         // On the plan now, the Terminal still offers the check: it sets the VM up again.
         expect(screen.getByRole('button', { name: 'Check sign-in' })).toBeInTheDocument()

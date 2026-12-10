@@ -8,7 +8,7 @@ import { useOrgRoster } from '@/hooks/use-space-members'
 import { refreshSpacesOrgs, type OrgWithSpaces } from '@/hooks/use-spaces'
 import { isDeparted, isOthersPersonalAgent, isSelfDirect, isRetiredAgent, otherParticipant } from '@/lib/spaces-direct'
 import { isConnectionMember } from '@x/shared/dist/spaces.js'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { Spinner } from '@/components/kit/page'
 
 // "New message": pick a person, land in the DM. Get-or-create on the org, so
@@ -76,7 +76,7 @@ export function NewDirectDialog({ org, open, onOpenChange, onOpened }: {
             onOpenChange(false)
             onOpened(org.id, space.id)
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not open the conversation', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not open the conversation')
         } finally {
             setOpening(null)
         }

@@ -33,7 +33,7 @@ import {
 } from '@/components/kit/alert-dialog'
 import { useBackgroundTaskAgentStatus } from '@/hooks/use-bg-task-agent-status'
 import { formatLastRanLabel, formatRelativeTime } from '@/lib/relative-time'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import * as analytics from '@/lib/analytics'
 import type { ConversationItem } from '@/lib/chat-conversation'
 import { fetchAgentRunTranscript } from '@/lib/agent-transcript'
@@ -378,13 +378,13 @@ function NewTaskDialog({
             if (!dir) return
             const added = await window.ipc.invoke('codeProject:add', { path: dir })
             if (!added.git?.isGitRepo) {
-                toast('That folder is not a git repository — coding tasks need one.', 'error')
+                toast.error('That folder is not a git repository — coding tasks need one.')
                 return
             }
             setProjectId(added.project.id)
             setProjectName(added.project.name)
         } catch (err) {
-            toast(err instanceof Error ? err.message : String(err), 'error')
+            toast.error(err instanceof Error ? err.message : String(err))
         } finally {
             setAddingProject(false)
         }
@@ -408,10 +408,10 @@ function NewTaskDialog({
                 analytics.bgAgentCreated({ method: 'coding', hasTriggers: Boolean(triggers) })
                 onCreated(result.slug)
             } else {
-                toast(result.error ?? 'Failed to create task', 'error')
+                toast.error(result.error ?? 'Failed to create task')
             }
         } catch (err) {
-            toast(err instanceof Error ? err.message : String(err), 'error')
+            toast.error(err instanceof Error ? err.message : String(err))
         } finally {
             setSubmitting(false)
         }
@@ -437,10 +437,10 @@ function NewTaskDialog({
                 analytics.bgAgentCreated({ method: 'manual', hasTriggers: Boolean(triggers) })
                 onCreated(result.slug)
             } else {
-                toast(result.error ?? 'Failed to create task', 'error')
+                toast.error(result.error ?? 'Failed to create task')
             }
         } catch (err) {
-            toast(err instanceof Error ? err.message : String(err), 'error')
+            toast.error(err instanceof Error ? err.message : String(err))
         } finally {
             setSubmitting(false)
         }
@@ -1499,7 +1499,7 @@ function TaskDetail({
                 setDraft(result.task)
                 setEditingInstructions(false)
             } else {
-                toast(result.error ?? 'Failed to save', 'error')
+                toast.error(result.error ?? 'Failed to save')
             }
         } finally {
             setSaving(false)
@@ -1526,7 +1526,7 @@ function TaskDetail({
         analytics.bgAgentRunClicked()
         const result = await window.ipc.invoke('bg-task:run', { slug })
         if (!result.success) {
-            toast(result.error ?? 'Run failed', 'error')
+            toast.error(result.error ?? 'Run failed')
         }
     }
 
@@ -1541,7 +1541,7 @@ function TaskDetail({
             analytics.bgAgentDeleted()
             onDeleted()
         } else {
-            toast(result.error ?? 'Delete failed', 'error')
+            toast.error(result.error ?? 'Delete failed')
         }
     }
 
@@ -1783,14 +1783,14 @@ export function BgTasksView({ onCreateWithCopilot, onEditWithCopilot, initialSlu
         try {
             const result = await window.ipc.invoke('bg-task:patch', { slug, partial: { active } })
             if (!result.success) {
-                toast(result.error ?? 'Failed to update task', 'error')
+                toast.error(result.error ?? 'Failed to update task')
                 return
             }
             analytics.bgAgentToggled(active)
             // Optimistically reflect the new state without re-fetching the whole list.
             setItems(prev => prev.map(t => t.slug === slug ? { ...t, active } : t))
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Failed to update task', 'error')
+            toast.error(err instanceof Error ? err.message : 'Failed to update task')
         } finally {
             setUpdatingSlugs(prev => {
                 const next = new Set(prev)
@@ -1807,9 +1807,9 @@ export function BgTasksView({ onCreateWithCopilot, onEditWithCopilot, initialSlu
         try {
             analytics.bgAgentRunClicked()
             const result = await window.ipc.invoke('bg-task:run', { slug })
-            if (!result.success) toast(result.error ?? 'Run failed', 'error')
+            if (!result.success) toast.error(result.error ?? 'Run failed')
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Run failed', 'error')
+            toast.error(err instanceof Error ? err.message : 'Run failed')
         } finally {
             startingSlugsRef.current.delete(slug)
             setStartingSlugs(new Set(startingSlugsRef.current))
@@ -1821,10 +1821,10 @@ export function BgTasksView({ onCreateWithCopilot, onEditWithCopilot, initialSlu
         try {
             const result = await window.ipc.invoke('bg-task:stop', { slug })
             if (!result.success && result.error) {
-                toast(result.error, 'error')
+                toast.error(result.error)
             }
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Failed to stop run', 'error')
+            toast.error(err instanceof Error ? err.message : 'Failed to stop run')
         } finally {
             setStoppingSlugs(prev => {
                 const next = new Set(prev)
@@ -1844,10 +1844,10 @@ export function BgTasksView({ onCreateWithCopilot, onEditWithCopilot, initialSlu
                 setDeleteTarget(null)
                 void load()
             } else {
-                toast(result.error ?? 'Delete failed', 'error')
+                toast.error(result.error ?? 'Delete failed')
             }
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Delete failed', 'error')
+            toast.error(err instanceof Error ? err.message : 'Delete failed')
         } finally {
             setDeleting(false)
         }

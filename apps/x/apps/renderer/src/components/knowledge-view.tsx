@@ -30,7 +30,7 @@ import { List, ListRow, ListRowTarget } from '@/components/kit/list'
 import { VoiceNoteButton } from '@/components/voice-note-button'
 import { getViewerType } from '@/lib/file-types'
 import { formatRelativeTime } from '@/lib/relative-time'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { GoogleDriveIcon } from "@/components/onboarding/provider-icons"
 
 interface TreeNode {
@@ -625,9 +625,9 @@ function RenameField({
     if (trimmed && trimmed !== initial) {
       try {
         await actions.rename(path, trimmed, isDir)
-        toast('Renamed successfully', 'success')
+        toast.success('Renamed successfully')
       } catch {
-        toast('Failed to rename', 'error')
+        toast.error('Failed to rename')
       }
     }
     onDone()
@@ -680,15 +680,15 @@ function RowContextMenu({
   const handleDelete = useCallback(async () => {
     try {
       await actions.remove(node.path)
-      toast('Moved to trash', 'success')
+      toast.success('Moved to trash')
     } catch {
-      toast('Failed to delete', 'error')
+      toast.error('Failed to delete')
     }
   }, [actions, node.path])
 
   const handleCopyPath = useCallback(() => {
     actions.copyPath(node.path)
-    toast('Path copied', 'success')
+    toast.success('Path copied')
   }, [actions, node.path])
 
   return (

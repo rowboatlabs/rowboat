@@ -5,7 +5,7 @@ import type { HuddleAnswered, HuddleCheckView } from '@/components/spaces/huddle
 import { isEcho } from '@/lib/huddle-voice'
 import { postHuddleQuestion, stopHuddleQuestion, waitForHuddleAnswer, warmHuddleAgent, type HuddleQuestionThread } from '@/lib/huddle-ask'
 import { applyTaskEvent } from '@/lib/huddle-live-tasks'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 
 // What a huddle's call keeps besides its words (2026-12-02, moved out of
 // huddle-call.tsx for the GPT-Live experiment, so both voices share it): the
@@ -189,7 +189,7 @@ export function useHuddleWork({ orgId, agentId, agentName, team, warm = true, li
         if (question) setNotes((n) => [...n, { id: `stop-${id}`, at: linesRef.current.length, kind: 'stopped', text: `You stopped: ${question}` }])
     }
     const openThread = (thread: HuddleQuestionThread) => {
-        void window.ipc.invoke('huddle:openThread', { orgId, ...thread }).catch(() => toast('Couldn’t open the thread', 'error'))
+        void window.ipc.invoke('huddle:openThread', { orgId, ...thread }).catch(() => toast.error('Couldn’t open the thread'))
     }
 
     /** Something the talker did: once, however often it arrives, and even if its turn was then taken back. */

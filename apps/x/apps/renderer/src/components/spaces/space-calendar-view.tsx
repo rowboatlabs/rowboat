@@ -23,7 +23,7 @@ import {
     useCalendarEntries, viewerTimeZone, type EventDraft,
 } from '@/lib/spaces-calendar'
 import { invokeSpace } from '@/lib/spaces-invoke'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { cn } from '@/lib/utils'
 import { Page, SectionTitle, Spinner } from '@/components/kit/page'
 
@@ -163,7 +163,7 @@ export function SpaceCalendarView({ orgId, space, spaceLabel, members, selfMembe
         const askedAt = new Date().toISOString()
         invokeSpace('spaces:listCalendar', { orgId, spaceId: space.id, from: from.toISOString(), to: to.toISOString() }).then(
             (read) => { reconcileCalendarRange(orgId, space.id, from, to, askedAt, read.entries); setLoaded(true) },
-            (err: unknown) => { setLoaded(true); toast(err instanceof Error ? err.message : 'Could not load the calendar', 'error') },
+            (err: unknown) => { setLoaded(true); toast.error(err instanceof Error ? err.message : 'Could not load the calendar') },
         )
     }, [orgId, space.id])
     useEffect(() => {
@@ -213,7 +213,7 @@ export function SpaceCalendarView({ orgId, space, spaceLabel, members, selfMembe
     const told = (written: spaces.SpacesCalendarWrite, done: string) => {
         noteCalendarEntries(orgId, space.id, [written.entry])
         // Harbor posted for the people the event tags: say so, or the message appears in the stream unexplained.
-        toast(written.message ? `${done} · posted in ${spaceLabel}` : done, 'success')
+        toast.success(written.message ? `${done} · posted in ${spaceLabel}` : done)
     }
 
     const save = async (draft: EventDraft, editing?: Entry) => {
@@ -255,7 +255,7 @@ export function SpaceCalendarView({ orgId, space, spaceLabel, members, selfMembe
         else patch = { allDay: false, start: now.start.toISOString(), end: null }
         invokeSpace('spaces:updateCalendarEntry', { orgId, spaceId: space.id, entryId: entry.id, ...patch }).then(
             (written) => told(written, 'Event moved'),
-            (err: unknown) => { info.revert(); toast(err instanceof Error ? err.message : 'Could not move the event', 'error') },
+            (err: unknown) => { info.revert(); toast.error(err instanceof Error ? err.message : 'Could not move the event') },
         )
     }
 
@@ -308,7 +308,7 @@ export function SpaceCalendarView({ orgId, space, spaceLabel, members, selfMembe
             setUpdate('')
             if (message.threadRoot) onOpenThread(message.threadRoot)
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not post the update', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not post the update')
         } finally {
             setPosting(false)
         }
@@ -391,7 +391,7 @@ export function SpaceCalendarView({ orgId, space, spaceLabel, members, selfMembe
                             <div className="mt-2 flex items-center gap-1.5 border-t border-border pt-2">
                                 <Button variant="ghost" size="sm" onClick={() => { setDetails(null); setDialog({ draft: draftFromEntry(shown), editing: shown }) }}><Pencil className="size-3.5" />Edit</Button>
                                 <DeleteEventButton repeats={shown.recurrence !== undefined}
-                                    onDelete={() => remove(shown).catch((err: unknown) => toast(err instanceof Error ? err.message : 'Could not delete the event', 'error'))} />
+                                    onDelete={() => remove(shown).catch((err: unknown) => { toast.error(err instanceof Error ? err.message : 'Could not delete the event') })} />
                             </div>
                         )}
                     </PopoverContent>

@@ -18,7 +18,7 @@ import { PersonalitySection } from '@/components/spaces/agent-personality'
 import { SuperAgentSection } from '@/components/spaces/agent-super'
 import type { OrgWithSpaces } from '@/hooks/use-spaces'
 import { BUILT_IN_CONNECTION, LLM_PROVIDER_INFO, LLM_PROVIDERS_FOR_KIND, LOCAL_CONNECTION, PLATFORMS, setupFor } from '@/lib/agent-kinds'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { EmptyState, SectionTitle, Spinner } from '@/components/kit/page'
 
 // One agent's page in the Agents dialog (2026-10-01; tabs 2026-10-27): a rail
@@ -99,7 +99,7 @@ export function AgentPage({ org, listing, isAdmin, onChanged }: {
             // The key is shown once, in the setup steps.
             if (!hosting) setTab('setup')
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not create a key', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not create a key')
         } finally {
             setBusy(false)
         }
@@ -110,10 +110,10 @@ export function AgentPage({ org, listing, isAdmin, onChanged }: {
         setBusy(true)
         try {
             await window.ipc.invoke('spaces:revokeAgentKey', { orgId: org.id, agentId: agent.id, keyId })
-            toast('Key revoked', 'success')
+            toast.success('Key revoked')
             await onChanged()
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not revoke the key', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not revoke the key')
         } finally {
             setBusy(false)
         }
@@ -235,7 +235,7 @@ export function AgentPage({ org, listing, isAdmin, onChanged }: {
                   const found = await window.ipc.invoke('spaces:checkHostingSignIn', { orgId: org.id, agentId: agent.id })
                   if (found.signedIn) {
                       hostingState.setSpend(undefined)
-                      toast(onPlan ? `${agent.displayName}'s ChatGPT sign-in is confirmed and its setup applied again` : `${agent.displayName} now runs on your ChatGPT plan`, 'success')
+                      toast.success(onPlan ? `${agent.displayName}'s ChatGPT sign-in is confirmed and its setup applied again` : `${agent.displayName} now runs on your ChatGPT plan`)
                       await onChanged()
                   }
                   return found.signedIn
@@ -267,9 +267,9 @@ function AccessSection({ orgId, agent, canSwitch, onChanged }: { orgId: string; 
             // Pickers read the roster: someone else's personal agent leaves them, a channel one comes back.
             refreshOrgRoster(orgId)
             await onChanged()
-            toast(next ? `${agent.displayName} is now personal` : `${agent.displayName} is now a channel agent`, 'success')
+            toast.success(next ? `${agent.displayName} is now personal` : `${agent.displayName} is now a channel agent`)
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not change who can use it', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not change who can use it')
         } finally {
             setBusy(false)
         }
@@ -416,10 +416,10 @@ function FundingBlock({ orgId, agent, hosting, state, canManage, onChanged }: {
             setApiKey('')
             setEditing(false)
             state.setSpend(undefined)
-            toast(`${agent.displayName} now runs on your ${info.label} key`, 'success')
+            toast.success(`${agent.displayName} now runs on your ${info.label} key`)
             await onChanged()
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not save the key', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not save the key')
         } finally {
             setBusy(false)
         }
@@ -435,7 +435,7 @@ function FundingBlock({ orgId, agent, hosting, state, canManage, onChanged }: {
             onSignedIn={async (wasOnPlan) => {
                 state.setSpend(undefined)
                 // Already on the plan: Harbor set the VM up again all the same, so a newer setup reaches it.
-                toast(wasOnPlan ? `${agent.displayName}'s ChatGPT sign-in is confirmed and its setup applied again` : `${agent.displayName} now runs on your ChatGPT plan`, 'success')
+                toast.success(wasOnPlan ? `${agent.displayName}'s ChatGPT sign-in is confirmed and its setup applied again` : `${agent.displayName} now runs on your ChatGPT plan`)
                 await onChanged()
             }}
         />
@@ -563,10 +563,10 @@ function SignOutButton({ orgId, agent, onChanged }: { orgId: string; agent: spac
         setBusy(true)
         try {
             await window.ipc.invoke('spaces:revokeHostingSignIn', { orgId, agentId: agent.id })
-            toast(`${agent.displayName} is signed out of ChatGPT`, 'success')
+            toast.success(`${agent.displayName} is signed out of ChatGPT`)
             await onChanged()
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not sign out', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not sign out')
         } finally {
             setBusy(false)
         }
@@ -605,9 +605,9 @@ function DefaultsSection({ orgId, agent, canEdit }: { orgId: string; agent: spac
             const { defaults } = await window.ipc.invoke('spaces:setAgentOptionDefaults', { orgId, agentId: agent.id, defaults: next })
             setState({ ...state, defaults })
             void refreshAgentCapabilities(orgId, agent.id)
-            toast('Default saved', 'success')
+            toast.success('Default saved')
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not save the default', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not save the default')
         } finally {
             setSaving(false)
         }
@@ -679,10 +679,10 @@ function AlertsScreen({ org, agent, hook, note, canSet, url, onUrl, onChanged }:
         try {
             await window.ipc.invoke('spaces:clearAgentHook', { orgId: org.id, agentId: agent.id })
             onUrl(null)
-            toast('Alerts turned off', 'success')
+            toast.success('Alerts turned off')
             await onChanged()
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not turn alerts off', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not turn alerts off')
         } finally {
             setClearing(false)
         }
@@ -698,7 +698,7 @@ function AlertsScreen({ org, agent, hook, note, canSet, url, onUrl, onChanged }:
             onUrl(result.url)
             await onChanged()
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not set up alerts', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not set up alerts')
         } finally {
             setBusy(false)
         }
@@ -759,7 +759,7 @@ export function CredentialRow({ orgId, agent, credential, canReplace, onReplaced
             await window.ipc.invoke('spaces:setAgentCredential', { orgId, agentId: agent.id, secret: secret.trim() })
             setEditing(false)
             setSecret('')
-            toast(`${platform} key replaced`, 'success')
+            toast.success(`${platform} key replaced`)
             await onReplaced()
         } catch (err) {
             setError(err instanceof Error ? err.message : `Could not replace the ${platform} key`)

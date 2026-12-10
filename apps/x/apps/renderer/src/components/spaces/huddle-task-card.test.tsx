@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { spaces } from '@x/shared'
 
-vi.mock('@/lib/toast', () => ({ toast: vi.fn() }))
+vi.mock('@/components/kit/toast', () => import('@/test/toast'))
 vi.mock('@/components/spaces/space-markdown', () => ({ SpaceMarkdown: ({ body }: { body: string }) => <div data-testid="raw">{body}</div> }))
 vi.mock('@/hooks/use-space-invocations', () => ({ noteInvocations: vi.fn(), useAgentCapabilities: () => new Map([['A1', { stop: true }]]) }))
 vi.mock('@/lib/spaces-access', () => ({ useSpaceAccess: () => ({ writable: true }), canActInSpace: () => true, isSpaceArchived: () => false }))
