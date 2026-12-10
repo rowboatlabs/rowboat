@@ -4,6 +4,7 @@ import { X } from 'lucide-react'
 import { useTheme } from '@/contexts/theme-context'
 import { IconButton } from '@/components/kit/button'
 import { cmBaseExtensions, cmLanguageFor } from './cm'
+import { ErrorState, LoadingState } from '@/components/kit/page'
 
 // Read-only, syntax-highlighted view of one file in the session directory.
 export function CodeFileViewer({
@@ -59,8 +60,8 @@ export function CodeFileViewer({
         </IconButton>
       </div>
       <div className="min-h-0 flex-1 overflow-auto">
-        {error && <div className="p-4 text-base text-destructive">{error}</div>}
-        {!error && !file && <div className="p-4 text-base text-muted-foreground">Loading…</div>}
+        {error && <ErrorState size="sm" align="center" title="Could not open this file">{error}</ErrorState>}
+        {!error && !file && <LoadingState size="sm" align="center" />}
         {file?.isBinary && <div className="p-4 text-base text-muted-foreground">Binary file.</div>}
         {file?.tooLarge && <div className="p-4 text-base text-muted-foreground">File too large to preview.</div>}
         {file && !file.isBinary && !file.tooLarge && <div ref={containerRef} className="h-full [&_.cm-editor]:h-full" />}

@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { fetchBlob } from '@/lib/spaces-presentation'
 import { ExternalLinkIcon, FileTextIcon } from 'lucide-react'
 import { Button } from '@/components/kit/button'
-import { Spinner } from '@/components/kit/page'
+import { LoadingState } from '@/components/kit/page'
 
 interface PdfFileViewerProps {
   path: string
@@ -53,10 +53,7 @@ function PdfPreview({ path }: PdfFileViewerProps) {
         onError={() => setState('error')}
       />}
       {state === 'loading' && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-background text-muted-foreground">
-          <Spinner size="xl" />
-          <p className="text-base">Loading PDF…</p>
-        </div>
+        <div className="absolute inset-0 flex bg-background"><LoadingState align="center" label="Loading PDF…" className="flex-1 justify-center" /></div>
       )}
     </div>
   )

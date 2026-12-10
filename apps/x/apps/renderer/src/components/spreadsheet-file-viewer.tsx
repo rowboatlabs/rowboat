@@ -5,7 +5,7 @@ import { SearchField } from '@/components/kit/search-field'
 import { Badge } from '@/components/kit/badge'
 import { Button, IconButton } from '@/components/kit/button'
 import { Input } from '@/components/kit/input'
-import { PaneHeader, Spinner } from '@/components/kit/page'
+import { LoadingState, PaneHeader, Spinner } from '@/components/kit/page'
 
 interface SpreadsheetFileViewerProps {
   path: string
@@ -338,10 +338,7 @@ export function SpreadsheetFileViewer({ path }: SpreadsheetFileViewerProps) {
 
   if (!data) {
     return (
-      <div className="flex h-full w-full flex-col items-center justify-center gap-3 text-muted-foreground">
-        <Spinner size="xl" />
-        <p className="text-base">Loading spreadsheet…</p>
-      </div>
+      <LoadingState align="center" label="Loading spreadsheet…" className="h-full w-full justify-center" />
     )
   }
 
@@ -565,6 +562,7 @@ export function SpreadsheetFileViewer({ path }: SpreadsheetFileViewerProps) {
           </table>
         )}
         {loading && (
+          // Exception (kit/page): a veil over the sheet while it recomputes, not a loading state; the sheet stays.
           <div className="pointer-events-none absolute inset-0 flex animate-in items-center justify-center bg-background/40 fade-in duration-150">
             <Spinner size="lg" className="text-muted-foreground" />
           </div>

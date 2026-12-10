@@ -15,7 +15,7 @@ import { useLiveNoteAgentStatus } from '@/hooks/use-live-note-agent-status'
 import { formatRelativeTime } from '@/lib/relative-time'
 import { useAgentRunTranscript } from '@/hooks/use-agent-run-transcript'
 import { TurnConversation } from '@/components/turn-conversation'
-import { EmptyState, PaneHeader, Spinner } from '@/components/kit/page'
+import { EmptyState, LoadingState, PaneHeader, Spinner } from '@/components/kit/page'
 
 export type OpenLiveNotePanelDetail = {
   filePath: string
@@ -338,9 +338,7 @@ export function LiveNoteSidebar({ filePath, onClose }: LiveNoteSidebarProps) {
       )}
 
       {loading && (
-        <div className="flex items-center gap-2 px-4 py-3 text-sm text-muted-foreground">
-          <Spinner size="xs" /> Loading…
-        </div>
+        <div className="px-4"><LoadingState size="sm" /></div>
       )}
 
       {!loading && live && draft && (
@@ -712,9 +710,7 @@ function LastRunTab({ live }: { live: LiveNote }) {
           Transcript
         </div>
         {loadingRun && (
-          <div className="flex items-center gap-2 text-sm text-muted-foreground">
-            <Spinner size="xs" /> Loading…
-          </div>
+          <LoadingState size="sm" />
         )}
         {fetchError && !loadingRun && (
           <Card tone="danger" size="sm" className="text-sm text-destructive">

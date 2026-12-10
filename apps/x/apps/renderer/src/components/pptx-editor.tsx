@@ -94,7 +94,7 @@ import {
   typefacesInShapes,
   type TextOverlayHandle,
 } from '@/components/pptx/text-dom'
-import { Spinner } from '@/components/kit/page'
+import { LoadingState } from '@/components/kit/page'
 
 interface PptxEditorProps {
   path: string
@@ -1470,10 +1470,7 @@ export function PptxEditor({ path, onSlideChange }: PptxEditorProps) {
 
   if (loadState === 'loading' || !deck) {
     return (
-      <div className="flex h-full w-full flex-col items-center justify-center gap-3 text-muted-foreground">
-        <Spinner size="xl" />
-        <p className="text-base">Opening presentation…</p>
-      </div>
+      <LoadingState align="center" label="Opening presentation…" className="h-full w-full justify-center" />
     )
   }
 

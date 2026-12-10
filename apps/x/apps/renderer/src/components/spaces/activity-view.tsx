@@ -14,7 +14,7 @@ import { targetOf, type ActivityTarget } from '@/lib/spaces-activity'
 import { ActivityRow } from '@/components/spaces/activity-row'
 export type { ActivityTarget } from '@/lib/spaces-activity'
 import { cn } from '@/lib/utils'
-import { SectionTitle, Spinner, EmptyState, Page } from '@/components/kit/page'
+import { EmptyState, ErrorState, LoadingState, Page, SectionTitle } from '@/components/kit/page'
 import { List } from '@/components/kit/list'
 
 // Activity (layer 3, 2026-09-10): everything that involves you in this org,
@@ -186,14 +186,15 @@ export function ActivityView({ org, active = true, onOpenMessage }: {
                 </label>
             </>}
         >
-            {error && <p className="py-4 text-base text-destructive">{error}</p>}
+            {/* The kit's states (2026-12-10, "pages look the same"): an error says what failed and offers to try again. */}
+            {error && <ErrorState title="Could not load activity" onRetry={() => void load()}>{error}</ErrorState>}
             {!error && page && page.items.length === 0 && !loading && (
                 <EmptyState icon={<Bell />} title={unreadOnly ? 'You’re all caught up' : 'Nothing here yet'}>
                     {unreadOnly ? 'Nothing unread for you.' : 'Mentions, DMs, replies in threads you follow and reactions on your messages land here.'}
                 </EmptyState>
             )}
             {!page && loading && (
-                <p className="flex items-center gap-2 px-3 py-12 text-base text-muted-foreground"><Spinner size="md" /> Loading…</p>
+                <LoadingState />
             )}
             {groups.map((group) => (
                 <section key={group.day} className="mb-4 pt-2">

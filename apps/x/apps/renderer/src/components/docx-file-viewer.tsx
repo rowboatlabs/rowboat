@@ -6,7 +6,7 @@ import { Button, IconButton, TextButton } from '@/components/kit/button'
 import type { DocxEditorRef } from '@eigenpal/docx-editor-react'
 import { GoogleDocsIcon } from "@/components/onboarding/provider-icons"
 import { formatRelativeTime } from '@/lib/relative-time'
-import { PaneHeader, Spinner } from '@/components/kit/page'
+import { LoadingState, PaneHeader } from '@/components/kit/page'
 
 // The editor (and its CSS) is heavy and only needed when a .docx is open, so it
 // loads in its own chunk the first time a Word document is viewed.
@@ -315,17 +315,11 @@ export function DocxFileViewer({ path }: DocxFileViewerProps) {
       )}
 
       {loadState === 'loading' || !buffer ? (
-        <div className="flex h-full w-full flex-col items-center justify-center gap-3 text-muted-foreground">
-          <Spinner size="xl" />
-          <p className="text-base">Loading document…</p>
-        </div>
+        <LoadingState align="center" label="Loading document…" className="h-full w-full justify-center" />
       ) : (
         <Suspense
           fallback={
-            <div className="flex h-full w-full flex-col items-center justify-center gap-3 text-muted-foreground">
-              <Spinner size="xl" />
-              <p className="text-base">Loading editor…</p>
-            </div>
+            <LoadingState align="center" label="Loading editor…" className="h-full w-full justify-center" />
           }
         >
           <LazyDocxEditor

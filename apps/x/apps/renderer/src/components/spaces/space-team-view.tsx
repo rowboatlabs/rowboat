@@ -4,7 +4,7 @@ import { spaces } from '@x/shared'
 import { Badge } from '@/components/kit/badge'
 import { Button, IconButton, Pressable, RowButton, TextButton } from '@/components/kit/button'
 import { Card } from '@/components/kit/card'
-import { EmptyState, PageColumn, SectionTitle, Spinner } from '@/components/kit/page'
+import { EmptyState, ErrorState, LoadingState, PageColumn, SectionTitle } from '@/components/kit/page'
 import { Segmented } from '@/components/kit/segmented'
 import { MemberAvatar } from '@/components/spaces/atoms'
 import { CARD_ROW, CardRows, GraphBar } from '@/components/spaces/space-graph-card'
@@ -51,6 +51,7 @@ export function SpaceTeamView({ orgId, space, members, selfId, refreshTick, onOp
     const [span, setSpan] = useState<Span>('30')
     const [team, setTeam] = useState<spaces.SpaceTeam | null>(null)
     const [error, setError] = useState<string | null>(null)
+    const [retry, setRetry] = useState(0)
     const [all, setAll] = useState(false)
     const [picked, setPicked] = useState<string | null>(null)
     const [hover, setHover] = useState<string | null>(null)
@@ -68,7 +69,7 @@ export function SpaceTeamView({ orgId, space, members, selfId, refreshTick, onOp
             )
         }, asked.current === what ? SETTLE_MS : 0)
         return () => { current = false; clearTimeout(timer) }
-    }, [orgId, space.id, span, refreshTick])
+    }, [orgId, space.id, span, refreshTick, retry])
 
     const map = useMemo(() => (team ? buildTeamMap(team, members, all) : null), [team, members, all])
     const byMessage = useSpaceInvocations(orgId, space.id)
@@ -86,15 +87,14 @@ export function SpaceTeamView({ orgId, space, members, selfId, refreshTick, onOp
         </GraphBar>
         {!team || !map
             ? error
-                ? <PageColumn className="flex flex-1 items-start"><EmptyState icon={<Users />} title="Could not load the team">{error}</EmptyState></PageColumn>
-                : <div className="flex flex-1 items-center justify-center"><Spinner size="md" className="text-muted-foreground" /></div>
+                ? <PageColumn className="flex flex-1 items-start"><ErrorState title="Could not load the team" onRetry={() => setRetry((n) => n + 1)}>{error}</ErrorState></PageColumn>
+                : <LoadingState align="center" className="flex-1 justify-center" />
             : map.nodes.length === 0
-                ? <PageColumn className="flex flex-1 items-start"><div>
-                    <EmptyState icon={<Users />} title={map.requests === 0 ? 'No agent has been asked for anything here' : 'Nothing asked often enough to draw'}>
+                ? <PageColumn className="flex flex-1 items-start">
+                    <EmptyState icon={<Users />} title={map.requests === 0 ? 'No agent has been asked for anything here' : 'Nothing asked often enough to draw'}
+                        action={map.requests > 0 && <Button variant="outline" onClick={() => setAll(true)}>Show everyone</Button>}>
                         {map.requests === 0 ? `Not in the last ${span} days. Mention an agent in this space and it shows here, with who asked.` : `${requests(map.requests)} in the last ${span} days, and no one asked any agent ${TEAM_LINE_MIN} times.`}
-                    </EmptyState>
-                    {map.requests > 0 && <Button variant="outline" className="ml-3" onClick={() => setAll(true)}>Show everyone</Button>}
-                </div></PageColumn>
+                    </EmptyState></PageColumn>
                 : <div className={cn('flex min-h-0 min-w-0 flex-1 overflow-auto pb-10', shown !== null && 'mr-[19rem]')} onClick={() => setPicked(null)}>
                     <TeamCanvas orgId={orgId} map={map} dri={space.dri} selfId={selfId} names={names} running={running} lit={hover ?? shown} picked={shown} onHover={setHover} onPick={setPicked} />
                 </div>}

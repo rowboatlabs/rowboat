@@ -524,6 +524,7 @@ function AddProviderDialog({ open, onOpenChange, connectedIds, isRowboatConnecte
         )}
 
         {step.kind === "authwait" && (
+          // Exception (kit/page): a step of adding a provider, waiting on the browser, with its own headline and Cancel.
           <div className="flex flex-col items-center gap-3 py-6 text-center">
             <Spinner size="xl" className="text-muted-foreground" />
             <div className="text-base font-medium">Complete sign-in in your browser…</div>
@@ -534,6 +535,7 @@ function AddProviderDialog({ open, onOpenChange, connectedIds, isRowboatConnecte
         )}
 
         {step.kind === "loading" && (
+          // Exception (kit/page): a step of adding a provider, with its own headline and what it is doing.
           <div className="flex flex-col items-center gap-3 py-6 text-center">
             <Spinner size="xl" className="text-muted-foreground" />
             <div className="text-base font-medium">Loading available models…</div>

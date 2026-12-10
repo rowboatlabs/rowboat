@@ -5,7 +5,7 @@ import { Button, IconButton, TextButton } from '@/components/kit/button'
 import { Card } from '@/components/kit/card'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/kit/dropdown-menu'
 import { Input } from '@/components/kit/input'
-import { EmptyState, PaneHeader, SectionTitle, Spinner } from '@/components/kit/page'
+import { EmptyState, ErrorState, LoadingState, PaneHeader, SectionTitle, Spinner } from '@/components/kit/page'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/kit/select'
 import { Textarea } from '@/components/kit/textarea'
 import { Composer } from '@/components/spaces/composer'
@@ -110,10 +110,15 @@ export function TaskView({ orgId, space, spaceLabel, members, selfMemberId, self
     const { chart } = useChart(orgId, false)
 
     if (!task) {
+        const back = <Button variant="outline" size="sm" onClick={onBack}><ArrowLeft className="size-3.5" />All tasks</Button>
         return (
-            <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-8 text-base text-muted-foreground">
-                {missing ? <p role="alert">{missing === 'no such task' ? 'This task is not here, or you cannot read it.' : missing}</p> : <Spinner size="md" label="Loading" />}
-                <Button variant="outline" size="sm" onClick={onBack}><ArrowLeft className="size-3.5" />All tasks</Button>
+            // The kit's states, in the middle of the pane (2026-12-10, "pages look the same").
+            <div className="flex min-h-0 flex-1 flex-col justify-center">
+                {missing === 'no such task'
+                    ? <ErrorState align="center" title="This task is not here, or you cannot read it" action={back} />
+                    : missing
+                        ? <ErrorState align="center" title="Could not open the task" action={back}>{missing}</ErrorState>
+                        : <><LoadingState align="center" /><div className="flex justify-center">{back}</div></>}
             </div>
         )
     }

@@ -8,7 +8,7 @@ import { messageExcerpt } from '@/components/spaces/bookmarks'
 import { useSpaceNames } from '@/hooks/use-spaces'
 import { formatScheduleTime } from '@/lib/spaces-schedule'
 import { toast } from '@/lib/toast'
-import { Spinner } from '@/components/kit/page'
+import { LoadingState } from '@/components/kit/page'
 import { List, ListRow, ListRowActions } from '@/components/kit/list'
 
 // Pending scheduled sends and reminders for this space — main's queue,
@@ -57,9 +57,7 @@ export function ScheduledDialog({ orgId, spaceId, onClose }: {
                 </DialogTitle>
                 <div className="max-h-72 overflow-y-auto">
                     {items === null && (
-                        <div className="flex items-center gap-2 px-1 py-3 text-base text-muted-foreground">
-                            <Spinner size="sm" /> Loading…
-                        </div>
+                        <LoadingState size="sm" />
                     )}
                     {/* A kit list (2026-12-10, "pages look the same"): the rows open nothing, so
                         they draw no hover; Cancel shows on hover and on focus, where the

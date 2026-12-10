@@ -10,7 +10,7 @@ import { TerminalScreen } from '@/components/spaces/agent-terminal'
 import { ChatGptSignIn } from '@/components/spaces/agent-sign-in'
 import { AccessChoice } from '@/components/spaces/agent-access'
 import { ConnectAgent, CopyField } from '@/components/spaces/agent-setup'
-import { AgentTabs, ConfirmButton, Empty, Sections, FormCard, Row, Rows, ScreenHeader, Tag, type AgentTab } from '@/components/spaces/agent-tabs'
+import { AgentTabs, ConfirmButton, Sections, FormCard, Row, Rows, ScreenHeader, Tag, type AgentTab } from '@/components/spaces/agent-tabs'
 import { refreshAgentCapabilities } from '@/hooks/use-space-invocations'
 import { refreshOrgRoster, useOrgRoster } from '@/hooks/use-space-members'
 import { LocalAgentSection } from '@/components/spaces/local-agent'
@@ -19,7 +19,7 @@ import { SuperAgentSection } from '@/components/spaces/agent-super'
 import type { OrgWithSpaces } from '@/hooks/use-spaces'
 import { BUILT_IN_CONNECTION, LLM_PROVIDER_INFO, LLM_PROVIDERS_FOR_KIND, LOCAL_CONNECTION, PLATFORMS, setupFor } from '@/lib/agent-kinds'
 import { toast } from '@/lib/toast'
-import { SectionTitle, Spinner } from '@/components/kit/page'
+import { EmptyState, SectionTitle, Spinner } from '@/components/kit/page'
 
 // One agent's page in the Agents dialog (2026-10-01; tabs 2026-10-27): a rail
 // of tabs down the left, one per job. Overview has its keys and the defaults
@@ -172,7 +172,7 @@ export function AgentPage({ org, listing, isAdmin, onChanged }: {
                             }
                         />
                         {live.length === 0 ? (
-                            <Empty>No active keys.</Empty>
+                            <EmptyState size="sm" title="No active keys" />
                         ) : (
                             <Rows label="Keys">
                                 {live.map((k) => (

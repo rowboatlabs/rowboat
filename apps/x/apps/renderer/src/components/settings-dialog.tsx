@@ -46,7 +46,7 @@ import { ShortcutSettings } from "@/components/settings/shortcut-settings"
 import { ProvidersSection } from "@/components/settings/providers-section"
 import { useModels } from "@/hooks/use-models"
 import { SearchField } from '@/components/kit/search-field'
-import { SectionTitle, Spinner } from '@/components/kit/page'
+import { LoadingState, SectionTitle, Spinner } from '@/components/kit/page'
 
 export type ConfigTab = "account" | "connections" | "mobile" | "phone" | "models" | "mcp" | "security" | "code-mode" | "appearance" | "shortcuts" | "notifications" | "permissions" | "note-tagging" | "advanced" | "help"
 
@@ -784,10 +784,7 @@ function ToolsLibrarySettings({ dialogOpen, rowboatConnected }: { dialogOpen: bo
           </div>
 
           {toolkitsLoading ? (
-            <div className="flex items-center justify-center py-8 text-muted-foreground text-base">
-              <Spinner size="md" className="mr-2" />
-              Loading toolkits...
-            </div>
+            <LoadingState align="center" label="Loading toolkits…" />
           ) : (
             <div className="space-y-1.5 max-h-[400px] overflow-y-auto pr-1">
               {filteredToolkits.map((toolkit) => {
@@ -1142,10 +1139,7 @@ function NoteTaggingSettings({ dialogOpen }: { dialogOpen: boolean }) {
 
   if (loading) {
     return (
-      <div className="h-full flex items-center justify-center text-muted-foreground text-base">
-        <Spinner size="md" className="mr-2" />
-        Loading...
-      </div>
+      <LoadingState align="center" className="h-full justify-center" />
     )
   }
 
@@ -1402,10 +1396,7 @@ function CodeModeSettings({ dialogOpen }: { dialogOpen: boolean }) {
 
   if (loading) {
     return (
-      <div className="h-full flex items-center justify-center text-muted-foreground text-base">
-        <Spinner size="md" className="mr-2" />
-        Loading...
-      </div>
+      <LoadingState align="center" className="h-full justify-center" />
     )
   }
 
@@ -1649,10 +1640,7 @@ function NotificationSettings({ dialogOpen }: { dialogOpen: boolean }) {
 
   if (!categories) {
     return (
-      <div className="h-full flex items-center justify-center text-muted-foreground text-base">
-        <Spinner size="md" className="mr-2" />
-        Loading...
-      </div>
+      <LoadingState align="center" className="h-full justify-center" />
     )
   }
 
@@ -1840,10 +1828,7 @@ function AdvancedSettings({ dialogOpen }: { dialogOpen: boolean }) {
 
   if (!loaded) {
     return (
-      <div className="h-full flex items-center justify-center text-muted-foreground text-base">
-        <Spinner size="md" className="mr-2" />
-        Loading...
-      </div>
+      <LoadingState align="center" className="h-full justify-center" />
     )
   }
 
@@ -2212,9 +2197,7 @@ export function SettingsDialog({ children, defaultTab = "account", open: control
               ) : activeTab === "code-mode" ? (
                 <CodeModeSettings dialogOpen={open} />
               ) : loading ? (
-                <div className="h-full flex items-center justify-center text-muted-foreground text-base">
-                  Loading...
-                </div>
+                <LoadingState align="center" className="h-full justify-center" />
               ) : (
                 <Textarea
                   value={content}

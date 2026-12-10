@@ -78,6 +78,7 @@ import * as analytics from '@/lib/analytics'
 import { getPinnedApps, onPinnedAppsChanged, unpinApp } from "@/lib/pinned-apps"
 import { isOutOfCredits, CREDIT_EXHAUSTED_EVENT, CREDIT_REPLENISHED_EVENT } from "@/lib/credit-status"
 import { ProfileSettings } from "@/components/spaces/profile-settings"
+import { LoadingState } from "@/components/kit/page"
 import { SettingsDialog } from "@/components/settings-dialog"
 import { SPACES_ENABLED } from "@/lib/feature-flags"
 import { OrgMonogram, type SpaceSelection } from "@/components/spaces-view"
@@ -494,7 +495,7 @@ function SyncActivityLog({ onErrors }: { onErrors: (errors: Map<string, string>)
   return (
     <div className="max-h-80 overflow-y-auto p-2">
       {logLoading ? (
-        <div className="py-4 text-center text-sm text-muted-foreground">Loading…</div>
+        <LoadingState size="sm" align="center" />
       ) : logEvents.length === 0 ? (
         <div className="py-4 text-center text-sm text-muted-foreground">No recent activity.</div>
       ) : (
@@ -1842,7 +1843,7 @@ function SpacesFlyout({
         </TextButton>
       </div>
       {loading ? (
-        <div className="px-2.5 pb-2 text-sm text-muted-foreground">Loading…</div>
+        <div className="px-2.5"><LoadingState size="sm" /></div>
       ) : orgs.length === 0 ? (
         <RowButton
           type="button"

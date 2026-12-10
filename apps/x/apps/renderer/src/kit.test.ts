@@ -299,6 +299,42 @@ describe('the kit', () => {
         expect(found, found.join('\n')).toEqual([])
     })
 
+    // Loading, failure and nothing-here from the kit (2026-12-10, "pages look the
+    // same" in rowboat, part 3): a page said "Loading…" in a dozen ways (a spinner
+    // of five sizes, centred or not, with words or without, "..." or "…"), and an
+    // error as an empty state, a grey line or an icon in a circle. A page's or a
+    // pane's state is LoadingState, ErrorState or EmptyState; one that has to
+    // differ (a veil over a sheet that recomputes) says why in an "Exception".
+    it('says loading, failed and nothing here from the kit', () => {
+        const LOOK = /^(?:bg-|rounded|border|shadow|ring|p[xytrbl]?-|font-|text-|tracking-|leading-)/
+        const found = sources(SRC)
+            .map((p) => relative(SRC, p))
+            .filter((f) => f.endsWith('.tsx') && !f.endsWith('.test.tsx') && !UNDERNEATH.some((dir) => f.startsWith(dir)))
+            .flatMap((file) => {
+                const text = readFileSync(join(SRC, file), 'utf8')
+                const lines = text.split('\n')
+                const at = (index: number) => text.slice(0, index).split('\n').length
+                const excused = (line: number) => lines.slice(Math.max(0, line - 4), line - 1).some((l) => /Exception/.test(l))
+                const out: string[] = []
+                for (const m of text.matchAll(/Loading\.\.\./g)) out.push(`${file}:${at(m.index!)}  "Loading..." (an ellipsis is one character: Loading…)`)
+                for (const m of text.matchAll(/<Spinner\b[^>]*\/>\s*(?:<[a-z]+[^>]*>\s*)?(?:Loading|Opening|Rendering)/g)) {
+                    if (!excused(at(m.index!))) out.push(`${file}:${at(m.index!)}  a spinner and its words built by hand (use LoadingState)`)
+                }
+                for (const m of text.matchAll(/<(div|p|span)\b[^>]*>\s*Loading…\s*<\/\1>/g)) {
+                    if (!excused(at(m.index!))) out.push(`${file}:${at(m.index!)}  a "Loading…" line built by hand (use LoadingState)`)
+                }
+                for (const m of text.matchAll(/<Spinner\b[^>]*\bsize="(?:lg|xl|2xl)"/g)) {
+                    if (!excused(at(m.index!))) out.push(`${file}:${at(m.index!)}  a large spinner (use LoadingState, which sizes it)`)
+                }
+                for (const m of text.matchAll(/<(LoadingState|ErrorState|EmptyState)\b/g)) {
+                    const cls = ownClassName(tagAttrs(text, m.index!)).split(/[\s'"`]+/).map((c) => c.replace(/^(?:[\w-]+(?:-\[[^\]]*\])?:)*/, ''))
+                    for (const c of cls) if (LOOK.test(c)) out.push(`${file}:${at(m.index!)}  ${m[1]} restyled through className: ${c} (choose an align or a size)`)
+                }
+                return out
+            })
+        expect(found, found.join('\n')).toEqual([])
+    })
+
     // Overlays from the kit (2026-12-08, "standardised components" in rowboat):
     // a dialog is the kit's Dialog (Escape, focus kept inside, a dialog to a
     // screen reader), and a menu or a picker the kit's DropdownMenu or Command

@@ -73,7 +73,7 @@ export function WelcomeStep({ state }: WelcomeStepProps) {
               aria-label="Continue"
               className="w-full"
             >
-              {space.loading || space.busy ? <Spinner size="lg" /> : "Continue"}
+              {space.loading || space.busy ? <Spinner /> : "Continue"}
             </Button>
           </>
         ) : (
@@ -85,7 +85,7 @@ export function WelcomeStep({ state }: WelcomeStepProps) {
               aria-label="Sign in with Rowboat"
               className="w-full"
             >
-              {loading || rowboatState.isConnecting ? <Spinner size="lg" /> : "Sign in with Rowboat"}
+              {loading || rowboatState.isConnecting ? <Spinner /> : "Sign in with Rowboat"}
             </Button>
             {rowboatState.isConnecting && (
               <p role="status" className="text-sm text-muted-foreground">Complete sign in in your browser, then return here.</p>
