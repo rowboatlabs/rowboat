@@ -58,6 +58,8 @@ export interface OrgRuntimeInput {
   hosting?: { provider: HostingProvider; tickMs?: number; trialMs?: number; billing?: BillingAccounts; settleEveryMs?: number };
   /** Test knob: how long an agent may be away before it is announced offline (default 15s). */
   agentPresenceGraceMs?: number;
+  /** Test knob: how often turns gone silent are looked for (default a minute). */
+  silentCheckMs?: number;
   /** The space graph (spec §8 Space graph, 2026-11-12): a stand-in Jev and faster clocks in tests; absent = from HARBOR_JEV_OPENROUTER_KEY. */
   graph?: { jev: JevApi } & GraphOptions;
   /**
@@ -174,6 +176,7 @@ export async function buildOrgRuntime(input: OrgRuntimeInput): Promise<OrgRuntim
   }
   await connectors.startAll();
   service.startImports();
+  service.startInvocations(input.silentCheckMs);
   // The space agents' wake-ups (spec §8 The space agent, 2026-12-05): one scheduler for the org, where it can run a space agent at all.
   // A read-only org runs none: the turn could write nothing.
   const wakeUps = spaceAgent
@@ -242,6 +245,7 @@ export async function buildOrgRuntime(input: OrgRuntimeInput): Promise<OrgRuntim
     close: async () => {
       await service.stopImports();
       service.closePresence();
+      await service.stopInvocations();
       await service.stopHosting();
       await service.stopGraph();
       await service.stopConnections();

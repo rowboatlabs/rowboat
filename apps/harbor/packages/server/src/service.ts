@@ -690,6 +690,13 @@ export class HarborService {
     this.presence.closed(memberId);
   }
   /** Drop the presence timers (runtime close). */
+  /** The minute check for turns gone silent (core/invocations.ts). */
+  startInvocations(everyMs?: number): void {
+    this.invocations.start(everyMs);
+  }
+  stopInvocations(): Promise<void> {
+    return this.invocations.stop();
+  }
   closePresence(): void {
     this.presence.close();
     this.humanPresence.close();
