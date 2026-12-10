@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CodeFileTree } from './file-tree'
 
-vi.mock('@/lib/toast', () => ({ toast: vi.fn() }))
+vi.mock('@/components/kit/toast', () => import('@/test/toast'))
 const originalIpc = Object.getOwnPropertyDescriptor(window, 'ipc')
 afterEach(() => {
   cleanup()

@@ -22,7 +22,7 @@ import {
     TASK_STATUSES, TASK_STATUS_LABEL, createTask, loadTask, noteTasks, taskActions, taskRefKey, useKnownTask, useTaskRefs,
     type TaskChange, type TaskDraft,
 } from '@/lib/spaces-tasks'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { cn } from '@/lib/utils'
 
 // One task, opened from its card (2026-12-01, "pods, org charts and tasks";
@@ -156,7 +156,7 @@ export function TaskView({ orgId, space, spaceLabel, members, selfMemberId, self
     }
     const createPart = async (draft: TaskDraft) => {
         const written = await createTask(orgId, space.id, draft)
-        toast(written.message ? `Task created · posted in ${spaceLabel}` : 'Task created', 'success')
+        toast.success(written.message ? `Task created · posted in ${spaceLabel}` : 'Task created')
         load()
     }
     /** The first message about a task with no thread: addressed to the task, so Harbor starts its thread with the card. */
@@ -166,7 +166,7 @@ export function TaskView({ orgId, space, spaceLabel, members, selfMemberId, self
             // The `task` event brings the thread too; this draws it without waiting.
             if (message.threadRoot) noteTasks(orgId, [{ ...task, threadRoot: message.threadRoot }])
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not post the message', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not post the message')
             throw err
         }
     }

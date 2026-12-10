@@ -69,7 +69,7 @@ import { MascotFaceIcon } from "@/components/talking-head"
 import { extractConferenceLink } from "@/lib/calendar-event"
 import { useBilling } from "@/hooks/useBilling"
 import { useRowboatConfig } from "@/hooks/use-rowboat-config"
-import { toast } from "@/lib/toast"
+import { toast } from "@/components/kit/toast"
 import { getBillingPlanData } from "@x/shared/dist/billing.js"
 import { ServiceEvent } from "@x/shared/src/service-events.js"
 import z from "zod"
@@ -590,7 +590,7 @@ export function SidebarContentPanel({
     // stale ids in localStorage and must not eat pin slots.
     const activePinCount = pinnedChatIds.filter((id) => recentRuns.some((r) => r.id === id)).length
     if (!isPinned && activePinCount >= MAX_PINNED_CHATS) {
-      toast(`You can pin up to ${MAX_PINNED_CHATS} chats`, 'error')
+      toast.error(`You can pin up to ${MAX_PINNED_CHATS} chats`)
       return
     }
     const next = isPinned ? pinnedChatIds.filter((id) => id !== chatId) : [...pinnedChatIds, chatId]

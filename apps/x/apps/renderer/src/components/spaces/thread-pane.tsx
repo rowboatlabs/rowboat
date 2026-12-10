@@ -63,7 +63,7 @@ import { getThreadFollowState, getThreadReadState, markThreadRead, noteThread, n
 import { toggleSaved, useSaved } from '@/lib/spaces-saved'
 import { maybeInvokeRowboat } from '@/lib/spaces-rowboat'
 import { openResponseChat } from '@/lib/spaces-response-chat'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import * as analytics from '@/lib/analytics'
 import { containsRowboatAddress } from '@/lib/spaces-mentions'
 import { LoadingState, PaneHeader, Spinner } from '@/components/kit/page'
@@ -422,7 +422,7 @@ export function ThreadPane({
             oldestLoadedRef.current = res.messages[0]?.offset ?? oldestLoadedRef.current
             setHasMore(res.hasMore)
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not load earlier replies', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not load earlier replies')
         } finally {
             setLoadingOlder(false)
         }
@@ -466,7 +466,7 @@ export function ThreadPane({
             setNewerCount(0)
             parkedTopRef.current = null
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not load the latest replies', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not load the latest replies')
         } finally {
             setSnapping(false)
         }
@@ -518,7 +518,7 @@ export function ThreadPane({
         if (!loaded) return
         if (jump.settled) {
             // The org sent the window around it and the row still isn't rendered: deleted, or not a reply here.
-            if (messages.some((m) => m.id === jump.anchor.messageId)) toast('That message is no longer here', 'info')
+            if (messages.some((m) => m.id === jump.anchor.messageId)) toast('That message is no longer here')
             done()
             return
         }
@@ -543,7 +543,7 @@ export function ThreadPane({
                 setJumpNonce((n) => n + 1)
             } catch (err) {
                 if (pendingJumpRef.current !== jump) return
-                toast(jumpFailureMessage(err), 'info')
+                toast(jumpFailureMessage(err))
                 pendingJumpRef.current = null
             }
         })()
@@ -675,7 +675,7 @@ export function ThreadPane({
             noteThreadFollowState(org.id, space.id, rootMessageId, res.state ?? (res.following ? 'notify' : 'followed'), res.readOffset)
         } catch (err) {
             noteThreadFollowState(org.id, space.id, rootMessageId, previous, current?.readOffset ?? null)
-            toast(err instanceof Error ? err.message : 'Could not update following', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not update following')
         }
     }
 
@@ -729,7 +729,7 @@ export function ThreadPane({
                     // A jump swept the row away meanwhile: say so rather than lose the words.
                     if (!prev.some((m) => m.id === pending.id)) {
                         const flat = body.replace(/\s+/g, ' ').trim()
-                        toast(`Could not send: “${flat.length > 60 ? `${flat.slice(0, 59)}…` : flat}”`, 'error')
+                        toast.error(`Could not send: “${flat.length > 60 ? `${flat.slice(0, 59)}…` : flat}”`)
                         return prev
                     }
                     return prev.map((m) => (m.id === pending.id ? { ...m, pending: false, failed: true } : m))
@@ -755,7 +755,7 @@ export function ThreadPane({
             analytics.spacesFoldRequested()
             maybeInvokeRowboat(org, space, { rootMessageId, label: threadLabel }, result.message.id, body)
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not ask Rowboat', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not ask Rowboat')
         } finally {
             setFolding(false)
             onFolding?.(false)
@@ -780,7 +780,7 @@ export function ThreadPane({
         } catch (err) {
             if (message.id === root?.id) setRoot(message)
             else setMessages((prev) => prev.map((m) => (m.id === message.id ? message : m)))
-            toast(err instanceof Error ? err.message : 'Could not react', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not react')
         }
     }
 
@@ -799,7 +799,7 @@ export function ThreadPane({
     const savedIds = useMemo(() => new Set(savedList.map((s) => s.messageId)), [savedList])
     const toggleSave = (message: spaces.Message) => {
         const nowSaved = toggleSaved(org.id, space.id, message)
-        toast(nowSaved ? 'Saved for later' : 'Removed from saved', 'success')
+        toast.success(nowSaved ? 'Saved for later' : 'Removed from saved')
     }
 
     /** The message being forwarded — non-null renders the destination dialog. */
@@ -815,7 +815,7 @@ export function ThreadPane({
             noteThread(org.id, space.id, rootMessageId, { following: true, readOffset: posted.offset, lastReplyOffset: posted.offset })
             analytics.spacesMessagePosted({ kind: 'topic', mentionsRowboat: false })
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not post the poll', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not post the poll')
             throw err
         }
     }
@@ -843,7 +843,7 @@ export function ThreadPane({
             if (updated) reconcile(updated)
         } catch (err) {
             reconcile(message)
-            toast(err instanceof Error ? err.message : 'Could not vote', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not vote')
         }
     }
 
@@ -867,7 +867,7 @@ export function ThreadPane({
             if (updated) reconcile(updated)
         } catch (err) {
             reconcile(message)
-            toast(err instanceof Error ? err.message : 'Could not remove the vote', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not remove the vote')
         }
     }
 
@@ -879,7 +879,7 @@ export function ThreadPane({
             })
             reconcile(updated)
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not end the poll', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not end the poll')
         }
     }
 
@@ -893,7 +893,7 @@ export function ThreadPane({
             setMessages((prev) => prev.map((m) => (m.id === updated.id ? updated : m)))
         } catch (err) {
             setMessages((prev) => prev.map((m) => (m.id === message.id ? message : m)))
-            toast(err instanceof Error ? err.message : 'Could not edit', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not edit')
         }
     }
 
@@ -906,7 +906,7 @@ export function ThreadPane({
             setMessages((prev) => prev.map((m) => (m.id === deleted.id ? deleted : m)))
             analytics.spacesMessageDeleted()
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not delete', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not delete')
         }
     }
 
@@ -924,7 +924,7 @@ export function ThreadPane({
                 ingestTopic(org.id, space.id, res.topic)
             }
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not update the discussion', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not update the discussion')
         }
     }
 
@@ -940,7 +940,7 @@ export function ThreadPane({
             ingestTopic(org.id, space.id, res.topic)
             analytics.spacesTopicStarted()
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not create the discussion', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not create the discussion')
         }
     }
 
@@ -953,7 +953,7 @@ export function ThreadPane({
             updateStreamMessage(org.id, space.id, res.root)
             if (res.root.session) void refreshMyThreads(org.id)
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not archive the thread', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not archive the thread')
         }
     }
 
@@ -966,7 +966,7 @@ export function ThreadPane({
             updateStreamMessage(org.id, space.id, res.root)
             void refreshMyThreads(org.id)
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not update the session', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not update the session')
         }
     }
     const mySessions = sessionsOf(useMyThreads(org.id).threads)
@@ -1008,9 +1008,9 @@ export function ThreadPane({
         try {
             const { sessionId } = await invokeSpace('spaces:topicSession', { orgId: org.id, spaceId: space.id, threadRootId: rootMessageId })
             if (sessionId && onOpenSession) onOpenSession(sessionId)
-            else if (!sessionId) toast('No agent session for this thread yet', 'info')
+            else if (!sessionId) toast('No agent session for this thread yet')
         } catch {
-            toast('Could not open the agent session', 'error')
+            toast.error('Could not open the agent session')
         }
     }
 
@@ -1046,9 +1046,9 @@ export function ThreadPane({
         setStopping(true)
         try {
             const { stopped } = await invokeSpace('spaces:stopRowboat', { orgId: org.id, spaceId: space.id, threadRootId: rootMessageId })
-            if (!stopped) toast('Nothing to stop — the run already finished', 'info')
+            if (!stopped) toast('Nothing to stop — the run already finished')
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not stop the run', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not stop the run')
         } finally {
             setStopping(false)
         }
@@ -1573,7 +1573,7 @@ export function ThreadPane({
                     await invokeSpace('spaces:schedule', {
                         orgId: org.id, spaceId: space.id, threadRootId: rootMessageId, body, at: at.toISOString(), kind: 'message',
                     })
-                    toast(`Scheduled — sends ${formatScheduleTime(at)}`, 'success')
+                    toast.success(`Scheduled — sends ${formatScheduleTime(at)}`)
                 }}
                 onCreatePoll={() => openPollRef.current?.()}
                 onType={onType}
@@ -1589,7 +1589,7 @@ export function ThreadPane({
                             const name = args.trim()
                             const file = entries.find((e) => e.state !== 'deleted' && (e.path === name || e.path.endsWith(`/${name}`)))
                             if (!file) {
-                                toast(`No file named ${name} in this space`, 'error')
+                                toast.error(`No file named ${name} in this space`)
                                 return
                             }
                             void fold({ assetId: file.id, path: file.path })
@@ -1642,16 +1642,16 @@ export function ThreadPane({
                         run: async (args: string) => {
                             const parsed = parseRemindArgs(args)
                             if (typeof parsed === 'string') {
-                                toast(parsed, 'info')
+                                toast(parsed)
                                 return
                             }
                             try {
                                 await invokeSpace('spaces:schedule', {
                                     orgId: org.id, spaceId: space.id, threadRootId: rootMessageId, body: parsed.text, at: parsed.at.toISOString(), kind: 'reminder',
                                 })
-                                toast(`Reminder set for ${formatScheduleTime(parsed.at)}`, 'success')
+                                toast.success(`Reminder set for ${formatScheduleTime(parsed.at)}`)
                             } catch (err) {
-                                toast(err instanceof Error ? err.message : 'Could not set the reminder', 'error')
+                                toast.error(err instanceof Error ? err.message : 'Could not set the reminder')
                             }
                         },
                     }] : []),
@@ -1663,9 +1663,9 @@ export function ThreadPane({
                                 const result = await invokeSpace('spaces:createInvite', { orgId: org.id, spaceIds: [space.id] })
                                 await navigator.clipboard.writeText(result.link)
                                 analytics.spacesInviteLinkCopied()
-                                toast('Invite link copied to clipboard', 'success')
+                                toast.success('Invite link copied to clipboard')
                             } catch (err) {
-                                toast(err instanceof Error ? err.message : 'Could not create an invite', 'error')
+                                toast.error(err instanceof Error ? err.message : 'Could not create an invite')
                             }
                         },
                     },

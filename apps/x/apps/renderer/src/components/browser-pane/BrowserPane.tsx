@@ -23,7 +23,7 @@ import type { DisplayMediaRequest, DisplayMediaSource, HttpAuthRequest } from '@
 
 import { BrowserTabRail } from '@/components/browser-pane/browser-tab-rail'
 import { closeOtherBrowserTabs } from '@/components/browser-pane/browser-tab-actions'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { Button, IconButton, RowButton } from '@/components/kit/button'
 import {
   Dialog,
@@ -594,18 +594,18 @@ export function BrowserPane({ onClose, forceHidden = false }: BrowserPaneProps) 
 
   const handleCloseOtherTabs = useCallback((tabId: string) => {
     void closeOtherBrowserTabs(tabId).catch((error) => {
-      toast(error instanceof Error ? error.message : 'Could not close browser tabs', 'error')
+      toast.error(error instanceof Error ? error.message : 'Could not close browser tabs')
     })
   }, [])
 
   const handleReloadTab = useCallback((tabId: string) => {
-    void window.ipc.invoke('browser:reload', { tabId }).catch(() => toast('Could not reload tab', 'error'))
+    void window.ipc.invoke('browser:reload', { tabId }).catch(() => toast.error('Could not reload tab'))
   }, [])
 
   const handleDuplicateTab = useCallback((url: string) => {
     void window.ipc.invoke('browser:newTab', { url }).then((result) => {
-      if (!result.ok) toast(result.error ?? 'Could not duplicate tab', 'error')
-    }).catch(() => toast('Could not duplicate tab', 'error'))
+      if (!result.ok) toast.error(result.error ?? 'Could not duplicate tab')
+    }).catch(() => toast.error('Could not duplicate tab'))
   }, [])
 
   const toggleRail = useCallback(() => {

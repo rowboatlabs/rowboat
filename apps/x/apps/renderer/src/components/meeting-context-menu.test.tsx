@@ -2,9 +2,9 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/kit/popover'
 import { MeetingEventContextMenu, MeetingNoteContextMenu } from './meeting-context-menu'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 
-vi.mock('@/lib/toast', () => ({ toast: vi.fn() }))
+vi.mock('@/components/kit/toast', () => import('@/test/toast'))
 const originalClipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard')
 afterEach(() => {
   cleanup()
@@ -75,7 +75,7 @@ describe('meeting context menus', () => {
     eventMenu()
     fireEvent.click(screen.getByRole('menuitem', { name: 'Copy meeting link' }))
     expect(writeText).toHaveBeenCalledExactlyOnceWith('https://meet.google.com/example')
-    await waitFor(() => expect(toast).toHaveBeenCalledWith('Copied to clipboard', 'success'))
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Copied to clipboard'))
   })
 
   it.each(['Open note', 'Copy path'])('supports %s on saved note table rows', (name) => {

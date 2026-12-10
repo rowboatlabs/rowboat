@@ -3,7 +3,7 @@ import { RadioIcon } from 'lucide-react'
 
 import { Button } from '@/components/kit/button'
 import { stripKnowledgePrefix, wikiLabel } from '@/lib/wiki-links'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import * as analytics from '@/lib/analytics'
 import { useLiveNoteAgentStatus } from '@/hooks/use-live-note-agent-status'
 import { EmptyState, ErrorState, LoadingState, Page } from '@/components/kit/page'
@@ -160,7 +160,7 @@ export function LiveNotesView({ onOpenNote, onAddNewLiveNote }: LiveNotesViewPro
       )))
     } catch (err) {
       console.error('Failed to update live-note state:', err)
-      toast(err instanceof Error ? err.message : 'Failed to update live-note state', 'error')
+      toast.error(err instanceof Error ? err.message : 'Failed to update live-note state')
     } finally {
       setUpdatingPaths((prev) => {
         const next = new Set(prev)
@@ -177,10 +177,10 @@ export function LiveNotesView({ onOpenNote, onAddNewLiveNote }: LiveNotesViewPro
       const result = await window.ipc.invoke('live-note:stop', { filePath: knowledgeRelative })
       if (result.success) analytics.liveNoteStopped()
       if (!result.success && result.error) {
-        toast(result.error, 'error')
+        toast.error(result.error)
       }
     } catch (err) {
-      toast(err instanceof Error ? err.message : 'Failed to stop run', 'error')
+      toast.error(err instanceof Error ? err.message : 'Failed to stop run')
     } finally {
       setStoppingPaths((prev) => {
         const next = new Set(prev)

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { spaces } from '@x/shared'
 
 const live = vi.hoisted(() => ({ onFrame: null as ((frame: unknown) => void) | null }))
-vi.mock('@/lib/toast', () => ({ toast: vi.fn() }))
+vi.mock('@/components/kit/toast', () => import('@/test/toast'))
 vi.mock('@/lib/spaces-feed', () => ({ subscribeSpacesFeed: () => () => {} }))
 vi.mock('@/hooks/use-spaces', () => ({ useSpaceLive: (_org: string, _space: string, onFrame: (frame: unknown) => void) => { live.onFrame = onFrame } }))
 vi.mock('@/lib/spaces-access', () => ({ canActInSpace: () => true, isSpaceArchived: () => false }))

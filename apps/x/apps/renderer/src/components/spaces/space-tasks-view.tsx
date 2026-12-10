@@ -14,7 +14,7 @@ import {
     TASK_COLUMNS, TASK_STATUSES, TASK_STATUS_LABEL, createTask, doneLog, filterTasks, groupTasks, loadSpaceTasks, useSpaceTasks, useTaskRefs,
     type AssigneeFilter, type TaskColumnId, type TaskDraft,
 } from '@/lib/spaces-tasks'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { EmptyState, Page, SectionTitle, Spinner } from '@/components/kit/page'
 import { List } from '@/components/kit/list'
 
@@ -85,7 +85,7 @@ export function SpaceTasksView({ orgId, space, spaceLabel, members, selfMemberId
     const load = useMemo(() => () => {
         loadSpaceTasks(orgId, space.id).then(
             () => setLoaded(true),
-            (err: unknown) => { setLoaded(true); toast(err instanceof Error ? err.message : 'Could not load the tasks', 'error') },
+            (err: unknown) => { setLoaded(true); toast.error(err instanceof Error ? err.message : 'Could not load the tasks') },
         )
     }, [orgId, space.id])
     useEffect(load, [load])
@@ -116,7 +116,7 @@ export function SpaceTasksView({ orgId, space, spaceLabel, members, selfMemberId
     const create = async (draft: TaskDraft) => {
         const written = await createTask(orgId, space.id, draft)
         // Harbor posted its card for the assignee: say so, or the message appears in the stream unexplained.
-        toast(written.message ? `Task created · posted in ${spaceLabel}` : 'Task created', 'success')
+        toast.success(written.message ? `Task created · posted in ${spaceLabel}` : 'Task created')
     }
 
     if (taskId) {

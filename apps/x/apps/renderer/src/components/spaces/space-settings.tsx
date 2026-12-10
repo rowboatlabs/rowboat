@@ -13,7 +13,7 @@ import { refreshMembers, useOrgRoster } from '@/hooks/use-space-members'
 import { useSpaceConnections } from '@/hooks/use-space-connections'
 import { memberLabel } from '@/lib/spaces-direct'
 import { copySpacesLink } from '@/lib/spaces-copy-link'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { cn } from '@/lib/utils'
 import { AgentsDialog, type AgentsDialogStart } from './agents-dialog'
 import { AddMembersDialog } from './add-members-dialog'
@@ -58,8 +58,8 @@ export function SpaceSettings({ org, space, members, onBack, onShowSidebar }: {
     const perform = async (run: () => Promise<unknown>, message: string) => {
         if (busy) return
         setBusy(true)
-        try { await run(); refreshMembers(org.id, space.id, { force: true }); await refreshSpacesOrgs(); toast(message, 'success'); setConfirmation(null) }
-        catch (error) { toast(error instanceof Error ? error.message : 'Could not save changes', 'error') }
+        try { await run(); refreshMembers(org.id, space.id, { force: true }); await refreshSpacesOrgs(); toast.success(message); setConfirmation(null) }
+        catch (error) { toast.error(error instanceof Error ? error.message : 'Could not save changes') }
         finally { setBusy(false) }
     }
     const tabs: {id: Tab; label: string; count?: number}[] = [{id:'general',label:'General'}, {id:'people',label:'People',count:people.length}, {id:'agents',label:'Agents',count:agents.length}, {id:'connections',label:'Connections',...(connections ? {count:connections.length} : {})}, {id:'imports',label:'Imports'}, {id:'actions',label:'Space actions'}]

@@ -8,7 +8,7 @@ import { Textarea } from '@/components/kit/textarea'
 import { ScreenHeader } from '@/components/spaces/agent-tabs'
 import { applyProfileUpdate } from '@/hooks/use-space-members'
 import { LOCAL_RUNTIME } from '@/lib/feature-flags'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { Spinner } from '@/components/kit/page'
 
 // An agent's description and personality (Harbor spec §4 Agent members,
@@ -42,7 +42,7 @@ export function PersonalityFields({ name, kind, title, onTitle, instructions, on
             const { instructions: written } = await window.ipc.invoke('spaces:writeAgentInstructions', { name, ...(kind ? { kind } : {}), brief: brief.trim() })
             onInstructions(written)
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Couldn’t write the personality', 'error')
+            toast.error(err instanceof Error ? err.message : 'Couldn’t write the personality')
         } finally {
             setWriting(false)
         }
@@ -121,7 +121,7 @@ export async function saveAgentProfile(orgId: string, agentId: string, profile: 
         const { agent } = await window.ipc.invoke('spaces:setAgentProfile', { orgId, agentId, ...(title ? { title } : {}), ...(instructions ? { instructions } : {}) })
         applyProfileUpdate(orgId, agent)
     } catch (err) {
-        toast(err instanceof Error ? `Added, but its personality wasn’t saved: ${err.message}` : 'Added, but its personality wasn’t saved', 'error')
+        toast.error(err instanceof Error ? `Added, but its personality wasn’t saved: ${err.message}` : 'Added, but its personality wasn’t saved')
     }
 }
 
@@ -156,10 +156,10 @@ export function PersonalitySection({ orgId, agent, canEdit, onSaved }: { orgId: 
             applyProfileUpdate(orgId, updated)
             setTitle(updated.title ?? '')
             setInstructions(updated.instructions ?? '')
-            toast('Saved. It applies from the next mention.', 'success', 2000)
+            toast.success('Saved. It applies from the next mention.', { duration: 2000 })
             await onSaved?.()
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Couldn’t save', 'error')
+            toast.error(err instanceof Error ? err.message : 'Couldn’t save')
         } finally {
             setBusy(false)
         }

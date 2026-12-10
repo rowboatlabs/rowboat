@@ -7,7 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { AgentBadge, MemberAvatar } from '@/components/spaces/atoms'
 import { refreshMembers, useOrgRoster } from '@/hooks/use-space-members'
 import type { OrgWithSpaces } from '@/hooks/use-spaces'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { cn } from '@/lib/utils'
 import { isDeparted, isRetiredAgent } from '@/lib/spaces-direct'
 import { isConnectionMember } from '@x/shared/dist/spaces.js'
@@ -63,10 +63,10 @@ export function AddMembersDialog({ org, space, members, open, onOpenChange, kind
         try {
             await invokeSpace('spaces:addMembers', { orgId: org.id, spaceId: space.id, memberIds: [...picked] })
             refreshMembers(org.id, space.id, { force: true })
-            toast(picked.size === 1 ? `Added to #${space.name}` : `Added ${picked.size} to #${space.name}`, 'success')
+            toast.success(picked.size === 1 ? `Added to #${space.name}` : `Added ${picked.size} to #${space.name}`)
             onOpenChange(false)
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not add them', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not add them')
         } finally {
             setAdding(false)
         }

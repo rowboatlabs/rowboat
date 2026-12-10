@@ -3,7 +3,7 @@ import { LOCAL_RUNTIME } from '@/lib/feature-flags'
 import type { spaces } from '@x/shared'
 import type { OrgWithSpaces } from '@/hooks/use-spaces'
 import { containsRowboatAddress } from '@/lib/spaces-mentions'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import * as analytics from '@/lib/analytics'
 
 // ---------------------------------------------------------------------------
@@ -43,7 +43,7 @@ export function maybeInvokeRowboat(
         })
         .catch((err) => {
             analytics.spacesRowboatInvokeFailed()
-            toast(err instanceof Error ? err.message : 'Rowboat could not be invoked', 'error')
+            toast.error(err instanceof Error ? err.message : 'Rowboat could not be invoked')
         })
 }
 

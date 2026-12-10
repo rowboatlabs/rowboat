@@ -1,9 +1,9 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MessageContextMenu } from './message-context-menu'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 
-vi.mock('@/lib/toast', () => ({ toast: vi.fn() }))
+vi.mock('@/components/kit/toast', () => import('@/test/toast'))
 const originalClipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard')
 afterEach(() => {
   window.getSelection()?.removeAllRanges()
@@ -39,7 +39,7 @@ describe('message context menu', () => {
     expect(screen.queryByRole('menuitem', { name: 'Copy selected text' })).toBeNull()
     fireEvent.click(screen.getByRole('menuitem', { name: 'Copy message' }))
     expect(writeText).toHaveBeenCalledExactlyOnceWith('Hello **world**')
-    await waitFor(() => expect(toast).toHaveBeenCalledWith('Copied to clipboard', 'success'))
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Copied to clipboard'))
   })
 
   it('copies the selection captured before the menu takes focus', () => {
@@ -63,7 +63,7 @@ describe('message context menu', () => {
     writeText.mockRejectedValue(new Error('Clipboard unavailable'))
     fireEvent.contextMenu(screen.getByTestId('message'), { button: 2 })
     fireEvent.click(screen.getByRole('menuitem', { name: 'Copy message' }))
-    await waitFor(() => expect(toast).toHaveBeenCalledWith('Could not copy to clipboard', 'error'))
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Could not copy to clipboard'))
   })
 
   it('preserves the editing menu for embedded text inputs', () => {

@@ -12,7 +12,7 @@ import { useMemberNames } from '@/components/spaces/member-text'
 import { useSpaceNav, useSpaceRefs } from '@/components/spaces/space-nav'
 import { useSpaceAccess } from '@/lib/spaces-access'
 import { TASK_STATUS_LABEL, dueLabel, finishedStamp, noteTasks, readForCard, refsCover, takeTask, useTask, useTaskRefs, waitsOnLine } from '@/lib/spaces-tasks'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { cn } from '@/lib/utils'
 
 // A task as people read it (2026-12-01, "pods, org charts and tasks"; harbor
@@ -80,10 +80,10 @@ export function useTakeTask(orgId: string | undefined): { take: (task: Task) => 
             const answer = await takeTask(orgId, task)
             if (!answer.taken) {
                 const has = answer.task.assignee
-                toast(`${has ? names.get(has) ?? has : 'Someone else'} already has this task`, 'info')
+                toast(`${has ? names.get(has) ?? has : 'Someone else'} already has this task`)
             }
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not take the task', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not take the task')
         } finally {
             setTaking(null)
         }

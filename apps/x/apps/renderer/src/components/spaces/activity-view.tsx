@@ -9,7 +9,7 @@ import { dayKey, formatDayLabel } from '@/lib/spaces-conventions'
 import { subscribeSpacesFeed } from '@/lib/spaces-feed'
 import { activityFor, affectsActivity } from '@/lib/spaces-activity-cache'
 import { loadUnread } from '@/lib/spaces-read-state'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { targetOf, type ActivityTarget } from '@/lib/spaces-activity'
 import { ActivityRow } from '@/components/spaces/activity-row'
 export type { ActivityTarget } from '@/lib/spaces-activity'
@@ -138,7 +138,7 @@ export function ActivityView({ org, active = true, onOpenMessage }: {
             await loadUnread(org.id, org.memberId)
             await load()
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not mark everything read', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not mark everything read')
         } finally {
             setClearing(false)
         }

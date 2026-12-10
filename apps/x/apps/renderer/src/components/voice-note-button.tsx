@@ -8,7 +8,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/kit/tooltip"
-import { toast } from "@/lib/toast"
+import { toast } from "@/components/kit/toast"
 
 async function transcribeWithDeepgram(audioBlob: Blob): Promise<string | null> {
   try {
@@ -206,9 +206,9 @@ path: ${currentRelativePath}
           onNoteCreatedRef.current?.(currentNotePath)
 
           if (transcript) {
-            toast('Voice note transcribed', 'success')
+            toast.success('Voice note transcribed')
           } else {
-            toast('Transcription failed', 'error')
+            toast.error('Transcription failed')
           }
         }
       }
@@ -216,9 +216,9 @@ path: ${currentRelativePath}
       recorder.start()
       mediaRecorderRef.current = recorder
       setIsRecording(true)
-      toast('Recording started', 'success')
+      toast.success('Recording started')
     } catch {
-      toast('Could not access microphone', 'error')
+      toast.error('Could not access microphone')
     }
   }
 

@@ -5,7 +5,7 @@ import { canActInSpace, useSpaceAccess } from '@/lib/spaces-access'
 import { useSpaceMembers } from '@/hooks/use-space-members'
 import { isDeparted, isOthersPersonalAgent, isRetiredAgent } from '@/lib/spaces-direct'
 import { isConnectionMember } from '@x/shared/dist/spaces.js'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { cn } from '@/lib/utils'
 import { MemberAvatar } from '@/components/spaces/atoms'
 import { Segmented } from '@/components/kit/segmented'
@@ -112,7 +112,7 @@ export function TodoListView({ orgId, spaceId, selfMemberId, assetId, content, v
                 for (let attempt = 0; attempt < 3 && !settled; attempt += 1) {
                     const next = edit(parseTodoList(base.content))
                     if (!next) {
-                        toast('That changed meanwhile — showing the latest', 'error')
+                        toast.error('That changed meanwhile — showing the latest')
                         settled = true
                         break
                     }
@@ -134,13 +134,13 @@ export function TodoListView({ orgId, spaceId, selfMemberId, assetId, content, v
                         base = { content: result.currentContent, version: result.currentVersion }
                     }
                 }
-                if (!settled) toast('Someone is editing the same lines — try again', 'error')
+                if (!settled) toast.error('Someone is editing the same lines — try again')
                 serverRef.current = base
                 pendingRef.current = pendingRef.current.slice(1)
                 sync()
             }
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not save', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not save')
             pendingRef.current = []
             sync()
         } finally {

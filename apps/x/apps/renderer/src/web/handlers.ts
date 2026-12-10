@@ -1,5 +1,5 @@
 import { generatedOrgSlug, harborChannelHandlers, orgForFlatLink, parseInviteLink, SpacesClient, SpaceSubscriptions } from '@x/spaces-client'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { blobAppUrl } from '@/lib/spaces-presentation'
 import type { ipc, spaces } from '@x/shared'
 import { beginSignIn, getAccessToken, hasSession } from './account'
@@ -154,7 +154,7 @@ export function webChannelHandlers(emit: (event: spaces.SpacesBusEvent) => void)
         // Huddles (2026-12-01): a window of their own, opened in the click itself.
         'huddle:open': async (args) => {
             // Said here, since only this knows why: the button's own message doesn't.
-            if (!openHuddleWindow(args)) toast('Allow pop-ups for this site to start a huddle', 'error')
+            if (!openHuddleWindow(args)) toast.error('Allow pop-ups for this site to start a huddle')
             return {}
         },
 

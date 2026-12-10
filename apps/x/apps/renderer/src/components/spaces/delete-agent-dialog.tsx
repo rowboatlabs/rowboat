@@ -8,7 +8,7 @@ import { Input } from '@/components/kit/input'
 import { refreshOrgRoster } from '@/hooks/use-space-members'
 import { LOCAL_CONNECTION } from '@/lib/agent-kinds'
 import { LOCAL_RUNTIME } from '@/lib/feature-flags'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 
 // Delete an agent you own (2026-11-13): opened from the agent card's ⋯ menu,
 // which replaced the agent page's Danger zone. Like deleting a space, it asks
@@ -35,11 +35,11 @@ export function DeleteAgentDialog({ orgId, agent, hosted, open, onOpenChange, on
             // A local agent's key and folder live on this computer: they go with it.
             if (local && LOCAL_RUNTIME) await window.ipc.invoke('spaces:forgetLocalAgent', { orgId, agentId: agent.id }).catch(() => {})
             refreshOrgRoster(orgId)
-            toast(`Deleted ${agent.displayName}`, 'success')
+            toast.success(`Deleted ${agent.displayName}`)
             onOpenChange(false)
             await onDeleted?.()
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not delete the agent', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not delete the agent')
         } finally {
             setBusy(false)
         }

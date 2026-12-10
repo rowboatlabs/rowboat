@@ -32,7 +32,7 @@ vi.mock('@/lib/spaces-read-state', () => ({
     spaceBadge: () => ({ unread: 0, forMe: 0 }),
     subscribeReadState: () => () => {},
 }))
-vi.mock('@/lib/toast', () => ({ toast: vi.fn() }))
+vi.mock('@/components/kit/toast', () => import('@/test/toast'))
 vi.mock('@/lib/spaces-agent-activity', () => ({ useSpaceAgentActivity: () => new Map() }))
 
 const emit = (event: unknown) => {
@@ -176,8 +176,8 @@ describe('stream store — detached window', () => {
         await act(() => mod.loadStreamAround('org', 'space', 50))
         expect(ids(hook.result.current.messages)).not.toContain(pending.id)
         act(() => mod.failPendingStreamMessage('org', 'space', pending.id, 'the words I typed'))
-        const { toast } = await import('@/lib/toast')
-        expect(toast).toHaveBeenCalledWith(expect.stringContaining('the words I typed'), 'error')
+        const { toast } = await import('@/components/kit/toast')
+        expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('the words I typed'))
     })
 
     it('a reconnect resync while detached leaves the window and makes the count unknown', async () => {

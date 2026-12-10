@@ -42,7 +42,7 @@ import {
     blobAppUrl, formatClock, formatFeedTime, formatFullTimestamp, joinImageEmbeds,
     parseBlobAppUrl, resolveMentions, rewriteBlobLinks, splitImageEmbeds, type ImageEmbed,
 } from '@/lib/spaces-presentation'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { Spinner } from '@/components/kit/page'
 
 // One message in a stream (general or a thread). Consecutive messages by the
@@ -333,8 +333,8 @@ function MessageRowImpl({
     const [selectionText, setSelectionText] = useState('')
     const copyToClipboard = (text: string) => {
         void navigator.clipboard.writeText(text).then(
-            () => toast('Copied', 'success'),
-            () => toast('Could not copy', 'error'),
+            () => toast.success('Copied'),
+            () => toast.error('Could not copy'),
         )
     }
 

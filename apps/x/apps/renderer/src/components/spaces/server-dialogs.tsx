@@ -8,7 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/kit/dropdown-menu'
 import { refreshSpacesAccountState, refreshSpacesOrgs, useSpacesAccountState } from '@/hooks/use-spaces'
 import { consumeServerDialog, subscribeServerDialog, type ServerDialogRequest } from '@/lib/server-dialog'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import * as analytics from '@/lib/analytics'
 import { LOCAL_RUNTIME } from '@/lib/feature-flags'
 import { listNames } from '@/lib/spaces-invites'
@@ -162,13 +162,13 @@ function CreateServerDialog({ onClose, onDone, onJoinInstead }: {
             if (orgs.length > 0) {
                 // Signing in surfaced the servers they already belong to — that
                 // is the outcome; creating another can wait.
-                toast(`Signed in — ${orgs.length} ${orgs.length === 1 ? 'server' : 'servers'} ready`, 'success')
+                toast.success(`Signed in — ${orgs.length} ${orgs.length === 1 ? 'server' : 'servers'} ready`)
                 onDone(orgs[0].id)
             } else {
-                toast('Signed in to Rowboat', 'success')
+                toast.success('Signed in to Rowboat')
             }
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Sign-in failed', 'error')
+            toast.error(err instanceof Error ? err.message : 'Sign-in failed')
         } finally {
             setBusy(null)
         }
@@ -180,10 +180,10 @@ function CreateServerDialog({ onClose, onDone, onJoinInstead }: {
         try {
             const { org } = await window.ipc.invoke('spaces:createOrg', { name: name.trim() })
             analytics.spacesServerCreated()
-            toast(`Created ${org.name} — you're the admin`, 'success')
+            toast.success(`Created ${org.name} — you're the admin`)
             onDone(org.id)
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not create the server', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not create the server')
         } finally {
             setBusy(null)
         }
@@ -273,10 +273,10 @@ function JoinServerDialog({ inviteUrl: initialUrl, autoJoin = false, onClose, on
                 setPreview({ org: resolved.org.name, spaces: (resolved.spaces ?? []).map((s) => s.name), ...(resolved.invitedBy ? { invitedBy: resolved.invitedBy } : {}) })
                 return true
             }
-            toast(`This invite is ${resolved.state}`, 'error')
+            toast.error(`This invite is ${resolved.state}`)
             setEditing(true)
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not resolve the invite', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not resolve the invite')
             setEditing(true)
         } finally {
             setResolving(false)
@@ -303,10 +303,10 @@ function JoinServerDialog({ inviteUrl: initialUrl, autoJoin = false, onClose, on
         try {
             const { org, space } = await window.ipc.invoke('spaces:joinInvite', { url: target.trim() })
             analytics.spacesSpaceJoined('invite_link')
-            toast(space ? `Joined ${space.name} on ${org.name}` : `Joined ${org.name}`, 'success')
+            toast.success(space ? `Joined ${space.name} on ${org.name}` : `Joined ${org.name}`)
             onDone(org.id, space?.id)
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not join', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not join')
         } finally {
             setBusy(false)
         }
@@ -403,10 +403,10 @@ function AddressServerDialog({ onClose, onDone, onBack }: { onClose: () => void;
         try {
             const { org } = await window.ipc.invoke('spaces:addOrgByAddress', { address: address.trim() })
             analytics.spacesSpaceJoined('server_address')
-            toast(`Signed into ${org.name}`, 'success')
+            toast.success(`Signed into ${org.name}`)
             onDone(org.id)
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not add the server', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not add the server')
         } finally {
             setBusy(false)
         }
@@ -453,10 +453,10 @@ function DevServerDialog({ onClose, onDone, onBack }: { onClose: () => void; onD
         try {
             const { org } = await window.ipc.invoke('spaces:addOrg', { baseUrl: baseUrl.trim(), memberId: memberId.trim() })
             analytics.spacesSpaceJoined('dev_server')
-            toast(`Signed into ${org.name} as ${org.memberId}`, 'success')
+            toast.success(`Signed into ${org.name} as ${org.memberId}`)
             onDone(org.id)
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not reach the server', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not reach the server')
         } finally {
             setBusy(false)
         }

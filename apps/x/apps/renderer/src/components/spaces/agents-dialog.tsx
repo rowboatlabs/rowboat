@@ -22,7 +22,7 @@ import { MemberAvatar } from '@/components/spaces/atoms'
 import { applyProfileUpdate, refreshMembers, refreshOrgRoster, useOrgRoster } from '@/hooks/use-space-members'
 import type { OrgWithSpaces } from '@/hooks/use-spaces'
 import { AGENT_SETUPS, LLM_PROVIDERS_FOR_KIND, LLM_PROVIDER_INFO, MANAGED_KINDS, ROWBOAT_RUNS_IT, agentChoices, agentLabel, agentSetup, instanceLabel, isBot, kindInfo, personalAgentName, setupFor, type AgentChoice, type AgentSetup } from '@/lib/agent-kinds'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { cn } from '@/lib/utils'
 import { EmptyState, LoadingState, SectionTitle, Spinner } from '@/components/kit/page'
 
@@ -411,7 +411,7 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
             }
         } catch (err) {
             setAgents([])
-            toast(err instanceof Error ? err.message : 'Could not load agents', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not load agents')
         }
     }, [org.id])
 
@@ -556,9 +556,9 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
         if (withDirect && !homeChannel) {
             await window.ipc.invoke('spaces:openDirect', { orgId: org.id, memberId: agent.id }).catch(() => missed.push('your direct messages'))
         }
-        if (missed.length > 0) toast(`Couldn't add ${agent.displayName} to ${missed.join(', ')}`, 'error')
+        if (missed.length > 0) toast.error(`Couldn't add ${agent.displayName} to ${missed.join(', ')}`)
         // A short confirmation (2026-10-28): the screen moves on, so say it worked.
-        else toast(`${agent.displayName} added`, 'success', 2000)
+        else toast.success(`${agent.displayName} added`, { duration: 2000 })
         // Your new agent is on your roster (and so in Add people) right away.
         refreshOrgRoster(org.id)
         await load()

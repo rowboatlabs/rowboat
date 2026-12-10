@@ -73,7 +73,7 @@ import {
 } from "@/components/kit/popover"
 import { Input } from "@/components/kit/input"
 import { cn } from "@/lib/utils"
-import { toast } from "@/lib/toast"
+import { toast } from "@/components/kit/toast"
 import * as analytics from '@/lib/analytics'
 import { getPinnedApps, onPinnedAppsChanged, unpinApp } from "@/lib/pinned-apps"
 import { isOutOfCredits, CREDIT_EXHAUSTED_EVENT, CREDIT_REPLENISHED_EVENT } from "@/lib/credit-status"
@@ -879,7 +879,7 @@ export function DockSidebar({
     // stale ids in localStorage and must not eat pin slots.
     const activePinCount = pinnedChatIds.filter((id) => recentRuns.some((r) => r.id === id)).length
     if (!isPinned && activePinCount >= MAX_PINNED_CHATS) {
-      toast(`You can pin up to ${MAX_PINNED_CHATS} chats`, 'error')
+      toast.error(`You can pin up to ${MAX_PINNED_CHATS} chats`)
       return
     }
     const next = isPinned ? pinnedChatIds.filter((id) => id !== chatId) : [...pinnedChatIds, chatId]
@@ -1893,10 +1893,10 @@ function FlyoutOrgRows({ org, activeSpace, unread, onOpenSpace, onOpenActivity, 
     setSigningIn(true)
     try {
       await window.ipc.invoke('spaces:signInOrg', { orgId: org.id })
-      toast(`Signed back into ${org.name}`, 'success')
+      toast.success(`Signed back into ${org.name}`)
       onChanged()
     } catch (err) {
-      toast(err instanceof Error ? err.message : 'Sign-in failed', 'error')
+      toast.error(err instanceof Error ? err.message : 'Sign-in failed')
     } finally {
       setSigningIn(false)
     }
@@ -1913,7 +1913,7 @@ function FlyoutOrgRows({ org, activeSpace, unread, onOpenSpace, onOpenActivity, 
       onChanged()
       onOpenSpace(org.id, space.id)
     } catch (err) {
-      toast(err instanceof Error ? err.message : 'Could not create the space', 'error')
+      toast.error(err instanceof Error ? err.message : 'Could not create the space')
     }
   }
 
@@ -1925,7 +1925,7 @@ function FlyoutOrgRows({ org, activeSpace, unread, onOpenSpace, onOpenActivity, 
       await window.ipc.invoke('spaces:renameSpace', { orgId: org.id, spaceId, name })
       onChanged()
     } catch (err) {
-      toast(err instanceof Error ? err.message : 'Could not rename the space', 'error')
+      toast.error(err instanceof Error ? err.message : 'Could not rename the space')
     }
   }
 
@@ -1957,7 +1957,7 @@ function FlyoutOrgRows({ org, activeSpace, unread, onOpenSpace, onOpenActivity, 
         markSelfDirectUnsupported(org.id)
         setSelfUnsupported(true)
       }
-      toast(selfDirectFailureMessage(org.name, err), 'error')
+      toast.error(selfDirectFailureMessage(org.name, err))
     }
   }
 

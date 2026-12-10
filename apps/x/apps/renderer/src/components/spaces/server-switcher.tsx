@@ -9,7 +9,7 @@ import {
 } from '@/components/kit/dropdown-menu'
 import { useOrgRoster } from '@/hooks/use-space-members'
 import { setInvitePolicy, useOrgSettings } from '@/hooks/use-org-settings'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { RowButton } from '@/components/kit/button'
 import { useSpacesOrgs, type OrgWithSpaces } from '@/hooks/use-spaces'
 import { serverLandingSpaceId } from '@/lib/spaces-navigation'
@@ -41,7 +41,7 @@ export function ServerSwitcher({ org, onOpenSpace, onOpenAgents, onMenuOpenChang
     const changeInvitePolicy = (next: string) => {
         if (next !== 'members' && next !== 'admins') return
         setInvitePolicy(org.id, next).catch((err: unknown) => {
-            toast(err instanceof Error ? err.message : 'Could not change who can invite', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not change who can invite')
         })
     }
     const openServer = (server: OrgWithSpaces, spaceId?: string) => {

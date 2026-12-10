@@ -11,7 +11,7 @@ import { LatencyMeter, latencyText } from '@/lib/huddle-latency'
 import { LiveTranscript } from '@/lib/huddle-live-lines'
 import { asksSomething, quickResult } from '@/lib/huddle-live-results'
 import { humanizeModelError } from '@/lib/billing-error'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { waitUntil } from '@/lib/wait-until'
 
 // A huddle on GPT-Live (2026-12-02, exp/huddles-gpt-live, docs/huddles.md):
@@ -209,7 +209,7 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, k
             if (endedRef.current) return
             const why = err instanceof Error ? humanizeModelError(err.message) : 'it failed'
             tell('commentary', `That didn't work: ${why}. Say so in a few words; don't guess.`, handover)
-            if (!failedRef.current) toast(why, 'error')
+            if (!failedRef.current) toast.error(why)
             failedRef.current = true
         } finally {
             release()
@@ -273,7 +273,7 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, k
                 // Not asked for by us (we were not hanging up): GPT-Live ended it.
                 const reason = String(event.reason ?? '')
                 if (reason === 'connection_lost') return reconnectRef.current('the voice connection was lost')
-                toast(reason === 'expired' ? 'The huddle reached its time limit' : reason === 'content' ? 'The huddle ended: a safety filter stopped it' : 'The huddle ended', 'info')
+                toast(reason === 'expired' ? 'The huddle reached its time limit' : reason === 'content' ? 'The huddle ended: a safety filter stopped it' : 'The huddle ended')
                 hangUpRef.current()
                 return
             }
@@ -292,7 +292,7 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, k
         onLost: (why, retry) => {
             if (endedRef.current) return
             if (retry) return reconnectRef.current(why)
-            toast(`The huddle ended: ${why}`, 'error')
+            toast.error(`The huddle ended: ${why}`)
             hangUpRef.current()
         },
         // Rowboat's gateway ends a call when credits run out or at its time limit, and says why first.
@@ -301,7 +301,8 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, k
         onGatewayEnd: (reason, final) => {
             if (endedRef.current) return
             if (reason === 'credits' || reason === 'time_limit') {
-                toast(reason === 'credits' ? 'You’re out of Rowboat credits, so the huddle ended. Add credits to keep going.' : 'Huddles end at 30 minutes', reason === 'credits' ? 'error' : 'info')
+                if (reason === 'credits') toast.error('You’re out of Rowboat credits, so the huddle ended. Add credits to keep going.')
+                else toast('Huddles end at 30 minutes')
                 hangUpRef.current()
             } else if (reason === 'restart' || (reason === 'connection_lost' && final)) {
                 liveRef.current?.drop()
@@ -317,7 +318,7 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, k
     const reconnect = useCallback((why: string) => {
         if (endedRef.current) return
         if (triesRef.current >= MAX_TRIES) {
-            toast(`The huddle ended: ${why}`, 'error')
+            toast.error(`The huddle ended: ${why}`)
             hangUpRef.current()
             return
         }
@@ -336,7 +337,7 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, k
             void startLive(instructions, history).then((r) => {
                 if (endedRef.current || r.result === 'ok' || r.result === 'stopped') return
                 if (r.result === 'failed') return reconnectRef.current(r.error)
-                toast('The huddle ended: the microphone was turned off', 'error')
+                toast.error('The huddle ended: the microphone was turned off')
                 hangUpRef.current()
             })
         }, RETRY_MS * tries)
@@ -371,7 +372,7 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, k
         void window.ipc.invoke('huddle:warm', null).catch(() => {})
         void live.start(instructions).then((r) => {
             if (cancelled || r.result === 'stopped' || r.result === 'ok') return
-            toast(r.result === 'failed' ? r.error : 'Allow the microphone to start a huddle', 'error')
+            toast.error(r.result === 'failed' ? r.error : 'Allow the microphone to start a huddle')
             endedRef.current = true
             onHangUp([], [], [])
         })
@@ -458,7 +459,7 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, k
             const ms = Date.now() - at
             setElapsed(ms)
             if (ms >= HUDDLE_MAX_MS) {
-                toast('Huddles end at 30 minutes', 'info')
+                toast('Huddles end at 30 minutes')
                 hangUpRef.current()
             }
         }, 1000)

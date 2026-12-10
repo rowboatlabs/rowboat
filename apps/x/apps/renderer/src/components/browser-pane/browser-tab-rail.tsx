@@ -8,7 +8,7 @@ import { Count } from '@/components/kit/badge'
 import { IconButton, RowButton } from '@/components/kit/button'
 import { PaneHeader, Spinner } from '@/components/kit/page'
 import { List, ListRow, ListRowActions, ListRowTarget } from '@/components/kit/list'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from '@/components/kit/context-menu'
 
 // The browser's edge rail: vertical tabs, following the Spaces rail pattern
@@ -85,9 +85,9 @@ export function BrowserTabRail({
   const copyUrl = async (url: string) => {
     try {
       await navigator.clipboard.writeText(url)
-      toast('URL copied', 'success')
+      toast.success('URL copied')
     } catch {
-      toast('Could not copy URL', 'error')
+      toast.error('Could not copy URL')
     }
   }
   return (

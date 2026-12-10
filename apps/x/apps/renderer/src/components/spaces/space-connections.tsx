@@ -20,7 +20,7 @@ import {
     type CallState, type ConfigField, type ConfigValues,
 } from '@/lib/spaces-connections'
 import { formatFeedTime, formatFullTimestamp } from '@/lib/spaces-presentation'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { ConnectionLogo } from './connection-logo'
 import { SearchField } from '@/components/kit/search-field'
 import { EmptyState, LoadingState, SectionTitle, Spinner } from '@/components/kit/page'
@@ -416,7 +416,7 @@ function ConnectionEditor({ org, space, connection, creator, events, filterAvail
                 ...(active && types && !eventless ? { triggers: drafts.map((d) => ({ slug: d.slug, config: configFromValues(fieldsOf.get(d.slug) ?? [], d.values, d.saved) })) } : {}),
             })
             await onChanged()
-            toast(`Saved ${trimmed}`, 'success')
+            toast.success(`Saved ${trimmed}`)
             onClose()
         } catch (err) {
             // As Harbor worded it ("Issue created needs team_id"). A name sent with refused triggers was still saved, so the row is read again.
@@ -885,10 +885,10 @@ function DisconnectDialog({ org, space, connection, onClose, onDisconnected }: {
         setBusy(true)
         try {
             await window.ipc.invoke('spaces:deleteSpaceConnection', { orgId: org.id, spaceId: space.id, connectionId: connection.id })
-            toast(`Disconnected ${connection.name}`, 'success')
+            toast.success(`Disconnected ${connection.name}`)
             onDisconnected()
         } catch (err) {
-            toast(refusalText(err, 'Could not disconnect it'), 'error')
+            toast.error(refusalText(err, 'Could not disconnect it'))
             setBusy(false)
         }
     }

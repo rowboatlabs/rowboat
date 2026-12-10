@@ -21,7 +21,7 @@ import { CONNECTION_KIND, isConnectionMember, memberUrl, mentionToken } from '@x
 import { useConnectionApp } from '@/hooks/use-space-connections'
 import { ConnectionLogo } from '@/components/spaces/connection-logo'
 import { avatarColorClass, initials, orgMonogram } from '@/lib/spaces-presentation'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { copySpacesLink } from '@/lib/spaces-copy-link'
 import { MemberAdminActions } from '@/components/spaces/member-admin'
 import { isOthersPersonalAgent } from '@/lib/spaces-direct'
@@ -200,8 +200,8 @@ export function MemberProfilePopover({ id, children }: { id: string; children: R
     const reachable = !connection && (!member || !isOthersPersonalAgent(member, selfId ?? undefined))
     const copyId = () => {
         void navigator.clipboard.writeText(id).then(
-            () => toast('Member id copied', 'success'),
-            () => toast('Could not copy', 'error'),
+            () => toast.success('Member id copied'),
+            () => toast.error('Could not copy'),
         )
     }
     // The token, never the name: the composer's seed path parses it into a pill.

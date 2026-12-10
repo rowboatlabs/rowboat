@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ChevronDown, ChevronRight, FileText, Folder } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from '@/components/kit/context-menu'
 import { RowButton } from '@/components/kit/button'
 
@@ -137,8 +137,8 @@ export function CodeFileTree({
 async function copyPath(path: string) {
   try {
     await navigator.clipboard.writeText(path)
-    toast('Path copied', 'success')
+    toast.success('Path copied')
   } catch {
-    toast('Could not copy path', 'error')
+    toast.error('Could not copy path')
   }
 }

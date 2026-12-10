@@ -9,7 +9,7 @@ import { useSpaceNav, useSpaceRefs } from '@/components/spaces/space-nav'
 import { useSpaceAccess } from '@/lib/spaces-access'
 import { getDraftSession, startDraft } from '@/lib/spaces-chart-draft'
 import { dismissChartProposal, useChartProposal } from '@/lib/spaces-chart-proposals'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { cn } from '@/lib/utils'
 
 // The card on a chart proposal's message (2026-12-01, "pods, org charts and
@@ -40,7 +40,7 @@ export function ChartProposalCard({ proposal: posted }: { proposal: spaces.Chart
         if (!refs?.orgId) return
         const current = getDraftSession(refs.orgId)
         // A draft with changes of its own is not thrown away for a card: the chart opens on it, and it is finished first.
-        if (current && current.history.ops.length > 0 && current.proposal?.id !== proposal.id) toast('You have a chart draft open: apply or discard it, then review this proposal.', 'info')
+        if (current && current.history.ops.length > 0 && current.proposal?.id !== proposal.id) toast('You have a chart draft open: apply or discard it, then review this proposal.')
         else if (current?.proposal?.id !== proposal.id) startDraft(refs.orgId, proposal.ops, proposal)
         nav?.onOpenChart?.()
     }
@@ -50,7 +50,7 @@ export function ChartProposalCard({ proposal: posted }: { proposal: spaces.Chart
         try {
             await dismissChartProposal(refs.orgId, proposal)
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not dismiss the proposal', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not dismiss the proposal')
         } finally {
             setBusy(false)
         }

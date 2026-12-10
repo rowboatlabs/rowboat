@@ -65,7 +65,7 @@ import { AttachmentColumn, SpaceAssetsProvider, SpaceNavProvider, SpaceRefsProvi
 import { artifactsForThread, threadTitleOf } from '@/lib/spaces-conventions'
 import { isBlobAppUrl, isUnreadChange, resolveMentions } from '@/lib/spaces-presentation'
 import { getSpaceReadState, markStreamRead, markThreadRead, useStreamReadOffset } from '@/lib/spaces-read-state'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { copySpacesLink } from '@/lib/spaces-copy-link'
 import { cn } from '@/lib/utils'
 import * as analytics from '@/lib/analytics'
@@ -207,9 +207,9 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
             const { orgs: signedIn } = await invokeSpace('spaces:signInRowboat', null)
             refreshSpacesAccountState()
             await refreshSpacesOrgs()
-            if (signedIn.length === 0) toast('Signed in — no servers yet. Create one or join with an invite link.', 'success')
+            if (signedIn.length === 0) toast.success('Signed in — no servers yet. Create one or join with an invite link.')
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Sign-in failed', 'error')
+            toast.error(err instanceof Error ? err.message : 'Sign-in failed')
         } finally {
             setSigningIn(false)
         }
@@ -238,7 +238,7 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
             await refreshSpacesOrgs()
             void loadSpaceDirectory(selectedOrg.id)
         } catch (error) {
-            toast(error instanceof Error ? error.message : 'Could not join this space', 'error')
+            toast.error(error instanceof Error ? error.message : 'Could not join this space')
         } finally {
             joinPending.current = false
             setJoining(false)
@@ -545,9 +545,9 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
             const result = await invokeSpace('spaces:createInvite', { orgId: org.id, spaceIds: [space.id] })
             await navigator.clipboard.writeText(result.link)
             analytics.spacesInviteLinkCopied()
-            toast('Invite link copied to clipboard', 'success')
+            toast.success('Invite link copied to clipboard')
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not create an invite', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not create an invite')
         }
     }
 
@@ -564,14 +564,14 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
         ])
         const agents = huddleWindowAgents({ members, selfMemberId: org.memberId, roots: stream.messages, label: memberLabel, departed: isDeparted, spaceApps: huddleSpaceApps(listed?.connections) })
         if (agents.length === 0) {
-            toast('Add an agent to this space to huddle with it', 'info')
+            toast('Add an agent to this space to huddle with it')
             return
         }
         // The manager (exp/huddle-manager): offered when there is a team of cloud agents to manage.
         const team = huddleTeam({ members, selfMemberId: org.memberId, label: memberLabel, departed: isDeparted })
         const manager = team.length > 0 ? { name: MANAGER_NAME, team, briefing: buildManagerBriefing({ team, roots: stream.messages, spaceApps: huddleSpaceApps(listed?.connections) }) } : undefined
         void window.ipc.invoke('huddle:open', { orgId: org.id, selfMemberId: org.memberId, spaceId: space.id, spaceName: spaceTitle, agents, ...(manager ? { manager } : {}), keyterms: cleanKeyterms(huddleKeyterms({ agents: [...agents, ...team, { name: MANAGER_NAME }], members, roots: stream.messages, spaceName: spaceTitle, departed: isDeparted })) })
-            .catch(() => toast('Couldn’t open the huddle', 'error'))
+            .catch(() => toast.error('Couldn’t open the huddle'))
     }
 
     const markAllRead = () => {
@@ -822,7 +822,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
         // No board yet: the default one is born now, then opens.
         createFile({ path: spaces.DEFAULT_WHITEBOARD_PATH, newContent: spaces.EMPTY_WHITEBOARD_CONTENT, reason: 'new whiteboard' })
             .then((asset) => select({ kind: 'whiteboard', assetId: asset.id }))
-            .catch((err) => toast(err instanceof Error ? err.message : 'Could not create the board', 'error'))
+            .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not create the board'))
     }
     toggleWhiteboardRef.current = toggleWhiteboard
     /**
@@ -839,7 +839,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
         }
         createFile({ path, newContent: spaces.EMPTY_WHITEBOARD_CONTENT, reason: 'new whiteboard' })
             .then((asset) => select({ kind: 'whiteboard', assetId: asset.id }))
-            .catch((err) => toast(err instanceof Error ? err.message : 'Could not create the board', 'error'))
+            .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not create the board'))
     }
 
     const railUnread = useSpacesUnreadCounts()
@@ -879,7 +879,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
         }
         createFile({ path, newContent: '', reason: 'new file' })
             .then((asset) => openFile(asset.id))
-            .catch((err) => toast(err instanceof Error ? err.message : 'Could not create the file', 'error'))
+            .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not create the file'))
     }
     /** "New todo list": born with one section, opens in the todo editor (a taken name opens that list). */
     const createTodoList = (path: string) => {
@@ -890,7 +890,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
         }
         createFile({ path, newContent: NEW_TODO_LIST_CONTENT, reason: 'new todo list' })
             .then((asset) => openFile(asset.id))
-            .catch((err) => toast(err instanceof Error ? err.message : 'Could not create the todo list', 'error'))
+            .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not create the todo list'))
     }
     /**
      * A canonical link into another space the reader is in: the org address names the org, App does the navigation.
@@ -912,7 +912,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                 await refreshSpacesOrgs()
                 if (dm.id !== space.id) onSwitchSpace(orgId, dm.id)
             })
-            .catch((err) => toast(err instanceof Error ? err.message : 'Could not open the conversation', 'error'))
+            .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not open the conversation'))
     }
     /** A message link: read the message to learn its thread, then land on it — here, or in the space it lives in. */
     const openMessage = (orgId: string, spaceId: string, messageId: string) => {
@@ -926,7 +926,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                 requestJump({ topicId: rootId, messageId, offset: message.offset })
                 onSwitchSpace(orgId, spaceId, rootId === STREAM_READ_KEY ? { kind: 'general' } : { kind: 'thread', rootMessageId: rootId })
             })
-            .catch((err) => toast(err instanceof Error ? err.message : 'Could not open the message', 'error'))
+            .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not open the message'))
     }
     /** A space chip: this space's lands on its stream; another's opens there. */
     const openSpace = (orgId: string, spaceId: string) => {
@@ -1087,7 +1087,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
             await window.ipc.invoke('spaces:unarchiveSpace', { orgId: org.id, spaceId: space.id })
             await refreshSpacesOrgs()
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not unarchive the space', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not unarchive the space')
         } finally {
             setUnarchiving(false)
         }
@@ -1559,7 +1559,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                                     onOpenSpaceFile={(orgAddress, spaceId, assetId) => {
                                         const orgId = resolveSpace(orgAddress, spaceId)
                                         if (orgId) openSpaceFile(orgId, spaceId, assetId)
-                                        else toast('That file is in a space you are not in', 'error')
+                                        else toast.error('That file is in a space you are not in')
                                     }}
                                     onDeleted={() => { setDocKey(null); select({ kind: 'general' }) }}
                                     crumb={selection.kind === 'file' && crumbRootId && crumbLabel ? {
@@ -1621,7 +1621,7 @@ function CopyLine({ text, title, className }: { text: string; title: string; cla
                 if (timer.current) clearTimeout(timer.current)
                 timer.current = setTimeout(() => setCopied(false), 1500)
             },
-            () => toast('Could not copy', 'error'),
+            () => toast.error('Could not copy'),
         )
     return (
         <TextButton

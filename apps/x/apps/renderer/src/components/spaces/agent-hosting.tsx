@@ -7,7 +7,7 @@ import { Checkbox, Input } from '@/components/kit/input'
 import { Textarea } from '@/components/kit/textarea'
 import { fail, type HostingState } from '@/components/spaces/agent-hosting-state'
 import { ConfirmButton, FormCard, Row, RowAction, Rows, ScreenHeader, Subhead, Tag } from '@/components/spaces/agent-tabs'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { cn } from '@/lib/utils'
 import { SearchField } from '@/components/kit/search-field'
 import { EmptyState, LoadingState, Spinner } from '@/components/kit/page'
@@ -32,7 +32,7 @@ export function MachineBlock({ orgId, agentId, state }: { orgId: string; agentId
         setBusy(action)
         try {
             setMachine((await window.ipc.invoke('spaces:hostingPower', { orgId, agentId, action })).machine)
-            toast(action === 'wake' ? 'Awake' : action === 'sleep' ? 'Asleep' : action === 'restart' ? 'Restarting' : 'Environment reloaded', 'success')
+            toast.success(action === 'wake' ? 'Awake' : action === 'sleep' ? 'Asleep' : action === 'restart' ? 'Restarting' : 'Environment reloaded')
         } catch (err) {
             fail(err, `Could not ${action}`)
         } finally {
@@ -98,7 +98,7 @@ export function SizeBlock({ orgId, agentId }: { orgId: string; agentId: string }
         setBusy(true)
         try {
             show((await window.ipc.invoke('spaces:setHostingSize', { orgId, agentId, memMb, diskGb: disk })).size)
-            toast('Resized; the machine is restarting to apply it', 'success')
+            toast.success('Resized; the machine is restarting to apply it')
         } catch (err) {
             fail(err, 'Could not resize')
         } finally {
@@ -167,7 +167,7 @@ export function EnvScreen({ orgId, agentId, state }: { orgId: string; agentId: s
         setDeleting(name)
         try {
             setEnv((await window.ipc.invoke('spaces:deleteHostingEnv', { orgId, agentId, key: name })).env)
-            toast(`${name} deleted`, 'success')
+            toast.success(`${name} deleted`)
         } catch (err) {
             fail(err, 'Could not delete the variable')
         } finally {
@@ -184,7 +184,7 @@ export function EnvScreen({ orgId, agentId, state }: { orgId: string; agentId: s
             setEnv((await window.ipc.invoke('spaces:setHostingEnv', { orgId, agentId, key, value, secret })).env)
             setKey('')
             setValue('')
-            toast(`${key} saved. Reload the environment to apply it.`, 'success')
+            toast.success(`${key} saved. Reload the environment to apply it.`)
         } catch (err) {
             fail(err, 'Could not save the variable')
         } finally {
@@ -195,7 +195,7 @@ export function EnvScreen({ orgId, agentId, state }: { orgId: string; agentId: s
         setReloading(true)
         try {
             setMachine((await window.ipc.invoke('spaces:hostingPower', { orgId, agentId, action: 'reload' })).machine)
-            toast('Environment reloaded', 'success')
+            toast.success('Environment reloaded')
         } catch (err) {
             fail(err, 'Could not reload the environment')
         } finally {
@@ -477,7 +477,7 @@ export function FilesScreen({ orgId, agentId, home }: { orgId: string; agentId: 
         try {
             await window.ipc.invoke('spaces:writeHostingFile', { orgId, agentId, path: open.path, content: draft })
             setOpen({ ...open, content: draft, truncated: false })
-            toast('Saved', 'success')
+            toast.success('Saved')
             await list(path)
         } catch (err) {
             fail(err, 'Could not save the file')
@@ -565,7 +565,7 @@ export function FilesScreen({ orgId, agentId, home }: { orgId: string; agentId: 
                                     <ConfirmButton look="text" label="Delete" confirmLabel="Confirm delete" disabled={busy} onConfirm={() => void act(async () => {
                                         await window.ipc.invoke('spaces:deleteHostingFile', { orgId, agentId, path: e.path })
                                         if (open?.path === e.path) setOpen(null)
-                                        toast(`${e.name} deleted`, 'success')
+                                        toast.success(`${e.name} deleted`)
                                     }, 'Could not delete it')} />
                                 </>
                             )}
@@ -616,7 +616,7 @@ export function SkillsScreen({ orgId, agentId, state }: { orgId: string; agentId
         try {
             setSkills((await window.ipc.invoke('spaces:installHostingSkill', { orgId, agentId, name })).skills)
             setFound((f) => f?.map((s) => (s.name === name ? { ...s, installed: true } : s)) ?? f)
-            toast(`${name} installed`, 'success')
+            toast.success(`${name} installed`)
         } catch (err) {
             fail(err, 'Could not install the skill')
         } finally {
@@ -628,7 +628,7 @@ export function SkillsScreen({ orgId, agentId, state }: { orgId: string; agentId
         try {
             setSkills((await window.ipc.invoke('spaces:removeHostingSkill', { orgId, agentId, name })).skills)
             setFound((f) => f?.map((s) => (s.name === name ? { ...s, installed: false } : s)) ?? f)
-            toast(`${name} removed`, 'success')
+            toast.success(`${name} removed`)
         } catch (err) {
             fail(err, 'Could not remove the skill')
         } finally {
@@ -715,7 +715,7 @@ export function TriggersScreen({ orgId, agentId, state }: { orgId: string; agent
         setBusy(true)
         try {
             setTriggers((await window.ipc.invoke('spaces:deleteHostingTrigger', { orgId, agentId, triggerId: t.id })).triggers)
-            toast('Automation deleted', 'success')
+            toast.success('Automation deleted')
         } catch (err) {
             fail(err, 'Could not delete the automation')
         } finally {

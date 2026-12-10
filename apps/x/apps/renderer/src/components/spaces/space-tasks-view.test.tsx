@@ -2,18 +2,19 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { spaces } from '@x/shared'
 
-vi.mock('@/lib/toast', () => ({ toast: vi.fn() }))
+vi.mock('@/components/kit/toast', () => import('@/test/toast'))
 vi.mock('@/lib/spaces-feed', () => ({ subscribeSpacesFeed: () => () => {} }))
 vi.mock('@/hooks/use-spaces', () => ({ useSpaceLive: () => {} }))
 vi.mock('@/lib/spaces-access', () => ({ canActInSpace: () => true, isSpaceArchived: () => false }))
 // The task view has its own tests; here it only has to be what opens.
 vi.mock('./task-view', () => ({ TaskView: ({ taskId, onBack }: { taskId: string; onBack: () => void }) => <div data-testid="task-view">{taskId}<button type="button" onClick={onBack}>back</button></div> }))
 
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { resetTaskStore } from '@/lib/spaces-tasks'
 import { SpaceMembersProvider } from './member-text'
 import { SpaceTasksView } from './space-tasks-view'
 import { later, members, names, space, task } from './task-fixtures.test-util'
+import { clearToasts } from '@/test/toast'
 
 // The Tasks tab (2026-12-01): what it reads, draws and writes.
 
@@ -52,7 +53,7 @@ beforeEach(() => {
     listed = [cancelled, done, review, theirs, mine, open]
     invoke.mockClear()
     onOpenTask.mockClear()
-    vi.mocked(toast).mockClear()
+    clearToasts()
     Object.defineProperty(window, 'ipc', { configurable: true, value: { invoke } })
 })
 
@@ -147,7 +148,7 @@ describe('the Tasks tab', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Assignee' }))
         fireEvent.click(screen.getByRole('option', { name: /Gagan/ }))
         fireEvent.click(screen.getByRole('button', { name: 'Create' }))
-        await waitFor(() => expect(toast).toHaveBeenCalledWith('Task created · posted in #launch', 'success'))
+        await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Task created · posted in #launch'))
         expect(invoke).toHaveBeenCalledWith('spaces:createTask', { orgId: 'org', spaceId: 'S1', title: 'Book the venue', assignee: 'gagan' })
         expect(titles(column('Open'))).toEqual(['Book the venue', 'Fix the flaky test'])
     })
@@ -186,6 +187,6 @@ describe('the Tasks tab', () => {
     it('says so when the tasks cannot be read', async () => {
         invoke.mockRejectedValueOnce(new Error('this space is private'))
         mount()
-        await waitFor(() => expect(toast).toHaveBeenCalledWith('this space is private', 'error'))
+        await waitFor(() => expect(toast.error).toHaveBeenCalledWith('this space is private'))
     })
 })

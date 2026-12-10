@@ -15,7 +15,7 @@ import type { OrgWithSpaces } from '@/hooks/use-spaces'
 import { BUILT_IN_CONNECTION, agentLabel, kindInfo } from '@/lib/agent-kinds'
 import { isRetiredAgent } from '@/lib/spaces-direct'
 import { isConnectionMember } from '@x/shared/dist/spaces.js'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { cn } from '@/lib/utils'
 import { IconButton, Pressable } from '@/components/kit/button'
 import { Card } from '@/components/kit/card'
@@ -195,7 +195,7 @@ function AgentCard({ orgId, agent, owner, spaceNames, isAdmin, onOpenSettings }:
             await window.ipc.invoke('spaces:renameAgent', { orgId, agentId: agent.id, displayName: name })
             refreshOrgRoster(orgId)
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not rename the agent', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not rename the agent')
         } finally {
             setPendingName(null)
         }

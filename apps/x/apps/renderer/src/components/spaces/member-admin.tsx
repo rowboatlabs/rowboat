@@ -9,7 +9,7 @@ import { Button } from '@/components/kit/button'
 import { refreshMembers, refreshOrgRoster } from '@/hooks/use-space-members'
 import { isDeparted } from '@/lib/spaces-direct'
 import { isConnectionMember } from '@x/shared/dist/spaces.js'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 
 // An admin's acts on a person or an agent (Harbor spec §4 Roles, 2026-10-19):
 // remove them from this space, remove them from the server, make them an
@@ -83,9 +83,9 @@ export function MemberAdminActions({ member, onAct }: { member: spaces.Member | 
         try {
             await window.ipc.invoke('spaces:setMemberRole', { orgId: admin.orgId, memberId: member.id, role })
             refreshOrgRoster(admin.orgId)
-            toast(role === 'admin' ? `${member.displayName} is now an admin` : `${member.displayName} is no longer an admin`, 'success')
+            toast.success(role === 'admin' ? `${member.displayName} is now an admin` : `${member.displayName} is no longer an admin`)
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not change their role', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not change their role')
         } finally {
             setBusy(false)
         }
@@ -127,10 +127,10 @@ function RemoveFromSpaceDialog({ orgId, space, member, onClose }: {
         try {
             await window.ipc.invoke('spaces:removeMember', { orgId, spaceId: space.id, memberId: member.id })
             refreshMembers(orgId, space.id, { force: true })
-            toast(`Removed ${member.displayName} from ${space.name}`, 'success')
+            toast.success(`Removed ${member.displayName} from ${space.name}`)
             onClose()
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not remove them', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not remove them')
         } finally {
             setBusy(false)
         }
@@ -167,10 +167,10 @@ export function RemoveFromOrgDialog({ orgId, orgName, member, onClose }: {
         try {
             await window.ipc.invoke('spaces:removeOrgMember', { orgId, memberId: member.id })
             refreshOrgRoster(orgId)
-            toast(`Removed ${member.displayName} from ${orgName}`, 'success')
+            toast.success(`Removed ${member.displayName} from ${orgName}`)
             onClose()
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not remove them', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not remove them')
         } finally {
             setBusy(false)
         }
