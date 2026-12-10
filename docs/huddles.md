@@ -41,7 +41,7 @@ The talker is **the newest Gemini Flash on Rowboat's model gateway, whichever ag
 
 The model keeps nothing between turns: every turn the desktop app sends the instructions and briefing (the same for the whole call, so the provider's prompt cache makes them cheap and fast), then the whole transcript, then what you just said. A 30-minute call is under about 10,000 tokens, so nothing is trimmed. When you cut it off, the transcript keeps only the part it actually said. Memory across huddles is the earlier huddles' summaries in the Space, looked up with `last_huddle` and `list_huddles`; there is no separate memory store.
 
-**The talker's tools** (2026-11-30, spaces-client's `huddle-tools.ts`). They read, or change only the call's own list. None of them posts in the Space or starts work.
+**The talker's tools** (2026-11-30, spaces-client's `huddle-tools.ts`). Its own, below, read or change only the call's own list. Since 2026-12-10 it also has the space agent's tools (Gagan: the huddle and the space agent are equal), listed after the table.
 
 | Tool | What it does |
 |---|---|
@@ -55,6 +55,8 @@ The model keeps nothing between turns: every turn the desktop app sends the inst
 | `members` | Who is in the Space, people and agents, with titles (2026-12-05) |
 | `add_task`, `edit_task`, `remove_task` | The call's task list, which the person also edits by hand. A task needs the person's own words; the agent's, or words nobody said, are refused in code |
 | `ask_agent`, `cancel_question` | A question to the agent in the background, and stopping one |
+
+**The space agent's tools** (2026-12-10). Every agent-face tool the space agent has (the protocol's `mcpTools`, less `spaceWorkWithheldToolNames`, which both leave out) that a person may use (not the agent-only ones), less `search_space` and `read_thread`, which the huddle has its own versions of. A tool Spaces adds shows up with no change here. They run as the person, "via Huddle", through Harbor's `POST /v1/tools/:name` (the same path as /mcp, which the browser can't reach on its cookie). spaceId is the call's Space unless the model names another. A read gets fifteen seconds, since one can reach a connected app. A tool that changes the Space (post a message, make a task or calendar entry, write a file) runs only on the person's own words from the call, checked in code as `add_task` is, and never times out, since one that ran late still happened. Two of the space agent's things a person can't do, so the huddle can't either: the agent-only tools (creating and deleting agents), and changes in a connected app, which need an approval card on an agent's turn. A read in a connected app works: GitHub's latest PRs take seconds this way, against minutes through `ask_agent`. Not copied: the space agent's `file_*` (the agent face's file tools do the same) and `wait_for_reply` (up to fifteen minutes, too long for a voice turn).
 
 A lookup gets six seconds and answers in words when it fails, so the call goes on. A turn takes at most four steps. What it does reaches the window as it does it (`huddle:tool`) and again with the result, counted once by id, and stands even if the person then talks over the turn. The list and the questions out are told to the talker after the transcript each turn, so the long part before them stays cached.
 

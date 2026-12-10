@@ -525,6 +525,16 @@ export class SpacesClient {
     return (await this.request('GET', this.connection(spaceId, connectionId, `/events${query ? `?${query}` : ''}`), routes.listConnectionEvents.response)).events;
   }
 
+  /**
+   * Run one agent-face tool as this member (api.ts callTool, 2026-12-10): the
+   * huddle's backend gets the space agent's tools this way, on the desktop and
+   * in the browser alike. `agentName` is the "via" label on what it writes. A
+   * tool's own failure comes back as `isError`, in its words.
+   */
+  async callTool(name: string, args: Record<string, unknown>, opts: { agentName?: string } = {}): Promise<{ text: string; isError: boolean }> {
+    return this.request('POST', `/v1/tools/${encodeURIComponent(name)}`, routes.callTool.response, { arguments: args, ...(opts.agentName ? { agentName: opts.agentName } : {}) });
+  }
+
   // Tools (spec §8 Space connections, tools, 2026-12-01). Running one is not
   // here: callConnectionTool is an agent's, through the org's MCP face.
 

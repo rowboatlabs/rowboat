@@ -1,4 +1,4 @@
-import { mcpTools, mentionToken, relabelMentions, type Asset, type Message } from '@rowboat/spaces-protocol';
+import { mcpTools, mentionToken, spaceWorkWithheldToolNames, relabelMentions, type Asset, type Message } from '@rowboat/spaces-protocol';
 import type { IToolRegistry, RuntimeTool, SyncRuntimeTool, ToolExecutionContext } from '@rowboat/agent-runtime/dist/runtime/tool-registry.js';
 import type { JsonValue, ToolDescriptor } from '@rowboat/agent-runtime/dist/turns.js';
 import { z } from 'zod';
@@ -22,19 +22,8 @@ import type { ConnectorEnv } from '../platforms.js';
 type Descriptor = z.infer<typeof ToolDescriptor>;
 type ToolResult = { output: JsonValue; isError: boolean };
 
-/**
- * Agent-face tools a space agent is not given: what reaches outside its space
- * or changes the org (it has no business there, and policy would refuse most
- * anyway), and its own switch. Not create_invite (2026-12-02, "agent
- * onboarding" in rowboat): bringing the team in is part of setting a space
- * up, and the agent is in this one space only, so its links name no other.
- */
-const WITHHELD = new Set([
-  'set_space_agent', 'update_profile', 'create_space', 'delete_space', 'rename_space', 'archive_space', 'unarchive_space',
-  'set_space_visibility', 'set_default_space', 'join_space', 'browse_spaces', 'leave_space', 'open_direct',
-  'remove_org_member', 'set_member_role', 'get_org_settings', 'set_invite_policy',
-  'set_space_graph', 'create_connection', 'authorize_connection', 'update_connection', 'delete_connection', 'mark_all_read',
-]);
+// What it is not given is the protocol's spaceWorkWithheldToolNames, shared with
+// the huddle's backend since 2026-12-10 so the two stay equal.
 
 const MAX_WAIT_SECONDS = 900;
 const WAIT_POLL_MS = 3_000;
@@ -74,7 +63,7 @@ export function spaceAgentTools(input: SpaceAgentToolsInput): { descriptors: Des
 
   // --- the agent face --------------------------------------------------------------
   for (const def of mcpTools) {
-    if (WITHHELD.has(def.name)) continue;
+    if (spaceWorkWithheldToolNames.has(def.name)) continue;
     add(def.name, def.description, def.input, async (args) => {
       input.activity(def.name.replace(/_/g, ' '));
       const result = await runMcpTool(env.service, actor, env.orgUrl, def.name, args);

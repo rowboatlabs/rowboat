@@ -1,5 +1,5 @@
 import { Hono, type Context } from 'hono';
-import { MAX_SLACK_ZIP_BYTES, routes } from '@rowboat/spaces-protocol';
+import { agentOnlyMcpToolNames, MAX_SLACK_ZIP_BYTES, routes } from '@rowboat/spaces-protocol';
 import type { z } from 'zod';
 import { authenticateRequest, protectedResourceMetadata, wwwAuthenticate, type AuthIdentity, type OrgAuth } from './auth.js';
 import { consentPageHtml } from './consent.js';
@@ -7,6 +7,7 @@ import { webCors } from './cors.js';
 import { clearedSessionCookie, sessionCookie, sessionToken, type SessionCookieConfig } from './session.js';
 import { MAX_PROFILE_IMAGE_BYTES } from './core/images.js';
 import { HarborError } from './errors.js';
+import { runMcpTool } from './mcp.js';
 import { publicOrigin } from './origin.js';
 import { MAX_DELIVERY_BYTES } from './core/connections.js';
 import type { HarborService } from './service.js';
@@ -902,6 +903,19 @@ export function buildHttpApp(deps: {
     const { spaceId, connectionId } = parseWith(routes.callConnectionTool.params, c.req.param());
     const input = await body(c, routes.callConnectionTool.request);
     return reply(c, routes.callConnectionTool.response, await service.callConnectionTool(actor(c), spaceId, connectionId, input));
+  });
+  // One agent-face tool, run as the caller through /mcp's own path (2026-12-10, the huddle's backend).
+  // A person is never handed an agent-only tool, as /mcp never lists one to them.
+  app.post(routes.callTool.path, async (c) => {
+    const { name } = parseWith(routes.callTool.params, c.req.param());
+    const input = await body(c, routes.callTool.request);
+    const who = actor(c);
+    if (!who.agent && agentOnlyMcpToolNames.has(name)) throw new HarborError('forbidden', 'only an agent, on its own key, can do this');
+    const result = await runMcpTool(service, who.agent
+      ? { memberId: who.memberId, actingMode: 'direct', agent: true }
+      : { memberId: who.memberId, actingMode: 'agent', ...(input.agentName ? { agentName: input.agentName } : {}) },
+    publicOrigin(c), name, input.arguments ?? {});
+    return reply(c, routes.callTool.response, { text: result.content.map((part) => part.text).join('\n\n'), isError: result.isError === true });
   });
   app.get(routes.listConnectionCalls.path, async (c) => {
     const { spaceId, connectionId } = parseWith(routes.listConnectionCalls.params, c.req.param());

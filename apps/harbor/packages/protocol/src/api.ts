@@ -2384,6 +2384,26 @@ export const routes = {
     response: SearchResults,
   },
 
+  // --- the agent face, one call over this face (2026-12-10) ------------------
+  /**
+   * Run one agent-face tool (mcp.ts `mcpTools`) as the caller, through the
+   * same path /mcp takes: for the huddle's backend, which runs in the desktop
+   * app or the browser and gets the space agent's tools. /mcp takes a bearer
+   * only; this takes the web app's session cookie too. A person acts as their
+   * agent (`agentName` is the "via" label); an agent's own key acts as itself.
+   * A tool's own failure is `isError`, not an HTTP error.
+   */
+  callTool: {
+    method: 'POST',
+    path: '/v1/tools/:name',
+    params: z.object({ name: z.string().min(1).max(64) }),
+    request: z.object({
+      arguments: z.record(z.string(), z.unknown()).optional(),
+      agentName: z.string().min(1).max(64).optional(),
+    }),
+    response: z.object({ text: z.string(), isError: z.boolean() }),
+  },
+
   // --- live ----------------------------------------------------------------
   /** WebSocket upgrade. Frames: events.ts ClientFrame / ServerFrame. One socket per org. */
   live: {
