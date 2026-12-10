@@ -23,6 +23,8 @@ import { PollCard, applyPollVote } from '@/components/poll-card';
 import { ApprovalCard } from '@/components/approval-card';
 import { TaskCard, useTakeTask } from '@/components/task-parts';
 import { ChartProposalCard } from '@/components/chart-parts';
+import { CalendarCard } from '@/components/calendar-card';
+import { noteCalendarEntries } from '@/lib/spaces/calendar';
 import { InvocationLines } from '@/components/invocation-lines';
 import { foldInvocations, frameInvocation, invocationsByMessage, useAgentsCanStop } from '@/lib/spaces/invocations';
 import { setActiveSpace } from '@/lib/push';
@@ -285,6 +287,9 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
         } else if (event.type === 'task') {
           // A task's card, and the task above this thread, follow the task as it stands (2026-12-01).
           noteTasks(org, [event.task]);
+        } else if (event.type === 'calendar_entry') {
+          // A calendar card shows its event as it stands (2026-12-10): moved, or cancelled.
+          noteCalendarEntries(org, [event.entry]);
         } else if (event.type === 'chart_proposal') {
           // A chart proposal's card follows its proposal the same way.
           noteProposals(org, [event.proposal]);
@@ -490,6 +495,11 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
   );
   const { take: takeTask, taking: takingTask } = useTakeTask(client, org, profiles);
   const isMember = members.size === 0 || members.has(me);
+  // A calendar event's card (2026-12-10, desktop #1437).
+  const calendarCardFor = useCallback(
+    (message: Message) => (message.calendarEntry ? <CalendarCard org={org} entry={message.calendarEntry} members={profiles} /> : undefined),
+    [org, profiles],
+  );
   const taskCardFor = useCallback(
     (message: Message) =>
       message.task ? <TaskCard client={client} org={org} task={message.task} members={profiles} onOpen={openTask} taking={takingTask === message.task.id} {...(isMember ? { onTake: takeTask } : {})} /> : undefined,
@@ -627,10 +637,10 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
         {newDay ? <DayHeader iso={m.postedAt} /> : null}
         <MessageRow message={m} org={org} member={profiles.get(m.author.memberId)} memberNames={memberNames} fileNames={fileNames} me={me} onToggleReaction={toggleReaction} onLongPress={openActions} onOpenAsset={openAssetLink} onOpenBlob={openBlobLink} onOpenMember={openProfile}
           onAddReaction={openReactions} onVote={vote} onRemoveVote={removeVote} onEndPoll={endPoll}
-          approvalCard={cardFor(m)} taskCard={taskCardFor(m)} chartCard={chartCardFor(m)} invocationLines={linesFor(m)} />
+          approvalCard={cardFor(m)} taskCard={taskCardFor(m)} calendarCard={calendarCardFor(m)} chartCard={chartCardFor(m)} invocationLines={linesFor(m)} />
       </>
     ),
-    [org, profiles, memberNames, fileNames, me, toggleReaction, openActions, openAssetLink, openBlobLink, openProfile, openReactions, vote, removeVote, endPoll, cardFor, taskCardFor, chartCardFor, linesFor],
+    [org, profiles, memberNames, fileNames, me, toggleReaction, openActions, openAssetLink, openBlobLink, openProfile, openReactions, vote, removeVote, endPoll, cardFor, taskCardFor, calendarCardFor, chartCardFor, linesFor],
   );
 
   const homeBack = useHomeBackButton();
@@ -743,6 +753,7 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
                   onOpenAsset={openAssetLink} onOpenBlob={openBlobLink} onOpenMember={openProfile}
                   approvalCard={cardFor(rootMessage)}
                   taskCard={taskCardFor(rootMessage)}
+                  calendarCard={calendarCardFor(rootMessage)}
                   chartCard={chartCardFor(rootMessage)}
                   invocationLines={linesFor(rootMessage)}
                 />
@@ -858,7 +869,7 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
 
 // The root, Slack-style: 40pt avatar, bold name with the timestamp UNDER it,
 // full-size body, then reaction pills + the always-on emoji+ pill.
-function RootMessage({ message, org, member, memberNames, fileNames, me, onToggleReaction, onLongPress, onAddReaction, onVote, onRemoveVote, onEndPoll, onOpenAsset, onOpenBlob, onOpenMember, approvalCard, taskCard, chartCard, invocationLines }: {
+function RootMessage({ message, org, member, memberNames, fileNames, me, onToggleReaction, onLongPress, onAddReaction, onVote, onRemoveVote, onEndPoll, onOpenAsset, onOpenBlob, onOpenMember, approvalCard, taskCard, calendarCard, chartCard, invocationLines }: {
   message: Message;
   /** As on MessageRow: the address of the org the thread is read in, which serves its attachments. */
   org: string;
@@ -879,6 +890,7 @@ function RootMessage({ message, org, member, memberNames, fileNames, me, onToggl
   approvalCard?: ReactNode;
   /** As on MessageRow (2026-12-01): a task's thread opens on its card, as the stream shows it. */
   taskCard?: ReactNode;
+  calendarCard?: ReactNode;
   /** And a chart proposal's (2026-12-01). */
   chartCard?: ReactNode;
   invocationLines?: ReactNode;
@@ -934,6 +946,8 @@ function RootMessage({ message, org, member, memberNames, fileNames, me, onToggl
         approvalCard
       ) : message.task && taskCard ? (
         taskCard
+      ) : message.calendarEntry && calendarCard ? (
+        calendarCard
       ) : message.chartProposal && chartCard ? (
         chartCard
       ) : message.poll ? (

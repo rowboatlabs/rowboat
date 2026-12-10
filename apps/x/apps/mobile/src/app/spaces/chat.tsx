@@ -21,6 +21,8 @@ import { applyPollVote } from '@/components/poll-card';
 import { ApprovalCard } from '@/components/approval-card';
 import { TaskCard, useTakeTask } from '@/components/task-parts';
 import { ChartProposalCard } from '@/components/chart-parts';
+import { CalendarCard } from '@/components/calendar-card';
+import { noteCalendarEntries } from '@/lib/spaces/calendar';
 import { InvocationLines } from '@/components/invocation-lines';
 import { foldInvocations, frameInvocation, invocationsByMessage, useAgentsCanStop } from '@/lib/spaces/invocations';
 import { setActiveSpace } from '@/lib/push';
@@ -334,6 +336,8 @@ export default function SpaceChatScreen() {
         if (event.type === 'approval') patchApproval(event.approval);
         // A task's card shows the task as it stands (2026-12-01): the store folds each change onto it by id.
         else if (event.type === 'task') noteTasks(org, [event.task]);
+        // A calendar card shows its event as it stands (2026-12-10): moved, or cancelled.
+        else if (event.type === 'calendar_entry') noteCalendarEntries(org, [event.entry]);
         // A chart proposal's card follows its proposal the same way: applied, or dismissed.
         else if (event.type === 'chart_proposal') noteProposals(org, [event.proposal]);
         else if (event.type === 'message') foldMessage(event.message);
@@ -659,6 +663,11 @@ export default function SpaceChatScreen() {
   );
   const { take: takeTask, taking: takingTask } = useTakeTask(client, org, profiles);
   const isMember = members.size === 0 || members.has(me);
+  // A calendar event's card (2026-12-10, desktop #1437).
+  const calendarCardFor = useCallback(
+    (message: Message) => (message.calendarEntry ? <CalendarCard org={org} entry={message.calendarEntry} members={profiles} /> : undefined),
+    [org, profiles],
+  );
   const taskCardFor = useCallback(
     (message: Message) =>
       message.task ? <TaskCard client={client} org={org} task={message.task} members={profiles} onOpen={openTask} taking={takingTask === message.task.id} {...(isMember ? { onTake: takeTask } : {})} /> : undefined,
@@ -693,13 +702,13 @@ export default function SpaceChatScreen() {
           onOpenBlob={openBlobLink}
           onOpenMember={openProfile}
           approvalCard={cardFor(m)}
-          taskCard={taskCardFor(m)}
+          taskCard={taskCardFor(m)} calendarCard={calendarCardFor(m)}
           chartCard={chartCardFor(m)}
           invocationLines={linesFor(m)}
         />
       </>
     ),
-    [org, profiles, memberNames, fileNames, me, toggleReaction, openThread, openActions, openReactions, vote, removeVote, endPoll, openAssetLink, openBlobLink, openProfile, cardFor, taskCardFor, chartCardFor, linesFor],
+    [org, profiles, memberNames, fileNames, me, toggleReaction, openThread, openActions, openReactions, vote, removeVote, endPoll, openAssetLink, openBlobLink, openProfile, cardFor, taskCardFor, calendarCardFor, chartCardFor, linesFor],
   );
 
   const homeBack = useHomeBackButton();
