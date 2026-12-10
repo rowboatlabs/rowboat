@@ -19,6 +19,8 @@ export const light = {
   accent: '#000000',
   onAccent: '#ffffff',
   destructive: '#ff3b30',
+  /** Done, imported (2026-12-10, Slack import progress): Apple's system green. */
+  success: '#34c759',
 };
 
 // Dark is a warm charcoal, not pure black: the same hint of warmth as light,
@@ -37,6 +39,7 @@ export const dark: typeof light = {
   accent: '#f2efe9',
   onAccent: '#171614',
   destructive: '#ff5a4f',
+  success: '#30d158',
 };
 
 export type Colors = typeof light;
