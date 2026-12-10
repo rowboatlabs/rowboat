@@ -35,7 +35,7 @@ import {
 } from '@/components/kit/dialog'
 import { Checkbox, Input } from '@/components/kit/input'
 import { cn } from '@/lib/utils'
-import { Spinner } from '@/components/kit/page'
+import { PaneHeader, Spinner } from '@/components/kit/page'
 
 /**
  * Embedded browser pane.
@@ -654,7 +654,7 @@ export function BrowserPane({ onClose, forceHidden = false }: BrowserPaneProps) 
       />
 
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <div className="rowboat-header field-on-ground flex shrink-0 items-center gap-1 border-b border-border bg-sidebar px-2">
+        <PaneHeader className="field-on-ground gap-1 bg-sidebar px-2">
           <IconButton
             type="button"
             onClick={handleBack}
@@ -716,7 +716,7 @@ export function BrowserPane({ onClose, forceHidden = false }: BrowserPaneProps) 
           >
             <X />
           </IconButton>
-        </div>
+        </PaneHeader>
 
         <div
           ref={viewportRef}

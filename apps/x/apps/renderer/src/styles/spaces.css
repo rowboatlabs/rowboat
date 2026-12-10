@@ -4,22 +4,14 @@
   --spaces-gutter: 20px;
   --spaces-avatar: 36px;
   --spaces-reaction: 28px;
-  /* The app-wide section header height (App.css); Spaces set the standard. */
-  --spaces-header: var(--rowboat-header);
-  --spaces-pane-header: 48px;
   --spaces-radius: 8px;
   --spaces-hover: var(--accent);
   background: var(--background);
 }
 
+/* The space's header is the kit's PaneHeader; its sides follow the gutter. */
 .spaces-header {
-  min-height: var(--spaces-header);
   padding-inline: var(--spaces-gutter);
-}
-
-.spaces-pane-header {
-  min-height: var(--spaces-pane-header);
-  padding-inline: 16px;
 }
 
 /* The invite link's head: everything but the tail (--tail, set inline), cut
@@ -34,7 +26,6 @@
 
 .spaces-navigation { background: var(--ground-soft); }
 
-.spaces-files-view { --spaces-pane-header: 40px; }
 .spaces-message-list { scroll-padding-block: 24px; }
 .spaces-message {
   gap: 12px;

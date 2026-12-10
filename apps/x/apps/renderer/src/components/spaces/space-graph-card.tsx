@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { RowButton } from '@/components/kit/button'
-import { SectionTitle } from '@/components/kit/page'
+import { PageColumn, SectionTitle } from '@/components/kit/page'
 
 // What the Graph tab's two maps share (2026-12-09): the bar over each, and a
 // card's lists. A picked topic's card (space-graph-view.tsx) and a picked
@@ -26,6 +26,7 @@ export function CardRows<T>({ title, items, row }: { title: string; items: reado
 export const CARD_ROW = '-mx-1.5 w-[calc(100%+12px)] px-1.5 py-1'
 
 /** The row over either map: the switch between them, then what that map has to say or set. */
+/** The graph's own bar, in the page's column over the edge-to-edge graph (2026-12-10). */
 export function GraphBar({ switcher, children }: { switcher: ReactNode; children?: ReactNode }) {
-    return <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">{switcher}{children}</div>
+    return <PageColumn className="flex flex-wrap items-center gap-x-3 gap-y-1 pb-2">{switcher}{children}</PageColumn>
 }

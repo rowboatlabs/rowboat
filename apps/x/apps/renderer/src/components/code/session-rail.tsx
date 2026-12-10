@@ -34,6 +34,7 @@ import { projectLabel, type ProjectRow } from './use-code-sessions'
 import { AGENT_LABEL, isAgentReady, type CodeAgentsStatus } from './code-agent-status'
 import { useUnreadCodeSessions } from './session-read-state'
 import { UnreadBadge } from '@/components/spaces/unread-badge'
+import { PaneHeader } from '@/components/kit/page'
 
 // The Done pile shows this many before asking for "Show all" — a display
 // cap, never a deletion policy.
@@ -337,7 +338,7 @@ export function SessionRail({
   // The rail's content — the shell renders it at the docked width.
   const body = (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="rowboat-header flex shrink-0 items-center justify-between border-b border-border pl-3 pr-1.5">
+      <PaneHeader className="justify-between pl-3 pr-1.5">
         <span className="text-sm text-muted-foreground">Projects</span>
         <Tooltip>
           <TooltipTrigger asChild>
@@ -347,7 +348,7 @@ export function SessionRail({
           </TooltipTrigger>
           <TooltipContent side="bottom">Add a project folder</TooltipContent>
         </Tooltip>
-      </div>
+      </PaneHeader>
 
       {/* Active work: projects with their sessions. Scrolls on its own. */}
       <div className="min-h-0 flex-1 overflow-auto px-2 py-2">

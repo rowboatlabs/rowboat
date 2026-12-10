@@ -13,7 +13,7 @@ import { useProjects, type Project } from '@/hooks/use-projects'
 import { useSessionTitle } from '@/lib/session-title'
 import { cn } from '@/lib/utils'
 import { toast } from '@/lib/toast'
-import { Spinner } from '@/components/kit/page'
+import { PaneHeader, Spinner } from '@/components/kit/page'
 
 type TreeNode = { path: string; name: string; kind: 'file' | 'dir'; children?: TreeNode[] }
 type Actions = {
@@ -145,10 +145,10 @@ export function ProjectsRail({ tree, selectedPath, selectedFile, selectedChat, p
             {({ togglePin, onMenuOpenChange }) => {
                 menuChanged = onMenuOpenChange
                 return <div ref={bodyRef} className={cn('flex h-full min-h-0 flex-col', resizing && 'select-none')}>
-                    <div className="rowboat-header flex shrink-0 items-center gap-0.5 px-2">
+                    <PaneHeader className="gap-0.5 px-2 border-b-0">
                         <span className="min-w-0 flex-1 px-1 text-sm font-semibold text-muted-foreground">Projects</span>
                         <SecondaryRailToggle open={open} onToggle={togglePin} />
-                    </div>
+                    </PaneHeader>
                     <section className="group/section flex min-h-0 flex-col" style={projectsStyle}>
                         <SecondaryRailSectionHeader label="Projects" collapsed={projectsCollapsed} count={projects.length} onToggle={toggleProjects}>
                             <IconButton

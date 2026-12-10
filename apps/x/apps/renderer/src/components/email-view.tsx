@@ -2017,6 +2017,7 @@ const ComposeBox = memo(function ComposeBox({
             if (target?.closest('[data-suggestions-open]')) event.preventDefault()
           }}
         >
+          {/* Exception (kit/page): the compose window's own title row, a dialog's, not a pane's. */}
           <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border px-3">
             <DialogTitle className="flex-1 text-base font-medium text-foreground">{modeLabel}</DialogTitle>
             <IconButton

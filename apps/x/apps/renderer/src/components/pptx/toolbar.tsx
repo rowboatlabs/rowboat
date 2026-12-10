@@ -28,6 +28,7 @@ import { DECK_PALETTES } from '@x/shared/dist/pptx/new-deck.js'
 import type { RunFormatOverrides } from '@x/shared/dist/pptx/serialize.js'
 import type { TextAlign } from '@x/shared/dist/pptx/types.js'
 import { cn } from '@/lib/utils'
+import { PaneHeader } from '@/components/kit/page'
 
 export type SaveStatus = 'clean' | 'saving' | 'saved' | 'error'
 
@@ -580,7 +581,7 @@ export function EditorHeader({
   themeBusy,
 }: EditorHeaderProps) {
   return (
-    <header className="rowboat-header flex shrink-0 items-center gap-2 border-b border-border px-3">
+    <PaneHeader as="header" className="gap-2 px-3">
       <PresentationIcon className="size-4 shrink-0 text-muted-foreground" />
       <span className="truncate text-base font-medium text-foreground" title={filePath}>
         {fileName}
@@ -606,7 +607,7 @@ export function EditorHeader({
           Present
         </Button>
       </div>
-    </header>
+    </PaneHeader>
   )
 }
 

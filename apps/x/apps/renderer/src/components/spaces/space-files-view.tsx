@@ -1,4 +1,5 @@
 import { useSpaceAccess } from '@/lib/spaces-access'
+import { Page } from '@/components/kit/page'
 import { useRef, useState } from 'react'
 import { FileText, FolderPlus, ListTodo, MoreHorizontal, PenTool, Plus, Trash2, Upload } from 'lucide-react'
 import { spaces } from '@x/shared'
@@ -6,7 +7,6 @@ import { FileListContextMenu } from '@/components/file-list-context-menu'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/kit/dropdown-menu'
 import { Button, IconButton } from '@/components/kit/button'
 import { Input } from '@/components/kit/input'
-import { SpacesPage } from '@/components/spaces/page-shell'
 import { FileTree } from '@/components/spaces/files-tab'
 import type { RailSelection } from '@/lib/spaces-selection'
 import { todoListPathForName } from '@/lib/todo-list'
@@ -70,8 +70,8 @@ export function SpaceFilesView({ orgId, orgAddress, spaceId, entries, draftFolde
                     if (files.length > 0) onUploadFiles(files)
                 }}
             >
-            <SpacesPage label="All files" title="Files" count={liveFiles}
-                subtitle="Docs, boards and uploads everyone in this space can open. Drop files anywhere here to upload."
+            <Page label="All files" title="Files" count={liveFiles}
+                description="Docs, boards and uploads everyone in this space can open. Drop files anywhere here to upload."
                 actions={<>
                     <DropdownMenu>
                         <DropdownMenuTrigger asChild disabled={!writable}>
@@ -163,7 +163,7 @@ export function SpaceFilesView({ orgId, orgAddress, spaceId, entries, draftFolde
                         )}
                     </div>
                     </FileListContextMenu>
-            </SpacesPage>
+            </Page>
             </div>
     </>
 }

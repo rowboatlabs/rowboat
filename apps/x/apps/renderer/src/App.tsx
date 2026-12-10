@@ -867,6 +867,7 @@ function ContentHeader({
 }) {
   const { state } = useSidebar()
   return (
+    // Exception (kit/page): the window's title bar, 40px, a tier above the panes' bars.
     <header
       className={cn("rowboat-titlebar titlebar-drag-region flex h-10 shrink-0 items-stretch border-b border-border bg-background overflow-hidden", className)}
       style={{

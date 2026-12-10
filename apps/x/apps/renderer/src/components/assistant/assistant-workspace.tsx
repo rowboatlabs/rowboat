@@ -151,6 +151,7 @@ export function AssistantWorkspace(p: AssistantWorkspaceProps) {
           same 40px and bottom rule as the main content header, titled like the
           Assistant page, so the chat's header below lines up with the Assistant
           page's own chat row. */}
+      {/* Exception (kit/page): the window's title bar, 40px, a tier above the panes' bars. */}
       <div className="rowboat-titlebar titlebar-drag-region flex h-10 shrink-0 items-center border-b border-border px-4">
         <span className="truncate text-base font-medium">Assistant</span>
       </div>

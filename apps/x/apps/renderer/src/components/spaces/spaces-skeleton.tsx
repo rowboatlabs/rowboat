@@ -1,4 +1,5 @@
 import { Skeleton } from '@/components/kit/skeleton'
+import { PaneHeader } from '@/components/kit/page'
 
 // What the web app paints while it loads (2026-11-09): the shape of the
 // screen that is coming — the sidebar's sections and a stream of messages —
@@ -70,13 +71,13 @@ export function SpacesSkeleton() {
         <div role="status" aria-live="polite" aria-label="Loading Spaces" className="spaces-surface spaces-canvas flex min-h-0 flex-1">
             <SidebarSkeleton />
             <div className="spaces-sheet flex min-w-0 min-h-0 flex-1 flex-col">
-                <div className="flex h-[var(--rowboat-header)] shrink-0 items-center gap-4 border-b border-border px-4">
+                <PaneHeader className="gap-4">
                     <Skeleton className="h-4 w-24" />
                     <Skeleton className="h-8 w-80 rounded-lg" />
                     <div className="flex-1" />
                     <Skeleton className="h-8 w-56 rounded-lg" />
                     <Skeleton className="h-8 w-24 rounded-lg" />
-                </div>
+                </PaneHeader>
                 <div className="min-h-0 flex-1 overflow-hidden"><StreamSkeleton rows={7} /></div>
                 <div className="px-3 pb-3"><Skeleton className="h-28 w-full rounded-xl bg-fill-soft" /></div>
             </div>

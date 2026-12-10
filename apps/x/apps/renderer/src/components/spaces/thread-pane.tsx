@@ -65,7 +65,7 @@ import { openResponseChat } from '@/lib/spaces-response-chat'
 import { toast } from '@/lib/toast'
 import * as analytics from '@/lib/analytics'
 import { containsRowboatAddress } from '@/lib/spaces-mentions'
-import { Spinner } from '@/components/kit/page'
+import { PaneHeader, Spinner } from '@/components/kit/page'
 
 // One flat thread (annotation model): the root on top, the artifacts it
 // produced, the replies, a reply composer. A Discussion is the same pane with
@@ -1128,7 +1128,7 @@ export function ThreadPane({
     return (
         // Spaces redesign (2026-10-21): spaces-thread-pane slides the pane in from the right on mount.
         <div className="spaces-thread-pane flex h-full min-h-0 flex-col bg-background">
-            <div className="spaces-pane-header flex shrink-0 items-center gap-1.5 border-b border-border">
+            <PaneHeader size="split" className="gap-1.5">
                 {/* The header names the thread (2026-12-07, "thread name should be the main
                     title" in rowboat): on its own, a breadcrumb back to the space
                     ("<- Messages" read as confusing), then the name, then what kind of
@@ -1314,7 +1314,7 @@ export function ThreadPane({
                         <X />
                     </IconButton>
                 )}
-            </div>
+            </PaneHeader>
 
             <div className="relative flex-1 min-h-0 flex flex-col">
             <div
