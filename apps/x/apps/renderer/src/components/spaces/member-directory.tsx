@@ -28,7 +28,7 @@ export function MemberDirectory({ members, here, selfId }: {
         <Tabs.Root defaultValue="people">
             <Tabs.List aria-label="Member type" className="flex gap-1 border-b border-border p-1">
                 {groups.map(({ id, label, icon: Icon, members: group }) => (
-                    <Tabs.Trigger key={id} value={id} aria-label={`${label} ${group.length}`} className="flex min-w-0 items-center justify-center gap-1.5 rounded-md px-2 py-2 text-sm font-medium text-muted-foreground hover:bg-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=active]:bg-accent data-[state=active]:text-foreground">
+                    <Tabs.Trigger key={id} value={id} aria-label={`${label} ${group.length}`} className="flex min-w-0 items-center justify-center gap-1.5 rounded-md px-2 py-2 text-sm font-medium text-muted-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=active]:bg-accent data-[state=active]:text-foreground">
                         <Icon aria-hidden="true" className="size-3.5 shrink-0" />
                         {label}
                         <span className="tabular-nums text-muted-foreground">{group.length}</span>

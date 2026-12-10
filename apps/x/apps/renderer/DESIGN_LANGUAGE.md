@@ -402,6 +402,33 @@ a pane sized by hand (`border-b` with a fixed height), and on the old `rowboat-h
 - **Hints**: a button's hint is its `tooltip` (the kit's Tooltip), never the browser's
   `title`, so every hint looks and waits the same.
 
+### Lists and rows
+
+From `@/components/kit/list` (2026-12-10, "pages look the same" in rowboat). A list of
+things is a `List` of `ListRow`s, so every row hovers, shows its selection and takes the
+keyboard the same way. `src/kit.test.ts` fails on a hover wash of a row's own
+(`hover:bg-accent/50`, `hover:bg-muted/20`: the hover is the theme's `bg-accent`), on a
+`div`, `span`, `li` or `tr` with `role="button"`, on a table row opened by `onClick` alone,
+and on a list restyled through `className`.
+
+- **List**: `card` (the default) a bordered card with a rule between rows: a page's list
+  of things, with columns or without; `flush` the rules alone, edge to edge in a pane (a
+  task's runs, a file's history); `plain` rows standing apart, as a feed (threads,
+  activity) or in a popover.
+- **ListHeader**: a card list's column titles, on the rows' own grid; for the eye, as a
+  screen reader reads each row.
+- **ListRow**: `sm` a dense line in a popover or a panel, `md` a line, `lg` two lines beside
+  a tile or an avatar. It hovers in `accent` only when it opens something, and shows
+  `selected` in `bg-selected`. Its keyboard focus ring is its target's, drawn on the row.
+- **ListRowTarget**: the row's button, what the row opens; stretched over the row, so a
+  click anywhere on it opens it. A link in the row's text stays a link above it.
+- **ListRowActions**: the row's other controls (a switch, a menu, Remove), above the
+  target. `reveal` hides them until the row is hovered or focused or their menu is open,
+  and never hides them on a screen without hover.
+
+A rail's rows (the email rail, a browser's tabs) stay `RowButton`s or `sm` rows; a picker's
+are the kit's `Command`.
+
 ### Overlays: dialogs, menus, pickers
 
 From the kit (2026-12-08, "standardised components" in rowboat), so the keyboard works the

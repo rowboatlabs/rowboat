@@ -913,7 +913,7 @@ function ArchivedSection({ entries, onRestore, onDelete, onOpenNote }: {
       {open && (
         <div className="mt-2 flex flex-col">
           {entries.map((entry) => (
-            <div key={`${entry.month}:${entry.blockIndex}`} className="group/arch flex items-start gap-2.5 rounded-lg px-2 py-1.5 hover:bg-accent/40">
+            <div key={`${entry.month}:${entry.blockIndex}`} className="group/arch flex items-start gap-2.5 rounded-lg px-2 py-1.5">
               <span className="mt-[3px] size-4 shrink-0 text-center text-sm leading-4 text-muted-foreground/60">
                 {entry.item.checked ? '✓' : '·'}
               </span>

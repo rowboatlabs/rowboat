@@ -47,7 +47,7 @@ export function ConnectedAccountsSettings({ dialogOpen }: ConnectedAccountsSetti
     return (
       <div
         key={provider}
-        className="flex items-center justify-between gap-2 rounded-md px-3 py-2 hover:bg-accent/50 transition-colors"
+        className="flex items-center justify-between gap-2 rounded-md px-3 py-2"
       >
         <div className="flex items-center gap-2.5 min-w-0">
           {icon}
@@ -144,7 +144,7 @@ export function ConnectedAccountsSettings({ dialogOpen }: ConnectedAccountsSetti
               </span>
             </div>
             {c.useComposioForGoogle ? (
-              <div className="flex items-center justify-between gap-2 rounded-md px-3 py-2 hover:bg-accent/50 transition-colors">
+              <div className="flex items-center justify-between gap-2 rounded-md px-3 py-2">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <GoogleIcon className="size-5 shrink-0" />
                   <div className="flex flex-col min-w-0">
@@ -204,7 +204,7 @@ export function ConnectedAccountsSettings({ dialogOpen }: ConnectedAccountsSetti
               c.providerStates.google?.isConnected ? 'Disconnect Google first' : undefined,
             )}
             {c.useComposioForGoogleCalendar && (
-              <div className="flex items-center justify-between gap-2 rounded-md px-3 py-2 hover:bg-accent/50 transition-colors">
+              <div className="flex items-center justify-between gap-2 rounded-md px-3 py-2">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <Calendar className="size-5 shrink-0" />
                   <div className="flex flex-col min-w-0">
@@ -270,7 +270,7 @@ export function ConnectedAccountsSettings({ dialogOpen }: ConnectedAccountsSetti
               Team Communication
             </span>
           </div>
-          <div className="rounded-md px-3 py-2 hover:bg-accent/50 transition-colors">
+          <div className="rounded-md px-3 py-2">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2.5 min-w-0">
                 <SlackIcon className="size-5 shrink-0" />
@@ -409,7 +409,7 @@ export function ConnectedAccountsSettings({ dialogOpen }: ConnectedAccountsSetti
                 Knowledge Sources
               </span>
             </div>
-            <div className="rounded-md px-3 py-2 hover:bg-accent/50 transition-colors">
+            <div className="rounded-md px-3 py-2">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <SlackIcon className="size-5 shrink-0" />

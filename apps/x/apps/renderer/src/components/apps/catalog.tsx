@@ -3,7 +3,7 @@ import { BadgeCheck, Bot, Download, Link2, RefreshCw, ShieldAlert, Star } from '
 import type { rowboatApp } from '@x/shared'
 import { themeForIndex, patternFor } from '@/components/apps/card-theme'
 import { ModelSelector } from '@/components/model-selector'
-import { Button } from '@/components/kit/button'
+import { Button, Pressable } from '@/components/kit/button'
 import { Card } from '@/components/kit/card'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/kit/dialog'
 import { Input } from '@/components/kit/input'
@@ -330,25 +330,21 @@ export function CatalogTab({ onInstalled }: { onInstalled: (folder: string) => v
             return (
               <div
                 key={r.name}
-                role="button"
-                tabIndex={0}
-                onClick={() => installedFolder ? onInstalled(installedFolder) : void startInstall(r.name)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault()
-                    if (installedFolder) onInstalled(installedFolder)
-                    else void startInstall(r.name)
-                  }
-                }}
                 className={`ma-card ma-pat-${patternFor(r.name)}`}
                 style={{ '--ma-hue': theme.hue, '--ma-glow': theme.glow } as React.CSSProperties}
               >
+                {/* The whole card installs the app or opens it; its buttons sit above (2026-12-10:
+                    a div with role="button" held them inside it). */}
+                {/* Exception (kit/button): a transparent hit area over a card in a grid, the card is the surface. */}
+                <Pressable type="button" aria-label={installedFolder ? `Open ${r.name}` : `Install ${r.name}`}
+                  onClick={() => installedFolder ? onInstalled(installedFolder) : void startInstall(r.name)}
+                  className="absolute inset-0 rounded-2xl" />
                 <div className="ma-top">
                   {installedFolder && <span className="ma-badge">INSTALLED</span>}
-                  <Button type="button" variant="ghost" size="xs" pill
+                  <Button type="button" variant="ghost" size="xs" pill className="relative z-10"
                     aria-pressed={Boolean(starred[r.repo])}
                     tooltip={starred[r.repo] ? 'Unstar on GitHub' : 'Star on GitHub'}
-                    onClick={(e) => { e.stopPropagation(); void toggleStar(r.repo) }}>
+                    onClick={() => void toggleStar(r.repo)}>
                     <Star className={`size-3.5 ${starred[r.repo] ? 'fill-current text-warning' : ''}`} />
                     {stars[r.repo] ?? '—'}
                   </Button>
@@ -359,13 +355,13 @@ export function CatalogTab({ onInstalled }: { onInstalled: (folder: string) => v
                 <div className="ma-footer">
                   <span className="ma-lastrun">{r.repo}</span>
                   {installedFolder ? (
-                    <Button type="button" variant="ghost" tooltip="Installed — open it"
-                      onClick={(e) => { e.stopPropagation(); onInstalled(installedFolder) }}>
+                    <Button type="button" variant="ghost" tooltip="Installed — open it" className="relative z-10"
+                      onClick={() => onInstalled(installedFolder)}>
                       <BadgeCheck className="text-success" /> Open
                     </Button>
                   ) : (
-                    <Button type="button" variant="outline"
-                      onClick={(e) => { e.stopPropagation(); void startInstall(r.name) }}>
+                    <Button type="button" variant="outline" className="relative z-10"
+                      onClick={() => void startInstall(r.name)}>
                       <Download /> Install
                     </Button>
                   )}

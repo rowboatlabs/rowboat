@@ -15,6 +15,7 @@ import { ActivityRow } from '@/components/spaces/activity-row'
 export type { ActivityTarget } from '@/lib/spaces-activity'
 import { cn } from '@/lib/utils'
 import { SectionTitle, Spinner, EmptyState, Page } from '@/components/kit/page'
+import { List } from '@/components/kit/list'
 
 // Activity (layer 3, 2026-09-10): everything that involves you in this org,
 // newest first — the org's query (spaces:getActivity), not a client-side
@@ -197,13 +198,11 @@ export function ActivityView({ org, active = true, onOpenMessage }: {
             {groups.map((group) => (
                 <section key={group.day} className="mb-4 pt-2">
                     <SectionTitle size="label" className="mx-3 mb-1.5">{formatDayLabel(group.items[0]!.at)}</SectionTitle>
-                    <ul className="flex flex-col gap-0.5">
+                    <List variant="plain">
                         {group.items.map((item) => (
-                            <li key={item.id}>
-                                <ActivityRow item={item} names={names} spaceNames={spaceNames} onOpen={() => onOpenMessage(targetOf(org.id, item))} />
-                            </li>
+                            <ActivityRow key={item.id} item={item} names={names} spaceNames={spaceNames} onOpen={() => onOpenMessage(targetOf(org.id, item))} />
                         ))}
-                    </ul>
+                    </List>
                 </section>
             ))}
             {page?.nextCursor && (

@@ -13,6 +13,7 @@ const handles = [
 /** The grip in a window's hover bar or a minimized tab: drag it sideways (or
  *  press the arrow keys) to move the chat along the row. */
 export function RowGrip({ className, ...handlers }: { className?: string } & Pick<React.HTMLAttributes<HTMLDivElement>, 'onPointerDown' | 'onPointerMove' | 'onPointerUp' | 'onPointerCancel' | 'onKeyDown'>) {
+  // Exception (kit/list): a drag handle, moved by pointer and by its arrow keys, not pressed.
   return <div role="button" tabIndex={0} aria-label="Reorder chat" title="Drag to reorder"
     className={`flex cursor-grab touch-none items-center justify-center rounded-xs px-2 text-muted-foreground hover:text-foreground focus-visible:outline-2 active:cursor-grabbing ${className ?? ''}`}
     {...handlers}><GripHorizontal className="size-4" /></div>

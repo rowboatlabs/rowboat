@@ -626,7 +626,7 @@ function TodoItemRow({ item, board, writable, roster, names, sections, onApply, 
             onDragStart={onDragStart}
             onDragOver={onDragOver}
             onDragEnd={onDragEnd}
-            className="group/item rounded-md px-1 py-0.5 hover:bg-accent/50"
+            className="group/item rounded-md px-1 py-0.5 hover:bg-accent"
         >
             <div className="flex items-start gap-1">
                 {writable && <GripVertical aria-hidden className="mt-[5px] size-3.5 shrink-0 cursor-grab text-muted-foreground opacity-0 group-hover/item:opacity-100" />}

@@ -3,8 +3,9 @@ import { Archive, ArchiveRestore, Bot, ChevronDown, CircleCheck, Hash, Headphone
 import type { spaces } from '@x/shared'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from '@/components/kit/context-menu'
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/kit/dropdown-menu'
-import { Button, IconButton, RowButton } from '@/components/kit/button'
+import { Button, IconButton } from '@/components/kit/button'
 import { Input } from '@/components/kit/input'
+import { List, ListRow, ListRowActions, ListRowTarget } from '@/components/kit/list'
 import { MemberAvatar } from '@/components/spaces/atoms'
 import { ThreadStatusDot } from '@/components/spaces/session-status'
 import { isHuddleSession } from '@/lib/huddle-session'
@@ -67,7 +68,9 @@ export function ThreadList({ items, nameOf, actions, writable, pendingKey, selec
     inline?: boolean
 }) {
     const [renaming, setRenaming] = useState<{ key: string; title: string } | null>(null)
-    return <ul className="flex flex-col gap-0.5">
+    // The kit's plain list (2026-12-10, "pages look the same"): one hover and the
+    // selected look, where the row drew its own wash under the button's.
+    return <List variant="plain">
         {items.map((item) => {
             const { root, topic, title } = item
             const key = keyOf(item)
@@ -84,10 +87,10 @@ export function ThreadList({ items, nameOf, actions, writable, pendingKey, selec
                 await actions.onRename(item, next)
                 setRenaming(null)
             }
-            return <li key={key}><ContextMenu>
+            return <ContextMenu key={key}>
                 <ContextMenuTrigger asChild>
-                    <div className={cn('group relative flex items-center rounded-xl transition-colors hover:bg-accent/60 has-[[data-state=open]]:bg-accent/60', selected && 'bg-accent/60')}>
-                        {editing ? <form className="flex min-w-0 flex-1 items-center gap-2 px-3 py-2.5" onSubmit={(event) => {
+                    <ListRow size="lg" selected={selected} className={cn(editing && 'py-2.5')}>
+                        {editing ? <form className="flex min-w-0 flex-1 items-center gap-2" onSubmit={(event) => {
                             event.preventDefault()
                             void commit()
                         }}>
@@ -96,7 +99,7 @@ export function ThreadList({ items, nameOf, actions, writable, pendingKey, selec
                                 onKeyDown={(event) => { if (event.key === 'Escape') setRenaming(null) }} />
                             <Button type="submit" size="sm" disabled={pendingKey === key || !renaming.title.trim()}>Save</Button>
                             <Button type="button" size="sm" variant="ghost" onClick={() => setRenaming(null)}>Cancel</Button>
-                        </form> : <RowButton type="button" className="flex min-w-0 flex-1 items-center gap-3 px-3 py-3 pr-12"
+                        </form> : <ListRowTarget className="flex min-w-0 flex-1 items-center gap-3"
                             aria-current={selected ? 'true' : undefined}
                             onMouseEnter={() => actions.onPrefetch?.(item)} onClick={() => actions.onOpen(item)}>
                             <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
@@ -113,10 +116,9 @@ export function ThreadList({ items, nameOf, actions, writable, pendingKey, selec
                             </span>
                             {item.people.length > 0 && <ParticipantStack ids={item.people} nameOf={nameOf} />}
                             <UnreadBadge badge={item.badge} direct={item.direct} />
-                        </RowButton>}
-                        {!editing && <DropdownMenu>
-                            <DropdownMenuTrigger asChild><IconButton type="button" label={`Options for ${title}`} size="lg" disabled={pendingKey === key}
-                                className="absolute right-2 top-1/2 -translate-y-1/2 opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100"><MoreHorizontal /></IconButton></DropdownMenuTrigger>
+                        </ListRowTarget>}
+                        {!editing && <ListRowActions reveal><DropdownMenu>
+                            <DropdownMenuTrigger asChild><IconButton type="button" label={`Options for ${title}`} size="lg" disabled={pendingKey === key}><MoreHorizontal /></IconButton></DropdownMenuTrigger>
                             <DropdownMenuContent align="end">
                                 <DropdownMenuItem onSelect={() => actions.onCopyLink(item)}><LinkIcon className="mr-2 size-3.5" />Copy link</DropdownMenuItem>
                                 {!topic && root && <>
@@ -136,16 +138,16 @@ export function ThreadList({ items, nameOf, actions, writable, pendingKey, selec
                                     <DropdownMenuItem disabled={!writable} onSelect={() => actions.onRemoveTopic(item)}><MessageSquareOff className="mr-2 size-3.5" />Convert back to thread</DropdownMenuItem>
                                 </>}
                             </DropdownMenuContent>
-                        </DropdownMenu>}
-                    </div>
+                        </DropdownMenu></ListRowActions>}
+                    </ListRow>
                 </ContextMenuTrigger>
                 <ContextMenuContent>
                     <ContextMenuItem onSelect={() => actions.onOpen(item)}><Icon className="mr-2 size-3.5" />{inline ? 'Open conversation' : 'Open thread'}</ContextMenuItem>
                     <ContextMenuItem onSelect={() => actions.onCopyLink(item)}><LinkIcon className="mr-2 size-3.5" />Copy link</ContextMenuItem>
                 </ContextMenuContent>
-            </ContextMenu></li>
+            </ContextMenu>
         })}
-    </ul>
+    </List>
 }
 
 /**

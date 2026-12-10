@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Bookmark, Pin, X as XIcon } from 'lucide-react'
 import type { spaces } from '@x/shared'
-import { Button, IconButton, RowButton } from '@/components/kit/button'
+import { Button, IconButton } from '@/components/kit/button'
+import { List, ListRow, ListRowActions, ListRowTarget } from '@/components/kit/list'
 import { MemberAvatar } from '@/components/spaces/atoms'
 import { useMemberNames } from '@/components/spaces/member-text'
 import { useSpaceNames } from '@/hooks/use-spaces'
@@ -36,12 +37,11 @@ function BookmarkRow({ authorId, authorName, postedAt, excerpt, topicLabel, onOp
     onOpen: () => void
     onRemove?: (() => void) | undefined
 }) {
+    // A kit row (2026-12-10, "pages look the same"): its remove button shows on
+    // hover and on focus, where it was hidden from the keyboard.
     return (
-        <div className="group/bm relative">
-            <RowButton
-                onClick={onOpen}
-                className="flex items-start gap-2 px-2 py-1.5"
-            >
+        <ListRow size="sm" className="items-start gap-2">
+            <ListRowTarget onClick={onOpen} className="flex min-w-0 flex-1 items-start gap-2">
                 <MemberAvatar id={authorId} name={authorName} size="sm" className="mt-0.5" />
                 <span className="min-w-0 flex-1">
                     <span className="flex items-baseline gap-1.5 text-xs">
@@ -51,18 +51,15 @@ function BookmarkRow({ authorId, authorName, postedAt, excerpt, topicLabel, onOp
                     </span>
                     <span className="block truncate text-sm text-foreground/90">{excerpt}</span>
                 </span>
-            </RowButton>
+            </ListRowTarget>
             {onRemove && (
-                <IconButton
-                    label="Remove from saved"
-                    size="xs"
-                    onClick={onRemove}
-                    className="absolute right-1.5 top-1.5 hidden group-hover/bm:inline-flex"
-                >
-                    <XIcon />
-                </IconButton>
+                <ListRowActions reveal>
+                    <IconButton label="Remove from saved" size="xs" onClick={onRemove}>
+                        <XIcon />
+                    </IconButton>
+                </ListRowActions>
             )}
-        </div>
+        </ListRow>
     )
 }
 
@@ -141,8 +138,8 @@ export function BookmarksPanel({ orgId, spaceId, streamKey, topics, onNavigate, 
                 )}
             </div>
             <div className="max-h-80 overflow-y-auto">
-                {tab === 'pinned' &&
-                    pinned.map((m) => (
+                {tab === 'pinned' && pinned.length > 0 && <List variant="plain" aria-label="Pinned">
+                    {pinned.map((m) => (
                         <BookmarkRow
                             key={m.id}
                             authorId={m.author.memberId}
@@ -157,13 +154,14 @@ export function BookmarksPanel({ orgId, spaceId, streamKey, topics, onNavigate, 
                             onRemove={undefined}
                         />
                     ))}
+                </List>}
                 {tab === 'pinned' && pinned.length === 0 && !loading && (
                     <div className="px-2 py-4 text-sm text-muted-foreground">
                         Nothing pinned. Pin a message from its ⋯ menu — pins are shared with the whole space.
                     </div>
                 )}
-                {tab === 'saved' &&
-                    saved.map((s) => (
+                {tab === 'saved' && saved.length > 0 && <List variant="plain" aria-label="Saved">
+                    {saved.map((s) => (
                         <BookmarkRow
                             key={s.messageId}
                             authorId={s.authorId}
@@ -178,6 +176,7 @@ export function BookmarksPanel({ orgId, spaceId, streamKey, topics, onNavigate, 
                             onRemove={() => removeSaved(orgId, spaceId, s.messageId)}
                         />
                     ))}
+                </List>}
                 {tab === 'saved' && saved.length === 0 && (
                     <div className="px-2 py-4 text-sm text-muted-foreground">
                         Nothing saved. Save a message from its ⋯ menu — saved items are just for you.

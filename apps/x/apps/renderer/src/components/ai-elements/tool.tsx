@@ -48,7 +48,7 @@ export const quietRowContainerClass = "-my-3 w-full";
 
 // The one-line row itself (also the collapse trigger where clickable).
 export const quietRowTriggerClass =
-  "group/row -mx-1.5 flex w-full cursor-pointer items-center gap-2 rounded-md px-1.5 py-[3px] text-left text-sm leading-5 hover:bg-muted/50";
+  "group/row -mx-1.5 flex w-full cursor-pointer items-center gap-2 rounded-md px-1.5 py-[3px] text-left text-sm leading-5 hover:bg-accent";
 
 export type ToolProps = ComponentProps<typeof Collapsible>;
 

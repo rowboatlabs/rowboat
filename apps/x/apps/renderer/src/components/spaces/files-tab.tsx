@@ -37,6 +37,7 @@ import { readSpaceDraft, writeSpaceDraft, type SpaceDraft } from '@/lib/space-dr
 import { ClippedText, MemberAvatar } from '@/components/spaces/atoms'
 import { uploadInputFor } from '@/lib/spaces-upload'
 import { EmptyState, Spinner } from '@/components/kit/page'
+import { List, ListRow, ListRowActions, ListRowTarget } from '@/components/kit/list'
 
 // Files: the tree (README first) and the file column — rendered file
 // with one-tap checkboxes, Edit → draft→apply (merged / conflict handled),
@@ -1111,13 +1112,14 @@ function HistoryPanel({ org, space, assetId, memberNames, refreshTick, currentVe
                 <IconButton label="Close" size="sm" onClick={onClose}><X /></IconButton>
             </div>
             <div className="flex-1 overflow-y-auto">
-                {changeSets.map((cs) => (
-                    <div key={cs.id} className="group/histrow relative border-b border-border/50">
-                        <RowButton
-                            className="px-3 py-2"
+                {/* A kit list (2026-12-10, "pages look the same"), its rules edge to edge in the panel. */}
+                {changeSets.length > 0 && <List variant="flush" aria-label="History">{changeSets.map((cs) => (
+                    <ListRow key={cs.id} size="sm" className="items-start gap-2">
+                        <ListRowTarget
+                            className="min-w-0 flex-1"
                             onClick={() => onShowDiff(cs.baseVersion, cs.resultVersion, isRestorableChangeSet(cs, currentVersion) ? cs.resultVersion : null)}
                         >
-                            <div className="flex items-center gap-2 pr-14">
+                            <div className="flex items-center gap-2">
                                 <MemberAvatar id={cs.attribution.memberId} name={memberNames.get(cs.attribution.memberId) ?? cs.attribution.memberId} size="sm" />
                                 <div className="text-sm font-medium truncate">{attributionLabel(cs.attribution, memberNames)}</div>
                             </div>
@@ -1130,22 +1132,23 @@ function HistoryPanel({ org, space, assetId, memberNames, refreshTick, currentVe
                             <div className="text-xs text-muted-foreground mt-1 pl-7 flex items-center gap-1">
                                 <Clock className="size-2.5" /> {formatFeedTime(cs.committedAt)} · v{cs.resultVersion}
                             </div>
-                        </RowButton>
+                        </ListRowTarget>
                         {writable && isRestorableChangeSet(cs, currentVersion) && (
-                            <Button
-                                type="button"
-                                variant="ghost"
-                                size="xs"
-                                aria-label={`Restore to v${cs.resultVersion}`}
-                                tooltip={`Bring this file back to v${cs.resultVersion}`}
-                                onClick={() => onRestore(cs.resultVersion)}
-                                className="absolute right-1.5 top-1.5 opacity-0 focus-visible:opacity-100 group-hover/histrow:opacity-100"
-                            >
-                                <RotateCcw className="size-2.5" /> Restore
-                            </Button>
+                            <ListRowActions reveal>
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="xs"
+                                    aria-label={`Restore to v${cs.resultVersion}`}
+                                    tooltip={`Bring this file back to v${cs.resultVersion}`}
+                                    onClick={() => onRestore(cs.resultVersion)}
+                                >
+                                    <RotateCcw className="size-2.5" /> Restore
+                                </Button>
+                            </ListRowActions>
                         )}
-                    </div>
-                ))}
+                    </ListRow>
+                ))}</List>}
                 {changeSets.length === 0 && <EmptyState title="No history yet" />}
             </div>
         </aside>

@@ -41,7 +41,7 @@ function ChannelRow({ channel, selected, notice, onToggle }: {
 }) {
     const Icon = channel.private ? LockKeyhole : Hash
     const dates = historyRange(channel.firstTimestamp, channel.lastTimestamp)
-    return <label className={`${channelColumns} group relative cursor-pointer px-3 py-2 transition-colors has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-ring sm:px-4 ${selected ? 'bg-[color-mix(in_srgb,var(--rowboat-link)_9%,transparent)]' : 'hover:bg-muted/40'}`}>
+    return <label className={`${channelColumns} group relative cursor-pointer px-3 py-2 transition-colors has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-ring sm:px-4 ${selected ? 'bg-[color-mix(in_srgb,var(--rowboat-link)_9%,transparent)]' : 'hover:bg-accent'}`}>
         <span className="flex min-w-0 items-center gap-2.5">
             <Checkbox className="shrink-0" aria-label={`Select ${channel.name}`} checked={selected} onChange={() => onToggle(channel.id)} />
             <span aria-hidden className="hidden size-8 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground sm:grid"><Icon className="size-4" /></span>

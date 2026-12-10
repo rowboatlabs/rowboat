@@ -4,6 +4,7 @@ import { actorLabel, reasonLabel, excerptOf } from '@/lib/spaces-activity'
 import { formatFeedTime } from '@/lib/spaces-presentation'
 import { cn } from '@/lib/utils'
 import { RowButton } from '@/components/kit/button'
+import { ListRow, ListRowTarget } from '@/components/kit/list'
 
 type Item = spaces.SpacesActivityItem
 
@@ -35,10 +36,11 @@ export function ActivityRow({ item, names, spaceNames, onOpen, compact = false }
     )
     // The Activity page's row (2026-10-21): 14px like the rest of the app, a
     // 32px face, the unread dot in its own gutter so every row's text lines up.
+    // A kit row in a kit list (2026-12-10, "pages look the same").
     return (
-        <RowButton onClick={onOpen}
-            className="group flex items-start gap-3 px-3 py-3"
+        <ListRow size="lg" className="items-start"
             title={`${who} ${reasonLabel(item)}\n${excerpt}\n${new Date(item.at).toLocaleString()}`}>
+            <ListRowTarget onClick={onOpen} className="flex min-w-0 flex-1 items-start gap-3">
             <span className="flex h-8 w-1.5 shrink-0 items-center justify-center">
                 {item.unread && <span className="size-1.5 rounded-full bg-[var(--stream-alert)]" aria-label="unread" />}
             </span>
@@ -56,6 +58,7 @@ export function ActivityRow({ item, names, spaceNames, onOpen, compact = false }
                     {excerpt || <span className="italic text-muted-foreground">(no text)</span>}
                 </span>
             </span>
-        </RowButton>
+            </ListRowTarget>
+        </ListRow>
     )
 }

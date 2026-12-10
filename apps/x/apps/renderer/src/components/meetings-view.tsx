@@ -8,7 +8,7 @@ import { Button, IconButton, RowButton, TextButton } from '@/components/kit/butt
 import { ButtonGroup } from '@/components/kit/button-group'
 import { Card } from '@/components/kit/card'
 import { MeetingEventContextMenu, MeetingNoteContextMenu } from '@/components/meeting-context-menu'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/kit/popover'
+import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from '@/components/kit/popover'
 import { SettingsDialog } from '@/components/settings-dialog'
 import { formatRelativeTime } from '@/lib/relative-time'
 import * as analytics from '@/lib/analytics'
@@ -16,8 +16,11 @@ import { extractConferenceLink } from '@/lib/calendar-event'
 import { cn } from '@/lib/utils'
 import type { MeetingTranscriptionState } from '@/hooks/useMeetingTranscription'
 import { EmptyState, Page, SectionTitle, Spinner } from '@/components/kit/page'
+import { List, ListHeader, ListRow, ListRowActions, ListRowTarget } from '@/components/kit/list'
 
 const MEETINGS_ROOT = 'knowledge/Meetings'
+// The notes list's columns, its header's and its rows' (the table's 56 / 20 / 24%).
+const MEETING_NOTE_COLUMNS = 'grid grid-cols-[minmax(0,14fr)_minmax(0,5fr)_minmax(0,6fr)] gap-x-8'
 const CALENDAR_DIR = 'calendar_sync'
 const UPCOMING_MAX_DAYS = 4 // today + next 3
 
@@ -780,9 +783,11 @@ function UpcomingDayCard({ day, isToday, prepEventId, onOpenNote, captureDisable
   const weekday = day.date.toLocaleDateString([], { weekday: 'short' })
   const count = day.events.length
 
+  // A day is a kit list (2026-12-10, "pages look the same"): its date heads it, and
+  // each meeting is a row that opens from anywhere on it, from the keyboard too.
   return (
-    <div className="overflow-hidden rounded-xl border bg-card">
-      <div className="flex items-center justify-between gap-3 border-b bg-muted px-5 py-3.5">
+    <List aria-label={`${weekday} ${month} ${dayNum}`}>
+      <li aria-hidden="true" className="flex items-center justify-between gap-3 bg-muted px-4 py-3.5">
         <div className="flex min-w-0 items-baseline gap-2">
           <span className="text-2xl font-bold leading-none text-foreground">{dayNum}</span>
           <span className="truncate text-sm text-muted-foreground">
@@ -797,25 +802,24 @@ function UpcomingDayCard({ day, isToday, prepEventId, onOpenNote, captureDisable
         <span className="shrink-0 text-sm text-muted-foreground">
           {count} {count === 1 ? 'event' : 'events'}
         </span>
-      </div>
+      </li>
 
       {count === 0 ? (
-        <div className="px-5 py-4 text-base text-muted-foreground">
+        <li className="px-4 py-4 text-base text-muted-foreground">
           {isToday ? 'No events today' : 'No events'}
-        </div>
+        </li>
       ) : (
-        day.events.map((ev, idx) => (
+        day.events.map((ev) => (
           <UpcomingEventItem
             key={ev.id}
             event={ev}
-            isLast={idx === count - 1}
             isPrepTarget={ev.id === prepEventId}
             onOpenNote={onOpenNote}
             captureDisabled={captureDisabled}
           />
         ))
       )}
-    </div>
+    </List>
   )
 }
 
@@ -827,7 +831,7 @@ function NowBadge() {
   )
 }
 
-function UpcomingEventItem({ event, isLast, isPrepTarget, onOpenNote, captureDisabled }: { event: UpcomingEvent; isLast: boolean; isPrepTarget: boolean; onOpenNote: (path: string) => void; captureDisabled: boolean }) {
+function UpcomingEventItem({ event, isPrepTarget, onOpenNote, captureDisabled }: { event: UpcomingEvent; isPrepTarget: boolean; onOpenNote: (path: string) => void; captureDisabled: boolean }) {
   const [open, setOpen] = useState(false)
   // The next meeting auto-expands its prep; any other meeting with attendees
   // can be expanded on demand via the Prep toggle (resolves lazily on open).
@@ -840,7 +844,7 @@ function UpcomingEventItem({ event, isLast, isPrepTarget, onOpenNote, captureDis
   const titleAndLocation = event.location ? `${event.summary} · ${event.location}` : event.summary
 
   return (
-    <div className={cn(!isLast && 'border-b')}>
+    <>
     <Popover open={open} onOpenChange={setOpen}>
       <MeetingEventContextMenu
         conferenceLink={event.conferenceLink}
@@ -848,42 +852,35 @@ function UpcomingEventItem({ event, isLast, isPrepTarget, onOpenNote, captureDis
         captureDisabled={captureDisabled}
         onCapture={(openConference) => triggerMeetingCapture(event, openConference)}
       >
-        <PopoverTrigger asChild>
-          <div
-            role="button"
-            tabIndex={0}
-            title={titleAndLocation}
-            className={cn(
-              'group flex w-full cursor-pointer items-center gap-4 px-5 py-3 text-left transition-colors',
-              showPrep && 'border-b',
-              isNow ? 'bg-muted' : 'hover:bg-muted/50',
-            )}
-          >
+        {/* The popover hangs from the whole row; the row's target opens it. */}
+        <PopoverAnchor asChild>
+          <ListRow size="lg" title={titleAndLocation} className="gap-4">
             <span className="shrink-0 text-sm tabular-nums text-muted-foreground" style={{ width: 118 }}>
               {formatEventTimeRangeCompact(event)}
             </span>
-            <span className="flex min-w-0 flex-1 flex-col">
-              <span className="flex items-center gap-2">
-                <span className="truncate text-base font-semibold text-foreground">
-                  {event.summary}
+            <PopoverTrigger asChild>
+              <ListRowTarget className="flex min-w-0 flex-1 flex-col">
+                <span className="flex items-center gap-2">
+                  <span className="truncate text-base font-semibold text-foreground">
+                    {event.summary}
+                  </span>
+                  {isNow ? <NowBadge /> : null}
                 </span>
-                {isNow ? <NowBadge /> : null}
-              </span>
-              {subtitle ? (
-                <span className="mt-0.5 flex items-center gap-1.5 text-sm text-muted-foreground">
-                  {platform ? <Video className="size-3.5 shrink-0" /> : <MapPin className="size-3.5 shrink-0" />}
-                  <span className="truncate">{subtitle}</span>
-                </span>
-              ) : null}
-            </span>
-            <div className="flex shrink-0 items-center gap-2">
+                {subtitle ? (
+                  <span className="mt-0.5 flex items-center gap-1.5 text-sm text-muted-foreground">
+                    {platform ? <Video className="size-3.5 shrink-0" /> : <MapPin className="size-3.5 shrink-0" />}
+                    <span className="truncate">{subtitle}</span>
+                  </span>
+                ) : null}
+              </ListRowTarget>
+            </PopoverTrigger>
+            <ListRowActions className="gap-2">
               {prepEligible ? (
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
-                  onClick={(e) => { e.stopPropagation(); setPrepOpen((v) => !v) }}
-                  onMouseDown={(e) => e.stopPropagation()}
+                  onClick={() => setPrepOpen((v) => !v)}
                   aria-expanded={prepOpen}
                   tooltip={prepOpen ? 'Hide prep' : 'Show meeting prep'}
                 >
@@ -902,21 +899,20 @@ function UpcomingEventItem({ event, isLast, isPrepTarget, onOpenNote, captureDis
                   type="button"
                   variant="outline"
                   size="sm"
-                  onClick={(e) => { e.stopPropagation(); triggerMeetingCapture(event, false) }}
-                  onMouseDown={(e) => e.stopPropagation()}
+                  onClick={() => triggerMeetingCapture(event, false)}
                 >
                   <Mic />
                   Take notes
                 </Button>
               )}
-            </div>
-          </div>
-        </PopoverTrigger>
+            </ListRowActions>
+          </ListRow>
+        </PopoverAnchor>
       </MeetingEventContextMenu>
       <EventDetailsPopover event={event} onClose={() => setOpen(false)} />
     </Popover>
-    {showPrep ? <InlineMeetingPrep event={event} onOpenNote={onOpenNote} /> : null}
-    </div>
+    {showPrep ? <li><InlineMeetingPrep event={event} onOpenNote={onOpenNote} /></li> : null}
+    </>
   )
 }
 
@@ -1289,44 +1285,24 @@ export function MeetingsView({ onOpenNote, onTakeMeetingNotes, meetingState, mee
             Use <strong>Take meeting notes</strong> to start one.
           </EmptyState>
         ) : (
-          <div className="overflow-hidden rounded-xl border border-border/60 bg-card">
-            <table className="w-full table-fixed border-collapse">
-              <colgroup>
-                <col className="w-[56%]" />
-                <col className="w-[20%]" />
-                <col className="w-[24%]" />
-              </colgroup>
-              <thead>
-                <tr className="border-b border-border/60 bg-muted/30 text-left">
-                  <th className="px-4 py-3 text-sm text-muted-foreground">Note</th>
-                  <th className="px-4 py-3 text-sm text-muted-foreground">Date</th>
-                  <th className="px-4 py-3 text-sm text-muted-foreground">Updated</th>
-                </tr>
-              </thead>
-              <tbody>
-                {notes.map((note) => (
-                  <MeetingNoteContextMenu key={note.path} path={note.path} onOpen={() => { analytics.meetingNoteOpened(); onOpenNote(note.path) }}>
-                    <tr className="border-b border-border/50 last:border-b-0 hover:bg-muted/20">
-                      <td className="px-4 py-3 align-top text-base">
-                        <TextButton
-                          type="button"
-                          variant="inherit"
-                          onClick={() => { analytics.meetingNoteOpened(); onOpenNote(note.path) }}
-                          className="block w-full min-w-0"
-                        >
-                          <span className="block truncate">{note.name}</span>
-                        </TextButton>
-                      </td>
-                      <td className="px-4 py-3 align-top text-base text-muted-foreground">{note.dateLabel}</td>
-                      <td className="px-4 py-3 align-top text-base text-muted-foreground">
-                        {note.mtimeMs > 0 ? (formatRelativeTime(new Date(note.mtimeMs).toISOString()) || '—') : '—'}
-                      </td>
-                    </tr>
-                  </MeetingNoteContextMenu>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          // The kit's list (2026-12-10, "pages look the same"): a click anywhere on the row
+          // opens the note, where only its name did.
+          <List aria-label="Meeting notes">
+            <ListHeader className={MEETING_NOTE_COLUMNS}><span>Note</span><span>Date</span><span>Updated</span></ListHeader>
+            {notes.map((note) => (
+              <MeetingNoteContextMenu key={note.path} path={note.path} onOpen={() => { analytics.meetingNoteOpened(); onOpenNote(note.path) }}>
+                <ListRow className={MEETING_NOTE_COLUMNS}>
+                  <ListRowTarget onClick={() => { analytics.meetingNoteOpened(); onOpenNote(note.path) }} className="truncate">
+                    {note.name}
+                  </ListRowTarget>
+                  <span className="truncate text-muted-foreground">{note.dateLabel}</span>
+                  <span className="truncate text-muted-foreground">
+                    {note.mtimeMs > 0 ? (formatRelativeTime(new Date(note.mtimeMs).toISOString()) || '—') : '—'}
+                  </span>
+                </ListRow>
+              </MeetingNoteContextMenu>
+            ))}
+          </List>
         )}
         </div>
     </Page>

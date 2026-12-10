@@ -1063,7 +1063,7 @@ function RecipientField({
                     aria-selected={idx === activeIndex}
                     className={cn(
                       'flex cursor-pointer items-center gap-2.5 rounded-sm px-2.5 py-1.5 text-base transition-colors',
-                      idx === activeIndex ? 'bg-accent text-accent-foreground' : 'hover:bg-accent/60'
+                      idx === activeIndex ? 'bg-accent text-accent-foreground' : 'hover:bg-accent'
                     )}
                     onMouseDown={(event) => {
                       // Prevent input blur before click fires.
