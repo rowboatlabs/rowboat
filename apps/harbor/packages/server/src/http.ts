@@ -476,6 +476,11 @@ export function buildHttpApp(deps: {
     return reply(c, routes.getOrgSettings.response, { settings: await service.getOrgSettings(actor(c)) });
   });
 
+  app.get(routes.linkPreview.path, async (c) => {
+    const { url } = parseWith(routes.linkPreview.query, c.req.query());
+    return reply(c, routes.linkPreview.response, { preview: await service.linkPreview(actor(c), url) });
+  });
+
   app.patch(routes.updateOrgSettings.path, async (c) => {
     const input = await body(c, routes.updateOrgSettings.request);
     return reply(c, routes.updateOrgSettings.response, { settings: await service.updateOrgSettings(actor(c), input) });

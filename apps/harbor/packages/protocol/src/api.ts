@@ -44,6 +44,7 @@ import { Approval, ApprovalClose, ApprovalDecision, ApprovalId, ApprovalRequest 
 import { ConnectorCapabilities, Invocation, InvocationId, InvocationOptionValues, InvocationUpdate, SpaceTeam, TEAM_DAYS_MAX } from './invocation.js';
 import { SearchKind, SearchResults } from './search.js';
 import { SpaceGraph } from './graph.js';
+import { LinkPreview } from './link-preview.js';
 import {
   CONNECTION_NAME_MAX,
   CONNECTION_TRIGGERS_MAX,
@@ -403,6 +404,20 @@ export const routes = {
     path: '/v1/images/:hash',
     params: z.object({ hash: BlobHash }),
     response: z.never(),
+  },
+  // --- link cards (2026-12-09) ------------------------------------------------
+  /**
+   * The card for an https link in a message: Harbor fetches the page, since
+   * a browser can't read another site (link-preview.ts reads it). Any member
+   * of the org. Addresses that resolve to a private or internal network, and
+   * ports other than 443, are refused as a null preview, as is anything that
+   * reads as nothing: a card is decoration, never an error.
+   */
+  linkPreview: {
+    method: 'GET',
+    path: '/v1/link-preview',
+    query: z.object({ url: z.string().max(2048) }),
+    response: z.object({ preview: LinkPreview.nullable() }),
   },
   // --- spaces & membership -------------------------------------------------
   /**

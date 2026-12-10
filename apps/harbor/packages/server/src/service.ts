@@ -1,5 +1,7 @@
 import { Imports } from './core/imports.js';
 import { isManagedHermesPlugin } from '@rowboat/spaces-protocol';
+import type { LinkPreview } from '@rowboat/spaces-protocol';
+import { linkPreviews } from './link-previews.js';
 import { Graph, type GraphOptions, type SetSpaceGraphInput } from './core/graph.js';
 import { SpaceAgents, type SetSpaceAgentInput, type SpaceAgentDeps } from './core/space-agent.js';
 import { Connections, type ConnectionsDeps, type ConnectionsOptions } from './core/connections.js';
@@ -644,6 +646,11 @@ export class HarborService {
   }
   getOrgSettings(ctx: ActorCtx): Promise<OrgSettings> {
     return this.spaces.getOrgSettings(ctx);
+  }
+  /** A link's card, for any member of the org (api.ts linkPreview, 2026-12-09); the fetch and its guard are link-previews.ts. */
+  async linkPreview(ctx: ActorCtx, url: string): Promise<LinkPreview | null> {
+    await this.k.requireOrgMember(ctx);
+    return linkPreviews.read(url);
   }
   updateOrgSettings(ctx: ActorCtx, input: UpdateOrgSettingsInput): Promise<OrgSettings> {
     return this.spaces.updateOrgSettings(ctx, input);
