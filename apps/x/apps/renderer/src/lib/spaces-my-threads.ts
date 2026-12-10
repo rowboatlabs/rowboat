@@ -102,6 +102,16 @@ export function needsYouCount(threads: readonly spaces.ThreadListing[]): number 
 }
 
 /**
+ * How many of your threads in one space need you: the space's Threads tab
+ * (2026-12-10, Ramnique in rowboat: "a count against threads should mean the
+ * number of threads that need me"). The rail row's list, narrowed, so the tab
+ * can never show more than the rail.
+ */
+export function needsYouIn(threads: readonly spaces.ThreadListing[], spaceId: string): number {
+    return threads.filter((t) => t.spaceId === spaceId && t.status === 'needs_you').length
+}
+
+/**
  * One thread's listing, read from what the rail already fetched: no fetch
  * of its own, so every stream row can ask. Absent = not one of yours.
  */
