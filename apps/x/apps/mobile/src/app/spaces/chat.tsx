@@ -21,6 +21,8 @@ import { applyPollVote } from '@/components/poll-card';
 import { ApprovalCard } from '@/components/approval-card';
 import { TaskCard, useTakeTask } from '@/components/task-parts';
 import { ChartProposalCard } from '@/components/chart-parts';
+import { HuddleRecapCard } from '@/components/huddle-cards';
+import { parseHuddleRecap } from '@/lib/spaces/huddle';
 import { InvocationLines } from '@/components/invocation-lines';
 import { foldInvocations, frameInvocation, invocationsByMessage, useAgentsCanStop } from '@/lib/spaces/invocations';
 import { setActiveSpace } from '@/lib/push';
@@ -659,6 +661,11 @@ export default function SpaceChatScreen() {
   );
   const { take: takeTask, taking: takingTask } = useTakeTask(client, org, profiles);
   const isMember = members.size === 0 || members.has(me);
+  // A huddle's summary as its recap card (2026-12-10, desktop #1455); the task list is in its thread.
+  const huddleCardFor = useCallback((m: Message) => {
+    const recap = !m.threadRoot && !m.deletedAt ? parseHuddleRecap(m) : null;
+    return recap ? <HuddleRecapCard recap={recap} /> : undefined;
+  }, []);
   const taskCardFor = useCallback(
     (message: Message) =>
       message.task ? <TaskCard client={client} org={org} task={message.task} members={profiles} onOpen={openTask} taking={takingTask === message.task.id} {...(isMember ? { onTake: takeTask } : {})} /> : undefined,
@@ -694,12 +701,13 @@ export default function SpaceChatScreen() {
           onOpenMember={openProfile}
           approvalCard={cardFor(m)}
           taskCard={taskCardFor(m)}
+          huddleCard={huddleCardFor(m)}
           chartCard={chartCardFor(m)}
           invocationLines={linesFor(m)}
         />
       </>
     ),
-    [org, profiles, memberNames, fileNames, me, toggleReaction, openThread, openActions, openReactions, vote, removeVote, endPoll, openAssetLink, openBlobLink, openProfile, cardFor, taskCardFor, chartCardFor, linesFor],
+    [org, profiles, memberNames, fileNames, me, toggleReaction, openThread, openActions, openReactions, vote, removeVote, endPoll, openAssetLink, openBlobLink, openProfile, cardFor, taskCardFor, huddleCardFor, chartCardFor, linesFor],
   );
 
   const homeBack = useHomeBackButton();

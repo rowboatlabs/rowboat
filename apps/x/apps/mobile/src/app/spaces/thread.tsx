@@ -23,6 +23,8 @@ import { PollCard, applyPollVote } from '@/components/poll-card';
 import { ApprovalCard } from '@/components/approval-card';
 import { TaskCard, useTakeTask } from '@/components/task-parts';
 import { ChartProposalCard } from '@/components/chart-parts';
+import { HuddleDoneLine, HuddleRecapCard, HuddleTasksCard } from '@/components/huddle-cards';
+import { huddleDoneOnly, huddleProgress, huddleTasksOf, parseHuddleRecap } from '@/lib/spaces/huddle';
 import { InvocationLines } from '@/components/invocation-lines';
 import { foldInvocations, frameInvocation, invocationsByMessage, useAgentsCanStop } from '@/lib/spaces/invocations';
 import { setActiveSpace } from '@/lib/push';
@@ -490,6 +492,34 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
   );
   const { take: takeTask, taking: takingTask } = useTakeTask(client, org, profiles);
   const isMember = members.size === 0 || members.has(me);
+  // A huddle's messages as cards (2026-12-10, desktop #1455): the recap at the
+  // root, the tasks message with each task's state, and a reply that only says
+  // tasks are done as one quiet line.
+  const huddleLists = useMemo(() => {
+    const all = replies ?? [];
+    return all.flatMap((m) => {
+      const list = huddleTasksOf(m, all);
+      return list ? [{ message: m, ...list }] : [];
+    });
+  }, [replies]);
+  const huddleCardFor = useCallback(
+    (m: Message) => {
+      if (m.deletedAt) return undefined;
+      if (!m.threadRoot) {
+        const recap = parseHuddleRecap(m);
+        return recap ? <HuddleRecapCard recap={recap} /> : undefined;
+      }
+      const own = huddleLists.find((h) => h.message.id === m.id);
+      if (own) {
+        const progress = huddleProgress({ agentId: own.agentId, message: m, tasks: own.tasks, invocations });
+        return <HuddleTasksCard agentName={memberNames.get(own.agentId) ?? 'The agent'} tasks={own.tasks} progress={progress} />;
+      }
+      const theirs = huddleLists.find((h) => h.agentId === m.author.memberId && h.message.offset < m.offset);
+      const done = theirs ? huddleDoneOnly(m, theirs.tasks) : null;
+      return done ? <HuddleDoneLine numbers={done} /> : undefined;
+    },
+    [huddleLists, invocations, memberNames],
+  );
   const taskCardFor = useCallback(
     (message: Message) =>
       message.task ? <TaskCard client={client} org={org} task={message.task} members={profiles} onOpen={openTask} taking={takingTask === message.task.id} {...(isMember ? { onTake: takeTask } : {})} /> : undefined,
@@ -627,10 +657,10 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
         {newDay ? <DayHeader iso={m.postedAt} /> : null}
         <MessageRow message={m} org={org} member={profiles.get(m.author.memberId)} memberNames={memberNames} fileNames={fileNames} me={me} onToggleReaction={toggleReaction} onLongPress={openActions} onOpenAsset={openAssetLink} onOpenBlob={openBlobLink} onOpenMember={openProfile}
           onAddReaction={openReactions} onVote={vote} onRemoveVote={removeVote} onEndPoll={endPoll}
-          approvalCard={cardFor(m)} taskCard={taskCardFor(m)} chartCard={chartCardFor(m)} invocationLines={linesFor(m)} />
+          approvalCard={cardFor(m)} taskCard={taskCardFor(m)} huddleCard={huddleCardFor(m)} chartCard={chartCardFor(m)} invocationLines={linesFor(m)} />
       </>
     ),
-    [org, profiles, memberNames, fileNames, me, toggleReaction, openActions, openAssetLink, openBlobLink, openProfile, openReactions, vote, removeVote, endPoll, cardFor, taskCardFor, chartCardFor, linesFor],
+    [org, profiles, memberNames, fileNames, me, toggleReaction, openActions, openAssetLink, openBlobLink, openProfile, openReactions, vote, removeVote, endPoll, cardFor, taskCardFor, huddleCardFor, chartCardFor, linesFor],
   );
 
   const homeBack = useHomeBackButton();
@@ -743,6 +773,7 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
                   onOpenAsset={openAssetLink} onOpenBlob={openBlobLink} onOpenMember={openProfile}
                   approvalCard={cardFor(rootMessage)}
                   taskCard={taskCardFor(rootMessage)}
+                  huddleCard={huddleCardFor(rootMessage)}
                   chartCard={chartCardFor(rootMessage)}
                   invocationLines={linesFor(rootMessage)}
                 />
@@ -858,7 +889,7 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
 
 // The root, Slack-style: 40pt avatar, bold name with the timestamp UNDER it,
 // full-size body, then reaction pills + the always-on emoji+ pill.
-function RootMessage({ message, org, member, memberNames, fileNames, me, onToggleReaction, onLongPress, onAddReaction, onVote, onRemoveVote, onEndPoll, onOpenAsset, onOpenBlob, onOpenMember, approvalCard, taskCard, chartCard, invocationLines }: {
+function RootMessage({ message, org, member, memberNames, fileNames, me, onToggleReaction, onLongPress, onAddReaction, onVote, onRemoveVote, onEndPoll, onOpenAsset, onOpenBlob, onOpenMember, approvalCard, taskCard, huddleCard, chartCard, invocationLines }: {
   message: Message;
   /** As on MessageRow: the address of the org the thread is read in, which serves its attachments. */
   org: string;
@@ -879,6 +910,7 @@ function RootMessage({ message, org, member, memberNames, fileNames, me, onToggl
   approvalCard?: ReactNode;
   /** As on MessageRow (2026-12-01): a task's thread opens on its card, as the stream shows it. */
   taskCard?: ReactNode;
+  huddleCard?: ReactNode;
   /** And a chart proposal's (2026-12-01). */
   chartCard?: ReactNode;
   invocationLines?: ReactNode;
@@ -934,6 +966,8 @@ function RootMessage({ message, org, member, memberNames, fileNames, me, onToggl
         approvalCard
       ) : message.task && taskCard ? (
         taskCard
+      ) : huddleCard ? (
+        huddleCard
       ) : message.chartProposal && chartCard ? (
         chartCard
       ) : message.poll ? (
