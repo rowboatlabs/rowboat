@@ -120,7 +120,7 @@ export class FakeReplicas {
   turns = 0;
   /**
    * The agent's reply in Spaces, as its post_message call: given everything the workspace's chat has
-   * been told, at the end of each turn that is not `silent` (2026-12-10: a turn that posts nothing fails).
+   * been told, as each turn that is not `silent` starts (2026-12-10: a turn that posts nothing fails).
    */
   speak: ((told: string) => Promise<void>) | undefined;
   /** Workspaces whose turn is stopped at its gate. */
@@ -310,6 +310,8 @@ export class FakeReplicas {
     chat.busy = chat.processing = true;
     this.emit(workspace, 'chat.turn.accepted', { chatId, messageId, queued: false, position: 0 });
     this.emit(workspace, 'chat.turn.started', { chatId, messageId });
+    // The agent answers in Spaces while its turn runs, as a coding agent calls post_message before it ends.
+    if (!turn.silent && this.speak) await this.speak(told(chat.history));
     const play = (event: AgentEvent): void => {
       chat.history.push({ timestamp: new Date().toISOString(), ...event });
       this.emit(workspace, 'chat.turn.delta', { chatId, messageId, event });
@@ -350,7 +352,6 @@ export class FakeReplicas {
     // One steered after the last event still joins: the agent answers again, in the same turn (live, 2026-12-05).
     if (takeSteered()) play({ type: 'claude-result', payload: { type: 'result', subtype: 'success', is_error: false } });
     if (turn.prUrls?.length) this.emit(workspace, 'repo.status.changed', { repos: [{ name: 'web', prUrls: turn.prUrls }] });
-    if (!turn.silent && this.speak) await this.speak(told(chat.history));
     chat.busy = chat.processing = false;
     this.emit(workspace, 'chat.turn.completed', { chatId, isComplete: turn.complete !== false, processing: false });
     // A message still queued (never steered) is the chat's next turn.
