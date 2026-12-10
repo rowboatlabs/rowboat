@@ -51,7 +51,8 @@ import { SpaceSearch } from '@/components/spaces/space-search'
 import { railKey, type RailSelection } from '@/lib/spaces-selection'
 import { ThreadPane } from '@/components/spaces/thread-pane'
 import { loadOlderStreamMessages, STREAM_READ_KEY, useSpacePresence, useSpacesUnreadCounts, useStream } from '@/hooks/use-space-chat'
-import { refreshMembers, useOrgRoster, useSpaceMembers, usePeopleOnline } from '@/hooks/use-space-members'
+import { refreshMembers, useOrgRoster, useOrgRosters, useSpaceMembers, usePeopleOnline } from '@/hooks/use-space-members'
+import { useNotifyToasts } from '@/hooks/use-notify-toasts'
 import { useConnectionAppsOf } from '@/hooks/use-space-connections'
 import { findSpace, refreshSpacesAccountState, refreshSpacesOrgs, useSpaceFeed, useSpaceLive, useSpaceNames, useSpacesAccountState, useSpacesOrgs, type OrgWithSpaces } from '@/hooks/use-spaces'
 import { onServer } from '@x/shared/dist/spaces.js'
@@ -252,6 +253,17 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
             onSelect(null)
         }
     }, [loading, orgs, selection, selectedOrg, selectedSpace, onSelect])
+
+    // A mention, DM or followed reply while the app is in front of you is a card
+    // in the corner (notify-toast.tsx, 2026-12-10); quiet for the place already open.
+    const rosterOrgs = useMemo(() => orgs.map((o) => ({ id: o.id, spaceIds: [...o.spaces, ...o.directs].map((sp) => sp.id) })), [orgs])
+    const rosterLists = useOrgRosters(rosterOrgs)
+    const rosters = useMemo(() => new Map([...rosterLists].map(([id, list]) => [id, new Map(list.map((m) => [m.id, m]))])), [rosterLists])
+    useNotifyToasts({
+        place: active && selectedOrg && selectedSpace ? { orgId: selectedOrg.id, spaceId: selectedSpace.id, rail: railSelection } : null,
+        rosters,
+        onOpen: onOpenMessage,
+    })
 
     // The screen's own shape, pulsing, until the server answers (2026-11-09).
     if (loading) return <SpacesSkeleton />
