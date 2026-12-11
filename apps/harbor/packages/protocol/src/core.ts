@@ -198,6 +198,22 @@ export const TRIAL_KINDS = ['hermes', 'codex'] as const;
  */
 export const LOCAL_CODING_AGENTS = ['claude-code', 'codex'] as const;
 export const LOCAL_CONNECTION = 'local';
+/**
+ * Grok Bot as an agent (2026-12-09, Arjun): xAI runs it, so Harbor can only
+ * wake it. A Grok Bot routine with a webhook trigger gives its owner a URL and
+ * a key; Harbor POSTs there when the agent is asked for something, and the run
+ * reads its work and answers through the agent's own MCP address
+ * (`/mcp/a/<key>`), which Grok Bot's connector settings take as a URL.
+ */
+export const WEBHOOK_CONNECTION = 'webhook';
+export const WEBHOOK_AGENTS = ['grok'] as const;
+/**
+ * Connections whose platform credential its owner can only make after the
+ * agent exists (2026-12-09): the routine needs the agent's MCP address before
+ * it can be made, and only then has the URL Harbor wakes it on. Added without
+ * one; the connector waits until it is set.
+ */
+export const CREDENTIAL_LATER_CONNECTIONS: readonly string[] = [WEBHOOK_CONNECTION];
 export const AGENT_PAIRS: ReadonlyArray<{ kind: string; connection: string }> = [
   { kind: 'custom', connection: 'contract' },
   { kind: 'hermes', connection: 'plugin' },
@@ -210,9 +226,11 @@ export const AGENT_PAIRS: ReadonlyArray<{ kind: string; connection: string }> = 
   { kind: 'posthog', connection: 'posthog' },
   { kind: 'cal', connection: 'cal' },
   { kind: 'attio', connection: 'attio' },
+  // Grok Bot (2026-12-09): woken, never run, by Harbor.
+  ...WEBHOOK_AGENTS.map((kind) => ({ kind, connection: WEBHOOK_CONNECTION })),
 ];
 /** Connections whose connector Harbor runs, calling the platform with a credential it holds (spec §8 Connectors). */
-export const HARBOR_RUN_CONNECTIONS: readonly string[] = ['replicas', 'agent37', 'conductor', 'maritime', 'posthog', 'cal', 'attio'];
+export const HARBOR_RUN_CONNECTIONS: readonly string[] = ['replicas', 'agent37', 'conductor', 'maritime', 'posthog', 'cal', 'attio', WEBHOOK_CONNECTION];
 /**
  * Connections whose agent is one instance on the platform (2026-10-05): the
  * agent is added with it, and Harbor checks the instance runs the agent's kind.
@@ -337,7 +355,7 @@ export function ownerSetsUp(action: ApprovalAction): boolean {
  * than setting the agent up where it runs (plugin, contract).
  */
 export function setupTakesKeyInChat(action: ApprovalAction): boolean {
-  return ownerSetsUp(action) && action.kind === 'create_agent' && (action.connection === undefined || HARBOR_RUN_CONNECTIONS.includes(action.connection));
+  return ownerSetsUp(action) && action.kind === 'create_agent' && (action.connection === undefined || (HARBOR_RUN_CONNECTIONS.includes(action.connection) && !CREDENTIAL_LATER_CONNECTIONS.includes(action.connection)));
 }
 
 export function isAgentPair(kind: string, connection: string): boolean {

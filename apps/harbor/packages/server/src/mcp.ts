@@ -2,7 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
-import { agentOnlyMcpToolNames, mcpTools, NewPoll, type ActingMode, type ReadAssetResult, type ActivityItem, type ActivityKind, type SearchKind, relabelMentions, type Message, type Task, type NewTask, type TaskPatch, type TaskStatus, type ChartOp, type ChartTemplateId, type CalendarEntry, type CalendarEntryPatch, type Invocation, type NewCalendarEntry } from '@rowboat/spaces-protocol';
+import { agentOnlyMcpToolNames, mcpTools, NewPoll, type ActingMode, type ReadAssetResult, type ActivityItem, type ActivityKind, type SearchKind, relabelMentions, type Message, type Task, type NewTask, type TaskPatch, type TaskStatus, type ChartOp, type ChartTemplateId, type CalendarEntry, type CalendarEntryPatch, type Invocation, type InvocationUpdate, type NewCalendarEntry } from '@rowboat/spaces-protocol';
 import { z } from 'zod';
 import { authenticateRequest, wwwAuthenticate, type OrgAuth } from './auth.js';
 import { HarborError } from './errors.js';
@@ -27,6 +27,17 @@ interface Deps {
   auth: OrgAuth;
 }
 
+/**
+ * An agent's own MCP address (2026-12-09, Grok Bot as an agent): `/mcp/a/<key>`
+ * carries the agent's key in the path, for apps whose connectors take a URL
+ * and no header, as Zapier's MCP URLs do. Only an agent key is accepted
+ * there, and a header, when one comes, wins.
+ */
+const KEYED_PATH = /^\/mcp\/a\/(rbk_[A-Za-z0-9_-]{20,})\/?(?:\?.*)?$/;
+export function isMcpPath(url: string | undefined): boolean {
+  return url === '/mcp' || !!url?.startsWith('/mcp?') || KEYED_PATH.test(url ?? '');
+}
+
 export interface McpActor {
   memberId: string;
   actingMode: ActingMode;
@@ -38,7 +49,9 @@ export interface McpActor {
 export async function handleMcpRequest(req: IncomingMessage, res: ServerResponse, deps: Deps): Promise<void> {
   let actor: McpActor;
   try {
-    const { member } = await authenticateRequest(deps.auth, { authorization: req.headers.authorization });
+    const keyed = KEYED_PATH.exec(req.url ?? '')?.[1];
+    const { member } = await authenticateRequest(deps.auth, { authorization: req.headers.authorization ?? (keyed ? `Bearer ${keyed}` : undefined) });
+    if (keyed && !req.headers.authorization && member.kind !== 'agent') throw new HarborError('unauthorized', 'only an agent key opens an agent’s address');
     actor = member.kind === 'agent'
       // An agent member on its own key is not a person's agent: no "via".
       ? { memberId: member.id, actingMode: 'direct', agent: true }
@@ -509,6 +522,20 @@ async function dispatch(
     case 'get_invocations': {
       const a = args as { spaceId: string; threadRootId?: string };
       return { invocations: await service.listInvocations(ctx, a.spaceId, a.threadRootId) };
+    }
+    case 'list_my_invocations':
+      return { invocations: await service.listAgentInvocations(ctx) };
+    case 'update_invocation': {
+      const a = args as { invocationId: string; state: 'working' | 'waiting' | 'done' | 'failed'; activity?: string; error?: string };
+      // A woken run claims its work by saying it started (2026-12-09): pending is acknowledged first, so one call does both.
+      const claimed = await service.acknowledgeInvocation(ctx, a.invocationId);
+      if (a.state === 'working' && !a.activity) return { invocation: claimed };
+      if (a.state === 'waiting' && !a.activity) throw new HarborError('invalid_request', 'say what you are waiting for in activity');
+      const update: InvocationUpdate = a.state === 'working' ? { state: 'working', activity: a.activity! }
+        : a.state === 'waiting' ? { state: 'waiting', activity: a.activity! }
+        : a.state === 'failed' ? { state: 'failed', ...(a.error ? { error: a.error } : {}) }
+        : { state: 'done' };
+      return { invocation: await service.updateInvocation(ctx, a.invocationId, update) };
     }
     case 'stop_invocation':
       return { invocation: await service.cancelInvocation(ctx, (args as { invocationId: string }).invocationId) };
