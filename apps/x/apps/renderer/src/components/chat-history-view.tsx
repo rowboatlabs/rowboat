@@ -25,17 +25,10 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/kit/dropdown-menu'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/kit/dialog'
 import { formatRelativeTime } from '@/lib/relative-time'
 import { avatarIndex } from '@/lib/spaces-presentation'
 import { findSpace, useSpacesOrgs, type OrgWithSpaces } from '@/hooks/use-spaces'
+import { ConfirmDialog } from '@/components/kit/confirm-dialog'
 
 type Run = {
   id: string
@@ -251,13 +244,6 @@ export function ChatHistoryView({
     setTab(next)
     setSpaceFilter(null)
   }, [])
-
-  const handleConfirmDelete = useCallback(async () => {
-    if (!pendingDeleteId) return
-    const id = pendingDeleteId
-    setPendingDeleteId(null)
-    await onDeleteRun(id)
-  }, [pendingDeleteId, onDeleteRun])
 
   const startRename = useCallback((run: Run) => {
     setRenameDraft(run.title || '')
@@ -490,26 +476,14 @@ export function ChatHistoryView({
         </List>
       )}
 
-      <Dialog open={!!pendingDeleteId} onOpenChange={(open) => { if (!open) setPendingDeleteId(null) }}>
-        <DialogContent showCloseButton={false} className="sm:max-w-sm">
-          <DialogHeader>
-            <DialogTitle>Delete chat</DialogTitle>
-            <DialogDescription>
-              {runs.find((r) => r.id === pendingDeleteId)?.origin?.kind === 'space_thread'
-                ? 'Are you sure you want to delete this thread’s conversation? The next @rowboat mention in the thread starts a fresh one.'
-                : 'Are you sure you want to delete this chat?'}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setPendingDeleteId(null)}>
-              Cancel
-            </Button>
-            <Button variant="destructive" onClick={() => void handleConfirmDelete()}>
-              Delete
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {/* The kit's confirm (2026-12-10): it was a plain dialog of its own. */}
+      <ConfirmDialog open={!!pendingDeleteId} onOpenChange={(open) => { if (!open) setPendingDeleteId(null) }}
+        onConfirm={async () => { if (pendingDeleteId) await onDeleteRun(pendingDeleteId) }}
+        title="Delete this chat?"
+        description={runs.find((r) => r.id === pendingDeleteId)?.origin?.kind === 'space_thread'
+          ? 'Its conversation is deleted. The next @rowboat mention in the thread starts a fresh one.'
+          : 'It and its history are deleted.'}
+        confirmLabel="Delete" destructive />
     </Page>
   )
 }

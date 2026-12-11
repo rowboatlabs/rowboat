@@ -25,6 +25,7 @@ import {
     addItem, addSection, deleteItem, deleteSection, itemDetails, itemRef, itemsOf, moveItem, moveSection, parseTodoList, renameSection, sectionRef, serializeTodoList, updateItem,
     type ItemRef, type TodoAssignee, type TodoDoc, type TodoEdit, type TodoItem,
 } from '@/lib/todo-list'
+import { useConfirm } from '@/components/kit/use-confirm'
 
 type TodoView = 'document' | 'board'
 
@@ -350,6 +351,7 @@ function TodoSectionBlock({ doc, index, writable, roster, names, drop, dragging,
     onDragOverAt: (section: number, index: number) => void
     onDragEnd: () => void
 }) {
+    const { confirm, dialog: confirmDialog } = useConfirm()
     const section = doc.sections[index]!
     const items = itemsOf(section)
     const ref = sectionRef(doc, index)
@@ -416,7 +418,13 @@ function TodoSectionBlock({ doc, index, writable, roster, names, drop, dragging,
                             </DropdownMenuItem>
                             <DropdownMenuSeparator />
                             <DropdownMenuItem onClick={() => {
-                                if (items.length === 0 || window.confirm(`Delete "${section.title}" and its ${items.length} item${items.length === 1 ? '' : 's'}?`)) onApply(deleteSection(ref))
+                                if (items.length === 0) { onApply(deleteSection(ref)); return }
+                                void confirm({
+                                    title: `Delete “${section.title}”?`,
+                                    description: `Its ${items.length} item${items.length === 1 ? '' : 's'} go with it.`,
+                                    confirmLabel: 'Delete section',
+                                    destructive: true,
+                                }).then((yes) => { if (yes) onApply(deleteSection(ref)) })
                             }}>
                                 <Trash2 className="size-3.5 mr-2" /> Delete section
                             </DropdownMenuItem>
@@ -484,6 +492,7 @@ function TodoSectionBlock({ doc, index, writable, roster, names, drop, dragging,
                     <Plus className="size-3.5" /> Add item
                 </Button>
             ))}
+            {confirmDialog}
         </div>
     )
 }

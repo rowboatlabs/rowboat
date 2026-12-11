@@ -250,7 +250,7 @@ export function EnvScreen({ orgId, agentId, state }: { orgId: string; agentId: s
                             >
                                 Replace
                             </RowAction>
-                            <ConfirmButton look="text" label="Delete" confirmLabel="Confirm delete" disabled={busy} busy={deleting === v.key} onConfirm={() => void remove(v.key)} />
+                            <ConfirmButton look="text" label="Delete" question={`Delete ${v.key}?`} description="The agent no longer sees it, from its next run." disabled={busy} busy={deleting === v.key} onConfirm={() => void remove(v.key)} />
                         </Row>
                     ))}
                 </Rows>
@@ -562,7 +562,7 @@ export function FilesScreen({ orgId, agentId, home }: { orgId: string; agentId: 
                             ) : (
                                 <>
                                     <RowAction disabled={busy} onClick={() => setRenaming({ from: e.path, to: e.path })}>Rename</RowAction>
-                                    <ConfirmButton look="text" label="Delete" confirmLabel="Confirm delete" disabled={busy} onConfirm={() => void act(async () => {
+                                    <ConfirmButton look="text" label="Delete" question={`Delete ${e.path}?`} description="It is removed from the agent's computer." disabled={busy} onConfirm={() => void act(async () => {
                                         await window.ipc.invoke('spaces:deleteHostingFile', { orgId, agentId, path: e.path })
                                         if (open?.path === e.path) setOpen(null)
                                         toast.success(`${e.name} deleted`)
@@ -651,7 +651,7 @@ export function SkillsScreen({ orgId, agentId, state }: { orgId: string; agentId
                                 <span className="shrink-0 font-medium text-foreground">{s.name}</span>
                                 {s.version && <Tag>{s.version}</Tag>}
                                 <span className="min-w-0 flex-1 truncate text-muted-foreground">{s.description}</span>
-                                <ConfirmButton look="text" label="Remove" confirmLabel="Confirm remove" disabled={busy} onConfirm={() => void remove(s.name)} />
+                                <ConfirmButton look="text" label="Remove" question={`Remove the ${s.name} skill?`} description="You can install it again from the catalog." disabled={busy} onConfirm={() => void remove(s.name)} />
                             </Row>
                         ))}
                     </Rows>
@@ -745,7 +745,7 @@ export function TriggersScreen({ orgId, agentId, state }: { orgId: string; agent
                             <RowAction disabled={busy} pressed={t.enabled} onClick={() => void toggle(t)}>
                                 {t.enabled ? 'On' : 'Off'}
                             </RowAction>
-                            <ConfirmButton look="text" label="Delete" confirmLabel="Confirm delete" disabled={busy} onConfirm={() => void remove(t)} />
+                            <ConfirmButton look="text" label="Delete" question="Delete this automation?" description="It stops running, and it cannot be brought back." disabled={busy} onConfirm={() => void remove(t)} />
                         </Row>
                     ))}
                 </Rows>

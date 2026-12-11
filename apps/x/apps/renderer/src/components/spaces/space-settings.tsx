@@ -22,11 +22,12 @@ import { ArchiveSpaceDialog, DeleteSpaceDialog, SpaceVisibilityDialog } from './
 import { MemberPicker } from './task-pickers'
 import { MemberAvatar } from './atoms'
 import { driChoices, setAutonomy } from '@/lib/spaces-chart'
-import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction } from '@/components/kit/alert-dialog'
+import { ConfirmDialog } from '@/components/kit/confirm-dialog'
 import { SearchField } from '@/components/kit/search-field'
 
 type Tab = 'imports' | 'general' | 'people' | 'agents' | 'connections' | 'actions'
-type Confirmation = { title: string; description: string; run: () => Promise<unknown> }
+// A change that asks first (the kit's ConfirmDialog, 2026-12-10): its answer is a verb, and what it says when done.
+type Confirmation = { title: string; description: string; confirmLabel: string; destructive?: boolean; done: string; run: () => Promise<unknown> }
 
 // 2026-11-12: Use Harbor's existing operations and live roster for space settings.
 export function SpaceSettings({ org, space, members, onBack, onShowSidebar }: {
@@ -109,7 +110,7 @@ export function SpaceSettings({ org, space, members, onBack, onShowSidebar }: {
                 <div className="flex flex-wrap items-center gap-2">
                     <MemberPicker orgId={org.id} members={driChoices(orgRoster, space)} value={space.dri} label="DRI" placeholder="Pick an agent" clearLabel={null} searchLabel="Search agents" disabled={!writable || busy}
                         onChange={(id) => { if (id && id !== space.dri) void perform(() => setAutonomy(org.id, space.id, id), space.autonomous ? 'DRI changed' : 'Space is now autonomous') }} />
-                    {space.autonomous && <Button variant="outline" disabled={!writable || busy} onClick={() => setConfirmation({ title: 'Make this a regular space?', description: 'No agent will run it: messages that mention no one, and tasks for no one, will reach no one. The charter file stays.', run: () => setAutonomy(org.id, space.id, null) })}>Make regular</Button>}
+                    {space.autonomous && <Button variant="outline" disabled={!writable || busy} onClick={() => setConfirmation({ title: 'Make this a regular space?', description: 'No agent will run it: messages that mention no one, and tasks for no one, will reach no one. The charter file stays.', confirmLabel: 'Make regular', done: 'This is now a regular space', run: () => setAutonomy(org.id, space.id, null) })}>Make regular</Button>}
                 </div>
             </section>}<section className="border-t border-border pt-7"><SectionTitle>Space link</SectionTitle><p className="mt-1 mb-4 text-base text-muted-foreground">A direct link for people who already have access.</p><Button variant="outline" onClick={() => void copySpacesLink(spaces.spaceUrl(org.address,space.id))}>Copy space link</Button></section>
             {/* The space's own agent (2026-12-02, harbor spec §8 The space agent): an org admin's switch; it bills to whoever turns it on, so it says so. */}
@@ -123,8 +124,8 @@ export function SpaceSettings({ org, space, members, onBack, onShowSidebar }: {
                 <SearchField aria-label={`Search ${tab}`} placeholder={`Search ${tab}…`} value={query} onChange={e => setQuery(e.target.value)} onClear={() => setQuery('')} className="mt-6 max-w-sm" /><p className="mt-4 text-sm text-muted-foreground">{tab === 'people' ? 'Only admins can change roles or remove members. The organization must keep at least one admin.' : 'Open Agent settings to manage an agent using its existing controls.'}</p>
                 <div className="mt-3 divide-y divide-border">{roster.map(m => <div key={m.id} className="flex flex-wrap items-center gap-3 py-5"><MemberAvatar id={m.id} name={m.displayName} size="xl" agent={m.kind === 'agent'} agentKind={m.agentKind} avatarUrl={m.avatarUrl} /><div className="min-w-0 flex-1 basis-40"><div className="truncate text-base font-medium">{m.displayName}{m.id === org.memberId && <span className="text-muted-foreground"> (you)</span>}</div><p className="mt-1 text-sm text-muted-foreground">{m.kind === 'agent' ? `Owned by ${members.find(p => p.id === m.ownerId)?.displayName ?? 'another member'}` : m.role === 'admin' ? 'Organization admin' : 'Member'}</p></div>
                     {m.kind === 'agent' ? <Button variant="outline" size="sm" onClick={() => setAgentDialog({ name: 'agent', agentId: m.id })}>Agent settings</Button>
-                    : <NativeSelect size="sm" aria-label={`Role for ${m.displayName}`} value={m.role} disabled={busy || !writable || !admin || (m.role === 'admin' && adminCount === 1)} onChange={e => {const role=e.target.value as 'admin'|'member';setConfirmation({title:`Make ${m.displayName} ${role === 'admin' ? 'an admin' : 'a member'}?`,description:'This changes their role across the organization.',run:() => window.ipc.invoke('spaces:setMemberRole',{orgId:org.id,memberId:m.id,role})})}}><option value="member">Member</option><option value="admin">Admin</option></NativeSelect>}
-                    {m.kind !== 'agent' && <Button variant="destructive-ghost" size="sm" disabled={busy || !writable || !admin || m.id === org.memberId} onClick={() => setConfirmation({title:`Remove ${m.displayName} from ${space.name}?`,description:'They leave this space. Their existing messages stay.',run:() => window.ipc.invoke('spaces:removeMember',{orgId:org.id,spaceId:space.id,memberId:m.id})})}>Remove</Button>}
+                    : <NativeSelect size="sm" aria-label={`Role for ${m.displayName}`} value={m.role} disabled={busy || !writable || !admin || (m.role === 'admin' && adminCount === 1)} onChange={e => {const role=e.target.value as 'admin'|'member';setConfirmation({title:`Make ${m.displayName} ${role === 'admin' ? 'an admin' : 'a member'}?`,description:'This changes their role across the organization.',confirmLabel: role === 'admin' ? 'Make admin' : 'Make member',done:`${m.displayName} is now ${role === 'admin' ? 'an admin' : 'a member'}`,run:() => window.ipc.invoke('spaces:setMemberRole',{orgId:org.id,memberId:m.id,role})})}}><option value="member">Member</option><option value="admin">Admin</option></NativeSelect>}
+                    {m.kind !== 'agent' && <Button variant="destructive-ghost" size="sm" disabled={busy || !writable || !admin || m.id === org.memberId} onClick={() => setConfirmation({title:`Remove ${m.displayName} from ${space.name}?`,description:'They leave this space. Their existing messages stay.',confirmLabel:'Remove',destructive:true,done:`Removed ${m.displayName} from ${space.name}`,run:() => window.ipc.invoke('spaces:removeMember',{orgId:org.id,spaceId:space.id,memberId:m.id})})}>Remove</Button>}
                 </div>)}{roster.length === 0 && <EmptyState title={query ? 'No matches' : `No ${tab} in this space`} />}</div>
             </section>}
             {/* Connections (2026-11-28, harbor spec §8 Space connections): the apps that post into this space. Settings is not offered on a DM, which has none. */}
@@ -134,6 +135,14 @@ export function SpaceSettings({ org, space, members, onBack, onShowSidebar }: {
         <AddMembersDialog kind={tab === 'agents' ? 'agents' : 'people'} org={org} space={space} members={members} open={adding} onOpenChange={setAdding} />
         {agentDialog && <AgentsDialog org={org} open start={agentDialog} onOpenChange={open => { if (!open) setAgentDialog(null) }} />}
         {admin && <><ArchiveSpaceDialog orgId={org.id} space={space} open={archiveOpen} onOpenChange={setArchiveOpen} /><DeleteSpaceDialog orgId={org.id} space={space} open={deleteOpen} onOpenChange={setDeleteOpen} /></>}
-        <AlertDialog open={confirmation !== null} onOpenChange={open => {if(!open && !busy)setConfirmation(null)}}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>{confirmation?.title}</AlertDialogTitle><AlertDialogDescription>{confirmation?.description}</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel><AlertDialogAction disabled={busy} onClick={e => {e.preventDefault();if(confirmation)void perform(confirmation.run,'Space membership updated')}}>{busy ? 'Saving…' : 'Confirm'}</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
+        <ConfirmDialog open={confirmation !== null} onOpenChange={open => { if (!open) setConfirmation(null) }}
+            title={confirmation?.title ?? ''} description={confirmation?.description} confirmLabel={confirmation?.confirmLabel ?? 'Confirm'} destructive={confirmation?.destructive ?? false}
+            onConfirm={async () => {
+                if (!confirmation) return
+                await confirmation.run()
+                refreshMembers(org.id, space.id, { force: true })
+                await refreshSpacesOrgs()
+                toast.success(confirmation.done)
+            }} />
     </div>
 }

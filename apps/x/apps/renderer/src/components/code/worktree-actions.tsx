@@ -4,7 +4,7 @@ import type { CodeSession } from '@x/shared/src/code-sessions.js'
 import { toast } from '@/components/kit/toast'
 import { Button } from '@/components/kit/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/kit/dropdown-menu'
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/kit/alert-dialog'
+import { ConfirmDialog } from '@/components/kit/confirm-dialog'
 import { refreshCodeSessions } from './use-code-sessions'
 
 // Workspace lifecycle remains available even when this session has coding off.
@@ -41,17 +41,11 @@ export function WorktreeActions({ session }: { session: CodeSession }) {
         <DropdownMenuItem variant="destructive" onSelect={() => setCleanup(true)}><Trash2 className="size-4" />Remove worktree and branch</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
-    <AlertDialog open={cleanup !== null} onOpenChange={(open) => { if (!open) setCleanup(null) }}>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>Remove this shared worktree?</AlertDialogTitle>
-          <AlertDialogDescription>This stops every session and terminal in this worktree and removes its files, including uncommitted changes. Conversations are kept and will use the project folder. {cleanup ? 'The branch will also be deleted.' : 'The branch will be kept.'}</AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel>Cancel</AlertDialogCancel>
-          <AlertDialogAction onClick={() => { if (cleanup !== null) void remove(cleanup); setCleanup(null) }}>Remove worktree</AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+    <ConfirmDialog open={cleanup !== null}
+        onOpenChange={(open) => { if (!open) setCleanup(null) }}
+        onConfirm={() => { if (cleanup !== null) void remove(cleanup); setCleanup(null) }}
+        title="Remove this shared worktree?"
+        description={<>This stops every session and terminal in this worktree and removes its files, including uncommitted changes. Conversations are kept and will use the project folder. {cleanup ? 'The branch will also be deleted.' : 'The branch will be kept.'}</>}
+        confirmLabel="Remove worktree" destructive />
   </>
 }

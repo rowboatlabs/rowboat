@@ -16,6 +16,7 @@ import { formatRelativeTime } from '@/lib/relative-time'
 import { useAgentRunTranscript } from '@/hooks/use-agent-run-transcript'
 import { TurnConversation } from '@/components/turn-conversation'
 import { EmptyState, LoadingState, PaneHeader, Spinner } from '@/components/kit/page'
+import { ConfirmDialog } from '@/components/kit/confirm-dialog'
 
 export type OpenLiveNotePanelDetail = {
   filePath: string
@@ -606,29 +607,14 @@ function DetailsTab({
               />
             </div>
             <div className="mt-4">
-              {confirmingDelete ? (
-                <Card tone="danger" size="sm" className="flex flex-wrap items-center justify-between gap-2 text-base">
-                  <span className="text-destructive">Convert to static note?</span>
-                  <div className="flex gap-2">
-                    <Button variant="outline" size="sm" onClick={() => setConfirmingDelete(false)} disabled={saving}>
-                      Cancel
-                    </Button>
-                    <Button variant="destructive" size="sm" onClick={onDelete} disabled={saving}>
-                      {saving ? <Spinner size="xs" /> : null}
-                      Convert
-                    </Button>
-                  </div>
-                </Card>
-              ) : (
-                <Button
-                  type="button"
-                  variant="destructive-ghost"
-                  size="sm"
-                  onClick={() => setConfirmingDelete(true)}
-                >
-                  Convert to static note →
-                </Button>
-              )}
+              {/* The kit's confirm (2026-12-10): it was a Convert / Cancel pair swapped in place. */}
+              <Button type="button" variant="destructive-ghost" size="sm" disabled={saving} onClick={() => setConfirmingDelete(true)}>
+                Convert to static note →
+              </Button>
+              <ConfirmDialog open={confirmingDelete} onOpenChange={setConfirmingDelete} onConfirm={onDelete}
+                title="Convert to a static note?"
+                description="Its agent stops keeping it current. What it says now stays."
+                confirmLabel="Convert" destructive />
             </div>
           </div>
         )}

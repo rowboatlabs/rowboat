@@ -817,16 +817,17 @@ describe('AgentsDialog', () => {
         // Turning off sits on the Alerts tab beside New address (2026-11-13).
         fireEvent.click(await screen.findByRole('button', { name: 'Turn alerts off' }))
         expect(invoke).not.toHaveBeenCalledWith('spaces:clearAgentHook', expect.anything())
-        fireEvent.click(screen.getByRole('button', { name: 'Confirm turn off' }))
+        fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Turn alerts off' }))
         await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:clearAgentHook', { orgId: 'org-1', agentId: 'cal' }))
     })
 
-    it('revokes on a second click', async () => {
+    // The kit's ConfirmDialog asks first (2026-12-10); it was a second click.
+    it('revokes after a confirmation', async () => {
         render(<AgentsDialog org={org} open onOpenChange={vi.fn()} />)
         fireEvent.click(await screen.findByRole('button', { name: /Hermes/ }))
         fireEvent.click(await screen.findByRole('button', { name: 'Revoke' }))
         expect(invoke).not.toHaveBeenCalledWith('spaces:revokeAgentKey', expect.anything())
-        fireEvent.click(screen.getByRole('button', { name: 'Confirm revoke' }))
+        fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Revoke' }))
         await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:revokeAgentKey', { orgId: 'org-1', agentId: 'hermes', keyId: 'k1' }))
     })
 
@@ -1116,7 +1117,7 @@ describe('AgentsDialog', () => {
         const gh = within(list).getByText('GH_TOKEN').closest('li')!
         fireEvent.click(within(gh).getByRole('button', { name: 'Delete' }))
         expect(invoke).not.toHaveBeenCalledWith('spaces:deleteHostingEnv', expect.anything())
-        fireEvent.click(within(gh).getByRole('button', { name: 'Confirm delete' }))
+        fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
         await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:deleteHostingEnv', { orgId: 'org-1', agentId: 'jv', key: 'GH_TOKEN' }))
         await waitFor(() => expect(within(list).queryByText('GH_TOKEN')).toBeNull())
     })
@@ -1193,17 +1194,17 @@ describe('AgentsDialog', () => {
 
         // Each delete is on its row and asks once more.
         fireEvent.click(within(automations).getByRole('button', { name: 'Delete' }))
-        fireEvent.click(within(automations).getByRole('button', { name: 'Confirm delete' }))
+        fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
         await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:deleteHostingTrigger', { orgId: 'org-1', agentId: 'jv', triggerId: 't1' }))
         fireEvent.click(screen.getByRole('tab', { name: /^Skills/ }))
         const github = within(await screen.findByRole('list', { name: 'Installed skills' })).getByText('github').closest('li')!
         fireEvent.click(within(github).getByRole('button', { name: 'Remove' }))
-        fireEvent.click(within(github).getByRole('button', { name: 'Confirm remove' }))
+        fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Remove' }))
         await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:removeHostingSkill', { orgId: 'org-1', agentId: 'jv', name: 'github' }))
         fireEvent.click(screen.getByRole('tab', { name: /^Files/ }))
         const config = within(await screen.findByRole('list', { name: 'Files' })).getByRole('button', { name: /config\.yaml/ }).closest('li')!
         fireEvent.click(within(config).getByRole('button', { name: 'Delete' }))
-        fireEvent.click(within(config).getByRole('button', { name: 'Confirm delete' }))
+        fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
         await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:deleteHostingFile', { orgId: 'org-1', agentId: 'jv', path: '/opt/data/config.yaml' }))
         expect(screen.getByRole('tab', { name: /^Automations/ })).toHaveTextContent('Automations0')
     })
@@ -1339,7 +1340,7 @@ describe('AgentsDialog', () => {
         await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Cx's ChatGPT sign-in is confirmed and its setup applied again"))
         // Sign out sits beside the plan, and asks once more; the agent then has no model access.
         fireEvent.click(screen.getByRole('button', { name: 'Sign out' }))
-        fireEvent.click(screen.getByRole('button', { name: 'Confirm sign out' }))
+        fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Sign out' }))
         await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:revokeHostingSignIn', { orgId: 'org-1', agentId: 'cx' }))
         expect(await screen.findByText('No model access')).toBeInTheDocument()
         expect(screen.getByText('Cx answers nothing until you sign in with ChatGPT or add an OpenAI key.')).toBeInTheDocument()

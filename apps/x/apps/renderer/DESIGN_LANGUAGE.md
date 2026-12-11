@@ -458,6 +458,15 @@ same everywhere. `src/kit.test.ts` fails on a modal or a menu built by hand, unl
 - **Dialog** (`@/components/kit/dialog`): Escape and a click outside close it (blocked
   while it is busy, as its Cancel is), focus stays inside, and a screen reader hears a
   dialog with its title. Its × is the kit's `IconButton`.
+- **ConfirmDialog** (`@/components/kit/confirm-dialog`, 2026-12-10): every "are you sure?"
+  before an action. The question as its title ("Delete this message?"), what happens and
+  whether it can be undone, then Cancel and the answer, a verb ("Delete", "End poll"),
+  red when it removes or ends something. Focus starts on Cancel. An answer whose work is a
+  promise keeps the dialog open and busy until it settles, and a failure is said on the
+  dialog, which stays open to try again. `typeToConfirm` asks for a name before a deletion
+  nothing brings back (an agent, a space). Code that asks as it goes uses `useConfirm()` (`kit/use-confirm`):
+  `if (!(await confirm({ … }))) return`. `src/kit.test.ts` fails on the browser's
+  `confirm()`.
 - **DropdownMenu** for a menu of actions; **Command** for a list to pick from with a
   search field (people, tasks, a model): the arrow keys move, Enter picks, and a
   multi-pick stays open.

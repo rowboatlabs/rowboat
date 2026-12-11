@@ -47,6 +47,7 @@ import { ProvidersSection } from "@/components/settings/providers-section"
 import { useModels } from "@/hooks/use-models"
 import { SearchField } from '@/components/kit/search-field'
 import { LoadingState, SectionTitle, Spinner } from '@/components/kit/page'
+import { useConfirm } from '@/components/kit/use-confirm'
 
 export type ConfigTab = "account" | "connections" | "mobile" | "phone" | "models" | "mcp" | "security" | "code-mode" | "appearance" | "shortcuts" | "notifications" | "permissions" | "note-tagging" | "advanced" | "help"
 
@@ -1955,6 +1956,7 @@ function AdvancedSettings({ dialogOpen }: { dialogOpen: boolean }) {
 
 export function SettingsDialog({ children, defaultTab = "account", open: controlledOpen, onOpenChange }: SettingsDialogProps) {
   const [internalOpen, setInternalOpen] = useState(false)
+  const { confirm, dialog: confirmDialog } = useConfirm()
   const open = controlledOpen ?? internalOpen
   const setOpen = useCallback((next: boolean) => {
     if (onOpenChange) onOpenChange(next)
@@ -2052,11 +2054,15 @@ export function SettingsDialog({ children, defaultTab = "account", open: control
     }
   }, [open, activeTab, isJsonTab, loadConfig])
 
-  const handleTabChange = (tab: ConfigTab) => {
+  const handleTabChange = async (tab: ConfigTab) => {
     if (isJsonTab && hasChanges) {
-      if (!confirm("You have unsaved changes. Discard them?")) {
-        return
-      }
+      const discard = await confirm({
+        title: "Discard your changes?",
+        description: "Your edits on this tab are not saved yet.",
+        confirmLabel: "Discard",
+        destructive: true,
+      })
+      if (!discard) return
     }
     analytics.settingsTabChanged(tab)
     setActiveTab(tab)
@@ -2090,7 +2096,7 @@ export function SettingsDialog({ children, defaultTab = "account", open: control
                     {sectionTabs.map((tab) => (
                       <RowButton
                         key={tab.id}
-                        onClick={() => handleTabChange(tab.id)}
+                        onClick={() => void handleTabChange(tab.id)}
                         selected={activeTab === tab.id}
                         className={cn(
                           "flex items-center gap-2 px-2 py-1.5 text-base",
@@ -2244,6 +2250,7 @@ export function SettingsDialog({ children, defaultTab = "account", open: control
           </div>
         </div>
       </DialogContent>
+      {confirmDialog}
     </Dialog>
   )
 }

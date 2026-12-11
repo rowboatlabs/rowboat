@@ -4,17 +4,7 @@ import { useState, useEffect, useCallback } from "react"
 import { User, CreditCard, LogOut, ExternalLink } from "lucide-react"
 import { Button } from "@/components/kit/button"
 import { Card } from "@/components/kit/card"
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@/components/kit/alert-dialog"
+import { ConfirmDialog } from "@/components/kit/confirm-dialog"
 import { Separator } from "@/components/kit/separator"
 import { useBilling } from "@/hooks/useBilling"
 import { useRowboatConfig } from "@/hooks/use-rowboat-config"
@@ -57,7 +47,7 @@ function CreditUsageBar({ label, bucket, helper }: {
 export function AccountSettings({ dialogOpen }: AccountSettingsProps) {
   const [isRowboatConnected, setIsRowboatConnected] = useState(false)
   const [connectionLoading, setConnectionLoading] = useState(true)
-  const [disconnecting, setDisconnecting] = useState(false)
+  const [loggingOut, setLoggingOut] = useState(false)
   const [connecting, setConnecting] = useState(false)
   // A Rowboat session that exists only for Spaces (one session, two uses):
   // the app reads as logged out, and logging in here is a flag flip — no
@@ -124,21 +114,12 @@ export function AccountSettings({ dialogOpen }: AccountSettingsProps) {
     }
   }, [])
 
+  // The kit's ConfirmDialog (2026-12-10) is busy while this runs, and says a failure on itself.
   const handleDisconnect = useCallback(async () => {
-    try {
-      setDisconnecting(true)
-      const result = await window.ipc.invoke('oauth:disconnect', { provider: 'rowboat' })
-      if (result.success) {
-        setIsRowboatConnected(false)
-        toast.success('Logged out of Rowboat')
-      } else {
-        toast.error('Failed to log out of Rowboat')
-      }
-    } catch {
-      toast.error('Failed to log out of Rowboat')
-    } finally {
-      setDisconnecting(false)
-    }
+    const result = await window.ipc.invoke('oauth:disconnect', { provider: 'rowboat' })
+    if (!result.success) throw new Error('Could not log out of Rowboat')
+    setIsRowboatConnected(false)
+    toast.success('Logged out of Rowboat')
   }, [])
 
   if (connectionLoading) {
@@ -277,32 +258,13 @@ export function AccountSettings({ dialogOpen }: AccountSettingsProps) {
         <p className="text-sm text-muted-foreground">
           Logging out will remove access to synced data and Rowboat-provided models.
         </p>
-        <AlertDialog>
-          <AlertDialogTrigger asChild>
-            <Button variant="destructive-ghost" size="sm">
-              Log Out
-            </Button>
-          </AlertDialogTrigger>
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle>Log out of your Rowboat account?</AlertDialogTitle>
-              <AlertDialogDescription>
-                This will remove access to synced data and Rowboat-provided models. You can log back in at any time.
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel>Cancel</AlertDialogCancel>
-              <AlertDialogAction
-                onClick={handleDisconnect}
-                disabled={disconnecting}
-                variant="destructive"
-              >
-                {disconnecting ? <Spinner size="md" className="mr-2" /> : null}
-                Log Out
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
+        <Button variant="destructive-ghost" size="sm" onClick={() => setLoggingOut(true)}>
+          Log Out
+        </Button>
+        <ConfirmDialog open={loggingOut} onOpenChange={setLoggingOut} onConfirm={handleDisconnect}
+          title="Log out of your Rowboat account?"
+          description="This will remove access to synced data and Rowboat-provided models. You can log back in at any time."
+          confirmLabel="Log out" destructive />
       </div>
     </div>
   )

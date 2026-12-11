@@ -21,16 +21,7 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/components/kit/dialog'
-import {
-    AlertDialog,
-    AlertDialogAction,
-    AlertDialogCancel,
-    AlertDialogContent,
-    AlertDialogDescription,
-    AlertDialogFooter,
-    AlertDialogHeader,
-    AlertDialogTitle,
-} from '@/components/kit/alert-dialog'
+import { ConfirmDialog } from '@/components/kit/confirm-dialog'
 import { useBackgroundTaskAgentStatus } from '@/hooks/use-bg-task-agent-status'
 import { formatLastRanLabel, formatRelativeTime } from '@/lib/relative-time'
 import { toast } from '@/components/kit/toast'
@@ -1751,7 +1742,6 @@ export function BgTasksView({ onCreateWithCopilot, onEditWithCopilot, initialSlu
     const startingSlugsRef = useRef(new Set<string>())
     const [detailsTask, setDetailsTask] = useState<BackgroundTaskSummary | null>(null)
     const [deleteTarget, setDeleteTarget] = useState<BackgroundTaskSummary | null>(null)
-    const [deleting, setDeleting] = useState(false)
     const agentStatus = useBackgroundTaskAgentStatus()
 
     const load = useCallback(async () => {
@@ -1834,23 +1824,13 @@ export function BgTasksView({ onCreateWithCopilot, onEditWithCopilot, initialSlu
         }
     }, [])
 
+    // The kit's ConfirmDialog (2026-12-10) is busy while this runs, and says a failure on itself.
     const handleDelete = useCallback(async () => {
         if (!deleteTarget) return
-        setDeleting(true)
-        try {
-            const result = await window.ipc.invoke('bg-task:delete', { slug: deleteTarget.slug })
-            if (result.success) {
-                analytics.bgAgentDeleted()
-                setDeleteTarget(null)
-                void load()
-            } else {
-                toast.error(result.error ?? 'Delete failed')
-            }
-        } catch (err) {
-            toast.error(err instanceof Error ? err.message : 'Delete failed')
-        } finally {
-            setDeleting(false)
-        }
+        const result = await window.ipc.invoke('bg-task:delete', { slug: deleteTarget.slug })
+        if (!result.success) throw new Error(result.error ?? 'Could not delete the task')
+        analytics.bgAgentDeleted()
+        void load()
     }, [deleteTarget, load])
 
     if (selectedSlug) {
@@ -1967,26 +1947,10 @@ export function BgTasksView({ onCreateWithCopilot, onEditWithCopilot, initialSlu
 
             <TaskDetailsDialog summary={detailsTask} onClose={() => setDetailsTask(null)} />
 
-            <AlertDialog open={!!deleteTarget} onOpenChange={open => { if (!open && !deleting) setDeleteTarget(null) }}>
-                <AlertDialogContent>
-                    <AlertDialogHeader>
-                        <AlertDialogTitle>Delete &ldquo;{deleteTarget?.name}&rdquo;?</AlertDialogTitle>
-                        <AlertDialogDescription>
-                            This permanently removes the task, its output, and all run history. This can&apos;t be undone.
-                        </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                        <AlertDialogCancel disabled={deleting}>Cancel</AlertDialogCancel>
-                        <AlertDialogAction
-                            onClick={e => { e.preventDefault(); void handleDelete() }}
-                            disabled={deleting}
-                            variant="destructive"
-                        >
-                            {deleting ? <Spinner size="xs" /> : <Trash2 className="size-3" />} Delete
-                        </AlertDialogAction>
-                    </AlertDialogFooter>
-                </AlertDialogContent>
-            </AlertDialog>
+            <ConfirmDialog open={!!deleteTarget} onOpenChange={(open) => { if (!open) setDeleteTarget(null) }} onConfirm={handleDelete}
+                title={<>Delete &ldquo;{deleteTarget?.name}&rdquo;?</>}
+                description="This permanently removes the task, its output, and all run history. This can’t be undone."
+                confirmLabel="Delete" destructive />
         </Page>
     )
 }
