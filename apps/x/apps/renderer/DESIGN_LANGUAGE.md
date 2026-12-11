@@ -120,6 +120,18 @@ message.
   glyphs that carry nothing to read (a chevron, a `·` between two facts). `src/theme.test.ts`
   fails on `text-foreground/80`, `text-muted-foreground/50` and their kind, and on a
   stylesheet's `color: color-mix(… var(--foreground) 55% …)`.
+- **A stylesheet sits beneath the markup** (2026-12-11, cascade layers). The order, lowest
+  first: Tailwind's `theme` and `base`; `vendor`, a library's CSS (FullCalendar, xterm),
+  imported from a stylesheet with `layer(vendor)`; `components`, every stylesheet of ours;
+  Tailwind's `utilities`, so a `className` wins; `overrides`, only for a rule that must beat
+  it (classes a library writes into its own markup, a shadcn component restyled for one
+  screen, the kit's Reveal hiding a control), with a comment saying why. Every stylesheet
+  states the order first. Where a stylesheet and the markup would both style one thing,
+  delete one of them; to vary a role for one surface, set its variable
+  (`.spaces-topbar-search { --field: … }`). `src/theme.test.ts` fails on a rule outside a
+  layer, an `overrides` block with no reason, and a library's CSS imported from code.
+  Excalidraw's and the docx editor's CSS stay unlayered, as they reuse Tailwind's class
+  names; each says so where it loads.
 - **A stylesheet styles only what something draws.** `src/theme.test.ts` fails on a class
   no source file names, unless a library adds it (tiptap, Excalidraw, KaTeX: listed in the
   test).

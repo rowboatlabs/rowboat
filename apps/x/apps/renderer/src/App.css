@@ -1,9 +1,13 @@
+/* Cascade layers (2026-12-11, "theme hygiene" in rowboat): the one order, stated
+   first in every stylesheet so it holds whichever loads first. See styles/theme.css. */
+@layer theme, base, vendor, components, utilities, overrides;
 /* Tailwind, the theme and the base styles: styles/theme.css is the one entry. */
 @import "./styles/theme.css";
 
 /* Required for Streamdown markdown rendering (bullet points, lists, etc.) */
 @source "../node_modules/streamdown/dist/*.js";
 
+@layer components {
 #root {
   width: 100%;
   height: 100vh;
@@ -94,11 +98,6 @@
   gap: 8px;
   margin-left: auto;
 }
-
-
-
-
-
 
 .gmail-list {
   display: flex;
@@ -386,7 +385,7 @@
   margin-left: auto;
   padding: 1px 8px;
   border: 1px solid var(--gm-border);
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   color: var(--gm-text-faint);
   font-size: var(--text-xs);
   line-height: 16px;
@@ -840,7 +839,7 @@
   width: 6px;
   height: 6px;
   border: 1px solid var(--sidebar);
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   box-sizing: content-box;
   z-index: 2;
 }
@@ -942,20 +941,15 @@
   background: var(--ground);
   border-bottom-color: transparent;
 }
-.rowboat-shell[data-app-mode="spaces"] [data-slot="sidebar-inset"] { background: var(--ground); }
 
 .rowboat-tab {
   min-height: 2.5rem;
   border-bottom: 1px solid transparent;
 }
 
-.rowboat-tab[class*="bg-background"] {
+/* The active tab: raised (bg-raised in tab-bar.tsx), underlined. */
+.rowboat-tab[data-active] {
   border-bottom-color: var(--primary);
-  background: var(--raised);
-  box-shadow: none;
-}
-
-.rowboat-composer-dock {
   box-shadow: none;
 }
 
@@ -982,17 +976,7 @@
    MessageContent component classes (ai-elements/message.tsx) so callers can
    still opt out (e.g. transparent attachment-only messages). */
 
-/* Inside the ink-dark user bubble, inline code keeps the bubble's light ink
-   over a faint overlay — per the reference, not a light chip. Unlayered on
-   purpose: Streamdown puts bg-muted on inline code as a utility class, which
-   outranks any @layer components rule. */
-.is-user [data-slot="message-content"] code:not(pre code) {
-  background: color-mix(in srgb, var(--bubble-foreground) 9%, transparent);
-  color: inherit;
-}
-
 /* Markdown content base styles for Streamdown/MessageResponse */
-@layer components {
   /* Target elements inside MessageResponse wrapper */
   [data-slot="message-content"] ul,
   [data-slot="message-content"] ol {
@@ -1050,7 +1034,6 @@
   [data-slot="message-content"] th {
     @apply bg-muted font-semibold;
   }
-}
 
 /* Titlebar drag regions for frameless window */
 .titlebar-drag-region {
@@ -1127,7 +1110,6 @@
   .working-dot { animation: none; }
 }
 
-
 /* Code session empty state: the block cursor after the display line. A
    stepped blink like a real terminal's — it snaps, never fades. Reduced
    motion keeps it solid. */
@@ -1169,4 +1151,21 @@
 .caffeinate-steam path:nth-child(2) { animation-delay: -1.5s; }  /* right */
 @media (prefers-reduced-motion: reduce) {
   .caffeinate-steam path { animation: none; }
+}
+} /* @layer components */
+
+@layer overrides {
+/* Inside the ink-dark user bubble, inline code keeps the bubble's light ink
+   over a faint overlay — per the reference, not a light chip. In the
+   overrides layer: Streamdown puts bg-muted on inline code as a utility class,
+   which outranks the components layer. */
+.is-user [data-slot="message-content"] code:not(pre code) {
+  background: color-mix(in srgb, var(--bubble-foreground) 9%, transparent);
+  color: inherit;
+}
+}
+
+@layer overrides {
+/* In Spaces mode the content sits on the ground, over shadcn's SidebarInset and its bg-background. */
+.rowboat-shell[data-app-mode="spaces"] [data-slot="sidebar-inset"] { background: var(--ground); }
 }

@@ -1,3 +1,6 @@
+/* Cascade layers (2026-12-11, "theme hygiene" in rowboat): the one order, stated
+   first in every stylesheet so it holds whichever loads first. See styles/theme.css. */
+@layer theme, base, vendor, components, utilities, overrides;
 /*
  * Reveal (kit/reveal.tsx, 2026-12-11, "behaviour" in rowboat, part 3): a control
  * shown when its host is hovered is shown as well when keyboard focus is in the
@@ -23,10 +26,14 @@
     }
 }
 
+/* In the overrides layer: hidden wins over the control's own classes (a disabled
+   button's opacity-50, say). */
+@layer overrides {
 @media (hover: hover) {
     [data-reveal-host]:not(:hover):not(:focus-visible):not(:has(:focus-visible)):not([data-state="open"])
         [data-reveal=""]:not([aria-expanded="true"]):not([data-state="open"]):not(:has([aria-expanded="true"], [data-state="open"])) {
         opacity: 0;
         pointer-events: none;
     }
+}
 }

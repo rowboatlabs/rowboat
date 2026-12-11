@@ -1,5 +1,9 @@
+/* Cascade layers (2026-12-11, "theme hygiene" in rowboat): the one order, stated
+   first in every stylesheet so it holds whichever loads first. See styles/theme.css. */
+@layer theme, base, vendor, components, utilities, overrides;
 /* Tiptap Editor Styles */
 
+@layer components {
 .tiptap-editor {
   display: flex;
   flex-direction: column;
@@ -389,7 +393,7 @@
   font-size: var(--text-xs);
   line-height: 18px;
   padding: 0 6px;
-  border-radius: 9999px;
+  border-radius: var(--radius-full);
   background-color: var(--muted);
   white-space: nowrap;
   user-select: none;
@@ -457,11 +461,6 @@
   border-radius: 0.5em;
   margin: 0.75em 0;
   display: block;
-}
-
-.tiptap-editor .ProseMirror img.ProseMirror-selectednode {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
 }
 
 /* Image upload placeholder */
@@ -800,7 +799,7 @@
 .tiptap-editor .ProseMirror .iframe-block-loading-bar {
   width: min(220px, 46%);
   height: 7px;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   background:
     linear-gradient(90deg, transparent 0%, color-mix(in srgb, var(--primary) 60%, transparent) 50%, transparent 100%),
     var(--selected);
@@ -1681,4 +1680,14 @@
 .rich-markdown-viewer .ProseMirror .email-block-delete,
 .rich-markdown-viewer .ProseMirror .mermaid-block-delete {
   display: none;
+}
+} /* @layer components */
+
+@layer overrides {
+/* Over ProseMirror's own base CSS (a selected node's blue #8cf outline), which the
+   docx viewer loads unlayered and so would outrank the components layer. */
+.tiptap-editor .ProseMirror img.ProseMirror-selectednode {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
 }

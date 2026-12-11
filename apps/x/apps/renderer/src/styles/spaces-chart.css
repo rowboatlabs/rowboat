@@ -1,3 +1,6 @@
+/* Cascade layers (2026-12-11, "theme hygiene" in rowboat): the one order, stated
+   first in every stylesheet so it holds whichever loads first. See styles/theme.css. */
+@layer theme, base, vendor, components, utilities, overrides;
 /* The org chart (2026-12-01, "pods, org charts and tasks"; positions with named
    teams since 2026-12-02). A tree drawn top down, of positions: every box is a
    person, an agent or an open position, a line is whom a position reports to,
@@ -6,6 +9,7 @@
    lays itself out with no measuring and follows whatever its boxes hold.
    Colours are the theme's; a status is the Tasks tab's dot (spaces.css). */
 
+@layer components {
 .space-chart {
   --chart-line: color-mix(in srgb, var(--foreground) 24%, transparent);
   --chart-drop: 16px;
@@ -103,7 +107,7 @@
 .spaces-message-prose.space-chart-manual :is(h1, h2, h3, h4):first-child { margin-top: 0; }
 
 /* The work a position has in hand: no dot is drawn for one with nothing live. */
-.space-chart-idle { flex: none; width: 7px; height: 7px; border-radius: 9999px; background: color-mix(in srgb, var(--foreground) 16%, transparent); }
+.space-chart-idle { flex: none; width: 7px; height: 7px; border-radius: var(--radius-full); background: color-mix(in srgb, var(--foreground) 16%, transparent); }
 
 /* --- a draft ----------------------------------------------------------------------------
    What the draft made or changed carries the "you" amber down its left edge; what is wrong
@@ -126,3 +130,4 @@
 .space-chart-tile { cursor: grab; border: 1px solid color-mix(in srgb, var(--foreground) 12%, transparent); border-radius: var(--radius-md); background: var(--background); }
 .space-chart-tile:hover { border-color: color-mix(in srgb, var(--foreground) 26%, transparent); }
 .space-chart-tile:active { cursor: grabbing; }
+} /* @layer components */

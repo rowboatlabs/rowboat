@@ -885,7 +885,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
         <div className="spaces-composer-dock shrink-0">
             <div
                 ref={setBox}
-                className={cn('spaces-composer-frame relative border bg-background', asking && 'is-asking')}
+                className={cn('spaces-composer-frame relative border', asking && 'is-asking')}
                 onDragEnter={onDragEnter}
                 onDragOver={(e) => { if (refs && dragHasFiles(e)) e.preventDefault() }}
                 onDragLeave={onDragLeave}

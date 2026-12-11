@@ -1,4 +1,9 @@
+/* Cascade layers (2026-12-11, "theme hygiene" in rowboat): the one order, stated
+   first in every stylesheet so it holds whichever loads first. See styles/theme.css. */
+@layer theme, base, vendor, components, utilities, overrides;
 /* Spaces conversation language. Geometry lives here; colors follow the theme. */
+
+@layer components {
 .spaces-surface {
   --spaces-unit: 4px;
   --spaces-gutter: 20px;
@@ -7,11 +12,6 @@
   --spaces-radius: 8px;
   --spaces-hover: var(--accent);
   background: var(--background);
-}
-
-/* The space's header is the kit's PaneHeader; its sides follow the gutter. */
-.spaces-header {
-  padding-inline: var(--spaces-gutter);
 }
 
 /* The invite link's head: everything but the tail (--tail, set inline), cut
@@ -71,6 +71,7 @@
 /* Spaces redesign (2026-10-21): a softer frame — subtle border that firms up
    on focus with a faint ring; the asking state is in the Composer block below. */
 .spaces-composer-frame {
+  background: var(--background);
   border-color: color-mix(in srgb, var(--foreground) 14%, var(--background));
   border-radius: var(--radius-xl);
   transition: border-color 180ms ease, box-shadow 220ms ease;
@@ -109,10 +110,6 @@
 }
 
 /* Messages & motion — spaces redesign 2026-10-21 */
-/* The hover bar floats as a card: a soft shadow lifts it off the row. */
-.spaces-message-actions {
-  box-shadow: 0 6px 18px color-mix(in srgb, var(--shadow-color) 22%, transparent), 0 1px 2px color-mix(in srgb, var(--shadow-color) 10%, transparent);
-}
 .spaces-message { transition: background-color 120ms ease; }
 
 /* Reaction chips answer a press with a small spring. */
@@ -346,14 +343,14 @@
 .space-calendar-block.in-month.is-past .space-calendar-event-title,
 .space-calendar-block.in-month.is-past .space-calendar-event-time { color: var(--muted-foreground); }
 .space-calendar-block.in-month.is-past .space-calendar-event-dot { opacity: 0.45; }
-.space-calendar-event-dot { flex: none; width: 6px; height: 6px; margin: 0 2px; border-radius: 9999px; background: var(--stream-link); }
+.space-calendar-event-dot { flex: none; width: 6px; height: 6px; margin: 0 2px; border-radius: var(--radius-full); background: var(--stream-link); }
 .space-calendar-block.in-month .space-calendar-event-title { font-weight: 400; }
 .space-calendar-block.in-month .space-calendar-event-time { font-size: var(--text-xs); }
 .space-calendar-more { font-size: var(--text-xs); font-weight: 500; color: var(--muted-foreground); }
 .space-calendar-day-name { font-size: var(--text-xs); font-weight: 500; color: var(--muted-foreground); }
 .space-calendar-day-number {
   display: inline-flex; align-items: center; justify-content: center;
-  min-width: 24px; height: 24px; padding: 0 6px; border-radius: 9999px;
+  min-width: 24px; height: 24px; padding: 0 6px; border-radius: var(--radius-full);
   font-size: var(--text-sm); font-variant-numeric: tabular-nums; color: var(--foreground);
 }
 .space-calendar-day-number.is-other { color: var(--muted-foreground); opacity: 0.7; }
@@ -366,7 +363,7 @@
 /* Tasks (2026-12-01, "pods, org charts and tasks"). A status is a dot and a
    word: the colours are the stream's own (link, alert, the "you" amber, success)
    and the dot never stands alone, so no status is told by colour only. */
-.space-task-dot { flex: none; width: 7px; height: 7px; border-radius: 9999px; background: var(--muted-foreground); }
+.space-task-dot { flex: none; width: 7px; height: 7px; border-radius: var(--radius-full); background: var(--muted-foreground); }
 .space-task-dot[data-status='open'] { background: transparent; box-shadow: inset 0 0 0 1.5px var(--muted-foreground); }
 .space-task-dot[data-status='in_progress'] { background: var(--stream-link); }
 .space-task-dot[data-status='blocked'] { background: var(--stream-alert); }
@@ -409,7 +406,7 @@
 .spaces-inline-card .spaces-agent-activity { padding-inline: var(--spaces-card-inset); }
 /* A status line, not a message (2026-12-07): a light sweeps across the words while the agent works, as a spinner turns beside them. */
 .spaces-agent-spinner {
-  width: 12px; height: 12px; flex-shrink: 0; border-radius: 9999px;
+  width: 12px; height: 12px; flex-shrink: 0; border-radius: var(--radius-full);
   border: 1.5px solid color-mix(in srgb, currentColor 30%, transparent); border-top-color: var(--stream-link);
   animation: spaces-agent-spin 900ms linear infinite;
 }
@@ -493,4 +490,13 @@
   margin: 1px 0 4px 18px;
   padding-left: 4px;
   border-left: 1px solid var(--border);
+}
+} /* @layer components */
+
+@layer overrides {
+/* The message hover bar floats higher than the kit's toolbar Card (shadow-md): a deeper, softer shadow. */
+/* The hover bar floats as a card: a soft shadow lifts it off the row. */
+.spaces-message-actions {
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--shadow-color) 22%, transparent), 0 1px 2px color-mix(in srgb, var(--shadow-color) 10%, transparent);
+}
 }

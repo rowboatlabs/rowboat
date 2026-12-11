@@ -1,3 +1,6 @@
+/* Cascade layers (2026-12-11, "theme hygiene" in rowboat): the one order, stated
+   first in every stylesheet so it holds whichever loads first. See styles/theme.css. */
+@layer theme, base, vendor, components, utilities, overrides;
 /* Main sidebar — redesign (2026-10-21). One row height (32px) with a 2px
    gap between rows, so a hovered row never touches the selected one. Labels
    sit a step below full ink and icons a step below that; hover and the
@@ -11,87 +14,11 @@
    collapses or expands: the panel's clip, the content beside it, the header.
    An ease-in-out: a width that grows and shrinks reads calmest when it
    starts and lands softly. */
+
+@layer components {
 :root {
   --sb-ease: cubic-bezier(.4, 0, .2, 1);
   --sb-dur: 300ms;
-}
-
-/* The sidebar floats as a rounded panel (2026-10-21): below the 40px
-   titlebar band (where the traffic lights and toolbar line up with the
-   content's header), 8px in from the left and bottom, 16px corners, a hairline
-   ring and a soft shadow — one object beside the content, not a strip of the
-   window. */
-.rowboat-sidebar[data-slot="sidebar-container"] { padding-top: 40px; }
-.rowboat-sidebar [data-slot="sidebar-inner"] {
-  border: none;
-  border-radius: var(--radius-2xl);
-  overflow: hidden;
-  box-shadow:
-    0 0 0 1px color-mix(in srgb, var(--sidebar-foreground) 8%, transparent),
-    0 4px 16px color-mix(in srgb, var(--shadow-color) 8%, transparent);
-}
-
-/* The panel's contents fade out early and drift 8px as it clips away; on
-   the way back they fade in over the opening. */
-[data-slot="sidebar-inner"] {
-  transition: opacity 180ms ease-out, translate var(--sb-dur) var(--sb-ease);
-}
-[data-collapsible="offcanvas"] [data-slot="sidebar-inner"] {
-  opacity: 0;
-  translate: -8px 0;
-}
-
-.rowboat-sidebar [data-sidebar="menu"] { gap: 2px; }
-
-.rowboat-sidebar [data-sidebar="menu-button"] {
-  height: 32px;
-  padding: 0 8px 0 10px;
-  border-radius: var(--radius-md);
-  color: var(--ink-secondary);
-  transition: transform 120ms ease;
-}
-.rowboat-sidebar [data-sidebar="menu-button"] > svg,
-.rowboat-sidebar [data-sidebar="menu-button"] > .sb-icon {
-  width: 16px;
-  height: 16px;
-  color: var(--muted-foreground);
-}
-.rowboat-sidebar [data-sidebar="menu-button"]:hover {
-  background: var(--accent);
-  color: var(--sidebar-foreground);
-}
-.rowboat-sidebar [data-sidebar="menu-button"][data-state="open"],
-.rowboat-sidebar [data-sidebar="menu-button"][data-active="true"] {
-  background: var(--selected);
-  color: var(--sidebar-foreground);
-}
-.rowboat-sidebar [data-sidebar="menu-button"]:hover > svg,
-.rowboat-sidebar [data-sidebar="menu-button"][data-active="true"] > svg,
-.rowboat-sidebar [data-sidebar="menu-button"]:hover > .sb-icon,
-.rowboat-sidebar [data-sidebar="menu-button"][data-active="true"] > .sb-icon {
-  color: var(--sidebar-foreground);
-}
-.rowboat-sidebar [data-sidebar="menu-button"]:active { transform: scale(.985); }
-.rowboat-sidebar [data-sidebar="menu-button"]:focus-visible {
-  outline: 2px solid var(--sidebar-ring);
-  outline-offset: -2px;
-}
-
-/* "View all": a quieter row that ends the list. */
-.rowboat-sidebar [data-sidebar="menu-button"].sb-quiet {
-  color: var(--muted-foreground);
-  font-size: var(--text-sm);
-}
-
-/* New chat: the one row with a frame, so the primary action reads first. */
-.rowboat-sidebar [data-sidebar="menu-button"].sb-primary {
-  color: var(--sidebar-foreground);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sidebar-foreground) 9%, transparent);
-  background: var(--accent);
-}
-.rowboat-sidebar [data-sidebar="menu-button"].sb-primary > svg { color: var(--sidebar-foreground); }
-.rowboat-sidebar [data-sidebar="menu-button"].sb-primary:hover {
-  background: var(--selected);
 }
 
 /* The search square beside New chat: same frame and height. */
@@ -140,9 +67,6 @@
   color: inherit;
 }
 .sb-row-keys { display: none; }
-[data-sidebar="menu-item"]:hover .sb-row-keys { display: inline-flex; }
-[data-sidebar="menu-item"]:has(.sb-row-keys):hover .sb-meta,
-[data-sidebar="menu-item"]:has(.sb-row-keys):hover .sb-count { display: none; }
 
 /* Right-hand bits of a row: keyboard hints show on hover, counts and times
    always; a row's own buttons replace its meta on hover. */
@@ -159,7 +83,7 @@
   min-width: 18px;
   height: 18px;
   padding: 0 5px;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -181,11 +105,6 @@
   pointer-events: none;
   transition: opacity 120ms ease;
 }
-[data-sidebar="menu-item"]:hover .sb-row-actions,
-[data-sidebar="menu-item"]:focus-within .sb-row-actions,
-.sb-row-actions:has([data-state="open"]) { opacity: 1; pointer-events: auto; }
-[data-sidebar="menu-item"]:has(.sb-row-actions):hover .sb-meta,
-[data-sidebar="menu-item"]:has(.sb-row-actions):focus-within .sb-meta { opacity: 0; }
 .sb-row-action {
   display: inline-flex;
   align-items: center;
@@ -203,9 +122,6 @@
 }
 .sb-row-action:active { transform: scale(.92); }
 .sb-row-action > svg { width: 14px; height: 14px; }
-/* Leave room for the actions so a long title truncates before them. */
-[data-sidebar="menu-item"]:has(.sb-row-actions):hover > [data-sidebar="menu-button"],
-[data-sidebar="menu-item"]:has(.sb-row-actions):focus-within > [data-sidebar="menu-button"] { padding-right: 34px; }
 
 /* Sections (Spaces, Chats): a quiet heading that folds its rows away. */
 .sb-section { margin-top: 14px; }
@@ -249,9 +165,6 @@
 .sb-nav-section .sb-chevron { opacity: 1; width: 14px; height: 14px; }
 .sb-nav-section[data-open="false"] .sb-chevron { transform: rotate(-90deg); }
 .sb-nav-section .sb-tree { margin-left: 17px; margin-top: 2px; }
-/* Two buttons on hover (+ and the chevron): leave room for both. */
-.sb-nav-section [data-sidebar="menu-item"]:has(.sb-row-actions):hover > [data-sidebar="menu-button"],
-.sb-nav-section [data-sidebar="menu-item"]:has(.sb-row-actions):focus-within > [data-sidebar="menu-button"] { padding-right: 58px; }
 
 /* A nested list: indented under its heading with a faint guide line, the
    line centred under the heading's first letter. */
@@ -328,7 +241,7 @@
   flex-shrink: 0;
   width: 30px;
   height: 30px;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -356,7 +269,7 @@
   justify-content: center;
   width: 36px;
   height: 36px;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
 }
 .sb-avatar-button:hover,
 .sb-avatar-button[data-state="open"] { background: var(--sidebar-accent); }
@@ -368,7 +281,7 @@
   content: "";
   position: absolute;
   inset: 1px;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   border: 1.5px solid transparent;
   border-top-color: color-mix(in srgb, var(--sidebar-foreground) 55%, transparent);
   animation: sb-spin 900ms linear infinite;
@@ -400,6 +313,96 @@
   pointer-events: none;
 }
 
+} /* @layer components */
+
+@layer overrides {
+/* The desktop sidebar's skin over shadcn's sidebar (components/ui/sidebar.tsx), whose own classes would otherwise win: 32px rows at 13px where shadcn's say 36px at 15px, the floating panel, the hover and selected fills. Until the desktop and Spaces sidebars share one row (2026-12-11). */
+/* The sidebar floats as a rounded panel (2026-10-21): below the 40px
+   titlebar band (where the traffic lights and toolbar line up with the
+   content's header), 8px in from the left and bottom, 16px corners, a hairline
+   ring and a soft shadow — one object beside the content, not a strip of the
+   window. */
+.rowboat-sidebar[data-slot="sidebar-container"] { padding-top: 40px; }
+.rowboat-sidebar [data-slot="sidebar-inner"] {
+  border: none;
+  border-radius: var(--radius-2xl);
+  overflow: hidden;
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--sidebar-foreground) 8%, transparent),
+    0 4px 16px color-mix(in srgb, var(--shadow-color) 8%, transparent);
+}
+/* The panel's contents fade out early and drift 8px as it clips away; on
+   the way back they fade in over the opening. */
+[data-slot="sidebar-inner"] {
+  transition: opacity 180ms ease-out, translate var(--sb-dur) var(--sb-ease);
+}
+[data-collapsible="offcanvas"] [data-slot="sidebar-inner"] {
+  opacity: 0;
+  translate: -8px 0;
+}
+.rowboat-sidebar [data-sidebar="menu"] { gap: 2px; }
+.rowboat-sidebar [data-sidebar="menu-button"] {
+  height: 32px;
+  padding: 0 8px 0 10px;
+  border-radius: var(--radius-md);
+  color: var(--ink-secondary);
+  transition: transform 120ms ease;
+}
+.rowboat-sidebar [data-sidebar="menu-button"] > svg,
+.rowboat-sidebar [data-sidebar="menu-button"] > .sb-icon {
+  width: 16px;
+  height: 16px;
+  color: var(--muted-foreground);
+}
+.rowboat-sidebar [data-sidebar="menu-button"]:hover {
+  background: var(--accent);
+  color: var(--sidebar-foreground);
+}
+.rowboat-sidebar [data-sidebar="menu-button"][data-state="open"],
+.rowboat-sidebar [data-sidebar="menu-button"][data-active="true"] {
+  background: var(--selected);
+  color: var(--sidebar-foreground);
+}
+.rowboat-sidebar [data-sidebar="menu-button"]:hover > svg,
+.rowboat-sidebar [data-sidebar="menu-button"][data-active="true"] > svg,
+.rowboat-sidebar [data-sidebar="menu-button"]:hover > .sb-icon,
+.rowboat-sidebar [data-sidebar="menu-button"][data-active="true"] > .sb-icon {
+  color: var(--sidebar-foreground);
+}
+.rowboat-sidebar [data-sidebar="menu-button"]:active { transform: scale(.985); }
+.rowboat-sidebar [data-sidebar="menu-button"]:focus-visible {
+  outline: 2px solid var(--sidebar-ring);
+  outline-offset: -2px;
+}
+/* "View all": a quieter row that ends the list. */
+.rowboat-sidebar [data-sidebar="menu-button"].sb-quiet {
+  color: var(--muted-foreground);
+  font-size: var(--text-sm);
+}
+/* New chat: the one row with a frame, so the primary action reads first. */
+.rowboat-sidebar [data-sidebar="menu-button"].sb-primary {
+  color: var(--sidebar-foreground);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sidebar-foreground) 9%, transparent);
+  background: var(--accent);
+}
+.rowboat-sidebar [data-sidebar="menu-button"].sb-primary > svg { color: var(--sidebar-foreground); }
+.rowboat-sidebar [data-sidebar="menu-button"].sb-primary:hover {
+  background: var(--selected);
+}
+[data-sidebar="menu-item"]:hover .sb-row-keys { display: inline-flex; }
+[data-sidebar="menu-item"]:has(.sb-row-keys):hover .sb-meta,
+[data-sidebar="menu-item"]:has(.sb-row-keys):hover .sb-count { display: none; }
+[data-sidebar="menu-item"]:hover .sb-row-actions,
+[data-sidebar="menu-item"]:focus-within .sb-row-actions,
+.sb-row-actions:has([data-state="open"]) { opacity: 1; pointer-events: auto; }
+[data-sidebar="menu-item"]:has(.sb-row-actions):hover .sb-meta,
+[data-sidebar="menu-item"]:has(.sb-row-actions):focus-within .sb-meta { opacity: 0; }
+/* Leave room for the actions so a long title truncates before them. */
+[data-sidebar="menu-item"]:has(.sb-row-actions):hover > [data-sidebar="menu-button"],
+[data-sidebar="menu-item"]:has(.sb-row-actions):focus-within > [data-sidebar="menu-button"] { padding-right: 34px; }
+/* Two buttons on hover (+ and the chevron): leave room for both. */
+.sb-nav-section [data-sidebar="menu-item"]:has(.sb-row-actions):hover > [data-sidebar="menu-button"],
+.sb-nav-section [data-sidebar="menu-item"]:has(.sb-row-actions):focus-within > [data-sidebar="menu-button"] { padding-right: 58px; }
 @media (prefers-reduced-motion: reduce) {
   :root { --sb-dur: 0ms; }
   .rowboat-sidebar [data-sidebar="menu-button"],
@@ -410,4 +413,5 @@
   .sb-menu[data-state="open"],
   .rowboat-dock,
   .rowboat-dock[data-leaving="true"] { animation: none; }
+}
 }

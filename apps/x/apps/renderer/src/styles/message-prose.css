@@ -1,5 +1,10 @@
+/* Cascade layers (2026-12-11, "theme hygiene" in rowboat): the one order, stated
+   first in every stylesheet so it holds whichever loads first. See styles/theme.css. */
+@layer theme, base, vendor, components, utilities, overrides;
 /* 2026-10-06: outside markers and explicit block spacing preserve the
    hierarchy in agent responses, including wrapped and multi-paragraph items. */
+
+@layer components {
 .spaces-message-prose {
   min-width: 0;
   font-size: var(--text-base);
@@ -11,6 +16,12 @@
   overflow-wrap: anywhere;
 }
 
+}
+
+/* In the overrides layer: Streamdown writes Tailwind classes into the markdown it
+   renders (my-4 on a list, rounded on a code block), and these restyle them for a
+   message. */
+@layer overrides {
 .spaces-message-prose .space-markdown-body > * {
   margin-block: 0;
 }
@@ -126,3 +137,4 @@
   overflow-y: hidden;
   padding-block: 0.25em;
 }
+} /* @layer overrides */

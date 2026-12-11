@@ -1,3 +1,6 @@
+/* Cascade layers (2026-12-11, "theme hygiene" in rowboat): the one order, stated
+   first in every stylesheet so it holds whichever loads first. See styles/theme.css. */
+@layer theme, base, vendor, components, utilities, overrides;
 /* Spaces header — redesign (2026-10-21). The space's title menu, the view
    tabs as one segmented control, a search box that widens on focus, the
    members face pile and the board button. Motion stays under 300ms and turns
@@ -6,6 +9,8 @@
 /* Segmented control: the tabs sit on the recessed track (--muted, 2026-12-07
    "consistent-ui": a grey mixed from ink read cool beside the warm rail), the
    selected one on the theme's --chip, with a deeper shadow in the dark. */
+
+@layer components {
 .spaces-segmented {
   position: relative;
   display: inline-flex;
@@ -81,8 +86,9 @@
 .spaces-topbar-search { justify-self: center; width: 100%; transition: width 200ms cubic-bezier(.2, .8, .2, 1); }
 /* Open, it widens past its column, evenly both ways. */
 .spaces-topbar-search.is-open { width: min(760px, 100vw - 24px); }
-.spaces-topbar-search label { height: 30px; background: color-mix(in srgb, var(--foreground) 6%, var(--ground)); }
-.spaces-topbar-search label:focus-within { background: var(--background); }
+/* The kit's SearchField paints bg-field (and the page's colour while typing); on
+   the header's ground the field is a step deeper. */
+.spaces-topbar-search { --field: color-mix(in srgb, var(--foreground) 6%, var(--ground)); }
 
 /* Open, the page dims behind the search panel, which wraps the field
    (2026-12-10, Slack's look): one object, not a list hanging off a box. */
@@ -120,3 +126,4 @@
   .search-backdrop { animation: none; }
   .spaces-subview { animation: none; }
 }
+} /* @layer components */

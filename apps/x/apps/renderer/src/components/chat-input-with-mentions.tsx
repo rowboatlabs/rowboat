@@ -659,10 +659,11 @@ function ChatInputInner({
       // The @ menu opens above this box, at its width (see MentionPopover).
       data-mention-anchor=""
       className={cn(
-        // Composer: radius 24, raised surface; the ring is folded into
-        // the shadow (see .rowboat-chat-input in App.css).
-        'rowboat-chat-input rounded-4xl border bg-background',
-        contextChip ? 'border-primary/40 ring-1 ring-primary/25' : 'border-transparent',
+        // Composer: radius 24, raised surface, hairline border and soft
+        // shadow, all from .rowboat-chat-input in App.css (2026-12-11: the
+        // bg-background, border-transparent and context-chip border and ring
+        // written here never showed: the stylesheet overrode them).
+        'rowboat-chat-input rounded-4xl border',
       )}
     >
       {attachments.length > 0 && (

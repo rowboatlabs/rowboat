@@ -90,7 +90,7 @@ const CARD_CSS = `
 .ma-pat-beams::before { background-image: repeating-linear-gradient(100deg, var(--ma-hue) 0 2px, transparent 2px 34px); }
 .ma-top { display:flex; justify-content:flex-end; gap:6px; }
 .ma-badge {
-  display:inline-flex; align-items:center; height:22px; padding:0 10px; border-radius:999px;
+  display:inline-flex; align-items:center; height:22px; padding:0 10px; border-radius:var(--radius-full);
   font-size: var(--text-2xs); font-weight:600; letter-spacing:0.07em;
   color: var(--ma-hue); background: color-mix(in srgb, var(--ma-hue) var(--ma-badge-mix), transparent);
 }
@@ -102,7 +102,7 @@ const CARD_CSS = `
   display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;
 }
 .ma-footer { margin-top:auto; padding-top:clamp(14px,2cqw,22px); display:flex; align-items:center; justify-content:space-between; gap:10px; }
-.ma-source { font-size: var(--text-sm); font-weight:600; color:var(--ma-hue-ink); background: color-mix(in srgb, var(--ma-hue) var(--ma-pill-mix), transparent); padding:5px 10px; border-radius:999px; white-space:nowrap; }
+.ma-source { font-size: var(--text-sm); font-weight:600; color:var(--ma-hue-ink); background: color-mix(in srgb, var(--ma-hue) var(--ma-pill-mix), transparent); padding:5px 10px; border-radius:var(--radius-full); white-space:nowrap; }
 .ma-lastrun { font-size: var(--text-sm); color:var(--ma-lastrun); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .ma-new {
   width:100%; font:inherit; min-height:clamp(190px,24cqw,244px); border-radius:var(--radius-2xl); border:1px dashed var(--ma-new-border);

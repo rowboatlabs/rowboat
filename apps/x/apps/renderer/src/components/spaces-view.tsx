@@ -1168,7 +1168,8 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                 menu for details, pins, admin), its three views, then search,
                 people and the board. The old Invite button, bookmark icon and ⋯
                 menu folded into those — every action is still one or two clicks. */}
-            <PaneHeader as="header" className="spaces-header gap-3">
+            {/* Its sides follow the messages' gutter. */}
+            <PaneHeader as="header" className="spaces-header gap-3 px-(--spaces-gutter)">
                 {/* With the rail tucked away, this is the way back (2026-10-22),
                     replacing the hidden 10px edge sliver: hover previews the
                     rail, click docks it. It carries the sliver's unread dot. */}

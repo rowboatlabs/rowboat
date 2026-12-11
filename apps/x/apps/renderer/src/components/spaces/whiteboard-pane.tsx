@@ -12,6 +12,8 @@ import {
     restoreElements,
     WelcomeScreen,
 } from '@excalidraw/excalidraw'
+// Exception (styles/theme.css, cascade layers): Excalidraw's CSS stays unlayered,
+// with our skin over it (whiteboard.css says why).
 import '@excalidraw/excalidraw/index.css'
 import './whiteboard.css'
 import type {

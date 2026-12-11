@@ -1,3 +1,10 @@
+/* Cascade layers (2026-12-11, "theme hygiene" in rowboat): the one order, stated
+   first in every stylesheet so it holds whichever loads first. See styles/theme.css. */
+@layer theme, base, vendor, components, utilities, overrides;
+/* Exception (styles/theme.css, cascade layers): unlayered, as Excalidraw's own CSS
+   is. Excalidraw names its elements with Tailwind's class names (its canvas is
+   .static), so its CSS can't sit beneath our utilities, and this skin has to
+   outrank it. */
 /* Rowboat skin for the embedded Excalidraw editor (whiteboard-pane.tsx).
    Documented CSS custom properties only, plus two structural hides — no
    internal-layout surgery, so upgrades stay safe (re-verify these variables
