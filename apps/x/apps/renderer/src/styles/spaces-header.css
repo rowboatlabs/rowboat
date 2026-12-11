@@ -66,23 +66,18 @@
 .spaces-header-search.is-compact:not(:focus-within) label { overflow: hidden; }
 .spaces-header-search.is-compact:not(:focus-within) kbd { display: none; }
 
-/* The strip above the rail and the space (2026-12-10, "search" in rowboat):
-   the org's search bar, centred, where Slack keeps it. The web app only; the
-   desktop's titlebar band holds its own controls. */
-.spaces-topbar {
-  height: 44px;
-  padding: 8px 12px 0;
-  column-gap: 12px;
-  /* The sidebar toggle, search in the middle (centred while there is room),
-     then Huddle (2026-12-10): neither end gives up its own width to search. */
-  grid-template-columns: minmax(max-content, 1fr) minmax(0, 640px) minmax(max-content, 1fr);
+/* Search on the web (2026-12-11, "search" in rowboat): a row at the top of
+   the sidebar, as Linear and Notion keep it, in place of the strip that held
+   a bar across the page. It opens the field and its results centred near the
+   top of the page; the desktop keeps search in a space's header. */
+.spaces-rail-search {
+  height: 30px;
+  background: color-mix(in srgb, var(--foreground) 6%, var(--ground));
+  transition: background-color 150ms ease-out;
 }
-.spaces-topbar-end { justify-self: end; height: 30px; }
-.spaces-topbar-search { justify-self: center; width: 100%; transition: width 200ms cubic-bezier(.2, .8, .2, 1); }
-/* Open, it widens past its column, evenly both ways. */
-.spaces-topbar-search.is-open { width: min(760px, 100vw - 24px); }
-.spaces-topbar-search label { height: 30px; background: color-mix(in srgb, var(--foreground) 6%, var(--ground)); }
-.spaces-topbar-search label:focus-within { background: var(--background); }
+.spaces-rail-search:hover { background: color-mix(in srgb, var(--foreground) 9%, var(--ground)); }
+.spaces-search-dialog-box { margin-top: 12vh; width: min(640px, 100vw - 24px); }
+.spaces-search-dialog-box label { height: 30px; background: var(--background); }
 
 /* Open, the page dims behind the search panel, which wraps the field
    (2026-12-10, Slack's look): one object, not a list hanging off a box. */
@@ -118,7 +113,7 @@
 @media (prefers-reduced-motion: reduce) {
   .spaces-segmented-indicator.is-animated,
   .spaces-header-search,
-  .spaces-topbar-search { transition: none; }
+  .spaces-rail-search { transition: none; }
   .search-backdrop { animation: none; }
   .spaces-subview { animation: none; }
 }
