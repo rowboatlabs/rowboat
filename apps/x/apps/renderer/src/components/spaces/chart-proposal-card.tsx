@@ -61,7 +61,7 @@ export function ChartProposalCard({ proposal: posted }: { proposal: spaces.Chart
             <div className="flex items-start justify-between gap-3">
                 <div className="flex min-w-0 items-center gap-1.5 text-sm font-medium text-muted-foreground"><Network aria-hidden="true" className="size-3.5 shrink-0" />Proposed chart change</div>
                 <Badge data-proposal-state variant={proposal.state === 'applied' ? 'success' : 'outline'} size="lg" pill>
-                    {proposal.state === 'applied' ? <><Check aria-hidden="true" className="size-3" />Applied</> : proposal.state === 'dismissed' ? <><X aria-hidden="true" className="size-3" />Dismissed</> : <><span aria-hidden="true" className="size-1.5 rounded-full bg-[var(--stream-you-ink)]" />Open</>}
+                    {proposal.state === 'applied' ? <><Check aria-hidden="true" className="size-3" />Applied</> : proposal.state === 'dismissed' ? <><X aria-hidden="true" className="size-3" />Dismissed</> : <><span aria-hidden="true" className="size-1.5 rounded-full bg-warning" />Open</>}
                 </Badge>
             </div>
             <div data-proposal-summary className={cn('mt-1 text-base font-semibold leading-snug first-letter:uppercase', !open && 'text-muted-foreground')}>{spaces.describeChartOps(proposal.ops)}</div>

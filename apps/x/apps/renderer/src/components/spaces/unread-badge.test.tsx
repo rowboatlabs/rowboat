@@ -10,13 +10,13 @@ describe('UnreadBadge', () => {
         const { container } = render(<UnreadBadge badge={{ unread: 140, forYou: 0 }} />)
         expect(screen.getByTitle('140 unread · none for you').textContent).toBe('140')
         expect(container.querySelector('.bg-muted-foreground')).not.toBeNull()
-        expect(container.querySelector('[class*="stream-alert"]')).toBeNull()
+        expect(container.querySelector('.bg-destructive')).toBeNull()
     })
 
     it('red dot and the for-you figure when something is', () => {
         const { container } = render(<UnreadBadge badge={{ unread: 14, forYou: 2 }} />)
         expect(screen.getByTitle('14 unread · 2 for you').textContent).toBe('2')
-        expect(container.querySelector('[class*="stream-alert"]')).not.toBeNull()
+        expect(container.querySelector('.bg-destructive')).not.toBeNull()
     })
 
     it('a DM is all for you', () => {

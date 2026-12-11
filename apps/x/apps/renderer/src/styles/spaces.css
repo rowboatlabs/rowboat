@@ -85,11 +85,11 @@
 /* Buttons wear the kit's focus ring (2026-12-08, kit buttons); this is for the
    few elements that act as one without being one. */
 .spaces-surface [role="button"]:focus-visible {
-  outline: 2px solid var(--stream-link);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 .spaces-surface .spaces-message:focus-visible {
-  outline: 2px solid var(--stream-link);
+  outline: 2px solid var(--ring);
   outline-offset: -2px;
 }
 
@@ -274,14 +274,14 @@
   --fc-classic-button-strong-border: var(--foreground);
   --fc-classic-button-outline: var(--border);
   --fc-classic-button-foreground: var(--background);
-  --fc-classic-primary: var(--stream-link);
+  --fc-classic-primary: var(--link);
   --fc-classic-primary-foreground: var(--on-color);
-  --fc-classic-event: color-mix(in srgb, var(--stream-link) 16%, var(--background));
+  --fc-classic-event: color-mix(in srgb, var(--link) 16%, var(--background));
   --fc-classic-event-contrast: var(--foreground);
-  --fc-classic-background-event: var(--stream-link);
+  --fc-classic-background-event: var(--link);
   --fc-classic-background-event-opacity: 12%;
   --fc-classic-background-event-foreground-opacity: 50%;
-  --fc-classic-highlight: color-mix(in srgb, var(--stream-link) 12%, transparent);
+  --fc-classic-highlight: color-mix(in srgb, var(--link) 12%, transparent);
   /* Today is its number in a circle (.space-calendar-day-number.is-today), not a tinted cell. */
   --fc-classic-today: transparent;
   --fc-classic-now: var(--destructive);
@@ -343,7 +343,7 @@
 .space-calendar-block.in-month.is-past .space-calendar-event-title,
 .space-calendar-block.in-month.is-past .space-calendar-event-time { color: var(--muted-foreground); }
 .space-calendar-block.in-month.is-past .space-calendar-event-dot { opacity: 0.45; }
-.space-calendar-event-dot { flex: none; width: 6px; height: 6px; margin: 0 2px; border-radius: var(--radius-full); background: var(--stream-link); }
+.space-calendar-event-dot { flex: none; width: 6px; height: 6px; margin: 0 2px; border-radius: var(--radius-full); background: var(--link); }
 .space-calendar-block.in-month .space-calendar-event-title { font-weight: 400; }
 .space-calendar-block.in-month .space-calendar-event-time { font-size: var(--text-xs); }
 .space-calendar-more { font-size: var(--text-xs); font-weight: 500; color: var(--muted-foreground); }
@@ -354,7 +354,7 @@
   font-size: var(--text-sm); font-variant-numeric: tabular-nums; color: var(--foreground);
 }
 .space-calendar-day-number.is-other { color: var(--muted-foreground); opacity: 0.7; }
-.space-calendar-day-number.is-today { background: var(--stream-link); color: var(--on-color); font-weight: 600; }
+.space-calendar-day-number.is-today { background: var(--link); color: var(--on-color); font-weight: 600; }
 
 /* The Spaces rail floats the same way when docked (2026-11-13): the same
    16px corners, hairline ring and soft shadow as the main sidebar (sidebar.css). */
@@ -365,14 +365,14 @@
    and the dot never stands alone, so no status is told by colour only. */
 .space-task-dot { flex: none; width: 7px; height: 7px; border-radius: var(--radius-full); background: var(--muted-foreground); }
 .space-task-dot[data-status='open'] { background: transparent; box-shadow: inset 0 0 0 1.5px var(--muted-foreground); }
-.space-task-dot[data-status='in_progress'] { background: var(--stream-link); }
-.space-task-dot[data-status='blocked'] { background: var(--stream-alert); }
-.space-task-dot[data-status='in_review'] { background: var(--stream-you-ink); }
+.space-task-dot[data-status='in_progress'] { background: var(--link); }
+.space-task-dot[data-status='blocked'] { background: var(--destructive); }
+.space-task-dot[data-status='in_review'] { background: var(--warning); }
 .space-task-dot[data-status='done'] { background: var(--success); }
 /* A column lights while a card is dragged over it, so the drop has a target before it lands. */
-.space-task-column[data-drop='true'] { background: color-mix(in srgb, var(--stream-link) 8%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--stream-link) 35%, transparent); }
+.space-task-column[data-drop='true'] { background: color-mix(in srgb, var(--link) 8%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--link) 35%, transparent); }
 .space-task-tile:hover { border-color: color-mix(in srgb, var(--foreground) 22%, transparent); }
-.space-task-tile:has(.space-task-open:focus-visible) { outline: 2px solid var(--stream-link); outline-offset: 1px; }
+.space-task-tile:has(.space-task-open:focus-visible) { outline: 2px solid var(--ring); outline-offset: 1px; }
 /* A task's description or result where only a few lines fit: its Markdown, cut
    off after --task-excerpt-lines. The clamp gives the ellipsis; the height is the
    limit that holds when the Markdown is not plain lines (a code block, a list). */
@@ -407,7 +407,7 @@
 /* A status line, not a message (2026-12-07): a light sweeps across the words while the agent works, as a spinner turns beside them. */
 .spaces-agent-spinner {
   width: 12px; height: 12px; flex-shrink: 0; border-radius: var(--radius-full);
-  border: 1.5px solid color-mix(in srgb, currentColor 30%, transparent); border-top-color: var(--stream-link);
+  border: 1.5px solid color-mix(in srgb, currentColor 30%, transparent); border-top-color: var(--progress);
   animation: spaces-agent-spin 900ms linear infinite;
 }
 .spaces-agent-shimmer {

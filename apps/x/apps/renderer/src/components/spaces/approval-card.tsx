@@ -213,7 +213,7 @@ function ToolArguments({ args }: { args: Record<string, unknown> }) {
                 ))}
             </dl>
             {(more > 0 || cut) && (
-                <TextButton type="button" variant="stream" aria-expanded={all} className="mt-1.5 block text-sm" onClick={() => setAll((v) => !v)}>
+                <TextButton type="button" variant="link" aria-expanded={all} className="mt-1.5 block text-sm" onClick={() => setAll((v) => !v)}>
                     {all ? 'Show less' : more > 0 ? `Show all ${entries.length} arguments` : 'Show the full values'}
                 </TextButton>
             )}

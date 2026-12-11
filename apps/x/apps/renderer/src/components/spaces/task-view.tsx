@@ -322,7 +322,7 @@ export function TaskView({ orgId, space, spaceLabel, members, selfMemberId, self
                                     {task.outputs.map((o, at) => (
                                         <li data-reveal-host="" key={`${o.url}/${at}`} className="flex min-h-8 items-center gap-2 text-sm">
                                             <ExternalLink aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
-                                            <a href={o.url} target="_blank" rel="noreferrer" title={o.url} className="min-w-0 truncate font-medium text-[var(--stream-link)] hover:underline">{o.title}</a>
+                                            <a href={o.url} target="_blank" rel="noreferrer" title={o.url} className="min-w-0 truncate font-medium text-link hover:underline">{o.title}</a>
                                             {writable && (
                                                 <Reveal asChild>
                                                     <IconButton type="button" label={`Remove ${o.title}`} variant="destructive-ghost" size="sm" className="ml-auto shrink-0"

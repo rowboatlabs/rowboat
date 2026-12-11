@@ -131,7 +131,7 @@ export function ChartReviewDialog({ orgId, chart, draft, ops, problems, blockers
                     {problems.length > 0 && (
                         <Card asChild tone="danger" size="sm">
                             <section aria-label="Problems" className="mb-4">
-                                <SectionTitle as="h3" size="sm" className="flex items-center gap-1.5"><TriangleAlert aria-hidden="true" className="size-3.5 text-[var(--stream-alert)]" />{problems.length === 1 ? 'One thing to fix first' : `${problems.length} things to fix first`}</SectionTitle>
+                                <SectionTitle as="h3" size="sm" className="flex items-center gap-1.5"><TriangleAlert aria-hidden="true" className="size-3.5 text-destructive" />{problems.length === 1 ? 'One thing to fix first' : `${problems.length} things to fix first`}</SectionTitle>
                                 <ul className="mt-1.5 flex list-disc flex-col gap-1 pl-5 text-sm">
                                     {problems.map((problem, at) => (
                                         <li key={at}>

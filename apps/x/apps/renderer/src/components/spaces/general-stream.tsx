@@ -1482,7 +1482,7 @@ export function GeneralStream({
                             {peopleOnly ? (
                                 <>
                                     <span>To people only</span>
-                                    <TextButton variant="stream" onClick={() => setPeopleOnly(false)}>
+                                    <TextButton variant="link" onClick={() => setPeopleOnly(false)}>
                                         Include {followUp.displayName}
                                     </TextButton>
                                 </>
@@ -1507,7 +1507,7 @@ export function GeneralStream({
                             <X className="size-3.5" />
                         </IconButton>
                     ) : (
-                        <TextButton variant="stream" className="shrink-0" onClick={dismissImplicit}>
+                        <TextButton variant="link" className="shrink-0" onClick={dismissImplicit}>
                             New message instead
                         </TextButton>
                     )}

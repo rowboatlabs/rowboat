@@ -105,7 +105,7 @@ export function TaskHolds({ task, refs, className }: { task: Task; refs: readonl
             )}
             {blocked && (
                 <p data-task-blocked className="flex items-start gap-1.5 text-foreground">
-                    <OctagonAlert aria-hidden="true" className="mt-px size-3 shrink-0 text-[var(--stream-alert)]" /><span className="min-w-0 [overflow-wrap:anywhere]"><span className="font-medium">Blocked:</span> {blocked}</span>
+                    <OctagonAlert aria-hidden="true" className="mt-px size-3 shrink-0 text-destructive" /><span className="min-w-0 [overflow-wrap:anywhere]"><span className="font-medium">Blocked:</span> {blocked}</span>
                 </p>
             )}
         </div>
@@ -119,7 +119,7 @@ export function TaskFigures({ task, className }: { task: Task; className?: strin
     return (
         <span className={cn('inline-flex shrink-0 items-center gap-2.5 text-sm tabular-nums text-muted-foreground', className)}>
             {due && (
-                <span data-task-due className={cn('inline-flex items-center gap-1', due.overdue && 'font-medium text-[var(--stream-alert)]')} title={due.overdue ? 'Past its due date' : undefined}>
+                <span data-task-due className={cn('inline-flex items-center gap-1', due.overdue && 'font-medium text-destructive')} title={due.overdue ? 'Past its due date' : undefined}>
                     <CalendarClock aria-hidden="true" className="size-3" />{due.text}
                 </span>
             )}
@@ -251,7 +251,7 @@ export function TaskDoneEntry({ task, onOpen }: { task: Task; onOpen: () => void
                         {task.outputs.map((o, i) => (
                             <li key={`${o.url}/${i}`} className="flex min-w-0 items-center gap-1.5">
                                 <ExternalLink aria-hidden="true" className="size-3 shrink-0 text-muted-foreground" />
-                                <a href={o.url} target="_blank" rel="noreferrer" title={o.url} className="min-w-0 truncate font-medium text-[var(--stream-link)] hover:underline">{o.title}</a>
+                                <a href={o.url} target="_blank" rel="noreferrer" title={o.url} className="min-w-0 truncate font-medium text-link hover:underline">{o.title}</a>
                             </li>
                         ))}
                     </ul>
@@ -302,7 +302,7 @@ export function TaskCard({ task: posted }: { task: Task }) {
                 <TaskFigures task={task} />
             </div>
             {open && (
-                <TextButton type="button" variant="stream" onClick={() => {
+                <TextButton type="button" variant="link" onClick={() => {
                     // The task view draws this task at once: it has to know it before it has asked for it.
                     if (refs?.orgId) noteTasks(refs.orgId, [task])
                     open(task.id)

@@ -420,7 +420,7 @@ function PositionRun({ run, view }: { run: Extract<PositionRow, { kind: 'run' }>
                 data-pending={marked(edit?.pending.positions)} data-problem={marked(edit?.problems.positions)} data-drop={over || undefined}
                 // Folded, the row takes a member for its first open position.
                 {...(open ? {} : dropProps(edit, { kind: 'run', reportsTo, title: run.title }, over, setOver, false))}
-                className="space-chart-position flex min-h-9 w-full items-center gap-2 px-2.5 py-1.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-[var(--stream-link)]">
+                className="space-chart-position flex min-h-9 w-full items-center gap-2 px-2.5 py-1.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring">
                 <span className="min-w-0 flex-1 text-sm font-semibold leading-snug [overflow-wrap:anywhere]">{runLabel(run)}</span>
                 {!open && held.length > 0 && (
                     <span aria-hidden="true" className="flex shrink-0 -space-x-1">
@@ -469,7 +469,7 @@ function TeamLabel({ team, view }: { team: Team; view: CanvasView }) {
             {team.spaceName !== team.name && <span data-team-channel className="min-w-0 shrink truncate text-xs text-muted-foreground" title={`Its channel is #${team.spaceName}`}>in #{team.spaceName}</span>}
             <span className="min-w-0 flex-1" />
             {team.autonomous && (
-                <span data-team-autonomous role="img" aria-label="Autonomous channel" title={autonomyLine(team, view.members)} className="inline-flex shrink-0 items-center text-[var(--stream-you-ink)]">
+                <span data-team-autonomous role="img" aria-label="Autonomous channel" title={autonomyLine(team, view.members)} className="inline-flex shrink-0 items-center text-progress">
                     <Bot aria-hidden="true" className="size-3.5" />
                 </span>
             )}
@@ -515,7 +515,7 @@ function PositionHead({ position, view, below }: { position: Position; view: Can
                 // Exception (kit/button): the chart's drop slot for a new report, its dashed outline shows where a drop lands.
                 <Pressable type="button" data-add-report={position.id} aria-label={`Add a report to ${position.title}`} data-drop={over || undefined} onClick={() => edit.onAddReport(position.id)}
                     {...dropProps(edit, { kind: 'report', id: position.id }, over, setOver)}
-                    className="space-chart-add-report flex h-6 items-center justify-center gap-1 rounded-md text-xs text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--stream-link)]">
+                    className="space-chart-add-report flex h-6 items-center justify-center gap-1 rounded-md text-xs text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                     <Plus aria-hidden="true" className="size-3" />Add a report
                 </Pressable>
             )}

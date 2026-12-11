@@ -662,6 +662,8 @@
 
 .gmail-message-pre {
   margin: 0;
+  /* Exception (theme): an email's own default, as its HTML twin in email-view.tsx and
+     Gmail render one: Arial at 14px. */
   font: 14px/1.6 Arial, sans-serif;
   white-space: pre-wrap;
   word-wrap: break-word;
@@ -849,7 +851,7 @@
 }
 
 .rowboat-dock-notification-alert {
-  background: var(--stream-alert);
+  background: var(--destructive);
 }
 
 .rowboat-dock-tip {

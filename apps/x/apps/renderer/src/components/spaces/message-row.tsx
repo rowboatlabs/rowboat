@@ -493,7 +493,7 @@ function MessageRowImpl({
                             message.author.slack ? <SlackMessageBody body={message.body} /> : <SpaceMarkdown body={message.body} />
                         ) : null}
                         {long && (
-                            <TextButton variant="stream" aria-expanded={expanded} onClick={() => setExpanded((v) => !v)}
+                            <TextButton variant="link" aria-expanded={expanded} onClick={() => setExpanded((v) => !v)}
                                 className="mt-0.5 text-sm font-medium">
                                 {expanded ? 'Show less' : 'Show more'}
                             </TextButton>

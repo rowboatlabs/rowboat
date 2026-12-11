@@ -35,7 +35,8 @@ const RULES: Array<{ name: string, pattern: RegExp }> = [
     // A grey mixed from the ink reads cool beside the warm fills (how the Spaces header came to mismatch its rail).
     { name: 'fill mixed from ink (use bg-muted, bg-accent or bg-selected)', pattern: /(?<![\w-])bg-(?:foreground|primary|black)\/(?:\[0?\.(?:0\d*|1[0-2]?)\]|[1-9]|1[0-2])(?![\w.])/g },
     { name: 'named colour', pattern: /(?:color|background|fill|stroke|outline|border(?:-[a-z]+)?)\s*:\s*['"`]?(?:white|black|red|green|blue|gray|grey|silver|yellow|orange|purple|pink)\b/g },
-    { name: 'font size (name a step: text-sm, var(--text-sm))', pattern: /(?<![\w-])text-\[[0-9.]+(?:px|rem|pt)\]|font-size:\s*[0-9.]+(?:px|rem|pt)\b|fontSize:\s*(?:['"`][0-9.]+(?:px|rem|pt)?['"`]|[0-9.]+)/g },
+    // A clamp() or a font: shorthand writes a size too (2026-12-11).
+    { name: 'font size (name a step: text-sm, var(--text-sm))', pattern: /(?<![\w-])text-\[[0-9.]+(?:px|rem|pt)\]|font-size:\s*(?:clamp\([^;}\n]*?)?[0-9.]+(?:px|rem|pt)\b|(?<![\w-])font:[^;}\n]*?(?<![\w.-])[0-9.]+(?:px|rem|pt)\b|fontSize:\s*(?:['"`][0-9.]+(?:px|rem|pt)?['"`]|[0-9.]+)/g },
     // Tailwind draws nothing for a size name the theme doesn't define, so a typo or a retired step fails here.
     { name: 'size not on the scale', pattern: /(?<![\w-])text-(?:md|xxs|[3-9]xs|10xl)(?![\w-])/g },
     // Corners and shadows (2026-12-07, "corners and shadows" in rowboat). Plain `rounded` and `shadow` are Tailwind's own fixed values, outside the theme.
@@ -101,8 +102,11 @@ function stripComments(text: string, css: boolean): string {
 function violations(file: string): string[] {
     const text = stripComments(readFileSync(join(SRC, file), 'utf8'), file.endsWith('.css'))
     const lines = text.split('\n')
+    // A line may be excused by an "Exception (theme)" comment just above it, saying why.
+    const raw = readFileSync(join(SRC, file), 'utf8').split('\n')
     const found: string[] = []
     lines.forEach((line, i) => {
+        if (raw.slice(Math.max(0, i - 3), i).some((l) => /Exception \(theme\)/.test(l))) return
         for (const rule of RULES) {
             for (const match of line.matchAll(rule.pattern)) {
                 found.push(`${file}:${i + 1}  ${rule.name}: ${match[0].trim().slice(0, 60)}`)
@@ -223,6 +227,23 @@ describe('the theme', () => {
             return lines.flatMap((line, i) => /import\(?\s*['"](?![@]\/|\.)[^'"]+\.css['"]/.test(line) && !lines.slice(Math.max(0, i - 4), i).some((l) => /Exception/.test(l))
                 ? [`${file}:${i + 1}  a library's CSS imported from code, outside the layers (import it from a stylesheet with layer(vendor))`] : [])
         })
+        expect(found, found.join('\n')).toEqual([])
+    })
+
+    // Spaces' message dialect (2026-12-11, "theme hygiene" in rowboat): its link blue,
+    // its red and its amber had spread from messages into tasks, the calendar, the
+    // chart, unread dots and the kit's own TextButton, so Spaces had two blues, two
+    // reds and two ambers. The --stream-* colours are a message's own text; the rest
+    // names a role (link, destructive, warning, progress).
+    it('keeps the message colours to messages', () => {
+        const MESSAGES = new Set([
+            'components/spaces/message-row.tsx', 'components/spaces/message-link.tsx', 'components/spaces/space-markdown.tsx',
+            'components/spaces-view.tsx', // the "@you" chip, drawn as a mention of you is
+            'styles/message-prose.css', 'styles/space-composer.css', 'styles/spaces.css', 'styles/spaces-header.css',
+        ])
+        const found = files.filter((f) => !MESSAGES.has(f)).flatMap((file) =>
+            readFileSync(join(SRC, file), 'utf8').split('\n').flatMap((line, i) =>
+                /var\(--stream-/.test(line) ? [`${file}:${i + 1}  a message colour outside a message: ${line.trim().slice(0, 80)}`] : []))
         expect(found, found.join('\n')).toEqual([])
     })
 })
