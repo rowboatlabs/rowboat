@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Streamdown } from '@/components/streamdown'
-import '@/styles/live-note-panel.css'
 import * as analytics from '@/lib/analytics'
 import { Button, IconButton, RowButton, TextButton } from '@/components/kit/button'
 import { Switch } from '@/components/kit/switch'
@@ -290,7 +289,7 @@ export function LiveNoteSidebar({ filePath, onClose }: LiveNoteSidebarProps) {
           </Card>
         )}
         <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 py-12 text-center">
-          <RadioIcon className="size-8 text-muted-foreground/40" />
+          <RadioIcon className="size-8 text-ink-faint" />
           <div className="text-base font-medium text-foreground">This note is passive</div>
           <div className="text-sm text-muted-foreground max-w-[260px]">
             Make it live to have an agent keep its body up to date — describe what you want it to track and how often.
@@ -678,7 +677,7 @@ function LastRunTab({ live }: { live: LiveNote }) {
           </Card>
         )}
         {live.lastRunSummary && (
-          <Streamdown className="max-w-none text-foreground/85 [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_p]:my-2 [&_ul]:my-2 [&_ol]:my-2">
+          <Streamdown className="max-w-none text-foreground [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_p]:my-2 [&_ul]:my-2 [&_ol]:my-2">
             {live.lastRunSummary}
           </Streamdown>
         )}
@@ -896,7 +895,7 @@ function TriggersEditor({
               </div>
             </div>
           ) : (
-            <div className="text-sm leading-relaxed text-foreground/85">
+            <div className="text-sm leading-relaxed text-foreground">
               {triggers.eventMatchCriteria || <span className="italic text-muted-foreground">No criteria yet.</span>}
               <TextButton
                 type="button"

@@ -58,7 +58,7 @@ function Keycap({
         "inline-flex items-center justify-center rounded-md font-medium",
         size === "lg" ? "h-11 min-w-11 px-3 text-xl" : "h-8 min-w-8 px-2 text-sm",
         ghost
-          ? "border border-dashed border-muted-foreground/40 text-muted-foreground/60"
+          ? "border border-dashed border-muted-foreground/40 text-muted-foreground"
           : "border border-border bg-muted text-foreground shadow-[inset_0_-1.5px_0_var(--border)]",
       )}
     >

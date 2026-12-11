@@ -619,7 +619,7 @@ export function ModelSelector({
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <Button variant="ghost" size="sm" pill className="min-w-0">
-            <span className="min-w-0 truncate text-foreground/80">{getModelDisplayName(lockedModel.model)}</span>
+            <span className="min-w-0 truncate text-ink-secondary">{getModelDisplayName(lockedModel.model)}</span>
             {renderEffortBadge()}
             <ChevronDown className="size-3 shrink-0" />
           </Button>
@@ -689,7 +689,7 @@ export function ModelSelector({
               >
                 {/* Name in foreground vs muted effort — same hierarchy as the
                     list rows, else the two read as one undifferentiated label. */}
-                <span className="min-w-0 truncate text-foreground/80">
+                <span className="min-w-0 truncate text-ink-secondary">
                   {staticOptions
                     ? (value ? staticLabelFor(value.model) : (sentinel?.label ?? 'Model'))
                     : getModelDisplayName(value?.model || defaultModel?.model || 'Model')}

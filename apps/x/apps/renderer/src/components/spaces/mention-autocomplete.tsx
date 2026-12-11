@@ -318,7 +318,7 @@ export function MentionMenu({ anchor, candidates, index, onPick }: {
                     </span>
                 </RowButton>
             ))}
-            <div className="px-2 pb-0.5 pt-1 text-xs text-muted-foreground/80">↑↓ · ↵ or ⇥ to pick · esc</div>
+            <div className="px-2 pb-0.5 pt-1 text-xs text-muted-foreground">↑↓ · ↵ or ⇥ to pick · esc</div>
         </Card>,
         document.body,
     )

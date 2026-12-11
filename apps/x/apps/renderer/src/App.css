@@ -53,7 +53,7 @@
   --gm-text: var(--foreground);
   --gm-text-strong: var(--foreground);
   --gm-text-muted: var(--muted-foreground);
-  --gm-text-faint: color-mix(in oklab, var(--muted-foreground) 70%, var(--background));
+  --gm-text-faint: var(--muted-foreground); /* the inbox's dates and headers are words: not fainter (2026-12-11) */
   --gm-border: var(--border);
   --gm-accent: var(--primary);
   --gm-accent-hover: color-mix(in oklab, var(--primary) 90%, transparent);

@@ -274,7 +274,7 @@ function UpdateSettings() {
               <CheckCircle2 className="size-3.5 text-success shrink-0" />
               <span>
                 {`You're up to date! Rowboat v${status.version} is the latest version.`}
-                <span className="text-muted-foreground/60">
+                <span className="text-muted-foreground">
                   {` Checked at ${new Date(status.lastCheckedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`}
                 </span>
               </span>

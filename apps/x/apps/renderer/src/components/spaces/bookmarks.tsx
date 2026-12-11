@@ -49,7 +49,7 @@ function BookmarkRow({ authorId, authorName, postedAt, excerpt, topicLabel, onOp
                         <span className="text-muted-foreground">{formatFeedTime(postedAt)}</span>
                         <span className="min-w-0 truncate text-muted-foreground">· {topicLabel}</span>
                     </span>
-                    <span className="block truncate text-sm text-foreground/90">{excerpt}</span>
+                    <span className="block truncate text-sm text-foreground">{excerpt}</span>
                 </span>
             </ListRowTarget>
             {onRemove && (

@@ -24,7 +24,7 @@ export function FollowUpLine({ agentId, agentName, peopleOnly, onPeopleOnly, ver
                 {peopleOnly ? (
                     <>
                         <span className="text-sm">To people only</span>
-                        <span aria-hidden className="text-sm text-muted-foreground/60">·</span>
+                        <span aria-hidden className="text-sm text-ink-faint">·</span>
                         <TextButton
                             variant="stream"
                             onClick={() => onPeopleOnly(false)}

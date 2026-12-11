@@ -45,11 +45,11 @@ export function AutoBanner({ message, hint, actions, busy = false, onDismiss, di
                 <span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
                     <Route className="size-3.5 shrink-0" />
                     <span className="text-sm">{message}</span>
-                    {hint && <span className="text-sm text-muted-foreground/70">{hint}</span>}
+                    {hint && <span className="text-sm text-muted-foreground">{hint}</span>}
                 </span>
                 {actions.map((action, i) => (
                     <Fragment key={action.label}>
-                        {i > 0 && <span aria-hidden className="text-sm text-muted-foreground/60">·</span>}
+                        {i > 0 && <span aria-hidden className="text-sm text-ink-faint">·</span>}
                         <TextButton
                             type="button"
                             variant="inherit"

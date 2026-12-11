@@ -362,7 +362,7 @@
   flex-shrink: 0;
   width: 110px;
   font-size: var(--text-sm);
-  color: color-mix(in srgb, var(--foreground) 60%, transparent);
+  color: var(--muted-foreground);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -481,20 +481,6 @@
   background-color: color-mix(in srgb, var(--muted) 30%, transparent);
 }
 
-.tiptap-editor .ProseMirror .image-upload-placeholder .progress-bar {
-  width: 8rem;
-  height: 0.375rem;
-  background-color: var(--muted);
-  border-radius: 9999px;
-  overflow: hidden;
-}
-
-.tiptap-editor .ProseMirror .image-upload-placeholder .progress-bar > div {
-  height: 100%;
-  background-color: var(--primary);
-  transition: width 0.3s ease;
-}
-
 /* Task block */
 .tiptap-editor .ProseMirror .task-block-wrapper {
   margin: 8px 0;
@@ -542,11 +528,11 @@
   align-items: center;
   gap: 4px;
   font-size: var(--text-sm);
-  color: color-mix(in srgb, var(--foreground) 55%, transparent);
+  color: var(--muted-foreground);
 }
 
 .tiptap-editor .ProseMirror .task-block-last-run {
-  color: color-mix(in srgb, var(--foreground) 38%, transparent);
+  color: var(--muted-foreground);
 }
 /* =============================================================
    (Track inline chip and target-marker styles removed — tracks now
@@ -609,7 +595,6 @@
   border-right: 1px solid var(--border);
 }
 
-
 .tiptap-editor .ProseMirror .image-block-card,
 .tiptap-editor .ProseMirror .embed-block-card,
 .tiptap-editor .ProseMirror .iframe-block-card,
@@ -617,7 +602,6 @@
 .tiptap-editor .ProseMirror .table-block-card,
 .tiptap-editor .ProseMirror .calendar-block-card,
 .tiptap-editor .ProseMirror .email-block-card,
-.tiptap-editor .ProseMirror .email-draft-block-card,
 .tiptap-editor .ProseMirror .transcript-block-card,
 .tiptap-editor .ProseMirror .mermaid-block-card {
   position: relative;
@@ -636,7 +620,6 @@
 .tiptap-editor .ProseMirror .table-block-card:hover,
 .tiptap-editor .ProseMirror .calendar-block-card:hover,
 .tiptap-editor .ProseMirror .email-block-card:hover,
-.tiptap-editor .ProseMirror .email-draft-block-card:hover,
 .tiptap-editor .ProseMirror .transcript-block-card:hover,
 .tiptap-editor .ProseMirror .mermaid-block-card:hover {
   background-color: color-mix(in srgb, var(--muted) 70%, transparent);
@@ -649,7 +632,6 @@
 .tiptap-editor .ProseMirror .table-block-wrapper.ProseMirror-selectednode .table-block-card,
 .tiptap-editor .ProseMirror .calendar-block-wrapper.ProseMirror-selectednode .calendar-block-card,
 .tiptap-editor .ProseMirror .email-block-wrapper.ProseMirror-selectednode .email-block-card,
-.tiptap-editor .ProseMirror .email-draft-block-wrapper.ProseMirror-selectednode .email-draft-block-card,
 .tiptap-editor .ProseMirror .mermaid-block-wrapper.ProseMirror-selectednode .mermaid-block-card {
   outline: 2px solid var(--primary);
   outline-offset: 1px;
@@ -692,7 +674,7 @@
   align-items: center;
   gap: 6px;
   font-size: var(--text-sm);
-  color: color-mix(in srgb, var(--foreground) 50%, transparent);
+  color: var(--muted-foreground);
 }
 
 /* Image block */
@@ -704,7 +686,7 @@
 .tiptap-editor .ProseMirror .image-block-caption {
   margin-top: 6px;
   font-size: var(--text-sm);
-  color: color-mix(in srgb, var(--foreground) 55%, transparent);
+  color: var(--muted-foreground);
   text-align: center;
 }
 
@@ -712,7 +694,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  color: color-mix(in srgb, var(--foreground) 55%, transparent);
+  color: var(--muted-foreground);
   font-size: var(--text-sm);
 }
 
@@ -758,7 +740,7 @@
 .tiptap-editor .ProseMirror .embed-block-caption {
   margin-top: 6px;
   font-size: var(--text-sm);
-  color: color-mix(in srgb, var(--foreground) 55%, transparent);
+  color: var(--muted-foreground);
   text-align: center;
 }
 
@@ -766,7 +748,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  color: color-mix(in srgb, var(--foreground) 55%, transparent);
+  color: var(--muted-foreground);
   font-size: var(--text-sm);
 }
 
@@ -809,7 +791,7 @@
   background:
     radial-gradient(circle at top left, color-mix(in srgb, var(--primary) 10%, transparent), transparent 42%),
     linear-gradient(180deg, color-mix(in srgb, var(--muted) 88%, transparent), color-mix(in srgb, var(--background) 98%, transparent));
-  color: color-mix(in srgb, var(--foreground) 60%, transparent);
+  color: var(--muted-foreground);
   pointer-events: none;
   opacity: 1;
   transition: opacity 0.18s ease;
@@ -854,7 +836,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  color: color-mix(in srgb, var(--foreground) 55%, transparent);
+  color: var(--muted-foreground);
   font-size: var(--text-sm);
 }
 
@@ -882,7 +864,7 @@
   justify-content: center;
   height: 120px;
   font-size: var(--text-sm);
-  color: color-mix(in srgb, var(--foreground) 45%, transparent);
+  color: var(--muted-foreground);
 }
 
 .tiptap-editor .ProseMirror .chart-block-error-msg {
@@ -898,7 +880,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  color: color-mix(in srgb, var(--foreground) 55%, transparent);
+  color: var(--muted-foreground);
   font-size: var(--text-sm);
 }
 
@@ -932,7 +914,7 @@
 .tiptap-editor .ProseMirror .table-block-table td {
   padding: 5px 10px;
   border-bottom: 1px solid var(--border);
-  color: color-mix(in srgb, var(--foreground) 80%, transparent);
+  color: var(--ink-secondary);
 }
 
 .tiptap-editor .ProseMirror .table-block-table tr:last-child td {
@@ -941,7 +923,7 @@
 
 .tiptap-editor .ProseMirror .table-block-empty {
   text-align: center;
-  color: color-mix(in srgb, var(--foreground) 45%, transparent);
+  color: var(--muted-foreground);
   padding: 16px 10px !important;
 }
 
@@ -949,7 +931,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  color: color-mix(in srgb, var(--foreground) 55%, transparent);
+  color: var(--muted-foreground);
   font-size: var(--text-sm);
 }
 
@@ -958,7 +940,7 @@
   font-size: var(--text-base);
   font-weight: 500;
   margin-bottom: 4px;
-  color: color-mix(in srgb, var(--foreground) 70%, transparent);
+  color: var(--ink-secondary);
   letter-spacing: 0.01em;
 }
 
@@ -969,14 +951,14 @@
   justify-content: center;
   height: 60px;
   font-size: var(--text-base);
-  color: color-mix(in srgb, var(--foreground) 45%, transparent);
+  color: var(--muted-foreground);
 }
 
 .tiptap-editor .ProseMirror .calendar-block-error {
   display: flex;
   align-items: center;
   gap: 6px;
-  color: color-mix(in srgb, var(--foreground) 55%, transparent);
+  color: var(--muted-foreground);
   font-size: var(--text-sm);
 }
 
@@ -1015,7 +997,7 @@
 .tiptap-editor .ProseMirror .calendar-block-weekday {
   font-size: var(--text-xs);
   font-weight: 500;
-  color: color-mix(in srgb, var(--foreground) 45%, transparent);
+  color: var(--muted-foreground);
   line-height: 1;
   letter-spacing: 0.05em;
   margin-bottom: 2px;
@@ -1025,7 +1007,7 @@
   font-size: var(--text-3xl);
   font-weight: 400;
   line-height: 1;
-  color: color-mix(in srgb, var(--foreground) 65%, transparent);
+  color: var(--ink-secondary);
   width: 40px;
   height: 40px;
   display: flex;
@@ -1241,14 +1223,14 @@
 
 .tiptap-editor .ProseMirror .email-gmail-date {
   font-size: var(--text-sm);
-  color: color-mix(in srgb, var(--foreground) 50%, transparent);
+  color: var(--muted-foreground);
   white-space: nowrap;
   flex-shrink: 0;
 }
 
 .tiptap-editor .ProseMirror .email-gmail-bottom-row {
   font-size: var(--text-sm);
-  color: color-mix(in srgb, var(--foreground) 55%, transparent);
+  color: var(--muted-foreground);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1256,18 +1238,18 @@
 }
 
 .tiptap-editor .ProseMirror .email-gmail-subject {
-  color: color-mix(in srgb, var(--foreground) 80%, transparent);
+  color: var(--ink-secondary);
   font-weight: 500;
 }
 
 .tiptap-editor .ProseMirror .email-gmail-snippet {
-  color: color-mix(in srgb, var(--foreground) 45%, transparent);
+  color: var(--muted-foreground);
 }
 
 /* Chevron */
 .tiptap-editor .ProseMirror .email-gmail-chevron {
   flex-shrink: 0;
-  color: color-mix(in srgb, var(--foreground) 40%, transparent);
+  color: var(--ink-faint);
   transition: transform 0.15s ease;
 }
 
@@ -1327,7 +1309,7 @@
 
 .tiptap-editor .ProseMirror .email-gmail-exp-to-date {
   font-size: var(--text-sm);
-  color: color-mix(in srgb, var(--foreground) 50%, transparent);
+  color: var(--muted-foreground);
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
@@ -1335,13 +1317,13 @@
 }
 
 .tiptap-editor .ProseMirror .email-gmail-exp-fulldate {
-  color: color-mix(in srgb, var(--foreground) 40%, transparent);
+  color: var(--muted-foreground);
 }
 
 /* Email body */
 .tiptap-editor .ProseMirror .email-gmail-exp-body {
   font-size: var(--text-base);
-  color: color-mix(in srgb, var(--foreground) 80%, transparent);
+  color: var(--ink-secondary);
   white-space: pre-wrap;
   line-height: 1.6;
   padding-left: 50px;
@@ -1360,12 +1342,12 @@
   font-weight: 500;
   text-transform: uppercase;
   letter-spacing: 0.07em;
-  color: color-mix(in srgb, var(--foreground) 40%, transparent);
+  color: var(--muted-foreground);
 }
 
 .tiptap-editor .ProseMirror .email-gmail-exp-history-body {
   font-size: var(--text-sm);
-  color: color-mix(in srgb, var(--foreground) 55%, transparent);
+  color: var(--muted-foreground);
   line-height: 1.55;
   white-space: pre-wrap;
   padding-left: 12px;
@@ -1397,7 +1379,7 @@
 
 .tiptap-editor .ProseMirror .email-gmail-compose-to-addr {
   font-size: var(--text-sm);
-  color: color-mix(in srgb, var(--foreground) 70%, transparent);
+  color: var(--ink-secondary);
 }
 
 /* The reply body is a bare kit Textarea (kit/field.tsx, 2026-12-08): the
@@ -1418,19 +1400,12 @@
 }
 
 /* Action buttons */
-.tiptap-editor .ProseMirror .email-gmail-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding-left: 50px;
-}
 
-.tiptap-editor .ProseMirror .email-block-error,
-.tiptap-editor .ProseMirror .email-draft-block-error {
+.tiptap-editor .ProseMirror .email-block-error {
   display: flex;
   align-items: center;
   gap: 6px;
-  color: color-mix(in srgb, var(--foreground) 55%, transparent);
+  color: var(--muted-foreground);
   font-size: var(--text-base);
 }
 
@@ -1450,7 +1425,7 @@
   font-size: var(--text-base);
   font-weight: 500;
   margin-bottom: 4px;
-  color: color-mix(in srgb, var(--foreground) 70%, transparent);
+  color: var(--ink-secondary);
   letter-spacing: 0.01em;
 }
 
@@ -1528,7 +1503,7 @@
 
 .tiptap-editor .ProseMirror .email-inbox-date {
   font-size: var(--text-sm);
-  color: color-mix(in srgb, var(--foreground) 50%, transparent);
+  color: var(--muted-foreground);
   white-space: nowrap;
   flex-shrink: 0;
 }
@@ -1546,14 +1521,14 @@
 }
 
 .tiptap-editor .ProseMirror .email-inbox-snippet {
-  color: color-mix(in srgb, var(--foreground) 45%, transparent);
+  color: var(--muted-foreground);
   font-weight: 400;
 }
 
 /* Expand chevron */
 .tiptap-editor .ProseMirror .email-inbox-chevron {
   flex-shrink: 0;
-  color: color-mix(in srgb, var(--foreground) 35%, transparent);
+  color: var(--ink-faint);
   transition: transform 0.15s ease;
 }
 
@@ -1597,13 +1572,13 @@
 }
 
 .tiptap-editor .ProseMirror .transcript-text {
-  color: color-mix(in srgb, var(--foreground) 75%, transparent);
+  color: var(--ink-secondary);
 }
 
 .tiptap-editor .ProseMirror .transcript-raw {
   font-size: var(--text-sm);
   line-height: 1.6;
-  color: color-mix(in srgb, var(--foreground) 70%, transparent);
+  color: var(--ink-secondary);
   white-space: pre-wrap;
   word-break: break-word;
 }
@@ -1612,7 +1587,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  color: color-mix(in srgb, var(--foreground) 55%, transparent);
+  color: var(--muted-foreground);
   font-size: var(--text-sm);
 }
 
@@ -1679,9 +1654,8 @@
 
 .meeting-event-dropdown-time {
   font-size: var(--text-sm);
-  color: color-mix(in srgb, var(--foreground) 50%, transparent);
+  color: var(--muted-foreground);
 }
-
 
 /* Read-only renderer used by surfaces that need rich blocks without editor chrome. */
 .rich-markdown-viewer {

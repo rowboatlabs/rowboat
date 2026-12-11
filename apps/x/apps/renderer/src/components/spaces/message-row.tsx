@@ -363,7 +363,7 @@ function MessageRowImpl({
             onAnimationEnd={arriving && !entered ? (e) => { if (e.target === e.currentTarget) setEntered(true) } : undefined}
         >
             {continuation ? (
-                <span title={formatFullTimestamp(message.postedAt)} className={cn('shrink-0 pt-1 text-right text-xs leading-[22px] tabular-nums text-muted-foreground/0 group-hover/msg:text-muted-foreground', gutter)}>
+                <span title={formatFullTimestamp(message.postedAt)} className={cn('shrink-0 pt-1 text-right text-xs leading-[22px] tabular-nums text-transparent group-hover/msg:text-muted-foreground', gutter)}>
                     {!timeAside && formatFeedTime(message.postedAt).replace(/^Yesterday /, '')}
                 </span>
             ) : message.author.slack && !mappedSender ? <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-full bg-muted text-sm" title="Imported Slack profile">{name.slice(0, 1)}</span> : (
@@ -433,7 +433,7 @@ function MessageRowImpl({
                                 </div>
                             )}
                             <div className="flex items-center gap-2 px-2 pb-2 pt-1 text-sm">
-                                <span className="text-muted-foreground/70">Enter to save · Esc to cancel</span>
+                                <span className="text-muted-foreground">Enter to save · Esc to cancel</span>
                                 <Button variant="outline" size="sm" className="ml-auto" onClick={() => setEdit(null)}>Cancel</Button>
                                 <Button size="sm" disabled={!edit.text.trim() && edit.images.length === 0} onClick={commitEdit}>Save</Button>
                             </div>
@@ -499,7 +499,7 @@ function MessageRowImpl({
                             </TextButton>
                         )}
                         {message.editedAt && (
-                            <span title={formatFullTimestamp(message.editedAt)} className="ml-1 text-xs text-muted-foreground/70">(edited)</span>
+                            <span title={formatFullTimestamp(message.editedAt)} className="ml-1 text-xs text-muted-foreground">(edited)</span>
                         )}
                         {!collapsed && !message.author.slack && <MessageLinkCards body={message.body} messageId={message.id} />}
                         {!collapsed && !message.author.slack && <MessageLinkPreview body={message.body} messageId={message.id} />}

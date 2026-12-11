@@ -196,8 +196,8 @@ export function PublishDialog({ folder, appName, published, onClose, onPublished
                   {doneStep
                     ? <CheckCircle2 className="size-4 text-success" />
                     : phase === 'error'
-                      ? <XCircle className="size-4 text-muted-foreground/40" />
-                      : active ? <Loader2 className="size-4 text-muted-foreground/40" /> : <Spinner size="md" className="text-muted-foreground" />}
+                      ? <XCircle className="size-4 text-ink-faint" />
+                      : active ? <Loader2 className="size-4 text-ink-faint" /> : <Spinner size="md" className="text-muted-foreground" />}
                   <span className={doneStep ? '' : 'text-muted-foreground'}>{label}</span>
                 </div>
               )

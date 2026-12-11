@@ -178,7 +178,7 @@ export function ArtifactsSummary({ groups, working, railOpen, onToggleRail, entr
                     <span>No files changed here yet</span>
                 ) : (
                     <span className="truncate">
-                        <span className="font-medium text-foreground/90">{groups.length} {groups.length === 1 ? 'file' : 'files'} changed here</span>
+                        <span className="font-medium text-foreground">{groups.length} {groups.length === 1 ? 'file' : 'files'} changed here</span>
                         <span> · {groups.map((g) => g.assetPath).join(', ')}</span>
                     </span>
                 )}
@@ -205,11 +205,11 @@ export function UnifiedDiff({ unified }: { unified: string }) {
                         key={i}
                         className={cn(
                             'px-2.5',
-                            kind === 'meta' && 'text-muted-foreground/70',
+                            kind === 'meta' && 'text-muted-foreground',
                             kind === 'hunk' && 'bg-muted/60 text-muted-foreground',
                             kind === 'add' && 'bg-success/10 text-success',
                             kind === 'del' && 'bg-destructive/10 text-destructive',
-                            kind === 'ctx' && 'text-foreground/80',
+                            kind === 'ctx' && 'text-ink-secondary',
                         )}
                     >
                         {line || ' '}

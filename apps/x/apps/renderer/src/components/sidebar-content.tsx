@@ -377,7 +377,7 @@ function SyncStatusBar() {
                     key={`${event.runId}-${event.ts}-${idx}`}
                     className="flex items-start gap-2 rounded-xs px-2 py-1 text-sm hover:bg-accent"
                   >
-                    <span className="shrink-0 text-2xs leading-4 text-muted-foreground/70">
+                    <span className="shrink-0 text-2xs leading-4 text-muted-foreground">
                       {formatEventTime(event.ts)}
                     </span>
                     <span className="shrink-0">
@@ -386,7 +386,7 @@ function SyncStatusBar() {
                       </Badge>
                     </span>
                     <div className="min-w-0 flex-1">
-                      <p className="leading-4 text-foreground/80">{event.message}</p>
+                      <p className="leading-4 text-ink-secondary">{event.message}</p>
                       {event.type === 'error' && (
                         <p
                           className="truncate text-xs leading-4 text-destructive/90"
@@ -1062,7 +1062,7 @@ export function SidebarContentPanel({
 
         <SidebarSection id="chats" label="Chats" tourId="nav-chats">
           {recentChats.length === 0 ? (
-            <p className="px-2.5 py-1.5 text-sm text-sidebar-foreground/45">
+            <p className="px-2.5 py-1.5 text-sm text-muted-foreground">
               Your recent chats show up here.
             </p>
           ) : (

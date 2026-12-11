@@ -53,7 +53,7 @@ export function ActivityRow({ item, names, spaceNames, onOpen, compact = false }
                     </span>
                     <span className="ml-auto shrink-0 text-sm tabular-nums text-muted-foreground">{formatFeedTime(item.at)}</span>
                 </span>
-                <span className={cn('mt-1 line-clamp-2 block text-base leading-relaxed', item.unread ? 'text-foreground/90' : 'text-muted-foreground')}>
+                <span className={cn('mt-1 line-clamp-2 block text-base leading-relaxed', item.unread ? 'text-foreground' : 'text-muted-foreground')}>
                     {item.kind === 'reaction' && <span className="text-muted-foreground">You: </span>}
                     {excerpt || <span className="italic text-muted-foreground">(no text)</span>}
                 </span>

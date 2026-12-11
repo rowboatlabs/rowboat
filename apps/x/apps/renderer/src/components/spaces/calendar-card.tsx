@@ -55,14 +55,14 @@ export function EventSummary({ entry: whole, occurrence }: { entry: Entry; occur
             <div className="min-w-0 flex-1">
                 <div className={cn('text-base font-semibold leading-snug [overflow-wrap:anywhere]', cancelled && 'text-muted-foreground line-through')}>{entry.title}</div>
                 <div className="mt-0.5 text-sm leading-snug text-muted-foreground">
-                    {cancelled ? <span className="font-medium text-foreground/80">Cancelled · </span> : null}
+                    {cancelled ? <span className="font-medium text-ink-secondary">Cancelled · </span> : null}
                     {eventWhen(entry)}
                 </div>
                 {repeats && !cancelled && (
                     <div className="mt-0.5 flex items-center gap-1 text-sm text-muted-foreground"><Repeat aria-hidden="true" className="size-3 shrink-0" />Repeats {repeats}</div>
                 )}
                 {entry.description && !cancelled && (
-                    <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-foreground/90 [overflow-wrap:anywhere]">{entry.description}</p>
+                    <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-foreground [overflow-wrap:anywhere]">{entry.description}</p>
                 )}
                 {entry.attendees.length > 0 && (
                     <ul aria-label="For" className="mt-2 flex flex-wrap gap-x-3 gap-y-1">

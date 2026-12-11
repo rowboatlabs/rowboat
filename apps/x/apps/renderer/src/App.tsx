@@ -844,7 +844,7 @@ function AppModeTabs({ mode, onSelect }: { mode: AppMode; onSelect: (mode: AppMo
 function ClearedTitle({ children }: { children: React.ReactNode }) {
   const ref = useRef<HTMLSpanElement | null>(null)
   useTitlebarTabsClearance(ref)
-  return <span ref={ref} className="truncate text-base font-medium text-foreground/80">{children}</span>
+  return <span ref={ref} className="truncate text-base font-medium text-ink-secondary">{children}</span>
 }
 
 /** Main content header. Expanded, the panel absorbs the fixed toggle cluster

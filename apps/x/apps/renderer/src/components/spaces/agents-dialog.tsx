@@ -156,7 +156,7 @@ function AgentChoiceRow({ choice, onPick }: { choice: AgentChoice; onPick: (plac
                                 aria-label={`${choice.label} on ${place.label}`}
                                 onClick={() => onPick(place.id)}
                             >
-                                <span className="flex size-4 items-center justify-center text-foreground/80"><PlaceMark id={place.id} /></span>
+                                <span className="flex size-4 items-center justify-center text-ink-secondary"><PlaceMark id={place.id} /></span>
                                 {place.label}
                             </Button>
                         ))}

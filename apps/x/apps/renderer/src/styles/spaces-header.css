@@ -104,8 +104,6 @@
 @media (prefers-reduced-motion: reduce) { .spaces-rail-reveal { animation: none; } }
 
 /* Inside the title and people popovers (their rows are kit RowButtons, spaces-view.tsx MENU_ROW). */
-.spaces-menu-hint { margin-left: auto; font-size: var(--text-sm); color: var(--muted-foreground); }
-.spaces-menu-label { padding: 6px 10px 2px; font-size: var(--text-sm); color: var(--muted-foreground); }
 .spaces-menu-sep { height: 1px; margin: 6px 4px; background: var(--border); }
 
 /* A popover that swaps to a sub-view (bookmarks, invite) slides it in. */

@@ -54,7 +54,7 @@ export function CodeFileViewer({
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex items-center gap-2 border-b px-3 py-1.5">
-        <span className="min-w-0 flex-1 truncate font-mono text-sm text-foreground/90" title={path}>{path}</span>
+        <span className="min-w-0 flex-1 truncate font-mono text-sm text-foreground" title={path}>{path}</span>
         <IconButton label="Close file" onClick={onClose} tooltip="Close file">
           <X className="size-3.5" />
         </IconButton>

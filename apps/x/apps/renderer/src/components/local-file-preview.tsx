@@ -26,7 +26,7 @@ export function LocalFilePreview({ path, onClose }: { path: string; onClose: () 
   const source = useMemo(() => file ? createLocalFileSource(file) : null, [file])
   return <section aria-label="File preview" className="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-background">
     <PaneHeader className="gap-2 px-3 text-sm text-muted-foreground">
-      <span className="min-w-0 flex-1 truncate font-mono text-foreground/80" title={path}>{file?.name ?? path.split(/[\\/]/).pop()}</span>
+      <span className="min-w-0 flex-1 truncate font-mono text-ink-secondary" title={path}>{file?.name ?? path.split(/[\\/]/).pop()}</span>
       <IconButton type="button" label="Open in Finder" size="sm" onClick={() => { void window.ipc.invoke('shell:showItemInFolder', { path }).catch((e) => toast.error(String(e))) }}><FolderOpen /></IconButton>
       <IconButton type="button" label="Close file preview" size="sm" onClick={onClose}><X /></IconButton>
     </PaneHeader>

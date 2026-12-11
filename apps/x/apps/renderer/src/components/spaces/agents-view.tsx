@@ -129,7 +129,7 @@ function Group({ title, count, children }: { title: string; count: number; child
         <section aria-label={title} className="mt-10 first:mt-6">
             <SectionTitle size="label" className="mb-3 flex items-baseline gap-2">
                 {title}
-                {count > 0 && <span className="tabular-nums text-muted-foreground/70">{count}</span>}
+                {count > 0 && <span className="tabular-nums text-muted-foreground">{count}</span>}
             </SectionTitle>
             <ul className="grid grid-cols-[repeat(auto-fill,minmax(210px,1fr))] gap-3">{children}</ul>
         </section>
@@ -313,7 +313,7 @@ function AgentCard({ orgId, agent, owner, spaceNames, isAdmin, onOpenSettings }:
 }
 
 function SpacesBadge({ names }: { names: string[] }) {
-    if (names.length === 0) return <span className="shrink-0 text-muted-foreground/70">No shared spaces</span>
+    if (names.length === 0) return <span className="shrink-0 text-muted-foreground">No shared spaces</span>
     return (
         <Tooltip>
             <TooltipTrigger asChild>
@@ -350,7 +350,7 @@ function NewAgentCard({ creates, onNew }: { creates: boolean; onNew: () => void 
                     <Plus className="size-4" />
                 </span>
                 New agent
-                <span className="max-w-[16rem] px-4 text-center text-xs leading-snug text-muted-foreground/80">{hint.charAt(0).toUpperCase() + hint.slice(1)}</span>
+                <span className="max-w-[16rem] px-4 text-center text-xs leading-snug text-muted-foreground">{hint.charAt(0).toUpperCase() + hint.slice(1)}</span>
             </Pressable>
         </li>
     )

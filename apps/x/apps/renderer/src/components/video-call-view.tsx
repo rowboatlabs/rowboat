@@ -117,7 +117,7 @@ export function VideoCallView({
   return (
     <div className="dark fixed inset-0 z-[100] flex flex-col bg-ground text-foreground">
       {practiceMode && (
-        <span className="absolute left-4 top-4 z-10 flex items-center gap-1.5 rounded-full bg-muted px-3 py-1 text-sm font-medium text-foreground/90">
+        <span className="absolute left-4 top-4 z-10 flex items-center gap-1.5 rounded-full bg-muted px-3 py-1 text-sm font-medium text-foreground">
           <Presentation className="size-3.5" />
           Practice session
         </span>
@@ -204,7 +204,7 @@ export function VideoCallView({
       {/* Captions */}
       <div className="flex h-14 items-center justify-center px-6">
         {caption && (
-          <div className="max-w-3xl truncate rounded-lg bg-scrim px-4 py-2 text-base text-foreground/90">
+          <div className="max-w-3xl truncate rounded-lg bg-scrim px-4 py-2 text-base text-foreground">
             <span className="mr-2 font-semibold text-foreground">{caption.who}:</span>
             {caption.text}
           </div>
@@ -216,7 +216,7 @@ export function VideoCallView({
           un-maximised) window, and an un-wrapped row pushed End call clean
           off the screen edge. */}
       <div className="flex flex-wrap items-center justify-center gap-3 px-4 pb-5">
-        <span className="flex h-10 min-w-0 max-w-full items-center gap-2 rounded-full bg-muted px-4 text-sm font-medium text-foreground/90">
+        <span className="flex h-10 min-w-0 max-w-full items-center gap-2 rounded-full bg-muted px-4 text-sm font-medium text-foreground">
           {/* Muted overrides the PTT hint — pressing to talk does nothing
               while muted. Thinking/speaking still show: output continues. */}
           {micMuted && (status === 'idle' || status === 'listening') ? (
@@ -254,7 +254,7 @@ export function VideoCallView({
                 'flex h-10 items-center gap-2 rounded-full px-4 text-base font-medium transition-colors select-none',
                 pttStatus !== 'idle'
                   ? 'bg-success text-on-color hover:bg-success/85'
-                  : 'bg-secondary text-foreground/90 hover:bg-secondary/80',
+                  : 'bg-secondary text-foreground hover:bg-secondary/80',
                 micMuted && 'opacity-50'
               )}
               aria-label={pttStatus === 'idle' ? 'Hold to talk' : pttStatus === 'locked' ? 'Tap to send' : 'Release to send'}

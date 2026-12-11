@@ -71,7 +71,7 @@ const ToolLeadGlyph = ({ state }: { state: ToolUIPart["state"] }) => (
     {state === "output-error" ? (
       <span className="size-1.5 rounded-full bg-destructive" />
     ) : state === "output-available" ? (
-      <ChevronDownIcon className="size-3 text-muted-foreground/50 transition-transform group-data-[state=open]/row:rotate-180" />
+      <ChevronDownIcon className="size-3 text-ink-faint transition-transform group-data-[state=open]/row:rotate-180" />
     ) : (
       <Spinner size="xs" className="text-muted-foreground" />
     )}
@@ -135,7 +135,7 @@ export const ToolHeader = ({
               row.detailMono && "font-mono text-sm"
             )}
           >
-            {row.dimPrefix && <span className="text-muted-foreground/50">{row.dimPrefix}</span>}
+            {row.dimPrefix && <span className="text-muted-foreground">{row.dimPrefix}</span>}
             {row.detail}
           </span>
         )}
@@ -146,7 +146,7 @@ export const ToolHeader = ({
           </span>
         )}
         {row.stat && (
-          <span className={cn("shrink-0 tabular-nums", failed ? "text-destructive" : "text-muted-foreground/60")}>
+          <span className={cn("shrink-0 tabular-nums", failed ? "text-destructive" : "text-muted-foreground")}>
             {row.stat}
           </span>
         )}
@@ -154,7 +154,7 @@ export const ToolHeader = ({
           {autoApproved && (
             <Tooltip>
               <TooltipTrigger asChild>
-                <ShieldCheckIcon className="size-3 text-muted-foreground/50" />
+                <ShieldCheckIcon className="size-3 text-ink-faint" />
               </TooltipTrigger>
               <TooltipContent side="bottom" align="end" className="max-w-sm">
                 Auto-approved: {autoApproved.reason}
@@ -163,7 +163,7 @@ export const ToolHeader = ({
           )}
           {(hideLeadIcon || !done) && (
             <Reveal asChild>
-              <ChevronDownIcon className="size-3 text-muted-foreground/50 transition-[opacity,transform] group-data-[state=open]/row:rotate-180" />
+              <ChevronDownIcon className="size-3 text-ink-faint transition-[opacity,transform] group-data-[state=open]/row:rotate-180" />
             </Reveal>
           )}
         </span>
@@ -293,7 +293,7 @@ export const ToolGroupComponent = ({ group, isToolOpen, onToolOpenChange, getAut
       >
         {isCompleted ? (
           <ChevronDownIcon
-            className={cn("size-3 shrink-0 text-muted-foreground/50 transition-transform", open && "rotate-180")}
+            className={cn("size-3 shrink-0 text-ink-faint transition-transform", open && "rotate-180")}
           />
         ) : (
           <Spinner size="xs" className="shrink-0 text-muted-foreground" />
@@ -301,7 +301,7 @@ export const ToolGroupComponent = ({ group, isToolOpen, onToolOpenChange, getAut
         <span className={cn("shrink-0 font-medium", isCompleted ? "text-muted-foreground" : "text-foreground")}>
           {summaryText}
         </span>
-        {actions && <span className="min-w-0 truncate text-muted-foreground/60">· {actions}</span>}
+        {actions && <span className="min-w-0 truncate text-muted-foreground">· {actions}</span>}
       </CollapsibleTrigger>
       <CollapsibleContent className="overflow-hidden data-[state=open]:animate-[collapsible-down_0.09s_ease-out] data-[state=closed]:animate-[collapsible-up_0.08s_ease-in]">
         <div className="ml-[5px] flex flex-col border-l border-border/70 pl-2.5">

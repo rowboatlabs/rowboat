@@ -485,7 +485,7 @@ function FolderDetail({
         </Button>
         {crumbs.map((c, i) => (
           <span key={c.path} className="flex min-w-0 items-center gap-1.5">
-            <ChevronRight className="size-3.5 shrink-0 text-muted-foreground/50" />
+            <ChevronRight className="size-3.5 shrink-0 text-ink-faint" />
             {i === crumbs.length - 1 ? (
               <span className="truncate font-medium text-foreground">{c.name}</span>
             ) : (

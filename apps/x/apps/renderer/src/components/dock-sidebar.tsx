@@ -498,7 +498,7 @@ function SyncActivityLog({ onErrors }: { onErrors: (errors: Map<string, string>)
               key={`${event.runId}-${event.ts}-${idx}`}
               className="flex items-start gap-2 rounded-xs px-2 py-1 text-sm hover:bg-accent"
             >
-              <span className="shrink-0 text-2xs leading-4 text-muted-foreground/70">
+              <span className="shrink-0 text-2xs leading-4 text-muted-foreground">
                 {formatEventTime(event.ts)}
               </span>
               <span className="shrink-0">
@@ -507,7 +507,7 @@ function SyncActivityLog({ onErrors }: { onErrors: (errors: Map<string, string>)
                 </Badge>
               </span>
               <div className="min-w-0 flex-1">
-                <p className="leading-4 text-foreground/80">{event.message}</p>
+                <p className="leading-4 text-ink-secondary">{event.message}</p>
                 {event.type === 'error' && (
                   <p
                     className="truncate text-xs leading-4 text-destructive/90"
@@ -1573,7 +1573,7 @@ export function DockSidebar({
               </div>
             </div>
             {/* Exception (kit/badge): the switcher's key hint, a sentence on frosted glass, not a label. */}
-            <div className="rounded-full bg-background/60 px-3 py-1 text-xs text-foreground/45 backdrop-blur-md">
+            <div className="rounded-full bg-background/60 px-3 py-1 text-xs text-muted-foreground backdrop-blur-md">
               hold ⌥ or ⌃, tap Tab or ` to cycle · release to switch · Esc to cancel
             </div>
           </div>
@@ -1656,7 +1656,7 @@ function ChatsFlyout({
   return (
     <div data-dock-flyout="" data-slot="dock-overlay" data-state="open" className="rowboat-dock-flyout titlebar-no-drag" style={{ left: DOCK_FLYOUT_LEFT_PX }}>
       <div className="flex items-center justify-between px-2 pb-2.5 pt-1 text-sm">
-        <span className="text-sm font-bold text-foreground/70">Chats</span>
+        <span className="text-sm font-bold text-ink-secondary">Chats</span>
         {onNewChat && (
           <TextButton
             type="button"
@@ -1714,7 +1714,7 @@ function ChatsFlyout({
                     <MessageSquare className="size-4 shrink-0 text-muted-foreground" />
                     <span className="min-w-0 flex-1 truncate pr-5">{chat.title || '(Untitled chat)'}</span>
                     {pinnedChatIds.includes(chat.id) && (
-                      <Pin className="size-3 shrink-0 text-muted-foreground/70 transition-opacity group-hover/chat-row:opacity-0" />
+                      <Pin className="size-3 shrink-0 text-muted-foreground transition-opacity group-hover/chat-row:opacity-0" />
                     )}
                   </RowButton>
                 </SidebarChatContextMenu>
@@ -1806,7 +1806,7 @@ function SpacesFlyout({
   return (
     <div data-dock-flyout="" data-slot="dock-overlay" data-state="open" className="rowboat-dock-flyout titlebar-no-drag" style={{ left: DOCK_FLYOUT_LEFT_PX }}>
       <div className="flex items-center justify-between px-2 pb-2.5 pt-1 text-sm">
-        <span className="text-sm font-bold text-foreground/70">Spaces</span>
+        <span className="text-sm font-bold text-ink-secondary">Spaces</span>
         <TextButton
           type="button"
           onClick={onAddOrg}
@@ -2070,7 +2070,7 @@ function FlyoutOrgRows({ org, activeSpace, unread, onOpenSpace, onOpenActivity, 
       )}
       {/* Direct messages — a DM is a space with a two-person roster; the row is the person. */}
       {directsOn && (
-        <div className="flex h-6 items-end pl-5 pr-2.5 text-xs font-medium uppercase tracking-wide text-muted-foreground/70">
+        <div className="flex h-6 items-end pl-5 pr-2.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
           <span className="truncate">Direct messages</span>
         </div>
       )}

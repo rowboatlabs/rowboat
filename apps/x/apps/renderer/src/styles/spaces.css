@@ -295,7 +295,7 @@
   --fc-classic-muted: var(--muted);
   --fc-classic-strong: var(--selected);
   --fc-classic-foreground: var(--foreground);
-  --fc-classic-faint-foreground: color-mix(in srgb, var(--muted-foreground) 60%, transparent);
+  --fc-classic-faint-foreground: var(--ink-faint); /* the days outside the month */
   --fc-classic-muted-foreground: var(--muted-foreground);
   /* A hairline grid (2026-12-10): the lines order the days, they are not content. */
   --fc-classic-border: color-mix(in srgb, var(--border) 65%, transparent);

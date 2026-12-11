@@ -1470,7 +1470,7 @@ export function GeneralStream({
                             onClick={() => requestJump({ topicId: STREAM_READ_KEY, messageId: targetLast.id, offset: targetLast.offset })}
                             className="spaces-reply-jump flex min-w-0 flex-1 items-center gap-1.5 px-1.5 py-0.5">
                             <span className="min-w-0 truncate">
-                                <span className="font-medium text-foreground/80">{memberNames.get(targetLast.author.memberId) ?? targetLast.author.memberId}:</span>{' '}
+                                <span className="font-medium text-ink-secondary">{memberNames.get(targetLast.author.memberId) ?? targetLast.author.memberId}:</span>{' '}
                                 {resolveMentions(threadLabelOf(targetLast.body), memberNames, spaceNames)}
                             </span>
                             <ArrowUp className="size-3.5 shrink-0" aria-hidden />
@@ -1478,7 +1478,7 @@ export function GeneralStream({
                     )}
                     {followUp && !draftMentions && (
                         <span role="status" className="flex shrink-0 items-center gap-1">
-                            <span aria-hidden className="text-muted-foreground/60">·</span>
+                            <span aria-hidden className="text-ink-faint">·</span>
                             {peopleOnly ? (
                                 <>
                                     <span>To people only</span>

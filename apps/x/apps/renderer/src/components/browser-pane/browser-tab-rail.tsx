@@ -163,7 +163,7 @@ export function BrowserTabRail({
                     <ListRow size="sm" selected={tab.id === activeTabId} title={title} className="h-8 shrink-0 gap-2 py-0 text-sm">
                       <ListRowTarget
                         onClick={() => onSwitchTab(tab.id)}
-                        className={cn('flex min-w-0 flex-1 items-center gap-2', tab.id === activeTabId ? 'font-medium text-foreground' : 'text-foreground/90')}
+                        className={cn('flex min-w-0 flex-1 items-center gap-2', tab.id === activeTabId ? 'font-medium text-foreground' : 'text-foreground')}
                       >
                         <TabFavicon tab={tab} />
                         <span className="min-w-0 flex-1 truncate">{title}</span>

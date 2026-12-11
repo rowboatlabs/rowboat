@@ -235,7 +235,7 @@ function ToolOutcome({ approval, action }: { approval: spaces.Approval; action: 
 function Outcome({ approval, agentName, nameOf, setup = false }: { approval: spaces.Approval; agentName: string; nameOf: (id?: string) => string; setup?: boolean }) {
     const at = approval.decidedAt ?? approval.updatedAt
     const when = (
-        <span title={formatFullTimestamp(at)} className="text-muted-foreground/70">
+        <span title={formatFullTimestamp(at)} className="text-muted-foreground">
             {' · '}
             {formatFeedTime(at)}
         </span>

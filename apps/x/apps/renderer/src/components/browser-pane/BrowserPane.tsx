@@ -259,7 +259,7 @@ function BrowserScreenSharePickerDialog({
           <label
             className={cn(
               'flex items-center gap-2 text-sm',
-              audioAvailable ? 'text-foreground' : 'text-muted-foreground/60',
+              audioAvailable ? 'text-foreground' : 'text-ink-faint',
             )}
           >
             <Checkbox

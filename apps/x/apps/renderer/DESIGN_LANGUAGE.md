@@ -115,6 +115,14 @@ message.
 
 - **Name the role by what the thing is, not by the value you want.** An error message is
   `text-destructive`, a search field is `bg-muted`, a hover is `hover:bg-accent`.
+- **Ink is one of the four, never faded** (2026-12-11, "theme hygiene" in rowboat). Words
+  are no fainter than `muted-foreground`; `ink-faint` is for disabled things and for
+  glyphs that carry nothing to read (a chevron, a `·` between two facts). `src/theme.test.ts`
+  fails on `text-foreground/80`, `text-muted-foreground/50` and their kind, and on a
+  stylesheet's `color: color-mix(… var(--foreground) 55% …)`.
+- **A stylesheet styles only what something draws.** `src/theme.test.ts` fails on a class
+  no source file names, unless a library adds it (tiptap, Excalidraw, KaTeX: listed in the
+  test).
 - **Always-dark things** (a call's stage, a lightbox over a photo, an overlay on the
   screen) put `dark` in their root's className. Every role inside then resolves to the
   dark palette; nothing hand-picks a dark grey. Nothing is forced light: a page that is

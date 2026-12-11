@@ -1144,7 +1144,7 @@ export function ThreadPane({
                             {space.kind === 'direct' ? null : space.visibility === 'open' ? <Hash className="size-3.5 shrink-0" aria-hidden /> : <Lock className="size-3.5 shrink-0" aria-hidden />}
                             <span className="truncate">{space.kind === 'direct' ? 'Conversation' : space.name}</span>
                         </Button>
-                        <ChevronRight className="size-3.5 shrink-0 text-muted-foreground/70" aria-hidden />
+                        <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
                     </>
                 )}
                 <span className="flex min-w-0 shrink items-center gap-2 pl-1">
