@@ -1517,8 +1517,8 @@ export function GeneralStream({
                     : undefined}
                 // An inline reply goes into its thread, whose agents' last settings their carets show.
                 {...(replyRoot !== undefined ? { threadRootId: replyRoot } : {})}
-                // Spaces redesign (2026-10-21): the @rowboat hint moved to the composer's
-                // Ask Rowboat chip, so the placeholder just names where you're writing.
+                // The placeholder just names where you're writing; @rowboat is typed
+                // (the Ask Rowboat chip was removed 2026-12-11).
                 placeholder={replyRoot !== undefined
                     ? `Message ${shortLabel(replyingTo ? replyingTo.label : quoteFor(replyRoot).label)}`
                     : space.kind === 'direct'

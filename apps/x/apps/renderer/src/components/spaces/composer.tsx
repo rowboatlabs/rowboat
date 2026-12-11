@@ -474,22 +474,6 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
         }
     }
 
-    const insertRowboatChip = () => {
-        if (!editor) return
-        const { $from, empty } = editor.state.selection
-        const before = empty && $from.parent.isTextblock ? $from.parent.textBetween(0, $from.parentOffset, ' ', ' ') : ''
-        const needsSpace = before.length > 0 && !/\s$/.test(before)
-        editor
-            .chain()
-            .focus()
-            .insertContent([
-                ...(needsSpace ? [{ type: 'text', text: ' ' }] : []),
-                { type: 'mention', attrs: { kind: 'rowboat', id: null, label: 'rowboat' } },
-                { type: 'text', text: ' ' },
-            ])
-            .run()
-    }
-
     // --- send ----------------------------------------------------------------
     const mentioned = containsRowboatAddress(draft)
     // Spaces redesign (2026-10-21): a draft addressing @rowboat puts the whole
@@ -1179,28 +1163,6 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                             </TooltipTrigger>
                             <TooltipContent side="top">Formatting</TooltipContent>
                         </Tooltip>
-                        {LOCAL_RUNTIME && (
-                            <>
-                                <span className="mx-1 h-4 w-px shrink-0 bg-border" />
-                                <Tooltip delayDuration={400}>
-                                    <TooltipTrigger asChild>
-                                        <Button
-                                            variant="outline"
-                                            size="sm"
-                                            pill
-                                            onMouseDown={(e) => e.preventDefault()}
-                                            onClick={insertRowboatChip}
-                                            aria-pressed={mentioned}
-                                        >
-                                            {/* On, the spark takes the stream's link ink; the chip keeps the pressed look (2026-12-08, kit buttons). */}
-                                            <Sparkles className={cn('size-3.5 shrink-0', mentioned && 'text-[var(--stream-link)]')} />
-                                            <span>Ask Rowboat</span>
-                                        </Button>
-                                    </TooltipTrigger>
-                                    <TooltipContent side="top">Ask your Rowboat — or type @rowboat</TooltipContent>
-                                </Tooltip>
-                            </>
-                        )}
                         {autoRoute && (
                             <>
                                 <Button
