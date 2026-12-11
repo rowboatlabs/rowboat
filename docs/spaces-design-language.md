@@ -141,7 +141,7 @@ The implementation's semantic stylesheet is `apps/x/apps/renderer/src/styles/spa
 ## Interaction rules
 
 1. Reading does not navigate. Only the reply summary or an explicit thread action opens a thread.
-2. The thread begins with its original message, then a quiet reply count, then the flat chronological reply list (2026-12-11: no "· in Messages"; the count is 12 px semibold text at 75% foreground, 2 px past the gutter, then a solid hairline, with "Show N earlier replies" at its end while older replies are unloaded).
+2. The thread begins with its original message, then a quiet reply count, then the flat chronological reply list (2026-12-11: no "· in Messages"; the count is 12 px semibold text in secondary ink, 2 px past the gutter, then a solid hairline, with "Show N earlier replies" at its end while older replies are unloaded).
 3. Existing reaction chips toggle membership. Selected styling and `aria-pressed` agree; the accessible label includes the reaction, count, and reactors.
 4. Message actions remain available while focus is inside the message or an associated menu is open. A focus ring identifies keyboard targets.
 5. Composer formatting, attachment, scheduling, and agent controls retain their existing commands. The redesign changes presentation, not send semantics.
