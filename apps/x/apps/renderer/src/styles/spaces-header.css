@@ -6,30 +6,32 @@
    members face pile and the board button. Motion stays under 300ms and turns
    off under reduced motion. */
 
-/* The view tabs (2026-12-11, "calm session view" in rowboat): plain labels with
-   a 2px ink underline that slides to the chosen one and sits on the header's
-   bottom border. The recessed track and raised chip (2026-12-07) boxed six
-   tabs into a second toolbar inside the header. The slot stretches to the
-   header's height so the underline meets its border. Horizontal padding stays
-   3px and the gap 2px: lib/spaces-header-fit.ts counts them. */
+/* Segmented control: the tabs sit on the recessed track (--muted, 2026-12-07
+   "consistent-ui": a grey mixed from ink read cool beside the warm rail), the
+   selected one on the theme's --chip, with a deeper shadow in the dark. */
 
 @layer components {
 .spaces-segmented {
   position: relative;
   display: inline-flex;
-  align-items: stretch;
   flex-shrink: 0;
   gap: 2px;
-  padding: 0 3px;
+  padding: 3px;
+  border-radius: var(--radius-lg);
+  background: var(--muted);
 }
 .spaces-segmented-indicator {
   position: absolute;
-  bottom: 0;
+  top: 3px;
+  bottom: 3px;
   left: 0;
-  height: 2px;
-  border-radius: var(--radius-2xs) var(--radius-2xs) 0 0;
-  background: var(--foreground);
+  border-radius: var(--radius-md);
+  background: var(--chip);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 8%, transparent), 0 0 0 1px var(--border);
   pointer-events: none;
+}
+.dark .spaces-segmented-indicator {
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 40%, transparent), inset 0 0 0 1px var(--border);
 }
 .spaces-segmented-indicator.is-animated {
   transition: transform 260ms cubic-bezier(.2, .8, .2, 1), width 260ms cubic-bezier(.2, .8, .2, 1);
@@ -40,7 +42,9 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 0 10px;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: var(--radius-md);
   font-size: var(--text-sm);
   white-space: nowrap;
   color: var(--muted-foreground);
@@ -54,8 +58,8 @@
 /* The tabs' slot takes the header's free room; tabs that don't fit fold into
    More (2026-12-07, space-content-tabs.tsx). The measuring copy is laid out
    but never seen. */
-.spaces-tabs-slot { position: relative; display: flex; flex: 1 1 0; align-self: stretch; min-width: 0; overflow: hidden; }
-.spaces-tabs-measure { position: absolute; top: 0; left: 0; display: flex; height: 100%; visibility: hidden; pointer-events: none; }
+.spaces-tabs-slot { position: relative; display: flex; flex: 1 1 0; min-width: 0; overflow: hidden; }
+.spaces-tabs-measure { position: absolute; top: 0; left: 0; display: flex; visibility: hidden; pointer-events: none; }
 .spaces-segmented-more { gap: 4px; padding-right: 8px; }
 
 /* Search: compact until you use it, and only its icon when the header is short
