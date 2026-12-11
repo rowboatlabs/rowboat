@@ -6,7 +6,7 @@ import type { spaces } from '@x/shared'
 import { BlobPreview } from '@/components/spaces/blob-preview'
 import { getViewerType } from '@/lib/file-types'
 import { Streamdown } from '@/components/streamdown'
-import { Eye, FileDown, FilePlus2, FileText, MessageSquare, X } from 'lucide-react'
+import { Eye, FileDown, FilePlus2, FileText, X } from 'lucide-react'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from '@/components/kit/context-menu'
 import { cn } from '@/lib/utils'
 import { Button, IconButton, Pressable, TextButton } from '@/components/kit/button'
@@ -19,6 +19,7 @@ import { userMessageRemarkPlugins } from '@/lib/markdown-render'
 import { toast } from '@/components/kit/toast'
 import { MemberProfilePopover } from '@/components/spaces/atoms'
 import { SpacePre } from '@/components/spaces/space-mermaid'
+import { MessageLinkChip } from '@/components/spaces/message-link'
 import { LOCAL_AGENT_HANDLE } from '@/components/spaces/composer-mention'
 import { SpaceNavContext, SpaceRefsContext, SpaceRefsProvider, useSpaceNav, useSpaceRefs, type SpaceNav } from '@/components/spaces/space-nav'
 export { SpaceRefsProvider, useSpaceNav, useSpaceRefs, type SpaceNav }
@@ -748,35 +749,6 @@ function PersonLinkChip({ orgAddress, memberId, fallback }: { orgAddress: string
     )
 }
 
-/** The contract's link to a message ("Copy link"): a chip that jumps to it, in this space or another the reader is in. */
-function MessageLinkChip({ orgAddress, spaceId, messageId, children }: { orgAddress: string; spaceId: string; messageId: string; children?: ReactNode }) {
-    const refs = useContext(SpaceRefsContext)
-    const nav = useContext(SpaceNavContext)
-    const orgId = refs && onServer(orgAddress, refs.orgAddress) && spaceId === refs.spaceId ? refs.orgId : (nav?.resolveSpace?.(orgAddress, spaceId) ?? null)
-    const label = plainLabel(children)
-    const text = label && !/^https:\/\//.test(label) ? label : 'message'
-    if (!orgId || !nav?.onOpenMessage) {
-        return (
-            <span title="Not available to you" className="inline-flex max-w-full items-baseline gap-1 align-baseline text-muted-foreground underline decoration-dotted underline-offset-2">
-                <MessageSquare className="size-3 shrink-0 self-center" />
-                <span className="truncate">{text}</span>
-            </span>
-        )
-    }
-    return (
-        <TextButton
-            type="button"
-            variant="stream"
-            onClick={() => nav.onOpenMessage?.(orgId, spaceId, messageId)}
-            tooltip="Go to message"
-            className="inline-flex max-w-full items-baseline gap-1 align-baseline"
-        >
-            <MessageSquare className="size-3 shrink-0 self-center" />
-            <span className="truncate">{text}</span>
-        </TextButton>
-    )
-}
-
 /** A link into a space file: open (by id) here or in another space, or muted when it leads nowhere the reader can go. */
 type FileLinkTarget =
     | { kind: 'open'; assetId: string; title: string }
@@ -878,7 +850,7 @@ function SpaceAnchor({ href, title, children }: ComponentProps<'a'>) {
     const person = parseMemberWireUrl(url)
     if (person) return <PersonLinkChip orgAddress={person.orgAddress} memberId={person.memberId} fallback={plainLabel(children) ?? person.memberId} />
     const messageLink = parseMessageWireUrl(url)
-    if (messageLink) return <MessageLinkChip {...messageLink}>{children}</MessageLinkChip>
+    if (messageLink) return <MessageLinkChip {...messageLink} label={plainLabel(children)}>{children}</MessageLinkChip>
     const spaceWire = parseSpaceWireUrl(url)
     if (spaceWire) return <SpaceChip spaceId={spaceWire.spaceId} orgAddress={spaceWire.orgAddress} fallback={plainLabel(children) ?? spaceWire.spaceId} />
     // An invite link pasted into a message joins from right here — no browser

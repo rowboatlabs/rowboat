@@ -9,6 +9,7 @@ import { spaces } from '@x/shared';
 
 import { ChatMarkdown } from '@/components/markdown';
 import { MessageLinkPreviews } from '@/components/link-preview-card';
+import { MessageLinkCards, MessageLinkChip } from '@/components/message-link';
 import { PollCard } from '@/components/poll-card';
 import { SpaceBlobImage, parseBlobLink } from '@/components/space-blob-image';
 import { EmojiPicker } from '@/components/emoji-picker';
@@ -186,13 +187,15 @@ function MentionChip({ label, onPress }: { label: string; onPress?: () => void }
 
 /**
  * Markdown link rule: a file link is a file label (📄 name, no underline), a
- * mention is a chip; other links keep the default look. Taps go through
- * onLinkPress either way.
+ * mention is a chip, a message link names the message (2026-12-11,
+ * MessageLinkChip); other links keep the default look. Taps go through
+ * onLinkPress, except a message link's, which opens its thread.
  */
-export function fileLinkRule(labelColor: string) {
+export function fileLinkRule(labelColor: string, memberNames?: ReadonlyMap<string, string>) {
   return (node: LinkNode, children: ReactNode, _parent: unknown, styles: { link?: object }, onLinkPress?: (url: string) => boolean) => {
     const href = String(node.attributes.href ?? '');
     if (MENTION_HREF_RE.test(href)) return <MentionChip key={node.key} label={nodeText(node)} onPress={href.startsWith(MEMBER_HREF) ? () => onLinkPress?.(href) : undefined} />;
+    if (spaces.parseOrgUrl(href)?.kind === 'message') return <MessageLinkChip key={node.key} url={href} label={nodeText(node)} memberNames={memberNames} />;
     const file = parseAssetLink(href) !== null;
     return (
       <Text
@@ -446,9 +449,9 @@ export const MessageRow = memo(function MessageRow({
     () => ({
       image: (node: { key: string; attributes: { src?: string } }) =>
         node.attributes.src ? <SpaceBlobImage key={node.key} src={node.attributes.src} org={org} /> : null,
-      link: fileLinkRule(colors.label),
+      link: fileLinkRule(colors.label, memberNames),
     }),
-    [colors.label, org],
+    [colors.label, org, memberNames],
   );
   // Stable, so the body's markdown isn't re-parsed when the row re-renders (#1449).
   const onLinkPress = useCallback(
@@ -562,6 +565,7 @@ export const MessageRow = memo(function MessageRow({
         ) : (
           <>
             {message.author.slack ? <Text style={{ color: colors.label, fontSize: 15 }}>{message.body}{message.author.slack.reactions?.map(r => `\n:${r.name}: × ${r.count} (Slack)`).join('')}</Text> : <MessageBody body={body} org={org} fileNames={fileNames} rules={imageRule} onLinkPress={onLinkPress} />}
+            {!message.author.slack && <MessageLinkCards body={message.body} messageId={message.id} memberNames={memberNames} />}
             {!message.author.slack && <MessageLinkPreviews body={message.body} />}
           </>
         )}

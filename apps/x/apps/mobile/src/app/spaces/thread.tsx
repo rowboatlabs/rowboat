@@ -16,6 +16,7 @@ import { spaces } from '@x/shared';
 
 import { ChatMarkdown } from '@/components/markdown';
 import { MessageLinkPreviews } from '@/components/link-preview-card';
+import { MessageLinkCards } from '@/components/message-link';
 import { SpaceBlobImage, parseBlobLink } from '@/components/space-blob-image';
 import { DayHeader, MessageActionSheet, MessageBody, MEMBER_HREF, MessageRow, SessionPill, dayKey, applyReaction, chipMentions, fileLinkRule, nameFileLinks, parseAssetLink } from '@/components/space-message';
 import { SpaceComposer, type SpaceComposerHandle } from '@/components/space-composer';
@@ -892,9 +893,9 @@ function RootMessage({ message, org, member, memberNames, fileNames, me, onToggl
     () => ({
       image: (node: { key: string; attributes: { src?: string } }) =>
         node.attributes.src ? <SpaceBlobImage key={node.key} src={node.attributes.src} org={org} /> : null,
-      link: fileLinkRule(colors.label),
+      link: fileLinkRule(colors.label, memberNames),
     }),
-    [colors.label, org],
+    [colors.label, org, memberNames],
   );
   const posted = new Date(message.postedAt);
   const today = new Date().toDateString() === posted.toDateString();
@@ -961,6 +962,7 @@ function RootMessage({ message, org, member, memberNames, fileNames, me, onToggl
               return false;
             }}
           />}
+          {!message.author.slack && <MessageLinkCards body={message.body} messageId={message.id} memberNames={memberNames} />}
           {!message.author.slack && <MessageLinkPreviews body={message.body} />}
         </>
       )}
