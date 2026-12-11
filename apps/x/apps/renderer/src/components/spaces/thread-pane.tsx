@@ -1124,8 +1124,13 @@ export function ThreadPane({
     // Reply-to-activity-row provenance: the change-set this root answers.
     const anchorChange = root?.anchorChangeSetId ? changeSets.find((c) => c.id === root.anchorChangeSetId) ?? null : null
     const replyCountLabel = Math.max(visibleReplies.length, root?.replyCount ?? 0)
+    const earlierReplies = Math.max(replyCountLabel - visibleReplies.length, 0)
     // The header's title and its kind (2026-12-07): a plain thread is named by its first line.
-    const paneTitle = topic ? topic.title : session ? session.title : root ? resolveMentions(threadLabelOf(root.body), memberNames, spaceNames) : 'Thread'
+    // A plain thread is "Thread" (2026-12-11, "calm session view" in rowboat): its
+    // first line as the title (2026-12-07) repeated the message right below it.
+    // Under a task the root is hidden, so there its first line still names it.
+    const plainThread = !topic && !session && !taskId
+    const paneTitle = topic ? topic.title : session ? session.title : root && taskId ? resolveMentions(threadLabelOf(root.body), memberNames, spaceNames) : 'Thread'
     const kindLabel = topic ? 'Discussion' : session ? 'Session' : taskId ? 'Task' : null
 
     return (
@@ -1166,6 +1171,7 @@ export function ThreadPane({
                             {topic ? <MemberText text={topic.title} /> : session ? <MemberText text={session.title} /> : paneTitle}
                         </span>
                     )}
+                    {plainThread && space.kind !== 'direct' && <span className="min-w-0 truncate text-sm text-muted-foreground">#{space.name}</span>}
                     {kindLabel && <Badge size="md" pill className="shrink-0">{kindLabel}</Badge>}
                     {groups.length > 0 && <span className="shrink-0 text-sm text-muted-foreground">{groups.length} {groups.length === 1 ? 'file' : 'files'} changed</span>}
                 </span>
@@ -1398,7 +1404,7 @@ export function ThreadPane({
                                 {root.author.actingMode !== 'direct' && (
                                     <span className="text-muted-foreground">via {root.author.agentName ?? 'agent'}</span>
                                 )}
-                                <span className="text-muted-foreground">{formatFeedTime(root.postedAt)} · in Messages</span>
+                                <span className="text-muted-foreground">{formatFeedTime(root.postedAt)}</span>
                             </div>
                             <div className={MESSAGE_PROSE}>
                                 {root.deletedAt ? (
@@ -1434,12 +1440,11 @@ export function ThreadPane({
                     folding={folding}
                 />}
 
-                <div className="mx-5 flex items-center gap-2 pb-2 pt-4">
-                    <span className="text-xs font-medium text-muted-foreground">
-                        {replyCountLabel} {replyCountLabel === 1 ? 'reply' : 'replies'}
-                    </span>
-                    <span className="h-px flex-1 bg-border" />
-                    {hasMore && (
+                {/* The opener reads as the first message (2026-12-11, "calm session view" in
+                    rowboat): no "· in Messages" and no ruled "N replies" line before the
+                    replies; only the way to older ones, when there are any. */}
+                {hasMore && (
+                    <div className="flex justify-center py-1">
                         <Button
                             type="button"
                             variant="ghost"
@@ -1447,10 +1452,10 @@ export function ThreadPane({
                             disabled={loadingOlder}
                             onClick={() => void loadOlderReplies()}
                         >
-                            {loadingOlder ? <Spinner size="xs" /> : null} show earlier replies
+                            {loadingOlder ? <Spinner size="xs" /> : null} {earlierReplies > 0 ? `Show ${earlierReplies} earlier ${earlierReplies === 1 ? 'reply' : 'replies'}` : 'Show earlier replies'}
                         </Button>
-                    )}
-                </div>
+                    </div>
+                )}
                 {rows}
 
                 {/* Your agent is stopped, not working — it wants an answer. */}
