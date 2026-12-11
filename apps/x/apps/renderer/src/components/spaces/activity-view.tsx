@@ -14,7 +14,8 @@ import { targetOf, type ActivityTarget } from '@/lib/spaces-activity'
 import { ActivityRow } from '@/components/spaces/activity-row'
 export type { ActivityTarget } from '@/lib/spaces-activity'
 import { cn } from '@/lib/utils'
-import { EmptyState, ErrorState, LoadingState, Page, SectionTitle } from '@/components/kit/page'
+import { EmptyState, ErrorState, Page, SectionTitle } from '@/components/kit/page'
+import { ActivitySkeleton } from '@/components/spaces/spaces-skeleton'
 import { List } from '@/components/kit/list'
 
 // Activity (layer 3, 2026-09-10): everything that involves you in this org,
@@ -193,9 +194,8 @@ export function ActivityView({ org, active = true, onOpenMessage }: {
                     {unreadOnly ? 'Nothing unread for you.' : 'Mentions, DMs, replies in threads you follow and reactions on your messages land here.'}
                 </EmptyState>
             )}
-            {!page && loading && (
-                <LoadingState />
-            )}
+            {/* A filter not loaded yet paints the list's shape, not a spinner (2026-12-11, "skeleton in activity" in rowboat). */}
+            {!error && !page && <ActivitySkeleton />}
             {groups.map((group) => (
                 <section key={group.day} className="mb-4 pt-2">
                     <SectionTitle size="label" className="mx-3 mb-1.5">{formatDayLabel(group.items[0]!.at)}</SectionTitle>

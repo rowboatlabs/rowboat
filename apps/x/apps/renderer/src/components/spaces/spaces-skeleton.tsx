@@ -71,6 +71,70 @@ export function StreamSkeleton({ rows = 6 }: { rows?: number }) {
     )
 }
 
+/**
+ * The Activity list before it arrives (2026-12-11, "skeleton in activity" in
+ * rowboat): a day label, then rows with activity-row.tsx's measures — the
+ * unread gutter, a 32px avatar, who-and-why with the time at the right, and a
+ * line or two of excerpt.
+ */
+export function ActivitySkeleton({ groups = [4, 3] }: { groups?: number[] }) {
+    const excerpts = ['w-3/4', 'w-1/2', 'w-5/6', 'w-2/3', 'w-2/5']
+    const heads = ['w-48', 'w-40', 'w-56', 'w-36']
+    let n = 0
+    return (
+        <div role="status" aria-busy="true" aria-label="Loading activity">
+            {groups.map((rows, g) => (
+                <section key={g} className="mb-4 pt-2" aria-hidden="true">
+                    <Skeleton className="mx-3 mb-2.5 mt-1 h-2.5 w-16" />
+                    <ul className="flex flex-col">
+                        {Array.from({ length: rows }, () => {
+                            const i = n++
+                            return (
+                                <li key={i} className="flex items-start gap-3 rounded-md px-3 py-3">
+                                    <span className="h-8 w-1.5 shrink-0" />
+                                    <Skeleton className="size-8 shrink-0 rounded-sm" />
+                                    <div className="flex min-w-0 flex-1 flex-col gap-2 pt-1">
+                                        <div className="flex items-center gap-3">
+                                            <Skeleton className={`h-3.5 ${heads[i % heads.length]}`} />
+                                            <Skeleton className="ml-auto h-3 w-12" />
+                                        </div>
+                                        <Skeleton className={`h-3.5 ${excerpts[i % excerpts.length]}`} />
+                                        {i % 3 === 0 && <Skeleton className="h-3.5 w-1/3" />}
+                                    </div>
+                                </li>
+                            )
+                        })}
+                    </ul>
+                </section>
+            ))}
+        </div>
+    )
+}
+
+/** The recent-activity rail's rows before they arrive: activity-row.tsx's compact measures. */
+export function CompactActivitySkeleton({ rows = 6 }: { rows?: number }) {
+    const names = ['w-20', 'w-24', 'w-16', 'w-28']
+    const excerpts = ['w-4/5', 'w-3/5', 'w-11/12', 'w-2/3']
+    return (
+        <ul role="status" aria-busy="true" aria-label="Loading activity" className="flex flex-col gap-0.5">
+            {Array.from({ length: rows }, (_, i) => (
+                <li key={i} aria-hidden="true" className="flex items-start gap-1.5 px-1.5 py-1.5">
+                    <span className="w-1.5 shrink-0" />
+                    <Skeleton className="mt-0.5 size-5 shrink-0 rounded-sm" />
+                    <div className="flex min-w-0 flex-1 flex-col gap-1.5 pt-0.5">
+                        <div className="flex items-center gap-2">
+                            <Skeleton className={`h-3 ${names[i % names.length]}`} />
+                            <Skeleton className="ml-auto h-2.5 w-8" />
+                        </div>
+                        <Skeleton className="h-2.5 w-16" />
+                        <Skeleton className={`h-3 ${excerpts[i % excerpts.length]}`} />
+                    </div>
+                </li>
+            ))}
+        </ul>
+    )
+}
+
 /** The whole Spaces screen, before the server has answered: sidebar, a space's header, its stream. */
 export function SpacesSkeleton({ topBar = false }: { topBar?: boolean }) {
     const sheet = (
