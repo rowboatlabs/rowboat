@@ -5,7 +5,8 @@ import { targetOf, type ActivityTarget } from '@/lib/spaces-activity'
 import { useSpaceNames } from '@/hooks/use-spaces'
 import { subscribeSpacesFeed } from '@/lib/spaces-feed'
 import { TextButton } from '@/components/kit/button'
-import { EmptyState, LoadingState } from '@/components/kit/page'
+import { EmptyState } from '@/components/kit/page'
+import { CompactActivitySkeleton } from '@/components/spaces/spaces-skeleton'
 
 const LIMIT = 45
 
@@ -65,7 +66,7 @@ export function RecentActivity({ orgId, active = true, onOpenMessage, onOpenActi
             <p>{error}</p>
             <TextButton type="button" variant="link" onClick={() => setRetry((v) => v + 1)} className="mt-1 inline-block">Retry activity</TextButton>
         </div>}
-        {!page && !error && <LoadingState size="sm" label="Loading activity…" />}
+        {!page && !error && <CompactActivitySkeleton />}
         {page?.items.length === 0 && <EmptyState title="No activity yet" />}
         <ul className="flex flex-col gap-0.5">
             {page?.items.slice(0, LIMIT).map((item) => <li key={item.id}>
