@@ -9,7 +9,7 @@ import { DeleteAgentDialog } from '@/components/spaces/delete-agent-dialog'
 import { AccessBadge } from '@/components/spaces/agent-access'
 import { AgentsDialog, type AgentsDialogStart } from '@/components/spaces/agents-dialog'
 import { MemberAvatar } from '@/components/spaces/atoms'
-import { HuddleOrb } from '@/components/spaces/huddle-orb'
+import { OrbFace } from '@/components/spaces/huddle-orb'
 import { isAgentOffline, refreshOrgRoster, useAgentsOnline, useOrgRoster, useSpaceRosters } from '@/hooks/use-space-members'
 import type { OrgWithSpaces } from '@/hooks/use-spaces'
 import { BUILT_IN_CONNECTION, agentLabel, kindInfo } from '@/lib/agent-kinds'
@@ -140,9 +140,7 @@ function AgentFace({ agent }: { agent: spaces.Member }) {
     const logo = kindInfo(agent.agentKind).logo
     return (
         <span className="relative inline-flex">
-            <span className="relative inline-flex size-12 overflow-hidden rounded-full">
-                <HuddleOrb id={agent.id} name={agent.displayName} live={false} className="absolute -inset-1/4" />
-            </span>
+            <OrbFace id={agent.id} name={agent.displayName} className="size-12" />
             <span aria-hidden className={cn('absolute -right-1 -bottom-1 flex size-5 items-center justify-center overflow-hidden rounded-md bg-background ring-2', CARD_BG)}>
                 {logo ? (
                     <>

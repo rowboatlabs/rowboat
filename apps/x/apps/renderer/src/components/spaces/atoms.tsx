@@ -13,7 +13,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/kit/toolti
 import { Button, RowButton } from '@/components/kit/button'
 import { Badge } from '@/components/kit/badge'
 import { useMemberNames, useSpaceProfiles } from '@/components/spaces/member-text'
-import { HuddleOrb } from '@/components/spaces/huddle-orb'
+import { OrbFace } from '@/components/spaces/huddle-orb'
 import { useSpaceNav, useSpaceRefs } from '@/components/spaces/space-nav'
 import { requestComposeInsert } from '@/lib/spaces-compose'
 import { agentLabel, kindInfo } from '@/lib/agent-kinds'
@@ -137,14 +137,8 @@ export function MemberAvatar({ id, name, size = 'md', agent, agentKind, classNam
     const hasPhoto = !!photo && failedPhoto !== photo
     // An agent without a photo is its huddle orb, everywhere a member shows (2026-12-10, Gagan in rowboat:
     // "the orb profile for agents should appear everywhere"); its kind corner stays, so which agent it is
-    // still reads at a glance. The still picture, not a live canvas: a list can hold dozens, and it is
-    // rendered once per color and theme. The orb's square is half again its sphere, so it overhangs the
-    // avatar by a quarter each side and the circle clips it to the sphere.
-    const face = round && !hasPhoto ? (
-        <span title={name} className={cn('relative inline-flex shrink-0 overflow-hidden bg-background', dims, className, 'rounded-full')}>
-            <HuddleOrb id={id} name={name} live={false} className="absolute -inset-1/4" />
-        </span>
-    ) : (
+    // still reads at a glance.
+    const face = round && !hasPhoto ? <OrbFace id={id} name={name} title={name} className={cn(dims, className, 'rounded-full')} /> : (
         <span
             title={name}
             className={cn('inline-flex shrink-0 items-center justify-center font-semibold leading-none select-none', dims, avatarColorClass(id), className, round && 'rounded-full')}

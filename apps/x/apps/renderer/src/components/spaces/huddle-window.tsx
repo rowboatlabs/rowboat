@@ -11,7 +11,7 @@ import { Toaster } from '@/components/kit/toast'
 import { Shimmer } from '@/components/ai-elements/shimmer'
 import { HuddleCall } from '@/components/spaces/huddle-call'
 import { HuddleLiveCall } from '@/components/spaces/huddle-live-call'
-import { HuddleOrb } from '@/components/spaces/huddle-orb'
+import { HuddleOrb, OrbFace } from '@/components/spaces/huddle-orb'
 import { HuddleStep, HuddleTitleBar } from '@/components/spaces/huddle-parts'
 import { HuddleReview, type HuddleDraft } from '@/components/spaces/huddle-review'
 import { useHuddleWide } from '@/hooks/use-huddle-wide'
@@ -271,7 +271,7 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
                                                 a.id === agent.id ? 'font-medium' : 'text-muted-foreground',
                                             )}
                                         >
-                                            <span className="relative size-7 shrink-0 overflow-hidden rounded-full"><HuddleOrb id={a.id} name={a.name} live={false} className="absolute -inset-1/4" /></span>
+                                            <OrbFace id={a.id} name={a.name} className="size-7" />
                                             {a.name}
                                             {'owner' in a && a.owner && <span className="text-sm font-normal text-muted-foreground">· {a.owner}’s</span>}
                                         </RowButton>
