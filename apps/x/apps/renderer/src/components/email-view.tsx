@@ -453,6 +453,8 @@ function buildEmailDocument(
   :root { color-scheme: ${colorScheme}; }
   html, body { margin: 0; padding: 0; }
   body {
+    /* Exception (theme): an email's own default, as Gmail renders one; the
+       theme's variables don't reach into this iframe. */
     font: 14px/1.6 Arial, sans-serif;
     background: transparent;
     color: ${bodyColor};

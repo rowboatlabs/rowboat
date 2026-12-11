@@ -1475,7 +1475,7 @@ export function ThreadPane({
                                 <span key={memberId} className="flex items-center gap-1">
                                     <Button variant="outline" size="xs" pill tooltip="Open the agent chat for this thread" onClick={() => void openTopicSession()}>
                                         <Spinner size="xs" />{label}
-                                        <span className="font-medium text-[var(--stream-link)]">Open chat</span>
+                                        <span className="font-medium text-link">Open chat</span>
                                     </Button>
                                     <Button
                                         variant="destructive-ghost"

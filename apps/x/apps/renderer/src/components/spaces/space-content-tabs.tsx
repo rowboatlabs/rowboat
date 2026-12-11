@@ -206,7 +206,7 @@ export function SpaceContentTabs({ orgId, spaceId, direct, entries, unreadAssetI
                         className={cn('spaces-segmented-tab spaces-segmented-more', foldedCurrent && 'is-selected')}>
                         <span>{foldedCurrent?.label ?? 'More'}</span>
                         {!foldedCurrent && foldedBadge.unread > 0 && <span aria-hidden="true"
-                            className={cn('size-1.5 rounded-full', foldedBadge.forYou > 0 ? 'bg-[var(--stream-alert)]' : 'bg-muted-foreground')} />}
+                            className={cn('size-1.5 rounded-full', foldedBadge.forYou > 0 ? 'bg-destructive' : 'bg-muted-foreground')} />}
                         <ChevronDown aria-hidden="true" className="size-3.5" />
                     </Pressable>
                 </DropdownMenuTrigger>

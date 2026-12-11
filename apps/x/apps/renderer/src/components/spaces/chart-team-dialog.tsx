@@ -158,7 +158,7 @@ export function TeamDialog({ draft, head, team, spaces: mine, facts, onClose, on
                         )}
                     </div>
                     <div className="flex shrink-0 flex-col gap-3 border-t border-border px-6 py-4">
-                        {problem && <p data-team-problem className="text-sm text-[var(--stream-you-ink)]">{problem}</p>}
+                        {problem && <p data-team-problem className="text-sm text-warning">{problem}</p>}
                         <DialogFooter className="gap-2">
                             {team && <Button type="button" variant="outline" size="sm" className="mr-auto" onClick={() => onSubmit((d) => unnameTeam(d, team.id))}>Take the name off</Button>}
                             <Button type="button" variant="outline" size="sm" onClick={onClose}>Cancel</Button>

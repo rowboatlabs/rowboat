@@ -223,7 +223,7 @@ export function SpaceThreadsView({ orgId, orgAddress, spaceId, direct, selfMembe
                     ? <EmptyState icon={<THREAD_KIND_ICON.named />} title="No named threads yet">Give a thread a title from its ⋯ menu, or type /discussion in a reply, and it shows up here.</EmptyState>
                     : participants.length
                         ? <EmptyState icon={<Users />} title={`No threads with ${chosenNames}`}>
-                            Threads with {chosenNames} in them show up here. <TextButton type="button" variant="stream" onClick={() => setParticipants([])}>Show everyone</TextButton>
+                            Threads with {chosenNames} in them show up here. <TextButton type="button" variant="link" onClick={() => setParticipants([])}>Show everyone</TextButton>
                         </EmptyState>
                     : filter === 'mine'
                         ? <EmptyState icon={<THREAD_KIND_ICON.thread />} title="No threads started by you">Threads whose first message you posted show up here.</EmptyState>

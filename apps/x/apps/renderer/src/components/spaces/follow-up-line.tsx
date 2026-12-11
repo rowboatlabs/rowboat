@@ -26,7 +26,7 @@ export function FollowUpLine({ agentId, agentName, peopleOnly, onPeopleOnly, ver
                         <span className="text-sm">To people only</span>
                         <span aria-hidden className="text-sm text-ink-faint">·</span>
                         <TextButton
-                            variant="stream"
+                            variant="link"
                             onClick={() => onPeopleOnly(false)}
                         >
                             Include {agentName}

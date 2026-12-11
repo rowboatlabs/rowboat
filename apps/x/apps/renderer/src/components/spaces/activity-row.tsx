@@ -18,7 +18,7 @@ export function ActivityRow({ item, names, spaceNames, onOpen, compact = false }
             className="group flex items-start gap-1.5 px-1.5 py-1.5"
             title={`${who} ${reasonLabel(item)}\n${excerpt}\n${new Date(item.at).toLocaleString()}`}>
             <span className="mt-[9px] flex w-1.5 shrink-0 justify-center">
-                {item.unread && <span className="size-1.5 rounded-full bg-[var(--stream-alert)]" aria-label="unread" />}
+                {item.unread && <span className="size-1.5 rounded-full bg-destructive" aria-label="unread" />}
             </span>
             <MemberAvatar id={lead?.memberId ?? ''} name={names.get(lead?.memberId ?? '') ?? who} size="sm" className="mt-0.5 size-5 rounded-sm text-2xs" />
             <span className="min-w-0 flex-1">
@@ -42,7 +42,7 @@ export function ActivityRow({ item, names, spaceNames, onOpen, compact = false }
             title={`${who} ${reasonLabel(item)}\n${excerpt}\n${new Date(item.at).toLocaleString()}`}>
             <ListRowTarget onClick={onOpen} className="flex min-w-0 flex-1 items-start gap-3">
             <span className="flex h-8 w-1.5 shrink-0 items-center justify-center">
-                {item.unread && <span className="size-1.5 rounded-full bg-[var(--stream-alert)]" aria-label="unread" />}
+                {item.unread && <span className="size-1.5 rounded-full bg-destructive" aria-label="unread" />}
             </span>
             <MemberAvatar id={lead?.memberId ?? ''} name={names.get(lead?.memberId ?? '') ?? who} size="md" className="size-8 shrink-0 text-xs" />
             <span className="min-w-0 flex-1">

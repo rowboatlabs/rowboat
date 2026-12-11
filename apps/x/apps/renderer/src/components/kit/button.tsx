@@ -138,7 +138,6 @@ const textButtonVariants = cva(
         variants: {
             variant: {
                 link: 'text-link hover:underline underline-offset-4',
-                stream: 'text-[var(--stream-link)] hover:underline underline-offset-4',
                 muted: 'text-muted-foreground hover:text-foreground',
                 destructive: 'text-destructive hover:underline underline-offset-4',
                 inherit: 'hover:underline underline-offset-4',

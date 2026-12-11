@@ -63,7 +63,7 @@ export function RecentActivity({ orgId, active = true, onOpenMessage, onOpenActi
     return <section aria-label="Recent activity">
         {error && <div className="px-2 py-2 text-sm text-muted-foreground">
             <p>{error}</p>
-            <TextButton type="button" variant="stream" onClick={() => setRetry((v) => v + 1)} className="mt-1 inline-block">Retry activity</TextButton>
+            <TextButton type="button" variant="link" onClick={() => setRetry((v) => v + 1)} className="mt-1 inline-block">Retry activity</TextButton>
         </div>}
         {!page && !error && <LoadingState size="sm" label="Loading activity…" />}
         {page?.items.length === 0 && <EmptyState title="No activity yet" />}

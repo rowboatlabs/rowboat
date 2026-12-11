@@ -96,7 +96,7 @@
      whose dark value is too light for white: --warning-foreground. */
   --link: #3478f6; /* links, focus, toggles; never a button */
   --success: #1ea446; /* done, online, added */
-  --destructive: #e5484d; /* errors, removals, destructive actions */
+  --destructive: #e5484d; /* errors, removals, destructive actions, the dot that means someone wants you */
   --warning: oklch(55.5% 0.163 48.998); /* needs attention, needs you; 5:1 as text and under white */
   --progress: #8b5cf6; /* an agent or a run at work */
   --voice: oklch(68.5% 0.169 237.323); /* live voice: listening, speaking */
@@ -105,13 +105,15 @@
   --on-color: #ffffff;
   --warning-foreground: var(--on-color);
 
-  /* Spaces' own dialect (team chat): its link ink, the mention and "you"
-     washes, and the red dot that means someone wants you. */
+  /* Spaces' message dialect (team chat): its link ink and the mention and "you"
+     washes, for a message's own text only — its links and mentions, the
+     composer's chips, the reply band (2026-12-11, "theme hygiene" in rowboat).
+     Everything else in Spaces names a role: link, destructive for the dot that
+     means someone wants you, warning, progress for an agent at work. */
   --stream-link: #1264a3;
   --stream-mention-wash: rgba(29, 155, 209, 0.13);
   --stream-you-wash: rgba(242, 199, 68, 0.3);
   --stream-you-ink: #97620f;
-  --stream-alert: #d5382b;
 
   /* Inline code in a note: red, as a writing app marks it. */
   --code-ink: #eb5757;
@@ -214,7 +216,6 @@
   --stream-mention-wash: rgba(29, 155, 209, 0.2);
   --stream-you-wash: rgba(242, 199, 68, 0.22);
   --stream-you-ink: #e8c25e;
-  --stream-alert: #f0665b;
 
   --code-ink: #ff7b72;
 

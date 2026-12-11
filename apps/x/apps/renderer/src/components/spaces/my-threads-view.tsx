@@ -154,7 +154,7 @@ export function MyThreadsView({ org, active = true, onOpenThread }: {
                 ? <EmptyState icon={<Archive />} title="Nothing archived">Threads you archive and sessions you end stay readable here. A new reply brings one back.</EmptyState>
                 : people.length || chosenSpaces.length
                     ? <EmptyState icon={<Users />} title="No threads match">
-                        Try fewer people or spaces. <TextButton type="button" variant="stream" onClick={() => { setSavedPeople(null); setSavedSpaces(null) }}>Show all</TextButton>
+                        Try fewer people or spaces. <TextButton type="button" variant="link" onClick={() => { setSavedPeople(null); setSavedSpaces(null) }}>Show all</TextButton>
                     </EmptyState>
                 : kind === 'huddles'
                     ? <EmptyState icon={<THREAD_KIND_ICON.huddle />} title="No huddles">Start one with the headphones button at the top of a space. Its summary and tasks show up here.</EmptyState>

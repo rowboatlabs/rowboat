@@ -32,7 +32,7 @@ function DayTile({ entry, muted }: { entry: Entry; muted: boolean }) {
     const day = firstDay(entry)
     return (
         <div aria-hidden="true" className={cn('flex h-11 w-11 shrink-0 flex-col items-center justify-center overflow-hidden rounded-lg border border-border bg-background', muted && 'opacity-60')}>
-            <span className="text-2xs font-semibold uppercase leading-none tracking-wide text-[var(--stream-link)]">{day.toLocaleDateString(undefined, { month: 'short' })}</span>
+            <span className="text-2xs font-semibold uppercase leading-none tracking-wide text-link">{day.toLocaleDateString(undefined, { month: 'short' })}</span>
             <span className="mt-0.5 text-lg font-semibold leading-none tabular-nums">{day.getDate()}</span>
         </div>
     )
@@ -89,7 +89,7 @@ export function CalendarCard({ entry: posted }: { entry: Entry }) {
         <Card data-calendar-card variant="soft" size="sm" className="mt-1 w-full max-w-md">
             <EventSummary entry={entry} />
             {nav?.onOpenCalendar && !entry.deletedAt && (
-                <TextButton type="button" variant="stream" onClick={() => {
+                <TextButton type="button" variant="link" onClick={() => {
                     // The calendar opens on this event's day: it has to know the event before it has asked for any range.
                     if (refs?.orgId) noteCalendarEntries(refs.orgId, entry.spaceId, [entry])
                     nav.onOpenCalendar?.(entry.id)

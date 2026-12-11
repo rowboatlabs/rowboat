@@ -857,7 +857,7 @@ function SpaceAnchor({ href, title, children }: ComponentProps<'a'>) {
     // round trip through the org's landing page.
     if (isInviteUrl(url)) {
         return (
-            <TextButton type="button" variant="stream" onClick={() => openServerDialog({ kind: 'join', inviteUrl: url })} tooltip="Join with this invite" className="inline-flex max-w-full items-baseline gap-1 align-baseline">
+            <TextButton type="button" variant="link" onClick={() => openServerDialog({ kind: 'join', inviteUrl: url })} tooltip="Join with this invite" className="inline-flex max-w-full items-baseline gap-1 align-baseline">
                 <span className="truncate">{children}</span>
             </TextButton>
         )

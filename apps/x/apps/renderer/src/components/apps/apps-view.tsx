@@ -96,9 +96,9 @@ const CARD_CSS = `
 }
 .ma-badge.off { color: var(--ma-off-fg); background: var(--ma-off-bg); }
 .ma-badge.err { color:var(--destructive); background:color-mix(in srgb, var(--destructive) 14%, transparent); }
-.ma-title { font-size:clamp(17px,2.3cqw,21px); font-weight:600; letter-spacing:-0.02em; color:var(--ma-title); margin:clamp(12px,2cqw,18px) 0 8px; }
+.ma-title { font-size:clamp(var(--text-lg),2.3cqw,var(--text-xl)); font-weight:600; letter-spacing:-0.02em; color:var(--ma-title); margin:clamp(12px,2cqw,18px) 0 8px; }
 .ma-desc {
-  font-size:clamp(13px,1.5cqw,14.5px); font-weight:400; line-height:1.45; color:var(--ma-desc); margin:0;
+  font-size:clamp(var(--text-sm),1.5cqw,var(--text-base)); font-weight:400; line-height:1.45; color:var(--ma-desc); margin:0;
   display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;
 }
 .ma-footer { margin-top:auto; padding-top:clamp(14px,2cqw,22px); display:flex; align-items:center; justify-content:space-between; gap:10px; }

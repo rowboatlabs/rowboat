@@ -107,7 +107,7 @@ function Manual({ orgId, spaceId, manual, onOpenFile }: { orgId: string; spaceId
             {shown?.content !== undefined && (shown.content.trim()
                 ? <Card data-manual-preview variant="soft" size="sm" className={cn(MESSAGE_PROSE, 'space-chart-manual max-h-72 overflow-y-auto')}><SpaceMarkdown body={shown.content} /></Card>
                 : <p className="text-sm text-muted-foreground">The file is empty.</p>)}
-            <TextButton variant="stream" onClick={() => onOpenFile(spaceId, manual.assetId)} className="inline-flex items-center gap-1.5 self-start text-sm font-medium">
+            <TextButton variant="link" onClick={() => onOpenFile(spaceId, manual.assetId)} className="inline-flex items-center gap-1.5 self-start text-sm font-medium">
                 <ExternalLink aria-hidden="true" className="size-3.5" />Open the file
             </TextButton>
         </div>

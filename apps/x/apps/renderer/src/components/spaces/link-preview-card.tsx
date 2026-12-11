@@ -92,7 +92,7 @@ function LinkPreviewCard({ url, onHide }: { url: string; onHide?: () => void }) 
                     <div className="mt-1 line-clamp-2 text-sm font-semibold leading-snug">
                         <TextButton
                             type="button"
-                            variant="stream"
+                            variant="link"
                             onClick={open}
                             tooltip={preview.url}
                             className="max-w-full"
