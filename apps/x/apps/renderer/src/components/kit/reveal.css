@@ -1,0 +1,32 @@
+/*
+ * Reveal (kit/reveal.tsx, 2026-12-11, "behaviour" in rowboat, part 3): a control
+ * shown when its host is hovered is shown as well when keyboard focus is in the
+ * host, while its own menu is open or its host is (a row's context menu, an
+ * expanded section), and always on a screen that cannot hover.
+ *
+ * Hidden only while every host around it is neither hovered nor holding keyboard
+ * focus: a pointer over a host is over every host outside it, so a row nested in
+ * a row shows its own controls and not its children's. Hidden stays focusable
+ * (Tab reaches it, and then it shows) but takes no click, so a control that
+ * floats past its row's edge never catches a click meant for the row beside it.
+ */
+/* In Tailwind's base layer, so a control's own transition (a chevron that turns
+   as well as fades) wins over it. */
+@layer base {
+    [data-reveal] {
+        transition: opacity 150ms ease;
+    }
+    @media (prefers-reduced-motion: reduce) {
+        [data-reveal] {
+            transition: none;
+        }
+    }
+}
+
+@media (hover: hover) {
+    [data-reveal-host]:not(:hover):not(:focus-visible):not(:has(:focus-visible)):not([data-state="open"])
+        [data-reveal=""]:not([aria-expanded="true"]):not([data-state="open"]):not(:has([aria-expanded="true"], [data-state="open"])) {
+        opacity: 0;
+        pointer-events: none;
+    }
+}

@@ -38,6 +38,7 @@ import { ClippedText, MemberAvatar } from '@/components/spaces/atoms'
 import { uploadInputFor } from '@/lib/spaces-upload'
 import { EmptyState, LoadingState, Spinner } from '@/components/kit/page'
 import { List, ListRow, ListRowActions, ListRowTarget } from '@/components/kit/list'
+import { Reveal } from '@/components/kit/reveal'
 
 // Files: the tree (README first) and the file column — rendered file
 // with one-tap checkboxes, Edit → draft→apply (merged / conflict handled),
@@ -154,7 +155,7 @@ export function FileTree({ orgId, orgAddress, spaceId, entries, draftFolders = [
             const empty = node.children.length === 0
             return (
                 <div key={node.path}>
-                    <div className="group/dirrow relative" {...dirDragProps(node.path)}>
+                    <div data-reveal-host="" className="relative" {...dirDragProps(node.path)}>
                         <ContextMenu>
                             <ContextMenuTrigger asChild>
                                 <RowButton
@@ -186,14 +187,16 @@ export function FileTree({ orgId, orgAddress, spaceId, entries, draftFolders = [
                         </ContextMenu>
                         <DropdownMenu>
                             <DropdownMenuTrigger asChild>
-                                <IconButton
-                                    type="button"
-                                    label="Folder actions"
-                                    size="sm"
-                                    className="absolute right-1.5 top-1.5 opacity-0 focus-visible:opacity-100 group-hover/dirrow:opacity-100 data-[state=open]:opacity-100"
-                                >
-                                    <MoreHorizontal />
-                                </IconButton>
+                                <Reveal asChild>
+                                    <IconButton
+                                        type="button"
+                                        label="Folder actions"
+                                        size="sm"
+                                        className="absolute right-1.5 top-1.5"
+                                    >
+                                        <MoreHorizontal />
+                                    </IconButton>
+                                </Reveal>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end">
                                 <DropdownMenuItem disabled={!writable} onClick={() => onStartCreate?.(`${node.path}/`)}>
@@ -259,7 +262,7 @@ export function FileTree({ orgId, orgAddress, spaceId, entries, draftFolders = [
             )
         }
         return (
-            <div key={entry.id} className="group/filerow relative">
+            <div data-reveal-host="" key={entry.id} className="relative">
                 <ContextMenu>
                     <ContextMenuTrigger asChild>
                         <RowButton
@@ -316,14 +319,16 @@ export function FileTree({ orgId, orgAddress, spaceId, entries, draftFolders = [
                 </ContextMenu>
                 <DropdownMenu>
                     <DropdownMenuTrigger asChild>
-                        <IconButton
-                            type="button"
-                            label="File actions"
-                            size="sm"
-                            className="absolute right-1.5 top-1.5 opacity-0 focus-visible:opacity-100 group-hover/filerow:opacity-100 data-[state=open]:opacity-100"
-                        >
-                            <MoreHorizontal />
-                        </IconButton>
+                        <Reveal asChild>
+                            <IconButton
+                                type="button"
+                                label="File actions"
+                                size="sm"
+                                className="absolute right-1.5 top-1.5"
+                            >
+                                <MoreHorizontal />
+                            </IconButton>
+                        </Reveal>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
                         <DropdownMenuItem onClick={() => void downloadSpaceFile(fileRef)}>

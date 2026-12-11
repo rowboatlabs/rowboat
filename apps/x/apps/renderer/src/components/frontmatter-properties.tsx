@@ -3,6 +3,7 @@ import { ChevronRight, X, Plus } from 'lucide-react'
 import { extractAllFrontmatterValues, buildFrontmatter } from '@/lib/frontmatter'
 import { Button, IconButton, RowButton } from '@/components/kit/button'
 import { Input } from '@/components/kit/input'
+import { Reveal } from '@/components/kit/reveal'
 
 interface FrontmatterPropertiesProps {
   raw: string | null
@@ -111,7 +112,7 @@ export function FrontmatterProperties({ raw, onRawChange, editable = true }: Fro
       {expanded && (
         <div className="frontmatter-fields">
           {fields.map((field, index) => (
-            <div key={`${field.key}-${index}`} className="frontmatter-row group/property">
+            <div data-reveal-host="" key={`${field.key}-${index}`} className="frontmatter-row">
               <span className="frontmatter-key" title={field.key}>
                 {field.key}
               </span>
@@ -144,16 +145,17 @@ export function FrontmatterProperties({ raw, onRawChange, editable = true }: Fro
                 )}
               </div>
               {editable && (
-                <IconButton
-                  variant="destructive-ghost"
-                  size="xs"
-                  className="opacity-0 group-hover/property:opacity-100"
-                  onClick={() => removeField(index)}
-                  label="Remove property"
-                  tooltip="Remove property"
-                >
-                  <X size={12} />
-                </IconButton>
+                <Reveal asChild>
+                  <IconButton
+                    variant="destructive-ghost"
+                    size="xs"
+                    onClick={() => removeField(index)}
+                    label="Remove property"
+                    tooltip="Remove property"
+                  >
+                    <X size={12} />
+                  </IconButton>
+                </Reveal>
               )}
             </div>
           ))}

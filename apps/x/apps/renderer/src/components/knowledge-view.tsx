@@ -32,6 +32,7 @@ import { getViewerType } from '@/lib/file-types'
 import { formatRelativeTime } from '@/lib/relative-time'
 import { toast } from '@/components/kit/toast'
 import { GoogleDriveIcon } from "@/components/onboarding/provider-icons"
+import { Reveal } from '@/components/kit/reveal'
 
 interface TreeNode {
   path: string
@@ -425,7 +426,7 @@ function FolderCard({
         <span className="text-sm text-muted-foreground tabular-nums whitespace-nowrap">
           {modified}
         </span>
-        <ChevronRight className="size-4 text-muted-foreground opacity-0 transition-opacity group-hover/row:opacity-100" />
+        <Reveal asChild><ChevronRight className="size-4 text-muted-foreground" /></Reveal>
       </div>
     </ListRow>
   )
@@ -581,7 +582,7 @@ function ItemRow({
           {modified}
         </span>
         {isDir && (
-          <ChevronRight className="size-4 text-muted-foreground opacity-0 transition-opacity group-hover/row:opacity-100" />
+          <Reveal asChild><ChevronRight className="size-4 text-muted-foreground" /></Reveal>
         )}
       </div>
     </ListRow>

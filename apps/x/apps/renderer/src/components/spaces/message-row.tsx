@@ -45,6 +45,7 @@ import {
 } from '@/lib/spaces-presentation'
 import { toast } from '@/components/kit/toast'
 import { Spinner } from '@/components/kit/page'
+import { Reveal } from '@/components/kit/reveal'
 
 // One message in a stream (general or a thread). Consecutive messages by the
 // same author compact to a time gutter; hover reveals the action bar.
@@ -413,18 +414,20 @@ function MessageRowImpl({
                             {edit.images.length > 0 && (
                                 <div className="flex flex-wrap items-center gap-1.5 px-2.5 pb-1 pt-1">
                                     {edit.images.map((img, i) => (
-                                        <span key={`${img.url}-${i}`} className="group/edit-thumb relative">
+                                        <span data-reveal-host="" key={`${img.url}-${i}`} className="relative">
                                             <img src={editThumbSrc(img.url)} alt={img.alt} title={img.alt} className="size-16 rounded-lg border border-border object-cover" />
-                                            <IconButton
-                                                label={`Remove ${img.alt || 'image'}`}
-                                                variant="overlay"
-                                                size="xs"
-                                                round
-                                                onClick={() => setEdit({ ...edit, images: edit.images.filter((_, j) => j !== i) })}
-                                                className="absolute -right-1.5 -top-1.5 hidden group-hover/edit-thumb:inline-flex"
-                                            >
-                                                <X />
-                                            </IconButton>
+                                            <Reveal asChild>
+                                                <IconButton
+                                                    label={`Remove ${img.alt || 'image'}`}
+                                                    variant="overlay"
+                                                    size="xs"
+                                                    round
+                                                    onClick={() => setEdit({ ...edit, images: edit.images.filter((_, j) => j !== i) })}
+                                                    className="absolute -right-1.5 -top-1.5"
+                                                >
+                                                    <X />
+                                                </IconButton>
+                                            </Reveal>
                                         </span>
                                     ))}
                                 </div>

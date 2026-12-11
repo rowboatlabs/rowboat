@@ -21,6 +21,7 @@ import { IconButton, Pressable } from '@/components/kit/button'
 import { Card } from '@/components/kit/card'
 import { SectionTitle, Page } from '@/components/kit/page'
 import { LOCAL_RUNTIME } from '@/lib/feature-flags'
+import { Reveal } from '@/components/kit/reveal'
 
 // Agents (2026-10-21): every agent in the org on one page — how many there
 // are, what each one is, who added it, and which of your spaces it is in.
@@ -204,7 +205,7 @@ function AgentCard({ orgId, agent, owner, spaceNames, isAdmin, onOpenSettings }:
 
     return (
         <Card asChild variant="soft" interactive={canOpen}>
-            <li
+            <li data-reveal-host=""
                 className={cn(
                     'group relative flex min-h-[188px] flex-col transition-transform duration-150',
                     canOpen && 'hover:-translate-y-px',
@@ -223,13 +224,15 @@ function AgentCard({ orgId, agent, owner, spaceNames, isAdmin, onOpenSettings }:
                     {canOpen && (
                         <DropdownMenu>
                             <DropdownMenuTrigger asChild>
-                                <IconButton
-                                    type="button"
-                                    label={`${shownName} options`}
-                                    className="relative z-10 -mr-1.5 -mt-1.5 opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100"
-                                >
-                                    <MoreHorizontal />
-                                </IconButton>
+                                <Reveal asChild>
+                                    <IconButton
+                                        type="button"
+                                        label={`${shownName} options`}
+                                        className="relative z-10 -mr-1.5 -mt-1.5"
+                                    >
+                                        <MoreHorizontal />
+                                    </IconButton>
+                                </Reveal>
                             </DropdownMenuTrigger>
                             {/* Rename focuses its field: the menu must not pull focus back to its trigger as it closes. */}
                             <DropdownMenuContent align="end" className="w-48" onCloseAutoFocus={(e) => { if (renamingRef.current) e.preventDefault() }}>

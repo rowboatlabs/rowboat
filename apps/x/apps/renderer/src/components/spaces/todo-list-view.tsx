@@ -26,6 +26,7 @@ import {
     type ItemRef, type TodoAssignee, type TodoDoc, type TodoEdit, type TodoItem,
 } from '@/lib/todo-list'
 import { useConfirm } from '@/components/kit/use-confirm'
+import { Reveal } from '@/components/kit/reveal'
 
 type TodoView = 'document' | 'board'
 
@@ -377,7 +378,7 @@ function TodoSectionBlock({ doc, index, writable, roster, names, drop, dragging,
                 onDrop(index, drop?.section === index ? drop.index : items.length)
             }}
         >
-            <div className={cn('group/section flex items-center gap-2', board ? 'px-1.5 pb-1.5' : 'border-b border-border pb-1.5 mb-1')}>
+            <div data-reveal-host="" className={cn('flex items-center gap-2', board ? 'px-1.5 pb-1.5' : 'border-b border-border pb-1.5 mb-1')}>
                 {renaming ? (
                     <Input
                         variant="inline"
@@ -404,9 +405,11 @@ function TodoSectionBlock({ doc, index, writable, roster, names, drop, dragging,
                 {writable && index > 0 && (
                     <DropdownMenu>
                         <DropdownMenuTrigger asChild>
-                            <IconButton type="button" size="sm" label={`${section.title} options`} className="opacity-0 focus-visible:opacity-100 group-hover/section:opacity-100 data-[state=open]:opacity-100">
-                                <MoreHorizontal />
-                            </IconButton>
+                            <Reveal asChild>
+                                <IconButton type="button" size="sm" label={`${section.title} options`}>
+                                    <MoreHorizontal />
+                                </IconButton>
+                            </Reveal>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end" onCloseAutoFocus={(e) => e.preventDefault()}>
                             <DropdownMenuItem onClick={() => setRenaming(true)}><Pencil className="size-3.5 mr-2" /> Rename</DropdownMenuItem>
@@ -551,12 +554,11 @@ function TodoItemRow({ item, board, writable, roster, names, sections, onApply, 
     const menu = writable && (
         <DropdownMenu>
             <DropdownMenuTrigger asChild>
-                <IconButton type="button" size="sm" variant={board ? 'overlay' : 'ghost'} label="Item options" className={cn(
-                    'shrink-0 opacity-0 focus-visible:opacity-100 group-hover/item:opacity-100 data-[state=open]:opacity-100',
-                    board && 'absolute right-1 top-1',
-                )}>
-                    <MoreHorizontal />
-                </IconButton>
+                <Reveal asChild>
+                    <IconButton type="button" size="sm" variant={board ? 'overlay' : 'ghost'} label="Item options" className={cn('shrink-0', board && 'absolute right-1 top-1')}>
+                        <MoreHorizontal />
+                    </IconButton>
+                </Reveal>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" onCloseAutoFocus={(e) => e.preventDefault()}>
                 <DropdownMenuItem onClick={onOpen}><Maximize2 className="size-3.5 mr-2" /> Open card</DropdownMenuItem>
@@ -587,6 +589,7 @@ function TodoItemRow({ item, board, writable, roster, names, sections, onApply, 
     if (board) {
         return (
             <Card
+                data-reveal-host=""
                 size="none"
                 interactive
                 lifted
@@ -631,6 +634,7 @@ function TodoItemRow({ item, board, writable, roster, names, sections, onApply, 
     // in an outline, and a folded row previews its details' first line.
     return (
         <div
+            data-reveal-host=""
             draggable={writable && !editing && !editingDetails}
             onDragStart={onDragStart}
             onDragOver={onDragOver}
@@ -638,7 +642,7 @@ function TodoItemRow({ item, board, writable, roster, names, sections, onApply, 
             className="group/item rounded-md px-1 py-0.5 hover:bg-accent"
         >
             <div className="flex items-start gap-1">
-                {writable && <GripVertical aria-hidden className="mt-[5px] size-3.5 shrink-0 cursor-grab text-muted-foreground opacity-0 group-hover/item:opacity-100" />}
+                {writable && <Reveal asChild><GripVertical aria-hidden className="mt-[5px] size-3.5 shrink-0 cursor-grab text-muted-foreground" /></Reveal>}
                 <span className="inline-flex size-6 shrink-0 items-center justify-center">
                     {details && (
                         <IconButton
@@ -886,15 +890,16 @@ function AssigneePicker({ assignee, writable, roster, names, labelled, onAssign 
                         <span className={assignee ? 'text-foreground' : ''}>{assignee ? name : 'Assign'}</span>
                     </Button>
                 ) : (
-                    <IconButton
-                        type="button"
-                        size="sm"
-                        tooltip={assignee ? `Assigned to ${name}` : 'Assign'}
-                        label={assignee ? `Assigned to ${name}` : 'Assign'}
-                        className={cn(!assignee && 'opacity-0 focus-visible:opacity-100 group-hover/item:opacity-100 data-[state=open]:opacity-100')}
-                    >
-                        {face}
-                    </IconButton>
+                    <Reveal asChild shown={!!assignee}>
+                        <IconButton
+                            type="button"
+                            size="sm"
+                            tooltip={assignee ? `Assigned to ${name}` : 'Assign'}
+                            label={assignee ? `Assigned to ${name}` : 'Assign'}
+                        >
+                            {face}
+                        </IconButton>
+                    </Reveal>
                 )}
             </PopoverTrigger>
             <PopoverContent align="end" className="w-64 p-0">

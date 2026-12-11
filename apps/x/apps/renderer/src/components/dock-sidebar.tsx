@@ -90,6 +90,7 @@ import { getBillingPlanData } from "@x/shared/dist/billing.js"
 import { ServiceEvent } from "@x/shared/src/service-events.js"
 import z from "zod"
 import { sayFailed } from "@/lib/say-failed"
+import { Reveal } from "@/components/kit/reveal"
 
 // The app's left navigation collapsed to a slim icon rail (Notion/Linear
 // style): a full-height strip of the same monochrome glyphs the panel sidebar
@@ -1672,7 +1673,7 @@ function ChatsFlyout({
         </div>
       ) : (
         recentChats.map((chat) => (
-          <div key={chat.id} className="group/chat-row relative">
+          <div data-reveal-host="" key={chat.id} className="group/chat-row relative">
             {renamingChatId === chat.id ? (
               <div className="flex h-9 items-center gap-2.5 rounded-lg px-2.5">
                 <MessageSquare className="size-4 shrink-0 text-muted-foreground" />
@@ -1720,15 +1721,17 @@ function ChatsFlyout({
                 {onRenameRun && (
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
-                      <IconButton
-                        type="button"
-                        size="xs"
-                        label="Chat options"
-                        onClick={(e) => e.stopPropagation()}
-                        className="absolute right-1.5 top-1/2 -translate-y-1/2 opacity-0 transition-opacity group-hover/chat-row:opacity-100 data-[state=open]:opacity-100"
-                      >
-                        <MoreVertical className="size-4" />
-                      </IconButton>
+                      <Reveal asChild>
+                        <IconButton
+                          type="button"
+                          size="xs"
+                          label="Chat options"
+                          onClick={(e) => e.stopPropagation()}
+                          className="absolute right-1.5 top-1/2 -translate-y-1/2"
+                        >
+                          <MoreVertical className="size-4" />
+                        </IconButton>
+                      </Reveal>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent side="right" align="start">
                       <DropdownMenuItem onClick={() => onTogglePin(chat.id)}>
@@ -1933,7 +1936,7 @@ function FlyoutOrgRows({ org, activeSpace, unread, onOpenSpace, onOpenActivity, 
 
   return (
     <>
-      <div className="group/org flex h-8 items-center gap-1.5 rounded-lg px-2 text-sm text-muted-foreground" title={`You are ${org.memberId}`}>
+      <div data-reveal-host="" className="flex h-8 items-center gap-1.5 rounded-lg px-2 text-sm text-muted-foreground" title={`You are ${org.memberId}`}>
         <OrgMonogram org={org} size="sm" />
         <span className="flex-1 truncate">{org.name}</span>
         {needsSignIn ? (
@@ -1960,14 +1963,15 @@ function FlyoutOrgRows({ org, activeSpace, unread, onOpenSpace, onOpenActivity, 
         ) : null}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <IconButton
-              type="button"
-              size="xs"
-              label="Server options"
-              className="opacity-0 transition-opacity group-hover/org:opacity-100 data-[state=open]:opacity-100"
-            >
-              <MoreVertical className="size-3.5" />
-            </IconButton>
+            <Reveal asChild>
+              <IconButton
+                type="button"
+                size="xs"
+                label="Server options"
+              >
+                <MoreVertical className="size-3.5" />
+              </IconButton>
+            </Reveal>
           </DropdownMenuTrigger>
           <DropdownMenuContent side="right" align="start">
             <DropdownMenuItem onClick={() => setCreating(true)}>

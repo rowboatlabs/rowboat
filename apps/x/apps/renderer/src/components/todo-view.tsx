@@ -11,6 +11,7 @@ import type { TodoBlock, TodoChatBubble, TodoEventType, TodoItem, TodoLink, Todo
 import type { HomeThread } from '@x/shared/dist/home-threads.js'
 import { LoadingState, Page, PageColumn, Spinner } from '@/components/kit/page'
 import { sayFailed } from '@/lib/say-failed'
+import { Reveal } from '@/components/kit/reveal'
 
 // ---------------------------------------------------------------------------
 // The home to-do list — one rolling ~/.rowboat/todo.md shared with @rowboat.
@@ -527,7 +528,7 @@ function ItemRow({ item, isRunning, needsApproval = null, commentOpen, sessionId
   const collapsedPreview = isCollapsed && bubbles.length > 0 ? previewLine(bubbles) : null
 
   return (
-    <div data-todo-key={item.key} className={`group/todo relative flex items-start gap-2.5 rounded-md px-2 py-[5px] transition-colors duration-100 hover:bg-accent ${dimmed ? 'opacity-35' : ''} ${
+    <div data-reveal-host="" data-todo-key={item.key} className={`relative flex items-start gap-2.5 rounded-md px-2 py-[5px] transition-colors duration-100 hover:bg-accent ${dimmed ? 'opacity-35' : ''} ${
       spotlight ? 'bg-card ring-1 ring-primary/25' : ''
     }`}>
       {changed && (
@@ -543,16 +544,16 @@ function ItemRow({ item, isRunning, needsApproval = null, commentOpen, sessionId
       )}
       {collapsible && onToggleCollapsed && (
         <IconTip label={isCollapsed ? 'Expand' : 'Collapse'}>
-          <IconButton
-            label={isCollapsed ? 'Expand' : 'Collapse'}
-            size="xs"
-            onClick={onToggleCollapsed}
-            className={`absolute -left-5 top-[7px] transition-opacity ${
-              isCollapsed ? '' : 'opacity-0 focus-visible:opacity-100 group-hover/todo:opacity-100'
-            }`}
-          >
-            <ChevronDown className={`size-3.5 transition-transform ${isCollapsed ? '-rotate-90' : ''} motion-reduce:transition-none`} />
-          </IconButton>
+          <Reveal asChild shown={isCollapsed}>
+            <IconButton
+              label={isCollapsed ? 'Expand' : 'Collapse'}
+              size="xs"
+              onClick={onToggleCollapsed}
+              className="absolute -left-5 top-[7px]"
+            >
+              <ChevronDown className={`size-3.5 transition-transform ${isCollapsed ? '-rotate-90' : ''} motion-reduce:transition-none`} />
+            </IconButton>
+          </Reveal>
         </IconTip>
       )}
       <Checkbox
@@ -651,14 +652,16 @@ function ItemRow({ item, isRunning, needsApproval = null, commentOpen, sessionId
             {/* One-click delegation — prepends the mention, which routes
                 through the same "typed @rowboat" go path. */}
             {!item.delegated && !item.checked && !isRunning && (
-              <Button
-                variant="secondary"
-                size="xs"
-                onClick={(e) => { e.stopPropagation(); onCommitText(`@rowboat ${item.text}`) }}
-                className="ml-2 opacity-0 transition-opacity duration-100 focus-visible:opacity-100 group-hover/todo:opacity-100"
-              >
-                <Bot /> assign
-              </Button>
+              <Reveal asChild>
+                <Button
+                  variant="secondary"
+                  size="xs"
+                  onClick={(e) => { e.stopPropagation(); onCommitText(`@rowboat ${item.text}`) }}
+                  className="ml-2"
+                >
+                  <Bot /> assign
+                </Button>
+              </Reveal>
             )}
           </div>
         )}
@@ -701,50 +704,52 @@ function ItemRow({ item, isRunning, needsApproval = null, commentOpen, sessionId
           grammar: zero resting clutter, one surface to learn. Kept inside
           the row's own band so it never reads as the previous row's
           controls. Opacity (not display) so Tab can reach the buttons. */}
-      <Card variant="toolbar" size="none" className="pointer-events-none absolute right-1 top-1 z-10 flex items-center gap-0.5 p-0.5 opacity-0 transition-opacity duration-100 focus-within:pointer-events-auto focus-within:opacity-100 group-hover/todo:pointer-events-auto group-hover/todo:opacity-100">
-        {!showConversation && (
-          <IconTip label="Reply — tell @rowboat something about this">
+      <Reveal asChild>
+        <Card variant="toolbar" size="none" className="absolute right-1 top-1 z-10 flex items-center gap-0.5 p-0.5">
+          {!showConversation && (
+            <IconTip label="Reply — tell @rowboat something about this">
+              <IconButton
+                label="Reply to this item"
+                size="sm"
+                onClick={onToggleComment}
+              >
+                <Plus />
+              </IconButton>
+            </IconTip>
+          )}
+          {onAddSub && depth === 0 && (
+            <IconTip label="Add a sub-task">
+              <IconButton
+                label="Add a sub-task"
+                size="sm"
+                onClick={onAddSub}
+              >
+                <ListPlus />
+              </IconButton>
+            </IconTip>
+          )}
+          {sessionId && (
+            <IconTip label="Open the full conversation in the sidebar">
+              <IconButton
+                label="Open the full conversation in the sidebar"
+                size="sm"
+                onClick={() => onOpenInChat(sessionId)}
+              >
+                <ArrowUpRight />
+              </IconButton>
+            </IconTip>
+          )}
+          <IconTip label="Dismiss — moves to Done & dismissed, restorable">
             <IconButton
-              label="Reply to this item"
+              label="Dismiss"
               size="sm"
-              onClick={onToggleComment}
+              onClick={onDismiss}
             >
-              <Plus />
+              <X />
             </IconButton>
           </IconTip>
-        )}
-        {onAddSub && depth === 0 && (
-          <IconTip label="Add a sub-task">
-            <IconButton
-              label="Add a sub-task"
-              size="sm"
-              onClick={onAddSub}
-            >
-              <ListPlus />
-            </IconButton>
-          </IconTip>
-        )}
-        {sessionId && (
-          <IconTip label="Open the full conversation in the sidebar">
-            <IconButton
-              label="Open the full conversation in the sidebar"
-              size="sm"
-              onClick={() => onOpenInChat(sessionId)}
-            >
-              <ArrowUpRight />
-            </IconButton>
-          </IconTip>
-        )}
-        <IconTip label="Dismiss — moves to Done & dismissed, restorable">
-          <IconButton
-            label="Dismiss"
-            size="sm"
-            onClick={onDismiss}
-          >
-            <X />
-          </IconButton>
-        </IconTip>
-      </Card>
+        </Card>
+      </Reveal>
     </div>
   )
 }
@@ -914,7 +919,7 @@ function ArchivedSection({ entries, onRestore, onDelete, onOpenNote }: {
       {open && (
         <div className="mt-2 flex flex-col">
           {entries.map((entry) => (
-            <div key={`${entry.month}:${entry.blockIndex}`} className="group/arch flex items-start gap-2.5 rounded-lg px-2 py-1.5">
+            <div data-reveal-host="" key={`${entry.month}:${entry.blockIndex}`} className="flex items-start gap-2.5 rounded-lg px-2 py-1.5">
               <span className="mt-[3px] size-4 shrink-0 text-center text-sm leading-4 text-muted-foreground/60">
                 {entry.item.checked ? '✓' : '·'}
               </span>
@@ -939,26 +944,30 @@ function ArchivedSection({ entries, onRestore, onDelete, onOpenNote }: {
                 )}
               </div>
               <IconTip label="Bring this back onto the list">
-                <Button
-                  variant="ghost"
-                  size="xs"
-                  onClick={() => onRestore(entry)}
-                  aria-label="Restore"
-                  className="mt-0.5 opacity-0 transition-opacity focus-visible:opacity-100 group-hover/arch:opacity-100"
-                >
-                  <RotateCcw /> restore
-                </Button>
+                <Reveal asChild>
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    onClick={() => onRestore(entry)}
+                    aria-label="Restore"
+                    className="mt-0.5"
+                  >
+                    <RotateCcw /> restore
+                  </Button>
+                </Reveal>
               </IconTip>
               <IconTip label="Delete forever">
-                <Button
-                  variant="destructive-ghost"
-                  size="xs"
-                  onClick={() => setDeleting(entry)}
-                  aria-label="Delete forever"
-                  className="mt-0.5 opacity-0 transition-opacity focus-visible:opacity-100 group-hover/arch:opacity-100"
-                >
-                  <Trash2 /> delete
-                </Button>
+                <Reveal asChild>
+                  <Button
+                    variant="destructive-ghost"
+                    size="xs"
+                    onClick={() => setDeleting(entry)}
+                    aria-label="Delete forever"
+                    className="mt-0.5"
+                  >
+                    <Trash2 /> delete
+                  </Button>
+                </Reveal>
               </IconTip>
             </div>
           ))}

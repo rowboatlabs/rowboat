@@ -11,6 +11,7 @@ import { useSidebarSection } from '@/contexts/sidebar-context'
 import { isImageFilePath } from '@/lib/file-utils'
 import { canOpenInApp } from '@/lib/file-types'
 import { wikiLabel } from '@/lib/wiki-links'
+import { Reveal } from '@/components/kit/reveal'
 
 const AUDIO_EXTENSIONS = new Set(['.wav', '.mp3', '.m4a', '.ogg', '.flac', '.aac'])
 const IMAGE_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.bmp', '.ico'])
@@ -368,7 +369,7 @@ function InlineImageFile({ filePath }: { filePath: string }) {
 
   return (
     <>
-      <div className="group relative my-2 w-fit max-w-full">
+      <div data-reveal-host="" className="relative my-2 w-fit max-w-full">
         <img
           src={dataUrl}
           alt={name}
@@ -380,14 +381,16 @@ function InlineImageFile({ filePath }: { filePath: string }) {
           onError={() => setFailed(true)}
           className="block max-h-[420px] max-w-[min(100%,480px)] w-auto rounded-2xl object-contain cursor-pointer"
         />
-        <div className="absolute right-2 top-2 flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
-          <ImageOverlayButton label={`Download ${name}`} onClick={() => { void handleDownload() }}>
-            <Download className="size-3.5" />
-          </ImageOverlayButton>
-          <ImageOverlayButton label={`Expand ${name}`} onClick={() => setExpanded(true)}>
-            <Maximize2 className="size-3.5" />
-          </ImageOverlayButton>
-        </div>
+        <Reveal asChild>
+          <div className="absolute right-2 top-2 flex items-center gap-1">
+            <ImageOverlayButton label={`Download ${name}`} onClick={() => { void handleDownload() }}>
+              <Download className="size-3.5" />
+            </ImageOverlayButton>
+            <ImageOverlayButton label={`Expand ${name}`} onClick={() => setExpanded(true)}>
+              <Maximize2 className="size-3.5" />
+            </ImageOverlayButton>
+          </div>
+        </Reveal>
       </div>
       <ImageLightbox
         open={expanded}

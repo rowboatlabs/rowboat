@@ -24,6 +24,7 @@ import {
 } from '@/lib/spaces-tasks'
 import { toast } from '@/components/kit/toast'
 import { cn } from '@/lib/utils'
+import { Reveal } from '@/components/kit/reveal'
 
 // One task, opened from its card (2026-12-01, "pods, org charts and tasks";
 // harbor spec §7 Tasks): what is wanted, who has it, who checks it, what it
@@ -319,12 +320,14 @@ export function TaskView({ orgId, space, spaceLabel, members, selfMemberId, self
                             {task.outputs.length > 0 && (
                                 <ul aria-label="Outputs" className="flex flex-col">
                                     {task.outputs.map((o, at) => (
-                                        <li key={`${o.url}/${at}`} className="group flex min-h-8 items-center gap-2 text-sm">
+                                        <li data-reveal-host="" key={`${o.url}/${at}`} className="flex min-h-8 items-center gap-2 text-sm">
                                             <ExternalLink aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
                                             <a href={o.url} target="_blank" rel="noreferrer" title={o.url} className="min-w-0 truncate font-medium text-[var(--stream-link)] hover:underline">{o.title}</a>
                                             {writable && (
-                                                <IconButton type="button" label={`Remove ${o.title}`} variant="destructive-ghost" size="sm" className="ml-auto shrink-0 opacity-0 focus-visible:opacity-100 group-hover:opacity-100"
-                                                    onClick={() => void write({ outputs: task.outputs.filter((_, i) => i !== at) })}><X /></IconButton>
+                                                <Reveal asChild>
+                                                    <IconButton type="button" label={`Remove ${o.title}`} variant="destructive-ghost" size="sm" className="ml-auto shrink-0"
+                                                        onClick={() => void write({ outputs: task.outputs.filter((_, i) => i !== at) })}><X /></IconButton>
+                                                </Reveal>
                                             )}
                                         </li>
                                     ))}

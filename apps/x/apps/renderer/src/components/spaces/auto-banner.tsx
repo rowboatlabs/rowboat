@@ -3,6 +3,7 @@ import { Check, Route, X as XIcon } from 'lucide-react'
 import { Button, IconButton, TextButton } from '@/components/kit/button'
 import { Card } from '@/components/kit/card'
 import { Spinner } from '@/components/kit/page'
+import { Reveal } from '@/components/kit/reveal'
 
 // The strip Auto puts above a composer (2026-09-23) when it has something to
 // say about the text in the box: "Auto put this reply here" over a thread
@@ -78,7 +79,7 @@ export function AutoBanner({ message, hint, actions, busy = false, onDismiss, di
                         {chips.map((chip) => (
                             // The chip and its × sit side by side (2026-12-08, kit
                             // buttons): the × was inside the chip's own border.
-                            <span key={chip.key} className="group inline-flex items-center">
+                            <span data-reveal-host="" key={chip.key} className="inline-flex items-center">
                                 <Button
                                     type="button"
                                     variant="outline"
@@ -92,17 +93,18 @@ export function AutoBanner({ message, hint, actions, busy = false, onDismiss, di
                                     {chip.label}
                                 </Button>
                                 {!chip.added && (
-                                    <IconButton
-                                        type="button"
-                                        size="xs"
-                                        round
-                                        onClick={chip.onDecline}
-                                        label={`Not ${chip.label}`}
-                                        tooltip="Not this one"
-                                        className="opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100"
-                                    >
-                                        <XIcon />
-                                    </IconButton>
+                                    <Reveal asChild>
+                                        <IconButton
+                                            type="button"
+                                            size="xs"
+                                            round
+                                            onClick={chip.onDecline}
+                                            label={`Not ${chip.label}`}
+                                            tooltip="Not this one"
+                                        >
+                                            <XIcon />
+                                        </IconButton>
+                                    </Reveal>
                                 )}
                             </span>
                         ))}

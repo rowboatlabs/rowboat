@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils'
 import { IconButton, TextButton } from '@/components/kit/button'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/kit/hover-card'
 import { DropdownMenuItem } from '@/components/kit/dropdown-menu'
+import { Reveal } from '@/components/kit/reveal'
 
 // What the space's agents are doing (Harbor spec §8, 2026-09-30), in two places
 // since 2026-12-07 ("improve agent activity display" in rowboat):
@@ -79,21 +80,23 @@ function AgentRow({ invocation }: { invocation: spaces.Invocation }) {
     // A status line, not a message (2026-12-07, option A in rowboat): no avatar or name block, which made it
     // read as the agent's next message; one quiet line at the text's edge, a shimmer running across it.
     return (
-        <div data-agent-at-work={invocation.state} className="group/agent flex min-h-7 items-center gap-2 pl-12 text-sm text-muted-foreground">
+        <div data-reveal-host="" data-agent-at-work={invocation.state} className="flex min-h-7 items-center gap-2 pl-12 text-sm text-muted-foreground">
             <span aria-hidden="true" className="spaces-agent-spinner" />
             <ActivityPopover invocation={invocation} name={name}><span className="spaces-agent-shimmer min-w-0 truncate">{statusLine(invocation, name)}</span></ActivityPopover>
-            <span className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover/agent:opacity-100 [@media(pointer:coarse)]:opacity-100">
-                {invocation.link && (
-                    <IconButton type="button" size="sm" tooltip="Open where it runs" label="Open" onClick={() => window.open(invocation.link)}>
-                        <ExternalLink />
-                    </IconButton>
-                )}
-                {stop && (
-                    <IconButton type="button" variant="destructive-ghost" size="sm" tooltip={stop.label} label={stop.label} disabled={stop.disabled} onClick={stop.run}>
-                        <Square className="size-3 fill-current" />
-                    </IconButton>
-                )}
-            </span>
+            <Reveal asChild>
+                <span className="flex shrink-0 items-center gap-0.5">
+                    {invocation.link && (
+                        <IconButton type="button" size="sm" tooltip="Open where it runs" label="Open" onClick={() => window.open(invocation.link)}>
+                            <ExternalLink />
+                        </IconButton>
+                    )}
+                    {stop && (
+                        <IconButton type="button" variant="destructive-ghost" size="sm" tooltip={stop.label} label={stop.label} disabled={stop.disabled} onClick={stop.run}>
+                            <Square className="size-3 fill-current" />
+                        </IconButton>
+                    )}
+                </span>
+            </Reveal>
         </div>
     )
 }

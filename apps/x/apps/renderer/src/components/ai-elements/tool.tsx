@@ -17,6 +17,7 @@ import { type ComponentProps, type ReactNode, isValidElement, useEffect, useRef,
 import type { ToolCall, ToolGroup as ToolGroupType, ToolRowSummary } from "@/lib/chat-conversation";
 import { getToolActionsSummary, getToolErrorText, getToolRowSummary, toToolState } from "@/lib/chat-conversation";
 import { Spinner } from '@/components/kit/page'
+import { Reveal } from "@/components/kit/reveal";
 
 const formatToolValue = (value: unknown) => {
   if (typeof value === "string") return value;
@@ -111,6 +112,7 @@ export const ToolHeader = ({
   return (
     <>
       <CollapsibleTrigger
+        data-reveal-host=""
         className={cn(quietRowTriggerClass, className)}
         title={hoverTitle}
         {...props}
@@ -160,7 +162,9 @@ export const ToolHeader = ({
             </Tooltip>
           )}
           {(hideLeadIcon || !done) && (
-            <ChevronDownIcon className="size-3 text-muted-foreground/50 opacity-0 transition-[opacity,transform] group-hover/row:opacity-100 group-data-[state=open]/row:rotate-180 group-data-[state=open]/row:opacity-100" />
+            <Reveal asChild>
+              <ChevronDownIcon className="size-3 text-muted-foreground/50 transition-[opacity,transform] group-data-[state=open]/row:rotate-180" />
+            </Reveal>
           )}
         </span>
       </CollapsibleTrigger>
