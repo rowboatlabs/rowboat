@@ -224,16 +224,42 @@ export function snippetAround(body: string, q: SearchQuery): string {
   let at = -1;
   for (const t of q.terms) {
     for (const c of [t.text, ...t.alts]) {
-      const idx = lower.indexOf(c);
+      // Where the term starts a word, as the index matches it: "view" is not in "review" (2026-12-11).
+      let idx = lower.indexOf(c);
+      while (idx > 0 && WORD_CHAR.test(lower[idx - 1]!)) idx = lower.indexOf(c, idx + 1);
       if (idx !== -1 && (at === -1 || idx < at)) at = idx;
     }
   }
   if (at === -1) at = 0;
-  const start = Math.max(0, at - 60);
-  const end = Math.min(body.length, at + 160);
+  let start = Math.max(0, at - 60);
+  let end = Math.min(body.length, at + 160);
+  // Cut between words, not through one (2026-12-11, "search" in rowboat):
+  // back to the start of the word the window opens in, on to the end of the
+  // one it closes in, unless the word is too long to keep (a URL).
+  if (start > 0 && !/\s/.test(body[start - 1]!)) {
+    const space = body.slice(Math.max(0, start - EDGE_SLACK), start).search(/\s\S*$/);
+    start = space === -1 ? start : Math.max(0, start - EDGE_SLACK) + space + 1;
+  }
+  if (end < body.length && !/\s/.test(body[end]!)) {
+    const space = body.slice(end, end + EDGE_SLACK).search(/\s/);
+    if (space !== -1) end += space;
+  }
+  // Never through a mention or space token: a client could not name it.
+  for (const m of body.matchAll(TOKEN_RE)) {
+    const from = m.index;
+    const to = from + m[0].length;
+    if (start > from && start < to) start = from;
+    if (end > from && end < to) end = to;
+  }
   const slice = body.slice(start, end).replace(/\s+/g, ' ').trim();
   return `${start > 0 ? '…' : ''}${slice}${end < body.length ? '…' : ''}`;
 }
+
+const WORD_CHAR = /[\p{L}\p{N}_]/u;
+/** How far an excerpt's edge moves to reach a word boundary before it gives up and cuts. */
+const EDGE_SLACK = 24;
+/** A mention or space token, whole (protocol mentions.ts): `[@Name](#member:id)`, `[#Space](#space:id)`, `[@here](#here)`. */
+const TOKEN_RE = /\[[@#][^\]\n]*\]\(#[^)\s]*\)/g;
 
 /** Extracted text is capped well under tsvector's limits; snippets never need more. */
 const EXTRACT_CAP = 100_000;

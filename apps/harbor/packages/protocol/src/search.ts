@@ -57,7 +57,10 @@ export const MessageSearchHit = z.object({
   /** The topic annotating that thread, when one exists. */
   topicTitle: z.string().optional(),
   author: Attribution,
-  /** Raw body excerpt around the first matched term — resolve mentions client-side. */
+  /**
+   * Raw body excerpt around the first matched term — resolve mentions client-side.
+   * Cut between words and never through a mention token (2026-12-11).
+   */
   snippet: z.string(),
   postedAt: z.iso.datetime(),
   offset: StreamOffset,

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react'
-import { AtSign, Check, ChevronDown, Clock, FileText, Hash, Image, Link as LinkIcon, Lock, MessageSquare, Paperclip, PenTool, Search, User } from 'lucide-react'
+import { AtSign, ChevronDown, Clock, FileText, Hash, Image, Link as LinkIcon, Lock, MessageSquare, MessagesSquare, Paperclip, PenTool, Search, User } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { isConnectionMember } from '@x/shared/dist/spaces.js'
 import { useDebounce } from '@/hooks/use-debounce'
@@ -12,7 +12,7 @@ import { parseSearchQuery } from '@/lib/spaces-corpus'
 import { requestJump } from '@/lib/spaces-jump'
 import { FIND_SEARCH_EVENT } from '@/lib/spaces-find'
 import { chord } from '@/lib/shortcut'
-import { resolveMentions } from '@/lib/spaces-presentation'
+import { firstLineName, searchText } from '@/lib/spaces-search-text'
 import type { RailSelection } from '@/lib/spaces-selection'
 import { spaceVisitedAt } from '@/lib/spaces-visits'
 import { highlight } from './highlight'
@@ -65,8 +65,6 @@ interface Item {
     key: string
     /** A filter or a filter's value: Tab takes it instead of switching the scope. */
     suggestion?: boolean
-    /** Drawn as a framed card (a message hit), not a plain row. */
-    card?: boolean
     pick: () => void
     row: ReactNode
 }
@@ -319,7 +317,8 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
     }, [debounced, more, org.id, scopeKey])
 
     const words = parsed.terms
-    const mark = (text: string) => highlight(resolveMentions(text, names, spaceNames), words, 'wash')
+    // Every result reads as plain words (2026-12-11): mentions as names, Markdown as its text, cut edges dropped.
+    const mark = (text: string) => highlight(searchText(text, names, spaceNames), words, 'wash')
 
     const close = () => {
         setFocused(false)
@@ -575,26 +574,35 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
         <span className="ml-auto shrink-0 pl-2 text-xs text-muted-foreground" title={new Date(iso).toLocaleString()}>{hitDay(iso)}</span>
     )
 
-    // Conversations (2026-12-11, "search" in rowboat): one result per thread.
-    // A thread is named by its discussion's or session's title, else its first
-    // line; a lone message with no replies and no title is just itself.
+    // Conversations (2026-12-11, "search" in rowboat): one result per thread,
+    // two lines each. What a result is shows first: a conversation leads with
+    // its name (its discussion's or session's title, else its first line) and a
+    // conversation icon, a message on its own with its author's face, a file
+    // with a file icon. The second line is who said what, in plain words.
     const threadName = (t: spaces.ThreadSearchHit) =>
-        t.title ?? (t.rootText ? resolveMentions(t.rootText, names, spaceNames).split('\n')[0]!.trim() : 'a deleted message')
+        t.title !== undefined ? firstLineName(t.title, names, spaceNames)
+            : t.rootText ? firstLineName(t.rootText, names, spaceNames) : 'A deleted message'
+    const replies = (n: number) => `${n} ${n === 1 ? 'reply' : 'replies'}`
     const conversations = shown.threads.map((t): Item => {
         const name = threadName(t)
+        const nameNode = t.titleMatch ? highlight(name, words, 'wash') : name
         const opensThread: RailSelection = { kind: 'thread', rootMessageId: t.threadRootId }
         if (!t.hit) {
-            // Only the name matched: the thread itself.
+            // Only the name matched: the conversation itself.
             return {
                 key: `t:${t.spaceId}/${t.threadRootId}`,
                 pick: () => goFromHit(t.spaceId, opensThread),
                 row: (
                     <>
-                        <Tile icon={MessageSquare} />
-                        <span className="min-w-0 truncate text-sm font-medium">{t.titleMatch ? mark(name) : name}</span>
-                        {whereLabel(t.spaceId)}
-                        {t.replyCount > 0 && <span className="shrink-0 text-xs text-muted-foreground">· {t.replyCount} {t.replyCount === 1 ? 'reply' : 'replies'}</span>}
-                        {when(t.at)}
+                        <Tile icon={MessagesSquare} />
+                        <span className="min-w-0 flex-1">
+                            <span className="flex items-baseline gap-1.5">
+                                <span className="min-w-0 truncate text-sm font-medium">{nameNode}</span>
+                                {whereLabel(t.spaceId)}
+                                {when(t.at)}
+                            </span>
+                            <span className="block truncate text-sm text-muted-foreground">{t.replyCount > 0 ? replies(t.replyCount) : 'No replies yet'}</span>
+                        </span>
                     </>
                 ),
             }
@@ -603,36 +611,51 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
         const isRoot = m.threadRootId === m.messageId
         const lone = t.replyCount === 0 && t.title === undefined
         const author = names.get(m.author.memberId) ?? m.author.memberId
-        const more = t.matches - 1
+        const byline = <>{author}{m.author.agentName ? ` · ${m.author.agentName}` : ''}</>
+        const open = () => {
+            // Land on the row, not just its pane: the destination scrolls to
+            // data-mid and flashes once it has the message.
+            requestJump({ topicId: isRoot ? STREAM_READ_KEY : m.threadRootId, messageId: m.messageId, offset: m.offset })
+            goFromHit(m.spaceId, isRoot ? { kind: 'general' } : opensThread)
+        }
+        if (lone) {
+            // A message on its own: its author leads, and its words follow.
+            return {
+                key: `t:${t.spaceId}/${t.threadRootId}`,
+                pick: open,
+                row: (
+                    <>
+                        {personAvatar(m.author.memberId, author)}
+                        <span className="min-w-0 flex-1">
+                            <span className="flex items-baseline gap-1.5">
+                                <span className="min-w-0 truncate text-sm font-medium">{byline}</span>
+                                {whereLabel(m.spaceId, m.author.memberId)}
+                                {when(m.postedAt)}
+                            </span>
+                            <span className="block truncate text-sm text-muted-foreground">{mark(m.snippet)}</span>
+                        </span>
+                    </>
+                ),
+            }
+        }
         return {
             key: `t:${t.spaceId}/${t.threadRootId}`,
-            card: true,
-            pick: () => {
-                // Land on the row, not just its pane: the destination scrolls to
-                // data-mid and flashes once it has the message.
-                requestJump({ topicId: isRoot ? STREAM_READ_KEY : m.threadRootId, messageId: m.messageId, offset: m.offset })
-                goFromHit(m.spaceId, isRoot ? { kind: 'general' } : opensThread)
-            },
+            pick: open,
             row: (
                 <>
-                    {personAvatar(m.author.memberId, author, 'lg')}
+                    <Tile icon={MessagesSquare} />
                     <span className="min-w-0 flex-1">
                         <span className="flex items-baseline gap-1.5">
-                            <span className="shrink-0 truncate text-sm font-semibold">
-                                {author}
-                                {m.author.agentName ? <span className="font-normal text-muted-foreground"> · {m.author.agentName}</span> : null}
-                            </span>
-                            {whereLabel(m.spaceId, m.author.memberId)}
-                            {/* The thread it is in, unless it is a message on its own (or the thread's own first message, untitled). */}
-                            {!lone && (t.title !== undefined || !isRoot) && (
-                                <span className="min-w-0 truncate text-xs text-muted-foreground">· in {t.titleMatch ? mark(name) : name}</span>
-                            )}
+                            <span className="min-w-0 truncate text-sm font-medium">{nameNode}</span>
+                            {whereLabel(m.spaceId)}
+                            {t.matches > 1
+                                ? <Badge className="shrink-0">{t.matches} matches</Badge>
+                                : isRoot && t.replyCount > 0 && <span className="shrink-0 text-xs text-muted-foreground">· {replies(t.replyCount)}</span>}
                             {when(m.postedAt)}
                         </span>
-                        <span className="mt-0.5 line-clamp-2 text-sm">{mark(m.snippet)}</span>
-                        {more > 0
-                            ? <span className="mt-1 block text-xs font-medium text-muted-foreground">+{more} more in this thread</span>
-                            : isRoot && t.replyCount > 0 && <span className="mt-1 block text-xs text-muted-foreground">{t.replyCount} {t.replyCount === 1 ? 'reply' : 'replies'}</span>}
+                        <span className="block truncate text-sm text-muted-foreground">
+                            <span className="font-medium text-foreground">{byline}:</span> {mark(m.snippet)}
+                        </span>
                     </span>
                 </>
             ),
@@ -640,6 +663,7 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
     })
     const assets = shown.assets.map((a): Item => {
         const board = /\.excalidraw$/i.test(a.path)
+        const slash = a.path.lastIndexOf('/')
         return {
             key: `a:${a.spaceId}/${a.id}`,
             pick: () => goFromHit(a.spaceId, board ? { kind: 'whiteboard', assetId: a.id } : { kind: 'file', assetId: a.id }),
@@ -648,11 +672,12 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
                     <Tile icon={board ? PenTool : FileText} />
                     <span className="min-w-0 flex-1">
                         <span className="flex items-baseline gap-1.5">
-                            <span className="truncate font-mono text-xs">{mark(a.path)}</span>
+                            <span className="min-w-0 truncate text-sm font-medium">{highlight(a.path.slice(slash + 1), words, 'wash')}</span>
+                            {slash > 0 && <span className="min-w-0 truncate text-xs text-muted-foreground">{a.path.slice(0, slash)}</span>}
                             {whereLabel(a.spaceId)}
                             {when(a.updatedAt)}
                         </span>
-                        {a.snippet && <span className="line-clamp-1 text-sm text-muted-foreground">{mark(a.snippet)}</span>}
+                        <span className="block truncate text-sm text-muted-foreground">{a.snippet ? mark(a.snippet) : board ? 'Whiteboard' : 'File'}</span>
                     </span>
                 </>
             ),
@@ -728,7 +753,23 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
 
     const placeholder = scoped ? `Search ${placeLabel(scoped)}` : `Search ${org.name}`
 
-    const typed = serverQuery
+    // The scope (2026-12-11): one chip in the field, the search it runs; Tab or a click switches.
+    const scopeChip = scopeChoices.length > 1 && (
+        <Button
+            variant="outline"
+            size="xs"
+            pill
+            aria-label={`Searching ${scoped ? placeLabel(scoped) : `all of ${org.name}`} — switch`}
+            tooltip="Tab to switch"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={switchScope}
+            className="shrink-0"
+        >
+            {scoped ? (scoped.direct ? <User /> : scoped.private ? <Lock /> : <Hash />) : <Search />}
+            <span className="max-w-[12rem] truncate">{scoped ? placeLabel(scoped) : `All of ${org.name}`}</span>
+            <Keycap>Tab</Keycap>
+        </Button>
+    )
     const top = placement === 'top'
     let at = 0
     const panel = (
@@ -737,24 +778,6 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
             // At the top the panel wraps the field: the input sits in its first row.
             top ? '-inset-x-2 -top-2 pt-[46px]' : 'right-0 top-full z-40 mt-1 w-[min(36rem,85vw)]',
         )}>
-            {scopeChoices.length > 1 && (
-                // The scope as Slack words it: the search this panel runs, and the other one a Tab away.
-                // Choosing keeps the input's focus, so the panel stays open.
-                <div className="border-b border-border p-1" onMouseDown={(e) => e.preventDefault()}>
-                    {scopeChoices.map((c) => {
-                        const on = (scoped?.id ?? null) === c.id
-                        return (
-                            <RowButton key={c.id ?? 'org'} aria-pressed={on} onClick={() => setScope(c.id)} className="flex items-center gap-2.5 px-2 py-1.5">
-                                <Search className="size-4 shrink-0 text-muted-foreground" />
-                                <span className="min-w-0 flex-1 truncate text-sm">
-                                    Search {c.label}{typed ? <> for <span className="font-semibold">{typed}</span></> : null}
-                                </span>
-                                {on ? <Check className="size-3.5 shrink-0 text-muted-foreground" /> : <Keycap>Tab</Keycap>}
-                            </RowButton>
-                        )
-                    })}
-                </div>
-            )}
             <div className="min-h-0 flex-1 overflow-y-auto p-1">
                 {sections.map((s) => {
                     const from = at
@@ -776,15 +799,12 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
                                         onClick={item.pick}
                                         onMouseMove={() => setSel(index)}
                                         ref={index === sel ? (el) => el?.scrollIntoView({ block: 'nearest' }) : undefined}
-                                        className={item.card ? 'flex items-start gap-3 px-3 py-2.5' : 'flex items-center gap-2.5 px-2 py-1.5'}
+                                        className="flex items-center gap-2.5 px-2 py-1.5"
                                     >
                                         {item.row}
                                     </RowButton>
                                 )
-                                // A message hit is a framed card, as in Slack's results.
-                                return item.card
-                                    ? <div key={item.key} className="search-hit-card mx-1 my-1.5 overflow-hidden rounded-lg border border-border">{button}</div>
-                                    : button
+                                return button
                             })}
                         </div>
                     )
@@ -834,7 +854,7 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
                         spellCheck={false}
                         title={`Search (${chord('K')})`}
                         className="relative"
-                        trailing={!focused && <Keycap>{chord('K')}</Keycap>}
+                        trailing={!focused ? <Keycap>{chord('K')}</Keycap> : scopeChip}
                     />
                     {open && !top && panel}
                 </div>
