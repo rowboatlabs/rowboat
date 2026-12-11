@@ -8,7 +8,7 @@ import { useReactionReadMark } from '@/hooks/use-reaction-read-mark'
 import { MESSAGE_PROSE } from '@/components/spaces/message-prose'
 import { HuddleMessageCard } from '@/components/spaces/huddle-message'
 import { useHuddleCard } from '@/hooks/use-huddle-card'
-import { memo, useState, type ReactNode } from 'react'
+import { memo, useEffect, useState, type ReactNode, type RefObject } from 'react'
 import { Bookmark, BookmarkCheck, Bot, ChevronRight, Copy, Forward, Link as LinkIcon, MessageSquare, MessageSquareText, MoreHorizontal, Pencil, Pin, PinOff, Quote, SmilePlus, Square, Trash2, X } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { cn } from '@/lib/utils'
@@ -869,13 +869,53 @@ export function CardDayLine({ label }: { label: string }) {
     )
 }
 
+// The day as a small bordered chip between two faint rules that fade toward
+// the edges (2026-12-11, "calm session view" in rowboat): the full-strength
+// rules stacked with the header's border into three lines in 60px. Scrolled
+// past, the same chip floats over the stream without its rules (FloatingDay).
 export function DayDivider({ label }: { label: string }) {
     return (
-        <div className="spaces-day-divider flex items-center gap-3">
-            {/* Spaces redesign (2026-10-21): hairlines and a quiet label — the pill read as a control. */}
-            <span className="h-px flex-1 bg-border" />
-            <span className="text-sm font-semibold text-muted-foreground">{label}</span>
-            <span className="h-px flex-1 bg-border" />
+        <div className="spaces-day-divider" data-day-divider={label}>
+            <span className="spaces-day-chip">{label}</span>
+        </div>
+    )
+}
+
+/**
+ * The day of the topmost row on screen, floating at the top of the stream once
+ * that day's divider has scrolled away (2026-12-11), as iMessage and Slack do.
+ * Reads the dividers' positions on scroll; hidden while another pill holds the
+ * top (the jump to unread).
+ */
+export function FloatingDay({ scrollRef, hidden = false }: { scrollRef: RefObject<HTMLElement | null>; hidden?: boolean }) {
+    const [label, setLabel] = useState<string | null>(null)
+    useEffect(() => {
+        const el = scrollRef.current
+        if (!el) return
+        let frame = 0
+        const measure = () => {
+            frame = 0
+            const top = el.getBoundingClientRect().top
+            let current: string | null = null
+            for (const divider of el.querySelectorAll<HTMLElement>('[data-day-divider]')) {
+                // Above the fold once its chip has gone under the floating one.
+                if (divider.getBoundingClientRect().bottom > top + 8) break
+                current = divider.dataset.dayDivider ?? null
+            }
+            setLabel(current)
+        }
+        const onScroll = () => { if (!frame) frame = requestAnimationFrame(measure) }
+        measure()
+        el.addEventListener('scroll', onScroll, { passive: true })
+        return () => {
+            el.removeEventListener('scroll', onScroll)
+            if (frame) cancelAnimationFrame(frame)
+        }
+    }, [scrollRef])
+    if (!label || hidden) return null
+    return (
+        <div className="spaces-floating-day" aria-hidden="true">
+            <span className="spaces-day-chip">{label}</span>
         </div>
     )
 }

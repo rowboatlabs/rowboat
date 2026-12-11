@@ -63,7 +63,51 @@
   padding: 3px 8px;
 }
 .spaces-reply-link { min-height: 28px; }
-.spaces-day-divider { padding: 16px var(--spaces-gutter) 8px; }
+/* The day divider (2026-12-11, "calm session view" in rowboat): a bordered
+   chip between rules faint enough not to read as a second header border,
+   fading out toward the edges. FloatingDay shows the chip alone, rule-less,
+   once the divider scrolls away. */
+.spaces-day-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px var(--spaces-gutter) 8px;
+  --spaces-day-rule: color-mix(in srgb, var(--foreground) 7%, transparent);
+}
+.spaces-day-divider::before,
+.spaces-day-divider::after { content: ""; flex: 1; height: 1px; }
+.spaces-day-divider::before { background: linear-gradient(to right, transparent, var(--spaces-day-rule)); }
+.spaces-day-divider::after { background: linear-gradient(to left, transparent, var(--spaces-day-rule)); }
+.spaces-day-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  background: var(--background);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--muted-foreground);
+}
+.spaces-floating-day {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  z-index: 19;
+  transform: translateX(-50%);
+  pointer-events: none;
+  animation: spaces-floating-day-in 120ms ease-out;
+}
+.spaces-floating-day .spaces-day-chip { box-shadow: 0 1px 3px color-mix(in srgb, var(--shadow-color) 8%, transparent); }
+@keyframes spaces-floating-day-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .spaces-floating-day { animation: none; } }
+/* The hover bar rises 16px above its row; under a day divider it would cover
+   the chip, so there it drops inside the row (as under the inline card's band). */
+@media (pointer: fine) {
+  .spaces-day-divider + .spaces-message .spaces-message-actions { top: 4px; }
+}
 .spaces-membership-line { padding-inline: var(--spaces-gutter); }
 .spaces-thread-root { padding: 8px var(--spaces-gutter); }
 .spaces-thread-root > div > div:first-child { flex-wrap: wrap; }

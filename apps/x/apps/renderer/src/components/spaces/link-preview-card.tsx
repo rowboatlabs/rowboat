@@ -9,10 +9,12 @@ import { Card } from '@/components/kit/card'
 import { useLinkGate } from '@/components/spaces/link-gate'
 import { Reveal } from '@/components/kit/reveal'
 
-// Conversation unfurls under a message: a compact horizontal card — favicon +
-// site name, the title as a link, a two-line description, and the og:image as
-// a small square thumbnail on the right (spaces redesign, 2026-10-21: the
-// full-width image dwarfed the messages around it). Which links qualify is
+// Conversation unfurls under a message: one compact row — the favicon in a
+// tile, the title on one line in the text's ink, the site and description on
+// one muted line (2026-12-11, "calm session view" in rowboat: the two-line
+// blue title, two-line description and 64px og:image made each unfurl taller
+// than the message it came with, and the image, often a page screenshot, was
+// unreadable at that size; before that, 2026-10-21, it ran full width). Which links qualify is
 // lib/spaces-unfurl.ts; the × hides a card for this install.
 
 // Hidden cards, per install (like the trust list): `${messageId}|${url}`.
@@ -68,53 +70,37 @@ export function MessageLinkPreview({ body, messageId }: { body: string; messageI
 
 function LinkPreviewCard({ url, onHide }: { url: string; onHide?: () => void }) {
     const preview = useLinkPreview(url)
-    const [imageFailed, setImageFailed] = useState(false)
     const [faviconFailed, setFaviconFailed] = useState(false)
     // The same gate as the link in the message (2026-12-10): the card had opened it directly.
     const { open: gated, gate } = useLinkGate(preview?.url ?? url)
     if (!preview) return null
     const open = () => gated?.()
-    const showImage = !!preview.imageUrl && !imageFailed
+    const site = preview.siteName ?? new URL(preview.url).hostname.replace(/^www\./, '')
     return (
-        <Card data-reveal-host="" variant="soft" size="sm" interactive className="relative mt-2 flex max-w-[440px] items-center gap-3.5">
-            <div className={cn('min-w-0 flex-1', onHide && !showImage && 'pr-5')}>
-                <div className="flex items-center gap-1.5">
+        <Card data-reveal-host="" variant="outline" size="none" interactive className="relative mt-2 max-w-[520px]">
+            <div className={cn('flex items-center gap-3 px-3 py-2.5', onHide && 'pr-8')}>
+                <span className="grid size-8 shrink-0 place-items-center rounded-md bg-muted">
                     {preview.favicon && !faviconFailed ? (
-                        <img src={preview.favicon} alt="" onError={() => setFaviconFailed(true)} className="size-3.5 shrink-0 rounded-xs" />
+                        <img src={preview.favicon} alt="" onError={() => setFaviconFailed(true)} className="size-4 rounded-xs" />
                     ) : (
-                        <Globe className="size-3.5 shrink-0 text-muted-foreground" />
+                        <Globe className="size-4 text-muted-foreground" />
                     )}
-                    <span className="truncate text-sm text-muted-foreground">
-                        {preview.siteName ?? new URL(preview.url).hostname.replace(/^www\./, '')}
-                    </span>
-                </div>
-                {preview.title && (
-                    <div className="mt-1 line-clamp-2 text-sm font-semibold leading-snug">
-                        <TextButton
-                            type="button"
-                            variant="link"
-                            onClick={open}
-                            tooltip={preview.url}
-                            className="max-w-full"
-                        >
-                            {preview.title}
-                        </TextButton>
+                </span>
+                <div className="min-w-0 flex-1">
+                    <TextButton
+                        type="button"
+                        variant="inherit"
+                        onClick={open}
+                        tooltip={preview.url}
+                        className="block max-w-full truncate text-sm font-medium leading-5"
+                    >
+                        {preview.title ?? site}
+                    </TextButton>
+                    <div className="truncate text-xs leading-4 text-muted-foreground">
+                        {site}{preview.description && <> · {preview.description}</>}
                     </div>
-                )}
-                {preview.description && (
-                    <div className="mt-0.5 line-clamp-2 text-sm leading-snug text-muted-foreground">{preview.description}</div>
-                )}
+                </div>
             </div>
-            {showImage && (
-                <img
-                    src={preview.imageUrl}
-                    alt=""
-                    loading="lazy"
-                    onError={() => setImageFailed(true)}
-                    onClick={open}
-                    className="size-16 shrink-0 cursor-pointer rounded-lg border border-border object-cover"
-                />
-            )}
             {onHide && (
                 <Reveal asChild>
                     <IconButton

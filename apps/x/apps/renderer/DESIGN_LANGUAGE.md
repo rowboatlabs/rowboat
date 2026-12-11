@@ -578,9 +578,14 @@ Anatomy rules:
 - **Thread summary**: mini avatar tiles + "N replies" `--stream-link` bold +
   meta 13 tertiary. Borderless at rest; hover raises it (`raised` +
   hairline, radius 8) — an inversion of the usual card.
-- **Day divider**: hairline rule with a centered bordered date chip —
-  `background`, radius full, 12/700. (Streams need a stronger break than the
-  assistant chat's plain centered text.)
+- **Day divider**: a centered bordered date chip — `background`, radius
+  full, 12/500 `muted-foreground` — between rules at 7% ink that fade toward
+  the edges; scrolled past, the chip floats at the stream's top without its
+  rules (2026-12-11). (Streams need a stronger break than the assistant
+  chat's plain centered text, but not a second full-width line under the header.)
+- **Link unfurls**: one hairline card row — favicon in a 32px `muted` tile,
+  title 14/500 in `foreground` on one line, site · description 12 muted on
+  one line; no thumbnail (2026-12-11).
 - **Unread marker**: `destructive` hairline + "New" 11/500 in the same
   red, right-aligned.
 - **States**: edited = "(edited)" 12 tertiary suffix; sending = 60% opacity;

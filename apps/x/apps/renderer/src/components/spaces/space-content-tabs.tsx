@@ -16,6 +16,8 @@ import { cn } from '@/lib/utils'
 // duplicated the full Discussions and Files views one click away.
 // Calendar (2026-11-28) is the fourth view; Graph, where a space has one, stays last.
 // Tasks (2026-12-01, "pods, org charts and tasks") is the segment after Calendar.
+// The control is drawn as plain tabs with a sliding underline since 2026-12-11
+// ("calm session view" in rowboat, spaces-header.css); its structure is unchanged.
 //
 // Overflow (2026-12-07, "this top bar is too crowded" in rowboat): the tabs
 // could not shrink, so the space's name was the only thing that gave and was

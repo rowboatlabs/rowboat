@@ -7,7 +7,7 @@ import { LOCAL_RUNTIME } from '@/lib/feature-flags'
 import { useSpaceAccess, JoinSpacePrompt } from '@/lib/spaces-access'
 import { MESSAGE_PROSE } from '@/components/spaces/message-prose'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Anchor, Archive, ArchiveRestore, CircleCheck, ArrowDown, ArrowUp, BellOff, BellRing, Check, Bot, ChevronRight, FileText, Hash, Link as LinkIcon, Lock, MessageSquareOff, MoreHorizontal, Maximize2, Minimize2, Paperclip, Pencil, Plus, ShieldAlert, Square, Tag, Unlink, X } from 'lucide-react'
+import { Anchor, Archive, ArchiveRestore, ArrowLeft, CircleCheck, ArrowDown, ArrowUp, BellOff, BellRing, Check, Bot, FileText, Link as LinkIcon, MessageSquareOff, MoreHorizontal, Maximize2, Minimize2, Paperclip, Pencil, Plus, ShieldAlert, Square, Tag, Unlink, X } from 'lucide-react'
 import { THREAD_KIND_ICON } from '@/lib/spaces-thread-kind'
 import type { spaces } from '@x/shared'
 import { mentionsAnyone, messageUrl } from '@x/shared/dist/spaces.js'
@@ -1134,18 +1134,16 @@ export function ThreadPane({
             {confirmDialog}
             <PaneHeader size="split" className="gap-1.5">
                 {/* The header names the thread (2026-12-07, "thread name should be the main
-                    title" in rowboat): on its own, a breadcrumb back to the space
-                    ("<- Messages" read as confusing), then the name, then what kind of
-                    thread it is as a pill. */}
+                    title" in rowboat), then what kind of thread it is as a pill. On its
+                    own the pane leads with a back arrow (2026-12-11, "calm session view"
+                    in rowboat): the space's name already heads the window, and repeating
+                    it as a breadcrumb squeezed the title out of a narrow pane. */}
                 {showBack && (
-                    <>
-                        <Button type="button" variant="ghost" size="sm" onClick={onBack} tooltip={`Back to ${space.kind === 'direct' ? 'the conversation' : `#${space.name}`} (Esc)`}
-                            className="min-w-0 max-w-[12rem] shrink-0">
-                            {space.kind === 'direct' ? null : space.visibility === 'open' ? <Hash className="size-3.5 shrink-0" aria-hidden /> : <Lock className="size-3.5 shrink-0" aria-hidden />}
-                            <span className="truncate">{space.kind === 'direct' ? 'Conversation' : space.name}</span>
-                        </Button>
-                        <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-                    </>
+                    <IconButton size="sm" className="shrink-0" onClick={onBack}
+                        label={`Back to ${space.kind === 'direct' ? 'the conversation' : `#${space.name}`}`}
+                        tooltip={`Back to ${space.kind === 'direct' ? 'the conversation' : `#${space.name}`} (Esc)`}>
+                        <ArrowLeft />
+                    </IconButton>
                 )}
                 <span className="flex min-w-0 shrink items-center gap-2 pl-1">
                     {editingTitle !== null ? (
@@ -1214,23 +1212,10 @@ export function ThreadPane({
                             {followState === 'unfollowed' ? <Plus className="size-3.5" /> : <Check className="size-3.5" />}
                             <span>{followState === 'unfollowed' ? 'Follow' : 'Following'}</span>
                         </Button>
-                        <IconButton
-                            size="sm"
-                            disabled={!member} onClick={() => void setFollowState(following ? 'followed' : 'notify')}
-                            aria-pressed={following} label={following ? 'Notifications on' : 'Notifications off'}
-                            tooltip={following
-                                ? 'Notifications on: every reply here notifies you. Click to turn off'
-                                : 'Notify me of every reply here'}
-                        >
-                            {following ? <BellRing /> : <BellOff />}
-                        </IconButton>
+                        {/* The bell lives in the menu (2026-12-11, "calm session view" in rowboat):
+                            Following, the bell and End session sat side by side, and in a split
+                            pane they left the title three letters. */}
                     </>
-                )}
-                {session && !root?.archived && (
-                    <Button variant="ghost" size="xs" disabled={!writable} onClick={() => void archiveThread(true)}
-                        tooltip="End this session — it leaves your Sessions until a new reply reopens it">
-                        <CircleCheck className="size-3.5" /> End session
-                    </Button>
                 )}
                 {(topic ? topic.archived : root?.archived) && <Badge size="md">{session ? 'ended' : 'archived'}</Badge>}
                 <DropdownMenu>
@@ -1241,6 +1226,11 @@ export function ThreadPane({
                         <DropdownMenuItem onSelect={() => void copySpacesLink(messageUrl(org.address, space.id, rootMessageId))}>
                             <LinkIcon className="size-3.5 mr-2" /> Copy link
                         </DropdownMenuItem>
+                        {root && (
+                            <DropdownMenuItem disabled={!member} onSelect={() => void setFollowState(following ? 'followed' : 'notify')}>
+                                {following ? <><BellOff className="size-3.5 mr-2" /> Turn off notifications</> : <><BellRing className="size-3.5 mr-2" /> Notify me of every reply</>}
+                            </DropdownMenuItem>
+                        )}
                         <DropdownMenuSeparator />
                         {topic ? (
                             <>
