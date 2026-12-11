@@ -64,4 +64,31 @@ describe('MessageEditBox', () => {
         expect(onSave).not.toHaveBeenCalled()
         expect(pm.querySelector('pre')).toBeTruthy()
     })
+
+    // 2026-12-10: the composer's keys (ChatKeys), with Enter as the save.
+    function mountKeys(initial: string) {
+        const onSave = vi.fn()
+        const onChange = vi.fn()
+        render(
+            <SpaceProfilesProvider members={[]} here={new Set()} selfId="01HAAA">
+                <MessageEditBox initial={initial} onChange={onChange} onSave={onSave} onCancel={vi.fn()} />
+            </SpaceProfilesProvider>,
+        )
+        return { pm: document.querySelector('.ProseMirror')!, onSave, onChange }
+    }
+
+    it.each([['prose', 'hello'], ['a code block', '```\nx = 1\n```']])('Enter saves from %s', (_name, initial) => {
+        const { pm, onSave } = mountKeys(initial)
+        fireEvent.keyDown(pm, { key: 'Enter' })
+        expect(onSave).toHaveBeenCalledTimes(1)
+    })
+
+    it('Ctrl/⌘+Enter and Shift+Enter break the line instead of saving', () => {
+        const { pm, onSave, onChange } = mountKeys('hello')
+        fireEvent.keyDown(pm, { key: 'Enter', ctrlKey: true })
+        fireEvent.keyDown(pm, { key: 'Enter', shiftKey: true })
+        expect(onSave).not.toHaveBeenCalled()
+        expect(pm.querySelectorAll('br:not(.ProseMirror-trailingBreak)').length).toBe(2)
+        expect(onChange).toHaveBeenCalled()
+    })
 })

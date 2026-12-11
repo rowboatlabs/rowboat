@@ -12,10 +12,17 @@ import { invokeSpace } from '@/lib/spaces-invoke'
 // one thread, so they share one agent session.
 
 export const HUDDLE_QUESTION_OPTION = { huddle: 'question' } as const
-const POLL_MS = 3000
+// 2026-12-07: 1 s, not 3. A warm agent answers in seconds, and up to 3 s of that went to noticing.
+const POLL_MS = 1000
 // Long enough for a hosted agent's machine to wake and a coding agent to read around.
 const TIMEOUT_MS = 5 * 60 * 1000
 const MAX_ANSWER_CHARS = 4000
+// 2026-12-10: a reply posted as the run ends can be read a beat after it, so a finished run gets this long.
+const DONE_GRACE_MS = 3000
+/** What a question's run says while it waits for a person's OK, told to the talker like any activity. */
+export const WAITING_FOR_OK = 'Waiting for your OK in the DM'
+// The warm-up's own reply (huddleWarmBody), which can land after a question now that questions don't wait for it.
+const isWarmReply = (body: string) => /^\W*ready\W*$/i.test(body.trim())
 
 export type HuddleAgentRef = { id: string; name: string }
 
@@ -38,6 +45,19 @@ const wait = (ms: number, signal?: AbortSignal) => new Promise<void>((resolve, r
     const t = setTimeout(resolve, ms)
     signal?.addEventListener('abort', () => { clearTimeout(t); reject(new Error('The huddle ended')) }, { once: true })
 })
+
+/**
+ * The warm-up that starts a huddle's thread (2026-12-07, Gagan in Spaces: agent
+ * answers took 30 s to 4 min, most of it a hosted agent's machine and harness
+ * starting cold). Sent when the call starts, so that start-up happens during
+ * the hellos and the first real question lands in a running session.
+ */
+export function huddleWarmBody(agent: HuddleAgentRef): string {
+    return [
+        `${mentionToken({ kind: 'member', id: agent.id, label: agent.name })} a huddle with me just started, and I may ask you questions about our work here while we talk.`,
+        'Nothing to do yet: reply with just "Ready." This is read-only: don’t change any files, open PRs or issues, or post anywhere else.',
+    ].join('\n\n')
+}
 
 /** Where a huddle's questions go: one thread in the owner's DM with the agent. */
 export type HuddleQuestionThread = { spaceId: string; rootMessageId: string }
@@ -63,26 +83,61 @@ export async function postHuddleQuestion(input: { orgId: string; agent: HuddleAg
 }
 
 /**
+ * Starts the huddle's thread with the warm-up. Questions don't wait for its
+ * reply (2026-12-10, Gagan: a question asked early sat through the whole
+ * warm-up turn, and one that got no reply held every question for five
+ * minutes): they go into the same thread at once, and the agent takes them up
+ * as soon as it can. Its "Ready." is never taken for an answer.
+ */
+export async function warmHuddleAgent(input: { orgId: string; agent: HuddleAgentRef }): Promise<{ thread: HuddleQuestionThread }> {
+    const { orgId, agent } = input
+    const spaceId = (await window.ipc.invoke('spaces:openDirect', { orgId, memberId: agent.id })).space.id
+    const { message } = await invokeSpace('spaces:postMessage', {
+        orgId, spaceId, body: huddleWarmBody(agent),
+        agentOptions: { [agent.id]: { ...HUDDLE_QUESTION_OPTION } },
+    })
+    return { thread: { spaceId, rootMessageId: message.id } }
+}
+
+/**
  * The agent's first reply in the thread after the question, or a rejection
  * when it doesn't answer in time, or its run ends without one. `onDoing`
- * hears what it is doing meanwhile (2026-11-30).
+ * hears what it is doing meanwhile (2026-11-30), and that it is waiting for
+ * the person's OK (2026-12-10).
+ *
+ * A run that finishes with nothing posted ends the wait too (2026-12-10).
+ * A cloud agent answers only by posting with its Spaces tools (Harbor stopped
+ * posting a Replicas agent's own text on 2026-12-03), so one without them
+ * finishes "done" and says nothing: Gagan's huddle waited five minutes on
+ * each question for a reply that was never coming.
  */
 export async function waitForHuddleAnswer(input: { orgId: string; agent: HuddleAgentRef; thread: HuddleQuestionThread; after: number; messageId?: string; onDoing?: (activity: string) => void; signal?: AbortSignal; pollMs?: number; timeoutMs?: number }): Promise<string> {
     const { orgId, agent, thread, signal } = input
     const deadline = Date.now() + (input.timeoutMs ?? TIMEOUT_MS)
     let doing = ''
+    let finishedAt = 0
     while (Date.now() < deadline) {
         await wait(input.pollMs ?? POLL_MS, signal)
-        // The run first: one seen finished has its reply in the thread read after it.
-        const run = await questionRun(orgId, agent, thread, input.messageId)
+        // The runs first: one seen finished has its reply in the thread read after it.
+        const runs = await threadRuns(orgId, agent, thread)
+        const run = input.messageId ? runs?.find((i) => i.trigger.messageId === input.messageId) ?? null : null
         const page = await window.ipc.invoke('spaces:listThread', { orgId, spaceId: thread.spaceId, rootMessageId: thread.rootMessageId }).catch(() => null)
         if (signal?.aborted) throw new Error('The huddle ended')
-        const reply = page?.messages.find((m) => m.author.memberId === agent.id && m.offset > input.after && m.body.trim())
+        const from = answersFrom(runs, run)
+        const reply = from === null ? undefined : page?.messages.find((m) => m.author.memberId === agent.id && m.offset > input.after
+            && (from === 0 || Date.parse(m.postedAt) > from) && m.body.trim() && !isWarmReply(m.body))
         if (reply) return reply.body.trim().slice(0, MAX_ANSWER_CHARS)
         if (run && page && ['failed', 'cancelled', 'refused'].includes(run.state)) {
             throw new Error(run.error ?? run.refusal?.message ?? `${agent.name} stopped without answering`)
         }
-        if (run?.activity && run.activity !== doing) {
+        if (run && page && run.state === 'done') {
+            finishedAt ||= Date.now()
+            if (Date.now() - finishedAt >= DONE_GRACE_MS) throw new Error(`${agent.name} finished without posting an answer, so there is nothing to read out. Its Spaces tools may not be set up where it runs.`)
+        }
+        if (run?.state === 'waiting' && doing !== WAITING_FOR_OK) {
+            doing = WAITING_FOR_OK
+            input.onDoing?.(doing)
+        } else if (run?.state !== 'waiting' && run?.activity && run.activity !== doing) {
             doing = run.activity
             input.onDoing?.(doing)
         }
@@ -90,11 +145,35 @@ export async function waitForHuddleAnswer(input: { orgId: string; agent: HuddleA
     throw new Error(`${agent.name} didn’t answer in time; its machine may be offline`)
 }
 
+type Run = NonNullable<Awaited<ReturnType<typeof threadRuns>>>[number]
+const ENDED = ['done', 'failed', 'cancelled', 'refused']
+
+/** The agent's runs in the huddle's thread, when the org can say. */
+async function threadRuns(orgId: string, agent: HuddleAgentRef, thread: HuddleQuestionThread) {
+    const listed = await window.ipc.invoke('spaces:listInvocations', { orgId, spaceId: thread.spaceId, threadRootId: thread.rootMessageId }).catch(() => null)
+    return listed?.invocations.filter((i) => i.agentId === agent.id) ?? null
+}
+
+/**
+ * From when a reply in the thread can be this question's answer, or null while
+ * it can't be yet (2026-12-10). Nothing ties a reply to the run that posted it,
+ * but a thread's runs take turns: a reply posted before every earlier run in
+ * the thread ended is theirs (the warm-up's "Ready.", say, which now can land
+ * after a question goes out). A question folded into the turn that is running
+ * (`steers`) is answered in that turn, so any reply after it counts. Without
+ * the runs to go by, any reply after the question does, as before.
+ */
+function answersFrom(runs: Run[] | null, mine: Run | null): number | null {
+    if (!runs || !mine || mine.steers) return 0
+    const earlier = runs.filter((i) => i !== mine && !i.steers && i.createdAt < mine.createdAt)
+    if (earlier.some((i) => !ENDED.includes(i.state))) return null
+    return Math.max(0, ...earlier.map((i) => Date.parse(i.updatedAt)))
+}
+
 /** The agent's run on a question, when the org can say. */
 async function questionRun(orgId: string, agent: HuddleAgentRef, thread: HuddleQuestionThread, messageId?: string) {
     if (!messageId) return null
-    const listed = await window.ipc.invoke('spaces:listInvocations', { orgId, spaceId: thread.spaceId, threadRootId: thread.rootMessageId }).catch(() => null)
-    return listed?.invocations.find((i) => i.agentId === agent.id && i.trigger.messageId === messageId) ?? null
+    return (await threadRuns(orgId, agent, thread))?.find((i) => i.trigger.messageId === messageId) ?? null
 }
 
 /** Stops the agent's run on a question nobody wants answered any more. */
@@ -106,6 +185,7 @@ export async function stopHuddleQuestion(input: { orgId: string; agent: HuddleAg
 
 /** What the agent is doing, as a line to say: its activity names tools and paths, which nobody wants read out. */
 export function spokenDoing(activity: string): string {
+    if (activity === WAITING_FOR_OK) return 'It’s waiting for your OK in the DM before it can go on.'
     const file = /([\w.-]+\.[a-z]{1,5})\b/i.exec(activity.split('/').pop() ?? '')?.[1]
     if (/^read/i.test(activity)) return file ? `Still on it, I’m reading ${file} now.` : 'Still on it, I’m reading the code now.'
     if (/\b(?:grep|search|find|glob|rg|list)\b/i.test(activity)) return 'Still on it, I’m searching the code now.'

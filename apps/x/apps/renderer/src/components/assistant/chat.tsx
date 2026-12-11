@@ -11,6 +11,7 @@ import { createEmptyChatTabViewState, type ChatTabViewState } from '@/lib/chat-c
 import type { ChatLocation } from '@/lib/assistant-layout'
 import type { ChatTab } from '@/components/tab-bar'
 import type { ChatSidebarProps } from '@/components/chat-sidebar'
+import { PaneHeader } from '@/components/kit/page'
 
 export interface ChatServices extends ChatSidebarProps {
   onSubmitForTab: (id: string, ...args: Parameters<ChatSessionComposerProps['onSubmit']>) => void | Promise<void>
@@ -71,7 +72,7 @@ export function Chat({ tab, location, visible, focused, services: p, onMove, onN
   return <div className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden rounded-[inherit] bg-background" data-canonical-chat={tab.chatId}>
     {headerHost
       ? createPortal(<div data-chat-header className="flex min-w-0 flex-1 items-center">{headerContent}</div>, headerHost)
-      : <header data-chat-header className="rowboat-header titlebar-no-drag flex shrink-0 items-center border-b border-border px-1">{headerContent}</header>}
+      : <PaneHeader as="header" data-chat-header className="titlebar-no-drag px-1">{headerContent}</PaneHeader>}
     <FileCardProvider onOpenKnowledgeFile={p.onOpenKnowledgeFile ?? (() => {})} onOpenFile={p.onOpenFile}>
       {session.error && <div role="alert" className="px-4 py-2 text-base text-destructive">{session.error}</div>}
       <div className="relative min-h-0 flex-1">

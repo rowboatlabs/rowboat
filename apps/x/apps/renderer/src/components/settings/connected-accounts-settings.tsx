@@ -10,7 +10,7 @@ import { Textarea } from "@/components/kit/textarea"
 import { GoogleClientIdModal } from "@/components/google-client-id-modal"
 import { ComposioApiKeyModal } from "@/components/composio-api-key-modal"
 import { useConnectors, actionableSlackError } from "@/hooks/useConnectors"
-import { Spinner } from '@/components/kit/page'
+import { LoadingState, Spinner } from '@/components/kit/page'
 
 interface ConnectedAccountsSettingsProps {
   dialogOpen: boolean
@@ -47,7 +47,7 @@ export function ConnectedAccountsSettings({ dialogOpen }: ConnectedAccountsSetti
     return (
       <div
         key={provider}
-        className="flex items-center justify-between gap-2 rounded-md px-3 py-2 hover:bg-accent/50 transition-colors"
+        className="flex items-center justify-between gap-2 rounded-md px-3 py-2"
       >
         <div className="flex items-center gap-2.5 min-w-0">
           {icon}
@@ -107,9 +107,7 @@ export function ConnectedAccountsSettings({ dialogOpen }: ConnectedAccountsSetti
 
   if (c.providersLoading) {
     return (
-      <div className="flex items-center justify-center py-12">
-        <Spinner size="lg" className="text-muted-foreground" />
-      </div>
+      <LoadingState align="center" />
     )
   }
 
@@ -144,7 +142,7 @@ export function ConnectedAccountsSettings({ dialogOpen }: ConnectedAccountsSetti
               </span>
             </div>
             {c.useComposioForGoogle ? (
-              <div className="flex items-center justify-between gap-2 rounded-md px-3 py-2 hover:bg-accent/50 transition-colors">
+              <div className="flex items-center justify-between gap-2 rounded-md px-3 py-2">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <GoogleIcon className="size-5 shrink-0" />
                   <div className="flex flex-col min-w-0">
@@ -204,7 +202,7 @@ export function ConnectedAccountsSettings({ dialogOpen }: ConnectedAccountsSetti
               c.providerStates.google?.isConnected ? 'Disconnect Google first' : undefined,
             )}
             {c.useComposioForGoogleCalendar && (
-              <div className="flex items-center justify-between gap-2 rounded-md px-3 py-2 hover:bg-accent/50 transition-colors">
+              <div className="flex items-center justify-between gap-2 rounded-md px-3 py-2">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <Calendar className="size-5 shrink-0" />
                   <div className="flex flex-col min-w-0">
@@ -270,7 +268,7 @@ export function ConnectedAccountsSettings({ dialogOpen }: ConnectedAccountsSetti
               Team Communication
             </span>
           </div>
-          <div className="rounded-md px-3 py-2 hover:bg-accent/50 transition-colors">
+          <div className="rounded-md px-3 py-2">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2.5 min-w-0">
                 <SlackIcon className="size-5 shrink-0" />
@@ -409,7 +407,7 @@ export function ConnectedAccountsSettings({ dialogOpen }: ConnectedAccountsSetti
                 Knowledge Sources
               </span>
             </div>
-            <div className="rounded-md px-3 py-2 hover:bg-accent/50 transition-colors">
+            <div className="rounded-md px-3 py-2">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <SlackIcon className="size-5 shrink-0" />
@@ -420,7 +418,7 @@ export function ConnectedAccountsSettings({ dialogOpen }: ConnectedAccountsSetti
                     </span>
                   </div>
                 </div>
-                <Switch
+                <Switch aria-label="Slack to knowledge"
                   checked={c.slackKnowledgeEnabled}
                   onCheckedChange={c.setSlackKnowledgeEnabled}
                   disabled={c.slackKnowledgeSaving}

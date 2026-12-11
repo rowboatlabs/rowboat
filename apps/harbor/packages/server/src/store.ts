@@ -14,6 +14,7 @@ import type {
   Approval,
   ApprovalState,
   Invocation,
+  SpaceTeam,
   InvocationOptionValues,
   InvocationState,
   BlobInfo,
@@ -301,9 +302,30 @@ export interface MessageSearchRow {
 
 /** An asset search hit: snippet present only for extracted-content matches. */
 export interface AssetSearchRow {
+  spaceId: string;
   record: AssetRecord;
   snippet?: string;
 }
+
+/**
+ * A thread in a search (2026-12-11): its root, how many of its messages
+ * matched, the newest one's id, and whether its name matched.
+ */
+export interface ThreadSearchRow {
+  root: Message;
+  matches: number;
+  bestId?: string;
+  titleMatch: boolean;
+  /** The newest match, else the root's last activity. */
+  at: string;
+}
+
+/**
+ * Where a search looks: one space, or every space a member is in, in this
+ * org (2026-12-10, the org's search). The member's spaces are worked out in
+ * the query itself, so no list of space ids crosses into the store.
+ */
+export type SearchScope = { spaceId: string } | { memberId: string };
 
 /** A member's row for one thread: the follow flag and the cursor (read state, 2026-09-09). */
 export interface ActivityQuery {
@@ -389,7 +411,49 @@ export interface StoredTeam {
   updatedAt?: string;
 }
 
+/** Where one run of a wake-up is: waiting (or waiting to be retried), running, or ended. */
+export type WakeUpRunStatus = 'pending' | 'running' | 'completed' | 'failed' | 'cancelled';
+
+/** A wake-up's next start and latest run: Harbor's own bookkeeping, read by the worker's tests and never sent to a client. */
+export interface WakeUpState {
+  nextRunAt?: string;
+  lastRun?: { scheduledFor: string; status: WakeUpRunStatus; error?: string; updatedAt: string };
+}
+
+/** One start of a wake-up that came due, as the worker carries it out (migration 078). */
+export interface StoredWakeUpRun {
+  id: string;
+  spaceId: string;
+  entryId: string;
+  scheduledFor: string;
+  attempts: number;
+}
+
+type SlackSuggestion = import('@rowboat/spaces-protocol').SlackSuggestion;
+export type StoredSlackSuggestion = Omit<SlackSuggestion, 'destinations'> & SlackSuggestion['destinations'][number];
+
+export interface StoredSlackJob {
+  ownerId: string;
+  key: string;
+  job: import('@rowboat/spaces-protocol').SlackImportJob;
+  payload: import('./imports/slack.js').SlackPreview | null;
+}
+
 export interface Store {
+  getSlackProfileLink(spaceId: string, workspace: string, userId: string): Promise<string | undefined>;
+  putSlackProfileLink(spaceId: string, workspace: string, userId: string, memberId: string | null): Promise<void>;
+  saveSlackCandidates(spaceId: string, workspace: string, people: import('./imports/slack.js').SlackEmailCandidate[]): Promise<void>;
+  slackSuggestions(actorId: string, key?: import('@rowboat/spaces-protocol').ReviewSlackSuggestion): Promise<StoredSlackSuggestion[]>;
+  setSlackSuggestionDismissed(spaceId: string, workspace: string, userId: string, match: StoredSlackSuggestion | null): Promise<void>;
+  resolveSlackSuggestion(spaceId: string, workspace: string, userId: string): Promise<void>;
+  setSlackRoster(spaceId: string, memberIds: string[]): Promise<void>;
+  onSlackRoster(spaceId: string, workspace: string, userId: string): Promise<boolean>;
+  getSlackJobByKey(key: string): Promise<StoredSlackJob | undefined>;
+  putSlackJob(record: StoredSlackJob): Promise<void>;
+  getSlackJob(id: string): Promise<StoredSlackJob | undefined>;
+  listSlackJobs(ownerId?: string): Promise<StoredSlackJob[]>;
+  getSlackSource(ownerId: string, workspace: string, channelId: string): Promise<string | undefined>;
+  putSlackSource(ownerId: string, workspace: string, channelId: string, spaceId: string): Promise<void>;
   // members (org-level)
   getMember(id: string): Promise<Member | undefined>;
   putMember(member: Member): Promise<void>;
@@ -400,6 +464,8 @@ export interface Store {
   setAgentSuper(id: string, superAgent: SuperAgent | null): Promise<void>;
   /** An agent's description (its title) and instructions, both whole: null clears one (2026-10-29). */
   setAgentProfile(id: string, profile: { title: string | null; instructions: string | null }): Promise<void>;
+  recordProfileEmail(memberId: string, email: string | null): Promise<void>;
+  reviewEmails(): Promise<{ id: string; email: string }[]>;
   /** The whole org roster — operator-side reads only (the mentions backfill). */
   listAllMembers(): Promise<Member[]>;
   /** A space's roster in join order — one statement (2026-09-22). */
@@ -594,15 +660,18 @@ export interface Store {
   /** Stamps only (the backfill): derived data, no content change, no event. */
   restampMessage(spaceId: string, messageId: string, stamps: MentionStamps): Promise<void>;
 
-  // search — space-scoped, per kind (the contract categorizes; see
-  // protocol search.ts for ordering semantics). Tombstones never match
-  // (their bodies are blank); deleted assets are filtered, not de-indexed.
-  /** Body matches, newest first. */
-  searchMessages(spaceId: string, query: SearchQuery, limit: number): Promise<MessageSearchRow[]>;
+  // search — one space or a member's spaces (SearchScope), per kind (the
+  // contract categorizes; see protocol search.ts for ordering semantics).
+  // Tombstones never match (their bodies are blank); deleted assets are
+  // filtered, not de-indexed.
+  /** Body matches, newest first: by offset in one space, by postedAt across spaces. */
+  searchMessages(scope: SearchScope, query: SearchQuery, limit: number): Promise<MessageSearchRow[]>;
   /** Title matches, best first. */
-  searchTopics(spaceId: string, query: SearchQuery, limit: number): Promise<Topic[]>;
+  searchTopics(scope: SearchScope, query: SearchQuery, limit: number): Promise<Topic[]>;
   /** Live assets by extracted content or path; path matches rank first. */
-  searchAssets(spaceId: string, query: SearchQuery, limit: number): Promise<AssetSearchRow[]>;
+  searchAssets(scope: SearchScope, query: SearchQuery, limit: number): Promise<AssetSearchRow[]>;
+  /** Message matches grouped by thread, with the threads whose name matches: name matches first, then most matches, then newest. */
+  searchThreads(scope: SearchScope, query: SearchQuery, limit: number): Promise<ThreadSearchRow[]>;
 
   // reactions — per-(member, emoji) toggles on messages
   getReaction(spaceId: string, messageId: string, emoji: string, memberId: string): Promise<StoredReaction | undefined>;
@@ -745,6 +814,8 @@ export interface Store {
   /** A connector's own record for one thread (its shape is the connector's). */
   getConnectionThread(agentId: string, spaceId: string, threadRootId: string): Promise<unknown | undefined>;
   putConnectionThread(agentId: string, spaceId: string, threadRootId: string, data: unknown, at: string): Promise<void>;
+  /** The agents whose connector records name this platform workspace (Replicas workspace identity, 2026-12-10). */
+  findConnectionWorkspace(workspaceId: string): Promise<string[]>;
   /**
    * The space agent's turns (spec §8 The space agent, 2026-12-02): the agent
    * loop's append-only event list per turn. `create` is false when the turn
@@ -777,8 +848,12 @@ export interface Store {
   listInvocationsForAgent(agentId: string, states: InvocationState[]): Promise<Invocation[]>;
   /** One agent's invocations in one conversation, in the order their messages were posted. */
   listConversationInvocations(agentId: string, spaceId: string, threadRootId: string): Promise<Invocation[]>;
+  /** Conversations where a message is queued behind a working turn last heard from before `before`. */
+  listSilentConversations(before: string): Promise<Array<{ agentId: string; spaceId: string; threadRootId: string }>>;
   /** A space's invocations (one thread's, when given), newest message first. */
   listSpaceInvocations(spaceId: string, threadRootId: string | null, limit: number): Promise<Invocation[]>;
+  /** A space's delivered invocations since a time, counted by who asked which agent, most asked first (getSpaceTeam, 2026-12-09). */
+  countSpaceInvocations(spaceId: string, since: string): Promise<SpaceTeam['links']>;
   /** The hand-off depth an agent a message mentions is invoked at (spec §8 Jev, 2026-10-07); 0 when none was recorded. */
   getMessageHops(spaceId: string, messageId: string): Promise<number>;
   putMessageHops(spaceId: string, messageId: string, depth: number): Promise<void>;
@@ -797,6 +872,31 @@ export interface Store {
   listUnappliedDecisions(agentId: string): Promise<Approval[]>;
   /** The approvals riding on these messages (their cards). */
   listApprovalsForMessages(spaceId: string, messageIds: string[]): Promise<Approval[]>;
+
+  // --- the space agent's wake-ups (2026-12-05; rules and runs since 2026-12-07) ---
+  /** Keep an entry's rule: the next start it is owed, or null when it will not run again. Called in the entry's own write. */
+  putWakeUp(spaceId: string, entryId: string, nextRunAt: string | null, at: string): Promise<void>;
+  deleteWakeUp(spaceId: string, entryId: string): Promise<void>;
+  /** The org's rules whose next start has come, earliest first, in spaces that have an agent and aren't archived. */
+  listDueWakeUps(now: string, limit: number): Promise<Array<{ spaceId: string; entryId: string; nextRunAt: string }>>;
+  /**
+   * Take a due rule, in one statement: move it on to `next` only if it is
+   * still at `expected`, and with it record the run for that start when
+   * `runId` is given. False when another worker took it first.
+   */
+  advanceWakeUp(input: { spaceId: string; entryId: string; expected: string; next: string | null; runId: string | null; at: string }): Promise<boolean>;
+  /**
+   * Lock the next run that is ready for this worker, earliest first, and
+   * count the attempt. Skips an entry that has a run going, so one entry
+   * never runs twice at once.
+   */
+  claimWakeUpRun(workerId: string, now: string): Promise<StoredWakeUpRun | undefined>;
+  /** Release a run: ended, or pending again from `notBefore` for a retry. */
+  settleWakeUpRun(id: string, patch: { status: WakeUpRunStatus; error?: string; turnId?: string; notBefore?: string }, at: string): Promise<void>;
+  /** End the runs whose worker went away mid-turn (locked before `lockedBefore`): never run again, since they may have half-acted. */
+  failStaleWakeUpRuns(lockedBefore: string, error: string, at: string): Promise<number>;
+  /** Each entry's next start and latest run. */
+  listWakeUpStates(spaceId: string, entryIds: string[]): Promise<Map<string, WakeUpState>>;
 
   // --- the space calendar (2026-11-28, "channel calendar" in rowboat) ---
   /** Write an entry as it now stands, new or changed. */
@@ -904,5 +1004,5 @@ export interface Store {
   clearGraph(spaceId: string): Promise<void>;
 
   // atomicity
-  withSpaceLock<T>(spaceId: string, fn: () => Promise<T>): Promise<T>;
+  withSpaceLock<T>(spaceId: string | string[], fn: () => Promise<T>): Promise<T>;
 }

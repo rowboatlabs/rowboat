@@ -240,6 +240,9 @@ export function agent37Api(key: string, base = AGENT37_API, instance: InstanceUr
 export async function* parseServerSentEvents(body: ReadableStream<Uint8Array>, signal: AbortSignal, alive: () => void = () => {}): AsyncGenerator<TurnEvent> {
   const decoder = new TextDecoder();
   const reader = body.getReader();
+  // Ends a read in progress: see the Replicas connector's (2026-12-10).
+  const onAbort = (): void => void reader.cancel().catch(() => {});
+  signal.addEventListener('abort', onAbort, { once: true });
   let buffer = '';
   try {
     while (!signal.aborted) {
@@ -268,6 +271,7 @@ export async function* parseServerSentEvents(body: ReadableStream<Uint8Array>, s
       }
     }
   } finally {
+    signal.removeEventListener('abort', onAbort);
     reader.releaseLock();
   }
 }

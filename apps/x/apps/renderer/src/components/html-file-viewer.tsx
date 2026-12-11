@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { LOCAL_RUNTIME } from '@/lib/feature-flags'
 import { Button } from '@/components/kit/button'
 import { AlertCircleIcon, ExternalLinkIcon, FileTextIcon } from 'lucide-react'
-import { Spinner } from '@/components/kit/page'
+import { LoadingState } from '@/components/kit/page'
 
 const MAX_SIZE_BYTES = 5 * 1024 * 1024
 
@@ -137,10 +137,7 @@ export function HtmlFileViewer({ path }: HtmlFileViewerProps) {
         />
       )}
       {(state.kind === 'loading' || !iframeLoaded) && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-background text-muted-foreground">
-          <Spinner size="xl" />
-          <p className="text-base">Rendering preview…</p>
-        </div>
+        <div className="absolute inset-0 flex bg-background"><LoadingState align="center" label="Rendering preview…" className="flex-1 justify-center" /></div>
       )}
     </div>
   )

@@ -1,6 +1,7 @@
+export { MAX_SLACK_ZIP_BYTES, type SlackSuggestion, type ReviewSlackSuggestion, type SlackPeoplePreview, type SlackImportJob, type SlackImportPreview } from '@rowboat/spaces-protocol';
 export { blobDownloadName } from '@rowboat/spaces-protocol';
 import { z } from 'zod';
-import { JEV_KIND, addressesRowboat, aloneWithSpaceAgent, mapMentionTokens, mentionsAsText, parseMentions, takesUnaddressed } from '@rowboat/spaces-protocol';
+import { JEV_KIND, addressesRowboat, aloneWithSpaceAgent, mapMentionTokens, mentionsAsText, parseMentions, parseOrgUrl, takesUnaddressed } from '@rowboat/spaces-protocol';
 export { aloneWithSpaceAgent, takesUnaddressed } from '@rowboat/spaces-protocol';
 export { Availability, NotificationSchedule, currentStatus, notificationsPaused } from '@rowboat/spaces-protocol';
 export { LLM_PROVIDERS, ownerSetsUp, setupTakesKeyInChat } from '@rowboat/spaces-protocol';
@@ -19,6 +20,7 @@ export type { Chart, Position, PositionId, Team, TeamId, ChartOp, ChartRef, Manu
 export { CHARTER_PATH, CHARTER_MAX } from '@rowboat/spaces-protocol';
 export type { SetAutonomy } from '@rowboat/spaces-protocol';
 export type { SpaceGraph, GraphThread, GraphEntity, GraphEdge, GraphThreadKind, GraphEntityKind, GraphRelation, WeighedEdge, GraphWeightOptions } from '@rowboat/spaces-protocol';
+export type { SpaceTeam } from '@rowboat/spaces-protocol';
 // Space connections (harbor spec §8 Space connections, 2026-11-28): the one test of whether a member is a connection's, so every picker and label agrees with the server.
 export { isConnectionMember, CONNECTION_KIND, CONNECTION_NAME_MAX, CONNECTION_TRIGGERS_MAX } from '@rowboat/spaces-protocol';
 // The space agent's default name (2026-12-02): what the settings field shows before it is turned on.
@@ -94,6 +96,7 @@ import type {
   SearchResults,
   StreamEvent,
   MessageSearchHit,
+  ThreadSearchHit,
   TopicSearchHit,
   AssetSearchHit,
   ServerFrame,
@@ -179,6 +182,7 @@ export type {
   SearchResults,
   StreamEvent,
   MessageSearchHit,
+  ThreadSearchHit,
   TopicSearchHit,
   AssetSearchHit,
   ServerFrame,
@@ -578,4 +582,135 @@ export function decorateMentions(body: string, memberNames: ReadonlyMap<string, 
  */
 export function resolveMentions(body: string, memberNames: ReadonlyMap<string, string>, spaceNames?: ReadonlyMap<string, string>): string {
   return mentionsAsText(body, memberNames, spaceNames);
+}
+
+
+// 2026-11-26: both clients count skipped channels as processed and distinguish live work from committed history.
+export function slackAccountStatus(deactivated: boolean | null) {
+  if (deactivated === null) return 'Slack status unknown';
+  return deactivated ? 'Deactivated in Slack' : 'Active in Slack';
+}
+
+// 2026-12-06: preview warnings are expected in any real export and need no action,
+// so both clients show one calm note with plain-language counts, not codes and paths.
+const SLACK_IMPORT_NOTES: Record<string, string> = {
+  unsupported_subtype: 'channel events such as joins and topic changes',
+  unknown_author: 'people from outside the workspace, kept under their Slack ID',
+  unavailable_file: 'files Slack no longer links to, kept as their names',
+  unsupported_file: 'direct messages and other files that aren’t channels',
+  missing_parent: 'replies whose thread began before the export',
+  missing_text: 'messages with no text',
+};
+
+export function slackImportNotes(warnings: readonly { code: string }[]) {
+  const counts = new Map<string, number>();
+  for (const { code } of warnings) {
+    const label = SLACK_IMPORT_NOTES[code] ?? 'other records Slack exported in a form Rowboat can’t read';
+    counts.set(label, (counts.get(label) ?? 0) + 1);
+  }
+  return [...counts].map(([label, count]) => ({ label, count })).sort((a, b) => b.count - a.count);
+}
+
+// 2026-12-06: the channel step opens by saying what it lists and what importing does,
+// so the list reads as "here they are", not as a form to fill in.
+export function slackImportChannelsIntro(count: number) {
+  return {
+    title: count === 1 ? 'Here’s the channel from your Slack export' : `Here are the ${count} channels from your Slack export`,
+    detail: 'We’ll import the ones you select, each as its own space, with its messages and threads.',
+  };
+}
+
+// 2026-12-06: a job is named by its channels and start time, so two imports from the
+// same workspace never look alike in the progress list.
+export function slackImportJobTitle(job: import('@rowboat/spaces-protocol').SlackImportJob) {
+  const names = job.channels.map(channel => `#${channel.name}`);
+  const channels = names.length <= 2 ? names.join(' and ') : `${names.slice(0, 2).join(', ')} and ${names.length - 2} more`;
+  const started = new Date(job.createdAt);
+  return { channels: channels || 'No channels', started: Number.isNaN(started.getTime()) ? '' : `Started ${started.toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}` };
+}
+
+// 2026-12-06: one word per channel in the progress list; "skipped" means it was imported before.
+export function slackImportChannelState(job: import('@rowboat/spaces-protocol').SlackImportJob, channel: import('@rowboat/spaces-protocol').SlackImportJob['channels'][number]) {
+  if (channel.status === 'imported') return { label: 'Imported', tone: 'done' as const };
+  if (channel.status === 'skipped') return { label: 'Already imported', tone: 'muted' as const };
+  if (job.currentChannel?.id === channel.id && job.status !== 'failed') return { label: 'Importing', tone: 'active' as const };
+  return { label: job.status === 'failed' ? 'Not imported' : 'Waiting', tone: job.status === 'failed' ? 'error' as const : 'muted' as const };
+}
+
+export function slackImportProgress(job: import('@rowboat/spaces-protocol').SlackImportJob) {
+  const finished = job.channels.filter(channel => channel.status !== 'pending').length;
+  const total = job.channels.length;
+  const current = job.channels.find(channel => channel.id === job.currentChannel?.id);
+  const processed = job.currentChannel?.processed ?? 0;
+  const status = { queued: 'Import queued', running: 'Importing', failed: 'Import interrupted', completed: 'Import complete' }[job.status];
+  const count = `${finished} of ${total} ${total === 1 ? 'channel' : 'channels'} processed`;
+  const detail = current
+    ? `#${current.name} · ${processed.toLocaleString()} of ${current.messages.toLocaleString()} messages checked`
+    : undefined;
+  const fraction = current && current.messages > 0 ? processed / current.messages : 0;
+  return { status, count, detail, percent: total ? Math.min(job.status === 'completed' ? 100 : 99, Math.floor((finished + fraction) / total * 100)) : 0 };
+}
+
+// ---------------------------------------------------------------------------
+// Message links (2026-12-11, Ramnique in rowboat: a pasted message link read
+// as just "message"). Slack's way: the link reads as "Arjun in #general" and
+// a quote card of the message sits under the post. Each reader's client loads
+// the message with its own access, so a reader outside the space gets the
+// plain link and nothing of the message. These are the faces both the
+// renderer and the phone draw from.
+// ---------------------------------------------------------------------------
+
+/** Quote cards under one message, at most — a body full of links stays a message, not a wall of cards. */
+export const MAX_MESSAGE_LINK_CARDS = 3;
+
+export interface MessageLinkRef {
+  url: string;
+  orgAddress: string;
+  spaceId: string;
+  messageId: string;
+}
+
+/** The message links in a body worth a card, in order and once each: code and image embeds are skipped. */
+export function messageLinks(body: string, limit = MAX_MESSAGE_LINK_CARDS): MessageLinkRef[] {
+  const stripped = body
+    .replace(/```[\s\S]*?(?:```|$)/g, ' ')
+    .replace(/`[^`\n]*`/g, ' ')
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ');
+  const found: MessageLinkRef[] = [];
+  for (const m of stripped.matchAll(/https:\/\/[^\s<>)"'\]]+/g)) {
+    const url = m[0].replace(/[.,;:!?]+$/, '');
+    const link = parseOrgUrl(url);
+    if (link?.kind !== 'message') continue;
+    if (found.some((f) => f.messageId === link.messageId)) continue;
+    found.push({ url, orgAddress: link.orgAddress, spaceId: link.spaceId, messageId: link.messageId });
+    if (found.length >= limit) break;
+  }
+  return found;
+}
+
+/** Where a linked message lives, as its link and card say it: "#general", or a DM. */
+export function messageLinkPlace(space: { name: string; direct: boolean } | null): string | null {
+  if (!space) return null;
+  return space.direct ? 'a direct message' : `#${space.name}`;
+}
+
+/** The link's own text once the message has loaded: "Arjun in #general" (Slack's wording). */
+export function messageLinkLabel(author: string, place: string | null): string {
+  return place ? `${author} in ${place}` : `Message from ${author}`;
+}
+
+/**
+ * A linked message's text for its card: mentions as names, images out, a
+ * link as its label, Markdown emphasis and headings dropped, so the card reads
+ * as the words. The card clamps its lines; this only trims the ends.
+ */
+export function messageLinkExcerpt(body: string, memberNames: ReadonlyMap<string, string>, spaceNames?: ReadonlyMap<string, string>): string {
+  return mentionsAsText(body, memberNames, spaceNames)
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/^#{1,6}\s+/gm, '')
+    .replace(/(\*\*|__)(.+?)\1/g, '$2')
+    .replace(/```[a-z]*\n?/gi, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
 }

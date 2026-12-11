@@ -3,19 +3,19 @@ import { Bell, CheckCheck, RefreshCw } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { Button, IconButton } from '@/components/kit/button'
 import { Switch } from '@/components/kit/switch'
-import { SpacesEmpty, SpacesPage } from '@/components/spaces/page-shell'
 import { Segmented } from '@/components/kit/segmented'
 import { useSpaceNames, type OrgWithSpaces } from '@/hooks/use-spaces'
 import { dayKey, formatDayLabel } from '@/lib/spaces-conventions'
 import { subscribeSpacesFeed } from '@/lib/spaces-feed'
 import { activityFor, affectsActivity } from '@/lib/spaces-activity-cache'
 import { loadUnread } from '@/lib/spaces-read-state'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { targetOf, type ActivityTarget } from '@/lib/spaces-activity'
 import { ActivityRow } from '@/components/spaces/activity-row'
 export type { ActivityTarget } from '@/lib/spaces-activity'
 import { cn } from '@/lib/utils'
-import { SectionTitle, Spinner } from '@/components/kit/page'
+import { EmptyState, ErrorState, LoadingState, Page, SectionTitle } from '@/components/kit/page'
+import { List } from '@/components/kit/list'
 
 // Activity (layer 3, 2026-09-10): everything that involves you in this org,
 // newest first — the org's query (spaces:getActivity), not a client-side
@@ -138,7 +138,7 @@ export function ActivityView({ org, active = true, onOpenMessage }: {
             await loadUnread(org.id, org.memberId)
             await load()
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not mark everything read', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not mark everything read')
         } finally {
             setClearing(false)
         }
@@ -166,10 +166,10 @@ export function ActivityView({ org, active = true, onOpenMessage }: {
     const groups = useMemo(() => groupByDay(page?.items ?? []), [page?.items])
 
     return (
-        <SpacesPage
+        <Page
             label="Activity"
             title="Activity"
-            subtitle="Mentions, DMs, replies in threads you follow, and reactions to your messages."
+            description="Mentions, DMs, replies in threads you follow, and reactions to your messages."
             actions={<>
                 <IconButton variant="ghost" size="lg" onClick={() => void load()} tooltip="Refresh" label="Refresh">
                     <RefreshCw className={cn('size-4', loading && 'animate-spin')} />
@@ -186,25 +186,24 @@ export function ActivityView({ org, active = true, onOpenMessage }: {
                 </label>
             </>}
         >
-            {error && <p className="py-4 text-base text-destructive">{error}</p>}
+            {/* The kit's states (2026-12-10, "pages look the same"): an error says what failed and offers to try again. */}
+            {error && <ErrorState title="Could not load activity" onRetry={() => void load()}>{error}</ErrorState>}
             {!error && page && page.items.length === 0 && !loading && (
-                <SpacesEmpty icon={<Bell />} title={unreadOnly ? 'You’re all caught up' : 'Nothing here yet'}>
+                <EmptyState icon={<Bell />} title={unreadOnly ? 'You’re all caught up' : 'Nothing here yet'}>
                     {unreadOnly ? 'Nothing unread for you.' : 'Mentions, DMs, replies in threads you follow and reactions on your messages land here.'}
-                </SpacesEmpty>
+                </EmptyState>
             )}
             {!page && loading && (
-                <p className="flex items-center gap-2 px-3 py-12 text-base text-muted-foreground"><Spinner size="md" /> Loading…</p>
+                <LoadingState />
             )}
             {groups.map((group) => (
                 <section key={group.day} className="mb-4 pt-2">
                     <SectionTitle size="label" className="mx-3 mb-1.5">{formatDayLabel(group.items[0]!.at)}</SectionTitle>
-                    <ul className="flex flex-col gap-0.5">
+                    <List variant="plain">
                         {group.items.map((item) => (
-                            <li key={item.id}>
-                                <ActivityRow item={item} names={names} spaceNames={spaceNames} onOpen={() => onOpenMessage(targetOf(org.id, item))} />
-                            </li>
+                            <ActivityRow key={item.id} item={item} names={names} spaceNames={spaceNames} onOpen={() => onOpenMessage(targetOf(org.id, item))} />
                         ))}
-                    </ul>
+                    </List>
                 </section>
             ))}
             {page?.nextCursor && (
@@ -214,7 +213,7 @@ export function ActivityView({ org, active = true, onOpenMessage }: {
                     </Button>
                 </div>
             )}
-        </SpacesPage>
+        </Page>
     )
 }
 

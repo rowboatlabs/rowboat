@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { spaces } from '@x/shared'
 import type { OrgWithSpaces } from '@/hooks/use-spaces'
 
-vi.mock('@/lib/toast', () => ({ toast: vi.fn() }))
+vi.mock('@/components/kit/toast', () => import('@/test/toast'))
 
 // The Terminal tab: xterm needs a real canvas, so a stand-in records what the screen does with it.
 const term = { open: vi.fn(), loadAddon: vi.fn(), write: vi.fn(), focus: vi.fn(), dispose: vi.fn(), onData: vi.fn(() => ({ dispose: vi.fn() })), cols: 80, rows: 24, options: {} as Record<string, unknown> }
@@ -58,7 +58,7 @@ class FakeSocket {
 }
 
 import { AgentsDialog } from './agents-dialog'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 
 afterEach(cleanup)
 
@@ -298,7 +298,7 @@ describe('AgentsDialog', () => {
         // The app is its connector: no key to paste, straight to its page.
         expect(invoke).not.toHaveBeenCalledWith('spaces:addAgent', expect.anything())
         expect(await screen.findByRole('heading', { name: "Ramnique's Claude Code" })).toBeInTheDocument()
-        expect(toast).toHaveBeenCalledWith("Ramnique's Claude Code added", 'success', 2000)
+        expect(toast.success).toHaveBeenCalledWith("Ramnique's Claude Code added", { duration: 2000 })
         expect(screen.queryByText(/only time its key is shown/)).toBeNull()
     })
 
@@ -584,10 +584,18 @@ describe('AgentsDialog', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Add agent' }))
         await screen.findByRole('heading', { name: 'Connect Codex' })
         expect(invoke).toHaveBeenCalledWith('spaces:addAgent', { orgId: 'org-1', displayName: 'Codex', kind: 'codex', connection: 'replicas', credential: 'rpl_live_ab12' })
-        // Optional, on Replicas's side: our MCP server and the two variables, on its own environment.
-        expect(screen.getByText('Give it the Spaces tools (optional)')).toBeInTheDocument()
+        // On Replicas's side: our MCP server on workspace identity (2026-12-10), so the environment holds no key
+        // and agents sharing it each act as themselves.
+        expect(screen.getByText('Pick its environment')).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: /Open Environments in Replicas/ })).toBeInTheDocument()
+        expect(screen.getByText('Give it the Spaces tools')).toBeInTheDocument()
+        expect(screen.getByText('Audience')).toBeInTheDocument()
+        expect(screen.getByText('https://rowboat.example')).toBeInTheDocument()
+        expect(screen.queryByText('Token')).toBeNull()
+        expect(screen.queryByText('ROWBOAT_AGENT_KEY')).toBeNull()
+        expect([...document.querySelectorAll('code')].map((c) => c.textContent).filter((t) => /rbk_|Bearer/.test(t ?? ''))).toEqual([])
+        expect(screen.getByText('Point the agent at that environment')).toBeInTheDocument()
         expect(screen.getByText('https://rowboat.example/mcp')).toBeInTheDocument()
-        expect(screen.getByText('ROWBOAT_AGENT_KEY')).toBeInTheDocument()
         expect(screen.getByText('Add it to spaces')).toBeInTheDocument()
         expect(invoke).toHaveBeenCalledWith('spaces:openDirect', { orgId: 'org-1', memberId: 'new' }) // your DM with it, ticked by default
     })
@@ -809,16 +817,17 @@ describe('AgentsDialog', () => {
         // Turning off sits on the Alerts tab beside New address (2026-11-13).
         fireEvent.click(await screen.findByRole('button', { name: 'Turn alerts off' }))
         expect(invoke).not.toHaveBeenCalledWith('spaces:clearAgentHook', expect.anything())
-        fireEvent.click(screen.getByRole('button', { name: 'Confirm turn off' }))
+        fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Turn alerts off' }))
         await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:clearAgentHook', { orgId: 'org-1', agentId: 'cal' }))
     })
 
-    it('revokes on a second click', async () => {
+    // The kit's ConfirmDialog asks first (2026-12-10); it was a second click.
+    it('revokes after a confirmation', async () => {
         render(<AgentsDialog org={org} open onOpenChange={vi.fn()} />)
         fireEvent.click(await screen.findByRole('button', { name: /Hermes/ }))
         fireEvent.click(await screen.findByRole('button', { name: 'Revoke' }))
         expect(invoke).not.toHaveBeenCalledWith('spaces:revokeAgentKey', expect.anything())
-        fireEvent.click(screen.getByRole('button', { name: 'Confirm revoke' }))
+        fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Revoke' }))
         await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:revokeAgentKey', { orgId: 'org-1', agentId: 'hermes', keyId: 'k1' }))
     })
 
@@ -1108,7 +1117,7 @@ describe('AgentsDialog', () => {
         const gh = within(list).getByText('GH_TOKEN').closest('li')!
         fireEvent.click(within(gh).getByRole('button', { name: 'Delete' }))
         expect(invoke).not.toHaveBeenCalledWith('spaces:deleteHostingEnv', expect.anything())
-        fireEvent.click(within(gh).getByRole('button', { name: 'Confirm delete' }))
+        fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
         await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:deleteHostingEnv', { orgId: 'org-1', agentId: 'jv', key: 'GH_TOKEN' }))
         await waitFor(() => expect(within(list).queryByText('GH_TOKEN')).toBeNull())
     })
@@ -1185,17 +1194,17 @@ describe('AgentsDialog', () => {
 
         // Each delete is on its row and asks once more.
         fireEvent.click(within(automations).getByRole('button', { name: 'Delete' }))
-        fireEvent.click(within(automations).getByRole('button', { name: 'Confirm delete' }))
+        fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
         await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:deleteHostingTrigger', { orgId: 'org-1', agentId: 'jv', triggerId: 't1' }))
         fireEvent.click(screen.getByRole('tab', { name: /^Skills/ }))
         const github = within(await screen.findByRole('list', { name: 'Installed skills' })).getByText('github').closest('li')!
         fireEvent.click(within(github).getByRole('button', { name: 'Remove' }))
-        fireEvent.click(within(github).getByRole('button', { name: 'Confirm remove' }))
+        fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Remove' }))
         await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:removeHostingSkill', { orgId: 'org-1', agentId: 'jv', name: 'github' }))
         fireEvent.click(screen.getByRole('tab', { name: /^Files/ }))
         const config = within(await screen.findByRole('list', { name: 'Files' })).getByRole('button', { name: /config\.yaml/ }).closest('li')!
         fireEvent.click(within(config).getByRole('button', { name: 'Delete' }))
-        fireEvent.click(within(config).getByRole('button', { name: 'Confirm delete' }))
+        fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
         await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:deleteHostingFile', { orgId: 'org-1', agentId: 'jv', path: '/opt/data/config.yaml' }))
         expect(screen.getByRole('tab', { name: /^Automations/ })).toHaveTextContent('Automations0')
     })
@@ -1320,7 +1329,7 @@ describe('AgentsDialog', () => {
         // The owner signs in on the ChatGPT page; the next check finds it with no button pressed.
         signedIn = true
         expect(await screen.findByText('Runs on your ChatGPT plan', {}, { timeout: 6000 })).toBeInTheDocument()
-        await waitFor(() => expect(toast).toHaveBeenCalledWith('Cx now runs on your ChatGPT plan', 'success'))
+        await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Cx now runs on your ChatGPT plan'))
         expect(screen.queryByRole('region', { name: 'ChatGPT sign-in' })).toBeNull()
         expect(screen.queryByText(/trial credit/)).toBeNull()
         expect(screen.getByRole('button', { name: 'Use a key instead' })).toBeInTheDocument()
@@ -1328,10 +1337,10 @@ describe('AgentsDialog', () => {
         const checks = invoke.mock.calls.filter(([c]) => c === 'spaces:checkHostingSignIn').length
         fireEvent.click(screen.getByRole('button', { name: 'Check again' }))
         await waitFor(() => expect(invoke.mock.calls.filter(([c]) => c === 'spaces:checkHostingSignIn')).toHaveLength(checks + 1))
-        await waitFor(() => expect(toast).toHaveBeenCalledWith("Cx's ChatGPT sign-in is confirmed and its setup applied again", 'success'))
+        await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Cx's ChatGPT sign-in is confirmed and its setup applied again"))
         // Sign out sits beside the plan, and asks once more; the agent then has no model access.
         fireEvent.click(screen.getByRole('button', { name: 'Sign out' }))
-        fireEvent.click(screen.getByRole('button', { name: 'Confirm sign out' }))
+        fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Sign out' }))
         await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:revokeHostingSignIn', { orgId: 'org-1', agentId: 'cx' }))
         expect(await screen.findByText('No model access')).toBeInTheDocument()
         expect(screen.getByText('Cx answers nothing until you sign in with ChatGPT or add an OpenAI key.')).toBeInTheDocument()
@@ -1353,7 +1362,7 @@ describe('AgentsDialog', () => {
             fireEvent.click(await screen.findByRole('button', { name: /Cx/ }))
             const access = await screen.findByRole('group', { name: 'Model access' })
             fireEvent.click(within(access).getByRole('button', { name: 'Sign in with ChatGPT' }))
-            await waitFor(() => expect(toast).toHaveBeenCalledWith('Maritime: Codex did not give a sign-in code', 'error'))
+            await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Maritime: Codex did not give a sign-in code'))
             expect(within(access).queryByRole('region', { name: 'ChatGPT sign-in' })).toBeNull()
             expect(within(access).getByRole('button', { name: 'Sign in with ChatGPT' })).toBeEnabled()
         } finally {
@@ -1375,12 +1384,12 @@ describe('AgentsDialog', () => {
         // Its own button, nothing there yet.
         fireEvent.click(screen.getByRole('button', { name: 'Check sign-in' }))
         await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:checkHostingSignIn', { orgId: 'org-1', agentId: 'cx' }))
-        await waitFor(() => expect(toast).toHaveBeenCalledWith("No ChatGPT sign-in on Cx's VM yet. Use Sign in with ChatGPT on Overview, or run codex login --device-auth here.", 'error'))
+        await waitFor(() => expect(toast.error).toHaveBeenCalledWith("No ChatGPT sign-in on Cx's VM yet. Use Sign in with ChatGPT on Overview, or run codex login --device-auth here."))
         // The session ends after the owner signed in: asked once more, and found.
         signedIn = true
         act(() => ws.close(1000, ''))
         await waitFor(() => expect(invoke.mock.calls.filter(([c]) => c === 'spaces:checkHostingSignIn')).toHaveLength(2))
-        await waitFor(() => expect(toast).toHaveBeenCalledWith('Cx now runs on your ChatGPT plan', 'success'))
+        await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Cx now runs on your ChatGPT plan'))
         expect(await screen.findByText('Runs on your ChatGPT plan')).toBeInTheDocument()
         // On the plan now, the Terminal still offers the check: it sets the VM up again.
         expect(screen.getByRole('button', { name: 'Check sign-in' })).toBeInTheDocument()

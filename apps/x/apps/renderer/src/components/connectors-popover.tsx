@@ -19,7 +19,7 @@ import { Separator } from "@/components/kit/separator"
 import { GoogleClientIdModal } from "@/components/google-client-id-modal"
 import { ComposioApiKeyModal } from "@/components/composio-api-key-modal"
 import { useConnectors } from "@/hooks/useConnectors"
-import { Spinner } from '@/components/kit/page'
+import { LoadingState, Spinner } from '@/components/kit/page'
 
 interface ConnectorsPopoverProps {
   children: React.ReactNode
@@ -194,9 +194,7 @@ export function ConnectorsPopover({ children, tooltip, open: openProp, onOpenCha
         </div>
         <div className="p-2">
           {c.providersLoading ? (
-            <div className="flex items-center justify-center py-4">
-              <Spinner size="lg" className="text-muted-foreground" />
-            </div>
+            <LoadingState size="sm" align="center" />
           ) : allConnected ? (
             <div className="flex flex-col items-center py-6 px-4 gap-2">
               <p className="text-base text-muted-foreground text-center">All accounts connected</p>

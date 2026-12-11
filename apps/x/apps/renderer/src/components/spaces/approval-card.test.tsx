@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { spaces } from '@x/shared'
 
-vi.mock('@/lib/toast', () => ({ toast: vi.fn() }))
+vi.mock('@/components/kit/toast', () => import('@/test/toast'))
 const roster = vi.hoisted(() => ({ members: [] as spaces.Member[] }))
 vi.mock('@/hooks/use-space-members', () => ({ useOrgRoster: () => roster.members }))
 vi.mock('@/hooks/use-spaces', () => ({ useSpacesOrgs: () => ({ orgs: [{ id: 'org-1', name: 'Rowboat Labs', spaces: [] }], loading: false, refresh: async () => {} }) }))
@@ -10,7 +10,7 @@ vi.mock('@/components/spaces/agents-dialog', () => ({
     AgentsDialog: ({ open, start }: { open: boolean; start: { name: string; approval: { id: string } } }) => (open ? <div>Agents form for {start.approval.id}</div> : null),
 }))
 
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { ApprovalCard } from './approval-card'
 
 const names = new Map([['me', 'Ramnique'], ['harsh', 'Harsh'], ['hermes', 'Hermes']])
@@ -76,7 +76,7 @@ describe('ApprovalCard', () => {
         invoke.mockRejectedValueOnce(new Error('this approval is already allowed'))
         render(<ApprovalCard approval={open} orgId="org-1" selfMemberId="me" memberNames={names} />)
         fireEvent.click(screen.getByRole('button', { name: 'Allow once' }))
-        await waitFor(() => expect(toast).toHaveBeenCalledWith('this approval is already allowed', 'error'))
+        await waitFor(() => expect(toast.error).toHaveBeenCalledWith('this approval is already allowed'))
         expect(screen.getByRole('button', { name: 'Allow once' })).toBeEnabled()
     })
 

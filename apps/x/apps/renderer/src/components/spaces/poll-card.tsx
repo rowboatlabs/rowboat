@@ -150,7 +150,7 @@ export function PollCard({ message, poll, selfMemberId, memberNames, onVote, onR
                             onClick={() => toggleSelect(answer.id)}
                             className={cn(
                                 'flex items-center gap-2 rounded-md border bg-background/60 px-3 py-2.5 text-left text-base transition-colors',
-                                picked ? 'border-foreground/40 bg-accent' : 'border-border hover:border-foreground/30 hover:bg-accent/40',
+                                picked ? 'border-foreground/40 bg-accent' : 'border-border hover:border-foreground/30 hover:bg-accent',
                             )}
                         >
                             {answer.emoji && <span className="text-base leading-none">{answer.emoji}</span>}

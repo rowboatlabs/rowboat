@@ -3,7 +3,7 @@ import { Check, Copy, ExternalLink, Hash, Plug, Plus } from 'lucide-react'
 import { refreshMembers } from '@/hooks/use-space-members'
 import type { OrgWithSpaces } from '@/hooks/use-spaces'
 import type { AgentSetup, Logo, SetupStep, SetupValue } from '@/lib/agent-kinds'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { Segmented } from '@/components/kit/segmented'
 import { Button, TextButton } from '@/components/kit/button'
 import { Count } from '@/components/kit/badge'
@@ -56,7 +56,7 @@ function CopyButton({ text, label }: { text: string; label: string }) {
                         setCopied(true)
                         setTimeout(() => setCopied(false), 1500)
                     },
-                    () => toast('Could not copy', 'error'),
+                    () => toast.error('Could not copy'),
                 )
             }
         >
@@ -102,7 +102,7 @@ export function CopyField({ value }: { value: SetupValue }) {
     )
 }
 
-function Step({ n, title, note, children }: { n: number; title: string; note?: string; children?: ReactNode }) {
+function Step({ n, title, note, link, children }: { n: number; title: string; note?: string; link?: SetupStep['link']; children?: ReactNode }) {
     return (
         <li className="flex min-w-0 gap-3">
             <Count variant="muted" size="md" value={n} />
@@ -110,6 +110,11 @@ function Step({ n, title, note, children }: { n: number; title: string; note?: s
                 {/* The same heading and note sizes as every agent-page section (ScreenHeader, 2026-11-13). */}
                 <div className="text-base font-semibold text-foreground">{title}</div>
                 {note && <div className="text-sm leading-snug text-muted-foreground">{note}</div>}
+                {link && (
+                    <TextButton type="button" variant="muted" onClick={() => window.open(link.url, '_blank')} className="inline-flex items-center gap-1 self-start">
+                        {link.label} <ExternalLink className="size-3" />
+                    </TextButton>
+                )}
                 {children}
             </div>
         </li>
@@ -148,9 +153,9 @@ function AddToSpaces({ org, agentId, agentName }: { org: OrgWithSpaces; agentId:
             await window.ipc.invoke('spaces:addMembers', { orgId: org.id, spaceId, memberIds: [agentId] })
             refreshMembers(org.id, spaceId, { force: true })
             setInSpaces((prev) => ({ agentId, ids: new Set([...(prev?.agentId === agentId ? prev.ids : []), spaceId]) }))
-            toast(`Added ${agentName} to #${spaceName}`, 'success')
+            toast.success(`Added ${agentName} to #${spaceName}`)
         } catch (err) {
-            toast(err instanceof Error ? err.message : `Could not add ${agentName}`, 'error')
+            toast.error(err instanceof Error ? err.message : `Could not add ${agentName}`)
         } finally {
             setAdding(null)
         }
@@ -252,7 +257,7 @@ export function ConnectAgent({ org, setup: kind, agentKind, agentInstance, agent
             )}
             <ol className="flex min-w-0 flex-col gap-4">
                 {route.steps.map((step, i) => (
-                    <Step key={`${route.id}-${i}`} n={i + 1} title={step.title} {...(step.note ? { note: step.note } : {})}>
+                    <Step key={`${route.id}-${i}`} n={i + 1} title={step.title} {...(step.note ? { note: step.note } : {})} {...(step.link ? { link: step.link } : {})}>
                         <StepBody step={step} />
                     </Step>
                 ))}

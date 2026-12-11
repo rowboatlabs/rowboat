@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Archive, Headphones, MessageSquare, MessagesSquare, Timer, Users } from 'lucide-react'
+import { Archive, Users } from 'lucide-react'
+import { THREAD_KIND_ICON } from '@/lib/spaces-thread-kind'
 import type { spaces } from '@x/shared'
 import { messageUrl } from '@x/shared/dist/spaces.js'
 import type { OrgWithSpaces } from '@/hooks/use-spaces'
 import { useSpaceNames } from '@/hooks/use-spaces'
 import { useOrgRoster } from '@/hooks/use-space-members'
 import { useThreadsPreference } from '@/hooks/use-threads-view-memory'
-import { SpacesEmpty, SpacesPage } from '@/components/spaces/page-shell'
 import { Segmented } from '@/components/kit/segmented'
 import { TextButton } from '@/components/kit/button'
 import { ParticipantFilter, SpaceFilter, ThreadList, participantsOf, type ThreadItem } from '@/components/spaces/thread-list'
@@ -15,9 +15,9 @@ import { invokeSpace } from '@/lib/spaces-invoke'
 import { refreshMyThreads, useMyThreads } from '@/lib/spaces-my-threads'
 import { threadTitleOf } from '@/lib/spaces-conventions'
 import { resolveMentions } from '@/lib/spaces-presentation'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { isHuddleSession } from '@/lib/huddle-session'
-import { Spinner } from '@/components/kit/page'
+import { EmptyState, LoadingState, Page } from '@/components/kit/page'
 
 /**
  * Your threads across the server (2026-11-05, "coding session: threads" in
@@ -31,9 +31,9 @@ type Kind = 'all' | 'named' | 'sessions' | 'huddles' | 'mine'
 
 const KINDS = [
     { value: 'all', label: 'All' },
-    { value: 'named', label: 'Named' },
-    { value: 'sessions', label: 'Sessions' },
-    { value: 'huddles', label: 'Huddles' },
+    { value: 'named', label: 'Named', icon: THREAD_KIND_ICON.named },
+    { value: 'sessions', label: 'Sessions', icon: THREAD_KIND_ICON.session },
+    { value: 'huddles', label: 'Huddles', icon: THREAD_KIND_ICON.huddle },
     { value: 'mine', label: 'By me' },
 ] as const
 
@@ -117,7 +117,7 @@ export function MyThreadsView({ org, active = true, onOpenThread }: {
             await run()
             await Promise.all([refreshMyThreads(org.id), loadArchived()])
         } catch (err) {
-            toast(err instanceof Error ? err.message : failure, 'error')
+            toast.error(err instanceof Error ? err.message : failure)
         } finally {
             setPending(null)
         }
@@ -126,8 +126,8 @@ export function MyThreadsView({ org, active = true, onOpenThread }: {
         act(item, () => invokeSpace('spaces:manageTopic', { orgId: org.id, spaceId: item.spaceId, topicId: item.topic!.id, action }), 'Could not update the discussion')
 
     return (
-        <SpacesPage label="Your threads" title="Threads" count={rows.length}
-            subtitle="Threads you started or follow, in every space. Start a session with /session and a title in any message box."
+        <Page label="Your threads" title="Threads" count={rows.length}
+            description="Threads you started or follow, in every space. Start a session with /session and a title in any message box."
             toolbar={<>
                 <Segmented label="Show threads" value={kind} options={KINDS} onChange={setKind} />
                 <Segmented label="Show" value={state} onChange={setState}
@@ -137,7 +137,7 @@ export function MyThreadsView({ org, active = true, onOpenThread }: {
                     isDirect={(id) => directIds.has(id)}
                     onChange={(ids) => setSavedSpaces(ids.length ? ids.join(',') : null)} />
             </>}>
-            {!loaded && <p className="flex items-center gap-2 px-3 py-12 text-base text-muted-foreground"><Spinner size="md" /> Loading…</p>}
+            {!loaded && <LoadingState />}
             <ThreadList items={items} nameOf={nameOf} writable pendingKey={pending}
                 actions={{
                     onOpen: (item) => onOpenThread(item.spaceId, item.rootMessageId),
@@ -151,20 +151,20 @@ export function MyThreadsView({ org, active = true, onOpenThread }: {
                     onRemoveTopic: (item) => void manage(item, { action: 'remove' }),
                 }} />
             {loaded && rows.length === 0 && (archived
-                ? <SpacesEmpty icon={<Archive />} title="Nothing archived">Threads you archive and sessions you end stay readable here. A new reply brings one back.</SpacesEmpty>
+                ? <EmptyState icon={<Archive />} title="Nothing archived">Threads you archive and sessions you end stay readable here. A new reply brings one back.</EmptyState>
                 : people.length || chosenSpaces.length
-                    ? <SpacesEmpty icon={<Users />} title="No threads match">
+                    ? <EmptyState icon={<Users />} title="No threads match">
                         Try fewer people or spaces. <TextButton type="button" variant="stream" onClick={() => { setSavedPeople(null); setSavedSpaces(null) }}>Show all</TextButton>
-                    </SpacesEmpty>
+                    </EmptyState>
                 : kind === 'huddles'
-                    ? <SpacesEmpty icon={<Headphones />} title="No huddles">Start one with the headphones button at the top of a space. Its summary and tasks show up here.</SpacesEmpty>
+                    ? <EmptyState icon={<THREAD_KIND_ICON.huddle />} title="No huddles">Start one with the headphones button at the top of a space. Its summary and tasks show up here.</EmptyState>
                 : kind === 'sessions'
-                    ? <SpacesEmpty icon={<Timer />} title="No sessions">Type /session and a title in any message box to start one. End it when the work is done.</SpacesEmpty>
+                    ? <EmptyState icon={<THREAD_KIND_ICON.session />} title="No sessions">Type /session and a title in any message box to start one. End it when the work is done.</EmptyState>
                     : kind === 'named'
-                        ? <SpacesEmpty icon={<MessagesSquare />} title="No named threads">Discussions you started or follow show up here.</SpacesEmpty>
+                        ? <EmptyState icon={<THREAD_KIND_ICON.named />} title="No named threads">Discussions you started or follow show up here.</EmptyState>
                         : kind === 'mine'
-                            ? <SpacesEmpty icon={<MessageSquare />} title="No threads started by you">Threads whose first message you posted show up here.</SpacesEmpty>
-                            : <SpacesEmpty icon={<MessageSquare />} title="No threads yet">Threads you start or reply to, in any space, show up here.</SpacesEmpty>)}
-        </SpacesPage>
+                            ? <EmptyState icon={<THREAD_KIND_ICON.thread />} title="No threads started by you">Threads whose first message you posted show up here.</EmptyState>
+                            : <EmptyState icon={<THREAD_KIND_ICON.thread />} title="No threads yet">Threads you start or reply to, in any space, show up here.</EmptyState>)}
+        </Page>
     )
 }

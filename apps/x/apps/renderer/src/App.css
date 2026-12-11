@@ -944,12 +944,6 @@
 }
 .rowboat-shell[data-app-mode="spaces"] [data-slot="sidebar-inset"] { background: var(--ground); }
 
-/* A section's header row (see --rowboat-header). min-height, like the Spaces
-   header, so a row whose content wraps can still grow. */
-.rowboat-header {
-  min-height: var(--rowboat-header);
-}
-
 .rowboat-tab {
   min-height: 2.5rem;
   border-bottom: 1px solid transparent;

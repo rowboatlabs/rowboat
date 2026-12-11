@@ -80,6 +80,8 @@ const entryFields = {
   timeZone: TimeZone,
   recurrence: CalendarRecurrence,
   attendees: z.array(MemberId).max(50),
+  /** Whether the entry wakes the space's own agent each time it starts (CalendarEntry.wakesSpaceAgent, 2026-12-05). */
+  wakesSpaceAgent: z.boolean(),
 };
 
 /**
@@ -97,6 +99,7 @@ export const NewCalendarEntry = z.object({
   timeZone: entryFields.timeZone,
   recurrence: entryFields.recurrence.optional(),
   attendees: entryFields.attendees.optional(),
+  wakesSpaceAgent: entryFields.wakesSpaceAgent.optional(),
   threadRoot: MessageId.optional(),
   actingMode: ActingMode,
   agentName: z.string().max(64).optional(),
@@ -113,6 +116,8 @@ export const CalendarEntryPatch = z.object({
   timeZone: entryFields.timeZone.optional(),
   recurrence: entryFields.recurrence.nullable().optional(),
   attendees: entryFields.attendees.optional(),
+  /** `false` makes it an ordinary entry again. */
+  wakesSpaceAgent: entryFields.wakesSpaceAgent.optional(),
   actingMode: ActingMode,
   agentName: z.string().max(64).optional(),
 });
@@ -260,6 +265,18 @@ export function expandOccurrences(
     }
   }
   return out;
+}
+
+/**
+ * The first time an entry starts after `after`, or undefined when it never
+ * does again (2026-12-07): what a wake-up's next run is computed from. A
+ * timed entry only; twenty years on is far enough for any repeat.
+ */
+export function nextOccurrenceStart(entry: Pick<CalendarEntry, 'id' | 'allDay' | 'start' | 'end' | 'timeZone' | 'recurrence'>, after: Date): string | undefined {
+  if (entry.allDay) return undefined;
+  const until = new Date(after.getTime() + 20 * 366 * 86_400_000);
+  // An occurrence with a length that is still going overlaps the range without starting in it.
+  return expandOccurrences(entry, after, until, 3).find((o) => Date.parse(o.start) > after.getTime())?.start;
 }
 
 // --- in words ---------------------------------------------------------------------

@@ -1,4 +1,7 @@
+import { Imports } from './core/imports.js';
 import { isManagedHermesPlugin } from '@rowboat/spaces-protocol';
+import type { LinkPreview } from '@rowboat/spaces-protocol';
+import { linkPreviews } from './link-previews.js';
 import { Graph, type GraphOptions, type SetSpaceGraphInput } from './core/graph.js';
 import { SpaceAgents, type SetSpaceAgentInput, type SpaceAgentDeps } from './core/space-agent.js';
 import { Connections, type ConnectionsDeps, type ConnectionsOptions } from './core/connections.js';
@@ -75,6 +78,7 @@ import type {
   ApprovalDecision,
   ApprovalRequest,
   Invocation,
+  SpaceTeam,
   InvocationOptionValues,
   InvocationUpdate,
   Membership,
@@ -112,6 +116,7 @@ export type { ActingMode };
 
 export class HarborService {
   private readonly k: Kernel;
+  private readonly imports: Imports;
   private readonly spaces: Spaces;
   private readonly assets: Assets;
   private readonly images: Images;
@@ -143,6 +148,7 @@ export class HarborService {
     options: { presenceGraceMs?: number } = {},
   ) {
     this.k = new Kernel(store, hub, org);
+    this.imports = new Imports(this.k);
     this.spaces = new Spaces(this.k, blobs);
     this.assets = new Assets(this.k, blobs);
     this.images = new Images(this.k, blobs);
@@ -362,6 +368,9 @@ export class HarborService {
   listInvocations(ctx: ActorCtx, spaceId: string, threadRootId?: string): Promise<Invocation[]> {
     return this.invocations.listForSpace(ctx, spaceId, threadRootId);
   }
+  getSpaceTeam(ctx: ActorCtx, spaceId: string, days?: number): Promise<SpaceTeam> {
+    return this.invocations.teamOfSpace(ctx, spaceId, days);
+  }
   cancelInvocation(ctx: ActorCtx, invocationId: string): Promise<Invocation> {
     return this.invocations.cancel(ctx, invocationId);
   }
@@ -538,6 +547,24 @@ export class HarborService {
   listSpaces(ctx: ActorCtx, opts: { includeDirect?: boolean } = {}): Promise<Space[]> {
     return this.spaces.listSpaces(ctx, opts);
   }
+  requireSlackImportAdmin(ctx: ActorCtx) { return this.imports.requireAdmin(ctx); }
+  listSlackSuggestions(ctx: ActorCtx) { return this.imports.suggestions(ctx); }
+  reviewSlackSuggestion(ctx: ActorCtx, input: import('@rowboat/spaces-protocol').ReviewSlackSuggestion) { return this.imports.reviewSuggestion(ctx, input); }
+  startImports() { this.imports.startWorker(); }
+  stopImports() { return this.imports.stopWorker(); }
+  getSlackProfile(ctx: ActorCtx, spaceId: string, messageId: string) { return this.imports.getProfile(ctx, spaceId, messageId); }
+  linkSlackProfile(ctx: ActorCtx, spaceId: string, messageId: string, memberId: string | null) { return this.imports.linkProfile(ctx, spaceId, messageId, memberId); }
+  previewSlackPeople(ctx: ActorCtx, input: import('@rowboat/spaces-protocol').SlackImportSelection & { bytes: string }) {
+    return this.imports.previewPeople(ctx, Buffer.from(input.bytes, 'base64'), input.channelIds);
+  }
+  startSlackImport(ctx: ActorCtx, input: import('@rowboat/spaces-protocol').SlackImportSelection & { bytes: string }) { return this.imports.start(ctx, Buffer.from(input.bytes, 'base64'), input); }
+  listSlackImports(ctx: ActorCtx) { return this.imports.list(ctx); }
+  getSlackImport(ctx: ActorCtx, id: string) { return this.imports.get(ctx, id); }
+  retrySlackImport(ctx: ActorCtx, id: string) { return this.imports.retry(ctx, id); }
+  previewSlackImport(ctx: ActorCtx, bytes: Uint8Array) {
+    return this.imports.previewSlack(ctx, bytes);
+  }
+
   browseSpaces(ctx: ActorCtx): Promise<Array<{ space: Space; joined: boolean }>> {
     return this.spaces.browseSpaces(ctx);
   }
@@ -620,6 +647,11 @@ export class HarborService {
   getOrgSettings(ctx: ActorCtx): Promise<OrgSettings> {
     return this.spaces.getOrgSettings(ctx);
   }
+  /** A link's card, for any member of the org (api.ts linkPreview, 2026-12-09); the fetch and its guard are link-previews.ts. */
+  async linkPreview(ctx: ActorCtx, url: string): Promise<LinkPreview | null> {
+    await this.k.requireOrgMember(ctx);
+    return linkPreviews.read(url);
+  }
   updateOrgSettings(ctx: ActorCtx, input: UpdateOrgSettingsInput): Promise<OrgSettings> {
     return this.spaces.updateOrgSettings(ctx, input);
   }
@@ -665,6 +697,13 @@ export class HarborService {
     this.presence.closed(memberId);
   }
   /** Drop the presence timers (runtime close). */
+  /** The minute check for turns gone silent (core/invocations.ts). */
+  startInvocations(everyMs?: number): void {
+    this.invocations.start(everyMs);
+  }
+  stopInvocations(): Promise<void> {
+    return this.invocations.stop();
+  }
   closePresence(): void {
     this.presence.close();
     this.humanPresence.close();
@@ -1006,7 +1045,7 @@ export class HarborService {
   }
   search(
     ctx: ActorCtx,
-    spaceId: string,
+    spaceId: string | undefined,
     rawQuery: string,
     opts?: { kinds?: SearchKind[]; limit?: number },
   ): Promise<SearchResults> {

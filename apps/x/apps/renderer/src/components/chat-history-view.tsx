@@ -4,11 +4,12 @@ import { ExternalLink, MessagesSquare, MoreVertical, Pencil, SearchIcon, SquareP
 import type { SessionOrigin, SpaceThreadOrigin } from '@x/shared/src/origins.js'
 import { isChatListSession } from '@x/shared/src/sessions.js'
 
-import { Button, IconButton, RowButton } from '@/components/kit/button'
+import { Button, IconButton } from '@/components/kit/button'
 import { Badge } from '@/components/kit/badge'
 import { Input } from '@/components/kit/input'
 import { Segmented } from '@/components/kit/segmented'
-import { EmptyState, PageHeader } from '@/components/kit/page'
+import { EmptyState, Page } from '@/components/kit/page'
+import { List, ListHeader, ListRow, ListRowActions, ListRowTarget } from '@/components/kit/list'
 import { cn } from '@/lib/utils'
 import {
   ContextMenu,
@@ -24,17 +25,10 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/kit/dropdown-menu'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/kit/dialog'
 import { formatRelativeTime } from '@/lib/relative-time'
 import { avatarIndex } from '@/lib/spaces-presentation'
 import { findSpace, useSpacesOrgs, type OrgWithSpaces } from '@/hooks/use-spaces'
+import { ConfirmDialog } from '@/components/kit/confirm-dialog'
 
 type Run = {
   id: string
@@ -251,13 +245,6 @@ export function ChatHistoryView({
     setSpaceFilter(null)
   }, [])
 
-  const handleConfirmDelete = useCallback(async () => {
-    if (!pendingDeleteId) return
-    const id = pendingDeleteId
-    setPendingDeleteId(null)
-    await onDeleteRun(id)
-  }, [pendingDeleteId, onDeleteRun])
-
   const startRename = useCallback((run: Run) => {
     setRenameDraft(run.title || '')
     setRenamingId(run.id)
@@ -316,12 +303,12 @@ export function ChatHistoryView({
   )
 
   return (
-    <div className="flex h-full flex-col overflow-hidden bg-background">
-      <div className="mx-auto w-full max-w-[1120px] shrink-0 px-[30px] pt-[34px] pb-5">
-        <PageHeader title="Chat history" description={subtitle} actions={actions} />
-
-        {showMentions && facets.length > 1 && (
-          <div className="mt-4 flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by space">
+    <Page
+      title="Chat history"
+      description={subtitle}
+      actions={actions}
+      toolbar={showMentions && facets.length > 1 && (
+          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by space">
             <Button
               type="button"
               variant="outline"
@@ -343,186 +330,160 @@ export function ChatHistoryView({
             ))}
           </div>
         )}
-      </div>
+    >
+      {visibleRuns.length === 0 ? (
+        <EmptyState title={empty.title}>{empty.hint}</EmptyState>
+      ) : (
+        // The kit's list (2026-12-10, "pages look the same"): one hover and the selected
+        // look, where the row drew a faint wash under the button's own.
+        <List aria-label={showMentions ? 'Threads' : 'Conversations'}>
+          <ListHeader className="flex items-center gap-3">
+            <span className="min-w-0 flex-1">{showMentions ? 'Thread' : 'Conversation'}</span>
+            <span className="w-28 shrink-0 text-right">Last modified</span>
+            <span className="w-7 shrink-0" />
+          </ListHeader>
 
-      <div className="flex-1 overflow-y-auto">
-        <div className="mx-auto w-full max-w-[1120px] px-[30px] pb-12">
-          {visibleRuns.length === 0 ? (
-            <EmptyState align="center" title={empty.title}>{empty.hint}</EmptyState>
-          ) : (
-            <div className="overflow-hidden rounded-xl border border-border/60 bg-card">
-              <div className="flex items-center border-b border-border/60 bg-muted/30 px-4 py-3 text-sm text-muted-foreground">
-                <div className="min-w-0 flex-1">{showMentions ? 'Thread' : 'Conversation'}</div>
-                <div className="w-28 shrink-0 text-right">Last modified</div>
-                <div className="w-7 shrink-0" />
-              </div>
-
-              {visibleRuns.map((run) => {
-                const isActive = currentRunId === run.id
-                const isProcessing = processingRunIds?.has(run.id)
-                const threadOrigin = run.origin?.kind === 'space_thread' ? run.origin : null
-                const facet = threadOrigin ? facetByKey.get(spaceKey(threadOrigin)) ?? null : null
-                const openThread = threadOrigin && onOpenSpaceThread
-                  ? () => onOpenSpaceThread(threadOrigin)
-                  : null
-                return (
-                  <ContextMenu key={run.id}>
-                    <ContextMenuTrigger asChild>
-                      <div
-                        className={cn(
-                          'group relative border-b border-border/50 transition-colors last:border-b-0 hover:bg-muted/20',
-                          isActive && 'bg-muted/30',
-                        )}
-                      >
-                        {renamingId === run.id ? (
-                          <div className="flex items-center px-4 py-1.5">
-                            <Input
-                              variant="inline"
-                              size="sm"
-                              autoFocus
-                              value={renameDraft}
-                              onChange={(e) => setRenameDraft(e.target.value)}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter') {
-                                  e.preventDefault()
-                                  commitRename(run.id)
-                                } else if (e.key === 'Escape') {
-                                  e.preventDefault()
-                                  setRenamingId(null)
-                                }
-                              }}
-                              onBlur={() => commitRename(run.id)}
-                              className="min-w-0 flex-1 text-base"
-                            />
-                          </div>
-                        ) : (
-                          <>
-                            <RowButton
-                              type="button"
-                              onClick={(e) => {
-                                if (e.metaKey && onOpenInNewTab) {
-                                  onOpenInNewTab(run.id)
-                                } else {
-                                  onSelectRun(run.id)
-                                }
-                              }}
-                              className="flex items-center gap-3 px-4 py-2.5 text-base"
-                            >
-                              <span className="min-w-0 flex-1 truncate font-medium text-foreground">
-                                {run.title || (threadOrigin ? '(Untitled thread)' : '(Untitled chat)')}
-                              </span>
-                              {projects.find((p) => p.chats.some((chat) => chat.id === run.id)) && <span className="rounded-xs bg-accent px-2 py-0.5 text-sm text-muted-foreground">{projects.find((p) => p.chats.some((chat) => chat.id === run.id))?.name}</span>}
-                              {facet && <SpaceChip facet={facet} />}
-                              <span className="w-28 shrink-0 text-right text-sm text-muted-foreground tabular-nums">
-                                {formatRelativeTime(run.modifiedAt)}
-                              </span>
-                              <span className="w-7 shrink-0" />
-                            </RowButton>
-                            <DropdownMenu>
-                              <DropdownMenuTrigger asChild>
-                                <IconButton
-                                  type="button"
-                                  label="Chat options"
-                                  size="sm"
-                                  onClick={(e) => e.stopPropagation()}
-                                  className="absolute right-2 top-1/2 -translate-y-1/2 opacity-0 transition-opacity group-hover:opacity-100 data-[state=open]:opacity-100"
-                                >
-                                  <MoreVertical className="size-4" />
-                                </IconButton>
-                              </DropdownMenuTrigger>
-                              <DropdownMenuContent align="end" className="w-52">
-                                {openThread && (
-                                  <DropdownMenuItem onClick={openThread}>
-                                    <MessagesSquare className="mr-2 size-4" />
-                                    Open thread in space
-                                  </DropdownMenuItem>
-                                )}
-                                {onOpenInNewTab && (
-                                  <DropdownMenuItem onClick={() => onOpenInNewTab(run.id)}>
-                                    <ExternalLink className="mr-2 size-4" />
-                                    Open in new tab
-                                  </DropdownMenuItem>
-                                )}
-                                {(openThread || onOpenInNewTab) && <DropdownMenuSeparator />}
-                                {onRenameRun && (
-                                  <DropdownMenuItem onClick={() => startRename(run)}>
-                                    <Pencil className="mr-2 size-4" />
-                                    Rename
-                                  </DropdownMenuItem>
-                                )}
-                                {!isProcessing && (
-                                  <DropdownMenuItem
-                                    variant="destructive"
-                                    onClick={() => setPendingDeleteId(run.id)}
-                                  >
-                                    <Trash2 className="mr-2 size-4" />
-                                    Delete
-                                  </DropdownMenuItem>
-                                )}
-                              </DropdownMenuContent>
-                            </DropdownMenu>
-                          </>
-                        )}
-                      </div>
-                    </ContextMenuTrigger>
-                    <ContextMenuContent className="w-52">
-                      {openThread && (
-                        <ContextMenuItem onClick={openThread}>
-                          <MessagesSquare className="mr-2 size-4" />
-                          Open thread in space
-                        </ContextMenuItem>
-                      )}
-                      {onOpenInNewTab && (
-                        <ContextMenuItem onClick={() => onOpenInNewTab(run.id)}>
-                          <ExternalLink className="mr-2 size-4" />
-                          Open in new tab
-                        </ContextMenuItem>
-                      )}
-                      {(openThread || onOpenInNewTab) && <ContextMenuSeparator />}
-                      {onRenameRun && (
-                        <ContextMenuItem onClick={() => startRename(run)}>
-                          <Pencil className="mr-2 size-4" />
-                          Rename
-                        </ContextMenuItem>
-                      )}
-                      {!isProcessing && (
-                        <ContextMenuItem
-                          variant="destructive"
-                          onClick={() => setPendingDeleteId(run.id)}
+          {visibleRuns.map((run) => {
+            const isActive = currentRunId === run.id
+            const isProcessing = processingRunIds?.has(run.id)
+            const threadOrigin = run.origin?.kind === 'space_thread' ? run.origin : null
+            const facet = threadOrigin ? facetByKey.get(spaceKey(threadOrigin)) ?? null : null
+            const openThread = threadOrigin && onOpenSpaceThread
+              ? () => onOpenSpaceThread(threadOrigin)
+              : null
+            return (
+              <ContextMenu key={run.id}>
+                <ContextMenuTrigger asChild>
+                  <ListRow selected={isActive} className={renamingId === run.id ? 'py-1.5' : undefined}>
+                    {renamingId === run.id ? (
+                        <Input
+                          variant="inline"
+                          size="sm"
+                          autoFocus
+                          value={renameDraft}
+                          onChange={(e) => setRenameDraft(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault()
+                              commitRename(run.id)
+                            } else if (e.key === 'Escape') {
+                              e.preventDefault()
+                              setRenamingId(null)
+                            }
+                          }}
+                          onBlur={() => commitRename(run.id)}
+                          className="min-w-0 flex-1 text-base"
+                        />
+                    ) : (
+                      <>
+                        <ListRowTarget
+                          onClick={(e) => {
+                            if (e.metaKey && onOpenInNewTab) {
+                              onOpenInNewTab(run.id)
+                            } else {
+                              onSelectRun(run.id)
+                            }
+                          }}
+                          className="min-w-0 flex-1 truncate font-medium text-foreground"
                         >
-                          <Trash2 className="mr-2 size-4" />
-                          Delete
-                        </ContextMenuItem>
-                      )}
-                    </ContextMenuContent>
-                  </ContextMenu>
-                )
-              })}
-            </div>
-          )}
-        </div>
-      </div>
+                          {run.title || (threadOrigin ? '(Untitled thread)' : '(Untitled chat)')}
+                        </ListRowTarget>
+                        {projects.find((p) => p.chats.some((chat) => chat.id === run.id)) && <span className="rounded-xs bg-accent px-2 py-0.5 text-sm text-muted-foreground">{projects.find((p) => p.chats.some((chat) => chat.id === run.id))?.name}</span>}
+                        {facet && <SpaceChip facet={facet} />}
+                        <span className="w-28 shrink-0 text-right text-sm text-muted-foreground tabular-nums">
+                          {formatRelativeTime(run.modifiedAt)}
+                        </span>
+                        <ListRowActions reveal className="w-7 justify-center">
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <IconButton
+                              type="button"
+                              label="Chat options"
+                              size="sm"
+                            >
+                              <MoreVertical className="size-4" />
+                            </IconButton>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end" className="w-52">
+                            {openThread && (
+                              <DropdownMenuItem onClick={openThread}>
+                                <MessagesSquare className="mr-2 size-4" />
+                                Open thread in space
+                              </DropdownMenuItem>
+                            )}
+                            {onOpenInNewTab && (
+                              <DropdownMenuItem onClick={() => onOpenInNewTab(run.id)}>
+                                <ExternalLink className="mr-2 size-4" />
+                                Open in new tab
+                              </DropdownMenuItem>
+                            )}
+                            {(openThread || onOpenInNewTab) && <DropdownMenuSeparator />}
+                            {onRenameRun && (
+                              <DropdownMenuItem onClick={() => startRename(run)}>
+                                <Pencil className="mr-2 size-4" />
+                                Rename
+                              </DropdownMenuItem>
+                            )}
+                            {!isProcessing && (
+                              <DropdownMenuItem
+                                variant="destructive"
+                                onClick={() => setPendingDeleteId(run.id)}
+                              >
+                                <Trash2 className="mr-2 size-4" />
+                                Delete
+                              </DropdownMenuItem>
+                            )}
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                        </ListRowActions>
+                      </>
+                    )}
+                  </ListRow>
+                </ContextMenuTrigger>
+                <ContextMenuContent className="w-52">
+                  {openThread && (
+                    <ContextMenuItem onClick={openThread}>
+                      <MessagesSquare className="mr-2 size-4" />
+                      Open thread in space
+                    </ContextMenuItem>
+                  )}
+                  {onOpenInNewTab && (
+                    <ContextMenuItem onClick={() => onOpenInNewTab(run.id)}>
+                      <ExternalLink className="mr-2 size-4" />
+                      Open in new tab
+                    </ContextMenuItem>
+                  )}
+                  {(openThread || onOpenInNewTab) && <ContextMenuSeparator />}
+                  {onRenameRun && (
+                    <ContextMenuItem onClick={() => startRename(run)}>
+                      <Pencil className="mr-2 size-4" />
+                      Rename
+                    </ContextMenuItem>
+                  )}
+                  {!isProcessing && (
+                    <ContextMenuItem
+                      variant="destructive"
+                      onClick={() => setPendingDeleteId(run.id)}
+                    >
+                      <Trash2 className="mr-2 size-4" />
+                      Delete
+                    </ContextMenuItem>
+                  )}
+                </ContextMenuContent>
+              </ContextMenu>
+            )
+          })}
+        </List>
+      )}
 
-      <Dialog open={!!pendingDeleteId} onOpenChange={(open) => { if (!open) setPendingDeleteId(null) }}>
-        <DialogContent showCloseButton={false} className="sm:max-w-sm">
-          <DialogHeader>
-            <DialogTitle>Delete chat</DialogTitle>
-            <DialogDescription>
-              {runs.find((r) => r.id === pendingDeleteId)?.origin?.kind === 'space_thread'
-                ? 'Are you sure you want to delete this thread’s conversation? The next @rowboat mention in the thread starts a fresh one.'
-                : 'Are you sure you want to delete this chat?'}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setPendingDeleteId(null)}>
-              Cancel
-            </Button>
-            <Button variant="destructive" onClick={() => void handleConfirmDelete()}>
-              Delete
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </div>
+      {/* The kit's confirm (2026-12-10): it was a plain dialog of its own. */}
+      <ConfirmDialog open={!!pendingDeleteId} onOpenChange={(open) => { if (!open) setPendingDeleteId(null) }}
+        onConfirm={async () => { if (pendingDeleteId) await onDeleteRun(pendingDeleteId) }}
+        title="Delete this chat?"
+        description={runs.find((r) => r.id === pendingDeleteId)?.origin?.kind === 'space_thread'
+          ? 'Its conversation is deleted. The next @rowboat mention in the thread starts a fresh one.'
+          : 'It and its history are deleted.'}
+        confirmLabel="Delete" destructive />
+    </Page>
   )
 }

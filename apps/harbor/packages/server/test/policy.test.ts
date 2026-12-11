@@ -483,3 +483,13 @@ describe('autonomous spaces (2026-12-02)', () => {
     expect(canBeAutonomous(direct)).toMatchObject({ code: 'invalid_request' });
   });
 });
+
+import { canUseSlackImports } from '../src/policy.js';
+it('requires an active human organization admin to manage Slack imports', () => {
+  const admin = { id: 'a', displayName: 'Admin', kind: 'human', role: 'admin' } as const;
+  expect(canUseSlackImports(admin)).toBeNull();
+  for (const actor of [undefined, { ...admin, role: 'member' as const }, { ...admin, kind: 'agent' as const },
+    { ...admin, deactivatedAt: '2026-12-04' }, { ...admin, removedAt: '2026-12-04' }]) {
+    expect(canUseSlackImports(actor)?.code).toBe('forbidden');
+  }
+});

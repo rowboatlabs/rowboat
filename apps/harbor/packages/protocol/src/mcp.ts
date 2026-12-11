@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { SlackSuggestion, ReviewSlackSuggestion, SlackPeoplePreview, SlackProfileLink, LinkSlackProfileInput, StartSlackImportInput, SlackImportJob, SlackImportPreview, SlackPreviewInput } from './slack-import.js';
 import { MENTION_GRAMMAR } from './mentions.js';
 import { ActivityKind, NewPoll, ThreadListing } from './api.js';
 import { CalendarEntryPatch, CalendarOccurrence, NewCalendarEntry } from './calendar.js';
@@ -168,6 +169,23 @@ export const listAssets = tool({
   description: 'List files in a readable space, including an open space you have not joined. Returns asset IDs for read_asset, asset_history and diff. Set includeDeleted to also list trashed files.',
   input: z.object({ spaceId: SpaceId, includeDeleted: z.boolean().optional() }),
   output: z.object({ entries: z.array(Asset) }),
+});
+
+export const getSlackProfile = tool({ name: 'get_slack_profile', description: 'Read the legacy Slack author and optional Rowboat profile link for an imported message. Requires space membership.', input: z.object({ spaceId: z.string(), messageId: z.string() }), output: SlackProfileLink });
+export const linkSlackProfile = tool({ name: 'link_slack_profile', description: 'As an organization admin, link a Slack sender to an active organization member or unlink with memberId null. A linked member joins this space if listed on the exported channel roster.', input: z.object({ spaceId: z.string(), messageId: z.string() }).extend(LinkSlackProfileInput.shape), output: SlackProfileLink });
+export const previewSlackPeople = tool({ name: 'preview_slack_people', description: 'As an organization admin, review Slack senders and email suggestions before confirming individual member links.', input: StartSlackImportInput, output: SlackPeoplePreview });
+export const startSlackImport = tool({ name: 'start_slack_import', description: 'As an organization admin, import selected Slack channels as private spaces. Each explicitly confirmed link adds the member where the Slack roster includes them. Poll get_slack_import for progress. Supply the same workspace domain and existingChannels append to add unseen messages to your previous destinations.', input: StartSlackImportInput, output: SlackImportJob });
+export const listSlackSuggestions = tool({ name: 'list_slack_suggestions', description: 'As an organization admin, review pending and dismissed email matches for imported spaces you belong to.', input: z.object({}), output: z.object({ suggestions: z.array(SlackSuggestion) }) });
+export const reviewSlackSuggestion = tool({ name: 'review_slack_suggestion', description: 'As an organization admin, approve, dismiss or reopen an individual Slack sender suggestion.', input: ReviewSlackSuggestion, output: z.object({ reviewed: z.literal(true) }) });
+export const listSlackImports = tool({ name: 'list_slack_imports', description: 'List your most recent Slack import jobs.', input: z.object({}), output: z.object({ jobs: z.array(SlackImportJob) }) });
+export const getSlackImport = tool({ name: 'get_slack_import', description: 'Read progress and destinations of your Slack import job.', input: z.object({ jobId: z.string() }), output: SlackImportJob });
+export const retrySlackImport = tool({ name: 'retry_slack_import', description: 'Retry a failed Slack import job, retaining already completed channels.', input: z.object({ jobId: z.string() }), output: SlackImportJob });
+
+export const previewSlackImport = tool({
+  name: 'preview_slack_import',
+  description: 'Preview a Slack JSON export ZIP supplied as base64 (maximum 100 MiB). Returns channel summaries and warnings; creates no spaces, memberships or messages and does not retain the archive.',
+  input: SlackPreviewInput,
+  output: SlackImportPreview,
 });
 
 export const browseSpaces = tool({
@@ -572,17 +590,20 @@ export const readThread = tool({
 export const searchSpace = tool({
   name: 'search_space',
   description:
-    'Search a space: messages, topic titles, and files (by extracted content or filename), ' +
-    'returned as three independently-ranked lists. Query words are AND-ed; a word that is a ' +
+    'Search a space, or every space and DM you are in when spaceId is omitted: messages, topic titles, ' +
+    'and files (by extracted content or filename), ' +
+    'returned as independently-ranked lists, plus threads: the message matches grouped by thread, a thread ' +
+    'whose name (discussion or session title) matches first, then the ones with most matches. Query words are AND-ed; a word that is a ' +
     "member's name also matches @-mentions of them. Filters narrow message hits and work alone: " +
     'from:<name>, mentions:<name> (me is you), in:<thread title>, has:link|image|file; a ' +
-    'filtered query returns messages only. Message hits name their thread ' +
+    'filtered query returns messages only. Every hit names its spaceId; message hits name their thread ' +
     '(threadRootId — feed it to read_thread for context); asset hits carry the assetId for ' +
     'read_asset and the path for display. A truncated flag means more hits existed than limit — refine the query ' +
     'rather than raising the limit. Use before posting a new root to avoid duplicating a ' +
     'conversation, and to locate files without listing everything.',
   input: z.object({
-    spaceId: SpaceId,
+    /** One space; omit it to search every space you are in (2026-12-10). Every hit says which. */
+    spaceId: SpaceId.optional(),
     query: z.string().min(1).max(512),
     /** Narrow to specific categories; omit for all three. */
     kinds: z.array(SearchKind).optional(),
@@ -738,7 +759,11 @@ export const createCalendarEntry = tool({
     'space by member id: tagging anyone but yourself posts the entry\'s card in the space mentioning them, ' +
     'which notifies people and starts a turn for agents; an entry that tags no one else posts nothing. ' +
     'When the entry comes out of a thread, pass that thread as `threadRoot`, so what follows about it ' +
-    'stays there.',
+    'stays there. The one entry that runs something is a wake-up for the space\'s own agent: with ' +
+    '`wakesSpaceAgent` true, on a timed entry in a space that has an agent, that agent starts a turn each ' +
+    'time the entry starts, with the title and description as what to do. It starts with no memory of ' +
+    'earlier turns and no message is posted, so write the description as complete instructions. ' +
+    'If it can\'t be run after three tries, the space\'s agent says so in the space.',
   input: NewCalendarEntry.omit({ actingMode: true, agentName: true }).extend({ spaceId: SpaceId }),
   output: CalendarWriteResult,
 });
@@ -750,7 +775,7 @@ export const updateCalendarEntry = tool({
     'only what changes; null clears the description, the repeat, or the end time. Any member may change any entry. A ' +
     'repeating entry changes as a whole series. A new time, or newly tagged members, is told in the ' +
     "entry's thread to the tagged members it concerns. Keep your own entries current: move or delete one " +
-    'when the plan changes.',
+    'when the plan changes. `wakesSpaceAgent` false stops an entry waking the space\'s agent; true makes it a wake-up.',
   input: CalendarEntryPatch.omit({ actingMode: true, agentName: true }).extend({ spaceId: SpaceId, entryId: CalendarEntryId }),
   output: CalendarWriteResult,
 });
@@ -1297,8 +1322,8 @@ export const completeAgentSetup = tool({
     'reads it, checks it with the platform and creates the agent as your owner\'s, in this space. For agent37 or maritime ' +
     'it may answer needs_instance with the instances the key reaches: ask your owner which, then call again with ' +
     '`instance` (an id) or, on agent37 when canCreate, `newInstance`. When it answers done with keyMessageId, Harbor gave ' +
-    'your owner the new agent\'s Rowboat key in that message: tell them to add the MCP server it names, with that key, ' +
-    'where the agent runs. An agent set up where it runs (plugin, contract) is finished on its card, not here.',
+    'your owner the step to take where the agent runs in that message, with the new agent\'s Rowboat key when it needs one: ' +
+    'tell them to add the MCP server it names there. An agent set up where it runs (plugin, contract) is finished on its card, not here.',
   input: z.object({
     spaceId: SpaceId,
     threadRootId: MessageId,
@@ -1321,6 +1346,9 @@ export const deleteAgent = tool({
 });
 
 export const mcpTools = [
+  getSlackProfile, linkSlackProfile,
+  previewSlackPeople, startSlackImport, listSlackSuggestions, reviewSlackSuggestion, listSlackImports, getSlackImport, retrySlackImport,
+  previewSlackImport,
   whoami,
   updateProfile,
   listMembers,
@@ -1411,8 +1439,25 @@ export const mcpTools = [
  */
 export const agentOnlyMcpToolNames: ReadonlySet<string> = new Set([createAgent.name, completeAgentSetup.name, deleteAgent.name]);
 
+/**
+ * Agent-face tools a space's own work is not given: what reaches outside the
+ * space or changes the org, and the space agent's own switch. The space agent
+ * (2026-12-02) and the huddle's backend (2026-12-10, Gagan: the huddle gets
+ * the space agent's tools) both leave these out, so the two stay equal.
+ * Not create_invite (2026-12-02, "agent onboarding"): bringing the team in is
+ * part of setting a space up, and its links name this space only.
+ */
+export const spaceWorkWithheldToolNames: ReadonlySet<string> = new Set([
+  setSpaceAgent.name, updateProfile.name, createSpace.name, deleteSpace.name, renameSpace.name, archiveSpace.name, unarchiveSpace.name,
+  setSpaceVisibility.name, setDefaultSpace.name, joinSpace.name, browseSpaces.name, leaveSpace.name, openDirect.name,
+  removeOrgMember.name, setMemberRole.name, getOrgSettings.name, setInvitePolicy.name,
+  setSpaceGraph.name, createConnection.name, authorizeConnection.name, updateConnection.name, deleteConnection.name, markAllRead.name,
+]);
+
 /** Tool names whose only effect is reading — no event is appended, nothing is written. */
 export const readOnlyMcpToolNames: ReadonlySet<string> = new Set([
+  getSlackProfile.name, listSlackSuggestions.name, listSlackImports.name, getSlackImport.name,
+  previewSlackPeople.name, previewSlackImport.name,
   whoami.name,
   listMembers.name,
   listSpaces.name,

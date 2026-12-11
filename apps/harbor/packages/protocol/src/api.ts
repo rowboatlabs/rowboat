@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { SlackSuggestion, ReviewSlackSuggestion, SlackPeoplePreview, SlackProfileLink, LinkSlackProfileInput, StartSlackImportInput, SlackImportJob, SlackImportPreview } from './slack-import.js';
 import { BlobInfo } from './blob.js';
 import {
   Asset,
@@ -40,9 +41,10 @@ import {
 } from './invite.js';
 import { StreamEvent } from './events.js';
 import { Approval, ApprovalClose, ApprovalDecision, ApprovalId, ApprovalRequest } from './approval.js';
-import { ConnectorCapabilities, Invocation, InvocationId, InvocationOptionValues, InvocationUpdate } from './invocation.js';
+import { ConnectorCapabilities, Invocation, InvocationId, InvocationOptionValues, InvocationUpdate, SpaceTeam, TEAM_DAYS_MAX } from './invocation.js';
 import { SearchKind, SearchResults } from './search.js';
 import { SpaceGraph } from './graph.js';
+import { LinkPreview } from './link-preview.js';
 import {
   CONNECTION_NAME_MAX,
   CONNECTION_TRIGGERS_MAX,
@@ -403,6 +405,20 @@ export const routes = {
     params: z.object({ hash: BlobHash }),
     response: z.never(),
   },
+  // --- link cards (2026-12-09) ------------------------------------------------
+  /**
+   * The card for an https link in a message: Harbor fetches the page, since
+   * a browser can't read another site (link-preview.ts reads it). Any member
+   * of the org. Addresses that resolve to a private or internal network, and
+   * ports other than 443, are refused as a null preview, as is anything that
+   * reads as nothing: a card is decoration, never an error.
+   */
+  linkPreview: {
+    method: 'GET',
+    path: '/v1/link-preview',
+    query: z.object({ url: z.string().max(2048) }),
+    response: z.object({ preview: LinkPreview.nullable() }),
+  },
   // --- spaces & membership -------------------------------------------------
   /**
    * The spaces you are a member of. Default = SHARED spaces only (today's
@@ -465,6 +481,21 @@ export const routes = {
     path: '/v1/push/unregister',
     request: z.object({ token: z.string().min(1).max(200) }),
     response: z.object({ ok: z.literal(true) }),
+  },
+  getSlackProfile: { method: 'GET', path: '/v1/spaces/:spaceId/messages/:messageId/slack-profile', params: z.object({ spaceId: z.string(), messageId: z.string() }), response: SlackProfileLink },
+  linkSlackProfile: { method: 'PUT', path: '/v1/spaces/:spaceId/messages/:messageId/slack-profile', params: z.object({ spaceId: z.string(), messageId: z.string() }), request: LinkSlackProfileInput, response: SlackProfileLink },
+  listSlackSuggestions: { method: 'GET', path: '/v1/imports/slack/suggestions', response: z.object({ suggestions: z.array(SlackSuggestion) }) },
+  reviewSlackSuggestion: { method: 'POST', path: '/v1/imports/slack/suggestions/review', request: ReviewSlackSuggestion, response: z.object({ reviewed: z.literal(true) }) },
+  previewSlackPeople: { method: 'POST', path: '/v1/imports/slack/people', request: StartSlackImportInput, response: SlackPeoplePreview },
+  startSlackImport: { method: 'POST', path: '/v1/imports/slack/jobs', request: StartSlackImportInput, response: SlackImportJob },
+  listSlackImports: { method: 'GET', path: '/v1/imports/slack/jobs', response: z.object({ jobs: z.array(SlackImportJob) }) },
+  getSlackImport: { method: 'GET', path: '/v1/imports/slack/jobs/:jobId', params: z.object({ jobId: z.string() }), response: SlackImportJob },
+  retrySlackImport: { method: 'POST', path: '/v1/imports/slack/jobs/:jobId/retry', params: z.object({ jobId: z.string() }), response: SlackImportJob },
+  previewSlackImport: {
+    method: 'PUT',
+    path: '/v1/imports/slack/preview',
+    // Raw ZIP body; no persistent upload or import job is created.
+    response: SlackImportPreview,
   },
   browseSpaces: {
     method: 'GET',
@@ -1364,6 +1395,19 @@ export const routes = {
     path: '/v1/hooks/:agentId/:token', // pre-auth allowed
     params: z.object({ agentId: MemberId, token: z.string().min(1).max(128) }),
     response: z.object({ posted: z.boolean() }),
+  },
+  /**
+   * A space's team (2026-12-09): who asked which agent for work there over
+   * the last `days`, any reader of the space. Every invocation that was
+   * delivered counts, a correction and an answer too; a refused one does
+   * not, since it asked no one for anything.
+   */
+  getSpaceTeam: {
+    method: 'GET',
+    path: '/v1/spaces/:spaceId/team',
+    params: z.object({ spaceId: SpaceId }),
+    query: z.object({ days: z.coerce.number().int().positive().max(TEAM_DAYS_MAX).optional() }),
+    response: SpaceTeam,
   },
   /** A space's invocations, newest first (a thread's, with threadRootId): the working indicators and refused lines. */
   listInvocations: {
@@ -2338,6 +2382,47 @@ export const routes = {
       limit: z.coerce.number().int().positive().max(50).optional(),
     }),
     response: SearchResults,
+  },
+  /**
+   * The org's search (search.ts, 2026-12-10): the same query over every
+   * space and DM the caller is a member of here, each hit carrying its
+   * `spaceId`. `spaceId` narrows it to one space, the per-space route's answer
+   * (an open space the caller browses included).
+   */
+  searchOrg: {
+    method: 'GET',
+    path: '/v1/search',
+    query: z.object({
+      q: z.string().min(1).max(512),
+      spaceId: SpaceId.optional(),
+      kinds: z
+        .string()
+        .transform((s) => s.split(','))
+        .pipe(z.array(SearchKind))
+        .optional(),
+      limit: z.coerce.number().int().positive().max(50).optional(),
+    }),
+    response: SearchResults,
+  },
+
+  // --- the agent face, one call over this face (2026-12-10) ------------------
+  /**
+   * Run one agent-face tool (mcp.ts `mcpTools`) as the caller, through the
+   * same path /mcp takes: for the huddle's backend, which runs in the desktop
+   * app or the browser and gets the space agent's tools. /mcp takes a bearer
+   * only; this takes the web app's session cookie too. A person acts as their
+   * agent (`agentName` is the "via" label); an agent's own key acts as itself.
+   * A tool's own failure is `isError`, not an HTTP error.
+   */
+  callTool: {
+    method: 'POST',
+    path: '/v1/tools/:name',
+    params: z.object({ name: z.string().min(1).max(64) }),
+    request: z.object({
+      arguments: z.record(z.string(), z.unknown()).optional(),
+      agentName: z.string().min(1).max(64).optional(),
+    }),
+    response: z.object({ text: z.string(), isError: z.boolean() }),
   },
 
   // --- live ----------------------------------------------------------------

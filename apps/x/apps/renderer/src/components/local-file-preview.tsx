@@ -6,7 +6,7 @@ import { createLocalFileSource, type LocalFilePreview as Preview } from '@/lib/l
 import { getViewerType } from '@/lib/file-types'
 import { toast } from '@/components/kit/toast'
 import { IconButton } from '@/components/kit/button'
-import { Spinner } from '@/components/kit/page'
+import { EmptyState, ErrorState, LoadingState, PaneHeader } from '@/components/kit/page'
 
 /** Same document column and format viewers as Spaces attachments. */
 export function LocalFilePreview({ path, onClose }: { path: string; onClose: () => void }) {
@@ -25,17 +25,17 @@ export function LocalFilePreview({ path, onClose }: { path: string; onClose: () 
   }, [path])
   const source = useMemo(() => file ? createLocalFileSource(file) : null, [file])
   return <section aria-label="File preview" className="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-background">
-    <div className="flex shrink-0 items-center gap-2 border-b border-border px-3 py-2 text-sm text-muted-foreground">
+    <PaneHeader className="gap-2 px-3 text-sm text-muted-foreground">
       <span className="min-w-0 flex-1 truncate font-mono text-foreground/80" title={path}>{file?.name ?? path.split(/[\\/]/).pop()}</span>
       <IconButton type="button" label="Open in Finder" size="sm" onClick={() => { void window.ipc.invoke('shell:showItemInFolder', { path }).catch((e) => toast.error(String(e))) }}><FolderOpen /></IconButton>
       <IconButton type="button" label="Close file preview" size="sm" onClick={onClose}><X /></IconButton>
-    </div>
+    </PaneHeader>
     <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto">
-      {error ? <p role="alert" className="p-6 text-base text-muted-foreground">{error}</p> : source && file ?
+      {error ? <ErrorState align="center" title="Could not open this file">{error}</ErrorState> : source && file ?
         <FileViewerSourceContext.Provider value={source}>{getViewerType(file.name)
           ? <DocumentFileViewer path={file.name} />
           : <LocalTextPreview file={file} />}</FileViewerSourceContext.Provider>
-        : <div role="status" className="flex items-center gap-2 p-6 text-base"><Spinner size="md" />Loading preview…</div>}
+        : <LoadingState align="center" label="Loading preview…" />}
     </div>
   </section>
 }
@@ -54,8 +54,8 @@ function LocalTextPreview({ file }: { file: Preview }) {
     }).catch(() => { if (!controller.signal.aborted) setError(true) })
     return () => controller.abort()
   }, [file.url, supported])
-  if (!supported) return <p className="p-6 text-base text-muted-foreground">Preview isn’t available for this file type. Use Open in Finder to locate the file.</p>
-  if (error) return <p role="alert" className="p-6 text-base">Could not load this preview.</p>
-  if (text === null) return <p role="status" className="p-6 text-base">Loading preview…</p>
+  if (!supported) return <EmptyState align="center" title="No preview for this kind of file">Use Open in Finder to locate the file.</EmptyState>
+  if (error) return <ErrorState align="center" title="Could not load this preview" />
+  if (text === null) return <LoadingState align="center" label="Loading preview…" />
   return <div>{file.size > 1_000_000 && <p className="px-4 text-sm text-muted-foreground">Showing the first 1 MB.</p>}<pre className="whitespace-pre-wrap break-words p-4 text-sm">{text}</pre></div>
 }

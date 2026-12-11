@@ -217,7 +217,9 @@ the two curves stay concentric.
 ### Key metrics
 
 - **Sidebar**: 300px wide. Row height 36px, radius 8, padding `0 10px`, icon–label gap 10px, icon 18px. Section label: 13px tertiary, `24px` above / `8px` below, left-padded 10px to align with row labels. Nested chat rows indent 28px.
-- **Top bar**: 52px tall, `0 16px` padding, title 14/500 with 8px gap to its icon.
+- **Title bar**: `h-10`, `0 16px` padding, title 14/500 with 8px gap to its icon.
+- **Pane bars**: 56px (`--rowboat-header`) under the title bar, 48px (`--rowboat-subheader`) for a split pane under that; see `PaneHeader`.
+- **Page column**: `max-w-5xl` (`narrow`: `max-w-3xl`), `px-4 sm:px-8`, the title `pt-8 sm:pt-10` from the pane's top; see `Page`.
 - **Chat column**: max-width 820px centered, `0 24px` padding, 28px between messages.
 - **User bubble**: padding `10px 16px`, radius 22px (reads pill at one line), max-width 75%, right-aligned.
 - **Composer**: max-width 800px, radius 24, padding `14px 16px 12px`, two rows (input, then controls), send button 36px circle.
@@ -288,6 +290,13 @@ libraries anywhere else, and on a kit export nothing uses.
   input, not a SearchField.
 - **Tests mock the kit**, not the module underneath it, except a library mocked for what
   it does (sonner's toast).
+- **One toast** (`kit/toast`, 2026-12-10): sonner's API (`toast`, `toast.success`,
+  `toast.error`, a description, an action, an id), with one rule added: a notice whose
+  words are text and that has no id of its own replaces one showing with the same kind
+  and words, instead of stacking a second. A plain notice is `toast(…)`, never
+  `toast.info` for no reason. A test mocks it with
+  `vi.mock('@/components/kit/toast', () => import('@/test/toast'))` and reads
+  `toastsShown()`.
 
 ### Buttons
 
@@ -371,20 +380,74 @@ From `@/components/kit/page` (2026-12-08, "standardised components" in rowboat).
 page starts the same way and says "nothing here" and "working" the same way.
 `src/kit.test.ts` fails on a raw `<h1>`/`<h2>`/`<h3>` (unless an `Exception (kit/page): …`
 says why: a huddle's hero title, a heading that is a document's own content), on a
-spinning `Loader` icon, and on a native `title` on a kit button.
+spinning `Loader` icon, and on a native `title` on a kit button. Since 2026-12-10 ("pages
+look the same" in rowboat) it also fails on a `PageHeader` outside a `Page`, on a bar over
+a pane sized by hand (`border-b` with a fixed height), and on the old `rowboat-header` and
+`spaces-pane-header` classes.
 
+- **Page**: every page, on the web and the desktop. The header sits in the page's column
+  and stays put; under it a filter row (`toolbar`), then the body. The column is `list`
+  (`max-w-5xl`, the default) or `narrow` (`max-w-3xl`: the to-do list, a space's settings),
+  `px-4 sm:px-8`, so the title is in the same place on every page of a width. The body
+  scrolls (`scroll`), fills the rest of the pane in the column and scrolls itself (`fill`: a
+  board, a calendar), or fills it edge to edge (`bleed`: a graph, the org chart).
+  **PageColumn** lines a row inside a `bleed` body up with the column (a graph's own bar).
 - **PageHeader**: the page's title at `text-3xl` semibold, its count beside it, one line
-  on what the page is (`ink-secondary`), and its buttons at the right. `SpacesPage` is the
-  whole page around it: the header, a filter row, the body in one column.
+  on what the page is (`ink-secondary`), and its buttons at the right. Only `Page` draws it.
+- **PaneHeader**: the bar at the top of a pane, with its bottom rule. `pane` (the default,
+  `--rowboat-header`, 56px) is the bar under the title bar: a space's header, a rail's, a
+  viewer's. `split` (`--rowboat-subheader`, 48px) is a pane's own bar under that one,
+  beside another (the stream's and a thread's, a task's), a step lower so the two tiers
+  read apart. The window's title bar (`h-10`) is a tier above both, and not a pane's.
 - **SectionTitle**: `md` (`text-lg` semibold) a section of a page, `sm` (`text-base`
   semibold) a group in a card or a dialog, `overline` (`text-xs` uppercase, muted) a label.
-- **EmptyState**: an icon in a soft tile, one line of what isn't there, one line of what
-  to do, an optional button; `start` in a page's column, `center` in a pane. A "No one
-  matches" line inside a picker is not an empty state.
+- **The three states** (2026-12-10, "pages look the same"): what a page or a pane shows
+  when its content is loading, could not load, or is not there. Each is `start`, at the
+  page's own edge under its title (a page's body, a list's place), or `center`, in the
+  middle of a pane (a viewer, a panel, a board column, a dialog); `md` on a page or in a
+  viewer, `sm` in a panel or a popover. `src/kit.test.ts` fails on "Loading..." with three
+  dots, a spinner and its words built by hand, a bare "Loading…" line, a spinner larger
+  than `md` outside a button, and a state restyled through `className` (wrap it to pad it).
+  - **LoadingState**: the spinner and one line, "Loading…" unless it says what ("Loading
+    PDF…"); a status, announced once.
+  - **ErrorState**: what could not load ("Could not load the graph"), why (the error's own
+    words), and Try again when there is something to retry, or a way on (`action`: back to
+    the list); an alert. An error is never an empty state titled with the error.
+  - **EmptyState**: an icon in a soft tile, one line of what isn't there, one line of what
+    to do, an optional button. A "No one matches" line inside a picker is not an empty
+    state.
 - **Spinner**: `Loader2` turning, sized `xs` 12 to `2xl` 32; inside a button it takes the
-  button's icon size.
+  button's icon size. Work in a control (a button saving, a row loading older items) shows
+  the spinner or the words in the control; a page or a pane uses LoadingState.
 - **Hints**: a button's hint is its `tooltip` (the kit's Tooltip), never the browser's
   `title`, so every hint looks and waits the same.
+
+### Lists and rows
+
+From `@/components/kit/list` (2026-12-10, "pages look the same" in rowboat). A list of
+things is a `List` of `ListRow`s, so every row hovers, shows its selection and takes the
+keyboard the same way. `src/kit.test.ts` fails on a hover wash of a row's own
+(`hover:bg-accent/50`, `hover:bg-muted/20`: the hover is the theme's `bg-accent`), on a
+`div`, `span`, `li` or `tr` with `role="button"`, on a table row opened by `onClick` alone,
+and on a list restyled through `className`.
+
+- **List**: `card` (the default) a bordered card with a rule between rows: a page's list
+  of things, with columns or without; `flush` the rules alone, edge to edge in a pane (a
+  task's runs, a file's history); `plain` rows standing apart, as a feed (threads,
+  activity) or in a popover.
+- **ListHeader**: a card list's column titles, on the rows' own grid; for the eye, as a
+  screen reader reads each row.
+- **ListRow**: `sm` a dense line in a popover or a panel, `md` a line, `lg` two lines beside
+  a tile or an avatar. It hovers in `accent` only when it opens something, and shows
+  `selected` in `bg-selected`. Its keyboard focus ring is its target's, drawn on the row.
+- **ListRowTarget**: the row's button, what the row opens; stretched over the row, so a
+  click anywhere on it opens it. A link in the row's text stays a link above it.
+- **ListRowActions**: the row's other controls (a switch, a menu, Remove), above the
+  target. `reveal` hides them until the row is hovered or focused or their menu is open,
+  and never hides them on a screen without hover.
+
+A rail's rows (the email rail, a browser's tabs) stay `RowButton`s or `sm` rows; a picker's
+are the kit's `Command`.
 
 ### Overlays: dialogs, menus, pickers
 
@@ -395,6 +458,15 @@ same everywhere. `src/kit.test.ts` fails on a modal or a menu built by hand, unl
 - **Dialog** (`@/components/kit/dialog`): Escape and a click outside close it (blocked
   while it is busy, as its Cancel is), focus stays inside, and a screen reader hears a
   dialog with its title. Its × is the kit's `IconButton`.
+- **ConfirmDialog** (`@/components/kit/confirm-dialog`, 2026-12-10): every "are you sure?"
+  before an action. The question as its title ("Delete this message?"), what happens and
+  whether it can be undone, then Cancel and the answer, a verb ("Delete", "End poll"),
+  red when it removes or ends something. Focus starts on Cancel. An answer whose work is a
+  promise keeps the dialog open and busy until it settles, and a failure is said on the
+  dialog, which stays open to try again. `typeToConfirm` asks for a name before a deletion
+  nothing brings back (an agent, a space). Code that asks as it goes uses `useConfirm()` (`kit/use-confirm`):
+  `if (!(await confirm({ … }))) return`. `src/kit.test.ts` fails on the browser's
+  `confirm()`.
 - **DropdownMenu** for a menu of actions; **Command** for a list to pick from with a
   search field (people, tasks, a model): the arrow keys move, Enter picks, and a
   multi-pick stays open.
@@ -479,7 +551,7 @@ Anatomy rules:
   dot on the avatar corner; typing = 3-dot pulse at `muted-foreground`.
 - **Files/images**: hairline card radius 10 — filetype badge (as §5), name
   14/500, meta 13 tertiary. Images clip to radius 10 with a hairline ring.
-- **The agent in the room**: @rowboat keeps the assistant identity — round
+- **The agent in the room**: @rowboat-local keeps the assistant identity — round
   ink-dark avatar, `progress` activity glyph beside the name while
   running. Its prose renders like any member's; no bubble.
 

@@ -90,6 +90,13 @@ const names = (section: string) => within(screen.getByRole('region', { name: sec
 
 
 describe('the chat list', () => {
+    it('hides Slack import from ordinary members creating a space', () => {
+        permissions.role = 'member'
+        nav()
+        fireEvent.click(screen.getAllByRole('button', { name: 'New space' })[0])
+        expect(screen.queryByRole('button', { name: 'Import from Slack' })).toBeNull()
+    })
+
     it('splits chats into Spaces, Agents and People, each newest activity first, the self row last among people', () => {
         activity.dm1 = '2026-10-03'
         activity.founders = '2026-10-02'

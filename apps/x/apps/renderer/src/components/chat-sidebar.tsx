@@ -25,6 +25,7 @@ import {
   type TokenUsage,
   createEmptyChatTabViewState,
 } from '@/lib/chat-conversation'
+import { PaneHeader } from '@/components/kit/page'
 
 const MIN_WIDTH = 360
 const MAX_WIDTH = 1600
@@ -455,6 +456,7 @@ export function ChatSidebar({
 
       {showContent && (
         <>
+          {/* Exception (kit/page): the window's title bar over the chat, 40px, a tier above the panes' bars. */}
           <header
             className={cn(floating ? 'titlebar-no-drag' : 'titlebar-drag-region', 'flex h-10 shrink-0 items-stretch border-b border-border bg-sidebar')}
             style={{
@@ -529,11 +531,11 @@ export function ChatSidebar({
             {onCloseTab && <IconButton size="lg" onClick={onCloseTab} className="titlebar-no-drag my-1 mr-1" label="Close chat tab" tooltip="Close tab — conversation stays in history"><X /></IconButton>}
           </header>
 
-          {codeSessionTabs ?? <div className="rowboat-header flex shrink-0 border-b border-border">
+          {codeSessionTabs ?? <PaneHeader className="items-stretch px-0">
             <TabBar tabs={chatTabs} activeTabId={activeChatTabId} getTabId={(tab) => tab.id}
               getTabTitle={getChatTabTitle} onSwitchTab={onSwitchChatTab}
               onCloseTab={(id) => onCloseChatTabs([id])} onCloseTabs={onCloseChatTabs} layout="scroll" />
-          </div>}
+          </PaneHeader>}
 
           <FileCardProvider onOpenKnowledgeFile={onOpenKnowledgeFile ?? (() => {})} onOpenFile={onOpenFile}>
             <div className="flex min-h-0 flex-1 flex-col">

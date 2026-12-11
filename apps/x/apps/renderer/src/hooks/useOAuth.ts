@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { toast } from '@/lib/toast';
+import { toast } from '@/components/kit/toast';
 import posthog from 'posthog-js';
 import * as analytics from '@/lib/analytics';
 
@@ -44,11 +44,11 @@ export function useOAuth(provider: string) {
         if (event.success) {
           analytics.oauthConnected(provider);
           posthog.people.set({ [`${provider}_connected`]: true });
-          toast(`Successfully connected to ${provider}`, 'success');
+          toast.success(`Successfully connected to ${provider}`);
           // Refresh connection status to ensure consistency
           checkConnection();
         } else {
-          toast(event.error || `Failed to connect to ${provider}`, 'error');
+          toast.error(event.error || `Failed to connect to ${provider}`);
         }
       });
   
@@ -64,12 +64,12 @@ export function useOAuth(provider: string) {
         // Event listener will handle the actual completion
       } else {
         // Immediate failure (e.g., couldn't start flow)
-        toast(result.error || `Failed to connect to ${provider}`, 'error');
+        toast.error(result.error || `Failed to connect to ${provider}`);
         setIsConnecting(false);
       }
     } catch (error) {
       console.error('Failed to connect:', error);
-      toast(`Failed to connect to ${provider}`, 'error');
+      toast.error(`Failed to connect to ${provider}`);
       setIsConnecting(false);
     }
   }, [provider]);
@@ -81,14 +81,14 @@ export function useOAuth(provider: string) {
       if (result.success) {
         analytics.oauthDisconnected(provider);
         posthog.people.set({ [`${provider}_connected`]: false });
-        toast(`Disconnected from ${provider}`, 'success');
+        toast.success(`Disconnected from ${provider}`);
         setIsConnected(false);
       } else {
-        toast(`Failed to disconnect from ${provider}`, 'error');
+        toast.error(`Failed to disconnect from ${provider}`);
       }
     } catch (error) {
       console.error('Failed to disconnect:', error);
-      toast(`Failed to disconnect from ${provider}`, 'error');
+      toast.error(`Failed to disconnect from ${provider}`);
     } finally {
       setIsLoading(false);
     }

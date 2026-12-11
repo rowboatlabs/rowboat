@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react'
-import type { HuddleLine, HuddleLiveTask } from '@x/shared/dist/huddle.js'
+import type { HuddleLine, HuddleLiveTask, HuddleTeamMember } from '@x/shared/dist/huddle.js'
 import { HuddleStage, type HuddleStatusName } from '@/components/spaces/huddle-stage'
 import { useHuddleListener } from '@/hooks/use-huddle-listener'
 import { useHuddleClips } from '@/hooks/use-huddle-clips'
@@ -9,7 +9,8 @@ import { ACK_MS, NUDGE_QUIET_MS, SLOW_MS, dueNudge, wantsReply, type QuickKind }
 import { HUDDLE_MAX_MS, hearsEcho, isBackchannel, isBargeIn, sentences, spokenUpTo } from '@/lib/huddle-voice'
 import { spokenDoing } from '@/lib/huddle-ask'
 import { LatencyMeter, latencyText, type LatencyReport } from '@/lib/huddle-latency'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
+import { waitUntil } from '@/lib/wait-until'
 import { humanizeModelError } from '@/lib/billing-error'
 
 // Huddles phase 2 (2026-11-24, docs/huddles.md): the call. One turn: the
@@ -42,6 +43,8 @@ import { humanizeModelError } from '@/lib/billing-error'
 
 // Quiet this long, with nobody speaking, counts as a pause to tell an answer in.
 const PAUSE_MS = 1500
+// Ending by voice (2026-12-10): the goodbye's turn and its speech each get this long at most.
+const GOODBYE_MAX_MS = 12000
 // The mic can hear the tail of the agent's voice this long after it stops; short, because a
 // person's answer often repeats its words. A turn already taken for echo gets longer to finish.
 const ECHO_TAIL_MS = 700
@@ -59,13 +62,17 @@ type Reply = { turn: number; line: number; queued: string[]; started: string[]; 
 /** One turn's delays in ms from the end of the person's words: first sentence, first sound, quick line. */
 type TurnTiming = { heardAt: number; sentence?: number; sound?: number; quick?: number }
 
-export function HuddleCall({ orgId, spaceId, agentId, agentName, briefing, keyterms, onHangUp, endRef }: {
+export function HuddleCall({ orgId, spaceId, agentId, agentName, briefing, keyterms, team, warm, onHangUp, endRef }: {
     orgId: string
     /** Where lookups look; absent, the talker has none. */
     spaceId?: string
     agentId: string
     agentName: string
     briefing: string
+    /** A call with the manager (exp/huddle-manager): the agents it asks and hands work to. */
+    team?: readonly HuddleTeamMember[]
+    /** False for someone else's agent: it isn't woken when the call starts. */
+    warm?: boolean
     /** Names for speech-to-text to spell. */
     keyterms?: readonly string[]
     /** `dropped`: titles taken off the list, so they aren't suggested again. */
@@ -105,7 +112,18 @@ export function HuddleCall({ orgId, spaceId, agentId, agentName, briefing, keyte
     const lastEchoRef = useRef(0)
     // Answers back from the agent, waiting for a pause.
     const answersRef = useRef<HuddleLine[]>([])
-    const work = useHuddleWork({ orgId, agentId, agentName, linesRef, endedRef, onAnswer: (a) => { answersRef.current.push(answerLine(a)) } })
+    // A yes to ending the call (2026-12-10): the turn's goodbye is said, then it hangs up.
+    const endingRef = useRef(false)
+    const onEndCall = useCallback(() => {
+        if (endingRef.current || endedRef.current) return
+        endingRef.current = true
+        void (async () => {
+            await waitUntil(() => turnIdRef.current === null, GOODBYE_MAX_MS)
+            await waitUntil(() => ttsRef.current.state === 'idle', GOODBYE_MAX_MS)
+            hangUpRef.current()
+        })()
+    }, [])
+    const work = useHuddleWork({ orgId, agentId, agentName, ...(team ? { team } : {}), ...(warm === false ? { warm } : {}), linesRef, endedRef, onAnswer: (a) => { answersRef.current.push(answerLine(a)) }, onEndCall })
     const { setNotes, checksRef, tasksRef, droppedRef, turnState, stopAll } = work
     // Silence to first sound, measured the same way for both voices (lib/huddle-latency.ts).
     const meterRef = useRef(new LatencyMeter())
@@ -265,7 +283,7 @@ export function HuddleCall({ orgId, spaceId, agentId, agentName, briefing, keyte
             }
         } catch (err) {
             if (turn !== turnRef.current || endedRef.current) return
-            if (!talkerFailedRef.current) toast(err instanceof Error ? humanizeModelError(err.message) : `${agentName} couldn’t answer`, 'error')
+            if (!talkerFailedRef.current) toast.error(err instanceof Error ? humanizeModelError(err.message) : `${agentName} couldn’t answer`)
             talkerFailedRef.current = true
             if (wants && waiting()) sayQuickRef.current('failed')
         } finally {
@@ -330,7 +348,7 @@ export function HuddleCall({ orgId, spaceId, agentId, agentName, briefing, keyte
             void takeTurn(wants, wants || answering ? 'reply' : undefined)
         },
         onStolen: () => {
-            toast('The huddle ended: something else took the microphone', 'error')
+            toast.error('The huddle ended: something else took the microphone')
             hangUp()
         },
     }, keyterms)
@@ -340,7 +358,7 @@ export function HuddleCall({ orgId, spaceId, agentId, agentName, briefing, keyte
         void listener.start().then((result) => {
             if (cancelled || result === 'stopped') return
             if (result === 'ok') { setStarted(true); return }
-            toast(result === 'mic-denied' ? 'Allow the microphone to start a huddle' : 'Voice needs a Rowboat sign-in or a Deepgram key', 'error')
+            toast.error(result === 'mic-denied' ? 'Allow the microphone to start a huddle' : 'Voice needs a Rowboat sign-in or a Deepgram key')
             endedRef.current = true
             onHangUp([], [], [])
         })
@@ -407,7 +425,7 @@ export function HuddleCall({ orgId, spaceId, agentId, agentName, briefing, keyte
             const ms = Date.now() - at
             setElapsed(ms)
             if (ms >= HUDDLE_MAX_MS) {
-                toast('Huddles end at 30 minutes', 'info')
+                toast('Huddles end at 30 minutes')
                 hangUpRef.current()
             }
         }, 1000)

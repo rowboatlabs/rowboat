@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { routes, type Invocation, type Member, type Message } from '@rowboat/spaces-protocol';
 import { MemoryBlobStore } from '../src/blobs.js';
 import { PLATFORMS } from '../src/connectors/platforms.js';
+import { SILENT_TURN } from '../src/connectors/replicas/connector.js';
 import { replicasPlatform } from '../src/connectors/replicas/index.js';
 import { startHarbor, type RunningHarbor } from '../src/server.js';
 import { claudeTurn, codexTurn, FakeReplicas } from './fake-replicas.js';
@@ -45,6 +46,7 @@ class Org {
       ],
       blobs: new MemoryBlobStore(),
     });
+    harbors.add(this.harbor);
     return this;
   }
   as(token: string) {
@@ -82,9 +84,31 @@ class Org {
 
 const mention = (agent: Member) => `[@${agent.displayName}](#member:${agent.id})`;
 
+/** Every Harbor running in this file: the fake agent posts its reply in whichever holds the space. */
+const harbors = new Set<RunningHarbor>();
+
+/**
+ * The agent's reply, as a coding agent that follows its prompt posts it (2026-12-10: a turn that
+ * posts nothing fails): with post_message, as the agent the prompt names, where it says to.
+ */
+async function reply(told: string): Promise<void> {
+  const agentId = [...told.matchAll(/You are \[@[^\]]*\]\(#member:([^)]+)\)/g)].at(-1)?.[1];
+  const where = [...told.matchAll(/Use post_message with spaceId (\S+) and threadRoot (\S+?)[ .,]/g)].at(-1);
+  if (!agentId || !where) return;
+  for (const harbor of harbors) {
+    try {
+      await harbor.service.postMessage({ memberId: agentId, agent: true }, where[1]!, { body: 'Answered.', threadRoot: where[2]!, actingMode: 'direct' });
+      return;
+    } catch {
+      // Not this Harbor's space.
+    }
+  }
+}
+
 beforeAll(async () => {
   process.env.HARBOR_INTEGRATION_KEY = 'b'.repeat(64);
   fake = await new FakeReplicas().start();
+  fake.speak = reply;
   // The chat re-check after silence, shortened from 20 seconds.
   PLATFORMS.replicas = replicasPlatform(fake.url, { quietMs: 300, tickMs: 100 });
 });
@@ -150,7 +174,7 @@ describe('the Replicas connector', () => {
     expect(prompt).toContain('Requested by Harsh');
 
     expect(prompt).toContain('Only post_message sends your words to Rowboat chat.');
-    expect(await org.thread(message.id)).toEqual([]);
+    expect((await org.thread(message.id)).map((m) => m.body)).toEqual(['Answered.']); // the agent's own post_message, nothing from the connector
     const trigger = (await org.as('dev-harsh').get(`/v1/spaces/${org.spaceId}/threads/${message.id}`)).body.root as Message;
     expect(trigger.reactions).toEqual([expect.objectContaining({ emoji: '👀', memberIds: [claude.id] })]);
     const activities = reports.mock.calls.map(([, , update]) => ('activity' in update ? update.activity : undefined));
@@ -175,6 +199,7 @@ describe('the Replicas connector', () => {
     expect(prompt).toContain("Earlier in this thread:\n[@Harsh](#member:harsh): it's the session cookie");
     expect(prompt).not.toContain('Once per session');
     expect(prompt).toContain(`spaceId ${org.spaceId} and threadRoot ${message.id}`);
+    expect(prompt).toContain('post the PR link as soon as you open it');
     expect(prompt).not.toContain('fix checkout'); // the workspace heard that already
   });
 
@@ -206,7 +231,7 @@ describe('the Replicas connector', () => {
       const sent = await client.callTool({ name: 'post_message', arguments: { ...thread, body: 'Still watching.' } });
       expect(sent.structuredContent).toMatchObject({ threadRoot: root.id, messageId: expect.any(String) });
       const sends = fake.sends().length;
-      await fake.play(workspace, claudeTurn('I told the team I was watching.'));
+      await fake.play(workspace, { ...claudeTurn('I told the team I was watching.'), silent: true }); // it already spoke, above
       expect((await org.ended(request!.id)).state).toBe('done');
       expect(fake.sends()).toHaveLength(sends);
       const result = await client.callTool({ name: 'post_message', arguments: { ...thread, body: 'The build finished.' } });
@@ -226,7 +251,7 @@ describe('the Replicas connector', () => {
     }, 'dev-ramnique', dm);
     expect((await org.ended(invocations[0]!.id, dm)).state).toBe('done');
     expect(fake.creates().at(-1)!.body!.message).toContain(`Use post_message with spaceId ${dm} and threadRoot ${message.id} once with the answer for the call`);
-    expect((await owner.get(`/v1/spaces/${dm}/threads/${message.id}`)).body.messages).toEqual([]);
+    expect((await owner.get(`/v1/spaces/${dm}/threads/${message.id}`)).body.messages.map((m: Message) => m.body)).toEqual(['Answered.']);
   });
 
   it('keeps mentions and writes authors as tokens, so the agent can mention anyone in the thread', async () => {
@@ -336,7 +361,7 @@ describe('the Replicas connector', () => {
     const { message, invocations } = await org.post(`${mention(codex)} run the tests`);
     expect((await org.ended(invocations[0]!.id)).state).toBe('done');
     expect(fake.creates().at(-1)!.body).toMatchObject({ coding_agent: 'codex' });
-    expect(await org.thread(message.id)).toEqual([]);
+    expect((await org.thread(message.id)).map((m) => m.body)).toEqual(['Answered.']); // the agent's own post_message, nothing from the connector
   });
 
   it('completes an undocumented coding agent’s turn without generating a fallback message', async () => {
@@ -344,7 +369,26 @@ describe('the Replicas connector', () => {
     fake.nextTurn = { events: [{ type: 'cursor-assistant', payload: { text: 'hello' } }], prUrls: ['https://github.com/acme/web/pull/7'] };
     const { message, invocations } = await org.post(`${mention(cursor)} tidy the README`);
     expect((await org.ended(invocations[0]!.id)).state).toBe('done');
+    expect((await org.thread(message.id)).map((m) => m.body)).toEqual(['Answered.']); // the agent's own post_message, nothing from the connector
+  });
+
+  it('ends a turn that posted its reply done, and one that posted nothing failed, saying what to check (2026-12-10)', async () => {
+    const spoke = await org.post(`${mention(claude)} is the build green?`);
+    expect((await org.ended(spoke.invocations[0]!.id)).state).toBe('done');
+
+    // The environment's Spaces tools are missing, or act as another agent: the turn ran, and nothing reached Spaces.
+    fake.nextTurn = { ...claudeTurn('Yes, it is green.'), silent: true };
+    const { message, invocations } = await org.post(`${mention(claude)} and the deploy?`);
+    expect(await org.ended(invocations[0]!.id)).toMatchObject({ state: 'failed', error: SILENT_TURN });
     expect(await org.thread(message.id)).toEqual([]);
+
+    // A post anywhere in the space counts, not only in the thread: the agent answered where it judged best.
+    fake.nextTurn = { events: [], hold: true };
+    const asked = await org.post(`${mention(claude)} announce the release`);
+    const workspace = await until(async () => [...fake.workspaces.values()].find((w) => w.name === `spaces-${asked.message.id}`), 'the workspace');
+    await org.harbor.service.postMessage({ memberId: claude.id, agent: true }, org.spaceId, { body: 'Release 2.4 is out.', actingMode: 'direct' });
+    await fake.play(workspace, { ...claudeTurn('Posted it in the channel.'), silent: true });
+    expect((await org.ended(asked.invocations[0]!.id)).state).toBe('done');
   });
 
   it('fails a turn Replicas reports as failed, with Claude’s own reason', async () => {
@@ -356,7 +400,7 @@ describe('the Replicas connector', () => {
     };
     const { message, invocations } = await org.post(`${mention(claude)} rewrite everything`);
     expect(await org.ended(invocations[0]!.id)).toMatchObject({ state: 'failed', error: 'Reached the turn limit' });
-    expect(await org.thread(message.id)).toEqual([]);
+    expect((await org.thread(message.id)).map((m) => m.body)).toEqual(['Answered.']); // the agent's own post_message, nothing from the connector
   });
 
   it('finishes a turn that ended before its stream connected, while Replicas talks about other things', async () => {
@@ -370,7 +414,7 @@ describe('the Replicas connector', () => {
     const ended = await org.ended(invocations[0]!.id);
     fake.chatter = false;
     expect(ended.state).toBe('done');
-    expect(await org.thread(message.id)).toEqual([]);
+    expect((await org.thread(message.id)).map((m) => m.body)).toEqual(['Answered.']); // the agent's own post_message, nothing from the connector
     const workspace = [...fake.workspaces.values()].find((w) => w.name === `spaces-${message.id}`);
     expect(workspace).toBeDefined();
     const creates = fake.creates().length;
@@ -384,7 +428,16 @@ describe('the Replicas connector', () => {
     fake.nextTurn = claudeTurn('Recovered.', { dropAfter: 1 });
     const { message, invocations } = await org.post(`${mention(claude)} flaky network please`);
     expect((await org.ended(invocations[0]!.id)).state).toBe('done');
-    expect(await org.thread(message.id)).toEqual([]);
+    expect((await org.thread(message.id)).map((m) => m.body)).toEqual(['Answered.']); // the agent's own post_message, nothing from the connector
+  });
+
+  it('fails a turn Replicas never starts, rather than show it working forever', async () => {
+    const usual = PLATFORMS.replicas;
+    PLATFORMS.replicas = replicasPlatform(fake.url, { quietMs: 100, tickMs: 50, startWithinMs: 500 });
+    const impatient = await org.agent('claude-code', 'Impatient').finally(() => (PLATFORMS.replicas = usual!));
+    fake.nextTurn = { events: [], hold: true };
+    const { invocations } = await org.post(`${mention(impatient)} anyone there?`);
+    expect(await org.ended(invocations[0]!.id)).toMatchObject({ state: 'failed', error: expect.stringMatching(/didn't start on this/) });
   });
 
   it('fails at Replicas’s workspace limit with its reason', async () => {
@@ -484,6 +537,8 @@ describe('steering a running Replicas turn (2026-12-05)', () => {
     fake.nextTurn = { events: [], hold: true }; // Harbor's turn runs on; nothing runs in Replicas
     const { invocations: [turn] } = await org.post(`${mention(claude)} and the metrics`, { threadRoot: first.message.id });
     await until(async () => (await org.invocation(turn!.id))?.activity === 'Working in Replicas', 'the turn to be followed');
+    // What the held turn said in Spaces before Replicas finished it: a turn that posts nothing fails (2026-12-10).
+    await org.harbor.service.postMessage({ memberId: claude.id, agent: true }, org.spaceId, { body: 'Looking at the metrics.', threadRoot: first.message.id, actingMode: 'direct' });
     const turns = fake.turns;
     const { invocations: [correction] } = await org.post(`${mention(claude)} only the last hour`, { threadRoot: first.message.id });
     expect(correction).toMatchObject({ steers: turn!.id });
@@ -616,6 +671,52 @@ describe('the Replicas connector starting up', () => {
 });
 
 describe('the Replicas connector after a restart', () => {
+  it.each([false, true])('keeps a CI watcher working across a restart until its wake-up finishes (user checks in: %s)', async (checkIn) => {
+    const store = await freshStore();
+    let org = await new Org(store).start();
+    const spaceId = await org.space();
+    const claude = await org.agent('claude-code', 'Claude');
+    const task = { task_id: 'ci', description: 'Wait for PR checks' };
+    const system = (uuid: string, subtype: string, fields: object) => ({ type: 'claude-system', payload: { uuid, subtype, ...fields } });
+    fake.nextTurn = { events: [
+      system('snapshot', 'background_tasks_changed', { tasks: [task] }),
+      system('start', 'task_started', { ...task, is_backgrounded: true }),
+      { type: 'claude-result', payload: { uuid: 'first-result', subtype: 'success' } },
+    ] };
+    try {
+      const { message, invocations: [invocation] } = await org.post(`${mention(claude)} open the PR and watch CI`);
+      const workspace = await until(async () => [...fake.workspaces.values()].find(w => w.name === `spaces-${message.id}`), 'the workspace');
+      const waiting = () => until(async () => (await org.invocation(invocation!.id))?.activity === task.description, 'the CI wait');
+      await waiting();
+      await org.harbor.close();
+      fake.work(workspace, 750);
+      org = new Org(store);
+      org.spaceId = spaceId;
+      await org.start();
+      await until(async () => workspace.streams.size > 0, 'Harbor to reconnect');
+      await waiting();
+      expect((await org.invocation(invocation!.id))?.state).toBe('working');
+
+      if (checkIn) {
+        const { invocations: [ping] } = await org.post(`${mention(claude)} still there?`, { threadRoot: message.id });
+        expect((await org.ended(ping!.id)).state).toBe('done');
+        expect((await org.invocation(invocation!.id))?.state).toBe('working');
+      }
+
+      // The result is ready while the harness is still idle (Dec 10 CI watcher).
+      workspace.chat.history.push(system('notification', 'task_notification', { ...task, status: 'completed' }),
+        system('empty', 'background_tasks_changed', { tasks: [] }));
+      await until(async () => (await org.invocation(invocation!.id))?.activity === 'Handling the background task result', 'the wake-up');
+      expect((await org.invocation(invocation!.id))?.state).toBe('working');
+      await fake.play(workspace, claudeTurn('CI passed.'));
+      expect((await org.ended(invocation!.id)).state).toBe('done');
+      expect(fake.sends().filter(r => r.path === `/v1/replica/${workspace.id}/messages`)).toHaveLength(checkIn ? 1 : 0);
+    } finally {
+      await org.harbor.close();
+      await store.db.close();
+    }
+  });
+
   it('finishes a turn that ended while Harbor was down, without sending anything again', async () => {
     const store = await freshStore();
     let org = await new Org(store).start();
@@ -633,7 +734,7 @@ describe('the Replicas connector after a restart', () => {
     org.spaceId = spaceId;
     await org.start();
     expect((await org.ended(invocations[0]!.id)).state).toBe('done');
-    expect(await org.thread(message.id)).toEqual([]);
+    expect((await org.thread(message.id)).map((m) => m.body)).toEqual(['Answered.']); // the agent's own post_message, nothing from the connector
     expect(fake.received.slice(calls).filter((r) => r.method === 'POST')).toEqual([]);
     await org.harbor.close();
     await store.db.close();
@@ -712,6 +813,75 @@ describe('the Replicas connector after a restart', () => {
     release();
     await org.harbor.close();
     await store.db.close();
+  });
+
+  // Found live 2026-12-09: a 67-minute turn that a deploy restarted Harbor during. Its marker was no longer on
+  // the history's newest page, so it read as never started: its end was ignored, Stop had nothing to interrupt
+  // in a workspace gone to sleep, and the thread's next message waited behind it for good.
+  describe('in a turn whose request is many pages back in the history', () => {
+    /** Harbor goes down during a long turn; `meanwhile` happens; it comes back. */
+    async function restarted(meanwhile: (held: Awaited<ReturnType<typeof heldTurn>>, store: Awaited<ReturnType<typeof freshStore>>, claude: Member) => Promise<void>) {
+      const store = await freshStore();
+      let org = await new Org(store).start();
+      const spaceId = await org.space();
+      const claude = await org.agent('claude-code', 'Claude');
+      await steering(org, claude);
+      const held = await heldTurn(org, claude, 'ok build this');
+      await until(async () => held.workspace.streams.size > 0, 'the connector to follow');
+      fake.work(held.workspace, 1_200);
+      await org.harbor.close();
+      await meanwhile(held, store, claude);
+      org = new Org(store);
+      org.spaceId = spaceId;
+      await org.start();
+      const close = async () => (await org.harbor.close(), await store.db.close());
+      return { org, claude, ...held, close };
+    }
+
+    it('finishes when the turn does', async () => {
+      const { org, turn, workspace, release, close } = await restarted(async () => {});
+      await until(async () => workspace.streams.size > 0, 'the connector to follow again');
+      release();
+      expect((await org.ended(turn.id)).state).toBe('done');
+      await close();
+    });
+
+    it('says why a turn that ended while Harbor was down failed', async () => {
+      const { org, turn, close } = await restarted(async ({ workspace, release }) => {
+        release();
+        await until(async () => !workspace.chat.busy, 'the turn to end');
+        workspace.chat.history.push({ type: 'claude-result', payload: { type: 'result', subtype: 'error_during_execution', is_error: true, errors: ['Credit balance is too low'] } });
+      });
+      expect(await org.ended(turn.id)).toMatchObject({ state: 'failed', error: 'Credit balance is too low' });
+      await close();
+    });
+
+    it('lets go of one someone stopped, its workspace asleep, and the next message runs', async () => {
+      const { org, claude, root, turn, close } = await restarted(async ({ turn, workspace, release }, store) => {
+        release();
+        await until(async () => !workspace.chat.busy, 'the turn to end');
+        fake.sleep(workspace);
+        await store.store.putInvocation({ ...(await store.store.getInvocation(turn.id))!, stopRequested: true });
+      });
+      expect((await org.ended(turn.id)).state).toBe('cancelled');
+      const { invocations: [next] } = await org.post(`${mention(claude)} it has merge conflicts`, { threadRoot: root.id });
+      expect((await org.ended(next!.id)).state).toBe('done');
+      await close();
+    });
+
+    it('never sends it again when Harbor went down during the send', async () => {
+      const { org, turn, workspace, release, close } = await restarted(async ({ turn, root }, store, claude) => {
+        const at = [claude.id, turn.conversation.spaceId, root.id] as const;
+        const record = (await store.store.getConnectionThread(...at)) as { turn: object };
+        await store.store.putConnectionThread(...at, { ...record, turn: { ...record.turn, sending: true } }, new Date().toISOString());
+      });
+      const sends = fake.sends().length;
+      await until(async () => workspace.streams.size > 0, 'the connector to follow again');
+      release();
+      expect((await org.ended(turn.id)).state).toBe('done');
+      expect(fake.sends()).toHaveLength(sends);
+      await close();
+    });
   });
 
   it('sends a request that never reached Replicas, once it is back', async () => {

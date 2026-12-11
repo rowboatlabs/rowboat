@@ -1,5 +1,5 @@
 import { Hono, type Context } from 'hono';
-import { routes } from '@rowboat/spaces-protocol';
+import { agentOnlyMcpToolNames, MAX_SLACK_ZIP_BYTES, routes } from '@rowboat/spaces-protocol';
 import type { z } from 'zod';
 import { authenticateRequest, protectedResourceMetadata, wwwAuthenticate, type AuthIdentity, type OrgAuth } from './auth.js';
 import { consentPageHtml } from './consent.js';
@@ -7,6 +7,7 @@ import { webCors } from './cors.js';
 import { clearedSessionCookie, sessionCookie, sessionToken, type SessionCookieConfig } from './session.js';
 import { MAX_PROFILE_IMAGE_BYTES } from './core/images.js';
 import { HarborError } from './errors.js';
+import { runMcpTool } from './mcp.js';
 import { publicOrigin } from './origin.js';
 import { MAX_DELIVERY_BYTES } from './core/connections.js';
 import type { HarborService } from './service.js';
@@ -41,6 +42,25 @@ async function body<S extends z.ZodType>(c: Context<Env>, schema: S): Promise<z.
     throw new HarborError('invalid_request', 'body is not valid JSON');
   }
   return parseWith(schema, raw);
+}
+
+async function slackImportBody(c: Context<Env>) {
+  const limit = Math.ceil(MAX_SLACK_ZIP_BYTES / 3) * 4 + 65536;
+  if (Number(c.req.header('content-length') ?? '0') > limit) throw new HarborError('payload_too_large', 'Import request too large');
+  const reader = c.req.raw.body?.getReader();
+  if (!reader) throw new HarborError('invalid_request', 'Import body required');
+  const chunks: Uint8Array[] = []; let size = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read(); if (done) break;
+      size += value.byteLength;
+      if (size > limit) { await reader.cancel(); throw new HarborError('payload_too_large', 'Import request too large'); }
+      chunks.push(value);
+    }
+  } finally { reader.releaseLock(); }
+  let raw: unknown;
+  try { raw = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { throw new HarborError('invalid_request', 'Invalid JSON'); }
+  return parseWith(routes.startSlackImport.request, raw);
 }
 
 /** Outbound contract check: the stub refuses to send a shape the schemas don't bless. */
@@ -288,6 +308,74 @@ export function buildHttpApp(deps: {
     return reply(c, routes.joinSpace.response, await service.joinSpace(actor(c), spaceId));
   });
 
+  app.get(routes.getSlackProfile.path, async c => {
+    c.header('Cache-Control', 'no-store');
+    const p = parseWith(routes.getSlackProfile.params, c.req.param());
+    return reply(c, routes.getSlackProfile.response, await service.getSlackProfile(actor(c), p.spaceId, p.messageId));
+  });
+  app.put(routes.linkSlackProfile.path, async c => {
+    c.header('Cache-Control', 'no-store');
+    const p = parseWith(routes.linkSlackProfile.params, c.req.param());
+    const input = await body(c, routes.linkSlackProfile.request);
+    return reply(c, routes.linkSlackProfile.response, await service.linkSlackProfile(actor(c), p.spaceId, p.messageId, input.memberId));
+  });
+  app.use('/v1/imports/slack/*', async (c, next) => {
+    await service.requireSlackImportAdmin(actor(c));
+    await next();
+  });
+  app.post(routes.previewSlackPeople.path, async c => {
+    c.header('Cache-Control', 'no-store');
+    return reply(c, routes.previewSlackPeople.response, await service.previewSlackPeople(actor(c), await slackImportBody(c)));
+  });
+  app.post(routes.startSlackImport.path, async c => {
+    c.header('Cache-Control', 'no-store');
+    return reply(c, routes.startSlackImport.response, await service.startSlackImport(actor(c), await slackImportBody(c)));
+  });
+  app.get(routes.listSlackSuggestions.path, async c => {
+    c.header('Cache-Control', 'no-store');
+    return reply(c, routes.listSlackSuggestions.response, await service.listSlackSuggestions(actor(c)));
+  });
+  app.post(routes.reviewSlackSuggestion.path, async c => {
+    const input = await body(c, routes.reviewSlackSuggestion.request);
+    return reply(c, routes.reviewSlackSuggestion.response, await service.reviewSlackSuggestion(actor(c), input));
+  });
+  app.get(routes.listSlackImports.path, async c => {
+    c.header('Cache-Control', 'no-store');
+    return reply(c, routes.listSlackImports.response, await service.listSlackImports(actor(c)));
+  });
+  app.get(routes.getSlackImport.path, async c => {
+    c.header('Cache-Control', 'no-store');
+    return reply(c, routes.getSlackImport.response, await service.getSlackImport(actor(c), c.req.param('jobId')));
+  });
+  app.post(routes.retrySlackImport.path, async c => {
+    c.header('Cache-Control', 'no-store');
+    return reply(c, routes.retrySlackImport.response, await service.retrySlackImport(actor(c), c.req.param('jobId')));
+  });
+
+  app.put(routes.previewSlackImport.path, async (c) => {
+    if (Number(c.req.header('content-length') ?? '0') > MAX_SLACK_ZIP_BYTES) {
+      throw new HarborError('payload_too_large', 'ZIP exceeds the 100 MiB preview limit');
+    }
+    const reader = c.req.raw.body?.getReader();
+    if (!reader) throw new HarborError('invalid_request', 'ZIP body is required');
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        size += value.byteLength;
+        if (size > MAX_SLACK_ZIP_BYTES) {
+          await reader.cancel();
+          throw new HarborError('payload_too_large', 'ZIP exceeds the 100 MiB preview limit');
+        }
+        chunks.push(value);
+      }
+    } finally { reader.releaseLock(); }
+    c.header('Cache-Control', 'no-store');
+    return reply(c, routes.previewSlackImport.response, await service.previewSlackImport(actor(c), Buffer.concat(chunks)));
+  });
+
   app.post(routes.createSpace.path, async (c) => {
     const input = await body(c, routes.createSpace.request);
     return reply(c, routes.createSpace.response, { space: await service.createSpace(actor(c), input.name, input.visibility, input.autonomous ? { autonomous: input.autonomous } : {}) });
@@ -389,6 +477,11 @@ export function buildHttpApp(deps: {
     return reply(c, routes.getOrgSettings.response, { settings: await service.getOrgSettings(actor(c)) });
   });
 
+  app.get(routes.linkPreview.path, async (c) => {
+    const { url } = parseWith(routes.linkPreview.query, c.req.query());
+    return reply(c, routes.linkPreview.response, { preview: await service.linkPreview(actor(c), url) });
+  });
+
   app.patch(routes.updateOrgSettings.path, async (c) => {
     const input = await body(c, routes.updateOrgSettings.request);
     return reply(c, routes.updateOrgSettings.response, { settings: await service.updateOrgSettings(actor(c), input) });
@@ -462,6 +555,12 @@ export function buildHttpApp(deps: {
       capabilities: await service.getAgentCapabilities(agentId),
       defaults: await service.getAgentOptionDefaults(agentId),
     });
+  });
+
+  app.get(routes.getSpaceTeam.path, async (c) => {
+    const { spaceId } = parseWith(routes.getSpaceTeam.params, c.req.param());
+    const q = parseWith(routes.getSpaceTeam.query, c.req.query());
+    return reply(c, routes.getSpaceTeam.response, await service.getSpaceTeam(actor(c), spaceId, q.days));
   });
 
   app.get(routes.listInvocations.path, async (c) => {
@@ -805,6 +904,19 @@ export function buildHttpApp(deps: {
     const input = await body(c, routes.callConnectionTool.request);
     return reply(c, routes.callConnectionTool.response, await service.callConnectionTool(actor(c), spaceId, connectionId, input));
   });
+  // One agent-face tool, run as the caller through /mcp's own path (2026-12-10, the huddle's backend).
+  // A person is never handed an agent-only tool, as /mcp never lists one to them.
+  app.post(routes.callTool.path, async (c) => {
+    const { name } = parseWith(routes.callTool.params, c.req.param());
+    const input = await body(c, routes.callTool.request);
+    const who = actor(c);
+    if (!who.agent && agentOnlyMcpToolNames.has(name)) throw new HarborError('forbidden', 'only an agent, on its own key, can do this');
+    const result = await runMcpTool(service, who.agent
+      ? { memberId: who.memberId, actingMode: 'direct', agent: true }
+      : { memberId: who.memberId, actingMode: 'agent', ...(input.agentName ? { agentName: input.agentName } : {}) },
+    publicOrigin(c), name, input.arguments ?? {});
+    return reply(c, routes.callTool.response, { text: result.content.map((part) => part.text).join('\n\n'), isError: result.isError === true });
+  });
   app.get(routes.listConnectionCalls.path, async (c) => {
     const { spaceId, connectionId } = parseWith(routes.listConnectionCalls.params, c.req.param());
     const q = parseWith(routes.listConnectionCalls.query, { ...(c.req.query('limit') !== undefined ? { limit: c.req.query('limit') } : {}) });
@@ -1089,6 +1201,21 @@ export function buildHttpApp(deps: {
       ...(q.limit !== undefined ? { limit: q.limit } : {}),
     });
     return reply(c, routes.search.response, results);
+  });
+
+  // The org's search (2026-12-10): every space the caller is in, or one.
+  app.get(routes.searchOrg.path, async (c) => {
+    const q = parseWith(routes.searchOrg.query, {
+      q: c.req.query('q'),
+      ...(c.req.query('spaceId') !== undefined ? { spaceId: c.req.query('spaceId') } : {}),
+      ...(c.req.query('kinds') !== undefined ? { kinds: c.req.query('kinds') } : {}),
+      ...(c.req.query('limit') !== undefined ? { limit: c.req.query('limit') } : {}),
+    });
+    const results = await service.search(actor(c), q.spaceId, q.q, {
+      ...(q.kinds !== undefined ? { kinds: q.kinds } : {}),
+      ...(q.limit !== undefined ? { limit: q.limit } : {}),
+    });
+    return reply(c, routes.searchOrg.response, results);
   });
 
   app.get('/v1/spaces/:spaceId/stream', async (c) => {

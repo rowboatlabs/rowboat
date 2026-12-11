@@ -6,7 +6,7 @@ import type { spaces } from '@x/shared'
 import { BlobPreview } from '@/components/spaces/blob-preview'
 import { getViewerType } from '@/lib/file-types'
 import { Streamdown } from '@/components/streamdown'
-import { Eye, FileDown, FilePlus2, FileText, MessageSquare, X } from 'lucide-react'
+import { Eye, FileDown, FilePlus2, FileText, X } from 'lucide-react'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from '@/components/kit/context-menu'
 import { cn } from '@/lib/utils'
 import { Button, IconButton, Pressable, TextButton } from '@/components/kit/button'
@@ -14,11 +14,13 @@ import { Card } from '@/components/kit/card'
 import { Dialog, DialogContent, DialogTitle } from '@/components/kit/dialog'
 import { Input } from '@/components/kit/input'
 import { ImageLightbox as SharedImageLightbox } from '@/components/kit/image-lightbox'
-import { isTrustedDomain, linkDomain, trustDomain } from '@/lib/trusted-domains'
+import { useLinkGate } from '@/components/spaces/link-gate'
 import { userMessageRemarkPlugins } from '@/lib/markdown-render'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { MemberProfilePopover } from '@/components/spaces/atoms'
 import { SpacePre } from '@/components/spaces/space-mermaid'
+import { MessageLinkChip } from '@/components/spaces/message-link'
+import { LOCAL_AGENT_HANDLE } from '@/components/spaces/composer-mention'
 import { SpaceNavContext, SpaceRefsContext, SpaceRefsProvider, useSpaceNav, useSpaceRefs, type SpaceNav } from '@/components/spaces/space-nav'
 export { SpaceRefsProvider, useSpaceNav, useSpaceRefs, type SpaceNav }
 import { useMemberNames, useSpaceProfiles } from '@/components/spaces/member-text'
@@ -45,7 +47,7 @@ import {
     type SpaceRefs,
 } from '@/lib/spaces-presentation'
 import { isInviteUrl, openServerDialog } from '@/lib/server-dialog'
-import { Spinner } from '@/components/kit/page'
+import { PaneHeader, Spinner } from '@/components/kit/page'
 
 // The one markdown renderer for space bodies (messages, thread parents).
 // Three responsibilities layered over Streamdown, all space-specific:
@@ -142,9 +144,9 @@ function BlobLinkCard({ href, children }: { href: string; children?: ReactNode }
                 hash: parsed.hash,
                 ...(suggestedName ? { suggestedName } : {}),
             })
-            if (res.saved) toast('Saved', 'success')
+            if (res.saved) toast.success('Saved')
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not download', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not download')
         } finally {
             setSaving(false)
         }
@@ -264,7 +266,7 @@ function SpaceImageActions({ src }: { src: string }) {
                     suggestedName: new URL(src).searchParams.get('name') ?? undefined,
                 })
                 : await window.ipc.invoke('spaces:saveImageUrl', { url: src })
-            if (res.saved) toast('Saved', 'success')
+            if (res.saved) toast.success('Saved')
         } catch (err) {
             setError(err instanceof Error ? err.message : 'Could not download')
         } finally {
@@ -368,7 +370,7 @@ function SaveToSpaceDialog({ src, suggestedName, onSaved, onClose }: { src: stri
         try {
             const saved = await fileSave.save({ path: cleaned, getBlob: async () => parsed.hash, reason: 'saved from chat' })
             if (!saved) { onClose(); return }
-            toast('Saved to space files', 'success')
+            toast.success('Saved to space files')
             onSaved?.(saved)
             onClose()
         } catch (err) {
@@ -447,9 +449,9 @@ export function BlobImage({ src, alt }: { src: string; alt: string }) {
                 hash: parsed.hash,
                 ...(name ? { suggestedName: name } : {}),
             })
-            if (res.saved) toast('Saved', 'success')
+            if (res.saved) toast.success('Saved')
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not download', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not download')
         } finally {
             setSaving(false)
         }
@@ -542,9 +544,9 @@ function ExternalImage({ src, alt }: { src: string; alt: string }) {
         setSaving(true)
         try {
             const res = await window.ipc.invoke('spaces:saveImageUrl', { url: src })
-            if (res.saved) toast('Saved', 'success')
+            if (res.saved) toast.success('Saved')
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not download', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not download')
         } finally {
             setSaving(false)
         }
@@ -585,27 +587,14 @@ function ExternalImage({ src, alt }: { src: string; alt: string }) {
 }
 
 /**
- * A hostname short enough to label a button with. Tunnel and preview hosts
- * (ngrok, vercel, codespaces) carry a long random head, so it is the head that
- * goes: the registrable domain at the tail is the part the trust decision
- * actually turns on, and the dialog shows the full URL above regardless.
- */
-function shortDomain(domain: string): string {
-    return domain.length <= 28 ? domain : `…${domain.slice(-27)}`
-}
-
-/**
- * An external link: blue, clickable — and gated. The first click on a domain
- * shows the full destination and offers to trust the domain (stored locally);
+ * An external link: blue, clickable — and gated (link-gate.tsx). The first
+ * click on a domain shows the full destination and offers to trust the domain;
  * links to trusted domains open straight in the system browser.
  */
 function ExternalLink({ href, children }: { href: string; children?: ReactNode }) {
-    const [confirming, setConfirming] = useState(false)
-    const cancelRef = useRef<HTMLButtonElement>(null)
-    const domain = linkDomain(href)
+    const { open, gate } = useLinkGate(href)
     // Only http(s) leaves the app; anything else renders inert.
-    if (!domain) return <span>{children}</span>
-    const open = () => window.open(href) // main routes this to the system browser
+    if (!open) return <span>{children}</span>
     return (
         <>
             <a
@@ -614,54 +603,13 @@ function ExternalLink({ href, children }: { href: string; children?: ReactNode }
                 onClick={(e) => {
                     e.preventDefault()
                     e.stopPropagation()
-                    if (isTrustedDomain(domain)) open()
-                    else setConfirming(true)
+                    open()
                 }}
                 className="cursor-pointer break-words text-[var(--stream-link)] no-underline underline-offset-2 hover:underline"
             >
                 {children}
             </a>
-            {confirming && (
-                <Dialog open onOpenChange={(o) => { if (!o) setConfirming(false) }}>
-                    <DialogContent
-                        className="sm:max-w-md"
-                        // The trust control leads the row, so the opening focus
-                        // is pinned past it: Enter on a gate like this one must
-                        // not mean "trust this domain forever".
-                        onOpenAutoFocus={(e) => { e.preventDefault(); cancelRef.current?.focus() }}
-                    >
-                        <DialogTitle>Leaving Rowboat</DialogTitle>
-                        {/* min-w-0 throughout: these are grid children, which
-                            size to their content by default and would push a
-                            long hostname straight through the card's edge. */}
-                        <div className="min-w-0 text-base text-muted-foreground">
-                            This link opens in your browser:
-                            <div className="mt-2 max-h-24 overflow-y-auto break-all rounded-md bg-muted px-2 py-1.5 font-mono text-sm text-foreground">{href}</div>
-                        </div>
-                        <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
-                            {/* The one control the message gets to size, so it
-                                leads the row and takes the whole line when it
-                                wraps — shrinking and eliding, never growing. */}
-                            <Button
-                                variant="outline"
-                                size="sm"
-                                className="mr-auto min-w-0 max-w-full"
-                                tooltip={domain}
-                                aria-label={`Trust ${domain}`}
-                                onClick={() => { trustDomain(domain); setConfirming(false); open() }}
-                            >
-                                <span className="min-w-0 truncate">Trust {shortDomain(domain)}</span>
-                            </Button>
-                            {/* Grouped so the answer to the dialog never splits
-                                across lines when the trust control wraps. */}
-                            <div className="flex shrink-0 items-center gap-2">
-                                <Button ref={cancelRef} variant="ghost" size="sm" onClick={() => setConfirming(false)}>Cancel</Button>
-                                <Button size="sm" onClick={() => { setConfirming(false); open() }}>Open link</Button>
-                            </div>
-                        </div>
-                    </DialogContent>
-                </Dialog>
-            )}
+            {gate}
         </>
     )
 }
@@ -730,10 +678,10 @@ const CHIP_CLASS = 'rounded-xs px-[3px] py-px font-medium bg-[var(--stream-menti
 function MentionChip({ memberId, broadcast, fallback }: { memberId?: string; broadcast?: 'here' | 'rowboat'; fallback: string }) {
     const names = useMemberNames()
     const { selfId } = useSpaceProfiles()
-    const label = broadcast ? `@${broadcast}` : `@${(memberId !== undefined ? names.get(memberId) : undefined) ?? fallback.replace(/^@/, '')}`
+    const label = broadcast ? `@${broadcast === 'rowboat' ? LOCAL_AGENT_HANDLE : broadcast}` : `@${(memberId !== undefined ? names.get(memberId) : undefined) ?? fallback.replace(/^@/, '')}`
     const addressesMe = broadcast === 'here' || (!!selfId && memberId === selfId)
     const chip = addressesMe ? 'rounded-xs px-[3px] py-px font-medium bg-[var(--stream-you-wash)] text-[var(--stream-you-ink)]' : CHIP_CLASS
-    // @here and @rowboat address the room and your agent — no profile to open.
+    // @here and @rowboat-local address the room and your agent — no profile to open.
     if (broadcast || memberId === undefined || !names.has(memberId)) {
         return <strong className={chip}>{label}</strong>
     }
@@ -798,35 +746,6 @@ function PersonLinkChip({ orgAddress, memberId, fallback }: { orgAddress: string
         <Pressable type="button" onClick={() => nav.onOpenDirect?.(orgId, memberId)} title="Message them" className={cn(CHIP_CLASS, 'cursor-pointer hover:brightness-95 dark:hover:brightness-110')}>
             {name}
         </Pressable>
-    )
-}
-
-/** The contract's link to a message ("Copy link"): a chip that jumps to it, in this space or another the reader is in. */
-function MessageLinkChip({ orgAddress, spaceId, messageId, children }: { orgAddress: string; spaceId: string; messageId: string; children?: ReactNode }) {
-    const refs = useContext(SpaceRefsContext)
-    const nav = useContext(SpaceNavContext)
-    const orgId = refs && onServer(orgAddress, refs.orgAddress) && spaceId === refs.spaceId ? refs.orgId : (nav?.resolveSpace?.(orgAddress, spaceId) ?? null)
-    const label = plainLabel(children)
-    const text = label && !/^https:\/\//.test(label) ? label : 'message'
-    if (!orgId || !nav?.onOpenMessage) {
-        return (
-            <span title="Not available to you" className="inline-flex max-w-full items-baseline gap-1 align-baseline text-muted-foreground underline decoration-dotted underline-offset-2">
-                <MessageSquare className="size-3 shrink-0 self-center" />
-                <span className="truncate">{text}</span>
-            </span>
-        )
-    }
-    return (
-        <TextButton
-            type="button"
-            variant="stream"
-            onClick={() => nav.onOpenMessage?.(orgId, spaceId, messageId)}
-            tooltip="Go to message"
-            className="inline-flex max-w-full items-baseline gap-1 align-baseline"
-        >
-            <MessageSquare className="size-3 shrink-0 self-center" />
-            <span className="truncate">{text}</span>
-        </TextButton>
     )
 }
 
@@ -925,13 +844,13 @@ function SpaceAnchor({ href, title, children }: ComponentProps<'a'>) {
     const mentionId = parseSpaceMemberAppUrl(url)
     if (mentionId !== null) return <MentionChip memberId={mentionId} fallback={plainLabel(children) ?? mentionId} />
     if (url === HERE_APP_URL) return <MentionChip broadcast="here" fallback="@here" />
-    if (url === ROWBOAT_APP_URL) return <MentionChip broadcast="rowboat" fallback="@rowboat" />
+    if (url === ROWBOAT_APP_URL) return <MentionChip broadcast="rowboat" fallback={`@${LOCAL_AGENT_HANDLE}`} />
     const spaceRefId = parseSpaceRefAppUrl(url)
     if (spaceRefId !== null) return <SpaceChip spaceId={spaceRefId} fallback={plainLabel(children) ?? spaceRefId} />
     const person = parseMemberWireUrl(url)
     if (person) return <PersonLinkChip orgAddress={person.orgAddress} memberId={person.memberId} fallback={plainLabel(children) ?? person.memberId} />
     const messageLink = parseMessageWireUrl(url)
-    if (messageLink) return <MessageLinkChip {...messageLink}>{children}</MessageLinkChip>
+    if (messageLink) return <MessageLinkChip {...messageLink} label={plainLabel(children)}>{children}</MessageLinkChip>
     const spaceWire = parseSpaceWireUrl(url)
     if (spaceWire) return <SpaceChip spaceId={spaceWire.spaceId} orgAddress={spaceWire.orgAddress} fallback={plainLabel(children) ?? spaceWire.spaceId} />
     // An invite link pasted into a message joins from right here — no browser
@@ -1039,17 +958,17 @@ export function AttachmentColumn({ src, onDismiss, onSaved }: { src: string; onD
         try {
             await window.ipc.invoke('spaces:saveBlob', { ...parsed, suggestedName: name })
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not download', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not download')
         } finally { setDownloading(false) }
     }
     return (
         <section aria-label="Attachment preview" className="flex min-h-0 min-w-0 flex-1 flex-col">
-            <div className="flex shrink-0 items-center gap-2 border-b border-border px-3 py-2 text-sm text-muted-foreground">
+            <PaneHeader size="split" className="gap-2 px-3 text-sm text-muted-foreground">
                 <span className="min-w-0 flex-1 truncate font-mono text-foreground/80" title={name}>{name}</span>
                 <Button type="button" variant="ghost" size="xs" disabled={!writable} onClick={() => setSaveOpen(true)} className="shrink-0"><FilePlus2 /> Save to space files</Button>
                 <Button type="button" variant="ghost" size="xs" disabled={downloading} onClick={() => void download()} className="shrink-0"><FileDown /> Download</Button>
                 <IconButton type="button" label="Close attachment preview" size="sm" onClick={onDismiss}><X /></IconButton>
-            </div>
+            </PaneHeader>
             <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto"><BlobPreview src={src} name={name} /></div>
             {writable && saveOpen && <SaveToSpaceDialog src={src} suggestedName={name} onSaved={onSaved} onClose={() => setSaveOpen(false)} />}
         </section>

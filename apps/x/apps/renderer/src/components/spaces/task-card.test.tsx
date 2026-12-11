@@ -3,20 +3,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { spaces } from '@x/shared'
 
 vi.mock('@/lib/spaces-feed', () => ({ subscribeSpacesFeed: () => () => {} }))
-vi.mock('@/lib/toast', () => ({ toast: vi.fn() }))
+vi.mock('@/components/kit/toast', () => import('@/test/toast'))
 vi.mock('@/lib/spaces-access', async () => {
     const { createContext, useContext } = await import('react')
     const SpaceAccessContext = createContext({ member: true, writable: true, archived: false, join: () => {}, joining: false })
     return { SpaceAccessContext, useSpaceAccess: () => useContext(SpaceAccessContext), canActInSpace: () => true, isSpaceArchived: () => false }
 })
 
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { SpaceAccessContext } from '@/lib/spaces-access'
 import { noteTaskRefs, noteTasks, resetTaskStore } from '@/lib/spaces-tasks'
 import { SpaceMembersProvider } from './member-text'
 import { SpaceNavContext, SpaceRefsProvider } from './space-nav'
 import { TaskCard, TaskDoneEntry, TaskRow, TaskTile, finishedDay } from './task-card'
 import { later, names, task } from './task-fixtures.test-util'
+import { clearToasts } from '@/test/toast'
 
 // A task's card on its message, and the tile and row drawn from the same parts (2026-12-01).
 
@@ -43,11 +44,15 @@ beforeEach(() => {
     resetTaskStore()
     onOpenTask.mockClear()
     invoke.mockClear()
-    vi.mocked(toast).mockClear()
+    clearToasts()
     Object.defineProperty(window, 'ipc', { configurable: true, value: { invoke } })
 })
 
 describe('the task card', () => {
+    // A fixed today (2026-12-10): a due date that is today reads "Due today", so these failed on the 10th.
+    beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-12-01T12:00:00')) })
+    afterEach(() => { vi.useRealTimers() })
+
     it('shows the task: title, status, description, who has it, who reviews it, when it is due and how many outputs', () => {
         mount(task({ description: 'Everything before 1.3', status: 'in_progress', assignee: 'gagan', reviewer: 'arjun', due: '2026-12-10', outputs: [{ title: 'PR', url: 'https://example.com/1' }, { title: 'Doc', url: 'https://example.com/2' }] }))
         expect(screen.getByText('Ship the launch')).toBeInTheDocument()
@@ -135,7 +140,7 @@ describe('the task card', () => {
         answer = { task: task({ assignee: 'gagan', status: 'in_progress', updatedAt: later(1) }), taken: false }
         mount(task())
         fireEvent.click(screen.getByRole('button', { name: 'Take' }))
-        await waitFor(() => expect(toast).toHaveBeenCalledWith('Gagan already has this task', 'info'))
+        await waitFor(() => expect(toast).toHaveBeenCalledWith('Gagan already has this task'))
         expect(screen.getByText('Gagan')).toBeInTheDocument()
     })
 

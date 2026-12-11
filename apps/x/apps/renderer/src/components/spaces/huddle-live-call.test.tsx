@@ -22,10 +22,13 @@ const h = vi.hoisted(() => ({
     answer: Promise.resolve(''),
     tools: [] as Array<(e: { turnId: string; event: unknown }) => void>,
     agent: null as null | { id: string; name: string; voice?: string },
+    voice: 0,
 }))
 
-vi.mock('@/lib/toast', () => ({ toast: vi.fn() }))
+vi.mock('@/components/kit/toast', () => import('@/test/toast'))
 vi.mock('@/lib/huddle-ask', () => ({
+    // No warm-up here: these follow the questions' own thread (lib/huddle-ask.test.ts covers it).
+    warmHuddleAgent: async () => { throw new Error('not in this test') },
     spokenDoing: () => '',
     stopHuddleQuestion: async () => {},
     postHuddleQuestion: async (input: { question: string }) => {
@@ -54,7 +57,7 @@ vi.mock('@/hooks/use-huddle-live', () => ({
             connected: h.connected,
             step: h.step,
             getMicLevel: () => 0,
-            getVoiceLevel: () => 0,
+            getVoiceLevel: () => h.voice,
         }
     },
 }))
@@ -82,6 +85,7 @@ beforeEach(() => {
     h.drops = 0
     h.asked = []
     h.answer = Promise.resolve('')
+    h.voice = 0
     turn = async () => ({ reply: 'Done.' })
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 400 })
     vi.spyOn(console, 'info').mockImplementation(() => {})
@@ -172,6 +176,24 @@ describe('HuddleLiveCall', () => {
         act(() => { for (const fn of h.tools) fn({ turnId: 'live-del_2', event: docs }) })
         act(() => finish('Added. Should the docs one be an issue instead?'))
         await waitFor(() => expect(commentary().at(-1)).toEqual({ type: 'session.commentary.append', delegation_id: 'del_2', content: 'Added. Should the docs one be an issue instead?' }))
+    })
+
+    // Ending by voice (2026-12-10): on a yes, the goodbye is said and the call hangs up once it is over.
+    it('says goodbye and hangs up when the backend ends the call, not before the goodbye is over', async () => {
+        const onHangUp = await open()
+        say('you', 'That is all, bye.', 0, 1200)
+        say('agent', 'Want me to end the call?', 1500, 2600)
+        say('you', 'Yes.', 2800, 3100)
+        turn = async () => ({ reply: 'Bye for now!', events: [{ id: 'live-del_9:0', type: 'end_call' }] })
+        emit({ type: 'session.delegation.created', delegation: { id: 'del_9' }, offset_ms: 3100 })
+        await waitFor(() => expect(commentary().map((e) => e.content)).toContain('Bye for now!'))
+        expect(onHangUp).not.toHaveBeenCalled()
+        h.voice = 0.2
+        await new Promise((r) => setTimeout(r, 300))
+        expect(onHangUp).not.toHaveBeenCalled()
+        h.voice = 0
+        await waitFor(() => expect(onHangUp).toHaveBeenCalledTimes(1), { timeout: 3000 })
+        await waitFor(() => expect(h.stopped).toBe(1))
     })
 
     it('runs handovers one at a time, so the second sees what the first did', async () => {
@@ -296,8 +318,8 @@ describe('HuddleLiveCall', () => {
 
         act(() => h.handlers!.onGatewayEnd!('credits', false))
         expect(onHangUp).toHaveBeenCalledTimes(1)
-        const { toast } = await import('@/lib/toast')
-        expect(toast).toHaveBeenCalledWith(expect.stringMatching(/out of Rowboat credits/), 'error')
+        const { toast } = await import('@/components/kit/toast')
+        expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/out of Rowboat credits/))
     })
 
     it('ends when something else takes the microphone, without trying again', async () => {

@@ -1,4 +1,4 @@
-import { Availability } from '@rowboat/spaces-protocol';
+import { SlackSuggestion, ReviewSlackSuggestion, SlackPeoplePreview, SlackProfileLink, LinkSlackProfileInput, StartSlackImportInput, SlackImportJob, SlackImportPreview, SlackPreviewInput, Availability } from '@rowboat/spaces-protocol';
 import { z } from 'zod';
 import { UseCase } from './analytics.js';
 import { DeckOutline, DeckOutlineSlide, EditSlideRequest, GenerateDeckOutlineRequest, GenerateSlideRequest } from './deck.js';
@@ -3928,6 +3928,20 @@ export const ipcSchemas = {
     req: z.object({ orgId: z.string(), spaceId: z.string() }),
     res: z.object({ space: z.custom<SpacesTypes.Space>(), membership: z.custom<SpacesTypes.Membership>() }),
   },
+  // A new group: its creator is its admin (spec §4 Roles, 2026-11-09).
+  'spaces:getSlackProfile': { req: z.object({ orgId: z.string(), spaceId: z.string(), messageId: z.string() }), res: SlackProfileLink },
+  'spaces:linkSlackProfile': { req: LinkSlackProfileInput.extend({ orgId: z.string(), spaceId: z.string(), messageId: z.string() }), res: SlackProfileLink },
+  'spaces:previewSlackPeople': { req: StartSlackImportInput.extend({ orgId: z.string() }), res: SlackPeoplePreview },
+  'spaces:listSlackSuggestions': { req: z.object({ orgId: z.string() }), res: z.object({ suggestions: z.array(SlackSuggestion) }) },
+  'spaces:reviewSlackSuggestion': { req: ReviewSlackSuggestion.extend({ orgId: z.string() }), res: z.object({ reviewed: z.literal(true) }) },
+  'spaces:startSlackImport': { req: StartSlackImportInput.extend({ orgId: z.string() }), res: SlackImportJob },
+  'spaces:listSlackImports': { req: z.object({ orgId: z.string() }), res: z.object({ jobs: z.array(SlackImportJob) }) },
+  'spaces:getSlackImport': { req: z.object({ orgId: z.string(), jobId: z.string() }), res: SlackImportJob },
+  'spaces:retrySlackImport': { req: z.object({ orgId: z.string(), jobId: z.string() }), res: SlackImportJob },
+  'spaces:previewSlackImport': {
+    req: SlackPreviewInput.extend({ orgId: z.string() }),
+    res: SlackImportPreview,
+  },
   'spaces:createSpace': {
     // `autonomous` (2026-12-02): its DRI agent and the charter written to CHARTER.md.
     req: z.object({ orgId: z.string(), name: z.string(), visibility: z.enum(['private', 'open']).optional(), autonomous: z.object({ dri: z.string().optional(), charter: z.string().optional() }).optional() }),
@@ -3952,6 +3966,12 @@ export const ipcSchemas = {
   'spaces:getSpaceGraph': {
     req: z.object({ orgId: z.string(), spaceId: z.string(), about: z.string().optional(), limit: z.number().optional() }),
     res: z.custom<SpacesTypes.SpaceGraph>(),
+  },
+  // A space's team (2026-12-09, harbor CONTRACT getSpaceTeam): who asked which
+  // agent for work there over the last `days`, for the Graph tab's Team view.
+  'spaces:getSpaceTeam': {
+    req: z.object({ orgId: z.string(), spaceId: z.string(), days: z.number().optional() }),
+    res: z.custom<SpacesTypes.SpaceTeam>(),
   },
   // Space connections (2026-11-28, harbor spec §8 Space connections): an org
   // admin connects an app to a shared space and chooses what it posts there.
@@ -4569,7 +4589,20 @@ export const ipcSchemas = {
       orgId: z.string(),
       spaceId: z.string(),
       q: z.string(),
-      kinds: z.array(z.enum(['messages', 'topics', 'assets'])).optional(),
+      kinds: z.array(z.enum(['messages', 'topics', 'assets', 'threads'])).optional(),
+      /** Per-category cap (org default 10, max 50). */
+      limit: z.number().optional(),
+    }),
+    res: z.custom<SpacesTypes.SearchResults>(),
+  },
+  // The org's search (2026-12-10): GET /v1/search over every space and DM you
+  // are in, each hit naming its space; `spaceId` narrows it to one.
+  'spaces:searchOrg': {
+    req: z.object({
+      orgId: z.string(),
+      spaceId: z.string().optional(),
+      q: z.string(),
+      kinds: z.array(z.enum(['messages', 'topics', 'assets', 'threads'])).optional(),
       /** Per-category cap (org default 10, max 50). */
       limit: z.number().optional(),
     }),

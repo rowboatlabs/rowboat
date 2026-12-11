@@ -46,7 +46,8 @@ import { ShortcutSettings } from "@/components/settings/shortcut-settings"
 import { ProvidersSection } from "@/components/settings/providers-section"
 import { useModels } from "@/hooks/use-models"
 import { SearchField } from '@/components/kit/search-field'
-import { SectionTitle, Spinner } from '@/components/kit/page'
+import { LoadingState, SectionTitle, Spinner } from '@/components/kit/page'
+import { useConfirm } from '@/components/kit/use-confirm'
 
 export type ConfigTab = "account" | "connections" | "mobile" | "phone" | "models" | "mcp" | "security" | "code-mode" | "appearance" | "shortcuts" | "notifications" | "permissions" | "note-tagging" | "advanced" | "help"
 
@@ -384,7 +385,7 @@ function ThemeOption({
         "flex flex-col items-center gap-2 p-4 rounded-lg border-2 transition-all",
         isSelected
           ? "border-primary bg-selected"
-          : "border-border hover:border-primary/50 hover:bg-muted/50"
+          : "border-border hover:border-primary/50 hover:bg-accent"
       )}
     >
       <Icon className={cn("size-6", isSelected ? "text-primary" : "text-muted-foreground")} />
@@ -423,7 +424,7 @@ function LaunchAtLoginSetting() {
           Keeps Rowboat in your menu bar so meeting notes and notifications work without opening the app
         </div>
       </div>
-      <Switch checked={openAtLogin} onCheckedChange={handleToggle} disabled={!loaded} />
+      <Switch aria-label="Start Rowboat when you log in" checked={openAtLogin} onCheckedChange={handleToggle} disabled={!loaded} />
     </Card>
   )
 }
@@ -462,7 +463,7 @@ function TelemetryOptOutSetting() {
           Send anonymous product telemetry to help improve Rowboat. Disable to opt out.
         </div>
       </div>
-      <Switch checked={!optOut} onCheckedChange={handleToggle} disabled={!loaded} />
+      <Switch aria-label="Anonymous usage analytics" checked={!optOut} onCheckedChange={handleToggle} disabled={!loaded} />
     </Card>
   )
 }
@@ -784,10 +785,7 @@ function ToolsLibrarySettings({ dialogOpen, rowboatConnected }: { dialogOpen: bo
           </div>
 
           {toolkitsLoading ? (
-            <div className="flex items-center justify-center py-8 text-muted-foreground text-base">
-              <Spinner size="md" className="mr-2" />
-              Loading toolkits...
-            </div>
+            <LoadingState align="center" label="Loading toolkits…" />
           ) : (
             <div className="space-y-1.5 max-h-[400px] overflow-y-auto pr-1">
               {filteredToolkits.map((toolkit) => {
@@ -984,7 +982,7 @@ function TagGroupTable({
                 />
                 {isEmail && (
                   <div className="flex justify-center">
-                    <Switch
+                    <Switch aria-label={`Skip notes for ${tag.tag || "this label"}`}
                       checked={tag.noteEffect === "skip"}
                       onCheckedChange={checked => onUpdate(globalIdx, "noteEffect", checked ? "skip" : "create")}
                       className="scale-75"
@@ -1142,10 +1140,7 @@ function NoteTaggingSettings({ dialogOpen }: { dialogOpen: boolean }) {
 
   if (loading) {
     return (
-      <div className="h-full flex items-center justify-center text-muted-foreground text-base">
-        <Spinner size="md" className="mr-2" />
-        Loading...
-      </div>
+      <LoadingState align="center" className="h-full justify-center" />
     )
   }
 
@@ -1402,10 +1397,7 @@ function CodeModeSettings({ dialogOpen }: { dialogOpen: boolean }) {
 
   if (loading) {
     return (
-      <div className="h-full flex items-center justify-center text-muted-foreground text-base">
-        <Spinner size="md" className="mr-2" />
-        Loading...
-      </div>
+      <LoadingState align="center" className="h-full justify-center" />
     )
   }
 
@@ -1468,7 +1460,7 @@ function CodeModeSettings({ dialogOpen }: { dialogOpen: boolean }) {
             Shows the code mode chip in the composer and lets the assistant delegate to your installed agents.
           </div>
         </div>
-        <Switch
+        <Switch aria-label="Enable code mode"
           checked={enabled}
           onCheckedChange={handleToggle}
           disabled={saving}
@@ -1649,10 +1641,7 @@ function NotificationSettings({ dialogOpen }: { dialogOpen: boolean }) {
 
   if (!categories) {
     return (
-      <div className="h-full flex items-center justify-center text-muted-foreground text-base">
-        <Spinner size="md" className="mr-2" />
-        Loading...
-      </div>
+      <LoadingState align="center" className="h-full justify-center" />
     )
   }
 
@@ -1670,7 +1659,7 @@ function NotificationSettings({ dialogOpen }: { dialogOpen: boolean }) {
               <div className="text-base font-medium">{cat.label}</div>
               <div className="text-sm text-muted-foreground mt-0.5">{cat.description}</div>
             </div>
-            <Switch
+            <Switch aria-label={cat.label}
               checked={categories[cat.key]}
               onCheckedChange={(next) => handleToggle(cat.key, next)}
               disabled={saving}
@@ -1840,10 +1829,7 @@ function AdvancedSettings({ dialogOpen }: { dialogOpen: boolean }) {
 
   if (!loaded) {
     return (
-      <div className="h-full flex items-center justify-center text-muted-foreground text-base">
-        <Spinner size="md" className="mr-2" />
-        Loading...
-      </div>
+      <LoadingState align="center" className="h-full justify-center" />
     )
   }
 
@@ -1970,6 +1956,7 @@ function AdvancedSettings({ dialogOpen }: { dialogOpen: boolean }) {
 
 export function SettingsDialog({ children, defaultTab = "account", open: controlledOpen, onOpenChange }: SettingsDialogProps) {
   const [internalOpen, setInternalOpen] = useState(false)
+  const { confirm, dialog: confirmDialog } = useConfirm()
   const open = controlledOpen ?? internalOpen
   const setOpen = useCallback((next: boolean) => {
     if (onOpenChange) onOpenChange(next)
@@ -2067,11 +2054,15 @@ export function SettingsDialog({ children, defaultTab = "account", open: control
     }
   }, [open, activeTab, isJsonTab, loadConfig])
 
-  const handleTabChange = (tab: ConfigTab) => {
+  const handleTabChange = async (tab: ConfigTab) => {
     if (isJsonTab && hasChanges) {
-      if (!confirm("You have unsaved changes. Discard them?")) {
-        return
-      }
+      const discard = await confirm({
+        title: "Discard your changes?",
+        description: "Your edits on this tab are not saved yet.",
+        confirmLabel: "Discard",
+        destructive: true,
+      })
+      if (!discard) return
     }
     analytics.settingsTabChanged(tab)
     setActiveTab(tab)
@@ -2085,11 +2076,13 @@ export function SettingsDialog({ children, defaultTab = "account", open: control
       >
         <div className="flex h-full overflow-hidden">
           {/* Sidebar */}
-          <div className="w-48 border-r bg-muted/30 p-2 flex flex-col">
+          <div className="w-48 border-r bg-muted/30 p-2 flex min-h-0 flex-col">
             <div className="px-2 pt-3.5 pb-3 mb-2">
               <SectionTitle>Settings</SectionTitle>
             </div>
-            <nav className="flex flex-col">
+            {/* It scrolls (2026-12-10): the dialog is a fixed height, and the last section (Help)
+                fell below its edge, out of reach. */}
+            <nav aria-label="Settings sections" className="flex min-h-0 flex-1 flex-col overflow-y-auto">
               {NAV_SECTIONS.map((section) => {
                 const sectionTabs = visibleTabs.filter((tab) => section.ids.includes(tab.id))
                 if (sectionTabs.length === 0) return null
@@ -2103,7 +2096,7 @@ export function SettingsDialog({ children, defaultTab = "account", open: control
                     {sectionTabs.map((tab) => (
                       <RowButton
                         key={tab.id}
-                        onClick={() => handleTabChange(tab.id)}
+                        onClick={() => void handleTabChange(tab.id)}
                         selected={activeTab === tab.id}
                         className={cn(
                           "flex items-center gap-2 px-2 py-1.5 text-base",
@@ -2210,9 +2203,7 @@ export function SettingsDialog({ children, defaultTab = "account", open: control
               ) : activeTab === "code-mode" ? (
                 <CodeModeSettings dialogOpen={open} />
               ) : loading ? (
-                <div className="h-full flex items-center justify-center text-muted-foreground text-base">
-                  Loading...
-                </div>
+                <LoadingState align="center" className="h-full justify-center" />
               ) : (
                 <Textarea
                   value={content}
@@ -2259,6 +2250,7 @@ export function SettingsDialog({ children, defaultTab = "account", open: control
           </div>
         </div>
       </DialogContent>
+      {confirmDialog}
     </Dialog>
   )
 }

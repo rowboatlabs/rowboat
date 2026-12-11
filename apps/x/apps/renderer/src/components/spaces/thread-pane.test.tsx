@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { spaces } from '@x/shared'
 import type { OrgWithSpaces } from '@/hooks/use-spaces'
 import type { SpacePresence } from '@/hooks/use-space-chat'
+import { clearToasts, toastsShown } from '@/test/toast'
 
 // The pane's scroll contract, with everything around the list stubbed: it
 // opens on the newest replies, stays pinned there while bodies keep
@@ -82,7 +83,7 @@ vi.mock('@/lib/spaces-read-state', () => ({
 vi.mock('@/lib/spaces-saved', () => ({ toggleSaved: vi.fn(), useSaved: () => [] }))
 vi.mock('@/lib/spaces-rowboat', () => ({ maybeInvokeRowboat: vi.fn() }))
 vi.mock('@/lib/spaces-response-chat', () => ({ openResponseChat: vi.fn() }))
-vi.mock('@/lib/toast', () => ({ toast: vi.fn() }))
+vi.mock('@/components/kit/toast', () => import('@/test/toast'))
 const live = vi.hoisted(() => ({ listeners: new Set<(event: unknown) => void>() }))
 vi.mock('@/lib/spaces-feed', () => ({
     subscribeSpacesFeed: (listener: (event: unknown) => void) => {
@@ -105,7 +106,7 @@ vi.mock('@/lib/analytics', () => ({
 
 import { ThreadPane } from './thread-pane'
 import { requestJump } from '@/lib/spaces-jump'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 
 // scrollToMessage scrolls the row into view and flashes it — neither exists in jsdom.
 const scrollIntoView = vi.fn()
@@ -142,7 +143,7 @@ const resizeCallbacks: Array<() => void> = []
 beforeEach(() => {
     resizeCallbacks.length = 0
     scrollIntoView.mockClear()
-    vi.mocked(toast).mockClear()
+    clearToasts()
     vi.stubGlobal('ResizeObserver', class {
         constructor(cb: () => void) {
             resizeCallbacks.push(cb)
@@ -202,7 +203,7 @@ it('wires a copy action for each reply that links to the reply, not its thread r
         mount()
         fireEvent.click(await screen.findByRole('button', { name: 'Copy link to r2' }))
         await waitFor(() => expect(writeText).toHaveBeenCalledWith('https://org.example/s/space/m/r2'))
-        expect(toast).toHaveBeenCalledWith('Link copied', 'success')
+        expect(toast.success).toHaveBeenCalledWith('Link copied')
     } finally {
         if (previous) Object.defineProperty(navigator, 'clipboard', previous)
         else Reflect.deleteProperty(navigator, 'clipboard')
@@ -337,8 +338,8 @@ describe('ThreadPane jump to a reply outside the window', () => {
             requestJump({ topicId: 'root', messageId: 'r-gone' })
         })
         await act(async () => {})
-        expect(vi.mocked(toast)).toHaveBeenCalledTimes(1)
-        expect(vi.mocked(toast).mock.calls[0]?.[0]).toBe('That message is no longer here')
+        expect(toastsShown()).toHaveLength(1)
+        expect(toastsShown()[0]?.message).toBe('That message is no longer here')
         expect(org.calls('spaces:getMessage')).toHaveLength(1)
         // No around page was asked for, and nothing keeps trying.
         expect(org.calls('spaces:listThread').some(([, a]) => (a as { aroundOffset?: number }).aroundOffset !== undefined)).toBe(false)

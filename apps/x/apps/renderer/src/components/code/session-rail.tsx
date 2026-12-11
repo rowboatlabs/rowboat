@@ -34,6 +34,8 @@ import { projectLabel, type ProjectRow } from './use-code-sessions'
 import { AGENT_LABEL, isAgentReady, type CodeAgentsStatus } from './code-agent-status'
 import { useUnreadCodeSessions } from './session-read-state'
 import { UnreadBadge } from '@/components/spaces/unread-badge'
+import { PaneHeader } from '@/components/kit/page'
+import { List, ListRow, ListRowTarget } from '@/components/kit/list'
 
 // The Done pile shows this many before asking for "Show all" — a display
 // cap, never a deletion policy.
@@ -177,28 +179,18 @@ function SessionRow({
   const toggleLabel = done ? 'Reopen' : 'Mark as done'
   return (
     <>
+    {/* A kit row (2026-12-10, "pages look the same"): a real button selects the
+        session, where a div with role="button" held the actions' buttons inside it. */}
     <ContextMenu onOpenChange={setActionsOpen}>
       <ContextMenuTrigger asChild>
-        <div
-          role="button"
-          tabIndex={0}
+        <ListRow
+          size="sm"
+          selected={selected}
           title={`${workspaceTitle}\n${AGENT_LABEL[session.agent] ?? session.agent}${worktree ? ` · ${worktree.branch}` : ''}`}
-          className={cn(
-            'group relative mt-0.5 flex cursor-pointer items-start gap-2.5 rounded-lg py-1.5 pl-2.5 pr-1.5',
-            indent && 'ml-3',
-            selected ? 'bg-accent text-foreground' : 'hover:bg-accent/60',
-          )}
-          onClick={onSelect}
-          onKeyDown={(e) => {
-            if (e.target !== e.currentTarget) return
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault()
-              onSelect()
-            }
-          }}
+          className={cn('items-start gap-2.5 pl-2.5 pr-1.5', indent && 'ml-3')}
         >
           <StatusDot status={done ? 'idle' : status} />
-          <div className="min-w-0 flex-1">
+          <ListRowTarget onClick={onSelect} className="block min-w-0 flex-1">
             <div className="flex items-baseline gap-2">
               <span className={cn('min-w-0 flex-1 truncate text-sm leading-5', selected ? 'font-medium' : 'text-foreground/90')}>
                 {prefix && <span className="text-muted-foreground">{prefix} · </span>}
@@ -210,10 +202,10 @@ function SessionRow({
               <span className="truncate">{detail}</span>
               <span className="shrink-0 tabular-nums">· {when}</span>
             </div>
-          </div>
+          </ListRowTarget>
           {/* 2026-09-22: float the actions like Spaces so titles can use the
               full row width without reserving a permanent button slot. */}
-          <Card variant="toolbar" size="none" className="pointer-events-none absolute right-1 -top-2 z-10 flex items-center p-0.5 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 has-[[data-state=open]]:pointer-events-auto has-[[data-state=open]]:opacity-100">
+          <Card variant="toolbar" size="none" className="pointer-events-none absolute right-1 -top-2 z-10 flex items-center p-0.5 opacity-0 transition-opacity group-hover/row:pointer-events-auto group-hover/row:opacity-100 group-focus-within/row:pointer-events-auto group-focus-within/row:opacity-100 has-[[data-state=open]]:pointer-events-auto has-[[data-state=open]]:opacity-100">
             <Tooltip>
               <TooltipTrigger asChild>
                 <IconButton
@@ -241,7 +233,7 @@ function SessionRow({
               </DropdownMenuContent>
             </DropdownMenu>
           </Card>
-        </div>
+        </ListRow>
       </ContextMenuTrigger>
       <ContextMenuContent>
         <SessionMenuItems baseChange={worktree ? baseChange : undefined} context done={done} onSetDone={onSetDone} onDelete={onDelete} />
@@ -337,7 +329,7 @@ export function SessionRail({
   // The rail's content — the shell renders it at the docked width.
   const body = (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="rowboat-header flex shrink-0 items-center justify-between border-b border-border pl-3 pr-1.5">
+      <PaneHeader className="justify-between pl-3 pr-1.5">
         <span className="text-sm text-muted-foreground">Projects</span>
         <Tooltip>
           <TooltipTrigger asChild>
@@ -347,7 +339,7 @@ export function SessionRail({
           </TooltipTrigger>
           <TooltipContent side="bottom">Add a project folder</TooltipContent>
         </Tooltip>
-      </div>
+      </PaneHeader>
 
       {/* Active work: projects with their sessions. Scrolls on its own. */}
       <div className="min-h-0 flex-1 overflow-auto px-2 py-2">
@@ -381,7 +373,8 @@ export function SessionRail({
             <div key={project.id} className="mb-2">
               <ContextMenu>
                 <ContextMenuTrigger asChild>
-                  <div className="group flex h-8 items-center gap-1 rounded-lg pl-1 pr-1 hover:bg-accent/60">
+                  {/* The project's own button draws the hover (2026-12-10): the row drew a second one under it. */}
+                  <div className="group flex h-8 items-center gap-1 pl-1 pr-1">
                     <IconButton
                       type="button"
                       size="xs"
@@ -422,7 +415,7 @@ export function SessionRail({
                     </Tooltip>
                     <IconButton
                       size="sm"
-                      className="opacity-0 transition-opacity group-hover:opacity-100"
+                      className="opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100"
                       onClick={() => onNewSession(project.id)}
                       label="New thread"
                       tooltip="New thread"
@@ -434,7 +427,7 @@ export function SessionRail({
                         <IconButton
                           size="sm"
                           label="Project actions"
-                          className="opacity-0 transition-opacity group-hover:opacity-100 data-[state=open]:opacity-100"
+                          className="opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100"
                         >
                           <MoreHorizontal />
                         </IconButton>
@@ -461,7 +454,7 @@ export function SessionRail({
                   New thread
                 </Button>
               )}
-              {visibleSessions.map((session) => (
+              {visibleSessions.length > 0 && <List variant="plain" aria-label={`${label} sessions`}>{visibleSessions.map((session) => (
                 <SessionRow
                   key={session.id}
                   session={session}
@@ -477,7 +470,7 @@ export function SessionRail({
                   onSetDone={(value) => onSetDone(session, value)}
                   onDelete={() => onDeleteSession(session)}
                 />
-              ))}
+              ))}</List>}
             </div>
           )
         })}
@@ -506,7 +499,7 @@ export function SessionRail({
           </RowButton>
           {doneOpen && (
             <div className="min-h-0 flex-1 overflow-auto px-2 pb-2">
-              {visibleDone.map((session) => (
+              <List variant="plain" aria-label="Done sessions">{visibleDone.map((session) => (
                 <SessionRow
                   key={session.id}
                   session={session}
@@ -523,7 +516,7 @@ export function SessionRail({
                   onSetDone={(value) => onSetDone(session, value)}
                   onDelete={() => onDeleteSession(session)}
                 />
-              ))}
+              ))}</List>
               {done.length > DONE_VISIBLE_LIMIT && !showAllDone && (
                 <RowButton
                   type="button"

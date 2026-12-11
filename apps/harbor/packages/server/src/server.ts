@@ -56,6 +56,8 @@ export interface HarborOptions {
   liveMaxBufferedBytes?: number;
   /** Test knob: how long an agent may be away before it is announced offline (default 15s). */
   agentPresenceGraceMs?: number;
+  /** Test knob: how often turns gone silent are looked for (default a minute). */
+  silentCheckMs?: number;
   /**
    * The operator face (internal.ts). `key` enables GET /internal/stats; `log`
    * prints the live-load line once a minute — independent of the key, the
@@ -121,6 +123,7 @@ export async function startHarbor(options: HarborOptions): Promise<RunningHarbor
     ...(options.connections ? { connections: options.connections } : {}),
     ...(options.spaceAgent ? { spaceAgent: options.spaceAgent } : {}),
     ...(options.agentPresenceGraceMs !== undefined ? { agentPresenceGraceMs: options.agentPresenceGraceMs } : {}),
+    ...(options.silentCheckMs !== undefined ? { silentCheckMs: options.silentCheckMs } : {}),
   });
   await seedOrg(runtime.service, store, options);
 

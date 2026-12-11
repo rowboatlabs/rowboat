@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ChevronDown, ChevronRight, FileText, Folder } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from '@/components/kit/context-menu'
 import { RowButton } from '@/components/kit/button'
 
@@ -62,6 +62,7 @@ export function CodeFileTree({
   const renderDir = (relPath: string, depth: number) => {
     const entries = childrenByDir[relPath]
     if (!entries) {
+      // Exception (kit/page): a row of the tree, indented like the files it stands in for.
       return <div className="px-2 py-1 text-sm text-muted-foreground" style={{ paddingLeft: depth * 12 + 8 }}>Loading…</div>
     }
     return entries.map((entry) => {
@@ -136,8 +137,8 @@ export function CodeFileTree({
 async function copyPath(path: string) {
   try {
     await navigator.clipboard.writeText(path)
-    toast('Path copied', 'success')
+    toast.success('Path copied')
   } catch {
-    toast('Could not copy path', 'error')
+    toast.error('Could not copy path')
   }
 }

@@ -299,6 +299,62 @@ describe('the kit', () => {
         expect(found, found.join('\n')).toEqual([])
     })
 
+    // Loading, failure and nothing-here from the kit (2026-12-10, "pages look the
+    // same" in rowboat, part 3): a page said "Loading…" in a dozen ways (a spinner
+    // of five sizes, centred or not, with words or without, "..." or "…"), and an
+    // error as an empty state, a grey line or an icon in a circle. A page's or a
+    // pane's state is LoadingState, ErrorState or EmptyState; one that has to
+    // differ (a veil over a sheet that recomputes) says why in an "Exception".
+    it('says loading, failed and nothing here from the kit', () => {
+        const LOOK = /^(?:bg-|rounded|border|shadow|ring|p[xytrbl]?-|font-|text-|tracking-|leading-)/
+        const found = sources(SRC)
+            .map((p) => relative(SRC, p))
+            .filter((f) => f.endsWith('.tsx') && !f.endsWith('.test.tsx') && !UNDERNEATH.some((dir) => f.startsWith(dir)))
+            .flatMap((file) => {
+                const text = readFileSync(join(SRC, file), 'utf8')
+                const lines = text.split('\n')
+                const at = (index: number) => text.slice(0, index).split('\n').length
+                const excused = (line: number) => lines.slice(Math.max(0, line - 4), line - 1).some((l) => /Exception/.test(l))
+                const out: string[] = []
+                for (const m of text.matchAll(/Loading\.\.\./g)) out.push(`${file}:${at(m.index!)}  "Loading..." (an ellipsis is one character: Loading…)`)
+                for (const m of text.matchAll(/<Spinner\b[^>]*\/>\s*(?:<[a-z]+[^>]*>\s*)?(?:Loading|Opening|Rendering)/g)) {
+                    if (!excused(at(m.index!))) out.push(`${file}:${at(m.index!)}  a spinner and its words built by hand (use LoadingState)`)
+                }
+                for (const m of text.matchAll(/<(div|p|span)\b[^>]*>\s*Loading…\s*<\/\1>/g)) {
+                    if (!excused(at(m.index!))) out.push(`${file}:${at(m.index!)}  a "Loading…" line built by hand (use LoadingState)`)
+                }
+                for (const m of text.matchAll(/<Spinner\b[^>]*\bsize="(?:lg|xl|2xl)"/g)) {
+                    if (!excused(at(m.index!))) out.push(`${file}:${at(m.index!)}  a large spinner (use LoadingState, which sizes it)`)
+                }
+                for (const m of text.matchAll(/<(LoadingState|ErrorState|EmptyState)\b/g)) {
+                    const cls = ownClassName(tagAttrs(text, m.index!)).split(/[\s'"`]+/).map((c) => c.replace(/^(?:[\w-]+(?:-\[[^\]]*\])?:)*/, ''))
+                    for (const c of cls) if (LOOK.test(c)) out.push(`${file}:${at(m.index!)}  ${m[1]} restyled through className: ${c} (choose an align or a size)`)
+                }
+                return out
+            })
+        expect(found, found.join('\n')).toEqual([])
+    })
+
+    // One confirm (2026-12-10, "behaviour" in rowboat, part 1): the app asked "are
+    // you sure?" five ways, 13 of them the operating system's window.confirm. A
+    // question before an action is the kit's ConfirmDialog, or useConfirm() for
+    // code that asks as it goes.
+    it('asks before acting with the kit\'s confirm', () => {
+        const found = sources(SRC)
+            .map((p) => relative(SRC, p))
+            .filter((f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f) && !UNDERNEATH.some((dir) => f.startsWith(dir)))
+            .flatMap((file) => {
+                const text = readFileSync(join(SRC, file), 'utf8')
+                const at = (index: number) => text.slice(0, index).split('\n').length
+                // A file that binds its own confirm (useConfirm's) may call it.
+                const local = /\bconfirm\b[^\n]*=\s*useConfirm\(|const confirm\b|function confirm\b/.test(text)
+                return [...text.matchAll(/(?<![\w.])(?:window\.|globalThis\.)?confirm\(/g)]
+                    .filter((m) => m[0].includes('.') || !local)
+                    .map((m) => `${file}:${at(m.index!)}  the browser's confirm (use ConfirmDialog, or useConfirm from @/components/kit/use-confirm)`)
+            })
+        expect(found, found.join('\n')).toEqual([])
+    })
+
     // Overlays from the kit (2026-12-08, "standardised components" in rowboat):
     // a dialog is the kit's Dialog (Escape, focus kept inside, a dialog to a
     // screen reader), and a menu or a picker the kit's DropdownMenu or Command
@@ -324,6 +380,101 @@ describe('the kit', () => {
                     } else if (/(?:^|\s)role=["']?(?:menu|listbox)["']/.test(attrs) && !excused(line)) {
                         out.push(`${file}:${line}  a ${/role=["']?menu/.test(attrs) ? 'menu' : 'list to pick from'} built by hand (use DropdownMenu or Command from @/components/kit)`)
                     }
+                }
+                return out
+            })
+        expect(found, found.join('\n')).toEqual([])
+    })
+
+    // A switch has a name (2026-12-10, "pain points" in rowboat): a screen
+    // reader says "switch, on" and nothing else for one without, and 14 of the
+    // app's 28 had none. Its label is aria-label, aria-labelledby, an id a
+    // <label htmlFor> points at, or a <label> around it.
+    it('names every switch', () => {
+        const found = sources(SRC)
+            .map((p) => relative(SRC, p))
+            .filter((f) => f.endsWith('.tsx') && !f.endsWith('.test.tsx') && !UNDERNEATH.some((dir) => f.startsWith(dir)))
+            .flatMap((file) => {
+                const text = readFileSync(join(SRC, file), 'utf8')
+                return [...text.matchAll(/<Switch\b/g)].flatMap((m) => {
+                    const attrs = tagAttrs(text, m.index!)
+                    if (/(?:^|\s)(?:aria-label|aria-labelledby|id)=/.test(attrs)) return []
+                    const before = text.slice(Math.max(0, m.index! - 600), m.index!)
+                    if (before.lastIndexOf('<label') > before.lastIndexOf('</label>')) return []
+                    return [`${file}:${text.slice(0, m.index!).split('\n').length}  a Switch with no name (give it aria-label)`]
+                })
+            })
+        expect(found, found.join('\n')).toEqual([])
+    })
+
+    // Lists of rows from the kit (2026-12-10, "pages look the same" in rowboat,
+    // part 2): rows hovered in a dozen washes, a div or a span with role="button"
+    // held buttons of its own out of the keyboard's reach, and table rows opened
+    // on a click alone. A row is the kit's ListRow (or a RowButton), its hover the
+    // theme's; one that has to differ says why in an "Exception" comment.
+    it('draws lists of rows from the kit', () => {
+        const LOOK = /^(?:bg-|rounded|border|shadow|ring|hover:|divide-)/
+        const found = sources(SRC)
+            .map((p) => relative(SRC, p))
+            .filter((f) => f.endsWith('.tsx') && !f.endsWith('.test.tsx') && !UNDERNEATH.some((dir) => f.startsWith(dir)))
+            .flatMap((file) => {
+                const text = readFileSync(join(SRC, file), 'utf8')
+                const lines = text.split('\n')
+                const at = (index: number) => text.slice(0, index).split('\n').length
+                const excused = (line: number) => lines.slice(Math.max(0, line - 4), line - 1).some((l) => /Exception/.test(l))
+                const out: string[] = []
+                for (const m of text.matchAll(/(?<![\w-])hover:bg-(?:accent|muted|foreground)\/[\w.[\]]+/g)) {
+                    const line = at(m.index!)
+                    if (!excused(line)) out.push(`${file}:${line}  a hover wash of its own: ${m[0]} (use ListRow, RowButton, or hover:bg-accent)`)
+                }
+                for (const m of text.matchAll(/<(div|span|li|tr|List|ListRow|ListHeader)\b/g)) {
+                    const line = at(m.index!)
+                    const attrs = tagAttrs(text, m.index!)
+                    if (/^(?:div|span|li|tr)$/.test(m[1]!) && /(?:^|\s)role=["']button["']/.test(attrs) && !excused(line)) {
+                        out.push(`${file}:${line}  a <${m[1]}> with role="button" (use ListRowTarget, RowButton or Pressable)`)
+                    } else if (m[1] === 'tr' && /(?:^|\s)onClick=/.test(attrs) && !excused(line)) {
+                        out.push(`${file}:${line}  a table row opened on a click alone (put a button in it)`)
+                    } else if (/^List/.test(m[1]!)) {
+                        const cls = ownClassName(attrs).split(/[\s'"`]+/).map((c) => c.replace(/^(?:[\w-]+(?:-\[[^\]]*\])?:)*(?=[\w-])/, (p) => (/hover:/.test(p) ? 'hover:' : '')))
+                        for (const c of cls) if (LOOK.test(c)) out.push(`${file}:${line}  ${m[1]} restyled through className: ${c} (choose a variant or a size)`)
+                    }
+                }
+                return out
+            })
+        expect(found, found.join('\n')).toEqual([])
+    })
+
+    // Pages and the bars over panes from the kit (2026-12-10, "pages look the
+    // same" in rowboat): every page had its own column (1120px at 30px, 720px,
+    // max-w-4xl, the pane's edge), so the title moved from page to page, and the
+    // bars at the top of panes measured 42, 47, 56 and 59px. A page's title is
+    // drawn by Page alone, which brings the column; a bar is a PaneHeader, at the
+    // theme's height. One that has to differ says why in an "Exception" comment.
+    it('puts every page in a Page and every pane bar in a PaneHeader', () => {
+        const BAR_HEIGHT = /^(?:h-(?:9|10|11|12|13|14|\[var\(--rowboat-header\)\])|min-h-(?:10|11|12|13|14))$/
+        const found = sources(SRC)
+            .map((p) => relative(SRC, p))
+            .filter((f) => f.endsWith('.tsx') && !f.endsWith('.test.tsx') && !UNDERNEATH.some((dir) => f.startsWith(dir)))
+            .flatMap((file) => {
+                const text = readFileSync(join(SRC, file), 'utf8')
+                const lines = text.split('\n')
+                const at = (index: number) => text.slice(0, index).split('\n').length
+                const excused = (line: number) => lines.slice(Math.max(0, line - 4), line - 1).some((l) => /Exception/.test(l))
+                const out: string[] = []
+                for (const m of text.matchAll(/<(PageHeader|div|header)\b/g)) {
+                    const line = at(m.index!)
+                    if (excused(line)) continue
+                    if (m[1] === 'PageHeader') {
+                        out.push(`${file}:${line}  a page title outside a Page (use Page from @/components/kit/page)`)
+                        continue
+                    }
+                    const tokens = ownClassName(tagAttrs(text, m.index!)).split(/[\s'"`]+/)
+                    if (tokens.includes('border-b') && tokens.some((t) => BAR_HEIGHT.test(t))) {
+                        out.push(`${file}:${line}  a bar sized by hand (use PaneHeader from @/components/kit/page)`)
+                    }
+                }
+                for (const m of text.matchAll(/(?<![\w-])(rowboat-header|spaces-pane-header)(?![\w-])/g)) {
+                    out.push(`${file}:${at(m.index!)}  the ${m[1]} class (use PaneHeader from @/components/kit/page)`)
                 }
                 return out
             })

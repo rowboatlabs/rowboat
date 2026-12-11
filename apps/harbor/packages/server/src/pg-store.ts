@@ -16,6 +16,7 @@ import type {
   TaskStatus,
   ApprovalState,
   Invocation,
+  SpaceTeam,
   InvocationOptionValues,
   InvocationState,
   ChangeSet,
@@ -42,6 +43,8 @@ import {
   type AssetSearchRow,
   type AssetVersionData,
   type MessageSearchRow,
+  type SearchScope,
+  type ThreadSearchRow,
   type Store,
   type StoredAgentCredential,
   StoredAgentHosting,
@@ -60,6 +63,9 @@ import {
   type UnreadSpaceRow,
   type StoredGraphThread,
   type StoredConnection,
+  type StoredWakeUpRun,
+  type WakeUpRunStatus,
+  type WakeUpState,
   type StoredConnectionCall,
   type StoredConnectionEvent,
   type StoredConnectionTrigger,
@@ -586,6 +592,108 @@ function connectionEventOf(r: ConnectionEventRow): StoredConnectionEvent {
 }
 
 export class PgStore implements Store {
+  async recordProfileEmail(memberId: string, email: string | null) {
+    if (email === null) {
+      await this.sql.query('delete from profile_emails where org_id=$1 and member_id=$2', [this.orgId, memberId]);
+      return;
+    }
+    await this.sql.query(`insert into profile_emails(org_id,member_id,email)
+      select org_id,id,$3 from members where org_id=$1 and id=$2 and removed_at is null and deactivated_at is null
+      on conflict (org_id,member_id) do update set email=excluded.email
+      where profile_emails.email is distinct from excluded.email`, [this.orgId, memberId, email]);
+  }
+  async reviewEmails(): Promise<{ id: string; email: string }[]> {
+    return this.sql.query('select member_id as id, email from profile_emails where org_id=$1 and email is not null', [this.orgId]);
+  }
+  async saveSlackCandidates(spaceId: string, workspace: string, people: import('./imports/slack.js').SlackEmailCandidate[]) {
+    await this.sql.query(`insert into slack_suggestions(org_id,space_id,workspace,user_id,email_hash,name,deactivated)
+      select $1,$2,$3,x."userId",x.hash,x.name,x.deactivated from jsonb_to_recordset($4::jsonb)
+        as x("userId" text, hash text, name text, deactivated boolean)
+      where x.hash is not null or exists (select 1 from slack_suggestions p
+        where p.space_id=$2 and p.workspace=$3 and p.user_id=x."userId")
+      on conflict(space_id,workspace,user_id) do update set
+        email_hash=excluded.email_hash, name=excluded.name, deactivated=excluded.deactivated`,
+      [this.orgId, spaceId, workspace, JSON.stringify(people)]);
+  }
+  async setSlackRoster(spaceId: string, memberIds: string[]) {
+    await this.sql.query('update slack_import_sources set member_ids=$3::jsonb where org_id=$1 and space_id=$2',
+      [this.orgId, spaceId, JSON.stringify(memberIds)]);
+  }
+  async onSlackRoster(spaceId: string, workspace: string, userId: string) {
+    const rows = await this.sql.query('select 1 from slack_import_sources where org_id=$1 and space_id=$2 and workspace=$3 and member_ids ? $4',
+      [this.orgId, spaceId, workspace, userId]);
+    return rows.length > 0;
+  }
+  async slackSuggestions(actorId: string, key?: import('@rowboat/spaces-protocol').ReviewSlackSuggestion) {
+    type Suggestion = import('./store.js').StoredSlackSuggestion;
+    const args = key ? [this.orgId, actorId, key.destinations.map(d => d.spaceId), key.workspace, key.userId] : [this.orgId, actorId];
+    const target = key ? 'and p.space_id=any($3::text[]) and p.workspace=$4 and p.user_id=$5' : '';
+    const dismissed = await this.sql.query<{ match: Suggestion }>(`
+      select p.dismissed_match as match from slack_suggestions p join memberships a on a.space_id=p.space_id and a.member_id=$2
+      where p.org_id=$1 and p.dismissed_match is not null ${target}
+      order by p.dismissed_match->>'spaceName',p.space_id,p.workspace,p.user_id`, args);
+    const current = await this.sql.query<Suggestion>(`
+      with pending as (select p.* from slack_suggestions p
+        join memberships a on a.space_id=p.space_id and a.member_id=$2
+        where p.org_id=$1 and p.email_hash is not null and p.dismissed_match is null ${target}
+          and not exists (select 1 from slack_profile_links l where (l.space_id,l.workspace,l.user_id)=(p.space_id,p.workspace,p.user_id))),
+      eligible as (select e.email,min(e.member_id) member_id from profile_emails e
+        join members m on m.org_id=e.org_id and m.id=e.member_id
+        where e.org_id=$1 and m.kind='human' and m.deactivated_at is null and m.removed_at is null
+        and e.email is not null group by e.email having count(*)=1),
+      digests as materialized (select w.workspace,e.*,encode(sha256(convert_to(w.workspace || chr(10) || e.email,'UTF8')),'hex') hash
+        from (select distinct workspace from pending) w cross join eligible e)
+      select p.space_id as "spaceId",p.workspace,p.user_id as "userId",coalesce(p.name,p.user_id) as name,p.deactivated,
+        e.email,e.member_id as "memberId",m.display_name as "memberName",s.name as "spaceName",s.archived,false as dismissed,
+        src.member_ids ? p.user_id as "onRoster"
+      from pending p join digests e on e.workspace=p.workspace and e.hash=p.email_hash
+      join members m on m.org_id=p.org_id and m.id=e.member_id
+      join profile_emails v on v.org_id=m.org_id and v.member_id=m.id and v.email=e.email
+      join spaces s on s.id=p.space_id join slack_import_sources src on src.space_id=s.id and src.workspace=p.workspace
+      order by s.name,p.space_id,p.workspace,p.user_id ${key ? 'for share of m,v' : ''}`,
+      args);
+    return [...current, ...dismissed.map(row => row.match)];
+  }
+  async setSlackSuggestionDismissed(spaceId: string, workspace: string, userId: string, match: import('./store.js').StoredSlackSuggestion | null) {
+    await this.sql.query('update slack_suggestions set dismissed_match=$5::jsonb where org_id=$1 and space_id=$2 and workspace=$3 and user_id=$4',
+      [this.orgId, spaceId, workspace, userId, match ? JSON.stringify({ ...match, dismissed: true }) : null]);
+  }
+  async resolveSlackSuggestion(spaceId: string, workspace: string, userId: string) {
+    await this.sql.query('update slack_suggestions set email_hash=null,dismissed_match=null where org_id=$1 and space_id=$2 and workspace=$3 and user_id=$4',
+      [this.orgId, spaceId, workspace, userId]);
+  }
+  async getSlackProfileLink(spaceId: string, workspace: string, userId: string): Promise<string | undefined> {
+    return (await this.sql.query<{member_id: string}>('select member_id from slack_profile_links where space_id=$1 and workspace=$2 and user_id=$3', [spaceId, workspace, userId]))[0]?.member_id;
+  }
+  async putSlackProfileLink(spaceId: string, workspace: string, userId: string, memberId: string | null): Promise<void> {
+    if (memberId === null) { await this.sql.query('delete from slack_profile_links where space_id=$1 and workspace=$2 and user_id=$3', [spaceId, workspace, userId]); return; }
+    await this.sql.query('insert into slack_profile_links(space_id,workspace,user_id,member_id,org_id) values($1,$2,$3,$4,$5) on conflict(space_id,workspace,user_id) do update set member_id=excluded.member_id', [spaceId,workspace,userId,memberId,this.orgId]);
+  }
+  async getSlackJobByKey(key: string): Promise<import('./store.js').StoredSlackJob | undefined> {
+    const rows = await this.sql.query<{id:string}>('select id from slack_import_jobs where dedupe_key=$1 and org_id=$2', [key,this.orgId]);
+    return rows[0] ? this.getSlackJob(rows[0].id) : undefined;
+  }
+  async putSlackJob(r: import('./store.js').StoredSlackJob): Promise<void> {
+    await this.sql.query(`insert into slack_import_jobs(id, owner_id, dedupe_key, job, payload, org_id) values ($1,$2,$3,$4::jsonb,$5::jsonb,$6)
+      on conflict(id) do update set job=excluded.job, payload=excluded.payload`, [r.job.id, r.ownerId, r.key, JSON.stringify(r.job), r.payload ? JSON.stringify(r.payload) : null,this.orgId]);
+  }
+  async getSlackJob(id: string): Promise<import('./store.js').StoredSlackJob | undefined> {
+    const rows = await this.sql.query<{owner_id:string;dedupe_key:string;job:import('@rowboat/spaces-protocol').SlackImportJob;payload:import('./imports/slack.js').SlackPreview|null}>('select * from slack_import_jobs where id=$1 and org_id=$2',[id,this.orgId]);
+    const r=rows[0]; return r ? {ownerId:r.owner_id,key:r.dedupe_key,job:r.job,payload:r.payload} : undefined;
+  }
+  async listSlackJobs(ownerId?: string): Promise<import('./store.js').StoredSlackJob[]> {
+    const rows = await this.sql.query<{owner_id:string;dedupe_key:string;job:import('@rowboat/spaces-protocol').SlackImportJob}>(ownerId === undefined
+      ? `select owner_id,dedupe_key,job from slack_import_jobs where org_id=$1 and job->>'status' in ('queued','running') order by job->>'createdAt' limit 20`
+      : `select owner_id,dedupe_key,job from slack_import_jobs where owner_id=$1 and org_id=$2 order by (job->>'status' in ('queued','running')) desc, job->>'createdAt' desc limit 100`, ownerId === undefined ? [this.orgId] : [ownerId,this.orgId]);
+    return rows.map(r=>({ownerId:r.owner_id,key:r.dedupe_key,job:r.job,payload:null}));
+  }
+  async getSlackSource(ownerId:string, workspace:string, channelId:string): Promise<string|undefined> {
+    return (await this.sql.query<{space_id:string}>('select space_id from slack_import_sources where owner_id=$1 and workspace=$2 and channel_id=$3 and org_id=$4',[ownerId,workspace,channelId,this.orgId]))[0]?.space_id;
+  }
+  async putSlackSource(ownerId:string, workspace:string, channelId:string, spaceId:string): Promise<void> {
+    await this.sql.query('insert into slack_import_sources(owner_id,workspace,channel_id,space_id,org_id) values($1,$2,$3,$4,$5)',[ownerId,workspace,channelId,spaceId,this.orgId]);
+  }
+
   private readonly als = new AsyncLocalStorage<SqlExecutor>();
 
   /**
@@ -644,9 +752,12 @@ export class PgStore implements Store {
     return this.als.getStore() ?? this.db;
   }
 
-  async withSpaceLock<T>(spaceId: string, fn: () => Promise<T>): Promise<T> {
+  async withSpaceLock<T>(spaceId: string | string[], fn: () => Promise<T>): Promise<T> {
     return this.db.withTransaction(async (tx) => {
-      await tx.query('select pg_advisory_xact_lock(hashtext($1))', [spaceId]);
+      // A sender approval can cover several channels. Consistent ordering avoids competing approvals deadlocking (PR #1381, 2026-12-04).
+      for (const id of Array.isArray(spaceId) ? [...new Set(spaceId)].sort() : [spaceId]) {
+        await tx.query('select pg_advisory_xact_lock(hashtext($1))', [id]);
+      }
       return this.als.run(tx, fn);
     });
   }
@@ -751,6 +862,7 @@ export class PgStore implements Store {
          where org_id = $1 and id = $2`,
         [this.orgId, memberId, at],
       );
+      await tx.query('delete from profile_emails where org_id = $1 and member_id = $2', [this.orgId, memberId]);
       await tx.query('delete from push_tokens where org_id = $1 and member_id = $2', [this.orgId, memberId]);
       await tx.query(
         `update agent_keys set revoked_at = coalesce(revoked_at, $3)
@@ -767,6 +879,7 @@ export class PgStore implements Store {
          where org_id = $1 and id = $2`,
         [this.orgId, memberId, at],
       );
+      await tx.query('delete from profile_emails where org_id = $1 and member_id = $2', [this.orgId, memberId]);
       await tx.query('delete from push_tokens where org_id = $1 and member_id = $2', [this.orgId, memberId]);
       await tx.query(
         `update agent_keys set revoked_at = coalesce(revoked_at, $3)
@@ -1544,14 +1657,20 @@ export class PgStore implements Store {
   // strings arrive pre-quoted from toTsQueryParams — no user text ever
   // reaches tsquery syntax.
 
-  async searchMessages(spaceId: string, query: SearchQuery, limit: number): Promise<MessageSearchRow[]> {
-    if (query.terms.length === 0 && !query.filtered) return [];
-    const params: unknown[] = [spaceId];
-    const param = (v: unknown) => {
-      params.push(v);
-      return `$${params.length}`;
-    };
-    const where = ['m.space_id = $1'];
+  /**
+   * The search scope as a predicate on `alias.space_id` (2026-12-10). A
+   * member's scope is their memberships in this org, joined in the query, so
+   * the space list never leaves the database however many spaces they are in.
+   */
+  private searchScopeSql(scope: SearchScope, alias: string, param: (v: unknown) => string): string {
+    if ('spaceId' in scope) return `${alias}.space_id = ${param(scope.spaceId)}`;
+    return `${alias}.space_id in (select ms.space_id from memberships ms join spaces s on s.id = ms.space_id
+      where ms.member_id = ${param(scope.memberId)} and s.org_id = ${param(this.orgId)})`;
+  }
+
+  /** The conditions a message search hit meets: the scope, the words (or, filters alone, any live message), the filters. */
+  private messageMatchSql(scope: SearchScope, query: SearchQuery, param: (v: unknown) => string): string[] {
+    const where = [this.searchScopeSql(scope, 'm', param)];
     if (query.terms.length > 0) {
       const [groups, wholes] = tsqueryArgs(query);
       where.push(`m.body_tsv @@ ${tsquerySql(param(groups), param(wholes))}`);
@@ -1570,42 +1689,125 @@ export class PgStore implements Store {
       );
     }
     for (const kind of filters.has) where.push(`m.body ~ ${param(HAS_PATTERNS[kind])}`);
+    return where;
+  }
+
+  async searchMessages(scope: SearchScope, query: SearchQuery, limit: number): Promise<MessageSearchRow[]> {
+    if (query.terms.length === 0 && !query.filtered) return [];
+    const params: unknown[] = [];
+    const param = (v: unknown) => {
+      params.push(v);
+      return `$${params.length}`;
+    };
+    const where = this.messageMatchSql(scope, query, param);
+    // Offsets only compare within one space; across spaces, time orders them.
+    const order = 'spaceId' in scope ? 'm.stream_offset desc' : 'm.posted_at desc, m.id desc';
     const rows = await this.sql.query<MessageRow>(
       `select m.* from messages m where ${where.join(' and ')}
-       order by m.stream_offset desc limit ${param(limit)}`,
+       order by ${order} limit ${param(limit)}`,
       params,
     );
     return rows.map((r) => ({ message: rowToMessage(r), snippet: snippetAround(r.body, query) }));
   }
 
-  async searchTopics(spaceId: string, query: SearchQuery, limit: number): Promise<Topic[]> {
+  /**
+   * Threads (2026-12-11): the message matches grouped by thread root, joined
+   * to the threads whose discussion or session title matches the words (the
+   * session's through migration 085's index). A filtered query is about
+   * messages, so it names nothing.
+   */
+  async searchThreads(scope: SearchScope, query: SearchQuery, limit: number): Promise<ThreadSearchRow[]> {
+    if (query.terms.length === 0 && !query.filtered) return [];
+    const params: unknown[] = [];
+    const param = (v: unknown) => {
+      params.push(v);
+      return `$${params.length}`;
+    };
+    const where = this.messageMatchSql(scope, query, param);
+    let named = 'select null::text as space_id, null::text as root_id where false';
+    if (!query.filtered && query.terms.length > 0) {
+      const [groups, wholes] = tsqueryArgs(query);
+      const tsq = tsquerySql(param(groups), param(wholes));
+      named = `select t.space_id, t.root_message_id as root_id from topics t
+          where ${this.searchScopeSql(scope, 't', param)} and t.title_tsv @@ ${tsq}
+        union
+        select s.space_id, s.id as root_id from messages s
+          where ${this.searchScopeSql(scope, 's', param)} and s.session_title is not null
+            and to_tsvector('simple', s.session_title) @@ ${tsq}`;
+    }
+    const rows = await this.sql.query<MessageRow & { matches: number; best_id: string | null; title_match: boolean; hit_at: string }>(
+      `with hits as (
+         select m.space_id, coalesce(m.thread_root, m.id) as root_id, m.id, m.posted_at
+         from messages m where ${where.join(' and ')}
+       ), grouped as (
+         select space_id, root_id, count(*)::int as matches, max(posted_at) as last_match_at,
+                (array_agg(id order by posted_at desc, id desc))[1] as best_id
+         from hits group by space_id, root_id
+       ), named as (${named}
+       ), threads as (
+         select coalesce(g.space_id, n.space_id) as space_id, coalesce(g.root_id, n.root_id) as root_id,
+                coalesce(g.matches, 0) as matches, g.last_match_at, g.best_id, (n.root_id is not null) as title_match
+         from grouped g full outer join named n on n.space_id = g.space_id and n.root_id = g.root_id
+       )
+       select r.*, x.matches, x.best_id, x.title_match, coalesce(x.last_match_at, r.last_reply_at, r.posted_at) as hit_at
+       from threads x join messages r on r.space_id = x.space_id and r.id = x.root_id
+       order by x.title_match desc, x.matches desc, hit_at desc, r.id desc
+       limit ${param(limit)}`,
+      params,
+    );
+    return rows.map((r) => ({
+      root: rowToMessage(r),
+      matches: r.matches,
+      ...(r.best_id ? { bestId: r.best_id } : {}),
+      titleMatch: r.title_match,
+      at: r.hit_at,
+    }));
+  }
+
+  async searchTopics(scope: SearchScope, query: SearchQuery, limit: number): Promise<Topic[]> {
     if (query.terms.length === 0) return [];
+    const params: unknown[] = [];
+    const param = (v: unknown) => {
+      params.push(v);
+      return `$${params.length}`;
+    };
+    const [groups, wholes] = tsqueryArgs(query);
+    const tsq = tsquerySql(param(groups), param(wholes));
     const rows = await this.sql.query<TopicRow>(
-      `${TOPIC_SELECT} where t.space_id = $1 and t.title_tsv @@ ${tsquerySql('$2', '$3')}
-       order by ts_rank(t.title_tsv, ${tsquerySql('$2', '$3')}) desc, t.created_at desc, t.id desc limit $4`,
-      [spaceId, ...tsqueryArgs(query), limit],
+      `${TOPIC_SELECT} where ${this.searchScopeSql(scope, 't', param)} and t.title_tsv @@ ${tsq}
+       order by ts_rank(t.title_tsv, ${tsq}) desc, t.created_at desc, t.id desc limit ${param(limit)}`,
+      params,
     );
     return rows.map(rowToTopic);
   }
 
-  async searchAssets(spaceId: string, query: SearchQuery, limit: number): Promise<AssetSearchRow[]> {
+  async searchAssets(scope: SearchScope, query: SearchQuery, limit: number): Promise<AssetSearchRow[]> {
     if (query.terms.length === 0) return [];
-    const rows = await this.sql.query<AssetRow & { extracted: string | null; content_hit: boolean; path_hit: boolean }>(
-      `select a.id, a.path, a.version, a.updated_at, a.state, v.blob, s.extracted,
-              coalesce(s.tsv @@ ${tsquerySql('$2', '$3')}, false) as content_hit,
-              (a.path ilike all($4::text[])) as path_hit
+    const params: unknown[] = [];
+    const param = (v: unknown) => {
+      params.push(v);
+      return `$${params.length}`;
+    };
+    const [groups, wholes] = tsqueryArgs(query);
+    const tsq = tsquerySql(param(groups), param(wholes));
+    const paths = `${param(toPathPatterns(query))}::text[]`;
+    const rows = await this.sql.query<AssetRow & { space_id: string; extracted: string | null; content_hit: boolean; path_hit: boolean }>(
+      `select a.space_id, a.id, a.path, a.version, a.updated_at, a.state, v.blob, s.extracted,
+              coalesce(s.tsv @@ ${tsq}, false) as content_hit,
+              (a.path ilike all(${paths})) as path_hit
        from assets a
        join asset_versions v on v.space_id = a.space_id and v.asset_id = a.id and v.version = a.version
        left join asset_search s on s.space_id = a.space_id and s.asset_id = a.id
-       where a.space_id = $1 and a.state = 'live'
-         and (coalesce(s.tsv @@ ${tsquerySql('$2', '$3')}, false) or a.path ilike all($4::text[]))
-       order by (a.path ilike all($4::text[])) desc,
-                coalesce(ts_rank(s.tsv, ${tsquerySql('$2', '$3')}), 0) desc,
+       where ${this.searchScopeSql(scope, 'a', param)} and a.state = 'live'
+         and (coalesce(s.tsv @@ ${tsq}, false) or a.path ilike all(${paths}))
+       order by (a.path ilike all(${paths})) desc,
+                coalesce(ts_rank(s.tsv, ${tsq}), 0) desc,
                 a.updated_at desc
-       limit $5`,
-      [spaceId, ...tsqueryArgs(query), toPathPatterns(query), limit],
+       limit ${param(limit)}`,
+      params,
     );
     return rows.map((r) => ({
+      spaceId: r.space_id,
       record: this.assetRow(r),
       ...(r.content_hit && r.extracted ? { snippet: snippetAround(r.extracted, query) } : {}),
     }));
@@ -1613,8 +1815,8 @@ export class PgStore implements Store {
 
   async appendMessage(message: Message): Promise<void> {
     await this.sql.query(
-      `insert into messages (id, space_id, thread_root, author, body, posted_at, stream_offset, reply_count, last_reply_at, anchor_change_set_id, poll, mentions, mentions_here, mentions_rowboat, search_text, approval, summary, people_only, secrets, session_title, calendar_entry, task, chart_proposal, browser_login)
-       values ($1, $2, $3, $4::jsonb, $5, $6, $7, $8, $9, $10, $11::jsonb, $12::jsonb, $13, $14, $15, $16::jsonb, $17, $18, $19::jsonb, $20, $21::jsonb, $22::jsonb, $23::jsonb, $24::jsonb)`,
+      `insert into messages (id, space_id, thread_root, author, body, posted_at, stream_offset, reply_count, last_reply_at, anchor_change_set_id, poll, mentions, mentions_here, mentions_rowboat, search_text, approval, summary, people_only, secrets, session_title, edited_at, deleted_at, calendar_entry, task, chart_proposal, browser_login)
+       values ($1, $2, $3, $4::jsonb, $5, $6, $7, $8, $9, $10, $11::jsonb, $12::jsonb, $13, $14, $15, $16::jsonb, $17, $18, $19::jsonb, $20, $21, $22, $23::jsonb, $24::jsonb, $25::jsonb, $26::jsonb)`,
       [
         message.id,
         message.spaceId,
@@ -1636,6 +1838,8 @@ export class PgStore implements Store {
         message.peopleOnly === true,
         message.secrets ? JSON.stringify(message.secrets) : null,
         message.session?.title ?? null,
+        message.editedAt ?? null,
+        message.deletedAt ?? null,
         message.calendarEntry ? JSON.stringify(message.calendarEntry) : null,
         message.task ? JSON.stringify(message.task) : null,
         message.chartProposal ? JSON.stringify(message.chartProposal) : null,
@@ -2374,6 +2578,20 @@ export class PgStore implements Store {
     return rows.map((r) => r.data);
   }
 
+  // `updatedAt` is an ISO string in UTC, so it orders as text.
+  async listSilentConversations(before: string): Promise<Array<{ agentId: string; spaceId: string; threadRootId: string }>> {
+    const rows = await this.sql.query<{ agent_id: string; space_id: string; thread_root_id: string }>(
+      `select distinct agent_id, space_id, thread_root_id
+       from invocations turn
+       where org_id = $1 and state = 'working' and data->>'updatedAt' < $2 and data->>'foldedAt' is null
+         and exists (select 1 from invocations next
+           where next.org_id = turn.org_id and next.agent_id = turn.agent_id and next.state = 'queued'
+             and next.space_id = turn.space_id and next.thread_root_id = turn.thread_root_id)`,
+      [this.orgId, before],
+    );
+    return rows.map((r) => ({ agentId: r.agent_id, spaceId: r.space_id, threadRootId: r.thread_root_id }));
+  }
+
   async listSpaceInvocations(spaceId: string, threadRootId: string | null, limit: number): Promise<Invocation[]> {
     const rows = await this.sql.query<{ data: Invocation }>(
       `select data from invocations
@@ -2382,6 +2600,19 @@ export class PgStore implements Store {
       [spaceId, this.orgId, threadRootId, limit],
     );
     return rows.map((r) => r.data);
+  }
+
+  // The invoker is the trigger message's author, kept in the object. `created_at` is an ISO string in UTC, so it orders as text.
+  async countSpaceInvocations(spaceId: string, since: string): Promise<SpaceTeam['links']> {
+    const rows = await this.sql.query<{ from_id: string; agent_id: string; count: number; last_at: string }>(
+      `select data->'trigger'->>'authorId' as from_id, agent_id, count(*)::int as count, max(created_at) as last_at
+       from invocations
+       where space_id = $1 and org_id = $2 and created_at >= $3 and state <> 'refused'
+       group by 1, 2
+       order by count desc, from_id, agent_id`,
+      [spaceId, this.orgId, since],
+    );
+    return rows.map((r) => ({ fromId: r.from_id, agentId: r.agent_id, count: r.count, lastAt: r.last_at }));
   }
 
   // --- approvals (spec §8 part 4, 2026-10-01) ------------------------------------
@@ -2455,6 +2686,94 @@ export class PgStore implements Store {
       [spaceId, this.orgId, messageIds],
     );
     return rows.map((r) => r.data);
+  }
+
+  // --- the space agent's wake-ups (2026-12-05; rules and runs since 2026-12-07) ---
+
+  async putWakeUp(spaceId: string, entryId: string, nextRunAt: string | null, at: string): Promise<void> {
+    await this.sql.query(
+      `insert into space_agent_wake_ups (org_id, space_id, entry_id, next_run_at, updated_at) values ($1, $2, $3, $4, $5)
+       on conflict (space_id, entry_id) do update set next_run_at = excluded.next_run_at, updated_at = excluded.updated_at`,
+      [this.orgId, spaceId, entryId, nextRunAt, at],
+    );
+  }
+  async deleteWakeUp(spaceId: string, entryId: string): Promise<void> {
+    await this.sql.query('delete from space_agent_wake_ups where space_id = $1 and entry_id = $2', [spaceId, entryId]);
+    // Runs not yet started go with it; one that ran stays as its record until the space goes.
+    await this.sql.query(`delete from space_agent_wake_runs where space_id = $1 and entry_id = $2 and status = 'pending'`, [spaceId, entryId]);
+  }
+  async listDueWakeUps(now: string, limit: number): Promise<Array<{ spaceId: string; entryId: string; nextRunAt: string }>> {
+    const rows = await this.sql.query<{ space_id: string; entry_id: string; next_run_at: string }>(
+      `select w.space_id, w.entry_id, w.next_run_at from space_agent_wake_ups w join spaces s on s.id = w.space_id
+       where w.org_id = $1 and w.next_run_at is not null and w.next_run_at <= $2 and s.agent_id is not null and not s.archived
+       order by w.next_run_at limit $3`,
+      [this.orgId, now, limit],
+    );
+    return rows.map((r) => ({ spaceId: r.space_id, entryId: r.entry_id, nextRunAt: r.next_run_at }));
+  }
+  async advanceWakeUp(input: { spaceId: string; entryId: string; expected: string; next: string | null; runId: string | null; at: string }): Promise<boolean> {
+    const rows = await this.sql.query<{ taken: number }>(
+      `with taken as (
+         update space_agent_wake_ups set next_run_at = $4, updated_at = $6
+         where space_id = $1 and entry_id = $2 and next_run_at = $3 returning 1
+       ), run as (
+         insert into space_agent_wake_runs (id, org_id, space_id, entry_id, scheduled_for, status, not_before, created_at, updated_at)
+         select $5, $7, $1, $2, $3, 'pending', $6, $6, $6 from taken where $5::text is not null
+         on conflict (space_id, entry_id, scheduled_for) do nothing
+       )
+       select count(*)::int as taken from taken`,
+      [input.spaceId, input.entryId, input.expected, input.next, input.runId, input.at, this.orgId],
+    );
+    return (rows[0]?.taken ?? 0) > 0;
+  }
+  async claimWakeUpRun(workerId: string, now: string): Promise<StoredWakeUpRun | undefined> {
+    const rows = await this.sql.query<{ id: string; space_id: string; entry_id: string; scheduled_for: string; attempts: number }>(
+      `update space_agent_wake_runs set status = 'running', worker_id = $2, locked_at = $3, attempts = attempts + 1, updated_at = $3
+       where id = (
+         select r.id from space_agent_wake_runs r
+         where r.org_id = $1 and r.status = 'pending' and r.not_before <= $3
+           and not exists (select 1 from space_agent_wake_runs o where o.space_id = r.space_id and o.entry_id = r.entry_id and o.status = 'running')
+         order by r.not_before, r.id limit 1 for update skip locked
+       ) and status = 'pending'
+       returning id, space_id, entry_id, scheduled_for, attempts`,
+      [this.orgId, workerId, now],
+    );
+    const r = rows[0];
+    return r ? { id: r.id, spaceId: r.space_id, entryId: r.entry_id, scheduledFor: r.scheduled_for, attempts: r.attempts } : undefined;
+  }
+  async settleWakeUpRun(id: string, patch: { status: WakeUpRunStatus; error?: string; turnId?: string; notBefore?: string }, at: string): Promise<void> {
+    await this.sql.query(
+      `update space_agent_wake_runs set status = $2, error = $3, turn_id = coalesce($4, turn_id), not_before = coalesce($5, not_before),
+         worker_id = null, locked_at = null, updated_at = $6
+       where id = $1 and org_id = $7`,
+      [id, patch.status, patch.error ?? null, patch.turnId ?? null, patch.notBefore ?? null, at, this.orgId],
+    );
+  }
+  async failStaleWakeUpRuns(lockedBefore: string, error: string, at: string): Promise<number> {
+    const rows = await this.sql.query<{ id: string }>(
+      `update space_agent_wake_runs set status = 'failed', error = $3, worker_id = null, locked_at = null, updated_at = $4
+       where org_id = $1 and status = 'running' and locked_at < $2 returning id`,
+      [this.orgId, lockedBefore, error, at],
+    );
+    return rows.length;
+  }
+  async listWakeUpStates(spaceId: string, entryIds: string[]): Promise<Map<string, WakeUpState>> {
+    const states = new Map<string, WakeUpState>();
+    if (entryIds.length === 0) return states;
+    const rules = await this.sql.query<{ entry_id: string; next_run_at: string | null }>(
+      'select entry_id, next_run_at from space_agent_wake_ups where space_id = $1 and entry_id = any($2::text[])',
+      [spaceId, entryIds],
+    );
+    for (const r of rules) states.set(r.entry_id, r.next_run_at ? { nextRunAt: r.next_run_at } : {});
+    const runs = await this.sql.query<{ entry_id: string; scheduled_for: string; status: WakeUpRunStatus; error: string | null; updated_at: string }>(
+      `select distinct on (entry_id) entry_id, scheduled_for, status, error, updated_at from space_agent_wake_runs
+       where space_id = $1 and entry_id = any($2::text[]) order by entry_id, scheduled_for desc`,
+      [spaceId, entryIds],
+    );
+    for (const r of runs) {
+      states.set(r.entry_id, { ...states.get(r.entry_id), lastRun: { scheduledFor: r.scheduled_for, status: r.status, ...(r.error ? { error: r.error } : {}), updatedAt: r.updated_at } });
+    }
+    return states;
   }
 
   // --- the space calendar (2026-11-28, "channel calendar" in rowboat) ------------
@@ -2801,6 +3120,13 @@ export class PgStore implements Store {
        on conflict (org_id, agent_id, space_id, thread_root_id) do update set data = excluded.data, updated_at = excluded.updated_at`,
       [this.orgId, agentId, spaceId, threadRootId, JSON.stringify(data), at],
     );
+  }
+  async findConnectionWorkspace(workspaceId: string): Promise<string[]> {
+    const rows = await this.sql.query<{ agent_id: string }>(
+      `select distinct agent_id from agent_connection_threads where org_id = $1 and data ? 'workspaceId' and data->>'workspaceId' = $2`,
+      [this.orgId, workspaceId],
+    );
+    return rows.map((r) => r.agent_id);
   }
   // --- the space agent's turns (spec §8 The space agent, 2026-12-02) -------------
   async createAgentTurn(spaceId: string, turnId: string, event: unknown): Promise<boolean> {

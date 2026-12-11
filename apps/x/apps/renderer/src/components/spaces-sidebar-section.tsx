@@ -1,3 +1,4 @@
+import { SlackImportDialog } from './spaces/slack-import-preview'
 import { canInvite, useOrgSettings } from '@/hooks/use-org-settings'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Archive, Bell, ChevronDown, ChevronRight, CornerDownRight, Hash, LogIn, MessagesSquare, MoreHorizontal, Settings, Pencil, Plus, RotateCw, UserPlus, Lock } from 'lucide-react'
@@ -24,7 +25,7 @@ import { directAvatarId, isSelfDirect, isSelfDirectUnsupported, markSelfDirectUn
 import { prefetchMembers, useOrgRoster, useSelfDisplayName, usePeopleOnline } from '@/hooks/use-space-members'
 import { isSpaceExpanded, setSpaceExpanded, useSpaceExpansionVersion } from '@/lib/spaces-expansion'
 import type { RailSelection } from '@/lib/spaces-selection'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { needsYouCount, useMyThreads } from '@/lib/spaces-my-threads'
 import { NewSpaceDialog } from '@/components/spaces/new-space-dialog'
 
@@ -73,6 +74,7 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
     let forYou = 0
     for (const [key, badge] of unread) if (key.startsWith(`${org.id}/`)) forYou += badge.forYou
     // The New chat sheet, opened on the screen the click meant: a group, a message, or the menu.
+    const [importing, setImporting] = useState(false)
     const [creating, setCreating] = useState(false)
     // Rename-in-place: the row's label becomes an input.
     const [renamingId, setRenamingId] = useState<string | null>(null)
@@ -93,10 +95,10 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
         setSigningIn(true)
         try {
             await window.ipc.invoke('spaces:signInOrg', { orgId: org.id })
-            toast(`Signed back into ${org.name}`, 'success')
+            toast.success(`Signed back into ${org.name}`)
             onChanged()
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Sign-in failed', 'error')
+            toast.error(err instanceof Error ? err.message : 'Sign-in failed')
         } finally {
             setSigningIn(false)
         }
@@ -110,7 +112,7 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
             await window.ipc.invoke('spaces:renameSpace', { orgId: org.id, spaceId, name })
             onChanged()
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not rename the space', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not rename the space')
         }
     }
 
@@ -142,7 +144,7 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
                 markSelfDirectUnsupported(org.id)
                 setSelfUnsupported(true)
             }
-            toast(selfDirectFailureMessage(org.name, err), 'error')
+            toast.error(selfDirectFailureMessage(org.name, err))
         } finally {
             setOpeningSelf(false)
         }
@@ -415,8 +417,9 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
                     </SidebarMenu>
                 </div>
             )}
-            <NewSpaceDialog orgId={org.id} open={creating} onOpenChange={setCreating} roster={profileRoster} selfIsAdmin={selfIsAdmin}
+            <NewSpaceDialog orgId={org.id} open={creating} onOpenChange={setCreating} roster={profileRoster} selfIsAdmin={selfIsAdmin} onImport={() => setImporting(true)}
                 onCreated={(space) => { onChanged(); onOpenSpace(org.id, space.id) }} />
+            {selfIsAdmin && <SlackImportDialog orgId={org.id} open={importing} onOpenChange={setImporting} onOpenSpace={onOpenSpace} />}
             <NewDirectDialog org={org} open={newDirectOpen} onOpenChange={setNewDirectOpen} onOpened={onOpenSpace} />
             <InviteDialog org={org} open={inviteOpen} onOpenChange={setInviteOpen} />
         </>
@@ -597,7 +600,7 @@ function CollapsibleSpace({ orgId, spaceId, name, showArchived, countOverride, d
     // lines up with the full-width rows above (Browse spaces, Agents). Without
     // discussions there is no gutter (spaces redesign, 2026-10-21): one left edge.
     return <SidebarMenuItem>
-        <div className="spaces-row spaces-rail-row flex items-center rounded-md hover:bg-sidebar-accent has-[[data-active=true]]:bg-sidebar-accent">
+        <div className="spaces-row spaces-rail-row flex items-center rounded-md hover:bg-accent has-[[data-active=true]]:bg-sidebar-accent">
             {count > 0 ? <IconButton size="sm" label={`${expanded ? 'Collapse' : 'Expand'} #${name}`} aria-expanded={expanded}
                 onClick={() => setSpaceExpanded(orgId, spaceId, !expanded)}>
                 <ChevronRight className={cn('size-3.5', expanded && 'rotate-90')} />

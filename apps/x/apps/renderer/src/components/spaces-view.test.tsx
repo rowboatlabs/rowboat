@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { useState, type ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RailSelection } from '@/lib/spaces-selection'
@@ -21,13 +21,19 @@ vi.mock('@/hooks/use-space-chat', () => ({
     useStream: () => fixture.stream, useSpacePresence: () => fixture.presence,
     useSpacesUnreadCounts: () => fixture.map, prefetchThread: vi.fn(), STREAM_READ_KEY: '__stream__',
 }))
-vi.mock('@/hooks/use-space-members', () => ({ usePeopleOnline: () => fixture.online, useSpaceMembers: () => fixture.members, useOrgRoster: () => fixture.members, refreshMembers: vi.fn() }))
+const NO_ROSTERS = new Map()
+vi.mock('@/lib/spaces-feed', () => ({ subscribeSpacesFeed: () => () => {} }))
+vi.mock('@/hooks/use-space-members', () => ({ usePeopleOnline: () => fixture.online, useSpaceMembers: () => fixture.members, useOrgRoster: () => fixture.members, useOrgRosters: () => NO_ROSTERS, refreshMembers: vi.fn() }))
 vi.mock('@/hooks/use-space-invocations', () => ({ useSpaceInvocations: () => fixture.map }))
 vi.mock('@/hooks/use-space-boards', () => ({ noteListingFromEntries: vi.fn() }))
 vi.mock('@/hooks/use-org-settings', () => ({ useOrgSettings: () => ({}), canInvite: () => false }))
+vi.mock('@/lib/spaces-my-threads', async (actual) => ({
+    ...(await actual<typeof import('@/lib/spaces-my-threads')>()),
+    useMyThreads: () => ({ loaded: true, threads: [] }),
+}))
 vi.mock('@/lib/spaces-read-state', () => ({
     useStreamReadOffset: () => 0, useReadStateVersion: () => 0, useUnfollowedThreads: () => new Set(),
-    streamBadge: () => ({ unread: 0, forYou: 0 }), threadsBadge: () => ({ unread: 0, forYou: 0 }), threadBadge: () => ({ unread: 0, forYou: 0 }),
+    streamBadge: () => ({ unread: 0, forYou: 0 }), threadBadge: () => ({ unread: 0, forYou: 0 }),
 }))
 vi.mock('@/lib/spaces-stream-view', () => ({ useStreamView: () => fixture.inline ? 'inline' : 'threads', getStreamView: () => 'threads' }))
 vi.mock('@/lib/analytics', () => ({ spacesTabViewed: vi.fn() }))
@@ -50,7 +56,7 @@ vi.mock('@/components/spaces/activity-view', () => ({ ActivityView: () => null }
 vi.mock('@/components/spaces/space-rail', () => ({ SpaceRail: () => <div data-testid="rail" /> }))
 vi.mock('@/components/spaces/start-here', () => ({ StartHere: () => <div data-testid="start-here" /> }))
 vi.mock('@/components/spaces/space-files-view', () => ({ SpaceFilesView: () => null }))
-vi.mock('@/components/spaces/space-search', () => ({ SpaceSearch: () => null }))
+vi.mock('@/components/spaces/spaces-search-bar', () => ({ SpacesSearchBar: () => null }))
 vi.mock('@/components/spaces/atoms', () => ({ MemberAvatar: () => null, OrgMonogram: () => null }))
 vi.mock('@/components/spaces/member-admin', () => ({ MemberAdminProvider: ({ children }: { children: ReactNode }) => children }))
 vi.mock('@/components/spaces/invocation-lines', () => ({ SpaceInvocationsProvider: ({ children }: { children: ReactNode }) => children }))
@@ -98,14 +104,16 @@ describe('Threads list and pane navigation', () => {
         render(<App />)
         fireEvent.click(screen.getByRole('button', { name: 'By me' }))
         const list = screen.getByRole('region', { name: 'Threads' })
-        fireEvent.scroll(list, { target: { scrollTop: 240 } })
+        // The page's header stays; its body is what scrolls (2026-12-10, the kit's Page).
+        const body = (page: HTMLElement) => page.querySelector<HTMLElement>('[data-slot="page-body"]')!
+        fireEvent.scroll(body(list), { target: { scrollTop: 240 } })
         fireEvent.click(screen.getByRole('button', { name: /^Thread one/ }))
         expect(screen.getByTestId('thread')).toHaveTextContent('one')
         expect(screen.getByTestId('thread')).toHaveAttribute('data-visible', 'true')
         expect(screen.getByTestId('stream')).toHaveAttribute('data-visible', 'false')
         expect(screen.getByRole('region', { name: 'Threads' })).toBe(list)
         expect(list.closest('.hidden')).toBeNull()
-        expect(list.scrollTop).toBe(240)
+        expect(body(list).scrollTop).toBe(240)
         expect(screen.getByRole('separator', { name: 'Resize thread pane' })).toBeInTheDocument()
         fireEvent.click(screen.getByRole('button', { name: /^Thread two/ }))
         expect(screen.getByTestId('thread')).toHaveTextContent('two')
@@ -113,12 +121,12 @@ describe('Threads list and pane navigation', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Back to list' }))
         expect(screen.queryByTestId('thread')).not.toBeInTheDocument()
         expect(screen.getByRole('button', { name: 'By me' })).toHaveAttribute('aria-pressed', 'true')
-        await waitFor(() => expect(list.scrollTop).toBe(240))
+        await waitFor(() => expect(body(list).scrollTop).toBe(240))
         fireEvent.click(screen.getByRole('button', { name: 'Messages' }))
         expect(screen.getByTestId('stream')).toHaveAttribute('data-visible', 'true')
         fireEvent.click(screen.getByRole('button', { name: 'Threads' }))
         expect(screen.getByRole('button', { name: 'By me' })).toHaveAttribute('aria-pressed', 'true')
-        expect(screen.getByRole('region', { name: 'Threads' }).scrollTop).toBe(240)
+        expect(body(screen.getByRole('region', { name: 'Threads' })).scrollTop).toBe(240)
     })
     it('opens a thread from the rail alone in the main pane, and beside the stream otherwise (2026-12-07)', () => {
         fixture.inline = true
@@ -154,4 +162,35 @@ it('does not show an online dot just because a member is viewing the space', () 
     fixture.presence.here = ['me']
     render(<App />)
     expect(screen.getByRole('button', { name: 'Members — 1' })).toBeInTheDocument()
+})
+
+// The board's shortcut is ⌘⇧B (Ctrl+Shift+B), not ⌘4, which the Go menu gives Todo (2026-12-10).
+it('opens the whiteboard on mod+shift+B, and leaves mod+4 to the Go menu', async () => {
+    const analytics = await import('@/lib/analytics')
+    render(<App />)
+    vi.mocked(analytics.spacesTabViewed).mockClear()
+    fireEvent.keyDown(window, { key: '4', ctrlKey: true })
+    expect(analytics.spacesTabViewed).not.toHaveBeenCalled()
+    fireEvent.keyDown(window, { key: 'B', ctrlKey: true, shiftKey: true })
+    expect(analytics.spacesTabViewed).toHaveBeenCalledWith('whiteboard')
+})
+
+// The web's top bar (2026-12-10, "search" in rowboat): the sidebar's one toggle at its left, so the
+// space's header draws no "Show sidebar" of its own, and the open space's Huddle at its right.
+it('puts the sidebar toggle and Huddle in the top bar on the web', () => {
+    render(<SpacesView searchAtTop selection={{ orgId: 'org', spaceId: 'space' }} railSelection={{ kind: 'general' }} onRailSelect={vi.fn()} onSelect={vi.fn()} onSwitchSpace={vi.fn()} />)
+    const bar = document.querySelector<HTMLElement>('.spaces-topbar')!
+    fireEvent.click(within(bar).getByRole('button', { name: 'Hide sidebar' }))
+    expect(within(bar).getByRole('button', { name: 'Show sidebar' })).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: 'Show sidebar' })).toHaveLength(1)
+    expect(within(bar).getByRole('button', { name: 'Huddle' })).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: 'Huddle' })).toHaveLength(1)
+})
+
+it('keeps the sidebar button and Huddle in the header without a top bar (the desktop)', () => {
+    localStorage.setItem('spaces:railOpen', '0')
+    render(<App />)
+    expect(document.querySelector('.spaces-topbar')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Show sidebar' }).closest('header')).not.toBeNull()
+    expect(screen.getByRole('button', { name: 'Huddle' }).closest('header')).not.toBeNull()
 })

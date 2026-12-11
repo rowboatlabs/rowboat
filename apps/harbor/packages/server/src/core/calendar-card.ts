@@ -22,7 +22,12 @@ export function calendarCardBody(entry: CalendarEntry, told: readonly string[], 
   const parts = [`📅 ${title(entry)} · ${describeCalendarWhen(entry)}`];
   if (entry.attendees.length > 0) parts.push(`For ${names(entry.attendees, told, nameOf)}`);
   if (entry.description) parts.push(plain(entry.description));
-  parts.push('_A calendar entry is a record of the plan: nothing runs and no one is reminded when it starts._');
+  // A wake-up is the one entry that runs something (2026-12-05), so its card says that instead.
+  parts.push(
+    entry.wakesSpaceAgent
+      ? '_This wakes the space’s agent each time it starts, with the title and description as what to do._'
+      : '_A calendar entry is a record of the plan: nothing runs and no one is reminded when it starts._',
+  );
   return parts.join('\n\n');
 }
 

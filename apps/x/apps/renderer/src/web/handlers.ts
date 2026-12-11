@@ -1,5 +1,5 @@
 import { generatedOrgSlug, harborChannelHandlers, orgForFlatLink, parseInviteLink, SpacesClient, SpaceSubscriptions } from '@x/spaces-client'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { blobAppUrl } from '@/lib/spaces-presentation'
 import type { ipc, spaces } from '@x/shared'
 import { beginSignIn, getAccessToken, hasSession } from './account'
@@ -12,8 +12,8 @@ import { harborSession } from './session'
 // The Spaces channels, served in the tab: the shared table for everything
 // that is one Harbor call, and the few the browser answers its own way. What
 // needs the desktop's core (the local agent, scheduled sends, uploads by
-// file path, link previews fetched off-page) is left out, and the host
-// refuses it by name.
+// file path) is left out, and the host refuses it by name. Link previews,
+// fetched off-page, are Harbor's (2026-12-09).
 
 type IPCChannels = ipc.IPCChannels
 type Handlers = { [K in keyof IPCChannels]?: (args: IPCChannels[K]['req']) => Promise<IPCChannels[K]['res']> }
@@ -154,11 +154,19 @@ export function webChannelHandlers(emit: (event: spaces.SpacesBusEvent) => void)
         // Huddles (2026-12-01): a window of their own, opened in the click itself.
         'huddle:open': async (args) => {
             // Said here, since only this knows why: the button's own message doesn't.
-            if (!openHuddleWindow(args)) toast('Allow pop-ups for this site to start a huddle', 'error')
+            if (!openHuddleWindow(args)) toast.error('Allow pop-ups for this site to start a huddle')
             return {}
         },
 
-        'spaces:linkPreview': async () => ({ preview: null }),
+        // Link cards (2026-12-09): the browser can't read another site, so
+        // Harbor fetches the page. Any org's Harbor gives the same card for a
+        // public page, and the card has no org of its own, so ask the first.
+        'spaces:linkPreview': async (args) => {
+            const org = orgs.listOrgs()[0]
+            if (!org) return { preview: null }
+            const preview = await orgs.getClient(org.id).linkPreview(args.url).catch(() => null)
+            return { preview }
+        },
         'spaces:listScheduled': async () => ({ items: [] }),
 
         'spaces:bounceLive': async () => {

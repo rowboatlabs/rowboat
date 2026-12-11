@@ -22,11 +22,14 @@ const h = vi.hoisted(() => ({
     ttsState: 'idle' as 'idle' | 'speaking',
     asked: [] as string[],
     threads: [] as Array<string | undefined>,
+    warm: null as null | (() => Promise<{ thread: { spaceId: string; rootMessageId: string } }>),
     answer: Promise.resolve(''),
 }))
 
-vi.mock('@/lib/toast', () => ({ toast: vi.fn() }))
+vi.mock('@/components/kit/toast', () => import('@/test/toast'))
 vi.mock('@/lib/huddle-ask', () => ({
+    // No warm-up unless a test gives one: the rest follow the questions' own thread.
+    warmHuddleAgent: () => (h.warm ? h.warm() : Promise.reject(new Error('no warm-up'))),
     spokenDoing: (a: string) => (a === 'Read pane.tsx' ? 'Still on it, I’m reading pane.tsx now.' : ''),
     stopHuddleQuestion: async (input: { messageId: string }) => { h.stopped.push(input.messageId) },
     postHuddleQuestion: async (input: { question: string; lines?: unknown[]; thread?: { spaceId: string; rootMessageId: string } }) => {
@@ -81,6 +84,7 @@ beforeEach(() => {
     h.ttsState = 'idle'
     h.asked = []
     h.threads = []
+    h.warm = null
     // The floating call's width; jsdom's default (1024) would be full view.
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 400 })
     question = undefined
@@ -224,6 +228,18 @@ describe('HuddleCall', () => {
         act(() => h.handlers!.onUtterance('And the Android icons, are they generated?'))
         await waitFor(() => expect(h.asked).toHaveLength(2))
         expect(h.threads).toEqual([undefined, 'Q1'])
+    })
+
+    it('wakes the agent when the call starts, and asks in its thread without waiting for the warm-up’s reply (2026-12-10)', async () => {
+        h.answer = new Promise(() => {})
+        h.warm = async () => ({ thread: { spaceId: 'DM1', rootMessageId: 'W1' } })
+        render(<HuddleCall orgId="org-1" agentId="A1" agentName="Atlas" briefing="" onHangUp={vi.fn()} />)
+        await waitFor(() => expect(screen.getByRole('button', { name: /Hang up/ })).toBeEnabled())
+        reply = 'Let me check.'
+        question = 'Where is the thread pane rendered?'
+        act(() => h.handlers!.onUtterance('Where do we render the thread pane?'))
+        await waitFor(() => expect(h.asked).toHaveLength(1))
+        expect(h.threads).toEqual(['W1'])
     })
 
     it('checks a question once when the talker asks it again while it is still out (2026-11-25)', async () => {

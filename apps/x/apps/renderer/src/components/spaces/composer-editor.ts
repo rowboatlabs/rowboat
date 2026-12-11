@@ -1,6 +1,7 @@
-import { Extension, Node, mergeAttributes, type Editor, type Command } from '@tiptap/core'
+import { Extension, InputRule, Node, mergeAttributes, type Editor, type Command } from '@tiptap/core'
 import { Fragment, Slice, type Mark, type Node as ProseMirrorNode, type NodeType, type Schema } from '@tiptap/pm/model'
-import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state'
+import { Plugin, PluginKey, TextSelection, type Transaction } from '@tiptap/pm/state'
+import { findWrapping } from '@tiptap/pm/transform'
 import StarterKit from '@tiptap/starter-kit'
 import Link from '@tiptap/extension-link'
 import Image from '@tiptap/extension-image'
@@ -130,13 +131,8 @@ const ChatStarterKit = StarterKit.extend({
             extension.name === 'hardBreak'
                 ? extension.extend({
                     addStorage: () => ({ markdown: { serialize: serializeHardBreak, parse: {} } }),
-                    // 2026-11-07: tiptap's setHardBreak never asks the view to
-                    // scroll, so in a box already at its max height the caret
-                    // dropped below the fold on Shift+Enter. Bring it into view.
-                    addKeyboardShortcuts(this: { editor: Editor }) {
-                        const lineBreak = () => this.editor.chain().setHardBreak().scrollIntoView().run()
-                        return { 'Mod-Enter': lineBreak, 'Shift-Enter': lineBreak }
-                    },
+                    // 2026-12-10: the new-line keys are ChatKeys' (below).
+                    addKeyboardShortcuts: () => ({}),
                 })
                 : extension.name === 'codeBlock'
                     ? extension.extend({
@@ -256,7 +252,7 @@ export const MentionNode = Node.create({
 // of it: a plain-text paste (clipboardTextParser — the fence's lines land
 // verbatim, blank lines included), an HTML paste whose lines arrived as
 // paragraphs (transformPasted), and a fence line typed at the caret
-// (openFenceLine / closeFenceLine, which the hosts wire to Enter and
+// (openFenceLine / closeFenceLine, which ChatKeys wires to Enter and
 // Shift+Enter). The prose around a fence stays literal, as every paste does.
 // ---------------------------------------------------------------------------
 
@@ -454,9 +450,9 @@ export function openFenceLine(editor: Editor): boolean {
 }
 
 /**
- * Enter at the end of a code block whose last line is only a closing fence:
- * the fence line goes and the caret leaves the block — typed markdown's way
- * out (Shift+Enter, the editor's own exit, keeps working). False = not handled.
+ * Enter or Shift+Enter at the end of a code block whose last line is only a
+ * closing fence: the fence line goes and the caret leaves the block — typed
+ * markdown's way out (Enter then sends, 2026-12-10). False = not handled.
  */
 export function closeFenceLine(editor: Editor): boolean {
     const { state } = editor
@@ -538,12 +534,226 @@ const CodeFences = Extension.create({
     },
 })
 
+// ---------------------------------------------------------------------------
+// Sending and multi-line keys, Slack's (2026-12-10, measured key by key in
+// Slack's web composer; the markdown stays ours). Enter sends from anywhere,
+// a code block included. Shift, Mod or Alt+Enter starts a new line in the
+// block the caret is in, and the same key on enough empty lines leaves it:
+// a list on one empty item, a quote or code block on two empty lines (which
+// go). Backspace on a quote's empty last line moves that line out under it.
+// A new line in prose is a hard break, not a paragraph: on screen they are
+// the same, and a break keeps the wire markdown one newline per line.
+// ---------------------------------------------------------------------------
+
+/** The caret lands in a paragraph at `at`: the editor's empty one already there (StarterKit's TrailingNode), else a new one. */
+function landBelow(tr: Transaction, at: number): void {
+    const paragraph = tr.doc.type.schema.nodes.paragraph!
+    const next = tr.doc.nodeAt(at)
+    if (!(next && next.type === paragraph && next.content.size === 0)) tr.insert(at, paragraph.create())
+    tr.setSelection(TextSelection.create(tr.doc, at + 1))
+}
+
+/** Clear a range selection first, as typing over one does. */
+function deleteSelectionFirst(tr: Transaction): void {
+    if (!tr.selection.empty) tr.deleteSelection()
+}
+
+/** New line in a code block; at its end on two empty lines, they go and the caret leaves. */
+function codeNewLine(tr: Transaction): void {
+    const { $from } = tr.selection
+    const block = $from.parent
+    if ($from.parentOffset !== block.content.size || !block.textContent.endsWith('\n\n')) {
+        tr.insertText('\n')
+        return
+    }
+    const before = $from.before()
+    tr.delete($from.pos - 2, $from.pos)
+    if (tr.doc.nodeAt(before)!.content.size === 0) {
+        // Nothing but the empty lines: the block goes.
+        tr.delete(before, before + 2)
+        landBelow(tr, before)
+        return
+    }
+    landBelow(tr, before + tr.doc.nodeAt(before)!.nodeSize)
+}
+
+/**
+ * New line in a quote's paragraph. At its end, on an empty line right after
+ * another (a line being what lies between hard breaks), the two empty lines
+ * go and the caret leaves the quote; a quote left with nothing goes too.
+ * False = not at such a line: the caller breaks the line.
+ */
+function quoteExit(tr: Transaction): boolean {
+    const { $from } = tr.selection
+    const para = $from.parent
+    if ($from.depth < 2 || $from.node(-1).type.name !== 'blockquote') return false
+    if ($from.parentOffset !== para.content.size || $from.index(-1) !== $from.node(-1).childCount - 1) return false
+    const isBreak = (n: ProseMirrorNode | null | undefined) => n?.type.name === 'hardBreak'
+    const last = para.lastChild
+    const prev = para.childCount > 1 ? para.child(para.childCount - 2) : null
+    // Two empty lines: "…<br><br>" or a paragraph that is only "<br>".
+    const trailing = isBreak(last) && isBreak(prev) ? 2 : isBreak(last) && para.childCount === 1 ? 1 : 0
+    if (!trailing) return false
+    const quoteDepth = $from.depth - 1
+    const quoteStart = $from.before(quoteDepth)
+    tr.delete($from.pos - trailing, $from.pos)
+    const quote = tr.doc.nodeAt(quoteStart)!
+    if (quote.textContent === '' && quote.childCount === 1 && quote.firstChild!.childCount === 0) {
+        tr.delete(quoteStart, quoteStart + quote.nodeSize)
+        landBelow(tr, quoteStart)
+    } else {
+        landBelow(tr, quoteStart + quote.nodeSize)
+    }
+    return true
+}
+
+/** Shift/Mod/Alt+Enter: a new line in the caret's block, or out of it (above). Always handled. */
+export function chatNewLine(editor: Editor): boolean {
+    // A typed opening fence becomes a code block (markdown's own way in).
+    if (editor.state.selection.empty && openFenceLine(editor)) return true
+    if (editor.state.selection.empty && closeFenceLine(editor)) return true
+    const { $from } = editor.state.selection
+    if ($from.parent.type.name === 'codeBlock') {
+        return editor.chain().command(({ tr }) => {
+            deleteSelectionFirst(tr)
+            codeNewLine(tr)
+            return true
+        }).scrollIntoView().run()
+    }
+    if (editor.isActive('listItem')) {
+        return editor.chain().command(({ tr }) => {
+            deleteSelectionFirst(tr)
+            return true
+        }).command(({ tr, commands }) => {
+            const { $from: at } = tr.selection
+            return at.parent.content.size === 0 && at.parentOffset === 0 ? commands.liftListItem('listItem') : commands.splitListItem('listItem')
+        }).scrollIntoView().run() || true
+    }
+    let left = false
+    editor.chain().command(({ tr }) => {
+        deleteSelectionFirst(tr)
+        left = quoteExit(tr)
+        return true
+    }).run()
+    if (left) {
+        editor.view.dispatch(editor.state.tr.scrollIntoView())
+        return true
+    }
+    // 2026-11-07: tiptap's setHardBreak never asks the view to scroll, so in
+    // a box at its max height the caret dropped below the fold. Bring it in.
+    return editor.chain().setHardBreak().scrollIntoView().run()
+}
+
+/**
+ * Backspace at a quote's edge, as Slack's: on the quote's empty last line,
+ * the line leaves the quote; at the start of the line right under a quote,
+ * that line joins the quote's last line. False = neither.
+ */
+export function quoteLineBackspace(editor: Editor): boolean {
+    const { $from, empty } = editor.state.selection
+    if (!empty) return false
+    if ($from.parentOffset === 0 && $from.parent.type.name === 'paragraph' && $from.depth === 1 && $from.index(0) > 0) {
+        const above = editor.state.doc.child($from.index(0) - 1)
+        if (above.type.name === 'blockquote') return editor.commands.joinTextblockBackward()
+        return false
+    }
+    if ($from.depth < 2 || $from.node(-1).type.name !== 'blockquote') return false
+    const para = $from.parent
+    if ($from.parentOffset !== para.content.size || para.lastChild?.type.name !== 'hardBreak') return false
+    if ($from.index(-1) !== $from.node(-1).childCount - 1) return false
+    const quoteStart = $from.before($from.depth - 1)
+    const tr = editor.state.tr.delete($from.pos - 1, $from.pos)
+    landBelow(tr, quoteStart + tr.doc.nodeAt(quoteStart)!.nodeSize)
+    editor.view.dispatch(tr.scrollIntoView())
+    return true
+}
+
+/**
+ * Enter: the caller's send. A line that is only an opening fence opens the
+ * block instead (nobody sends a bare ```), and a typed closing fence goes
+ * before the message does. Held back mid-composition (IME). `submit` false =
+ * the host has nothing to send it to; the key then does nothing.
+ */
+export function chatEnter(editor: Editor, submit: () => void): boolean {
+    if (editor.view.composing) return false
+    if (editor.state.selection.empty && openFenceLine(editor)) return true
+    if (editor.state.selection.empty) closeFenceLine(editor)
+    submit()
+    return true
+}
+
+/**
+ * `- `, `* `, `1. ` or `> ` typed at the start of a line under prose opens
+ * that block, as at the start of the box (2026-12-10). A new line in prose is
+ * a hard break, not a paragraph, and the kit's own rules only see a
+ * paragraph's start; Slack's lines are each their own block. The line splits
+ * off its paragraph at the break and is wrapped. Top-level paragraphs only.
+ */
+const lineStartBlockRule = new InputRule({
+    // The text before the caret reads a hard break as "\n" (its renderText)
+    // and any other leaf as "%leaf%"; the handler checks it is a break.
+    find: /(?:\n|%leaf%)([-+*]|\d+[.)]|>)\s$/,
+    handler: ({ state, range, match }) => {
+        const $start = state.doc.resolve(range.from)
+        if ($start.depth !== 1 || $start.parent.type.name !== 'paragraph') return null
+        if ($start.nodeAfter?.type.name !== 'hardBreak') return null
+        const tr = state.tr
+        tr.delete(range.from, range.to)
+        tr.split(range.from)
+        tr.setSelection(TextSelection.create(tr.doc, range.from + 2))
+        const marker = match[1]!
+        const { nodes } = state.schema
+        const [type, attrs] = marker === '>' ? [nodes.blockquote!, null]
+            : /\d/.test(marker) ? [nodes.orderedList!, { start: parseInt(marker, 10) }]
+                : [nodes.bulletList!, null]
+        const block = tr.selection.$from.blockRange()
+        const wrapping = block && findWrapping(block, type, attrs)
+        if (block && wrapping) tr.wrap(block, wrapping)
+    },
+})
+
+export interface ChatKeysOptions {
+    /** Enter's send. Read on every press, so a host can keep it in a ref. */
+    onSubmit: () => void
+}
+
+const ChatKeys = Extension.create<ChatKeysOptions>({
+    name: 'chatKeys',
+    // Ahead of StarterKit's keymaps (list, code block, hard break) and the
+    // core Enter/Backspace: these keys are the chat's. A host's own
+    // handleKeyDown (an open popup) still runs before any keymap.
+    priority: 1000,
+    addOptions() {
+        return { onSubmit: () => {} }
+    },
+    addInputRules() {
+        return [lineStartBlockRule]
+    },
+    addKeyboardShortcuts() {
+        const newLine = () => chatNewLine(this.editor)
+        // Tab stays in the box outside lists (indent there), as in Slack.
+        const tab = () => !this.editor.isActive('listItem')
+        return {
+            Enter: () => chatEnter(this.editor, () => this.options.onSubmit()),
+            'Shift-Enter': newLine,
+            'Mod-Enter': newLine,
+            'Ctrl-Enter': newLine,
+            'Alt-Enter': newLine,
+            Backspace: () => quoteLineBackspace(this.editor),
+            Tab: tab,
+            'Shift-Tab': tab,
+        }
+    },
+})
+
 /**
  * The chat editor's extension set. `getPlaceholder` is read per render so a
- * changing placeholder prop never needs an editor rebuild.
+ * changing placeholder prop never needs an editor rebuild; `onSubmit` is
+ * Enter's send (or save), likewise read per press.
  */
-export function composerExtensions(getPlaceholder: () => string) {
+export function composerExtensions(getPlaceholder: () => string, onSubmit: () => void = () => {}) {
     return [
+        ChatKeys.configure({ onSubmit }),
         // 2026-11-05: No underline — markdown can't carry it, and links pasted
         // from web pages and docs arrive wrapped in underline styling that
         // (inclusive, unlike the link) ran on into whatever was typed next,

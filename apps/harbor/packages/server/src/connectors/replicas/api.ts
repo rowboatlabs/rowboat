@@ -85,6 +85,8 @@ export const THINKING_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'
 
 export interface ReplicasApi {
   environments(): Promise<ReplicasEnvironment[]>;
+  /** The Replicas organization this key belongs to, read off its environments (each carries `organization_id`); undefined when it has none. */
+  organization(): Promise<string | undefined>;
   /** A coding agent's models on the account's inference provider, and its default (null: one must be picked). */
   models(codingAgent: string): Promise<{ models: Array<{ id: string; name: string }>; defaultModel: string | null }>;
   create(input: {
@@ -115,8 +117,8 @@ export interface ReplicasApi {
   /** Workspaces this key created through the API, newest first. */
   recent(limit: number): Promise<Array<{ id: string; name: string }>>;
   chats(workspaceId: string): Promise<ReplicasChat[]>;
-  /** The newest `limit` events of a chat's history. */
-  history(workspaceId: string, chatId: string, limit: number): Promise<AgentEvent[]>;
+  /** A page of a chat's history, oldest event first: its newest `limit`, or those before `cursor`. `before` is the cursor of the page before it, null at the start. */
+  history(workspaceId: string, chatId: string, limit: number, cursor?: string): Promise<{ events: AgentEvent[]; before: string | null }>;
   /** The workspace's event stream until `signal` aborts or the stream ends. */
   events(workspaceId: string, signal: AbortSignal): AsyncGenerator<EngineEvent>;
 }
@@ -146,6 +148,11 @@ export function replicasApi(key: string, base = REPLICAS_API): ReplicasApi {
       // "Global" (is_global) is the layer merged under every environment, not one to work in.
       const body = await call<{ environments?: Array<{ id: string; name: string; is_global?: boolean }> }>('/v1/environments');
       return (body.environments ?? []).filter((e) => e.is_global !== true).map(({ id, name }) => ({ id, name }));
+    },
+    async organization() {
+      // The Global layer counts here: every key's org has one, even before its first environment.
+      const body = await call<{ environments?: Array<{ organization_id?: string }> }>('/v1/environments');
+      return body.environments?.find((e) => typeof e.organization_id === 'string')?.organization_id;
     },
     async models(codingAgent) {
       const body = await call<{ models?: Array<{ id: string; displayName?: string }>; defaultModel?: string | null }>(
@@ -209,11 +216,12 @@ export function replicasApi(key: string, base = REPLICAS_API): ReplicasApi {
       const body = await call<{ chats?: ReplicasChat[] }>(`/v1/replica/${encodeURIComponent(workspaceId)}/chats`);
       return body.chats ?? [];
     },
-    async history(workspaceId, chatId, limit) {
-      const body = await call<{ events?: AgentEvent[] }>(
-        `/v1/replica/${encodeURIComponent(workspaceId)}/history?chat_id=${encodeURIComponent(chatId)}&limit=${limit}`,
+    async history(workspaceId, chatId, limit, cursor) {
+      // The OpenAPI spells the cursor in snake case, where the live API has used camel case for the queue (below): take either.
+      const body = await call<{ events?: AgentEvent[]; before_cursor?: string | null; beforeCursor?: string | null }>(
+        `/v1/replica/${encodeURIComponent(workspaceId)}/history?chat_id=${encodeURIComponent(chatId)}&limit=${limit}${cursor ? `&before_cursor=${encodeURIComponent(cursor)}` : ''}`,
       );
-      return body.events ?? [];
+      return { events: body.events ?? [], before: body.before_cursor ?? body.beforeCursor ?? null };
     },
     async *events(workspaceId, signal) {
       let res: Response;
@@ -246,6 +254,10 @@ const steeredAt = (q: QueuedWire): boolean => Boolean(q.steeredAt ?? q.steered_a
 export async function* parseServerSentEvents(body: ReadableStream<Uint8Array>, signal: AbortSignal): AsyncGenerator<EngineEvent> {
   const decoder = new TextDecoder();
   const reader = body.getReader();
+  // Ends a read in progress. Fetch's own link from the signal to the body can be garbage collected, leaving the
+  // read waiting for whatever Replicas sends next (2026-12-10).
+  const onAbort = (): void => void reader.cancel().catch(() => {});
+  signal.addEventListener('abort', onAbort, { once: true });
   let buffer = '';
   try {
     while (!signal.aborted) {
@@ -274,6 +286,7 @@ export async function* parseServerSentEvents(body: ReadableStream<Uint8Array>, s
     if (signal.aborted) return;
     throw new ReplicasError(0, `Replicas's event stream broke: ${(err as Error).message}`);
   } finally {
+    signal.removeEventListener('abort', onAbort);
     reader.releaseLock();
   }
 }

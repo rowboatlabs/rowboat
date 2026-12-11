@@ -232,7 +232,7 @@ function Checks({ agentName, checks, onStop, onOpenThread, wide }: HuddleStagePr
             <AnimatePresence initial={false}>
                 {checks.slice(0, SHOWN_CHECKS).map((c) => {
                     const thread = c.thread
-                    const doing = c.doing ? shortDoing(c.doing) : c.question
+                    const doing = `${c.agentName ? `${c.agentName}: ` : ''}${c.doing ? shortDoing(c.doing) : c.question}`
                     return (
                         <motion.div
                             key={c.id}
@@ -248,7 +248,7 @@ function Checks({ agentName, checks, onStop, onOpenThread, wide }: HuddleStagePr
                             {thread ? (
                                 <TextButton type="button" variant="muted" onClick={() => onOpenThread(thread)} tooltip={`${c.question}\nOpen the thread`} className="min-w-0 truncate">{doing}</TextButton>
                             ) : (
-                                <span className="min-w-0 truncate" title={`Asked ${agentName}: ${c.question}`}>{doing}</span>
+                                <span className="min-w-0 truncate" title={`Asked ${c.agentName ?? agentName}: ${c.question}`}>{doing}</span>
                             )}
                             <span className="-ml-2 shrink-0 tabular-nums">· <Since at={c.askedAt} /></span>
                             <Button type="button" variant="ghost" size={wide ? 'default' : 'sm'} onClick={() => onStop(c.id)} aria-label={`Stop checking: ${c.question}`} className={cn('shrink-0', !wide && 'ml-auto')}>
@@ -350,7 +350,8 @@ function Words(props: HuddleStageProps & { wide: boolean; compact: boolean }) {
                     {items.map((item, i) => {
                         if (item.who === 'notes') return <Notes key={item.key} notes={item.notes} wide={wide} />
                         if (item.who === 'answer') {
-                            const answer = answered.filter((a) => a.question === item.question).at(-1)
+                            // With the manager, the line names who answered (use-huddle-work's answerLine).
+                            const answer = answered.filter((a) => (a.agentName ? `${a.agentName}, on ${a.question}` : a.question) === item.question).at(-1)
                             return <Answer key={item.key} question={item.question} answer={answer} onOpenThread={onOpenThread} />
                         }
                         const now = i === current

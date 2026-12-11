@@ -2,10 +2,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEven
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { CONNECTION_NAME_MAX, CONNECTION_TRIGGERS_MAX } from '@x/shared/dist/spaces.js'
-import {
-    AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
-    AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
-} from '@/components/kit/alert-dialog'
+import { ConfirmDialog } from '@/components/kit/confirm-dialog'
 import { Badge } from '@/components/kit/badge'
 import { Button, RowButton, TextButton } from '@/components/kit/button'
 import { Card } from '@/components/kit/card'
@@ -20,10 +17,10 @@ import {
     type CallState, type ConfigField, type ConfigValues,
 } from '@/lib/spaces-connections'
 import { formatFeedTime, formatFullTimestamp } from '@/lib/spaces-presentation'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { ConnectionLogo } from './connection-logo'
 import { SearchField } from '@/components/kit/search-field'
-import { EmptyState, SectionTitle, Spinner } from '@/components/kit/page'
+import { EmptyState, LoadingState, SectionTitle, Spinner } from '@/components/kit/page'
 
 // Space settings → Connections (spec §8 Space connections, 2026-11-28, "channel
 // has direct connections" in the rowboat space): an org admin connects an app
@@ -148,7 +145,7 @@ export function SpaceConnectionsPanel({ org, space, names, writable }: {
                 </Card>
             )}
             {listed && !listed.available && <Card asChild size="sm" className="mt-6 text-base text-muted-foreground"><p role="status">This server connects no apps to spaces.</p></Card>}
-            {listed?.available && listed.connections.length === 0 && <EmptyState align="center" title="No apps are connected to this space." />}
+            {listed?.available && listed.connections.length === 0 && <EmptyState title="No apps are connected to this space" />}
 
             {listed && listed.connections.length > 0 && (
                 <ul className="mt-3 divide-y divide-border">
@@ -416,7 +413,7 @@ function ConnectionEditor({ org, space, connection, creator, events, filterAvail
                 ...(active && types && !eventless ? { triggers: drafts.map((d) => ({ slug: d.slug, config: configFromValues(fieldsOf.get(d.slug) ?? [], d.values, d.saved) })) } : {}),
             })
             await onChanged()
-            toast(`Saved ${trimmed}`, 'success')
+            toast.success(`Saved ${trimmed}`)
             onClose()
         } catch (err) {
             // As Harbor worded it ("Issue created needs team_id"). A name sent with refused triggers was still saved, so the row is read again.
@@ -680,7 +677,7 @@ function SkippedEvents({ id, org, space, connection, showScore }: {
     return (
         <div id={id} className="mt-2 sm:ml-16">
             {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-            {!events && !error && <p role="status" className="text-sm text-muted-foreground">Loading…</p>}
+            {!events && !error && <LoadingState size="sm" />}
             {events && events.length === 0 && <p className="text-sm text-muted-foreground">Nothing was skipped.</p>}
             {events && events.length > 0 && (
                 <ul aria-label="Skipped events" className="divide-y divide-border">
@@ -735,7 +732,7 @@ function AgentActivity({ id, org, space, connection, names }: {
     return (
         <div id={id} className="mt-2 sm:ml-16">
             {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-            {!calls && !error && <p role="status" className="text-sm text-muted-foreground">Loading…</p>}
+            {!calls && !error && <LoadingState size="sm" />}
             {calls && calls.length === 0 && <p className="text-sm text-muted-foreground">No agent has used {connection.app.name} through this connection.</p>}
             {calls && calls.length > 0 && (
                 <ul aria-label="Agent activity" className="divide-y divide-border">
@@ -880,34 +877,21 @@ function DisconnectDialog({ org, space, connection, onClose, onDisconnected }: {
     onClose: () => void
     onDisconnected: () => void
 }) {
-    const [busy, setBusy] = useState(false)
+    // The kit's ConfirmDialog (2026-12-10): busy while the server works, and a refusal
+    // is said on the dialog, which stays open to try again.
     const disconnect = async () => {
-        setBusy(true)
         try {
             await window.ipc.invoke('spaces:deleteSpaceConnection', { orgId: org.id, spaceId: space.id, connectionId: connection.id })
-            toast(`Disconnected ${connection.name}`, 'success')
-            onDisconnected()
         } catch (err) {
-            toast(refusalText(err, 'Could not disconnect it'), 'error')
-            setBusy(false)
+            throw new Error(refusalText(err, 'Could not disconnect it'))
         }
+        toast.success(`Disconnected ${connection.name}`)
+        onDisconnected()
     }
     return (
-        <AlertDialog open onOpenChange={(open) => { if (!open && !busy) onClose() }}>
-            <AlertDialogContent>
-                <AlertDialogHeader>
-                    <AlertDialogTitle>Disconnect {connection.name}?</AlertDialogTitle>
-                    <AlertDialogDescription>
-                        {connection.app.name} stops posting in {space.name}, agents here can no longer use it, and its authorisation is removed. What it already posted stays.
-                    </AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                    <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
-                    <AlertDialogAction variant="destructive" disabled={busy} onClick={(event) => { event.preventDefault(); void disconnect() }}>
-                        {busy ? 'Disconnecting…' : 'Disconnect'}
-                    </AlertDialogAction>
-                </AlertDialogFooter>
-            </AlertDialogContent>
-        </AlertDialog>
+        <ConfirmDialog open onOpenChange={(open) => { if (!open) onClose() }} onConfirm={disconnect}
+            title={`Disconnect ${connection.name}?`}
+            description={`${connection.app.name} stops posting in ${space.name}, agents here can no longer use it, and its authorisation is removed. What it already posted stays.`}
+            confirmLabel="Disconnect" destructive />
     )
 }

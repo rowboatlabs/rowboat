@@ -17,7 +17,7 @@ import { allDone, doingLine, linkLabel, madeOf } from '@/lib/huddle-words'
 import { invokeSpace } from '@/lib/spaces-invoke'
 import { useSpaceAccess } from '@/lib/spaces-access'
 import { formatFeedTime } from '@/lib/spaces-presentation'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { cn } from '@/lib/utils'
 import { Button, IconButton, Pressable, RowButton, TextButton } from '@/components/kit/button'
 import { Input } from '@/components/kit/input'
@@ -163,7 +163,7 @@ function Act({ orgId, message, progress, agent, tasks }: { orgId: string; messag
             })
             noteInvocations(orgId, message.spaceId, res.invocations)
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not send it', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not send it')
         } finally {
             setPosting(false)
         }
@@ -256,7 +256,7 @@ function AddTask({ orgId, message, agent, next }: { orgId: string; message: spac
             noteInvocations(orgId, message.spaceId, res.invocations)
             setTitle('')
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not add it', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not add it')
         } finally {
             setPosting(false)
         }

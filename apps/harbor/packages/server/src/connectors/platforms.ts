@@ -1,5 +1,6 @@
-import { BUILT_IN_CONNECTION, HARBOR_RUN_CONNECTIONS, type Member, type ServerFrame } from '@rowboat/spaces-protocol';
+import { BUILT_IN_CONNECTION, HARBOR_RUN_CONNECTIONS, type CalendarEntry, type Member, type ServerFrame } from '@rowboat/spaces-protocol';
 import type { ActorCtx } from '../core/kernel.js';
+import type { WakeUpOutcome } from './space-agent/wake-ups.js';
 import type { CredentialTarget, PlatformSetup } from '../core/agents.js';
 import type { HarborService } from '../service.js';
 import { agent37Platform } from './agent37/index.js';
@@ -8,6 +9,7 @@ import { calPlatform } from './cal/index.js';
 import { conductorPlatform } from './conductor/index.js';
 import { maritimePlatform } from './maritime/index.js';
 import { posthogPlatform } from './posthog/index.js';
+import type { WorkspaceIdentityOptions } from './replicas/identity.js';
 import { replicasPlatform } from './replicas/index.js';
 
 // Connectors Harbor runs (spec §8 Connectors, 2026-09-30): for an agent whose
@@ -50,6 +52,8 @@ export interface ConnectorEnv {
 
 export interface RunningConnector {
   stop(): Promise<void>;
+  /** Run the turn for a calendar entry that wakes this agent (2026-12-05), to its end: only the space agent's connector does. */
+  wakeUp?(entry: CalendarEntry, signal: AbortSignal): Promise<WakeUpOutcome>;
 }
 
 export interface ConnectorPlatform {
@@ -74,6 +78,15 @@ export interface ConnectorPlatform {
    * leaves unsaid. Absent = the platform sends none.
    */
   alert?(payload: unknown): string | undefined;
+  /**
+   * The platform signs tokens naming its workspaces (Replicas workspace
+   * identity, 2026-12-10): where to verify them, and the platform
+   * organization a credential belongs to, which a token's must match.
+   */
+  workspaceIdentity?: {
+    options: WorkspaceIdentityOptions;
+    organization(secret: string): Promise<string | undefined>;
+  };
 }
 
 /** One entry per connection in HARBOR_RUN_CONNECTIONS, and Jev's, the one built in (2026-10-07). */

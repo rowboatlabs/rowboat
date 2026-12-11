@@ -71,7 +71,7 @@ export function ComposioConnectCard({
   const displayName = toolkitDisplayName || toolkitSlug;
 
   return (
-    <Card size="sm" className="not-prose mb-4 flex items-center gap-3">
+    <Card size="sm" className="mb-4 flex items-center gap-3">
       {/* Toolkit initial */}
       <div className="size-7 rounded-xs bg-muted flex items-center justify-center flex-shrink-0">
         <span className="text-sm font-bold text-muted-foreground">

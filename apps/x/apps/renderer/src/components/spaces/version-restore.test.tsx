@@ -4,11 +4,11 @@ import type { spaces } from '@x/shared'
 import type { OrgWithSpaces } from '@/hooks/use-spaces'
 import { FileColumn, RestoreVersionDialog } from './files-tab'
 import { isRestorableChangeSet } from '@/lib/spaces-presentation'
+import { clearToasts, toastsShown } from '@/test/toast'
 
 vi.mock('@/components/markdown-editor', () => ({ MarkdownEditor: () => null }))
 vi.mock('@/components/rich-markdown-viewer', () => ({ RichMarkdownViewer: () => null }))
-const toasts: { message: string; kind: string }[] = []
-vi.mock('@/lib/toast', () => ({ toast: (message: string, kind: string) => { toasts.push({ message, kind }) } }))
+vi.mock('@/components/kit/toast', () => import('@/test/toast'))
 
 const org = { id: 'org', address: 'spaces.example.com' } as OrgWithSpaces
 const space = { id: '01ARZ3NDEKTSV4RRFFQ69G5FAV', name: 'Team' } as spaces.Space
@@ -40,7 +40,7 @@ let proposals: spaces.SpacesProposeInput[]
 let responses: unknown[]
 
 beforeEach(() => {
-    toasts.length = 0
+    clearToasts()
     versions = { 1: { content: 'first' }, 2: { content: 'second' }, 3: { content: 'third' } }
     history = [changeSet({ resultVersion: 3 }), changeSet({ resultVersion: 2 }), changeSet({ resultVersion: 1, baseVersion: 0 })]
     head = 3
@@ -116,7 +116,7 @@ describe('restoring from the history panel', () => {
         // v2's content, proposed against the head — a new version, not a rewind.
         expect(proposals[0]).toMatchObject({ assetId: ASSET_ID, baseVersion: 3, newContent: 'second', reason: 'restore to v2' })
         expect(proposals[0]).not.toHaveProperty('assetPath')
-        await waitFor(() => expect(toasts.at(-1)).toEqual({ message: 'Restored v2 - now v4', kind: 'success' }))
+        await waitFor(() => expect(toastsShown().at(-1)).toEqual({ message: 'Restored v2 - now v4', kind: 'success' }))
     })
 
     it('leaves the head alone when the confirmation is cancelled', async () => {
@@ -198,8 +198,8 @@ describe('RestoreVersionDialog', () => {
         responses = [{ outcome: 'conflict', currentVersion: 7, currentContent: 'theirs', regions: [], recentHistory: [] }]
         const { confirm, onClose, onRestored } = open()
         confirm()
-        await waitFor(() => expect(toasts.at(-1)?.kind).toBe('error'))
-        expect(toasts.at(-1)?.message).toContain("it's now v7")
+        await waitFor(() => expect(toastsShown().at(-1)?.kind).toBe('error'))
+        expect(toastsShown().at(-1)?.message).toContain("it's now v7")
         expect(onClose).not.toHaveBeenCalled()
         // The pane underneath still refreshes — the file really did move on.
         expect(onRestored).toHaveBeenCalled()
@@ -216,14 +216,14 @@ describe('RestoreVersionDialog', () => {
         const { confirm, onClose } = open()
         confirm()
         await waitFor(() => expect(onClose).toHaveBeenCalled())
-        expect(toasts.at(-1)).toEqual({ message: 'Restored v2 with concurrent changes folded in - now v8', kind: 'success' })
+        expect(toastsShown().at(-1)).toEqual({ message: 'Restored v2 with concurrent changes folded in - now v8', kind: 'success' })
     })
 
     it('surfaces a failure and stays open for a retry', async () => {
         responses = [new Error('Connection lost')]
         const { confirm, onClose } = open()
         confirm()
-        await waitFor(() => expect(toasts.at(-1)).toEqual({ message: 'Connection lost', kind: 'error' }))
+        await waitFor(() => expect(toastsShown().at(-1)).toEqual({ message: 'Connection lost', kind: 'error' }))
         expect(onClose).not.toHaveBeenCalled()
         expect(screen.getByRole('button', { name: 'Restore v2' })).toBeEnabled()
     })

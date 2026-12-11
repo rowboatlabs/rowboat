@@ -3,6 +3,7 @@ import {
   CHARTER_PATH,
   ConnectorCapabilities,
   JEV_KIND,
+  TEAM_DAYS_DEFAULT,
   aloneWithSpaceAgent,
   takesUnaddressed,
   type ActingMode,
@@ -19,6 +20,7 @@ import {
   type Message,
   type ServerFrame,
   type Space,
+  type SpaceTeam,
 } from '@rowboat/spaces-protocol';
 import { HarborError } from '../errors.js';
 import { canCancelQueuedInvocation, canDecideApproval, canDecideSuperAgentRequest, canStopInvocation, enforce, invocationRefusal } from '../policy.js';
@@ -38,11 +40,15 @@ const TERMINAL = new Set<InvocationState>(['done', 'failed', 'cancelled', 'refus
 
 /**
  * A working invocation that has reported nothing for this long counts as
- * failed when its conversation next needs the turn. Connectors report
- * `working` again as a heartbeat. Pending (delivered to a connector that is
- * away) and waiting (on a person) never time out: durability is the point.
+ * failed when its conversation needs the turn: as a message arrives, or while
+ * one waits behind it. Connectors report `working` again as a heartbeat.
+ * Pending (delivered to a connector that is away) and waiting (on a person)
+ * never time out: durability is the point.
  */
 const WORKING_TIMEOUT_MS = 30 * 60 * 1000;
+
+/** How often conversations with a message waiting are checked for a turn gone silent. */
+const SILENT_CHECK_MS = 60_000;
 
 /** How many of a space's invocations a listing returns, newest first. */
 const LIST_LIMIT = 100;
@@ -85,7 +91,43 @@ export class Invocations {
   // enter history, and terminal frames free it on every exit path (2026-11-01).
   private readonly activityHistory = new Map<string, InvocationActivity[]>();
 
+  private timer: NodeJS.Timeout | undefined;
+  private checking: Promise<void> | undefined;
+
   constructor(private readonly k: Kernel) {}
+
+  // --- turns gone silent ---------------------------------------------------------
+
+  /**
+   * Check every minute for a message waiting behind a turn gone silent
+   * (2026-12-10). Only an arriving message used to check, so one already
+   * queued waited for another to come. Not at once: after a restart the
+   * connectors first get to report what they picked back up.
+   */
+  start(everyMs = SILENT_CHECK_MS): void {
+    if (this.timer || this.k.readOnly) return;
+    this.timer = setInterval(() => {
+      this.checking ??= this.failSilent()
+        .catch((err) => console.log('[harbor] invocations: silent check failed', (err as Error).message))
+        .finally(() => (this.checking = undefined));
+    }, everyMs);
+  }
+
+  async stop(): Promise<void> {
+    if (this.timer) clearInterval(this.timer);
+    this.timer = undefined;
+    await this.checking;
+  }
+
+  private async failSilent(): Promise<void> {
+    if (this.k.readOnly) return;
+    const before = new Date(Date.parse(this.k.now()) - WORKING_TIMEOUT_MS).toISOString();
+    for (const { agentId, spaceId, threadRootId } of await this.k.store.listSilentConversations(before)) {
+      const out: InvocationOutbox = [];
+      await this.k.locked(spaceId, () => this.settle(agentId, spaceId, threadRootId, out));
+      this.flush(out);
+    }
+  }
 
   // --- the trigger: Feed.postMessage calls this inside its space lock ------------
 
@@ -481,6 +523,13 @@ export class Invocations {
   async listForSpace(ctx: ActorCtx, spaceId: string, threadRootId?: string): Promise<Invocation[]> {
     await this.k.requireReadableSpace(ctx, spaceId);
     return (await this.k.store.listSpaceInvocations(spaceId, threadRootId ?? null, LIST_LIMIT)).map((i) => this.withActivityHistory(i));
+  }
+
+  /** Who asked which agent for work in a space over the last `days` (getSpaceTeam, 2026-12-09): whoever may read the space. */
+  async teamOfSpace(ctx: ActorCtx, spaceId: string, days: number = TEAM_DAYS_DEFAULT): Promise<SpaceTeam> {
+    await this.k.requireReadableSpace(ctx, spaceId);
+    const since = new Date(Date.parse(this.k.now()) - days * 86_400_000).toISOString();
+    return { since, links: await this.k.store.countSpaceInvocations(spaceId, since) };
   }
 
   /**

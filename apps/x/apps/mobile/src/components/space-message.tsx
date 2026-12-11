@@ -9,6 +9,7 @@ import { spaces } from '@x/shared';
 
 import { ChatMarkdown } from '@/components/markdown';
 import { MessageLinkPreviews } from '@/components/link-preview-card';
+import { MessageLinkCards, MessageLinkChip } from '@/components/message-link';
 import { PollCard } from '@/components/poll-card';
 import { SpaceBlobImage, parseBlobLink } from '@/components/space-blob-image';
 import { EmojiPicker } from '@/components/emoji-picker';
@@ -186,13 +187,15 @@ function MentionChip({ label, onPress }: { label: string; onPress?: () => void }
 
 /**
  * Markdown link rule: a file link is a file label (📄 name, no underline), a
- * mention is a chip; other links keep the default look. Taps go through
- * onLinkPress either way.
+ * mention is a chip, a message link names the message (2026-12-11,
+ * MessageLinkChip); other links keep the default look. Taps go through
+ * onLinkPress, except a message link's, which opens its thread.
  */
-export function fileLinkRule(labelColor: string) {
+export function fileLinkRule(labelColor: string, memberNames?: ReadonlyMap<string, string>) {
   return (node: LinkNode, children: ReactNode, _parent: unknown, styles: { link?: object }, onLinkPress?: (url: string) => boolean) => {
     const href = String(node.attributes.href ?? '');
     if (MENTION_HREF_RE.test(href)) return <MentionChip key={node.key} label={nodeText(node)} onPress={href.startsWith(MEMBER_HREF) ? () => onLinkPress?.(href) : undefined} />;
+    if (spaces.parseOrgUrl(href)?.kind === 'message') return <MessageLinkChip key={node.key} url={href} label={nodeText(node)} memberNames={memberNames} />;
     const file = parseAssetLink(href) !== null;
     return (
       <Text
@@ -420,12 +423,12 @@ export const MessageRow = memo(function MessageRow({
 }) {
   const colors = useColors();
   const dark = colors.isDark;
-  const name = member ? memberLabel(member) : message.author.memberId;
-  const agent = message.author.actingMode !== 'direct';
+  const name = message.author.slack?.name ?? (member ? memberLabel(member) : message.author.memberId);
+  const agent = !message.author.slack && message.author.actingMode !== 'direct';
   // A send not yet confirmed (2026-11-13): faded, and no actions — it has no
   // real id for reactions, edits, deletes or a thread yet.
   const pending = isPending(message);
-  const openAuthor = pending || !onOpenMember ? undefined : () => onOpenMember(message.author.memberId);
+  const openAuthor = pending || !onOpenMember || message.author.slack ? undefined : () => onOpenMember(message.author.memberId);
   const longPress = pending ? undefined : () => {
     if (process.env.EXPO_OS === 'ios') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     onLongPress(message);
@@ -446,9 +449,9 @@ export const MessageRow = memo(function MessageRow({
     () => ({
       image: (node: { key: string; attributes: { src?: string } }) =>
         node.attributes.src ? <SpaceBlobImage key={node.key} src={node.attributes.src} org={org} /> : null,
-      link: fileLinkRule(colors.label),
+      link: fileLinkRule(colors.label, memberNames),
     }),
-    [colors.label, org],
+    [colors.label, org, memberNames],
   );
   // Stable, so the body's markdown isn't re-parsed when the row re-renders (#1449).
   const onLinkPress = useCallback(
@@ -527,7 +530,7 @@ export const MessageRow = memo(function MessageRow({
         <Text style={{ fontSize: 15, fontWeight: '600', color: colors.label }}>
           {(name[0] ?? '?').toUpperCase()}
         </Text>
-        {member?.avatarUrl ? <AuthedImage url={member.avatarUrl} style={{ position: 'absolute', top: 0, left: 0, width: 34, height: 34 }} /> : null}
+        {!message.author.slack && member?.avatarUrl ? <AuthedImage url={member.avatarUrl} style={{ position: 'absolute', top: 0, left: 0, width: 34, height: 34 }} /> : null}
       </Pressable>
       <View style={{ flex: 1 }}>
         {/* The pill stays out of the baseline row (2026-11-30): with a bordered box
@@ -536,7 +539,7 @@ export const MessageRow = memo(function MessageRow({
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
           <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6, flexShrink: 1 }}>
             <Text onPress={openAuthor} onLongPress={longPress} suppressHighlighting style={{ fontSize: 15, fontWeight: '600', color: colors.label, flexShrink: 1 }}>
-              {name}
+              {name}{message.author.slack ? ' · Slack' : ''}
               {agent ? <Text style={{ fontWeight: '400', color: colors.tertiaryLabel }}>  (agent)</Text> : null}
             </Text>
             <Text style={{ fontSize: 12, color: colors.tertiaryLabel }}>{time}</Text>
@@ -561,8 +564,9 @@ export const MessageRow = memo(function MessageRow({
           />
         ) : (
           <>
-            <MessageBody body={body} org={org} fileNames={fileNames} rules={imageRule} onLinkPress={onLinkPress} />
-            <MessageLinkPreviews body={message.body} />
+            {message.author.slack ? <Text style={{ color: colors.label, fontSize: 15 }}>{message.body}{message.author.slack.reactions?.map(r => `\n:${r.name}: × ${r.count} (Slack)`).join('')}</Text> : <MessageBody body={body} org={org} fileNames={fileNames} rules={imageRule} onLinkPress={onLinkPress} />}
+            {!message.author.slack && <MessageLinkCards body={message.body} messageId={message.id} memberNames={memberNames} />}
+            {!message.author.slack && <MessageLinkPreviews body={message.body} />}
           </>
         )}
         {!pending && (reactions.length > 0 || alwaysShowReactionBar) ? (
@@ -768,10 +772,10 @@ export function MessageActionSheet({
     const saved = isSaved?.(message) ?? false;
     actions.push({ key: 'save', icon: saved ? 'sf:bookmark.fill' : 'sf:bookmark', label: saved ? 'Remove from saved' : 'Save for later', run: () => onToggleSave(message) });
   }
-  if (isAuthor && onEdit && !message.poll) actions.push({ key: 'edit', icon: 'sf:pencil', label: 'Edit message', run: () => onEdit(message) });
+  if (isAuthor && !message.author.slack && onEdit && !message.poll) actions.push({ key: 'edit', icon: 'sf:pencil', label: 'Edit message', run: () => onEdit(message) });
   if (isAuthor && onDelete) actions.push({ key: 'delete', icon: 'sf:trash', label: 'Delete message', destructive: true, run: () => onDelete(message) });
   if (!isAuthor && onReport) actions.push({ key: 'report', icon: 'sf:flag', label: 'Report message', destructive: true, run: () => onReport(message) });
-  if (!isAuthor && onBlock) actions.push({ key: 'block', icon: 'sf:hand.raised', label: 'Block this person', destructive: true, run: () => onBlock(message) });
+  if (!message.author.slack && !isAuthor && onBlock) actions.push({ key: 'block', icon: 'sf:hand.raised', label: 'Block this person', destructive: true, run: () => onBlock(message) });
 
   return (
     <Modal transparent visible animationType="fade" onRequestClose={onClose}>

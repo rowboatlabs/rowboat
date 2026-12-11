@@ -141,13 +141,15 @@ In the app, open the Spaces dialog, choose *Add a dev server*, and point it at `
 | `BLOBS_DIR` or `BLOBS_S3_BUCKET` | Where uploads go: local disk, or any S3-compatible bucket (`BLOBS_S3_ENDPOINT`, `BLOBS_S3_REGION`). |
 | `PORT` | Defaults to 4272. |
 
+The configured issuer must only issue verified email addresses. For Microsoft sign-in through Supabase, configure the `xms_edov` optional claim for ID and access tokens on the Microsoft app registration. [Supabase configuration](https://supabase.com/docs/guides/auth/social-login/auth-azure#guarding-against-unverified-email-domains)
+
 The wire contract between Harbor and everything that talks to it is the `@rowboat/spaces-protocol` package; [`apps/harbor/CONTRACT.md`](apps/harbor/CONTRACT.md) is its narrative, including the merge semantics, the invite ceremony, and what is deliberately still v0. Expect breaking changes while we dogfood.
 
 ---
 
 ## The Rowboat desktop app
 
-The desktop app is a personal AI assistant that runs on your machine and joins your spaces as you. It indexes your work into a living knowledge graph and uses that to get work done: email client, notes, browser, code mode, meeting note taker, and workspaces for different projects. Type `@rowboat` in a space and your Rowboat works with your context on your machine, then brings the result back to the room as you.
+The desktop app is a personal AI assistant that runs on your machine and joins your spaces as you. It indexes your work into a living knowledge graph and uses that to get work done: email client, notes, browser, code mode, meeting note taker, and workspaces for different projects. Type `@rowboat-local` in a space and your Rowboat works with your context on your machine, then brings the result back to the room as you.
 
 <p align="center">
 <a href="https://www.youtube.com/watch?v=et5yQABJ3xI">

@@ -23,7 +23,7 @@ import type { DisplayMediaRequest, DisplayMediaSource, HttpAuthRequest } from '@
 
 import { BrowserTabRail } from '@/components/browser-pane/browser-tab-rail'
 import { closeOtherBrowserTabs } from '@/components/browser-pane/browser-tab-actions'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { Button, IconButton, RowButton } from '@/components/kit/button'
 import {
   Dialog,
@@ -35,7 +35,7 @@ import {
 } from '@/components/kit/dialog'
 import { Checkbox, Input } from '@/components/kit/input'
 import { cn } from '@/lib/utils'
-import { Spinner } from '@/components/kit/page'
+import { PaneHeader, Spinner } from '@/components/kit/page'
 
 /**
  * Embedded browser pane.
@@ -594,18 +594,18 @@ export function BrowserPane({ onClose, forceHidden = false }: BrowserPaneProps) 
 
   const handleCloseOtherTabs = useCallback((tabId: string) => {
     void closeOtherBrowserTabs(tabId).catch((error) => {
-      toast(error instanceof Error ? error.message : 'Could not close browser tabs', 'error')
+      toast.error(error instanceof Error ? error.message : 'Could not close browser tabs')
     })
   }, [])
 
   const handleReloadTab = useCallback((tabId: string) => {
-    void window.ipc.invoke('browser:reload', { tabId }).catch(() => toast('Could not reload tab', 'error'))
+    void window.ipc.invoke('browser:reload', { tabId }).catch(() => toast.error('Could not reload tab'))
   }, [])
 
   const handleDuplicateTab = useCallback((url: string) => {
     void window.ipc.invoke('browser:newTab', { url }).then((result) => {
-      if (!result.ok) toast(result.error ?? 'Could not duplicate tab', 'error')
-    }).catch(() => toast('Could not duplicate tab', 'error'))
+      if (!result.ok) toast.error(result.error ?? 'Could not duplicate tab')
+    }).catch(() => toast.error('Could not duplicate tab'))
   }, [])
 
   const toggleRail = useCallback(() => {
@@ -654,7 +654,7 @@ export function BrowserPane({ onClose, forceHidden = false }: BrowserPaneProps) 
       />
 
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <div className="rowboat-header field-on-ground flex shrink-0 items-center gap-1 border-b border-border bg-sidebar px-2">
+        <PaneHeader className="field-on-ground gap-1 bg-sidebar px-2">
           <IconButton
             type="button"
             onClick={handleBack}
@@ -716,7 +716,7 @@ export function BrowserPane({ onClose, forceHidden = false }: BrowserPaneProps) 
           >
             <X />
           </IconButton>
-        </div>
+        </PaneHeader>
 
         <div
           ref={viewportRef}

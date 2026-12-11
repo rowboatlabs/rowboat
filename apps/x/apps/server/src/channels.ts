@@ -323,6 +323,7 @@ export const RPC_CHANNELS = [
   'spaces:diff',
   'spaces:listTopics',
   'spaces:search',
+  'spaces:searchOrg',
   'spaces:listStream',
   'spaces:getMessage',
   'spaces:readMessageSecret',

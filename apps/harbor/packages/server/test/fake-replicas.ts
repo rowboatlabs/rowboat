@@ -16,6 +16,10 @@ import type { AgentEvent } from '../src/connectors/replicas/api.js';
 // An interrupt ends the running turn at once and drops the queue; the turn
 // still reports complete, and `chat.interrupted` comes after (Claude Code) or
 // before (Codex, `interruptedFirst`).
+//
+// History comes as Replicas's does: the newest `limit` events, and a cursor
+// for the page before them (2026-12-10: returning all of it hid that the
+// connector read only one page).
 
 export interface Turn {
   /** The coding agent's events, streamed as chat.turn.delta and kept in the chat's history. */
@@ -34,6 +38,8 @@ export interface Turn {
   early?: boolean;
   /** Stop before event `at` until `until` resolves: the turn stays running while the test acts. */
   gate?: { at: number; until: Promise<void> };
+  /** The agent posts nothing in Spaces this turn, as one without working Spaces tools does. */
+  silent?: boolean;
 }
 
 interface Queued {
@@ -74,13 +80,27 @@ export interface Received {
   body: Record<string, unknown> | undefined;
 }
 
+/** The Replicas organization `rpl_good` belongs to. */
+export const FAKE_REPLICAS_ORG = 'org-rowboat-replicas';
+
+/** Every user text the chat holds, oldest first: what the coding agent has been told. */
+function told(history: AgentEvent[]): string {
+  const texts: string[] = [];
+  for (const event of history) {
+    if (event.type !== 'claude-user') continue;
+    const content = (event.payload as { message?: { content?: Array<{ type: string; text?: string }> } }).message?.content ?? [];
+    for (const part of content) if (part.type === 'text' && part.text) texts.push(part.text);
+  }
+  return texts.join('\n\n');
+}
+
 export class FakeReplicas {
   readonly received: Received[] = [];
   readonly workspaces = new Map<string, Workspace>();
   /** Replicas lists its "Global" layer among the environments (is_global); nothing runs in it. */
-  environments: Array<{ id: string; name: string; is_global?: boolean }> = [
-    { id: 'env-global', name: 'Global', is_global: true },
-    { id: 'env-web', name: 'web-app' },
+  environments: Array<{ id: string; name: string; is_global?: boolean; organization_id?: string }> = [
+    { id: 'env-global', name: 'Global', is_global: true, organization_id: FAKE_REPLICAS_ORG },
+    { id: 'env-web', name: 'web-app', organization_id: FAKE_REPLICAS_ORG },
   ];
   /** What the next turn does (a Claude answer by default). */
   nextTurn: Turn | undefined;
@@ -94,8 +114,15 @@ export class FakeReplicas {
   autoSteer = true;
   /** Send `chat.interrupted` before the turn's completion, as Codex's turns do (live, 2026-12-05). */
   interruptedFirst = false;
+  /** Workspaces gone to sleep, as idle ones do (live, 2026-12-09): no stream, nothing to interrupt, history still there. A message wakes one. */
+  readonly asleep = new Set<string>();
   /** How many turns have run. */
   turns = 0;
+  /**
+   * The agent's reply in Spaces, as its post_message call: given everything the workspace's chat has
+   * been told, as each turn that is not `silent` starts (2026-12-10: a turn that posts nothing fails).
+   */
+  speak: ((told: string) => Promise<void>) | undefined;
   /** Workspaces whose turn is stopped at its gate. */
   readonly paused = new Set<string>();
   private chatterTimer: NodeJS.Timeout | undefined;
@@ -132,6 +159,18 @@ export class FakeReplicas {
   /** Play a turn now for a workspace (a test's own timing, e.g. after a restart). */
   play(workspace: Workspace, turn: Turn): Promise<void> {
     return this.run(workspace, turn);
+  }
+
+  /** A long turn: `count` more events in the chat's history, as that many tool calls would leave. */
+  work(workspace: Workspace, count: number): void {
+    const event: AgentEvent = { timestamp: new Date().toISOString(), type: 'claude-user', payload: { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 't1', content: 'ok' }] } } };
+    workspace.chat.history.push(...Array.from({ length: count }, () => event));
+  }
+
+  /** The workspace goes to sleep, closing its streams. */
+  sleep(workspace: Workspace): void {
+    this.asleep.add(workspace.id);
+    for (const s of [...workspace.streams]) s.destroy();
   }
 
   private async handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
@@ -176,6 +215,7 @@ export class FakeReplicas {
     if (rest === 'messages' && req.method === 'POST') {
       const messageId = `msg-${++this.sequence}`;
       const chat = workspace.chat;
+      this.asleep.delete(workspace.id);
       if (chat.busy) {
         const now = new Date().toISOString();
         chat.queue.push({ id: messageId, message: String(body!.message), queuedAt: now, ...(this.autoSteer ? { steeredAt: now } : {}) });
@@ -186,6 +226,7 @@ export class FakeReplicas {
       return json(200, { status: 'sent', message_id: messageId, position: null, chat_id: chat.id });
     }
     if (rest === `chats/${workspace.chat.id}/interrupt` && req.method === 'POST') {
+      if (this.asleep.has(workspace.id)) return json(409, { error: 'Workspace is idle.' });
       const chat = workspace.chat;
       const dropped = chat.queue;
       chat.queue = [];
@@ -219,12 +260,18 @@ export class FakeReplicas {
         ],
       });
     }
-    if (rest === 'history') return json(200, { events: workspace.chat.history, beforeCursor: null });
+    if (rest === 'history') {
+      const all = workspace.chat.history;
+      const end = Number(url.searchParams.get('before_cursor') ?? all.length);
+      const start = Math.max(0, end - Number(url.searchParams.get('limit') ?? 100));
+      return json(200, { events: all.slice(start, end), before_cursor: start > 0 ? String(start) : null, has_more: start > 0 });
+    }
     if (rest === 'events') {
       if (this.refuseStreams > 0) {
         this.refuseStreams--;
         return json(409, { error: 'Workspace is not active' });
       }
+      if (this.asleep.has(workspace.id)) return json(409, { error: 'Workspace is not active' });
       const early = this.early.get(workspace.id);
       if (early) {
         this.early.delete(workspace.id);
@@ -242,7 +289,7 @@ export class FakeReplicas {
 
   /** A message arrives: recorded in the chat's history, then the next turn plays (unless held). */
   private accept(workspace: Workspace, text: string, messageId?: string): void {
-    workspace.chat.history.push({ type: 'claude-user', payload: { type: 'user', message: { content: [{ type: 'text', text }] } } });
+    workspace.chat.history.push({ timestamp: new Date().toISOString(), type: 'claude-user', payload: { type: 'user', message: { content: [{ type: 'text', text }] } } });
     const turn = this.nextTurn ?? claudeTurn('Done.');
     this.nextTurn = undefined;
     if (turn.hold) return;
@@ -263,8 +310,10 @@ export class FakeReplicas {
     chat.busy = chat.processing = true;
     this.emit(workspace, 'chat.turn.accepted', { chatId, messageId, queued: false, position: 0 });
     this.emit(workspace, 'chat.turn.started', { chatId, messageId });
+    // The agent answers in Spaces while its turn runs, as a coding agent calls post_message before it ends.
+    if (!turn.silent && this.speak) await this.speak(told(chat.history));
     const play = (event: AgentEvent): void => {
-      chat.history.push(event);
+      chat.history.push({ timestamp: new Date().toISOString(), ...event });
       this.emit(workspace, 'chat.turn.delta', { chatId, messageId, event });
     };
     // Steered messages join the turn between its events, as Claude Code takes them at a tool call.

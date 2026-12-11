@@ -20,6 +20,7 @@ import { chartSpaceChanged, defaultSpaceChanged, vacateOnLeave } from './positio
 import { HarborError } from '../errors.js';
 import { canArchiveSpace, canBind, canRemoveConnectionMember, canRemoveSpaceAgent, canDeleteSpace, canChangeMembership, canEditProfile, canInvite, canJoinSpace, canListOnInvite, canReachMember, canReachPersonalAgent, canRemoveFromOrg, canRemoveFromSpace, canRenameSpace, canSetDefaultSpace, canSetOrgSettings, canSetRole, canSetSpaceVisibility, canSignIn, canWriteSpace, enforce } from '../policy.js';
 import { DIRECT_SPACE_NAME, directKeyFor, type PushLevel, type StoredEvent, type StoredInvite } from '../store.js';
+import { rememberProfileEmail } from '../auth.js';
 import { Kernel, type ActorCtx, type BindIdentity } from './kernel.js';
 
 // Spaces and membership: the org's containers and who is in them — spaces and
@@ -478,10 +479,7 @@ export class Spaces {
       if (existing.size < ids.length) this.k.guardWrite();
       for (const memberId of ids) {
         if (existing.has(memberId)) continue;
-        const membership: Membership = { spaceId, memberId, joinedAt: at };
-        await this.k.store.putMembership(membership);
-        await this.k.appendNext(spaceId, at, { type: 'membership', membership, action: 'joined', by });
-        added.push(membership);
+        added.push(await this.k.addMembershipLocked(spaceId, memberId, at, by));
       }
       const memberships = ids.map((id) => existing.get(id) ?? added.find((m) => m.memberId === id)!);
       return { memberships, added };
@@ -719,7 +717,9 @@ export class Spaces {
       await this.k.store.putMember(member);
       await this.k.store.putIdentity(identity.iss, identity.sub, member.id);
     }
-    return this.acceptInvite({ memberId: member.id }, token);
+    const result = await this.acceptInvite({ memberId: member.id }, token);
+    await rememberProfileEmail(this.k.store, member, identity);
+    return result;
   }
 
   /**

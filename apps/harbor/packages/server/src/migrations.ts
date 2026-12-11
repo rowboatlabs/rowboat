@@ -1565,6 +1565,14 @@ export const MIGRATIONS: Migration[] = [
     ],
   },
   {
+    id: '067-slack-prepare-org-members',
+    statements: [
+      'alter table if exists slack_import_jobs drop constraint if exists slack_import_jobs_owner_id_fkey',
+      'alter table if exists slack_import_sources drop constraint if exists slack_import_sources_owner_id_fkey',
+      'alter table if exists slack_profile_links drop constraint if exists slack_profile_links_member_id_fkey',
+    ],
+  },
+  {
     // Orgs return (2026-11-24). Adopt flat data in one org so self-hosters can
     // upgrade without a snapshot. Rowboat splits its orgs after this transaction.
     id: '067-orgs-return',
@@ -1965,6 +1973,129 @@ export const MIGRATIONS: Migration[] = [
     // static facts ride the message row, as a chart proposal's do.
     id: '077-message-browser-login',
     statements: [`alter table messages add column if not exists browser_login jsonb`],
+  },
+  {
+    // The space agent's wake-ups (2026-12-05, "space agent schedule" in
+    // rowboat; rebuilt 2026-12-07 on the job rules of the old web app,
+    // apps/rowboat PR #199, Ramnique: "the underlying machinery should have
+    // the reliability of apps/rowboat"). Two tables, as there: the rule, one
+    // row per calendar entry that wakes its space's agent, with the next
+    // start it is owed, indexed so a tick reads only what is due; and the
+    // run, one row per start that came due, which is what is carried out,
+    // retried and shown. A run is unique per entry and start, so a start is
+    // never run twice however many workers see it.
+    id: '078-space-agent-wake-ups',
+    statements: [
+      `create table if not exists space_agent_wake_ups (
+        org_id text not null,
+        space_id text not null,
+        entry_id text not null,
+        next_run_at text,
+        updated_at text not null,
+        primary key (space_id, entry_id),
+        constraint space_agent_wake_ups_space_fk foreign key (space_id) references spaces(id) on delete cascade
+      )`,
+      `create index if not exists space_agent_wake_ups_due on space_agent_wake_ups (org_id, next_run_at) where next_run_at is not null`,
+      `create table if not exists space_agent_wake_runs (
+        id text primary key,
+        org_id text not null,
+        space_id text not null,
+        entry_id text not null,
+        scheduled_for text not null,
+        status text not null check (status in ('pending','running','completed','failed','cancelled')),
+        attempts integer not null default 0,
+        not_before text not null,
+        worker_id text,
+        locked_at text,
+        turn_id text,
+        error text,
+        created_at text not null,
+        updated_at text not null,
+        unique (space_id, entry_id, scheduled_for),
+        constraint space_agent_wake_runs_space_fk foreign key (space_id) references spaces(id) on delete cascade
+      )`,
+      `create index if not exists space_agent_wake_runs_open on space_agent_wake_runs (org_id, not_before) where status in ('pending','running')`,
+    ],
+  },
+  {
+    id: '079-org-slack-imports',
+    statements: [
+      `create table if not exists slack_import_jobs (id text primary key, owner_id text not null, dedupe_key text not null, job jsonb not null, payload jsonb)`,
+      `create table if not exists slack_import_sources (owner_id text not null, workspace text not null, channel_id text not null, space_id text not null references spaces(id) on delete cascade, primary key(owner_id, workspace, channel_id))`,
+      `create table if not exists slack_profile_links (space_id text not null references spaces(id) on delete cascade, workspace text not null, user_id text not null, member_id text not null, primary key(space_id,workspace,user_id))`,
+      `alter table slack_import_jobs add column org_id text not null default 'org-default'`,
+      `alter table slack_import_jobs add foreign key (org_id,owner_id) references members(org_id,id) on delete cascade`,
+      `alter table slack_import_sources add column org_id text not null default 'org-default'`,
+      `alter table slack_import_sources add foreign key (org_id,owner_id) references members(org_id,id) on delete cascade`,
+      `alter table slack_profile_links add column org_id text not null default 'org-default'`,
+      `alter table slack_profile_links add foreign key (org_id,member_id) references members(org_id,id) on delete cascade`,
+      `alter table slack_import_jobs drop constraint if exists slack_import_jobs_dedupe_key_key`,
+      `create unique index slack_import_jobs_org_key on slack_import_jobs(org_id,dedupe_key)`,
+      `create index if not exists slack_import_jobs_owner on slack_import_jobs(org_id,owner_id)`,
+      `alter table slack_import_sources drop constraint slack_import_sources_pkey`,
+      `alter table slack_import_sources add primary key(org_id,owner_id,workspace,channel_id)`,
+    ],
+  },
+  {
+    id: '080-verified-profile-email',
+    statements: [`create table verified_profile_emails (
+      org_id text not null, member_id text not null, email text, issued_at bigint not null,
+      primary key (org_id, member_id), foreign key (org_id, member_id) references members(org_id,id) on delete cascade
+    )`],
+  },
+  {
+    id: '081-slack-email-links',
+    statements: [
+      `create table slack_email_links (
+        org_id text not null, space_id text not null references spaces(id) on delete cascade,
+        workspace text not null, user_id text not null, approved_by text not null,
+        email_hash text, notify_on_match boolean not null, notice_id text unique, primary key(space_id,workspace,user_id),
+        foreign key(org_id,approved_by) references members(org_id,id) on delete cascade
+      )`,
+      `create index slack_email_links_pending on slack_email_links(org_id,email_hash) where email_hash is not null`,
+    ],
+  },
+  {
+    id: '082-slack-suggestion-review',
+    statements: [
+      'alter table verified_profile_emails rename to profile_emails',
+      'alter table profile_emails drop column issued_at',
+      `alter table slack_import_sources add column member_ids jsonb not null default '[]'`,
+      `update slack_import_sources s set member_ids=coalesce((
+        select c->'source'->'memberIds' from slack_import_jobs j,
+          lateral jsonb_array_elements(j.job->'channels') c
+        where j.org_id=s.org_id and j.owner_id=s.owner_id and c->>'spaceId'=s.space_id and c->>'status'='imported'
+        order by j.job->>'updatedAt' desc limit 1), '[]'::jsonb)`,
+      'alter table slack_email_links rename to slack_suggestions',
+      `alter table slack_suggestions drop column approved_by, drop column notify_on_match, drop column notice_id,
+        add column name text, add column deactivated boolean, add column dismissed_match jsonb`,
+    ],
+  },
+  {
+    // Replicas workspace identity (2026-12-10): a workspace's token names the
+    // workspace, and Harbor finds the agent whose connector made it by the
+    // workspaceId in that connector's thread records. Indexed so each request
+    // a workspace makes is one lookup, not a scan of every thread record.
+    id: '083-connection-thread-workspace',
+    statements: [
+      `create index if not exists agent_connection_threads_workspace on agent_connection_threads (org_id, (data->>'workspaceId')) where data ? 'workspaceId'`,
+    ],
+  },
+  {
+    // The org's search (2026-12-10) scopes every query to the caller's
+    // memberships, and the only index on memberships led with space_id, so
+    // finding one member's spaces scanned the table. listSpacesFor gains too.
+    id: '084-memberships-by-member',
+    statements: [`create index if not exists memberships_member on memberships (member_id, space_id)`],
+  },
+  {
+    // Threads in search (2026-12-11): a session is found by its title, which
+    // lives on its root message. An expression index, not a generated column,
+    // so the messages table is not rewritten to add it.
+    id: '085-session-title-search',
+    statements: [
+      `create index if not exists messages_session_search on messages using gin (to_tsvector('simple', session_title)) where session_title is not null`,
+    ],
   },
 ];
 

@@ -141,6 +141,7 @@ import { playAckCue, playAlertCue, playPopCue } from '@/lib/call-sounds'
 import { useTheme } from '@/contexts/theme-context'
 import { isMac } from '@/lib/shortcut'
 import { Spinner } from '@/components/kit/page'
+import { useConfirm } from '@/components/kit/use-confirm'
 
 type DirEntry = z.infer<typeof workspace.DirEntry>
 type RunEventType = z.infer<typeof RunEvent>
@@ -867,6 +868,7 @@ function ContentHeader({
 }) {
   const { state } = useSidebar()
   return (
+    // Exception (kit/page): the window's title bar, 40px, a tier above the panes' bars.
     <header
       className={cn("rowboat-titlebar titlebar-drag-region flex h-10 shrink-0 items-stretch border-b border-border bg-background overflow-hidden", className)}
       style={{
@@ -907,6 +909,7 @@ function ContentHeader({
 
 function App() {
   const { chatPanePlacement, chatPaneSize } = useTheme()
+  const { confirm, dialog: confirmDialog } = useConfirm()
   const isChatPaneInMiddle = chatPanePlacement === 'middle'
 
   type ShortcutPane = 'left' | 'right'
@@ -3076,11 +3079,13 @@ function App() {
     try {
       let result = await window.ipc.invoke('google-docs:sync', { path, markdown })
       if (result.conflict) {
-        const overwrite = window.confirm(
-          'This Google Doc changed since your last sync.\n\n' +
-          'Overwrite it with your local version? Cancel to keep the remote copy ' +
-          '(use “Sync down” to pull it first).',
-        )
+        // The kit's confirm (2026-12-10): it was the operating system's pop-up.
+        const overwrite = await confirm({
+          title: 'Overwrite the Google Doc?',
+          description: 'It changed since your last sync. Overwrite it with your local version, or cancel to keep the remote copy (Sync down pulls it first).',
+          confirmLabel: 'Overwrite',
+          destructive: true,
+        })
         if (!overwrite) {
           toast.info('Sync up cancelled — remote Google Doc is unchanged')
           return
@@ -3098,7 +3103,7 @@ function App() {
     } finally {
       setGoogleDocSyncDirection(null)
     }
-  }, [reloadMarkdownFileIntoEditor])
+  }, [reloadMarkdownFileIntoEditor, confirm])
   // Keep processingRunIdsRef in sync for use in async callbacks
   useEffect(() => {
     processingRunIdsRef.current = processingRunIds
@@ -5978,9 +5983,18 @@ function App() {
           case 'note':
             navigateToFile(result.path as string)
             break
-          case 'bg-task':
-            void navigateToView({ type: 'task', name: result.taskName as string })
+          case 'bg-task': {
+            // A background task opens on the Background tasks page (2026-12-10): the 'task' view
+            // looks it up in the old agent-schedule list, where a task made since is not, so it
+            // fell back to the chat. A result from before taskSlug existed is matched by name.
+            const slug = (result.taskSlug as string | undefined)
+              ?? bgTaskSummaries.find((t) => t.name === result.taskName)?.slug
+              ?? null
+            setBgTaskInitialSlug(slug)
+            setBgTaskSlugVersion((v) => v + 1)
+            openBgTasksView()
             break
+          }
           case 'session':
             void navigateToView({ type: 'chat', runId: result.sessionId as string })
             break
@@ -6074,7 +6088,7 @@ function App() {
         break
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [navigateToFile, navigateToView, openAppsGrid, openProjects, openSpaces, selectedPath])
+  }, [bgTaskSummaries, navigateToFile, navigateToView, openAppsGrid, openBgTasksView, openProjects, openSpaces, selectedPath])
 
   // Legacy runs:events path: handleRunEvent stashes the result in a ref;
   // polled every render (the triggering event always causes one).
@@ -6245,8 +6259,8 @@ function App() {
   }, [toggleChatSidebar])
 
   // Keyboard shortcut: Cmd+K / Ctrl+K toggles the palette (navigation and
-  // search, Spotlight-style). Plain K only — ⌘⇧K belongs to the open space's
-  // own search bar, which claims it in the capture phase.
+  // search, Spotlight-style). While Spaces is on screen ⌘K is Spaces' own
+  // search bar instead (2026-12-10), which claims it in the capture phase.
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') {
@@ -8209,6 +8223,7 @@ function App() {
         />
       </SidebarSectionProvider>
       <Toaster />
+      {confirmDialog}
       <UpdateCard />
       <CreditCelebration />
       <BillingErrorDialog

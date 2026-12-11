@@ -3,7 +3,7 @@ import { ArrowUpRight, Check, Copy } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { Button, TextButton } from '@/components/kit/button'
 import { Card } from '@/components/kit/card'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { Spinner } from '@/components/kit/page'
 
 // One-click ChatGPT sign-in for a hosted Codex (2026-12-05). It replaces typing
@@ -67,7 +67,7 @@ export function ChatGptSignIn({ orgId, agent, plan, ready, autoStart = false, on
             copy(signIn.code)
             open(signIn.url)
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not start the sign-in', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not start the sign-in')
         } finally {
             setStarting(false)
         }
@@ -118,9 +118,9 @@ export function ChatGptSignIn({ orgId, agent, plan, ready, autoStart = false, on
         if (checking) return
         setChecking(true)
         try {
-            if (!(await check())) toast(`${agent.displayName} is not signed in to ChatGPT. Press Sign in with ChatGPT.`, 'error')
+            if (!(await check())) toast.error(`${agent.displayName} is not signed in to ChatGPT. Press Sign in with ChatGPT.`)
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not check the sign-in', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not check the sign-in')
         } finally {
             setChecking(false)
         }

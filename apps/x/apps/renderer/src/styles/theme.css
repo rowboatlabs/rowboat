@@ -125,7 +125,7 @@
   --identity-ink-strength: 100%;
 
   /* Data: chart series (six, chosen to stay apart for colour-blind readers),
-     the space graph's six kinds of node, and the badge of each kind of file. */
+     the space graph's four kinds of node, and the badge of each kind of file. */
   --chart-1: #2a78d6;
   --chart-2: #008300;
   --chart-3: #e87ba4;
@@ -136,9 +136,6 @@
   --graph-agent: #d9930d;
   --graph-topic: #2f6fde;
   --graph-reference: #2b9a66;
-  --graph-code: #8e5bd0;
-  --graph-thread: #8d887e;
-  --graph-floor: #c2255c;
   --file-pdf: oklch(63.7% 0.237 25.331);
   --file-sheet: oklch(69.6% 0.17 162.48);
   --file-archive: oklch(76.9% 0.188 70.08);
@@ -233,9 +230,6 @@
   --graph-agent: #f0b75a;
   --graph-topic: #6ea0ff;
   --graph-reference: #4cc38a;
-  --graph-code: #b08cf0;
-  --graph-thread: #8b877f;
-  --graph-floor: #f06595;
   --file-pdf: oklch(63.7% 0.237 25.331);
   --file-sheet: oklch(69.6% 0.17 162.48);
   --file-archive: oklch(76.9% 0.188 70.08);
@@ -320,6 +314,9 @@
      rail headers, pane headers, the chat header. One height so the rules line
      up across adjacent panes; the Spaces header set the standard. */
   --rowboat-header: 56px;
+  /* A pane's own bar under that one, beside another pane's (the stream's and a
+     thread's, a task's): a step lower, so the two tiers read apart. */
+  --rowboat-subheader: 48px;
 }
 
 /* The rem base: Tailwind's spacing is in rem, so this sizes the layout around

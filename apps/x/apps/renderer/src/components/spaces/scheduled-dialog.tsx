@@ -7,8 +7,9 @@ import { useMemberNames } from '@/components/spaces/member-text'
 import { messageExcerpt } from '@/components/spaces/bookmarks'
 import { useSpaceNames } from '@/hooks/use-spaces'
 import { formatScheduleTime } from '@/lib/spaces-schedule'
-import { toast } from '@/lib/toast'
-import { Spinner } from '@/components/kit/page'
+import { toast } from '@/components/kit/toast'
+import { LoadingState } from '@/components/kit/page'
+import { List, ListRow, ListRowActions } from '@/components/kit/list'
 
 // Pending scheduled sends and reminders for this space — main's queue,
 // listed and cancellable. Opened from the space header's ⋯ menu.
@@ -44,7 +45,7 @@ export function ScheduledDialog({ orgId, spaceId, onClose }: {
             await window.ipc.invoke('spaces:cancelScheduled', { id })
             setItems((prev) => prev?.filter((i) => i.id !== id) ?? prev)
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not cancel', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not cancel')
         }
     }
 
@@ -56,12 +57,13 @@ export function ScheduledDialog({ orgId, spaceId, onClose }: {
                 </DialogTitle>
                 <div className="max-h-72 overflow-y-auto">
                     {items === null && (
-                        <div className="flex items-center gap-2 px-1 py-3 text-base text-muted-foreground">
-                            <Spinner size="sm" /> Loading…
-                        </div>
+                        <LoadingState size="sm" />
                     )}
-                    {items?.map((item) => (
-                        <div key={item.id} className="group/sched flex items-start gap-2 rounded-md px-2 py-1.5 hover:bg-accent/40">
+                    {/* A kit list (2026-12-10, "pages look the same"): the rows open nothing, so
+                        they draw no hover; Cancel shows on hover and on focus, where the
+                        keyboard could not reach it. */}
+                    {items && items.length > 0 && <List variant="plain" aria-label="Scheduled">{items.map((item) => (
+                        <ListRow key={item.id} size="sm" className="items-start gap-2">
                             {item.kind === 'reminder' ? (
                                 <Bell className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
                             ) : (
@@ -73,18 +75,19 @@ export function ScheduledDialog({ orgId, spaceId, onClose }: {
                                 </div>
                                 <div className="truncate text-base">{messageExcerpt(item.body, memberNames, spaceNames)}</div>
                             </div>
-                            <IconButton
-                                label="Cancel"
-                                tooltip="Cancel"
-                                variant="destructive-ghost"
-                                size="xs"
-                                onClick={() => void cancel(item.id)}
-                                className="mt-0.5 hidden group-hover/sched:inline-flex"
-                            >
-                                <XIcon className="size-3.5" />
-                            </IconButton>
-                        </div>
-                    ))}
+                            <ListRowActions reveal className="mt-0.5">
+                                <IconButton
+                                    label="Cancel"
+                                    tooltip="Cancel"
+                                    variant="destructive-ghost"
+                                    size="xs"
+                                    onClick={() => void cancel(item.id)}
+                                >
+                                    <XIcon className="size-3.5" />
+                                </IconButton>
+                            </ListRowActions>
+                        </ListRow>
+                    ))}</List>}
                     {items?.length === 0 && (
                         <div className="px-1 py-3 text-base text-muted-foreground">
                             Nothing scheduled. The clock button beside Send schedules a message; /remind sets a reminder.

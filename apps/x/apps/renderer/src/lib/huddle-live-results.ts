@@ -10,7 +10,8 @@ import type { HuddleToolEvent } from '@x/shared/dist/huddle.js'
 const KIND = { pr: 'a PR', issue: 'an issue' } as const
 
 /** What to tell the voice as soon as a tool has done this; null when only the turn's own words will do. */
-export function quickResult(event: HuddleToolEvent): string | null {
+/** `nameOf`: an agent's name by id, in a call with the manager, so the voice says who was asked. */
+export function quickResult(event: HuddleToolEvent, nameOf?: (id: string) => string | undefined): string | null {
     switch (event.type) {
         case 'task_added':
             return `Added "${event.task.title}" to the list as ${KIND[event.task.kind]}.`
@@ -19,11 +20,16 @@ export function quickResult(event: HuddleToolEvent): string | null {
         case 'task_removed':
             return 'Took it off the list.'
         case 'asked':
-            return `Sent the coding agent the question "${event.question}". It's checking in the background; the answer comes in a minute or so.`
+            {
+                const who = event.agentId ? nameOf?.(event.agentId) : undefined
+                return `Sent ${who ?? 'the coding agent'} the question "${event.question}". ${who ? `${who} is` : "It's"} checking in the background; the answer comes in a minute or so.`
+            }
         case 'cancelled':
             return 'Stopped that check.'
         case 'lookup':
             return null
+        case 'end_call':
+            return 'They said yes to ending the call. Say a short, warm goodbye in a few words; the call ends when you finish.'
     }
 }
 

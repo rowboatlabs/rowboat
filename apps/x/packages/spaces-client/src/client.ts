@@ -1,4 +1,4 @@
-import type { ActivityKind, ActivityPage, ThreadListing } from '@rowboat/spaces-protocol';
+import type { ActivityKind, ActivityPage, LinkPreview, ThreadListing } from '@rowboat/spaces-protocol';
 import {
   routes,
   type AcceptInviteResult,
@@ -69,6 +69,7 @@ import {
   type SearchResults,
   type Space,
   type SpaceGraph,
+  type SpaceTeam,
   type SpaceConnection,
   type ConnectionApp,
   type ConnectionTriggerType,
@@ -384,7 +385,7 @@ export class SpacesClient {
   }
 
   /** The listing whole: the spaces, and whether the org is a group chat (absent from older servers). */
-  async listing(opts: { includeDirect?: boolean } = {}): Promise<{ spaces: Space[]; groupChat?: boolean }> {
+  async listing(opts: { includeDirect?: boolean } = {}) {
     const qs = opts.includeDirect ? '?includeDirect=true' : '';
     return this.request('GET', `${routes.listSpaces.path}${qs}`, routes.listSpaces.response);
   }
@@ -392,6 +393,29 @@ export class SpacesClient {
   /** Get-or-create the DM with another member — idempotent from either side (api.ts openDirect). */
   async openDirect(memberId: string): Promise<{ space: Space; created: boolean }> {
     return this.request('POST', routes.openDirect.path, routes.openDirect.response, { memberId });
+  }
+
+  getSlackProfile(spaceId: string, messageId: string) {
+    return this.request('GET', this.space(spaceId, `/messages/${encodeURIComponent(messageId)}/slack-profile`), routes.getSlackProfile.response);
+  }
+  linkSlackProfile(spaceId: string, messageId: string, memberId: string | null) {
+    return this.request('PUT', this.space(spaceId, `/messages/${encodeURIComponent(messageId)}/slack-profile`), routes.linkSlackProfile.response, { memberId });
+  }
+  previewSlackPeople(input: import('@rowboat/spaces-protocol').SlackImportSelection & { bytes: string }) {
+    return this.request('POST', routes.previewSlackPeople.path, routes.previewSlackPeople.response, input);
+  }
+  startSlackImport(input: import('@rowboat/spaces-protocol').SlackImportSelection & { bytes: string }) {
+    return this.request('POST', routes.startSlackImport.path, routes.startSlackImport.response, input);
+  }
+  listSlackSuggestions() { return this.request('GET', routes.listSlackSuggestions.path, routes.listSlackSuggestions.response); }
+  reviewSlackSuggestion(input: import('@rowboat/spaces-protocol').ReviewSlackSuggestion) {
+    return this.request('POST', routes.reviewSlackSuggestion.path, routes.reviewSlackSuggestion.response, input);
+  }
+  listSlackImports() { return this.request('GET', routes.listSlackImports.path, routes.listSlackImports.response); }
+  getSlackImport(jobId: string) { return this.request('GET', routes.getSlackImport.path.replace(':jobId', encodeURIComponent(jobId)), routes.getSlackImport.response); }
+  retrySlackImport(jobId: string) { return this.request('POST', routes.retrySlackImport.path.replace(':jobId', encodeURIComponent(jobId)), routes.retrySlackImport.response); }
+  async previewSlackImport(bytes: Uint8Array) {
+    return this.putBytes(routes.previewSlackImport.path, routes.previewSlackImport.response, bytes, { 'content-type': 'application/zip' });
   }
 
   async browseSpaces() {
@@ -431,6 +455,11 @@ export class SpacesClient {
     if (opts.limit !== undefined) qs.set('limit', String(opts.limit));
     const query = qs.toString();
     return this.request('GET', this.space(spaceId, `/graph${query ? `?${query}` : ''}`), routes.getSpaceGraph.response);
+  }
+
+  /** Who asked which agent for work in a space over the last `days` (api.ts getSpaceTeam). */
+  async getSpaceTeam(spaceId: string, days?: number): Promise<SpaceTeam> {
+    return this.request('GET', this.space(spaceId, `/team${days !== undefined ? `?days=${days}` : ''}`), routes.getSpaceTeam.response);
   }
 
   // --- space connections (spec §8 Space connections, 2026-11-28) ---------------
@@ -494,6 +523,16 @@ export class SpacesClient {
     if (opts.limit !== undefined) qs.set('limit', String(opts.limit));
     const query = qs.toString();
     return (await this.request('GET', this.connection(spaceId, connectionId, `/events${query ? `?${query}` : ''}`), routes.listConnectionEvents.response)).events;
+  }
+
+  /**
+   * Run one agent-face tool as this member (api.ts callTool, 2026-12-10): the
+   * huddle's backend gets the space agent's tools this way, on the desktop and
+   * in the browser alike. `agentName` is the "via" label on what it writes. A
+   * tool's own failure comes back as `isError`, in its words.
+   */
+  async callTool(name: string, args: Record<string, unknown>, opts: { agentName?: string } = {}): Promise<{ text: string; isError: boolean }> {
+    return this.request('POST', `/v1/tools/${encodeURIComponent(name)}`, routes.callTool.response, { arguments: args, ...(opts.agentName ? { agentName: opts.agentName } : {}) });
   }
 
   // Tools (spec §8 Space connections, tools, 2026-12-01). Running one is not
@@ -782,6 +821,12 @@ export class SpacesClient {
     return (await this.request('GET', routes.getOrgSettings.path, routes.getOrgSettings.response)).settings;
   }
 
+  /** A link's card, fetched by Harbor for a browser that can't (api.ts linkPreview, 2026-12-09). */
+  async linkPreview(url: string): Promise<LinkPreview | null> {
+    const query = new URLSearchParams({ url });
+    return (await this.request('GET', `${routes.linkPreview.path}?${query}`, routes.linkPreview.response)).preview;
+  }
+
   /** Set who may invite, admin only (api.ts updateOrgSettings, 2026-10-19). */
   async setInvitePolicy(invitePolicy: InvitePolicy): Promise<OrgSettings> {
     return (await this.request('PATCH', routes.updateOrgSettings.path, routes.updateOrgSettings.response, { invitePolicy })).settings;
@@ -972,6 +1017,18 @@ export class SpacesClient {
     if (opts.kinds !== undefined) qs.set('kinds', opts.kinds.join(','));
     if (opts.limit !== undefined) qs.set('limit', String(opts.limit));
     return this.request('GET', this.space(spaceId, `/search?${qs.toString()}`), routes.search.response);
+  }
+
+  /**
+   * The org's search (protocol search.ts, 2026-12-10): every space and DM you
+   * are in, each hit naming its space; `spaceId` narrows it to one.
+   */
+  async searchOrg(opts: { q: string; spaceId?: string; kinds?: SearchKind[]; limit?: number }): Promise<SearchResults> {
+    const qs = new URLSearchParams({ q: opts.q });
+    if (opts.spaceId !== undefined) qs.set('spaceId', opts.spaceId);
+    if (opts.kinds !== undefined) qs.set('kinds', opts.kinds.join(','));
+    if (opts.limit !== undefined) qs.set('limit', String(opts.limit));
+    return this.request('GET', `${routes.searchOrg.path}?${qs.toString()}`, routes.searchOrg.response);
   }
 
   /** A page request: newest by default, back from `beforeOffset`, forward from `afterOffset`, or landing around `aroundOffset` (at most one). */

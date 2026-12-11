@@ -10,7 +10,10 @@ import type { ConnectionsOptions } from './core/connections.js';
 import { seal, unseal } from './sealing.js';
 import type { BlobStore } from './blobs.js';
 import { HostedConnectors, orgUrl } from './connectors/host.js';
+import { PLATFORMS } from './connectors/platforms.js';
+import { ReplicasWorkspaceIdentity } from './connectors/replicas/identity.js';
 import { spaceAgentModelsFromEnv, type SpaceAgentModels } from './connectors/space-agent/models.js';
+import { WakeUps, wakeUpFailedBody } from './connectors/space-agent/wake-ups.js';
 import { maritimeProvisioner } from './connectors/maritime/provisioning.js';
 import type { HostingProvider } from './core/hosting.js';
 import { buildHttpApp } from './http.js';
@@ -57,6 +60,8 @@ export interface OrgRuntimeInput {
   hosting?: { provider: HostingProvider; tickMs?: number; trialMs?: number; billing?: BillingAccounts; settleEveryMs?: number };
   /** Test knob: how long an agent may be away before it is announced offline (default 15s). */
   agentPresenceGraceMs?: number;
+  /** Test knob: how often turns gone silent are looked for (default a minute). */
+  silentCheckMs?: number;
   /** The space graph (spec §8 Space graph, 2026-11-12): a stand-in Jev and faster clocks in tests; absent = from HARBOR_JEV_OPENROUTER_KEY. */
   graph?: { jev: JevApi } & GraphOptions;
   /**
@@ -70,7 +75,7 @@ export interface OrgRuntimeInput {
    * billing in tests; absent = the gateway on a deployment that bills, else
    * HARBOR_SPACE_AGENT_MODEL_URL and _KEY, else none.
    */
-  spaceAgent?: { models: SpaceAgentModels; billing?: Pick<BillingAccounts, 'accountFor' | 'mintGatewayKey' | 'revokeGatewayKey'>; pollMs?: number };
+  spaceAgent?: { models: SpaceAgentModels; billing?: Pick<BillingAccounts, 'accountFor' | 'mintGatewayKey' | 'revokeGatewayKey'>; pollMs?: number; wakeMs?: number; wakeRetryMs?: number };
 }
 
 /** What space agents run on in production: the gateway on each agent's key where the deployment bills, else the deployment's own model, else nothing. */
@@ -172,6 +177,22 @@ export async function buildOrgRuntime(input: OrgRuntimeInput): Promise<OrgRuntim
     });
   }
   await connectors.startAll();
+  service.startImports();
+  service.startInvocations(input.silentCheckMs);
+  // The space agents' wake-ups (spec §8 The space agent, 2026-12-05): one scheduler for the org, where it can run a space agent at all.
+  // A read-only org runs none: the turn could write nothing.
+  const wakeUps = spaceAgent
+    ? new WakeUps(
+        store,
+        (agentId, entry, signal) => (service.readOnly ? Promise.resolve({ status: 'cancelled' as const }) : connectors.wakeUp(agentId, entry, signal)),
+        // As the agent, like its hello (core/space-agent.ts): a new root, so it is seen where the work would have been.
+        async (agentId, entry, error) => {
+          await service.postMessage({ memberId: agentId, agent: true }, entry.spaceId, { body: wakeUpFailedBody(entry, error), actingMode: 'direct' });
+        },
+        { ...(spaceAgent.wakeMs !== undefined ? { tickMs: spaceAgent.wakeMs } : {}), ...(spaceAgent.wakeRetryMs !== undefined ? { retryAfterMs: spaceAgent.wakeRetryMs } : {}) },
+      )
+    : undefined;
+  wakeUps?.start();
   if (provider) service.startHosting(input.hosting?.tickMs);
   // The space graph (spec §8 Space graph, 2026-11-12): judged with Jev, when the deployment has its key.
   const jev = input.graph?.jev ?? jevFromEnv();
@@ -199,7 +220,7 @@ export async function buildOrgRuntime(input: OrgRuntimeInput): Promise<OrgRuntim
     );
     service.startConnections();
   }
-  const auth = bindAuth(input.auth, store);
+  const auth = bindAuth(input.auth, store, () => !service.readOnly, replicasWorkspaces(store, service, connectors));
   const issuer = input.auth.metadata?.()?.authorizationServers[0];
   const render = getRequestListener(
     buildHttpApp({
@@ -224,11 +245,48 @@ export async function buildOrgRuntime(input: OrgRuntimeInput): Promise<OrgRuntim
     },
     live: { service, hub, auth, webOrigins: new Set(input.webOrigins ?? []) },
     close: async () => {
+      await service.stopImports();
       service.closePresence();
+      await service.stopInvocations();
       await service.stopHosting();
       await service.stopGraph();
       await service.stopConnections();
+      // Before the connectors, whose stop ends the turns its runs wait on.
+      const wakeUpsStopped = wakeUps?.stop();
       await connectors.stopAll();
+      await wakeUpsStopped;
     },
   };
+}
+
+/**
+ * Replicas workspace tokens for this org (2026-12-10): the audience is the
+ * org's URL, and each agent's Replicas organization is asked of Replicas once
+ * per key, then kept until the key is replaced.
+ */
+function replicasWorkspaces(store: Store, service: HarborService, connectors: HostedConnectors): ReplicasWorkspaceIdentity | undefined {
+  const platform = PLATFORMS.replicas?.workspaceIdentity;
+  if (!platform) return undefined;
+  const organizations = new Map<string, { sealed: string; organization: Promise<string | undefined> }>();
+  return new ReplicasWorkspaceIdentity(
+    {
+      store,
+      audience: () => orgUrl(service.org.address),
+      async replicasOrganization(agentId) {
+        const stored = await store.getAgentCredential(agentId);
+        if (!stored) return undefined;
+        const kept = organizations.get(agentId);
+        if (kept?.sealed === stored.sealed) return kept.organization;
+        const organization = (async () => {
+          const secret = await connectors.credential(agentId);
+          return secret === undefined ? undefined : platform.organization(secret);
+        })();
+        organizations.set(agentId, { sealed: stored.sealed, organization });
+        // A failed ask is not kept: the next request asks again.
+        organization.catch(() => organizations.delete(agentId));
+        return organization;
+      },
+    },
+    platform.options,
+  );
 }

@@ -1,40 +1,19 @@
-import { useState } from 'react'
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/kit/alert-dialog'
-import { toast } from '@/lib/toast'
+import { ConfirmDialog } from '@/components/kit/confirm-dialog'
 
+// The kit's ConfirmDialog (2026-12-10): busy while the server goes, and a failure
+// is said on the dialog, which stays open to try again.
 export function RemoveServerDialog({ org, open, onOpenChange, onRemoved }: {
     org: { id: string; name: string }
     open: boolean
     onOpenChange: (open: boolean) => void
     onRemoved: () => void
 }) {
-    const [removing, setRemoving] = useState(false)
     const remove = async () => {
-        if (removing) return
-        setRemoving(true)
-        try {
-            await window.ipc.invoke('spaces:removeOrg', { orgId: org.id })
-            onOpenChange(false)
-            onRemoved()
-        } catch (error) {
-            toast(error instanceof Error ? error.message : 'Could not remove the server', 'error')
-        } finally {
-            setRemoving(false)
-        }
+        await window.ipc.invoke('spaces:removeOrg', { orgId: org.id })
+        onRemoved()
     }
-    return <AlertDialog open={open} onOpenChange={(next) => { if (!removing) onOpenChange(next) }}>
-        <AlertDialogContent>
-            <AlertDialogHeader>
-                <AlertDialogTitle>Remove {org.name}?</AlertDialogTitle>
-                <AlertDialogDescription>This removes the server from this device. You can rejoin with an invite link.</AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-                <AlertDialogCancel disabled={removing}>Cancel</AlertDialogCancel>
-                <AlertDialogAction disabled={removing} className="bg-destructive text-on-color hover:bg-destructive/90"
-                    onClick={(event) => { event.preventDefault(); void remove() }}>
-                    {removing ? 'Removing…' : 'Remove'}
-                </AlertDialogAction>
-            </AlertDialogFooter>
-        </AlertDialogContent>
-    </AlertDialog>
+    return <ConfirmDialog open={open} onOpenChange={onOpenChange} onConfirm={remove}
+        title={`Remove ${org.name}?`}
+        description="This removes the server from this device. You can rejoin with an invite link."
+        confirmLabel="Remove" destructive />
 }

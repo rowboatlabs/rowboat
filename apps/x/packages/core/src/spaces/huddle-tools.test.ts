@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { HuddleLine, HuddleLiveTask } from '@x/shared/dist/huddle.js';
-import { callState, huddleTools } from './huddle-tools.js';
+import type { HuddleLine, HuddleLiveTask, HuddleTeamMember } from '@x/shared/dist/huddle.js';
+import { callState, huddleTools, teamMember } from './huddle-tools.js';
 
 // The talker's tools (2026-11-30), with the org stubbed.
 
@@ -8,14 +8,14 @@ const NOW = Date.parse('2026-11-30T12:00:00Z');
 const task = (id: string, title: string): HuddleLiveTask => ({ id, kind: 'pr', title, detail: '', quote: 'do it', asked: true });
 const msg = (id: string, offset: number, author: string, body: string, extra: object = {}) => ({ id, offset, author: { memberId: author }, body, postedAt: '2026-11-30T11:30:00Z', ...extra });
 
-function setup(opts: { lines?: HuddleLine[]; tasks?: HuddleLiveTask[]; checks?: Array<{ id: string; question: string; seconds: number }>; dropped?: Array<{ title: string; said: number }>; client?: Record<string, unknown> } = {}) {
+function setup(opts: { lines?: HuddleLine[]; tasks?: HuddleLiveTask[]; checks?: Array<{ id: string; question: string; seconds: number }>; dropped?: Array<{ title: string; said: number }>; client?: Record<string, unknown>; team?: HuddleTeamMember[] } = {}) {
   const events: Array<Record<string, unknown>> = [];
   const lines = opts.lines ?? [
     { who: 'agent', text: 'Last time Arjun flagged that people are not showing up in DMs.' },
     { who: 'you', text: 'That is resolved. Can you make the settings page scroll, and yes, look at the icons.' },
   ];
   const tools = huddleTools({
-    input: { agentName: 'Atlas', briefing: '', lines, where: { orgId: 'O', spaceId: 'S', agentId: 'A' }, tasks: opts.tasks, checks: opts.checks, dropped: opts.dropped },
+    input: { agentName: 'Atlas', briefing: '', lines, where: { orgId: 'O', spaceId: 'S', agentId: 'A' }, tasks: opts.tasks, checks: opts.checks, dropped: opts.dropped, ...(opts.team ? { team: opts.team } : {}) },
     lines,
     client: opts.client === undefined ? undefined : { listMembers: async () => [{ id: 'M', displayName: 'Arjun' }], ...opts.client } as never,
     emit: (e) => events.push(e),
@@ -86,6 +86,70 @@ describe('questions', () => {
     expect(await run('cancel_question', { id: 'q2' })).toMatch(/No question/);
     expect(await run('cancel_question', { id: 'q1' })).toBe('Stopped.');
     expect(events).toEqual([{ type: 'asked', question: 'Why?' }, { type: 'asked', question: 'How?' }, { type: 'cancelled', questionId: 'q1' }]);
+  });
+});
+
+// Ending by voice (2026-12-10): only on a yes to the voice's own question.
+describe('end_call', () => {
+  const call = (...pairs: Array<[HuddleLine['who'], string]>) => pairs.map(([who, text]) => ({ who, text }) as HuddleLine);
+
+  it('ends on a yes to "want me to end the call?"', async () => {
+    const { run, events } = setup({ lines: call(['you', 'okay that is all for today, bye'], ['agent', 'Want me to end the call?'], ['you', 'yeah go ahead']) });
+    expect(await run('end_call', { quote: 'yeah go ahead' })).toMatch(/Ending the call/);
+    expect(events).toEqual([{ type: 'end_call' }]);
+  });
+
+  it('does not end on a bare bye, an old yes, or the agent\'s own words', async () => {
+    const bye = setup({ lines: call(['agent', 'Sure, added it.'], ['you', 'cool, bye']) });
+    expect(await bye.run('end_call', { quote: 'bye' })).toMatch(/first ask/);
+    const old = setup({ lines: call(['agent', 'Should we wrap up?'], ['you', 'yes'], ['agent', 'Okay, one more thing: the icons.'], ['you', 'tell me more']) });
+    expect(await old.run('end_call', { quote: 'yes' })).toMatch(/first ask/);
+    const theirs = setup({ lines: call(['agent', 'Want me to end the call?'], ['you', 'hmm']) });
+    expect(await theirs.run('end_call', { quote: 'end the call' })).toMatch(/first ask/);
+    expect([...bye.events, ...old.events, ...theirs.events]).toEqual([]);
+  });
+});
+
+// The manager (exp/huddle-manager, 2026-12-10): questions and tasks each name an agent on the team.
+describe('with the manager', () => {
+  const team: HuddleTeamMember[] = [
+    { id: 'A1', name: 'sparta-cloud', about: 'the Rowboat repo', mine: true },
+    { id: 'A2', name: 'QA Agent', about: 'tests the app' },
+  ];
+
+  it('knows an agent by its name as heard', () => {
+    expect(teamMember(team, 'Sparta Cloud')?.id).toBe('A1');
+    expect(teamMember(team, 'qa')?.id).toBe('A2');
+    expect(teamMember(team, 'A2')?.id).toBe('A2');
+    expect(teamMember(team, 'Jarvis')).toBeNull();
+  });
+
+  it('asks the agent named, and says who is on the team when the name is wrong', async () => {
+    const { run, events } = setup({ team });
+    expect(await run('ask_agent', { question: 'Is the build green?', agent: 'QA agent' })).toMatch(/Being checked/);
+    expect(await run('ask_agent', { question: 'Why?', agent: 'Jarvis' })).toMatch(/one of: sparta-cloud, QA Agent/);
+    expect(await run('ask_agent', { question: 'Why?' })).toMatch(/Say which agent/);
+    expect(events).toEqual([{ type: 'asked', question: 'Is the build green?', agentId: 'A2' }]);
+  });
+
+  it('adds each task for an agent, hands one to another, and says so in the call state', async () => {
+    const { run, events } = setup({ team });
+    expect(await run('add_task', { kind: 'pr', title: 'Make the settings page scroll', quote: 'make the settings page scroll', agent: 'sparta-cloud' })).toMatch(/for sparta-cloud/);
+    expect(await run('edit_task', { id: 't1', agent: 'QA Agent' })).toBe('Changed.');
+    expect(events).toEqual([
+      { type: 'task_added', task: expect.objectContaining({ id: 't1', agentId: 'A1' }) },
+      { type: 'task_edited', taskId: 't1', patch: { agentId: 'A2' } },
+    ]);
+    expect(callState({ team, tasks: [{ ...task('t1', 'Scroll'), agentId: 'A2' }], checks: [{ id: 'q1', question: 'Green?', seconds: 3, agent: 'QA Agent' }] }))
+      .toBe('Task list now: t1 (PR, for QA Agent) Scroll. Questions out: q1 to QA Agent "Green?" (3s). Don\'t ask these again.');
+  });
+
+  it('checks what the named agent is working on', async () => {
+    const listInvocations = vi.fn(async () => [{ agentId: 'A2', state: 'working', updatedAt: '2026-11-30T11:55:00Z', conversation: { threadRootId: 'R' }, trigger: { body: 'run the tests' } }, { agentId: 'A', state: 'working', updatedAt: '2026-11-30T11:55:00Z', conversation: { threadRootId: 'R2' }, trigger: { body: 'not this' } }]);
+    const { run } = setup({ team, client: { listInvocations } });
+    expect(await run('agent_status', { agent: 'QA Agent' })).toMatch(/run the tests/);
+    expect(await run('agent_status', { agent: 'QA Agent' })).not.toMatch(/not this/);
+    expect(await run('agent_status', {})).toMatch(/Say which agent/);
   });
 });
 
@@ -230,5 +294,52 @@ describe('lookups', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("the space agent's tools (2026-12-10)", () => {
+  it('has every tool the space agent has that a person may use, and keeps its own versions', async () => {
+    const { mcpTools, agentOnlyMcpToolNames, spaceWorkWithheldToolNames } = await import('@rowboat/spaces-protocol');
+    const { tools } = setup({ client: {} });
+    for (const def of mcpTools) {
+      const given = !agentOnlyMcpToolNames.has(def.name) && !spaceWorkWithheldToolNames.has(def.name);
+      expect(def.name in tools, def.name).toBe(given);
+    }
+    expect(tools.search_space!.description).toMatch(/Search the messages in this Space/);
+  });
+
+  it('reads in this Space by default, as the person via the huddle', async () => {
+    const callTool = vi.fn(async () => ({ text: '{"tasks":[]}', isError: false }));
+    const { run, events } = setup({ client: { callTool } });
+    expect(await run('list_tasks', {})).toBe('{"tasks":[]}');
+    expect(callTool).toHaveBeenCalledWith('list_tasks', { spaceId: 'S' }, { agentName: 'Huddle' });
+    expect(events).toEqual([{ type: 'lookup', label: 'List tasks' }]);
+  });
+
+  // 2026-12-10: searching Discord's tools over and over left no step to answer in.
+  it('searches one app’s tools at most twice a turn', async () => {
+    const callTool = vi.fn(async () => ({ text: '{"tools":[]}', isError: false }));
+    const { run } = setup({ client: { callTool } });
+    await run('list_connection_tools', { connectionId: 'C1', search: 'messages' });
+    await run('list_connection_tools', { connectionId: 'C1', search: 'channel history' });
+    expect(await run('list_connection_tools', { connectionId: 'C1', search: 'read' })).toMatch(/can't be read from the call/);
+    expect(await run('list_connection_tools', { connectionId: 'C2' })).toBe('{"tools":[]}');
+    expect(callTool).toHaveBeenCalledTimes(3);
+  });
+
+  it('changes the Space only on the person’s own words', async () => {
+    const callTool = vi.fn(async () => ({ text: '{"messageId":"m1"}', isError: false }));
+    const { run } = setup({ client: { callTool } });
+    expect(await run('post_message', { body: 'Scroll fix is next', quote: 'people are not showing up in DMs' })).toMatch(/Not done/);
+    expect(callTool).not.toHaveBeenCalled();
+    expect(await run('post_message', { body: 'Scroll fix is next', quote: 'can you make the settings page scroll' })).toBe('{"messageId":"m1"}');
+    expect(callTool).toHaveBeenCalledWith('post_message', { body: 'Scroll fix is next', spaceId: 'S' }, { agentName: 'Huddle' });
+  });
+
+  it("says a tool's failure in words", async () => {
+    const failed = setup({ client: { callTool: async () => ({ text: '{"code":"forbidden"}', isError: true }) } });
+    expect(await failed.run('read_task', { taskId: 'T' })).toMatch(/It failed: .*forbidden/);
+    const lost = setup({ client: { callTool: async () => { throw new Error('offline'); } } });
+    expect(await lost.run('create_task', { task: { title: 'x' }, quote: 'make the settings page scroll' })).toMatch(/may not have gone through \(offline\)/);
   });
 });

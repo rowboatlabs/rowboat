@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { huddleQuestionBody, spokenDoing, stopHuddleQuestion, waitForHuddleAnswer } from './huddle-ask'
+import { WAITING_FOR_OK, huddleQuestionBody, huddleWarmBody, spokenDoing, stopHuddleQuestion, waitForHuddleAnswer, warmHuddleAgent } from './huddle-ask'
 
 // Questions with the last of the talk, what the agent is doing meanwhile, and stopping one (2026-11-30).
 
@@ -25,7 +25,7 @@ beforeEach(() => {
     }
 })
 
-const run = (state: string, extra: object = {}) => ({ id: 'I1', agentId: 'A1', state, trigger: { messageId: 'M1' }, ...extra })
+const run = (state: string, extra: object = {}) => ({ id: 'I1', agentId: 'A1', state, trigger: { messageId: 'M1' }, createdAt: '2026-12-10T10:00:01Z', updatedAt: '2026-12-10T10:00:06Z', ...extra })
 const wait = (extra: object = {}) => waitForHuddleAnswer({ orgId: 'O', agent, thread, after: 1, messageId: 'M1', pollMs: 1, timeoutMs: 500, ...extra })
 
 describe('huddleQuestionBody', () => {
@@ -49,7 +49,7 @@ describe('waitForHuddleAnswer', () => {
         const answer = wait({ onDoing: (a: string) => doing.push(a) })
         await vi.waitFor(() => expect(doing).toEqual(['Read pane.tsx']))
         runs = [run('done')]
-        replies = [{ author: { memberId: 'A1' }, offset: 2, body: ' No. ' }]
+        replies = [{ author: { memberId: 'A1' }, postedAt: '2026-12-10T10:00:05Z', offset: 2, body: ' No. ' }]
         expect(await answer).toBe('No.')
         expect(doing).toEqual(['Read pane.tsx'])
     })
@@ -59,6 +59,60 @@ describe('waitForHuddleAnswer', () => {
         await expect(wait()).rejects.toThrow('out of disk')
         runs = [run('cancelled')]
         await expect(wait()).rejects.toThrow('Atlas stopped without answering')
+    })
+
+    it('stops waiting when the run finishes with nothing posted (2026-12-10)', async () => {
+        runs = [run('done')]
+        const started = Date.now()
+        await expect(wait({ timeoutMs: 10_000 })).rejects.toThrow(/finished without posting an answer/)
+        expect(Date.now() - started).toBeLessThan(5_000)
+    })
+
+    it('takes a reply posted just after the run finished', async () => {
+        runs = [run('done')]
+        const answer = wait({ timeoutMs: 10_000, pollMs: 20 })
+        await new Promise((r) => setTimeout(r, 100))
+        replies = [{ author: { memberId: 'A1' }, postedAt: '2026-12-10T10:00:05Z', offset: 2, body: 'Yes.' }]
+        expect(await answer).toBe('Yes.')
+    })
+
+    it('never takes the warm-up’s "Ready." for an answer', async () => {
+        runs = [run('working')]
+        replies = [{ author: { memberId: 'A1' }, postedAt: '2026-12-10T10:00:05Z', offset: 2, body: 'Ready.' }]
+        const answer = wait()
+        await new Promise((r) => setTimeout(r, 20))
+        replies = [...replies, { author: { memberId: 'A1' }, postedAt: '2026-12-10T10:00:05Z', offset: 3, body: 'It is in pane.tsx.' }]
+        expect(await answer).toBe('It is in pane.tsx.')
+    })
+
+    it('takes a reply as the answer only once the turns before it in the thread are over (2026-12-10)', async () => {
+        const warm = { id: 'I0', agentId: 'A1', state: 'working', trigger: { messageId: 'W1' }, createdAt: '2026-12-10T10:00:00Z', updatedAt: '2026-12-10T10:00:00Z' }
+        runs = [warm, run('queued')]
+        replies = [{ author: { memberId: 'A1' }, postedAt: '2026-12-10T10:00:03Z', offset: 2, body: 'Ready! Ask me anything.' }]
+        const answer = wait()
+        await new Promise((r) => setTimeout(r, 20))
+        runs = [{ ...warm, state: 'done', updatedAt: '2026-12-10T10:00:04Z' }, run('working')]
+        await new Promise((r) => setTimeout(r, 20))
+        replies = [...replies, { author: { memberId: 'A1' }, postedAt: '2026-12-10T10:00:09Z', offset: 3, body: 'In pane.tsx.' }]
+        expect(await answer).toBe('In pane.tsx.')
+    })
+
+    it('takes the reply of the turn a question was folded into', async () => {
+        const warm = { id: 'I0', agentId: 'A1', state: 'working', trigger: { messageId: 'W1' }, createdAt: '2026-12-10T10:00:00Z', updatedAt: '2026-12-10T10:00:00Z' }
+        runs = [warm, run('working', { steers: 'I0' })]
+        replies = [{ author: { memberId: 'A1' }, postedAt: '2026-12-10T10:00:03Z', offset: 2, body: 'Ready. It is in pane.tsx.' }]
+        expect(await wait()).toBe('Ready. It is in pane.tsx.')
+    })
+
+    it('says when the run waits for the person’s OK, once', async () => {
+        runs = [run('waiting', { activity: 'Bash' })]
+        const doing: string[] = []
+        const answer = wait({ onDoing: (a: string) => doing.push(a) })
+        await vi.waitFor(() => expect(doing).toEqual([WAITING_FOR_OK]))
+        replies = [{ author: { memberId: 'A1' }, postedAt: '2026-12-10T10:00:05Z', offset: 2, body: 'Done.' }]
+        await answer
+        expect(doing).toEqual([WAITING_FOR_OK])
+        expect(spokenDoing(WAITING_FOR_OK)).toMatch(/your OK in the DM/)
     })
 
     it('ignores another question’s run, and a thread it couldn’t read', async () => {
@@ -96,4 +150,18 @@ describe('spokenDoing', () => {
         ['`git log --oneline`', 'Still on it, I’m running a check now.'],
         ['Thinking', ''],
     ])('%s', (activity, line) => expect(spokenDoing(activity)).toBe(line))
+})
+
+describe('warmHuddleAgent', () => {
+    it('starts the huddle’s thread in the DM, read-only, and waits for nothing (2026-12-10)', async () => {
+        const posted: unknown[] = []
+        ;(window as unknown as { ipc: { invoke: unknown } }).ipc.invoke = vi.fn(async (channel: string, args: unknown) => {
+            if (channel === 'spaces:openDirect') return { space: { id: 'DM1' } }
+            if (channel === 'spaces:postMessage') { posted.push(args); return { message: { id: 'M1', offset: 1 } } }
+            throw new Error(channel)
+        })
+        expect(await warmHuddleAgent({ orgId: 'O', agent })).toEqual({ thread: { spaceId: 'DM1', rootMessageId: 'M1' } })
+        expect(posted).toEqual([{ orgId: 'O', spaceId: 'DM1', body: huddleWarmBody(agent), agentOptions: { A1: { huddle: 'question' } } }])
+        expect(huddleWarmBody(agent)).toMatch(/read-only/)
+    })
 })

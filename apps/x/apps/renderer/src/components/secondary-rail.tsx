@@ -203,7 +203,7 @@ export function SecondaryRail({ open, onTogglePin, widthStorageKey, edgeDot = fa
                 <>
                     {/* The edge sliver: hover slides the drawer out. It says one
                         thing at rest — a dot when something here is unread. */}
-                    <div aria-hidden className={cn('relative flex-1 transition-colors', peek ? 'bg-accent/60' : 'hover:bg-accent/60')}>
+                    <div aria-hidden className={cn('relative flex-1 transition-colors', peek ? 'bg-accent' : 'hover:bg-accent')}>
                         {edgeDot && <span className="absolute left-1/2 top-3 size-1 -translate-x-1/2 rounded-full bg-foreground" />}
                     </div>
                     {/* The drawer: the same rail, sliding out over the content from

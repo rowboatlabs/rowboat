@@ -4,7 +4,8 @@ import type { spaces } from '@x/shared'
 import { Pressable } from '@/components/kit/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/kit/dropdown-menu'
 import { UnreadBadge } from '@/components/spaces/unread-badge'
-import { streamBadge, threadsBadge, useReadStateVersion, type SpaceBadge } from '@/lib/spaces-read-state'
+import { needsYouIn, useMyThreads } from '@/lib/spaces-my-threads'
+import { streamBadge, useReadStateVersion, type SpaceBadge } from '@/lib/spaces-read-state'
 import type { RailSelection } from '@/lib/spaces-selection'
 import { ALWAYS_SHOWN, HUDDLE_COMPACT_WIDTH, SEARCH_COMPACT_WIDTH, SEARCH_FULL_WIDTH, fitHeader, minimumWidth, type HeaderFit } from '@/lib/spaces-header-fit'
 import { cn } from '@/lib/utils'
@@ -36,12 +37,10 @@ function titleShortfall(title: HTMLElement) {
 
 const ICONS: Partial<Record<Tab, LucideIcon>> = { files: FileText, calendar: CalendarDays, tasks: ListChecks, graph: Network }
 
-export function SpaceContentTabs({ orgId, spaceId, direct, graph = false, entries, unreadAssetIds, selection, onSelect, searchRef, titleRef, onCompact }: {
+export function SpaceContentTabs({ orgId, spaceId, direct, entries, unreadAssetIds, selection, onSelect, searchRef, titleRef, onCompact, centered = false }: {
     orgId: string
     spaceId: string
     direct: boolean
-    /** The space's graph is on (2026-11-12): the fourth tab is offered only then. */
-    graph?: boolean
     entries: spaces.SpacesAssetEntry[]
     unreadAssetIds: ReadonlySet<string>
     selection: RailSelection
@@ -52,9 +51,14 @@ export function SpaceContentTabs({ orgId, spaceId, direct, graph = false, entrie
     titleRef?: RefObject<HTMLElement | null>
     /** Search and Huddle should rest as their icons to make room for tabs. */
     onCompact?: (compact: boolean) => void
+    /** Sit at the header's centre while the slot has room around it (the web, 2026-12-10). */
+    centered?: boolean
 }) {
     useReadStateVersion()
-    const discussionBadge = threadsBadge(orgId, spaceId, direct)
+    // Threads counts threads that need you, not replies (2026-12-10): the rail's
+    // Threads row narrowed to this space, so the two always agree.
+    const needsYou = needsYouIn(useMyThreads(orgId).threads, spaceId)
+    const discussionBadge = { unread: needsYou, forYou: needsYou }
     const filesBadge = { unread: entries.filter((entry) => !entry.state && unreadAssetIds.has(entry.id)).length, forYou: 0 }
     // A thread opened from the stream or the rail belongs to Messages (2026-12-07): Threads is the list, lit only while it shows.
     const current: Tab = selection.kind === 'discussions' ? 'discussions'
@@ -72,7 +76,8 @@ export function SpaceContentTabs({ orgId, spaceId, direct, graph = false, entrie
         { id: 'calendar', label: 'Calendar', badge: { unread: 0, forYou: 0 }, go: { kind: 'calendar' } },
         // The space's tasks (2026-12-01): every space has them, a DM included.
         { id: 'tasks', label: 'Tasks', badge: { unread: 0, forYou: 0 }, go: { kind: 'tasks' } },
-        ...(graph ? [{ id: 'graph' as const, label: 'Graph', badge: { unread: 0, forYou: 0 }, go: { kind: 'graph' as const } }] : []),
+        // The Graph tab (2026-11-12) is in every shared space since 2026-12-09: its Team map needs nothing turned on. A DM is two members, and has none.
+        ...(direct ? [] : [{ id: 'graph' as const, label: 'Graph', badge: { unread: 0, forYou: 0 }, go: { kind: 'graph' as const } }]),
     ]
     const foldable = tabs.slice(ALWAYS_SHOWN)
 
@@ -153,10 +158,34 @@ export function SpaceContentTabs({ orgId, spaceId, direct, graph = false, entrie
         const observer = new ResizeObserver(measure)
         for (const child of Array.from(list.children)) observer.observe(child)
         return () => { cancelAnimationFrame(frame); observer.disconnect() }
-    }, [current, graph, fit?.shown])
+    }, [current, direct, fit?.shown])
+
+    // Centred (the web, 2026-12-10, "search" in rowboat): the tabs sit at the
+    // header's middle, and move toward it only as far as the slot's free room
+    // allows, so they never cover the title or the controls at either end.
+    const [shift, setShift] = useState(0)
+    useLayoutEffect(() => {
+        const slot = slotRef.current
+        const list = listRef.current
+        const header = slot?.parentElement
+        if (!centered || !slot || !list || !header || typeof ResizeObserver === 'undefined') return
+        const place = () => {
+            const room = slot.getBoundingClientRect()
+            const whole = header.getBoundingClientRect()
+            const ideal = whole.left + whole.width / 2 - list.offsetWidth / 2 - room.left
+            const next = Math.round(Math.max(0, Math.min(ideal, room.width - list.offsetWidth)))
+            setShift((prev) => (prev === next ? prev : next))
+        }
+        place()
+        const observer = new ResizeObserver(place)
+        observer.observe(slot)
+        observer.observe(header)
+        observer.observe(list)
+        return () => observer.disconnect()
+    }, [centered])
 
     return <div ref={slotRef} className="spaces-tabs-slot" style={{ minWidth }}>
-        <nav ref={listRef} aria-label="Space content" className="spaces-segmented">
+        <nav ref={listRef} aria-label="Space content" className="spaces-segmented" style={centered ? { marginLeft: shift } : undefined}>
             {indicator && <span aria-hidden="true" className={cn('spaces-segmented-indicator', animate && 'is-animated')}
                 style={{ transform: `translateX(${indicator.x}px)`, width: indicator.width }} />}
             {/* Exception (kit/button): a tab of the header's sliding segmented control, sized to match its measuring twin below. */}

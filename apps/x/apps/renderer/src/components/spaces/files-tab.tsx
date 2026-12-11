@@ -30,13 +30,14 @@ import {
     rewriteRelativeImages, toggleTaskAt,
     type FileTreeNode,
 } from '@/lib/spaces-presentation'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { copySpacesLink } from '@/lib/spaces-copy-link'
 import { copySpaceFile, downloadSpaceFile, spaceFileCopyLabel } from '@/lib/space-file-actions'
 import { readSpaceDraft, writeSpaceDraft, type SpaceDraft } from '@/lib/space-drafts'
 import { ClippedText, MemberAvatar } from '@/components/spaces/atoms'
 import { uploadInputFor } from '@/lib/spaces-upload'
-import { EmptyState, Spinner } from '@/components/kit/page'
+import { EmptyState, LoadingState, Spinner } from '@/components/kit/page'
+import { List, ListRow, ListRowActions, ListRowTarget } from '@/components/kit/list'
 
 // Files: the tree (README first) and the file column — rendered file
 // with one-tap checkboxes, Edit → draft→apply (merged / conflict handled),
@@ -130,10 +131,10 @@ export function FileTree({ orgId, orgAddress, spaceId, entries, draftFolders = [
             const res = await invokeSpace('spaces:moveAsset', {
                 orgId, spaceId, assetId: entry.id, toPath, baseVersion: entry.version,
             })
-            if (res.outcome === 'conflict') toast(`${entry.path} changed meanwhile — try again`, 'error')
-            else toast(`Moved to ${toPath}`, 'success')
+            if (res.outcome === 'conflict') toast.error(`${entry.path} changed meanwhile — try again`)
+            else toast.success(`Moved to ${toPath}`)
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not move', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not move')
         }
     }
 
@@ -516,14 +517,14 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
                 },
             })
             if (result.outcome === 'applied') {
-                toast(`Applied — now v${result.version}`, 'success')
+                toast.success(`Applied — now v${result.version}`)
                 setDraft(null)
                 await load()
                 onChanged()
             } else if (result.outcome === 'merged') {
                 // The base moved while drafting but the merge was clean: what
                 // now exists is mergedContent, not the draft (contract rule).
-                toast(`Applied with concurrent changes folded in — now v${result.version}`, 'success')
+                toast.success(`Applied with concurrent changes folded in — now v${result.version}`)
                 setDraft(null)
                 await load()
                 onChanged()
@@ -531,7 +532,7 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
                 setDraft({ ...draft, conflict: result })
             }
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not apply', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not apply')
         } finally {
             setApplying(false)
         }
@@ -545,7 +546,7 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
             const res = await invokeSpace('spaces:diff', { orgId: org.id, spaceId: space.id, assetId, from, to })
             setDiffView({ title: `${path} · v${from} → v${to}`, unified: res.unified, restorable })
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not load the diff', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not load the diff')
         }
     }
 
@@ -563,13 +564,13 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
                 spaceId: space.id,
                 input: { assetId, baseVersion: asset.version, newContent: next },
             })
-            if (result.outcome === 'conflict') toast('Someone changed this line at the same time — refresh and retry', 'error')
+            if (result.outcome === 'conflict') toast.error('Someone changed this line at the same time — refresh and retry')
             else {
                 await load()
                 onChanged()
             }
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not apply', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not apply')
         }
     }
 
@@ -614,8 +615,8 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
                 }
             })()
             void invokeSpace('spaces:saveBlob', { ...blobRef, ...(name ? { suggestedName: name } : {}) })
-                .then((res) => { if (res.saved) toast('Saved', 'success') })
-                .catch((err: unknown) => toast(err instanceof Error ? err.message : 'Could not download', 'error'))
+                .then((res) => { if (res.saved) toast.success('Saved') })
+                .catch((err: unknown) => toast.error(err instanceof Error ? err.message : 'Could not download'))
             return true
         }
         const wire = parseAssetWireUrl(href)
@@ -628,7 +629,7 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
         if (relative) {
             const target = entryByPath.get(relative)
             if (target && target.state !== 'deleted') onOpenFile?.(target.id)
-            else toast(`No file at ${relative}`, 'error')
+            else toast.error(`No file at ${relative}`)
             return true
         }
         return false
@@ -656,14 +657,14 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
                 input: { assetId, baseVersion: asset.version, blob: uploaded.blob.hash, reason: `replace with ${file.name}` },
             })
             if (result.outcome === 'conflict') {
-                toast(`Someone changed this file meanwhile (now v${result.currentVersion}) — it reloaded; replace again to overwrite`, 'error')
+                toast.error(`Someone changed this file meanwhile (now v${result.currentVersion}) — it reloaded; replace again to overwrite`)
             } else {
-                toast(`Replaced — now v${result.outcome === 'applied' ? result.version : asset.version}`, 'success')
+                toast.success(`Replaced — now v${result.outcome === 'applied' ? result.version : asset.version}`)
             }
             await load()
             onChanged()
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not replace', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not replace')
         } finally {
             setReplacing(false)
         }
@@ -687,14 +688,14 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
                 orgId: org.id, spaceId: space.id, assetId, toPath, baseVersion: asset.version,
             })
             if (res.outcome === 'conflict') {
-                toast('The file changed meanwhile — it reloaded, try again', 'error')
+                toast.error('The file changed meanwhile — it reloaded, try again')
             } else {
-                toast(`Moved to ${toPath}`, 'success')
+                toast.success(`Moved to ${toPath}`)
                 onChanged()
             }
             await load()
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not move', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not move')
         }
     }
 
@@ -894,7 +895,7 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
                                 try {
                                     await invokeSpace('export:note', { markdown: draft.text, format, title: fileName })
                                 } catch (err) {
-                                    toast(err instanceof Error ? err.message : 'Could not export', 'error')
+                                    toast.error(err instanceof Error ? err.message : 'Could not export')
                                 }
                             }}
                             onImageUpload={async (file) => {
@@ -977,7 +978,7 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
                             />
                         </div>
                     ) : (
-                        <div className="p-5 text-base text-muted-foreground">Loading…</div>
+                        <LoadingState align="center" />
                     )}
                 </div>
                 {historyOpen && asset && !draft && (
@@ -1111,13 +1112,14 @@ function HistoryPanel({ org, space, assetId, memberNames, refreshTick, currentVe
                 <IconButton label="Close" size="sm" onClick={onClose}><X /></IconButton>
             </div>
             <div className="flex-1 overflow-y-auto">
-                {changeSets.map((cs) => (
-                    <div key={cs.id} className="group/histrow relative border-b border-border/50">
-                        <RowButton
-                            className="px-3 py-2"
+                {/* A kit list (2026-12-10, "pages look the same"), its rules edge to edge in the panel. */}
+                {changeSets.length > 0 && <List variant="flush" aria-label="History">{changeSets.map((cs) => (
+                    <ListRow key={cs.id} size="sm" className="items-start gap-2">
+                        <ListRowTarget
+                            className="min-w-0 flex-1"
                             onClick={() => onShowDiff(cs.baseVersion, cs.resultVersion, isRestorableChangeSet(cs, currentVersion) ? cs.resultVersion : null)}
                         >
-                            <div className="flex items-center gap-2 pr-14">
+                            <div className="flex items-center gap-2">
                                 <MemberAvatar id={cs.attribution.memberId} name={memberNames.get(cs.attribution.memberId) ?? cs.attribution.memberId} size="sm" />
                                 <div className="text-sm font-medium truncate">{attributionLabel(cs.attribution, memberNames)}</div>
                             </div>
@@ -1130,22 +1132,23 @@ function HistoryPanel({ org, space, assetId, memberNames, refreshTick, currentVe
                             <div className="text-xs text-muted-foreground mt-1 pl-7 flex items-center gap-1">
                                 <Clock className="size-2.5" /> {formatFeedTime(cs.committedAt)} · v{cs.resultVersion}
                             </div>
-                        </RowButton>
+                        </ListRowTarget>
                         {writable && isRestorableChangeSet(cs, currentVersion) && (
-                            <Button
-                                type="button"
-                                variant="ghost"
-                                size="xs"
-                                aria-label={`Restore to v${cs.resultVersion}`}
-                                tooltip={`Bring this file back to v${cs.resultVersion}`}
-                                onClick={() => onRestore(cs.resultVersion)}
-                                className="absolute right-1.5 top-1.5 opacity-0 focus-visible:opacity-100 group-hover/histrow:opacity-100"
-                            >
-                                <RotateCcw className="size-2.5" /> Restore
-                            </Button>
+                            <ListRowActions reveal>
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="xs"
+                                    aria-label={`Restore to v${cs.resultVersion}`}
+                                    tooltip={`Bring this file back to v${cs.resultVersion}`}
+                                    onClick={() => onRestore(cs.resultVersion)}
+                                >
+                                    <RotateCcw className="size-2.5" /> Restore
+                                </Button>
+                            </ListRowActions>
                         )}
-                    </div>
-                ))}
+                    </ListRow>
+                ))}</List>}
                 {changeSets.length === 0 && <EmptyState title="No history yet" />}
             </div>
         </aside>
@@ -1201,18 +1204,15 @@ export function RestoreVersionDialog({ orgId, spaceId, assetId, path, version, c
                 // Someone committed inside that window. Nothing was written;
                 // the dialog stays open so confirming again retries on the new head.
                 setHead(result.currentVersion)
-                toast(`${fileName} changed while restoring - it's now v${result.currentVersion}, try again`, 'error')
+                toast.error(`${fileName} changed while restoring - it's now v${result.currentVersion}, try again`)
                 return
             }
-            toast(
-                result.outcome === 'merged'
+            toast.success(result.outcome === 'merged'
                     ? `Restored v${version} with concurrent changes folded in - now v${result.version}`
-                    : `Restored v${version} - now v${result.version}`,
-                'success',
-            )
+                    : `Restored v${version} - now v${result.version}`)
             onClose()
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not restore', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not restore')
         } finally {
             setBusy(false)
         }
@@ -1262,14 +1262,14 @@ export function DeleteAssetDialog({ orgId, spaceId, entry, onClose, onDeleted }:
                 orgId, spaceId, assetId: entry.id, baseVersion: entry.version,
             })
             if (res.outcome === 'conflict') {
-                toast(`${entry.path} changed meanwhile — review and try again`, 'error')
+                toast.error(`${entry.path} changed meanwhile — review and try again`)
             } else {
-                toast(`Moved to Trash — restorable any time`, 'success')
+                toast.success(`Moved to Trash — restorable any time`)
                 onDeleted?.()
             }
             onClose()
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not delete', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not delete')
         } finally {
             setBusy(false)
         }
@@ -1325,10 +1325,10 @@ export function TrashDialog({ org, space, onClose }: {
         setRestoring(entry.id)
         try {
             await invokeSpace('spaces:restoreAsset', { orgId: org.id, spaceId: space.id, assetId: entry.id })
-            toast(`Restored ${entry.path}`, 'success')
+            toast.success(`Restored ${entry.path}`)
             await load()
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not restore', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not restore')
         } finally {
             setRestoring(null)
         }
@@ -1341,7 +1341,7 @@ export function TrashDialog({ org, space, onClose }: {
                     <DialogTitle className="text-base flex items-center gap-1.5"><Trash2 className="size-3.5" /> Trash</DialogTitle>
                 </DialogHeader>
                 <div className="max-h-72 space-y-1 overflow-y-auto">
-                    {entries === null && <div className="py-2 text-sm text-muted-foreground">Loading…</div>}
+                    {entries === null && <LoadingState size="sm" />}
                     {entries?.length === 0 && <div className="py-2 text-sm text-muted-foreground">Nothing here — deleted files land in this list, restorable any time.</div>}
                     {entries?.map((e) => (
                         <Card key={e.id} size="none" className="flex items-center gap-2 px-2 py-1.5 text-sm">

@@ -6,16 +6,7 @@ import { SidebarChatContextMenu } from "./sidebar-chat-context-menu"
 import * as React from "react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { AppWindow, Bot, FileText, Folder, AlertTriangle, LayoutGrid, ListTodo, Mic, PanelLeftClose, Pencil, Pin, Trash2, Plug, Mail, MoreHorizontal, Search, Settings, SquarePen, Square, Video, CircleAlert, X } from "lucide-react"
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/kit/alert-dialog"
+import { ConfirmDialog } from "@/components/kit/confirm-dialog"
 import {
   Sidebar,
   SidebarContent,
@@ -69,7 +60,7 @@ import { MascotFaceIcon } from "@/components/talking-head"
 import { extractConferenceLink } from "@/lib/calendar-event"
 import { useBilling } from "@/hooks/useBilling"
 import { useRowboatConfig } from "@/hooks/use-rowboat-config"
-import { toast } from "@/lib/toast"
+import { toast } from "@/components/kit/toast"
 import { getBillingPlanData } from "@x/shared/dist/billing.js"
 import { ServiceEvent } from "@x/shared/src/service-events.js"
 import z from "zod"
@@ -590,7 +581,7 @@ export function SidebarContentPanel({
     // stale ids in localStorage and must not eat pin slots.
     const activePinCount = pinnedChatIds.filter((id) => recentRuns.some((r) => r.id === id)).length
     if (!isPinned && activePinCount >= MAX_PINNED_CHATS) {
-      toast(`You can pin up to ${MAX_PINNED_CHATS} chats`, 'error')
+      toast.error(`You can pin up to ${MAX_PINNED_CHATS} chats`)
       return
     }
     const next = isPinned ? pinnedChatIds.filter((id) => id !== chatId) : [...pinnedChatIds, chatId]
@@ -1173,28 +1164,16 @@ export function SidebarContentPanel({
             </SidebarMenu>
           )}
         </SidebarSection>
-        <AlertDialog open={!!deleteChatTarget} onOpenChange={(open) => { if (!open) setDeleteChatTarget(null) }}>
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle>Delete chat?</AlertDialogTitle>
-              <AlertDialogDescription>
-                &ldquo;{deleteChatTarget?.title}&rdquo; and its full history will be permanently deleted.
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel>Cancel</AlertDialogCancel>
-              <AlertDialogAction
-                className="bg-destructive text-on-color hover:bg-destructive/90"
-                onClick={() => {
+        <ConfirmDialog open={!!deleteChatTarget}
+            onOpenChange={(open) => { if (!open) setDeleteChatTarget(null) }}
+            onConfirm={() => {
                   if (deleteChatTarget) onDeleteRun?.(deleteChatTarget.id)
                   setDeleteChatTarget(null)
                 }}
-              >
-                Delete
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
+            title="Delete chat?"
+            description={<>&ldquo;{deleteChatTarget?.title}&rdquo; and its full history will be permanently deleted.</>}
+            confirmLabel="Delete"
+            destructive />
       </SidebarContent>
       {/* First-time-action credit rewards (feature-flagged, signed-in only) */}
       <SidebarCreditRewards
@@ -1337,43 +1316,18 @@ export function SidebarContentPanel({
         </Popover>
       </SidebarFooter>
       {hasOauthError && (
-        <AlertDialog open={showOauthAlert} onOpenChange={setShowOauthAlert}>
-          <AlertDialogContent
-            onCloseAutoFocus={(event) => {
-              event.preventDefault()
-              if (openConnectionsAfterClose) {
-                setOpenConnectionsAfterClose(false)
-                setConnectionsSettingsOpen(true)
-              }
-            }}
-          >
-            <AlertDialogHeader>
-              <AlertDialogTitle>Reconnect your accounts</AlertDialogTitle>
-              <AlertDialogDescription>
-                One or more connected accounts need attention. Open Connected accounts
-                to review the status and reconnect if needed.
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel
-                onClick={() => {
-                  setOpenConnectionsAfterClose(false)
-                  setShowOauthAlert(false)
-                }}
-              >
-                Dismiss
-              </AlertDialogCancel>
-              <AlertDialogAction
-                onClick={() => {
-                  setOpenConnectionsAfterClose(true)
-                  setShowOauthAlert(false)
-                }}
-              >
-                View connected accounts
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
+        <ConfirmDialog open={showOauthAlert} onOpenChange={setShowOauthAlert}
+          onConfirm={() => setOpenConnectionsAfterClose(true)}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault()
+            if (openConnectionsAfterClose) {
+              setOpenConnectionsAfterClose(false)
+              setConnectionsSettingsOpen(true)
+            }
+          }}
+          title="Reconnect your accounts"
+          description="One or more connected accounts need attention. Open Connected accounts to review the status and reconnect if needed."
+          confirmLabel="View connected accounts" cancelLabel="Dismiss" />
       )}
       <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} />
       <SettingsDialog

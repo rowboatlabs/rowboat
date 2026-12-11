@@ -3,6 +3,7 @@
 // wire decisions and the change process. v0 posture: breaking changes are
 // expected and fine, but they happen HERE, via PR — never in a Slack message.
 
+export * from './slack-import.js';
 export * from './ids.js';
 export * from './blob.js';
 export * from './core.js';
@@ -20,6 +21,7 @@ export * from './graph.js';
 export * from './connection.js';
 export * from './mentions.js';
 export * from './agent-prompt.js';
+export * from './link-preview.js';
 export * from './api.js';
 export * from './mcp.js';
 export * from './errors.js';

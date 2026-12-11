@@ -16,6 +16,7 @@ import { spaces } from '@x/shared';
 
 import { ChatMarkdown } from '@/components/markdown';
 import { MessageLinkPreviews } from '@/components/link-preview-card';
+import { MessageLinkCards } from '@/components/message-link';
 import { SpaceBlobImage, parseBlobLink } from '@/components/space-blob-image';
 import { DayHeader, MessageActionSheet, MessageBody, MEMBER_HREF, MessageRow, SessionPill, dayKey, applyReaction, chipMentions, fileLinkRule, nameFileLinks, parseAssetLink } from '@/components/space-message';
 import { SpaceComposer, type SpaceComposerHandle } from '@/components/space-composer';
@@ -884,7 +885,7 @@ function RootMessage({ message, org, member, memberNames, fileNames, me, onToggl
   invocationLines?: ReactNode;
 }) {
   const colors = useColors();
-  const name = member ? memberLabel(member) : message.author.memberId;
+  const name = message.author.slack?.name ?? (member ? memberLabel(member) : message.author.memberId);
   const body = nameFileLinks(chipMentions(message.body, memberNames), fileNames);
   // Same authed blob-image rule the chat rows use — the default renderer
   // can't fetch Harbor blobs.
@@ -892,9 +893,9 @@ function RootMessage({ message, org, member, memberNames, fileNames, me, onToggl
     () => ({
       image: (node: { key: string; attributes: { src?: string } }) =>
         node.attributes.src ? <SpaceBlobImage key={node.key} src={node.attributes.src} org={org} /> : null,
-      link: fileLinkRule(colors.label),
+      link: fileLinkRule(colors.label, memberNames),
     }),
-    [colors.label, org],
+    [colors.label, org, memberNames],
   );
   const posted = new Date(message.postedAt);
   const today = new Date().toDateString() === posted.toDateString();
@@ -912,6 +913,7 @@ function RootMessage({ message, org, member, memberNames, fileNames, me, onToggl
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 8 }}>
         <Pressable
           accessibilityLabel={`${name}’s profile`}
+          disabled={!!message.author.slack}
           onPress={() => onOpenMember(message.author.memberId)}
           style={{
             width: 40, height: 40, borderRadius: 10, borderCurve: 'continuous',
@@ -919,11 +921,11 @@ function RootMessage({ message, org, member, memberNames, fileNames, me, onToggl
           }}
         >
           <Text style={{ fontSize: 17, fontWeight: '600', color: colors.label }}>{(name[0] ?? '?').toUpperCase()}</Text>
-          {member?.avatarUrl ? <AuthedImage url={member.avatarUrl} style={{ position: 'absolute', top: 0, left: 0, width: 40, height: 40 }} /> : null}
+          {!message.author.slack && member?.avatarUrl ? <AuthedImage url={member.avatarUrl} style={{ position: 'absolute', top: 0, left: 0, width: 40, height: 40 }} /> : null}
         </Pressable>
         <View>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            <Text onPress={() => onOpenMember(message.author.memberId)} suppressHighlighting style={{ fontSize: 16, fontWeight: '700', color: colors.label }}>{name}</Text>
+            <Text onPress={message.author.slack ? undefined : () => onOpenMember(message.author.memberId)} suppressHighlighting style={{ fontSize: 16, fontWeight: '700', color: colors.label }}>{name}{message.author.slack ? ' · Slack' : ''}</Text>
             <SessionPill message={message} />
           </View>
           <Text style={{ fontSize: 13, color: colors.tertiaryLabel }}>{stamp}</Text>
@@ -939,7 +941,7 @@ function RootMessage({ message, org, member, memberNames, fileNames, me, onToggl
         <PollCard message={message} poll={message.poll} me={me} onVote={onVote} onRemoveVote={onRemoveVote} onEndPoll={onEndPoll} />
       ) : (
         <>
-          <MessageBody
+          {message.author.slack ? <Text style={{ color: colors.label, fontSize: 15 }}>{message.body}{message.author.slack.reactions?.map(r => `\n:${r.name}: × ${r.count} (Slack)`).join('')}</Text> : <MessageBody
             body={body}
             org={org}
             fileNames={fileNames}
@@ -959,8 +961,9 @@ function RootMessage({ message, org, member, memberNames, fileNames, me, onToggl
               onOpenAsset(link);
               return false;
             }}
-          />
-          <MessageLinkPreviews body={message.body} />
+          />}
+          {!message.author.slack && <MessageLinkCards body={message.body} messageId={message.id} memberNames={memberNames} />}
+          {!message.author.slack && <MessageLinkPreviews body={message.body} />}
         </>
       )}
       {invocationLines}

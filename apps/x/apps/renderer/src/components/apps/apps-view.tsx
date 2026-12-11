@@ -5,7 +5,7 @@ import { AppFrame } from '@/components/apps/app-frame'
 import { Pressable, TextButton } from '@/components/kit/button'
 import { CatalogTab } from '@/components/apps/catalog'
 import { Segmented } from '@/components/kit/segmented'
-import { PageHeader } from '@/components/kit/page'
+import { Page } from '@/components/kit/page'
 import { themeForIndex, patternFor } from '@/components/apps/card-theme'
 import { getPinnedApps, onPinnedAppsChanged, pinApp, unpinApp } from '@/lib/pinned-apps'
 import {
@@ -22,7 +22,6 @@ const CARD_CSS = `
 .ma-page {
   container-type: inline-size;
   /* The page's own names for theme roles (2026-12-07, theme migration). */
-  --ma-bg:var(--background);
   --ma-card-from:var(--raised); --ma-card-mid:var(--ground-soft); --ma-card-to:var(--ground);
   --ma-sheen:color-mix(in srgb, var(--raised) 55%, transparent); --ma-top-highlight:color-mix(in srgb, var(--raised) 90%, transparent);
   --ma-border:var(--border); --ma-border-hover:var(--input);
@@ -33,7 +32,6 @@ const CARD_CSS = `
   --ma-new-border:var(--input); --ma-new-title:var(--ink-secondary); --ma-new-hint:var(--muted-foreground);
   --ma-pat-opacity:0.10; --ma-glow-opacity:0.16; --ma-glow-hover-opacity:0.24;
   --ma-badge-mix:20%; --ma-pill-mix:16%; --ma-tint:16%; --ma-tint-hover:22%;
-  height:100%; overflow:auto; background:var(--ma-bg);
 }
 /* Raised is dark here, so the sheen and the top edge are a touch of ink,
    and the shadow is deeper to read on the dark page. */
@@ -43,7 +41,6 @@ const CARD_CSS = `
   --ma-pat-opacity:0.05; --ma-glow-opacity:0.10; --ma-glow-hover-opacity:0.16;
   --ma-badge-mix:15%; --ma-pill-mix:13%; --ma-tint:20%; --ma-tint-hover:26%;
 }
-.ma-inner { max-width:1120px; margin:0 auto; padding:34px 30px 48px; }
 .ma-hint { font-size: var(--text-sm); color:var(--ma-sub); margin:-6px 0 clamp(12px,1.8cqw,16px); }
 .ma-welcome {
   border:1px solid var(--ma-border); border-radius:var(--radius-xl); padding:12px 16px;
@@ -226,20 +223,23 @@ export function AppsView({ initialAppFolder, initialVersion, onNewApp }: {
   const noOwnApps = appsLoaded && apps.length === 0
   const activeTab = tab ?? (noOwnApps ? 'catalog' : 'mine')
 
+  // The page every page is (2026-12-10, "pages look the same"); .ma-page keeps the
+  // cards' own names for theme roles and the container their sizes are measured in.
   return (
-    <div className="ma-page">
-      <style>{CARD_CSS}</style>
-      <div className="ma-inner">
-        <PageHeader className="mb-5" title="Apps" description="Apps that live inside Rowboat, powered by your agents and integrations." />
-
+    <Page
+      className="ma-page"
+      title="Apps"
+      description="Apps that live inside Rowboat, powered by your agents and integrations."
+      toolbar={
         <Segmented
-          className="mb-4"
           label="Apps"
           value={activeTab}
           onChange={setTab}
           options={[{ value: 'mine', label: 'My apps' }, { value: 'catalog', label: 'Catalog' }]}
         />
-
+      }
+    >
+        <style>{CARD_CSS}</style>
         {serverError && (
           <div className="ma-banner">
             <RefreshCw className="mr-1.5 inline size-3.5" /> Apps server unavailable: {serverError}
@@ -281,7 +281,6 @@ export function AppsView({ initialAppFolder, initialVersion, onNewApp }: {
             </div>
           </>
         )}
-      </div>
-    </div>
+    </Page>
   )
 }

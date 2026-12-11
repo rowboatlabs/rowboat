@@ -6,6 +6,7 @@ import { previewUrls } from '@/lib/spaces-unfurl'
 import { cn } from '@/lib/utils'
 import { IconButton, TextButton } from '@/components/kit/button'
 import { Card } from '@/components/kit/card'
+import { useLinkGate } from '@/components/spaces/link-gate'
 
 // Conversation unfurls under a message: a compact horizontal card — favicon +
 // site name, the title as a link, a two-line description, and the og:image as
@@ -68,8 +69,10 @@ function LinkPreviewCard({ url, onHide }: { url: string; onHide?: () => void }) 
     const preview = useLinkPreview(url)
     const [imageFailed, setImageFailed] = useState(false)
     const [faviconFailed, setFaviconFailed] = useState(false)
+    // The same gate as the link in the message (2026-12-10): the card had opened it directly.
+    const { open: gated, gate } = useLinkGate(preview?.url ?? url)
     if (!preview) return null
-    const open = () => window.open(preview.url)
+    const open = () => gated?.()
     const showImage = !!preview.imageUrl && !imageFailed
     return (
         <Card variant="soft" size="sm" interactive className="group/unfurl relative mt-2 flex max-w-[440px] items-center gap-3.5">
@@ -125,6 +128,7 @@ function LinkPreviewCard({ url, onHide }: { url: string; onHide?: () => void }) 
                     <X />
                 </IconButton>
             )}
+            {gate}
         </Card>
     )
 }

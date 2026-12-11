@@ -5,7 +5,7 @@ import { canActInSpace, useSpaceAccess } from '@/lib/spaces-access'
 import { useSpaceMembers } from '@/hooks/use-space-members'
 import { isDeparted, isOthersPersonalAgent, isRetiredAgent } from '@/lib/spaces-direct'
 import { isConnectionMember } from '@x/shared/dist/spaces.js'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { cn } from '@/lib/utils'
 import { MemberAvatar } from '@/components/spaces/atoms'
 import { Segmented } from '@/components/kit/segmented'
@@ -25,6 +25,7 @@ import {
     addItem, addSection, deleteItem, deleteSection, itemDetails, itemRef, itemsOf, moveItem, moveSection, parseTodoList, renameSection, sectionRef, serializeTodoList, updateItem,
     type ItemRef, type TodoAssignee, type TodoDoc, type TodoEdit, type TodoItem,
 } from '@/lib/todo-list'
+import { useConfirm } from '@/components/kit/use-confirm'
 
 type TodoView = 'document' | 'board'
 
@@ -112,7 +113,7 @@ export function TodoListView({ orgId, spaceId, selfMemberId, assetId, content, v
                 for (let attempt = 0; attempt < 3 && !settled; attempt += 1) {
                     const next = edit(parseTodoList(base.content))
                     if (!next) {
-                        toast('That changed meanwhile — showing the latest', 'error')
+                        toast.error('That changed meanwhile — showing the latest')
                         settled = true
                         break
                     }
@@ -134,13 +135,13 @@ export function TodoListView({ orgId, spaceId, selfMemberId, assetId, content, v
                         base = { content: result.currentContent, version: result.currentVersion }
                     }
                 }
-                if (!settled) toast('Someone is editing the same lines — try again', 'error')
+                if (!settled) toast.error('Someone is editing the same lines — try again')
                 serverRef.current = base
                 pendingRef.current = pendingRef.current.slice(1)
                 sync()
             }
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not save', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not save')
             pendingRef.current = []
             sync()
         } finally {
@@ -350,6 +351,7 @@ function TodoSectionBlock({ doc, index, writable, roster, names, drop, dragging,
     onDragOverAt: (section: number, index: number) => void
     onDragEnd: () => void
 }) {
+    const { confirm, dialog: confirmDialog } = useConfirm()
     const section = doc.sections[index]!
     const items = itemsOf(section)
     const ref = sectionRef(doc, index)
@@ -416,7 +418,13 @@ function TodoSectionBlock({ doc, index, writable, roster, names, drop, dragging,
                             </DropdownMenuItem>
                             <DropdownMenuSeparator />
                             <DropdownMenuItem onClick={() => {
-                                if (items.length === 0 || window.confirm(`Delete "${section.title}" and its ${items.length} item${items.length === 1 ? '' : 's'}?`)) onApply(deleteSection(ref))
+                                if (items.length === 0) { onApply(deleteSection(ref)); return }
+                                void confirm({
+                                    title: `Delete “${section.title}”?`,
+                                    description: `Its ${items.length} item${items.length === 1 ? '' : 's'} go with it.`,
+                                    confirmLabel: 'Delete section',
+                                    destructive: true,
+                                }).then((yes) => { if (yes) onApply(deleteSection(ref)) })
                             }}>
                                 <Trash2 className="size-3.5 mr-2" /> Delete section
                             </DropdownMenuItem>
@@ -484,6 +492,7 @@ function TodoSectionBlock({ doc, index, writable, roster, names, drop, dragging,
                     <Plus className="size-3.5" /> Add item
                 </Button>
             ))}
+            {confirmDialog}
         </div>
     )
 }
@@ -626,7 +635,7 @@ function TodoItemRow({ item, board, writable, roster, names, sections, onApply, 
             onDragStart={onDragStart}
             onDragOver={onDragOver}
             onDragEnd={onDragEnd}
-            className="group/item rounded-md px-1 py-0.5 hover:bg-accent/50"
+            className="group/item rounded-md px-1 py-0.5 hover:bg-accent"
         >
             <div className="flex items-start gap-1">
                 {writable && <GripVertical aria-hidden className="mt-[5px] size-3.5 shrink-0 cursor-grab text-muted-foreground opacity-0 group-hover/item:opacity-100" />}

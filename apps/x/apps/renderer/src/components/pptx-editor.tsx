@@ -12,16 +12,7 @@ import {
 import { CopyIcon, ExternalLinkIcon, PlusIcon, PresentationIcon, Trash2Icon, TriangleAlertIcon } from 'lucide-react'
 import { toast } from '@/components/kit/toast'
 import { Button, IconButton, RowButton } from '@/components/kit/button'
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/kit/alert-dialog'
+import { ConfirmDialog } from '@/components/kit/confirm-dialog'
 import { disposeDeck, parseAddedSlide, parsePptx } from '@x/shared/dist/pptx/parse.js'
 import { upgradeGeneratedDeck, DECK_PALETTES } from '@x/shared/dist/pptx/new-deck.js'
 import { buildThemeXml, resolveThemePath } from '@x/shared/dist/pptx/restyle.js'
@@ -94,7 +85,7 @@ import {
   typefacesInShapes,
   type TextOverlayHandle,
 } from '@/components/pptx/text-dom'
-import { Spinner } from '@/components/kit/page'
+import { LoadingState } from '@/components/kit/page'
 
 interface PptxEditorProps {
   path: string
@@ -1470,10 +1461,7 @@ export function PptxEditor({ path, onSlideChange }: PptxEditorProps) {
 
   if (loadState === 'loading' || !deck) {
     return (
-      <div className="flex h-full w-full flex-col items-center justify-center gap-3 text-muted-foreground">
-        <Spinner size="xl" />
-        <p className="text-base">Opening presentation…</p>
-      </div>
+      <LoadingState align="center" label="Opening presentation…" className="h-full w-full justify-center" />
     )
   }
 
@@ -1698,27 +1686,14 @@ export function PptxEditor({ path, onSlideChange }: PptxEditorProps) {
           />
         )}
 
-        <AlertDialog
-          open={confirmDeleteIndex !== null}
-          onOpenChange={(open) => {
+        <ConfirmDialog open={confirmDeleteIndex !== null}
+            onOpenChange={(open) => {
             if (!open) setConfirmDeleteIndex(null)
           }}
-        >
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle>
-                Delete slide {confirmDeleteIndex !== null ? confirmDeleteIndex + 1 : ''}?
-              </AlertDialogTitle>
-              <AlertDialogDescription>
-                The slide is removed from the presentation. You can undo this with ⌘Z.
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel>Cancel</AlertDialogCancel>
-              <AlertDialogAction onClick={confirmDeleteSlide}>Delete slide</AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
+            onConfirm={confirmDeleteSlide}
+            title={<>Delete slide {confirmDeleteIndex !== null ? confirmDeleteIndex + 1 : ''}?</>}
+            description="The slide is removed from the presentation. You can undo this with ⌘Z."
+            confirmLabel="Delete slide" destructive />
       </div>
     </EditorErrorBoundary>
   )

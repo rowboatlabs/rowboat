@@ -12,8 +12,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { useProjects, type Project } from '@/hooks/use-projects'
 import { useSessionTitle } from '@/lib/session-title'
 import { cn } from '@/lib/utils'
-import { toast } from '@/lib/toast'
-import { Spinner } from '@/components/kit/page'
+import { toast } from '@/components/kit/toast'
+import { PaneHeader, Spinner } from '@/components/kit/page'
 
 type TreeNode = { path: string; name: string; kind: 'file' | 'dir'; children?: TreeNode[] }
 type Actions = {
@@ -66,7 +66,7 @@ export function ProjectsRail({ tree, selectedPath, selectedFile, selectedChat, p
         }
     }
     const run = async (fn: () => Promise<unknown>) => {
-        try { await fn(); await refresh() } catch (e) { toast(e instanceof Error ? e.message : 'Project action failed', 'error') }
+        try { await fn(); await refresh() } catch (e) { toast.error(e instanceof Error ? e.message : 'Project action failed') }
     }
     const upload = async (files: File[]) => {
         const target = uploadTarget.current ?? project?.path
@@ -117,7 +117,8 @@ export function ProjectsRail({ tree, selectedPath, selectedFile, selectedChat, p
         finally { setBusy(false) }
     }
     const renderFiles = (nodes: TreeNode[], depth = 0): React.ReactNode => [...nodes].sort((a,b) => a.kind === b.kind ? a.name.localeCompare(b.name) : a.kind === 'dir' ? -1 : 1).map((node) => <div key={node.path}>
-        <div className="group/file flex items-center rounded-xs hover:bg-accent/50">
+        {/* The row's button draws the hover (2026-12-10, "pages look the same"): the row drew a second one under it. */}
+        <div className="group/file flex items-center">
             <RowButton className="flex h-8 min-w-0 flex-1 items-center gap-1.5 pr-1 text-sm" selected={selectedFile === node.path} style={{ paddingLeft: 8 + depth * 12 }}
                 onClick={() => node.kind === 'file' ? onOpenFile(node.path) : setFolders((prev) => { const next = new Set(prev); if (next.has(node.path)) next.delete(node.path); else next.add(node.path); return next })}>
                 {node.kind === 'dir' ? <ChevronRight className={cn('size-3 shrink-0', folders.has(node.path) && 'rotate-90')} /> : <File className="size-3.5 shrink-0 text-muted-foreground" />}
@@ -145,10 +146,10 @@ export function ProjectsRail({ tree, selectedPath, selectedFile, selectedChat, p
             {({ togglePin, onMenuOpenChange }) => {
                 menuChanged = onMenuOpenChange
                 return <div ref={bodyRef} className={cn('flex h-full min-h-0 flex-col', resizing && 'select-none')}>
-                    <div className="rowboat-header flex shrink-0 items-center gap-0.5 px-2">
+                    <PaneHeader className="gap-0.5 px-2 border-b-0">
                         <span className="min-w-0 flex-1 px-1 text-sm font-semibold text-muted-foreground">Projects</span>
                         <SecondaryRailToggle open={open} onToggle={togglePin} />
-                    </div>
+                    </PaneHeader>
                     <section className="group/section flex min-h-0 flex-col" style={projectsStyle}>
                         <SecondaryRailSectionHeader label="Projects" collapsed={projectsCollapsed} count={projects.length} onToggle={toggleProjects}>
                             <IconButton
@@ -171,9 +172,10 @@ export function ProjectsRail({ tree, selectedPath, selectedFile, selectedChat, p
                             {error && <TextButton variant="destructive" className="m-2 text-sm" onClick={() => void refresh()}>{error} · Retry</TextButton>}
                             {ready && !error && projects.length === 0 && <p className="p-2 text-sm text-muted-foreground">Create a project to organize chats and local files.</p>}
                             {projects.map((item) => <div key={item.id}>
-                                <div className={cn('group/file flex h-8 items-center rounded-xs', project?.id === item.id ? 'bg-accent/60' : 'hover:bg-accent/50')}>
+                                {/* The project's button draws the hover and shows it open (2026-12-10): the row drew its own under it. */}
+                                <div className="group/file flex h-8 items-center">
                                     <IconButton label={`${expanded.has(item.id) ? 'Collapse' : 'Expand'} ${item.name}`} aria-expanded={expanded.has(item.id)} size="xs" onClick={() => setCollapsedProjects((prev) => { const next = new Set(prev); if (next.has(item.id)) next.delete(item.id); else next.add(item.id); return next })}><ChevronRight className={cn('size-3', expanded.has(item.id) && 'rotate-90')} /></IconButton>
-                                    <RowButton title={item.name} onClick={() => onSelect(item)} className="flex h-full min-w-0 flex-1 items-center gap-2 text-sm"><Folder className="size-3.5 shrink-0 text-muted-foreground" /><span className="truncate">{item.name}</span></RowButton>
+                                    <RowButton title={item.name} selected={project?.id === item.id} onClick={() => onSelect(item)} className="flex h-full min-w-0 flex-1 items-center gap-2 text-sm"><Folder className="size-3.5 shrink-0 text-muted-foreground" /><span className="truncate">{item.name}</span></RowButton>
                                     <IconButton label={`New chat in ${item.name}`} tooltip="New chat" size="sm" onClick={() => void run(() => onNewChat(item))}><Plus /></IconButton>
                                     {fileMenu({ ...item, kind: 'dir' })}
                                 </div>

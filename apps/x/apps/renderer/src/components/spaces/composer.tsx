@@ -21,7 +21,7 @@ import { VoiceWaveform } from '@/components/chat-input-with-mentions'
 import { useVoiceMode } from '@/hooks/useVoiceMode'
 import { useVoiceInputAvailable } from '@/hooks/use-voice-available'
 import { CALL_VOICE_HOLDER, acquireVoice, releaseVoice, voiceOwnerId } from '@/lib/voice-ownership'
-import { caretContext, closeFenceLine, composerExtensions, composerMarkdown, openFenceLine, type CaretContext } from '@/components/spaces/composer-editor'
+import { caretContext, composerExtensions, composerMarkdown, type CaretContext } from '@/components/spaces/composer-editor'
 import { RichFormattingToolbar } from '@/components/spaces/composer-toolbar'
 import { MentionMenu, useMentionAutocomplete } from '@/components/spaces/mention-autocomplete'
 import { isDirectImageUrl, useSpaceRefs } from '@/components/spaces/space-markdown'
@@ -37,7 +37,7 @@ import type { AutoRouteMode } from '@/lib/spaces-auto-route'
 import { draftStorageKey, readComposerPicks, writeComposerPicks } from '@/lib/spaces-thread-draft'
 import { schedulePresets } from '@/lib/spaces-schedule'
 import { blobAppUrl, blobWireUrl, formatBytes, isImageMime } from '@/lib/spaces-presentation'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { Spinner } from '@/components/kit/page'
 
 // The space composer. A plain message box — Enter sends, Shift+Enter breaks a
@@ -107,8 +107,6 @@ export interface SlashCommand {
     choices?: (args: string) => SlashChoice[]
 }
 
-type CommandEntry = Omit<SlashCommand, 'run'> & { run?: SlashCommand['run'] }
-
 // Spaces redesign (2026-10-21): the formatting bar is hidden by default behind
 // the "Aa" toggle; the choice is per install, shared by every composer.
 const FORMATTING_OPEN_KEY = 'spaces:formattingOpen'
@@ -120,9 +118,6 @@ function readFormattingOpen(): boolean {
         return false
     }
 }
-
-/** Built into the composer itself: /ask rewrites to an @rowboat message and sends. */
-const ASK_COMMAND: CommandEntry = { name: 'ask', args: '<question>', hint: 'Ask your Rowboat — same as @rowboat' }
 
 /** A draft that IS a command: "/name" or "/name args". */
 const COMMAND_RE = /^\/([a-zA-Z]+)(?:\s+([\s\S]*))?$/
@@ -163,7 +158,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
     autoFocus?: boolean
     /** Called on every keystroke — drives the typing presence lease. */
     onType?: () => void
-    /** Prefill (e.g. "Ask @rowboat about this"); a new nonce re-applies it. `append` adds to the draft instead of replacing it. */
+    /** Prefill (e.g. "Ask @rowboat-local about this"); a new nonce re-applies it. `append` adds to the draft instead of replacing it. */
     seed?: { text: string; nonce: number; append?: boolean } | null
     /**
      * Persist the unsent text under this key (per install, like read marks) —
@@ -171,7 +166,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
      * clears it. Attachments are not persisted; they re-upload on return.
      */
     draftKey?: string
-    /** Surface-specific slash commands (a "/" draft opens the menu; /ask is built in). */
+    /** Surface-specific slash commands (a "/" draft opens the menu). */
     commands?: SlashCommand[]
     /**
      * The stream composer's Auto toggle (2026-09-22): on, Jev picks where the
@@ -228,6 +223,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
     const placeholderRef = useRef(placeholder)
     const onTypeRef = useRef(onType)
     const keydownRef = useRef<(view: EditorView, event: KeyboardEvent) => boolean>(() => false)
+    const submitRef = useRef<() => void>(() => {})
     const pasteRef = useRef<(event: ClipboardEvent) => boolean>(() => false)
     const dropRef = useRef<(event: DragEvent) => boolean>(() => false)
     /** Where the caret sits (text-before-caret + doc position) — drives the :emoji: autocomplete. */
@@ -236,7 +232,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
     const editor = useEditor({
         // The getter runs inside Placeholder's decoration pass (post-render,
         // in the editor), never during this render — safe despite the ref read.
-        extensions: composerExtensions(() => placeholderRef.current),
+        extensions: composerExtensions(() => placeholderRef.current, () => submitRef.current()),
         content: draft,
         autofocus: autoFocus ? 'end' : false,
         editorProps: {
@@ -297,7 +293,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                 } catch (err) {
                     const message = err instanceof Error ? err.message : 'upload failed'
                     setAttachments((prev) => prev.map((a) => (a.id === id ? { ...a, status: 'error', error: message } : a)))
-                    toast(`Could not upload ${name}: ${message}`, 'error')
+                    toast.error(`Could not upload ${name}: ${message}`)
                 }
             })()
         }
@@ -422,8 +418,8 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
     // --- slash commands ------------------------------------------------------
     // "/name" (no space yet) filters the menu; "/name args" pins the matched
     // command's usage hint above the box; Enter runs it via send().
-    // /ask is your own Rowboat, which runs on your machine (LOCAL_RUNTIME).
-    const allCommands: CommandEntry[] = LOCAL_RUNTIME ? [ASK_COMMAND, ...commands] : commands
+    // The built-in /ask was removed 2026-12-11 (PR #1614): @rowboat-local is the one way to ask.
+    const allCommands = commands
     const cmdMenuMatch = /^\/([a-zA-Z]*)$/.exec(draft)
     const cmdQuery = cmdMenuMatch?.[1]?.toLowerCase() ?? null
     const cmdCandidates = cmdQuery !== null ? allCommands.filter((c) => c.name.startsWith(cmdQuery)) : []
@@ -462,31 +458,15 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
         void choice.run()
     }
 
-    const pickCommand = (c: CommandEntry) => {
+    const pickCommand = (c: SlashCommand) => {
         if (!editor) return
         if (c.args) {
             // Complete to "/name " — the person types the argument, Enter runs.
             editor.chain().focus().clearContent().insertContent({ type: 'text', text: `/${c.name} ` }).run()
         } else {
             editor.chain().clearContent().run()
-            if (c.run) void c.run('')
+            void c.run('')
         }
-    }
-
-    const insertRowboatChip = () => {
-        if (!editor) return
-        const { $from, empty } = editor.state.selection
-        const before = empty && $from.parent.isTextblock ? $from.parent.textBetween(0, $from.parentOffset, ' ', ' ') : ''
-        const needsSpace = before.length > 0 && !/\s$/.test(before)
-        editor
-            .chain()
-            .focus()
-            .insertContent([
-                ...(needsSpace ? [{ type: 'text', text: ' ' }] : []),
-                { type: 'mention', attrs: { kind: 'rowboat', id: null, label: 'rowboat' } },
-                { type: 'text', text: ' ' },
-            ])
-            .run()
     }
 
     // --- send ----------------------------------------------------------------
@@ -586,11 +566,11 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
         const raw = draft.trim()
         const m = COMMAND_RE.exec(raw)
         if (m && allCommands.some((c) => c.name === m[1]!.toLowerCase())) {
-            toast('Commands run now — schedule a plain message instead', 'info')
+            toast('Commands run now — schedule a plain message instead')
             return
         }
         if (secrets.length > 0) {
-            toast('A message with a secret is sent now — remove the secret to schedule it', 'info')
+            toast('A message with a secret is sent now — remove the secret to schedule it')
             return
         }
         const body = buildBody(raw)
@@ -613,17 +593,12 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
             if (m && found) {
                 const args = (m[2] ?? '').trim()
                 if (!args && found.args) {
-                    toast(`Usage: /${found.name} ${found.args}`, 'info')
+                    toast(`Usage: /${found.name} ${found.args}`)
                     return
                 }
-                if (found.run) {
-                    editor?.chain().clearContent().run()
-                    setDraft('')
-                    await found.run(args)
-                    return
-                }
-                // Built-in /ask: rewrite and send through the normal path.
-                await send(`[@rowboat](#rowboat) ${args}`)
+                editor?.chain().clearContent().run()
+                setDraft('')
+                await found.run(args)
                 return
             }
         }
@@ -633,7 +608,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
         const body = buildBody(raw)
         if (!body) return
         if (secrets.length > 0 && secretReaders(raw).length === 0) {
-            toast('Mention who should read the secret, or remove it', 'info')
+            toast('Mention who should read the secret, or remove it')
             return
         }
         // From the text actually going out — an /ask rewrite mentions @rowboat
@@ -788,7 +763,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
     const cancelRecordingRef = useRef(cancelRecording)
 
     // ↵ stops and drops the text into the box, ⌘/Ctrl+↵ sends it straight
-    // away (the composer's own "⌘↵ always sends" chord), esc discards —
+    // away (the send chord the recording keeps, 2026-12-10), esc discards —
     // document-level while recording.
     useEffect(() => {
         if (!recording) return
@@ -812,10 +787,10 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
         if (recordingRef.current) cancelRecordingRef.current()
     }, [])
 
-    // The editor's keydown: popover navigation first (it must beat every
-    // editor keymap), then the send keys. Formatting chords live in the
-    // editor's own extensions. Returning true consumes the event.
-    const handleEditorKeyDown = (view: EditorView, e: KeyboardEvent): boolean => {
+    // The editor's keydown: popover navigation, which must beat every editor
+    // keymap. The send and new-line keys and the formatting chords live in
+    // the editor's own extensions. Returning true consumes the event.
+    const handleEditorKeyDown = (_view: EditorView, e: KeyboardEvent): boolean => {
         if (showChoices) {
             if (e.key === 'ArrowDown') {
                 setChoiceIndex((i) => (i + 1) % choices.length)
@@ -875,32 +850,8 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
         }
         // Esc with nothing open above: the pane may have a notice to close.
         if (e.key === 'Escape') return onEscape ? onEscape() : false
-        if (e.key !== 'Enter') return false
-        // ⌘Enter always sends — even from inside a code fence.
-        if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey) {
-            void send()
-            return true
-        }
-        if (e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey && editor) {
-            // Shift+Enter continues a list — next item, or out of the list
-            // from an empty one; a typed fence line (```) opens a code
-            // block; elsewhere the default hard break applies.
-            if (editor.isActive('listItem')) {
-                const { $from } = editor.state.selection
-                if ($from.parent.textContent === '') return editor.chain().focus().liftListItem('listItem').run()
-                return editor.chain().focus().splitListItem('listItem').run()
-            }
-            return openFenceLine(editor)
-        }
-        if (!e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey && !view.composing) {
-            // A typed fence line opens a code block (or, inside one, closes
-            // it) rather than sending; inside a code fence Enter breaks the
-            // line (the editor behavior); everywhere else it sends.
-            if (editor && (openFenceLine(editor) || closeFenceLine(editor))) return true
-            if (view.state.selection.$from.parent.type.name === 'codeBlock') return false
-            void send()
-            return true
-        }
+        // Enter and its modifiers are the editor's own keys (ChatKeys in
+        // composer-editor.ts): Enter sends via submitRef, the rest break lines.
         return false
     }
 
@@ -912,6 +863,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
         onTypeRef.current = onType
         onDraftChangeRef.current = onDraftChange
         keydownRef.current = handleEditorKeyDown
+        submitRef.current = () => void send()
         pasteRef.current = handleEditorPaste
         dropRef.current = editorDropGuard
         stopRecordingRef.current = stopRecording
@@ -1201,28 +1153,6 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                             </TooltipTrigger>
                             <TooltipContent side="top">Formatting</TooltipContent>
                         </Tooltip>
-                        {LOCAL_RUNTIME && (
-                            <>
-                                <span className="mx-1 h-4 w-px shrink-0 bg-border" />
-                                <Tooltip delayDuration={400}>
-                                    <TooltipTrigger asChild>
-                                        <Button
-                                            variant="outline"
-                                            size="sm"
-                                            pill
-                                            onMouseDown={(e) => e.preventDefault()}
-                                            onClick={insertRowboatChip}
-                                            aria-pressed={mentioned}
-                                        >
-                                            {/* On, the spark takes the stream's link ink; the chip keeps the pressed look (2026-12-08, kit buttons). */}
-                                            <Sparkles className={cn('size-3.5 shrink-0', mentioned && 'text-[var(--stream-link)]')} />
-                                            <span>Ask Rowboat</span>
-                                        </Button>
-                                    </TooltipTrigger>
-                                    <TooltipContent side="top">Ask your Rowboat — or type @rowboat</TooltipContent>
-                                </Tooltip>
-                            </>
-                        )}
                         {autoRoute && (
                             <>
                                 <Button

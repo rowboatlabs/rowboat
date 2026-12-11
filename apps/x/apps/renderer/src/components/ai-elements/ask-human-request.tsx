@@ -12,7 +12,7 @@ const letterFor = (index: number): string => String.fromCharCode(65 + index);
 
 // Monochrome panel shared by the pending card and the settled Q&A card.
 const CARD_SHELL_CLASS =
-  "not-prose my-1.5 w-full rounded-xl border border-border/70 bg-muted/30 px-4 py-3 text-sm";
+  "my-1.5 w-full rounded-xl border border-border/70 bg-muted/30 px-4 py-3 text-sm";
 
 const CHOICE_ROW_CLASS =
   "-mx-1.5 flex items-center gap-2.5 px-1.5 py-[5px] text-left";

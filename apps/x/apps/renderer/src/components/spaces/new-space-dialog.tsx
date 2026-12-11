@@ -10,7 +10,7 @@ import { MemberPicker } from '@/components/spaces/task-pickers'
 import { invalidateSpaceDirectory, useSpaceDirectory } from '@/hooks/use-space-directory'
 import * as analytics from '@/lib/analytics'
 import { driChoices } from '@/lib/spaces-chart'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { Spinner } from '@/components/kit/page'
 
 // Making a space (moved out of the sidebar 2026-12-02 so the chart opens the
@@ -32,7 +32,7 @@ export type SpaceKindChoice = 'regular' | 'autonomous'
 /** The DRI choice that is the space's own agent, turned on with it. */
 const OWN_AGENT = '__space-agent__'
 
-export function NewSpaceDialog({ orgId, open, onOpenChange, roster, selfIsAdmin = false, initial, onCreated }: {
+export function NewSpaceDialog({ orgId, open, onOpenChange, roster, selfIsAdmin = false, initial, onCreated, onImport }: {
     orgId: string
     open: boolean
     onOpenChange: (open: boolean) => void
@@ -43,6 +43,8 @@ export function NewSpaceDialog({ orgId, open, onOpenChange, roster, selfIsAdmin 
     /** What the form opens with: the chart opens it autonomous, with the agent dropped there as DRI. */
     initial?: { kind?: SpaceKindChoice; dri?: string }
     onCreated: (space: spaces.Space) => void
+    /** Offered to org admins only: Slack import is an admin tool (2026-12-04). */
+    onImport?: () => void
 }) {
     const directory = useSpaceDirectory(orgId, open)
     const [name, setName] = useState('')
@@ -82,14 +84,14 @@ export function NewSpaceDialog({ orgId, open, onOpenChange, roster, selfIsAdmin 
                 orgId, name: name.trim(), visibility,
                 ...(autonomous && dri ? { autonomous: { ...(dri === OWN_AGENT ? {} : { dri }), ...(words ? { charter: words } : {}) } } : {}),
             })
-            if (space.visibility !== visibility) toast('The server created this space as private. Update the server to create open spaces.', 'info')
-            if (autonomous && !space.autonomous) toast('The server created a regular space. Update the server to make autonomous spaces.', 'info')
+            if (space.visibility !== visibility) toast('The server created this space as private. Update the server to create open spaces.')
+            if (autonomous && !space.autonomous) toast('The server created a regular space. Update the server to make autonomous spaces.')
             invalidateSpaceDirectory(orgId)
             analytics.spacesSpaceCreated()
             onOpenChange(false)
             onCreated(space)
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not create the space', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not create the space')
         } finally {
             setSubmitting(false)
         }
@@ -102,6 +104,7 @@ export function NewSpaceDialog({ orgId, open, onOpenChange, roster, selfIsAdmin 
                     <DialogTitle>Create a space</DialogTitle>
                     <DialogDescription>Choose who can discover and read this space, and whether an agent runs it.</DialogDescription>
                 </DialogHeader>
+                {selfIsAdmin && onImport && <Button variant="outline" disabled={submitting} onClick={() => { onOpenChange(false); onImport() }}>Import from Slack</Button>}
                 <form className="flex flex-col gap-4" onSubmit={(event) => { event.preventDefault(); void create() }}>
                     <label className="text-base">Name<Input autoFocus maxLength={128} value={name} onChange={(event) => setName(event.target.value)} placeholder="Space name" /></label>
                     <fieldset className="space-y-3" disabled={submitting}>

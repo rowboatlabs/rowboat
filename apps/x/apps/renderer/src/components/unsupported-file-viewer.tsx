@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ExternalLinkIcon, FileIcon, FileTextIcon } from 'lucide-react'
 import { Button, TextButton } from '@/components/kit/button'
-import { Spinner } from '@/components/kit/page'
+import { LoadingState, PaneHeader } from '@/components/kit/page'
 
 const TEXT_FALLBACK_MAX_BYTES = 1 * 1024 * 1024 // 1 MB
 
@@ -78,9 +78,7 @@ export function UnsupportedFileViewer({ path }: UnsupportedFileViewerProps) {
 
   if (state.kind === 'loading') {
     return (
-      <div className="flex h-full w-full flex-col items-center justify-center gap-3 text-muted-foreground">
-        <Spinner size="xl" />
-      </div>
+      <LoadingState align="center" label="Loading file…" className="h-full w-full justify-center" />
     )
   }
 
@@ -97,7 +95,7 @@ export function UnsupportedFileViewer({ path }: UnsupportedFileViewerProps) {
   if (textContent !== null) {
     return (
       <div className="flex h-full w-full flex-col">
-        <div className="rowboat-header flex shrink-0 items-center justify-between border-b border-border bg-muted/30 px-4 text-sm text-muted-foreground">
+        <PaneHeader className="justify-between bg-muted/30 text-sm text-muted-foreground">
           <span className="truncate">{basename(path)} · plain text view</span>
           <TextButton
             variant="link"
@@ -105,7 +103,7 @@ export function UnsupportedFileViewer({ path }: UnsupportedFileViewerProps) {
           >
             Hide
           </TextButton>
-        </div>
+        </PaneHeader>
         <div className="flex-1 overflow-auto p-4">
           <pre className="text-base font-mono text-foreground whitespace-pre-wrap">{textContent}</pre>
         </div>

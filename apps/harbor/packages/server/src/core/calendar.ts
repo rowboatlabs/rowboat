@@ -2,6 +2,7 @@ import {
   CALENDAR_RANGE_DAYS_MAX,
   expandOccurrences,
   nextDate,
+  nextOccurrenceStart,
   normalizeCalendarTimes,
   type CalendarEntry,
   type CalendarEntryPatch,
@@ -28,6 +29,15 @@ import type { ActorCtx, Kernel } from './kernel.js';
 // An entry that tags no one else is silent, so agents logging their own work
 // do not fill the channel. Any member may change any entry: the content
 // plane is role-flat (spec §4), and there is no rule here beyond membership.
+//
+// The one entry that runs something is a wake-up for the space's own agent
+// (wakesSpaceAgent, 2026-12-05, "space agent schedule" in rowboat). Here it
+// is a flag with two preconditions, and a rule row kept in the entry's own
+// write (store.putWakeUp, 2026-12-07): the next start it is owed, which the
+// org's worker reads (connectors/space-agent/wake-ups.ts). The entry is the
+// definition; the rule and its runs are machinery, never on the log and
+// never told by a calendar read (2026-12-09, Arjun: "the calendar's job is
+// not to store the outcomes. It just like any other calendar").
 //
 // Every write that posts does so in its own transaction (Feed.postWithin),
 // so an entry and the message about it land together or not at all, and two
@@ -69,6 +79,12 @@ function sameTimes(a: CalendarTimes, b: CalendarTimes): boolean {
   );
 }
 
+/** A wake-up needs an agent to wake and an instant to wake it at (2026-12-05). */
+function wakeable(space: Space, times: CalendarTimes): void {
+  if (!space.agentId) throw new HarborError('invalid_request', 'this space has no agent of its own to wake');
+  if (times.allDay) throw new HarborError('invalid_request', 'a wake-up starts at a time: it can’t be an all-day entry');
+}
+
 export class Calendar {
   constructor(
     private readonly k: Kernel,
@@ -108,6 +124,7 @@ export class Calendar {
     const batch = this.feed.newBatch();
     const result = await this.k.lockedAs(ctx, spaceId, async () => {
       const attendees = await this.taggable(spaceId, input.attendees ?? [], []);
+      if (input.wakesSpaceAgent) wakeable((await this.k.store.getSpace(spaceId)) ?? space, times);
       // The thread the entry was asked for in becomes its own; a reply names its root.
       const root = input.threadRoot ? await this.feed.resolveRoot(spaceId, input.threadRoot) : undefined;
       const at = this.k.now();
@@ -119,6 +136,7 @@ export class Calendar {
         ...times,
         attendees,
         ...(root ? { threadRoot: root.id } : {}),
+        ...(input.wakesSpaceAgent ? { wakesSpaceAgent: true as const } : {}),
         createdBy: by,
         createdAt: at,
       };
@@ -126,6 +144,7 @@ export class Calendar {
       const posted = told.length > 0 ? await this.postCard(ctx, space, entry, told, acting, batch, root?.id) : undefined;
       if (posted && !root) entry = { ...entry, threadRoot: posted.message.id };
       await this.k.store.putCalendarEntry(entry);
+      if (entry.wakesSpaceAgent) await this.k.store.putWakeUp(spaceId, entry.id, nextOccurrenceStart(entry, new Date(at)) ?? null, at);
       await this.k.appendNext(spaceId, at, { type: 'calendar_entry', entry, action: 'created', by });
       return this.written(entry, posted);
     });
@@ -159,15 +178,18 @@ export class Calendar {
       const description = input.description === undefined ? current.description : input.description || undefined;
       const attendees = input.attendees ? await this.taggable(spaceId, input.attendees, current.attendees) : current.attendees;
 
+      const wakes = input.wakesSpaceAgent ?? current.wakesSpaceAgent ?? false;
+      // Checked when it is turned on or its times change, not on every edit: a wake-up whose space lost its agent can still be retitled.
       const moved = !sameTimes(current, times);
+      if (wakes && (!current.wakesSpaceAgent || moved)) wakeable((await this.k.store.getSpace(spaceId)) ?? space, times);
       const added = attendees.filter((id) => !current.attendees.includes(id));
-      if (!moved && title === current.title && description === current.description && attendees.join('\n') === current.attendees.join('\n')) {
+      if (!moved && wakes === (current.wakesSpaceAgent ?? false) && title === current.title && description === current.description && attendees.join('\n') === current.attendees.join('\n')) {
         return { entry: current, invocations: [] }; // idempotent, no event
       }
 
       const at = this.k.now();
-      const { description: _description, recurrence: _recurrence, end: _end, ...kept } = current;
-      let entry: CalendarEntry = { ...kept, title, ...(description ? { description } : {}), ...times, attendees, updatedBy: by, updatedAt: at };
+      const { description: _description, recurrence: _recurrence, end: _end, wakesSpaceAgent: _wakes, ...kept } = current;
+      let entry: CalendarEntry = { ...kept, title, ...(description ? { description } : {}), ...times, attendees, ...(wakes ? { wakesSpaceAgent: true as const } : {}), updatedBy: by, updatedAt: at };
       // A new time concerns everyone it tags; new tags alone concern only them.
       const told = (moved ? attendees : added).filter((id) => id !== ctx.memberId);
       let posted: { message: Message; invocations: Invocation[] } | undefined;
@@ -182,6 +204,9 @@ export class Calendar {
         }
       }
       await this.k.store.putCalendarEntry(entry);
+      // The rule follows the entry: new times, or the flag turned on, owe the next start from now; turned off, nothing.
+      if (wakes && (moved || !current.wakesSpaceAgent)) await this.k.store.putWakeUp(spaceId, entry.id, nextOccurrenceStart(entry, new Date(at)) ?? null, at);
+      if (!wakes && current.wakesSpaceAgent) await this.k.store.deleteWakeUp(spaceId, entry.id);
       await this.k.appendNext(spaceId, at, { type: 'calendar_entry', entry, action: 'updated', by });
       return this.written(entry, posted);
     });
@@ -208,6 +233,7 @@ export class Calendar {
           ? await this.feed.postWithin(ctx, space, { body: calendarCancelledBody(entry, told, await this.namesOf(told)), threadRoot: entry.threadRoot, ...acting }, {}, batch)
           : undefined;
       await this.k.store.putCalendarEntry(entry);
+      if (entry.wakesSpaceAgent) await this.k.store.deleteWakeUp(spaceId, entry.id);
       await this.k.appendNext(spaceId, at, { type: 'calendar_entry', entry, action: 'deleted', by });
       return this.written(entry, posted);
     });

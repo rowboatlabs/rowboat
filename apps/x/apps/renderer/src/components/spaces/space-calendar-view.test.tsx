@@ -37,15 +37,16 @@ vi.mock('@fullcalendar/react/interaction', () => ({ default: {} }))
 vi.mock('@fullcalendar/react/themes/classic', () => ({ default: {} }))
 vi.mock('@fullcalendar/react/skeleton.css', () => ({}))
 vi.mock('@fullcalendar/react/themes/classic/theme.css', () => ({}))
-vi.mock('@/lib/toast', () => ({ toast: vi.fn() }))
+vi.mock('@/components/kit/toast', () => import('@/test/toast'))
 vi.mock('@/lib/spaces-feed', () => ({ subscribeSpacesFeed: () => () => {} }))
 vi.mock('@/hooks/use-spaces', () => ({ useSpaceLive: () => {} }))
 vi.mock('@/lib/spaces-access', () => ({ canActInSpace: () => true, isSpaceArchived: () => false }))
 
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { resetCalendarStore, withoutEnd } from '@/lib/spaces-calendar'
 import { SpaceMembersProvider } from './member-text'
 import { SpaceCalendarView } from './space-calendar-view'
+import { clearToasts } from '@/test/toast'
 
 // The Calendar tab (2026-11-28): what it reads, draws and writes.
 
@@ -98,7 +99,7 @@ beforeEach(() => {
     vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} unobserve() {} })
     invoke.mockClear()
     onOpenThread.mockClear()
-    vi.mocked(toast).mockClear()
+    clearToasts()
     listed = [entry()]
     ;(window as unknown as { ipc: unknown }).ipc = { invoke, on: () => () => {} }
 })
@@ -140,14 +141,14 @@ describe('the Calendar tab', () => {
             revert,
         })
         act(() => drop(at(2, 16)))
-        await waitFor(() => expect(toast).toHaveBeenCalledWith('Event moved · posted in #oss', 'success'))
+        await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Event moved · posted in #oss'))
         expect(calls('spaces:updateCalendarEntry')[0]).toEqual({ orgId: 'org', spaceId: 'S1', entryId: listed[0]!.id, start: at(2, 16).toISOString(), end: at(2, 17).toISOString() })
         expect(revert).not.toHaveBeenCalled()
 
         invoke.mockImplementationOnce(async () => { throw new Error('This space is archived') })
         act(() => drop(at(3, 10)))
         await waitFor(() => expect(revert).toHaveBeenCalled())
-        expect(toast).toHaveBeenCalledWith('This space is archived', 'error')
+        expect(toast.error).toHaveBeenCalledWith('This space is archived')
     })
 
     it('a stretch dragged out on the grid opens a new event over it, with the end that was drawn', async () => {
@@ -226,12 +227,12 @@ describe('the Calendar tab', () => {
         expect(classOf({ event: { allDay: false, extendedProps: { entry: entry() } }, isPast: false })).not.toContain('is-start-only')
     })
 
-    it('a chip says its time in the month, and leaves it to the gutter in the week and day', async () => {
+    it('a chip says its compact time in the month, and leaves it to the gutter in the week and day', async () => {
         await mount()
         const draw = grid.props.eventContent as (info: unknown) => React.ReactElement
         const info = (type: string) => ({ event: { title: 'Roadmap review', start: at(1, 15), end: at(1, 16), allDay: false, extendedProps: { entry: entry() } }, isStart: true, view: { type } })
         const chip = (type: string) => render(<SpaceMembersProvider members={names}>{draw(info(type))}</SpaceMembersProvider>).container
-        expect(chip('dayGridMonth')).toHaveTextContent('3 PM')
+        expect(chip('dayGridMonth')).toHaveTextContent('3pm')
         expect(chip('timeGridWeek')).not.toHaveTextContent('3 PM')
         expect(chip('timeGridDay')).toHaveTextContent('Roadmap review')
     })

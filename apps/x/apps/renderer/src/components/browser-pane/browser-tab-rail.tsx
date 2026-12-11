@@ -6,8 +6,9 @@ import type { BrowserTabState } from '@x/shared/dist/browser-control.js'
 import { cn } from '@/lib/utils'
 import { Count } from '@/components/kit/badge'
 import { IconButton, RowButton } from '@/components/kit/button'
-import { Spinner } from '@/components/kit/page'
-import { toast } from '@/lib/toast'
+import { PaneHeader, Spinner } from '@/components/kit/page'
+import { List, ListRow, ListRowActions, ListRowTarget } from '@/components/kit/list'
+import { toast } from '@/components/kit/toast'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from '@/components/kit/context-menu'
 
 // The browser's edge rail: vertical tabs, following the Spaces rail pattern
@@ -84,9 +85,9 @@ export function BrowserTabRail({
   const copyUrl = async (url: string) => {
     try {
       await navigator.clipboard.writeText(url)
-      toast('URL copied', 'success')
+      toast.success('URL copied')
     } catch {
-      toast('Could not copy URL', 'error')
+      toast.error('Could not copy URL')
     }
   }
   return (
@@ -127,7 +128,7 @@ export function BrowserTabRail({
       ) : (
         // Inner content is fixed at the open width so rows don't reflow mid-slide.
         <div className="flex h-full w-[240px] flex-col">
-          <div className="rowboat-header flex shrink-0 items-center gap-1 border-b border-border pl-3 pr-1.5">
+          <PaneHeader className="gap-1 pl-3 pr-1.5">
             <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">Tabs</span>
             <IconButton
               type="button"
@@ -147,43 +148,35 @@ export function BrowserTabRail({
             >
               <PanelLeftClose />
             </IconButton>
-          </div>
+          </PaneHeader>
 
-          <div className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto p-2">
+          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-2">
+            {/* A kit list (2026-12-10, "pages look the same"): the close button is a
+                button of its own, reached from the keyboard, where it was a span with
+                role="button" inside the tab's button. */}
+            <List variant="plain" aria-label="Tabs">
             {tabs.map((tab) => {
               const title = getBrowserTabTitle(tab)
               return (
                 <ContextMenu key={tab.id}>
                   <ContextMenuTrigger asChild>
-                    <RowButton
-                      type="button"
-                      onClick={() => onSwitchTab(tab.id)}
-                      title={title}
-                      selected={tab.id === activeTabId}
-                      className={cn(
-                        'group/tab flex h-8 shrink-0 items-center gap-2 px-2 text-sm',
-                        tab.id === activeTabId
-                          ? 'font-medium text-foreground'
-                          : 'text-foreground/90',
-                      )}
-                    >
-                      <TabFavicon tab={tab} />
-                      <span className="min-w-0 flex-1 truncate">{title}</span>
+                    <ListRow size="sm" selected={tab.id === activeTabId} title={title} className="h-8 shrink-0 gap-2 py-0 text-sm">
+                      <ListRowTarget
+                        onClick={() => onSwitchTab(tab.id)}
+                        className={cn('flex min-w-0 flex-1 items-center gap-2', tab.id === activeTabId ? 'font-medium text-foreground' : 'text-foreground/90')}
+                      >
+                        <TabFavicon tab={tab} />
+                        <span className="min-w-0 flex-1 truncate">{title}</span>
+                      </ListRowTarget>
                       {/* Main refuses to close the last tab, so don't offer it (same as the old strip). */}
                       {tabs.length > 1 && (
-                        <span
-                          role="button"
-                          aria-label="Close tab"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            onCloseTab(tab.id)
-                          }}
-                          className="flex shrink-0 items-center justify-center rounded-sm p-0.5 opacity-0 transition-all group-hover/tab:opacity-60 hover:opacity-100! hover:bg-selected"
-                        >
-                          <X className="size-3" />
-                        </span>
+                        <ListRowActions reveal>
+                          <IconButton type="button" size="xs" label="Close tab" onClick={() => onCloseTab(tab.id)}>
+                            <X className="size-3" />
+                          </IconButton>
+                        </ListRowActions>
                       )}
-                    </RowButton>
+                    </ListRow>
                   </ContextMenuTrigger>
                   <ContextMenuContent>
                     <ContextMenuItem onSelect={() => onReloadTab(tab.id)}>Reload</ContextMenuItem>
@@ -205,6 +198,7 @@ export function BrowserTabRail({
                 </ContextMenu>
               )
             })}
+            </List>
             <RowButton
               type="button"
               onClick={onNewTab}

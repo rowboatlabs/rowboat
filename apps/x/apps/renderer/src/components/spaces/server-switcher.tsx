@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { orgUrl } from '@x/shared/dist/spaces.js'
 import { copySpacesLink } from '@/lib/spaces-copy-link'
-import { Bot, Check, ChevronDown, Image as ImageIcon, Link as LinkIcon, LogIn, Plus, Trash2, UserPlus } from 'lucide-react'
+import { Bot, Check, ChevronDown, FileInput, Image as ImageIcon, Link as LinkIcon, LogIn, Plus, Trash2, UserPlus } from 'lucide-react'
 import { OrgMonogram } from '@/components/spaces/atoms'
 import {
     DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator,
@@ -9,14 +9,16 @@ import {
 } from '@/components/kit/dropdown-menu'
 import { useOrgRoster } from '@/hooks/use-space-members'
 import { setInvitePolicy, useOrgSettings } from '@/hooks/use-org-settings'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { RowButton } from '@/components/kit/button'
 import { useSpacesOrgs, type OrgWithSpaces } from '@/hooks/use-spaces'
 import { serverLandingSpaceId } from '@/lib/spaces-navigation'
 import { openServerDialog } from '@/lib/server-dialog'
 import { AgentsDialog } from './agents-dialog'
+import { SlackImportDialog } from './slack-import-preview'
 import { RemoveServerDialog } from './remove-server-dialog'
 import { OrgLogoDialog } from './org-logo-dialog'
+import { LOCAL_RUNTIME } from '@/lib/feature-flags'
 
 export function ServerSwitcher({ org, onOpenSpace, onOpenAgents, onMenuOpenChange }: {
     org: OrgWithSpaces
@@ -28,6 +30,7 @@ export function ServerSwitcher({ org, onOpenSpace, onOpenAgents, onMenuOpenChang
     const { orgs, refresh } = useSpacesOrgs()
     const [menuOpen, setMenuOpen] = useState(false)
     const [confirmRemove, setConfirmRemove] = useState(false)
+    const [importOpen, setImportOpen] = useState(false)
     const [agentsOpen, setAgentsOpen] = useState(false)
     const [logoOpen, setLogoOpen] = useState(false)
     // Who may create invite links is the org's admins' to set (harbor admin controls, 2026-10-19).
@@ -38,7 +41,7 @@ export function ServerSwitcher({ org, onOpenSpace, onOpenAgents, onMenuOpenChang
     const changeInvitePolicy = (next: string) => {
         if (next !== 'members' && next !== 'admins') return
         setInvitePolicy(org.id, next).catch((err: unknown) => {
-            toast(err instanceof Error ? err.message : 'Could not change who can invite', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not change who can invite')
         })
     }
     const openServer = (server: OrgWithSpaces, spaceId?: string) => {
@@ -63,7 +66,7 @@ export function ServerSwitcher({ org, onOpenSpace, onOpenAgents, onMenuOpenChang
                     <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
                 </RowButton>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" sideOffset={4} className="w-64" onCloseAutoFocus={(event) => { if (confirmRemove || agentsOpen || logoOpen) event.preventDefault() }}>
+            <DropdownMenuContent align="start" sideOffset={4} className="w-64" onCloseAutoFocus={(event) => { if (confirmRemove || agentsOpen || importOpen || logoOpen) event.preventDefault() }}>
                 {orgs.map((server) => <DropdownMenuItem key={server.id}
                     onSelect={() => { if (server.id !== org.id) openServer(server) }}>
                     <OrgMonogram org={server} />
@@ -97,18 +100,29 @@ export function ServerSwitcher({ org, onOpenSpace, onOpenAgents, onMenuOpenChang
                 <DropdownMenuSeparator />
                 {/* The dialogs are hosted once in App (lib/server-dialog.ts); a finished one lands in the new server itself. */}
                 <DropdownMenuItem onSelect={() => openServerDialog({ kind: 'create' })}><Plus className="size-4" /> Create an organization</DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => openServerDialog({ kind: 'join' })}><LogIn className="size-4" /> Join a server</DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem className="text-destructive focus:text-destructive" onSelect={(event) => {
+                {isAdmin && <DropdownMenuItem onSelect={(event) => {
                     event.preventDefault()
                     setMenuOpen(false)
-                    setConfirmRemove(true)
+                    setImportOpen(true)
                     onMenuOpenChange?.(true)
-                }}><Trash2 className="size-4" />Remove server</DropdownMenuItem>
+                }}><FileInput className="size-4" /> Import from Slack</DropdownMenuItem>}
+                <DropdownMenuItem onSelect={() => openServerDialog({ kind: 'join' })}><LogIn className="size-4" /> Join a server</DropdownMenuItem>
+                {/* Desktop only (2026-12-10): a server is removed from this computer's list, and the
+                    web app keeps no such list; spaces:removeOrg isn't served in the browser. */}
+                {LOCAL_RUNTIME && <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem className="text-destructive focus:text-destructive" onSelect={(event) => {
+                        event.preventDefault()
+                        setMenuOpen(false)
+                        setConfirmRemove(true)
+                        onMenuOpenChange?.(true)
+                    }}><Trash2 className="size-4" />Remove server</DropdownMenuItem>
+                </>}
             </DropdownMenuContent>
         </DropdownMenu>
         {logoOpen && <OrgLogoDialog org={org} onClose={() => { setLogoOpen(false); onMenuOpenChange?.(false) }} />}
         <AgentsDialog org={org} open={agentsOpen} onOpenChange={(open) => { setAgentsOpen(open); onMenuOpenChange?.(open) }} />
+        {isAdmin && <SlackImportDialog orgId={org.id} selectAll open={importOpen} onOpenChange={(open) => { setImportOpen(open); onMenuOpenChange?.(open) }} onOpenSpace={onOpenSpace} />}
         <RemoveServerDialog org={org} open={confirmRemove} onOpenChange={(open) => { setConfirmRemove(open); onMenuOpenChange?.(open) }} onRemoved={() => void refresh()} />
     </>
 }

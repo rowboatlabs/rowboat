@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/kit/dialog'
 import { Textarea } from '@/components/kit/textarea'
 import { getSpaceFeed, getSpacesOrgs, useSpaceNames } from '@/hooks/use-spaces'
 import { resolveMentions } from '@/lib/spaces-presentation'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { SearchField } from '@/components/kit/search-field'
 import { Spinner } from '@/components/kit/page'
 
@@ -77,7 +77,7 @@ export function ForwardDialog({ org, space, message, memberNames, onClose }: {
         setSending(true)
         try {
             const cross = picked.orgId !== org.id || picked.spaceId !== space.id
-            const authorName = memberNames.get(message.author.memberId) ?? message.author.memberId
+            const authorName = message.author.slack?.name ?? memberNames.get(message.author.memberId) ?? message.author.memberId
             let text = resolveMentions(message.body, memberNames, spaceNames).trim()
             let stripped = false
             if (cross) {
@@ -99,10 +99,10 @@ export function ForwardDialog({ org, space, message, memberNames, onClose }: {
                 ...(picked.threadRootId ? { threadRoot: picked.threadRootId } : {}),
                 body,
             })
-            toast(`Forwarded to ${picked.label}`, 'success')
+            toast.success(`Forwarded to ${picked.label}`)
             onClose()
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not forward', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not forward')
         } finally {
             setSending(false)
         }

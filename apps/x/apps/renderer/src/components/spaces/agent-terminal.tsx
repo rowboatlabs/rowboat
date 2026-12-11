@@ -8,7 +8,7 @@ import { Button } from '@/components/kit/button'
 import { fail } from '@/components/spaces/agent-hosting-state'
 import { ScreenHeader, Tag } from '@/components/spaces/agent-tabs'
 import { useTheme } from '@/contexts/theme-context'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { Spinner } from '@/components/kit/page'
 
 // The VM's shell, live (2026-10-30). Harbor mints a short-lived console token for
@@ -71,7 +71,7 @@ export function TerminalScreen({ orgId, agentId, agentName, signIn }: { orgId: s
         setChecking(true)
         signIn()
             .then((found) => {
-                if (!found) toast(`No ChatGPT sign-in on ${agentName}'s VM yet. Use Sign in with ChatGPT on Overview, or run codex login --device-auth here.`, 'error')
+                if (!found) toast.error(`No ChatGPT sign-in on ${agentName}'s VM yet. Use Sign in with ChatGPT on Overview, or run codex login --device-auth here.`)
             })
             .catch((err: unknown) => fail(err, 'Could not check the sign-in'))
             .finally(() => setChecking(false))

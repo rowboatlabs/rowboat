@@ -32,7 +32,7 @@ import { Button, IconButton, RowButton } from '@/components/kit/button'
 import { Input } from '@/components/kit/input'
 import { useTheme } from '@/contexts/theme-context'
 import { useSpaceLive, type OrgWithSpaces } from '@/hooks/use-spaces'
-import { Spinner } from '@/components/kit/page'
+import { LoadingState } from '@/components/kit/page'
 
 // A shared board (Excalidraw), synced Excalidraw's own way on top of the
 // spaces live channel: per-element last-writer-wins. Every element carries
@@ -509,9 +509,7 @@ export default function WhiteboardPane({ org, space, boardId, memberNames, activ
 
     if (load.phase === 'loading') {
         return (
-            <div className="flex-1 flex items-center justify-center gap-2 text-base text-muted-foreground">
-                <Spinner size="sm" /> Opening board…
-            </div>
+            <LoadingState align="center" label="Opening board…" className="flex-1 justify-center" />
         )
     }
 

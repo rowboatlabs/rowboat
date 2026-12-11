@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { spaces } from '@x/shared'
 
 const live = vi.hoisted(() => ({ onFrame: null as ((frame: unknown) => void) | null }))
-vi.mock('@/lib/toast', () => ({ toast: vi.fn() }))
+vi.mock('@/components/kit/toast', () => import('@/test/toast'))
 vi.mock('@/lib/spaces-feed', () => ({ subscribeSpacesFeed: () => () => {} }))
 vi.mock('@/hooks/use-spaces', () => ({ useSpaceLive: (_org: string, _space: string, onFrame: (frame: unknown) => void) => { live.onFrame = onFrame } }))
 vi.mock('@/lib/spaces-access', () => ({ canActInSpace: () => true, isSpaceArchived: () => false }))
@@ -288,7 +288,7 @@ describe('the task view', () => {
         stored = task()
         invoke.mockRejectedValueOnce(new Error('no such task'))
         render(<TaskView orgId="org" space={space} spaceLabel="#launch" members={members} selfMemberId="arjun" writable taskId="GONE" tasks={[]} onBack={onBack} onOpenTask={onOpenTask} renderThread={renderThread} />)
-        expect(await screen.findByRole('alert')).toHaveTextContent('This task is not here, or you cannot read it.')
+        expect(await screen.findByRole('alert')).toHaveTextContent('This task is not here, or you cannot read it')
         fireEvent.click(screen.getByRole('button', { name: 'All tasks' }))
         expect(onBack).toHaveBeenCalled()
     })

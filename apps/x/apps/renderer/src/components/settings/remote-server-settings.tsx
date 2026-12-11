@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from "react"
 import { Button } from "@/components/kit/button"
 import { Input } from "@/components/kit/input"
 import { toast } from "@/components/kit/toast"
-import { Spinner } from '@/components/kit/page'
+import { LoadingState } from '@/components/kit/page'
 
 type ConnectionInfo = {
   mode: "in-process" | "child" | "remote"
@@ -38,10 +38,7 @@ export function RemoteServerSettings({ dialogOpen }: { dialogOpen: boolean }) {
 
   if (!info) {
     return (
-      <div className="flex items-center gap-2 text-base text-muted-foreground">
-        <Spinner size="md" />
-        Loading...
-      </div>
+      <LoadingState />
     )
   }
 

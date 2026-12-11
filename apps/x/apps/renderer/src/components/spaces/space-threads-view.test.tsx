@@ -4,14 +4,14 @@ import type { spaces } from '@x/shared'
 import { SpaceThreadsView } from './space-threads-view'
 import { refreshSpaceFeed } from '@/hooks/use-spaces'
 import { updateStreamMessage } from '@/hooks/use-space-chat'
-import { forgetOrg, loadUnread, markThreadRead, spaceBadge, threadsBadge } from '@/lib/spaces-read-state'
-import { toast } from '@/lib/toast'
+import { forgetOrg, loadUnread, markThreadRead, spaceBadge } from '@/lib/spaces-read-state'
+import { toast } from '@/components/kit/toast'
 import { resetFallbackReplyAuthors } from '@/lib/spaces-thread-participants'
 
 vi.mock('@/hooks/use-spaces', () => ({ refreshSpaceFeed: vi.fn(async () => {}) }))
 vi.mock('@/hooks/use-space-chat', () => ({ prefetchThread: vi.fn(), updateStreamMessage: vi.fn() }))
 vi.mock('@/lib/spaces-feed', () => ({ subscribeSpacesFeed: () => () => {} }))
-vi.mock('@/lib/toast', () => ({ toast: vi.fn() }))
+vi.mock('@/components/kit/toast', () => import('@/test/toast'))
 // The view fetches the archived unnamed threads on mount; every other channel answers {} unless a test says otherwise.
 let archivedThreads: spaces.Message[] = []
 const defaultInvoke = async (channel: string): Promise<unknown> => channel === 'spaces:listArchivedThreads' ? { threads: archivedThreads } : {}
@@ -108,11 +108,9 @@ describe('threads view', () => {
         await loadUnread('org', 'me')
         mount()
         expect(screen.getByLabelText('3 unread · all for you')).toBeInTheDocument()
-        expect(threadsBadge('org', 'dm', false)).toEqual({ unread: 3, forYou: 1 })
-        expect(threadsBadge('org', 'dm', true)).toEqual(spaceBadge('org', 'dm', true))
+        expect(spaceBadge('org', 'dm', true)).toEqual({ unread: 3, forYou: 3 })
         act(() => markThreadRead('org', 'dm', 'root-mine', 20, { sync: false }))
         expect(screen.queryByLabelText('3 unread · all for you')).not.toBeInTheDocument()
-        expect(threadsBadge('org', 'dm', true)).toEqual({ unread: 0, forYou: 0 })
         expect(spaceBadge('org', 'dm', true)).toEqual({ unread: 0, forYou: 0 })
     })
     it('shows each thread\'s participants, root author first', () => {
@@ -199,7 +197,7 @@ describe('threads view', () => {
         mount()
         openOptions('Options for Launch')
         fireEvent.click(screen.getByRole('menuitem', { name: 'Archive' }))
-        await waitFor(() => expect(toast).toHaveBeenCalledWith('Could not reach server', 'error'))
+        await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Could not reach server'))
         expect(screen.getByText('Launch', { exact: true })).toBeInTheDocument()
         expect(refreshSpaceFeed).not.toHaveBeenCalled()
     })

@@ -2,6 +2,7 @@ import { useEffect, useState, type CSSProperties, type DragEvent, type ReactNode
 import { CalendarClock, CircleCheck, CircleSlash, ExternalLink, Hourglass, Link2, ListTodo, OctagonAlert } from 'lucide-react'
 import { spaces } from '@x/shared'
 import { Button, Pressable, TextButton } from '@/components/kit/button'
+import { ListRow, ListRowActions, ListRowTarget } from '@/components/kit/list'
 import { Badge } from '@/components/kit/badge'
 import { Card } from '@/components/kit/card'
 import { MemberAvatar } from '@/components/spaces/atoms'
@@ -11,7 +12,7 @@ import { useMemberNames } from '@/components/spaces/member-text'
 import { useSpaceNav, useSpaceRefs } from '@/components/spaces/space-nav'
 import { useSpaceAccess } from '@/lib/spaces-access'
 import { TASK_STATUS_LABEL, dueLabel, finishedStamp, noteTasks, readForCard, refsCover, takeTask, useTask, useTaskRefs, waitsOnLine } from '@/lib/spaces-tasks'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { cn } from '@/lib/utils'
 
 // A task as people read it (2026-12-01, "pods, org charts and tasks"; harbor
@@ -79,10 +80,10 @@ export function useTakeTask(orgId: string | undefined): { take: (task: Task) => 
             const answer = await takeTask(orgId, task)
             if (!answer.taken) {
                 const has = answer.task.assignee
-                toast(`${has ? names.get(has) ?? has : 'Someone else'} already has this task`, 'info')
+                toast(`${has ? names.get(has) ?? has : 'Someone else'} already has this task`)
             }
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not take the task', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not take the task')
         } finally {
             setTaking(null)
         }
@@ -182,16 +183,17 @@ export function TaskRow({ task, refs, onOpen, onTake, taking = false, lead }: {
 }) {
     const over = !spaces.taskIsLive(task.status)
     return (
-        <li data-task={task.id} className="space-task-tile relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 border-b border-border px-3 py-2.5 text-sm last:border-b-0 hover:bg-accent/40 sm:grid-cols-[minmax(0,1fr)_8.5rem_11rem_8.5rem]">
+        // A kit row (2026-12-10, "pages look the same"): its title is the target,
+        // stretched over the row, and the row draws the hover and the focus ring.
+        <ListRow data-task={task.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1 text-sm sm:grid-cols-[minmax(0,1fr)_8.5rem_11rem_8.5rem]">
             <div className="min-w-0">
                 {/* `lead` sits with the title (2026-12-01, the UI pass): beside the status pill the two were wider than their column, and "To review" broke onto two lines. */}
                 <div className="flex min-w-0 items-center gap-2">
                     {lead}
-                    {/* Exception (kit/button): the title stretched over the whole row (after:inset-0); the row draws hover and focus. */}
-                    <Pressable type="button" onClick={onOpen}
-                        className={cn('space-task-open block min-w-0 truncate text-left text-base font-medium outline-none focus-visible:ring-0 after:absolute after:inset-0', over && 'text-muted-foreground', task.status === 'cancelled' && 'line-through')}>
+                    <ListRowTarget onClick={onOpen}
+                        className={cn('block truncate text-base font-medium', over && 'text-muted-foreground', task.status === 'cancelled' && 'line-through')}>
                         {task.title}
-                    </Pressable>
+                    </ListRowTarget>
                 </div>
                 <TaskHolds task={task} refs={refs} className="mt-1" />
             </div>
@@ -199,11 +201,11 @@ export function TaskRow({ task, refs, onOpen, onTake, taking = false, lead }: {
             <span className="col-span-1 flex min-w-0 items-center gap-2">
                 <TaskAssignee memberId={task.assignee} />
                 {onTake && !task.assignee && (
-                    <Button type="button" variant="outline" size="xs" className="relative z-10" disabled={taking} onClick={onTake}>Take</Button>
+                    <ListRowActions><Button type="button" variant="outline" size="xs" disabled={taking} onClick={onTake}>Take</Button></ListRowActions>
                 )}
             </span>
             <TaskFigures task={task} className="min-w-16 justify-self-end" />
-        </li>
+        </ListRow>
     )
 }
 
@@ -229,13 +231,14 @@ export function TaskDoneEntry({ task, onOpen }: { task: Task; onOpen: () => void
     const at = new Date(finishedStamp(task))
     const finisher = task.finishedBy ?? task.updatedBy
     return (
-        <li data-task={task.id} className="flex gap-3 border-b border-border px-3.5 py-3 text-sm last:border-b-0">
+        // A kit row (2026-12-10): the whole entry opens the task, where only its title did; the links in it stay links.
+        <ListRow size="lg" data-task={task.id} className="items-start text-sm">
             {cancelled
                 ? <CircleSlash aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
                 : <CircleCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-success" />}
             <div className="min-w-0 flex-1">
                 <div className="flex items-baseline justify-between gap-3">
-                    <span className="min-w-0 text-base font-medium [overflow-wrap:anywhere]"><TextButton type="button" variant={cancelled ? 'muted' : 'inherit'} onClick={onOpen} className={cn(cancelled && 'line-through')}>{task.title}</TextButton></span>
+                    <ListRowTarget onClick={onOpen} className={cn('text-base font-medium [overflow-wrap:anywhere]', cancelled && 'text-muted-foreground line-through')}>{task.title}</ListRowTarget>
                     <time dateTime={finishedStamp(task)} title={at.toLocaleString()} className="shrink-0 text-sm tabular-nums text-muted-foreground">
                         {cancelled ? 'Cancelled' : 'Finished'} {at.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}
                     </time>
@@ -259,7 +262,7 @@ export function TaskDoneEntry({ task, onOpen }: { task: Task; onOpen: () => void
                     {finisher && (cancelled || !task.reviewer) && <span>{cancelled ? 'Cancelled' : 'Marked done'} by {names.get(finisher.memberId) ?? finisher.memberId}</span>}
                 </div>
             </div>
-        </li>
+        </ListRow>
     )
 }
 

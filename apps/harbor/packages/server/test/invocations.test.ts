@@ -63,6 +63,7 @@ let hermes: Connector;
 beforeAll(async () => {
   harbor = await startTestHarbor({
     orgName: 'Rowboat Labs',
+    silentCheckMs: 50,
     // A second space: a one-space org is a group chat, where DMs are off (2026-10-07).
     seedSpaces: [{ name: 'Lobby', creator: 'ramnique' }],
     seedMembers: [
@@ -260,6 +261,25 @@ describe('the queue', () => {
     expect(again.invocations[0]!.state).toBe('pending');
     expect((await harbor.store.getInvocation(id))).toMatchObject({ state: 'failed', error: expect.stringMatching(/30 minutes/) });
     await hermes.report(again.invocations[0]!.id, { state: 'done' });
+  });
+
+  it('fails one that goes silent with a message already waiting, and delivers that message (2026-12-10)', async () => {
+    const stuck = await post('dev-harsh', `${mention(hermes.agent)} long job`);
+    const id = stuck.invocations[0]!.id;
+    await hermes.ack(id);
+    const waiting = (await post('dev-harsh', `${mention(hermes.agent)} and this`, { threadRoot: stuck.message.id })).invocations[0]!;
+    // Silent as long, but nothing waits behind it: its connector may yet come back to it.
+    const alone = (await post('dev-harsh', `${mention(hermes.agent)} another long job`)).invocations[0]!;
+    await hermes.ack(alone.id);
+    await new Promise((r) => setTimeout(r, 200));
+    expect((await harbor.store.getInvocation(waiting.id))!.state).toBe('queued'); // heard from just now: not silent
+    const seen = hermes.delivered().length;
+    const longAgo = new Date(Date.now() - 31 * 60 * 1000).toISOString();
+    for (const silent of [alone.id, id]) await harbor.store.putInvocation({ ...(await harbor.store.getInvocation(silent))!, updatedAt: longAgo });
+    expect((await hermes.next(seen)).id).toBe(waiting.id);
+    expect(await harbor.store.getInvocation(id)).toMatchObject({ state: 'failed', error: expect.stringMatching(/30 minutes/) });
+    expect((await harbor.store.getInvocation(alone.id))!.state).toBe('working');
+    for (const left of [waiting.id, alone.id]) await hermes.report(left, { state: 'done' });
   });
 });
 
