@@ -6,6 +6,8 @@ import { openServerDialog } from '@/lib/server-dialog'
 import { resolveSpacesLink } from '@/lib/spaces-link-open'
 import { ServerDialogs } from '@/components/spaces/server-dialogs'
 import { noteSpaceVisit } from '@/lib/spaces-visits'
+import { notePlaceVisit } from '@/lib/spaces-recents'
+import { SpacesHistoryMenu } from '@/components/spaces/nav-history'
 import { railForOpening, rememberRail } from '@/lib/spaces-rail-memory'
 import * as React from 'react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState, useRef } from 'react'
@@ -857,9 +859,12 @@ function ContentHeader({
   canNavigateBack,
   canNavigateForward,
   collapsedLeftPaddingPx,
+  navExtra,
   className,
 }: {
   children: React.ReactNode
+  /** Beside ‹ ›: Spaces' history menu (2026-12-11), Slack's group. */
+  navExtra?: React.ReactNode
   onNavigateBack?: () => void
   onNavigateForward?: () => void
   canNavigateBack?: boolean
@@ -898,6 +903,7 @@ function ContentHeader({
           >
             <ChevronRightIcon className="size-5" />
           </IconButton>
+          {navExtra}
         </div>
       ) : null}
       {onNavigateBack && onNavigateForward ? (
@@ -5362,6 +5368,7 @@ function App() {
         // selection goes through selectSpace instead and does not count.
         if (view.orgId && view.spaceId) {
           noteSpaceVisit(view.orgId, view.spaceId)
+          notePlaceVisit(view.orgId, view.spaceId, rail)
           rememberRail(view.orgId, view.spaceId, rail)
         }
         requestViewJump(view)
@@ -5587,6 +5594,17 @@ function App() {
     if (mode === 'spaces') void openSpaces()
     else void navigateToView(lastLocalViewRef.current)
   }, [openSpaces, navigateToView])
+
+  // In Spaces the title bar's ‹ › get the history menu beside them (2026-12-11, Slack's group).
+  const spacesHistoryOrg = appMode === 'spaces' && spaceSelection ? spacesOrgs.find((o) => o.id === spaceSelection.orgId && !o.error) : undefined
+  const spacesHistoryMenu = spacesHistoryOrg ? (
+    <SpacesHistoryMenu
+      org={spacesHistoryOrg}
+      size="lg"
+      current={spaceSelection?.spaceId ? { spaceId: spaceSelection.spaceId, rail: railSelection } : undefined}
+      onOpen={(spaceId, rail) => openSpace(spacesHistoryOrg.id, spaceId, rail)}
+    />
+  ) : null
 
   // Spaces is where the app lands (2026-11-06). It opens on the first frame
   // in the space last left (initialSpace, 2026-11-09); once the servers load,
@@ -7418,6 +7436,7 @@ function App() {
                 canNavigateBack={canNavigateBack}
                 canNavigateForward={canNavigateForward}
                 collapsedLeftPaddingPx={collapsedLeftPaddingPx}
+                navExtra={spacesHistoryMenu}
               >
                 {isFullScreenChat ? (
                   // The chat's own title, ▾ history and actions land here

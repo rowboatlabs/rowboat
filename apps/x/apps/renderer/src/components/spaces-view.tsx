@@ -16,6 +16,7 @@ import type { SecondaryRailPeek } from '@/components/secondary-rail'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/kit/tooltip'
 import { Archive, Bookmark, Check, ChevronDown, ChevronLeft, ChevronRight, Clock, Columns2, Copy, FileText, FolderOpen, Hash, Headphones, Link as LinkIcon, Lock, MessagesSquare, PanelLeftClose, PanelLeftOpen, PenTool, Rows3, Settings, UserPlus, Users } from 'lucide-react'
 import { spaces } from '@x/shared'
+import { SpacesNavGroup } from '@/components/spaces/nav-history'
 import { Button, IconButton, RowButton, TextButton } from '@/components/kit/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/kit/popover'
 import { MemberAvatar } from '@/components/spaces/atoms'
@@ -150,7 +151,7 @@ const SpaceCalendarView = lazy(() => import('@/components/spaces/space-calendar-
 // Root view: the selected space (the org/space list lives in the app sidebar)
 // ---------------------------------------------------------------------------
 
-export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, onRailSelect, onOpenSession, onOpenMessage, onOpenActivity, onOpenBrowse, onOpenAgents, onOpenThreads, onOpenChart, active = true, accountMenu, searchAtTop = false }: {
+export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, onRailSelect, onOpenSession, onOpenMessage, onOpenActivity, onOpenBrowse, onOpenAgents, onOpenThreads, onOpenChart, active = true, accountMenu, searchAtTop = false, navigation }: {
     selection: SpaceSelection
     onSelect: (selection: SpaceSelection) => void
     /** Navigate to the destination and its rail together, without using the current space's selection. */
@@ -184,6 +185,12 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
      * controls there, so it keeps the bar in the space's header.
      */
     searchAtTop?: boolean
+    /**
+     * ← → and the history menu, at the top bar's left beside the sidebar
+     * toggle (2026-12-11, Slack's place). The web's history is the browser's;
+     * the desktop draws its own ‹ › in its title bar and puts the menu there.
+     */
+    navigation?: { canBack: boolean; canForward: boolean; onBack: () => void; onForward: () => void }
 }) {
     const { orgs, loading } = useSpacesOrgs()
     // No Rowboat session → the empty state offers the sign-in first (one
@@ -293,7 +300,7 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
                     {/* The sidebar's one toggle, always here (2026-12-10, "search" in rowboat), so neither
                         the rail nor the space's header draws its own: click docks or tucks the rail, hover
                         previews it while tucked, and a dot says something in it is unread. */}
-                    <div className="flex items-center">
+                    <div className="flex items-center gap-1">
                         <Tooltip delayDuration={500}>
                             <TooltipTrigger asChild>
                                 <IconButton
@@ -314,6 +321,14 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
                                 {railPinned ? 'Hide sidebar' : 'Show sidebar'} <Keys keys={SHORTCUTS.toggleSidebar} tone="dark" />
                             </TooltipContent>
                         </Tooltip>
+                        {navigation && (
+                            <SpacesNavGroup
+                                {...navigation}
+                                org={selectedOrg}
+                                current={selectedSpace ? { spaceId: selectedSpace.id, rail: railSelection } : undefined}
+                                onOpen={openFromSearch}
+                            />
+                        )}
                     </div>
                     <SpacesSearchBar org={selectedOrg} spaceId={selectedSpace?.id} active={active} onOpen={openFromSearch} className="spaces-topbar-search" />
                     <div ref={setTopBarEnd} className="spaces-topbar-end flex items-center gap-1" />
