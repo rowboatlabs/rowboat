@@ -592,7 +592,8 @@ export const searchSpace = tool({
   description:
     'Search a space, or every space and DM you are in when spaceId is omitted: messages, topic titles, ' +
     'and files (by extracted content or filename), ' +
-    'returned as three independently-ranked lists. Query words are AND-ed; a word that is a ' +
+    'returned as independently-ranked lists, plus threads: the message matches grouped by thread, a thread ' +
+    'whose name (discussion or session title) matches first, then the ones with most matches. Query words are AND-ed; a word that is a ' +
     "member's name also matches @-mentions of them. Filters narrow message hits and work alone: " +
     'from:<name>, mentions:<name> (me is you), in:<thread title>, has:link|image|file; a ' +
     'filtered query returns messages only. Every hit names its spaceId; message hits name their thread ' +

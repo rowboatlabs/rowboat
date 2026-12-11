@@ -96,7 +96,9 @@ interface Place {
     private: boolean
 }
 
-const EMPTY: spaces.SearchResults = { messages: [], topics: [], assets: [], truncated: { messages: false, topics: false, assets: false } }
+const EMPTY: spaces.SearchResults = { messages: [], topics: [], assets: [], threads: [], truncated: { messages: false, topics: false, assets: false, threads: false } }
+/** What the panel asks for: conversations (matches grouped by thread, 2026-12-11) and files. */
+const KINDS: spaces.SearchKind[] = ['threads', 'assets']
 const PAGE = 5
 /** A filtered query is about messages alone, so it gets the room of all three sections. */
 const FILTERED_PAGE = 20
@@ -326,7 +328,7 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'dia
         const within = scopeKey ? { spaceId: scopeKey } : {}
         const ask = more
             ? window.ipc.invoke('spaces:searchOrg', { orgId: org.id, ...within, q: debounced, kinds: [more], limit: MORE_PAGE })
-            : window.ipc.invoke('spaces:searchOrg', { orgId: org.id, ...within, q: debounced, limit: filtered ? FILTERED_PAGE : PAGE })
+            : window.ipc.invoke('spaces:searchOrg', { orgId: org.id, ...within, q: debounced, kinds: KINDS, limit: filtered ? FILTERED_PAGE : PAGE })
         void ask
             .then((r) => {
                 if (seq.current !== mine) return
@@ -599,52 +601,69 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'dia
         <span className="ml-auto shrink-0 pl-2 text-xs text-muted-foreground" title={new Date(iso).toLocaleString()}>{hitDay(iso)}</span>
     )
 
-    const messages = shown.messages.map((m): Item => {
+    // Conversations (2026-12-11, "search" in rowboat): one result per thread.
+    // A thread is named by its discussion's or session's title, else its first
+    // line; a lone message with no replies and no title is just itself.
+    const threadName = (t: spaces.ThreadSearchHit) =>
+        t.title ?? (t.rootText ? resolveMentions(t.rootText, names, spaceNames).split('\n')[0]!.trim() : 'a deleted message')
+    const conversations = shown.threads.map((t): Item => {
+        const name = threadName(t)
+        const opensThread: RailSelection = { kind: 'thread', rootMessageId: t.threadRootId }
+        if (!t.hit) {
+            // Only the name matched: the thread itself.
+            return {
+                key: `t:${t.spaceId}/${t.threadRootId}`,
+                pick: () => goFromHit(t.spaceId, opensThread),
+                row: (
+                    <>
+                        <Tile icon={MessageSquare} />
+                        <span className="min-w-0 truncate text-sm font-medium">{t.titleMatch ? mark(name) : name}</span>
+                        {whereLabel(t.spaceId)}
+                        {t.replyCount > 0 && <span className="shrink-0 text-xs text-muted-foreground">· {t.replyCount} {t.replyCount === 1 ? 'reply' : 'replies'}</span>}
+                        {when(t.at)}
+                    </>
+                ),
+            }
+        }
+        const m = t.hit
         const isRoot = m.threadRootId === m.messageId
+        const lone = t.replyCount === 0 && t.title === undefined
         const author = names.get(m.author.memberId) ?? m.author.memberId
+        const more = t.matches - 1
         return {
-            key: `m:${m.spaceId}/${m.messageId}`,
+            key: `t:${t.spaceId}/${t.threadRootId}`,
             card: true,
             pick: () => {
                 // Land on the row, not just its pane: the destination scrolls to
                 // data-mid and flashes once it has the message.
                 requestJump({ topicId: isRoot ? STREAM_READ_KEY : m.threadRootId, messageId: m.messageId, offset: m.offset })
-                goFromHit(m.spaceId, isRoot ? { kind: 'general' } : { kind: 'thread', rootMessageId: m.threadRootId })
+                goFromHit(m.spaceId, isRoot ? { kind: 'general' } : opensThread)
             },
             row: (
                 <>
                     {personAvatar(m.author.memberId, author, 'lg')}
                     <span className="min-w-0 flex-1">
                         <span className="flex items-baseline gap-1.5">
-                            <span className="truncate text-sm font-semibold">
+                            <span className="shrink-0 truncate text-sm font-semibold">
                                 {author}
                                 {m.author.agentName ? <span className="font-normal text-muted-foreground"> · {m.author.agentName}</span> : null}
                             </span>
                             {whereLabel(m.spaceId, m.author.memberId)}
-                            {m.topicTitle
-                                ? <span className="truncate text-xs text-muted-foreground">· {m.topicTitle}</span>
-                                : !isRoot && <span className="shrink-0 text-xs text-muted-foreground">· in a thread</span>}
+                            {/* The thread it is in, unless it is a message on its own (or the thread's own first message, untitled). */}
+                            {!lone && (t.title !== undefined || !isRoot) && (
+                                <span className="min-w-0 truncate text-xs text-muted-foreground">· in {t.titleMatch ? mark(name) : name}</span>
+                            )}
                             {when(m.postedAt)}
                         </span>
                         <span className="mt-0.5 line-clamp-2 text-sm">{mark(m.snippet)}</span>
+                        {more > 0
+                            ? <span className="mt-1 block text-xs font-medium text-muted-foreground">+{more} more in this thread</span>
+                            : isRoot && t.replyCount > 0 && <span className="mt-1 block text-xs text-muted-foreground">{t.replyCount} {t.replyCount === 1 ? 'reply' : 'replies'}</span>}
                     </span>
                 </>
             ),
         }
     })
-    const topics = shown.topics.map((t): Item => ({
-        key: `t:${t.topic.id}`,
-        pick: () => goFromHit(t.topic.spaceId, { kind: 'thread', rootMessageId: t.topic.rootMessageId }),
-        row: (
-            <>
-                <Tile icon={MessageSquare} />
-                <span className="min-w-0 truncate text-sm font-medium">{mark(t.topic.title)}</span>
-                {whereLabel(t.topic.spaceId)}
-                {t.topic.archived && <Badge>archived</Badge>}
-                {when(t.topic.createdAt)}
-            </>
-        ),
-    }))
     const assets = shown.assets.map((a): Item => {
         const board = /\.excalidraw$/i.test(a.path)
         return {
@@ -665,12 +684,11 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'dia
             ),
         }
     })
-    if (messages.length > 0) sections.push({ label: 'Messages', note: cappedNote('messages'), items: [...messages, ...moreItem('messages', 'messages')] })
-    if (topics.length > 0) sections.push({ label: 'Discussions', note: cappedNote('topics'), items: [...topics, ...moreItem('topics', 'discussions')] })
+    if (conversations.length > 0) sections.push({ label: 'Messages', note: cappedNote('threads'), items: [...conversations, ...moreItem('threads', 'messages')] })
     if (assets.length > 0) sections.push({ label: 'Files', note: cappedNote('assets'), items: [...assets, ...moreItem('assets', 'files')] })
 
     const items = sections.flatMap((s) => s.items)
-    const hasResults = messages.length + topics.length + assets.length > 0
+    const hasResults = conversations.length + assets.length > 0
 
     // Selection resets when the result set changes — adjust during render,
     // not in an effect (the composer's candidate-list idiom).

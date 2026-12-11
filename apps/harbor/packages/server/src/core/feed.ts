@@ -33,7 +33,7 @@ import { legacyToTokens } from '../mentions-backfill.js';
 import type { Notifier } from '../notify.js';
 import { canHandSecrets, canReadSecret, enforce, isAuthor } from '../policy.js';
 import { assertSealingConfigured, seal, unseal } from '../sealing.js';
-import { parseSearchQuery } from '../search.js';
+import { parseSearchQuery, snippetAround } from '../search.js';
 import type { MessageWindow, SearchScope, StoredPollVote, StoredReaction } from '../store.js';
 import type { Assets } from './assets.js';
 import { forPeople, type InvocationOutbox, type Invocations } from './invocations.js';
@@ -1203,7 +1203,7 @@ export class Feed {
       roster = await this.k.store.listAllMembers();
     }
     const limit = Math.min(opts?.limit ?? 10, 50);
-    const kinds = new Set<SearchKind>(opts?.kinds ?? ['messages', 'topics', 'assets']);
+    const kinds = new Set<SearchKind>(opts?.kinds ?? ['messages', 'topics', 'assets', 'threads']);
 
     const query = parseSearchQuery(rawQuery, roster, ctx.memberId);
 
@@ -1211,7 +1211,8 @@ export class Feed {
       messages: [],
       topics: [],
       assets: [],
-      truncated: { messages: false, topics: false, assets: false },
+      threads: [],
+      truncated: { messages: false, topics: false, assets: false, threads: false },
     };
     if (query.terms.length === 0 && !query.filtered) return empty;
     const results = empty;
@@ -1261,6 +1262,41 @@ export class Feed {
         const { state: _live, ...asset } = this.assets.toAsset(record);
         return { spaceId: hitSpaceId, ...asset, ...(snippet !== undefined ? { snippet } : {}) };
       });
+    }
+    // Threads (2026-12-11): one result per thread, named by its discussion's
+    // title, else its session's; the newest matching message rides along.
+    if (kinds.has('threads')) {
+      const rows = await this.k.store.searchThreads(scope, query, limit + 1);
+      results.truncated.threads = rows.length > limit;
+      for (const { root, matches, bestId, titleMatch, at } of rows.slice(0, limit)) {
+        const topic = await this.k.store.getTopicByRoot(root.spaceId, root.id);
+        const title = topic?.title ?? root.session?.title;
+        const best = bestId === undefined ? undefined
+          : bestId === root.id ? root
+            : await this.k.store.getMessage(root.spaceId, bestId);
+        results.threads.push({
+          spaceId: root.spaceId,
+          threadRootId: root.id,
+          ...(title !== undefined ? { title } : {}),
+          titleMatch,
+          ...(root.deletedAt === undefined && root.body ? { rootText: root.body.slice(0, 280) } : {}),
+          replyCount: root.replyCount,
+          matches,
+          ...(best ? {
+            hit: {
+              spaceId: best.spaceId,
+              messageId: best.id,
+              threadRootId: root.id,
+              ...(topic ? { topicTitle: topic.title } : {}),
+              author: best.author,
+              snippet: snippetAround(best.body, query),
+              postedAt: best.postedAt,
+              offset: best.offset,
+            },
+          } : {}),
+          at,
+        });
+      }
     }
     return results;
   }

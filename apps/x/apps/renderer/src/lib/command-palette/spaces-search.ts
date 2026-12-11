@@ -80,7 +80,7 @@ export function pagesOf(
     const pageFor = (spaceId: string) => {
         let page = bySpace.get(spaceId)
         if (!page) {
-            page = { messages: [], topics: [], assets: [], truncated: { ...results.truncated } }
+            page = { messages: [], topics: [], assets: [], threads: [], truncated: { ...results.truncated } }
             bySpace.set(spaceId, page)
         }
         return page
@@ -104,7 +104,8 @@ export async function searchAllSpaces(
     const settled = await Promise.allSettled(
         orgIds.map(async (orgId) => pagesOf(
             targets.filter((t) => t.orgId === orgId),
-            await window.ipc.invoke('spaces:searchOrg', { orgId, q, limit: opts.limit }),
+            // The palette lists messages, discussions and files; it asks for no threads (2026-12-11).
+            await window.ipc.invoke('spaces:searchOrg', { orgId, q, kinds: ['messages', 'topics', 'assets'], limit: opts.limit }),
         )),
     )
     const pages = settled.flatMap((s) => (s.status === 'fulfilled' ? s.value : []))
