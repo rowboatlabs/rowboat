@@ -22,7 +22,7 @@ import { SpaceProfilesProvider } from './member-text'
 import { SpaceRefsProvider } from './space-nav'
 import { UnreadBadge } from './unread-badge'
 import { SearchField } from '@/components/kit/search-field'
-import { Button, RowButton } from '@/components/kit/button'
+import { Button, Pressable, RowButton } from '@/components/kit/button'
 import { Badge } from '@/components/kit/badge'
 import { Card } from '@/components/kit/card'
 import { toast } from '@/components/kit/toast'
@@ -873,8 +873,9 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'dia
 /** The sidebar's search row (the web, 2026-12-11): it looks like a field and opens the search dialog. */
 export function SearchRow({ onOpen }: { onOpen: () => void }) {
     return (
-        <button
-            type="button"
+        // Exception: a button drawn as the search field it opens (spaces-header.css
+        // .spaces-rail-search), a look no Button variant has.
+        <Pressable
             aria-label="Search"
             onClick={onOpen}
             className="spaces-rail-search flex w-full items-center gap-2 rounded-md px-2 text-sm text-muted-foreground"
@@ -882,6 +883,6 @@ export function SearchRow({ onOpen }: { onOpen: () => void }) {
             <Search className="size-3.5 shrink-0" />
             <span className="min-w-0 flex-1 truncate text-left">Search</span>
             <Keycap>{chord('K')}</Keycap>
-        </button>
+        </Pressable>
     )
 }
