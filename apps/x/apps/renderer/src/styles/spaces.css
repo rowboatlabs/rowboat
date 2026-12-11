@@ -111,21 +111,22 @@
 .spaces-membership-line { padding-inline: var(--spaces-gutter); }
 .spaces-thread-root { padding: 8px var(--spaces-gutter); }
 .spaces-thread-root > div > div:first-child { flex-wrap: wrap; }
-/* The reply count under a thread's opener (2026-12-11): aligned with the message
-   text, which sits 50px in from the gutter in both the opener and the
-   reply rows (measured), with a hairline fading out after it. */
+/* The reply count under a thread's opener (2026-12-11), with a hairline after
+   it. Firmer text, a solid hairline instead of a fading one, and the label
+   2px past the gutter (just inside the avatars) rather than 50px in with the message text
+   (2026-12-12): indented, faded and at 7% muted medium it was easy to miss. */
 .spaces-thread-count {
   display: flex;
   align-items: center;
   gap: 10px;
   min-height: 28px;
-  padding: 8px var(--spaces-gutter) 4px calc(var(--spaces-gutter) + 50px);
+  padding: 8px var(--spaces-gutter) 4px calc(var(--spaces-gutter) + 2px);
 }
 .spaces-thread-count::after {
   content: "";
   flex: 1;
   height: 1px;
-  background: linear-gradient(to right, color-mix(in srgb, var(--foreground) 7%, transparent), transparent);
+  background: color-mix(in srgb, var(--foreground) 22%, transparent);
 }
 .spaces-composer-dock { padding: 12px 16px 16px; }
 /* Spaces redesign (2026-10-21): a softer frame — subtle border that firms up
