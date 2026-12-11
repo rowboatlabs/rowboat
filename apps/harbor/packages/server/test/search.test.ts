@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ensureMember } from '../src/auth.js';
 import { SpaceHub } from '../src/hub.js';
 import { PgStore } from '../src/pg-store.js';
-import { extractSearchText } from '../src/search.js';
+import { extractSearchText, parseSearchQuery, snippetAround } from '../src/search.js';
 import { HarborService } from '../src/service.js';
 import type { SqlDb } from '../src/sql.js';
 import { pgliteDb } from '../src/sql-pglite.js';
@@ -307,5 +307,26 @@ describe('extractSearchText', () => {
     expect(out).toContain('Budget 2027');
     expect(out).toContain('draft only');
     expect(out).not.toContain('count');
+  });
+});
+
+// Excerpts a person can read (2026-12-11, "search" in rowboat): cut between words, never
+// through a mention token, and around the word the index matched.
+describe('snippetAround', () => {
+  const q = (text: string) => parseSearchQuery(text, []);
+  const filler = 'lorem ipsum dolor sit amet '.repeat(4);
+  it('cuts between words', () => {
+    const snippet = snippetAround(`${filler}the calendar view is calmer now`, q('calendar'));
+    expect(snippet.startsWith('…')).toBe(true);
+    expect(filler.split(' ')).toContain(snippet.slice(1).split(' ')[0]);
+  });
+  it('never cuts through a mention token', () => {
+    const token = '[@Ramnique Singh](#member:01M0HWBJQVG69P74DFYMCJWDB7)';
+    const body = `${'x'.repeat(20)} ${token} did you make the change to the calendar view`;
+    expect(snippetAround(body, q('calendar'))).toContain(token);
+  });
+  it('centres on the word the index matched, not a word containing it', () => {
+    const body = `please review this ${'and more '.repeat(20)}the view is new`;
+    expect(snippetAround(body, q('view'))).toContain('the view is new');
   });
 });

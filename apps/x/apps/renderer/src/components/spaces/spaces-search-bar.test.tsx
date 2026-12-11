@@ -76,19 +76,20 @@ describe('SpacesSearchBar', () => {
     it('searches the org by default, and Tab switches to the space on screen', async () => {
         const input = mount()
         expect(input).toHaveAttribute('placeholder', 'Search Acme')
-        expect(screen.getByRole('button', { name: /Search all of Acme/ })).toHaveAttribute('aria-pressed', 'true')
+        // The scope is one chip in the field (2026-12-11): the search it runs, Tab to switch.
+        expect(screen.getByRole('button', { name: /Searching all of Acme/ })).toBeTruthy()
         fireEvent.change(input, { target: { value: 'budget' } })
         await waitFor(() => expect(lastAsk()).toEqual(['spaces:searchOrg', { orgId: 'org-1', q: 'budget', kinds: ['threads', 'assets'], limit: 5 }]))
 
         fireEvent.keyDown(input, { key: 'Tab' })
-        expect(screen.getByRole('button', { name: /Search #general for budget/ })).toHaveAttribute('aria-pressed', 'true')
+        expect(screen.getByRole('button', { name: /Searching #general/ })).toBeTruthy()
         expect(input).toHaveAttribute('placeholder', 'Search #general')
         await waitFor(() => expect(lastAsk()).toEqual(['spaces:searchOrg', { orgId: 'org-1', spaceId: 'S1', q: 'budget', kinds: ['threads', 'assets'], limit: 5 }]))
     })
 
     it('offers no scope rows when no space is open: the org is the one search', () => {
         mount({ spaceId: undefined })
-        expect(screen.queryByRole('button', { name: /Search all of Acme/ })).toBeNull()
+        expect(screen.queryByRole('button', { name: /Searching/ })).toBeNull()
     })
 
     it('in:# picks a space to search, and Backspace on an empty bar widens again', async () => {
@@ -117,7 +118,7 @@ describe('SpacesSearchBar', () => {
     })
 
     // Conversations (2026-12-11): one card per thread, named, with how many more matched.
-    it('shows a thread once, named, with the rest of its matches counted', async () => {
+    it('shows a thread once, led by its name, with its matches counted', async () => {
         const reply = { ...hit('S1', 'm9', 'the budget for Q3'), threadRootId: 'r1' }
         invoke.mockResolvedValue({ ...EMPTY, threads: [
             lone(reply, { threadRootId: 'r1', rootText: 'Planning the offsite\nmore', replyCount: 6, matches: 4 }),
@@ -125,11 +126,21 @@ describe('SpacesSearchBar', () => {
         ] })
         const input = mount()
         fireEvent.change(input, { target: { value: 'budget' } })
-        expect(await screen.findByText('+3 more in this thread')).toBeTruthy()
-        expect(screen.getByText(/in Planning the offsite/)).toBeTruthy()
-        expect(screen.getByText('2 replies', { exact: false })).toBeTruthy()
+        // The conversation leads with its name; how many of its messages matched rides beside it.
+        expect(await screen.findByText('4 matches')).toBeTruthy()
+        expect(screen.getByText('Planning the offsite')).toBeTruthy()
+        expect(screen.getByText('2 replies')).toBeTruthy()
         fireEvent.click(screen.getByText('Review', { exact: false }))
         expect(onOpen).toHaveBeenCalledWith('S2', { kind: 'thread', rootMessageId: 'r2' })
+        invoke.mockResolvedValue(EMPTY)
+    })
+
+    it('reads a snippet as plain words, not Markdown or a cut token', async () => {
+        invoke.mockResolvedValue({ ...EMPTY, threads: [lone(hit('S1', 'm1', '…:01M0HWBJQVG69P74DFYMCJWDB7) did the **budget** move? see [#1610](https://github.com/a/b/pull/1610)'))] })
+        const input = mount()
+        fireEvent.change(input, { target: { value: 'budget' } })
+        const row = await screen.findByText((_text, el) => el?.textContent === '…did the budget move? see #1610')
+        expect(row).toBeTruthy()
         invoke.mockResolvedValue(EMPTY)
     })
 
@@ -138,8 +149,9 @@ describe('SpacesSearchBar', () => {
         const input = mount()
         fireEvent.change(input, { target: { value: 'budget' } })
         await screen.findByText(/question/)
-        expect(screen.queryByText(/ in /)).toBeNull()
-        expect(screen.queryByText(/more in this thread/)).toBeNull()
+        expect(screen.queryByText(/matches$/)).toBeNull()
+        expect(screen.queryByText(/replies$/)).toBeNull()
+        expect(screen.getByTestId('avatar')).toHaveAttribute('data-name', 'Harsh Verma')
         invoke.mockResolvedValue(EMPTY)
     })
 
