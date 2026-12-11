@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ComponentType, type MutableRefObject, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { AtSign, Check, ChevronDown, Clock, FileText, Hash, Image, Link as LinkIcon, Lock, MessageSquare, Paperclip, PenTool, Search, User } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { isConnectionMember } from '@x/shared/dist/spaces.js'
@@ -21,14 +22,15 @@ import { SpaceProfilesProvider } from './member-text'
 import { SpaceRefsProvider } from './space-nav'
 import { UnreadBadge } from './unread-badge'
 import { SearchField } from '@/components/kit/search-field'
-import { Button, RowButton } from '@/components/kit/button'
+import { Button, Pressable, RowButton } from '@/components/kit/button'
 import { Badge } from '@/components/kit/badge'
 import { Card } from '@/components/kit/card'
 import { toast } from '@/components/kit/toast'
 
-// Spaces' one search (2026-12-10, the "search" thread in rowboat): a bar in
-// the top strip above the rail and the space, as Slack's is, on the web and
-// in the desktop's Spaces. ⌘K or a click opens it; outside Spaces the
+// Spaces' one search (2026-12-10, the "search" thread in rowboat): on the web
+// a dialog centred over the page, opened from the sidebar's search row
+// (2026-12-11), and in the desktop's Spaces a bar in a space's header. ⌘K or
+// a click opens it; outside Spaces the
 // desktop's ⌘K is still its own palette. It searches the org you are looking
 // at (harbor GET /v1/search: every space and DM you are in) or, picked in its
 // selector or with in:#name, one space. Above the server's hits it offers the
@@ -55,8 +57,15 @@ interface Props {
     active: boolean
     /** Open a space of this org, at a selection inside it. */
     onOpen: (spaceId: string, selection?: RailSelection) => void
-    /** 'top': the strip above the view, results as wide as the bar. 'header': a space's header, results opening leftward. */
-    placement?: 'top' | 'header'
+    /**
+     * 'dialog': nothing on screen until opened, then the field and its results
+     * centred over the page (the web, 2026-12-11; SearchRow in the sidebar and
+     * the header's Search button open it). 'header': a field in a space's
+     * header, results opening leftward (the desktop).
+     */
+    placement?: 'dialog' | 'header'
+    /** Set to a function that opens the search, for the buttons that open the dialog. */
+    openRef?: MutableRefObject<(() => void) | null>
     className?: string
 }
 
@@ -190,7 +199,7 @@ function Tile({ icon: Icon }: { icon: ComponentType<{ className?: string }> }) {
     )
 }
 
-export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top', className }: Props) {
+export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'dialog', openRef, className }: Props) {
     const places = useMemo<Place[]>(() => [
         ...org.spaces.map((s) => ({ id: s.id, name: s.name, direct: false, archived: !!s.archived, private: s.visibility !== 'open' })),
         ...org.directs.map((d) => ({ id: d.id, name: org.directLabels[d.id] ?? d.name, direct: true, archived: !!d.archived, private: true })),
@@ -218,6 +227,21 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
     const inputRef = useRef<HTMLInputElement>(null)
     const [query, setQuery] = useState('')
     const [focused, setFocused] = useState(false)
+    // As a dialog the field exists only while the search is open: a button
+    // summons it to the middle of the page (2026-12-11, "search" in rowboat).
+    // The field mounts focused, and closing unmounts it.
+    const dialog = placement === 'dialog'
+    const [summoned, setSummoned] = useState(false)
+    const summon = () => {
+        if (dialog) setSummoned(true)
+        inputRef.current?.focus()
+        inputRef.current?.select()
+    }
+    useEffect(() => {
+        if (!openRef) return
+        openRef.current = () => { setScope(null); summon() }
+        return () => { openRef.current = null }
+    })
     /** The one space searched, or null for the whole org. */
     const [scope, setScope] = useState<string | null>(null)
     const [results, setResults] = useState<spaces.SearchResults>(EMPTY)
@@ -233,10 +257,11 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
             const q = (e as CustomEvent<{ query?: string }>).detail?.query ?? ''
             setQuery(q)
             setScope(spaceId ?? null)
-            inputRef.current?.focus()
+            summon()
         }
         window.addEventListener(FIND_SEARCH_EVENT, onFind)
         return () => window.removeEventListener(FIND_SEARCH_EVENT, onFind)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- summon reads only refs and setters
     }, [spaceId])
 
     // ⌘K opens this bar while Spaces is on screen. Capture on window fires
@@ -254,13 +279,13 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
                 }
                 // Opening starts across the org: the selector is one Tab away.
                 setScope(null)
-                inputRef.current?.focus()
-                inputRef.current?.select()
+                summon()
             }
         }
         window.addEventListener('keydown', onKey, true)
         return () => window.removeEventListener('keydown', onKey, true)
-    }, [active])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- summon reads only refs and setters
+    }, [active, dialog])
 
     // A scope that left the listing (a space left or deleted) falls back to the org.
     const scoped = scope !== null && placeOf.has(scope) ? placeOf.get(scope)! : null
@@ -321,6 +346,7 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
 
     const close = () => {
         setFocused(false)
+        setSummoned(false)
         inputRef.current?.blur()
     }
     const go = (id: string, sel?: RailSelection) => {
@@ -711,7 +737,8 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
     const placeholder = scoped ? `Search ${placeLabel(scoped)}` : `Search ${org.name}`
 
     const typed = serverQuery
-    const top = placement === 'top'
+    // In the dialog the panel wraps the field: the input sits in its first row.
+    const top = dialog
     let at = 0
     const panel = (
         <Card variant="floating" size="none" className={cn(
@@ -794,33 +821,68 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
         </Card>
     )
 
+    const field = (
+        <SearchField
+            size="sm"
+            ref={inputRef}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onClear={() => setQuery('')}
+            onFocus={() => setFocused(true)}
+            onBlur={() => { setFocused(false); setSummoned(false) }}
+            onMouseDown={() => { if (!focused) setScope(null) }}
+            onKeyDown={onKeyDown}
+            placeholder={placeholder}
+            aria-label="Search"
+            spellCheck={false}
+            title={`Search (${chord('K')})`}
+            className="relative"
+            autoFocus={dialog}
+            trailing={!focused && <Keycap>{chord('K')}</Keycap>}
+        />
+    )
+
     return (
         <SpaceProfilesProvider members={roster} here={NO_ONE_HERE} selfId={org.memberId}>
             <SpaceRefsProvider refs={refs}>
-                <div className={cn('relative', open && 'is-open z-50', className)}>
-                    {/* Open at the top, the page dims behind the panel; a click there closes it. */}
-                    {open && top && <div aria-hidden className="search-backdrop fixed inset-0" onMouseDown={(e) => { e.preventDefault(); close() }} />}
-                    {open && top && panel}
-                    <SearchField
-                        size="sm"
-                        ref={inputRef}
-                        value={query}
-                        onChange={(e) => setQuery(e.target.value)}
-                        onClear={() => setQuery('')}
-                        onFocus={() => setFocused(true)}
-                        onBlur={() => setFocused(false)}
-                        onMouseDown={() => { if (!focused) setScope(null) }}
-                        onKeyDown={onKeyDown}
-                        placeholder={placeholder}
-                        aria-label="Search"
-                        spellCheck={false}
-                        title={`Search (${chord('K')})`}
-                        className="relative"
-                        trailing={!focused && <Keycap>{chord('K')}</Keycap>}
-                    />
-                    {open && !top && panel}
-                </div>
+                {dialog ? (
+                    <>
+                        {summoned && createPortal(
+                            // Over the page, centred near the top; the page dims behind it and a click there closes it.
+                            <div className="spaces-search-dialog fixed inset-0 z-50">
+                                <div aria-hidden className="search-backdrop fixed inset-0" onMouseDown={(e) => { e.preventDefault(); close() }} />
+                                <div role="dialog" aria-label="Search" className="spaces-search-dialog-box is-open relative mx-auto">
+                                    {open && panel}
+                                    {field}
+                                </div>
+                            </div>,
+                            document.body,
+                        )}
+                    </>
+                ) : (
+                    <div className={cn('relative', open && 'is-open z-50', className)}>
+                        {field}
+                        {open && panel}
+                    </div>
+                )}
             </SpaceRefsProvider>
         </SpaceProfilesProvider>
+    )
+}
+
+/** The sidebar's search row (the web, 2026-12-11): it looks like a field and opens the search dialog. */
+export function SearchRow({ onOpen }: { onOpen: () => void }) {
+    return (
+        // Exception: a button drawn as the search field it opens (spaces-header.css
+        // .spaces-rail-search), a look no Button variant has.
+        <Pressable
+            aria-label="Search"
+            onClick={onOpen}
+            className="spaces-rail-search flex w-full items-center gap-2 rounded-md px-2 text-sm text-muted-foreground"
+        >
+            <Search className="size-3.5 shrink-0" />
+            <span className="min-w-0 flex-1 truncate text-left">Search</span>
+            <Keycap>{chord('K')}</Keycap>
+        </Pressable>
     )
 }
