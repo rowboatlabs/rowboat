@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { Eye, FileText, X as XIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { IconButton, TextButton } from '@/components/kit/button'
+import { IconButton, Pressable, TextButton } from '@/components/kit/button'
+import { Reveal } from '@/components/kit/reveal'
 import { Card } from '@/components/kit/card'
 import { Spinner } from '@/components/kit/page'
-import { ImageLightbox } from '@/components/kit/image-lightbox'
+import { ImageLightbox, ImageOverlayButton } from '@/components/kit/image-lightbox'
 import { blobAppUrl, formatBytes, isImageMime } from '@/lib/spaces-presentation'
 
 /** One file in the composer, from the moment it is attached until the message is sent. */
@@ -65,7 +66,6 @@ export function ComposerAttachments({ attachments, refs, onRemove, children }: {
                     <TextButton
                         type="button"
                         variant="inherit"
-                        className="dark text-ink-secondary hover:text-foreground"
                         onClick={() => {
                             // Stay in the viewer on the next image, if there is one.
                             const next = images[index + 1] ?? images[index - 1]
@@ -95,13 +95,14 @@ function ImageTile({ attachment: a, src, onOpen, onRemove }: {
 }) {
     const uploading = a.status === 'uploading'
     return (
-        <div className="group/tile relative size-28 shrink-0 overflow-hidden rounded-lg border border-border bg-muted">
-            <button
-                type="button"
+        <div data-reveal-host className="relative size-28 shrink-0 overflow-hidden rounded-lg border border-border bg-muted">
+            {/* Exception: the whole picture is the target that opens it, so the
+                tile is a bare press area rather than a kit button's shape. */}
+            <Pressable
                 onClick={onOpen}
                 aria-label={`Preview ${a.name}`}
                 title={`${a.name} · ${formatBytes(a.size)}`}
-                className="absolute inset-0 cursor-zoom-in focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+                className="absolute inset-0 cursor-zoom-in"
             >
                 <img src={src} alt="" draggable={false} className={cn('size-full object-cover transition-opacity', uploading && 'opacity-50')} />
                 {/* Always dark: these sit on the picture, not on the app (as ImageOverlayButton). */}
@@ -110,28 +111,27 @@ function ImageTile({ attachment: a, src, onOpen, onRemove }: {
                 </span>
                 {uploading ? (
                     <span className="dark pointer-events-none absolute inset-0 grid place-items-center">
+                        {/* Exception: a label on a photo takes the scrim, not a Badge's app colours. */}
                         <span className="flex items-center gap-1.5 rounded-md bg-scrim px-2 py-0.5 text-2xs text-foreground">
                             <Spinner size="xs" />
                             Uploading…
                         </span>
                     </span>
                 ) : (
-                    <span className="dark pointer-events-none absolute inset-0 grid place-items-center bg-scrim/40 opacity-0 transition-opacity group-hover/tile:opacity-100 group-focus-within/tile:opacity-100">
+                    <Reveal className="dark pointer-events-none absolute inset-0 grid place-items-center bg-scrim/40">
+                        {/* Exception: a label on a photo takes the scrim, not a Badge's app colours. */}
                         <span className="flex items-center gap-1 rounded-md bg-scrim px-2 py-0.5 text-2xs text-foreground">
                             <Eye className="size-3" />
                             Preview
                         </span>
-                    </span>
+                    </Reveal>
                 )}
-            </button>
-            <button
-                type="button"
-                onClick={onRemove}
-                aria-label={`Remove ${a.name}`}
-                className="dark absolute right-1 top-1 grid size-6 place-items-center rounded-md bg-scrim text-foreground opacity-0 transition-opacity hover:bg-scrim-strong focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring group-hover/tile:opacity-100"
-            >
-                <XIcon className="size-3.5" />
-            </button>
+            </Pressable>
+            <Reveal className="absolute right-1 top-1">
+                <ImageOverlayButton label={`Remove ${a.name}`} onClick={onRemove}>
+                    <XIcon className="size-3.5" />
+                </ImageOverlayButton>
+            </Reveal>
         </div>
     )
 }
