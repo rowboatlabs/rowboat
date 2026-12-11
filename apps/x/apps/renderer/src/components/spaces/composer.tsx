@@ -5,7 +5,7 @@ import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState, t
 import { EditorContent, useEditor } from '@tiptap/react'
 import type { EditorView } from '@tiptap/pm/view'
 import { uploadInputFor } from '@/lib/spaces-upload'
-import { ArrowUp, BarChart3, Clock, Eye, FileText, KeyRound, Mic, Paperclip, Plus, Route, Send, ShieldCheck, Sparkles, Square, Terminal, Type, X as XIcon } from 'lucide-react'
+import { ArrowUp, BarChart3, Clock, Eye, KeyRound, Mic, Paperclip, Plus, Route, Send, ShieldCheck, Sparkles, Square, Terminal, Type, X as XIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button, IconButton, RowButton } from '@/components/kit/button'
 import { Card } from '@/components/kit/card'
@@ -36,9 +36,10 @@ import { mentionsAnyone } from '@x/shared/dist/spaces.js'
 import type { AutoRouteMode } from '@/lib/spaces-auto-route'
 import { draftStorageKey, readComposerPicks, writeComposerPicks } from '@/lib/spaces-thread-draft'
 import { schedulePresets } from '@/lib/spaces-schedule'
-import { blobAppUrl, blobWireUrl, formatBytes, isImageMime } from '@/lib/spaces-presentation'
+import { blobWireUrl, isImageMime } from '@/lib/spaces-presentation'
 import { toast } from '@/components/kit/toast'
 import { Spinner } from '@/components/kit/page'
+import { ComposerAttachments, type ComposerAttachment } from '@/components/spaces/composer-attachments'
 
 // The space composer. A plain message box — Enter sends, Shift+Enter breaks a
 // line — with two things layered on: `@` autocompletes the org's people,
@@ -54,18 +55,6 @@ import { Spinner } from '@/components/kit/page'
 // model, spec §6). Chips keep insertion order regardless of completion order;
 // send appends each done attachment as a canonical blob link on the wire.
 
-interface AttachmentState {
-    id: number
-    name: string
-    mime: string
-    size: number
-    status: 'uploading' | 'done' | 'error'
-    hash?: string
-    /** Pixel dimensions from the org's upload sniff (images) — ride the wire link as ?w=&h=. */
-    width?: number
-    height?: number
-    error?: string
-}
 
 
 /** Per-turn agent options, sent with the invocation when the draft addresses @rowboat. */
@@ -250,7 +239,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
 
     // --- attachments ---------------------------------------------------------
     const refs = useSpaceRefs()
-    const [attachments, setAttachments] = useState<AttachmentState[]>([])
+    const [attachments, setAttachments] = useState<ComposerAttachment[]>([])
     const attachmentIdRef = useRef(0)
     const fileInputRef = useRef<HTMLInputElement | null>(null)
     // Depth counter so nested dragenter/dragleave can't flicker the overlay.
@@ -266,7 +255,14 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
             // whenever it completes (slot reservation, so order is stable).
             setAttachments((prev) => [
                 ...prev,
-                { id, name, mime: file.type || 'application/octet-stream', size: file.size, status: 'uploading' },
+                {
+                    id,
+                    name,
+                    mime: file.type || 'application/octet-stream',
+                    size: file.size,
+                    status: 'uploading',
+                    ...(isImageMime(file.type) ? { previewUrl: URL.createObjectURL(file) } : {}),
+                },
             ])
             void (async () => {
                 try {
@@ -300,6 +296,15 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
     }
 
     const removeAttachment = (id: number) => setAttachments((prev) => prev.filter((a) => a.id !== id))
+    // Each image's local preview lives as long as its attachment: released when
+    // it is removed or sent, and all of them when the composer goes (2026-12-11).
+    const previewUrlsRef = useRef(new Set<string>())
+    useEffect(() => {
+        const live = new Set(attachments.flatMap((a) => (a.previewUrl ? [a.previewUrl] : [])))
+        for (const url of previewUrlsRef.current) if (!live.has(url)) URL.revokeObjectURL(url)
+        previewUrlsRef.current = live
+    }, [attachments])
+    useEffect(() => () => { for (const url of previewUrlsRef.current) URL.revokeObjectURL(url) }, [])
     const uploading = attachments.some((a) => a.status === 'uploading')
 
     const dragHasFiles = (e: React.DragEvent) => Array.from(e.dataTransfer.types).includes('Files')
@@ -1044,40 +1049,9 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                         </div>
                     </div>
                     {(attachments.length > 0 || secrets.length > 0) && (
-                        <div className="flex flex-wrap items-center gap-1.5 px-2.5 pt-2">
+                        <ComposerAttachments attachments={attachments} refs={refs ? { orgId: refs.orgId, spaceId: refs.spaceId } : null} onRemove={removeAttachment}>
                             <DraftSecretChips secrets={secrets} readers={secretReaders(draft)} names={memberNames} onRemove={(gone) => setSecrets((all) => all.filter((x) => x !== gone))} />
-                            {attachments.map((a) => (
-                                <Card
-                                    asChild
-                                    key={a.id}
-                                    size="none"
-                                    tone={a.status === 'error' ? 'danger' : 'none'}
-                                    className={cn(
-                                        'inline-flex max-w-56 items-center gap-1.5 px-2 py-1 text-sm',
-                                        a.status === 'error' ? 'text-destructive' : 'text-foreground',
-                                    )}
-                                >
-                                    <span title={a.status === 'error' ? a.error : `${a.name} · ${formatBytes(a.size)}`}>
-                                        {a.status === 'uploading' ? (
-                                            <Spinner size="xs" className="shrink-0 text-muted-foreground" />
-                                        ) : refs && a.hash && isImageMime(a.mime) ? (
-                                            <img src={blobAppUrl({ orgId: refs.orgId, spaceId: refs.spaceId }, a.hash, { thumb: 64 })} alt="" className="size-5 shrink-0 rounded-xs object-cover" />
-                                        ) : (
-                                            <FileText className="size-3 shrink-0 text-muted-foreground" />
-                                        )}
-                                        <span className="truncate">{a.name}</span>
-                                        <span className="shrink-0 text-2xs text-muted-foreground">{a.status === 'uploading' ? 'uploading…' : a.status === 'error' ? 'failed' : formatBytes(a.size)}</span>
-                                        <IconButton
-                                            size="xs"
-                                            onClick={() => removeAttachment(a.id)}
-                                            label={`Remove ${a.name}`}
-                                        >
-                                            <XIcon />
-                                        </IconButton>
-                                    </span>
-                                </Card>
-                            ))}
-                        </div>
+                        </ComposerAttachments>
                     )}
                     {/* The rich input. What you see is what sends — the doc
                         serializes back to wire markdown on every update. */}
