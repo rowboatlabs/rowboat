@@ -23,6 +23,7 @@ import { AttachDocumentDialog } from '@/components/spaces/attach-document-dialog
 import { AgentMark, MemberAvatar, MemberProfilePopover } from '@/components/spaces/atoms'
 import { Composer, type AgentOptions } from '@/components/spaces/composer'
 import { ForwardDialog } from '@/components/spaces/forward-dialog'
+import { useMessageEvent } from '@/hooks/use-message-event'
 import { MemberName, MemberText } from '@/components/spaces/member-text'
 import { CalendarCard } from '@/components/spaces/calendar-card'
 import { TaskCard } from '@/components/spaces/task-card'
@@ -809,6 +810,8 @@ export function ThreadPane({
 
     /** Opens the poll dialog (state lives in PollDialogHost — see its doc). */
     const openPollRef = useRef<(() => void) | null>(null)
+    // Add to calendar and /event (2026-12-09, spaces-ux plans/message-to-calendar.md).
+    const messageEvent = useMessageEvent({ org, space, memberNames, spaceNames, threadRoot: rootMessageId })
     const createPoll = async (input: spaces.SpacesNewPollInput) => {
         try {
             if (hasMoreAfterRef.current) await snapToLatest()
@@ -1105,6 +1108,7 @@ export function ThreadPane({
                 onEdit={(m, body) => void editMessage(m, body)}
                 onQuoteReply={quoteReply}
                 onForward={setForwarding}
+                onAddToCalendar={messageEvent.addToCalendar}
                 onToggleSave={toggleSave}
                 saved={savedIds.has(message.id)}
                 onOpenResponseChat={onOpenSession ? openResponse : undefined}
@@ -1539,6 +1543,7 @@ export function ThreadPane({
                     }}
                 />
             )}
+            {writable && messageEvent.dialog}
             {writable && forwarding && (
                 <ForwardDialog org={org} space={space} message={forwarding} memberNames={memberNames} onClose={() => setForwarding(null)} />
             )}
@@ -1584,6 +1589,7 @@ export function ThreadPane({
                 autoFocus
                 draftKey={draftKey}
                 commands={[
+                    messageEvent.command,
                     {
                         name: 'fold',
                         args: '<file>',

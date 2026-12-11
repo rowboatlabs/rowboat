@@ -10,6 +10,7 @@ import { isConnectionMember, mentionToken, mentionsAnyone, messageUrl } from '@x
 import { copySpacesLink } from '@/lib/spaces-copy-link'
 import { Composer, type AgentOptions } from '@/components/spaces/composer'
 import { ForwardDialog } from '@/components/spaces/forward-dialog'
+import { useMessageEvent } from '@/hooks/use-message-event'
 import { AgentActivity } from '@/components/spaces/invocation-lines'
 import { CardDayLine, DayDivider, InlineCardHeader, MessageRow, NewDivider, TypingIndicator, type ThreadRowData } from '@/components/spaces/message-row'
 import { MembershipLine } from '@/components/spaces/membership-line'
@@ -778,6 +779,8 @@ export function GeneralStream({
 
     /** Opens the poll dialog (state lives in PollDialogHost — see its doc). */
     const openPollRef = useRef<(() => void) | null>(null)
+    // Add to calendar and /event (2026-12-09, spaces-ux plans/message-to-calendar.md).
+    const messageEvent = useMessageEvent({ org, space, memberNames, spaceNames })
     // /session (2026-11-05): a new session is a root with its title, marked
     // in the same post, opened at once so the request goes in its thread.
     const mySessions = sessionsOf(useMyThreads(org.id).threads)
@@ -1267,6 +1270,7 @@ export function GeneralStream({
                 onEdit={(m, body) => void editMessage(m, body)}
                 onQuoteReply={quoteReply}
                 onForward={setForwarding}
+                onAddToCalendar={messageEvent.addToCalendar}
                 onToggleSave={toggleSave}
                 saved={savedIds.has(message.id)}
                 onRetryFailed={retryFailed}
@@ -1419,6 +1423,7 @@ export function GeneralStream({
                 )
             })()}
             </div>
+            {writable && messageEvent.dialog}
             {writable && forwarding && (
                 <ForwardDialog org={org} space={space} message={forwarding} memberNames={memberNames} onClose={() => setForwarding(null)} />
             )}
@@ -1561,6 +1566,7 @@ export function GeneralStream({
                 onType={onType}
                 seed={seed}
                 commands={[
+                    messageEvent.command,
                     sessionCommand({
                         spaceId: space.id,
                         sessions: mySessions,

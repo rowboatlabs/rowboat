@@ -9,7 +9,7 @@ import { MESSAGE_PROSE } from '@/components/spaces/message-prose'
 import { HuddleMessageCard } from '@/components/spaces/huddle-message'
 import { useHuddleCard } from '@/hooks/use-huddle-card'
 import { memo, useState, type ReactNode } from 'react'
-import { Bookmark, BookmarkCheck, Bot, ChevronRight, Copy, Forward, Link as LinkIcon, MessageSquare, MessageSquareText, MoreHorizontal, Pencil, Pin, PinOff, Quote, SmilePlus, Square, Trash2, X } from 'lucide-react'
+import { Bookmark, BookmarkCheck, Bot, CalendarPlus, ChevronRight, Copy, Forward, Link as LinkIcon, MessageSquare, MessageSquareText, MoreHorizontal, Pencil, Pin, PinOff, Quote, SmilePlus, Square, Trash2, X } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { cn } from '@/lib/utils'
 import { Card } from '@/components/kit/card'
@@ -39,6 +39,7 @@ import { SpaceMarkdown, useSpaceRefs } from '@/components/spaces/space-markdown'
 import { isLongBody } from '@/lib/spaces-conventions'
 import { frequentEmoji, noteEmojiUsed } from '@/lib/emoji-data'
 import { PIN_EMOJI } from '@/lib/spaces-corpus'
+import { isCardMessage } from '@/lib/spaces-message-event'
 import {
     blobAppUrl, formatClock, formatFeedTime, formatFullTimestamp, joinImageEmbeds,
     parseBlobAppUrl, resolveMentions, rewriteBlobLinks, splitImageEmbeds, type ImageEmbed,
@@ -159,7 +160,7 @@ export interface ThreadRowData {
 }
 
 function MessageRowImpl({
-    message, memberNames, spaceNames, continuation: groupedWithPrevious, thread, inline, threadOpen, arriving, onOpenThread, onPrefetchThread, onOpenAgentChat, onOpenResponseChat, onStopAgent, onReplyInThread, onAskRowboat, onCopyLink, onReact, onDelete, onEdit, onQuoteReply, onForward, onToggleSave, saved, onRetryFailed, onDiscardFailed, onVotePoll, onRemovePollVote, onEndPoll, dense, card, timeAside, selfMemberId, orgId, visible,
+    message, memberNames, spaceNames, continuation: groupedWithPrevious, thread, inline, threadOpen, arriving, onOpenThread, onPrefetchThread, onOpenAgentChat, onOpenResponseChat, onStopAgent, onReplyInThread, onAskRowboat, onCopyLink, onReact, onDelete, onEdit, onQuoteReply, onForward, onAddToCalendar, onToggleSave, saved, onRetryFailed, onDiscardFailed, onVotePoll, onRemovePollVote, onEndPoll, dense, card, timeAside, selfMemberId, orgId, visible,
 }: {
     message: spaces.Message & { pending?: boolean; failed?: boolean }
     orgId?: string
@@ -213,6 +214,11 @@ function MessageRowImpl({
     onQuoteReply?: (message: spaces.Message) => void
     /** Opens the forward-to-destination dialog. */
     onForward?: (message: spaces.Message) => void
+    /**
+     * Opens the event dialog filled in from this message (2026-12-09, spaces-ux
+     * plans/message-to-calendar.md): what is agreed in chat reaches the calendar.
+     */
+    onAddToCalendar?: (message: spaces.Message) => void
     /** Toggles the personal saved-for-later bookmark. */
     onToggleSave?: (message: spaces.Message) => void
     /** Whether this message sits in the viewer's saved list. */
@@ -246,6 +252,7 @@ function MessageRowImpl({
         onEdit = undefined
         onQuoteReply = undefined
         onForward = undefined
+        onAddToCalendar = undefined
         onToggleSave = undefined
         onRetryFailed = undefined
         onDiscardFailed = undefined
@@ -347,6 +354,8 @@ function MessageRowImpl({
     const canSave = !!onToggleSave && !deleted && !unconfirmed
     const canQuote = !!onQuoteReply && !deleted && !unconfirmed && !!messageText
     const canForward = !!onForward && !deleted && !unconfirmed
+    // A card (task, event, poll, approval, huddle) already is the thing; an event is made from what people said.
+    const canAddToCalendar = !!onAddToCalendar && !deleted && !unconfirmed && !card && !isCardMessage(message)
     const canOpenResponseChat = !!onOpenResponseChat && viaAgent && !deleted && !unconfirmed && selfMemberId === message.author.memberId
 
     const row = (
@@ -632,7 +641,7 @@ function MessageRowImpl({
                             {thread && thread.replyCount > 0 ? 'Open' : 'Reply'}
                         </Button>
                     )}
-                    {(onCopyLink || canDelete || canEdit || canQuote || canForward || canPin || canSave || canOpenResponseChat) && (
+                    {(onCopyLink || canDelete || canEdit || canQuote || canForward || canAddToCalendar || canPin || canSave || canOpenResponseChat) && (
                         <DropdownMenu onOpenChange={setMenuOpen}>
                             <DropdownMenuTrigger asChild>
                                 <IconButton label="More" tooltip="More" size="md">
@@ -648,6 +657,11 @@ function MessageRowImpl({
                                 {canQuote && (
                                     <DropdownMenuItem onClick={() => onQuoteReply!(message)}>
                                         <Quote className="size-3.5 mr-2" /> Quote reply
+                                    </DropdownMenuItem>
+                                )}
+                                {canAddToCalendar && (
+                                    <DropdownMenuItem onClick={() => onAddToCalendar!(message)}>
+                                        <CalendarPlus className="size-3.5 mr-2" /> Add to calendar
                                     </DropdownMenuItem>
                                 )}
                                 {canForward && (
@@ -744,6 +758,11 @@ function MessageRowImpl({
                 {canQuote && (
                     <ContextMenuItem onSelect={() => onQuoteReply!(message)}>
                         <Quote className="size-3.5 mr-2" /> Quote reply
+                    </ContextMenuItem>
+                )}
+                {canAddToCalendar && (
+                    <ContextMenuItem onSelect={() => onAddToCalendar!(message)}>
+                        <CalendarPlus className="size-3.5 mr-2" /> Add to calendar
                     </ContextMenuItem>
                 )}
                 {canForward && (
