@@ -823,14 +823,13 @@ function QuickReactions({ message, selfMemberId, onReact }: {
                 const label = on ? `Remove your ${emoji}` : `React with ${emoji}`
                 return (
                     <IconButton key={emoji} label={label} tooltip={label} size="md" aria-pressed={on}
-                        className={cn('text-base leading-none', on && 'bg-[var(--stream-mention-wash)] ring-1 ring-inset ring-[var(--stream-link)]')}
                         onClick={() => react(emoji)}>
-                        <span aria-hidden>{emoji}</span>
+                        {/* The kit draws the pressed look from aria-pressed; only the glyph's size is set here (kit.test.ts, 2026-12-11). */}
+                        <span aria-hidden className="text-base leading-none">{emoji}</span>
                     </IconButton>
                 )
             })}
             <IconButton label={pinned ? 'Unpin message' : 'Pin message'} tooltip={pinned ? 'Unpin message' : 'Pin message'} size="md" aria-pressed={pinned}
-                className={cn(pinned && 'bg-[var(--stream-mention-wash)] text-[var(--stream-link)] ring-1 ring-inset ring-[var(--stream-link)]')}
                 onClick={() => onReact(message, PIN_EMOJI)}>
                 {pinned ? <PinOff /> : <Pin />}
             </IconButton>
