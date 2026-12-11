@@ -14,6 +14,9 @@ export const SHORTCUTS = {
     // The open view's sidebar, Spaces or Local (hooks/use-sidebar-shortcut.ts, 2026-11-13).
     toggleSidebar: ['mod', 'B'],
     settings: ['mod', ','],
+    // Back and forward: the desktop's Go menu (menu.ts), and the browser's own on the web.
+    goBack: IS_MAC ? ['mod', '['] : ['alt', '←'],
+    goForward: IS_MAC ? ['mod', ']'] : ['alt', '→'],
     // Go menu (menu.ts GO_ITEMS): the sidebar's order, top to bottom.
     assistant: ['mod', '1'],
     email: ['mod', '2'],
