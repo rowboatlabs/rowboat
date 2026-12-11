@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Terminal, type ITheme } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
-import '@xterm/xterm/css/xterm.css'
+import '@/styles/xterm.css'
 import { RefreshCw } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { Button } from '@/components/kit/button'

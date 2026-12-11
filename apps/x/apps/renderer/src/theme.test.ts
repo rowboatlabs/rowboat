@@ -39,7 +39,7 @@ const RULES: Array<{ name: string, pattern: RegExp }> = [
     // Tailwind draws nothing for a size name the theme doesn't define, so a typo or a retired step fails here.
     { name: 'size not on the scale', pattern: /(?<![\w-])text-(?:md|xxs|[3-9]xs|10xl)(?![\w-])/g },
     // Corners and shadows (2026-12-07, "corners and shadows" in rowboat). Plain `rounded` and `shadow` are Tailwind's own fixed values, outside the theme.
-    { name: 'corner radius (name a step: rounded-md, var(--radius-md))', pattern: /(?<![\w-])rounded(?:-(?:t|r|b|l|tl|tr|br|bl|s|e|ss|se|es|ee|x|y))?-\[[0-9.]+(?:px|rem)\]|border(?:-[a-z]+)*-radius:[^;}\n]*?(?<![\w.-])(?:[1-9]\d?(?:\.\d+)?|0?\.\d+)(?:px|rem)\b|borderRadius:\s*[1-9]\d?\b/g },
+    { name: 'corner radius (name a step: rounded-md, var(--radius-md))', pattern: /(?<![\w-])rounded(?:-(?:t|r|b|l|tl|tr|br|bl|s|e|ss|se|es|ee|x|y))?-\[[0-9.]+(?:px|rem)\]|border(?:-[a-z]+)*-radius:[^;}\n]*?(?<![\w.-])(?:[1-9]\d*(?:\.\d+)?|0?\.\d+)(?:px|rem)\b|borderRadius:\s*[1-9]\d?\b/g },
     { name: 'plain rounded or shadow (name a step: rounded-xs, shadow-sm)', pattern: /(?<=(?:className|class=|cn\(|clsx\(|@apply)[^\n]*)(?<=['"`\s])(?:rounded(?:-(?:t|r|b|l|tl|tr|br|bl|s|e|ss|se|es|ee|x|y))?|shadow)(?=['"`\s;])/g },
     { name: 'font stack', pattern: /font-family:(?!\s*(?:inherit|var\())\s*[^;}\n]+|fontFamily:\s*['"`](?!var\()[^'"`$]+['"`]/g },
     // Grey text (2026-12-11, "theme hygiene" in rowboat): ink faded to 130 strengths
@@ -177,6 +177,51 @@ describe('the theme', () => {
             const css = stripComments(readFileSync(join(SRC, file), 'utf8'), true)
             const classes = new Set([...css.matchAll(/\.(-?[A-Za-z_][\w-]*)/g)].map((m) => m[1]!))
             return [...classes].filter((c) => !LIBRARY.has(c) && !code.includes(c)).map((c) => `${file}  .${c} (nothing draws it: delete the rule)`)
+        })
+        expect(found, found.join('\n')).toEqual([])
+    })
+
+    // Cascade layers (2026-12-11, "theme hygiene" in rowboat): 11 stylesheets sat
+    // outside any layer, so every rule in them beat the className in the markup,
+    // and a library's CSS beat both. Each stylesheet states the one order first and
+    // puts its rules in a layer: components for ours, vendor for a library's
+    // (imported with layer(vendor)), overrides only with a comment saying why.
+    it('puts every stylesheet in a layer', () => {
+        const ORDER = '@layer theme, base, vendor, components, utilities, overrides;'
+        const found = files.flatMap((file) => {
+            const raw = readFileSync(join(SRC, file), 'utf8')
+            if (file.endsWith('.css')) {
+                const css = stripComments(raw, true)
+                const out: string[] = []
+                if (!css.trimStart().startsWith(ORDER)) out.push(`${file}  does not state the layer order first (${ORDER})`)
+                // What is left outside every @layer block and statement.
+                let rest = '', depth = 0, inLayer = 0
+                for (let i = 0; i < css.length; i++) {
+                    if (depth === 0 && css.startsWith('@layer', i)) {
+                        const semi = css.indexOf(';', i), brace = css.indexOf('{', i)
+                        if (semi >= 0 && (brace < 0 || semi < brace)) { i = semi; continue }
+                        inLayer = 1; depth = 1; i = brace; continue
+                    }
+                    if (css[i] === '{') depth++
+                    else if (css[i] === '}') { depth--; if (depth === 0) { inLayer = 0; continue } }
+                    if (!inLayer) rest += css[i]
+                }
+                rest = rest.replace(/@(?:import|source|charset)[^;]*;/g, (m) => {
+                    if (/@import\s+['"](?!\.\/styles|\.\/)[^'"]*node_modules|@import\s+['"]@(?!\/)/.test(m) && !/layer\(vendor\)/.test(m)) out.push(`${file}  imports a library's CSS outside the vendor layer: ${m.trim()}`)
+                    return ''
+                })
+                // A file left unlayered whole says why at its top (Excalidraw's skin).
+                if (rest.trim() && !/^\s*(?:\/\*[\s\S]*?\*\/\s*)*@layer[^;]*;\s*\/\*[^*]*Exception/.test(raw)) out.push(`${file}  has rules outside a layer: ${rest.trim().slice(0, 80)}`)
+                const lines = raw.split('\n')
+                lines.forEach((line, i) => {
+                    if (/@layer overrides\s*\{/.test(line) && !/\*\/\s*$/.test(lines[i - 1] ?? '') && !/^\s*\/\*/.test(lines[i + 1] ?? '')) out.push(`${file}:${i + 1}  an overrides block without a comment saying why`)
+                })
+                return out
+            }
+            // A library's stylesheet imported from code lands outside every layer.
+            const lines = raw.split('\n')
+            return lines.flatMap((line, i) => /import\(?\s*['"](?![@]\/|\.)[^'"]+\.css['"]/.test(line) && !lines.slice(Math.max(0, i - 4), i).some((l) => /Exception/.test(l))
+                ? [`${file}:${i + 1}  a library's CSS imported from code, outside the layers (import it from a stylesheet with layer(vendor))`] : [])
         })
         expect(found, found.join('\n')).toEqual([])
     })

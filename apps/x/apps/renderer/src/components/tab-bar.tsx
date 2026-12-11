@@ -90,11 +90,12 @@ export function TabBar<T>({
                     button, out of the keyboard's reach. */}
                 <div data-reveal-host=""
                   data-busy={busy || undefined}
+                  data-active={isActive || undefined}
                   className={cn(
                     'rowboat-tab titlebar-no-drag group/tab relative flex items-center gap-1.5 px-3 self-stretch text-sm transition-colors',
                     layout === 'scroll' ? 'min-w-[140px] max-w-[240px]' : 'min-w-0 max-w-[220px]',
                     isActive
-                      ? 'bg-background text-foreground'
+                      ? 'bg-raised text-foreground'
                       : 'text-muted-foreground hover:bg-accent hover:text-foreground'
                   )}
                   style={layout === 'scroll' ? { flex: '0 0 auto' } : { flex: '1 1 0px' }}

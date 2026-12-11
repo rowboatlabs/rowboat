@@ -1,0 +1,5 @@
+/* Cascade layers (2026-12-11, "theme hygiene" in rowboat): the one order, stated
+   first in every stylesheet so it holds whichever loads first. See styles/theme.css. */
+@layer theme, base, vendor, components, utilities, overrides;
+/* xterm's own CSS, beneath ours. */
+@import '@xterm/xterm/css/xterm.css' layer(vendor);

@@ -14,6 +14,9 @@ import { useConfirm } from '@/components/kit/use-confirm'
 const LazyDocxEditor = lazy(async () => {
   const [mod] = await Promise.all([
     import('@eigenpal/docx-editor-react'),
+    // Exception (styles/theme.css, cascade layers): left unlayered. It scopes
+    // Tailwind-named classes under .ep-root (.ep-root .p-2), which our utilities
+    // layer would outrank at our 17px root if it sat in vendor.
     import('@eigenpal/docx-editor-react/styles.css'),
   ])
   return { default: mod.DocxEditor }

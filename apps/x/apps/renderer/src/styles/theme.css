@@ -19,6 +19,17 @@
 
 /* 0. Tailwind -------------------------------------------------------------- */
 
+/* The cascade layers, lowest first (2026-12-11, "theme hygiene" in rowboat).
+   Tailwind's theme and base; vendor, the CSS of the libraries we load (FullCalendar,
+   xterm); components, every stylesheet of ours; Tailwind's utilities, so the
+   className in the markup wins; overrides, for the few rules that must win over it
+   (utility classes a library writes into its own markup, a shadcn component's own
+   classes restyled for one screen, and a control the kit's Reveal is hiding), each
+   with a comment saying why. Excalidraw's and the docx editor's CSS stay unlayered,
+   as they reuse Tailwind's class names, and say so where they load. Every stylesheet
+   states this order first, so it holds whichever file loads first;
+   src/theme.test.ts fails on a rule outside a layer. */
+@layer theme, base, vendor, components, utilities, overrides;
 @import "tailwindcss";
 @import "tw-animate-css";
 
@@ -382,6 +393,8 @@ html {
   --radius-2xl: calc(var(--radius) + 8px);
   --radius-3xl: calc(var(--radius) + 12px);
   --radius-4xl: calc(var(--radius) + 16px);
+  /* A pill or a dot (2026-12-11): rounded-full's own value, named for stylesheets. */
+  --radius-full: calc(infinity * 1px);
 }
 
 @theme inline {
