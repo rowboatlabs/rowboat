@@ -27,10 +27,11 @@ describe('the huddle window’s words', () => {
         expect(madeOf([{ kind: 'pr' }, { kind: 'pr' }, { kind: 'issue' }])).toBe('2 pull requests, 1 issue')
         expect(madeOf([{ kind: 'issue' }])).toBe('1 issue')
     })
-    it('gives every avatar colour an orb of its own', () => {
+    it('spreads agents over sixteen distinct metals, apart from their avatar colour', () => {
         const ids = Array.from({ length: 200 }, (_, i) => `agent-${i}`)
-        const byIndex = new Map(ids.map((id) => [avatarIndex(id), agentTint(id)]))
-        expect(byIndex.size).toBe(8)
-        expect(new Set(byIndex.values()).size).toBe(8)
+        expect(new Set(ids.map(agentTint)).size).toBe(16)
+        // The same avatar colour does not mean the same metal.
+        const sameAvatar = ids.filter((id) => avatarIndex(id) === 0)
+        expect(new Set(sameAvatar.map(agentTint)).size).toBeGreaterThan(4)
     })
 })
