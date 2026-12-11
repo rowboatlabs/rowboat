@@ -153,7 +153,7 @@ function BlobLinkCard({ href, children }: { href: string; children?: ReactNode }
     }
     return (
         <>
-            <span className="my-0.5 inline-flex max-w-full items-center rounded-lg border border-border bg-background text-sm font-medium text-foreground/90">
+            <span className="my-0.5 inline-flex max-w-full items-center rounded-lg border border-border bg-background text-sm font-medium text-foreground">
                 <Button type="button" variant="ghost" size="sm" onClick={() => openAttachment?.(href, suggestedName || 'Attachment')} tooltip="Preview file" className="min-w-0">
                     <FileText className="size-3.5 shrink-0 text-muted-foreground" />
                     <span className="truncate">{children}</span>
@@ -246,7 +246,7 @@ function MessageImageGallery({ children }: { children: ReactNode }) {
 
 // The lightbox is dark whatever the theme (2026-12-07, "consistent-ui" in
 // rowboat), so its actions take the dark palette's ink.
-const LIGHTBOX_ACTION = 'dark text-foreground/80 hover:text-foreground hover:underline'
+const LIGHTBOX_ACTION = 'dark text-ink-secondary hover:text-foreground hover:underline'
 
 /** Source-specific actions always follow the currently selected image. */
 function SpaceImageActions({ src }: { src: string }) {
@@ -964,7 +964,7 @@ export function AttachmentColumn({ src, onDismiss, onSaved }: { src: string; onD
     return (
         <section aria-label="Attachment preview" className="flex min-h-0 min-w-0 flex-1 flex-col">
             <PaneHeader size="split" className="gap-2 px-3 text-sm text-muted-foreground">
-                <span className="min-w-0 flex-1 truncate font-mono text-foreground/80" title={name}>{name}</span>
+                <span className="min-w-0 flex-1 truncate font-mono text-ink-secondary" title={name}>{name}</span>
                 <Button type="button" variant="ghost" size="xs" disabled={!writable} onClick={() => setSaveOpen(true)} className="shrink-0"><FilePlus2 /> Save to space files</Button>
                 <Button type="button" variant="ghost" size="xs" disabled={downloading} onClick={() => void download()} className="shrink-0"><FileDown /> Download</Button>
                 <IconButton type="button" label="Close attachment preview" size="sm" onClick={onDismiss}><X /></IconButton>

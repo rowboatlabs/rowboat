@@ -967,7 +967,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                                     <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">{c.hint}</span>
                                 </RowButton>
                             ))}
-                            <div className="px-3 pb-1 pt-1.5 text-xs text-muted-foreground/80">↑↓ · ↵ or ⇥ to pick · esc</div>
+                            <div className="px-3 pb-1 pt-1.5 text-xs text-muted-foreground">↑↓ · ↵ or ⇥ to pick · esc</div>
                         </Card>
                     )}
                     {showChoices && (
@@ -994,7 +994,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                                     </RowButton>
                                 </div>
                             ))}
-                            <div className="px-3 pb-1 pt-1.5 text-xs text-muted-foreground/80">↑↓ · ↵ to pick · esc</div>
+                            <div className="px-3 pb-1 pt-1.5 text-xs text-muted-foreground">↑↓ · ↵ to pick · esc</div>
                         </Card>
                     )}
                     {!showCommands && !showChoices && activeCommand && !showMentions && (
@@ -1017,7 +1017,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                                     <span className="min-w-0 flex-1 truncate font-mono text-sm text-muted-foreground">:{c.n}:</span>
                                 </RowButton>
                             ))}
-                            <div className="px-2 pb-0.5 pt-1 text-xs text-muted-foreground/80">↑↓ · ↵ or ⇥ to pick · esc</div>
+                            <div className="px-2 pb-0.5 pt-1 text-xs text-muted-foreground">↑↓ · ↵ or ⇥ to pick · esc</div>
                         </Card>
                     )}
                     {/* Portalled, so the recording guard is explicit — the
@@ -1054,7 +1054,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                                     tone={a.status === 'error' ? 'danger' : 'none'}
                                     className={cn(
                                         'inline-flex max-w-56 items-center gap-1.5 px-2 py-1 text-sm',
-                                        a.status === 'error' ? 'text-destructive' : 'text-foreground/90',
+                                        a.status === 'error' ? 'text-destructive' : 'text-foreground',
                                     )}
                                 >
                                     <span title={a.status === 'error' ? a.error : `${a.name} · ${formatBytes(a.size)}`}>

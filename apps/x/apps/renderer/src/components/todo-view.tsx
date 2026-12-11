@@ -247,7 +247,7 @@ function ReceiptRow({ item, onOpenNote, onRetry, onOpenThread }: {
               tooltip="Answer in the thread"
               className="flex items-baseline gap-1.5 text-left text-sm"
             >
-              <span className="select-none text-muted-foreground/50">↳</span>
+              <span className="select-none text-ink-faint">↳</span>
               <span className="text-warning"><span className="font-medium">needs you:</span> {r.text}</span>
             </TextButton>
           )
@@ -255,7 +255,7 @@ function ReceiptRow({ item, onOpenNote, onRetry, onOpenThread }: {
         if (r.kind === 'error') {
           return (
             <div key={i} className="flex items-baseline gap-1.5 text-sm text-destructive">
-              <span className="select-none text-muted-foreground/50">↳</span>
+              <span className="select-none text-ink-faint">↳</span>
               <span className="min-w-0 flex-1 truncate" title={r.text}>failed: {r.text}</span>
               <TextButton variant="inherit" onClick={onRetry} className="shrink-0 font-medium">
                 retry
@@ -265,7 +265,7 @@ function ReceiptRow({ item, onOpenNote, onRetry, onOpenThread }: {
         }
         return (
           <div key={i} className="flex flex-wrap items-baseline gap-1.5 text-sm text-muted-foreground">
-            <span className="select-none text-muted-foreground/50">↳</span>
+            <span className="select-none text-ink-faint">↳</span>
             {r.links.map((l, j) => (
               <TextButton
                 key={j}
@@ -597,7 +597,7 @@ function ItemRow({ item, isRunning, needsApproval = null, commentOpen, sessionId
             role={item.checked ? undefined : 'button'}
             tabIndex={item.checked ? undefined : 0}
             aria-label={item.checked ? undefined : `Edit to-do: ${item.text}`}
-            className={`cursor-text rounded-xs text-base focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring ${item.checked ? 'text-foreground/40 line-through' : changed ? 'font-semibold' : ''}`}
+            className={`cursor-text rounded-xs text-base focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring ${item.checked ? 'text-muted-foreground line-through' : changed ? 'font-semibold' : ''}`}
           >
             <TextWithMentions text={item.text} onOpenLink={(l) => openLink(l, onOpenNote)} />
             {item.proposed && (
@@ -605,7 +605,7 @@ function ItemRow({ item, isRunning, needsApproval = null, commentOpen, sessionId
             )}
             {item.children.length > 0 && (
               <span
-                className={`${CHIP} ml-2 ${allChildrenDone && !item.checked ? 'bg-selected font-semibold text-primary' : 'text-muted-foreground/70'}`}
+                className={`${CHIP} ml-2 ${allChildrenDone && !item.checked ? 'bg-selected font-semibold text-primary' : 'text-muted-foreground'}`}
                 title={allChildrenDone && !item.checked ? 'All steps done — check it off?' : undefined}
               >
                 {doneChildren}/{item.children.length}
@@ -674,7 +674,7 @@ function ItemRow({ item, isRunning, needsApproval = null, commentOpen, sessionId
               onClick={onToggleCollapsed}
               className="block w-full truncate text-left text-sm"
             >
-              <span className="text-muted-foreground/50">↳ </span>
+              <span className="text-ink-faint">↳ </span>
               {bubbles.length} repl{bubbles.length === 1 ? 'y' : 'ies'} · {collapsedPreview}
             </TextButton>
           )
@@ -833,7 +833,7 @@ function AddItemRow({ onAdd, onHandoff, focusSignal }: {
   return (
     <div className="group/add relative mt-0.5 flex items-center gap-2.5 rounded-md px-2 py-[5px] transition-colors duration-100 hover:bg-accent focus-within:bg-accent">
       {mention.show && <MentionPopup onPick={mention.complete} />}
-      <Plus className="size-4 shrink-0 text-muted-foreground/50" />
+      <Plus className="size-4 shrink-0 text-ink-faint" />
       <Input
         variant="bare"
         ref={inputRef}
@@ -854,7 +854,7 @@ function AddItemRow({ onAdd, onHandoff, focusSignal }: {
       />
       {!text && (
         // Exception (kit/badge): a keycap for the N shortcut.
-        <kbd className="rounded-xs border border-border bg-muted px-1 py-px font-mono text-2xs text-muted-foreground/70 group-focus-within/add:hidden">
+        <kbd className="rounded-xs border border-border bg-muted px-1 py-px font-mono text-2xs text-muted-foreground group-focus-within/add:hidden">
           N
         </kbd>
       )}
@@ -920,13 +920,13 @@ function ArchivedSection({ entries, onRestore, onDelete, onOpenNote }: {
         <div className="mt-2 flex flex-col">
           {entries.map((entry) => (
             <div data-reveal-host="" key={`${entry.month}:${entry.blockIndex}`} className="flex items-start gap-2.5 rounded-lg px-2 py-1.5">
-              <span className="mt-[3px] size-4 shrink-0 text-center text-sm leading-4 text-muted-foreground/60">
+              <span className="mt-[3px] size-4 shrink-0 text-center text-sm leading-4 text-ink-faint">
                 {entry.item.checked ? '✓' : '·'}
               </span>
               <div className="min-w-0 flex-1">
                 <div className={`text-base text-muted-foreground ${entry.item.checked ? 'line-through' : ''}`}>
                   <TextWithMentions text={entry.item.text} onOpenLink={(l) => openLink(l, onOpenNote)} />
-                  {entry.date && <span className="ml-2 text-xs text-muted-foreground/60">{entry.date}</span>}
+                  {entry.date && <span className="ml-2 text-xs text-muted-foreground">{entry.date}</span>}
                 </div>
                 {entry.item.receipts.length > 0 && (
                   <div className="mt-0.5 flex flex-wrap gap-1.5">
@@ -1677,7 +1677,7 @@ export function TodoView({ onOpenNote, onOpenInChat, onFocusComposer, composer, 
               })
             )}
             {blocks !== null && !itemBlocks.some(({ block }) => block.kind === 'item') && (
-              <div className="px-2 py-2 text-sm text-muted-foreground/70">
+              <div className="px-2 py-2 text-sm text-muted-foreground">
                 <TextWithMentions text="Nothing on the list — add your first to-do below, or mention @rowboat to hand one off." />
               </div>
             )}
@@ -1770,7 +1770,7 @@ export function TodoView({ onOpenNote, onOpenInChat, onFocusComposer, composer, 
               }}
             />
 
-            <div className="text-xs text-muted-foreground/60">
+            <div className="text-xs text-muted-foreground">
               Saved to <code className="rounded-xs bg-muted px-1">~/.rowboat/todo.md</code> — done items archive to <code className="rounded-xs bg-muted px-1">todo/archive/</code>.
             </div>
           </div>

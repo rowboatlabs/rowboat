@@ -153,7 +153,7 @@ export const PermissionRequest = ({
           <Reveal asChild shown={expanded}>
             <ChevronDownIcon
               className={cn(
-                "ml-auto size-3 shrink-0 text-muted-foreground/50 transition-[opacity,transform]",
+                "ml-auto size-3 shrink-0 text-ink-faint transition-[opacity,transform]",
                 expanded && "rotate-180",
               )}
             />

@@ -722,7 +722,7 @@ export function CommandPalette({ open, onOpenChange, chats, notes, defaultScope,
         <Command
           shouldFilter={false}
           loop
-          className="rounded-2xl [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:pt-2 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wide [&_[cmdk-group-heading]]:text-muted-foreground/80 [&_[data-slot=command-input-wrapper]]:h-13 [&_[data-slot=command-input-wrapper]_svg]:size-4.5"
+          className="rounded-2xl [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:pt-2 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wide [&_[cmdk-group-heading]]:text-muted-foreground [&_[data-slot=command-input-wrapper]]:h-13 [&_[data-slot=command-input-wrapper]_svg]:size-4.5"
         >
           <CommandInput
             ref={inputRef}
@@ -779,7 +779,7 @@ export function CommandPalette({ open, onOpenChange, chats, notes, defaultScope,
               </CommandGroup>
             ))}
             {spaceHits.truncated && (
-              <div className="px-3 pb-1.5 pt-0.5 text-xs text-muted-foreground/80">
+              <div className="px-3 pb-1.5 pt-0.5 text-xs text-muted-foreground">
                 Showing the top matches across spaces. Refine the query, or search one space from Spaces with {chord('K')}.
               </div>
             )}

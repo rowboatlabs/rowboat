@@ -340,7 +340,7 @@ export function TurnConversation({
           />
           <ToolContent>
             {item.streamingOutput ? (
-              <AutoScrollPre className="max-h-80 overflow-auto py-1 font-mono text-sm whitespace-pre-wrap text-foreground/90">
+              <AutoScrollPre className="max-h-80 overflow-auto py-1 font-mono text-sm whitespace-pre-wrap text-foreground">
                 <TerminalOutput raw={item.streamingOutput} />
               </AutoScrollPre>
             ) : (
@@ -381,7 +381,7 @@ export function TurnConversation({
             align="start"
           />
           {item.reasoningEffort && (
-            <span className="ml-1 text-sm text-muted-foreground/70">
+            <span className="ml-1 text-sm text-muted-foreground">
               {REASONING_EFFORT_LABELS[item.reasoningEffort]}
             </span>
           )}

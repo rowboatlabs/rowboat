@@ -66,7 +66,7 @@
 .spaces-message-prose blockquote {
   padding-inline-start: 1em;
   border-inline-start: 3px solid var(--border);
-  color: color-mix(in srgb, var(--foreground) 80%, var(--background));
+  color: var(--ink-secondary);
   font-style: normal;
 }
 

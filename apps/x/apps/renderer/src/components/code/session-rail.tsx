@@ -193,13 +193,13 @@ function SessionRow({
           <StatusDot status={done ? 'idle' : status} />
           <ListRowTarget onClick={onSelect} className="block min-w-0 flex-1">
             <div className="flex items-baseline gap-2">
-              <span className={cn('min-w-0 flex-1 truncate text-sm leading-5', selected ? 'font-medium' : 'text-foreground/90')}>
+              <span className={cn('min-w-0 flex-1 truncate text-sm leading-5', selected ? 'font-medium' : 'text-foreground')}>
                 {prefix && <span className="text-muted-foreground">{prefix} · </span>}
                 {workspaceTitle}
               </span>
               <UnreadBadge badge={{ unread: unreadCount, forYou: unreadCount }} direct />
             </div>
-            <div className="flex items-baseline gap-1 truncate text-xs leading-4 text-muted-foreground/70">
+            <div className="flex items-baseline gap-1 truncate text-xs leading-4 text-muted-foreground">
               <span className="truncate">{detail}</span>
               <span className="shrink-0 tabular-nums">· {when}</span>
             </div>
@@ -348,7 +348,7 @@ export function SessionRail({
       <div className="min-h-0 flex-1 overflow-auto px-2 py-2">
         {projects.length === 0 && (
           <div className="flex flex-col items-center gap-3 px-3 py-10 text-center">
-            <FolderGit2 className="size-8 text-muted-foreground/50" />
+            <FolderGit2 className="size-8 text-ink-faint" />
             <p className="text-sm text-muted-foreground">
               Open a folder to start a project conversation.
             </p>
@@ -403,7 +403,7 @@ export function SessionRail({
                             <span dir="ltr">
                               {label}
                               {parentHint && (
-                                <span className="ml-1.5 font-normal text-muted-foreground/60">
+                                <span className="ml-1.5 font-normal text-muted-foreground">
                                   {compactPath(parentHint, 22)}
                                 </span>
                               )}
@@ -499,7 +499,7 @@ export function SessionRail({
           >
             {doneOpen ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
             <span>Done</span>
-            <span className="tabular-nums text-muted-foreground/70">{done.length}</span>
+            <span className="tabular-nums text-muted-foreground">{done.length}</span>
             <UnreadBadge badge={{ unread: doneUnreadCount, forYou: doneUnreadCount }} direct />
           </RowButton>
           {doneOpen && (

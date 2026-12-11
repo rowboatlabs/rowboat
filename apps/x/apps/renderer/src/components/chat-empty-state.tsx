@@ -78,7 +78,7 @@ export function ChatEmptyState({
         {SUGGESTED_ACTIONS.map((action) => (
           <ListRow key={action.title} size={wide ? 'lg' : 'md'} className="gap-1.5">
           <ListRowTarget onClick={() => onPickPrompt(action.prompt)} className="flex min-w-0 flex-1 items-center gap-1.5">
-            <action.icon className={cn('mr-2 shrink-0 text-foreground/80', wide ? 'size-4' : 'size-3.5')} strokeWidth={1.75} />
+            <action.icon className={cn('mr-2 shrink-0 text-ink-secondary', wide ? 'size-4' : 'size-3.5')} strokeWidth={1.75} />
             <span className={cn('shrink-0 font-medium text-foreground', wide ? 'text-base' : 'text-sm')}>
               {action.title}
             </span>

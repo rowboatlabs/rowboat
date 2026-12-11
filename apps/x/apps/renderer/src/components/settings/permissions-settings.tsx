@@ -237,7 +237,7 @@ export function PermissionsSettings({ dialogOpen }: { dialogOpen: boolean }) {
                       </Button>
                     </div>
                   </div>
-                  {hint && <p className="text-sm text-muted-foreground/80">{hint}</p>}
+                  {hint && <p className="text-sm text-muted-foreground">{hint}</p>}
                 </div>
               )
             })}

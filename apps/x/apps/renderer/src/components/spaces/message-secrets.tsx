@@ -96,7 +96,7 @@ export function DraftSecretChips({ secrets, readers, names, onRemove }: {
     if (secrets.length === 0) return null
     return <>
         {secrets.map((s) => (
-            <Card asChild key={s.name} size="none" className="inline-flex max-w-56 items-center gap-1.5 px-2 py-1 text-sm text-foreground/90">
+            <Card asChild key={s.name} size="none" className="inline-flex max-w-56 items-center gap-1.5 px-2 py-1 text-sm text-foreground">
                 <span data-draft-secret={s.name}>
                     <KeyRound className="size-3 shrink-0 text-muted-foreground" />
                     <span className="truncate font-mono">{s.name}</span>
@@ -161,7 +161,7 @@ function SecretRow({ name, reveal }: { name: string; reveal?: { orgId: string; s
             <span>
                 <KeyRound className="size-3 shrink-0 text-muted-foreground" />
                 <span className="font-mono">{name}</span>
-                {value !== null && <span data-secret-value className="truncate font-mono text-foreground/90">{value}</span>}
+                {value !== null && <span data-secret-value className="truncate font-mono text-foreground">{value}</span>}
                 {reveal && (value === null ? (
                     <TextButton type="button" variant="muted" onClick={() => void show()} aria-label={`Reveal ${name}`}
                         className="inline-flex items-center gap-1">

@@ -47,14 +47,14 @@
   height: 32px;
   padding: 0 8px 0 10px;
   border-radius: var(--radius-md);
-  color: color-mix(in srgb, var(--sidebar-foreground) 80%, transparent);
+  color: var(--ink-secondary);
   transition: transform 120ms ease;
 }
 .rowboat-sidebar [data-sidebar="menu-button"] > svg,
 .rowboat-sidebar [data-sidebar="menu-button"] > .sb-icon {
   width: 16px;
   height: 16px;
-  color: color-mix(in srgb, var(--sidebar-foreground) 55%, transparent);
+  color: var(--muted-foreground);
 }
 .rowboat-sidebar [data-sidebar="menu-button"]:hover {
   background: var(--accent);
@@ -79,7 +79,7 @@
 
 /* "View all": a quieter row that ends the list. */
 .rowboat-sidebar [data-sidebar="menu-button"].sb-quiet {
-  color: color-mix(in srgb, var(--sidebar-foreground) 50%, transparent);
+  color: var(--muted-foreground);
   font-size: var(--text-sm);
 }
 
@@ -103,7 +103,7 @@
   width: 32px;
   height: 32px;
   border-radius: var(--radius-md);
-  color: color-mix(in srgb, var(--sidebar-foreground) 70%, transparent);
+  color: var(--ink-secondary);
   background: var(--accent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sidebar-foreground) 9%, transparent);
   transition: transform 120ms ease;
@@ -133,7 +133,7 @@
   font-weight: 500;
   line-height: 1;
   background: var(--selected);
-  color: color-mix(in srgb, var(--sidebar-foreground) 55%, transparent);
+  color: var(--muted-foreground);
 }
 .keys--dark .key {
   background: color-mix(in srgb, currentColor 16%, transparent);
@@ -146,19 +146,11 @@
 
 /* Right-hand bits of a row: keyboard hints show on hover, counts and times
    always; a row's own buttons replace its meta on hover. */
-.sb-hint {
-  font-size: var(--text-sm);
-  letter-spacing: .02em;
-  color: color-mix(in srgb, var(--sidebar-foreground) 40%, transparent);
-  opacity: 0;
-  transition: opacity 140ms ease;
-}
-[data-sidebar="menu-item"]:hover .sb-hint { opacity: 1; }
 .sb-meta {
   flex-shrink: 0;
   font-size: var(--text-sm);
   font-variant-numeric: tabular-nums;
-  color: color-mix(in srgb, var(--sidebar-foreground) 45%, transparent);
+  color: var(--muted-foreground);
   transition: opacity 120ms ease;
 }
 .sb-meta.is-alert { color: var(--destructive); }
@@ -201,7 +193,7 @@
   width: 22px;
   height: 22px;
   border-radius: var(--radius-sm);
-  color: color-mix(in srgb, var(--sidebar-foreground) 60%, transparent);
+  color: var(--muted-foreground);
   transition: transform 120ms ease;
 }
 .sb-row-action:hover,
@@ -277,16 +269,6 @@
   width: 1px;
   border-radius: var(--radius-2xs);
   background: color-mix(in srgb, var(--sidebar-foreground) 10%, transparent);
-}
-.sb-tree .sb-subhead { padding-left: 10px; }
-.sb-subhead {
-  display: flex;
-  align-items: center;
-  height: 24px;
-  padding: 4px 10px 0;
-  font-size: var(--text-xs);
-  font-weight: 500;
-  color: color-mix(in srgb, var(--sidebar-foreground) 38%, transparent);
 }
 
 /* A chat that just arrived slides into place. */
@@ -367,31 +349,6 @@
   box-shadow: 0 0 0 2px var(--sidebar);
 }
 .sb-avatar-flag.is-alert { background: var(--destructive); }
-.sb-plan-pill {
-  flex-shrink: 0;
-  height: 28px;
-  padding: 0 11px;
-  border-radius: var(--radius-md);
-  font-size: var(--text-sm);
-  font-weight: 500;
-  color: color-mix(in srgb, var(--sidebar-foreground) 88%, transparent);
-  background: var(--accent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sidebar-foreground) 10%, transparent);
-  transition: transform 120ms ease;
-}
-.sb-plan-pill:hover {
-  color: var(--sidebar-foreground);
-  background: var(--selected);
-}
-.sb-plan-pill:active { transform: scale(.96); }
-.sb-plan-pill:disabled { opacity: .5; }
-.sb-plan-pill:focus-visible { outline: 2px solid var(--sidebar-ring); outline-offset: 1px; }
-.sb-plan-pill.is-alert {
-  color: var(--on-color);
-  background: var(--destructive);
-  box-shadow: none;
-}
-.sb-plan-pill.is-alert:hover { background: color-mix(in srgb, var(--destructive) 90%, transparent); }
 /* The avatar at the collapsed rail's foot: a round button around it. */
 .sb-avatar-button {
   display: inline-flex;
@@ -419,12 +376,6 @@
 }
 @keyframes sb-spin { to { transform: rotate(360deg); } }
 
-.sb-sync {
-  width: 28px !important;
-  height: 28px !important;
-  border-radius: 999px !important;
-}
-
 /* Menus opened from the sidebar only fade: no rise, no scale. */
 @keyframes sb-menu-in {
   from { opacity: 0; }
@@ -447,12 +398,6 @@
 .rowboat-dock[data-leaving="true"] {
   animation: rowboat-dock-out 120ms ease-out both;
   pointer-events: none;
-}
-.rowboat-dock-tile { transition: transform 120ms ease !important; }
-.rowboat-dock-tile:active { transform: scale(.94); }
-.rowboat-dock-tile[data-active="true"] {
-  background: var(--selected);
-  color: var(--sidebar-foreground);
 }
 
 @media (prefers-reduced-motion: reduce) {

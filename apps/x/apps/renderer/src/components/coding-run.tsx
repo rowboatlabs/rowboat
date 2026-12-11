@@ -133,7 +133,7 @@ export function CodingRunTimeline({
           // Streamdown handles partial markdown, so this renders cleanly both
           // while the agent streams and for the durable settled timeline.
           return (
-            <div key={row.id} className="min-w-0 break-words text-base leading-relaxed text-foreground/90">
+            <div key={row.id} className="min-w-0 break-words text-base leading-relaxed text-foreground">
               <MessageResponse components={streamdownComponents}>{row.text}</MessageResponse>
             </div>
           )
@@ -152,7 +152,7 @@ export function CodingRunTimeline({
                   <CheckCircle2 className="size-3.5 shrink-0 text-success" />
                 )}
                 {toolKindIcon(row.toolKind, row.title)}
-                <span className="truncate text-foreground/90">{row.title ?? row.toolKind ?? 'Tool call'}</span>
+                <span className="truncate text-foreground">{row.title ?? row.toolKind ?? 'Tool call'}</span>
               </div>
               {row.diffs.length > 0 && (
                 <div className="ml-7 flex flex-col gap-0.5 font-mono text-sm">
@@ -183,7 +183,7 @@ export function CodingRunTimeline({
           return (
             <Card key={row.id} variant="soft" size="sm" className="flex flex-col gap-1">
               {row.entries.map((entry, idx) => (
-                <div key={idx} className="flex items-center gap-2 text-base text-foreground/90">
+                <div key={idx} className="flex items-center gap-2 text-base text-foreground">
                   {planMarker(entry.status)}
                   <span className={cn('truncate', entry.status === 'completed' && 'text-muted-foreground line-through')}>
                     {entry.content}

@@ -1192,7 +1192,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                 {/* The org shows here only while the sidebar, which names it, is hidden (2026-12-07, "do we need the org name again" in rowboat). */}
                 {!railOpen && <>
                     <span className="truncate text-muted-foreground">{org.name}</span>
-                    <span aria-hidden="true" className="-mx-1 shrink-0 text-muted-foreground/50">/</span>
+                    <span aria-hidden="true" className="-mx-1 shrink-0 text-ink-faint">/</span>
                 </>}
                 <Popover open={titleMenuOpen} onOpenChange={(open) => { setTitleMenuOpen(open); if (!open) setTitleMenuView('menu') }}>
                     <PopoverTrigger asChild>

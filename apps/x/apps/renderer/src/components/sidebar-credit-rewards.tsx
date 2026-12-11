@@ -98,11 +98,11 @@ export function SidebarCreditRewards({
               <span className="block truncate text-sm font-medium text-sidebar-foreground">
                 Earn {formatCreditsAsDollars(remainingTotal)} in credits
               </span>
-              <span className="block text-2xs text-sidebar-foreground/60">
+              <span className="block text-2xs text-muted-foreground">
                 {earnedCount} of {totalCount} earned
               </span>
             </div>
-            <ChevronRight className="size-3 shrink-0 text-sidebar-foreground/50" />
+            <ChevronRight className="size-3 shrink-0 text-ink-faint" />
           </RowButton>
         </PopoverTrigger>
         <PopoverContent side="top" align="start" sideOffset={10} className="w-80 p-0">

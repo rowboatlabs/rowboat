@@ -65,7 +65,7 @@ export function ChartProposalCard({ proposal: posted }: { proposal: spaces.Chart
                 </Badge>
             </div>
             <div data-proposal-summary className={cn('mt-1 text-base font-semibold leading-snug first-letter:uppercase', !open && 'text-muted-foreground')}>{spaces.describeChartOps(proposal.ops)}</div>
-            {proposal.note && <p className="mt-1.5 line-clamp-4 whitespace-pre-wrap text-sm leading-relaxed text-foreground/90 [overflow-wrap:anywhere]">{proposal.note}</p>}
+            {proposal.note && <p className="mt-1.5 line-clamp-4 whitespace-pre-wrap text-sm leading-relaxed text-foreground [overflow-wrap:anywhere]">{proposal.note}</p>}
             {open ? (
                 <>
                     <p className="mt-2 text-sm text-muted-foreground">Nothing on the chart changes until a person above these positions applies it.</p>

@@ -42,6 +42,12 @@ const RULES: Array<{ name: string, pattern: RegExp }> = [
     { name: 'corner radius (name a step: rounded-md, var(--radius-md))', pattern: /(?<![\w-])rounded(?:-(?:t|r|b|l|tl|tr|br|bl|s|e|ss|se|es|ee|x|y))?-\[[0-9.]+(?:px|rem)\]|border(?:-[a-z]+)*-radius:[^;}\n]*?(?<![\w.-])(?:[1-9]\d?(?:\.\d+)?|0?\.\d+)(?:px|rem)\b|borderRadius:\s*[1-9]\d?\b/g },
     { name: 'plain rounded or shadow (name a step: rounded-xs, shadow-sm)', pattern: /(?<=(?:className|class=|cn\(|clsx\(|@apply)[^\n]*)(?<=['"`\s])(?:rounded(?:-(?:t|r|b|l|tl|tr|br|bl|s|e|ss|se|es|ee|x|y))?|shadow)(?=['"`\s;])/g },
     { name: 'font stack', pattern: /font-family:(?!\s*(?:inherit|var\())\s*[^;}\n]+|fontFamily:\s*['"`](?!var\()[^'"`$]+['"`]/g },
+    // Grey text (2026-12-11, "theme hygiene" in rowboat): ink faded to 130 strengths
+    // in markup and 48 in stylesheets, some near 2:1 against the 4.5:1 the
+    // theme holds for small text. Text is one of four inks: foreground,
+    // ink-secondary, muted-foreground (the faintest for words), ink-faint
+    // (disabled, and glyphs that carry nothing to read).
+    { name: 'faded ink (name one: text-foreground, text-ink-secondary, text-muted-foreground, text-ink-faint)', pattern: /(?<![\w-])(?:[\w&[\]_/-]+:)*text-(?:foreground|muted-foreground|sidebar-foreground|ink-[a-z]+)\/\d+(?![\w.])|(?<![\w-])(?:color|--[\w-]*(?:foreground|text|ink|fg)[\w-]*):\s*color-mix\(in \w+,\s*var\(--(?:foreground|muted-foreground|sidebar-foreground|ink-[\w-]+)\)\s*[\d.]+%/g },
 ]
 
 function sources(dir: string): string[] {
@@ -152,6 +158,26 @@ describe('the theme', () => {
                     .filter(() => /className|class:|cn\(|['"`][\w\s:[\]&>*-]*$/.test(line.slice(0, line.indexOf('prose'))))
                     .map((m) => `${file}:${i + 1}  ${m[0]} (no typography plugin: prose builds nothing)`),
             ]))
+        expect(found, found.join('\n')).toEqual([])
+    })
+
+    // Dead CSS (2026-12-11, "theme hygiene" in rowboat): a 473-line stylesheet
+    // styled a panel that no longer existed, still imported, and a dozen rules
+    // elsewhere styled classes nothing drew. A class a stylesheet styles is
+    // named in the code, or is one a library adds.
+    it('styles only classes something draws', () => {
+        const LIBRARY = new Set([
+            'is-editor-empty', 'ProseMirror-selectednode', 'tableWrapper', 'selectedCell', // tiptap and ProseMirror
+            'react-tweet-theme', // react-tweet
+            'theme--dark', 'default-sidebar-trigger', 'HelpDialog__header', // Excalidraw
+            'task-list-item', 'katex-display', // GitHub-flavoured markdown and KaTeX, through Streamdown
+        ])
+        const code = files.filter((f) => /\.tsx?$/.test(f)).map((f) => readFileSync(join(SRC, f), 'utf8')).join('\n')
+        const found = files.filter((f) => f.endsWith('.css')).flatMap((file) => {
+            const css = stripComments(readFileSync(join(SRC, file), 'utf8'), true)
+            const classes = new Set([...css.matchAll(/\.(-?[A-Za-z_][\w-]*)/g)].map((m) => m[1]!))
+            return [...classes].filter((c) => !LIBRARY.has(c) && !code.includes(c)).map((c) => `${file}  .${c} (nothing draws it: delete the rule)`)
+        })
         expect(found, found.join('\n')).toEqual([])
     })
 })

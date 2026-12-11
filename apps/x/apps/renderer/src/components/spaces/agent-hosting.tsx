@@ -413,7 +413,7 @@ export function LogsScreen({ orgId, agentId }: { orgId: string; agentId: string 
                         const bad = /warn|error/i.test(l.level)
                         return (
                             <li key={l.id} className="grid grid-cols-[8.5ch_5ch_minmax(0,1fr)] gap-x-2.5 px-2.5 leading-relaxed">
-                                <span className="text-muted-foreground/70 tabular-nums">{l.timestamp.replace('T', ' ').slice(11, 19)}</span>
+                                <span className="text-muted-foreground tabular-nums">{l.timestamp.replace('T', ' ').slice(11, 19)}</span>
                                 <span className={bad ? 'text-destructive' : 'text-muted-foreground'}>{l.level.toLowerCase().replace(/^warning$/, 'warn').slice(0, 5)}</span>
                                 <span className={cn('whitespace-pre-wrap [overflow-wrap:anywhere]', bad && 'text-destructive')}>{l.message}</span>
                             </li>

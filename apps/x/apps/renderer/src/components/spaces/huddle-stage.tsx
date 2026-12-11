@@ -362,7 +362,7 @@ function Words(props: HuddleStageProps & { wide: boolean; compact: boolean }) {
                                     'whitespace-pre-line break-words transition-colors duration-300',
                                     now
                                         ? cn('font-semibold', compact ? 'line-clamp-3 text-lg leading-[23px] tracking-[-0.015em]' : sizeOf(item.text, wide), wide && 'text-balance')
-                                        : cn(wide ? 'text-xl leading-[27px]' : 'text-lg leading-[23px]', item.who === 'you' ? 'text-muted-foreground/80' : 'text-muted-foreground'),
+                                        : cn(wide ? 'text-xl leading-[27px]' : 'text-lg leading-[23px]', item.who === 'you' ? 'text-muted-foreground' : 'text-muted-foreground'),
                                 )}
                             >
                                 <span className="sr-only">{item.who === 'you' ? 'You: ' : `${agentName}: `}</span>

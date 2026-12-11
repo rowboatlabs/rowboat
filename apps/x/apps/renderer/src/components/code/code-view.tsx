@@ -225,7 +225,7 @@ export function CodeView({
 
       {!selectedSession && (
         <div className="flex min-w-0 flex-1 flex-col items-center justify-center gap-3 text-center">
-          <FolderOpen className="size-10 text-muted-foreground/40" />
+          <FolderOpen className="size-10 text-ink-faint" />
           <div className="text-base font-medium">Your projects</div>
           <p className="max-w-sm px-6 text-sm text-muted-foreground">
             Open a folder and start a conversation. Enable Harness to work with Claude Code or Codex.

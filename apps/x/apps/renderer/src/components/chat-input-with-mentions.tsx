@@ -870,7 +870,7 @@ function ChatInputInner({
                           <FolderCheck className="size-4 shrink-0" />
                           <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                             <span className="truncate text-base font-medium">{currentWorkDirLabel}</span>
-                            <span className="truncate text-sm text-muted-foreground/70">
+                            <span className="truncate text-sm text-muted-foreground">
                               {currentWorkDirPath}
                             </span>
                           </span>

@@ -348,7 +348,7 @@ export function PositionWorkLine({ position, className }: { position: Pick<Posit
     return (
         <span className={cn('flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground', className)}>
             {work.status ? <span aria-hidden="true" className="space-task-dot" data-status={work.status} /> : <span aria-hidden="true" className="space-chart-idle" />}
-            <span className={cn('truncate', work.status && work.status !== 'open' && 'text-foreground/85')} title={work.text}>{work.text}</span>
+            <span className={cn('truncate', work.status && work.status !== 'open' && 'text-foreground')} title={work.text}>{work.text}</span>
             {work.more > 0 && <span className="shrink-0 tabular-nums" title={`${work.more} more open ${work.more === 1 ? 'task' : 'tasks'}`}>+{work.more}</span>}
         </span>
     )

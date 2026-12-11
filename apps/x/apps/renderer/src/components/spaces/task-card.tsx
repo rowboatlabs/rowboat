@@ -63,7 +63,7 @@ export function TaskAssignee({ memberId, className }: { memberId: string | undef
  */
 export function TaskExcerpt({ body, lines = 3, className }: { body: string; lines?: number; className?: string }) {
     return (
-        <div data-task-excerpt className={cn(MESSAGE_PROSE, 'space-task-excerpt text-foreground/90', className)} style={{ '--task-excerpt-lines': lines } as CSSProperties}>
+        <div data-task-excerpt className={cn(MESSAGE_PROSE, 'space-task-excerpt text-foreground', className)} style={{ '--task-excerpt-lines': lines } as CSSProperties}>
             <SpaceMarkdown body={body} />
         </div>
     )
@@ -104,7 +104,7 @@ export function TaskHolds({ task, refs, className }: { task: Task; refs: readonl
                 </p>
             )}
             {blocked && (
-                <p data-task-blocked className="flex items-start gap-1.5 text-foreground/90">
+                <p data-task-blocked className="flex items-start gap-1.5 text-foreground">
                     <OctagonAlert aria-hidden="true" className="mt-px size-3 shrink-0 text-[var(--stream-alert)]" /><span className="min-w-0 [overflow-wrap:anywhere]"><span className="font-medium">Blocked:</span> {blocked}</span>
                 </p>
             )}

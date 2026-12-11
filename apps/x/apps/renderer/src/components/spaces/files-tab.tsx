@@ -163,7 +163,7 @@ export function FileTree({ orgId, orgAddress, spaceId, entries, draftFolders = [
                                     style={pad}
                                     onClick={() => toggle(node.path)}
                                     selected={dropTarget === node.path}
-                                    className="flex h-9 items-center gap-2 pr-9 text-base text-foreground/90"
+                                    className="flex h-9 items-center gap-2 pr-9 text-base text-foreground"
                                 >
                                     {open
                                         ? <FolderOpen className="size-4 shrink-0 text-muted-foreground" />
@@ -220,7 +220,7 @@ export function FileTree({ orgId, orgAddress, spaceId, entries, draftFolders = [
                             <span aria-hidden className="pointer-events-none absolute bottom-1 top-0 border-l border-dotted border-foreground/25" style={{ left: `${10 + depth * 18 + 8}px` }} />
                             {node.children.map((child) => renderNode(child, depth + 1))}
                             {empty && (
-                                <div style={{ paddingLeft: `${10 + (depth + 1) * 18}px` }} className="py-1 pr-2 text-sm italic text-muted-foreground/70">
+                                <div style={{ paddingLeft: `${10 + (depth + 1) * 18}px` }} className="py-1 pr-2 text-sm italic text-muted-foreground">
                                     empty — files added here keep it
                                 </div>
                             )}
@@ -278,7 +278,7 @@ export function FileTree({ orgId, orgAddress, spaceId, entries, draftFolders = [
                             selected={active}
                             className={cn(
                                 'flex h-9 items-center gap-2 pr-9 text-base',
-                                active ? 'font-medium text-foreground' : 'text-foreground/90',
+                                active ? 'font-medium text-foreground' : 'text-foreground',
                             )}
                         >
                             <span className="w-4 shrink-0" />
@@ -749,7 +749,7 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
                         className="w-72 font-mono"
                     />
                 ) : (
-                    <code className="font-mono text-sm text-foreground/80 truncate" title={path}>{fileName}</code>
+                    <code className="font-mono text-sm text-ink-secondary truncate" title={path}>{fileName}</code>
                 )}
                 {blob && <span className="shrink-0">· {blob.mime} · {formatBytes(blob.size)}</span>}
                 {!draft && last && (

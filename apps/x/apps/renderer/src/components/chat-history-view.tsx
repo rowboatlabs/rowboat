@@ -128,9 +128,9 @@ function SpaceChip({ facet }: { facet: SpaceFacet }) {
       title={facet.orgName ? `${facet.label} · ${facet.orgName}` : facet.label}
     >
       <SpaceDot color={spaceColor(facet.key)} />
-      {facet.isDirect && <span className="text-muted-foreground/70">DM</span>}
-      <span className="truncate text-foreground/80">{facet.label}</span>
-      {facet.orgName && <span className="truncate text-muted-foreground/70">· {facet.orgName}</span>}
+      {facet.isDirect && <span className="text-muted-foreground">DM</span>}
+      <span className="truncate text-ink-secondary">{facet.label}</span>
+      {facet.orgName && <span className="truncate text-muted-foreground">· {facet.orgName}</span>}
     </Badge>
   )
 }

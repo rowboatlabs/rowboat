@@ -106,7 +106,7 @@ export function EmailRail({
                     <>
                         <div className="mt-3 flex items-center gap-2 px-3 pr-2">
                             <span className="text-sm text-muted-foreground">Categories</span>
-                            <span className="text-xs text-muted-foreground/70">{categories.length}</span>
+                            <span className="text-xs text-muted-foreground">{categories.length}</span>
                         </div>
                         <div className="mt-1 flex-1 min-h-0 overflow-y-auto px-2 pb-2">
                             <div className="flex flex-col gap-0.5">

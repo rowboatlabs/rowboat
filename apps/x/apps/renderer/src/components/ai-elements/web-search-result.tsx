@@ -153,7 +153,7 @@ export function WebSearchResult({ query, results, status, title = "Searched the 
         <img src={faviconUrl(domain)} alt="" className="size-3.5 shrink-0 rounded-sm bg-muted/60" />
         <span className="truncate">
           <span className="text-muted-foreground">{domain}</span>
-          <span className="text-muted-foreground/50"> &middot; </span>
+          <span className="text-ink-faint"> &middot; </span>
           <span>{result.title}</span>
         </span>
       </span>
@@ -205,7 +205,7 @@ export function WebSearchResult({ query, results, status, title = "Searched the 
           ) : phase === "searching" ? (
             <Spinner size="xs" className="text-muted-foreground" />
           ) : (
-            <ChevronDownIcon className="size-3 text-muted-foreground/50 transition-transform group-data-[state=open]/row:rotate-180" />
+            <ChevronDownIcon className="size-3 text-ink-faint transition-transform group-data-[state=open]/row:rotate-180" />
           )}
         </span>
         {/* Rolling header: clipped, fixed height so sliding lines stay contained */}
@@ -225,7 +225,7 @@ export function WebSearchResult({ query, results, status, title = "Searched the 
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
           {phase === "settled" && domains.length > 0 && (
-            <span className="whitespace-nowrap text-muted-foreground/60 tabular-nums">
+            <span className="whitespace-nowrap text-muted-foreground tabular-nums">
               {domains.length} source{domains.length !== 1 ? "s" : ""}
             </span>
           )}

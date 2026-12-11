@@ -268,7 +268,7 @@ function TriggersEditor({
                             </div>
                         </div>
                     ) : (
-                        <div className="text-sm leading-relaxed text-foreground/85">
+                        <div className="text-sm leading-relaxed text-foreground">
                             {triggers.eventMatchCriteria || <span className="italic text-muted-foreground">No criteria yet.</span>}
                             <TextButton
                                 type="button"
@@ -1114,7 +1114,7 @@ function RunsHistoryTab({ slug, task }: { slug: string; task: BackgroundTask }) 
                                         )}
                                     </div>
                                     {(row.error || row.summary) && (
-                                        <div className={`truncate text-xs ${row.error ? 'text-destructive' : 'text-foreground/70'}`}>
+                                        <div className={`truncate text-xs ${row.error ? 'text-destructive' : 'text-ink-secondary'}`}>
                                             {row.error ?? row.summary}
                                         </div>
                                     )}
@@ -1178,7 +1178,7 @@ function RunTranscriptView({
                         </Card>
                     )}
                     {summary?.summary && (
-                        <Streamdown className="max-w-none text-foreground/85 [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_p]:my-2 [&_ul]:my-2 [&_ol]:my-2">
+                        <Streamdown className="max-w-none text-foreground [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_p]:my-2 [&_ul]:my-2 [&_ol]:my-2">
                             {summary.summary}
                         </Streamdown>
                     )}
