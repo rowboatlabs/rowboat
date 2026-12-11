@@ -2,7 +2,7 @@ import { useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { MessageSquare } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { messageLinkExcerpt, messageLinkLabel, messageLinkPlace, messageLinks, onServer } from '@x/shared/dist/spaces.js'
-import { Pressable, TextButton } from '@/components/kit/button'
+import { Pressable } from '@/components/kit/button'
 import { MemberAvatar } from '@/components/spaces/atoms'
 import { useMemberNames } from '@/components/spaces/member-text'
 import { SpaceNavContext, SpaceRefsContext } from '@/components/spaces/space-nav'
@@ -93,16 +93,16 @@ export function MessageLinkChip({ orgAddress, spaceId, messageId, children, labe
         )
     }
     return (
-        <TextButton
+        // Exception (kit/button): a message link, drawn as the mention chip it sits among (Slack's look).
+        <Pressable
             type="button"
-            variant="stream"
             onClick={() => nav.onOpenMessage?.(orgId, spaceId, messageId)}
-            tooltip="Go to message"
-            className={cn(CHIP, 'rounded-xs bg-[var(--stream-mention-wash)] px-[3px] py-px hover:no-underline hover:brightness-95 dark:hover:brightness-110')}
+            title="Go to message"
+            className={cn(CHIP, 'cursor-pointer rounded-xs bg-[var(--stream-mention-wash)] px-[3px] py-px font-medium text-[var(--stream-link)] hover:brightness-95 dark:hover:brightness-110')}
         >
             <MessageSquare className="size-3 shrink-0 self-center" />
             <span className="truncate">{text}</span>
-        </TextButton>
+        </Pressable>
     )
 }
 
