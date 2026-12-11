@@ -22,6 +22,11 @@ vi.mock('@/lib/spaces-my-threads', async (actual) => ({
     ...(await actual<typeof import('@/lib/spaces-my-threads')>()),
     useMyThreads: () => ({ loaded: true, threads: [] }),
 }))
+// The header's Tasks tab counts the tasks waiting on you (2026-12-10, PR #1613); its count is tested in spaces-my-tasks.test.ts.
+vi.mock('@/lib/spaces-my-tasks', async (actual) => ({
+    ...(await actual<typeof import('@/lib/spaces-my-tasks')>()),
+    useWaitingOnYou: () => 0,
+}))
 vi.mock('@/lib/spaces-read-state', () => ({ streamBadge: () => ({ unread: 0, forYou: 0 }), useReadStateVersion: () => 0 }))
 
 const space = (graph: boolean): spaces.Space => ({ id: 'S1', name: 'Engineering', createdAt: '2026-11-12T00:00:00.000Z', kind: 'shared', visibility: 'private', isDefault: false, archived: false, graph })

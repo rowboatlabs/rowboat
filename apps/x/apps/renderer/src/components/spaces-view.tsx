@@ -1296,7 +1296,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                 </Popover>
 
                 {/* The tabs take the free room and fold into More when it runs out (2026-12-07); search shrinks to its icon partway. */}
-                <SpaceContentTabs orgId={org.id} spaceId={space.id} direct={isDirect}
+                <SpaceContentTabs orgId={org.id} spaceId={space.id} selfMemberId={org.memberId} direct={isDirect}
                     entries={entries} unreadAssetIds={unreadAssetIds} selection={selection} onSelect={select}
                     searchRef={headerSearch ? searchBoxRef : undefined} titleRef={titleRef} onCompact={setHeaderCompact} centered={!headerSearch} />
 
