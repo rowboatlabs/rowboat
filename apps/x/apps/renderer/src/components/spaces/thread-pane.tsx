@@ -80,6 +80,8 @@ import { useConfirm } from '@/components/kit/use-confirm'
 const NEW_LINGER_MS = 5_000
 /** Clear delay after the fade starts — must outlast the divider's duration-700. */
 const NEW_FADE_MS = 800
+// How far from an end before its jump arrow shows: past a small nudge, not a whole screen (2026-12-12).
+const EDGE_JUMP_PX = 300
 
 export function ThreadPane({
     org, space, rootMessageId, rootFromStream, topicFromStream, changeSets, entries, presence, memberNames,
@@ -584,6 +586,31 @@ export function ThreadPane({
     const pinBottom = () => {
         const el = scrollRef.current
         if (el && parkedTopRef.current === null && !pendingJumpRef.current && !hasMoreAfterRef.current) el.scrollTop = el.scrollHeight
+        updateEdges()
+    }
+    // Jump arrows (2026-12-12): a long thread is a long scroll to either end —
+    // a quiet up/down pair in the corner, each shown only while its end is out
+    // of reach. Down while detached is the "Jump to latest" pill's job.
+    const [edges, setEdges] = useState({ farFromTop: false, farFromBottom: false })
+    const updateEdges = () => {
+        const el = scrollRef.current
+        if (!el) return
+        const farFromTop = el.scrollTop > EDGE_JUMP_PX
+        const farFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight > EDGE_JUMP_PX
+        setEdges((prev) => (prev.farFromTop === farFromTop && prev.farFromBottom === farFromBottom ? prev : { farFromTop, farFromBottom }))
+    }
+    const scrollToOldest = () => {
+        const el = scrollRef.current
+        if (!el) return
+        // The reader's own spot now — the tail pin lets go.
+        parkedTopRef.current = 0
+        el.scrollTo({ top: 0, behavior: 'smooth' })
+    }
+    const scrollToNewest = () => {
+        const el = scrollRef.current
+        if (!el) return
+        parkedTopRef.current = null
+        el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' })
     }
     // An agent at work has its row at the end of the thread; its own typing would say it twice (2026-12-07).
     const agentsAtWork = useAgentsAtWork(rootMessageId)
@@ -1351,6 +1378,7 @@ export function ThreadPane({
                 onScroll={(e) => {
                     const el = e.currentTarget
                     setScrolled(el.scrollTop > 0)
+                    updateEdges()
                     const fromBottom = el.scrollHeight - el.scrollTop - el.clientHeight
                     const userScroll = pointerDownRef.current || performance.now() - userScrollAtRef.current < 250
                     if (hasMoreAfter) {
@@ -1533,6 +1561,20 @@ export function ThreadPane({
                     <ArrowUp className="size-3 text-warning" />
                     {newCount} new — jump to unread
                 </Button>
+            )}
+            {(edges.farFromTop || (edges.farFromBottom && !hasMoreAfter)) && (
+                <div className="absolute right-3 bottom-3 z-20 flex flex-col gap-1 animate-in fade-in">
+                    {edges.farFromTop && (
+                        <IconButton variant="overlay" size="sm" round label="Jump to oldest" tooltip="Jump to oldest" onClick={scrollToOldest}>
+                            <ArrowUp />
+                        </IconButton>
+                    )}
+                    {edges.farFromBottom && !hasMoreAfter && (
+                        <IconButton variant="overlay" size="sm" round label="Jump to latest" tooltip="Jump to latest" onClick={scrollToNewest}>
+                            <ArrowDown />
+                        </IconButton>
+                    )}
+                </div>
             )}
             {hasMoreAfter && (
                 // Detached: the newest replies are not in the window at all —
