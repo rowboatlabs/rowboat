@@ -19,7 +19,7 @@ vi.mock('@/components/spaces/emoji-picker', () => ({
     EmojiPickerPopover: ({ children }: { children: ReactNode }) => <>{children}</>,
 }))
 
-import { MessageRow } from './message-row'
+import { FloatingDay, MessageRow } from './message-row'
 import { byHint } from '@/test/hint'
 
 afterEach(cleanup)
@@ -118,5 +118,37 @@ describe('conversation message interactions', () => {
         const { container } = render(<MessageRow message={{ ...message, pending: true }} memberNames={memberNames} continuation={false} onReact={vi.fn()} onReplyInThread={vi.fn()} />)
         expect(screen.queryByRole('button', { name: 'Add reaction' })).not.toBeInTheDocument()
         expect(container.querySelector('[data-mid]')).not.toHaveAttribute('tabindex')
+    })
+})
+
+// The floating day (2026-12-11, "calm session view" in rowboat): the chip of
+// the last divider scrolled above the stream's top, and nothing before any has.
+describe('the floating day', () => {
+    afterEach(cleanup)
+
+    function stream(dividers: Array<[string, number]>) {
+        const el = document.createElement('div')
+        el.getBoundingClientRect = () => ({ top: 100, bottom: 600 }) as DOMRect
+        for (const [label, bottom] of dividers) {
+            const d = document.createElement('div')
+            d.dataset.dayDivider = label
+            d.getBoundingClientRect = () => ({ top: bottom - 30, bottom }) as DOMRect
+            el.appendChild(d)
+        }
+        return { current: el }
+    }
+
+    it('shows the day of the rows at the top once its divider has scrolled away', () => {
+        render(<FloatingDay scrollRef={stream([['Yesterday', 40], ['Today', 90], ['Tomorrow', 300]])} />)
+        expect(screen.getByText('Today')).toBeInTheDocument()
+        expect(screen.queryByText('Yesterday')).toBeNull()
+    })
+
+    it('shows nothing while the first divider is still on screen, or while hidden', () => {
+        render(<FloatingDay scrollRef={stream([['Today', 300]])} />)
+        expect(screen.queryByText('Today')).toBeNull()
+        cleanup()
+        render(<FloatingDay scrollRef={stream([['Today', 40]])} hidden />)
+        expect(screen.queryByText('Today')).toBeNull()
     })
 })

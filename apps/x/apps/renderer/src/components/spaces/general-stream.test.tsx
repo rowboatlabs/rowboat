@@ -42,6 +42,7 @@ vi.mock('@/hooks/use-follow-up-agent', () => ({
 vi.mock('@/lib/spaces-post', () => ({ agentOptionsPayload: () => ({}), postStreamMessage: vi.fn(), postInlineReply: vi.fn() }))
 vi.mock('@/components/spaces/message-row', () => ({
     DayDivider: () => null,
+    FloatingDay: () => null,
     CardDayLine: () => null,
     InlineCardHeader: ({ label, general, day, onClick }: { label: string; general: boolean; day: string; onClick?: () => void }) => (
         <div data-card-header={label} data-general={general || undefined} data-day={day}>

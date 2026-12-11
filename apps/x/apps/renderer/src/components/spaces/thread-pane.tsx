@@ -7,16 +7,17 @@ import { LOCAL_RUNTIME } from '@/lib/feature-flags'
 import { useSpaceAccess, JoinSpacePrompt } from '@/lib/spaces-access'
 import { MESSAGE_PROSE } from '@/components/spaces/message-prose'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Anchor, Archive, ArchiveRestore, CircleCheck, ArrowDown, ArrowUp, BellOff, BellRing, Check, Bot, ChevronRight, FileText, Hash, Link as LinkIcon, Lock, MessageSquareOff, MoreHorizontal, Maximize2, Minimize2, Paperclip, Pencil, Plus, ShieldAlert, Square, Tag, Unlink, X } from 'lucide-react'
+import { Anchor, Archive, ArchiveRestore, ArrowLeft, CircleCheck, ArrowDown, ArrowUp, BellOff, BellRing, Check, Bot, FileText, Link as LinkIcon, MessageSquareOff, MoreHorizontal, Maximize2, Minimize2, Paperclip, Pencil, Plus, ShieldAlert, Square, Tag, Unlink, X } from 'lucide-react'
 import { THREAD_KIND_ICON } from '@/lib/spaces-thread-kind'
 import type { spaces } from '@x/shared'
 import { mentionsAnyone, messageUrl } from '@x/shared/dist/spaces.js'
 import { copySpacesLink } from '@/lib/spaces-copy-link'
+import { cn } from '@/lib/utils'
 import { Badge } from '@/components/kit/badge'
 import { Button, IconButton, Pressable, RowButton, TextButton } from '@/components/kit/button'
 import { Input } from '@/components/kit/input'
 import {
-    DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
+    DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger,
 } from '@/components/kit/dropdown-menu'
 import { ArtifactsSummary } from '@/components/spaces/artifacts'
 import { AttachDocumentDialog } from '@/components/spaces/attach-document-dialog'
@@ -131,6 +132,8 @@ export function ThreadPane({
     // snapshot (live replies grafted without a full fetch) paints too, but
     // doesn't count as loaded — earlier replies may still be missing.
     const [seeded] = useState(() => getThreadSnapshot(org.id, space.id, rootMessageId))
+    // Standing alone, the header has no rule until the replies scroll under it (2026-12-11).
+    const [scrolled, setScrolled] = useState(false)
     const [root, setRoot] = useState<spaces.Message | null>(rootFromStream ?? seeded?.root ?? null)
     const [topic, setTopic] = useState<spaces.Topic | null>(topicFromStream ?? seeded?.topic ?? null)
     const [messages, setMessages] = useState<ChatMessage[]>(seeded?.messages ?? [])
@@ -1124,28 +1127,34 @@ export function ThreadPane({
     // Reply-to-activity-row provenance: the change-set this root answers.
     const anchorChange = root?.anchorChangeSetId ? changeSets.find((c) => c.id === root.anchorChangeSetId) ?? null : null
     const replyCountLabel = Math.max(visibleReplies.length, root?.replyCount ?? 0)
+    const earlierReplies = Math.max(replyCountLabel - visibleReplies.length, 0)
     // The header's title and its kind (2026-12-07): a plain thread is named by its first line.
-    const paneTitle = topic ? topic.title : session ? session.title : root ? resolveMentions(threadLabelOf(root.body), memberNames, spaceNames) : 'Thread'
+    // A plain thread is "Thread" (2026-12-11, "calm session view" in rowboat): its
+    // first line as the title (2026-12-07) repeated the message right below it.
+    // Under a task the root is hidden, so there its first line still names it.
+    const plainThread = !topic && !session && !taskId
+    const paneTitle = topic ? topic.title : session ? session.title : root && taskId ? resolveMentions(threadLabelOf(root.body), memberNames, spaceNames) : 'Thread'
     const kindLabel = topic ? 'Discussion' : session ? 'Session' : taskId ? 'Task' : null
 
     return (
         // Spaces redesign (2026-10-21): spaces-thread-pane slides the pane in from the right on mount.
         <div className="spaces-thread-pane flex h-full min-h-0 flex-col bg-background">
             {confirmDialog}
-            <PaneHeader size="split" className="gap-1.5">
+            {/* Standing alone (2026-12-11, "calm session view" in rowboat): no rule under
+                the header until the replies scroll beneath it, and a title a step larger.
+                Beside Messages the rule stays, level with that pane's. */}
+            <PaneHeader size="split" className={cn('gap-1.5', (showBack || expanded) && !scrolled && 'border-transparent')}>
                 {/* The header names the thread (2026-12-07, "thread name should be the main
-                    title" in rowboat): on its own, a breadcrumb back to the space
-                    ("<- Messages" read as confusing), then the name, then what kind of
-                    thread it is as a pill. */}
+                    title" in rowboat), then what kind of thread it is as a pill. On its
+                    own the pane leads with a back arrow (2026-12-11, "calm session view"
+                    in rowboat): the space's name already heads the window, and repeating
+                    it as a breadcrumb squeezed the title out of a narrow pane. */}
                 {showBack && (
-                    <>
-                        <Button type="button" variant="ghost" size="sm" onClick={onBack} tooltip={`Back to ${space.kind === 'direct' ? 'the conversation' : `#${space.name}`} (Esc)`}
-                            className="min-w-0 max-w-[12rem] shrink-0">
-                            {space.kind === 'direct' ? null : space.visibility === 'open' ? <Hash className="size-3.5 shrink-0" aria-hidden /> : <Lock className="size-3.5 shrink-0" aria-hidden />}
-                            <span className="truncate">{space.kind === 'direct' ? 'Conversation' : space.name}</span>
-                        </Button>
-                        <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-                    </>
+                    <IconButton size="sm" className="shrink-0" onClick={onBack}
+                        label={`Back to ${space.kind === 'direct' ? 'the conversation' : `#${space.name}`}`}
+                        tooltip={`Back to ${space.kind === 'direct' ? 'the conversation' : `#${space.name}`} (Esc)`}>
+                        <ArrowLeft />
+                    </IconButton>
                 )}
                 <span className="flex min-w-0 shrink items-center gap-2 pl-1">
                     {editingTitle !== null ? (
@@ -1161,13 +1170,14 @@ export function ThreadPane({
                             }}
                             onBlur={() => setEditingTitle(null)}
                             placeholder={titleFor === 'session' ? 'Session title' : topic ? 'Discussion goal' : 'What needs to get resolved?'}
-                            className="w-72 min-w-0 text-base"
+                            className={cn('w-72 min-w-0', showBack || expanded ? 'text-lg' : 'text-base')}
                         />
                     ) : (
-                        <span className="min-w-0 truncate text-base font-semibold text-foreground" title={paneTitle}>
+                        <span className={cn('min-w-0 truncate font-semibold text-foreground', showBack || expanded ? 'text-lg' : 'text-base')} title={paneTitle}>
                             {topic ? <MemberText text={topic.title} /> : session ? <MemberText text={session.title} /> : paneTitle}
                         </span>
                     )}
+                    {plainThread && space.kind !== 'direct' && <span className="min-w-0 truncate text-sm text-muted-foreground">#{space.name}</span>}
                     {kindLabel && <Badge size="md" pill className="shrink-0">{kindLabel}</Badge>}
                     {groups.length > 0 && <span className="shrink-0 text-sm text-muted-foreground">{groups.length} {groups.length === 1 ? 'file' : 'files'} changed</span>}
                 </span>
@@ -1214,23 +1224,10 @@ export function ThreadPane({
                             {followState === 'unfollowed' ? <Plus className="size-3.5" /> : <Check className="size-3.5" />}
                             <span>{followState === 'unfollowed' ? 'Follow' : 'Following'}</span>
                         </Button>
-                        <IconButton
-                            size="sm"
-                            disabled={!member} onClick={() => void setFollowState(following ? 'followed' : 'notify')}
-                            aria-pressed={following} label={following ? 'Notifications on' : 'Notifications off'}
-                            tooltip={following
-                                ? 'Notifications on: every reply here notifies you. Click to turn off'
-                                : 'Notify me of every reply here'}
-                        >
-                            {following ? <BellRing /> : <BellOff />}
-                        </IconButton>
+                        {/* The bell lives in the menu (2026-12-11, "calm session view" in rowboat):
+                            Following, the bell and End session sat side by side, and in a split
+                            pane they left the title three letters. */}
                     </>
-                )}
-                {session && !root?.archived && (
-                    <Button variant="ghost" size="xs" disabled={!writable} onClick={() => void archiveThread(true)}
-                        tooltip="End this session — it leaves your Sessions until a new reply reopens it">
-                        <CircleCheck className="size-3.5" /> End session
-                    </Button>
                 )}
                 {(topic ? topic.archived : root?.archived) && <Badge size="md">{session ? 'ended' : 'archived'}</Badge>}
                 <DropdownMenu>
@@ -1241,6 +1238,24 @@ export function ThreadPane({
                         <DropdownMenuItem onSelect={() => void copySpacesLink(messageUrl(org.address, space.id, rootMessageId))}>
                             <LinkIcon className="size-3.5 mr-2" /> Copy link
                         </DropdownMenuItem>
+                        {root && (
+                            <DropdownMenuItem disabled={!member} onSelect={() => void setFollowState(following ? 'followed' : 'notify')}>
+                                {following ? <><BellOff className="size-3.5 mr-2" /> Turn off notifications</> : <><BellRing className="size-3.5 mr-2" /> Notify me of every reply</>}
+                            </DropdownMenuItem>
+                        )}
+                        <DropdownMenuSub>
+                            <DropdownMenuSubTrigger disabled={!writable || folding}>
+                                <Bot className="size-3.5 mr-2" /> Fold into a file
+                            </DropdownMenuSubTrigger>
+                            <DropdownMenuSubContent className="max-h-72 overflow-y-auto">
+                                {entries.length === 0 && <DropdownMenuItem disabled>No files in this space yet</DropdownMenuItem>}
+                                {entries.map((e) => (
+                                    <DropdownMenuItem key={e.id} onSelect={() => void fold({ assetId: e.id, path: e.path })}>
+                                        <FileText className="size-3.5 mr-2 text-muted-foreground" /> <code className="text-sm">{e.path}</code>
+                                    </DropdownMenuItem>
+                                ))}
+                            </DropdownMenuSubContent>
+                        </DropdownMenuSub>
                         <DropdownMenuSeparator />
                         {topic ? (
                             <>
@@ -1323,7 +1338,7 @@ export function ThreadPane({
             <div className="relative flex-1 min-h-0 flex flex-col">
             <div
                 ref={scrollRef}
-                className="flex-1 min-h-0 spaces-message-list overflow-y-auto py-2"
+                className={cn('flex-1 min-h-0 spaces-message-list overflow-y-auto', showBack || expanded ? 'pt-3 pb-2' : 'py-2')}
                 onWheel={() => {
                     userScrollAtRef.current = performance.now()
                 }}
@@ -1335,6 +1350,7 @@ export function ThreadPane({
                 }}
                 onScroll={(e) => {
                     const el = e.currentTarget
+                    setScrolled(el.scrollTop > 0)
                     const fromBottom = el.scrollHeight - el.scrollTop - el.clientHeight
                     const userScroll = pointerDownRef.current || performance.now() - userScrollAtRef.current < 250
                     if (hasMoreAfter) {
@@ -1395,7 +1411,7 @@ export function ThreadPane({
                                 {root.author.actingMode !== 'direct' && (
                                     <span className="text-muted-foreground">via {root.author.agentName ?? 'agent'}</span>
                                 )}
-                                <span className="text-muted-foreground">{formatFeedTime(root.postedAt)} · in Messages</span>
+                                <span className="text-muted-foreground">{formatFeedTime(root.postedAt)}</span>
                             </div>
                             <div className={MESSAGE_PROSE}>
                                 {root.deletedAt ? (
@@ -1418,7 +1434,10 @@ export function ThreadPane({
                     </div>
                 )}
 
-                <ArtifactsSummary
+                {/* Only once there is something to show (2026-12-11, "calm session view" in
+                    rowboat): "No files changed here yet" and a Fold button opened every
+                    thread; Fold into a file lives in the ⋯ menu. */}
+                {(groups.length > 0 || workingAgents.length > 0) && <ArtifactsSummary
                     groups={groups}
                     working={workingAgents.length > 0}
                     railOpen={artifactsRailOpen}
@@ -1426,25 +1445,30 @@ export function ThreadPane({
                     entries={entries}
                     onFold={(file) => void fold(file)}
                     folding={folding}
-                />
+                />}
 
-                <div className="mx-5 flex items-center gap-2 pb-2 pt-4">
-                    <span className="text-xs font-medium text-muted-foreground">
-                        {replyCountLabel} {replyCountLabel === 1 ? 'reply' : 'replies'}
-                    </span>
-                    <span className="h-px flex-1 bg-border" />
-                    {hasMore && (
-                        <Button
-                            type="button"
-                            variant="ghost"
-                            size="xs"
-                            disabled={loadingOlder}
-                            onClick={() => void loadOlderReplies()}
-                        >
-                            {loadingOlder ? <Spinner size="xs" /> : null} show earlier replies
-                        </Button>
-                    )}
-                </div>
+                {/* Between the opener and its replies, a quiet count (2026-12-11, "calm session
+                    view" in rowboat): small, aligned with the text, its hairline fading out like
+                    the day divider's. Without it the opener read as just another message. */}
+                {(replyCountLabel > 0 || hasMore) && (
+                    <div className="spaces-thread-count">
+                        <span className="text-xs font-medium text-muted-foreground">
+                            {replyCountLabel} {replyCountLabel === 1 ? 'reply' : 'replies'}
+                        </span>
+                        {hasMore && (
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                size="xs"
+                                disabled={loadingOlder}
+                                onClick={() => void loadOlderReplies()}
+                                className="order-last"
+                            >
+                                {loadingOlder ? <Spinner size="xs" /> : null} {earlierReplies > 0 ? `Show ${earlierReplies} earlier ${earlierReplies === 1 ? 'reply' : 'replies'}` : 'Show earlier replies'}
+                            </Button>
+                        )}
+                    </div>
+                )}
                 {rows}
 
                 {/* Your agent is stopped, not working — it wants an answer. */}

@@ -11,7 +11,7 @@ import { copySpacesLink } from '@/lib/spaces-copy-link'
 import { Composer, type AgentOptions } from '@/components/spaces/composer'
 import { ForwardDialog } from '@/components/spaces/forward-dialog'
 import { AgentActivity } from '@/components/spaces/invocation-lines'
-import { CardDayLine, DayDivider, InlineCardHeader, MessageRow, NewDivider, TypingIndicator, type ThreadRowData } from '@/components/spaces/message-row'
+import { CardDayLine, DayDivider, FloatingDay, InlineCardHeader, MessageRow, NewDivider, TypingIndicator, type ThreadRowData } from '@/components/spaces/message-row'
 import { MembershipLine } from '@/components/spaces/membership-line'
 import type { ChatMessage, SpacePresence, StreamState } from '@/hooks/use-space-chat'
 import {
@@ -1375,6 +1375,8 @@ export function GeneralStream({
                 <div ref={bottomRef} />
                 </div>
             </div>
+            {/* The day floats over a scrolled stream (2026-12-11); inline cards carry it in their sticky headers. */}
+            {!inline && <FloatingDay scrollRef={scrollRef} hidden={hasNewLine && newCount > 0 && !newJumped} />}
             {hasNewLine && newCount > 0 && !newJumped && (
                 <Button
                     variant="overlay"
