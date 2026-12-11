@@ -290,6 +290,16 @@ libraries anywhere else, and on a kit export nothing uses.
   input, not a SearchField.
 - **Tests mock the kit**, not the module underneath it, except a library mocked for what
   it does (sonner's toast).
+- **Failures say so** (`@/lib/say-failed`, 2026-12-11): when something a person does
+  fails (saving, sending, renaming, deleting, restoring), `sayFailed(what, err)` or
+  `.catch(failed(what))` toasts what failed ("Could not save the note") with the error's
+  own words under it, and keeps the error in the console. A write left quiet on purpose (a
+  window's remembered size, a mark-as-read the next sync settles) says why in a
+  `Best effort:` or `Quiet:` comment inside its catch. `src/kit.test.ts` fails on a catch
+  around a call that changes something and does neither. A write nobody caught at all is
+  said by a backstop in the main window ("That did not work", with the error's words);
+  name the action with `sayFailed` where it is known. The error's words are the handler's,
+  without Electron's "Error invoking remote method …" wrapper.
 - **One toast** (`kit/toast`, 2026-12-10): sonner's API (`toast`, `toast.success`,
   `toast.error`, a description, an action, an id), with one rule added: a notice whose
   words are text and that has no id of its own replaces one showing with the same kind

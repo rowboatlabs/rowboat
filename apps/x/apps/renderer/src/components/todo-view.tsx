@@ -10,6 +10,7 @@ import { ConfirmDialog } from '@/components/kit/confirm-dialog'
 import type { TodoBlock, TodoChatBubble, TodoEventType, TodoItem, TodoLink, TodoList } from '@x/shared/dist/todo.js'
 import type { HomeThread } from '@x/shared/dist/home-threads.js'
 import { LoadingState, Page, PageColumn, Spinner } from '@/components/kit/page'
+import { sayFailed } from '@/lib/say-failed'
 
 // ---------------------------------------------------------------------------
 // The home to-do list — one rolling ~/.rowboat/todo.md shared with @rowboat.
@@ -1026,7 +1027,7 @@ export function TodoView({ onOpenNote, onOpenInChat, onFocusComposer, composer, 
     // Dual-write while the seen-state migrates: the workspace registry is
     // what the Deck (and later Skipper/notifications) read; localStorage
     // still drives the row dots until phase 4 retires it.
-    void window.ipc.invoke('home:markSeen', { sessionId }).catch(() => {})
+    void window.ipc.invoke('home:markSeen', { sessionId }).catch(() => { /* Best effort: it may show as new once more */ })
     setSessionSeenAt((m) => {
       const next = { ...m, [sessionId]: new Date().toISOString() }
       // Bounded: drop the oldest marks past 300 — old sessions age out of
@@ -1095,8 +1096,9 @@ export function TodoView({ onOpenNote, onOpenInChat, onFocusComposer, composer, 
       const res = await window.ipc.invoke('todo:save', { list: { blocks: blocksRef.current } })
       if (res.success && res.list && !dirtyRef.current) adopt(res.list)
     } catch (err) {
-      console.error('Todo: save failed', err)
+      // Still dirty: the next edit tries again.
       dirtyRef.current = true
+      sayFailed('Could not save your to-dos', err)
     }
   }, [])
   const saveNowRef = useRef(saveNow)

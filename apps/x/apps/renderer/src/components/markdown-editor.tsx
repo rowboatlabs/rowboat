@@ -25,6 +25,7 @@ import { Markdown } from 'tiptap-markdown'
 import { useEffect, useCallback, useMemo, useRef, useState, forwardRef, useImperativeHandle } from 'react'
 import { Calendar, ChevronDown, ExternalLink } from 'lucide-react'
 import { Button } from '@/components/kit/button'
+import { sayFailed } from '@/lib/say-failed'
 
 // Zero-width space used as invisible marker for blank lines
 const BLANK_LINE_MARKER = '\u200B'
@@ -1461,7 +1462,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                   }
                 }
               } catch (err) {
-                console.error('[RowboatAdd] Failed to write target tags:', err)
+                sayFailed('Could not set up the live note', err)
               }
             }, 500)
           }
@@ -1476,7 +1477,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
           }
         }
       } catch (error) {
-        console.error('[RowboatAdd] Processing failed:', error)
+        sayFailed('Rowboat could not do that in the note', error)
 
         // Remove the processing block on error
         const currentPos = findProcessingBlock()

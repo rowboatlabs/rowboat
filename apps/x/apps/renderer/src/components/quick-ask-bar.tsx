@@ -236,7 +236,7 @@ export function QuickAskBar() {
     // geometry as one unit, and answers with a quick-ask:mode push. A local
     // flip could disagree with the window size (the squeezed-card wedge
     // where every control looks dead) — one IPC round-trip is imperceptible.
-    void window.ipc.invoke('quickAsk:setPinnedCollapsed', { collapsed: next }).catch(() => {})
+    void window.ipc.invoke('quickAsk:setPinnedCollapsed', { collapsed: next }).catch(() => { /* Best effort: only the window's remembered state */ })
   }, [])
 
   // The card's fold is animated, so it outlives `collapsed` by the length of
@@ -1044,7 +1044,7 @@ function useClickThrough(active: boolean) {
     const push = (interactive: boolean) => {
       if (interactive === sent) return
       sent = interactive
-      void window.ipc.invoke('quickAsk:setInteractive', { interactive }).catch(() => {})
+      void window.ipc.invoke('quickAsk:setInteractive', { interactive }).catch(() => { /* Best effort: the window keeps its click-through state */ })
     }
     const solidAt = (x: number, y: number) => {
       const el = document.elementFromPoint(x, y)

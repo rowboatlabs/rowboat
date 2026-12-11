@@ -135,7 +135,8 @@ async function writeRecentWorkDirs(dirs: RecentWorkDir[]) {
       data: JSON.stringify(dirs.slice(0, MAX_STORED_RECENT_WORK_DIRS), null, 2),
     })
   } catch (err) {
-    console.error('Failed to persist recent work directories', err)
+    // Best effort: only the list of recent folders is not remembered.
+      console.error('Failed to persist recent work directories', err)
   }
   // Notify other mounted chat inputs in this window to re-read.
   window.dispatchEvent(new CustomEvent(RECENT_WORK_DIRS_CHANGED_EVENT))

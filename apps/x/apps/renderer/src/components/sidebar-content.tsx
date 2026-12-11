@@ -66,6 +66,7 @@ import { ServiceEvent } from "@x/shared/src/service-events.js"
 import z from "zod"
 import "@/styles/sidebar.css"
 import { Spinner } from '@/components/kit/page'
+import { sayFailed } from '@/lib/say-failed'
 
 interface TreeNode {
   path: string
@@ -715,8 +716,9 @@ export function SidebarContentPanel({
       if (!result.success) {
         setLoggingIn(false)
       }
-    } catch {
+    } catch (err) {
       setLoggingIn(false)
+      sayFailed('Could not sign in to Rowboat', err)
     }
   }, [])
 

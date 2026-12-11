@@ -24,7 +24,7 @@ export function DeleteAgentDialog({ orgId, agent, hosted, open, onOpenChange, on
     const remove = async () => {
         await window.ipc.invoke('spaces:deleteAgent', { orgId, agentId: agent.id })
         // A local agent's key and folder live on this computer: they go with it.
-        if (local && LOCAL_RUNTIME) await window.ipc.invoke('spaces:forgetLocalAgent', { orgId, agentId: agent.id }).catch(() => {})
+        if (local && LOCAL_RUNTIME) await window.ipc.invoke('spaces:forgetLocalAgent', { orgId, agentId: agent.id }).catch(() => { /* Best effort: the agent is deleted; a stale local key is harmless */ })
         refreshOrgRoster(orgId)
         toast.success(`Deleted ${agent.displayName}`)
         await onDeleted?.()

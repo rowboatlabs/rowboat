@@ -251,9 +251,9 @@ export function CatalogTab({ onInstalled }: { onInstalled: (folder: string) => v
         })
         // First run so the app opens with data; resolves when the run ends, so
         // fire-and-forget.
-        void window.ipc.invoke('bg-task:run', { slug }).catch(() => { /* surfaced in bg-tasks */ })
+        void window.ipc.invoke('bg-task:run', { slug }).catch(() => { /* Best effort: surfaced in bg-tasks */ })
       }
-    } catch { /* patch failures land the user in the same place as "Not now" */ }
+    } catch { /* Best effort: patch failures land the user in the same place as "Not now" */ }
     const folder = agentPrompt.folder
     setAgentPrompt(null)
     setEnabling(false)

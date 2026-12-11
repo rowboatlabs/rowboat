@@ -4,6 +4,7 @@ import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFoo
 import { Button } from '@/components/kit/button'
 import { Input } from '@/components/kit/input'
 import { Spinner } from '@/components/kit/page'
+import { reasonOf } from '@/lib/say-failed'
 
 // One confirm (2026-12-10, "behaviour" in rowboat, part 1): the app asked "are
 // you sure?" five ways. The kit's AlertDialog composed by hand in 15 files, its
@@ -68,7 +69,7 @@ export function ConfirmDialog({ open, onOpenChange, onConfirm, onCloseAutoFocus,
             close()
         } catch (err) {
             setBusy(false)
-            setFailed(err instanceof Error && err.message ? err.message : 'That did not work. Try again.')
+            setFailed(reasonOf(err) || 'That did not work. Try again.')
         }
     }
     return (

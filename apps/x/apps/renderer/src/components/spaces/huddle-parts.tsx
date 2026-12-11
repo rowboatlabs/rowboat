@@ -33,7 +33,7 @@ function ExpandButton() {
             size="xl"
             round
             style={noDrag}
-            onClick={() => void window.ipc.invoke('huddle:setExpanded', { expanded: !wide }).catch(() => {})}
+            onClick={() => void window.ipc.invoke('huddle:setExpanded', { expanded: !wide }).catch(() => { /* Best effort: the window keeps its size, in plain sight */ })}
             label={label}
             tooltip={label}
         >

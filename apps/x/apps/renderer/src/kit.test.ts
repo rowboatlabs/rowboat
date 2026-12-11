@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { WRITE_VERB } from '@/lib/say-failed'
 
 // The kit boundary (2026-12-07, "standardised components" in rowboat): app
 // code takes its UI from components/kit, our own names for what the app
@@ -329,6 +330,51 @@ describe('the kit', () => {
                 for (const m of text.matchAll(/<(LoadingState|ErrorState|EmptyState)\b/g)) {
                     const cls = ownClassName(tagAttrs(text, m.index!)).split(/[\s'"`]+/).map((c) => c.replace(/^(?:[\w-]+(?:-\[[^\]]*\])?:)*/, ''))
                     for (const c of cls) if (LOOK.test(c)) out.push(`${file}:${at(m.index!)}  ${m[1]} restyled through className: ${c} (choose an align or a size)`)
+                }
+                return out
+            })
+        expect(found, found.join('\n')).toEqual([])
+    })
+
+    // Failures that say so (2026-12-11, "behaviour" in rowboat, part 2): saving a
+    // note, sending, renaming or deleting a chat caught its failure, logged it and
+    // said nothing, so it looked done. A catch around a call that changes something
+    // says what failed (sayFailed or failed from @/lib/say-failed, a toast, an error
+    // the screen shows) or rethrows; one left quiet on purpose says why in a "Best
+    // effort" or "Quiet:" comment inside it.
+    it('says when a change fails', () => {
+        const CALL = /(?:ipc\.invoke|invokeSpace|invoke)\(\s*['"`]([\w-]+):(\w+)/g
+        const SAYS = /toast|sayFailed|\bfailed\(|\bfail\(|set\w*Error\(|\berror:|kind: ['"]error|throw\b|reject\(|alert\(|[Bb]est.effort|Quiet:|Exception/
+        // The end of a balanced span opened at text[open] ('{' or '(').
+        const close = (text: string, open: number) => {
+            let depth = 0
+            for (let j = open; j < text.length; j++) {
+                const c = text[j]
+                if (c === '{' || c === '(' || c === '[') depth++
+                else if (c === '}' || c === ')' || c === ']') { depth--; if (depth === 0) return j }
+            }
+            return text.length
+        }
+        const found = sources(SRC)
+            .map((p) => relative(SRC, p))
+            .filter((f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f) && !UNDERNEATH.some((dir) => f.startsWith(dir)) && !f.startsWith('test/'))
+            .flatMap((file) => {
+                const text = readFileSync(join(SRC, file), 'utf8')
+                const at = (index: number) => text.slice(0, index).split('\n').length
+                const writes = (code: string) => [...code.matchAll(CALL)].some((m) => WRITE_VERB.test(m[2]!))
+                const out: string[] = []
+                for (const m of text.matchAll(/\btry\s*\{/g)) {
+                    const end = close(text, m.index! + m[0].length - 1)
+                    const c = /^\s*catch\s*(\([^)]*\))?\s*\{/.exec(text.slice(end + 1))
+                    if (!c) continue
+                    const open = end + 1 + c[0].length - 1
+                    const body = text.slice(open, close(text, open))
+                    if (writes(text.slice(m.index!, end)) && !SAYS.test(body)) out.push(`${file}:${at(m.index!)}  a change whose failure says nothing (sayFailed from @/lib/say-failed, or a "Best effort" comment saying why)`)
+                }
+                for (const m of text.matchAll(/\.catch\(/g)) {
+                    const end = close(text, m.index! + m[0].length - 1)
+                    const body = text.slice(m.index!, end)
+                    if (writes(text.slice(Math.max(0, m.index! - 400), m.index!)) && !SAYS.test(body)) out.push(`${file}:${at(m.index!)}  a change whose failure says nothing (.catch(failed(…)), or a "Best effort" comment saying why)`)
                 }
                 return out
             })

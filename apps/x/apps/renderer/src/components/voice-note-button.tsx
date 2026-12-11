@@ -9,6 +9,7 @@ import {
   TooltipTrigger,
 } from "@/components/kit/tooltip"
 import { toast } from "@/components/kit/toast"
+import { sayFailed } from "@/lib/say-failed"
 
 async function transcribeWithDeepgram(audioBlob: Blob): Promise<string | null> {
   try {
@@ -144,8 +145,8 @@ path: ${relativePath}
             data: base64,
             opts: { encoding: 'base64' },
           })
-        } catch {
-          console.error('Failed to save audio file')
+        } catch (err) {
+          sayFailed('Could not save the voice note', err)
         }
 
         // Update note to show transcribing status

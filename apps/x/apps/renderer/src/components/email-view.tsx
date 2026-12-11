@@ -28,6 +28,7 @@ import {
 } from '@/components/kit/dropdown-menu'
 import { SearchField } from '@/components/kit/search-field'
 import { EmptyState, Spinner } from '@/components/kit/page'
+import { failed } from '@/lib/say-failed'
 
 type GmailThread = blocks.GmailThread
 type GmailThreadMessage = blocks.GmailThreadMessage
@@ -569,7 +570,7 @@ function HtmlMessageBody({ message, threadId }: { message: GmailThreadMessage; t
           threadId,
           messageId: message.id!,
           height: next,
-        }).catch(() => {})
+        }).catch(() => { /* Best effort: only the remembered height is lost */ })
       }, 500)
     }
     measure()
@@ -1616,12 +1617,12 @@ const ComposeBox = memo(function ComposeBox({
       if (!payload) {
         // Edited down to empty, then torn down — drop the stale draft.
         if (draftIdRef.current) {
-          void window.ipc.invoke('gmail:deleteDraft', { draftId: draftIdRef.current }).catch(() => {})
+          void window.ipc.invoke('gmail:deleteDraft', { draftId: draftIdRef.current }).catch(() => { /* Best effort: a stale empty draft stays in Drafts */ })
         }
         return
       }
       payload.draftId = draftIdRef.current
-      void window.ipc.invoke('gmail:saveDraft', payload).catch(() => {})
+      void window.ipc.invoke('gmail:saveDraft', payload).catch(failed('Could not save the draft'))
     }
   }, [])
 
@@ -1635,11 +1636,11 @@ const ComposeBox = memo(function ComposeBox({
       const payload = buildDraftPayload()
       if (payload) {
         payload.draftId = draftIdRef.current
-        void window.ipc.invoke('gmail:saveDraft', payload).catch(() => {})
+        void window.ipc.invoke('gmail:saveDraft', payload).catch(failed('Could not save the draft'))
       } else if (draftIdRef.current) {
         // Closed with the body edited down to empty — mirror Gmail and drop
         // the autosaved draft instead of keeping its stale content.
-        void window.ipc.invoke('gmail:deleteDraft', { draftId: draftIdRef.current }).catch(() => {})
+        void window.ipc.invoke('gmail:deleteDraft', { draftId: draftIdRef.current }).catch(() => { /* Best effort: a stale empty draft stays in Drafts */ })
       }
     }
     onClose()
@@ -1653,7 +1654,7 @@ const ComposeBox = memo(function ComposeBox({
     void (async () => {
       await waitForSaveIdle()
       const id = draftIdRef.current
-      if (id) await window.ipc.invoke('gmail:deleteDraft', { draftId: id }).catch(() => {})
+      if (id) await window.ipc.invoke('gmail:deleteDraft', { draftId: id }).catch(failed('Could not discard the draft'))
     })()
     onClose()
   }, [onClose, waitForSaveIdle])
@@ -1708,7 +1709,7 @@ const ComposeBox = memo(function ComposeBox({
       const leftover = draftIdRef.current
       if (leftover) {
         draftIdRef.current = undefined
-        void window.ipc.invoke('gmail:deleteDraft', { draftId: leftover }).catch(() => {})
+        void window.ipc.invoke('gmail:deleteDraft', { draftId: leftover }).catch(() => { /* Best effort: the message is sent; a leftover draft stays in Drafts */ })
       }
       toast.success('Sent.')
       closedRef.current = true
@@ -2945,6 +2946,7 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
       if (!read) analytics.emailMarkedUnread()
       if (!result.ok && result.error) console.warn('[Gmail] mark-read failed:', result.error)
     } catch (err) {
+      // Best effort: the row already shows it read; the next sync settles it.
       console.warn('[Gmail] mark-read failed:', err)
     }
   }, [updateThreadInState])

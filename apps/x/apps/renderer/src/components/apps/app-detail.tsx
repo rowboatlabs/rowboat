@@ -10,6 +10,7 @@ import { unpinApp } from '@/lib/pinned-apps'
 import * as analytics from '@/lib/analytics'
 import { LoadingState, PaneHeader } from '@/components/kit/page'
 import { useConfirm } from '@/components/kit/use-confirm'
+import { sayFailed } from '@/lib/say-failed'
 
 // App detail panel (spec §14): manifest info, provenance/publish state,
 // bundled agents with enable toggles, rollback when available. Update/publish
@@ -138,8 +139,9 @@ export function AppDetail({ folder, onClose }: { folder: string; onClose: () => 
     try {
       await window.ipc.invoke('bg-task:patch', { slug, partial: { active } })
       analytics.bgAgentToggled(active)
-    } catch {
+    } catch (err) {
       setReloadNonce((n) => n + 1) // revert to truth on failure
+      sayFailed(active ? 'Could not turn the agent on' : 'Could not turn the agent off', err)
     }
   }
 
@@ -147,7 +149,7 @@ export function AppDetail({ folder, onClose }: { folder: string; onClose: () => 
     analytics.bgAgentRunClicked()
     try {
       await window.ipc.invoke('bg-task:run', { slug })
-    } catch { /* surfaced via bg-task UI */ }
+    } catch { /* Best effort: surfaced via bg-task UI */ }
   }
 
   const manifest = app?.manifest
