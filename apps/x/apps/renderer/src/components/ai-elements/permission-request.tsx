@@ -16,6 +16,7 @@ import { quietRowContainerClass, quietRowGlyphSlotClass } from "@/components/ai-
 import { ToolCallPart } from "@x/shared/dist/message.js";
 import { ToolPermissionMetadata } from "@x/shared/dist/runs.js";
 import z from "zod";
+import { Reveal } from "@/components/kit/reveal";
 
 export type PermissionRequestProps = ComponentProps<"div"> & {
   toolCall: z.infer<typeof ToolCallPart>;
@@ -139,7 +140,8 @@ export const PermissionRequest = ({
         <RowButton
           type="button"
           onClick={() => setExpanded((v) => !v)}
-          className="group/row -mx-1.5 flex cursor-pointer items-center gap-2 px-1.5 py-[3px] text-sm leading-5"
+          data-reveal-host=""
+          className="-mx-1.5 flex cursor-pointer items-center gap-2 px-1.5 py-[3px] text-sm leading-5"
         >
           <span className={quietRowGlyphSlotClass}>
             {!isApproved && <span className="size-1.5 rounded-full bg-destructive" />}
@@ -148,12 +150,14 @@ export const PermissionRequest = ({
             {isApproved ? "Allowed" : "Denied"}
           </span>
           <span className="min-w-0 truncate text-muted-foreground">{summary}</span>
-          <ChevronDownIcon
-            className={cn(
-              "ml-auto size-3 shrink-0 text-muted-foreground/50 opacity-0 transition-[opacity,transform] group-hover/row:opacity-100",
-              expanded && "rotate-180 opacity-100",
-            )}
-          />
+          <Reveal asChild shown={expanded}>
+            <ChevronDownIcon
+              className={cn(
+                "ml-auto size-3 shrink-0 text-muted-foreground/50 transition-[opacity,transform]",
+                expanded && "rotate-180",
+              )}
+            />
+          </Reveal>
         </RowButton>
         {expanded && <div className="my-1 ml-[2.5px] border-l-2 border-border pl-3">{details}</div>}
       </div>

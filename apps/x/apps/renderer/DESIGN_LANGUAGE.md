@@ -453,8 +453,15 @@ and on a list restyled through `className`.
 - **ListRowTarget**: the row's button, what the row opens; stretched over the row, so a
   click anywhere on it opens it. A link in the row's text stays a link above it.
 - **ListRowActions**: the row's other controls (a switch, a menu, Remove), above the
-  target. `reveal` hides them until the row is hovered or focused or their menu is open,
-  and never hides them on a screen without hover.
+  target. `reveal` shows them the `Reveal` way, below.
+- **Reveal** (`@/components/kit/reveal`, 2026-12-11): a control shown on hover (close a
+  tab, a row's ⋯, remove an attachment) wears `<Reveal asChild>`, and the row, card or tab
+  whose hover shows it carries `data-reveal-host` (a `ListRow` does already). It shows
+  when its host is hovered or holds keyboard focus, while its own menu or its host is open,
+  and always on a screen that cannot hover; hidden, it stays in Tab's reach and takes no
+  click. `shown` keeps it showing while it carries state (a copied tick, a collapsed
+  section's chevron). `src/kit.test.ts` fails on a control hidden until a `group-hover:`,
+  unless an `Exception: …` says why (a column's resize handle, dragged with a mouse).
 
 A rail's rows (the email rail, a browser's tabs) stay `RowButton`s or `sm` rows; a picker's
 are the kit's `Command`.

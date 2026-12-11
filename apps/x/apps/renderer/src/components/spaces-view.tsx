@@ -75,6 +75,7 @@ import { Keys } from '@/components/keys'
 import { SHORTCUTS } from '@/lib/shortcuts'
 import { useTitlebarTabsClearance } from '@/hooks/use-titlebar-tabs-clearance'
 import { LoadingState, PaneHeader, SectionTitle, Spinner } from '@/components/kit/page'
+import { Reveal } from '@/components/kit/reveal'
 
 export { OrgMonogram } from '@/components/spaces/atoms'
 
@@ -1684,12 +1685,13 @@ function CopyLine({ text, title, className }: { text: string; title: string; cla
             variant="muted"
             tooltip={title}
             onClick={() => void copy()}
-            className="group/copy flex max-w-full items-center gap-1"
+            className="flex max-w-full items-center gap-1"
+            data-reveal-host=""
         >
             <span className={cn('truncate', className)}>{text}</span>
             {copied
                 ? <Check className="size-3 shrink-0 text-success" />
-                : <Copy className="size-3 shrink-0 opacity-0 transition-opacity group-hover/copy:opacity-100" />}
+                : <Reveal asChild><Copy className="size-3 shrink-0" /></Reveal>}
         </TextButton>
     )
 }

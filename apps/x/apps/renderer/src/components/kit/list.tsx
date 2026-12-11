@@ -1,6 +1,7 @@
 import { createContext, useContext, type ComponentProps } from 'react'
 import { cva } from 'class-variance-authority'
 import { cn } from '@/lib/utils'
+import './reveal.css'
 
 // Lists of rows (2026-12-10, "pages look the same" in rowboat, part 2): rows
 // were rebuilt on every page, with about 30 padding recipes and a dozen hover
@@ -19,9 +20,10 @@ import { cn } from '@/lib/utils'
 //                   two lines beside a tile or an avatar
 //   ListRowTarget   the button that opens the row, stretched over all of it, so
 //                   a click anywhere on the row opens it
-//   ListRowActions  the row's other controls, above the target; `reveal` hides
-//                   them until the row is hovered or focused or their menu is
-//                   open, and never on a screen without hover
+//   ListRowActions  the row's other controls, above the target; `reveal` shows
+//                   them the kit's Reveal way (kit/reveal): on hover, on keyboard
+//                   focus in the row, while their menu is open, and always on a
+//                   screen that cannot hover
 
 const ListFrame = createContext<'card' | 'flush' | 'plain'>('card')
 
@@ -60,7 +62,7 @@ const row = cva(
 export function ListRow({ size = 'md', selected = false, className, ...props }: ComponentProps<'li'> & { size?: 'sm' | 'md' | 'lg'; selected?: boolean }) {
     const frame = useContext(ListFrame)
     return (
-        <li data-slot="list-row" data-selected={selected || undefined}
+        <li data-slot="list-row" data-reveal-host="" data-selected={selected || undefined}
             className={cn(row({ frame, size }), selected && 'bg-selected hover:bg-selected', className)} {...props} />
     )
 }
@@ -75,8 +77,7 @@ export function ListRowTarget({ className, type, ...props }: ComponentProps<'but
 
 export function ListRowActions({ reveal = false, className, ...props }: ComponentProps<'div'> & { reveal?: boolean }) {
     return (
-        <div data-slot="list-row-actions" className={cn('relative z-10 flex shrink-0 items-center gap-1',
-            reveal && 'opacity-0 transition-opacity group-hover/row:opacity-100 group-has-[[data-slot=list-row-target]:focus-visible]/row:opacity-100 focus-within:opacity-100 has-[[aria-expanded=true]]:opacity-100 [@media(hover:none)]:opacity-100',
-            className)} {...props} />
+        <div data-slot="list-row-actions" {...(reveal ? { 'data-reveal': '' } : {})}
+            className={cn('relative z-10 flex shrink-0 items-center gap-1', className)} {...props} />
     )
 }

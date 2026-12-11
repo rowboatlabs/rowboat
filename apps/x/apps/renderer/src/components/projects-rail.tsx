@@ -14,6 +14,7 @@ import { useSessionTitle } from '@/lib/session-title'
 import { cn } from '@/lib/utils'
 import { toast } from '@/components/kit/toast'
 import { PaneHeader, Spinner } from '@/components/kit/page'
+import { Reveal } from '@/components/kit/reveal'
 
 type TreeNode = { path: string; name: string; kind: 'file' | 'dir'; children?: TreeNode[] }
 type Actions = {
@@ -118,7 +119,7 @@ export function ProjectsRail({ tree, selectedPath, selectedFile, selectedChat, p
     }
     const renderFiles = (nodes: TreeNode[], depth = 0): React.ReactNode => [...nodes].sort((a,b) => a.kind === b.kind ? a.name.localeCompare(b.name) : a.kind === 'dir' ? -1 : 1).map((node) => <div key={node.path}>
         {/* The row's button draws the hover (2026-12-10, "pages look the same"): the row drew a second one under it. */}
-        <div className="group/file flex items-center">
+        <div data-reveal-host="" className="flex items-center">
             <RowButton className="flex h-8 min-w-0 flex-1 items-center gap-1.5 pr-1 text-sm" selected={selectedFile === node.path} style={{ paddingLeft: 8 + depth * 12 }}
                 onClick={() => node.kind === 'file' ? onOpenFile(node.path) : setFolders((prev) => { const next = new Set(prev); if (next.has(node.path)) next.delete(node.path); else next.add(node.path); return next })}>
                 {node.kind === 'dir' ? <ChevronRight className={cn('size-3 shrink-0', folders.has(node.path) && 'rotate-90')} /> : <File className="size-3.5 shrink-0 text-muted-foreground" />}
@@ -130,7 +131,9 @@ export function ProjectsRail({ tree, selectedPath, selectedFile, selectedChat, p
     </div>)
     let menuChanged: (open: boolean) => void = () => {}
     const fileMenu = (node: TreeNode) => <DropdownMenu onOpenChange={(open) => menuChanged(open)}>
-        <DropdownMenuTrigger asChild><IconButton label={`Actions for ${node.name}`} size="sm" className="mr-1 opacity-0 group-hover/file:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100"><MoreHorizontal /></IconButton></DropdownMenuTrigger>
+        <Reveal asChild>
+            <DropdownMenuTrigger asChild><IconButton label={`Actions for ${node.name}`} size="sm" className="mr-1"><MoreHorizontal /></IconButton></DropdownMenuTrigger>
+        </Reveal>
         <DropdownMenuContent align="end">
             {node.kind === 'dir' && <><DropdownMenuItem onClick={() => actions.createNote(node.path)}>New note</DropdownMenuItem><DropdownMenuItem onClick={() => void run(() => actions.createFolder(node.path))}>New folder</DropdownMenuItem><DropdownMenuSeparator /></>}
             <DropdownMenuItem onClick={() => beginRename(node.path, node.name)}>Rename</DropdownMenuItem>

@@ -77,6 +77,7 @@ import {
   useState,
 } from "react";
 import { SectionTitle, Spinner } from '@/components/kit/page'
+import { Reveal } from "@/components/kit/reveal";
 
 // ============================================================================
 // Provider Context & Types
@@ -465,7 +466,7 @@ export function PromptInputAttachment({
   return (
     <PromptInputHoverCard>
       <HoverCardTrigger asChild>
-        <Card
+        <Card data-reveal-host=""
           size="none"
           interactive
           className={cn(
@@ -491,17 +492,19 @@ export function PromptInputAttachment({
                 </div>
               )}
             </div>
-            <IconButton
-              label="Remove attachment"
-              size="xs"
-              className="absolute inset-0 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100"
-              onClick={(e) => {
-                e.stopPropagation();
-                attachments.remove(data.id);
-              }}
-            >
-              <XIcon className="size-2.5" />
-            </IconButton>
+            <Reveal asChild>
+              <IconButton
+                label="Remove attachment"
+                size="xs"
+                className="absolute inset-0"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  attachments.remove(data.id);
+                }}
+              >
+                <XIcon className="size-2.5" />
+              </IconButton>
+            </Reveal>
           </div>
 
           <span className="flex-1 truncate">{attachmentLabel}</span>

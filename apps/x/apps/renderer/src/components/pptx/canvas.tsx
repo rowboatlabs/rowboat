@@ -419,6 +419,7 @@ function TextShapeView({
       className="group/pptx-shape"
     >
       {isEmptyText(shape) ? (
+        // Exception (kit/reveal): a placeholder, not a control; selecting the shape shows it too.
         <span
           className={`select-none text-muted-foreground transition-opacity ${
             selected ? 'opacity-70' : 'opacity-0 group-hover/pptx-shape:opacity-50'

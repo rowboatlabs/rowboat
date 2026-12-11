@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils'
 import { IconButton, TextButton } from '@/components/kit/button'
 import { Card } from '@/components/kit/card'
 import { useLinkGate } from '@/components/spaces/link-gate'
+import { Reveal } from '@/components/kit/reveal'
 
 // Conversation unfurls under a message: a compact horizontal card — favicon +
 // site name, the title as a link, a two-line description, and the og:image as
@@ -75,7 +76,7 @@ function LinkPreviewCard({ url, onHide }: { url: string; onHide?: () => void }) 
     const open = () => gated?.()
     const showImage = !!preview.imageUrl && !imageFailed
     return (
-        <Card variant="soft" size="sm" interactive className="group/unfurl relative mt-2 flex max-w-[440px] items-center gap-3.5">
+        <Card data-reveal-host="" variant="soft" size="sm" interactive className="relative mt-2 flex max-w-[440px] items-center gap-3.5">
             <div className={cn('min-w-0 flex-1', onHide && !showImage && 'pr-5')}>
                 <div className="flex items-center gap-1.5">
                     {preview.favicon && !faviconFailed ? (
@@ -115,18 +116,20 @@ function LinkPreviewCard({ url, onHide }: { url: string; onHide?: () => void }) 
                 />
             )}
             {onHide && (
-                <IconButton
-                    type="button"
-                    variant="overlay"
-                    size="xs"
-                    round
-                    onClick={onHide}
-                    label="Remove preview"
-                    tooltip="Remove preview"
-                    className="absolute right-1.5 top-1.5 hidden group-hover/unfurl:flex"
-                >
-                    <X />
-                </IconButton>
+                <Reveal asChild>
+                    <IconButton
+                        type="button"
+                        variant="overlay"
+                        size="xs"
+                        round
+                        onClick={onHide}
+                        label="Remove preview"
+                        tooltip="Remove preview"
+                        className="absolute right-1.5 top-1.5"
+                    >
+                        <X />
+                    </IconButton>
+                </Reveal>
             )}
             {gate}
         </Card>

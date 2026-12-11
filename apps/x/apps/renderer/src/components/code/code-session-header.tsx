@@ -11,6 +11,7 @@ import { Button, IconButton } from '@/components/kit/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/kit/tooltip'
 import { refreshCodeSessions } from './use-code-sessions'
 import { CODE_PANELS, type CodePanel } from './code-panels'
+import { Reveal } from '@/components/kit/reveal'
 export interface CodeSessionHeaderProps {
   session: CodeSession
   status: CodeSessionStatus
@@ -50,27 +51,26 @@ function WorktreeChip({ branch, path }: { branch: string; path: string }) {
   }
   return (
     <Badge
+      data-reveal-host=""
       size="md"
       pill
-      className="group/wt hidden max-w-56 shrink @[520px]:flex"
+      className="hidden max-w-56 shrink @[520px]:flex"
     >
       <GitBranch className="size-3 shrink-0" />
       <span className="truncate" title={`${branch}\n${path}`}>{branch}</span>
       <Tooltip>
         <TooltipTrigger asChild>
-          <IconButton
-            type="button"
-            size="xs"
-            round
-            onClick={() => void copy()}
-            label="Copy worktree path"
-            className={cn(
-              'opacity-0 transition-opacity focus-visible:opacity-100 group-hover/wt:opacity-100',
-              copied && 'opacity-100',
-            )}
-          >
-            {copied ? <Check /> : <Copy />}
-          </IconButton>
+          <Reveal asChild shown={copied}>
+            <IconButton
+              type="button"
+              size="xs"
+              round
+              onClick={() => void copy()}
+              label="Copy worktree path"
+            >
+              {copied ? <Check /> : <Copy />}
+            </IconButton>
+          </Reveal>
         </TooltipTrigger>
         <TooltipContent side="bottom">{copied ? 'Copied' : 'Copy worktree path'}</TooltipContent>
       </Tooltip>

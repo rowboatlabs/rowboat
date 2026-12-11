@@ -5,6 +5,7 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/kit/dialog'
 import { Button, IconButton } from '@/components/kit/button'
 import { Card } from '@/components/kit/card'
 import { cn } from '@/lib/utils'
+import { Reveal } from '@/components/kit/reveal'
 
 // A mermaid diagram in a Spaces message (2026-12-05). Streamdown's own block
 // zoomed on the mouse wheel, so scrolling the thread over a diagram zoomed it
@@ -61,15 +62,17 @@ export function SpaceMermaid({ source }: { source: string }) {
         })
     }
     return (
-        <div className="group/mermaid relative my-3 overflow-hidden rounded-lg border border-border bg-background" data-space-mermaid>
-            <Card variant="toolbar" size="none" className="absolute top-1.5 right-1.5 z-10 flex gap-0.5 p-0.5 opacity-0 transition-opacity group-hover/mermaid:opacity-100 focus-within:opacity-100">
-                <IconButton type="button" size="sm" onClick={copy} tooltip="Copy Mermaid source" label="Copy Mermaid source">
-                    {copied ? <Check /> : <Copy />}
-                </IconButton>
-                <IconButton type="button" size="sm" onClick={() => setExpanded(true)} tooltip="Expand" label="Expand diagram">
-                    <Maximize2 />
-                </IconButton>
-            </Card>
+        <div data-reveal-host="" className="relative my-3 overflow-hidden rounded-lg border border-border bg-background" data-space-mermaid>
+            <Reveal asChild>
+                <Card variant="toolbar" size="none" className="absolute top-1.5 right-1.5 z-10 flex gap-0.5 p-0.5">
+                    <IconButton type="button" size="sm" onClick={copy} tooltip="Copy Mermaid source" label="Copy Mermaid source">
+                        {copied ? <Check /> : <Copy />}
+                    </IconButton>
+                    <IconButton type="button" size="sm" onClick={() => setExpanded(true)} tooltip="Expand" label="Expand diagram">
+                        <Maximize2 />
+                    </IconButton>
+                </Card>
+            </Reveal>
             {/* Clicking the picture expands it too; the toolbar's button is the keyboard's way. */}
             <div ref={previewRef} onClick={() => setExpanded(true)} className={cn('max-h-[28rem] cursor-zoom-in overflow-hidden p-4', FIT_INLINE)}>
                 <MermaidRenderer source={source} />

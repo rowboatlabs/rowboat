@@ -490,6 +490,37 @@ describe('the kit', () => {
         expect(found, found.join('\n')).toEqual([])
     })
 
+    // Row actions for keyboard and touch (2026-12-11, "behaviour" in rowboat,
+    // part 3): about 50 controls hid until a mouse hovered their row, each its
+    // own way; a keyboard reached some of them hidden, or not at all, and a touch
+    // screen never showed them. A control shown on hover is the kit's Reveal (or
+    // a ListRowActions with `reveal`), which shows it to a keyboard and a touch
+    // screen too; one that has to differ says why in an "Exception" comment.
+    it('shows hover controls to a keyboard and a touch screen', () => {
+        const HIDES = /^(?:opacity-0|invisible|hidden)$/
+        // Shown on focus alone (a field that opens under the one being typed in) reaches a keyboard and a tap already.
+        const SHOWS = /^group-hover(?:\/[\w-]+)?:(?:opacity-\d+|visible|flex|inline-flex|block|grid|pointer-events-auto)$/
+        const found = sources(SRC)
+            .map((p) => relative(SRC, p))
+            .filter((f) => f.endsWith('.tsx') && !f.endsWith('.test.tsx') && !UNDERNEATH.some((dir) => f.startsWith(dir)))
+            .flatMap((file) => {
+                const text = readFileSync(join(SRC, file), 'utf8')
+                const lines = text.split('\n')
+                const at = (index: number) => text.slice(0, index).split('\n').length
+                const excused = (line: number) => lines.slice(Math.max(0, line - 4), line).some((l) => /Exception/.test(l))
+                const out: string[] = []
+                for (const m of text.matchAll(/(["'`])([^"'`\n]*group-hover[^"'`\n]*)\1/g)) {
+                    const classes = m[2]!.split(/\s+/)
+                    const line = at(m.index!)
+                    if (classes.some((c) => HIDES.test(c)) && classes.some((c) => SHOWS.test(c)) && !excused(line)) {
+                        out.push(`${file}:${line}  a control shown only on hover (wrap it in <Reveal asChild> from @/components/kit/reveal, and mark its row data-reveal-host)`)
+                    }
+                }
+                return out
+            })
+        expect(found, found.join('\n')).toEqual([])
+    })
+
     // Pages and the bars over panes from the kit (2026-12-10, "pages look the
     // same" in rowboat): every page had its own column (1120px at 30px, 720px,
     // max-w-4xl, the pane's edge), so the title moved from page to page, and the

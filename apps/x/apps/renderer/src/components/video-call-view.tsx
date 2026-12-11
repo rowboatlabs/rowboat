@@ -9,6 +9,7 @@ import { Button, IconButton, Pressable } from '@/components/kit/button'
 import type { TTSState } from '@/hooks/useVoiceTTS'
 import { isMac } from '@/lib/shortcut'
 import { cn } from '@/lib/utils'
+import { Reveal } from '@/components/kit/reveal'
 
 // Hold-to-talk key: right ⌘ on macOS, right Ctrl elsewhere. Naming the wrong
 // key is worse than naming none — a ⌘ glyph on a PC keyboard points at a key
@@ -155,7 +156,7 @@ export function VideoCallView({
         </div>
 
         {/* Assistant */}
-        <div
+        <div data-reveal-host=""
           className={cn(
             'group relative flex items-center justify-center overflow-hidden rounded-2xl bg-background transition-shadow',
             assistantSpeaking && 'ring-2 ring-voice/80'
@@ -187,14 +188,16 @@ export function VideoCallView({
               Stop
             </Button>
           )}
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => setMascotVisible((v) => !v)}
-            className="absolute right-3 top-3 opacity-0 transition-opacity group-hover:opacity-100"
-          >
-            {mascotVisible ? 'Hide mascot' : 'Show mascot'}
-          </Button>
+          <Reveal asChild>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setMascotVisible((v) => !v)}
+              className="absolute right-3 top-3"
+            >
+              {mascotVisible ? 'Hide mascot' : 'Show mascot'}
+            </Button>
+          </Reveal>
         </div>
       </div>
 
