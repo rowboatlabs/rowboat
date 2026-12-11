@@ -1447,20 +1447,26 @@ export function ThreadPane({
                     folding={folding}
                 />}
 
-                {/* The opener reads as the first message (2026-12-11, "calm session view" in
-                    rowboat): no "· in Messages" and no ruled "N replies" line before the
-                    replies; only the way to older ones, when there are any. */}
-                {hasMore && (
-                    <div className="flex justify-center py-1">
-                        <Button
-                            type="button"
-                            variant="ghost"
-                            size="xs"
-                            disabled={loadingOlder}
-                            onClick={() => void loadOlderReplies()}
-                        >
-                            {loadingOlder ? <Spinner size="xs" /> : null} {earlierReplies > 0 ? `Show ${earlierReplies} earlier ${earlierReplies === 1 ? 'reply' : 'replies'}` : 'Show earlier replies'}
-                        </Button>
+                {/* Between the opener and its replies, a quiet count (2026-12-11, "calm session
+                    view" in rowboat): small, aligned with the text, its hairline fading out like
+                    the day divider's. Without it the opener read as just another message. */}
+                {(replyCountLabel > 0 || hasMore) && (
+                    <div className="spaces-thread-count">
+                        <span className="text-xs font-medium text-muted-foreground">
+                            {replyCountLabel} {replyCountLabel === 1 ? 'reply' : 'replies'}
+                        </span>
+                        {hasMore && (
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                size="xs"
+                                disabled={loadingOlder}
+                                onClick={() => void loadOlderReplies()}
+                                className="order-last"
+                            >
+                                {loadingOlder ? <Spinner size="xs" /> : null} {earlierReplies > 0 ? `Show ${earlierReplies} earlier ${earlierReplies === 1 ? 'reply' : 'replies'}` : 'Show earlier replies'}
+                            </Button>
+                        )}
                     </div>
                 )}
                 {rows}

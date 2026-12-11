@@ -101,7 +101,7 @@ As of 2026-10-19, the space header's member directory separates **People** from 
 
 - **View tabs** are plain labels with a sliding underline instead of chips on a track, so the space header reads as one bar rather than a bar holding a second toolbar. The fold into More and its measurements are unchanged.
 - **Thread header.** On its own, the pane leads with a back arrow (Back to #space, Esc) instead of a "🔒 space ›" breadcrumb that repeated the window's header and, in a 400 px split, left the title three letters. Following stays; the reply-notification bell and End session live in the ⋯ menu (End session was already there), so the header holds title, kind, Following, ⋯, expand and close.
-- **Thread opener and title.** The opener reads as the first message: no "· in Messages", no ruled "N replies" line. A plain thread's header says "Thread · #space" instead of repeating the opener's first line.
+- **Thread opener and title.** The opener is drawn like a message, without "· in Messages"; a small "N replies" label with a fading hairline (as the day divider's) marks where the replies begin. Without any mark the opener read as just another message. A plain thread's header says "Thread · #space" instead of repeating the opener's first line.
 - **Standalone thread header.** When the thread fills the conversation region, its header has no rule until the replies scroll beneath it, the title is a step larger (text-lg), and the list starts 12 px below the header. Beside Messages the rule and size stay, level with that pane's header.
 - **Files changed** shows under the thread's opener only once the thread has changed a file or an agent is changing one; "No files changed here yet" and a Fold into file… button had opened every thread. Fold into a file is a submenu of ⋯.
 - **Date separator** is a chip between fading rules, and the chip floats over the stream once its day scrolls away (see the table). The hover toolbar of the first message under a separator drops inside its row rather than covering the chip. Inline view keeps its sticky card headers, which carry the day.
@@ -142,7 +142,7 @@ The implementation's semantic stylesheet is `apps/x/apps/renderer/src/styles/spa
 ## Interaction rules
 
 1. Reading does not navigate. Only the reply summary or an explicit thread action opens a thread.
-2. The thread begins with its original message, drawn like the replies after it and followed directly by the flat chronological reply list (2026-12-11: no "· in Messages" and no reply-count separator; "Show N earlier replies" sits between them while older replies are unloaded).
+2. The thread begins with its original message, then a quiet reply count, then the flat chronological reply list (2026-12-11: no "· in Messages"; the count is 12 px muted text aligned with the message text, its hairline fading out to the right, with "Show N earlier replies" at its end while older replies are unloaded).
 3. Existing reaction chips toggle membership. Selected styling and `aria-pressed` agree; the accessible label includes the reaction, count, and reactors.
 4. Message actions remain available while focus is inside the message or an associated menu is open. A focus ring identifies keyboard targets.
 5. Composer formatting, attachment, scheduling, and agent controls retain their existing commands. The redesign changes presentation, not send semantics.
