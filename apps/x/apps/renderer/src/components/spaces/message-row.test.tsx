@@ -120,3 +120,44 @@ describe('conversation message interactions', () => {
         expect(container.querySelector('[data-mid]')).not.toHaveAttribute('tabindex')
     })
 })
+
+// One-click reactions on the hover bar (2026-12-11, spaces-ux plans/message-quick-reactions.md).
+describe('quick reactions', () => {
+    const mount = (m: spaces.Message, onReact?: (message: spaces.Message, emoji: string) => void) =>
+        render(<MessageRow message={m} memberNames={memberNames} continuation={false} selfMemberId="sam" onReact={onReact} />)
+
+    it('reacts in one click, and shows your own as pressed with a way to take it back', () => {
+        const onReact = vi.fn()
+        mount(message, onReact)
+        // Sam already reacted 👍 (the fixture), so its button undoes it.
+        const thumbs = screen.getByRole('button', { name: 'Remove your 👍' })
+        expect(thumbs).toHaveAttribute('aria-pressed', 'true')
+        fireEvent.click(thumbs)
+        expect(onReact).toHaveBeenLastCalledWith(message, '👍')
+        const eyes = screen.getByRole('button', { name: 'React with 👀' })
+        expect(eyes).toHaveAttribute('aria-pressed', 'false')
+        fireEvent.click(eyes)
+        expect(onReact).toHaveBeenLastCalledWith(message, '👀')
+        for (const emoji of ['❤️', '🎉']) expect(screen.getByRole('button', { name: `React with ${emoji}` })).toBeInTheDocument()
+    })
+
+    it('pins and unpins with the pin reaction', () => {
+        const onReact = vi.fn()
+        mount(message, onReact)
+        fireEvent.click(screen.getByRole('button', { name: 'Pin message' }))
+        expect(onReact).toHaveBeenLastCalledWith(message, '📌')
+        cleanup()
+        mount({ ...message, reactions: [{ emoji: '📌', memberIds: ['sam'] }] } as spaces.Message, onReact)
+        expect(screen.getByRole('button', { name: 'Unpin message' })).toHaveAttribute('aria-pressed', 'true')
+    })
+
+    it('is not there without a way to react (read-only), or on deleted, pending or failed messages', () => {
+        mount(message)
+        expect(screen.queryByRole('button', { name: /React with/ })).not.toBeInTheDocument()
+        for (const over of [{ deletedAt: '2026-09-09T10:00:00Z' }, { pending: true }, { failed: true }]) {
+            cleanup()
+            mount({ ...message, ...over } as spaces.Message, vi.fn())
+            expect(screen.queryByRole('button', { name: /React with|Remove your/ })).not.toBeInTheDocument()
+        }
+    })
+})

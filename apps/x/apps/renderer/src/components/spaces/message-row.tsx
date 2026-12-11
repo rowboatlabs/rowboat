@@ -612,6 +612,7 @@ function MessageRowImpl({
             )}
             {showActions && (
                 <Card variant="toolbar" size="none" className={cn('spaces-message-actions absolute right-4 flex items-center gap-0.5 p-[3px]', (pickerOpen || menuOpen) && 'spaces-message-actions--open')}>
+                    {onReact && <QuickReactions message={message} selfMemberId={selfMemberId} onReact={onReact} />}
                     {onReact && (
                         <ReactionPicker onPick={(emoji) => onReact?.(message, emoji)} onOpenChange={setPickerOpen}>
                             <IconButton label="Add reaction" tooltip="Add reaction" size="md">
@@ -793,6 +794,48 @@ function MessageRowImpl({
                 )}
             </ContextMenuContent>
         </ContextMenu>
+    )
+}
+
+// One-click reactions (2026-12-11, spaces-ux plans/message-quick-reactions.md):
+// a 👍 took the smiley, a search through the picker and a click, as much as an
+// unusual emoji. The commonest acknowledgements now sit at the front of the
+// hover bar, as Slack's do. The set is fixed, not your most used, so a button
+// never moves under the mouse. Each toggles, as a chip does, and shows pressed
+// while it is yours; pin is the same pin-as-reaction the ⋯ menu uses.
+export const QUICK_REACTIONS = ['👍', '❤️', '👀', '🎉'] as const
+
+function QuickReactions({ message, selfMemberId, onReact }: {
+    message: spaces.Message
+    selfMemberId: string | undefined
+    onReact: (message: spaces.Message, emoji: string) => void
+}) {
+    const mine = (emoji: string) => !!selfMemberId && !!(message.reactions ?? []).find((g) => g.emoji === emoji)?.memberIds.includes(selfMemberId)
+    const react = (emoji: string) => {
+        if (!mine(emoji)) noteEmojiUsed(emoji)
+        onReact(message, emoji)
+    }
+    const pinned = mine(PIN_EMOJI)
+    return (
+        <>
+            {QUICK_REACTIONS.map((emoji) => {
+                const on = mine(emoji)
+                const label = on ? `Remove your ${emoji}` : `React with ${emoji}`
+                return (
+                    <IconButton key={emoji} label={label} tooltip={label} size="md" aria-pressed={on}
+                        className={cn('text-base leading-none', on && 'bg-[var(--stream-mention-wash)] ring-1 ring-inset ring-[var(--stream-link)]')}
+                        onClick={() => react(emoji)}>
+                        <span aria-hidden>{emoji}</span>
+                    </IconButton>
+                )
+            })}
+            <IconButton label={pinned ? 'Unpin message' : 'Pin message'} tooltip={pinned ? 'Unpin message' : 'Pin message'} size="md" aria-pressed={pinned}
+                className={cn(pinned && 'bg-[var(--stream-mention-wash)] text-[var(--stream-link)] ring-1 ring-inset ring-[var(--stream-link)]')}
+                onClick={() => onReact(message, PIN_EMOJI)}>
+                {pinned ? <PinOff /> : <Pin />}
+            </IconButton>
+            <span aria-hidden className="mx-0.5 h-5 w-px bg-border" />
+        </>
     )
 }
 
