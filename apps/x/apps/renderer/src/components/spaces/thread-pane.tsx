@@ -12,6 +12,7 @@ import { THREAD_KIND_ICON } from '@/lib/spaces-thread-kind'
 import type { spaces } from '@x/shared'
 import { mentionsAnyone, messageUrl } from '@x/shared/dist/spaces.js'
 import { copySpacesLink } from '@/lib/spaces-copy-link'
+import { cn } from '@/lib/utils'
 import { Badge } from '@/components/kit/badge'
 import { Button, IconButton, Pressable, RowButton, TextButton } from '@/components/kit/button'
 import { Input } from '@/components/kit/input'
@@ -131,6 +132,8 @@ export function ThreadPane({
     // snapshot (live replies grafted without a full fetch) paints too, but
     // doesn't count as loaded — earlier replies may still be missing.
     const [seeded] = useState(() => getThreadSnapshot(org.id, space.id, rootMessageId))
+    // Standing alone, the header has no rule until the replies scroll under it (2026-12-11).
+    const [scrolled, setScrolled] = useState(false)
     const [root, setRoot] = useState<spaces.Message | null>(rootFromStream ?? seeded?.root ?? null)
     const [topic, setTopic] = useState<spaces.Topic | null>(topicFromStream ?? seeded?.topic ?? null)
     const [messages, setMessages] = useState<ChatMessage[]>(seeded?.messages ?? [])
@@ -1137,7 +1140,10 @@ export function ThreadPane({
         // Spaces redesign (2026-10-21): spaces-thread-pane slides the pane in from the right on mount.
         <div className="spaces-thread-pane flex h-full min-h-0 flex-col bg-background">
             {confirmDialog}
-            <PaneHeader size="split" className="gap-1.5">
+            {/* Standing alone (2026-12-11, "calm session view" in rowboat): no rule under
+                the header until the replies scroll beneath it, and a title a step larger.
+                Beside Messages the rule stays, level with that pane's. */}
+            <PaneHeader size="split" className={cn('gap-1.5', (showBack || expanded) && !scrolled && 'border-transparent')}>
                 {/* The header names the thread (2026-12-07, "thread name should be the main
                     title" in rowboat), then what kind of thread it is as a pill. On its
                     own the pane leads with a back arrow (2026-12-11, "calm session view"
@@ -1164,10 +1170,10 @@ export function ThreadPane({
                             }}
                             onBlur={() => setEditingTitle(null)}
                             placeholder={titleFor === 'session' ? 'Session title' : topic ? 'Discussion goal' : 'What needs to get resolved?'}
-                            className="w-72 min-w-0 text-base"
+                            className={cn('w-72 min-w-0', showBack || expanded ? 'text-lg' : 'text-base')}
                         />
                     ) : (
-                        <span className="min-w-0 truncate text-base font-semibold text-foreground" title={paneTitle}>
+                        <span className={cn('min-w-0 truncate font-semibold text-foreground', showBack || expanded ? 'text-lg' : 'text-base')} title={paneTitle}>
                             {topic ? <MemberText text={topic.title} /> : session ? <MemberText text={session.title} /> : paneTitle}
                         </span>
                     )}
@@ -1332,7 +1338,7 @@ export function ThreadPane({
             <div className="relative flex-1 min-h-0 flex flex-col">
             <div
                 ref={scrollRef}
-                className="flex-1 min-h-0 spaces-message-list overflow-y-auto py-2"
+                className={cn('flex-1 min-h-0 spaces-message-list overflow-y-auto', showBack || expanded ? 'pt-3 pb-2' : 'py-2')}
                 onWheel={() => {
                     userScrollAtRef.current = performance.now()
                 }}
@@ -1344,6 +1350,7 @@ export function ThreadPane({
                 }}
                 onScroll={(e) => {
                     const el = e.currentTarget
+                    setScrolled(el.scrollTop > 0)
                     const fromBottom = el.scrollHeight - el.scrollTop - el.clientHeight
                     const userScroll = pointerDownRef.current || performance.now() - userScrollAtRef.current < 250
                     if (hasMoreAfter) {
