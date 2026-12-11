@@ -142,6 +142,7 @@ import { useTheme } from '@/contexts/theme-context'
 import { isMac } from '@/lib/shortcut'
 import { Spinner } from '@/components/kit/page'
 import { useConfirm } from '@/components/kit/use-confirm'
+import { failed, sayFailed } from '@/lib/say-failed'
 
 type DirEntry = z.infer<typeof workspace.DirEntry>
 type RunEventType = z.infer<typeof RunEvent>
@@ -1378,7 +1379,7 @@ function App() {
   useEffect(() => {
     void window.ipc
       .invoke('voice:setCallActive', { active: video.state !== 'idle' })
-      .catch(() => { /* detection may be unavailable */ })
+      .catch(() => { /* Best effort: call detection may be unavailable */ })
   }, [video.state])
   const [inCall, setInCall] = useState(false)
   const inCallRef = useRef(false)
@@ -1420,7 +1421,7 @@ function App() {
   useEffect(() => {
     void window.ipc
       .invoke('meeting:setRecordingState', { recording: meetingTranscription.state === 'recording' })
-      .catch(() => { /* tray may be unavailable */ })
+      .catch(() => { /* Best effort: the tray may be unavailable */ })
   }, [meetingTranscription.state])
 
   // Main detected the meeting app released the mic (call ended) — stop and
@@ -1782,7 +1783,7 @@ function App() {
       // (re-assert even when callSurface didn't change, so a destroyed or
       // desynced companion window self-heals).
       setCallMinimized(true)
-      void window.ipc.invoke('video:setPopout', { show: true }).catch(() => {})
+      void window.ipc.invoke('video:setPopout', { show: true }).catch(() => { /* Best effort: the call stays in the window */ })
       return
     }
     // A start is already in flight — its pin is coming.
@@ -1799,7 +1800,7 @@ function App() {
         // Another entry point started a call while we waited — just make
         // sure its floating surface is up.
         setCallMinimized(true)
-        void window.ipc.invoke('video:setPopout', { show: true }).catch(() => {})
+        void window.ipc.invoke('video:setPopout', { show: true }).catch(() => { /* Best effort: the call stays in the window */ })
         return
       }
       if (!(voiceAvailableRef.current && ttsAvailableRef.current)) {
@@ -1863,7 +1864,7 @@ function App() {
       // was still playing, and make sure the floating surface is up. The
       // segment player re-keys itself off the new hover binding.
       ttsRef.current.cancel()
-      void window.ipc.invoke('video:setPopout', { show: true }).catch(() => {})
+      void window.ipc.invoke('video:setPopout', { show: true }).catch(() => { /* Best effort: the call stays in the window */ })
       return
     }
     if (preset === 'voice' || preset === 'share') {
@@ -2142,7 +2143,7 @@ function App() {
       : 'fullscreen'
 
   useEffect(() => {
-    void window.ipc.invoke('video:setPopout', { show: callSurface === 'popout' }).catch(() => {})
+    void window.ipc.invoke('video:setPopout', { show: callSurface === 'popout' }).catch(() => { /* Best effort: the call stays in the window */ })
   }, [callSurface])
 
   // Consent surface for screen sharing: an unmissable toast the moment any
@@ -2296,9 +2297,9 @@ function App() {
     try {
       void window.ipc
         .invoke('screenPointer:setShareActive', { active: video.screenState === 'live' })
-        .catch((err) => console.warn('[screen-pointer] setShareActive failed:', err))
+        .catch((err) => { /* Best effort: the pointer is an aid */ console.warn('[screen-pointer] setShareActive failed:', err) })
     } catch (err) {
-      // A stale preload (app not restarted since the channel was added)
+      // Best effort. A stale preload (app not restarted since the channel was added)
       // throws synchronously from schema validation — must not break the app.
       console.warn('[screen-pointer] setShareActive failed:', err)
     }
@@ -2579,6 +2580,7 @@ function App() {
       try {
         await window.ipc.invoke('sessions:sendMessage', payload)
       } catch (err) {
+        // Quiet: it retries once; a second failure reaches the catch below, which says so.
         console.error('[hover] sendMessage failed, retrying once:', err)
         await new Promise((resolve) => setTimeout(resolve, 600))
         await window.ipc.invoke('sessions:sendMessage', payload)
@@ -2589,7 +2591,7 @@ function App() {
         searchEnabled: searchEnabled || undefined,
       })
     } catch (err) {
-      console.error('[hover] submit failed:', err)
+      sayFailed('Could not send your question', err)
     } finally {
       pendingVoiceInputRef.current = false
     }
@@ -2755,6 +2757,7 @@ function App() {
         data: JSON.stringify(value ? { path: value } : {}, null, 2),
       })
     } catch (err) {
+      // Best effort: the chat still runs in the folder; only remembering it for next time failed.
       console.error('Failed to persist work directory for run', runId, err)
     }
   }, [])
@@ -3554,7 +3557,7 @@ function App() {
           setLastSaved(new Date())
         }
       } catch (err) {
-        console.error('Failed to save file:', err)
+        sayFailed('Could not save the note', err)
       } finally {
         renameInProgressRef.current = false
         if (wasActiveAtStart && (selectedPathRef.current === pathAtStart || selectedPathRef.current === pathToSave)) {
@@ -3720,7 +3723,7 @@ function App() {
       // Reload to get updated state
       await loadBackgroundTasks()
     } catch (err) {
-      console.error('Failed to update background task:', err)
+      sayFailed('Could not update the background task', err)
     }
   }, [backgroundTasks, loadBackgroundTasks])
 
@@ -4346,7 +4349,7 @@ function App() {
         if (!creation) {
           creation = window.ipc.invoke('sessions:create', {})
           creatingSessionByChatRef.current.set(submitTab.chatId, creation)
-          void creation.catch(() => creatingSessionByChatRef.current.delete(submitTab.chatId))
+          void creation.catch(() => { /* Quiet: a failed creation is said by the send's own catch; this only forgets it. */ creatingSessionByChatRef.current.delete(submitTab.chatId) })
         }
         const createdSession = await creation
         currentRunId = createdSession.sessionId
@@ -4582,7 +4585,7 @@ function App() {
         })
       }
     } catch (error) {
-      console.error('Failed to send message:', error)
+      sayFailed('Could not send the message', error)
     }
   }
   handlePromptSubmitRef.current = handlePromptSubmit
@@ -5829,7 +5832,7 @@ function App() {
   useEffect(() => {
     const report = () => {
       const theme = document.documentElement.classList.contains('dark') ? 'dark' as const : 'light' as const
-      void window.ipc.invoke('apps:setTheme', { theme }).catch(() => { /* server may be down */ })
+      void window.ipc.invoke('apps:setTheme', { theme }).catch(() => { /* Best effort: the apps server may be down; apps keep their theme */ })
     }
     report()
     const observer = new MutationObserver(report)
@@ -5907,7 +5910,7 @@ function App() {
         setTree(newTree)
         void navigateToView({ type: 'file', path: newPath })
       } catch (err) {
-        console.error('Failed to save base:', err)
+        sayFailed('Could not save the base', err)
       }
     } else if (!isDefault) {
       // Save in place
@@ -5917,7 +5920,7 @@ function App() {
           data: JSON.stringify(config, null, 2),
         })
       } catch (err) {
-        console.error('Failed to save base:', err)
+        sayFailed('Could not save the base', err)
       }
     }
   }, [baseConfigByPath, loadDirectory, navigateToView])
@@ -6227,14 +6230,14 @@ function App() {
           opts: { encoding: 'base64', mkdirp: true }
         })
       } catch (err) {
+        // Best effort: the image still shows, from its data URL, and the note keeps it.
         console.error('Failed to save image to disk:', err)
-        // Continue anyway - image will still display via data URL
       }
 
       // Return data URL for immediate display in editor
       return dataUrl
     } catch (error) {
-      console.error('Failed to upload image:', error)
+      sayFailed('Could not add the image', error)
       return null
     }
   }, [])
@@ -6435,6 +6438,7 @@ function App() {
     try {
       await window.ipc.invoke('onboarding:markComplete', null)
     } catch (err) {
+      // Best effort: onboarding shows again on the next launch, nothing is lost.
       console.error('Failed to mark onboarding complete:', err)
     }
     analytics.onboardingCompleted()
@@ -6932,7 +6936,7 @@ function App() {
           }
         } catch (err) {
           analytics.meetingSummarizeFailed()
-          console.error('[meeting] Failed to generate meeting notes:', err)
+          sayFailed('Could not write the meeting notes', err)
         }
         setMeetingSummarizing(false)
         meetingNotePathRef.current = null
@@ -7041,7 +7045,7 @@ function App() {
       }
       return resolvedPath
     } catch (err) {
-      console.error('Failed to ensure wiki link target:', err)
+      sayFailed('Could not create the linked note', err)
       return null
     }
   }, [resolveWikiFilePath])
@@ -7342,12 +7346,12 @@ function App() {
     onRenameRun: (rid: string, title: string) => {
       void window.ipc.invoke('sessions:setTitle', { sessionId: rid, title })
         .then(() => setRuns((prev) => prev.map((r) => (r.id === rid ? { ...r, title } : r))))
-        .catch((err) => console.error('Failed to rename chat:', err))
+        .catch(failed('Could not rename the chat'))
     },
     onDeleteRun: (rid: string) => {
       void window.ipc.invoke('sessions:delete', { sessionId: rid })
         .then(() => handleRunDeleted(rid))
-        .catch((err) => console.error('Failed to delete chat:', err))
+        .catch(failed('Could not delete the chat'))
     },
     onOpenChatHistory: () => void navigateToView({ type: 'chat-history' }),
     onOpenEmail: (threadId?: string) => openEmailView(threadId),
@@ -7811,7 +7815,7 @@ function App() {
                     onRenameRun={(rid, title) => {
                       void window.ipc.invoke('sessions:setTitle', { sessionId: rid, title })
                         .then(() => setRuns((prev) => prev.map((r) => (r.id === rid ? { ...r, title } : r))))
-                        .catch((err) => console.error('Failed to rename chat:', err))
+                        .catch(failed('Could not rename the chat'))
                     }}
                     onDeleteRun={async (rid) => {
                       try {
@@ -7819,7 +7823,7 @@ function App() {
                         handleRunDeleted(rid)
                         await loadRuns()
                       } catch (err) {
-                        console.error('Failed to delete run:', err)
+                        sayFailed('Could not delete the chat', err)
                       }
                     }}
                     onNewChat={handleNewChatTab}
@@ -7980,7 +7984,7 @@ function App() {
                             setViewingHistoricalVersion(null)
                             setVersionHistoryPath(null)
                           } catch (err) {
-                            console.error('Failed to restore version:', err)
+                            sayFailed('Could not restore that version', err)
                           }
                         }}
                       />
@@ -8181,7 +8185,7 @@ function App() {
               onOpenChange={(open) => {
                 if (!open) setPermissionDialog(null)
               }}
-              onRetry={() => void window.ipc.invoke('ptt:retryHook', null).catch(() => {})}
+              onRetry={() => void window.ipc.invoke('ptt:retryHook', null).catch(() => { /* Best effort: the banner stays and offers Retry again */ })}
             />
             {/* Mascot-guided product tour */}
             {tourActive && (

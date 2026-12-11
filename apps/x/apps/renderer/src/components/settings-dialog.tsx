@@ -48,6 +48,7 @@ import { useModels } from "@/hooks/use-models"
 import { SearchField } from '@/components/kit/search-field'
 import { LoadingState, SectionTitle, Spinner } from '@/components/kit/page'
 import { useConfirm } from '@/components/kit/use-confirm'
+import { sayFailed } from '@/lib/say-failed'
 
 export type ConfigTab = "account" | "connections" | "mobile" | "phone" | "models" | "mcp" | "security" | "code-mode" | "appearance" | "shortcuts" | "notifications" | "permissions" | "note-tagging" | "advanced" | "help"
 
@@ -411,8 +412,9 @@ function LaunchAtLoginSetting() {
     setOpenAtLogin(next)
     try {
       await window.ipc.invoke("app:setLoginItemSettings", { openAtLogin: next })
-    } catch {
+    } catch (err) {
       setOpenAtLogin(!next)
+      sayFailed('Could not change whether Rowboat starts when you log in', err)
     }
   }
 
@@ -450,8 +452,9 @@ function TelemetryOptOutSetting() {
       } else {
         posthog.opt_in_capturing()
       }
-    } catch {
+    } catch (err) {
       setOptOut(!nextOptOut)
+      sayFailed('Could not change the analytics setting', err)
     }
   }
 

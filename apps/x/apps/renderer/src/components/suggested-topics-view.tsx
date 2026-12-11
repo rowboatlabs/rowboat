@@ -153,7 +153,7 @@ export function SuggestedTopicsView({ onExploreTopic }: SuggestedTopicsViewProps
           setTopics(parseTopics(result.data))
         }
       } catch {
-        // No file yet means no topics yet: the empty state below says so, in its title and hint (2026-12-08, kit EmptyState).
+        // Best effort. No file yet means no topics yet: the empty state below says so, in its title and hint (2026-12-08, kit EmptyState).
       } finally {
         if (!cancelled) setLoading(false)
       }

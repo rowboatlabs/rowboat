@@ -138,9 +138,9 @@ export function ShortcutSettings() {
   // instead of showing up as keycaps here.
   useEffect(() => {
     if (!open) return
-    void window.ipc.invoke("quickAsk:setShortcutCaptureActive", { active: true }).catch(() => {})
+    void window.ipc.invoke("quickAsk:setShortcutCaptureActive", { active: true }).catch(() => { /* Best effort: the old shortcut may fire while you press the new one */ })
     return () => {
-      void window.ipc.invoke("quickAsk:setShortcutCaptureActive", { active: false }).catch(() => {})
+      void window.ipc.invoke("quickAsk:setShortcutCaptureActive", { active: false }).catch(() => { /* Best effort: capture ends with the next restart */ })
     }
   }, [open])
 

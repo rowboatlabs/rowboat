@@ -354,7 +354,8 @@ function InlineImageFile({ filePath }: { filePath: string }) {
         if (result.error) toast.error(`Could not save the image: ${result.error}`)
         return
       } catch (err) {
-        console.debug('workspace:exportCopy unavailable; saving from memory', filePath, err)
+        // Best effort: it falls back to saving from the renderer.
+      console.debug('workspace:exportCopy unavailable; saving from memory', filePath, err)
       }
     }
     const link = document.createElement('a')

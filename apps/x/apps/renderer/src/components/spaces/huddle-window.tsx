@@ -159,7 +159,7 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
     const endCallRef = useRef<(() => void) | null>(null)
 
     const layout = step === 'call' ? 'call' : step === 'review' || step === 'posting' ? 'review' : 'lobby'
-    useEffect(() => { void window.ipc.invoke('huddle:setLayout', { layout }).catch(() => {}) }, [layout])
+    useEffect(() => { void window.ipc.invoke('huddle:setLayout', { layout }).catch(() => { /* Best effort: the window keeps its layout */ }) }, [layout])
 
     // Closing the window mid-call hangs up rather than throwing the call away.
     useEffect(() => {

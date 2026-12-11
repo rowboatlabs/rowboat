@@ -89,6 +89,7 @@ import { useRowboatConfig } from "@/hooks/use-rowboat-config"
 import { getBillingPlanData } from "@x/shared/dist/billing.js"
 import { ServiceEvent } from "@x/shared/src/service-events.js"
 import z from "zod"
+import { sayFailed } from "@/lib/say-failed"
 
 // The app's left navigation collapsed to a slim icon rail (Notion/Linear
 // style): a full-height strip of the same monochrome glyphs the panel sidebar
@@ -717,8 +718,9 @@ export function DockSidebar({
       setLoggingIn(true)
       const result = await window.ipc.invoke('oauth:connect', { provider: 'rowboat' })
       if (!result.success) setLoggingIn(false)
-    } catch {
+    } catch (err) {
       setLoggingIn(false)
+      sayFailed('Could not sign in to Rowboat', err)
     }
   }, [])
 
@@ -912,6 +914,7 @@ export function DockSidebar({
       unread: spacesNotification.unread,
       forYou: spacesNotification.forYou,
     }).catch((error: unknown) => {
+      // Best effort: the badge catches up on the next change.
       console.warn('[dock-badge] Failed to sync unread counts:', error)
     })
     // No cleanup: retain the last badge when the main window closes.

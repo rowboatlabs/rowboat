@@ -5,6 +5,7 @@ import { PostHogProvider } from 'posthog-js/react'
 import type { CaptureResult } from 'posthog-js'
 import { ThemeProvider } from '@/contexts/theme-context'
 import { configureAnalyticsContext } from './lib/analytics'
+import { sayUncaughtWriteFailures } from '@/lib/say-failed'
 import { MeetingDetectedPopup } from '@/components/meeting-detected-popup'
 import { QuickAskBar } from '@/components/quick-ask-bar'
 import { ScreenPointerOverlay } from '@/components/screen-pointer-overlay'
@@ -117,5 +118,7 @@ if (window.location.hash === '#meeting-detected') {
     </StrictMode>,
   )
 } else {
+  // A write nobody caught still says so (2026-12-11, failures that say so).
+  sayUncaughtWriteFailures()
   bootstrap()
 }

@@ -80,6 +80,7 @@ export function useChatGPT() {
     // settles the pending signIn invoke) — otherwise the next Sign In click
     // would join a dead attempt and never re-open the browser.
     window.ipc.invoke('chatgpt:cancelSignIn', null).catch((error) => {
+      // Best effort: the dead attempt times out on its own.
       console.error('Failed to cancel ChatGPT sign-in:', error);
     });
   }, []);

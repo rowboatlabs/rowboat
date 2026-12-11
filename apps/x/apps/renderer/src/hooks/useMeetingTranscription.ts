@@ -4,6 +4,7 @@ import { buildDeepgramListenUrl } from '@/lib/deepgram-listen-url';
 import { finalizeDeepgramStream } from '@/lib/deepgram-finalize';
 import { useRowboatAccount } from '@/hooks/useRowboatAccount';
 import { fetchRowboatConfig } from '@/hooks/use-rowboat-config';
+import { sayFailed } from '@/lib/say-failed';
 
 export type MeetingTranscriptionState = 'idle' | 'connecting' | 'recording' | 'stopping';
 
@@ -194,7 +195,7 @@ export function useMeetingTranscription(onAutoStop?: () => void) {
                 opts: { encoding: 'utf8' },
             });
         } catch (err) {
-            console.error('[meeting] Failed to write transcript:', err);
+            sayFailed('Could not save the meeting transcript', err);
         }
     }, []);
 

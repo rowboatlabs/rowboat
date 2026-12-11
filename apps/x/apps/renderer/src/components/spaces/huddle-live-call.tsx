@@ -347,7 +347,7 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, k
     const hangUp = useCallback(() => {
         if (endedRef.current) return
         endedRef.current = true
-        for (const turnId of turnsRef.current) void window.ipc.invoke('huddle:cancelTurn', { turnId }).catch(() => {})
+        for (const turnId of turnsRef.current) void window.ipc.invoke('huddle:cancelTurn', { turnId }).catch(() => { /* Best effort: a turn not cancelled ends on its own */ })
         stopAll()
         // Its final usage comes with the close, so the log waits for it.
         void stopLive().then(() => logLive({

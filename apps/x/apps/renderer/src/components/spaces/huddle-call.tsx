@@ -180,7 +180,7 @@ export function HuddleCall({ orgId, spaceId, agentId, agentName, briefing, keyte
         turnRef.current++
         const id = turnIdRef.current
         turnIdRef.current = null
-        if (id) void window.ipc.invoke('huddle:cancelTurn', { turnId: id }).catch(() => {})
+        if (id) void window.ipc.invoke('huddle:cancelTurn', { turnId: id }).catch(() => { /* Best effort: a turn not cancelled ends on its own */ })
         setThinking(false)
         thinkingRef.current = false
     }, [])
