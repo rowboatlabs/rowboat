@@ -67,6 +67,7 @@ import { toast } from '@/components/kit/toast'
 import * as analytics from '@/lib/analytics'
 import { containsRowboatAddress } from '@/lib/spaces-mentions'
 import { LoadingState, PaneHeader, Spinner } from '@/components/kit/page'
+import { useConfirm } from '@/components/kit/use-confirm'
 
 // One flat thread (annotation model): the root on top, the artifacts it
 // produced, the replies, a reply composer. A Discussion is the same pane with
@@ -122,6 +123,7 @@ export function ThreadPane({
      */
     taskId?: string
 }) {
+    const { confirm, dialog: confirmDialog } = useConfirm()
     const { member, writable } = useSpaceAccess()
     // The cached copy from the last open — plus any replies that streamed in
     // live while the pane was closed. Seeding paints the whole thread in the
@@ -872,7 +874,7 @@ export function ThreadPane({
     }
 
     const endPoll = async (message: spaces.Message) => {
-        if (!window.confirm('End this poll now? Voting stops immediately.')) return
+        if (!(await confirm({ title: 'End this poll?', description: 'Voting stops now, and the results are final.', confirmLabel: 'End poll' }))) return
         try {
             const { message: updated } = await invokeSpace('spaces:endPoll', {
                 orgId: org.id, spaceId: space.id, messageId: message.id,
@@ -898,7 +900,7 @@ export function ThreadPane({
     }
 
     const deleteMessage = async (message: spaces.Message) => {
-        if (!window.confirm('Delete this message? This cannot be undone.')) return
+        if (!(await confirm({ title: 'Delete this message?', description: 'It is removed for everyone, and it cannot be brought back.', confirmLabel: 'Delete', destructive: true }))) return
         try {
             const { message: deleted } = await invokeSpace('spaces:deleteMessage', {
                 orgId: org.id, spaceId: space.id, messageId: message.id,
@@ -1129,6 +1131,7 @@ export function ThreadPane({
     return (
         // Spaces redesign (2026-10-21): spaces-thread-pane slides the pane in from the right on mount.
         <div className="spaces-thread-pane flex h-full min-h-0 flex-col bg-background">
+            {confirmDialog}
             <PaneHeader size="split" className="gap-1.5">
                 {/* The header names the thread (2026-12-07, "thread name should be the main
                     title" in rowboat): on its own, a breadcrumb back to the space

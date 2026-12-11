@@ -7,6 +7,7 @@ import type { DocxEditorRef } from '@eigenpal/docx-editor-react'
 import { GoogleDocsIcon } from "@/components/onboarding/provider-icons"
 import { formatRelativeTime } from '@/lib/relative-time'
 import { LoadingState, PaneHeader } from '@/components/kit/page'
+import { useConfirm } from '@/components/kit/use-confirm'
 
 // The editor (and its CSS) is heavy and only needed when a .docx is open, so it
 // loads in its own chunk the first time a Word document is viewed.
@@ -63,6 +64,7 @@ function baseName(path: string): string {
 
 export function DocxFileViewer({ path }: DocxFileViewerProps) {
   const source = useFileViewerSource()
+  const { confirm, dialog: confirmDialog } = useConfirm()
   const [loadState, setLoadState] = useState<LoadState>('loading')
   const [buffer, setBuffer] = useState<ArrayBuffer | null>(null)
   const [saveState, setSaveState] = useState<SaveState>('idle')
@@ -211,11 +213,13 @@ export function DocxFileViewer({ path }: DocxFileViewerProps) {
       await flushPendingSave()
       let result = await window.ipc.invoke('google-docs:sync', { path })
       if (result.conflict) {
-        const overwrite = window.confirm(
-          'This Google Doc changed since your last sync.\n\n' +
-          'Overwrite it with your local version? Cancel to keep the remote copy ' +
-          '(use “Sync down” to pull it first).',
-        )
+        // The kit's confirm (2026-12-10): it was the operating system's pop-up.
+        const overwrite = await confirm({
+          title: 'Overwrite the Google Doc?',
+          description: 'It changed since your last sync. Overwrite it with your local version, or cancel to keep the remote copy (Sync down pulls it first).',
+          confirmLabel: 'Overwrite',
+          destructive: true,
+        })
         if (!overwrite) {
           toast.info('Sync up cancelled — remote Google Doc is unchanged')
           return
@@ -234,7 +238,7 @@ export function DocxFileViewer({ path }: DocxFileViewerProps) {
     } finally {
       setSyncing(null)
     }
-  }, [path, syncing, flushPendingSave])
+  }, [path, syncing, flushPendingSave, confirm])
 
   if (loadState === 'error') {
     return (
@@ -258,12 +262,13 @@ export function DocxFileViewer({ path }: DocxFileViewerProps) {
   return (
     // Keep the editor's toolbar layers below surrounding app overlays, including secondary rails.
     <div className="relative isolate flex h-full w-full flex-col overflow-hidden">
+      {confirmDialog}
       {saveError && (
         <div role="alert" className="flex shrink-0 items-center gap-3 border-b border-border px-3 py-2 text-sm">
           <span className="min-w-0 flex-1">{saveError}</span>
           <TextButton type="button" variant="inherit" onClick={() => { void persist() }} className="shrink-0">Retry save</TextButton>
-          <TextButton type="button" variant="inherit" onClick={() => {
-            if (!window.confirm('Discard your unsaved edits and reload the latest document?')) return
+          <TextButton type="button" variant="inherit" onClick={async () => {
+            if (!(await confirm({ title: 'Discard your edits?', description: 'Your unsaved edits are dropped, and the latest document is loaded.', confirmLabel: 'Discard and reload', destructive: true }))) return
             if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
             dirtyRef.current = false
             setSaveError(null)

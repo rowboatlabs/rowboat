@@ -141,6 +141,7 @@ import { playAckCue, playAlertCue, playPopCue } from '@/lib/call-sounds'
 import { useTheme } from '@/contexts/theme-context'
 import { isMac } from '@/lib/shortcut'
 import { Spinner } from '@/components/kit/page'
+import { useConfirm } from '@/components/kit/use-confirm'
 
 type DirEntry = z.infer<typeof workspace.DirEntry>
 type RunEventType = z.infer<typeof RunEvent>
@@ -908,6 +909,7 @@ function ContentHeader({
 
 function App() {
   const { chatPanePlacement, chatPaneSize } = useTheme()
+  const { confirm, dialog: confirmDialog } = useConfirm()
   const isChatPaneInMiddle = chatPanePlacement === 'middle'
 
   type ShortcutPane = 'left' | 'right'
@@ -3077,11 +3079,13 @@ function App() {
     try {
       let result = await window.ipc.invoke('google-docs:sync', { path, markdown })
       if (result.conflict) {
-        const overwrite = window.confirm(
-          'This Google Doc changed since your last sync.\n\n' +
-          'Overwrite it with your local version? Cancel to keep the remote copy ' +
-          '(use “Sync down” to pull it first).',
-        )
+        // The kit's confirm (2026-12-10): it was the operating system's pop-up.
+        const overwrite = await confirm({
+          title: 'Overwrite the Google Doc?',
+          description: 'It changed since your last sync. Overwrite it with your local version, or cancel to keep the remote copy (Sync down pulls it first).',
+          confirmLabel: 'Overwrite',
+          destructive: true,
+        })
         if (!overwrite) {
           toast.info('Sync up cancelled — remote Google Doc is unchanged')
           return
@@ -3099,7 +3103,7 @@ function App() {
     } finally {
       setGoogleDocSyncDirection(null)
     }
-  }, [reloadMarkdownFileIntoEditor])
+  }, [reloadMarkdownFileIntoEditor, confirm])
   // Keep processingRunIdsRef in sync for use in async callbacks
   useEffect(() => {
     processingRunIdsRef.current = processingRunIds
@@ -8219,6 +8223,7 @@ function App() {
         />
       </SidebarSectionProvider>
       <Toaster />
+      {confirmDialog}
       <UpdateCard />
       <CreditCelebration />
       <BillingErrorDialog

@@ -1,7 +1,8 @@
-import { Fragment, useEffect, useId, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
+import { Fragment, useId, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { Badge, Count } from '@/components/kit/badge'
 import { Button, RowButton } from '@/components/kit/button'
 import { Card } from '@/components/kit/card'
+import { ConfirmDialog } from '@/components/kit/confirm-dialog'
 import { SectionTitle } from '@/components/kit/page'
 import { cn } from '@/lib/utils'
 
@@ -164,12 +165,17 @@ export function RowAction({ children, onClick, disabled, pressed, className }: {
 }
 
 /**
- * An action that asks once more: the first click arms it (the label changes),
- * the second runs it; left alone, it disarms after a few seconds.
+ * An action that asks first (2026-12-10, one confirm): the kit's ConfirmDialog,
+ * with the question and the same verb as its answer. It was a button that turned
+ * red and acted on a second click, the one confirm in the app that looked so.
  */
-export function ConfirmButton({ label, confirmLabel, onConfirm, disabled, busy, look = 'outline', className }: {
+export function ConfirmButton({ label, question, description, onConfirm, disabled, busy, look = 'outline', className }: {
+    /** The action, and the dialog's answer: "Delete". */
     label: string
-    confirmLabel: string
+    /** What the dialog asks: "Delete OPENAI_API_KEY?" */
+    question: ReactNode
+    /** What happens, and whether it can be undone. */
+    description?: ReactNode
     onConfirm: () => void
     disabled?: boolean
     busy?: boolean
@@ -177,23 +183,13 @@ export function ConfirmButton({ label, confirmLabel, onConfirm, disabled, busy, 
     look?: 'outline' | 'text'
     className?: string
 }) {
-    const [armed, setArmed] = useState(false)
-    useEffect(() => {
-        if (!armed) return
-        const timer = setTimeout(() => setArmed(false), 5_000)
-        return () => clearTimeout(timer)
-    }, [armed])
-    const click = () => {
-        if (armed) {
-            setArmed(false)
-            onConfirm()
-        } else setArmed(true)
-    }
-    // Armed, it turns solid red: the second click is the one that acts
-    // (2026-12-08, kit buttons: replaces the red outline and the armed wash).
+    const [asking, setAsking] = useState(false)
     return (
-        <Button type="button" size={look === 'text' ? 'xs' : 'sm'} variant={armed ? 'destructive' : 'destructive-ghost'} disabled={disabled || busy} onClick={click} className={className}>
-            {armed ? confirmLabel : label}
-        </Button>
+        <>
+            <Button type="button" size={look === 'text' ? 'xs' : 'sm'} variant="destructive-ghost" disabled={disabled || busy} onClick={() => setAsking(true)} className={className}>
+                {label}
+            </Button>
+            <ConfirmDialog open={asking} onOpenChange={setAsking} title={question} description={description} confirmLabel={label} destructive onConfirm={onConfirm} />
+        </>
     )
 }

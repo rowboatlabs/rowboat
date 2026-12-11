@@ -2,10 +2,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEven
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { CONNECTION_NAME_MAX, CONNECTION_TRIGGERS_MAX } from '@x/shared/dist/spaces.js'
-import {
-    AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
-    AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
-} from '@/components/kit/alert-dialog'
+import { ConfirmDialog } from '@/components/kit/confirm-dialog'
 import { Badge } from '@/components/kit/badge'
 import { Button, RowButton, TextButton } from '@/components/kit/button'
 import { Card } from '@/components/kit/card'
@@ -880,34 +877,21 @@ function DisconnectDialog({ org, space, connection, onClose, onDisconnected }: {
     onClose: () => void
     onDisconnected: () => void
 }) {
-    const [busy, setBusy] = useState(false)
+    // The kit's ConfirmDialog (2026-12-10): busy while the server works, and a refusal
+    // is said on the dialog, which stays open to try again.
     const disconnect = async () => {
-        setBusy(true)
         try {
             await window.ipc.invoke('spaces:deleteSpaceConnection', { orgId: org.id, spaceId: space.id, connectionId: connection.id })
-            toast.success(`Disconnected ${connection.name}`)
-            onDisconnected()
         } catch (err) {
-            toast.error(refusalText(err, 'Could not disconnect it'))
-            setBusy(false)
+            throw new Error(refusalText(err, 'Could not disconnect it'))
         }
+        toast.success(`Disconnected ${connection.name}`)
+        onDisconnected()
     }
     return (
-        <AlertDialog open onOpenChange={(open) => { if (!open && !busy) onClose() }}>
-            <AlertDialogContent>
-                <AlertDialogHeader>
-                    <AlertDialogTitle>Disconnect {connection.name}?</AlertDialogTitle>
-                    <AlertDialogDescription>
-                        {connection.app.name} stops posting in {space.name}, agents here can no longer use it, and its authorisation is removed. What it already posted stays.
-                    </AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                    <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
-                    <AlertDialogAction variant="destructive" disabled={busy} onClick={(event) => { event.preventDefault(); void disconnect() }}>
-                        {busy ? 'Disconnecting…' : 'Disconnect'}
-                    </AlertDialogAction>
-                </AlertDialogFooter>
-            </AlertDialogContent>
-        </AlertDialog>
+        <ConfirmDialog open onOpenChange={(open) => { if (!open) onClose() }} onConfirm={disconnect}
+            title={`Disconnect ${connection.name}?`}
+            description={`${connection.app.name} stops posting in ${space.name}, agents here can no longer use it, and its authorisation is removed. What it already posted stays.`}
+            confirmLabel="Disconnect" destructive />
     )
 }

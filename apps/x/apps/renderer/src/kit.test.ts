@@ -335,6 +335,26 @@ describe('the kit', () => {
         expect(found, found.join('\n')).toEqual([])
     })
 
+    // One confirm (2026-12-10, "behaviour" in rowboat, part 1): the app asked "are
+    // you sure?" five ways, 13 of them the operating system's window.confirm. A
+    // question before an action is the kit's ConfirmDialog, or useConfirm() for
+    // code that asks as it goes.
+    it('asks before acting with the kit\'s confirm', () => {
+        const found = sources(SRC)
+            .map((p) => relative(SRC, p))
+            .filter((f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f) && !UNDERNEATH.some((dir) => f.startsWith(dir)))
+            .flatMap((file) => {
+                const text = readFileSync(join(SRC, file), 'utf8')
+                const at = (index: number) => text.slice(0, index).split('\n').length
+                // A file that binds its own confirm (useConfirm's) may call it.
+                const local = /\bconfirm\b[^\n]*=\s*useConfirm\(|const confirm\b|function confirm\b/.test(text)
+                return [...text.matchAll(/(?<![\w.])(?:window\.|globalThis\.)?confirm\(/g)]
+                    .filter((m) => m[0].includes('.') || !local)
+                    .map((m) => `${file}:${at(m.index!)}  the browser's confirm (use ConfirmDialog, or useConfirm from @/components/kit/use-confirm)`)
+            })
+        expect(found, found.join('\n')).toEqual([])
+    })
+
     // Overlays from the kit (2026-12-08, "standardised components" in rowboat):
     // a dialog is the kit's Dialog (Escape, focus kept inside, a dialog to a
     // screen reader), and a menu or a picker the kit's DropdownMenu or Command

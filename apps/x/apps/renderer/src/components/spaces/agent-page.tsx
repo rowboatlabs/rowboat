@@ -180,7 +180,7 @@ export function AgentPage({ org, listing, isAdmin, onChanged }: {
                                         <span className="min-w-0 flex-1 truncate text-muted-foreground">
                                             Key made {when(k.createdAt)} · last used {when(k.lastUsedAt)}
                                         </span>
-                                        {canManage && <ConfirmButton look="text" label="Revoke" confirmLabel="Confirm revoke" busy={busy} onConfirm={() => void revoke(k.id)} />}
+                                        {canManage && <ConfirmButton look="text" label="Revoke" question="Revoke this key?" description="Anything using it stops working at once." busy={busy} onConfirm={() => void revoke(k.id)} />}
                                     </Row>
                                 ))}
                             </Rows>
@@ -571,7 +571,7 @@ function SignOutButton({ orgId, agent, onChanged }: { orgId: string; agent: spac
             setBusy(false)
         }
     }
-    return <ConfirmButton label="Sign out" confirmLabel="Confirm sign out" busy={busy} onConfirm={() => void signOut()} />
+    return <ConfirmButton label="Sign out" question={`Sign ${agent.displayName} out of ChatGPT?`} description="It answers nothing until it has an API key or is signed in again." busy={busy} onConfirm={() => void signOut()} />
 }
 
 /**
@@ -732,7 +732,7 @@ function AlertsScreen({ org, agent, hook, note, canSet, url, onUrl, onChanged }:
                         {busy && <Spinner size="xs" />}
                         {hook ? 'New address' : 'Get address'}
                     </Button>
-                    {hook && <ConfirmButton label="Turn alerts off" confirmLabel="Confirm turn off" busy={clearing} onConfirm={() => void clear()} />}
+                    {hook && <ConfirmButton label="Turn alerts off" question="Turn alerts off?" description="The address stops working. A new one can be made later." busy={clearing} onConfirm={() => void clear()} />}
                 </div>
             )}
         </>

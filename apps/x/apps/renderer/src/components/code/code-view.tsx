@@ -4,16 +4,7 @@ import { codeWorkspaceKey, type CodeSession, type CodeSessionStatus } from '@x/s
 import type { CodingAgent } from '@x/shared/src/code-mode.js'
 import { toast } from '@/components/kit/toast'
 import { Button } from '@/components/kit/button'
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/kit/alert-dialog'
+import { ConfirmDialog } from '@/components/kit/confirm-dialog'
 import { useCodeSessions, projectLabel, type ProjectRow } from './use-code-sessions'
 import { SessionRail } from './session-rail'
 import { useCodeSessionReader } from './session-read-state'
@@ -257,30 +248,15 @@ export function CodeView({
           await window.ipc.invoke('codeProject:switchBranch', { projectId: branchDialog.projectId, branch })
           await refresh()
         }} />}
-      <AlertDialog open={deleteTarget !== null} onOpenChange={(open) => { if (!open) setDeleteTarget(null) }}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete this session?</AlertDialogTitle>
-            <AlertDialogDescription>
-              The conversation history will be deleted.
-              {deleteTarget?.worktree && !deleteTarget.worktree.removedAt && sessions.filter((s) => codeWorkspaceKey(s) === codeWorkspaceKey(deleteTarget)).length === 1
-                ? ' Its worktree and branch will be removed too — merge back first if you want to keep the changes.'
-                : ' Other sessions and their workspace will be kept.'}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={() => {
+      <ConfirmDialog open={deleteTarget !== null}
+          onOpenChange={(open) => { if (!open) setDeleteTarget(null) }}
+          onConfirm={() => {
                 if (deleteTarget) void handleDeleteSession(deleteTarget, true)
                 setDeleteTarget(null)
               }}
-            >
-              Delete
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+          title="Delete this session?"
+          description={<>The conversation history will be deleted. {deleteTarget?.worktree && !deleteTarget.worktree.removedAt && sessions.filter((s) => codeWorkspaceKey(s) === codeWorkspaceKey(deleteTarget)).length === 1 ? ' Its worktree and branch will be removed too — merge back first if you want to keep the changes.' : ' Other sessions and their workspace will be kept.'}</>}
+          confirmLabel="Delete" destructive />
     </div>
   )
 }

@@ -6,7 +6,7 @@ import { Button, IconButton, RowButton, TextButton } from '@/components/kit/butt
 import { Checkbox, Input, Radio } from '@/components/kit/input'
 import { Badge } from '@/components/kit/badge'
 import { Card } from '@/components/kit/card'
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/kit/alert-dialog'
+import { ConfirmDialog } from '@/components/kit/confirm-dialog'
 import type { TodoBlock, TodoChatBubble, TodoEventType, TodoItem, TodoLink, TodoList } from '@x/shared/dist/todo.js'
 import type { HomeThread } from '@x/shared/dist/home-threads.js'
 import { LoadingState, Page, PageColumn, Spinner } from '@/components/kit/page'
@@ -963,22 +963,13 @@ function ArchivedSection({ entries, onRestore, onDelete, onOpenNote }: {
           ))}
         </div>
       )}
-      <AlertDialog open={deleting !== null} onOpenChange={(o) => { if (!o) setDeleting(null) }}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete this to-do forever?</AlertDialogTitle>
-            <AlertDialogDescription>
-              &ldquo;{deleting?.item.text}&rdquo; is removed from the archive and can&rsquo;t be brought back.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" onClick={() => { if (deleting) onDelete(deleting); setDeleting(null) }}>
-              Delete forever
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDialog open={deleting !== null}
+          onOpenChange={(o) => { if (!o) setDeleting(null) }}
+          onConfirm={() => { if (deleting) onDelete(deleting); setDeleting(null) }}
+          title="Delete this to-do forever?"
+          description={<>&ldquo;{deleting?.item.text}&rdquo; is removed from the archive and can&rsquo;t be brought back.</>}
+          confirmLabel="Delete forever"
+          destructive />
     </div>
   )
 }

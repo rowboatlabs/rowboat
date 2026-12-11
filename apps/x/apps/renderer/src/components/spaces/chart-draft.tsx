@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type Ref } from 'react'
 import { Redo2, Undo2 } from 'lucide-react'
 import { spaces } from '@x/shared'
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/kit/alert-dialog'
+import { ConfirmDialog } from '@/components/kit/confirm-dialog'
 import { Badge } from '@/components/kit/badge'
 import { Button, IconButton, TextButton } from '@/components/kit/button'
 import { ChartCanvas, type ChartFilter, type ChartViewportHandle } from '@/components/spaces/chart-canvas'
@@ -191,20 +191,13 @@ export function ChartDraft({ org, chart, roster, members, self, session, filter,
 
             {dialogs}
 
-            <AlertDialog open={discarding} onOpenChange={setDiscarding}>
-                <AlertDialogContent>
-                    <AlertDialogHeader>
-                        <AlertDialogTitle>Discard this draft?</AlertDialogTitle>
-                        <AlertDialogDescription>
-                            {ops.length === 0 ? 'The proposal stays open on its card.' : `${count[0]!.toUpperCase()}${count.slice(1)} will be dropped. Nothing was sent, so the chart stays as it is${session.proposal ? ', and the proposal stays open on its card' : ''}.`}
-                        </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                        <AlertDialogCancel>Keep drafting</AlertDialogCancel>
-                        <AlertDialogAction onClick={() => endDraft(org.id)}>Discard</AlertDialogAction>
-                    </AlertDialogFooter>
-                </AlertDialogContent>
-            </AlertDialog>
+            <ConfirmDialog open={discarding}
+                onOpenChange={setDiscarding}
+                onConfirm={() => endDraft(org.id)}
+                title="Discard this draft?"
+                description={<>{ops.length === 0 ? 'The proposal stays open on its card.' : `${count[0]!.toUpperCase()}${count.slice(1)} will be dropped. Nothing was sent, so the chart stays as it is${session.proposal ? ', and the proposal stays open on its card' : ''}.`}</>}
+                confirmLabel="Discard"
+                cancelLabel="Keep drafting" destructive />
         </>
     )
 }
