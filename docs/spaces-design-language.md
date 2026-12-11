@@ -85,7 +85,7 @@ New space, in the sidebar, asks Regular or Autonomous (2026-12-02, "autonomous c
 | Inline thread summary | Root reply count and latest activity | Compact wrapping link, blue reply count, explicit last-reply label |
 | Context-preserving thread pane | `ThreadPane` | Right pane on wide layouts, full conversation region on narrow layouts |
 | Root followed by reply divider | Existing root card and reply list | Plain message-style root and quiet count divider |
-| Bounded composition area | Shared rich-text composer | 14 px corners, thin border; formatting behind an Aa toggle; attach and poll under one + menu; an Ask Rowboat chip that tints the frame; a send control that fills once there is something to send |
+| Bounded composition area | Shared rich-text composer | 14 px corners, thin border; formatting behind an Aa toggle; attach and poll under one + menu; a draft addressing @rowboat-local tints the frame; a send control that fills once there is something to send |
 | Sectioned navigation | Space rail | Activity, Agents, Browse rows; collapsible Spaces and Direct messages sections; 32 px rows and selected-state tint |
 | Theme-aware surfaces | Existing application color variables | Scoped semantic styles reuse light and dark colors |
 

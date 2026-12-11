@@ -107,7 +107,7 @@ export function ArtifactsRail({ org, space, groups, memberNames, working, entrie
                 {/* Exception (kit/card): the empty state, a dashed placeholder where files will appear. */}
                 {groups.length === 0 && !working && (
                     <div className="rounded-lg border border-dashed border-border px-3 py-3 text-sm text-muted-foreground">
-                        Nothing changed from this topic yet. Ask @rowboat to fold a decision into a file, or pick one above.
+                        Nothing changed from this topic yet. Ask @rowboat-local to fold a decision into a file, or pick one above.
                     </div>
                 )}
                 {groups.map((g) => (

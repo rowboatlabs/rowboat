@@ -1361,10 +1361,10 @@ export function GeneralStream({
                 {stream.ready && !snapping && messageRows === 0 && !(space.kind === 'shared' && !space.archived) && (
                     <div className="px-2 py-6 text-base text-muted-foreground">
                         {space.kind === 'direct' && (space.participants ?? []).length === 1
-                            ? `Your notes to self — drafts, links, files for later. Only you can see this${LOCAL_RUNTIME ? ', and @rowboat works here too' : ''}.`
+                            ? `Your notes to self — drafts, links, files for later. Only you can see this${LOCAL_RUNTIME ? ', and @rowboat-local works here too' : ''}.`
                             : space.kind === 'direct'
-                                ? `Private to the two of you — say hello${LOCAL_RUNTIME ? ', or @rowboat to ask your agent' : ''}.`
-                                : `Nothing here yet — say hello${LOCAL_RUNTIME ? ', or @rowboat to ask your agent' : ''}.`}
+                                ? `Private to the two of you — say hello${LOCAL_RUNTIME ? ', or @rowboat-local to ask your agent' : ''}.`
+                                : `Nothing here yet — say hello${LOCAL_RUNTIME ? ', or @rowboat-local to ask your agent' : ''}.`}
                     </div>
                 )}
                 {rows}
@@ -1517,8 +1517,8 @@ export function GeneralStream({
                     : undefined}
                 // An inline reply goes into its thread, whose agents' last settings their carets show.
                 {...(replyRoot !== undefined ? { threadRootId: replyRoot } : {})}
-                // Spaces redesign (2026-10-21): the @rowboat hint moved to the composer's
-                // Ask Rowboat chip, so the placeholder just names where you're writing.
+                // The placeholder just names where you're writing; @rowboat-local is typed
+                // (the Ask Rowboat chip was removed 2026-12-11).
                 placeholder={replyRoot !== undefined
                     ? `Message ${shortLabel(replyingTo ? replyingTo.label : quoteFor(replyRoot).label)}`
                     : space.kind === 'direct'
