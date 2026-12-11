@@ -1,7 +1,7 @@
 export { MAX_SLACK_ZIP_BYTES, type SlackSuggestion, type ReviewSlackSuggestion, type SlackPeoplePreview, type SlackImportJob, type SlackImportPreview } from '@rowboat/spaces-protocol';
 export { blobDownloadName } from '@rowboat/spaces-protocol';
 import { z } from 'zod';
-import { JEV_KIND, addressesRowboat, aloneWithSpaceAgent, mapMentionTokens, mentionsAsText, parseMentions, takesUnaddressed } from '@rowboat/spaces-protocol';
+import { JEV_KIND, addressesRowboat, aloneWithSpaceAgent, mapMentionTokens, mentionsAsText, parseMentions, parseOrgUrl, takesUnaddressed } from '@rowboat/spaces-protocol';
 export { aloneWithSpaceAgent, takesUnaddressed } from '@rowboat/spaces-protocol';
 export { Availability, NotificationSchedule, currentStatus, notificationsPaused } from '@rowboat/spaces-protocol';
 export { LLM_PROVIDERS, ownerSetsUp, setupTakesKeyInChat } from '@rowboat/spaces-protocol';
@@ -649,4 +649,68 @@ export function slackImportProgress(job: import('@rowboat/spaces-protocol').Slac
     : undefined;
   const fraction = current && current.messages > 0 ? processed / current.messages : 0;
   return { status, count, detail, percent: total ? Math.min(job.status === 'completed' ? 100 : 99, Math.floor((finished + fraction) / total * 100)) : 0 };
+}
+
+// ---------------------------------------------------------------------------
+// Message links (2026-12-11, Ramnique in rowboat: a pasted message link read
+// as just "message"). Slack's way: the link reads as "Arjun in #general" and
+// a quote card of the message sits under the post. Each reader's client loads
+// the message with its own access, so a reader outside the space gets the
+// plain link and nothing of the message. These are the faces both the
+// renderer and the phone draw from.
+// ---------------------------------------------------------------------------
+
+/** Quote cards under one message, at most — a body full of links stays a message, not a wall of cards. */
+export const MAX_MESSAGE_LINK_CARDS = 3;
+
+export interface MessageLinkRef {
+  url: string;
+  orgAddress: string;
+  spaceId: string;
+  messageId: string;
+}
+
+/** The message links in a body worth a card, in order and once each: code and image embeds are skipped. */
+export function messageLinks(body: string, limit = MAX_MESSAGE_LINK_CARDS): MessageLinkRef[] {
+  const stripped = body
+    .replace(/```[\s\S]*?(?:```|$)/g, ' ')
+    .replace(/`[^`\n]*`/g, ' ')
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ');
+  const found: MessageLinkRef[] = [];
+  for (const m of stripped.matchAll(/https:\/\/[^\s<>)"'\]]+/g)) {
+    const url = m[0].replace(/[.,;:!?]+$/, '');
+    const link = parseOrgUrl(url);
+    if (link?.kind !== 'message') continue;
+    if (found.some((f) => f.messageId === link.messageId)) continue;
+    found.push({ url, orgAddress: link.orgAddress, spaceId: link.spaceId, messageId: link.messageId });
+    if (found.length >= limit) break;
+  }
+  return found;
+}
+
+/** Where a linked message lives, as its link and card say it: "#general", or a DM. */
+export function messageLinkPlace(space: { name: string; direct: boolean } | null): string | null {
+  if (!space) return null;
+  return space.direct ? 'a direct message' : `#${space.name}`;
+}
+
+/** The link's own text once the message has loaded: "Arjun in #general" (Slack's wording). */
+export function messageLinkLabel(author: string, place: string | null): string {
+  return place ? `${author} in ${place}` : `Message from ${author}`;
+}
+
+/**
+ * A linked message's text for its card: mentions as names, images out, a
+ * link as its label, Markdown emphasis and headings dropped, so the card reads
+ * as the words. The card clamps its lines; this only trims the ends.
+ */
+export function messageLinkExcerpt(body: string, memberNames: ReadonlyMap<string, string>, spaceNames?: ReadonlyMap<string, string>): string {
+  return mentionsAsText(body, memberNames, spaceNames)
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/^#{1,6}\s+/gm, '')
+    .replace(/(\*\*|__)(.+?)\1/g, '$2')
+    .replace(/```[a-z]*\n?/gi, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
 }

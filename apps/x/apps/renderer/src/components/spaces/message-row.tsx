@@ -27,6 +27,7 @@ import { CancelRequestItems, InvocationLines } from '@/components/spaces/invocat
 import { MessageEditBox } from '@/components/spaces/edit-box'
 import { EmojiPickerPopover } from '@/components/spaces/emoji-picker'
 import { MessageLinkPreview } from '@/components/spaces/link-preview-card'
+import { MessageLinkCards } from '@/components/spaces/message-link'
 import { ApprovalCard } from '@/components/spaces/approval-card'
 import { CalendarCard } from '@/components/spaces/calendar-card'
 import { TaskCard } from '@/components/spaces/task-card'
@@ -497,6 +498,7 @@ function MessageRowImpl({
                         {message.editedAt && (
                             <span title={formatFullTimestamp(message.editedAt)} className="ml-1 text-xs text-muted-foreground/70">(edited)</span>
                         )}
+                        {!collapsed && !message.author.slack && <MessageLinkCards body={message.body} messageId={message.id} />}
                         {!collapsed && !message.author.slack && <MessageLinkPreview body={message.body} messageId={message.id} />}
                     </div>
                 )}
