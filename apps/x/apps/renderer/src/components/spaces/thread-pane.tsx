@@ -16,7 +16,7 @@ import { Badge } from '@/components/kit/badge'
 import { Button, IconButton, Pressable, RowButton, TextButton } from '@/components/kit/button'
 import { Input } from '@/components/kit/input'
 import {
-    DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
+    DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger,
 } from '@/components/kit/dropdown-menu'
 import { ArtifactsSummary } from '@/components/spaces/artifacts'
 import { AttachDocumentDialog } from '@/components/spaces/attach-document-dialog'
@@ -1231,6 +1231,19 @@ export function ThreadPane({
                                 {following ? <><BellOff className="size-3.5 mr-2" /> Turn off notifications</> : <><BellRing className="size-3.5 mr-2" /> Notify me of every reply</>}
                             </DropdownMenuItem>
                         )}
+                        <DropdownMenuSub>
+                            <DropdownMenuSubTrigger disabled={!writable || folding}>
+                                <Bot className="size-3.5 mr-2" /> Fold into a file
+                            </DropdownMenuSubTrigger>
+                            <DropdownMenuSubContent className="max-h-72 overflow-y-auto">
+                                {entries.length === 0 && <DropdownMenuItem disabled>No files in this space yet</DropdownMenuItem>}
+                                {entries.map((e) => (
+                                    <DropdownMenuItem key={e.id} onSelect={() => void fold({ assetId: e.id, path: e.path })}>
+                                        <FileText className="size-3.5 mr-2 text-muted-foreground" /> <code className="text-sm">{e.path}</code>
+                                    </DropdownMenuItem>
+                                ))}
+                            </DropdownMenuSubContent>
+                        </DropdownMenuSub>
                         <DropdownMenuSeparator />
                         {topic ? (
                             <>
@@ -1408,7 +1421,10 @@ export function ThreadPane({
                     </div>
                 )}
 
-                <ArtifactsSummary
+                {/* Only once there is something to show (2026-12-11, "calm session view" in
+                    rowboat): "No files changed here yet" and a Fold button opened every
+                    thread; Fold into a file lives in the ⋯ menu. */}
+                {(groups.length > 0 || workingAgents.length > 0) && <ArtifactsSummary
                     groups={groups}
                     working={workingAgents.length > 0}
                     railOpen={artifactsRailOpen}
@@ -1416,7 +1432,7 @@ export function ThreadPane({
                     entries={entries}
                     onFold={(file) => void fold(file)}
                     folding={folding}
-                />
+                />}
 
                 <div className="mx-5 flex items-center gap-2 pb-2 pt-4">
                     <span className="text-xs font-medium text-muted-foreground">

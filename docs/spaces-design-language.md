@@ -101,6 +101,7 @@ As of 2026-10-19, the space header's member directory separates **People** from 
 
 - **View tabs** are plain labels with a sliding underline instead of chips on a track, so the space header reads as one bar rather than a bar holding a second toolbar. The fold into More and its measurements are unchanged.
 - **Thread header.** On its own, the pane leads with a back arrow (Back to #space, Esc) instead of a "🔒 space ›" breadcrumb that repeated the window's header and, in a 400 px split, left the title three letters. Following stays; the reply-notification bell and End session live in the ⋯ menu (End session was already there), so the header holds title, kind, Following, ⋯, expand and close.
+- **Files changed** shows under the thread's opener only once the thread has changed a file or an agent is changing one; "No files changed here yet" and a Fold into file… button had opened every thread. Fold into a file is a submenu of ⋯.
 - **Date separator** is a chip between fading rules, and the chip floats over the stream once its day scrolls away (see the table). The hover toolbar of the first message under a separator drops inside its row rather than covering the chip. Inline view keeps its sticky card headers, which carry the day.
 - **Link unfurls** are one row: the favicon in a 32 px tile, the title on one line in the text's ink, then site and description on one muted line. The og:image thumbnail is gone; at 64 px a page screenshot (GitHub's, most often) was unreadable, and it doubled the card's height.
 
