@@ -21,7 +21,9 @@ import { SpaceProfilesProvider } from './member-text'
 import { SpaceRefsProvider } from './space-nav'
 import { UnreadBadge } from './unread-badge'
 import { SearchField } from '@/components/kit/search-field'
-import { Button, RowButton } from '@/components/kit/button'
+import { Button } from '@/components/kit/button'
+import { List, ListRow, ListRowTarget } from '@/components/kit/list'
+import { SectionTitle } from '@/components/kit/page'
 import { Badge } from '@/components/kit/badge'
 import { Card } from '@/components/kit/card'
 import { toast } from '@/components/kit/toast'
@@ -65,6 +67,8 @@ interface Item {
     key: string
     /** A filter or a filter's value: Tab takes it instead of switching the scope. */
     suggestion?: boolean
+    /** `lg` a result, two lines beside a tile or a face; `sm` a place or a suggestion, one line (kit ListRow). */
+    size?: 'sm' | 'lg'
     pick: () => void
     row: ReactNode
 }
@@ -181,11 +185,20 @@ function Keycap({ children }: { children: ReactNode }) {
     return <kbd className="inline-flex min-w-5 items-center justify-center rounded-xs border border-border bg-background px-1 font-sans text-2xs leading-4 text-muted-foreground">{children}</kbd>
 }
 
-/** A space, a discussion or a file, drawn where a person has their avatar. */
-function Tile({ icon: Icon }: { icon: ComponentType<{ className?: string }> }) {
+// The panel's type (2026-12-11, the theme's ink roles, "consistent-ui" in
+// rowboat): a result's name in the strongest ink and weight, what was said in
+// secondary ink, where and when in tertiary. No faded greys of its own.
+const NAME = 'min-w-0 truncate text-base font-semibold text-foreground'
+const LINE = 'mt-0.5 block truncate text-sm text-ink-secondary'
+const META = 'shrink-0 text-sm text-muted-foreground'
+/** A one-line row's label: a place, a person, a recent search. */
+const LABEL = 'min-w-0 truncate text-base font-medium text-foreground'
+
+/** A space, a conversation or a file, drawn where a person has their face: the face's size and corner. */
+function Tile({ icon: Icon, size = 'lg' }: { icon: ComponentType<{ className?: string }>; size?: 'md' | 'lg' }) {
     return (
-        <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-sm bg-muted text-muted-foreground">
-            <Icon className="size-3.5" />
+        <span className={cn('inline-flex shrink-0 items-center justify-center bg-muted text-ink-secondary', size === 'lg' ? 'size-8 rounded-sm' : 'size-7 rounded-sm')}>
+            <Icon className={size === 'lg' ? 'size-4' : 'size-3.5'} />
         </span>
     )
 }
@@ -362,7 +375,7 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
     const placeVisual = (place: Place) => {
         const other = place.direct ? directWith.get(place.id) : undefined
         if (other) return personAvatar(other, place.name)
-        return <Tile icon={place.direct ? User : place.private ? Lock : Hash} />
+        return <Tile size="md" icon={place.direct ? User : place.private ? Lock : Hash} />
     }
     const badgeOf = (place: Place) => {
         const badge = unread.get(`${org.id}/${place.id}`)
@@ -371,8 +384,8 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
     const placeRow = (place: Place, kind: string | null) => (
         <>
             {placeVisual(place)}
-            <span className="min-w-0 truncate text-sm font-medium">{mark(place.name)}</span>
-            {kind && <span className="shrink-0 text-xs text-muted-foreground">{kind}</span>}
+            <span className={LABEL}>{mark(place.name)}</span>
+            {kind && <span className={META}>{kind}</span>}
             {place.archived && <Badge>archived</Badge>}
             {badgeOf(place)}
         </>
@@ -392,8 +405,8 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
                     pick: () => setQuery(q),
                     row: (
                         <>
-                            <Clock className="size-3.5 shrink-0 text-muted-foreground" />
-                            <span className="min-w-0 truncate text-sm">{q}</span>
+                            <Tile size="md" icon={Clock} />
+                            <span className={LABEL}>{q}</span>
                         </>
                     ),
                 })),
@@ -427,8 +440,8 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
                 row: (
                     <>
                         {personAvatar(org.memberId, names.get(org.memberId) ?? 'me', 'sm')}
-                        <span className="text-sm font-medium">me</span>
-                        <span className="text-sm text-muted-foreground">{key === 'from' ? 'messages you wrote' : 'messages that mention you'}</span>
+                        <span className={LABEL}>me</span>
+                        <span className={META}>{key === 'from' ? 'messages you wrote' : 'messages that mention you'}</span>
                     </>
                 ),
             })
@@ -441,7 +454,7 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
                 row: (
                     <>
                         {personAvatar(m.id, m.displayName, 'sm')}
-                        <span className="truncate text-sm font-medium">{m.displayName}</span>
+                        <span className={LABEL}>{m.displayName}</span>
                     </>
                 ),
             })
@@ -475,9 +488,9 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
             pick: () => complete(`has:${h.value}`, true),
             row: (
                 <>
-                    <h.icon className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
-                    <span className="w-20 shrink-0 font-mono text-xs">has:{h.value}</span>
-                    <span className="text-sm text-muted-foreground">Messages with {h.label}</span>
+                    <Tile size="md" icon={h.icon} />
+                    <span className="w-24 shrink-0 font-mono text-sm text-foreground">has:{h.value}</span>
+                    <span className={META}>Messages with {h.label}</span>
                 </>
             ),
         }))
@@ -529,8 +542,8 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
                 row: (
                     <>
                         {personAvatar(t.member.id, t.member.displayName)}
-                        <span className="truncate text-sm font-medium">{mark(t.member.displayName)}</span>
-                        <span className="text-xs text-muted-foreground">Person</span>
+                        <span className={LABEL}>{mark(t.member.displayName)}</span>
+                        <span className={META}>Person</span>
                     </>
                 ),
             })
@@ -551,8 +564,8 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
             pick: () => setMore(kind),
             row: (
                 <>
-                    <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
-                    <span className="text-sm text-muted-foreground">Show more {noun}</span>
+                    <ChevronDown className="size-4 shrink-0 text-ink-secondary" />
+                    <span className="text-sm font-medium text-ink-secondary">Show more {noun}</span>
                 </>
             ),
         }]
@@ -568,10 +581,10 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
         // A DM says so, and names the other person unless they wrote it.
         const label = !place.direct ? placeLabel(place)
             : author && author === directWith.get(id) ? 'Direct message' : `Direct message with ${place.name}`
-        return <span className="shrink-0 text-xs text-muted-foreground">{label}</span>
+        return <span className={cn(META, 'truncate')}>{label}</span>
     }
     const when = (iso: string) => (
-        <span className="ml-auto shrink-0 pl-2 text-xs text-muted-foreground" title={new Date(iso).toLocaleString()}>{hitDay(iso)}</span>
+        <span className={cn(META, 'ml-auto pl-3 tabular-nums')} title={new Date(iso).toLocaleString()}>{hitDay(iso)}</span>
     )
 
     // Conversations (2026-12-11, "search" in rowboat): one result per thread,
@@ -591,17 +604,18 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
             // Only the name matched: the conversation itself.
             return {
                 key: `t:${t.spaceId}/${t.threadRootId}`,
+                size: 'lg',
                 pick: () => goFromHit(t.spaceId, opensThread),
                 row: (
                     <>
                         <Tile icon={MessagesSquare} />
                         <span className="min-w-0 flex-1">
-                            <span className="flex items-baseline gap-1.5">
-                                <span className="min-w-0 truncate text-sm font-medium">{nameNode}</span>
+                            <span className="flex items-baseline gap-2">
+                                <span className={NAME}>{nameNode}</span>
                                 {whereLabel(t.spaceId)}
                                 {when(t.at)}
                             </span>
-                            <span className="block truncate text-sm text-muted-foreground">{t.replyCount > 0 ? replies(t.replyCount) : 'No replies yet'}</span>
+                            <span className={LINE}>{t.replyCount > 0 ? replies(t.replyCount) : 'No replies yet'}</span>
                         </span>
                     </>
                 ),
@@ -622,17 +636,18 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
             // A message on its own: its author leads, and its words follow.
             return {
                 key: `t:${t.spaceId}/${t.threadRootId}`,
+                size: 'lg',
                 pick: open,
                 row: (
                     <>
-                        {personAvatar(m.author.memberId, author)}
+                        {personAvatar(m.author.memberId, author, 'lg')}
                         <span className="min-w-0 flex-1">
-                            <span className="flex items-baseline gap-1.5">
-                                <span className="min-w-0 truncate text-sm font-medium">{byline}</span>
+                            <span className="flex items-baseline gap-2">
+                                <span className={NAME}>{byline}</span>
                                 {whereLabel(m.spaceId, m.author.memberId)}
                                 {when(m.postedAt)}
                             </span>
-                            <span className="block truncate text-sm text-muted-foreground">{mark(m.snippet)}</span>
+                            <span className={LINE}>{mark(m.snippet)}</span>
                         </span>
                     </>
                 ),
@@ -640,21 +655,22 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
         }
         return {
             key: `t:${t.spaceId}/${t.threadRootId}`,
+            size: 'lg',
             pick: open,
             row: (
                 <>
                     <Tile icon={MessagesSquare} />
                     <span className="min-w-0 flex-1">
-                        <span className="flex items-baseline gap-1.5">
-                            <span className="min-w-0 truncate text-sm font-medium">{nameNode}</span>
+                        <span className="flex items-baseline gap-2">
+                            <span className={NAME}>{nameNode}</span>
                             {whereLabel(m.spaceId)}
                             {t.matches > 1
                                 ? <Badge className="shrink-0">{t.matches} matches</Badge>
-                                : isRoot && t.replyCount > 0 && <span className="shrink-0 text-xs text-muted-foreground">· {replies(t.replyCount)}</span>}
+                                : isRoot && t.replyCount > 0 && <span className={META}>· {replies(t.replyCount)}</span>}
                             {when(m.postedAt)}
                         </span>
-                        <span className="block truncate text-sm text-muted-foreground">
-                            <span className="font-medium text-foreground">{byline}:</span> {mark(m.snippet)}
+                        <span className={LINE}>
+                            <span className="font-semibold text-foreground">{byline}:</span> {mark(m.snippet)}
                         </span>
                     </span>
                 </>
@@ -666,18 +682,19 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
         const slash = a.path.lastIndexOf('/')
         return {
             key: `a:${a.spaceId}/${a.id}`,
+            size: 'lg',
             pick: () => goFromHit(a.spaceId, board ? { kind: 'whiteboard', assetId: a.id } : { kind: 'file', assetId: a.id }),
             row: (
                 <>
                     <Tile icon={board ? PenTool : FileText} />
                     <span className="min-w-0 flex-1">
-                        <span className="flex items-baseline gap-1.5">
-                            <span className="min-w-0 truncate text-sm font-medium">{highlight(a.path.slice(slash + 1), words, 'wash')}</span>
-                            {slash > 0 && <span className="min-w-0 truncate text-xs text-muted-foreground">{a.path.slice(0, slash)}</span>}
+                        <span className="flex items-baseline gap-2">
+                            <span className={NAME}>{highlight(a.path.slice(slash + 1), words, 'wash')}</span>
+                            {slash > 0 && <span className={cn(META, 'min-w-0 shrink truncate')}>{a.path.slice(0, slash)}</span>}
                             {whereLabel(a.spaceId)}
                             {when(a.updatedAt)}
                         </span>
-                        <span className="block truncate text-sm text-muted-foreground">{a.snippet ? mark(a.snippet) : board ? 'Whiteboard' : 'File'}</span>
+                        <span className={LINE}>{a.snippet ? mark(a.snippet) : board ? 'Whiteboard' : 'File'}</span>
                     </span>
                 </>
             ),
@@ -778,42 +795,43 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
             // At the top the panel wraps the field: the input sits in its first row.
             top ? '-inset-x-2 -top-2 pt-[46px]' : 'right-0 top-full z-40 mt-1 w-[min(36rem,85vw)]',
         )}>
-            <div className="min-h-0 flex-1 overflow-y-auto p-1">
+            <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
                 {sections.map((s) => {
                     const from = at
                     at += s.items.length
                     return (
-                        <div key={s.label} className="pb-1">
-                            <div className="flex items-baseline justify-between gap-2 px-2 pb-1 pt-2 text-xs font-medium text-muted-foreground">
-                                {s.label}
-                                {s.note && <span className="truncate font-normal">{s.note}</span>}
+                        <section key={s.label} aria-label={s.label}>
+                            <div className="flex items-baseline justify-between gap-2 px-2 pb-1.5 pt-3">
+                                <SectionTitle as="h3" size="label">{s.label}</SectionTitle>
+                                {s.note && <span className="truncate text-xs text-muted-foreground">{s.note}</span>}
                             </div>
-                            {s.items.map((item, i) => {
-                                const index = from + i
-                                const button = (
-                                    <RowButton
-                                        key={item.key}
-                                        type="button"
-                                        selected={index === sel}
-                                        onMouseDown={(e) => e.preventDefault()}
-                                        onClick={item.pick}
-                                        onMouseMove={() => setSel(index)}
-                                        ref={index === sel ? (el) => el?.scrollIntoView({ block: 'nearest' }) : undefined}
-                                        className="flex items-center gap-2.5 px-2 py-1.5"
-                                    >
-                                        {item.row}
-                                    </RowButton>
-                                )
-                                return button
-                            })}
-                        </div>
+                            {/* The kit's rows (2026-12-11): its hover, its selected wash for the keyboard's row, the whole row a target. */}
+                            <List variant="plain">
+                                {s.items.map((item, i) => {
+                                    const index = from + i
+                                    return (
+                                        <ListRow key={item.key} size={item.size === 'lg' ? 'md' : 'sm'} selected={index === sel} onMouseMove={() => setSel(index)}>
+                                            <ListRowTarget
+                                                tabIndex={-1}
+                                                onMouseDown={(e) => e.preventDefault()}
+                                                onClick={item.pick}
+                                                ref={index === sel ? (el: HTMLButtonElement | null) => el?.scrollIntoView({ block: 'nearest' }) : undefined}
+                                                className="flex min-w-0 flex-1 items-center gap-3"
+                                            >
+                                                {item.row}
+                                            </ListRowTarget>
+                                        </ListRow>
+                                    )
+                                })}
+                            </List>
+                        </section>
                     )
                 })}
-                {status && <div className="px-2 py-4 text-center text-sm text-muted-foreground">{status}</div>}
+                {status && <div className="px-2 py-6 text-center text-sm text-ink-secondary">{status}</div>}
                 {query.trim() === '' && (
                     // The filters, as chips that type themselves: what narrows a search, one click away.
                     <div className="flex flex-wrap items-center gap-1.5 px-2 pb-2 pt-1" onMouseDown={(e) => e.preventDefault()}>
-                        <span className="pr-1 text-xs font-medium text-muted-foreground">Narrow with</span>
+                        <SectionTitle as="h3" size="label">Narrow with</SectionTitle>
                         {FILTER_HINTS.map((f) => (
                             <Button key={f.token} variant="outline" size="xs" pill tooltip={f.label} onClick={() => complete(f.token, f.token.startsWith('has:'))}>
                                 <f.icon className="size-3" />
@@ -823,7 +841,7 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
                     </div>
                 )}
             </div>
-            <div className="flex items-center gap-3 border-t border-border px-3 py-1.5 text-xs text-muted-foreground">
+            <div className="flex items-center gap-4 border-t border-border px-4 py-2 text-xs text-muted-foreground">
                 <span className="flex items-center gap-1"><Keycap>↑</Keycap><Keycap>↓</Keycap> Select</span>
                 <span className="flex items-center gap-1"><Keycap>↵</Keycap> Open</span>
                 {scopeChoices.length > 1 && <span className="flex items-center gap-1"><Keycap>Tab</Keycap> Scope</span>}
