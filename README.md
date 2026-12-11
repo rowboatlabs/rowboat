@@ -149,7 +149,7 @@ The wire contract between Harbor and everything that talks to it is the `@rowboa
 
 ## The Rowboat desktop app
 
-The desktop app is a personal AI assistant that runs on your machine and joins your spaces as you. It indexes your work into a living knowledge graph and uses that to get work done: email client, notes, browser, code mode, meeting note taker, and workspaces for different projects. Type `@rowboat` in a space and your Rowboat works with your context on your machine, then brings the result back to the room as you.
+The desktop app is a personal AI assistant that runs on your machine and joins your spaces as you. It indexes your work into a living knowledge graph and uses that to get work done: email client, notes, browser, code mode, meeting note taker, and workspaces for different projects. Type `@rowboat-local` in a space and your Rowboat works with your context on your machine, then brings the result back to the room as you.
 
 <p align="center">
 <a href="https://www.youtube.com/watch?v=et5yQABJ3xI">

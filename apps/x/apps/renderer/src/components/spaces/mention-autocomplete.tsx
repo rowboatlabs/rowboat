@@ -9,6 +9,7 @@ import { Card } from '@/components/kit/card'
 import { agentLabel } from '@/lib/agent-kinds'
 import { MemberAvatar } from '@/components/spaces/atoms'
 import { caretContext, type CaretContext } from '@/components/spaces/composer-editor'
+import { LOCAL_AGENT_HANDLE } from '@/components/spaces/composer-mention'
 import { useSpaceRefs } from '@/components/spaces/space-markdown'
 import { useOrgListings } from '@/hooks/use-space-boards'
 import { isAgentOffline, useAgentsOnline, useOrgRoster, useSpaceMembers } from '@/hooks/use-space-members'
@@ -105,7 +106,7 @@ export function useMentionAutocomplete(editor: Editor | null) {
         if (!match) return []
         const q = match.query
         const people: MentionCandidate[] = []
-        if (LOCAL_RUNTIME && 'rowboat'.startsWith(q)) people.push({ id: 'rowboat', label: 'rowboat', hint: 'your agent — acts only when asked', isAgent: true })
+        if (LOCAL_RUNTIME && LOCAL_AGENT_HANDLE.startsWith(q)) people.push({ id: 'rowboat', label: LOCAL_AGENT_HANDLE, hint: 'your agent — acts only when asked', isAgent: true })
         if ('here'.startsWith(q)) people.push({ id: 'here', label: 'here', hint: 'notify everyone online', isBroadcast: true })
         // This space's people first, then the rest of the org. Someone not in
         // this space can be named but is not notified (the org drops their

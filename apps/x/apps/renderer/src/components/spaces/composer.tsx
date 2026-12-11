@@ -107,8 +107,6 @@ export interface SlashCommand {
     choices?: (args: string) => SlashChoice[]
 }
 
-type CommandEntry = Omit<SlashCommand, 'run'> & { run?: SlashCommand['run'] }
-
 // Spaces redesign (2026-10-21): the formatting bar is hidden by default behind
 // the "Aa" toggle; the choice is per install, shared by every composer.
 const FORMATTING_OPEN_KEY = 'spaces:formattingOpen'
@@ -120,9 +118,6 @@ function readFormattingOpen(): boolean {
         return false
     }
 }
-
-/** Built into the composer itself: /ask rewrites to an @rowboat message and sends. */
-const ASK_COMMAND: CommandEntry = { name: 'ask', args: '<question>', hint: 'Ask your Rowboat — same as @rowboat' }
 
 /** A draft that IS a command: "/name" or "/name args". */
 const COMMAND_RE = /^\/([a-zA-Z]+)(?:\s+([\s\S]*))?$/
@@ -163,7 +158,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
     autoFocus?: boolean
     /** Called on every keystroke — drives the typing presence lease. */
     onType?: () => void
-    /** Prefill (e.g. "Ask @rowboat about this"); a new nonce re-applies it. `append` adds to the draft instead of replacing it. */
+    /** Prefill (e.g. "Ask @rowboat-local about this"); a new nonce re-applies it. `append` adds to the draft instead of replacing it. */
     seed?: { text: string; nonce: number; append?: boolean } | null
     /**
      * Persist the unsent text under this key (per install, like read marks) —
@@ -171,7 +166,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
      * clears it. Attachments are not persisted; they re-upload on return.
      */
     draftKey?: string
-    /** Surface-specific slash commands (a "/" draft opens the menu; /ask is built in). */
+    /** Surface-specific slash commands (a "/" draft opens the menu). */
     commands?: SlashCommand[]
     /**
      * The stream composer's Auto toggle (2026-09-22): on, Jev picks where the
@@ -423,8 +418,8 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
     // --- slash commands ------------------------------------------------------
     // "/name" (no space yet) filters the menu; "/name args" pins the matched
     // command's usage hint above the box; Enter runs it via send().
-    // /ask is your own Rowboat, which runs on your machine (LOCAL_RUNTIME).
-    const allCommands: CommandEntry[] = LOCAL_RUNTIME ? [ASK_COMMAND, ...commands] : commands
+    // The built-in /ask was removed 2026-12-11 (PR #1614): @rowboat-local is the one way to ask.
+    const allCommands = commands
     const cmdMenuMatch = /^\/([a-zA-Z]*)$/.exec(draft)
     const cmdQuery = cmdMenuMatch?.[1]?.toLowerCase() ?? null
     const cmdCandidates = cmdQuery !== null ? allCommands.filter((c) => c.name.startsWith(cmdQuery)) : []
@@ -463,14 +458,14 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
         void choice.run()
     }
 
-    const pickCommand = (c: CommandEntry) => {
+    const pickCommand = (c: SlashCommand) => {
         if (!editor) return
         if (c.args) {
             // Complete to "/name " — the person types the argument, Enter runs.
             editor.chain().focus().clearContent().insertContent({ type: 'text', text: `/${c.name} ` }).run()
         } else {
             editor.chain().clearContent().run()
-            if (c.run) void c.run('')
+            void c.run('')
         }
     }
 
@@ -601,14 +596,9 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                     toast(`Usage: /${found.name} ${found.args}`)
                     return
                 }
-                if (found.run) {
-                    editor?.chain().clearContent().run()
-                    setDraft('')
-                    await found.run(args)
-                    return
-                }
-                // Built-in /ask: rewrite and send through the normal path.
-                await send(`[@rowboat](#rowboat) ${args}`)
+                editor?.chain().clearContent().run()
+                setDraft('')
+                await found.run(args)
                 return
             }
         }

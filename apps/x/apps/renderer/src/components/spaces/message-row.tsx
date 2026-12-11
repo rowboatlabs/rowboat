@@ -748,7 +748,7 @@ function MessageRowImpl({
                 )}
                 {onAskRowboat && (
                     <ContextMenuItem onSelect={() => onAskRowboat(message)}>
-                        <Bot className="size-3.5 mr-2" /> Ask @rowboat about this
+                        <Bot className="size-3.5 mr-2" /> Ask @rowboat-local about this
                     </ContextMenuItem>
                 )}
                 {canEdit && (

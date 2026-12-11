@@ -542,7 +542,7 @@ Anatomy rules:
   dot on the avatar corner; typing = 3-dot pulse at `muted-foreground`.
 - **Files/images**: hairline card radius 10 — filetype badge (as §5), name
   14/500, meta 13 tertiary. Images clip to radius 10 with a hairline ring.
-- **The agent in the room**: @rowboat keeps the assistant identity — round
+- **The agent in the room**: @rowboat-local keeps the assistant identity — round
   ink-dark avatar, `progress` activity glyph beside the name while
   running. Its prose renders like any member's; no bubble.
 
