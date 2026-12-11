@@ -2088,6 +2088,15 @@ export const MIGRATIONS: Migration[] = [
     id: '084-memberships-by-member',
     statements: [`create index if not exists memberships_member on memberships (member_id, space_id)`],
   },
+  {
+    // Threads in search (2026-12-11): a session is found by its title, which
+    // lives on its root message. An expression index, not a generated column,
+    // so the messages table is not rewritten to add it.
+    id: '085-session-title-search',
+    statements: [
+      `create index if not exists messages_session_search on messages using gin (to_tsvector('simple', session_title)) where session_title is not null`,
+    ],
+  },
 ];
 
 /**

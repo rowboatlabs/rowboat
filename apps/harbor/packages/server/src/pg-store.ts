@@ -44,6 +44,7 @@ import {
   type AssetVersionData,
   type MessageSearchRow,
   type SearchScope,
+  type ThreadSearchRow,
   type Store,
   type StoredAgentCredential,
   StoredAgentHosting,
@@ -1667,13 +1668,8 @@ export class PgStore implements Store {
       where ms.member_id = ${param(scope.memberId)} and s.org_id = ${param(this.orgId)})`;
   }
 
-  async searchMessages(scope: SearchScope, query: SearchQuery, limit: number): Promise<MessageSearchRow[]> {
-    if (query.terms.length === 0 && !query.filtered) return [];
-    const params: unknown[] = [];
-    const param = (v: unknown) => {
-      params.push(v);
-      return `$${params.length}`;
-    };
+  /** The conditions a message search hit meets: the scope, the words (or, filters alone, any live message), the filters. */
+  private messageMatchSql(scope: SearchScope, query: SearchQuery, param: (v: unknown) => string): string[] {
     const where = [this.searchScopeSql(scope, 'm', param)];
     if (query.terms.length > 0) {
       const [groups, wholes] = tsqueryArgs(query);
@@ -1693,6 +1689,17 @@ export class PgStore implements Store {
       );
     }
     for (const kind of filters.has) where.push(`m.body ~ ${param(HAS_PATTERNS[kind])}`);
+    return where;
+  }
+
+  async searchMessages(scope: SearchScope, query: SearchQuery, limit: number): Promise<MessageSearchRow[]> {
+    if (query.terms.length === 0 && !query.filtered) return [];
+    const params: unknown[] = [];
+    const param = (v: unknown) => {
+      params.push(v);
+      return `$${params.length}`;
+    };
+    const where = this.messageMatchSql(scope, query, param);
     // Offsets only compare within one space; across spaces, time orders them.
     const order = 'spaceId' in scope ? 'm.stream_offset desc' : 'm.posted_at desc, m.id desc';
     const rows = await this.sql.query<MessageRow>(
@@ -1701,6 +1708,60 @@ export class PgStore implements Store {
       params,
     );
     return rows.map((r) => ({ message: rowToMessage(r), snippet: snippetAround(r.body, query) }));
+  }
+
+  /**
+   * Threads (2026-12-11): the message matches grouped by thread root, joined
+   * to the threads whose discussion or session title matches the words (the
+   * session's through migration 085's index). A filtered query is about
+   * messages, so it names nothing.
+   */
+  async searchThreads(scope: SearchScope, query: SearchQuery, limit: number): Promise<ThreadSearchRow[]> {
+    if (query.terms.length === 0 && !query.filtered) return [];
+    const params: unknown[] = [];
+    const param = (v: unknown) => {
+      params.push(v);
+      return `$${params.length}`;
+    };
+    const where = this.messageMatchSql(scope, query, param);
+    let named = 'select null::text as space_id, null::text as root_id where false';
+    if (!query.filtered && query.terms.length > 0) {
+      const [groups, wholes] = tsqueryArgs(query);
+      const tsq = tsquerySql(param(groups), param(wholes));
+      named = `select t.space_id, t.root_message_id as root_id from topics t
+          where ${this.searchScopeSql(scope, 't', param)} and t.title_tsv @@ ${tsq}
+        union
+        select s.space_id, s.id as root_id from messages s
+          where ${this.searchScopeSql(scope, 's', param)} and s.session_title is not null
+            and to_tsvector('simple', s.session_title) @@ ${tsq}`;
+    }
+    const rows = await this.sql.query<MessageRow & { matches: number; best_id: string | null; title_match: boolean; hit_at: string }>(
+      `with hits as (
+         select m.space_id, coalesce(m.thread_root, m.id) as root_id, m.id, m.posted_at
+         from messages m where ${where.join(' and ')}
+       ), grouped as (
+         select space_id, root_id, count(*)::int as matches, max(posted_at) as last_match_at,
+                (array_agg(id order by posted_at desc, id desc))[1] as best_id
+         from hits group by space_id, root_id
+       ), named as (${named}
+       ), threads as (
+         select coalesce(g.space_id, n.space_id) as space_id, coalesce(g.root_id, n.root_id) as root_id,
+                coalesce(g.matches, 0) as matches, g.last_match_at, g.best_id, (n.root_id is not null) as title_match
+         from grouped g full outer join named n on n.space_id = g.space_id and n.root_id = g.root_id
+       )
+       select r.*, x.matches, x.best_id, x.title_match, coalesce(x.last_match_at, r.last_reply_at, r.posted_at) as hit_at
+       from threads x join messages r on r.space_id = x.space_id and r.id = x.root_id
+       order by x.title_match desc, x.matches desc, hit_at desc, r.id desc
+       limit ${param(limit)}`,
+      params,
+    );
+    return rows.map((r) => ({
+      root: rowToMessage(r),
+      matches: r.matches,
+      ...(r.best_id ? { bestId: r.best_id } : {}),
+      titleMatch: r.title_match,
+      at: r.hit_at,
+    }));
   }
 
   async searchTopics(scope: SearchScope, query: SearchQuery, limit: number): Promise<Topic[]> {

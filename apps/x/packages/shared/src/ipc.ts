@@ -4589,7 +4589,7 @@ export const ipcSchemas = {
       orgId: z.string(),
       spaceId: z.string(),
       q: z.string(),
-      kinds: z.array(z.enum(['messages', 'topics', 'assets'])).optional(),
+      kinds: z.array(z.enum(['messages', 'topics', 'assets', 'threads'])).optional(),
       /** Per-category cap (org default 10, max 50). */
       limit: z.number().optional(),
     }),
@@ -4602,7 +4602,7 @@ export const ipcSchemas = {
       orgId: z.string(),
       spaceId: z.string().optional(),
       q: z.string(),
-      kinds: z.array(z.enum(['messages', 'topics', 'assets'])).optional(),
+      kinds: z.array(z.enum(['messages', 'topics', 'assets', 'threads'])).optional(),
       /** Per-category cap (org default 10, max 50). */
       limit: z.number().optional(),
     }),

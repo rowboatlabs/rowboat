@@ -35,7 +35,7 @@ const org = {
     directLabels: { D1: 'Harsh Verma' },
 } as unknown as OrgWithSpaces
 
-const EMPTY: spaces.SearchResults = { messages: [], topics: [], assets: [], truncated: { messages: false, topics: false, assets: false } }
+const EMPTY: spaces.SearchResults = { messages: [], topics: [], assets: [], threads: [], truncated: { messages: false, topics: false, assets: false, threads: false } }
 const hit = (spaceId: string, id: string, snippet: string): spaces.MessageSearchHit => ({
     spaceId,
     messageId: id,
@@ -44,6 +44,10 @@ const hit = (spaceId: string, id: string, snippet: string): spaces.MessageSearch
     snippet,
     postedAt: '2026-11-06T10:00:00.000Z',
     offset: 1,
+})
+/** A thread of one: a lone message with no replies and no name. */
+const lone = (h: spaces.MessageSearchHit, extra: Partial<spaces.ThreadSearchHit> = {}): spaces.ThreadSearchHit => ({
+    spaceId: h.spaceId, threadRootId: h.threadRootId, titleMatch: false, rootText: h.snippet, replyCount: 0, matches: 1, hit: h, at: h.postedAt, ...extra,
 })
 const invoke = vi.fn(async (_channel: string, _args: Record<string, unknown>): Promise<spaces.SearchResults> => EMPTY)
 
@@ -77,12 +81,12 @@ describe('SpacesSearchBar', () => {
         expect(input).toHaveAttribute('placeholder', 'Search Acme')
         expect(screen.getByRole('button', { name: /Search all of Acme/ })).toHaveAttribute('aria-pressed', 'true')
         fireEvent.change(input, { target: { value: 'budget' } })
-        await waitFor(() => expect(lastAsk()).toEqual(['spaces:searchOrg', { orgId: 'org-1', q: 'budget', limit: 5 }]))
+        await waitFor(() => expect(lastAsk()).toEqual(['spaces:searchOrg', { orgId: 'org-1', q: 'budget', kinds: ['threads', 'assets'], limit: 5 }]))
 
         fireEvent.keyDown(input, { key: 'Tab' })
         expect(screen.getByRole('button', { name: /Search #general for budget/ })).toHaveAttribute('aria-pressed', 'true')
         expect(input).toHaveAttribute('placeholder', 'Search #general')
-        await waitFor(() => expect(lastAsk()).toEqual(['spaces:searchOrg', { orgId: 'org-1', spaceId: 'S1', q: 'budget', limit: 5 }]))
+        await waitFor(() => expect(lastAsk()).toEqual(['spaces:searchOrg', { orgId: 'org-1', spaceId: 'S1', q: 'budget', kinds: ['threads', 'assets'], limit: 5 }]))
     })
 
     it('offers no scope rows when no space is open: the org is the one search', () => {
@@ -99,19 +103,46 @@ describe('SpacesSearchBar', () => {
         expect(input.value).toBe('')
         expect(input).toHaveAttribute('placeholder', 'Search #design')
         fireEvent.change(input, { target: { value: 'budget' } })
-        await waitFor(() => expect(lastAsk()).toEqual(['spaces:searchOrg', { orgId: 'org-1', spaceId: 'S2', q: 'budget', limit: 5 }]))
+        await waitFor(() => expect(lastAsk()).toEqual(['spaces:searchOrg', { orgId: 'org-1', spaceId: 'S2', q: 'budget', kinds: ['threads', 'assets'], limit: 5 }]))
         fireEvent.change(input, { target: { value: '' } })
         fireEvent.keyDown(input, { key: 'Backspace' })
         expect(input).toHaveAttribute('placeholder', 'Search Acme')
     })
 
     it('labels hits with their space and opens them there', async () => {
-        invoke.mockResolvedValue({ ...EMPTY, messages: [hit('S2', 'm1', 'the budget draft')] })
+        invoke.mockResolvedValue({ ...EMPTY, threads: [lone(hit('S2', 'm1', 'the budget draft'))] })
         const input = mount()
         fireEvent.change(input, { target: { value: 'budget' } })
         await waitFor(() => expect(screen.getByText('#design')).toBeTruthy())
         fireEvent.click(screen.getByText(/draft/))
         expect(onOpen).toHaveBeenCalledWith('S2', { kind: 'general' })
+        invoke.mockResolvedValue(EMPTY)
+    })
+
+    // Conversations (2026-12-11): one card per thread, named, with how many more matched.
+    it('shows a thread once, named, with the rest of its matches counted', async () => {
+        const reply = { ...hit('S1', 'm9', 'the budget for Q3'), threadRootId: 'r1' }
+        invoke.mockResolvedValue({ ...EMPTY, threads: [
+            lone(reply, { threadRootId: 'r1', rootText: 'Planning the offsite\nmore', replyCount: 6, matches: 4 }),
+            { spaceId: 'S2', threadRootId: 'r2', title: 'Budget review', titleMatch: true, replyCount: 2, matches: 0, at: '2026-11-06T10:00:00.000Z' },
+        ] })
+        const input = mount()
+        fireEvent.change(input, { target: { value: 'budget' } })
+        expect(await screen.findByText('+3 more in this thread')).toBeTruthy()
+        expect(screen.getByText(/in Planning the offsite/)).toBeTruthy()
+        expect(screen.getByText('2 replies', { exact: false })).toBeTruthy()
+        fireEvent.click(screen.getByText('Review', { exact: false }))
+        expect(onOpen).toHaveBeenCalledWith('S2', { kind: 'thread', rootMessageId: 'r2' })
+        invoke.mockResolvedValue(EMPTY)
+    })
+
+    it('shows a lone message as itself, with no thread around it', async () => {
+        invoke.mockResolvedValue({ ...EMPTY, threads: [lone(hit('S1', 'm1', 'a budget question'))] })
+        const input = mount()
+        fireEvent.change(input, { target: { value: 'budget' } })
+        await screen.findByText(/question/)
+        expect(screen.queryByText(/ in /)).toBeNull()
+        expect(screen.queryByText(/more in this thread/)).toBeNull()
         invoke.mockResolvedValue(EMPTY)
     })
 
@@ -131,7 +162,7 @@ describe('SpacesSearchBar', () => {
     })
 
     it('keeps the query that found an opened hit among the recent searches', async () => {
-        invoke.mockResolvedValue({ ...EMPTY, messages: [hit('S2', 'm1', 'the budget draft')] })
+        invoke.mockResolvedValue({ ...EMPTY, threads: [lone(hit('S2', 'm1', 'the budget draft'))] })
         const input = mount()
         fireEvent.change(input, { target: { value: 'budget' } })
         fireEvent.click(await screen.findByText(/draft/))
@@ -153,11 +184,11 @@ describe('SpacesSearchBar', () => {
     })
 
     it('sends filters as typed, and a filter alone is a search', async () => {
-        invoke.mockResolvedValueOnce({ ...EMPTY, messages: [hit('S1', 'm1', 'see https://example.com')] })
+        invoke.mockResolvedValueOnce({ ...EMPTY, threads: [lone(hit('S1', 'm1', 'see https://example.com'))] })
         const input = mount()
         fireEvent.change(input, { target: { value: 'from:me has:link ' } })
         await waitFor(() => expect(screen.getByText(/example\.com/)).toBeTruthy())
-        expect(invoke).toHaveBeenCalledWith('spaces:searchOrg', { orgId: 'org-1', q: 'from:me has:link', limit: 20 })
+        expect(invoke).toHaveBeenCalledWith('spaces:searchOrg', { orgId: 'org-1', q: 'from:me has:link', kinds: ['threads', 'assets'], limit: 20 })
     })
 
     it('leaves a half-typed filter, and in:#, out of the search', () => {
@@ -167,12 +198,12 @@ describe('SpacesSearchBar', () => {
     })
 
     it('Show more widens one section to the org cap', async () => {
-        invoke.mockResolvedValueOnce({ ...EMPTY, messages: [hit('S1', 'm1', 'budget one')], truncated: { ...EMPTY.truncated, messages: true } })
+        invoke.mockResolvedValueOnce({ ...EMPTY, threads: [lone(hit('S1', 'm1', 'budget one'))], truncated: { ...EMPTY.truncated, threads: true } })
         const input = mount()
         fireEvent.change(input, { target: { value: 'budget' } })
         fireEvent.click(await screen.findByText('Show more messages'))
         await waitFor(() =>
-            expect(lastAsk()).toEqual(['spaces:searchOrg', { orgId: 'org-1', q: 'budget', kinds: ['messages'], limit: 50 }]),
+            expect(lastAsk()).toEqual(['spaces:searchOrg', { orgId: 'org-1', q: 'budget', kinds: ['threads'], limit: 50 }]),
         )
     })
 

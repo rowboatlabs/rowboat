@@ -19,8 +19,8 @@ function page(space: SpaceRef, partial: Partial<spaces.SearchResults>, truncated
     return {
         space,
         results: {
-            messages: [], topics: [], assets: [],
-            truncated: { messages: truncated, topics: false, assets: false },
+            messages: [], topics: [], assets: [], threads: [],
+            truncated: { messages: truncated, topics: false, assets: false, threads: false },
             ...partial,
         },
     }
@@ -63,7 +63,8 @@ describe('pagesOf', () => {
             messages: [{ ...message('m1', '2026-09-02T00:00:00Z'), spaceId: 'design' }, { ...message('m2', '2026-09-01T00:00:00Z'), spaceId: 'new' }],
             topics: [{ topic: { ...topic('t1').topic, spaceId: 'eng' } }],
             assets: [{ ...asset('a.md', '2026-09-01T00:00:00Z'), spaceId: 'design' }],
-            truncated: { messages: true, topics: false, assets: false },
+            threads: [],
+            truncated: { messages: true, topics: false, assets: false, threads: false },
         }
         const pages = pagesOf([design, eng], results)
         expect(pages.map((p) => [p.space.spaceId, p.results.messages.length, p.results.topics.length, p.results.assets.length])).toEqual([
