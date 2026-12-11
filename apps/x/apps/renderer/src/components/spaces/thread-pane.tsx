@@ -1480,7 +1480,7 @@ export function ThreadPane({
                     the day divider's. Without it the opener read as just another message. */}
                 {(replyCountLabel > 0 || hasMore) && (
                     <div className="spaces-thread-count">
-                        <span className="text-xs font-medium text-muted-foreground">
+                        <span className="text-xs font-semibold text-ink-secondary">
                             {replyCountLabel} {replyCountLabel === 1 ? 'reply' : 'replies'}
                         </span>
                         {hasMore && (
