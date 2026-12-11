@@ -9,7 +9,7 @@ import { useSpacesUnreadCounts } from '@/hooks/use-space-chat'
 import type { OrgWithSpaces } from '@/hooks/use-spaces'
 
 /** Stable space/people navigation. Space contents live in the top strip. */
-export function SpaceRail({ org, spaceId, onOpenSpace, onOpenBrowse, onOpenSettings, onOpenThread, onOpenSpaceThreads, selectedThreadId, onOpenThreads, threadsActive = false, onOpenActivity, activityActive = false, onOpenAgents, agentsActive = false, open, onTogglePin, peekRef, edgeless = false, search, account }: {
+export function SpaceRail({ org, spaceId, onOpenSpace, onOpenBrowse, onOpenSettings, onOpenThread, onOpenSpaceThreads, selectedThreadId, onOpenThreads, threadsActive = false, onOpenActivity, activityActive = false, onOpenAgents, agentsActive = false, open, onTogglePin, peekRef, edgeless = false, toggle = true, account }: {
     org: OrgWithSpaces
     spaceId: string
     onOpenSpace: (orgId: string, spaceId: string) => void
@@ -32,8 +32,8 @@ export function SpaceRail({ org, spaceId, onOpenSpace, onOpenBrowse, onOpenSetti
     peekRef?: RefObject<SecondaryRailPeek | null>
     /** The header's "Show sidebar" button is the way in; no edge sliver. */
     edgeless?: boolean
-    /** The org's search row, under the server switcher (the web, 2026-12-11). */
-    search?: ReactNode
+    /** Draw the rail's own collapse/lock toggle. False where a top bar holds the one toggle (the web, 2026-12-10). */
+    toggle?: boolean
     /** Your account row, from the host (its menu rows differ on the web and the desktop); sits at the foot (2026-11-09). */
     account?: ReactNode
 }) {
@@ -48,9 +48,8 @@ export function SpaceRail({ org, spaceId, onOpenSpace, onOpenBrowse, onOpenSetti
                 {/* Docked: the close. Peeked: the lock. The lock lives here, in the drawer, because
                     the drawer slides out over the header's own button (2026-11-09, the sidebar beside
                     the content), so that button can preview the rail but not dock it. */}
-                <SecondaryRailToggle open={open} onToggle={togglePin} shortcut={SHORTCUTS.toggleSidebar} />
+                {toggle && <SecondaryRailToggle open={open} onToggle={togglePin} shortcut={SHORTCUTS.toggleSidebar} />}
             </div>
-            {search && <div className="shrink-0 px-2 pb-2">{search}</div>}
             {/* A column, so the navigation can pin its Invite row to the foot. */}
             <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-2">
                 {/* Browse is the Spaces heading's action (2026-12-07); its own row here repeated the heading. */}

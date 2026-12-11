@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { spaces } from '@x/shared'
 import type { OrgWithSpaces } from '@/hooks/use-spaces'
@@ -51,7 +51,7 @@ const lone = (h: spaces.MessageSearchHit, extra: Partial<spaces.ThreadSearchHit>
 })
 const invoke = vi.fn(async (_channel: string, _args: Record<string, unknown>): Promise<spaces.SearchResults> => EMPTY)
 
-import { SearchRow, serverQueryOf, SpacesSearchBar } from './spaces-search-bar'
+import { serverQueryOf, SpacesSearchBar } from './spaces-search-bar'
 
 beforeEach(() => {
     invoke.mockClear()
@@ -65,10 +65,7 @@ afterEach(cleanup)
 const onOpen = vi.fn()
 const mount = (props: { spaceId?: string; active?: boolean } = {}) => {
     onOpen.mockClear()
-    const openRef: { current: (() => void) | null } = { current: null }
-    render(<SpacesSearchBar org={org} spaceId={'spaceId' in props ? props.spaceId : 'S1'} active={props.active ?? true} onOpen={onOpen} openRef={openRef} />)
-    // The sidebar's row opens the dialog through openRef (2026-12-11).
-    act(() => openRef.current?.())
+    render(<SpacesSearchBar org={org} spaceId={'spaceId' in props ? props.spaceId : 'S1'} active={props.active ?? true} onOpen={onOpen} />)
     const input = screen.getByRole('textbox', { name: 'Search' })
     fireEvent.focus(input)
     return input as HTMLInputElement
@@ -208,30 +205,14 @@ describe('SpacesSearchBar', () => {
     })
 
     it('⌘K opens it while Spaces is on screen, and leaves it to the palette otherwise', () => {
-        render(<SpacesSearchBar org={org} spaceId="S1" active={false} onOpen={onOpen} />)
+        const input = mount({ active: false })
+        input.blur()
         fireEvent.keyDown(window, { key: 'k', metaKey: true })
-        expect(screen.queryByRole('textbox', { name: 'Search' })).toBeNull()
+        expect(document.activeElement).not.toBe(input)
         cleanup()
-        render(<SpacesSearchBar org={org} spaceId="S1" active onOpen={onOpen} />)
-        expect(screen.queryByRole('textbox', { name: 'Search' })).toBeNull()
+        const live = mount({ active: true })
+        live.blur()
         fireEvent.keyDown(window, { key: 'k', metaKey: true })
-        expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Search' }))
-    })
-
-    // The web keeps search in the sidebar (2026-12-11, "search" in rowboat): the row opens the
-    // field and its results in a dialog over the page, and leaving the field closes it.
-    it('opens into a dialog, and closes when the field loses focus', () => {
-        const input = mount()
-        expect(screen.getByRole('dialog', { name: 'Search' })).toContainElement(input)
-        expect(document.activeElement).toBe(input)
-        fireEvent.blur(input)
-        expect(screen.queryByRole('dialog', { name: 'Search' })).toBeNull()
-    })
-
-    it('SearchRow opens the search it is given', () => {
-        const open = vi.fn()
-        render(<SearchRow onOpen={open} />)
-        fireEvent.click(screen.getByRole('button', { name: 'Search' }))
-        expect(open).toHaveBeenCalled()
+        expect(document.activeElement).toBe(live)
     })
 })
