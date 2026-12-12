@@ -435,19 +435,50 @@
    16px corners, hairline ring and soft shadow as the main sidebar (sidebar.css). */
 .rowboat-floating-rail { box-shadow: var(--shadow-md); }
 
-/* Tasks (2026-12-01, "pods, org charts and tasks"). A status is a dot and a
-   word: the colours are the stream's own (link, alert, the "you" amber, success)
-   and the dot never stands alone, so no status is told by colour only. */
+/* Tasks (2026-12-01, "pods, org charts and tasks"; calmer since 2026-12-13,
+   the prototype merged in #1668). A status is a glyph whose shape carries it
+   (TaskStatusGlyph); the colours are the stream's own (link, alert, the "you"
+   amber, success) and only confirm it. Everything else is one ink and hairlines. */
+.space-task-glyph { color: var(--muted-foreground); }
+.space-task-glyph[data-status='in_progress'] { color: var(--link); }
+.space-task-glyph[data-status='blocked'] { color: var(--destructive); }
+.space-task-glyph[data-status='in_review'] { color: var(--warning); }
+.space-task-glyph[data-status='done'] { color: var(--success); }
+.space-task-glyph[data-status='cancelled'] { color: var(--ink-faint); }
+/* The dot is the glyph's small form, where a status sits beside a name in a tight space (the org chart, a picker chip). */
 .space-task-dot { flex: none; width: 7px; height: 7px; border-radius: var(--radius-full); background: var(--muted-foreground); }
 .space-task-dot[data-status='open'] { background: transparent; box-shadow: inset 0 0 0 1.5px var(--muted-foreground); }
 .space-task-dot[data-status='in_progress'] { background: var(--link); }
 .space-task-dot[data-status='blocked'] { background: var(--destructive); }
 .space-task-dot[data-status='in_review'] { background: var(--warning); }
 .space-task-dot[data-status='done'] { background: var(--success); }
-/* A column lights while a card is dragged over it, so the drop has a target before it lands. */
-.space-task-column[data-drop='true'] { background: color-mix(in srgb, var(--link) 8%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--link) 35%, transparent); }
-.space-task-tile:hover { border-color: color-mix(in srgb, var(--foreground) 22%, transparent); }
+/* A board column has no wash: it lights only while a card is dragged over it, so the drop has a target before it lands. */
+.space-task-column { transition: background-color 150ms; }
+.space-task-column[data-drop='true'] { background: var(--accent); }
+.space-task-tile { padding: 11px 13px 10px; border-radius: var(--radius-lg); transition: border-color 150ms; }
+.space-task-tile:hover { border-color: color-mix(in srgb, var(--foreground) 20%, transparent); }
+.space-task-tile[data-selected] { border-color: var(--muted-foreground); }
 .space-task-tile:has(.space-task-open:focus-visible) { outline: 2px solid var(--ring); outline-offset: 1px; }
+/* No one has it: an empty ring the size of a face. */
+.space-task-face-none { flex: none; width: 20px; height: 20px; border-radius: var(--radius-full); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--foreground) 22%, transparent); }
+/* List and Done rows: a hairline between rows, inset from the glyph, that a hovered or selected row hides. */
+.space-task-rows > li { position: relative; border-radius: var(--radius-md); }
+.space-task-rows > li + li::before { content: ''; position: absolute; top: 0; left: 2.75rem; right: 0.75rem; height: 1px; background: var(--border); }
+.space-task-rows > li:hover::before, .space-task-rows > li:hover + li::before,
+.space-task-rows > li[data-selected]::before, .space-task-rows > li[data-selected] + li::before { opacity: 0; }
+/* A group in the List, a day in Done: a band that stays while its rows scroll under it. */
+.space-task-group { position: sticky; top: 0; z-index: 2; background: var(--background); }
+.space-task-group[data-open='false'] .space-task-chevron { transform: rotate(-90deg); opacity: 1; }
+.space-task-chevron { transition: transform 200ms cubic-bezier(.32,.72,0,1), opacity 120ms; opacity: 0; }
+.space-task-group:hover .space-task-chevron, .space-task-group:focus-visible .space-task-chevron { opacity: 1; }
+/* An output of a finished task: a quiet chip that links. */
+.space-task-output { display: inline-flex; max-width: 100%; height: 22px; align-items: center; gap: 5px; padding: 0 8px; border-radius: var(--radius-sm); border: 1px solid var(--border);
+  color: var(--ink-secondary); font-size: var(--text-xs); white-space: nowrap; text-decoration: none; transition: border-color 120ms, color 120ms; }
+.space-task-output:hover { color: var(--foreground); border-color: color-mix(in srgb, var(--foreground) 22%, transparent); }
+/* The task sheet (2026-12-13): a task opens beside the board, which stays in view, sliding in from the right. */
+.space-task-sheet { background: var(--raised); border-radius: var(--radius-xl); box-shadow: var(--shadow-lg), 0 0 0 1px var(--border); animation: space-task-sheet-in 420ms cubic-bezier(.32,.72,0,1); }
+@keyframes space-task-sheet-in { from { transform: translateX(24px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .space-task-sheet { animation: none; } .space-task-chevron { transition: none; } }
 /* A task's description or result where only a few lines fit: its Markdown, cut
    off after --task-excerpt-lines. The clamp gives the ellipsis; the height is the
    limit that holds when the Markdown is not plain lines (a code block, a list). */

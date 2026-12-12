@@ -40,8 +40,8 @@ describe('My tasks', () => {
         expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['#launch1', '#docs2', 'Gagan1'])
         const docs = screen.getByRole('region', { name: 'docs' })
         expect(within(docs).getAllByRole('listitem').map((row) => within(row).getAllByRole('button')[0]!.textContent)).toEqual(['Task b', 'Task d'])
-        expect(docs).toHaveTextContent('Blocked: needs a key')
-        expect(screen.getByRole('region', { name: 'launch' })).toHaveTextContent('Due Dec 10')
+        expect(docs).toHaveTextContent('needs a key')
+        expect(screen.getByRole('region', { name: 'launch' })).toHaveTextContent('Dec 10')
     })
 
     it('marks a task that is the caller’s to review, not to do', () => {

@@ -168,7 +168,10 @@ describe('a tile and a row', () => {
     it('a row says the same things, with its status in words', () => {
         render(<SpaceMembersProvider members={names}><ul><TaskRow task={task({ status: 'blocked', blocked: 'waiting on legal', assignee: 'bot' })} refs={[]} onOpen={() => {}} /></ul></SpaceMembersProvider>)
         expect(screen.getByText('Blocked')).toBeInTheDocument()
+        expect(screen.getByRole('listitem')).not.toHaveTextContent('Blocked: ')
         expect(screen.getByText('waiting on legal')).toBeInTheDocument()
+        // The why line is the reason alone (2026-12-13): the glyph and the word beside it already say blocked.
+        expect(screen.getByRole('listitem')).not.toHaveTextContent('Blocked: ')
         expect(screen.getByText('Release Bot')).toBeInTheDocument()
         expect(screen.queryByRole('button', { name: 'Take' })).not.toBeInTheDocument()
     })
@@ -185,23 +188,23 @@ describe('a finished task in the Done view', () => {
         }), onOpen)
         expect(container.querySelector('[data-task-excerpt] code')).toHaveTextContent('210 ms')
         expect(screen.getByRole('link', { name: 'Report' })).toHaveAttribute('href', 'https://example.com/report')
-        expect(screen.getByText('Release Bot')).toBeInTheDocument()
+        expect(screen.getAllByText('Release Bot').length).toBeGreaterThan(0)
+        // Who approved it is the tooltip on who had it, and what a screen reader says (2026-12-13).
         expect(screen.getByText('Approved by Arjun')).toBeInTheDocument()
         expect(container.querySelector('time')).toHaveAttribute('datetime', later(90))
-        expect(container.querySelector('time')).toHaveTextContent(/^Finished /)
+        expect(container.querySelector('time')).toHaveAttribute('title', expect.stringMatching(/^Finished /))
         fireEvent.click(screen.getByRole('button', { name: 'Ship the launch' }))
         expect(onOpen).toHaveBeenCalled()
     })
 
-    it('names who marked a task with no reviewer done, and says so when no result was written', () => {
+    it('names who marked a task with no reviewer done', () => {
         entry(task({ status: 'done', assignee: 'gagan', updatedAt: later(5), updatedBy: { memberId: 'gagan', actingMode: 'direct' } }))
         expect(screen.getByText('Marked done by Gagan')).toBeInTheDocument()
-        expect(screen.getByText('No result was written.')).toBeInTheDocument()
     })
 
     it('shows a cancelled task as cancelled, by whom', () => {
         const { container } = entry(task({ status: 'cancelled', reviewer: 'arjun', updatedAt: later(5), updatedBy: { memberId: 'gagan', actingMode: 'direct' } }))
-        expect(container.querySelector('time')).toHaveTextContent(/^Cancelled /)
+        expect(container.querySelector('time')).toHaveAttribute('title', expect.stringMatching(/^Cancelled /))
         expect(screen.getByText('Cancelled by Gagan')).toBeInTheDocument()
         expect(screen.queryByText(/Approved by/)).not.toBeInTheDocument()
         expect(screen.getByText('Unassigned')).toBeInTheDocument()
@@ -211,7 +214,7 @@ describe('a finished task in the Done view', () => {
         const now = new Date(2026, 11, 10, 9, 0)
         expect(finishedDay(new Date(2026, 11, 10, 0, 5).toISOString(), now)).toBe('Today')
         expect(finishedDay(new Date(2026, 11, 9, 23, 55).toISOString(), now)).toBe('Yesterday')
-        expect(finishedDay(new Date(2026, 11, 1, 12, 0).toISOString(), now)).toMatch(/Dec 1$/)
+        expect(finishedDay(new Date(2026, 11, 1, 12, 0).toISOString(), now)).toBe(new Date(2026, 11, 1, 12, 0).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }))
         expect(finishedDay(new Date(2025, 11, 1, 12, 0).toISOString(), now)).toMatch(/2025/)
     })
 })

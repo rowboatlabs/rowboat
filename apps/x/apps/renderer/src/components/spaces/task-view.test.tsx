@@ -112,8 +112,12 @@ describe('the task view', () => {
     it('offers each member the moves Harbor will accept from them', () => {
         // No one has it: anyone takes it, and with no reviewer anyone finishes it.
         const { unmount } = mount(task())
-        expect(['Take', 'Mark done', 'Send for review', 'Hand on', 'Mark blocked'].map((n) => !!button(n))).toEqual([true, true, true, true, true])
-        expect([button('Approve'), button('Send back'), button('Reopen')]).toEqual([null, null, null])
+        // Two moves as buttons, the next ones; the rest behind ⋯ (2026-12-13).
+        expect(['Take', 'Mark done'].map((n) => !!button(n))).toEqual([true, true])
+        expect([button('Approve'), button('Send back'), button('Reopen'), button('Send for review')]).toEqual([null, null, null, null])
+        fireEvent.pointerDown(screen.getByRole('button', { name: 'More task actions' }), { button: 0, ctrlKey: false })
+        expect(screen.getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Send for review', 'Hand on…', 'Mark blocked…', 'Cancel task…'])
+        fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
         unmount()
         resetTaskStore()
         // In review, to its reviewer: approve it or send it back.
