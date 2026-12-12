@@ -24,8 +24,8 @@ import { PollCard, applyPollVote } from '@/components/poll-card';
 import { ApprovalCard } from '@/components/approval-card';
 import { TaskCard, useTakeTask } from '@/components/task-parts';
 import { ChartProposalCard } from '@/components/chart-parts';
-import { InvocationLines } from '@/components/invocation-lines';
-import { foldInvocations, frameInvocation, invocationsByMessage, useAgentsCanStop } from '@/lib/spaces/invocations';
+import { AgentActivity, InvocationLines, cancelRequestActions } from '@/components/invocation-lines';
+import { UNDER_MESSAGE, atWork, foldInvocations, frameInvocation, invocationsByMessage, useAgentsCanStop } from '@/lib/spaces/invocations';
 import { setActiveSpace } from '@/lib/push';
 import { useSpacesAccount } from '@/lib/spaces/account';
 import { AuthedImage } from '@/components/avatar';
@@ -463,7 +463,7 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
   const linesFor = useCallback(
     (message: Message) => {
       const list = linesByMessage.get(message.id);
-      if (!list?.some((i) => i.state !== 'done')) return undefined;
+      if (!list?.some((i) => UNDER_MESSAGE.includes(i.state))) return undefined;
       return <InvocationLines invocations={list} memberNames={memberNames} me={me} isAdmin={isAdmin} canStop={canStop} client={client} onUpdated={foldInvocation} />;
     },
     [linesByMessage, memberNames, me, isAdmin, canStop, client, foldInvocation],
@@ -714,6 +714,10 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
           alwaysBounceVertical
           style={{ flex: 1, opacity: revealed ? 1 : 0 }}
           contentContainerStyle={{ paddingVertical: 12 }}
+          // The agents at work in the thread, at its end where the reply will land (2026-12-07, desktop #1518).
+          ListFooterComponent={
+            <AgentActivity invocations={invocations} threadRootId={root} profiles={profiles} memberNames={memberNames} me={me} isAdmin={isAdmin} canStop={canStop} client={client} onUpdated={foldInvocation} />
+          }
           ListHeaderComponent={
             <>
               {task?.details}
@@ -842,6 +846,7 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
         onReport={(m) => reportMessage({ org, message: m, author: profiles.get(m.author.memberId), getAccessToken: () => account.getAccessToken() })}
         onBlock={(m) => blockMember({ org, spaceId: space, member: { id: m.author.memberId, name: profiles.get(m.author.memberId)?.displayName ?? 'this person' }, getAccessToken: () => account.getAccessToken() })}
         linkFor={linkFor}
+        cancelRequests={(m) => cancelRequestActions(linesByMessage.get(m.id), { me, memberNames, client, onUpdated: foldInvocation })}
       />
       <ThreadOptionsSheet
         visible={optionsOpen}
