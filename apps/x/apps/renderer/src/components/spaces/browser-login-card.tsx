@@ -4,7 +4,7 @@ import type { spaces } from '@x/shared'
 import { Button } from '@/components/kit/button'
 import { Card } from '@/components/kit/card'
 import { invokeSpace } from '@/lib/spaces-invoke'
-import { refusalText } from '@/lib/spaces-connections'
+import { browserSignedInReply, refusalText } from '@/lib/spaces-connections'
 import { Spinner } from '@/components/kit/page'
 
 // The space's browser asking someone to sign in (2026-12-07, Arjun: "can the
@@ -51,7 +51,7 @@ export function BrowserLoginCard({ card, message, orgId, memberNames }: {
                 orgId,
                 spaceId: message.spaceId,
                 threadRoot: message.threadRoot ?? message.id,
-                body: `[@${agent}](#member:${card.agentId}) I've signed in to ${card.site}.`,
+                body: browserSignedInReply(card, agent),
             })
             setTold(true)
         } catch (err) {

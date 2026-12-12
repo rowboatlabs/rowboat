@@ -10,7 +10,7 @@ import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useHomeBackButton } from '@/components/home-back';
 import { openMember } from '@/lib/spaces/open-member';
 import { useKeyboardVisible } from '@/lib/use-keyboard-visible';
-import { onServer, type Approval, type ChangeSet, type Invocation, type Member, type Message, type Space, type Task, type Topic } from '@rowboat/spaces-protocol';
+import { isConnectionMember, onServer, type Approval, type ChangeSet, type Invocation, type Member, type Message, type Space, type Task, type Topic } from '@rowboat/spaces-protocol';
 
 import { spaces } from '@x/shared';
 
@@ -23,6 +23,8 @@ import { SpaceComposer, type SendExtras, type SpaceComposerHandle } from '@/comp
 import { PollCard, applyPollVote } from '@/components/poll-card';
 import { ApprovalCard } from '@/components/approval-card';
 import { copyMessageSecret } from '@/components/message-secrets';
+import { BrowserLoginCard } from '@/components/browser-login-card';
+import { useConnectionAppsOf } from '@/lib/spaces/use-connections';
 import { TaskCard, useTakeTask } from '@/components/task-parts';
 import { ChartProposalCard } from '@/components/chart-parts';
 import { AgentActivity, InvocationLines, cancelRequestActions } from '@/components/invocation-lines';
@@ -119,9 +121,11 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
   const [members, setMembers] = useState<Map<string, Member>>(() => new Map((peekRoster(org, space) ?? []).map((m) => [m.id, m])));
   // A DM's secrets go to its other member, mention or not (Harbor's rule, 2026-11-04).
   const directWith = peekValue<Space[]>(`spaces:${org}`)?.find((s) => s.id === space)?.kind === 'direct' ? [...members.keys()].find((id) => id !== me) : undefined;
+  // A connection member's posts carry its app's logo (2026-12-12, #1465): its space's connections are read once it shows up.
+  useConnectionAppsOf(client, org, space, members.values());
   const profiles = useProfiles(client, org, members);
   // A tapped name, avatar or mention opens that person's profile (2026-11-30).
-  const openProfile = useCallback((id: string) => openMember({ org, me, id, member: profiles.get(id) }), [org, me, profiles]);
+  const openProfile = useCallback((id: string) => openMember({ org, me, id, member: profiles.get(id), space }), [org, me, profiles, space]);
   const fileNames = useFileNames(client, org, space);
   // People you blocked (2026-10-20): their messages are hidden on this phone.
   const blockedIds = useBlockedIds(org);
@@ -541,6 +545,9 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
           onDecided={patchApproval}
           onReplyWithKey={(agent, name) => composerRef.current?.handSecret(agent, name)}
         />
+      ) : message.browserLogin ? (
+        // The space's browser asking someone to sign in (2026-12-12, #1465): the same slot, since it too is a decision the thread waits on.
+        <BrowserLoginCard card={message.browserLogin} message={message} client={client} memberNames={memberNames} />
       ) : undefined,
     [client, me, memberNames, members, patchApproval],
   );
@@ -947,7 +954,8 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
         <SpaceComposer
           ref={composerRef}
           placeholder="Add a reply"
-          members={[...members.values()].filter((m) => !isDeparted(m) && !isOthersPersonalAgent(m, me))}
+          // Nor a space connection's member (2026-12-12, #1465): nothing answers a mention of it.
+          members={[...members.values()].filter((m) => !isDeparted(m) && !isOthersPersonalAgent(m, me) && !isConnectionMember(m))}
           me={me}
           sending={sending}
           onSend={send}
