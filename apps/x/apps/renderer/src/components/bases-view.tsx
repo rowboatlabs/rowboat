@@ -716,7 +716,7 @@ export function BasesView({ tree, onSelectNote, config, onConfigChange, isDefaul
 
       {/* Save As dialog */}
       <Dialog open={saveDialogOpen} onOpenChange={setSaveDialogOpen}>
-        <DialogContent className="sm:max-w-[360px]">
+        <DialogContent size="sm">
           <DialogHeader>
             <DialogTitle>Save Base</DialogTitle>
             <DialogDescription>Choose a name for this base view.</DialogDescription>
@@ -732,7 +732,7 @@ export function BasesView({ tree, onSelectNote, config, onConfigChange, isDefaul
             autoFocus
           />
           <DialogFooter>
-            <Button variant="ghost" onClick={() => setSaveDialogOpen(false)}>
+            <Button variant="outline" onClick={() => setSaveDialogOpen(false)}>
               Cancel
             </Button>
             <Button onClick={handleSaveConfirm} disabled={!saveName.trim()}>

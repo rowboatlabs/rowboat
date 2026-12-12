@@ -1001,7 +1001,7 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
                 )}
             </div>
             <Dialog open={diffView !== null} onOpenChange={(open) => !open && setDiffView(null)}>
-                <DialogContent className="max-w-3xl">
+                <DialogContent size="3xl">
                     <DialogHeader>
                         <DialogTitle className="font-mono text-base">{diffView?.title}</DialogTitle>
                     </DialogHeader>
@@ -1225,7 +1225,7 @@ export function RestoreVersionDialog({ orgId, spaceId, assetId, path, version, c
 
     return (
         <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
-            <DialogContent className="max-w-sm">
+            <DialogContent size="sm">
                 <DialogHeader>
                     <DialogTitle className="break-words text-base">Restore “{fileName}” to v{version}?</DialogTitle>
                 </DialogHeader>
@@ -1235,7 +1235,7 @@ export function RestoreVersionDialog({ orgId, spaceId, assetId, path, version, c
                         v{head} stays in history, so you can come back to it the same way.
                     </p>
                     <div className="flex justify-end gap-2">
-                        <Button variant="ghost" size="sm" disabled={busy} onClick={onClose}>Cancel</Button>
+                        <Button variant="outline" size="sm" disabled={busy} onClick={onClose}>Cancel</Button>
                         <Button size="sm" disabled={busy} onClick={() => void confirm()}>
                             {busy ? <Spinner size="xs" className="mr-1" /> : <RotateCcw className="size-3 mr-1" />}
                             Restore v{version}
@@ -1281,7 +1281,7 @@ export function DeleteAssetDialog({ orgId, spaceId, entry, onClose, onDeleted }:
     }
     return (
         <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
-            <DialogContent className="max-w-sm">
+            <DialogContent size="sm">
                 <DialogHeader>
                     <DialogTitle className="break-words text-base">Move “{entry.path}” to Trash?</DialogTitle>
                 </DialogHeader>
@@ -1290,7 +1290,7 @@ export function DeleteAssetDialog({ orgId, spaceId, entry, onClose, onDeleted }:
                         This removes the file from Space files for everyone. You can restore it from Trash.
                     </p>
                     <div className="flex justify-end gap-2">
-                        <Button variant="ghost" size="sm" disabled={busy} onClick={onClose}>Cancel</Button>
+                        <Button variant="outline" size="sm" disabled={busy} onClick={onClose}>Cancel</Button>
                         <Button variant="destructive" size="sm" disabled={busy} onClick={() => void confirm()}>
                             {busy ? <Spinner size="xs" className="mr-1" /> : <Trash2 className="size-3 mr-1" />} Move to Trash
                         </Button>
@@ -1341,7 +1341,7 @@ export function TrashDialog({ org, space, onClose }: {
 
     return (
         <Dialog open onOpenChange={(open) => !open && onClose()}>
-            <DialogContent className="max-w-md">
+            <DialogContent>
                 <DialogHeader>
                     <DialogTitle className="text-base flex items-center gap-1.5"><Trash2 className="size-3.5" /> Trash</DialogTitle>
                 </DialogHeader>
@@ -1448,7 +1448,7 @@ export function UploadFilesDialog({ org, space, files, entries, defaultFolder, o
 
     return (
         <Dialog open onOpenChange={(open) => !open && !running && onClose()}>
-            <DialogContent className="max-w-md">
+            <DialogContent>
                 <DialogHeader>
                     <DialogTitle className="text-base">Upload to {space.name}</DialogTitle>
                 </DialogHeader>
@@ -1492,7 +1492,7 @@ export function UploadFilesDialog({ org, space, files, entries, defaultFolder, o
                     </div>
                     {fileSave.conflict && <FileConflictNotice conflict={fileSave.conflict} onChoose={fileSave.choose} />}
                     {!fileSave.conflict && <div className="flex justify-end gap-2">
-                        <Button variant="ghost" size="sm" disabled={running} onClick={onClose}>Cancel</Button>
+                        <Button variant="outline" size="sm" disabled={running} onClick={onClose}>Cancel</Button>
                         <Button size="sm" disabled={running || rows.length === 0} onClick={() => void upload()}>
                             {running ? <Spinner size="xs" className="mr-1" /> : <Upload className="size-3 mr-1" />}
                             Upload {rows.length === 1 ? '' : `${rows.length} files`}

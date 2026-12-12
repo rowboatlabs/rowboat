@@ -33,7 +33,7 @@ export function ComposioGoogleMigrationModal({
 }: ComposioGoogleMigrationModalProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="w-[min(28rem,calc(100%-2rem))] max-w-md p-0 gap-0 overflow-hidden rounded-xl">
+      <DialogContent className="p-0 gap-0 overflow-hidden rounded-xl">
         <div className="p-6 pb-0">
           <DialogHeader className="space-y-1.5">
             <DialogTitle className="text-xl font-semibold">

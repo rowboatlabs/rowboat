@@ -5,6 +5,7 @@ import { ExternalLink, RefreshCw } from "lucide-react"
 import { Button } from "@/components/kit/button"
 import { cn } from "@/lib/utils"
 import type { ipc as ipcShared } from "@x/shared"
+import { SettingsSection } from '@/components/kit/settings'
 
 /**
  * Settings → Permissions: every OS permission Rowboat uses, grouped by the
@@ -198,8 +199,7 @@ export function PermissionsSettings({ dialogOpen }: { dialogOpen: boolean }) {
       </div>
 
       {visibleGroups.map((group) => (
-        <div key={group.title} className="space-y-2">
-          <h4 className="text-base font-semibold">{group.title}</h4>
+        <SettingsSection key={group.title} title={group.title}>
           {group.description && <p className="text-sm text-muted-foreground">{group.description}</p>}
           <div className="divide-y rounded-md border">
             {group.rows.map((row) => {
@@ -242,7 +242,7 @@ export function PermissionsSettings({ dialogOpen }: { dialogOpen: boolean }) {
               )
             })}
           </div>
-        </div>
+        </SettingsSection>
       ))}
     </div>
   )

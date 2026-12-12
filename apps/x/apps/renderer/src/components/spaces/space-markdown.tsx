@@ -381,7 +381,7 @@ function SaveToSpaceDialog({ src, suggestedName, onSaved, onClose }: { src: stri
     }
     return (
         <Dialog open onOpenChange={(o) => { if (!o && !saving) onClose() }}>
-            <DialogContent className="sm:max-w-md">
+            <DialogContent>
                 <DialogTitle>Save to space files</DialogTitle>
                 <div className="text-base text-muted-foreground">
                     Save this attachment in Files for everyone in the space. It will still be available in this message.
@@ -402,7 +402,7 @@ function SaveToSpaceDialog({ src, suggestedName, onSaved, onClose }: { src: stri
                 {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
                 {fileSave.conflict && <FileConflictNotice conflict={fileSave.conflict} onChoose={fileSave.choose} />}
                 {!fileSave.conflict && <div className="flex justify-end gap-2">
-                    <Button variant="ghost" size="sm" disabled={saving} onClick={onClose}>Cancel</Button>
+                    <Button variant="outline" size="sm" disabled={saving} onClick={onClose}>Cancel</Button>
                     <Button size="sm" disabled={saving} onClick={() => void save()}>
                         {saving ? <Spinner size="sm" className="mr-1" /> : null} Save
                     </Button>

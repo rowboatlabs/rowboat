@@ -158,7 +158,7 @@ export function NewPresentationDialog({
 
   return (
     <Dialog open={open} onOpenChange={(next) => (next ? onOpenChange(true) : close())}>
-      <DialogContent className="max-w-xl">
+      <DialogContent size="xl">
         <DialogHeader>
           <DialogTitle>New presentation</DialogTitle>
           <DialogDescription>

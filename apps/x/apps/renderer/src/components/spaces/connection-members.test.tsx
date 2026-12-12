@@ -88,17 +88,17 @@ describe('a connection member where someone is picked', () => {
 
     it('is not among the agents in Space settings, which lists it under Connections instead', async () => {
         render(<SpaceSettings org={listing as unknown as OrgWithSpaces} space={space} members={members} onBack={vi.fn()} onShowSidebar={vi.fn()} />)
-        const tabs = within(screen.getByRole('navigation', { name: 'Space settings sections' }))
+        const tabs = within(screen.getByRole('tablist', { name: 'Space settings sections' }))
         // The connection's member is not counted among the agents.
-        fireEvent.click(tabs.getByRole('button', { name: /^Agents\s*1$/ }))
+        fireEvent.mouseDown(tabs.getByRole('tab', { name: /^Agents\s*1$/ }))
         expect(screen.getByText('Linear Scout')).toBeInTheDocument()
         expect(screen.queryByText('Linear – Eng')).not.toBeInTheDocument()
 
-        fireEvent.click(tabs.getByRole('button', { name: /^Connections/ }))
+        fireEvent.mouseDown(tabs.getByRole('tab', { name: /^Connections/ }))
         const row = await screen.findByRole('listitem', { name: 'Linear – Eng' })
         expect(within(row).getByText('Linear · Connected by Arjun')).toBeInTheDocument()
         // Once read, the tab carries the count as People and Agents do.
-        expect(tabs.getByRole('button', { name: /^Connections\s*1$/ })).toBeInTheDocument()
+        expect(tabs.getByRole('tab', { name: /^Connections\s*1$/ })).toBeInTheDocument()
     })
 })
 

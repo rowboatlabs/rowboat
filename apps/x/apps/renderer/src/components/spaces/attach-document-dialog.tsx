@@ -27,7 +27,7 @@ export function AttachDocumentDialog({ entries, current, onPick, onClose }: {
 
     return (
         <Dialog open onOpenChange={(o) => { if (!o) onClose() }}>
-            <DialogContent className="sm:max-w-md">
+            <DialogContent>
                 <DialogTitle className="flex items-center gap-2">
                     <FileText className="size-4" /> {current ? 'Change the linked file' : 'Link a file'}
                 </DialogTitle>
@@ -62,7 +62,7 @@ export function AttachDocumentDialog({ entries, current, onPick, onClose }: {
                     )}
                 </Card>
                 <div className="flex justify-end">
-                    <Button variant="ghost" size="sm" onClick={onClose}>Cancel</Button>
+                    <Button variant="outline" size="sm" onClick={onClose}>Cancel</Button>
                 </div>
             </DialogContent>
         </Dialog>

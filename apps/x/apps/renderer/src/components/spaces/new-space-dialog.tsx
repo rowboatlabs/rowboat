@@ -99,7 +99,7 @@ export function NewSpaceDialog({ orgId, open, onOpenChange, roster, selfIsAdmin 
 
     return (
         <Dialog open={open} onOpenChange={(next) => { if (!submitting) onOpenChange(next) }}>
-            <DialogContent className="max-h-[90vh] overflow-y-auto">
+            <DialogContent size="lg" className="max-h-[90vh] overflow-y-auto">
                 <DialogHeader>
                     <DialogTitle>Create a space</DialogTitle>
                     <DialogDescription>Choose who can discover and read this space, and whether an agent runs it.</DialogDescription>

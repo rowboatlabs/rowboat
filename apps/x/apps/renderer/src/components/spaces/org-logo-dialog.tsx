@@ -46,7 +46,7 @@ export function OrgLogoDialog({ org, onClose }: { org: { id: string; name: strin
     const preview = next === null ? undefined : next?.preview ?? current
     const busy = saving || cropping !== undefined
     return <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose() }}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent>
             <DialogHeader><DialogTitle>Organization logo</DialogTitle><DialogDescription>Everyone in {org.name} sees this.</DialogDescription></DialogHeader>
             {error && <p role="alert" className="text-base text-destructive">{error}</p>}
             <fieldset disabled={busy} className="flex items-center gap-4 disabled:opacity-60">

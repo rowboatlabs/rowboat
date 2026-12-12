@@ -35,7 +35,7 @@ export function BillingErrorDialog({ open, match, onOpenChange }: BillingErrorDi
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent>
         <DialogHeader>
           <DialogTitle>{match.title}</DialogTitle>
           <DialogDescription>{match.subtitle}</DialogDescription>

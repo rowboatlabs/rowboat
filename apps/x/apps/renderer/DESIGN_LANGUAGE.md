@@ -277,7 +277,15 @@ own shape.
 - **Icons**: Lucide, 1.5px stroke, round caps/joins. 18px in nav and popover rows, 16px for inline message actions, 20px only in the top bar. Default color `ink-secondary`; `foreground` when the row is selected.
 - **Message actions** (copy / feedback / share): 16px icons at `muted-foreground`, hover to `ink-secondary` + `accent` wash, 28px hit area, appear under the last assistant message.
 - **Drag handle**: 36×5px pill, `input`, centered.
-- **Keyboard shortcuts**: 13px `muted-foreground`, real macOS symbols (⌘⇧⌥⌃), right-aligned in rows.
+- **Keyboard shortcuts** (2026-12-12, "controls"): one registry, `shortcuts` in `@x/shared`,
+  which the menu bar's accelerators, the command palette's labels and the renderer's
+  bindings all read. A shortcut on the whole window is bound with `useShortcut(id, …)`
+  (`hooks/use-shortcut.ts`): ⌘ or Ctrl is "mod" everywhere, only the label differs, and it
+  stands back for a key already handled. Shown with `Keys` (`components/keys.tsx`), the
+  app's one keycap, or `shortcutLabel(id)` as text in a row. `src/kit.test.ts` fails on a
+  window chord bound by hand, an accelerator written into `menu.ts`, and a `<kbd>` drawn by
+  hand; a chord that belongs to one open thing (a spreadsheet's ⌘F) says so in an
+  `Exception`.
 - **Diff badge**: 13px tabular, `+N` success / `-N` danger, 6px gap.
 - **File link**: inline-flex, 6px gap: 14px filetype badge (blue rounded-4 square, 9px 700 white "TS") + `link` link text. Hover: underline.
 - **Avatar**: 28px circle, `bubble` fill, 11px/600 white initials.
@@ -376,7 +384,11 @@ picker aside, or an `Exception (kit/field): …`) and on a restyle through `clas
 - **Search field**: the kit's `SearchField`, the field's look with a leading magnifier;
   with `onClear`, an × while there is a query, and Escape clears before it blurs.
 - **Toggle**: 40×24 track. Off: `input`. On: `link`. Knob white 20px, 180ms.
-- **Segmented**: the kit's `Segmented`: options as 28px chips on the `muted` track; selected gets `chip` + `foreground` 500; unselected `muted-foreground`. An option may carry an icon or a count.
+- **Segmented**: the kit's `Segmented`: options as 28px chips on the `muted` track; selected gets `chip` + `foreground` 500; unselected `muted-foreground`. An option may carry an icon or a count. The chip slides to the chosen option. A control that lays out its own items (a space's view switcher, which folds into More) builds from the same parts, `segmentedTrack`, `segmentedItem` and `useSegmentedChip` (`kit/segmented-parts`, 2026-12-12).
+- **Tabs** (`@/components/kit/tabs`, 2026-12-12): sections of one page or panel. `underline`
+  (space settings, the member list, a code thread's sessions, `onBar` in a PaneHeader) or
+  `vertical` (an agent's setup), a `count` and an `icon` on a tab. Radix's tabs, so the
+  arrow keys, Home and End work. `src/kit.test.ts` fails on a `role="tab"` by hand.
 - **Model picker**: ghost text button — name 14/500 `foreground` + variant 14/400 `muted-foreground` + chevron. ("5.6 Terra **Medium** ⌄")
 
 ### Badges, counts, cards
@@ -494,7 +506,12 @@ same everywhere. `src/kit.test.ts` fails on a modal or a menu built by hand, unl
 
 - **Dialog** (`@/components/kit/dialog`): Escape and a click outside close it (blocked
   while it is busy, as its Cancel is), focus stays inside, and a screen reader hears a
-  dialog with its title. Its × is the kit's `IconButton`.
+  dialog with its title. Its × is the kit's `IconButton`. Its width is a `size`
+  (2026-12-12): `sm` a picker or a short form, `md` most dialogs (the default), `lg` a
+  richer form, `xl` a form with a preview, `2xl` a list to choose from, `3xl` a document,
+  `wide` a workspace of its own (Settings), `screen` a diagram. Cancel is an `outline`
+  Button, as ConfirmDialog's is. `src/kit.test.ts` fails on a dialog sized through
+  `className` and a Cancel of another variant.
 - **ConfirmDialog** (`@/components/kit/confirm-dialog`, 2026-12-10): every "are you sure?"
   before an action. The question as its title ("Delete this message?"), what happens and
   whether it can be undone, then Cancel and the answer, a verb ("Delete", "End poll"),
@@ -506,7 +523,10 @@ same everywhere. `src/kit.test.ts` fails on a modal or a menu built by hand, unl
   `confirm()`.
 - **DropdownMenu** for a menu of actions; **Command** for a list to pick from with a
   search field (people, tasks, a model): the arrow keys move, Enter picks, and a
-  multi-pick stays open.
+  multi-pick stays open. A space's title menu is a DropdownMenu (2026-12-12); its Pinned &
+  saved opens a panel in the menu's place. The People control is a roster whose rows open
+  profile cards, so it stays a panel, with the kit's tabs and Up, Down, Home and End
+  between its rows (`moveBetweenRows`, `lib/arrow-keys.ts`).
 - Stay hand-built, each saying why: a menu that must not take focus from an editor (the
   slide toolbar's), a combobox a field drives (the To line's suggestions, the composer's
   `/` choices), and the app switcher, which the held keys drive.
@@ -526,6 +546,11 @@ same everywhere. `src/kit.test.ts` fails on a modal or a menu built by hand, unl
 Rows h48, icon 18 + UI label + right-aligned shortcut Small/tertiary, radius 8, hover `accent`. No borders.
 
 ### Settings
+
+From `@/components/kit/settings` (2026-12-12): a tab is `SettingsSection`s, each its title
+(an h4), a line on what it does, an icon or a badge beside the title, then its rows; a
+setting with a control is a `SettingsRow` (its name, a line, the control at the right).
+`src/kit.test.ts` fails on an `<h4>` by hand anywhere and on a setting drawn on a Card.
 
 Page title Display, 32px below. Section subhead Headline with 12px below. Group card: `raised`, radius 14, hairline border, rows inside `16px 20px`. Row: left column title UI/500 + description Small/tertiary (4px gap, max ~60ch); right column the control, vertically centered. Mono-small `muted-foreground` for paths.
 

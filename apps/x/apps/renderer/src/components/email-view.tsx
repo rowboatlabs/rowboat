@@ -29,6 +29,8 @@ import {
 import { SearchField } from '@/components/kit/search-field'
 import { EmptyState, Spinner } from '@/components/kit/page'
 import { failed } from '@/lib/say-failed'
+import { isMac } from '@/lib/shortcuts'
+import { Keys } from '@/components/keys'
 
 type GmailThread = blocks.GmailThread
 type GmailThreadMessage = blocks.GmailThreadMessage
@@ -689,7 +691,6 @@ function MessageAttachments({ attachments }: { attachments: NonNullable<GmailThr
 type ComposeMode = 'reply' | 'replyAll' | 'forward' | 'new' | 'draft'
 
 // Platform-aware modifier: Cmd on macOS, Ctrl on Windows/Linux (App.tsx pattern).
-const isMac = typeof navigator !== 'undefined' && navigator.platform.toLowerCase().includes('mac')
 
 // True when a keyboard event originated in a text-entry context, so
 // single-letter shortcuts must stay inert.
@@ -2002,10 +2003,10 @@ const ComposeBox = memo(function ComposeBox({
   if (isModal) {
     return (
       <Dialog open onOpenChange={(open) => { if (!open) handleClose() }}>
-        <DialogContent
+        <DialogContent size="3xl"
           showCloseButton={false}
           aria-describedby={undefined}
-          className="flex h-[min(720px,calc(100vh-4rem))] flex-col gap-0 overflow-hidden p-0 font-sans sm:max-w-[840px]"
+          className="flex h-[min(720px,calc(100vh-4rem))] flex-col gap-0 overflow-hidden p-0 font-sans"
           onKeyDown={onComposerKeyDown}
           onEscapeKeyDown={(event) => {
             // Radix's Escape runs document-capture, before the inner fields
@@ -2516,7 +2517,7 @@ function EmailInstructionsDialog({ open, onOpenChange, onSaved }: { open: boolea
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="font-sans sm:max-w-[560px]">
+      <DialogContent size="lg" className="font-sans">
         <DialogTitle className="text-lg font-semibold">Email agent instructions</DialogTitle>
         <p className="text-base text-muted-foreground">
           Standing instructions for how your email is labeled, prioritized, and how draft replies are written.
@@ -2551,15 +2552,6 @@ function EmailInstructionsDialog({ open, onOpenChange, onSaved }: { open: boolea
   )
 }
 
-function ShortcutKey({ children }: { children: React.ReactNode }) {
-  return (
-    // Exception (kit/badge): a keycap in the shortcuts list.
-    <kbd className="inline-flex h-5 min-w-5 items-center justify-center rounded-xs border border-border bg-muted px-1.5 font-mono text-xs font-medium text-foreground">
-      {children}
-    </kbd>
-  )
-}
-
 // One shortcut line: `combo` keys render as adjacent chips (a chord or a
 // two-key sequence); `alt` is an equivalent alternative shown after "or".
 function ShortcutRow({ combo, alt, label }: { combo: string[]; alt?: string[]; label: string }) {
@@ -2567,11 +2559,11 @@ function ShortcutRow({ combo, alt, label }: { combo: string[]; alt?: string[]; l
     <div className="flex items-center justify-between gap-4 py-1">
       <span className="text-base text-muted-foreground">{label}</span>
       <span className="flex shrink-0 items-center gap-1">
-        {combo.map((key) => <ShortcutKey key={key}>{key}</ShortcutKey>)}
+        <Keys keys={combo} />
         {alt && (
           <>
             <span className="px-0.5 text-sm text-muted-foreground">or</span>
-            {alt.map((key) => <ShortcutKey key={key}>{key}</ShortcutKey>)}
+            <Keys keys={alt} />
           </>
         )}
       </span>
@@ -2594,7 +2586,7 @@ function ShortcutsHelpDialog({ open, onOpenChange }: { open: boolean; onOpenChan
   const mod = isMac ? '⌘' : 'Ctrl'
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent aria-describedby={undefined} className="font-sans sm:max-w-[620px]">
+      <DialogContent size="xl" aria-describedby={undefined} className="font-sans">
         <DialogTitle className="text-lg font-semibold">Keyboard shortcuts</DialogTitle>
         <div className="grid grid-cols-1 gap-x-10 gap-y-5 sm:grid-cols-2">
           <ShortcutSection title="Inbox">

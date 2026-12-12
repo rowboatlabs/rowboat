@@ -740,8 +740,8 @@ function TodoCardDialog({ item, sectionTitle, sections, writable, roster, names,
     }
     return (
         <Dialog open onOpenChange={(next) => !next && onClose()}>
-            <DialogContent
-                className="max-h-[85vh] gap-5 overflow-y-auto sm:max-w-xl"
+            <DialogContent size="xl"
+                className="max-h-[85vh] gap-5 overflow-y-auto"
                 // Escape in a field cancels that edit first; the next one closes the card.
                 onEscapeKeyDown={(e) => {
                     const el = document.activeElement
@@ -814,7 +814,7 @@ function TodoCardDialog({ item, sectionTitle, sections, writable, roster, names,
                 </div>
                 <div className="pl-7">
                     <div className="mb-1.5 flex items-center gap-2">
-                        <h4 className="flex-1 text-base font-semibold">Details</h4>
+                        <SectionTitle as="h4" size="sm" className="flex-1">Details</SectionTitle>
                         {writable && details && !editingDetails && (
                             <Button type="button" variant="ghost" size="xs" onClick={() => setEditingDetails(true)}>
                                 <Pencil /> Edit

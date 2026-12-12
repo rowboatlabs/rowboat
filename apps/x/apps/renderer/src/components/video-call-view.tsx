@@ -7,7 +7,7 @@ import { MascotFaceIcon, TalkingHead } from '@/components/talking-head'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/kit/tooltip'
 import { Button, IconButton, Pressable } from '@/components/kit/button'
 import type { TTSState } from '@/hooks/useVoiceTTS'
-import { isMac } from '@/lib/shortcut'
+import { isMac } from '@/lib/shortcuts'
 import { cn } from '@/lib/utils'
 import { Reveal } from '@/components/kit/reveal'
 

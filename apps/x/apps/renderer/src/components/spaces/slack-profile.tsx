@@ -49,7 +49,7 @@ export function SlackProfile({ message, orgId, selfMemberId, mappedMemberId, map
         <TextButton variant="inherit" disabled={!orgId} onClick={() => void load()} className="inline-flex items-center gap-1.5 text-base font-bold leading-[22px]">
             {!mappedMemberId && source.name}<SlackIcon className="size-3.5" /><span className="text-xs font-normal text-muted-foreground">{mappedMemberId ? 'Sender mapping' : 'Slack'}</span>
         </TextButton>
-        <Dialog open={open} onOpenChange={setOpen}><DialogContent>
+        <Dialog open={open} onOpenChange={setOpen}><DialogContent size="lg">
             <DialogHeader><DialogTitle className="flex items-center gap-2"><SlackIcon className="size-5" />{source.name}</DialogTitle>
                 <DialogDescription>Imported Slack profile · {source.workspace}</DialogDescription></DialogHeader>
             <p className="text-xs text-muted-foreground">Slack ID: {source.userId}</p>

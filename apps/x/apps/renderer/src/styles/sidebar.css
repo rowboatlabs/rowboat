@@ -43,29 +43,7 @@
 .sb-square:focus-visible { outline: 2px solid var(--sidebar-ring); outline-offset: -2px; }
 .sb-square > svg { width: 16px; height: 16px; }
 
-/* Keyboard shortcuts as one small chip per key (⌘ · N). In a row they show
-   on hover, taking the place of its count or time; in a tooltip they sit
-   beside the label. */
-.keys { display: inline-flex; flex-shrink: 0; align-items: center; gap: 3px; }
-.key {
-  min-width: 18px;
-  height: 18px;
-  padding: 0 4px;
-  border-radius: var(--radius-xs);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-family: inherit;
-  font-size: var(--text-xs);
-  font-weight: 500;
-  line-height: 1;
-  background: var(--selected);
-  color: var(--muted-foreground);
-}
-.keys--dark .key {
-  background: color-mix(in srgb, currentColor 16%, transparent);
-  color: inherit;
-}
+/* A row's shortcut (the kit's Keys, components/keys.tsx) shows on hover, taking the place of its count or time. */
 .sb-row-keys { display: none; }
 
 /* Right-hand bits of a row: keyboard hints show on hover, counts and times

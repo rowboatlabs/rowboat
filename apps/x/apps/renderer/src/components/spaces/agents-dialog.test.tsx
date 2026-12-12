@@ -517,7 +517,7 @@ describe('AgentsDialog', () => {
         expect(screen.getAllByText(/Key made .* · last used/)).toHaveLength(1) // the live key, not the revoked one
         expect(screen.queryByRole('heading', { name: 'Defaults' })).toBeNull() // Hermes declares no options
         expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Overview', 'Setup']) // no Danger zone: deleting is on the Agents page ⋯ menu (2026-11-13)
-        fireEvent.click(screen.getByRole('tab', { name: 'Setup' }))
+        fireEvent.mouseDown(screen.getByRole('tab', { name: 'Setup' }))
         expect(await screen.findByText(/ROWBOAT_AGENT_KEY 'YOUR_AGENT_KEY'/)).toBeInTheDocument()
         expect(screen.getByText(/A key is shown only once/)).toBeInTheDocument()
         fireEvent.click(screen.getByRole('button', { name: /New key/ }))
@@ -529,7 +529,7 @@ describe('AgentsDialog', () => {
     it('keeps an open agent’s page as it is when the org listing refetches (2026-11-03)', async () => {
         const { rerender } = render(<AgentsDialog org={org} open onOpenChange={vi.fn()} start={{ name: 'agent', agentId: 'hermes' }} />)
         await screen.findByRole('heading', { name: 'Hermes' })
-        fireEvent.click(screen.getByRole('tab', { name: 'Setup' }))
+        fireEvent.mouseDown(screen.getByRole('tab', { name: 'Setup' }))
         // A focus or a reconnect refetches the listing: the same spaces, in new objects.
         rerender(<AgentsDialog org={{ ...org, spaces: [...org.spaces] }} open onOpenChange={vi.fn()} start={{ name: 'agent', agentId: 'hermes' }} />)
         await act(async () => {})
@@ -778,10 +778,10 @@ describe('AgentsDialog', () => {
         expect(await screen.findByText(/Attio key …ab12/)).toBeInTheDocument()
         expect(screen.getByText(/replace it to bring the agent back/)).toBeInTheDocument()
         expect(screen.queryByRole('tab', { name: 'Alerts' })).toBeNull() // a bot without alerts has no Alerts tab
-        fireEvent.click(screen.getByRole('tab', { name: 'Setup' }))
+        fireEvent.mouseDown(screen.getByRole('tab', { name: 'Setup' }))
         expect(screen.getByText(/@Attio company acme.com/)).toBeInTheDocument()
         expect(screen.queryByText(/Send its alerts/)).toBeNull()
-        fireEvent.click(screen.getByRole('tab', { name: 'Overview' }))
+        fireEvent.mouseDown(screen.getByRole('tab', { name: 'Overview' }))
         if (owner) {
             fireEvent.click(screen.getByRole('button', { name: 'Replace' }))
             fireEvent.change(screen.getByLabelText('New Attio key'), { target: { value: 'attio_replacement' } })
@@ -804,7 +804,7 @@ describe('AgentsDialog', () => {
         expect(within(screen.getByRole('region', { name: 'Agents' })).getByText('Hermes')).toBeInTheDocument()
         expect(within(screen.getByRole('region', { name: 'Bots' })).getByText('Cal.com bot · Channel · Yours · 1 key')).toBeInTheDocument()
         fireEvent.click(screen.getByRole('button', { name: /Cal/ }))
-        fireEvent.click(await screen.findByRole('tab', { name: 'Alerts' }))
+        fireEvent.mouseDown(await screen.findByRole('tab', { name: 'Alerts' }))
         expect(await screen.findByLabelText('Space for alerts')).toBeInTheDocument()
         expect(screen.queryByRole('button', { name: 'Turn alerts off' })).toBeNull() // nothing to turn off yet
         fireEvent.change(await screen.findByLabelText('Space for alerts'), { target: { value: 'S1' } })
@@ -1097,7 +1097,7 @@ describe('AgentsDialog', () => {
 
     it('environment variables: a secret is added without ever showing, replaced and deleted from its row', async () => {
         await openJarvis()
-        fireEvent.click(screen.getByRole('tab', { name: /Environment/ }))
+        fireEvent.mouseDown(screen.getByRole('tab', { name: /Environment/ }))
         const list = await screen.findByRole('list', { name: 'Environment variables' })
         expect(within(list).getByText('PATH')).toBeInTheDocument()
         fireEvent.change(screen.getByLabelText('Variable name'), { target: { value: 'gh_token' } })
@@ -1124,7 +1124,7 @@ describe('AgentsDialog', () => {
 
     it('runs a command and shows its output and exit status', async () => {
         await openJarvis()
-        fireEvent.click(screen.getByRole('tab', { name: 'Commands' }))
+        fireEvent.mouseDown(screen.getByRole('tab', { name: 'Commands' }))
         fireEvent.change(await screen.findByLabelText('Command'), { target: { value: 'echo hello' } })
         fireEvent.click(screen.getByRole('button', { name: 'Run' }))
         await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:runHostingCommand', { orgId: 'org-1', agentId: 'jv', command: 'echo hello' }))
@@ -1134,7 +1134,7 @@ describe('AgentsDialog', () => {
 
     it('the Terminal tab is a live shell: Harbor mints a console token, the browser opens Maritime’s socket with it, and a drop offers Reconnect', async () => {
         await openJarvis()
-        fireEvent.click(screen.getByRole('tab', { name: 'Terminal' }))
+        fireEvent.mouseDown(screen.getByRole('tab', { name: 'Terminal' }))
         expect(await screen.findByText('Opening a console…')).toBeInTheDocument()
         await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:openHostingConsole', { orgId: 'org-1', agentId: 'jv' }))
         await waitFor(() => expect(FakeSocket.instances).toHaveLength(1))
@@ -1163,18 +1163,18 @@ describe('AgentsDialog', () => {
 
     it('logs, files, skills and automations load when their tab is chosen; each row removes itself (2026-11-13)', async () => {
         await openJarvis()
-        fireEvent.click(screen.getByRole('tab', { name: 'Logs' }))
+        fireEvent.mouseDown(screen.getByRole('tab', { name: 'Logs' }))
         expect(await screen.findByText(/gateway booted/)).toBeInTheDocument()
         fireEvent.click(screen.getByRole('button', { name: 'Warnings' }))
         await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:getHostingLogs', { orgId: 'org-1', agentId: 'jv', limit: 100, level: 'warning' }))
 
-        fireEvent.click(screen.getByRole('tab', { name: 'Files' }))
+        fireEvent.mouseDown(screen.getByRole('tab', { name: 'Files' }))
         const files = await screen.findByRole('list', { name: 'Files' })
         expect(invoke).toHaveBeenCalledWith('spaces:listHostingFiles', { orgId: 'org-1', agentId: 'jv', path: '/opt/data' })
         fireEvent.click(within(files).getByRole('button', { name: /config\.yaml/ }))
         expect(await screen.findByLabelText('File content')).toHaveValue('model: gpt-5.4')
 
-        fireEvent.click(screen.getByRole('tab', { name: 'Skills' }))
+        fireEvent.mouseDown(screen.getByRole('tab', { name: 'Skills' }))
         expect(await within(await screen.findByRole('list', { name: 'Installed skills' })).findByText('rowboat-spaces')).toBeInTheDocument()
         fireEvent.change(screen.getByLabelText('Skill search'), { target: { value: 'git' } })
         fireEvent.click(screen.getByRole('button', { name: 'Search' }))
@@ -1182,7 +1182,7 @@ describe('AgentsDialog', () => {
         fireEvent.click(within(catalog).getByRole('button', { name: 'Install' }))
         await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:installHostingSkill', { orgId: 'org-1', agentId: 'jv', name: 'github' }))
 
-        fireEvent.click(screen.getByRole('tab', { name: 'Automations' }))
+        fireEvent.mouseDown(screen.getByRole('tab', { name: 'Automations' }))
         expect(await screen.findByText('No automations yet.')).toBeInTheDocument()
         fireEvent.change(screen.getByLabelText('Schedule'), { target: { value: '0 9 * * 1-5' } })
         fireEvent.change(screen.getByLabelText('Prompt'), { target: { value: 'Summarize #main and post it there' } })
@@ -1196,12 +1196,12 @@ describe('AgentsDialog', () => {
         fireEvent.click(within(automations).getByRole('button', { name: 'Delete' }))
         fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
         await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:deleteHostingTrigger', { orgId: 'org-1', agentId: 'jv', triggerId: 't1' }))
-        fireEvent.click(screen.getByRole('tab', { name: /^Skills/ }))
+        fireEvent.mouseDown(screen.getByRole('tab', { name: /^Skills/ }))
         const github = within(await screen.findByRole('list', { name: 'Installed skills' })).getByText('github').closest('li')!
         fireEvent.click(within(github).getByRole('button', { name: 'Remove' }))
         fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Remove' }))
         await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:removeHostingSkill', { orgId: 'org-1', agentId: 'jv', name: 'github' }))
-        fireEvent.click(screen.getByRole('tab', { name: /^Files/ }))
+        fireEvent.mouseDown(screen.getByRole('tab', { name: /^Files/ }))
         const config = within(await screen.findByRole('list', { name: 'Files' })).getByRole('button', { name: /config\.yaml/ }).closest('li')!
         fireEvent.click(within(config).getByRole('button', { name: 'Delete' }))
         fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
@@ -1375,7 +1375,7 @@ describe('AgentsDialog', () => {
         listing = [{ agent: cx, keys: [key('k1', 'cx')], hosting: hosting('ready') }]
         render(<AgentsDialog org={org} open onOpenChange={vi.fn()} />)
         fireEvent.click(await screen.findByRole('button', { name: /Cx/ }))
-        fireEvent.click(await screen.findByRole('tab', { name: 'Terminal' }))
+        fireEvent.mouseDown(await screen.findByRole('tab', { name: 'Terminal' }))
         await waitFor(() => expect(FakeSocket.instances).toHaveLength(1))
         const ws = FakeSocket.instances[0]!
         act(() => ws.open())

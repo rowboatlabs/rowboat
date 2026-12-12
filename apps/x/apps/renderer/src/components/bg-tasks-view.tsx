@@ -36,6 +36,7 @@ import { HtmlFileViewer } from '@/components/html-file-viewer'
 import { EmptyState, ErrorState, LoadingState, Page, PaneHeader, Spinner } from '@/components/kit/page'
 import { List, ListHeader, ListRow, ListRowActions, ListRowTarget } from '@/components/kit/list'
 import { AgentRowName, AgentRowState } from '@/components/agent-rows'
+import { Keys } from '@/components/keys'
 
 // ---------------------------------------------------------------------------
 // Trigger helpers (inlined; extract to shared <TriggersEditor> as a follow-up)
@@ -441,7 +442,7 @@ function NewTaskDialog({
     // except while the task is being made (Cancel is disabled then too).
     return (
         <Dialog open={open} onOpenChange={(next) => { if (!next && !submitting) onClose() }}>
-            <DialogContent className="sm:max-w-xl">
+            <DialogContent size="xl">
                 <DialogHeader>
                     <DialogTitle>New background task</DialogTitle>
                     <DialogDescription className="sr-only">Describe a task for an agent to run on a schedule or on events.</DialogDescription>
@@ -579,9 +580,8 @@ Example: every morning at 7, summarize my unread Gmail into a one-paragraph brie
                             size="sm"
                             className="resize-y"
                         />
-                        {/* Exception (kit/badge): the ⌘↵ keycap, not a badge. */}
                         <p className="mt-2 text-xs text-muted-foreground">
-                            Tip: be specific about the cadence and the format you want. <kbd className="rounded-xs border bg-muted px-1 py-0.5 text-2xs font-mono">⌘↵</kbd> to submit.
+                            Tip: be specific about the cadence and the format you want. <Keys keys={['mod', 'Enter']} className="align-middle" /> to submit.
                         </p>
 
                         <div className="mt-5 flex items-center justify-between gap-2">
@@ -856,7 +856,7 @@ function InstructionsBlock({
                     <Button size="sm" onClick={onSave} disabled={saving || !dirty}>
                         {saving ? <Spinner size="xs" /> : <Check className="size-3" />} Save
                     </Button>
-                    <Button variant="ghost" size="sm" onClick={onCancel} disabled={saving}>
+                    <Button variant="outline" size="sm" onClick={onCancel} disabled={saving}>
                         Cancel
                     </Button>
                 </div>
@@ -1636,7 +1636,7 @@ function TaskDetailsDialog({ summary, onClose }: { summary: BackgroundTaskSummar
 
     return (
         <Dialog open onOpenChange={open => { if (!open) onClose() }}>
-            <DialogContent className="max-w-lg">
+            <DialogContent size="lg">
                 <DialogHeader>
                     <DialogTitle className="truncate pr-6">{summary.name}</DialogTitle>
                     <DialogDescription className="font-mono text-xs">{summary.slug}</DialogDescription>

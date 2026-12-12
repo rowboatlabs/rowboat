@@ -40,7 +40,7 @@ function InstallConfirmDialog({ preview, busy, onConfirm, onCancel }: {
   // The kit's Dialog (2026-12-08): Escape and a click outside cancel, as Cancel does, except while installing.
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !busy) onCancel() }}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent>
         <DialogHeader>
           <DialogTitle>Install {preview.name} v{preview.version}?</DialogTitle>
           {preview.description ? <DialogDescription>{preview.description}</DialogDescription> : <DialogDescription className="sr-only">Review what the app can do before you install it.</DialogDescription>}
@@ -103,7 +103,7 @@ function EnableAgentsDialog({ appName, names, defaultModel, busy, onEnable, onSk
   // The kit's Dialog (2026-12-08): Escape and a click outside are "Not now", except while turning on.
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !busy) onSkip() }}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Bot className="size-5" /> Turn on {names.length === 1 ? 'its background agent' : 'its background agents'}?
@@ -374,7 +374,7 @@ export function CatalogTab({ onInstalled }: { onInstalled: (folder: string) => v
 
       {/* The kit's Dialog, and a form so Enter previews (2026-12-08). */}
       <Dialog open={urlDialog} onOpenChange={setUrlDialog}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent>
           <DialogHeader>
             <DialogTitle>Install from URL</DialogTitle>
             <DialogDescription>Paste a direct https link to a <code>.rowboat-app</code> bundle (e.g. a GitHub release asset).</DialogDescription>

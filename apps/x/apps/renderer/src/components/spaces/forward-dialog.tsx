@@ -110,7 +110,7 @@ export function ForwardDialog({ org, space, message, memberNames, onClose }: {
 
     return (
         <Dialog open onOpenChange={(o) => { if (!o) onClose() }}>
-            <DialogContent className="sm:max-w-md">
+            <DialogContent>
                 <DialogTitle className="flex items-center gap-2">
                     <Forward className="size-4" /> Forward message
                 </DialogTitle>
@@ -148,7 +148,7 @@ export function ForwardDialog({ org, space, message, memberNames, onClose }: {
                     rows={2}
                 />
                 <div className="flex justify-end gap-2">
-                    <Button variant="ghost" size="sm" onClick={onClose}>Cancel</Button>
+                    <Button variant="outline" size="sm" onClick={onClose}>Cancel</Button>
                     <Button size="sm" disabled={!picked || sending} onClick={() => void send()}>
                         {sending ? <Spinner size="sm" /> : 'Forward'}
                     </Button>

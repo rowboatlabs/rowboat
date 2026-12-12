@@ -84,7 +84,7 @@ export function NewDirectDialog({ org, open, onOpenChange, onOpened }: {
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="max-w-sm gap-0 p-0" onOpenAutoFocus={(e) => e.preventDefault()}>
+            <DialogContent size="sm" className="gap-0 p-0" onOpenAutoFocus={(e) => e.preventDefault()}>
                 <DialogHeader className="px-4 pb-2 pt-4">
                     <DialogTitle className="text-base">New message</DialogTitle>
                     <DialogDescription className="text-sm">A private conversation with someone in {org.name}.</DialogDescription>

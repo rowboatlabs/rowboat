@@ -197,7 +197,7 @@ export function CalendarEventDialog({ orgId, spaceLabel, members, selfMemberId, 
 
     return (
         <Dialog open onOpenChange={(open) => { if (!open && busy === null) onClose() }}>
-            <DialogContent className="sm:max-w-lg">
+            <DialogContent size="lg">
                 <DialogHeader>
                     <DialogTitle>{editing ? 'Edit event' : 'New event'}</DialogTitle>
                     <DialogDescription className="sr-only">{editing ? 'Change this calendar event.' : `Add an event to the calendar of ${spaceLabel}.`}</DialogDescription>

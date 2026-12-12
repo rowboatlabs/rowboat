@@ -270,6 +270,7 @@ export function SpreadsheetFileViewer({ path }: SpreadsheetFileViewerProps) {
     }
   }, [selection, data, displayRowAt])
 
+  // Exception (shortcuts): the open spreadsheet's own ⌘F and ⌘C, bound while it is open, not the app's.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return

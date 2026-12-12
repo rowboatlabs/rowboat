@@ -38,7 +38,7 @@ export function AddSecretDialog({ open, onOpenChange, readers, names, onAdd }: {
     onAdd: (secret: DraftSecret) => void
 }) {
     return <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="max-w-md">
+        <DialogContent>
             {/* Mounted per opening, so each one starts empty. */}
             <SecretForm readers={readers} names={names} onAdd={onAdd} onClose={() => onOpenChange(false)} />
         </DialogContent>
@@ -80,7 +80,7 @@ function SecretForm({ readers, names, onAdd, onClose }: {
             </div>
         )}
         <div className="flex justify-end gap-2 pt-1">
-            <Button variant="ghost" onClick={onClose}>Cancel</Button>
+            <Button variant="outline" onClick={onClose}>Cancel</Button>
             <Button onClick={add} disabled={!ready}>Add secret</Button>
         </div>
     </>

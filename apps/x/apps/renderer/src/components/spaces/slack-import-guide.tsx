@@ -47,7 +47,7 @@ export function SlackImportGuide() {
                         <SectionTitle as="h3" size="sm">What comes across?</SectionTitle>
                         <div className="grid gap-3 sm:grid-cols-2">
                             <Card size="sm">
-                                <h4 className="mb-2 flex items-center gap-2 font-medium"><Check className="size-4" aria-hidden />Included when present</h4>
+                                <SectionTitle as="h4" size="sm" className="mb-2 flex items-center gap-2"><Check className="size-4" aria-hidden />Included when present</SectionTitle>
                                 <ul className="list-disc space-y-1 pl-4 text-muted-foreground">
                                     <li>Public and private channel message history</li>
                                     <li>Threads, timestamps, and original sender names</li>
@@ -58,7 +58,7 @@ export function SlackImportGuide() {
                                 </ul>
                             </Card>
                             <Card size="sm">
-                                <h4 className="mb-2 flex items-center gap-2 font-medium"><Minus className="size-4" aria-hidden />Not included in v1</h4>
+                                <SectionTitle as="h4" size="sm" className="mb-2 flex items-center gap-2"><Minus className="size-4" aria-hidden />Not included in v1</SectionTitle>
                                 <ul className="list-disc space-y-1 pl-4 text-muted-foreground">
                                     <li>Downloaded attachments: links may still require Slack access</li>
                                     <li>Direct messages, group DMs, and canvases</li>

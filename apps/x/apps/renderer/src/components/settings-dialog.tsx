@@ -47,6 +47,7 @@ import { ProvidersSection } from "@/components/settings/providers-section"
 import { useModels } from "@/hooks/use-models"
 import { SearchField } from '@/components/kit/search-field'
 import { LoadingState, SectionTitle, Spinner } from '@/components/kit/page'
+import { SettingsRow, SettingsSection } from '@/components/kit/settings'
 import { useConfirm } from '@/components/kit/use-confirm'
 import { sayFailed } from '@/lib/say-failed'
 
@@ -290,13 +291,9 @@ function UpdateSettings() {
   }
 
   return (
-    <div className="space-y-3">
-      <div>
-        <h4 className="text-base font-medium">Updates</h4>
-        <p className="text-sm text-muted-foreground mt-0.5">Rowboat v{status.version}</p>
-      </div>
+    <SettingsSection title="Updates" description={`Rowboat v${status.version}`}>
       {body}
-    </div>
+    </SettingsSection>
   )
 }
 
@@ -307,10 +304,7 @@ function HelpSettings() {
     <div className="space-y-4">
       <UpdateSettings />
       <Separator />
-      <div>
-        <h4 className="text-base font-medium">Help &amp; Support</h4>
-        <p className="text-sm text-muted-foreground mt-0.5">Get help from our community</p>
-      </div>
+      <SettingsSection title="Help & Support" description="Get help from our community">
       <RowButton
         className="flex items-center gap-3 px-3 py-3"
         onClick={() => window.open("https://github.com/rowboatlabs/rowboat/issues/new", "_blank")}
@@ -360,6 +354,7 @@ function HelpSettings() {
           Privacy Policy
         </a>
       </div>
+      </SettingsSection>
     </div>
   )
 }
@@ -419,15 +414,9 @@ function LaunchAtLoginSetting() {
   }
 
   return (
-    <Card size="sm" className="flex items-center justify-between gap-4">
-      <div className="min-w-0">
-        <div className="text-base font-medium">Start Rowboat when you log in</div>
-        <div className="text-sm text-muted-foreground mt-0.5">
-          Keeps Rowboat in your menu bar so meeting notes and notifications work without opening the app
-        </div>
-      </div>
-      <Switch aria-label="Start Rowboat when you log in" checked={openAtLogin} onCheckedChange={handleToggle} disabled={!loaded} />
-    </Card>
+    <SettingsRow label="Start Rowboat when you log in"
+      description="Keeps Rowboat in your menu bar so meeting notes and notifications work without opening the app"
+      control={<Switch aria-label="Start Rowboat when you log in" checked={openAtLogin} onCheckedChange={handleToggle} disabled={!loaded} />} />
   )
 }
 
@@ -459,15 +448,9 @@ function TelemetryOptOutSetting() {
   }
 
   return (
-    <Card size="sm" className="flex items-center justify-between gap-4 mt-2">
-      <div className="min-w-0">
-        <div className="text-base font-medium">Anonymous usage analytics</div>
-        <div className="text-sm text-muted-foreground mt-0.5">
-          Send anonymous product telemetry to help improve Rowboat. Disable to opt out.
-        </div>
-      </div>
-      <Switch aria-label="Anonymous usage analytics" checked={!optOut} onCheckedChange={handleToggle} disabled={!loaded} />
-    </Card>
+    <SettingsRow label="Anonymous usage analytics"
+      description="Send anonymous product telemetry to help improve Rowboat. Disable to opt out."
+      control={<Switch aria-label="Anonymous usage analytics" checked={!optOut} onCheckedChange={handleToggle} disabled={!loaded} />} />
   )
 }
 
@@ -476,16 +459,11 @@ function AppearanceSettings() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h4 className="text-base font-medium mb-3">System</h4>
+      <SettingsSection title="System">
         <LaunchAtLoginSetting />
         <TelemetryOptOutSetting />
-      </div>
-      <div>
-        <h4 className="text-base font-medium mb-3">Theme</h4>
-        <p className="text-sm text-muted-foreground mb-4">
-          Select your preferred color scheme
-        </p>
+      </SettingsSection>
+      <SettingsSection title="Theme" description="Select your preferred color scheme">
         <div className="grid grid-cols-3 gap-3">
           <ThemeOption
             label="Light"
@@ -506,12 +484,8 @@ function AppearanceSettings() {
             onClick={() => setTheme("system")}
           />
         </div>
-      </div>
-      <div>
-        <h4 className="text-base font-medium mb-3">Workspace chat placement</h4>
-        <p className="text-sm text-muted-foreground mb-4">
-          Choose where chat sits in the Code workspace. Assistant chats can be moved using their header controls.
-        </p>
+      </SettingsSection>
+      <SettingsSection title="Workspace chat placement" description="Choose where chat sits in the Code workspace. Assistant chats can be moved using their header controls.">
         <div className="grid grid-cols-2 gap-3">
           <ThemeOption
             label="Chat right"
@@ -526,10 +500,8 @@ function AppearanceSettings() {
             onClick={() => setChatPanePlacement("middle")}
           />
         </div>
-        <h4 className="mt-6 text-base font-medium mb-3">Chat size</h4>
-        <p className="text-sm text-muted-foreground mb-4">
-          Choose how much width chat gets when another pane is open
-        </p>
+      </SettingsSection>
+      <SettingsSection title="Chat size" description="Choose how much width chat gets when another pane is open">
         <div className="grid grid-cols-3 gap-3">
           <ThemeOption
             label="Chat smaller"
@@ -550,7 +522,7 @@ function AppearanceSettings() {
             onClick={() => setChatPaneSize("chat-bigger")}
           />
         </div>
-      </div>
+      </SettingsSection>
     </div>
   )
 }
@@ -1456,19 +1428,13 @@ function CodeModeSettings({ dialogOpen }: { dialogOpen: boolean }) {
         </div>
       </div>
 
-      <Card size="sm" className="flex items-start gap-3">
-        <div className="flex-1 min-w-0">
-          <div className="text-base font-medium">Enable code mode</div>
-          <div className="text-sm text-muted-foreground mt-0.5">
-            Shows the code mode chip in the composer and lets the assistant delegate to your installed agents.
-          </div>
-        </div>
-        <Switch aria-label="Enable code mode"
+      <SettingsRow label="Enable code mode"
+        description="Shows the code mode chip in the composer and lets the assistant delegate to your installed agents."
+        control={<Switch aria-label="Enable code mode"
           checked={enabled}
           onCheckedChange={handleToggle}
           disabled={saving}
-        />
-      </Card>
+        />} />
 
       {enabled && (
         <Card size="sm" className="space-y-2">
@@ -1657,17 +1623,12 @@ function NotificationSettings({ dialogOpen }: { dialogOpen: boolean }) {
 
       <div className="space-y-2">
         {NOTIFICATION_CATEGORIES.map((cat) => (
-          <Card key={cat.key} size="sm" className="flex items-start gap-3">
-            <div className="flex-1 min-w-0">
-              <div className="text-base font-medium">{cat.label}</div>
-              <div className="text-sm text-muted-foreground mt-0.5">{cat.description}</div>
-            </div>
-            <Switch aria-label={cat.label}
+          <SettingsRow key={cat.key} label={cat.label} description={cat.description}
+            control={<Switch aria-label={cat.label}
               checked={categories[cat.key]}
               onCheckedChange={(next) => handleToggle(cat.key, next)}
               disabled={saving}
-            />
-          </Card>
+            />} />
         ))}
       </div>
     </div>
@@ -1844,111 +1805,91 @@ function AdvancedSettings({ dialogOpen }: { dialogOpen: boolean }) {
       </div>
 
       <div className="space-y-2">
-        <Card size="sm" className="flex items-center gap-4">
-          <div className="flex-1 min-w-0">
-            <div className="text-base font-medium">Model-call limit</div>
-            <div className="text-sm text-muted-foreground mt-0.5">
-              Maximum model calls per turn. Applies to everything by default — background and
-              knowledge work, scheduled agents, and sub-agents (it also caps sub-agent budgets).
-            </div>
-          </div>
-          <LimitStepper
-            value={globalLimit}
-            fallback={DEFAULT_TURN_LIMITS_SETTINGS.maxModelCalls}
-            onInput={setGlobalLimit}
-            onCommit={(next) => {
-              setGlobalLimit(next)
-              void saveLimits(next, chatLimit)
-            }}
-          />
-        </Card>
-
-        <Card size="sm" className="flex items-center gap-4">
-          <div className="flex-1 min-w-0">
-            <div className="text-base font-medium">Chat model-call limit</div>
-            <div className="text-sm text-muted-foreground mt-0.5">
-              Optional separate limit for interactive chat turns. Leave empty to use the
-              model-call limit above.
-            </div>
-          </div>
-          <div className="flex items-center gap-1.5 shrink-0">
-            {chatLimit.trim() !== "" && (
-              <IconButton
-                type="button"
-                size="xs"
-                label="Use the global limit"
-                tooltip="Use the global limit"
-                onClick={() => {
-                  setChatLimit("")
-                  void saveLimits(globalLimit, "")
-                }}
-              >
-                <X className="size-3.5" />
-              </IconButton>
-            )}
+        <SettingsRow label="Model-call limit"
+          description="Maximum model calls per turn. Applies to everything by default — background and knowledge work, scheduled agents, and sub-agents (it also caps sub-agent budgets)."
+          control={<>
             <LimitStepper
-              value={chatLimit}
-              fallback={parseLimit(globalLimit) ?? DEFAULT_TURN_LIMITS_SETTINGS.maxModelCalls}
-              placeholder="Same as above"
-              onInput={setChatLimit}
+              value={globalLimit}
+              fallback={DEFAULT_TURN_LIMITS_SETTINGS.maxModelCalls}
+              onInput={setGlobalLimit}
               onCommit={(next) => {
-                setChatLimit(next)
-                // An emptied chat field on blur means "use the global
-                // limit" — persist the override removal.
-                void saveLimits(globalLimit, next)
+                setGlobalLimit(next)
+                void saveLimits(next, chatLimit)
               }}
             />
-          </div>
-        </Card>
+          </>} />
+
+        <SettingsRow label="Chat model-call limit"
+          description="Optional separate limit for interactive chat turns. Leave empty to use the model-call limit above."
+          control={<>
+            <div className="flex items-center gap-1.5 shrink-0">
+              {chatLimit.trim() !== "" && (
+                <IconButton
+                  type="button"
+                  size="xs"
+                  label="Use the global limit"
+                  tooltip="Use the global limit"
+                  onClick={() => {
+                    setChatLimit("")
+                    void saveLimits(globalLimit, "")
+                  }}
+                >
+                  <X className="size-3.5" />
+                </IconButton>
+              )}
+              <LimitStepper
+                value={chatLimit}
+                fallback={parseLimit(globalLimit) ?? DEFAULT_TURN_LIMITS_SETTINGS.maxModelCalls}
+                placeholder="Same as above"
+                onInput={setChatLimit}
+                onCommit={(next) => {
+                  setChatLimit(next)
+                  // An emptied chat field on blur means "use the global
+                  // limit" — persist the override removal.
+                  void saveLimits(globalLimit, next)
+                }}
+              />
+            </div>
+          </>} />
       </div>
 
       <div className="space-y-2">
-        <Card size="sm" className="flex items-center gap-4">
-          <div className="flex-1 min-w-0">
-            <div className="text-base font-medium">Auto-delete old chats &amp; task history</div>
-            <div className="text-sm text-muted-foreground mt-0.5">
-              Deletes chats inactive for longer than the period below, and background run
-              transcripts (note creation, background tasks, knowledge sync) older than 14 days.
-              Notes and files created by agents are never touched.
-            </div>
-          </div>
-          <Switch
-            checked={retentionEnabled}
-            onCheckedChange={(checked) => {
-              setRetentionEnabled(checked)
-              void saveRetention({ enabled: checked })
-            }}
-            aria-label="Auto-delete old chats and task history"
-          />
-        </Card>
+        <SettingsRow label="Auto-delete old chats & task history"
+          description="Deletes chats inactive for longer than the period below, and background run transcripts (note creation, background tasks, knowledge sync) older than 14 days. Notes and files created by agents are never touched."
+          control={<>
+            <Switch
+              checked={retentionEnabled}
+              onCheckedChange={(checked) => {
+                setRetentionEnabled(checked)
+                void saveRetention({ enabled: checked })
+              }}
+              aria-label="Auto-delete old chats and task history"
+            />
+          </>} />
 
         {retentionEnabled && (
-          <Card size="sm" className="flex items-center gap-4">
-            <div className="flex-1 min-w-0">
-              <div className="text-base font-medium">Delete chats after</div>
-              <div className="text-sm text-muted-foreground mt-0.5">
-                Measured from the chat&apos;s last activity, not when it was created.
-              </div>
-            </div>
-            <Select
-              value={retentionChatDays === null ? "never" : String(retentionChatDays)}
-              onValueChange={(value) => {
-                const days = value === "never" ? null : Number(value)
-                setRetentionChatDays(days)
-                void saveRetention({ chatDays: days })
-              }}
-            >
-              <SelectTrigger className="w-32 shrink-0">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="30">30 days</SelectItem>
-                <SelectItem value="60">60 days</SelectItem>
-                <SelectItem value="90">90 days</SelectItem>
-                <SelectItem value="never">Never</SelectItem>
-              </SelectContent>
-            </Select>
-          </Card>
+          <SettingsRow label="Delete chats after"
+            description={<>Measured from the chat&apos;s last activity, not when it was created.</>}
+            control={<>
+              <Select
+                value={retentionChatDays === null ? "never" : String(retentionChatDays)}
+                onValueChange={(value) => {
+                  const days = value === "never" ? null : Number(value)
+                  setRetentionChatDays(days)
+                  void saveRetention({ chatDays: days })
+                }}
+              >
+                <SelectTrigger className="w-32 shrink-0">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="30">30 days</SelectItem>
+                  <SelectItem value="60">60 days</SelectItem>
+                  <SelectItem value="90">90 days</SelectItem>
+                  <SelectItem value="never">Never</SelectItem>
+                </SelectContent>
+              </Select>
+            </>} />
         )}
       </div>
     </div>
@@ -2074,8 +2015,8 @@ export function SettingsDialog({ children, defaultTab = "account", open: control
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       {children && <DialogTrigger asChild>{children}</DialogTrigger>}
-      <DialogContent
-        className="max-w-[900px]! w-[900px] h-[660px] max-h-[85vh] p-0 gap-0 overflow-hidden"
+      <DialogContent size="wide"
+        className="h-[660px] max-h-[85vh] p-0 gap-0 overflow-hidden"
       >
         <div className="flex h-full overflow-hidden">
           {/* Sidebar */}
@@ -2137,15 +2078,13 @@ export function SettingsDialog({ children, defaultTab = "account", open: control
                 <AccountSettings dialogOpen={open} />
               ) : activeTab === "connections" ? (
                 <div className="space-y-6">
-                  <div className="space-y-2">
-                    <h4 className="text-base font-semibold">Primary accounts</h4>
+                  <SettingsSection title="Primary accounts">
                     <ConnectedAccountsSettings dialogOpen={open} />
-                  </div>
+                  </SettingsSection>
                   <Separator />
-                  <div className="space-y-2">
-                    <h4 className="text-base font-semibold">Library</h4>
+                  <SettingsSection title="Library">
                     <ToolsLibrarySettings dialogOpen={open} rowboatConnected={rowboatConnected} />
-                  </div>
+                  </SettingsSection>
                 </div>
               ) : activeTab === "mobile" ? (
                 <MobileChannelsSettings dialogOpen={open} />
@@ -2153,10 +2092,9 @@ export function SettingsDialog({ children, defaultTab = "account", open: control
                 <div className="space-y-6">
                   <PhonePairingSettings dialogOpen={open} />
                   <Separator />
-                  <div className="space-y-2">
-                    <h4 className="text-base font-semibold">Connect to a server</h4>
+                  <SettingsSection title="Connect to a server">
                     <RemoteServerSettings dialogOpen={open} />
-                  </div>
+                  </SettingsSection>
                 </div>
               ) : activeTab === "models" ? (
                 // ONE model-selection surface for signed-in and BYOK alike:
@@ -2165,29 +2103,21 @@ export function SettingsDialog({ children, defaultTab = "account", open: control
                 <div className="space-y-8">
                   <ModelSelectionSection dialogOpen={open} />
                   <Separator />
-                  <div className="space-y-2">
-                    <h4 className="text-base font-semibold">{rowboatConnected ? "Your own providers" : "Providers"}</h4>
-                    <p className="text-sm text-muted-foreground">
-                      {rowboatConnected
+                  <SettingsSection title={rowboatConnected ? "Your own providers" : "Providers"} description={rowboatConnected
                         ? "Connect your own API keys or local runtimes (Ollama, LM Studio). Their models appear in every picker alongside your Rowboat models, and are billed to you directly."
-                        : "Connect API keys or local runtimes (Ollama, LM Studio). Every connected provider's models appear in the pickers above."}
-                    </p>
+                        : "Connect API keys or local runtimes (Ollama, LM Studio). Every connected provider's models appear in the pickers above."}>
                     <ProvidersSection dialogOpen={open} />
-                  </div>
+                  </SettingsSection>
                   <Separator />
                   {/* Decision models (2026-09-23): models that return typed
                       judgments, not chat. They never enter the pickers above,
                       so they get their own section rather than a provider row. */}
-                  <div className="space-y-2">
-                    <h4 className="text-base font-semibold">Decision Models</h4>
-                    <p className="text-sm text-muted-foreground">
-                      Models that answer typed questions for features like the Spaces composer's Auto toggle. They are not chat models and do not appear in the pickers above.
-                    </p>
+                  <SettingsSection title="Decision models" description={<>Models that answer typed questions for features like the Spaces composer's Auto toggle. They are not chat models and do not appear in the pickers above.</>}>
                     <div className="space-y-2">
                       <span className="text-sm text-muted-foreground">Jev (TypeSafe)</span>
                       <JevSettings dialogOpen={open} />
                     </div>
-                  </div>
+                  </SettingsSection>
                 </div>
               ) : activeTab === "note-tagging" ? (
                 <NoteTaggingSettings dialogOpen={open} />

@@ -180,7 +180,7 @@ export function AboutDialog({ open, onOpenChange }: AboutDialogProps) {
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="gap-0 overflow-hidden p-0 sm:max-w-[540px]" aria-describedby="about-rowboat-description">
+      <DialogContent size="lg" className="gap-0 overflow-hidden p-0" aria-describedby="about-rowboat-description">
         <header className="grid justify-items-center px-8 pb-8 pt-10 text-center">
           <img src="./logo-only.png" alt="Rowboat logo" width={82} height={82} className="size-[82px] object-contain" />
           <DialogTitle className="mt-4 text-3xl font-semibold tracking-tight">

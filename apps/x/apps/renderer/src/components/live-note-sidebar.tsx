@@ -408,7 +408,7 @@ export function LiveNoteSidebar({ filePath, onClose }: LiveNoteSidebarProps) {
           {/* Footer — context-dependent. */}
           {tab === 'objective' && editingObjective ? (
             <div className="flex shrink-0 items-center justify-end gap-2 border-t border-border bg-muted/20 px-4 py-2.5">
-              <Button variant="ghost" size="sm" onClick={handleCancelObjective} disabled={saving}>
+              <Button variant="outline" size="sm" onClick={handleCancelObjective} disabled={saving}>
                 Cancel
               </Button>
               <Button size="sm" onClick={handleSave} disabled={saving || !isDirty}>

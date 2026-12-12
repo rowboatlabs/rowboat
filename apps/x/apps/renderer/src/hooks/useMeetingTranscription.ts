@@ -5,6 +5,7 @@ import { finalizeDeepgramStream } from '@/lib/deepgram-finalize';
 import { useRowboatAccount } from '@/hooks/useRowboatAccount';
 import { fetchRowboatConfig } from '@/hooks/use-rowboat-config';
 import { sayFailed } from '@/lib/say-failed';
+import { isMac } from '@/lib/shortcuts';
 
 export type MeetingTranscriptionState = 'idle' | 'connecting' | 'recording' | 'stopping';
 
@@ -55,7 +56,6 @@ const MUTE_POLLS_TO_STOP = 3;
 // The ScreenCaptureKit quirk above is macOS-only; on Windows the track's "ended"
 // event fires normally (handled by the listener in start()), so the poll below is
 // gated to macOS.
-const isMac = typeof navigator !== 'undefined' && navigator.platform.toLowerCase().includes('mac');
 // On Linux getDisplayMedia loopback works too (Chromium captures the default
 // sink's monitor through the PulseAudio layer), but the request needs special
 // handling in main.ts — see setDisplayMediaRequestHandler there. Note that

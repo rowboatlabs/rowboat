@@ -1,4 +1,4 @@
-import { Tabs } from '@/components/kit/tabs'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/kit/tabs'
 import { Badge } from '@/components/kit/badge'
 import { RowButton } from '@/components/kit/button'
 import { Bot, Plug, Users } from 'lucide-react'
@@ -25,25 +25,23 @@ export function MemberDirectory({ members, here, selfId }: {
         ...(connections.length > 0 ? [{ id: 'connections', label: 'Connections', icon: Plug, members: connections, empty: '' }] : []),
     ]
     return (
-        <Tabs.Root defaultValue="people">
-            <Tabs.List aria-label="Member type" className="flex gap-1 border-b border-border p-1">
+        <Tabs defaultValue="people">
+            <TabsList size="sm" aria-label="Member type">
                 {groups.map(({ id, label, icon: Icon, members: group }) => (
-                    <Tabs.Trigger key={id} value={id} aria-label={`${label} ${group.length}`} className="flex min-w-0 items-center justify-center gap-1.5 rounded-md px-2 py-2 text-sm font-medium text-muted-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=active]:bg-accent data-[state=active]:text-foreground">
-                        <Icon aria-hidden="true" className="size-3.5 shrink-0" />
+                    <TabsTrigger key={id} value={id} icon={<Icon aria-hidden="true" />} count={group.length} aria-label={`${label} ${group.length}`}>
                         {label}
-                        <span className="tabular-nums text-muted-foreground">{group.length}</span>
-                    </Tabs.Trigger>
+                    </TabsTrigger>
                 ))}
-            </Tabs.List>
+            </TabsList>
             {groups.map(({ id, members: group, empty }) => (
-                <Tabs.Content key={id} value={id} className="max-h-72 overflow-y-auto py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                <TabsContent key={id} value={id} className="max-h-72 overflow-y-auto py-1">
                     {group.length === 0 && <p className="px-3 py-6 text-center text-sm text-muted-foreground">{empty}</p>}
                     {group.map((m) => {
                         // A connection is never here or away: it posts when its app does.
                         const isHere = here.has(m.id) && !isConnectionMember(m)
                         return (
                             <MemberProfilePopover key={m.id} id={m.id}>
-                                <RowButton type="button" className="flex cursor-pointer items-center gap-2 px-2 py-1.5">
+                                <RowButton data-row type="button" className="flex cursor-pointer items-center gap-2 px-2 py-1.5">
                                     <MemberAvatar id={m.id} name={m.displayName} size="md" agent={m.kind === 'agent'} agentKind={m.agentKind} online={m.kind === 'human' ? isHere : undefined} />
                                     <span className="min-w-0 flex-1 truncate text-base">
                                         {m.displayName}
@@ -56,8 +54,8 @@ export function MemberDirectory({ members, here, selfId }: {
                             </MemberProfilePopover>
                         )
                     })}
-                </Tabs.Content>
+                </TabsContent>
             ))}
-        </Tabs.Root>
+        </Tabs>
     )
 }

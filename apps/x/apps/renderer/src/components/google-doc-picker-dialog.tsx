@@ -83,7 +83,7 @@ export function GoogleDocPickerDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[min(720px,calc(100vh-4rem))] max-w-lg flex-col gap-0 overflow-hidden p-0">
+      <DialogContent size="lg" className="flex max-h-[min(720px,calc(100vh-4rem))] flex-col gap-0 overflow-hidden p-0">
         <DialogHeader className="shrink-0 border-b border-border px-5 py-4">
           <DialogTitle>Add Google Doc</DialogTitle>
           <DialogDescription>

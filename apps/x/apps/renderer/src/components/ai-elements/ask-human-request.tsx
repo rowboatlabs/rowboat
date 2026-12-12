@@ -17,6 +17,7 @@ const CARD_SHELL_CLASS =
 const CHOICE_ROW_CLASS =
   "-mx-1.5 flex items-center gap-2.5 px-1.5 py-[5px] text-left";
 
+// Exception (keys): an answer's letter, which lights up as it is chosen, not a shortcut's keycap.
 const LetterChip = ({ char, active, selected }: { char: string; active?: boolean; selected?: boolean }) => (
   <kbd
     className={cn(

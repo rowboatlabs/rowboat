@@ -141,10 +141,11 @@ import { useAnalyticsIdentity } from '@/hooks/useAnalyticsIdentity'
 import * as analytics from '@/lib/analytics'
 import { playAckCue, playAlertCue, playPopCue } from '@/lib/call-sounds'
 import { useTheme } from '@/contexts/theme-context'
-import { isMac } from '@/lib/shortcut'
+import { isMac } from '@/lib/shortcuts'
 import { Spinner } from '@/components/kit/page'
 import { useConfirm } from '@/components/kit/use-confirm'
 import { failed, sayFailed } from '@/lib/say-failed'
+import { useShortcut } from '@/hooks/use-shortcut'
 
 type DirEntry = z.infer<typeof workspace.DirEntry>
 type RunEventType = z.infer<typeof RunEvent>
@@ -5830,9 +5831,8 @@ function App() {
       try {
         const s = await window.ipc.invoke('quickAsk:getShortcut', null)
         if (s.registered) return
-        const isMacHere = navigator.platform.toLowerCase().includes('mac')
         toast.warning('Hover shortcut unavailable', {
-          description: `${quickAskShortcut.formatShortcut(s.accelerator, isMacHere)} is in use by another app, so your Skipper can't be summoned right now. Pick a different shortcut in Settings.`,
+          description: `${quickAskShortcut.formatShortcut(s.accelerator, isMac)} is in use by another app, so your Skipper can't be summoned right now. Pick a different shortcut in Settings.`,
           duration: 15000,
           closeButton: true,
           action: {
@@ -6268,44 +6268,18 @@ function App() {
     && hoverRunId != null
     && chatTabs.find((t) => t.id === activeChatTabId)?.runId === hoverRunId
 
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key === 'l') {
-        e.preventDefault()
-        toggleChatSidebar()
-      }
-    }
-    document.addEventListener('keydown', handleKeyDown)
-    return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [toggleChatSidebar])
+  useShortcut('toggleChat', () => toggleChatSidebar())
 
   // Keyboard shortcut: Cmd+K / Ctrl+K toggles the palette (navigation and
   // search, Spotlight-style). While Spaces is on screen ⌘K is Spaces' own
   // search bar instead (2026-12-10), which claims it in the capture phase.
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') {
-        e.preventDefault()
-        setIsSearchOpen((open) => !open)
-      }
-    }
-    document.addEventListener('keydown', handleKeyDown)
-    return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [])
+  useShortcut('search', () => setIsSearchOpen((open) => !open))
 
   // Keyboard shortcut: Cmd+N / Ctrl+N opens a new chat tab.
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'n') {
-        e.preventDefault()
-        handleNewChatTab()
-      }
-    }
-    document.addEventListener('keydown', handleKeyDown)
-    return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [handleNewChatTab])
+  useShortcut('newChat', () => handleNewChatTab())
 
   // Route undo/redo to the open markdown editor (prevents browser undo).
+  // Exception (shortcuts): ⌘Z goes to the note's editor only while a note is open, and Ctrl+Y redoes off a Mac.
   useEffect(() => {
     const handleHistoryKeyDown = (e: KeyboardEvent) => {
       const mod = e.metaKey || e.ctrlKey
@@ -8325,7 +8299,7 @@ function App() {
         }}
       />
       <Dialog open={showMeetingPermissions} onOpenChange={setShowMeetingPermissions}>
-        <DialogContent showCloseButton={false}>
+        <DialogContent size="lg" showCloseButton={false}>
           <DialogHeader>
             <DialogTitle>Screen recording permission required</DialogTitle>
             <DialogDescription>
