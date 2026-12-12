@@ -181,7 +181,7 @@ function ComposerLinkPreview({ url, onRemove }: { url: string; onRemove: () => v
     if (!preview) return null
     const site = siteOf(preview)
     return (
-        <div data-reveal-host="" className="relative w-[300px] max-w-full rounded-lg border border-border bg-muted/40 px-3 py-2 pr-8">
+        <div data-reveal-host="" className="relative w-[300px] max-w-full rounded-lg border border-border bg-muted/40 px-3 py-2 pr-6">
             <div className="flex items-center gap-1.5">
                 <SiteIcon favicon={preview.favicon} />
                 <span className="truncate text-sm font-semibold leading-5">{site}</span>
@@ -191,7 +191,7 @@ function ComposerLinkPreview({ url, onRemove }: { url: string; onRemove: () => v
                 {preview.description && <span className="min-w-0 truncate border-l border-border pl-1.5 text-muted-foreground">{preview.description}</span>}
             </div>
             <IconButton type="button" variant="overlay" size="xs" round onClick={onRemove}
-                label="Remove preview" tooltip="Remove preview" className="absolute right-1.5 top-1.5">
+                label="Remove preview" tooltip="Remove preview" className="absolute right-1 top-1 size-4 [&_svg]:size-2.5">
                 <X />
             </IconButton>
         </div>
