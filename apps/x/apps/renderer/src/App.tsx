@@ -7,10 +7,7 @@ import { SpacesHistoryMenu } from '@/components/spaces/nav-history'
 import * as React from 'react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState, useRef } from 'react'
 import { quickAskShortcut, pttKey, type ipc } from '@x/shared';
-import { RunEvent } from '@x/shared/src/runs.js';
-import type { ToolUIPart } from 'ai';
 import './App.css'
-import z from 'zod';
 import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, Plus, HistoryIcon, MessageSquare } from 'lucide-react';
 import { cn, compactPath, parentPath } from '@/lib/utils';
 import { SPACES_ENABLED } from '@/lib/feature-flags';
@@ -20,7 +17,6 @@ import { useTitlebarTabsClearance } from '@/hooks/use-titlebar-tabs-clearance';
 import { MarkdownEditor, type MarkdownEditorHandle } from './components/markdown-editor';
 import { AssistantWorkspace } from './components/assistant/assistant-workspace';
 import { useSessionChat } from '@/hooks/useSessionChat';
-import { queuedMessageText } from './components/chat-session';
 // Value import: the Home to-do surface mounts a standalone composer directly
 // (not tab-bound); chat tabs render theirs through ChatSessionComposer.
 import { ChatInputWithMentions, type CallPreset, type PermissionMode, type StagedAttachment, type ModelSelection } from './components/chat-input-with-mentions';
@@ -57,7 +53,6 @@ import {
 } from '@/components/ai-elements/prompt-input';
 import { splitMentions } from '@/lib/mention-payload';
 
-import { ToolPermissionAutoDecisionEvent, ToolPermissionRequestEvent, AskHumanRequestEvent } from '@x/shared/src/runs.js';
 import {
   SidebarInset,
   SidebarProvider,
@@ -74,7 +69,7 @@ import { UpdateCard } from "@/components/update-card"
 import { BillingErrorDialog } from "@/components/billing-error-dialog"
 import { CreditCelebration } from "@/components/credit-celebration"
 import { matchBillingError, type BillingErrorMatch } from "@/lib/billing-error"
-import { dispatchCreditExhausted, dispatchCreditReplenished } from "@/lib/credit-status"
+import { dispatchCreditExhausted } from "@/lib/credit-status"
 import { splitFrontmatter, joinFrontmatter } from '@/lib/frontmatter'
 import { extractConferenceLink } from '@/lib/calendar-event'
 import { OnboardingModal } from '@/components/onboarding'
@@ -98,9 +93,7 @@ import {
   isChatMessage,
   isErrorMessage,
   isToolCall,
-  normalizeToolInput,
 } from '@/lib/chat-conversation'
-import { COMPOSIO_DISPLAY_NAMES as composioDisplayNames } from '@x/shared/src/composio.js'
 import { COMMAND_CENTER_CHAT_SENTINEL } from '@x/shared/src/home-threads.js'
 import type { SpaceThreadOrigin } from '@x/shared/src/origins.js'
 import { toast } from "@/components/kit/toast"
@@ -133,10 +126,12 @@ import { useNavigation } from '@/app/use-navigation'
 import { useAssistantNavigation } from '@/app/use-assistant-navigation'
 import { useChatTabs } from '@/app/use-chat-tabs'
 import { useChatPlacement } from '@/app/use-chat-placement'
+import { useChatRunState } from '@/app/use-chat-run-state'
+import { useChatRun } from '@/app/use-chat-run'
+import { useChatControls } from '@/app/use-chat-controls'
 import { BASES_DEFAULT_TAB_PATH, getBaseName, isBaseFilePath, isUntitledPlaceholderName } from '@/app/files'
 import type { AppMode, Section } from '@/app/view-state'
 
-type RunEventType = z.infer<typeof RunEvent>
 
 const DEFAULT_CHAT_PANE_WIDTH = 460
 
@@ -315,33 +310,6 @@ const buildBgTaskSetupPrompt = (description: string) =>
 
 const buildBgTaskEditPrompt = (slug: string) =>
   `Let's tweak the background task \`${slug}\`. Please load the \`background-task\` skill first, read the task's current \`bg-tasks/${slug}/task.yaml\`, then ask me what I want to change.`
-
-// The renderer displays our internal (flat) usage shape that arrives over IPC,
-// not the AI SDK's restructured LanguageModelUsage (nested token details).
-type UsageSummary = {
-  inputTokens?: number
-  outputTokens?: number
-  totalTokens?: number
-  reasoningTokens?: number
-  cachedInputTokens?: number
-}
-
-const normalizeUsage = (usage?: UsageSummary | null): UsageSummary | null => {
-  if (!usage) return null
-  const hasNumbers = Object.values(usage).some((value) => typeof value === 'number')
-  if (!hasNumbers) return null
-  const inputTokens = usage.inputTokens ?? 0
-  const outputTokens = usage.outputTokens ?? 0
-  const reasoningTokens = usage.reasoningTokens ?? 0
-  const totalTokens = usage.totalTokens ?? inputTokens + outputTokens + reasoningTokens
-  return {
-    inputTokens,
-    outputTokens,
-    totalTokens,
-    cachedInputTokens: usage.cachedInputTokens ?? 0,
-    reasoningTokens,
-  }
-}
 
 /** A snapshot of which view the user is on */
 // Where the Home composer's next send goes — set by the list's ＋/reply
@@ -548,19 +516,18 @@ function App() {
   // Pending app-navigation result to process once navigation functions are ready
   const pendingAppNavRef = useRef<Record<string, unknown> | null>(null)
 
-  // Chat state
-  const [, setMessage] = useState<string>('')
-  const [conversation, setConversation] = useState<ConversationItem[]>([])
+  // The active chat's run: the session chat and the legacy run state (app/use-chat-run-state.ts).
+  const runState = useChatRunState()
+  const {
+    setMessage, conversation, setConversation, currentAssistantMessage, setCurrentAssistantMessage,
+    runId, setRunId, sessionChat, runIdRef, loadRunRequestIdRef, setIsProcessing, processingRunIds, isStopping, setIsStopping,
+    activeIsProcessing, activeIsReasoning, activeIsWaitingOnHuman, sessionLoadErrorItems, agentId, presetMessage, setPresetMessage,
+    pendingAskHumanRequests, setPendingAskHumanRequests, allPermissionRequests, setAllPermissionRequests,
+    permissionResponses, setPermissionResponses, autoPermissionDecisions, setAutoPermissionDecisions,
+  } = runState
   const [billingErrorMatch, setBillingErrorMatch] = useState<BillingErrorMatch | null>(null)
   const [billingErrorOpen, setBillingErrorOpen] = useState(false)
   const handledBillingErrorIdsRef = useRef<Set<string>>(new Set())
-  const [currentAssistantMessage, setCurrentAssistantMessage] = useState<string>('')
-  const [, setModelUsage] = useState<UsageSummary | null>(null)
-  const [runId, setRunId] = useState<string | null>(null)
-  // New runtime: the active session's chat data + actions. All logic lives in
-  // SessionChatStore (tested headlessly); the hook is a thin subscription.
-  // runId IS the session id in the sessions runtime.
-  const sessionChat = useSessionChat(runId)
 
   // The companion's OWN conversation binding. The hover bar, the Skipper,
   // and every call talk to THIS session — never to whatever chat the app
@@ -616,30 +583,6 @@ function App() {
       return
     }
   }, [billingWatchedConversation, sessionChat.chatState, sessionChat.sessionId])
-  const runIdRef = useRef<string | null>(null)
-  const loadRunRequestIdRef = useRef(0)
-  const [isProcessing, setIsProcessing] = useState(false)
-  const [processingRunIds, setProcessingRunIds] = useState<Set<string>>(new Set())
-  const processingRunIdsRef = useRef<Set<string>>(new Set())
-  const streamingBuffersRef = useRef<Map<string, { assistant: string }>>(new Map())
-  const [isStopping, setIsStopping] = useState(false)
-  const [, setStopClickedAt] = useState<number | null>(null)
-  // Sessions runtime: whole-turn liveness drives the composer Stop control
-  // and running indicator. Model reasoning is a narrower state used only to
-  // label that indicator "Thinking..." while reasoning is actually streaming.
-  const activeIsProcessing = sessionChat.chatState?.isProcessing ?? isProcessing
-  const activeIsReasoning = sessionChat.chatState?.isReasoning ?? false
-  const activeIsWaitingOnHuman = sessionChat.chatState?.isWaitingOnHuman ?? false
-  // (The in-flight-reply mirrors — pill response panel, fallback speech,
-  // quick-ask state — read the HOVER session's store, declared above.)
-  // A failed session load must be visible, not a blank chat.
-  const sessionLoadErrorItems = React.useMemo<ConversationItem[]>(() => (
-    sessionChat.error
-      ? [{ id: 'session-load-error', kind: 'error', message: `Failed to load chat: ${sessionChat.error}`, timestamp: 0 }]
-      : []
-  ), [sessionChat.error])
-  const [agentId] = useState<string>('copilot')
-  const [presetMessage, setPresetMessage] = useState<string | undefined>(undefined)
 
   // Voice mode state
   const [voiceAvailable, setVoiceAvailable] = useState(false)
@@ -1181,7 +1124,7 @@ function App() {
       hoverRunIdRef.current = null
       setHoverRunId(null)
     }
-  }, [video, setPttState])
+  }, [video, setPttState, runIdRef])
 
   // ONE hover mode: the ⌥⇧Space relay (chord, tray item, the card's tuck
   // handle), the composer's call button, the Home Skipper, and the
@@ -2117,15 +2060,6 @@ function App() {
   const codeSessionLocksRef = useRef(codeSessionLocks)
   codeSessionLocksRef.current = codeSessionLocks
 
-  // Pending requests state
-  const [, setPendingPermissionRequests] = useState<Map<string, z.infer<typeof ToolPermissionRequestEvent>>>(new Map())
-  const [pendingAskHumanRequests, setPendingAskHumanRequests] = useState<Map<string, z.infer<typeof AskHumanRequestEvent>>>(new Map())
-  // Track ALL permission requests (for rendering with response status)
-  const [allPermissionRequests, setAllPermissionRequests] = useState<Map<string, z.infer<typeof ToolPermissionRequestEvent>>>(new Map())
-  // Track permission responses (toolCallId -> response)
-  const [permissionResponses, setPermissionResponses] = useState<Map<string, 'approve' | 'deny'>>(new Map())
-  const [autoPermissionDecisions, setAutoPermissionDecisions] = useState<Map<string, z.infer<typeof ToolPermissionAutoDecisionEvent>>>(new Map())
-
   // Workspace root for full paths
   const [workspaceRoot, setWorkspaceRoot] = useState<string>('')
 
@@ -2144,39 +2078,6 @@ function App() {
   const knowledgeTree = useKnowledgeTree({ selectedPath })
   const { tree, setTree, setExpandedPaths, recentWikiFiles, loadDirectory, mentionableFiles,
     knowledgeFilePaths, knowledgeFilePathsKey, visibleKnowledgeFiles } = knowledgeTree
-
-  // Keep runIdRef in sync with runId state (for use in event handlers to avoid stale closures)
-  useEffect(() => {
-    runIdRef.current = runId
-  }, [runId])
-
-  // Keep processingRunIdsRef in sync for use in async callbacks
-  useEffect(() => {
-    processingRunIdsRef.current = processingRunIds
-  }, [processingRunIds])
-
-  // Sync active run streaming UI with background processing tracking.
-  // Depend on both runId and processingRunIds so we don't miss late/early event ordering.
-  useEffect(() => {
-    if (!runId) {
-      setIsProcessing(false)
-      setIsStopping(false)
-      setStopClickedAt(null)
-      setCurrentAssistantMessage('')
-      return
-    }
-    const isRunProcessing = processingRunIds.has(runId)
-    setIsProcessing(isRunProcessing)
-    if (isRunProcessing) {
-      const buffer = streamingBuffersRef.current.get(runId)
-      setCurrentAssistantMessage(buffer?.assistant ?? '')
-    } else {
-      setIsStopping(false)
-      setStopClickedAt(null)
-      setCurrentAssistantMessage('')
-      streamingBuffersRef.current.delete(runId)
-    }
-  }, [runId, processingRunIds])
 
   // The chat tabs, their per-chat state, and the sessions list (app/use-chat-tabs.ts).
   const chatTabsState = useChatTabs({
@@ -2204,451 +2105,13 @@ function App() {
     versionHistoryPath, setVersionHistoryPath, viewingHistoricalVersion, setViewingHistoricalVersion,
     baseConfigByPath, setBaseConfigByPath, handleBaseConfigChange, saveTabMarkdown, handleImageUpload,
   } = editor
-  // Switch the active session. The useSessionChat hook loads and follows the
-  // conversation; this only resets composer/tab state.
-  const loadRun = useCallback(async (id: string) => {
-    const requestId = (loadRunRequestIdRef.current += 1)
-    setConversation([])
-    setCurrentAssistantMessage('')
-    setRunId(id)
-    setMessage('')
-    setIsProcessing(false)
-    setIsStopping(false)
-    setStopClickedAt(null)
-    setPendingPermissionRequests(new Map())
-    setPendingAskHumanRequests(new Map())
-    setAllPermissionRequests(new Map())
-    setPermissionResponses(new Map())
-    setAutoPermissionDecisions(new Map())
-    try {
-      // Restore the session's per-chat work directory into the tab BOUND to
-      // this run when one exists — targeting the active tab is racy under
-      // fast switching (the guard below narrows but can't close the gap).
-      const tabId = chatTabsRef.current.find((t) => t.runId === id)?.id
-        ?? activeChatTabIdRef.current
-      const wd = await loadRunWorkDir(id)
-      if (loadRunRequestIdRef.current !== requestId) return
-      setWorkDirByTab((prev) => ({ ...prev, [tabId]: wd }))
-    } catch (err) {
-      console.error('Failed to load session work dir:', err)
-    }
-  }, [loadRunWorkDir, activeChatTabIdRef, chatTabsRef, setWorkDirByTab])
+  // The active run's lifecycle: switching sessions and the runs:events handler (app/use-chat-run.ts).
+  const { loadRun } = useChatRun({
+    runState, pendingAppNavRef,
+    tabs: { setToolOpenForTab, activeChatTabIdRef, chatTabsRef, setRuns, loadRuns, loadRunWorkDir, setWorkDirByTab },
+    voice: { voiceTextBufferRef, spokenIndexRef, ttsRef, ttsEnabledRef, setAssistantCaption },
+  })
   loadRunRef.current = loadRun
-
-  const getStreamingBuffer = useCallback((id: string) => {
-    const existing = streamingBuffersRef.current.get(id)
-    if (existing) return existing
-    const next = { assistant: '' }
-    streamingBuffersRef.current.set(id, next)
-    return next
-  }, [])
-
-  const appendStreamingBuffer = useCallback((id: string, delta: string) => {
-    if (!delta) return
-    const buffer = getStreamingBuffer(id)
-    buffer.assistant += delta
-  }, [getStreamingBuffer])
-
-  const clearStreamingBuffer = useCallback((id: string) => {
-    streamingBuffersRef.current.delete(id)
-  }, [])
-
-  const handleRunEvent = useCallback((event: RunEventType) => {
-    const activeRunId = runIdRef.current
-    const isActiveRun = event.runId === activeRunId
-
-    console.log('Run event:', event.type, event)
-
-    switch (event.type) {
-      case 'run-processing-start':
-        setProcessingRunIds(prev => {
-          const next = new Set(prev)
-          next.add(event.runId)
-          return next
-        })
-        if (!isActiveRun) return
-        setIsProcessing(true)
-        setModelUsage(null)
-        // Reset voice buffer for new response
-        voiceTextBufferRef.current = ''
-        spokenIndexRef.current = 0
-        break
-
-      case 'run-processing-end':
-        setProcessingRunIds(prev => {
-          const next = new Set(prev)
-          next.delete(event.runId)
-          return next
-        })
-        void loadRuns()
-        clearStreamingBuffer(event.runId)
-        if (!isActiveRun) return
-        setIsProcessing(false)
-        setIsStopping(false)
-        setStopClickedAt(null)
-        break
-
-      case 'start':
-        // Run creation alone isn't a turn. Code-session runs are created when
-        // the session is (no message follows until the user sends one), so
-        // marking them processing here would never be cleared — and wedge the
-        // composer (Stop shown, send blocked) once the session binds a chat tab.
-        if (event.useCase === 'code_session') return
-        setProcessingRunIds(prev => {
-          if (prev.has(event.runId)) return prev
-          const next = new Set(prev)
-          next.add(event.runId)
-          return next
-        })
-        if (!isActiveRun) return
-        setIsProcessing(true)
-        setCurrentAssistantMessage('')
-        setModelUsage(null)
-        break
-
-      case 'llm-stream-event':
-        {
-          const llmEvent = event.event
-          // Fallback: if processing-start is missed/out-of-order, stream activity still means run is active.
-          setProcessingRunIds(prev => {
-            if (prev.has(event.runId)) return prev
-            const next = new Set(prev)
-            next.add(event.runId)
-            return next
-          })
-          if (!isActiveRun) {
-            if (llmEvent.type === 'text-delta' && llmEvent.delta) {
-              appendStreamingBuffer(event.runId, llmEvent.delta)
-            }
-            return
-          }
-          setIsProcessing(true)
-          if (llmEvent.type === 'text-delta' && llmEvent.delta) {
-            appendStreamingBuffer(event.runId, llmEvent.delta)
-            setCurrentAssistantMessage(prev => prev + llmEvent.delta)
-
-            // Extract <voice> tags and send to TTS when enabled
-            voiceTextBufferRef.current += llmEvent.delta
-            const remaining = voiceTextBufferRef.current.substring(spokenIndexRef.current)
-            const voiceRegex = /<voice>([\s\S]*?)<\/voice>/g
-            let voiceMatch: RegExpExecArray | null
-            while ((voiceMatch = voiceRegex.exec(remaining)) !== null) {
-              const voiceContent = voiceMatch[1].trim()
-              console.log('[voice] extracted voice tag:', voiceContent)
-              if (voiceContent && ttsEnabledRef.current) {
-                ttsRef.current.speak(voiceContent)
-                setAssistantCaption(voiceContent)
-              }
-              spokenIndexRef.current += voiceMatch.index + voiceMatch[0].length
-            }
-          } else if (llmEvent.type === 'tool-call') {
-            setConversation(prev => [...prev, {
-              id: llmEvent.toolCallId || `tool-${Date.now()}`,
-              name: llmEvent.toolName || 'tool',
-              input: normalizeToolInput(llmEvent.input as ToolUIPart['input']),
-              status: 'running',
-              timestamp: Date.now(),
-            }])
-          } else if (llmEvent.type === 'finish-step') {
-            const nextUsage = normalizeUsage(llmEvent.usage)
-            if (nextUsage) {
-              setModelUsage(nextUsage)
-              dispatchCreditReplenished()
-            }
-          }
-        }
-        break
-
-      case 'message':
-        {
-          const msg = event.message
-          if (msg.role === 'user' && typeof msg.content === 'string') {
-            const inferredTitle = inferRunTitleFromMessage(msg.content)
-            if (inferredTitle) {
-              setRuns(prev => prev.map(run => (
-                run.id === event.runId && !run.title
-                  ? { ...run, title: inferredTitle }
-                  : run
-              )))
-            }
-          }
-          if (!isActiveRun) {
-            if (msg.role === 'assistant') {
-              clearStreamingBuffer(event.runId)
-            }
-            return
-          }
-          if (msg.role === 'assistant') {
-            setCurrentAssistantMessage(currentMsg => {
-              if (currentMsg) {
-                const cleanedContent = currentMsg.replace(/<\/?voice>/g, '')
-                setConversation(prev => {
-                  const exists = prev.some(m =>
-                    m.id === event.messageId && 'role' in m && m.role === 'assistant'
-                  )
-                  if (exists) return prev
-                  return [...prev, {
-                    id: event.messageId,
-                    role: 'assistant',
-                    content: cleanedContent,
-                    timestamp: Date.now(),
-                  }]
-                })
-              }
-              return ''
-            })
-            clearStreamingBuffer(event.runId)
-          }
-        }
-        break
-
-      case 'tool-invocation':
-        {
-          if (!isActiveRun) return
-          const parsedInput = normalizeToolInput(event.input)
-          setConversation(prev => {
-            let matched = false
-            const next = prev.map(item => {
-              if (
-                isToolCall(item)
-                && (event.toolCallId ? item.id === event.toolCallId : item.name === event.toolName)
-              ) {
-                matched = true
-                return { ...item, input: parsedInput, status: 'running' as const }
-              }
-              return item
-            })
-            if (!matched) {
-              next.push({
-                id: event.toolCallId ?? `tool-${Date.now()}`,
-                name: event.toolName,
-                input: parsedInput,
-                status: 'running',
-                timestamp: Date.now(),
-              })
-            }
-            return next
-          })
-          break
-        }
-
-      case 'tool-result':
-        {
-          if (!isActiveRun) return
-          setConversation(prev => {
-            let matched = false
-            const next = prev.map(item => {
-              if (
-                isToolCall(item)
-                && (event.toolCallId ? item.id === event.toolCallId : item.name === event.toolName)
-              ) {
-                matched = true
-                return {
-                  ...item,
-                  result: event.result as ToolUIPart['output'],
-                  status: 'completed' as const,
-                  // a code_agent_run finished — drop any lingering permission card
-                  pendingCodePermission: null,
-                }
-              }
-              return item
-            })
-            if (!matched) {
-              next.push({
-                id: event.toolCallId ?? `tool-${Date.now()}`,
-                name: event.toolName,
-                input: {},
-                result: event.result as ToolUIPart['output'],
-                status: 'completed',
-                timestamp: Date.now(),
-              })
-            }
-            return next
-          })
-
-          // Coding-run cards stay expanded after the run settles — the card is
-          // the primary output surface (the assistant only confirms in a line).
-          if (event.toolCallId && event.toolName !== 'code_agent_run') {
-            setToolOpenForTab(activeChatTabIdRef.current, event.toolCallId, false)
-          }
-
-          // Handle app-navigation tool results — trigger UI side effects
-          if (event.toolName === 'app-navigation') {
-            const result = event.result as { success?: boolean; action?: string; [key: string]: unknown } | undefined
-            if (result?.success) {
-              pendingAppNavRef.current = result
-            }
-          }
-
-          break
-        }
-
-      case 'tool-output-stream': {
-        if (!isActiveRun) return
-        setConversation(prev => prev.map(item => {
-          if (
-            isToolCall(item)
-            && item.id === event.toolCallId
-          ) {
-            if (!item.streamingOutput) {
-              setToolOpenForTab(activeChatTabIdRef.current, item.id, true)
-            }
-            return { ...item, streamingOutput: (item.streamingOutput ?? '') + event.output }
-          }
-          return item
-        }))
-        break
-      }
-
-      case 'tool-permission-request': {
-        if (!isActiveRun) return
-        const key = event.toolCall.toolCallId
-        setPendingPermissionRequests(prev => {
-          const next = new Map(prev)
-          next.set(key, event)
-          return next
-        })
-        setAllPermissionRequests(prev => {
-          const next = new Map(prev)
-          next.set(key, event)
-          return next
-        })
-        break
-      }
-
-      case 'tool-permission-response': {
-        if (!isActiveRun) return
-        setPendingPermissionRequests(prev => {
-          const next = new Map(prev)
-          next.delete(event.toolCallId)
-          return next
-        })
-        setPermissionResponses(prev => {
-          const next = new Map(prev)
-          next.set(event.toolCallId, event.response)
-          return next
-        })
-        break
-      }
-
-      case 'code-run-event': {
-        if (!isActiveRun) return
-        setConversation(prev => prev.map(item => {
-          if (isToolCall(item) && item.id === event.toolCallId) {
-            const existing = item.codeRunEvents ?? []
-            if (existing.length === 0) {
-              setToolOpenForTab(activeChatTabIdRef.current, item.id, true)
-            }
-            return { ...item, codeRunEvents: [...existing, event.event] }
-          }
-          return item
-        }))
-        break
-      }
-
-      case 'code-run-permission-request': {
-        if (!isActiveRun) return
-        setConversation(prev => prev.map(item => {
-          if (isToolCall(item) && item.id === event.toolCallId) {
-            setToolOpenForTab(activeChatTabIdRef.current, item.id, true)
-            return { ...item, pendingCodePermission: { requestId: event.requestId, ask: event.ask } }
-          }
-          return item
-        }))
-        break
-      }
-
-      case 'tool-permission-auto-decision': {
-        if (!isActiveRun) return
-        setAutoPermissionDecisions(prev => {
-          const next = new Map(prev)
-          next.set(event.toolCallId, event)
-          return next
-        })
-        break
-      }
-
-      case 'ask-human-request': {
-        if (!isActiveRun) return
-        const key = event.toolCallId
-        setPendingAskHumanRequests(prev => {
-          const next = new Map(prev)
-          next.set(key, event)
-          return next
-        })
-        break
-      }
-
-      case 'ask-human-response': {
-        if (!isActiveRun) return
-        setPendingAskHumanRequests(prev => {
-          const next = new Map(prev)
-          next.delete(event.toolCallId)
-          return next
-        })
-        break
-      }
-
-      case 'run-stopped':
-        setProcessingRunIds(prev => {
-          const next = new Set(prev)
-          next.delete(event.runId)
-          return next
-        })
-        clearStreamingBuffer(event.runId)
-        if (!isActiveRun) return
-        setIsProcessing(false)
-        setIsStopping(false)
-        setStopClickedAt(null)
-        // Clear pending requests since they've been aborted
-        setPendingPermissionRequests(new Map())
-        setPendingAskHumanRequests(new Map())
-        // Flush any streaming content as a message
-        setCurrentAssistantMessage(currentMsg => {
-          if (currentMsg) {
-            setConversation(prev => [...prev, {
-              id: `assistant-stopped-${Date.now()}`,
-              role: 'assistant',
-              content: currentMsg,
-              timestamp: Date.now(),
-            }])
-          }
-          return ''
-        })
-        break
-
-      case 'error':
-        setProcessingRunIds(prev => {
-          const next = new Set(prev)
-          next.delete(event.runId)
-          return next
-        })
-        clearStreamingBuffer(event.runId)
-        if (!isActiveRun) return
-        setIsProcessing(false)
-        setIsStopping(false)
-        setStopClickedAt(null)
-        setConversation(prev => [...prev, {
-          id: `error-${Date.now()}`,
-          kind: 'error',
-          message: event.error,
-          timestamp: Date.now(),
-        }])
-        if (!matchBillingError(event.error)) {
-          toast.error(event.error.split('\n')[0] || 'Model error')
-        }
-        console.error('Run error:', event.error)
-        break
-    }
-  }, [appendStreamingBuffer, clearStreamingBuffer, loadRuns, activeChatTabIdRef, setRuns, setToolOpenForTab])
-
-  // Listen to run events - use refs/callbacks to avoid stale closure issues.
-  useEffect(() => {
-    const cleanup = window.ipc.on('runs:events', ((event: unknown) => {
-      handleRunEvent(event as RunEventType)
-    }) as (event: null) => void)
-    return cleanup
-  }, [handleRunEvent])
 
   type MiddlePaneContextPayload =
     | { kind: 'note'; path: string; content: string }
@@ -3067,129 +2530,16 @@ function App() {
   }
   handlePromptSubmitRef.current = handlePromptSubmit
 
-  const handleComposioConnected = useCallback((toolkitSlug: string, tabId = activeChatTabId) => {
-    // Auto-send a continuation message when a Composio toolkit connects
-    const name = composioDisplayNames[toolkitSlug] || toolkitSlug
-    if (tabId !== activeChatTabIdRef.current) {
-      toast(`${name} connected successfully`, { description: 'Return to the original chat to continue.' })
-      return
-    }
-    handlePromptSubmitRef.current?.({ text: `${name} connected successfully.`, files: [] })
-  }, [activeChatTabId, activeChatTabIdRef])
-
-  // The composer's stop state clears when the active turn settles.
-  useEffect(() => {
-    if (sessionChat.chatState && !sessionChat.chatState.isProcessing) {
-      setIsStopping(false)
-      setStopClickedAt(null)
-    }
-  }, [sessionChat.chatState])
-
-  const handleStop = useCallback(async () => {
-    if (!runId) return
-    const stoppedTabId = activeChatTabIdRef.current
-    const stoppedChatId = chatIdForTab(stoppedTabId)
-    setStopClickedAt(Date.now())
-    setIsStopping(true)
-    // Stopping the run must also silence it — the TTS queue holds segments
-    // that were already extracted from the stream and would keep playing
-    // long after the turn is aborted.
-    ttsRef.current.cancel()
-    setAssistantCaption('')
-    try {
-      // Stop drains the pending queue (queued messages must not auto-start
-      // after an explicit stop) — restore their text into the composer so
-      // nothing the user typed is lost.
-      const dequeued = await sessionChat.stop()
-      const drainedText = dequeued
-        .map((entry) => queuedMessageText(entry.message))
-        .filter(Boolean)
-        .join('\n\n')
-      if (drainedText) {
-        const draft = chatDraftsRef.current.get(stoppedChatId)?.trim()
-        const restored = draft ? `${draft}\n\n${drainedText}` : drainedText
-        chatDraftsRef.current.set(stoppedChatId, restored)
-        if (activeChatTabIdRef.current === stoppedTabId) setPresetMessage(restored)
-      }
-    } catch (error) {
-      console.error('Failed to stop turn:', error)
-    }
-  }, [runId, sessionChat, chatIdForTab, activeChatTabIdRef, chatDraftsRef])
+  // Stop, the queue, permission answers and Composio's continue (app/use-chat-controls.ts).
+  const {
+    handleComposioConnected, handleStop, handleRemoveQueued, handlePullQueued,
+    handlePermissionResponse, handleCodePermissionResponse, handleAskHumanResponse,
+  } = useChatControls({
+    runState, handlePromptSubmitRef,
+    tabs: { activeChatTabId, activeChatTabIdRef, chatIdForTab, chatDraftsRef },
+    voice: { ttsRef, setAssistantCaption },
+  })
   stopRunRef.current = handleStop
-
-  // Pending-queue chips (messages sent while the turn was running): ✕
-  // discards the message; clicking the chip body pulls it back out of the
-  // queue and into the composer for editing.
-  const handleRemoveQueued = useCallback((queueId: string) => {
-    sessionChat.removeQueued(queueId).catch((error) => {
-      console.error('Failed to remove queued message:', error)
-    })
-  }, [sessionChat])
-
-  const handlePullQueued = useCallback(async (queueId: string) => {
-    const targetTabId = activeChatTabIdRef.current
-    const targetChatId = chatIdForTab(targetTabId)
-    try {
-      const removed = await sessionChat.removeQueued(queueId)
-      const text = removed ? queuedMessageText(removed.message) : ''
-      if (text) {
-        const draft = chatDraftsRef.current.get(targetChatId)?.trim()
-        const restored = draft ? `${draft}\n\n${text}` : text
-        chatDraftsRef.current.set(targetChatId, restored)
-        if (activeChatTabIdRef.current === targetTabId) setPresetMessage(restored)
-      }
-    } catch (error) {
-      console.error('Failed to pull back queued message:', error)
-    }
-  }, [sessionChat, chatIdForTab, activeChatTabIdRef, chatDraftsRef])
-
-  const handlePermissionResponse = useCallback(async (
-    toolCallId: string,
-    subflow: string[],
-    response: 'approve' | 'deny',
-  ) => {
-    if (!runId) return
-
-    void subflow // subflows retired with the runs runtime
-    try {
-      await sessionChat.respondToPermission(
-        toolCallId,
-        response === 'approve' ? 'allow' : 'deny',
-      )
-    } catch (error) {
-      console.error('Failed to authorize permission:', error)
-    }
-  }, [runId, sessionChat])
-
-  // Answer a mid-run permission request from a code_agent_run coding turn. The
-  // pending ask lives on the tool call itself, so we optimistically clear it and
-  // tell main which decision the user picked (keyed by the request id).
-  const handleCodePermissionResponse = useCallback(async (
-    toolCallId: string,
-    requestId: string,
-    decision: 'allow_once' | 'allow_always' | 'reject',
-  ) => {
-    setConversation(prev => prev.map(item =>
-      isToolCall(item) && item.id === toolCallId
-        ? { ...item, pendingCodePermission: null }
-        : item
-    ))
-    try {
-      await window.ipc.invoke('codeRun:resolvePermission', { requestId, decision })
-    } catch (error) {
-      console.error('Failed to resolve code permission:', error)
-    }
-  }, [])
-
-  const handleAskHumanResponse = useCallback(async (toolCallId: string, subflow: string[], response: string) => {
-    if (!runId) return
-    void subflow // subflows retired with the runs runtime
-    try {
-      await sessionChat.answerAskHuman(toolCallId, response)
-    } catch (error) {
-      console.error('Failed to provide human input:', error)
-    }
-  }, [runId, sessionChat])
 
   // No section, file, or task open: the Assistant page.
   const isFullScreenChat = page === null && !isBrowserOpen
@@ -3256,7 +2606,7 @@ function App() {
       ? prev.map((t) => (t.runId === rid ? { ...t, runId: null } : t))
       : prev)
     setRunId((current) => (current === rid ? null : current))
-  }, [setChatTabs, setRuns])
+  }, [setChatTabs, setRuns, setRunId])
 
   useEffect(() => {
     if (sessionChat.missing && sessionChat.sessionId) handleSessionMissing(sessionChat.sessionId)
@@ -3317,7 +2667,7 @@ function App() {
   const prefillChat = useCallback((text: string) => {
     handleNewChatTabInSidebar()
     setPresetMessage(text)
-  }, [handleNewChatTabInSidebar])
+  }, [handleNewChatTabInSidebar, setPresetMessage])
 
   useEffect(() => {
     if (!pendingPaletteSubmit) return
@@ -3993,7 +3343,7 @@ function App() {
     }
     window.addEventListener('email-block:draft-with-assistant', handler)
     return () => window.removeEventListener('email-block:draft-with-assistant', handler)
-  }, [activeChatTabIdRef])
+  }, [activeChatTabIdRef, setPresetMessage])
 
   // Meeting prep: create a person note for an unmatched attendee via Copilot.
   useEffect(() => {
@@ -4007,7 +3357,7 @@ function App() {
     }
     window.addEventListener('meeting-prep:create-note', handler)
     return () => window.removeEventListener('meeting-prep:create-note', handler)
-  }, [activeChatTabIdRef])
+  }, [activeChatTabIdRef, setPresetMessage])
 
   const isGraphOpen = section === 'graph'
   const isBrainGraphOpen = section === 'knowledge' && knowledgeViewMode === 'graph'
