@@ -477,24 +477,6 @@
 .spaces-agent-dots i:nth-child(3) { animation-delay: .3s; }
 @keyframes spaces-agent-dot { 0%, 60%, 100% { opacity: .3; transform: none; } 30% { opacity: 1; transform: translateY(-2.5px); } }
 @media (prefers-reduced-motion: reduce) { .spaces-agent-dots i { animation: none; opacity: .6; } }
-.spaces-agent-spinner {
-  width: 12px; height: 12px; flex-shrink: 0; border-radius: var(--radius-full);
-  border: 1.5px solid color-mix(in srgb, currentColor 30%, transparent); border-top-color: var(--progress);
-  animation: spaces-agent-spin 900ms linear infinite;
-}
-.spaces-agent-shimmer {
-  /* Not currentColor: the text itself is transparent so the gradient shows through it. */
-  background: linear-gradient(90deg, var(--muted-foreground) 0%, var(--muted-foreground) 40%, var(--foreground) 50%, var(--muted-foreground) 60%, var(--muted-foreground) 100%);
-  background-size: 250% 100%;
-  -webkit-background-clip: text; background-clip: text; color: transparent;
-  animation: spaces-agent-shimmer 2.2s linear infinite;
-}
-@keyframes spaces-agent-spin { to { transform: rotate(360deg); } }
-@keyframes spaces-agent-shimmer { from { background-position: 100% 0; } to { background-position: -150% 0; } }
-@media (prefers-reduced-motion: reduce) {
-  .spaces-agent-spinner, .spaces-agent-shimmer { animation: none; }
-  .spaces-agent-shimmer { background: none; color: inherit; }
-}
 .spaces-inline-card .spaces-message-actions { right: 56px; }
 /* The hover bar rises 16px above its row, which on a run's first row (or a
    row scrolled under the sticky band) put it beneath the band (2026-12-05,

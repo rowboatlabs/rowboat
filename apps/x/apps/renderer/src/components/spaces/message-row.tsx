@@ -556,7 +556,7 @@ function MessageRowImpl({
                         {thread.unreadCount > 0 && <span className="font-semibold text-destructive">New replies</span>}
                         {/* While an agent works in the thread, its status takes Last reply's place (2026-12-12, C2a in rowboat): one line, the message keeps its height. */}
                         {atWork.length > 0
-                            ? <><span aria-hidden="true" className="-mx-0.5 text-muted-foreground/60">·</span><AgentStatus invocation={atWork[0]!} name={memberNames.get(atWork[0]!.agentId) ?? 'The agent'} more={atWork.length - 1} /></>
+                            ? <><span aria-hidden="true" className="-mx-0.5 text-ink-faint">·</span><AgentStatus invocation={atWork[0]!} name={memberNames.get(atWork[0]!.agentId) ?? 'The agent'} more={atWork.length - 1} /></>
                             : <span title={formatFullTimestamp(thread.lastActivityAt)} className="text-muted-foreground">Last reply {formatFeedTime(thread.lastActivityAt)}</span>}
                         {thread.archived && <span className="text-muted-foreground">archived</span>}
                         {thread.workingAgents.length > 0 && (
