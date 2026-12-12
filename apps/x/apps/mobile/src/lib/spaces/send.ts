@@ -21,7 +21,7 @@ export async function postMessageReliably(
   spaceId: string,
   // A poll rides the same post (2026-11-13); its body is the markdown fallback, so the landed check still matches on it.
   // `taskId` addresses a reply to a task in place of `threadRoot` (2026-12-01): Harbor finds the task's thread, or starts it.
-  input: { body: string; threadRoot?: string; taskId?: string; peopleOnly?: boolean; poll?: spaces.SpacesNewPollInput; session?: { title: string } },
+  input: { body: string; threadRoot?: string; taskId?: string; peopleOnly?: boolean; poll?: spaces.SpacesNewPollInput; session?: { title: string }; agentOptions?: Record<string, Record<string, string | boolean>> },
   me: string,
   /** The thread a message addressed to a task lands in, when it has one yet: where to look for a send that may have landed. */
   taskThread?: string,

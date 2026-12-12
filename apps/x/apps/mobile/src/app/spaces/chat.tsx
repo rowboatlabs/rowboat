@@ -28,6 +28,8 @@ import { CalendarCard } from '@/components/calendar-card';
 import { noteCalendarEntries } from '@/lib/spaces/calendar';
 import { HuddleRecapCard } from '@/components/huddle-cards';
 import { parseHuddleRecap } from '@/lib/spaces/huddle';
+import { AgentOptionsCaret, AgentOptionsChip } from '@/components/agent-options';
+import { agentOptionsFor, lastUsed, mentionedIds, usualSettings, useAgentOffers, type OptionValues } from '@/lib/spaces/agent-options';
 import { setActiveSpace } from '@/lib/push';
 import { enterView } from '@/lib/spaces/notify-banner';
 import { useSpacesAccount } from '@/lib/spaces/account';
@@ -388,6 +390,9 @@ export default function SpaceChatScreen() {
   // names it, and its × sends the next message to people only.
   const [peopleOnly, setPeopleOnly] = useState(false);
   const [draftMentions, setDraftMentions] = useState(false);
+  // Agent options for the message being written (2026-12-10, desktop #1507): picks per agent, cleared on send.
+  const [draftAgentIds, setDraftAgentIds] = useState<string[]>([]);
+  const [picks, setPicks] = useState<Record<string, OptionValues>>({});
   const streamAgent = useMemo(() => {
     const id = spaceInfo ? spaces.followUpAgentId([], undefined, me, members, [], spaceInfo) : undefined;
     return id ? members.get(id) : undefined;
@@ -405,6 +410,10 @@ export default function SpaceChatScreen() {
     // The × holds for one message.
     const toPeople = peopleOnly && streamAgent !== undefined && !spaces.mentionsAnyone(body);
     setPeopleOnly(false);
+    // Picks reach only the agents this message invokes: those it mentions, else the space's agent it goes to.
+    const mentioned = mentionedIds(body).filter((id) => members.get(id)?.kind === 'agent');
+    const agentOptions = agentOptionsFor(picks, mentioned.length > 0 ? mentioned : streamAgent && !toPeople ? [streamAgent.id] : []);
+    setPicks({});
     // Show it now, not when the POST returns (2026-11-13): a pending copy,
     // faded, settled by the server's message or removed on failure.
     const pending = pendingMessage(space, me, sessionTitle ?? body);
@@ -423,7 +432,7 @@ export default function SpaceChatScreen() {
       const { message, invocations: started } = await postMessageReliably(
         client,
         space,
-        sessionTitle ? { body: sessionTitle, session: { title: sessionTitle } } : { body, ...(toPeople ? { peopleOnly: true } : {}) },
+        sessionTitle ? { body: sessionTitle, session: { title: sessionTitle } } : { body, ...(toPeople ? { peopleOnly: true } : {}), ...(agentOptions ? { agentOptions } : {}) },
         me,
       );
       setMessages((prev) => (prev ? settlePending(prev, pending.id, message) : prev));
@@ -479,6 +488,19 @@ export default function SpaceChatScreen() {
     [invocations],
   );
   const canStop = useAgentsCanStop(client, org, runningAgents);
+  const offerIds = useMemo(() => [...new Set([...(streamAgent ? [streamAgent.id] : []), ...draftAgentIds])], [streamAgent, draftAgentIds]);
+  const offers = useAgentOffers(client, org, offerIds);
+  const optionsFor = (agentId: string) => {
+    const offer = offers.get(agentId);
+    if (!offer) return null;
+    return {
+      name: memberLabel(members.get(agentId) ?? { displayName: 'Agent' }),
+      offer,
+      usual: usualSettings(offer, lastUsed(invocations, agentId, '')),
+      picked: picks[agentId] ?? {},
+      onChange: (next: OptionValues) => setPicks((prev) => ({ ...prev, [agentId]: next })),
+    };
+  };
   const foldInvocation = useCallback((updated: Invocation) => setInvocations((prev) => foldInvocations(prev, [updated])), []);
   // An approval event carries the whole approval; keep whichever copy is newer.
   const patchApproval = useCallback((approval: Approval) => {
@@ -879,6 +901,7 @@ export default function SpaceChatScreen() {
                 <Text style={{ fontSize: 13, color: colors.secondaryLabel }}>
                   To <Text style={{ fontWeight: '600', color: colors.label }}>{memberLabel(streamAgent)}</Text>
                 </Text>
+                {optionsFor(streamAgent.id) ? <AgentOptionsCaret {...optionsFor(streamAgent.id)!} /> : null}
                 <Pressable
                   onPress={() => setPeopleOnly(true)}
                   hitSlop={10}
@@ -891,9 +914,17 @@ export default function SpaceChatScreen() {
             )}
           </View>
         ) : null}
+        {draftAgentIds.some((id) => offers.has(id)) ? (
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingHorizontal: 16, paddingBottom: 6 }}>
+            {draftAgentIds.map((id) => (optionsFor(id) ? <AgentOptionsChip key={id} {...optionsFor(id)!} /> : null))}
+          </View>
+        ) : null}
         <SpaceComposer
           ref={composerRef}
-          onDraftChange={(draft) => setDraftMentions(spaces.mentionsAnyone(draft))}
+          onDraftChange={(draft) => {
+            setDraftMentions(spaces.mentionsAnyone(draft));
+            setDraftAgentIds(mentionedIds(draft).filter((id) => members.get(id)?.kind === 'agent'));
+          }}
           placeholder={`Message #${title ?? ''}`}
           members={[...members.values()].filter((m) => !isDeparted(m) && !isOthersPersonalAgent(m, me))}
           me={me}

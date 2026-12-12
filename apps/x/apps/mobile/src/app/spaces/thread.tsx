@@ -32,6 +32,8 @@ import { CalendarCard } from '@/components/calendar-card';
 import { noteCalendarEntries } from '@/lib/spaces/calendar';
 import { HuddleDoneLine, HuddleRecapCard, HuddleTasksCard } from '@/components/huddle-cards';
 import { huddleDoneOnly, huddleProgress, huddleTasksOf, parseHuddleRecap } from '@/lib/spaces/huddle';
+import { AgentOptionsCaret, AgentOptionsChip } from '@/components/agent-options';
+import { agentOptionsFor, lastUsed, mentionedIds, usualSettings, useAgentOffers, type OptionValues } from '@/lib/spaces/agent-options';
 import { setActiveSpace } from '@/lib/push';
 import { enterView } from '@/lib/spaces/notify-banner';
 import { useSpacesAccount } from '@/lib/spaces/account';
@@ -143,6 +145,9 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
   const [invocations, setInvocations] = useState<Invocation[]>([]);
   const [peopleOnly, setPeopleOnly] = useState(false);
   const [draftMentions, setDraftMentions] = useState(false);
+  // Agent options for the message being written (2026-12-10, desktop #1507): picks per agent, cleared on send.
+  const [draftAgentIds, setDraftAgentIds] = useState<string[]>([]);
+  const [picks, setPicks] = useState<Record<string, OptionValues>>({});
   // Only while that conversation is the thread's latest (2026-11-05, "reply ux" in Main).
   const followUp = useMemo(() => {
     // Not a pending send (2026-11-13): it isn't the thread's yet.
@@ -413,6 +418,10 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
     // The × holds for one reply.
     const toPeople = peopleOnly && followUp !== undefined && !spaces.mentionsAnyone(body);
     setPeopleOnly(false);
+    // Picks reach only the agents this message invokes: those it mentions, else the one it follows up.
+    const mentioned = mentionedIds(body).filter((id) => members.get(id)?.kind === 'agent');
+    const agentOptions = agentOptionsFor(picks, mentioned.length > 0 ? mentioned : followUp && !toPeople ? [followUp.id] : []);
+    setPicks({});
     // Show it now, not when the POST returns (2026-11-13): a pending copy,
     // faded, settled by the server's message or removed on failure. Follow-ups
     // and invocations still read only the server's message.
@@ -424,7 +433,7 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
         client,
         space,
         // Harbor takes one address: the task, or the thread's root.
-        { body, ...(task ? { taskId: task.id } : { threadRoot: root }), ...(toPeople ? { peopleOnly: true } : {}) },
+        { body, ...(task ? { taskId: task.id } : { threadRoot: root }), ...(toPeople ? { peopleOnly: true } : {}), ...(agentOptions ? { agentOptions } : {}) },
         me,
         root,
       );
@@ -477,6 +486,19 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
     [invocations],
   );
   const canStop = useAgentsCanStop(client, org, runningAgents);
+  const offerIds = useMemo(() => [...new Set([...(followUp ? [followUp.id] : []), ...draftAgentIds])], [followUp, draftAgentIds]);
+  const offers = useAgentOffers(client, org, offerIds);
+  const optionsFor = (agentId: string) => {
+    const offer = offers.get(agentId);
+    if (!offer) return null;
+    return {
+      name: memberLabel(members.get(agentId) ?? { displayName: 'Agent' }),
+      offer,
+      usual: usualSettings(offer, lastUsed(invocations, agentId, root)),
+      picked: picks[agentId] ?? {},
+      onChange: (next: OptionValues) => setPicks((prev) => ({ ...prev, [agentId]: next })),
+    };
+  };
   const foldInvocation = useCallback((updated: Invocation) => setInvocations((prev) => foldInvocations(prev, [updated])), []);
   const linesFor = useCallback(
     (message: Message) => {
@@ -845,6 +867,7 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
                 <Text style={{ fontSize: 13, color: colors.secondaryLabel }}>
                   Replying to <Text style={{ fontWeight: '600', color: colors.label }}>{memberLabel(followUp)}</Text>
                 </Text>
+                {optionsFor(followUp.id) ? <AgentOptionsCaret {...optionsFor(followUp.id)!} /> : null}
                 <Pressable
                   onPress={() => setPeopleOnly(true)}
                   hitSlop={10}
@@ -857,6 +880,11 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
             )}
           </View>
         ) : null}
+        {draftAgentIds.some((id) => offers.has(id)) ? (
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingHorizontal: 16, paddingBottom: 6 }}>
+            {draftAgentIds.map((id) => (optionsFor(id) ? <AgentOptionsChip key={id} {...optionsFor(id)!} /> : null))}
+          </View>
+        ) : null}
         <SpaceComposer
           ref={composerRef}
           placeholder="Add a reply"
@@ -866,7 +894,10 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
           onSend={send}
           onPickMedia={uploadMedia}
           onEdit={saveEdit}
-          onDraftChange={(draft) => setDraftMentions(spaces.mentionsAnyone(draft))}
+          onDraftChange={(draft) => {
+            setDraftMentions(spaces.mentionsAnyone(draft));
+            setDraftAgentIds(mentionedIds(draft).filter((id) => members.get(id)?.kind === 'agent'));
+          }}
           draftKey={`${org}:${space}:${root}`}
           onCreatePoll={() => router.push({ pathname: '/spaces/new-poll', params: { org, space, root, me } })}
         />
