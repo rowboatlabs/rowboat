@@ -8,6 +8,7 @@ import { ThreadFilters, ThreadRows, ThreadsEmpty, clearedFilters, filterSummary,
 import { ThreadOptionsSheet } from '@/components/thread-options';
 import { StatusBanner } from '@/components/status-banner';
 import { loadRoster, peekRoster, saveRoster, seedThreadRoot } from '@/lib/spaces/cache';
+import { byFollow, noteUnfollowedSnapshot, useUnfollowed } from '@/lib/spaces/follow';
 import { useOrgClient } from '@/lib/spaces/invites';
 import { memberLabel } from '@/lib/spaces/profiles';
 import {
@@ -78,8 +79,8 @@ export default function SpaceThreadsScreen() {
     }
     // An older Harbor has no such route: nothing archived to show.
     client.listArchivedThreads(space).then(setArchivedPlain).catch(() => {});
-    client.unread().then(setUnread).catch(() => {});
-  }, [client, space]);
+    client.unread().then((snapshot) => { setUnread(snapshot); noteUnfollowedSnapshot(org, snapshot); }).catch(() => {});
+  }, [client, space, org]);
 
   useEffect(() => {
     let cancelled = false;
@@ -133,7 +134,14 @@ export default function SpaceThreadsScreen() {
     () => spaceThreadRows(topics ?? [], roots ?? [], archivedPlain, filters.kind, filters.archived, me),
     [topics, roots, archivedPlain, filters.kind, filters.archived, me],
   );
-  const rows = filters.people.length ? allRows.filter((r) => filters.people.every((id) => participantsOf(r.root).includes(id))) : allRows;
+  const unfollowed = useUnfollowed(org, space);
+  const showUnfollowed = !filters.archived && !!filters.unfollowed;
+  const followRows = useMemo(() => (filters.archived ? allRows : byFollow(allRows, unfollowed, showUnfollowed)), [allRows, unfollowed, showUnfollowed, filters.archived]);
+  const unfollowedCount = useMemo(
+    () => byFollow(spaceThreadRows(topics ?? [], roots ?? [], archivedPlain, filters.kind, false, me), unfollowed, true).length,
+    [topics, roots, archivedPlain, filters.kind, me, unfollowed],
+  );
+  const rows = filters.people.length ? followRows.filter((r) => filters.people.every((id) => participantsOf(r.root).includes(id))) : followRows;
   const archivedCount = useMemo(() => spaceThreadRows(topics ?? [], [], archivedPlain, filters.kind, true, me).length, [topics, archivedPlain, filters.kind, me]);
   const people = useMemo(() => [...new Set(allRows.flatMap((r) => participantsOf(r.root)))], [allRows]);
   const unreadOf = (rootId: string) => unread?.spaces.find((s) => s.spaceId === space)?.threads.find((t) => t.rootMessageId === rootId);
@@ -178,7 +186,7 @@ export default function SpaceThreadsScreen() {
       }
     >
       <Stack.Screen options={{ title: 'Threads' }} />
-      <ThreadFilters filters={filters} onChange={setFilters} archivedCount={archivedCount} people={people} nameOf={nameOf} />
+      <ThreadFilters filters={filters} onChange={setFilters} archivedCount={archivedCount} unfollowedCount={unfollowedCount} people={people} nameOf={nameOf} />
       <StatusBanner error={error} offlineText="You're offline. Threads will load when you're back online." onRetry={() => void load()} />
       {!loaded && !error ? <ActivityIndicator style={{ marginTop: 32 }} /> : null}
       <ThreadRows items={items} nameOf={nameOf} onOpen={open} onLongPress={setOptions} />
@@ -187,6 +195,8 @@ export default function SpaceThreadsScreen() {
           <ThreadsEmpty icon="sf:archivebox" title="No archived threads match" detail={`Nothing archived for ${filterSummary(filters, nameOf, () => '')}.`} action={clearAction} />
         ) : filters.archived ? (
           <ThreadsEmpty icon="sf:archivebox" title="No archived threads" detail="Archived threads stay readable here. A new reply brings one back." />
+        ) : showUnfollowed ? (
+          <ThreadsEmpty icon="sf:bell.slash" title="No unfollowed threads" detail="Unfollow a thread from its bell, and it leaves your stream. It waits here." />
         ) : filters.people.length ? (
           <ThreadsEmpty
             icon="sf:person.2"

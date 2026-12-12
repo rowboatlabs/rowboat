@@ -51,11 +51,13 @@ const FILTER_ICON = 'line.3.horizontal.decrease.circle';
  * (iOS) or a sheet (Android: the toolbar menu drops SF icons there), with a
  * one-line summary that clears in a tap while anything is on.
  */
-export function ThreadFilters({ filters, onChange, archivedCount, people, nameOf, spaces }: {
+export function ThreadFilters({ filters, onChange, archivedCount, unfollowedCount, people, nameOf, spaces }: {
   filters: ThreadsFilters;
   onChange: (next: ThreadsFilters) => void;
   /** Shown on the Archived segment, as the web's pill shows it. */
   archivedCount?: number;
+  /** One space's Threads (2026-12-07): adds the Unfollowed segment, with this count. */
+  unfollowedCount?: number;
   /** Everyone in the threads on screen, to filter by. */
   people: string[];
   nameOf: (memberId: string) => string;
@@ -111,9 +113,17 @@ export function ThreadFilters({ filters, onChange, archivedCount, people, nameOf
         />
       )}
       <SegmentedControl
-        values={['Active', archivedCount ? `Archived (${archivedCount})` : 'Archived']}
-        selectedIndex={filters.archived ? 1 : 0}
-        onChange={(e) => onChange({ ...filters, archived: e.nativeEvent.selectedSegmentIndex === 1 })}
+        values={[
+          'Active',
+          ...(unfollowedCount === undefined ? [] : [unfollowedCount ? `Unfollowed (${unfollowedCount})` : 'Unfollowed']),
+          archivedCount ? `Archived (${archivedCount})` : 'Archived',
+        ]}
+        selectedIndex={filters.archived ? (unfollowedCount === undefined ? 1 : 2) : filters.unfollowed && unfollowedCount !== undefined ? 1 : 0}
+        onChange={(e) => {
+          const i = e.nativeEvent.selectedSegmentIndex;
+          const archivedAt = unfollowedCount === undefined ? 1 : 2;
+          onChange({ ...filters, archived: i === archivedAt, unfollowed: unfollowedCount !== undefined && i === 1 });
+        }}
         style={{ marginHorizontal: 16 }}
       />
       {summary ? (

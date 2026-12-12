@@ -26,6 +26,8 @@ import { TaskCard, useTakeTask } from '@/components/task-parts';
 import { ChartProposalCard } from '@/components/chart-parts';
 import { AgentActivity, InvocationLines, cancelRequestActions } from '@/components/invocation-lines';
 import { UNDER_MESSAGE, atWork, foldInvocations, frameInvocation, invocationsByMessage, useAgentsCanStop } from '@/lib/spaces/invocations';
+import { FollowSheet, followIcon } from '@/components/follow-sheet';
+import { followNote, followStateOf, noteFollowState, type FollowState } from '@/lib/spaces/follow';
 import { setActiveSpace } from '@/lib/push';
 import { enterView } from '@/lib/spaces/notify-banner';
 import { useSpacesAccount } from '@/lib/spaces/account';
@@ -117,7 +119,9 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
   const [sending, setSending] = useState(false);
   const [actionMessage, setActionMessage] = useState<Message | null>(null);
   const [reactionsOnly, setReactionsOnly] = useState(false);
-  const [following, setFollowing] = useState<boolean | null>(initial?.following ?? null);
+  // Follow and the bell, one state (2026-12-07, desktop #1529): the cache keeps only the bell.
+  const [followState, setFollowState] = useState<FollowState | null>(initial ? (initial.following === null ? null : initial.following ? 'notify' : 'followed') : null);
+  const [followOpen, setFollowOpen] = useState(false);
   // The thread's discussion row (2026-11-13): null = a plain thread or a
   // session, undefined = not loaded yet. Its options sheet changes both.
   const [topic, setTopic] = useState<Topic | null | undefined>(undefined);
@@ -201,7 +205,7 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
         lastOffset.current = cached.messages!.at(-1)?.offset ?? cached.root.offset;
         return cached.messages;
       });
-      setFollowing((prev) => prev ?? cached.following);
+      setFollowState((prev) => prev ?? (cached.following === null ? null : cached.following ? 'notify' : 'followed'));
     });
     // Names don't block the thread: each request lands on its own.
     client
@@ -232,7 +236,8 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
         setTopic(thread.topic);
         // Keep anything live delivered after the server's snapshot.
         setReplies((prev) => [...thread.messages, ...(prev ?? []).filter((m) => m.offset > freshLast && !thread.messages.some((f) => f.id === m.id))]);
-        setFollowing(thread.following);
+        setFollowState(followStateOf(thread));
+        noteFollowState(org, space, root, followStateOf(thread));
         lastOffset.current = Math.max(lastOffset.current ?? 0, freshLast);
       })
       .catch((err) => !cancelled && setError(err instanceof Error ? err.message : String(err)));
@@ -261,8 +266,8 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
   // Write-through: whatever is on screen is what the next open paints.
   useEffect(() => {
     // Pending sends (2026-11-13) are never saved: they have no real id yet.
-    if (rootMessage && replies) saveThread(org, space, { root: rootMessage, messages: withoutPending(replies), following });
-  }, [org, space, rootMessage, replies, following]);
+    if (rootMessage && replies) saveThread(org, space, { root: rootMessage, messages: withoutPending(replies), following: followState === null ? null : followState === 'notify' });
+  }, [org, space, rootMessage, replies, followState]);
 
   useEffect(() => {
     if (replies === null) return;
@@ -664,25 +669,13 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
               </View>
             );
           },
-          // Follow = replies land in Activity + notifications (Slack's bell).
+          // The bell: every reply, following quietly, or unfollowed (FollowSheet, 2026-12-07).
           // The ⋯ beside it is the thread's options (2026-11-13), once the thread has loaded.
           headerRight: () => (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 18 }}>
-              {following === null ? null : (
-                <Pressable
-                  hitSlop={10}
-                  onPress={() => {
-                    if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
-                    const next = !following;
-                    setFollowing(next);
-                    flashNote(next ? 'Following — you’ll be notified of new replies' : 'Unfollowed — no notifications for this thread');
-                    client.followThread(space, root, next).catch(() => {
-                      setFollowing(!next);
-                      flashNote('Couldn’t change that. Try again.');
-                    });
-                  }}
-                >
-                  <Image source={following ? 'sf:bell.fill' : 'sf:bell.slash'} style={{ width: 20, height: 20 }} contentFit="contain" tintColor={following ? colors.label : colors.tertiaryLabel} />
+              {followState === null ? null : (
+                <Pressable hitSlop={10} accessibilityRole="button" accessibilityLabel="Follow and notifications" onPress={() => setFollowOpen(true)}>
+                  <Image source={followIcon(followState)} style={{ width: 20, height: 20 }} contentFit="contain" tintColor={followState === 'unfollowed' ? colors.tertiaryLabel : colors.label} />
                 </Pressable>
               )}
               {task ? (
@@ -854,6 +847,24 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
         linkFor={linkFor}
         cancelRequests={(m) => cancelRequestActions(linesByMessage.get(m.id), { me, memberNames, client, onUpdated: foldInvocation })}
       />
+      {followState !== null ? (
+        <FollowSheet
+          visible={followOpen}
+          state={followState}
+          onClose={() => setFollowOpen(false)}
+          onPick={(next) => {
+            const was = followState;
+            setFollowState(next);
+            noteFollowState(org, space, root, next);
+            flashNote(followNote(next));
+            client.followThread(space, root, { state: next }).catch(() => {
+              setFollowState(was);
+              noteFollowState(org, space, root, was);
+              flashNote('Couldn’t change that. Try again.');
+            });
+          }}
+        />
+      ) : null}
       <ThreadOptionsSheet
         visible={optionsOpen}
         onClose={() => setOptionsOpen(false)}

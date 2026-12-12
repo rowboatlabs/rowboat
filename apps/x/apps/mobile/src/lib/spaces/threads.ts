@@ -130,6 +130,8 @@ export function myThreadMatches(thread: ThreadListing, kind: ThreadsKind, me: st
 export interface ThreadsFilters {
   kind: ThreadsKind;
   archived: boolean;
+  /** One space's Threads only (2026-12-07, desktop #1529): the threads you unfollowed. Archived wins when both are set. */
+  unfollowed?: boolean;
   people: string[];
   spaces: string[];
 }

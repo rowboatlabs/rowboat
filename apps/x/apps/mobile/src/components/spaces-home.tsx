@@ -24,6 +24,7 @@ import { BottomSheet } from '@/components/bottom-sheet';
 import { SearchHits, noHits, type HitSpace } from '@/components/search-results';
 import { useColors } from '@/theme/colors';
 import { type } from '@/theme/type';
+import { noteUnfollowedSnapshot } from '@/lib/spaces/follow';
 
 // Spaces home: signed out → one sign-in button; signed in → the user's orgs as
 // inset-grouped cards (iOS Settings shape): org identity header, hairline-
@@ -423,7 +424,7 @@ function OrgCard({ org, onSwitch, mode = 'home', query = '' }: { org: SpacesOrg;
       apply(all);
       saveValue(spacesKey, all);
       // Badges: the org's unread snapshot (read state is org-owned).
-      client.unread().then(setUnread).catch(() => {});
+      client.unread().then((snapshot) => { setUnread(snapshot); noteUnfollowedSnapshot(org.address, snapshot); }).catch(() => {});
       // Rosters per space — best-effort, rows render without them first.
       const loaded = await Promise.all(all.map(async (s) => [s.id, await client.listMembers(s.id).catch(() => [])] as const));
       setMembers(new Map(loaded));
@@ -446,7 +447,7 @@ function OrgCard({ org, onSwitch, mode = 'home', query = '' }: { org: SpacesOrg;
     useCallback(() => {
       // A new space, or one joined from Browse, reloads the list.
       if (takeSpacesChanged(org.address)) void load();
-      else if (spaces !== null) client.unread().then(setUnread).catch(() => {});
+      else if (spaces !== null) client.unread().then((snapshot) => { setUnread(snapshot); noteUnfollowedSnapshot(org.address, snapshot); }).catch(() => {});
       // eslint-disable-next-line react-hooks/exhaustive-deps -- spaces !== null stands for spaces
     }, [client, load, org.address, spaces !== null]),
   );
