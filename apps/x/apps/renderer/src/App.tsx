@@ -129,6 +129,7 @@ import { useChatPlacement } from '@/app/use-chat-placement'
 import { useChatRunState } from '@/app/use-chat-run-state'
 import { useChatRun } from '@/app/use-chat-run'
 import { useChatControls } from '@/app/use-chat-controls'
+import { useHomeComposer } from '@/app/use-home-composer'
 import { BASES_DEFAULT_TAB_PATH, getBaseName, isBaseFilePath, isUntitledPlaceholderName } from '@/app/files'
 import type { AppMode, Section } from '@/app/view-state'
 
@@ -310,15 +311,6 @@ const buildBgTaskSetupPrompt = (description: string) =>
 
 const buildBgTaskEditPrompt = (slug: string) =>
   `Let's tweak the background task \`${slug}\`. Please load the \`background-task\` skill first, read the task's current \`bg-tasks/${slug}/task.yaml\`, then ask me what I want to change.`
-
-/** A snapshot of which view the user is on */
-// Where the Home composer's next send goes — set by the list's ＋/reply
-// affordances, shown as a destination chip. Null = plain assistant chat.
-export type HomeComposeTarget =
-  | { kind: 'todo'; prefill?: string }
-  | { kind: 'sub'; parentKey: string; parentText: string; prefill?: string }
-  | { kind: 'comment'; key: string; itemText: string; quote?: string }
-  | { kind: 'chatReply'; sessionId: string; title: string; quote?: string }
 
 /** The titlebar's fixed top-left cluster. The sidebar no longer collapses
     (2026-11-06: Spaces | Local replaced the toggle, see AppModeTabs), so it
@@ -2687,138 +2679,13 @@ function App() {
     setPendingPaletteSubmit(null)
   }, [pendingPaletteSubmit])
 
-  // Home composer → a fresh dock chat. Same settle-then-flush dance as the
-  // palette: the fresh tab's null runId must be visible to handlePromptSubmit
-  // before the message goes out. Model/effort picked on the Home composer are
-  // copied onto the fresh tab at flush time.
-  // The Home composer's selection (model + effort as one value) — handed to
-  // todo:* calls and onto the chat tab a home submit turns into.
-  const homeSelectionRef = useRef<ModelSelection | null>(null)
-  // Destination chip: when set, the Home composer writes to the to-do list
-  // instead of the chat. Entered via the list's ＋ affordances, announced by
-  // the chip + tint, cleared on send/Escape/✕.
-  const [homeComposeTarget, setHomeComposeTarget] = useState<HomeComposeTarget | null>(null)
-  const [homeComposerFocusSignal, setHomeComposerFocusSignal] = useState(0)
-  const [homeComposerPreset, setHomeComposerPreset] = useState<string | undefined>(undefined)
-  // Code dispatch from Home (the Helm): an optional repo lane for the to-do
-  // being composed. Picking a lane makes the item a real code session
-  // (worktree by default) before its first turn — see todo:addItem `code`.
-  const [homeCodeProjects, setHomeCodeProjects] = useState<{ id: string; name: string; path: string }[]>([])
-  const [homeCodeProject, setHomeCodeProject] = useState<{ id: string; name: string; path: string } | null>(null)
-  const [homeCodeIsolation, setHomeCodeIsolation] = useState<'worktree' | 'in-repo'>('worktree')
-  const homeCodeProjectRef = useRef(homeCodeProject)
-  useEffect(() => { homeCodeProjectRef.current = homeCodeProject }, [homeCodeProject])
-  const homeCodeIsolationRef = useRef(homeCodeIsolation)
-  useEffect(() => { homeCodeIsolationRef.current = homeCodeIsolation }, [homeCodeIsolation])
-  const [homeDefaultProjectId, setHomeDefaultProjectId] = useState<string | null>(null)
-  useEffect(() => {
-    if (homeComposeTarget?.kind !== 'todo') return
-    let cancelled = false
-    void Promise.all([
-      window.ipc.invoke('codeProject:list', null),
-      window.ipc.invoke('codeMode:getConfig', null).catch(() => null),
-    ]).then(([list, config]) => {
-      if (cancelled) return
-      const projects = list.projects.map((p) => ({ id: p.project.id, name: p.project.name, path: p.project.path }))
-      // The default repo (explicit, or the only one registered) leads the
-      // lane row — one click, and it's the same repo voice dispatch uses.
-      const defaultId = config?.defaultProjectId ?? (projects.length === 1 ? projects[0].id : null)
-      setHomeDefaultProjectId(defaultId)
-      setHomeCodeProjects(defaultId
-        ? [...projects.filter((p) => p.id === defaultId), ...projects.filter((p) => p.id !== defaultId)]
-        : projects)
-    }).catch(() => {})
-    return () => { cancelled = true }
-  }, [homeComposeTarget?.kind])
-  useEffect(() => {
-    // The lane lives and dies with the destination chip.
-    if (!homeComposeTarget) {
-      setHomeCodeProject(null)
-      setHomeCodeIsolation('worktree')
-    }
-  }, [homeComposeTarget])
-  const composeTodoOnHome = useCallback((target: HomeComposeTarget) => {
-    setHomeComposeTarget(target)
-    if ((target.kind === 'todo' || target.kind === 'sub') && target.prefill) {
-      // Mid-thought handoff from an inline row — carry the typed text along.
-      setHomeComposerPreset(target.prefill.endsWith(' ') ? target.prefill : `${target.prefill} `)
-    }
-    setHomeComposerFocusSignal((n) => n + 1)
-  }, [])
-  const [pendingHomeSubmit, setPendingHomeSubmit] = useState<{
-    message: PromptInputMessage
-    mentions?: Mention[]
-    attachments: StagedAttachment[]
-    searchEnabled?: boolean
-    codeMode?: 'claude' | 'codex'
-    permissionMode?: PermissionMode
-  } | null>(null)
-
-  const handleHomeComposerSubmit = useCallback((
-    message: PromptInputMessage,
-    mentions?: Mention[],
-    stagedAttachments: StagedAttachment[] = [],
-    searchEnabled?: boolean,
-    codeMode?: 'claude' | 'codex',
-    permissionMode?: PermissionMode,
-  ) => {
-    const text = message.text?.trim() ?? ''
-    if (!text && stagedAttachments.length === 0) return
-    // Destination chip set → this is a to-do (or a step), not a chat. The
-    // composer's attachments become links on the line; its model selection
-    // rides along for the run when the item is delegated.
-    const target = homeComposeTargetRef.current
-    if (target) {
-      if (!text) return
-      const attachments = stagedAttachments.length > 0
-        ? stagedAttachments.map((a) => ({ path: a.path, name: a.filename }))
-        : undefined
-      // The full selection — model plus its paired reasoning effort —
-      // rides todo:* into the runner, matching chat.
-      const model = homeSelectionRef.current
-        ? { provider: homeSelectionRef.current.provider, model: homeSelectionRef.current.model, effort: homeSelectionRef.current.effort }
-        : undefined
-      if (target.kind === 'comment') {
-        void window.ipc.invoke('todo:comment', { key: target.key, message: text, attachments, model, permissionMode })
-      } else if (target.kind === 'chatReply') {
-        void window.ipc.invoke('todo:chatReply', { sessionId: target.sessionId, message: text, attachments, model, permissionMode })
-      } else if (target.kind === 'sub') {
-        void window.ipc.invoke('todo:addSubItem', { parentKey: target.parentKey, text, run: /(^|\s)@rowboat\b/i.test(text), attachments, model, permissionMode })
-      } else {
-        // A picked code lane is delegation intent as explicit as @rowboat —
-        // the item runs immediately in its repo.
-        const codeProject = homeCodeProjectRef.current
-        const code = codeProject
-          ? { projectId: codeProject.id, agent: codeMode, isolation: homeCodeIsolationRef.current }
-          : undefined
-        void window.ipc.invoke('todo:addItem', { text, run: /(^|\s)@rowboat\b/i.test(text) || !!code, attachments, model, permissionMode, code })
-      }
-      setHomeComposeTarget(null)
-      return
-    }
-    // Chat mode has NO routing rules: mentions here just address the
-    // assistant. Tasks are born via the chip, the list, or by asking.
-    handleNewChatTabInSidebar(homeSelectionRef.current)
-    setPendingHomeSubmit({ message, mentions, attachments: stagedAttachments, searchEnabled, codeMode, permissionMode })
-  }, [handleNewChatTabInSidebar])
+  // Home's composer: where its next send goes, and its code lane (app/use-home-composer.ts).
+  const {
+    homeSelectionRef, homeComposeTarget, setHomeComposeTarget, homeComposerFocusSignal, setHomeComposerFocusSignal,
+    homeComposerPreset, setHomeComposerPreset, homeCodeProjects, homeCodeProject, setHomeCodeProject,
+    homeCodeIsolation, setHomeCodeIsolation, homeDefaultProjectId, composeTodoOnHome, handleHomeComposerSubmit,
+  } = useHomeComposer({ handleNewChatTabInSidebar, handlePromptSubmitRef, tabs: chatTabsState })
   handleHomeComposerSubmitRef.current = handleHomeComposerSubmit
-  const homeComposeTargetRef = useRef(homeComposeTarget)
-  useEffect(() => { homeComposeTargetRef.current = homeComposeTarget }, [homeComposeTarget])
-
-  useEffect(() => {
-    if (!pendingHomeSubmit) return
-    const tabId = activeChatTabIdRef.current
-    if (homeSelectionRef.current) selectionByTabRef.current.set(chatIdForTab(tabId), homeSelectionRef.current)
-    void handlePromptSubmitRef.current?.(
-      pendingHomeSubmit.message,
-      pendingHomeSubmit.mentions,
-      pendingHomeSubmit.attachments,
-      pendingHomeSubmit.searchEnabled,
-      pendingHomeSubmit.codeMode,
-      pendingHomeSubmit.permissionMode,
-    )
-    setPendingHomeSubmit(null)
-  }, [pendingHomeSubmit, activeChatTabIdRef, chatIdForTab, selectionByTabRef])
 
   // Listener for "Edit with Copilot" events from the live-note panel.
   useEffect(() => {
