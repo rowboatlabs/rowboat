@@ -1,9 +1,10 @@
-import { Fragment, useId, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
-import { Badge, Count } from '@/components/kit/badge'
-import { Button, RowButton } from '@/components/kit/button'
+import { useState, type FormEvent, type ReactNode } from 'react'
+import { Badge } from '@/components/kit/badge'
+import { Button } from '@/components/kit/button'
 import { Card } from '@/components/kit/card'
 import { ConfirmDialog } from '@/components/kit/confirm-dialog'
 import { SectionTitle } from '@/components/kit/page'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/kit/tabs'
 import { cn } from '@/lib/utils'
 
 // The agent page's layout (2026-10-27): a rail of vertical tabs down the left,
@@ -23,65 +24,26 @@ export type AgentTab = {
     content: ReactNode
 }
 
-const MOVES = new Set(['ArrowDown', 'ArrowRight', 'ArrowUp', 'ArrowLeft', 'Home', 'End'])
-
 export function AgentTabs({ tabs, value, onChange }: { tabs: AgentTab[]; value: string; onChange: (id: string) => void }) {
-    const prefix = useId()
     const active = tabs.find((t) => t.id === value) ?? tabs[0]!
     // Screens seen so far stay mounted; a tab that has gone (alerts turned off, the VM deleted) just stops rendering.
     const [visited, setVisited] = useState<string[]>([active.id])
     if (!visited.includes(active.id)) setVisited([...visited, active.id])
 
-    const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-        if (!MOVES.has(e.key)) return
-        e.preventDefault()
-        const i = tabs.findIndex((t) => t.id === active.id)
-        const n = tabs.length
-        const next = e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : e.key === 'ArrowDown' || e.key === 'ArrowRight' ? (i + 1) % n : (i - 1 + n) % n
-        const tab = tabs[next]!
-        onChange(tab.id)
-        document.getElementById(`${prefix}tab-${tab.id}`)?.focus()
-    }
-
+    // The kit's vertical tabs (2026-12-12, "controls"): the arrow keys, Home and End are Radix's.
     return (
-        <div className="grid min-w-0 gap-5 sm:grid-cols-[10.5rem_minmax(0,1fr)]">
-            <div role="tablist" aria-label="Agent" aria-orientation="vertical" onKeyDown={onKeyDown} className="flex gap-0.5 overflow-x-auto sm:sticky sm:top-0 sm:flex-col sm:self-start">
-                {tabs.map((t) => {
-                    const selected = t.id === active.id
-                    return (
-                        <Fragment key={t.id}>
-                            <RowButton
-                                type="button"
-                                role="tab"
-                                id={`${prefix}tab-${t.id}`}
-                                aria-selected={selected}
-                                aria-controls={`${prefix}panel-${t.id}`}
-                                tabIndex={selected ? 0 : -1}
-                                onClick={() => onChange(t.id)}
-                                selected={selected}
-                                className={cn(
-                                    'flex w-auto shrink-0 items-center gap-2 px-2.5 py-1.5 text-sm font-medium text-muted-foreground sm:w-full',
-                                    selected && 'font-semibold text-foreground',
-                                )}
-                            >
-                                <span className="shrink-0 [&>svg]:size-3.5">{t.icon}</span>
-                                <span className="truncate">{t.label}</span>
-                                {t.count !== undefined && (
-                                    <Count value={t.count} variant={selected ? 'solid' : 'muted'} className="ml-auto" />
-                                )}
-                            </RowButton>
-                        </Fragment>
-                    )
-                })}
-            </div>
+        <Tabs value={active.id} onValueChange={onChange} orientation="vertical" className="grid min-w-0 gap-5 sm:grid-cols-[10.5rem_minmax(0,1fr)]">
+            <TabsList variant="vertical" aria-label="Agent" className="sm:sticky sm:top-0 sm:self-start">
+                {tabs.map((t) => <TabsTrigger key={t.id} value={t.id} icon={t.icon} count={t.count}>{t.label}</TabsTrigger>)}
+            </TabsList>
             {tabs
                 .filter((t) => visited.includes(t.id))
                 .map((t) => (
-                    <section key={t.id} role="tabpanel" id={`${prefix}panel-${t.id}`} aria-labelledby={`${prefix}tab-${t.id}`} hidden={t.id !== active.id} className="flex min-w-0 flex-col gap-4">
+                    <TabsContent key={t.id} value={t.id} keepMounted hidden={t.id !== active.id} className="flex min-w-0 flex-col gap-4">
                         {t.content}
-                    </section>
+                    </TabsContent>
                 ))}
-        </div>
+        </Tabs>
     )
 }
 
@@ -105,7 +67,7 @@ export function Sections({ children }: { children: ReactNode }) {
 
 /** A small heading inside a screen, for a second group below the first. */
 export function Subhead({ children }: { children: ReactNode }) {
-    return <h4 className="text-sm font-semibold text-foreground">{children}</h4>
+    return <SectionTitle as="h4" size="sm">{children}</SectionTitle>
 }
 
 /** A form for adding something, set off from the list it adds to. */

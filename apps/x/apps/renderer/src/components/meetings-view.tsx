@@ -961,6 +961,7 @@ function EventDetailsPopover({ event, onClose }: { event: UpcomingEvent; onClose
             className="mt-1.5 h-3 w-3 shrink-0 rounded-sm bg-primary"
           />
           <div className="min-w-0">
+            {/* Exception (kit/page): the event's own title, at the event card's display size. */}
             <h4 className="break-words text-xl font-normal leading-6 text-foreground">
               {event.summary}
             </h4>

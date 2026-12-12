@@ -21,10 +21,10 @@ export function OnboardingModal({ open, onComplete }: OnboardingModalProps) {
 
   return (
     <Dialog open={open} onOpenChange={() => {}}>
-      <DialogContent
+      <DialogContent size="xl"
         ref={dialogRef}
         tabIndex={-1}
-        className="flex flex-col gap-0 w-[90vw] max-w-xl max-h-[85dvh] p-0 overflow-hidden"
+        className="flex flex-col gap-0 max-h-[85dvh] p-0 overflow-hidden"
         showCloseButton={false}
         onOpenAutoFocus={(event) => {
           // Don't focus the sign-in button while account status loads

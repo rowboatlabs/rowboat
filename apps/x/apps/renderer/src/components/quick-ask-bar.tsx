@@ -48,7 +48,7 @@ import { useQuickAskShortcut } from '@/hooks/use-quick-ask-shortcut'
 import { useWindowTheme } from '@/hooks/use-window-theme'
 
 import { MascotFaceIcon, TalkingHead } from '@/components/talking-head'
-import { isMac } from '@/lib/shortcut'
+import { isMac } from '@/lib/shortcuts'
 import { isChatMessage } from '@/lib/chat-conversation'
 import { runLogToConversation } from '@/lib/run-to-conversation'
 import { buildTurnConversation, stripVoiceTags } from '@/lib/session-chat/turn-view'

@@ -51,7 +51,7 @@ export function ScheduledDialog({ orgId, spaceId, onClose }: {
 
     return (
         <Dialog open onOpenChange={(o) => { if (!o) onClose() }}>
-            <DialogContent className="sm:max-w-md">
+            <DialogContent>
                 <DialogTitle className="flex items-center gap-2">
                     <Clock className="size-4" /> Scheduled
                 </DialogTitle>

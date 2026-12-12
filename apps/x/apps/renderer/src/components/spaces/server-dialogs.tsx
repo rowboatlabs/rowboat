@@ -98,7 +98,7 @@ function Shell({ title, description, children, footerLeft, footerRight, onClose 
     return (
         <Dialog open onOpenChange={(open) => { if (!open) onClose() }}>
             {/* Without a description, clear the aria link so Radix doesn't point at an element that isn't there. */}
-            <DialogContent className="max-w-md" {...(description ? {} : { 'aria-describedby': undefined })}>
+            <DialogContent {...(description ? {} : { 'aria-describedby': undefined })}>
                 <DialogHeader>
                     <DialogTitle>{title}</DialogTitle>
                     {description && <DialogDescription>{description}</DialogDescription>}
@@ -198,7 +198,7 @@ function CreateServerDialog({ onClose, onDone, onJoinInstead }: {
             footerLeft={<FooterLink onClick={onJoinInstead}>Have an invite? Join a server</FooterLink>}
             footerRight={
                 <>
-                    <Button variant="ghost" onClick={onClose}>Cancel</Button>
+                    <Button variant="outline" onClick={onClose}>Cancel</Button>
                     {needsSignIn ? (
                         <Button onClick={() => void signIn()} disabled={busy !== null}>
                             {busy === 'signin' && <Spinner size="sm" className="mr-1" />} Sign in with Rowboat
@@ -338,7 +338,7 @@ function JoinServerDialog({ inviteUrl: initialUrl, autoJoin = false, onClose, on
             }
             footerRight={
                 <>
-                    <Button variant="ghost" onClick={onClose}>Cancel</Button>
+                    <Button variant="outline" onClick={onClose}>Cancel</Button>
                     <Button onClick={() => void join()} disabled={busy || resolving || !url.trim()}>
                         {busy && <Spinner size="sm" className="mr-1" />}
                         {preview ? `Join ${preview.org}` : 'Join'}
@@ -419,7 +419,7 @@ function AddressServerDialog({ onClose, onDone, onBack }: { onClose: () => void;
             footerLeft={<FooterLink onClick={onBack}>Back</FooterLink>}
             footerRight={
                 <>
-                    <Button variant="ghost" onClick={onClose}>Cancel</Button>
+                    <Button variant="outline" onClick={onClose}>Cancel</Button>
                     <Button onClick={() => void add()} disabled={busy || !address.trim()}>
                         {busy && <Spinner size="sm" className="mr-1" />} Add
                     </Button>
@@ -469,7 +469,7 @@ function DevServerDialog({ onClose, onDone, onBack }: { onClose: () => void; onD
             footerLeft={<FooterLink onClick={onBack}>Back</FooterLink>}
             footerRight={
                 <>
-                    <Button variant="ghost" onClick={onClose}>Cancel</Button>
+                    <Button variant="outline" onClick={onClose}>Cancel</Button>
                     <Button onClick={() => void add()} disabled={busy || !baseUrl.trim() || !memberId.trim()}>
                         {busy && <Spinner size="sm" className="mr-1" />} Sign in
                     </Button>

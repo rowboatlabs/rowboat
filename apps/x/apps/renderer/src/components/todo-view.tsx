@@ -12,6 +12,7 @@ import type { HomeThread } from '@x/shared/dist/home-threads.js'
 import { LoadingState, Page, PageColumn, Spinner } from '@/components/kit/page'
 import { sayFailed } from '@/lib/say-failed'
 import { Reveal } from '@/components/kit/reveal'
+import { Keys } from '@/components/keys'
 
 // ---------------------------------------------------------------------------
 // The home to-do list — one rolling ~/.rowboat/todo.md shared with @rowboat.
@@ -853,10 +854,7 @@ function AddItemRow({ onAdd, onHandoff, focusSignal }: {
         className="min-w-0 flex-1 text-base"
       />
       {!text && (
-        // Exception (kit/badge): a keycap for the N shortcut.
-        <kbd className="rounded-xs border border-border bg-muted px-1 py-px font-mono text-2xs text-muted-foreground group-focus-within/add:hidden">
-          N
-        </kbd>
+        <Keys keys={['N']} className="group-focus-within/add:hidden" />
       )}
     </div>
   )

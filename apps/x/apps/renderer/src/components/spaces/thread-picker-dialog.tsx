@@ -35,7 +35,7 @@ export function ThreadPickerDialog({ candidates, onPick, onClose }: {
 
     return (
         <Dialog open onOpenChange={(o) => { if (!o) onClose() }}>
-            <DialogContent className="sm:max-w-md">
+            <DialogContent>
                 <DialogTitle className="flex items-center gap-2">
                     <MessagesSquare className="size-4" />
                     Reply in a thread

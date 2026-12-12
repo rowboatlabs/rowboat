@@ -65,7 +65,7 @@ import { getBillingPlanData } from "@x/shared/dist/billing.js"
 import { ServiceEvent } from "@x/shared/src/service-events.js"
 import z from "zod"
 import "@/styles/sidebar.css"
-import { Spinner } from '@/components/kit/page'
+import { Spinner, SectionTitle } from '@/components/kit/page'
 import { sayFailed } from '@/lib/say-failed'
 
 interface TreeNode {
@@ -356,7 +356,7 @@ function SyncStatusBar() {
           className="w-96 p-0"
         >
           <div className="p-3 border-b">
-            <h4 className="font-semibold text-base">Sync Activity</h4>
+            <SectionTitle as="h4" size="sm">Sync activity</SectionTitle>
             <p className="text-sm text-muted-foreground mt-0.5">
               {isSyncing || hasServiceErrors ? statusLabel : "All services up to date"}
             </p>
@@ -1293,7 +1293,7 @@ export function SidebarContentPanel({
                 <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-destructive/15 text-destructive">
                   <CircleAlert className="size-4" />
                 </span>
-                <h4 className="text-base font-bold text-foreground">You&apos;ve run out of credits</h4>
+                <SectionTitle as="h4" size="sm">You&apos;ve run out of credits</SectionTitle>
               </div>
               <IconButton
                 label="Close"

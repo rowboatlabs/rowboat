@@ -197,7 +197,7 @@ export function ChartLive({ org, chart, roster, members, self, palette, filter, 
 
             {confirming && words && (
                 <Dialog open onOpenChange={(open) => { if (!open && !busy) setConfirming(null) }}>
-                    <DialogContent data-chart-confirm className="sm:max-w-lg">
+                    <DialogContent size="lg" data-chart-confirm>
                         <DialogHeader>
                             <DialogTitle>{words.title}</DialogTitle>
                             <DialogDescription>It is applied at once. Undo puts the chart back, but not who joined a channel, a manual copied or a task moved.</DialogDescription>

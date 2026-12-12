@@ -670,7 +670,7 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
             {/* One column that may shrink: long setup lines wrap inside it instead of widening the dialog. */}
-            <DialogContent className={cn('grid-cols-[minmax(0,1fr)] gap-0 overflow-hidden p-0', screen.name === 'agent' ? 'sm:max-w-3xl' : screen.name === 'connect' || screen.name === 'start' ? 'sm:max-w-2xl' : 'sm:max-w-xl')}>
+            <DialogContent size={screen.name === 'agent' ? '3xl' : screen.name === 'connect' || screen.name === 'start' ? '2xl' : 'xl'} className="grid-cols-[minmax(0,1fr)] gap-0 overflow-hidden p-0">
                 {screen.name === 'list' && (
                     <>
                         <Header
@@ -847,7 +847,7 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                             </div>
                         </Body>
                         <Footer>
-                            <Button type="button" size="sm" variant="ghost" onClick={cancel}>Cancel</Button>
+                            <Button type="button" size="sm" variant="outline" onClick={cancel}>Cancel</Button>
                             <Button type="submit" size="sm" disabled={!fundingReady}>Continue</Button>
                         </Footer>
                     </form>
@@ -886,7 +886,7 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                             {addError && <div role="alert" className="mt-3 text-sm text-destructive">{addError}</div>}
                         </Body>
                         <Footer>
-                            <Button type="button" size="sm" variant="ghost" onClick={cancel}>Cancel</Button>
+                            <Button type="button" size="sm" variant="outline" onClick={cancel}>Cancel</Button>
                             {managedBilling?.upgradeUrl && addError?.startsWith('Your Rowboat plan includes') && (
                                 <Button type="button" size="sm" variant="outline" onClick={() => window.open(managedBilling.upgradeUrl)}>
                                     Upgrade
@@ -1042,7 +1042,7 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                             {addError && <div role="alert" className="mt-3 text-sm text-destructive">{addError}</div>}
                         </Body>
                         <Footer>
-                            <Button type="button" size="sm" variant="ghost" onClick={cancel}>Cancel</Button>
+                            <Button type="button" size="sm" variant="outline" onClick={cancel}>Cancel</Button>
                             <Button type="submit" size="sm" disabled={!ready || busy}>
                                 {busy && <Spinner size="sm" />}
                                 {addingBot ? 'Add bot' : setup.local && localEngine.status && !localEngine.status.installed ? `Enable ${localEngine.label} and add` : 'Add agent'}
@@ -1167,7 +1167,7 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                             {addError && <div role="alert" className="mt-3 text-sm text-destructive">{addError}</div>}
                         </Body>
                         <Footer>
-                            <Button type="button" size="sm" variant="ghost" onClick={cancel}>Cancel</Button>
+                            <Button type="button" size="sm" variant="outline" onClick={cancel}>Cancel</Button>
                             {/* Past the plan's agents (2026-11-04): Harbor says so, and the way out is the upgrade. */}
                             {managedBilling?.upgradeUrl && addError?.startsWith('Your Rowboat plan includes') && (
                                 <Button type="button" size="sm" variant="outline" onClick={() => window.open(managedBilling.upgradeUrl)}>

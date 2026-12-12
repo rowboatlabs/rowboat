@@ -46,7 +46,7 @@ export function InviteDialog({ org, open, onOpenChange }: {
 
     return (
         <Dialog open={open} onOpenChange={close}>
-            <DialogContent className="sm:max-w-md">
+            <DialogContent>
                 <DialogHeader>
                     <DialogTitle>Invite people to {org.name}</DialogTitle>
                     <DialogDescription>

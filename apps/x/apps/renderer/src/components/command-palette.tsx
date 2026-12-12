@@ -47,9 +47,10 @@ import {
   type SpaceRef,
 } from '@/lib/command-palette/spaces-search'
 import { SPACES_ENABLED } from '@/lib/feature-flags'
-import { chord } from '@/lib/shortcut'
+import { chord, shortcutLabel } from '@/lib/shortcuts'
 import { formatFeedTime, resolveMentions } from '@/lib/spaces-presentation'
 import { spaceVisitedAt, useSpaceVisitsVersion } from '@/lib/spaces-visits'
+import { Keys } from '@/components/keys'
 
 // The app's one ⌘K: Spotlight for Rowboat. Navigation and search in a single
 // box — type a few letters and the best thing to open is first, whatever it
@@ -344,7 +345,7 @@ export function CommandPalette({ open, onOpenChange, chats, notes, defaultScope,
           kind: 'section',
           icon: SECTION_ICONS[s.key],
           title: s.label,
-          aside: s.digit ? chord(String(s.digit)) : undefined,
+          aside: s.shortcut ? shortcutLabel(s.shortcut) : undefined,
           dest: { kind: 'section', section: s.key },
         },
       })
@@ -709,9 +710,9 @@ export function CommandPalette({ open, onOpenChange, chats, notes, defaultScope,
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
+      <DialogContent size="2xl"
         showCloseButton={false}
-        className="top-[14%] translate-y-0 gap-0 overflow-hidden p-0 sm:max-w-2xl"
+        className="top-[14%] translate-y-0 gap-0 overflow-hidden p-0"
       >
         <DialogHeader className="sr-only">
           <DialogTitle>Search and go to</DialogTitle>
@@ -785,11 +786,11 @@ export function CommandPalette({ open, onOpenChange, chats, notes, defaultScope,
             )}
           </CommandList>
           <div className="flex items-center gap-3 border-t border-border px-3 py-2 text-xs text-muted-foreground">
-            <span className="flex items-center gap-1"><Kbd>↑↓</Kbd> Navigate</span>
-            <span className="flex items-center gap-1"><Kbd>↵</Kbd> Open</span>
-            <span className="flex items-center gap-1"><Kbd>Tab</Kbd> Scope</span>
-            <span className="flex items-center gap-1"><Kbd>#</Kbd> Space <Kbd>@</Kbd> Person</span>
-            <span className="ml-auto flex items-center gap-1"><Kbd>esc</Kbd> Close</span>
+            <span className="flex items-center gap-1"><Keys keys={['↑', '↓']} /> Navigate</span>
+            <span className="flex items-center gap-1"><Keys keys={['Enter']} /> Open</span>
+            <span className="flex items-center gap-1"><Keys keys={['Tab']} /> Scope</span>
+            <span className="flex items-center gap-1"><Keys keys={['#']} /> Space <Keys keys={['@']} /> Person</span>
+            <span className="ml-auto flex items-center gap-1"><Keys keys={['Esc']} /> Close</span>
           </div>
         </Command>
       </DialogContent>
@@ -814,11 +815,3 @@ function PaletteRow({ row, onSelect }: { row: Row; onSelect: (row: Row) => void 
   )
 }
 
-function Kbd({ children }: { children: ReactNode }) {
-  return (
-    // Exception (kit/badge): a keycap, not a label.
-    <kbd className="rounded-xs border border-border bg-muted px-1 py-px font-mono text-2xs text-muted-foreground">
-      {children}
-    </kbd>
-  )
-}

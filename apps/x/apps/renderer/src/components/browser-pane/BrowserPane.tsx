@@ -139,7 +139,7 @@ function BrowserHttpAuthDialog({
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onCancel() }}>
-      <DialogContent className="w-[min(24rem,calc(100%-2rem))] max-w-sm">
+      <DialogContent size="sm">
         <DialogHeader>
           <DialogTitle>Sign in</DialogTitle>
           <DialogDescription>
@@ -234,7 +234,7 @@ function BrowserScreenSharePickerDialog({
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onCancel() }}>
-      <DialogContent className="w-[min(36rem,calc(100%-2rem))] max-w-xl">
+      <DialogContent size="xl">
         <DialogHeader>
           <DialogTitle>Share your screen</DialogTitle>
           <DialogDescription>

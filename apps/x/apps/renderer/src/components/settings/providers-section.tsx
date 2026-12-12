@@ -24,6 +24,7 @@ import {
   VercelIcon,
 } from "@/components/onboarding/provider-icons"
 import { Spinner } from '@/components/kit/page'
+import { SettingsRow } from '@/components/kit/settings'
 
 // Provider lifecycle: connected-provider cards (status + model counts), the
 // add-provider flow, per-provider manage (replace key / endpoint / refresh
@@ -211,15 +212,9 @@ export function ProvidersSection({ dialogOpen, variant = "settings" }: {
 
       {/* Defer background tasks while chatting */}
       {variant === "settings" && (
-        <Card size="sm" className="flex items-center justify-between gap-4">
-          <div className="min-w-0">
-            <div className="text-base font-medium">Defer background tasks while chatting</div>
-            <div className="text-sm text-muted-foreground mt-0.5">
-              Background agents wait until no chat is running. Recommended for local models.
-            </div>
-          </div>
-          <Switch aria-label="Defer background tasks while chatting" checked={deferBackgroundTasks} onCheckedChange={handleDeferToggle} />
-        </Card>
+        <SettingsRow label="Defer background tasks while chatting"
+          description="Background agents wait until no chat is running. Recommended for local models."
+          control={<Switch aria-label="Defer background tasks while chatting" checked={deferBackgroundTasks} onCheckedChange={handleDeferToggle} />} />
       )}
 
       <AddProviderDialog
@@ -441,7 +436,7 @@ function AddProviderDialog({ open, onOpenChange, connectedIds, isRowboatConnecte
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent>
         <DialogHeader>
           <DialogTitle>
             {step.kind === "creds" && credsMeta ? `Connect ${credsMeta.name}` : "Add provider"}
@@ -528,7 +523,7 @@ function AddProviderDialog({ open, onOpenChange, connectedIds, isRowboatConnecte
           <div className="flex flex-col items-center gap-3 py-6 text-center">
             <Spinner size="xl" className="text-muted-foreground" />
             <div className="text-base font-medium">Complete sign-in in your browser…</div>
-            <Button variant="ghost" size="sm" onClick={() => setStep({ kind: "choose" })}>
+            <Button variant="outline" size="sm" onClick={() => setStep({ kind: "choose" })}>
               Cancel
             </Button>
           </div>
@@ -662,7 +657,7 @@ function ManageProviderDialog({ card, usedBy, onClose, onRefreshModels }: {
 
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose() }}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent>
         <DialogHeader>
           <DialogTitle>{card.name}</DialogTitle>
         </DialogHeader>

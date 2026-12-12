@@ -83,7 +83,7 @@ export function SpaceMermaid({ source }: { source: string }) {
                 </div>
             )}
             <Dialog open={expanded} onOpenChange={setExpanded}>
-                <DialogContent aria-describedby={undefined} className="flex h-[calc(100vh-4rem)] w-[calc(100vw-4rem)] max-w-none flex-col gap-3 p-6 sm:max-w-none">
+                <DialogContent size="screen" aria-describedby={undefined} className="flex flex-col gap-3 p-6">
                     <ExpandedDiagram source={source} />
                 </DialogContent>
             </Dialog>

@@ -119,7 +119,7 @@ export function ApprovalCard({ approval, orgId, selfMemberId, memberNames }: {
                             {busy === 'deny' && <Spinner size="sm" />}
                             Deny
                         </Button>
-                        <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => setDenying(false)}>Cancel</Button>
+                        <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => setDenying(false)}>Cancel</Button>
                     </div>
                 ) : agentAction && orgId ? (
                     <OwnerOnly orgId={orgId} agentId={shown.agentId} selfMemberId={selfMemberId} memberNames={memberNames} setup={setup}>

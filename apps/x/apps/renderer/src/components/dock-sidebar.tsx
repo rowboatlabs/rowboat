@@ -69,7 +69,7 @@ import * as analytics from '@/lib/analytics'
 import { getPinnedApps, onPinnedAppsChanged, unpinApp } from "@/lib/pinned-apps"
 import { isOutOfCredits, CREDIT_EXHAUSTED_EVENT, CREDIT_REPLENISHED_EVENT } from "@/lib/credit-status"
 import { ProfileSettings } from "@/components/spaces/profile-settings"
-import { LoadingState } from "@/components/kit/page"
+import { LoadingState, SectionTitle } from "@/components/kit/page"
 import { SettingsDialog } from "@/components/settings-dialog"
 import { SPACES_ENABLED } from "@/lib/feature-flags"
 import { OrgMonogram, type SpaceSelection } from "@/components/spaces-view"
@@ -1472,7 +1472,7 @@ export function DockSidebar({
             </PopoverAnchor>
             <PopoverContent side="right" align="end" sideOffset={16} className="w-96 p-0">
               <div className="border-b p-3">
-                <h4 className="text-base font-semibold">Sync Activity</h4>
+                <SectionTitle as="h4" size="sm">Sync activity</SectionTitle>
                 <p className="mt-0.5 text-sm text-muted-foreground">
                   {isSyncing || hasServiceErrors ? syncStatusLabel : 'All services up to date'}
                 </p>

@@ -19,7 +19,8 @@ describe('workspace session tabs', () => {
     const view = render(<WorkspaceSessionTabs session={session} onSelect={onSelect} />)
     const badge = screen.getByLabelText('1 unread · all for you')
     expect(badge.closest('[role="tab"]')).toHaveTextContent('Finished session')
-    fireEvent.click(badge)
+    // Radix tabs choose on mouse down, as a native tab strip does (2026-12-12, the kit's Tabs).
+    fireEvent.mouseDown(badge)
     expect(onSelect).toHaveBeenCalledWith('s2')
     unreadSessions.clear()
     view.rerender(<WorkspaceSessionTabs session={session} onSelect={onSelect} />)
@@ -32,7 +33,7 @@ describe('workspace session tabs', () => {
     render(<WorkspaceSessionTabs session={session} onSelect={onSelect} />)
     expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['First conversation', 'Second conversation'])
     expect(screen.queryByText('Other worktree')).toBeNull()
-    fireEvent.click(screen.getByRole('tab', { name: 'Second conversation' }))
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Second conversation' }))
     expect(onSelect).toHaveBeenCalledWith('s2')
   })
   it('the plus creates and selects a new chat linked to the same workspace', async () => {

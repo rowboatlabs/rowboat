@@ -14,11 +14,12 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode, t
 import { createPortal } from 'react-dom'
 import type { SecondaryRailPeek } from '@/components/secondary-rail'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/kit/tooltip'
-import { Archive, Bookmark, Check, ChevronDown, ChevronLeft, ChevronRight, Clock, Columns2, Copy, FileText, FolderOpen, Hash, Headphones, Link as LinkIcon, Lock, MessagesSquare, PanelLeftClose, PanelLeftOpen, PenTool, Rows3, Settings, UserPlus, Users } from 'lucide-react'
+import { Archive, Bookmark, Check, ChevronDown, ChevronLeft, ChevronRight, Clock, Columns2, FileText, FolderOpen, Hash, Headphones, Link as LinkIcon, Lock, MessagesSquare, PanelLeftClose, PanelLeftOpen, PenTool, Rows3, Settings, UserPlus, Users } from 'lucide-react'
 import { spaces } from '@x/shared'
 import { SpacesNavGroup } from '@/components/spaces/nav-history'
 import { Button, IconButton, RowButton, TextButton } from '@/components/kit/button'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/kit/popover'
+import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from '@/components/kit/popover'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/kit/dropdown-menu'
 import { MemberAvatar } from '@/components/spaces/atoms'
 import { openServerDialog } from '@/lib/server-dialog'
 import { type OrgView } from '@/lib/spaces-navigation'
@@ -61,7 +62,7 @@ import { onServer } from '@x/shared/dist/spaces.js'
 import { noteListingFromEntries } from '@/hooks/use-space-boards'
 import { directAvatarId, directLabel, isDeparted, isSelfDirect, memberLabel } from '@/lib/spaces-direct'
 import { requestJump } from '@/lib/spaces-jump'
-import { chord } from '@/lib/shortcut'
+import { chord } from '@/lib/shortcuts'
 import { SpaceMembersProvider, SpaceProfilesProvider } from '@/components/spaces/member-text'
 import { AttachmentColumn, SpaceAssetsProvider, SpaceNavProvider, SpaceRefsProvider } from '@/components/spaces/space-markdown'
 import { artifactsForThread, threadTitleOf } from '@/lib/spaces-conventions'
@@ -70,13 +71,14 @@ import { getSpaceReadState, markStreamRead, markThreadRead, useStreamReadOffset 
 import { toast } from '@/components/kit/toast'
 import { copySpacesLink } from '@/lib/spaces-copy-link'
 import { cn } from '@/lib/utils'
+import { moveBetweenRows } from '@/lib/arrow-keys'
+import { useShortcut } from '@/hooks/use-shortcut'
 import * as analytics from '@/lib/analytics'
 import { useSidebarShortcut } from '@/hooks/use-sidebar-shortcut'
 import { Keys } from '@/components/keys'
 import { SHORTCUTS } from '@/lib/shortcuts'
 import { useTitlebarTabsClearance } from '@/hooks/use-titlebar-tabs-clearance'
 import { LoadingState, PaneHeader, SectionTitle, Spinner } from '@/components/kit/page'
-import { Reveal } from '@/components/kit/reveal'
 
 export { OrgMonogram } from '@/components/spaces/atoms'
 
@@ -682,14 +684,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
     // It was ⌘4 until 2026-12-10, which the Go menu gives Todo (lib/shortcuts.ts), so the
     // desktop on Windows and Linux opened Todo instead, and a browser switches to its fourth tab.
     const toggleWhiteboardRef = useRef<() => void>(() => {})
-    useEffect(() => {
-        const onKey = (e: KeyboardEvent) => {
-            if ((!e.metaKey && !e.ctrlKey) || e.altKey || !e.shiftKey) return
-            if (e.key.toLowerCase() === 'b') { e.preventDefault(); toggleWhiteboardRef.current() }
-        }
-        window.addEventListener('keydown', onKey)
-        return () => window.removeEventListener('keydown', onKey)
-    }, [])
+    useShortcut('toggleWhiteboard', () => toggleWhiteboardRef.current())
 
     // What renders. Wide: the chat shows when open, or when nothing else is;
     // the doc shows when open; both = two columns. Narrow: one column — the
@@ -1128,6 +1123,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
     const [headerCompact, setHeaderCompact] = useState(false)
     useTitlebarTabsClearance(titleRef)
     const [titleMenuView, setTitleMenuView] = useState<'menu' | 'bookmarks'>('menu')
+    const panelOpening = useRef(false)
     const [peopleOpen, setPeopleOpen] = useState(false)
     const [peopleView, setPeopleView] = useState<'list' | 'invite'>('list')
     // Archive and delete are a space admin's, on a shared space (harbor #1186, #1189; spec §4 Roles, 2026-11-09).
@@ -1210,37 +1206,35 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                     <span className="truncate text-muted-foreground">{org.name}</span>
                     <span aria-hidden="true" className="-mx-1 shrink-0 text-ink-faint">/</span>
                 </>}
-                <Popover open={titleMenuOpen} onOpenChange={(open) => { setTitleMenuOpen(open); if (!open) setTitleMenuView('menu') }}>
-                    <PopoverTrigger asChild>
-                        <Button
-                            ref={titleRef}
-                            type="button"
-                            variant="ghost"
-                            aria-label={isDirect ? 'Conversation menu' : 'Space menu'}
-                            className="group min-w-0 max-w-[320px] shrink"
-                        >
-                            <span className={cn('flex min-w-0 items-center', isDirect ? 'gap-1.5' : 'gap-0.5')}>
-                                {isDirect
-                                    ? <MemberAvatar id={directOtherId} name={spaceTitle} size="sm" />
-                                    : space.visibility === 'open' ? <Hash className="size-4 shrink-0 text-muted-foreground" /> : <Lock aria-label="Private space" className="size-4 shrink-0 text-muted-foreground" />}
-                                {/* Exception (kit/page): the space's name, drawn inside the Spaces header bar at chrome size. */}
-                                <h1 className="truncate text-base font-semibold text-foreground">{spaceTitle}</h1>
-                            </span>
-                            <ChevronDown className="size-3.5 shrink-0 text-muted-foreground transition-transform duration-200 group-data-[state=open]:rotate-180 motion-reduce:transition-none" />
-                        </Button>
-                    </PopoverTrigger>
-                    <PopoverContent align="start" sideOffset={6} className="w-[300px] p-1.5">
-                        {titleMenuView === 'bookmarks' ? (
-                            <div className="spaces-subview">
-                                <RowButton type="button" className={cn(MENU_ROW, 'font-medium')} onClick={() => setTitleMenuView('menu')}>
-                                    <ChevronLeft /> Pinned & saved
-                                </RowButton>
-                                <div className="spaces-menu-sep" />
-                                <BookmarksPanel orgId={org.id} spaceId={space.id} streamKey={STREAM_READ_KEY} topics={feed.topics}
-                                    onNavigate={navigateToMessage} onClose={() => setTitleMenuOpen(false)} />
-                            </div>
-                        ) : <>
-                            <div className="px-2.5 pb-3 pt-2">
+                {/* The space's menu (2026-12-12, "controls" in rowboat): the kit's DropdownMenu, so the arrow
+                    keys, type-to-jump and a screen reader's "menu" come with it; it was a popover of buttons.
+                    Pinned & saved opens as a panel in its place, with a way back to the menu. */}
+                <Popover open={titleMenuView === 'bookmarks'} onOpenChange={(open) => { if (!open) setTitleMenuView('menu') }}>
+                <DropdownMenu open={titleMenuOpen} onOpenChange={setTitleMenuOpen}>
+                    <PopoverAnchor asChild>
+                    <DropdownMenuTrigger asChild>
+                            <Button
+                                ref={titleRef}
+                                type="button"
+                                variant="ghost"
+                                aria-label={isDirect ? 'Conversation menu' : 'Space menu'}
+                                className="group min-w-0 max-w-[320px] shrink"
+                            >
+                                <span className={cn('flex min-w-0 items-center', isDirect ? 'gap-1.5' : 'gap-0.5')}>
+                                    {isDirect
+                                        ? <MemberAvatar id={directOtherId} name={spaceTitle} size="sm" />
+                                        : space.visibility === 'open' ? <Hash className="size-4 shrink-0 text-muted-foreground" /> : <Lock aria-label="Private space" className="size-4 shrink-0 text-muted-foreground" />}
+                                    {/* Exception (kit/page): the space's name, drawn inside the Spaces header bar at chrome size. */}
+                                    <h1 className="truncate text-base font-semibold text-foreground">{spaceTitle}</h1>
+                                </span>
+                                <ChevronDown className="size-3.5 shrink-0 text-muted-foreground transition-transform duration-200 group-data-[state=open]:rotate-180 motion-reduce:transition-none" />
+                            </Button>
+                    </DropdownMenuTrigger>
+                    </PopoverAnchor>
+                    <DropdownMenuContent align="start" sideOffset={6} className="w-[300px]"
+                        // Opening Pinned & saved: focus goes to the panel, not back to the title.
+                        onCloseAutoFocus={(event) => { if (panelOpening.current) { panelOpening.current = false; event.preventDefault() } }}>
+                        <div className="px-2.5 pb-3 pt-2">
                                 <div className={cn('flex items-center text-base font-semibold', isDirect ? 'gap-1.5' : 'gap-0.5')}>
                                     {isDirect
                                         ? <MemberAvatar id={directOtherId} name={spaceTitle} size="sm" />
@@ -1259,39 +1253,50 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                                     {here.length > 0 && ` · ${here.length} online`}
                                 </div>
                             </div>
-                            {canAdminSpace && <RowButton type="button" className={MENU_ROW} onClick={() => { setTitleMenuOpen(false); select({ kind: 'settings' }) }}><Settings aria-hidden="true" /> Space settings</RowButton>}
+                        {canAdminSpace && <DropdownMenuItem onSelect={() => select({ kind: 'settings' })}><Settings aria-hidden="true" /> Space settings</DropdownMenuItem>}
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem onSelect={() => { panelOpening.current = true; setTitleMenuView('bookmarks') }}>
+                            <Bookmark /> Pinned & saved <ChevronRight className="ml-auto" />
+                        </DropdownMenuItem>
+                        {LOCAL_RUNTIME && (
+                            <DropdownMenuItem disabled={!writable} onSelect={() => setScheduledOpen(true)}>
+                                <Clock /> Scheduled messages
+                            </DropdownMenuItem>
+                        )}
+                        <DropdownMenuItem disabled={!member} onSelect={() => markAllRead()}>
+                            <Check /> Mark all as read
+                        </DropdownMenuItem>
+                        {/* Replies inline or in threads (2026-10-25): this space's choice, kept on this device. */}
+                        <DropdownMenuItem onSelect={() => setRepliesInline(streamView !== 'inline')}>
+                            {streamView === 'inline' ? <><MessagesSquare /> Show replies in threads</> : <><Rows3 /> Show replies inline</>}
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onSelect={() => void copySpacesLink(spaces.spaceUrl(org.address, space.id))}>
+                            <LinkIcon /> {isDirect ? 'Copy conversation link' : 'Copy space link'}
+                        </DropdownMenuItem>
+                        {isDirect && (
+                            <DropdownMenuItem onSelect={() => void copySpacesLink(spaces.memberUrl(org.address, directOtherId))}>
+                                <LinkIcon /> Copy member link
+                            </DropdownMenuItem>
+                        )}
+                        <DropdownMenuSeparator />
+                        {/* Who you are here; choosing it copies your member id. */}
+                        <DropdownMenuItem onSelect={() => void navigator.clipboard.writeText(org.memberId).then(() => toast.success('Member id copied'), () => toast.error('Could not copy'))}
+                            className="text-muted-foreground">
+                            <span className="shrink-0">You are</span>
+                            <span className="min-w-0 truncate rounded-xs bg-[var(--stream-you-wash)] px-[3px] py-px font-medium text-[var(--stream-you-ink)]">@{selfName}</span>
+                            <span className="ml-auto min-w-0 truncate font-mono text-xs">{org.memberId}</span>
+                        </DropdownMenuItem>
+                    </DropdownMenuContent>
+                </DropdownMenu>
+                    <PopoverContent align="start" sideOffset={6} className="w-[300px] p-1.5">
+                        <div className="spaces-subview">
+                            <RowButton type="button" className={cn(MENU_ROW, 'font-medium')} onClick={() => { setTitleMenuView('menu'); setTitleMenuOpen(true) }}>
+                                <ChevronLeft /> Pinned & saved
+                            </RowButton>
                             <div className="spaces-menu-sep" />
-                            <RowButton type="button" className={MENU_ROW} onClick={() => setTitleMenuView('bookmarks')}>
-                                <Bookmark /> Pinned & saved <ChevronRight className="ml-auto" />
-                            </RowButton>
-                            {LOCAL_RUNTIME && (
-                                <RowButton type="button" className={MENU_ROW} disabled={!writable} onClick={() => { setTitleMenuOpen(false); setScheduledOpen(true) }}>
-                                    <Clock /> Scheduled messages
-                                </RowButton>
-                            )}
-                            <RowButton type="button" className={MENU_ROW} disabled={!member} onClick={() => { setTitleMenuOpen(false); markAllRead() }}>
-                                <Check /> Mark all as read
-                            </RowButton>
-                            {/* Replies inline or in threads (2026-10-25): this space's choice, kept on this device. */}
-                            <RowButton type="button" className={MENU_ROW} onClick={() => { setTitleMenuOpen(false); setRepliesInline(streamView !== 'inline') }}>
-                                {streamView === 'inline' ? <><MessagesSquare /> Show replies in threads</> : <><Rows3 /> Show replies inline</>}
-                            </RowButton>
-                            <RowButton type="button" className={MENU_ROW} onClick={() => { setTitleMenuOpen(false); void copySpacesLink(spaces.spaceUrl(org.address, space.id)) }}>
-                                <LinkIcon /> {isDirect ? 'Copy conversation link' : 'Copy space link'}
-                            </RowButton>
-                            {isDirect && (
-                                <RowButton type="button" className={MENU_ROW} onClick={() => { setTitleMenuOpen(false); void copySpacesLink(spaces.memberUrl(org.address, directOtherId)) }}>
-                                    <LinkIcon /> Copy member link
-                                </RowButton>
-                            )}
-
-                            <div className="spaces-menu-sep" />
-                            <div className="flex items-center gap-2 px-2.5 pb-1.5 pt-0.5 text-sm text-muted-foreground">
-                                <span className="shrink-0">You are</span>
-                                <span className="min-w-0 truncate rounded-xs bg-[var(--stream-you-wash)] px-[3px] py-px font-medium text-[var(--stream-you-ink)]">@{selfName}</span>
-                                <CopyLine text={org.memberId} title="Copy your member id" className="font-mono text-xs" />
-                            </div>
-                        </>}
+                            <BookmarksPanel orgId={org.id} spaceId={space.id} streamKey={STREAM_READ_KEY} topics={feed.topics}
+                                onNavigate={navigateToMessage} onClose={() => setTitleMenuView('menu')} />
+                        </div>
                     </PopoverContent>
                 </Popover>
 
@@ -1326,7 +1331,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                             {here.length > 0 && <span aria-hidden="true" className="-ml-0.5 size-1.5 rounded-full bg-success" />}
                         </Button>
                     </PopoverTrigger>
-                    <PopoverContent align="end" sideOffset={6} className={cn('max-w-[calc(100vw-24px)] p-1.5', peopleView === 'invite' ? 'w-96' : 'w-[400px]')}>
+                    <PopoverContent align="end" sideOffset={6} onKeyDown={moveBetweenRows} className={cn('max-w-[calc(100vw-24px)] p-1.5', peopleView === 'invite' ? 'w-96' : 'w-[400px]')}>
                         {peopleView === 'invite' ? (
                             <div className="spaces-subview">
                                 <RowButton type="button" className={cn(MENU_ROW, 'font-medium')} onClick={() => setPeopleView('list')}>
@@ -1343,15 +1348,15 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                             {writable && !isDirect && (
                                 <div className="flex flex-col gap-0.5 px-1 pb-1">
                                     {mayInvite && (
-                                        <Button size="sm" className="mb-1 w-full" onClick={() => setPeopleView('invite')}>
+                                        <Button data-row size="sm" className="mb-1 w-full" onClick={() => setPeopleView('invite')}>
                                             <UserPlus className="size-3.5" /> {`Invite to ${org.name}`}
                                         </Button>
                                     )}
-                                    <RowButton type="button" className={MENU_ROW} onClick={() => { setPeopleOpen(false); setAddMembersOpen(true) }}>
+                                    <RowButton data-row type="button" className={MENU_ROW} onClick={() => { setPeopleOpen(false); setAddMembersOpen(true) }}>
                                         <Users /> Add people from {org.name}
                                     </RowButton>
                                     {mayInvite && (
-                                        <RowButton type="button" className={MENU_ROW} onClick={() => void invite()}>
+                                        <RowButton data-row type="button" className={MENU_ROW} onClick={() => void invite()}>
                                             <LinkIcon /> Copy invite link
                                         </RowButton>
                                     )}
@@ -1677,37 +1682,3 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
     )
 }
 
-/**
- * A line of text you click to copy. The copy glyph shows on hover; a check
- * takes its place for a beat once the clipboard has it, right where you
- * clicked. A failed write (no focus, no permission) says so.
- */
-function CopyLine({ text, title, className }: { text: string; title: string; className?: string }) {
-    const [copied, setCopied] = useState(false)
-    const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
-    useEffect(() => () => { if (timer.current) clearTimeout(timer.current) }, [])
-    const copy = () =>
-        navigator.clipboard.writeText(text).then(
-            () => {
-                setCopied(true)
-                if (timer.current) clearTimeout(timer.current)
-                timer.current = setTimeout(() => setCopied(false), 1500)
-            },
-            () => toast.error('Could not copy'),
-        )
-    return (
-        <TextButton
-            type="button"
-            variant="muted"
-            tooltip={title}
-            onClick={() => void copy()}
-            className="flex max-w-full items-center gap-1"
-            data-reveal-host=""
-        >
-            <span className={cn('truncate', className)}>{text}</span>
-            {copied
-                ? <Check className="size-3 shrink-0 text-success" />
-                : <Reveal asChild><Copy className="size-3 shrink-0" /></Reveal>}
-        </TextButton>
-    )
-}

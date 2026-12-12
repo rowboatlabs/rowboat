@@ -37,7 +37,7 @@ import { useSpacesMentionTargets } from '@/hooks/use-spaces-mention-targets'
 import { toast } from '@/components/kit/toast'
 import * as quickAskShortcut from '@x/shared/src/quick-ask-shortcut.js'
 import { useQuickAskShortcut } from '@/hooks/use-quick-ask-shortcut'
-import { isMac } from '@/lib/shortcut'
+import { isMac } from '@/lib/shortcuts'
 import { Spinner } from '@/components/kit/page'
 import { Reveal } from '@/components/kit/reveal'
 

@@ -531,7 +531,7 @@ export function FilesScreen({ orgId, agentId, home }: { orgId: string; agentId: 
                     <div className="flex flex-wrap items-center gap-1.5">
                         <Input value={folder} onChange={(e) => setFolder(e.target.value)} placeholder="name" aria-label="Folder name" size="md" className="w-56 font-mono" autoFocus />
                         <Button type="submit" size="sm" disabled={!folder.trim() || busy}>Create folder</Button>
-                        <Button type="button" size="sm" variant="ghost" onClick={() => setFolder(null)}>Cancel</Button>
+                        <Button type="button" size="sm" variant="outline" onClick={() => setFolder(null)}>Cancel</Button>
                     </div>
                 </FormCard>
             )}
@@ -557,7 +557,7 @@ export function FilesScreen({ orgId, agentId, home }: { orgId: string; agentId: 
                                 >
                                     <Input value={renaming.to} onChange={(ev) => setRenaming({ from: renaming.from, to: ev.target.value })} aria-label="New path" size="sm" className="w-56 font-mono" autoFocus />
                                     <Button type="submit" size="xs" disabled={busy}>Move</Button>
-                                    <Button type="button" size="xs" variant="ghost" onClick={() => setRenaming(null)}>Cancel</Button>
+                                    <Button type="button" size="xs" variant="outline" onClick={() => setRenaming(null)}>Cancel</Button>
                                 </form>
                             ) : (
                                 <>

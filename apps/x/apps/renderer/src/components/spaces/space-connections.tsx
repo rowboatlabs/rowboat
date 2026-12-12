@@ -815,7 +815,7 @@ function ConnectAppDialog({ org, space, onClose, onConnected }: {
 
     return (
         <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose() }}>
-            <DialogContent className="max-w-md gap-0 p-0">
+            <DialogContent className="gap-0 p-0">
                 <DialogHeader className="px-5 pt-5 pb-3">
                     <DialogTitle>{picked ? `Connect ${picked.name}` : 'Connect an app'}</DialogTitle>
                     <DialogDescription>

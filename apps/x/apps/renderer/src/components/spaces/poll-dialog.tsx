@@ -84,7 +84,7 @@ export function PollDialog({ onClose, onSubmit }: {
 
     return (
         <Dialog open onOpenChange={(open) => { if (!open) onClose() }}>
-            <DialogContent className="sm:max-w-md">
+            <DialogContent>
                 <DialogHeader>
                     <DialogTitle>Create a poll</DialogTitle>
                 </DialogHeader>
@@ -166,7 +166,7 @@ export function PollDialog({ onClose, onSubmit }: {
                     </div>
                 </div>
                 <DialogFooter>
-                    <Button variant="ghost" onClick={onClose}>Cancel</Button>
+                    <Button variant="outline" onClick={onClose}>Cancel</Button>
                     <Button onClick={() => void submit()} disabled={!canSubmit}>
                         {posting ? 'Posting…' : 'Post poll'}
                     </Button>

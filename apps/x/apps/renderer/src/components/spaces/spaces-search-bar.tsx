@@ -11,7 +11,7 @@ import { rankItems } from '@/lib/command-palette/rank'
 import { parseSearchQuery } from '@/lib/spaces-corpus'
 import { requestJump } from '@/lib/spaces-jump'
 import { FIND_SEARCH_EVENT } from '@/lib/spaces-find'
-import { chord } from '@/lib/shortcut'
+import { SHORTCUTS, chord, isShortcut } from '@/lib/shortcuts'
 import { firstLineName, searchText } from '@/lib/spaces-search-text'
 import type { RailSelection } from '@/lib/spaces-selection'
 import { spaceVisitedAt } from '@/lib/spaces-visits'
@@ -27,6 +27,7 @@ import { SectionTitle } from '@/components/kit/page'
 import { Badge } from '@/components/kit/badge'
 import { Card } from '@/components/kit/card'
 import { toast } from '@/components/kit/toast'
+import { Keys } from '@/components/keys'
 
 // Spaces' one search (2026-12-10, the "search" thread in rowboat): a bar in
 // the top strip above the rail and the space, as Slack's is, on the web and
@@ -179,12 +180,6 @@ export function hitDay(iso: string, now: Date = new Date()): string {
     return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(date.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) })
 }
 
-/** The key a hint names. */
-function Keycap({ children }: { children: ReactNode }) {
-    // Exception (kit/badge): a keycap is the key a hint names, not a label or a count.
-    return <kbd className="inline-flex min-w-5 items-center justify-center rounded-xs border border-border bg-background px-1 font-sans text-2xs leading-4 text-muted-foreground">{children}</kbd>
-}
-
 // The panel's type (2026-12-11, the theme's ink roles, "consistent-ui" in
 // rowboat): a result's name in the strongest ink and weight, what was said in
 // secondary ink, where and when in tertiary. No faded greys of its own.
@@ -255,10 +250,12 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
     // ⌘K opens this bar while Spaces is on screen. Capture on window fires
     // before App.tsx's document listener (the desktop's palette), and
     // stopPropagation keeps the palette closed.
+    // Exception (shortcuts): the registry's ⌘K (isShortcut), claimed in the capture phase so it reaches
+    // Spaces' search before the app's palette, which binds the same chord with useShortcut.
     useEffect(() => {
         if (!active) return
         const onKey = (e: KeyboardEvent) => {
-            if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') {
+            if (isShortcut(e, 'search')) {
                 e.preventDefault()
                 e.stopPropagation()
                 if (document.activeElement === inputRef.current) {
@@ -784,7 +781,7 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
         >
             {scoped ? (scoped.direct ? <User /> : scoped.private ? <Lock /> : <Hash />) : <Search />}
             <span className="max-w-[12rem] truncate">{scoped ? placeLabel(scoped) : `All of ${org.name}`}</span>
-            <Keycap>Tab</Keycap>
+            <Keys keys={['Tab']} />
         </Button>
     )
     const top = placement === 'top'
@@ -842,10 +839,10 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
                 )}
             </div>
             <div className="flex items-center gap-4 border-t border-border px-4 py-2 text-xs text-muted-foreground">
-                <span className="flex items-center gap-1"><Keycap>↑</Keycap><Keycap>↓</Keycap> Select</span>
-                <span className="flex items-center gap-1"><Keycap>↵</Keycap> Open</span>
-                {scopeChoices.length > 1 && <span className="flex items-center gap-1"><Keycap>Tab</Keycap> Scope</span>}
-                <span className="flex items-center gap-1"><Keycap>Esc</Keycap> {query ? 'Clear' : 'Close'}</span>
+                <span className="flex items-center gap-1"><Keys keys={['↑', '↓']} /> Select</span>
+                <span className="flex items-center gap-1"><Keys keys={['Enter']} /> Open</span>
+                {scopeChoices.length > 1 && <span className="flex items-center gap-1"><Keys keys={['Tab']} /> Scope</span>}
+                <span className="flex items-center gap-1"><Keys keys={['Esc']} /> {query ? 'Clear' : 'Close'}</span>
             </div>
         </Card>
     )
@@ -872,7 +869,7 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
                         spellCheck={false}
                         title={`Search (${chord('K')})`}
                         className="relative"
-                        trailing={!focused ? <Keycap>{chord('K')}</Keycap> : scopeChip}
+                        trailing={!focused ? <Keys keys={SHORTCUTS.search} /> : scopeChip}
                     />
                     {open && !top && panel}
                 </div>

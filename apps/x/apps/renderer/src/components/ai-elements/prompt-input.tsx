@@ -525,9 +525,9 @@ export function PromptInputAttachment({
           )}
           <div className="flex items-center gap-2.5">
             <div className="min-w-0 flex-1 space-y-1 px-0.5">
-              <h4 className="truncate font-semibold text-base leading-none">
+              <SectionTitle as="h4" size="sm" className="truncate">
                 {filename || (isImage ? "Image" : "Attachment")}
-              </h4>
+              </SectionTitle>
               {data.mediaType && (
                 <p className="truncate font-mono text-muted-foreground text-sm">
                   {data.mediaType}

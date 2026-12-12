@@ -31,7 +31,6 @@ export function useLinkGate(href: string): { open: (() => void) | null; gate: Re
     const gate = confirming && (
         <Dialog open onOpenChange={(o) => { if (!o) setConfirming(false) }}>
             <DialogContent
-                className="sm:max-w-md"
                 // The trust control leads the row, so the opening focus
                 // is pinned past it: Enter on a gate like this one must
                 // not mean "trust this domain forever".
@@ -62,7 +61,7 @@ export function useLinkGate(href: string): { open: (() => void) | null; gate: Re
                     {/* Grouped so the answer to the dialog never splits
                         across lines when the trust control wraps. */}
                     <div className="flex shrink-0 items-center gap-2">
-                        <Button ref={cancelRef} variant="ghost" size="sm" onClick={() => setConfirming(false)}>Cancel</Button>
+                        <Button ref={cancelRef} variant="outline" size="sm" onClick={() => setConfirming(false)}>Cancel</Button>
                         <Button size="sm" onClick={() => { setConfirming(false); go() }}>Open link</Button>
                     </div>
                 </div>

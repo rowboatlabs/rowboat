@@ -118,7 +118,7 @@ export function ChartReviewDialog({ orgId, chart, draft, ops, problems, blockers
 
     return (
         <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose() }}>
-            <DialogContent className="flex max-h-[88vh] flex-col gap-0 p-0 sm:max-w-2xl">
+            <DialogContent size="2xl" className="flex max-h-[88vh] flex-col gap-0 p-0">
                 <DialogHeader className="shrink-0 border-b border-border px-6 pb-4 pt-6">
                     <DialogTitle>{canApply ? 'Review and apply' : 'Review and propose'}</DialogTitle>
                     <DialogDescription>

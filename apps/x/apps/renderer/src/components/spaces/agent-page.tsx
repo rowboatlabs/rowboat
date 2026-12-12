@@ -460,7 +460,7 @@ function FundingBlock({ orgId, agent, hosting, state, canManage, onChanged }: {
                     {busy && <Spinner size="sm" />}
                     Use this key
                 </Button>
-                <Button type="button" size="sm" variant="ghost" onClick={() => (setEditing(false), setApiKey(''))}>
+                <Button type="button" size="sm" variant="outline" onClick={() => (setEditing(false), setApiKey(''))}>
                     Cancel
                 </Button>
             </div>
@@ -801,7 +801,7 @@ export function CredentialRow({ orgId, agent, credential, canReplace, onReplaced
                         {saving && <Spinner size="xs" />}
                         Save
                     </Button>
-                    <Button type="button" size="sm" variant="ghost" onClick={() => (setEditing(false), setSecret(''), setError(null))}>
+                    <Button type="button" size="sm" variant="outline" onClick={() => (setEditing(false), setSecret(''), setError(null))}>
                         Cancel
                     </Button>
                 </form>

@@ -298,7 +298,7 @@ export function TaskView({ orgId, space, spaceLabel, members, selfMemberId, self
                                     <Textarea autoFocus aria-label="Description" value={describing} rows={5} maxLength={10000} placeholder="What does done look like?" onChange={(e) => setDescribing(e.target.value)} />
                                     <div className="flex gap-2">
                                         <Button type="submit" size="sm" disabled={saving}>Save</Button>
-                                        <Button type="button" variant="ghost" size="sm" onClick={() => setDescribing(null)}>Cancel</Button>
+                                        <Button type="button" variant="outline" size="sm" onClick={() => setDescribing(null)}>Cancel</Button>
                                     </div>
                                 </form>
                             ) : task.description ? (
@@ -338,7 +338,7 @@ export function TaskView({ orgId, space, spaceLabel, members, selfMemberId, self
                                     <Input autoFocus aria-label="Output title" value={output.title} maxLength={200} placeholder="Title" size="md" className="w-44" onChange={(e) => setOutput({ ...output, title: e.target.value })} />
                                     <Input aria-label="Output link" type="url" value={output.url} maxLength={2000} placeholder="https://…" size="md" className="min-w-48 flex-1" onChange={(e) => setOutput({ ...output, url: e.target.value })} />
                                     <Button type="submit" size="sm" disabled={!output.url.trim() || saving}>Add</Button>
-                                    <Button type="button" variant="ghost" size="sm" onClick={() => setOutput(null)}>Cancel</Button>
+                                    <Button type="button" variant="outline" size="sm" onClick={() => setOutput(null)}>Cancel</Button>
                                 </form>
                             )}
                         </Section>

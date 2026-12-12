@@ -12,6 +12,7 @@ import { CreditRewards } from "@/components/settings/credit-rewards"
 import { toast } from "@/components/kit/toast"
 import { getBillingPlanData, type BillingUsageBucket } from "@x/shared/dist/billing.js"
 import { LoadingState, Spinner } from '@/components/kit/page'
+import { SettingsSection } from '@/components/kit/settings'
 
 interface AccountSettingsProps {
   dialogOpen: boolean
@@ -170,11 +171,7 @@ export function AccountSettings({ dialogOpen }: AccountSettingsProps) {
       <Separator />
 
       {/* Plan Section */}
-      <div className="space-y-3">
-        <div className="flex items-center gap-2">
-          <CreditCard className="size-4 text-muted-foreground" />
-          <h4 className="text-base font-medium">Plan</h4>
-        </div>
+      <SettingsSection title="Plan" icon={<CreditCard />}>
 
         {billingLoading ? (
           <LoadingState size="sm" label="Loading plan details…" />
@@ -215,7 +212,7 @@ export function AccountSettings({ dialogOpen }: AccountSettingsProps) {
         ) : (
           <p className="text-sm text-muted-foreground">Unable to load plan details</p>
         )}
-      </div>
+      </SettingsSection>
 
       <Separator />
 
@@ -225,14 +222,7 @@ export function AccountSettings({ dialogOpen }: AccountSettingsProps) {
       <Separator />
 
       {/* Payment Section */}
-      <div className="space-y-3">
-        <div className="flex items-center gap-2">
-          <CreditCard className="size-4 text-muted-foreground" />
-          <h4 className="text-base font-medium">Payment</h4>
-        </div>
-        <p className="text-sm text-muted-foreground">
-          Manage invoices, payment methods, and billing details.
-        </p>
+      <SettingsSection title="Payment" icon={<CreditCard />} description="Manage invoices, payment methods, and billing details.">
         <Button
           variant="outline"
           size="sm"
@@ -245,19 +235,12 @@ export function AccountSettings({ dialogOpen }: AccountSettingsProps) {
         {!hasPaidSubscription && (
           <p className="text-xs text-muted-foreground">Upgrade to a paid plan first</p>
         )}
-      </div>
+      </SettingsSection>
 
       <Separator />
 
       {/* Log Out Section */}
-      <div className="space-y-3">
-        <div className="flex items-center gap-2">
-          <LogOut className="size-4 text-muted-foreground" />
-          <h4 className="text-base font-medium">Log Out</h4>
-        </div>
-        <p className="text-sm text-muted-foreground">
-          Logging out will remove access to synced data and Rowboat-provided models.
-        </p>
+      <SettingsSection title="Log Out" icon={<LogOut />} description="Logging out will remove access to synced data and Rowboat-provided models.">
         <Button variant="destructive-ghost" size="sm" onClick={() => setLoggingOut(true)}>
           Log Out
         </Button>
@@ -265,7 +248,7 @@ export function AccountSettings({ dialogOpen }: AccountSettingsProps) {
           title="Log out of your Rowboat account?"
           description="This will remove access to synced data and Rowboat-provided models. You can log back in at any time."
           confirmLabel="Log out" destructive />
-      </div>
+      </SettingsSection>
     </div>
   )
 }

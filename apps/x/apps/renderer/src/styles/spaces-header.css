@@ -6,61 +6,12 @@
    members face pile and the board button. Motion stays under 300ms and turns
    off under reduced motion. */
 
-/* Segmented control: the tabs sit on the recessed track (--muted, 2026-12-07
-   "consistent-ui": a grey mixed from ink read cool beside the warm rail), the
-   selected one on the theme's --chip, with a deeper shadow in the dark. */
-
 @layer components {
-.spaces-segmented {
-  position: relative;
-  display: inline-flex;
-  flex-shrink: 0;
-  gap: 2px;
-  padding: 3px;
-  border-radius: var(--radius-lg);
-  background: var(--muted);
-}
-.spaces-segmented-indicator {
-  position: absolute;
-  top: 3px;
-  bottom: 3px;
-  left: 0;
-  border-radius: var(--radius-md);
-  background: var(--chip);
-  box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 8%, transparent), 0 0 0 1px var(--border);
-  pointer-events: none;
-}
-.dark .spaces-segmented-indicator {
-  box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 40%, transparent), inset 0 0 0 1px var(--border);
-}
-.spaces-segmented-indicator.is-animated {
-  transition: transform 260ms cubic-bezier(.2, .8, .2, 1), width 260ms cubic-bezier(.2, .8, .2, 1);
-}
-.spaces-segmented-tab {
-  position: relative;
-  z-index: 1;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 28px;
-  padding: 0 12px;
-  border-radius: var(--radius-md);
-  font-size: var(--text-sm);
-  white-space: nowrap;
-  color: var(--muted-foreground);
-  cursor: pointer;
-  transition: color 160ms ease;
-}
-.spaces-segmented-tab:hover { color: var(--foreground); }
-.spaces-segmented-tab.is-selected { color: var(--foreground); font-weight: 500; }
-.spaces-segmented-tab:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
-
 /* The tabs' slot takes the header's free room; tabs that don't fit fold into
    More (2026-12-07, space-content-tabs.tsx). The measuring copy is laid out
    but never seen. */
 .spaces-tabs-slot { position: relative; display: flex; flex: 1 1 0; min-width: 0; overflow: hidden; }
 .spaces-tabs-measure { position: absolute; top: 0; left: 0; display: flex; visibility: hidden; pointer-events: none; }
-.spaces-segmented-more { gap: 4px; padding-right: 8px; }
 
 /* Search: compact until you use it, and only its icon when the header is short
    of room (2026-12-07: decided by the tabs' fit, no longer by the window). */
@@ -120,7 +71,6 @@
 .spaces-subview { animation: spaces-subview-in 200ms cubic-bezier(.2, .8, .2, 1); }
 
 @media (prefers-reduced-motion: reduce) {
-  .spaces-segmented-indicator.is-animated,
   .spaces-header-search,
   .spaces-topbar-search { transition: none; }
   .search-backdrop { animation: none; }

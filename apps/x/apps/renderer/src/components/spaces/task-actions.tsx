@@ -90,7 +90,7 @@ export function TaskActionDialog({ orgId, prompt, members, selfMemberId, onClose
 
     return (
         <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose() }}>
-            <DialogContent className="sm:max-w-md">
+            <DialogContent>
                 <DialogHeader>
                     <DialogTitle>{copy.title}</DialogTitle>
                     <DialogDescription>{copy.about}</DialogDescription>
