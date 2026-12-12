@@ -1,14 +1,9 @@
 import { OpenBrowserContext } from '@/contexts/browser-context';
 import { WorkspaceSessionTabs } from './components/code/workspace-session-tabs'
 import { DocumentFileViewer } from '@/components/document-file-viewer'
-import { isOrgView, lastSpaceLocation, parseSpacesLink, readLastSpace, resolveSpacesLocation, serverLandingSpaceId, type SpacesLinkTarget } from '@/lib/spaces-navigation'
-import { openServerDialog } from '@/lib/server-dialog'
-import { resolveSpacesLink } from '@/lib/spaces-link-open'
+import { serverLandingSpaceId } from '@/lib/spaces-navigation'
 import { ServerDialogs } from '@/components/spaces/server-dialogs'
-import { noteSpaceVisit } from '@/lib/spaces-visits'
-import { notePlaceVisit } from '@/lib/spaces-recents'
 import { SpacesHistoryMenu } from '@/components/spaces/nav-history'
-import { railForOpening, rememberRail } from '@/lib/spaces-rail-memory'
 import * as React from 'react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState, useRef } from 'react'
 import { quickAskShortcut, pttKey, type ipc } from '@x/shared';
@@ -36,23 +31,19 @@ import { GraphView } from '@/components/graph-view';
 import { BasesView, DEFAULT_BASE_CONFIG } from '@/components/bases-view';
 import { PersistentViewerCache } from '@/components/persistent-viewer-cache';
 import { getViewerType, isCacheableViewerPath } from '@/lib/file-types';
-import { DockSidebar, LAST_SPACE_STORAGE_KEY } from '@/components/dock-sidebar';
+import { DockSidebar } from '@/components/dock-sidebar';
 import { SpacesAccount } from '@/components/spaces-account';
 import { SidebarContentPanel } from '@/components/sidebar-content';
 import { SuggestedTopicsView } from '@/components/suggested-topics-view';
 import { LiveNotesView } from '@/components/live-notes-view';
 import { BgTasksView } from '@/components/bg-tasks-view';
 import { AppsView } from '@/components/apps/apps-view';
-import { SpacesView, type SpaceSelection } from '@/components/spaces-view';
+import { SpacesView } from '@/components/spaces-view';
 import { KeepAliveSection } from '@/components/keep-alive-section';
-import { railKey, readRailSelection, type RailSelection } from '@/lib/spaces-selection';
 import { boardPathById } from '@/hooks/use-space-boards';
-import { STREAM_READ_KEY } from '@/hooks/use-space-chat';
-import { requestJump } from '@/lib/spaces-jump';
 import { findSpace, getSpacesOrgs, refreshSpacesOrgs, useSpacesOrgs } from '@/hooks/use-spaces';
-import { spaceDisplayName } from '@/lib/spaces-direct';
 import { EmailView } from '@/components/email-view';
-import { KnowledgeView, type KnowledgeViewMode } from '@/components/knowledge-view';
+import { KnowledgeView } from '@/components/knowledge-view';
 import { GoogleDocPickerDialog } from '@/components/google-doc-picker-dialog';
 import { NewPresentationDialog } from '@/components/new-presentation-dialog';
 import { ChatHistoryView } from '@/components/chat-history-view';
@@ -107,7 +98,6 @@ import {
   type ChatViewportAnchorState,
   type ChatTabViewState,
   type ConversationItem,
-  type ToolCall,
   createEmptyChatTabViewState,
   getToolDisplayName,
   inferRunTitleFromMessage,
@@ -145,8 +135,11 @@ import { useStartupPrompts } from '@/app/use-startup-prompts'
 import { useKnowledgeTree } from '@/app/use-knowledge-tree'
 import { useFileEditor } from '@/app/use-file-editor'
 import { useKnowledgeActions } from '@/app/use-knowledge-actions'
-import { BASES_DEFAULT_TAB_PATH, getBaseName, isUntitledPlaceholderName } from '@/app/files'
-import type { Page, Section, ViewState } from '@/app/view-state'
+import { useViewState } from '@/app/use-view-state'
+import { useNavigation } from '@/app/use-navigation'
+import { useAssistantNavigation } from '@/app/use-assistant-navigation'
+import { BASES_DEFAULT_TAB_PATH, getBaseName, isBaseFilePath, isUntitledPlaceholderName } from '@/app/files'
+import type { AppMode, Section } from '@/app/view-state'
 
 type RunEventType = z.infer<typeof RunEvent>
 
@@ -221,7 +214,6 @@ const SECTIONS: Record<Section, { nav: NavKey | null }> = {
 
 const MACOS_TRAFFIC_LIGHTS_RESERVED_PX = 16 + 12 * 3 + 8 * 2
 const TITLEBAR_TOGGLE_MARGIN_LEFT_PX = 12
-type AppMode = 'spaces' | 'local'
 /** The mascot tour, off for now (2026-11-06): its stops walk the Local sidebar. */
 const TOUR_ENABLED = false
 
@@ -265,8 +257,6 @@ const parseLinkedGoogleDocFrontmatter = (raw: string | null | undefined): Linked
   }
   return doc.id && doc.title ? doc as LinkedGoogleDocMeta : null
 }
-
-const isBaseFilePath = (path: string) => path.endsWith('.base') || path === BASES_DEFAULT_TAB_PATH
 
 const getSuggestedTopicTargetFolder = (category?: string) => {
   const normalized = category?.trim().toLowerCase()
@@ -366,121 +356,6 @@ export type HomeComposeTarget =
   | { kind: 'sub'; parentKey: string; parentText: string; prefill?: string }
   | { kind: 'comment'; key: string; itemText: string; quote?: string }
   | { kind: 'chatReply'; sessionId: string; title: string; quote?: string }
-
-/** A view naming a message: the pane consumes the jump once it paints (the thread's when the rail is one, else the stream's). */
-function requestViewJump(view: ViewState): void {
-  if (view.type !== 'spaces' || !view.messageId) return
-  requestJump({
-    topicId: view.rail?.kind === 'thread' ? view.rail.rootMessageId : STREAM_READ_KEY,
-    messageId: view.messageId,
-    ...(view.messageOffset !== undefined ? { offset: view.messageOffset } : {}),
-  })
-}
-
-function viewStatesEqual(a: ViewState, b: ViewState): boolean {
-  if (a.type !== b.type) return false
-  if (a.type === 'chat' && b.type === 'chat') return a.runId === b.runId
-  if (a.type === 'file' && b.type === 'file') return a.path === b.path
-  if (a.type === 'task' && b.type === 'task') return a.name === b.name
-  if (a.type === 'workspace' && b.type === 'workspace') return (a.path ?? '') === (b.path ?? '') && (a.runId ?? '') === (b.runId ?? '') && (a.filePath ?? '') === (b.filePath ?? '')
-  if (a.type === 'knowledge-view' && b.type === 'knowledge-view') return (a.folderPath ?? '') === (b.folderPath ?? '') && (a.mode ?? '') === (b.mode ?? '')
-  if (a.type === 'email' && b.type === 'email') return (a.threadId ?? '') === (b.threadId ?? '') && (a.searchQuery ?? '') === (b.searchQuery ?? '')
-  if (a.type === 'spaces' && b.type === 'spaces') return (a.orgId ?? '') === (b.orgId ?? '') && (a.spaceId ?? '') === (b.spaceId ?? '') && (a.view ?? '') === (b.view ?? '') && railKey(a.rail) === railKey(b.rail)
-  return true // both graph
-}
-
-/**
- * Parse a rowboat:// deep link into a ViewState. Returns null if the URL is
- * malformed or names an unknown target.
- *
- * Shape: rowboat://open?type=<file|chat|graph|task|suggested-topics|meetings|live-notes|email>&...
- *   file:             ?type=file&path=knowledge/foo.md
- *   chat:             ?type=chat&runId=abc123        (runId optional)
- *   graph:            ?type=graph
- *   task:             ?type=task&name=daily-brief
- *   suggested-topics: ?type=suggested-topics
- *   meetings:         ?type=meetings
- *   live-notes:       ?type=live-notes
- *   email:            ?type=email
- */
-function parseDeepLink(input: string): ViewState | null {
-  const SCHEME = 'rowboat://'
-  if (!input.startsWith(SCHEME)) return null
-  const rest = input.slice(SCHEME.length)
-  const queryIdx = rest.indexOf('?')
-  const host = (queryIdx >= 0 ? rest.slice(0, queryIdx) : rest).replace(/\/$/, '')
-  if (host !== 'open') return null
-  const params = new URLSearchParams(queryIdx >= 0 ? rest.slice(queryIdx + 1) : '')
-  switch (params.get('type')) {
-    case 'file': {
-      const path = params.get('path')
-      return path ? { type: 'file', path } : null
-    }
-    case 'chat':
-      return { type: 'chat', runId: params.get('runId') || null }
-    case 'graph':
-      return { type: 'graph' }
-    case 'task': {
-      const name = params.get('name')
-      return name ? { type: 'task', name } : null
-    }
-    case 'suggested-topics':
-      return { type: 'suggested-topics' }
-    case 'meetings':
-      return { type: 'meetings' }
-    case 'live-notes':
-      return { type: 'live-notes' }
-    case 'email': {
-      const threadId = params.get('threadId')
-      return { type: 'email', threadId: threadId || undefined }
-    }
-    case 'workspace': {
-      const path = params.get('path')
-      return { type: 'workspace', path: path ?? undefined }
-    }
-    case 'knowledge-view': {
-      const folderPath = params.get('folderPath')
-      const mode = params.get('mode')
-      return {
-        type: 'knowledge-view',
-        folderPath: folderPath ?? undefined,
-        mode: mode === 'graph' || mode === 'basis' || mode === 'files' ? mode : undefined,
-      }
-    }
-    case 'chat-history':
-      return { type: 'chat-history' }
-    case 'home':
-      return { type: 'home' }
-    case 'code':
-      return { type: 'code' }
-    case 'bg-tasks':
-      return { type: 'bg-tasks' }
-    case 'apps':
-      return { type: 'apps' }
-    case 'spaces': {
-      // Only the orgId form resolves synchronously here (notifications write
-      // it). The org's own landings name the org by ADDRESS and may point at
-      // a file, a person, or a message whose thread is unknown — those go
-      // through openSpacesLink, which looks things up first.
-      const orgId = params.get('orgId')
-      const spaceId = params.get('spaceId')
-      const view = params.get('view')
-      if (orgId && isOrgView(view)) return { type: 'spaces', orgId, view }
-      if (!orgId || !spaceId) return { type: 'spaces' }
-      const threadRootId = params.get('threadRootId')
-      const messageId = params.get('messageId')
-      return {
-        type: 'spaces',
-        orgId,
-        spaceId,
-        ...(threadRootId ? { rail: { kind: 'thread' as const, rootMessageId: threadRootId } } : {}),
-        ...(messageId ? { messageId } : {}),
-      }
-    }
-    default:
-      return null
-  }
-}
 
 /** The titlebar's fixed top-left cluster. The sidebar no longer collapses
     (2026-11-06: Spaces | Local replaced the toggle, see AppModeTabs), so it
@@ -615,34 +490,26 @@ function App() {
 
   useAnalyticsIdentity()
 
-  // File browser state (for Knowledge section)
-  // The page on screen (see Page above). Spaces is open from the first frame (2026-11-09).
-  const [page, setPage] = useState<Page>(() => (SPACES_ENABLED ? { kind: 'section', section: 'spaces' } : null))
-  const section = page?.kind === 'section' ? page.section : null
-  const selectedPath = page?.kind === 'file' ? page.path : null
-  const selectedBackgroundTask = page?.kind === 'task' ? page.name : null
-  /** The open file moved or was renamed (`path`), or went away (null). Only a file page follows it:
-   *  an event that lands after a switch to a section leaves the section alone. */
-  const setSelectedPath = useCallback((path: string | null) => {
-    setPage((prev) => (prev?.kind !== 'file' ? prev : path ? { kind: 'file', path } : null))
-  }, [])
-  const [openFilePaths, setOpenFilePaths] = useState<string[]>([])
-  const openFilePathsRef = useRef(openFilePaths)
-  openFilePathsRef.current = openFilePaths
-  const fileTabNavigationRef = useRef(0)
-  useEffect(() => {
-    if (selectedPath) setOpenFilePaths((prev) => prev.includes(selectedPath) ? prev : [...prev, selectedPath])
-  }, [selectedPath])
+  const [isBrowserOpen, setIsBrowserOpen] = useState(false)
+  const [isRightPaneMaximized, setIsRightPaneMaximized] = useState(false)
+  // Where the app is: the page, file tabs, history, and what each view was asked to show (app/use-view-state.ts).
+  const view = useViewState({ setIsBrowserOpen, setIsRightPaneMaximized })
+  const {
+    page, setPage, section, selectedPath, selectedBackgroundTask, setSelectedPath, selectedPathRef,
+    openFilePaths, setOpenFilePaths, historyRef, setHistory,
+    spaceSelection, selectSpace, railSelection, setRailSelection,
+    knowledgeViewMode, setKnowledgeViewMode, knowledgeViewFolderPath,
+    emailInitialThreadId, emailThreadIdVersion, emailInitialSearchQuery, emailSearchQueryVersion,
+    codeFocusSessionId, setCodeFocusSessionId, codeFocusProjectPath, setCodeFocusProjectPath,
+    bgTaskInitialSlug, setBgTaskInitialSlug, bgTaskSlugVersion, setBgTaskSlugVersion,
+    appInitialId, setAppInitialId, appIdVersion, setAppIdVersion,
+    closeAllSections,
+  } = view
   // The open deck's selected slide, reported by PptxEditor — the deck-kind
   // sibling of editorContentRef: what the middle pane currently SHOWS, read
   // when building each message's user context. slideNumber is 1-based.
   const deckStateRef = useRef<{ path: string; slideNumber: number; slideCount: number } | null>(null)
   const [aboutOpen, setAboutOpen] = useState(false)
-  const [isBrowserOpen, setIsBrowserOpen] = useState(false)
-  // Spaces opens (the page, above) in the space last left, so a launch never
-  // shows Local while the servers load; the landing effect below confirms the
-  // space once they have.
-  const [initialSpace] = useState(() => SPACES_ENABLED ? lastSpaceLocation() : null)
   // Local's sidebar closes with ⌘B (2026-11-13), remembered across launches.
   const [localSidebarOpen, setLocalSidebarOpen] = useState(() => localStorage.getItem('local:sidebarOpen') !== '0')
   const toggleLocalSidebar = useCallback(() => {
@@ -651,48 +518,6 @@ function App() {
       return !open
     })
   }, [])
-  // The space open in the Spaces view (org + space); the sidebar highlights it.
-  const [spaceSelection, setSpaceSelection] = useState<SpaceSelection>(() =>
-    initialSpace ? { orgId: initialSpace.orgId, spaceId: initialSpace.spaceId, ...(initialSpace.view ? { view: initialSpace.view } : {}) } : null)
-  // Remember the last space opened (any route in) — the ⌥Tab switcher lands
-  // there directly instead of opening the spaces flyout.
-  useEffect(() => {
-    if (!spaceSelection) return
-    try {
-      window.localStorage.setItem(LAST_SPACE_STORAGE_KEY, JSON.stringify(spaceSelection))
-    } catch { /* ignore */ }
-  }, [spaceSelection])
-  // What's selected inside the open space (general / topic / file) — part of the history.
-  const [railSelection, setRailSelection] = useState<RailSelection>(() => initialSpace?.rail ?? { kind: 'general' })
-  /**
-   * The Spaces view correcting its own selection (the open space was deleted,
-   * or the last server went away). Not a navigation — no history entry. The
-   * rail selection goes with it: it names a discussion or a file IN the space
-   * it was made in, so it cannot follow to another one, and re-entering the
-   * section restores whatever is left here.
-   */
-  const selectSpace = useCallback((next: SpaceSelection) => {
-    setSpaceSelection(next)
-    if ((next?.orgId ?? '') !== (spaceSelection?.orgId ?? '') || (next?.spaceId ?? '') !== (spaceSelection?.spaceId ?? '')) {
-      setRailSelection({ kind: 'general' })
-    }
-  }, [spaceSelection])
-  const [knowledgeViewMode, setKnowledgeViewMode] = useState<KnowledgeViewMode>('graph')
-  // Folder being browsed inside the knowledge view (null = root overview).
-  // Lives in ViewState so folder drill-down participates in back/forward history.
-  const [knowledgeViewFolderPath, setKnowledgeViewFolderPath] = useState<string | null>(null)
-  // Default landing view: the Assistant. No section open means the middle
-  // pane falls through to full-screen chat, which IS the Assistant surface —
-  // so Todo starts closed and is one click away in the nav.
-  // Home surface: the to-do list is the primary tab; the legacy dashboard
-  // stays reachable via its Overview toggle.
-  const [emailInitialThreadId, setEmailInitialThreadId] = useState<string | null>(null)
-  const [emailThreadIdVersion, setEmailThreadIdVersion] = useState(0)
-  // Search query pushed into the email view's search box (e.g. the assistant's
-  // read-view email query), so threads outside the synced inbox get real rows.
-  const [emailInitialSearchQuery, setEmailInitialSearchQuery] = useState<string | null>(null)
-  const [emailSearchQueryVersion, setEmailSearchQueryVersion] = useState(0)
-  const [isRightPaneMaximized, setIsRightPaneMaximized] = useState(false)
   // Middle-pane collapse animation. Animating its max-width from 100% is janky:
   // 100% is relative to the parent (far wider than the pane's real width), so the
   // transition spends its first frames non-binding (nothing moves) then snaps shut.
@@ -716,8 +541,6 @@ function App() {
   const collapsedLeftPaddingPx = Math.max(12, titlebarControlsWidthPx + 8)
   const fullScreen = useFullScreen()
 
-  // Keep the latest selected path in a ref (avoids stale async updates when switching rapidly)
-  const selectedPathRef = useRef<string | null>(null)
   // The slide editor reporting which slide is on screen. Stamped with the path
   // it belongs to, so a stale report from a deck the user has closed can never
   // be attributed to whatever is open now.
@@ -725,18 +548,10 @@ function App() {
     const path = selectedPathRef.current
     if (!path) return
     deckStateRef.current = { path, slideNumber, slideCount }
-  }, [])
+  }, [selectedPathRef])
 
   // Pending app-navigation result to process once navigation functions are ready
   const pendingAppNavRef = useRef<Record<string, unknown> | null>(null)
-
-  // Global navigation history (back/forward) across views (chat/file/graph/task)
-  const historyRef = useRef<{ back: ViewState[]; forward: ViewState[] }>({ back: [], forward: [] })
-  const [viewHistory, setViewHistory] = useState(historyRef.current)
-  const setHistory = useCallback((next: { back: ViewState[]; forward: ViewState[] }) => {
-    historyRef.current = next
-    setViewHistory(next)
-  }, [])
 
   // Chat state
   const [, setMessage] = useState<string>('')
@@ -2431,10 +2246,6 @@ function App() {
   // The code session that owns the right-hand chat pane: selecting a session
   // binds the assistant chat to it (a code session IS a chat session).
   const [activeCodeSession, setActiveCodeSession] = useState<ActiveCodeSession | null>(null)
-  // Deep-link into the Code section (a Home Deck strip's door): select this
-  // session when the view opens, then clear.
-  const [codeFocusSessionId, setCodeFocusSessionId] = useState<string | null>(null)
-  const [codeFocusProjectPath, setCodeFocusProjectPath] = useState<string | null>(null)
   // The code rail's width (drag-resizable, persisted by its SecondaryRail
   // shell) — the middle pane hugs it while a session's chat is the main
   // surface. The rail reports before first paint, so the default never shows.
@@ -2641,12 +2452,6 @@ function App() {
 
   // Background tasks: the bg-task summaries and the scheduled agents (app/use-background-tasks.ts).
   const { backgroundTasks, bgTaskSummaries, loadBgTaskSummaries, loadBackgroundTasks, handleToggleBackgroundTask } = useBackgroundTasks()
-  // Which background task or Mini App a navigation asks its view to open (moves with navigation, step 3).
-  const [bgTaskInitialSlug, setBgTaskInitialSlug] = useState<string | null>(null)
-  const [bgTaskSlugVersion, setBgTaskSlugVersion] = useState(0)
-  // Mini App to auto-open in the Mini Apps view (set by app-navigation open-app).
-  const [appInitialId, setAppInitialId] = useState<string | null>(null)
-  const [appIdVersion, setAppIdVersion] = useState(0)
   // The open file's editor: load, auto-save, external changes, Google Doc sync, versions, bases (app/use-file-editor.ts).
   const editor = useFileEditor({
     selectedPath, selectedPathRef, setSelectedPath, setPage, setOpenFilePaths, setHistory, historyRef, confirm,
@@ -3752,75 +3557,7 @@ function App() {
   // No section, file, or task open: the Assistant page.
   const isFullScreenChat = page === null && !isBrowserOpen
 
-  const currentViewState = React.useMemo<ViewState>(() => {
-    if (!page) return { type: 'chat', runId }
-    if (page.kind === 'task') return { type: 'task', name: page.name }
-    if (page.kind === 'file') return { type: 'file', path: page.path }
-    switch (page.section) {
-      case 'knowledge': return { type: 'knowledge-view', folderPath: knowledgeViewFolderPath ?? undefined, mode: knowledgeViewMode }
-      // The org-level surface (Activity) belongs in here too: without it, history
-      // records Activity as a plain space view and ‹ lands somewhere else.
-      case 'spaces': return spaceSelection ? { type: 'spaces', orgId: spaceSelection.orgId, spaceId: spaceSelection.spaceId, rail: railSelection, ...(spaceSelection.view ? { view: spaceSelection.view } : {}) } : { type: 'spaces' }
-      default: return { type: page.section }
-    }
-  }, [page, spaceSelection, railSelection, knowledgeViewFolderPath, knowledgeViewMode, runId])
-
-  // Navigation handlers can be invoked from closures frozen in older renders
-  // (Spaces' MessageRow memoizes by data and ignores handler identity), so
-  // dedupe/history logic must read the view state through this render-filled
-  // ref — a captured `currentViewState` can be stale, making "already there"
-  // checks eat real navigations.
-  const currentViewStateRef = useRef(currentViewState)
-  currentViewStateRef.current = currentViewState
-
-  // applyViewState is declared further down (it needs the chat-binding
-  // helpers); handlers above it reach it through this render-filled ref.
-  const applyViewStateRef = useRef<((view: ViewState) => Promise<void>) | null>(null)
-
-  // Header title for the current view (the tab strip is gone — the header
-  // names where you are instead).
   const { orgs: spacesOrgs, loading: spacesLoading } = useSpacesOrgs()
-  const currentViewTitle = React.useMemo(() => {
-    switch (currentViewState.type) {
-      case 'home': return 'Todo'
-      case 'chat': return 'Chat'
-      case 'chat-history': return 'Chat history'
-      case 'code': return 'Projects'
-      case 'email': return 'Email'
-      case 'meetings': return 'Meetings'
-      case 'live-notes': return 'Live notes'
-      case 'bg-tasks': return 'Background tasks'
-      case 'apps': return 'Apps'
-      case 'spaces': {
-        const org = spacesOrgs.find((o) => o.id === currentViewState.orgId)
-        if (org && currentViewState.view) return currentViewState.view === 'browse' ? 'Browse spaces' : currentViewState.view === 'agents' ? 'Agents' : currentViewState.view === 'threads' ? 'Threads' : currentViewState.view === 'tasks' ? 'My tasks' : currentViewState.view === 'chart' ? 'Org chart' : 'Activity'
-        const space = org ? findSpace(org, currentViewState.spaceId) : undefined
-        return org && space ? spaceDisplayName(org, space) : 'Spaces'
-      }
-      case 'workspace': return 'Projects'
-      case 'knowledge-view': return 'Brain'
-      case 'graph': return 'Graph View'
-      case 'suggested-topics': return 'Suggested Topics'
-      case 'task': return currentViewState.name
-      case 'file': {
-        const path = currentViewState.path
-        if (path === BASES_DEFAULT_TAB_PATH) return 'Bases'
-        if (path.endsWith('.base')) return path.split('/').pop()?.replace(/\.base$/i, '') || 'Base'
-        return path.split('/').pop()?.replace(/\.md$/i, '') || path
-      }
-    }
-  }, [currentViewState, spacesOrgs])
-
-  // Clear the page, and what rides on it (the browser overlay, a maximized
-  // pane): every navigation funnels through here, via applyViewState. Two
-  // sections can no longer both claim the screen: a page is one thing.
-  const closeAllSections = useCallback(() => {
-    setPage(null)
-    setIsBrowserOpen(false)
-    setIsRightPaneMaximized(false)
-  }, [])
-  const openSection = useCallback((next: Section) => setPage({ kind: 'section', section: next }), [])
-
   const newChatAt = useCallback((location: ChatLocation, replacing?: string, selection?: ModelSelection | null, activate = true) => {
     const tab = addAssistantTab(selection, activate)
     dispatchAssistantLayout({ type: 'place', id: tab.id, location, replacing, size: defaultWindowSize() })
@@ -4165,184 +3902,18 @@ function App() {
     })
   }, [])
 
-  // Feature-importance funnel: one event per view the user lands on. Keyed on
-  // the view *type* so switching files/threads inside a view doesn't re-fire.
-  useEffect(() => {
-    analytics.viewOpened(currentViewState.type)
-  }, [currentViewState.type])
-
-  // Safety net: Radix modal dialogs set `pointer-events: none` on <body> and
-  // restore it on close — but a navigation that unmounts the dialog's owner
-  // (deep link, assistant navigation, tour) skips the restore and leaves the
-  // whole window inert. Any view change clears the lock.
-  useEffect(() => {
-    if (document.body.style.pointerEvents === 'none') {
-      document.body.style.pointerEvents = ''
-    }
-    // Keyed on the whole view state (not just .type): file→file navigation
-    // must also clear the lock.
-  }, [currentViewState])
-
-  const appendUnique = useCallback((stack: ViewState[], entry: ViewState) => {
-    const last = stack[stack.length - 1]
-    if (last && viewStatesEqual(last, entry)) return stack
-    return [...stack, entry]
-  }, [])
-
-  // Make a ViewState the world: close every section, then open the one the
-  // view names. Because closeAllSections resets everything (including Code,
-  // which used to live outside this system as a sentinel tab), applying a
-  // view can never strand a stale section on screen.
-  const applyViewState = useCallback(async (view: ViewState) => {
-    // Whether this navigation ENTERS Spaces (vs a click within it) — read
-    // before closeAllSections resets the flag.
-    closeAllSections()
-    switch (view.type) {
-      case 'file':
-        setPage({ kind: 'file', path: view.path })
-        return
-      case 'graph':
-        openSection('graph')
-        return
-      case 'task':
-        setPage({ kind: 'task', name: view.name })
-        return
-      case 'suggested-topics':
-        openSection('suggested-topics')
-        return
-      case 'meetings':
-        openSection('meetings')
-        return
-      case 'live-notes':
-        openSection('live-notes')
-        return
-      case 'email':
-        openSection('email')
-        // Deep links (e.g. a new-email notification) carry the thread to open;
-        // bump the version so EmailView re-selects it even if email is already open.
-        if (view.threadId) {
-          setEmailInitialThreadId(view.threadId)
-          setEmailThreadIdVersion((v) => v + 1)
-        }
-        if (view.searchQuery) {
-          setEmailInitialSearchQuery(view.searchQuery)
-          setEmailSearchQueryVersion((v) => v + 1)
-        } else {
-          // Otherwise a past assistant-driven search would be re-applied on
-          // every re-entry, even after the user cleared the search box.
-          setEmailInitialSearchQuery(null)
-        }
-        return
-      case 'workspace':
-        openSection('code')
-        if (view.runId) setCodeFocusSessionId(view.runId)
-        else if (view.path) setCodeFocusProjectPath(view.path)
-        return
-      case 'knowledge-view':
-        openSection('knowledge')
-        setKnowledgeViewMode(view.mode ?? (view.folderPath ? 'files' : 'graph'))
-        setKnowledgeViewFolderPath(view.folderPath ?? null)
-        return
-      case 'chat-history':
-        openSection('chat-history')
-        return
-      case 'home':
-        openSection('home')
-        return
-      case 'code':
-        openSection('code')
-        return
-      case 'bg-tasks':
-        openSection('bg-tasks')
-        return
-      case 'apps':
-        openSection('apps')
-        return
-      case 'spaces': {
-        // Feature-flag gate: every route into Spaces (sidebar, palette, deep
-        // links, notification clicks, history, relaunch restore) funnels
-        // through here. With the flag off, closeAllSections has already run,
-        // so the app lands on the default full-screen chat.
-        if (!SPACES_ENABLED) return
-        if (view.orgId) setSpaceSelection({ orgId: view.orgId, spaceId: view.spaceId ?? '', ...(view.view ? { view: view.view } : {}) })
-        // Checked, not trusted: a history entry from before files were named by
-        // id degrades to the stream rather than reaching the org with a path.
-        const rail = view.rail ? readRailSelection(view.rail) : { kind: 'general' as const }
-        setRailSelection(rail)
-        // A navigation IS the visit the sidebar's working set remembers, and
-        // the place the space is left in — the Spaces view correcting its own
-        // selection goes through selectSpace instead and does not count.
-        if (view.orgId && view.spaceId) {
-          noteSpaceVisit(view.orgId, view.spaceId)
-          notePlaceVisit(view.orgId, view.spaceId, rail)
-          rememberRail(view.orgId, view.spaceId, rail)
-        }
-        requestViewJump(view)
-        // Spaces carries its own conversation surface, so entering it
-        // collapses the assistant chat pane by default; in-space navigation
-        // (topics, files, history within Spaces) leaves it as the user set it.
-        openSection('spaces')
-        return
-      }
-      case 'chat': {
-        dismissBrowserOverlay()
-        if (view.runId) {
-          // A specific conversation: it becomes the Assistant page's chat.
-          bindChatToRun(view.runId)
-          const tab = chatTabsRef.current.find((entry) => entry.runId === view.runId)
-          if (tab) placeAssistantChat(tab.id, 'assistant')
-        } else {
-          // The Assistant page resumes its own chat; only an empty page
-          // starts a fresh one.
-          const tab = chatTabsRef.current.find((entry) => entry.id === assistantLayout.assistant)
-          if (tab) { activateAssistantTab(tab); dispatchAssistantLayout({ type: 'focus', id: tab.id }) }
-          else newChatAt('assistant')
-        }
-        return
-      }
-    }
-  }, [closeAllSections, openSection, dismissBrowserOverlay, bindChatToRun, placeAssistantChat, assistantLayout.assistant, activateAssistantTab, newChatAt, dispatchAssistantLayout])
-  applyViewStateRef.current = applyViewState
-
-  const navigateToView = useCallback(async (nextView: ViewState) => {
-    const current = currentViewStateRef.current
-    if (current.type === 'workspace' && nextView.type === 'file') {
-      nextView = { ...current, filePath: nextView.path }
-    }
-    if (viewStatesEqual(current, nextView)) {
-      if (isBrowserOpen) {
-        dismissBrowserOverlay()
-      }
-      // Same view, but a message to land on (a message link or a
-      // notification into the space already open): the jump still fires —
-      // views compare without it, and the pane consumes it in place.
-      requestViewJump(nextView)
-      return
-    }
-
-    cancelRecordingIfActive()
-    const nextHistory = {
-      back: appendUnique(historyRef.current.back, current),
-      forward: [] as ViewState[],
-    }
-    setHistory(nextHistory)
-    await applyViewState(nextView)
-  }, [appendUnique, applyViewState, cancelRecordingIfActive, setHistory, isBrowserOpen, dismissBrowserOverlay])
-
-  const openAssistantRun = useCallback((sessionId: string) => {
-    void window.ipc.invoke('codeSession:list', null).then(({ sessions }) => {
-      if (sessions.some((session) => session.id === sessionId)) {
-        setCodeFocusSessionId(sessionId)
-        void navigateToView({ type: 'code' })
-      } else void navigateToView({ type: 'chat', runId: sessionId })
-    }).catch(() => { void navigateToView({ type: 'chat', runId: sessionId }) })
-  }, [navigateToView])
-
-  // The sidebar item / tour stop: the Assistant page, resuming its chat. Goes
-  // through navigation so Back returns to the section the user came from.
-  const openAssistant = useCallback(() => {
-    void navigateToView({ type: 'chat', runId: null })
-  }, [navigateToView])
+  // How the app moves: view state, history, entry points, deep links (app/use-navigation.ts).
+  const navigation = useNavigation({
+    view, runId, isBrowserOpen, spacesOrgs, spacesLoading, cancelRecordingIfActive, saveTabMarkdown,
+    chat: { dismissBrowserOverlay, bindChatToRun, placeAssistantChat, assistantLayout, activateAssistantTab, newChatAt, dispatchAssistantLayout, chatTabsRef },
+  })
+  const {
+    currentViewState, currentViewTitle, navigateToView, navigateToViewRef, navigateBack, navigateForward,
+    canNavigateBack, canNavigateForward, navigateToFile, switchFileTab, closeFileTabs, openNoteFromEmail,
+    openAssistantRun, openAssistant, openProjects, openEmailView, openBgTasksView, openAppsView, openAppsGrid,
+    openSpace, openBrowse, openActivity, openAgents, openThreads, openChart, openSpaces, openMeetingsView, openCodeView,
+    appMode, selectAppMode,
+  } = navigation
 
   const moveAssistantChat = useCallback((id: string, location: ChatLocation) => {
     const tab = chatTabsRef.current.find((entry) => entry.id === id)
@@ -4411,96 +3982,8 @@ function App() {
     activateAssistantTab(tab)
   }, [placeAssistantChat, activateAssistantTab])
 
-  const openProjects = useCallback((path?: string) => {
-    void navigateToView(path ? { type: 'workspace', path } : { type: 'code' })
-  }, [navigateToView])
-
-  // Section entry points (sidebar items, deep links, the tour). Thin wrappers
-  // over navigateToView so every entry records history — the old direct
-  // state-twiddling versions didn't, which made Back skip whole sections.
-  const openEmailView = useCallback((threadId?: string) => {
-    void navigateToView({ type: 'email', ...(threadId ? { threadId } : {}) })
-  }, [navigateToView])
-
-  const openBgTasksView = useCallback(() => {
-    void navigateToView({ type: 'bg-tasks' })
-  }, [navigateToView])
-
-  const openAppsView = useCallback(() => {
-    void navigateToView({ type: 'apps' })
-  }, [navigateToView])
-
-  // navigateToView early-returns when the apps view is already showing, so
-  // `openAppsView` alone is a no-op while an app is open — the sidebar "Apps"
-  // item did nothing. Bumping the version with a null folder tells AppsView to
-  // drop its selection (mirrors onOpenBgTasks).
-  const openAppsGrid = useCallback(() => {
-    setAppInitialId(null)
-    setAppIdVersion((v) => v + 1)
-    openAppsView()
-  }, [openAppsView])
-
-  /**
-   * Open a space. A caller naming what to open inside it wins; one that just
-   * names the room — a sidebar row, the server switcher, the palette — gets it
-   * back as it was left, discussion and all (railForOpening).
-   */
-  const openSpace = useCallback((orgId: string, spaceId: string, rail?: RailSelection) => {
-    void navigateToView({ type: 'spaces', orgId, spaceId, rail: railForOpening(orgId, spaceId, rail) })
-  }, [navigateToView])
-
-  /** The org's Activity surface (layer 3): everything that involves you, newest first. */
-  const openBrowse = useCallback((orgId: string) => {
-    void navigateToView({ type: 'spaces', orgId, view: 'browse' })
-  }, [navigateToView])
-
-  const openActivity = useCallback((orgId: string) => {
-    void navigateToView({ type: 'spaces', orgId, view: 'activity' })
-  }, [navigateToView])
-
-  /** Every agent in the org (2026-10-21). */
-  const openAgents = useCallback((orgId: string) => {
-    void navigateToView({ type: 'spaces', orgId, view: 'agents' })
-  }, [navigateToView])
-
-  /** Your threads across the org, sessions among them (2026-11-05). */
-  const openThreads = useCallback((orgId: string) => {
-    void navigateToView({ type: 'spaces', orgId, view: 'threads' })
-  }, [navigateToView])
-
-  /** The org chart (2026-12-01, "pods, org charts and tasks"). */
-  const openChart = useCallback((orgId: string) => {
-    void navigateToView({ type: 'spaces', orgId, view: 'chart' })
-  }, [navigateToView])
-
-  /**
-   * Re-entering the section (the nav item, the ⌥Tab switcher, the assistant)
-   * lands exactly where Spaces was left: the same space AND what was open
-   * inside it — a discussion, a file, a board — or the org's Activity surface.
-   * Both selections survive a section switch in state, so the live values ARE
-   * the memory; storage only covers the first entry after a relaunch.
-   */
-  const openSpaces = useCallback(async () => {
-    if (spacesLoading) await refreshSpacesOrgs()
-    const previous = spaceSelection ? { ...spaceSelection, rail: railSelection } : readLastSpace()
-    const target = resolveSpacesLocation(getSpacesOrgs(), previous)
-    void navigateToView(target ? { type: 'spaces', ...target } : { type: 'spaces' })
-  }, [spacesLoading, spaceSelection, railSelection, navigateToView])
-
-  // Spaces | Local (2026-11-06). Local returns to the last view that wasn't
-  // Spaces, so switching back and forth keeps both places.
-  const appMode: AppMode = SPACES_ENABLED && section === 'spaces' ? 'spaces' : 'local'
   // Spaces owns ⌘B for its own rail (SpacesView); here it is Local's sidebar.
   useSidebarShortcut(appMode === 'local', toggleLocalSidebar)
-  const lastLocalViewRef = useRef<ViewState>({ type: 'chat', runId: null })
-  useEffect(() => {
-    if (currentViewState.type !== 'spaces') lastLocalViewRef.current = currentViewState
-  }, [currentViewState])
-  const selectAppMode = useCallback((mode: AppMode) => {
-    if (mode === 'spaces') void openSpaces()
-    else void navigateToView(lastLocalViewRef.current)
-  }, [openSpaces, navigateToView])
-
   // In Spaces the title bar's ‹ › get the history menu beside them (2026-12-11, Slack's group).
   const spacesHistoryOrg = appMode === 'spaces' && spaceSelection ? spacesOrgs.find((o) => o.id === spaceSelection.orgId && !o.error) : undefined
   const spacesHistoryMenu = spacesHistoryOrg ? (
@@ -4511,166 +3994,6 @@ function App() {
       onOpen={(spaceId, rail) => openSpace(spacesHistoryOrg.id, spaceId, rail)}
     />
   ) : null
-
-  // Spaces is where the app lands (2026-11-06). It opens on the first frame
-  // in the space last left (initialSpace, 2026-11-09); once the servers load,
-  // this lands on that space if it's still there, or the first one, unless
-  // something already navigated (a deep link, a notification). No history
-  // entry, so Back doesn't lead anywhere nobody opened.
-  const landedRef = useRef(false)
-  useEffect(() => {
-    if (landedRef.current || !SPACES_ENABLED || spacesLoading) return
-    landedRef.current = true
-    const current = currentViewStateRef.current
-    if (historyRef.current.back.length > 0 || current.type !== 'spaces') return
-    const target = resolveSpacesLocation(getSpacesOrgs(), readLastSpace())
-    void applyViewState(target ? { type: 'spaces', ...target } : { type: 'spaces' })
-  }, [spacesLoading, applyViewState])
-
-  const openMeetingsView = useCallback(() => {
-    void navigateToView({ type: 'meetings' })
-  }, [navigateToView])
-
-  const openCodeView = useCallback(() => {
-    void navigateToView({ type: 'code' })
-  }, [navigateToView])
-
-  const navigateBack = useCallback(async () => {
-    const current = currentViewStateRef.current
-    const { back, forward } = historyRef.current
-    if (back.length === 0) return
-
-    let i = back.length - 1
-    while (i >= 0 && viewStatesEqual(back[i], current)) i -= 1
-    if (i < 0) {
-      setHistory({ back: [], forward })
-      return
-    }
-
-    const target = back[i]
-    const nextHistory = {
-      back: back.slice(0, i),
-      forward: appendUnique(forward, current),
-    }
-    setHistory(nextHistory)
-    await applyViewState(target)
-  }, [appendUnique, applyViewState, setHistory])
-
-  const navigateForward = useCallback(async () => {
-    const current = currentViewStateRef.current
-    const { back, forward } = historyRef.current
-    if (forward.length === 0) return
-
-    let i = forward.length - 1
-    while (i >= 0 && viewStatesEqual(forward[i], current)) i -= 1
-    if (i < 0) {
-      setHistory({ back, forward: [] })
-      return
-    }
-
-    const target = forward[i]
-    const nextHistory = {
-      back: appendUnique(back, current),
-      forward: forward.slice(0, i),
-    }
-    setHistory(nextHistory)
-    await applyViewState(target)
-  }, [appendUnique, applyViewState, setHistory])
-
-  const canNavigateBack = React.useMemo(() => {
-    for (let i = viewHistory.back.length - 1; i >= 0; i--) {
-      if (!viewStatesEqual(viewHistory.back[i], currentViewState)) return true
-    }
-    return false
-  }, [viewHistory.back, currentViewState])
-
-  const canNavigateForward = React.useMemo(() => {
-    for (let i = viewHistory.forward.length - 1; i >= 0; i--) {
-      if (!viewStatesEqual(viewHistory.forward[i], currentViewState)) return true
-    }
-    return false
-  }, [viewHistory.forward, currentViewState])
-
-  const navigateToFile = useCallback((path: string) => {
-    void navigateToView({ type: 'file', path })
-  }, [navigateToView])
-
-  const switchFileTab = useCallback((path: string) => {
-    const request = ++fileTabNavigationRef.current
-    void (async () => {
-      try {
-        await saveTabMarkdown(selectedPathRef.current ? [selectedPathRef.current] : [])
-        if (request !== fileTabNavigationRef.current) return
-        navigateToFile(path)
-      } catch { toast.error('Could not save the current file; tab kept open') }
-    })()
-  }, [saveTabMarkdown, navigateToFile])
-
-  const closeFileTabs = useCallback((paths: string[]) => {
-    ++fileTabNavigationRef.current // A close supersedes an in-flight tab switch.
-    void (async () => {
-      try {
-        await saveTabMarkdown(paths)
-        const next = closeTabs(openFilePathsRef.current, selectedPathRef.current, paths, (path) => path)
-        openFilePathsRef.current = next.tabs
-        setOpenFilePaths(next.tabs)
-        if (next.activeId !== selectedPathRef.current) {
-          if (next.activeId) navigateToFile(next.activeId)
-          else void navigateToView({ type: 'knowledge-view', mode: 'files' })
-        }
-      } catch { toast.error('Could not save files; tabs kept open') }
-    })()
-  }, [saveTabMarkdown, navigateToFile, navigateToView])
-
-  // Deep-link handler kept in a ref so the useEffect below can register the
-  // IPC listener (and run the one-time pending-link drain) just once on mount,
-  // rather than re-running on every navigation when navigateToView's identity
-  // changes.
-  const navigateToViewRef = useRef(navigateToView)
-  useEffect(() => { navigateToViewRef.current = navigateToView }, [navigateToView])
-
-  // Stable across navigations (EmailView's memoized rows compare prop
-  // identity) — the email view's people-note chips navigate through the ref.
-  const openNoteFromEmail = useCallback((path: string) => {
-    void navigateToViewRef.current({ type: 'file', path })
-  }, [])
-
-  const openSpacesLink = useCallback(async (target: SpacesLinkTarget) => {
-    const outcome = await resolveSpacesLink(target)
-    const navigate = navigateToViewRef.current
-    switch (outcome.kind) {
-      case 'invite':
-        openServerDialog({ kind: 'join', inviteUrl: outcome.inviteUrl })
-        void navigate({ type: 'spaces' })
-        return
-      case 'unknown-org':
-        toast.error(`Sign in to ${outcome.orgAddress} to open this link`)
-        void navigate({ type: 'spaces' })
-        return
-      case 'refused':
-        toast.error(outcome.message)
-        if (outcome.place) void navigate({ type: 'spaces', ...outcome.place })
-        return
-      case 'place':
-        void navigate({ type: 'spaces', ...outcome.place })
-    }
-  }, [])
-
-  useEffect(() => {
-    const handle = (url: string) => {
-      const link = parseSpacesLink(url)
-      if (link) {
-        void openSpacesLink(link)
-        return
-      }
-      const view = parseDeepLink(url)
-      if (view) void navigateToViewRef.current(view)
-    }
-    void window.ipc.invoke('app:consumePendingDeepLink', null).then(({ url }) => {
-      if (url) handle(url)
-    })
-    return window.ipc.on('app:openUrl', ({ url }) => handle(url))
-  }, [openSpacesLink])
 
   // "Updated to vX.Y.Z" card on the first launch after an update. Main
   // compares its persisted version stamp against the running version and
@@ -4831,283 +4154,10 @@ function App() {
     }
   }, [baseConfigByPath, loadDirectory, navigateToView, setBaseConfigByPath, setTree])
 
-  // External search set by app-navigation tool (passed to BasesView)
-  const [externalBaseSearch, setExternalBaseSearch] = useState<string | undefined>(undefined)
-
-  // Apply an app-navigation tool result to the UI. Shared by both event
-  // paths (legacy runs:events and the session-chat turn runtime).
-  const applyAppNavigation = useCallback((result: Record<string, unknown>) => {
-    // During a call, navigation must be VISIBLE: the full-screen call view
-    // would cover the very thing being shown — collapse it to the pill —
-    // and if the user is in another app, bring Rowboat forward.
-    const visibleActions = ['open-note', 'open-view', 'read-view', 'open-item', 'update-base-view', 'create-base']
-    if (inCallRef.current && visibleActions.includes(result.action as string)) {
-      setCallMinimized(true)
-      void window.ipc.invoke('app:focusMainWindow', null).catch(() => {})
-    }
-
-    // Views the assistant can open (or auto-open while reading them via
-    // read-view — the user should SEE what's being read).
-    const navigateToNamedView = (view: string) => {
-      switch (view) {
-        case 'graph': void navigateToView({ type: 'graph' }); break
-        case 'bases': void navigateToView({ type: 'file', path: BASES_DEFAULT_TAB_PATH }); break
-        case 'home': void navigateToView({ type: 'home' }); break
-        case 'email': void navigateToView({ type: 'email' }); break
-        case 'meetings': void navigateToView({ type: 'meetings' }); break
-        case 'live-notes': void navigateToView({ type: 'live-notes' }); break
-        case 'bg-tasks': void navigateToView({ type: 'bg-tasks' }); break
-        case 'chat-history': void navigateToView({ type: 'chat-history' }); break
-        case 'knowledge': void navigateToView({ type: 'knowledge-view' }); break
-        case 'workspace': openProjects(); break
-        case 'code': void navigateToView({ type: 'code' }); break
-        case 'apps': openAppsGrid(); break
-        // Through openSpaces, like the nav item: a bare spaces view state would
-        // reset the rail and close whatever discussion was open.
-        case 'spaces': void openSpaces(); break
-      }
-    }
-
-    switch (result.action) {
-      case 'open-note':
-        navigateToFile(result.path as string)
-        break
-      case 'open-view':
-      case 'read-view':
-        // A read-view email search runs against the whole mailbox, so drive
-        // the email view's own search box with the same query — matched
-        // threads get real rows even when they're outside the synced inbox
-        // (and a follow-up open-item can then select them).
-        if (result.action === 'read-view' && result.view === 'email' && typeof result.query === 'string' && result.query.trim()) {
-          void navigateToView({ type: 'email', searchQuery: result.query.trim() })
-        } else {
-          navigateToNamedView(result.view as string)
-        }
-        break
-      case 'open-item': {
-        switch (result.kind) {
-          case 'email-thread':
-            void navigateToView({ type: 'email', threadId: result.threadId as string })
-            break
-          case 'note':
-            navigateToFile(result.path as string)
-            break
-          case 'bg-task': {
-            // A background task opens on the Background tasks page (2026-12-10): the 'task' view
-            // looks it up in the old agent-schedule list, where a task made since is not, so it
-            // fell back to the chat. A result from before taskSlug existed is matched by name.
-            const slug = (result.taskSlug as string | undefined)
-              ?? bgTaskSummaries.find((t) => t.name === result.taskName)?.slug
-              ?? null
-            setBgTaskInitialSlug(slug)
-            setBgTaskSlugVersion((v) => v + 1)
-            openBgTasksView()
-            break
-          }
-          case 'session':
-            void navigateToView({ type: 'chat', runId: result.sessionId as string })
-            break
-        }
-        break
-      }
-      case 'open-app':
-        if (result.appId) {
-          setAppInitialId(result.appId as string)
-          setAppIdVersion((v) => v + 1)
-          openAppsView()
-        }
-        break
-      case 'update-base-view': {
-        // Navigate to bases if not already there
-        const targetPath = selectedPath && isBaseFilePath(selectedPath) ? selectedPath : BASES_DEFAULT_TAB_PATH
-        if (!selectedPath || !isBaseFilePath(selectedPath)) {
-          void navigateToView({ type: 'file', path: BASES_DEFAULT_TAB_PATH })
-        }
-
-        // Apply updates to the base config
-        const updates = result.updates as Record<string, unknown> | undefined
-        if (updates) {
-          setBaseConfigByPath(prev => {
-            const current = prev[targetPath] ?? { ...DEFAULT_BASE_CONFIG }
-            const next = { ...current }
-
-            // Apply filter updates
-            const filterUpdates = updates.filters as Record<string, unknown> | undefined
-            if (filterUpdates) {
-              if (filterUpdates.clear) {
-                next.filters = []
-              }
-              if (filterUpdates.set) {
-                next.filters = filterUpdates.set as Array<{ category: string; value: string }>
-              }
-              if (filterUpdates.add) {
-                const toAdd = filterUpdates.add as Array<{ category: string; value: string }>
-                const existing = next.filters
-                for (const f of toAdd) {
-                  if (!existing.some(e => e.category === f.category && e.value === f.value)) {
-                    existing.push(f)
-                  }
-                }
-              }
-              if (filterUpdates.remove) {
-                const toRemove = filterUpdates.remove as Array<{ category: string; value: string }>
-                next.filters = next.filters.filter(
-                  e => !toRemove.some(r => r.category === e.category && r.value === e.value)
-                )
-              }
-            }
-
-            // Apply column updates
-            const colUpdates = updates.columns as Record<string, unknown> | undefined
-            if (colUpdates) {
-              if (colUpdates.set) {
-                next.visibleColumns = colUpdates.set as string[]
-              }
-              if (colUpdates.add) {
-                const toAdd = colUpdates.add as string[]
-                for (const col of toAdd) {
-                  if (!next.visibleColumns.includes(col)) next.visibleColumns.push(col)
-                }
-              }
-              if (colUpdates.remove) {
-                const toRemove = new Set(colUpdates.remove as string[])
-                next.visibleColumns = next.visibleColumns.filter(c => !toRemove.has(c))
-              }
-            }
-
-            // Apply sort
-            if (updates.sort) {
-              next.sort = updates.sort as { field: string; dir: 'asc' | 'desc' }
-            }
-
-            return { ...prev, [targetPath]: next }
-          })
-
-          // Apply search externally
-          if (updates.search !== undefined) {
-            setExternalBaseSearch(updates.search as string || undefined)
-          }
-        }
-        break
-      }
-      case 'create-base':
-        if (result.path) {
-          navigateToFile(result.path as string)
-        }
-        break
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bgTaskSummaries, navigateToFile, navigateToView, openAppsGrid, openBgTasksView, openProjects, openSpaces, selectedPath])
-
-  // Legacy runs:events path: handleRunEvent stashes the result in a ref;
-  // polled every render (the triggering event always causes one).
-  useEffect(() => {
-    const result = pendingAppNavRef.current
-    if (!result) return
-    pendingAppNavRef.current = null
-    applyAppNavigation(result)
+  // The assistant opening notes, views, items and apps, and new decks and spreadsheets (app/use-assistant-navigation.ts).
+  const { externalBaseSearch, setExternalBaseSearch } = useAssistantNavigation({
+    view, navigation, editor, sessionChat, runId, pendingAppNavRef, inCallRef, setCallMinimized, bgTaskSummaries,
   })
-
-  // Turn-runtime path: the session-chat store surfaces tool results in the
-  // conversation; apply newly completed app-navigation calls exactly once.
-  // On session switch/load, everything already in the transcript happened in
-  // the past — seed as processed without replaying navigations.
-  const processedAppNavRef = useRef<{ key: string | null; ids: Set<string> }>({ key: null, ids: new Set() })
-  useEffect(() => {
-    const conversation = sessionChat.chatState?.conversation
-    if (!conversation) return
-    const completed = conversation.filter(
-      (item): item is ToolCall => isToolCall(item) && item.name === 'app-navigation' && item.status === 'completed'
-    )
-    if (processedAppNavRef.current.key !== runId) {
-      processedAppNavRef.current = { key: runId, ids: new Set(completed.map((t) => t.id)) }
-      return
-    }
-    for (const tool of completed) {
-      if (processedAppNavRef.current.ids.has(tool.id)) continue
-      processedAppNavRef.current.ids.add(tool.id)
-      const result = tool.result as Record<string, unknown> | undefined
-      if (result && result.success) applyAppNavigation(result)
-    }
-  }, [sessionChat.chatState?.conversation, runId, applyAppNavigation])
-
-  // Deck auto-open / refresh: when the assistant writes a .pptx inside the
-  // workspace, open the editor on a brand-new deck (deck-create) and tell an
-  // already-open editor the file changed underneath it. Same seeding semantics
-  // as app-navigation above: transcript entries present on session switch are
-  // marked processed without replaying.
-  const processedDeckToolsRef = useRef<{ key: string | null; ids: Set<string> }>({ key: null, ids: new Set() })
-  useEffect(() => {
-    const conversation = sessionChat.chatState?.conversation
-    if (!conversation) return
-    const completed = conversation.filter(
-      (item): item is ToolCall =>
-        isToolCall(item) &&
-        (item.name === 'deck-create' ||
-          item.name === 'deck-add-slide' ||
-          item.name === 'deck-edit-slide' ||
-          item.name === 'deck-restructure' ||
-          item.name === 'deck-restyle') &&
-        item.status === 'completed'
-    )
-    if (processedDeckToolsRef.current.key !== runId) {
-      processedDeckToolsRef.current = { key: runId, ids: new Set(completed.map((t) => t.id)) }
-      return
-    }
-    for (const tool of completed) {
-      if (processedDeckToolsRef.current.ids.has(tool.id)) continue
-      processedDeckToolsRef.current.ids.add(tool.id)
-      const result = tool.result as Record<string, unknown> | undefined
-      if (result && result.success && typeof result.workspaceRelPath === 'string') {
-        // Only a brand-new deck steals the view; edits to an existing one
-        // must not yank the user away from what they are doing.
-        if (tool.name === 'deck-create') {
-          void navigateToView({ type: 'file', path: result.workspaceRelPath })
-        }
-        // If the editor is already open on this file the navigation is a
-        // no-op, and the workspace watcher only covers allowlisted roots —
-        // so tell the editor directly that the file changed.
-        window.dispatchEvent(new CustomEvent('rowboat:deck-touched', { detail: { path: result.workspaceRelPath } }))
-      }
-    }
-  }, [sessionChat.chatState?.conversation, runId, navigateToView])
-
-  // Spreadsheet auto-open / refresh: when the assistant writes a spreadsheet
-  // inside the workspace, open the viewer on a brand-new file
-  // (spreadsheet-create) and tell an already-open viewer the file changed
-  // underneath it. Same seeding semantics as app-navigation above: transcript
-  // entries present on session switch are marked processed without replaying.
-  const processedSpreadsheetToolsRef = useRef<{ key: string | null; ids: Set<string> }>({ key: null, ids: new Set() })
-  useEffect(() => {
-    const conversation = sessionChat.chatState?.conversation
-    if (!conversation) return
-    const completed = conversation.filter(
-      (item): item is ToolCall =>
-        isToolCall(item) &&
-        (item.name === 'spreadsheet-create' || item.name === 'spreadsheet-edit') &&
-        item.status === 'completed'
-    )
-    if (processedSpreadsheetToolsRef.current.key !== runId) {
-      processedSpreadsheetToolsRef.current = { key: runId, ids: new Set(completed.map((t) => t.id)) }
-      return
-    }
-    for (const tool of completed) {
-      if (processedSpreadsheetToolsRef.current.ids.has(tool.id)) continue
-      processedSpreadsheetToolsRef.current.ids.add(tool.id)
-      const result = tool.result as Record<string, unknown> | undefined
-      if (result && result.success && typeof result.workspaceRelPath === 'string') {
-        // Only a brand-new spreadsheet steals the view; edits to an existing
-        // one must not yank the user away from what they are doing.
-        if (tool.name === 'spreadsheet-create') {
-          void navigateToView({ type: 'file', path: result.workspaceRelPath })
-        }
-        // If the viewer is already open on this file the navigation is a
-        // no-op, and the workspace watcher only covers allowlisted roots —
-        // so tell the viewer directly that the file changed.
-        window.dispatchEvent(new CustomEvent('rowboat:spreadsheet-touched', { detail: { path: result.workspaceRelPath } }))
-      }
-    }
-  }, [sessionChat.chatState?.conversation, runId, navigateToView])
 
   // Keyboard shortcut: Ctrl+L to toggle main chat view
   // The call button on a chat means "float THIS chat": it reads as End call

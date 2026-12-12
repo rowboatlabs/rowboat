@@ -390,7 +390,7 @@ background agent, or past chat, deep-linked on screen). Data comes from the
 same core functions the UI's IPC handlers use (`listImportantThreads` /
 `searchThreads`, background-task `listTasks`, the sessions container) — no
 OCR of screen frames. The renderer applies results via
-`applyAppNavigation` in App.tsx, fed from BOTH event paths: the legacy
+`applyAppNavigation` (`app/use-assistant-navigation.ts`), fed from BOTH event paths: the legacy
 `runs:events` ref-poll AND a watcher over the session-chat conversation (the
 turn runtime does not emit legacy run events — miss this and navigation
 silently no-ops while the tool reports success). Session switches seed the
