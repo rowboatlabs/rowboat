@@ -488,13 +488,16 @@
 .spaces-agent-dots i:nth-child(3) { animation-delay: .3s; }
 @keyframes spaces-agent-dot { 0%, 60%, 100% { opacity: .3; transform: none; } 30% { opacity: 1; transform: translateY(-2.5px); } }
 @media (prefers-reduced-motion: reduce) { .spaces-agent-dots i { animation: none; opacity: .6; } }
-/* The status's words roll up when they change (2026-12-12): both lines share one cell, clipped to it. */
-.spaces-roll { display: inline-grid; min-width: 0; overflow: hidden; }
-.spaces-roll > span { grid-area: 1 / 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.spaces-roll-in { animation: spaces-roll-in 260ms cubic-bezier(.2, .8, .2, 1) both; }
-.spaces-roll-out { animation: spaces-roll-out 200ms ease-in both; }
-@keyframes spaces-roll-in { from { opacity: 0; transform: translateY(70%); } to { opacity: 1; transform: none; } }
-@keyframes spaces-roll-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(-70%); } }
+/* The status's words roll up when they change (2026-12-12), like a ticker: one line tall, clipped; the
+   old words leave out of the top as the new ones enter from the bottom. The outgoing line is taken out
+   of flow, so the cell is the new words' width and the dots after it don't wait for the old line. */
+.spaces-roll { position: relative; display: inline-block; min-width: 0; overflow: hidden; vertical-align: bottom; }
+.spaces-roll > span { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.spaces-roll > .spaces-roll-out { position: absolute; inset: 0 auto auto 0; }
+.spaces-roll-in { animation: spaces-roll-in 280ms cubic-bezier(.2, .8, .2, 1) both; }
+.spaces-roll-out { animation: spaces-roll-out 220ms cubic-bezier(.4, 0, .6, 1) both; }
+@keyframes spaces-roll-in { from { opacity: 0; transform: translateY(100%); } to { opacity: 1; transform: none; } }
+@keyframes spaces-roll-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(-100%); } }
 @media (prefers-reduced-motion: reduce) { .spaces-roll-in, .spaces-roll-out { animation: none; } .spaces-roll-out { display: none; } }
 .spaces-inline-card .spaces-message-actions { right: 56px; }
 /* The hover bar rises 16px above its row, which on a run's first row (or a
