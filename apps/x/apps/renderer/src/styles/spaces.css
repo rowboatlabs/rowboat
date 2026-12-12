@@ -196,6 +196,11 @@
   padding: 4px 10px 4px 4px;
   margin-left: -4px;
 }
+.spaces-reply-new {
+  display: inline-flex; align-items: center; height: 18px; padding: 0 7px; border-radius: var(--radius-full);
+  font-size: var(--text-xs); font-weight: 600; font-variant-numeric: tabular-nums;
+  color: var(--stream-link); background: color-mix(in srgb, var(--stream-link) 12%, transparent);
+}
 .spaces-reply-link-go {
   opacity: 0;
   transform: translateX(-4px);

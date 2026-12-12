@@ -23,6 +23,8 @@ import {
 } from '@/components/kit/dropdown-menu'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/kit/hover-card'
 import { AgentMark, MemberAvatar, MemberProfilePopover } from '@/components/spaces/atoms'
+import { OrbFace } from '@/components/spaces/huddle-orb'
+import { useSpaceProfiles } from '@/components/spaces/member-text'
 import { AgentStatus, CancelRequestItems, InvocationLines } from '@/components/spaces/invocation-lines'
 import { useThreadAtWork } from '@/hooks/use-message-invocations'
 import { MessageEditBox } from '@/components/spaces/edit-box'
@@ -548,12 +550,14 @@ function MessageRowImpl({
                             thread.archived && 'opacity-60',
                         )}
                     >
-                        <MessageSquare className="size-3 text-muted-foreground" />
+                        {/* Who replied, as Slack shows it, in place of a speech-bubble icon (2026-12-12, Gagan in rowboat). */}
+                        <ReplyFaces ids={message.replyAuthors ?? []} nameOf={(id) => memberNames.get(id) ?? id} />
                         {thread.title && <span className="max-w-48 truncate font-semibold">{thread.title}</span>}
                         <span className="font-semibold text-[var(--stream-link)]">
                             {thread.replyCount} {thread.replyCount === 1 ? 'reply' : 'replies'}
                         </span>
-                        {thread.unreadCount > 0 && <span className="font-semibold text-destructive">New replies</span>}
+                        {/* New replies as one small count (2026-12-12): before, a red "New replies" and a dot at the line's end. */}
+                        {thread.unreadCount > 0 && <span className="spaces-reply-new">{thread.unreadCount > 99 ? '99+' : thread.unreadCount} new</span>}
                         {/* While an agent works in the thread, its status takes Last reply's place (2026-12-12, C2a in rowboat): one line, the message keeps its height. */}
                         {atWork.length > 0
                             ? <><span aria-hidden="true" className="-mx-0.5 text-ink-faint">·</span><AgentStatus invocation={atWork[0]!} name={memberNames.get(atWork[0]!.agentId) ?? 'The agent'} more={atWork.length - 1} /></>
@@ -570,11 +574,7 @@ function MessageRowImpl({
                             </span>
                         )}
                         <span className="flex-1" />
-                        {thread.unreadCount > 0 ? (
-                            <span className="size-1.5 rounded-full bg-foreground" />
-                        ) : (
-                            <ChevronRight className="spaces-reply-link-go size-3.5 text-muted-foreground" />
-                        )}
+                        <ChevronRight className="spaces-reply-link-go size-3.5 text-muted-foreground" />
                     </RowButton>
                 )}
                 {thread && thread.replyCount === 0 && thread.workingAgents.length > 0 && onOpenThread && (
@@ -825,6 +825,19 @@ function threadRowEqual(a: ThreadRowData | null | undefined, b: ThreadRowData | 
  * compared prop — a thread index change reaches the row as a new `thread`
  * object, which re-renders it with fresh closures.
  */
+/** Up to three faces of the people and agents who replied, side by side as Slack has them; an agent is its orb. */
+function ReplyFaces({ ids, nameOf }: { ids: readonly string[]; nameOf: (id: string) => string }) {
+    const { byId } = useSpaceProfiles()
+    if (ids.length === 0) return <MessageSquare className="size-3 text-muted-foreground" />
+    return (
+        <span aria-hidden="true" className="flex shrink-0 items-center gap-0.5">
+            {ids.slice(0, 3).map((id) => byId.get(id)?.kind === 'agent'
+                ? <OrbFace key={id} id={id} name={nameOf(id)} className="size-5" />
+                : <MemberAvatar key={id} id={id} name={nameOf(id)} size="sm" agent={false} />)}
+        </span>
+    )
+}
+
 export const MessageRow = memo(MessageRowImpl, (prev: MessageRowProps, next: MessageRowProps) =>
     prev.message === next.message &&
     prev.continuation === next.continuation &&
