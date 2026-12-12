@@ -1,4 +1,5 @@
 import { Image } from '@/components/sf-image';
+import { ImageViewer } from '@/components/space-blob-image';
 import * as Clipboard from 'expo-clipboard';
 import * as DocumentPicker from 'expo-document-picker';
 import { File, Paths } from 'expo-file-system';
@@ -11,6 +12,7 @@ import { ActionSheetIOS, ActivityIndicator, Alert, Keyboard, Pressable, ScrollVi
 import type { Member } from '@rowboat/spaces-protocol';
 import { mentionToken } from '@rowboat/spaces-protocol';
 
+import { draftImages } from '@/lib/spaces/draft-gallery';
 import { clearUnsent, loadUnsent, newUnsentId, saveUnsent, trackSend } from '@/lib/spaces/unsent';
 import { useColors } from '@/theme/colors';
 
@@ -108,6 +110,9 @@ export const SpaceComposer = forwardRef<SpaceComposerHandle, {
   // Picked media rides as thumbnails above the field (iMessage/Slack); the
   // wire markdown joins the body only on send.
   const [attachments, setAttachments] = useState<{ key: string; uri: string; md: string; video: boolean; file?: string }[]>([]);
+  // The draft image open in the full-screen viewer (2026-12-12, desktop PR #1631's phone half).
+  const [previewKey, setPreviewKey] = useState<string | null>(null);
+  const previewImages = useMemo(() => draftImages(attachments).map((a) => ({ key: a.key, source: { uri: a.uri } })), [attachments]);
 
   // "+" → photos and videos, any file, or an image on the clipboard, and a
   // poll (2026-11-13, the desktop composer's poll button). 2026-11-13: the
@@ -453,8 +458,12 @@ export const SpaceComposer = forwardRef<SpaceComposerHandle, {
                     <Image source="sf:doc" style={{ width: 18, height: 22 }} tintColor={colors.secondaryLabel} />
                     <Text numberOfLines={2} style={{ flex: 1, fontSize: 13, color: colors.label }}>{a.file}</Text>
                   </View>
-                ) : (
+                ) : a.video ? (
                   <Image source={{ uri: a.uri }} style={{ width: 64, height: 64, borderRadius: 10 }} contentFit="cover" />
+                ) : (
+                  <Pressable onPress={() => setPreviewKey(a.key)} accessibilityRole="imagebutton" accessibilityLabel="Preview image">
+                    <Image source={{ uri: a.uri }} style={{ width: 64, height: 64, borderRadius: 10 }} contentFit="cover" />
+                  </Pressable>
                 )}
                 {a.video ? (
                   <View style={{ position: 'absolute', inset: 0, alignItems: 'center', justifyContent: 'center' }}>
@@ -475,6 +484,16 @@ export const SpaceComposer = forwardRef<SpaceComposerHandle, {
             ))}
           </ScrollView>
         ) : null}
+        <ImageViewer
+          visible={previewKey !== null}
+          images={previewImages}
+          initialIndex={Math.max(0, previewImages.findIndex((img) => img.key === previewKey))}
+          onRemove={(i) => {
+            const key = previewImages[i]?.key;
+            if (key) setAttachments((prev) => prev.filter((x) => x.key !== key));
+          }}
+          onClose={() => setPreviewKey(null)}
+        />
         {/* The wrapper finds the TextInput inside it again after each inputKey remount. */}
         <TextInputWrapper onPaste={(p) => void onPaste(p)}>
           <TextInput
