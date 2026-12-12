@@ -3,7 +3,7 @@ import { CommonActions } from 'expo-router/react-navigation';
 import * as Haptics from 'expo-haptics';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActionSheetIOS, ActivityIndicator, Alert, ScrollView, Text, TextInput } from 'react-native';
-import type { Member, MemberRole, Space } from '@rowboat/spaces-protocol';
+import { isConnectionMember, type Member, type MemberRole, type Space } from '@rowboat/spaces-protocol';
 import { SpacesLive } from '@x/spaces-client';
 
 import { Avatar } from '@/components/avatar';
@@ -252,12 +252,13 @@ export default function MembersScreen() {
         acts.push({ label: 'Make admin', run: () => setRole(m, 'admin') });
       }
     }
-    if (!self) acts.push({ label: `Remove from #${name}`, destructive: true, run: () => confirmRemove(m) });
+    // A connection's member leaves only when its connection is disconnected (Harbor refuses removing it, 2026-12-12, #1465).
+    if (!self && !isConnectionMember(m)) acts.push({ label: `Remove from #${name}`, destructive: true, run: () => confirmRemove(m) });
     return acts;
   };
 
   // Everyone's row opens their profile (2026-11-30); an admin's menu starts with it.
-  const openProfile = (m: RosterMember) => openMember({ org: params.org, me: params.me, id: m.id, member: m });
+  const openProfile = (m: RosterMember) => openMember({ org: params.org, me: params.me, id: m.id, member: m, space: params.space });
 
   const memberMenu = (m: RosterMember, acts: ReturnType<typeof actsOn>) => {
     const title = m.displayName;
@@ -438,7 +439,7 @@ export default function MembersScreen() {
                   {m.id === params.me ? <Text style={{ color: colors.tertiaryLabel }}> (you)</Text> : null}
                 </Text>
                 {m.kind === 'agent' ? (
-                  <Text style={{ ...type.caption, color: colors.tertiaryLabel }}>Agent</Text>
+                  <Text style={{ ...type.caption, color: colors.tertiaryLabel }}>{isConnectionMember(m) ? 'Connection' : 'Agent'}</Text>
                 ) : m.role === 'admin' ? (
                   <Text style={{ ...type.caption, color: colors.tertiaryLabel }}>Admin</Text>
                 ) : null}

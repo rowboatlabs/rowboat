@@ -84,6 +84,11 @@ export default function SpacesLayout() {
       <Stack.Screen name="my-tasks" options={{ title: 'My tasks', headerBackButtonDisplayMode: 'minimal' }} />
       <Stack.Screen name="chart" options={{ title: 'Org chart', headerBackButtonDisplayMode: 'minimal' }} />
       <Stack.Screen name="position" options={{ title: 'Position', headerBackButtonDisplayMode: 'minimal' }} />
+      {/* A space's connections (2026-12-12, #1465): the list, one connection, what it posts, and connecting an app, which is a sheet as a picker is. */}
+      <Stack.Screen name="connections" options={{ title: 'Connections', headerBackButtonDisplayMode: 'minimal' }} />
+      <Stack.Screen name="connection" options={{ title: '', headerBackButtonDisplayMode: 'minimal' }} />
+      <Stack.Screen name="connection-posts" options={{ title: 'What It Posts', headerBackButtonDisplayMode: 'minimal' }} />
+      <Stack.Screen name="connect-app" options={{ title: 'Connect an App', presentation: 'modal' }} />
       <Stack.Screen name="browse" options={{ title: 'Browse spaces', headerBackButtonDisplayMode: 'minimal' }} />
     </Stack>
   );

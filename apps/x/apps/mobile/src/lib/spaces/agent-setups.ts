@@ -1,3 +1,5 @@
+import { agentOnboarding } from '@x/shared';
+
 import { kindLabel } from './agents';
 
 // Connecting an agent you already run, on the phone (2026-11-13). A copy of
@@ -444,4 +446,20 @@ export function routeText(agentName: string, setupLabel: string, route: SetupRou
   });
   if (docsUrl) lines.push(`${setupLabel} setup docs: ${docsUrl}`);
   return lines.join('\n').trim();
+}
+
+/**
+ * New agent's list (2026-12-12, #1477; desktop #1535): every agent, with a
+ * chip for each place it runs. Rowboat cloud only where this server creates
+ * agents; never "This computer", which the desktop app runs.
+ */
+export function newAgentChoices(managedKinds: readonly string[]): agentOnboarding.AgentChoice[] {
+  return agentOnboarding.agentChoices({ managedKinds, setups: CONNECT_SETUPS, local: false, kindLabel });
+}
+
+/** The form's title for an agent picked with its place (desktop agents-dialog.tsx `picked`): "Claude Code on Replicas". */
+export function pickedTitle(kind: string, setupId: string): string {
+  if (setupId === 'custom') return 'Custom agent';
+  const where = setupId === agentOnboarding.ROWBOAT_RUNS_IT ? 'Rowboat cloud' : setupId === 'hermes' ? 'your own server' : CONNECT_SETUPS.find((s) => s.id === setupId)?.label ?? setupId;
+  return `${kindLabel(kind)} on ${where}`;
 }

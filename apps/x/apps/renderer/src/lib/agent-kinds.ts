@@ -18,6 +18,7 @@ import piLogo from '@/assets/agents/pi/logo.png'
 import piLogoDark from '@/assets/agents/pi/logo-dark.png'
 import replicasLogo from '@/assets/agents/replicas/logo.png'
 import replicasLogoDark from '@/assets/agents/replicas/logo-dark.png'
+import { agentChoices as sharedAgentChoices, type AgentChoice } from '@x/shared/dist/agent-onboarding.js'
 
 // What an agent is, how Harbor reaches it, and how you set one up (Harbor spec
 // §4 Agent members and §8 Connectors, 2026-09-30). Harbor stores every agent's
@@ -758,45 +759,13 @@ export function setupFor(member: { agentKind?: string; agentConnection?: string 
 }
 
 /**
- * The agent-first picker (2026-12-07, Arjun): New agent lists the agents, and
- * under each the places it can run, instead of asking first whether Rowboat
- * runs it or you bring it. `rowboat` is Rowboat's own Maritime (MANAGED_KINDS
- * the org's Harbor offers); every other place is a setup that lists the kind.
+ * The agent-first picker (2026-12-07, Arjun): its rules are @x/shared's
+ * agent-onboarding (2026-12-12, shared with the phone); the desktop passes its
+ * own setups and kind names.
  */
-export const ROWBOAT_RUNS_IT = 'rowboat'
-const PICKER_KINDS = ['hermes', 'claude-code', 'codex', 'openclaw', 'cursor', 'opencode', 'pi', 'muse-code', 'custom'] as const
-const PICKER_BLURBS: Record<string, string> = {
-    hermes: 'A general agent with tools, memory and skills',
-    'claude-code': 'Anthropic’s coding agent',
-    codex: 'OpenAI’s coding agent',
-    openclaw: 'An open-source personal agent',
-    cursor: 'Cursor’s coding agent',
-    opencode: 'An open-source coding agent',
-    pi: 'A minimal coding agent',
-    'muse-code': 'Meta’s coding agent',
-    custom: 'Anything that speaks the agent contract',
-}
-/** A place's name on the picker, where the setup's own reads wrong under an agent's name. */
-const PLACE_LABELS: Record<string, string> = { [ROWBOAT_RUNS_IT]: 'Rowboat cloud', local: 'This computer', hermes: 'Your own server', custom: 'Set up by hand' }
-
-/** Agents that run on the person's own plan with their provider (2026-12-07, Arjun): the picker says so beside the name. */
-const BRING_YOUR_OWN = new Set(['claude-code', 'codex'])
-
-export type AgentChoice = { kind: string; label: string; blurb: string; tag?: string; places: Array<{ id: string; label: string }> }
+export { ROWBOAT_RUNS_IT, type AgentChoice } from '@x/shared/dist/agent-onboarding.js'
 
 /** The picker's agents, in order, each with the places it runs; an agent with none here is left out. */
 export function agentChoices({ managedKinds, local }: { managedKinds: readonly string[]; local: boolean }): AgentChoice[] {
-    return PICKER_KINDS.map((kind) => {
-        const places = [
-            ...(managedKinds.includes(kind) ? [ROWBOAT_RUNS_IT] : []),
-            ...AGENT_SETUPS.filter((setup) => !setup.bot && (local || !setup.local) && setup.kinds.includes(kind)).map((setup) => setup.id),
-        ]
-        return {
-            kind,
-            label: kind === 'custom' ? 'Custom agent' : kindInfo(kind).label,
-            blurb: PICKER_BLURBS[kind] ?? '',
-            ...(BRING_YOUR_OWN.has(kind) ? { tag: 'Bring your own subscription' } : {}),
-            places: places.map((id) => ({ id, label: PLACE_LABELS[id] ?? agentSetup(id).label })),
-        }
-    }).filter((choice) => choice.places.length > 0)
+    return sharedAgentChoices({ managedKinds, local, setups: AGENT_SETUPS, kindLabel: (kind) => kindInfo(kind).label })
 }

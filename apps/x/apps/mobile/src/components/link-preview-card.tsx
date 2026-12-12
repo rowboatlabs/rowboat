@@ -3,21 +3,30 @@ import { memo, useEffect, useState } from 'react';
 import { Linking, Pressable, Text, View } from 'react-native';
 
 import { fetchLinkPreview, peekLinkPreview, previewUrls, type LinkPreview } from '@/lib/spaces/link-preview';
-import { useColors } from '@/theme/colors';
+import { cleanTitle, imageShape, siteOf } from '@/lib/spaces/unfurl';
+import { useColors, type Colors } from '@/theme/colors';
 
-// Unfurls under a message: one compact row — the favicon in a 32pt tile, the
-// title on one line in the text's ink, the site and description on one muted
-// line (2026-12-11, desktop #1635 "calm session view", issue #1636). The
-// og:image under it is gone: at phone width it doubled the card's height and a
-// page screenshot was unreadable; the two-line blue title and two-line
-// description made each unfurl taller than its message. Tap opens the link.
-// Nothing renders until the fetch answers with something card-worthy.
+// Unfurls under a message, laid out as Slack lays them out (2026-12-12,
+// desktop #1645 "link previews laid out like Slack's unfurls"): no card, a
+// thin rule down the left, the favicon and site name on top, the title in
+// bold up to two lines, up to three lines of description, and the page's
+// image: a square-ish one as an 80pt thumbnail on the right, a wide one
+// (GitHub's card, an article's banner) under the text instead of cropped.
+// Before that (2026-12-11, #1649) it was a one-row bordered card that cut the
+// description after the site name. Tap opens the link. Nothing renders until
+// the fetch answers with something card-worthy.
+
+/** iOS's link blue, as the composer's mention pills use it. */
+const LINK = { light: '#007aff', dark: '#0a84ff' };
+
+/** An image's shape, once known, per address: a recycled row places it at once instead of measuring again. */
+const shapes = new Map<string, 'wide' | 'thumb' | 'failed'>();
 
 export const MessageLinkPreviews = memo(function MessageLinkPreviews({ body }: { body: string }) {
   const urls = previewUrls(body);
   if (urls.length === 0) return null;
   return (
-    <View style={{ gap: 6, marginTop: 6 }}>
+    <View style={{ gap: 10, marginTop: 6 }}>
       {urls.map((url) => (
         <LinkPreviewCard key={url} url={url} />
       ))}
@@ -25,61 +34,150 @@ export const MessageLinkPreviews = memo(function MessageLinkPreviews({ body }: {
   );
 });
 
-/** "github.com" for a card without a site name. */
-function siteOf(preview: Pick<LinkPreview, 'siteName' | 'url'>): string {
-  if (preview.siteName) return preview.siteName;
-  try {
-    return new URL(preview.url).hostname.replace(/^www\./, '');
-  } catch {
-    return preview.url;
-  }
-}
-
-function LinkPreviewCard({ url }: { url: string }) {
-  const colors = useColors();
+/** The preview for `url`: the cache at once, then the fetch. */
+export function useLinkPreview(url: string): LinkPreview | null {
   const [preview, setPreview] = useState<LinkPreview | null>(() => peekLinkPreview(url) ?? null);
-  const [faviconFailed, setFaviconFailed] = useState(false);
-
   useEffect(() => {
     let cancelled = false;
+    setPreview(peekLinkPreview(url) ?? null);
     fetchLinkPreview(url).then((p) => !cancelled && p && setPreview(p));
     return () => {
       cancelled = true;
     };
   }, [url]);
+  return preview;
+}
+
+/** The favicon, or a globe when the site has none. In dark mode it sits on a light
+ * tile: most are drawn for white pages, and GitHub's black mark vanished (2026-12-12). */
+export function SiteIcon({ favicon, colors }: { favicon?: string; colors: Colors }) {
+  const [failed, setFailed] = useState(false);
+  if (!favicon || failed) {
+    return <Image source="sf:globe" style={{ width: 16, height: 16 }} contentFit="contain" tintColor={colors.tertiaryLabel} />;
+  }
+  return (
+    <View style={{ width: 16, height: 16, borderRadius: 4, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: colors.isDark ? colors.label : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
+      <Image source={{ uri: favicon }} onError={() => setFailed(true)} style={{ width: colors.isDark ? 14 : 16, height: colors.isDark ? 14 : 16 }} />
+    </View>
+  );
+}
+
+function LinkPreviewCard({ url }: { url: string }) {
+  const colors = useColors();
+  const preview = useLinkPreview(url);
+  const src = preview?.imageUrl;
+  const [shape, setShape] = useState(() => (src ? shapes.get(src) : undefined));
+  useEffect(() => setShape(src ? shapes.get(src) : undefined), [src]);
 
   if (!preview) return null;
   const site = siteOf(preview);
-  const showFavicon = !!preview.favicon && !faviconFailed;
+  const title = preview.title ? cleanTitle(preview.title, site) : site;
+  const linkColor = colors.isDark ? LINK.dark : LINK.light;
+  const measured = (next: 'wide' | 'thumb' | 'failed') => {
+    if (!src) return;
+    shapes.set(src, next);
+    setShape(next);
+  };
+  const image = src && shape !== 'failed' ? src : undefined;
 
   return (
     <Pressable
-      onPress={() => void Linking.openURL(preview.url)}
+      onPress={() => void Linking.openURL(preview.url).catch(() => {})}
       accessibilityRole="link"
-      accessibilityLabel={[preview.title, site].filter(Boolean).join(', ')}
-      style={({ pressed }) => ({
-        flexDirection: 'row', alignItems: 'center', gap: 10, alignSelf: 'stretch', maxWidth: 420,
-        paddingHorizontal: 10, paddingVertical: 8, borderRadius: 12, borderCurve: 'continuous',
-        borderWidth: 1, borderColor: colors.separator, opacity: pressed ? 0.6 : 1,
-      })}
+      accessibilityLabel={[site, title, preview.description].filter(Boolean).join(', ')}
+      style={({ pressed }) => ({ flexDirection: 'row', gap: 12, alignSelf: 'stretch', maxWidth: 480, paddingLeft: 12, opacity: pressed ? 0.6 : 1 })}
     >
-      {/* In dark mode a favicon sits on a light tile: most are drawn for white
-          pages, and GitHub's black mark vanished on the dark fill (simulator, 2026-12-12). */}
-      <View style={{ width: 32, height: 32, borderRadius: 7, borderCurve: 'continuous', alignItems: 'center', justifyContent: 'center', backgroundColor: showFavicon && colors.isDark ? colors.label : colors.secondaryBackground }}>
-        {showFavicon ? (
-          <Image source={{ uri: preview.favicon! }} onError={() => setFaviconFailed(true)} style={{ width: 16, height: 16, borderRadius: 3 }} />
-        ) : (
-          <Image source="sf:globe" style={{ width: 16, height: 16 }} contentFit="contain" tintColor={colors.tertiaryLabel} />
-        )}
+      <View style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: 3, borderRadius: 1.5, backgroundColor: colors.separator }} />
+      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <SiteIcon favicon={preview.favicon} colors={colors} />
+          <Text numberOfLines={1} style={{ flexShrink: 1, fontSize: 14, lineHeight: 19, fontWeight: '600', color: colors.label }}>{site}</Text>
+        </View>
+        <Text numberOfLines={2} style={{ fontSize: 15, lineHeight: 20, fontWeight: '600', color: linkColor }}>{title}</Text>
+        {preview.description ? (
+          // One paragraph, as the desktop's CSS folds it: GitHub's descriptions carry the PR body's line breaks.
+          <Text numberOfLines={3} style={{ fontSize: 14, lineHeight: 19, color: colors.secondaryLabel }}>{preview.description.replace(/\s+/g, ' ').trim()}</Text>
+        ) : null}
+        {image && shape === 'wide' ? (
+          <Image
+            source={{ uri: image }}
+            onError={() => measured('failed')}
+            contentFit="cover"
+            style={{ marginTop: 6, width: '100%', maxWidth: 400, aspectRatio: 1.91, borderRadius: 8, borderWidth: 0.5, borderColor: colors.separator, backgroundColor: colors.secondaryBackground }}
+          />
+        ) : null}
       </View>
-      <View style={{ flex: 1, minWidth: 0 }}>
-        <Text numberOfLines={1} style={{ fontSize: 15, lineHeight: 20, fontWeight: '500', color: colors.label }}>
-          {preview.title ?? site}
-        </Text>
-        <Text numberOfLines={1} style={{ fontSize: 13, lineHeight: 17, color: colors.secondaryLabel }}>
-          {site}{preview.description ? ` · ${preview.description}` : ''}
-        </Text>
-      </View>
+      {image && shape === 'thumb' ? (
+        <Image
+          source={{ uri: image }}
+          onError={() => measured('failed')}
+          contentFit="cover"
+          style={{ width: 80, height: 80, borderRadius: 8, borderWidth: 0.5, borderColor: colors.separator, backgroundColor: colors.secondaryBackground }}
+        />
+      ) : null}
+      {/* Measured unseen until it loads; its shape then decides its place. */}
+      {image && shape === undefined ? (
+        <Image
+          source={{ uri: image }}
+          onLoad={(e) => measured(imageShape(e.source.width, e.source.height))}
+          onError={() => measured('failed')}
+          style={{ position: 'absolute', width: 1, height: 1, opacity: 0 }}
+        />
+      ) : null}
     </Pressable>
+  );
+}
+
+/**
+ * The previews a draft will send with, above the words in the composer, as
+ * Slack shows them while you type (2026-12-12, desktop #1645): one compact
+ * card per link; its × leaves that link without a preview when the message
+ * goes (unfurl.ts's withoutPreviews writes it as `<url>`).
+ */
+export function ComposerLinkPreviews({ urls, onRemove }: { urls: readonly string[]; onRemove: (url: string) => void }) {
+  if (urls.length === 0) return null;
+  return (
+    <View style={{ gap: 6, paddingTop: 2, paddingBottom: 6 }}>
+      {urls.map((url) => (
+        <ComposerLinkPreview key={url} url={url} onRemove={() => onRemove(url)} />
+      ))}
+    </View>
+  );
+}
+
+function ComposerLinkPreview({ url, onRemove }: { url: string; onRemove: () => void }) {
+  const colors = useColors();
+  const preview = useLinkPreview(url);
+  if (!preview) return null;
+  const site = siteOf(preview);
+  const title = preview.title ? cleanTitle(preview.title, site) : site;
+  return (
+    <View
+      style={{
+        paddingLeft: 10, paddingRight: 34, paddingVertical: 8, borderRadius: 10, borderCurve: 'continuous',
+        backgroundColor: colors.background, borderWidth: 0.5, borderColor: colors.separator,
+      }}
+    >
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+        <SiteIcon favicon={preview.favicon} colors={colors} />
+        <Text numberOfLines={1} style={{ flexShrink: 1, fontSize: 13, lineHeight: 18, fontWeight: '600', color: colors.label }}>{site}</Text>
+      </View>
+      <Text numberOfLines={1} style={{ marginTop: 1, fontSize: 13, lineHeight: 18, color: colors.secondaryLabel }}>
+        <Text style={{ fontWeight: '600', color: colors.isDark ? LINK.dark : LINK.light }}>{title}</Text>
+        {preview.description ? ` · ${preview.description}` : ''}
+      </Text>
+      <Pressable
+        onPress={onRemove}
+        hitSlop={10}
+        accessibilityRole="button"
+        accessibilityLabel="Remove preview"
+        style={({ pressed }) => ({
+          position: 'absolute', top: 8, right: 8, width: 20, height: 20, borderRadius: 10,
+          alignItems: 'center', justifyContent: 'center', backgroundColor: colors.secondaryBackground, opacity: pressed ? 0.5 : 1,
+        })}
+      >
+        <Image source="sf:xmark" style={{ width: 9, height: 9 }} tintColor={colors.secondaryLabel} />
+      </Pressable>
+    </View>
   );
 }

@@ -1,7 +1,7 @@
 import * as Haptics from 'expo-haptics';
 import { memo, useCallback, useMemo, useState, type ReactNode, type Ref } from 'react';
 import { Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import type { Member, Message } from '@rowboat/spaces-protocol';
+import { isConnectionMember, type Member, type Message } from '@rowboat/spaces-protocol';
 
 import { Image } from '@/components/sf-image';
 import * as Clipboard from 'expo-clipboard';
@@ -10,11 +10,14 @@ import { spaces } from '@x/shared';
 import { ChatMarkdown } from '@/components/markdown';
 import { MessageLinkPreviews } from '@/components/link-preview-card';
 import { MessageLinkCards, MessageLinkChip } from '@/components/message-link';
+import { MessageSecretsCard } from '@/components/message-secrets';
 import { PollCard } from '@/components/poll-card';
 import { SpaceBlobImage, parseBlobLink } from '@/components/space-blob-image';
 import { EmojiPicker } from '@/components/emoji-picker';
 import { AgentOrb, Avatar, AuthedImage, useShowsOrb } from '@/components/avatar';
 import { isAgentFace, useMemberFace } from '@/lib/spaces/member-faces';
+import { ConnectionLogo } from '@/components/connection-logo';
+import { useConnectionApp } from '@/lib/spaces/use-connections';
 import { BottomSheet } from '@/components/bottom-sheet';
 import { useColors } from '@/theme/colors';
 import { memberLabel } from '@/lib/spaces/profiles';
@@ -158,13 +161,16 @@ export function MessageBody({ body, org, fileNames, rules, onLinkPress }: {
 
 /**
  * Mentions read as Slack's chips (2026-11-13): tokens keep their link form with
- * the roster's current name ("[@Name](#member:id)", "[@here](#here)"), so the
- * link rule can paint them; space tokens stay bold "#Space" as before.
+ * the roster's current name ("[@Name](#member:id)", "[@here](#here)",
+ * "[@rowboat-local](#rowboat)"), so the link rule can paint them; space tokens
+ * stay bold "#Space" as before.
  */
 export function chipMentions(body: string, memberNames: ReadonlyMap<string, string>): string {
   return spaces.mapMentionTokens(body, (ref) => {
     if (ref.kind === 'space') return `**#${ref.label}**`;
     if (ref.kind === 'member') return `[@${(memberNames.get(ref.id) ?? ref.label).replace(/[[\]\n]/g, ' ').trim() || ref.id}](#member:${ref.id})`;
+    // The author's own Rowboat on their computer, named as the desktop names it (2026-12-12, desktop #1614).
+    if (ref.kind === 'rowboat') return `[@${spaces.LOCAL_AGENT_HANDLE}](#rowboat)`;
     return `[@${ref.kind}](#${ref.kind})`;
   });
 }
@@ -342,14 +348,21 @@ export function SessionPill({ message }: { message: Message }) {
   );
 }
 
+/** A connection among a thread's repliers: its app's mark, as its posts carry (2026-12-12, #1465). */
+function ReplyConnectionMark({ org, memberId }: { org: string; memberId: string }) {
+  return <ConnectionLogo app={useConnectionApp(org, memberId)} size={22} radius={5} />;
+}
+
 /**
  * Slack's reply row under a root in the stream (2026-11-13): who replied (the
  * first few, rounded squares), "N replies" in link blue, then when the last one
  * landed. One tap target that opens the thread. `trailing` sits at the end of
  * the row, vertically centered (the combined branches put the agent status there).
  */
-export function ReplyRow({ message, members, memberNames, onPress, trailing }: {
+export function ReplyRow({ message, org, members, memberNames, onPress, trailing }: {
   message: Message;
+  /** The org the space is in, for a connection's logo (2026-12-12, #1465). */
+  org: string;
   members?: ReadonlyMap<string, Member>;
   memberNames?: ReadonlyMap<string, string>;
   onPress: () => void;
@@ -367,6 +380,7 @@ export function ReplyRow({ message, members, memberNames, onPress, trailing }: {
         <View style={{ flexDirection: 'row', gap: 3 }}>
           {authors.map((id) => {
             const m = members?.get(id);
+            if (isConnectionMember(m)) return <ReplyConnectionMark key={id} org={org} memberId={id} />;
             return <Avatar key={id} id={id} name={(m ? memberLabel(m) : memberNames?.get(id)) ?? '?'} url={m?.avatarUrl} agent={isAgentFace(m)} size={22} radius={5} />;
           })}
         </View>
@@ -406,6 +420,7 @@ export const MessageRow = memo(function MessageRow({
   huddleCard,
   chartCard,
   invocationLines,
+  onCopySecret,
   org,
 }: {
   message: Message;
@@ -437,7 +452,7 @@ export const MessageRow = memo(function MessageRow({
   onOpenBlob?: (link: { host: string; spaceId: string; hash: string; url: string }) => void;
   /** A tapped author (avatar or name) or mention — the screen opens their profile. */
   onOpenMember?: (memberId: string) => void;
-  /** An agent's approval card (2026-11-13): replaces the body, which is its text fallback. Pass only for a message with `approval`. */
+  /** An agent's approval card (2026-11-13), or the space's browser asking to sign in (2026-12-12, #1465): replaces the body, which is its text fallback. Pass only for a message with `approval` or `browserLogin`. */
   approvalCard?: ReactNode;
   /** A task's card (2026-12-01): replaces the body, which is Harbor's text for it, read by agents and older clients. Pass only for a message with `task`. */
   taskCard?: ReactNode;
@@ -449,6 +464,8 @@ export const MessageRow = memo(function MessageRow({
   chartCard?: ReactNode;
   /** What the agents this message invoked are doing (InvocationLines). Pass only when there is something to say, so other rows stay memoized. */
   invocationLines?: ReactNode;
+  /** Copy a secret this message handed you (2026-12-12): read on the tap, never shown. Stable, so rows stay memoized. */
+  onCopySecret?: (message: Message, name: string) => Promise<void>;
 }) {
   const colors = useColors();
   const dark = colors.isDark;
@@ -456,6 +473,10 @@ export const MessageRow = memo(function MessageRow({
   const orb = useShowsOrb(message.author.memberId, member) && !message.author.slack;
   const name = message.author.slack?.name ?? (member ? memberLabel(member) : message.author.memberId);
   const agent = !message.author.slack && message.author.actingMode !== 'direct';
+  // A space connection's member posts its app's updates (spec §8 Space connections, 2026-12-12, #1465): its mark is the
+  // app's logo where this phone has read the space's connections, a plug otherwise, and it is labelled a connection, not an agent.
+  const connection = isConnectionMember(member);
+  const connectionApp = useConnectionApp(org, connection ? message.author.memberId : undefined);
   // A send not yet confirmed (2026-11-13): faded, and no actions — it has no
   // real id for reactions, edits, deletes or a thread yet.
   const pending = isPending(message);
@@ -553,12 +574,16 @@ export const MessageRow = memo(function MessageRow({
         onPress={openAuthor}
         onLongPress={longPress}
         delayLongPress={250}
-        style={orb ? { width: 34, height: 34, marginTop: 2 } : {
+        style={connection ? { marginTop: 2 } : orb ? { width: 34, height: 34, marginTop: 2 } : {
           width: 34, height: 34, borderRadius: 8, borderCurve: 'continuous', marginTop: 2,
           alignItems: 'center', justifyContent: 'center', backgroundColor: avatarColor(message.author.memberId, dark), overflow: 'hidden',
         }}
       >
-        {orb ? <AgentOrb id={message.author.memberId} size={34} /> : (
+        {connection ? (
+          <ConnectionLogo app={connectionApp} />
+        ) : orb ? (
+          <AgentOrb id={message.author.memberId} size={34} />
+        ) : (
           <>
             <Text style={{ fontSize: 15, fontWeight: '600', color: colors.label }}>
               {(name[0] ?? '?').toUpperCase()}
@@ -575,14 +600,14 @@ export const MessageRow = memo(function MessageRow({
           <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6, flexShrink: 1 }}>
             <Text onPress={openAuthor} onLongPress={longPress} suppressHighlighting style={{ fontSize: 15, fontWeight: '600', color: colors.label, flexShrink: 1 }}>
               {name}{message.author.slack ? ' · Slack' : ''}
-              {agent ? <Text style={{ fontWeight: '400', color: colors.tertiaryLabel }}>  (agent)</Text> : null}
+              {connection ? <Text style={{ fontWeight: '400', color: colors.tertiaryLabel }}>  {connectionApp && connectionApp.name !== name ? `${connectionApp.name} · ` : ''}Connection</Text> : agent ? <Text style={{ fontWeight: '400', color: colors.tertiaryLabel }}>  (agent)</Text> : null}
             </Text>
             <Text style={{ fontSize: 12, color: colors.tertiaryLabel }}>{time}</Text>
             {message.editedAt ? <Text style={{ fontSize: 12, color: colors.tertiaryLabel }}>(edited)</Text> : null}
           </View>
           <SessionPill message={message} />
         </View>
-        {message.approval && approvalCard ? (
+        {(message.approval || message.browserLogin) && approvalCard ? (
           approvalCard
         ) : message.task && taskCard ? (
           taskCard
@@ -606,6 +631,7 @@ export const MessageRow = memo(function MessageRow({
             {message.author.slack ? <Text style={{ color: colors.label, fontSize: 15 }}>{message.body}{message.author.slack.reactions?.map(r => `\n:${r.name}: × ${r.count} (Slack)`).join('')}</Text> : <MessageBody body={body} org={org} fileNames={fileNames} rules={imageRule} onLinkPress={onLinkPress} />}
             {!message.author.slack && <MessageLinkCards body={message.body} messageId={message.id} memberNames={memberNames} />}
             {!message.author.slack && <MessageLinkPreviews body={message.body} />}
+            <MessageSecretsCard message={message} names={memberNames} me={me} {...(onCopySecret && !pending ? { onCopy: (name: string) => onCopySecret(message, name) } : {})} />
           </>
         )}
         {!pending && (reactions.length > 0 || alwaysShowReactionBar) ? (
@@ -656,7 +682,7 @@ export const MessageRow = memo(function MessageRow({
         {/* The agent status closes the message (2026-11-13): in the stream a small
             icon beside the replies link (InvocationLines compact), in the thread the full line. */}
         {onOpenThread && message.replyCount > 0 ? (
-          <ReplyRow message={message} members={members} memberNames={memberNames} onPress={() => onOpenThread(message)} trailing={invocationLines} />
+          <ReplyRow message={message} org={org} members={members} memberNames={memberNames} onPress={() => onOpenThread(message)} trailing={invocationLines} />
         ) : invocationLines ? <View style={{ marginTop: 4 }}>{invocationLines}</View> : null}
       </View>
     </Pressable>

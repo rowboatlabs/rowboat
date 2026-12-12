@@ -6,7 +6,7 @@ import { ActionSheetIOS, ActivityIndicator, Alert, Pressable, RefreshControl, Sc
 
 import { useSpacesAccount, type SpacesOrg } from '@/lib/spaces/account';
 import { SpacesClient } from '@/lib/spaces/client';
-import type { Member, Space, UnreadSnapshot } from '@rowboat/spaces-protocol';
+import { isConnectionMember, type Member, type Space, type UnreadSnapshot } from '@rowboat/spaces-protocol';
 import { Avatar, AuthedImage } from '@/components/avatar';
 import { isAgentFace } from '@/lib/spaces/member-faces';
 import { StatusBanner } from '@/components/status-banner';
@@ -94,7 +94,8 @@ function SignIn() {
           <FeatureRow
             icon="sf:sparkles"
             title="Agents included"
-            detail="Mention @rowboat and your agent picks it up — as you, for you."
+            // Agents by name (2026-12-12): @rowboat is your Rowboat on your computer, which a phone has no copy of (desktop #1614).
+            detail="Mention an agent by name and it picks it up — in a thread, or in a DM."
           />
         </View>
       </View>
@@ -541,6 +542,8 @@ function OrgCard({ org, onSwitch, mode = 'home', query = '' }: { org: SpacesOrg;
     for (const id of blockedIds) seen.delete(id);
     // Someone else's personal agent can't be messaged (2026-10-26).
     for (const m of [...seen.values()]) if (isOthersPersonalAgent(m, org.memberId)) seen.delete(m.id);
+    // Nor a space connection's member (2026-12-12, #1465): Harbor refuses a DM with it.
+    for (const m of [...seen.values()]) if (isConnectionMember(m)) seen.delete(m.id);
     // You first (the self-DM is your notes-to-self), then everyone by name.
     return [...seen.values()].sort((a, b) =>
       a.id === org.memberId ? -1 : b.id === org.memberId ? 1 : a.displayName.localeCompare(b.displayName),
@@ -618,7 +621,7 @@ function OrgCard({ org, onSwitch, mode = 'home', query = '' }: { org: SpacesOrg;
   // 2026-11-09), so they open their read-only page instead, under their owner's name.
   const othersAgents = useMemo(() => {
     const seen = new Map<string, Member>();
-    for (const list of members.values()) for (const m of list) if (m.kind === 'agent' && !seen.has(m.id) && !isDeparted(m) && isOthersPersonalAgent(m, org.memberId)) seen.set(m.id, m);
+    for (const list of members.values()) for (const m of list) if (m.kind === 'agent' && !seen.has(m.id) && !isDeparted(m) && !isConnectionMember(m) && isOthersPersonalAgent(m, org.memberId)) seen.set(m.id, m);
     for (const id of blockedIds) seen.delete(id);
     return [...seen.values()].sort((a, b) => a.displayName.localeCompare(b.displayName));
   // eslint-disable-next-line react-hooks/exhaustive-deps -- blockedKey stands for blockedIds

@@ -1,7 +1,7 @@
 import { Image } from '@/components/sf-image';
 import * as Haptics from 'expo-haptics';
 import type { ReactNode } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, Switch, Text, View } from 'react-native';
 
 import { useColors } from '@/theme/colors';
 import { type } from '@/theme/type';
@@ -26,6 +26,8 @@ export function Row({ first, onPress, disabled, children }: { first?: boolean; o
   return (
     <Pressable
       disabled={!onPress || disabled}
+      // A row that does nothing itself is not one element (2026-12-12, #1465): its switch or field stays reachable by VoiceOver.
+      accessible={!!onPress}
       onPress={() => {
         if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
         onPress?.();
@@ -83,4 +85,13 @@ export function PrimaryButton({ label, onPress, disabled, busy }: { label: strin
       <Text style={{ ...type.bodyStrong, color: colors.background }}>{busy ? `${label}…` : label}</Text>
     </Pressable>
   );
+}
+
+/**
+ * A row's trailing switch (2026-12-12, #1465). Held to the switch's own height:
+ * left to size itself in a row, iOS 26's taller switch was laid out as tall as
+ * the row and drawn at its top, so it sat above the row's text.
+ */
+export function RowSwitch({ label, value, disabled, onValueChange }: { label: string; value: boolean; disabled?: boolean; onValueChange: (on: boolean) => void }) {
+  return <Switch accessibilityLabel={label} value={value} disabled={disabled} onValueChange={onValueChange} style={{ height: 31, alignSelf: 'center' }} />;
 }

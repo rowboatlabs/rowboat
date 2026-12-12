@@ -10,7 +10,7 @@ import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useHomeBackButton } from '@/components/home-back';
 import { openMember } from '@/lib/spaces/open-member';
 import { useKeyboardVisible } from '@/lib/use-keyboard-visible';
-import { onServer, type Approval, type ChangeSet, type Invocation, type Member, type Message, type Space, type Task, type Topic } from '@rowboat/spaces-protocol';
+import { isConnectionMember, onServer, type Approval, type ChangeSet, type Invocation, type Member, type Message, type Space, type Task, type Topic } from '@rowboat/spaces-protocol';
 
 import { spaces } from '@x/shared';
 
@@ -19,9 +19,12 @@ import { MessageLinkPreviews } from '@/components/link-preview-card';
 import { MessageLinkCards } from '@/components/message-link';
 import { SpaceBlobImage, parseBlobLink } from '@/components/space-blob-image';
 import { DayHeader, MessageActionSheet, MessageBody, MEMBER_HREF, MessageRow, SessionPill, dayKey, applyReaction, chipMentions, fileLinkRule, nameFileLinks, parseAssetLink } from '@/components/space-message';
-import { SpaceComposer, type SpaceComposerHandle } from '@/components/space-composer';
+import { SpaceComposer, type SendExtras, type SpaceComposerHandle } from '@/components/space-composer';
 import { PollCard, applyPollVote } from '@/components/poll-card';
 import { ApprovalCard } from '@/components/approval-card';
+import { copyMessageSecret } from '@/components/message-secrets';
+import { BrowserLoginCard } from '@/components/browser-login-card';
+import { useConnectionAppsOf } from '@/lib/spaces/use-connections';
 import { TaskCard, useTakeTask } from '@/components/task-parts';
 import { ChartProposalCard } from '@/components/chart-parts';
 import { AgentActivity, InvocationLines, cancelRequestActions } from '@/components/invocation-lines';
@@ -41,6 +44,7 @@ import { AgentOrb, AuthedImage, useShowsOrb } from '@/components/avatar';
 import { StatusBanner } from '@/components/status-banner';
 import { friendlyError, isNetworkError } from '@/lib/spaces/errors';
 import { blobLinkName, isVideoName, openBlobFile } from '@/lib/spaces/open-blob';
+import { secretReaders, secretsPayload, withPendingSecrets } from '@/lib/spaces/message-secrets';
 import { foldLive, lastConfirmedOffset, pendingMessage, postMessageReliably, settlePending, withoutPending } from '@/lib/spaces/send';
 import { PIN_EMOJI } from '@/lib/spaces/pins';
 import { toggleSaved, useSaved } from '@/lib/spaces/saved';
@@ -115,9 +119,13 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
   const [rootMessage, setRootMessage] = useState<Message | null>(initial?.root ?? null);
   const [replies, setReplies] = useState<Message[] | null>(initial?.messages ?? null);
   const [members, setMembers] = useState<Map<string, Member>>(() => new Map((peekRoster(org, space) ?? []).map((m) => [m.id, m])));
+  // A DM's secrets go to its other member, mention or not (Harbor's rule, 2026-11-04).
+  const directWith = peekValue<Space[]>(`spaces:${org}`)?.find((s) => s.id === space)?.kind === 'direct' ? [...members.keys()].find((id) => id !== me) : undefined;
+  // A connection member's posts carry its app's logo (2026-12-12, #1465): its space's connections are read once it shows up.
+  useConnectionAppsOf(client, org, space, members.values());
   const profiles = useProfiles(client, org, members);
   // A tapped name, avatar or mention opens that person's profile (2026-11-30).
-  const openProfile = useCallback((id: string) => openMember({ org, me, id, member: profiles.get(id) }), [org, me, profiles]);
+  const openProfile = useCallback((id: string) => openMember({ org, me, id, member: profiles.get(id), space }), [org, me, profiles, space]);
   const fileNames = useFileNames(client, org, space);
   // People you blocked (2026-10-20): their messages are hidden on this phone.
   const blockedIds = useBlockedIds(org);
@@ -407,7 +415,7 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
     [org],
   );
 
-  const send = async (body: string): Promise<boolean> => {
+  const send = async (body: string, extras: SendExtras = {}): Promise<boolean> => {
     if (sending) return false;
     // `/session [title]` makes this thread a session, or renames it, as on desktop.
     const sessionTitle = sessionTitleOf(body);
@@ -436,7 +444,7 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
     // Show it now, not when the POST returns (2026-11-13): a pending copy,
     // faded, settled by the server's message or removed on failure. Follow-ups
     // and invocations still read only the server's message.
-    const pending = { ...pendingMessage(space, me, body, root), ...(toPeople ? { peopleOnly: true as const } : {}) };
+    const pending = withPendingSecrets({ ...pendingMessage(space, me, body, root), ...(toPeople ? { peopleOnly: true as const } : {}) }, extras.secrets, secretReaders(body, directWith));
     setReplies((prev) => (prev ? [...prev, pending] : prev));
     scrollToNewest();
     try {
@@ -444,7 +452,7 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
         client,
         space,
         // Harbor takes one address: the task, or the thread's root.
-        { body, ...(task ? { taskId: task.id } : { threadRoot: root }), ...(toPeople ? { peopleOnly: true } : {}), ...(agentOptions ? { agentOptions } : {}) },
+        { body, ...(task ? { taskId: task.id } : { threadRoot: root }), ...(toPeople ? { peopleOnly: true } : {}), ...(agentOptions ? { agentOptions } : {}), ...secretsPayload(extras.secrets ?? []) },
         me,
         root,
       );
@@ -528,7 +536,18 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
   const cardFor = useCallback(
     (message: Message) =>
       message.approval ? (
-        <ApprovalCard approval={message.approval} client={client} me={me} memberNames={memberNames} ownerOf={(id) => members.get(id)?.ownerId} onDecided={patchApproval} />
+        <ApprovalCard
+          approval={message.approval}
+          client={client}
+          me={me}
+          memberNames={memberNames}
+          ownerOf={(id) => members.get(id)?.ownerId}
+          onDecided={patchApproval}
+          onReplyWithKey={(agent, name) => composerRef.current?.handSecret(agent, name)}
+        />
+      ) : message.browserLogin ? (
+        // The space's browser asking someone to sign in (2026-12-12, #1465): the same slot, since it too is a decision the thread waits on.
+        <BrowserLoginCard card={message.browserLogin} message={message} client={client} memberNames={memberNames} />
       ) : undefined,
     [client, me, memberNames, members, patchApproval],
   );
@@ -719,16 +738,18 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
     setActionMessage(m);
   }, []);
 
+  // A secret handed to you (2026-12-12): Copy reads it on the tap, straight to the clipboard.
+  const copySecret = useCallback((m: Message, name: string) => copyMessageSecret(client, m, name), [client]);
   const renderRow: ListRenderItem<ReplyRow> = useCallback(
     ({ item: { message: m, newDay } }) => (
       <>
         {newDay ? <DayHeader iso={m.postedAt} /> : null}
-        <MessageRow message={m} org={org} member={profiles.get(m.author.memberId)} memberNames={memberNames} fileNames={fileNames} me={me} onToggleReaction={toggleReaction} onLongPress={openActions} onOpenAsset={openAssetLink} onOpenBlob={openBlobLink} onOpenMember={openProfile}
+        <MessageRow message={m} org={org} member={profiles.get(m.author.memberId)} memberNames={memberNames} fileNames={fileNames} me={me} onToggleReaction={toggleReaction} onLongPress={openActions} onOpenAsset={openAssetLink} onOpenBlob={openBlobLink} onOpenMember={openProfile} onCopySecret={copySecret}
           onAddReaction={openReactions} onVote={vote} onRemoveVote={removeVote} onEndPoll={endPoll}
           approvalCard={cardFor(m)} taskCard={taskCardFor(m)} calendarCard={calendarCardFor(m)} huddleCard={huddleCardFor(m)} chartCard={chartCardFor(m)} invocationLines={linesFor(m)} />
       </>
     ),
-    [org, profiles, memberNames, fileNames, me, toggleReaction, openActions, openAssetLink, openBlobLink, openProfile, openReactions, vote, removeVote, endPoll, cardFor, taskCardFor, calendarCardFor, huddleCardFor, chartCardFor, linesFor],
+    [org, profiles, memberNames, fileNames, me, toggleReaction, openActions, openAssetLink, openBlobLink, openProfile, copySecret, openReactions, vote, removeVote, endPoll, cardFor, taskCardFor, calendarCardFor, huddleCardFor, chartCardFor, linesFor],
   );
 
   const homeBack = useHomeBackButton();
@@ -933,10 +954,13 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
         <SpaceComposer
           ref={composerRef}
           placeholder="Add a reply"
-          members={[...members.values()].filter((m) => !isDeparted(m) && !isOthersPersonalAgent(m, me))}
+          // Nor a space connection's member (2026-12-12, #1465): nothing answers a mention of it.
+          members={[...members.values()].filter((m) => !isDeparted(m) && !isOthersPersonalAgent(m, me) && !isConnectionMember(m))}
           me={me}
           sending={sending}
           onSend={send}
+          secrets
+          {...(directWith ? { directWith } : {})}
           onPickMedia={uploadMedia}
           onEdit={saveEdit}
           onDraftChange={(draft) => {
