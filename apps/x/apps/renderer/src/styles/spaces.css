@@ -193,14 +193,19 @@
    The padding is the row's own layout, pulled left so the icon lines up with
    the text above; a chevron slides in on hover. */
 .spaces-reply-link {
-  padding: 4px 10px 4px 4px;
+  padding: 3px 10px 3px 3px;
   margin-left: -4px;
+  border: 1px solid transparent;
 }
-.spaces-reply-new {
-  display: inline-flex; align-items: center; height: 18px; padding: 0 7px; border-radius: var(--radius-full);
-  font-size: var(--text-xs); font-weight: 600; font-variant-numeric: tabular-nums;
-  color: var(--stream-link); background: color-mix(in srgb, var(--stream-link) 12%, transparent);
+/* Slack's reply line (2026-12-12, Gagan in rowboat): faces and the count at rest; under the
+   pointer it becomes a bordered row, wide enough for Last reply and the chevron at its end. */
+.spaces-reply-last { display: none; }
+.spaces-reply-link:hover, .spaces-reply-link:focus-visible, .spaces-reply-link[data-open] {
+  border-color: var(--border); min-width: min(100%, 34rem);
 }
+.spaces-reply-link:hover .spaces-reply-last, .spaces-reply-link:focus-visible .spaces-reply-last,
+.spaces-reply-link[data-open] .spaces-reply-last { display: inline; }
+.spaces-reply-new { width: 7px; height: 7px; flex: none; border-radius: var(--radius-full); background: var(--stream-link); }
 .spaces-reply-link-go {
   opacity: 0;
   transform: translateX(-4px);
