@@ -254,6 +254,12 @@ export function waitsOnLine(task: Pick<Task, 'waitsOn'>, refs: readonly Ref[]): 
     return `Waits on: ${titles[0]}${more > 0 ? ` and ${more} more` : ''}`
 }
 
+/** Why a task is not moving, in one quiet line: the reason it is blocked, or what it waits on. Nothing when it is moving. */
+export function taskWhy(task: Task, refs: readonly Ref[]): string | null {
+    if (task.status === 'blocked' && task.blocked) return task.blocked
+    return spaces.taskIsLive(task.status) ? waitsOnLine(task, refs) : null
+}
+
 const pad = (n: number): string => String(n).padStart(2, '0')
 /** Today's date on the reader's own calendar, YYYY-MM-DD. */
 export const todayDate = (now = new Date()): string => `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
