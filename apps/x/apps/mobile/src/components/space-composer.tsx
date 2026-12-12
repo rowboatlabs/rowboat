@@ -12,7 +12,9 @@ import { ActionSheetIOS, ActivityIndicator, Alert, Keyboard, Pressable, ScrollVi
 import type { Member } from '@rowboat/spaces-protocol';
 import { mentionToken } from '@rowboat/spaces-protocol';
 
+import { ComposerLinkPreviews } from '@/components/link-preview-card';
 import { draftImages } from '@/lib/spaces/draft-gallery';
+import { previewUrls, withoutPreviews } from '@/lib/spaces/unfurl';
 import { clearUnsent, loadUnsent, newUnsentId, saveUnsent, trackSend } from '@/lib/spaces/unsent';
 import { useColors } from '@/theme/colors';
 
@@ -113,6 +115,19 @@ export const SpaceComposer = forwardRef<SpaceComposerHandle, {
   // The draft image open in the full-screen viewer (2026-12-12, desktop PR #1631's phone half).
   const [previewKey, setPreviewKey] = useState<string | null>(null);
   const previewImages = useMemo(() => draftImages(attachments).map((a) => ({ key: a.key, source: { uri: a.uri } })), [attachments]);
+  // Links whose preview the author removed in this draft (2026-12-12, desktop
+  // #1645): they send as `<url>`, which no client unfurls.
+  const [unpreviewed, setUnpreviewed] = useState<ReadonlySet<string>>(() => new Set());
+  // Settled text only: a link being typed would fetch a card per keystroke.
+  const [settledText, setSettledText] = useState('');
+  useEffect(() => {
+    const timer = setTimeout(() => setSettledText(text), 500);
+    return () => clearTimeout(timer);
+  }, [text]);
+  const draftPreviews = useMemo(
+    () => previewUrls(settledText).filter((url) => !unpreviewed.has(url) && text.includes(url)),
+    [settledText, text, unpreviewed],
+  );
 
   // "+" → photos and videos, any file, or an image on the clipboard, and a
   // poll (2026-11-13, the desktop composer's poll button). 2026-11-13: the
@@ -256,6 +271,7 @@ export const SpaceComposer = forwardRef<SpaceComposerHandle, {
   const cancelEdit = () => {
     setEditing(null);
     setText('');
+    setUnpreviewed(new Set());
     setInputKey((k) => k + 1);
   };
 
@@ -295,14 +311,14 @@ export const SpaceComposer = forwardRef<SpaceComposerHandle, {
   const canSend = (text.trim().length > 0 || attachments.length > 0) && !sending && !uploading;
   const send = () => {
     if (!canSend) return;
-    const words = tokenizeMentions(text.trim(), picked);
+    const words = withoutPreviews(tokenizeMentions(text.trim(), picked), [...unpreviewed]);
     const body = [words, ...attachments.map((a) => a.md)].filter(Boolean).join('\n');
     if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
     Keyboard.dismiss();
     const editingId = editing;
     // Clear at once (it feels sent), but hold the draft: if the send fails
     // it goes back in the box instead of vanishing (2026-10-03).
-    const draft = { text, picked, attachments };
+    const draft = { text, picked, attachments, unpreviewed };
     // Edits aren't saved: the message they change is already posted.
     const unsentId = draftKey && !editingId ? newUnsentId() : undefined;
     if (draftKey && unsentId) {
@@ -314,6 +330,7 @@ export const SpaceComposer = forwardRef<SpaceComposerHandle, {
     setText('');
     setPicked(new Map());
     setAttachments([]);
+    setUnpreviewed(new Set());
     setInputKey((k) => k + 1);
     setPending((n) => n + 1);
     const settled = Promise.resolve(editingId && onEdit ? onEdit(editingId, body) : onSend(body))
@@ -334,6 +351,7 @@ export const SpaceComposer = forwardRef<SpaceComposerHandle, {
         });
         setPicked((now) => (now.size > 0 ? now : draft.picked));
         setAttachments((now) => (now.length > 0 ? now : draft.attachments));
+        setUnpreviewed((now) => (now.size > 0 ? now : draft.unpreviewed));
         if (editingId) setEditing((now) => now ?? editingId);
         if (restored) setInputKey((k) => k + 1);
       });
@@ -509,6 +527,7 @@ export const SpaceComposer = forwardRef<SpaceComposerHandle, {
             {styled}
           </TextInput>
         </TextInputWrapper>
+        <ComposerLinkPreviews urls={draftPreviews} onRemove={(url) => setUnpreviewed((all) => new Set(all).add(url))} />
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 18, paddingTop: 2 }}>
           {onPickMedia ? (
             <Pressable
