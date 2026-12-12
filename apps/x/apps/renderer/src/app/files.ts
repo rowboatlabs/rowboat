@@ -9,6 +9,8 @@ export const WORKSPACE_ROOT = 'knowledge/Workspace'
 // strip — sections are plain view state now.
 export const BASES_DEFAULT_TAB_PATH = '__rowboat_bases_default__'
 
+export const isBaseFilePath = (path: string) => path.endsWith('.base') || path === BASES_DEFAULT_TAB_PATH
+
 /**
  * Per-folder base view config: which columns to show and default sort.
  * Folders not listed here fall back to DEFAULT_BASE_CONFIG.
