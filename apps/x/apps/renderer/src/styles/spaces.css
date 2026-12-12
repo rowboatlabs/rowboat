@@ -193,9 +193,20 @@
    The padding is the row's own layout, pulled left so the icon lines up with
    the text above; a chevron slides in on hover. */
 .spaces-reply-link {
-  padding: 4px 10px 4px 4px;
+  padding: 3px 10px 3px 3px;
   margin-left: -4px;
+  border: 1px solid transparent;
 }
+/* Slack's reply line (2026-12-12, Gagan in rowboat): faces and the count at rest; under the
+   pointer it becomes a bordered row, wide enough for Last reply and the chevron at its end. */
+.spaces-reply-last { display: none; }
+.spaces-reply-link:hover, .spaces-reply-link:focus-visible, .spaces-reply-link[data-open] {
+  border-color: var(--border); min-width: min(100%, 34rem);
+}
+.spaces-reply-link:hover .spaces-reply-last, .spaces-reply-link:focus-visible .spaces-reply-last,
+.spaces-reply-link[data-open] .spaces-reply-last { display: inline; }
+/* Red, as the app marks unread for you everywhere else (UnreadBadge), 2026-12-12 Gagan in rowboat. */
+.spaces-reply-new { width: 7px; height: 7px; flex: none; border-radius: var(--radius-full); background: var(--destructive); }
 .spaces-reply-link-go {
   opacity: 0;
   transform: translateX(-4px);
@@ -469,24 +480,25 @@
 .spaces-agent-activity { padding: 2px var(--spaces-gutter) 6px; }
 .spaces-inline-card .spaces-agent-activity { padding-inline: var(--spaces-card-inset); }
 /* A status line, not a message (2026-12-07): a light sweeps across the words while the agent works, as a spinner turns beside them. */
-.spaces-agent-spinner {
-  width: 12px; height: 12px; flex-shrink: 0; border-radius: var(--radius-full);
-  border: 1.5px solid color-mix(in srgb, currentColor 30%, transparent); border-top-color: var(--progress);
-  animation: spaces-agent-spin 900ms linear infinite;
-}
-.spaces-agent-shimmer {
-  /* Not currentColor: the text itself is transparent so the gradient shows through it. */
-  background: linear-gradient(90deg, var(--muted-foreground) 0%, var(--muted-foreground) 40%, var(--foreground) 50%, var(--muted-foreground) 60%, var(--muted-foreground) 100%);
-  background-size: 250% 100%;
-  -webkit-background-clip: text; background-clip: text; color: transparent;
-  animation: spaces-agent-shimmer 2.2s linear infinite;
-}
-@keyframes spaces-agent-spin { to { transform: rotate(360deg); } }
-@keyframes spaces-agent-shimmer { from { background-position: 100% 0; } to { background-position: -150% 0; } }
-@media (prefers-reduced-motion: reduce) {
-  .spaces-agent-spinner, .spaces-agent-shimmer { animation: none; }
-  .spaces-agent-shimmer { background: none; color: inherit; }
-}
+/* An agent at work as a clause (2026-12-12, C2a in rowboat): orb, words, three dots that rise in turn. */
+.spaces-agent-status { display: inline-flex; min-width: 0; align-items: center; gap: 6px; font-size: var(--text-sm); color: var(--muted-foreground); }
+.spaces-agent-dots { display: inline-flex; flex: none; align-items: center; gap: 2.5px; height: 10px; margin-left: 1px; }
+.spaces-agent-dots i { width: 4px; height: 4px; border-radius: var(--radius-full); background: var(--progress); opacity: .3; animation: spaces-agent-dot 1.2s ease-in-out infinite; }
+.spaces-agent-dots i:nth-child(2) { animation-delay: .15s; }
+.spaces-agent-dots i:nth-child(3) { animation-delay: .3s; }
+@keyframes spaces-agent-dot { 0%, 60%, 100% { opacity: .3; transform: none; } 30% { opacity: 1; transform: translateY(-2.5px); } }
+@media (prefers-reduced-motion: reduce) { .spaces-agent-dots i { animation: none; opacity: .6; } }
+/* The status's words roll up when they change (2026-12-12), like a ticker: one line tall, clipped; the
+   old words leave out of the top as the new ones enter from the bottom. The outgoing line is taken out
+   of flow, so the cell is the new words' width and the dots after it don't wait for the old line. */
+.spaces-roll { position: relative; display: inline-block; min-width: 0; overflow: hidden; vertical-align: bottom; }
+.spaces-roll > span { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.spaces-roll > .spaces-roll-out { position: absolute; inset: 0 auto auto 0; }
+.spaces-roll-in { animation: spaces-roll-in 280ms cubic-bezier(.2, .8, .2, 1) both; }
+.spaces-roll-out { animation: spaces-roll-out 220ms cubic-bezier(.4, 0, .6, 1) both; }
+@keyframes spaces-roll-in { from { opacity: 0; transform: translateY(100%); } to { opacity: 1; transform: none; } }
+@keyframes spaces-roll-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(-100%); } }
+@media (prefers-reduced-motion: reduce) { .spaces-roll-in, .spaces-roll-out { animation: none; } .spaces-roll-out { display: none; } }
 .spaces-inline-card .spaces-message-actions { right: 56px; }
 /* The hover bar rises 16px above its row, which on a run's first row (or a
    row scrolled under the sticky band) put it beneath the band (2026-12-05,

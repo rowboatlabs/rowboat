@@ -6,7 +6,7 @@ vi.mock('@/hooks/use-link-preview', () => ({
     useLinkPreview: (url: string | null) => url ? { url, title: 'A page', siteName: 'example', description: 'About it' } : null,
 }))
 
-import { MessageLinkPreview } from './link-preview-card'
+import { MessageLinkPreview, cleanTitle } from './link-preview-card'
 import { trustDomain } from '@/lib/trusted-domains'
 
 // The preview card asks the same question as the link in the message
@@ -31,5 +31,15 @@ describe('a link preview', () => {
         fireEvent.click(screen.getByRole('button', { name: 'A page' }))
         expect(screen.queryByRole('dialog')).toBeNull()
         expect(open).toHaveBeenCalledWith('https://trusted.example/page')
+    })
+})
+
+// 2026-12-12: titles as Slack shows them, without the site's name repeated.
+describe('cleanTitle', () => {
+    it('trims what the site line already says', () => {
+        expect(cleanTitle('Activity: skeleton rows by replicas-connector[bot] · Pull Request #1633 · rowboatlabs/rowboat', 'GitHub')).toBe('#1633 Activity: skeleton rows')
+        expect(cleanTitle('Ved (@vedaudits) on X', 'X (formerly Twitter)')).toBe('Ved (@vedaudits)')
+        expect(cleanTitle('Pricing | Linear', 'Linear')).toBe('Pricing')
+        expect(cleanTitle('A - B', 'Other')).toBe('A - B')
     })
 })

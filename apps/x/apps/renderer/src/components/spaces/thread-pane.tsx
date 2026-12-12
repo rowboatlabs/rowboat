@@ -451,7 +451,7 @@ export function ThreadPane({
     // the bottom pin takes over again. Sends go through here first — an
     // optimistic reply belongs at the tail the reader would otherwise not see.
     const [snapping, setSnapping] = useState(false)
-    const snapToLatest = async () => {
+    const snapToLatest = async (opts?: { glide?: boolean }) => {
         if (!hasMoreAfterRef.current) return
         setSnapping(true)
         try {
@@ -463,7 +463,13 @@ export function ThreadPane({
             setHasMore(res.hasMore)
             setDetached(false)
             setNewerCount(0)
-            parkedTopRef.current = null
+            if (opts?.glide) {
+                // Held off the tail until the glide lands (see glideOnLandRef).
+                parkedTopRef.current = 0
+                glideOnLandRef.current = true
+            } else {
+                parkedTopRef.current = null
+            }
         } catch (err) {
             toast.error(err instanceof Error ? err.message : 'Could not load the latest replies')
         } finally {
@@ -591,19 +597,63 @@ export function ThreadPane({
         const farFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight > EDGE_JUMP_PX
         setEdges((prev) => (prev.farFromTop === farFromTop && prev.farFromBottom === farFromBottom ? prev : { farFromTop, farFromBottom }))
     }
-    const scrollToOldest = () => {
+    // The arrows glide rather than teleport (2026-12-13). Native smooth
+    // scroll lost to onScroll: its first frame still read as "at the bottom",
+    // re-pinned the tail and snapped back — so while the glide runs, onScroll
+    // and pinBottom stand aside, and any wheel/touch/pointer cancels it.
+    const glideRef = useRef<number | null>(null)
+    const cancelGlide = () => {
+        if (glideRef.current !== null) cancelAnimationFrame(glideRef.current)
+        glideRef.current = null
+    }
+    useEffect(() => cancelGlide, [])
+    // dest: 'bottom' re-joins the tail on landing; a number (or one
+    // re-read per frame) is the reader's own spot.
+    const glideTo = (dest: 'top' | 'bottom' | (() => number)) => {
         const el = scrollRef.current
         if (!el) return
-        // The reader's own spot now — the tail pin lets go.
-        parkedTopRef.current = 0
-        el.scrollTo({ top: 0, behavior: 'smooth' })
+        cancelGlide()
+        const max = () => el.scrollHeight - el.clientHeight
+        const target = () =>
+            dest === 'top' ? 0 : dest === 'bottom' ? max() : Math.max(0, Math.min(max(), dest()))
+        const from = el.scrollTop
+        const done = () => {
+            glideRef.current = null
+            el.scrollTop = dest === 'bottom' ? el.scrollHeight : target()
+            parkedTopRef.current = dest === 'bottom' ? null : el.scrollTop
+            updateEdges()
+        }
+        const distance = Math.abs(target() - from)
+        if (distance < 1 || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return done()
+        const duration = Math.min(700, Math.max(250, distance / 4))
+        const start = performance.now()
+        parkedTopRef.current = from
+        const step = (now: number) => {
+            const t = Math.min(1, (now - start) / duration)
+            const eased = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2
+            // Re-read the target each frame: the bottom moves as replies land.
+            el.scrollTop = from + (target() - from) * eased
+            parkedTopRef.current = el.scrollTop
+            if (t < 1) glideRef.current = requestAnimationFrame(step)
+            else done()
+        }
+        glideRef.current = requestAnimationFrame(step)
     }
-    const scrollToNewest = () => {
+    // The "Jump to latest" pill swaps the window for the head page, so there
+    // is nothing between here and there to scroll through: it lands a
+    // viewport above the bottom and glides the rest, set by snapToLatest
+    // and claimed once the new page has committed.
+    const glideOnLandRef = useRef(false)
+    useLayoutEffect(() => {
         const el = scrollRef.current
-        if (!el) return
-        parkedTopRef.current = null
-        el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' })
-    }
+        if (!glideOnLandRef.current || !el || hasMoreAfter) return
+        glideOnLandRef.current = false
+        el.scrollTop = Math.max(0, el.scrollHeight - 2 * el.clientHeight)
+        glideTo('bottom')
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [messages, hasMoreAfter])
+    const scrollToOldest = () => glideTo('top')
+    const scrollToNewest = () => glideTo('bottom')
     // An agent at work has its row at the end of the thread; its own typing would say it twice (2026-12-07).
     const agentsAtWork = useAgentsAtWork(rootMessageId)
     const typingIds = (presence.typing.get(rootMessageId) ?? []).filter((id) => !agentsAtWork.includes(id))
@@ -652,9 +702,14 @@ export function ThreadPane({
     const jumpToNew = () => {
         setNewJumped(true)
         const el = scrollRef.current
-        el?.querySelector<HTMLElement>('[data-new-divider]')?.scrollIntoView({ block: 'center' })
-        // The reader's own spot now — the tail pin lets go.
-        if (el) parkedTopRef.current = el.scrollTop
+        const divider = el?.querySelector<HTMLElement>('[data-new-divider]')
+        if (!el || !divider) return
+        // Glides to the divider, centered (the reader's own spot: the tail pin lets go).
+        glideTo(() => {
+            const box = el.getBoundingClientRect()
+            const row = divider.getBoundingClientRect()
+            return el.scrollTop + row.top - box.top - (el.clientHeight - row.height) / 2
+        })
     }
     useEffect(() => {
         if (!visible || !loaded || !hasNewLine || newFading) return
@@ -1235,18 +1290,23 @@ export function ThreadPane({
                 ref={scrollRef}
                 className={cn('flex-1 min-h-0 spaces-message-list overflow-y-auto', showBack || expanded ? 'pt-3 pb-2' : 'py-2')}
                 onWheel={() => {
+                    cancelGlide()
                     userScrollAtRef.current = performance.now()
                 }}
                 onTouchMove={() => {
+                    cancelGlide()
                     userScrollAtRef.current = performance.now()
                 }}
                 onPointerDown={() => {
+                    cancelGlide()
                     pointerDownRef.current = true
                 }}
                 onScroll={(e) => {
                     const el = e.currentTarget
                     setScrolled(el.scrollTop > 0)
                     updateEdges()
+                    // An arrow's glide owns the position until it lands.
+                    if (glideRef.current !== null) return
                     const fromBottom = el.scrollHeight - el.scrollTop - el.clientHeight
                     const userScroll = pointerDownRef.current || performance.now() - userScrollAtRef.current < 250
                     if (hasMoreAfter) {
@@ -1418,7 +1478,7 @@ export function ThreadPane({
                     variant="overlay"
                     size="sm"
                     pill
-                    onClick={() => void snapToLatest()}
+                    onClick={() => void snapToLatest({ glide: true })}
                     disabled={snapping}
                     className="absolute bottom-3 left-1/2 z-20 -translate-x-1/2 animate-in fade-in slide-in-from-bottom-2"
                 >

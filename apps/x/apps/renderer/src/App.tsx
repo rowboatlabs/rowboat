@@ -7,10 +7,7 @@ import { SpacesHistoryMenu } from '@/components/spaces/nav-history'
 import * as React from 'react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState, useRef } from 'react'
 import { quickAskShortcut, pttKey, type ipc } from '@x/shared';
-import { RunEvent } from '@x/shared/src/runs.js';
-import type { ToolUIPart } from 'ai';
 import './App.css'
-import z from 'zod';
 import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, Plus, HistoryIcon, MessageSquare } from 'lucide-react';
 import { cn, compactPath, parentPath } from '@/lib/utils';
 import { SPACES_ENABLED } from '@/lib/feature-flags';
@@ -19,11 +16,7 @@ import { useSidebarShortcut } from '@/hooks/use-sidebar-shortcut';
 import { useTitlebarTabsClearance } from '@/hooks/use-titlebar-tabs-clearance';
 import { MarkdownEditor, type MarkdownEditorHandle } from './components/markdown-editor';
 import { AssistantWorkspace } from './components/assistant/assistant-workspace';
-import { ASSISTANT_LAYOUT_KEY, chatLocation, defaultWindowSize, restoreAssistantLayout, useAssistantLayout, type ChatLocation } from './lib/assistant-layout';
-import { ASSISTANT_TABS_KEY, createAssistantTab, readAssistantPreference, restoreAssistantTabs, writeAssistantPreference } from './lib/assistant-dock';
 import { useSessionChat } from '@/hooks/useSessionChat';
-import { subscribeSessionFeed } from '@/lib/session-chat/feed';
-import { queuedMessageText } from './components/chat-session';
 // Value import: the Home to-do surface mounts a standalone composer directly
 // (not tab-bound); chat tabs render theirs through ChatSessionComposer.
 import { ChatInputWithMentions, type CallPreset, type PermissionMode, type StagedAttachment, type ModelSelection } from './components/chat-input-with-mentions';
@@ -60,7 +53,6 @@ import {
 } from '@/components/ai-elements/prompt-input';
 import { splitMentions } from '@/lib/mention-payload';
 
-import { ToolPermissionAutoDecisionEvent, ToolPermissionRequestEvent, AskHumanRequestEvent } from '@x/shared/src/runs.js';
 import {
   SidebarInset,
   SidebarProvider,
@@ -77,7 +69,7 @@ import { UpdateCard } from "@/components/update-card"
 import { BillingErrorDialog } from "@/components/billing-error-dialog"
 import { CreditCelebration } from "@/components/credit-celebration"
 import { matchBillingError, type BillingErrorMatch } from "@/lib/billing-error"
-import { dispatchCreditExhausted, dispatchCreditReplenished } from "@/lib/credit-status"
+import { dispatchCreditExhausted } from "@/lib/credit-status"
 import { splitFrontmatter, joinFrontmatter } from '@/lib/frontmatter'
 import { extractConferenceLink } from '@/lib/calendar-event'
 import { OnboardingModal } from '@/components/onboarding'
@@ -90,26 +82,20 @@ import { LiveNoteSidebar } from '@/components/live-note-sidebar'
 import { BackgroundTaskDetail } from '@/components/background-task-detail'
 import { BrowserPane } from '@/components/browser-pane/BrowserPane'
 import { VersionHistoryPanel } from '@/components/version-history-panel'
-import { TabBar, type ChatTab } from '@/components/tab-bar'
-import { closeTabs } from '@/lib/close-tabs'
+import { TabBar } from '@/components/tab-bar'
 import { CaffeinateToggle } from '@/components/caffeinate-toggle'
 import {
   type ChatMessage,
-  type ChatViewportAnchorState,
   type ChatTabViewState,
   type ConversationItem,
-  createEmptyChatTabViewState,
   getToolDisplayName,
   inferRunTitleFromMessage,
   isChatMessage,
   isErrorMessage,
   isToolCall,
-  normalizeToolInput,
 } from '@/lib/chat-conversation'
-import { COMPOSIO_DISPLAY_NAMES as composioDisplayNames } from '@x/shared/src/composio.js'
 import { COMMAND_CENTER_CHAT_SENTINEL } from '@x/shared/src/home-threads.js'
-import { isChatListSession } from '@x/shared/src/sessions.js'
-import type { SessionOrigin, SpaceThreadOrigin } from '@x/shared/src/origins.js'
+import type { SpaceThreadOrigin } from '@x/shared/src/origins.js'
 import { toast } from "@/components/kit/toast"
 import { useVoiceMode } from '@/hooks/useVoiceMode'
 import { CALL_VOICE_HOLDER, acquireVoice, releaseVoice, useVoiceOwner, voiceOwnerId } from '@/lib/voice-ownership'
@@ -138,10 +124,15 @@ import { useKnowledgeActions } from '@/app/use-knowledge-actions'
 import { useViewState } from '@/app/use-view-state'
 import { useNavigation } from '@/app/use-navigation'
 import { useAssistantNavigation } from '@/app/use-assistant-navigation'
+import { useChatTabs } from '@/app/use-chat-tabs'
+import { useChatPlacement } from '@/app/use-chat-placement'
+import { useChatRunState } from '@/app/use-chat-run-state'
+import { useChatRun } from '@/app/use-chat-run'
+import { useChatControls } from '@/app/use-chat-controls'
+import { useHomeComposer } from '@/app/use-home-composer'
 import { BASES_DEFAULT_TAB_PATH, getBaseName, isBaseFilePath, isUntitledPlaceholderName } from '@/app/files'
 import type { AppMode, Section } from '@/app/view-state'
 
-type RunEventType = z.infer<typeof RunEvent>
 
 const DEFAULT_CHAT_PANE_WIDTH = 460
 
@@ -320,42 +311,6 @@ const buildBgTaskSetupPrompt = (description: string) =>
 
 const buildBgTaskEditPrompt = (slug: string) =>
   `Let's tweak the background task \`${slug}\`. Please load the \`background-task\` skill first, read the task's current \`bg-tasks/${slug}/task.yaml\`, then ask me what I want to change.`
-
-// The renderer displays our internal (flat) usage shape that arrives over IPC,
-// not the AI SDK's restructured LanguageModelUsage (nested token details).
-type UsageSummary = {
-  inputTokens?: number
-  outputTokens?: number
-  totalTokens?: number
-  reasoningTokens?: number
-  cachedInputTokens?: number
-}
-
-const normalizeUsage = (usage?: UsageSummary | null): UsageSummary | null => {
-  if (!usage) return null
-  const hasNumbers = Object.values(usage).some((value) => typeof value === 'number')
-  if (!hasNumbers) return null
-  const inputTokens = usage.inputTokens ?? 0
-  const outputTokens = usage.outputTokens ?? 0
-  const reasoningTokens = usage.reasoningTokens ?? 0
-  const totalTokens = usage.totalTokens ?? inputTokens + outputTokens + reasoningTokens
-  return {
-    inputTokens,
-    outputTokens,
-    totalTokens,
-    cachedInputTokens: usage.cachedInputTokens ?? 0,
-    reasoningTokens,
-  }
-}
-
-/** A snapshot of which view the user is on */
-// Where the Home composer's next send goes — set by the list's ＋/reply
-// affordances, shown as a destination chip. Null = plain assistant chat.
-export type HomeComposeTarget =
-  | { kind: 'todo'; prefill?: string }
-  | { kind: 'sub'; parentKey: string; parentText: string; prefill?: string }
-  | { kind: 'comment'; key: string; itemText: string; quote?: string }
-  | { kind: 'chatReply'; sessionId: string; title: string; quote?: string }
 
 /** The titlebar's fixed top-left cluster. The sidebar no longer collapses
     (2026-11-06: Spaces | Local replaced the toggle, see AppModeTabs), so it
@@ -553,19 +508,18 @@ function App() {
   // Pending app-navigation result to process once navigation functions are ready
   const pendingAppNavRef = useRef<Record<string, unknown> | null>(null)
 
-  // Chat state
-  const [, setMessage] = useState<string>('')
-  const [conversation, setConversation] = useState<ConversationItem[]>([])
+  // The active chat's run: the session chat and the legacy run state (app/use-chat-run-state.ts).
+  const runState = useChatRunState()
+  const {
+    setMessage, conversation, setConversation, currentAssistantMessage, setCurrentAssistantMessage,
+    runId, setRunId, sessionChat, runIdRef, loadRunRequestIdRef, setIsProcessing, processingRunIds, isStopping, setIsStopping,
+    activeIsProcessing, activeIsReasoning, activeIsWaitingOnHuman, sessionLoadErrorItems, agentId, presetMessage, setPresetMessage,
+    pendingAskHumanRequests, setPendingAskHumanRequests, allPermissionRequests, setAllPermissionRequests,
+    permissionResponses, setPermissionResponses, autoPermissionDecisions, setAutoPermissionDecisions,
+  } = runState
   const [billingErrorMatch, setBillingErrorMatch] = useState<BillingErrorMatch | null>(null)
   const [billingErrorOpen, setBillingErrorOpen] = useState(false)
   const handledBillingErrorIdsRef = useRef<Set<string>>(new Set())
-  const [currentAssistantMessage, setCurrentAssistantMessage] = useState<string>('')
-  const [, setModelUsage] = useState<UsageSummary | null>(null)
-  const [runId, setRunId] = useState<string | null>(null)
-  // New runtime: the active session's chat data + actions. All logic lives in
-  // SessionChatStore (tested headlessly); the hook is a thin subscription.
-  // runId IS the session id in the sessions runtime.
-  const sessionChat = useSessionChat(runId)
 
   // The companion's OWN conversation binding. The hover bar, the Skipper,
   // and every call talk to THIS session — never to whatever chat the app
@@ -621,30 +575,6 @@ function App() {
       return
     }
   }, [billingWatchedConversation, sessionChat.chatState, sessionChat.sessionId])
-  const runIdRef = useRef<string | null>(null)
-  const loadRunRequestIdRef = useRef(0)
-  const [isProcessing, setIsProcessing] = useState(false)
-  const [processingRunIds, setProcessingRunIds] = useState<Set<string>>(new Set())
-  const processingRunIdsRef = useRef<Set<string>>(new Set())
-  const streamingBuffersRef = useRef<Map<string, { assistant: string }>>(new Map())
-  const [isStopping, setIsStopping] = useState(false)
-  const [, setStopClickedAt] = useState<number | null>(null)
-  // Sessions runtime: whole-turn liveness drives the composer Stop control
-  // and running indicator. Model reasoning is a narrower state used only to
-  // label that indicator "Thinking..." while reasoning is actually streaming.
-  const activeIsProcessing = sessionChat.chatState?.isProcessing ?? isProcessing
-  const activeIsReasoning = sessionChat.chatState?.isReasoning ?? false
-  const activeIsWaitingOnHuman = sessionChat.chatState?.isWaitingOnHuman ?? false
-  // (The in-flight-reply mirrors — pill response panel, fallback speech,
-  // quick-ask state — read the HOVER session's store, declared above.)
-  // A failed session load must be visible, not a blank chat.
-  const sessionLoadErrorItems = React.useMemo<ConversationItem[]>(() => (
-    sessionChat.error
-      ? [{ id: 'session-load-error', kind: 'error', message: `Failed to load chat: ${sessionChat.error}`, timestamp: 0 }]
-      : []
-  ), [sessionChat.error])
-  const [agentId] = useState<string>('copilot')
-  const [presetMessage, setPresetMessage] = useState<string | undefined>(undefined)
 
   // Voice mode state
   const [voiceAvailable, setVoiceAvailable] = useState(false)
@@ -1186,7 +1116,7 @@ function App() {
       hoverRunIdRef.current = null
       setHoverRunId(null)
     }
-  }, [video, setPttState])
+  }, [video, setPttState, runIdRef])
 
   // ONE hover mode: the ⌥⇧Space relay (chord, tray item, the card's tuck
   // handle), the composer's call button, the Home Skipper, and the
@@ -1296,6 +1226,10 @@ function App() {
     } else {
       void startCall(preset)
     }
+  // chatTabsRef, activeChatTabIdRef and setChatTabs come from useChatTabs,
+  // called further down (2026-12-12, "splitting App.tsx" step 4). They are
+  // stable and read only when this runs, so they stay out of the list.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [startHoverCall, startCall])
 
   // The user-mute half that lives in the video pipeline: stop sampling
@@ -2017,6 +1951,8 @@ function App() {
     } finally {
       pendingVoiceInputRef.current = false
     }
+  // As above: useChatTabs' refs and setChatTabs are stable and declared further down.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [video])
   handleHoverSubmitRef.current = handleHoverSubmit
 
@@ -2097,149 +2033,6 @@ function App() {
     }
   }, [])
 
-  // Runs history state
-  // origin: what owns the session when something outside the runtime does
-  // (a space thread). Lists that show "your chats" filter on it via
-  // isChatListSession; lookups by id (tab titles, hover) use the full list.
-  type RunListItem = { id: string; title?: string; createdAt: string; modifiedAt: string; agentId: string; useCase?: string; origin?: SessionOrigin }
-  const [runs, setRuns] = useState<RunListItem[]>([])
-
-  // Chat tab state
-  const [chatTabs, setChatTabs] = useState<ChatTab[]>(() => {
-    // Only chats that were showing somewhere come back; a chat has no
-    // identity of its own until its first message, and a hidden sent one is
-    // reachable from history.
-    const restored = restoreAssistantTabs(readAssistantPreference(ASSISTANT_TABS_KEY))
-    const layout = restoreAssistantLayout(readAssistantPreference(ASSISTANT_LAYOUT_KEY), restored.map((tab) => tab.id))
-    const placed = restored.filter((tab) => chatLocation(layout, tab.id))
-    if (placed.length) return placed
-    return [{ id: 'default-chat-tab', runId: null, chatId: crypto.randomUUID() }]
-  })
-  const { layout: assistantLayout, dispatch: dispatchAssistantLayout, place: placeAssistantChat } = useAssistantLayout(chatTabs.map((tab) => tab.id))
-  const [assistantPageHost, setAssistantPageHost] = useState<HTMLDivElement | null>(null)
-  const [assistantHeaderHost, setAssistantHeaderHost] = useState<HTMLDivElement | null>(null)
-  const chatTabsRef = useRef(chatTabs)
-  chatTabsRef.current = chatTabs
-  // A tab's current chat identity (see ChatTab.chatId). Session-scoped maps
-  // below are keyed by chatId, not tab id, so rebinding a tab to another
-  // session can never leak the previous chat's draft/model/effort into it.
-  const chatIdForTab = useCallback((tabId: string) => (
-    chatTabsRef.current.find((t) => t.id === tabId)?.chatId ?? tabId
-  ), [])
-  const [activeChatTabId, setActiveChatTabId] = useState(() => {
-    const saved = readAssistantPreference('rowboat-assistant-active-tab')
-    if (saved && chatTabs.some((tab) => tab.id === saved)) return saved
-    return assistantLayout.focused ?? assistantLayout.assistant ?? chatTabs[0].id
-  })
-  useEffect(() => {
-    writeAssistantPreference(ASSISTANT_TABS_KEY, JSON.stringify(chatTabs))
-    writeAssistantPreference('rowboat-assistant-active-tab', activeChatTabId)
-  }, [chatTabs, activeChatTabId])
-  const [chatViewStateByTab, setChatViewStateByTab] = useState<Record<string, ChatTabViewState>>({
-    'default-chat-tab': createEmptyChatTabViewState(),
-  })
-  const chatViewStateByTabRef = useRef(chatViewStateByTab)
-  const chatDraftsRef = useRef(new Map<string, string>())
-  const draftsRestoredRef = useRef(false)
-  if (!draftsRestoredRef.current) {
-    draftsRestoredRef.current = true
-    for (const tab of chatTabs) {
-      const draft = readAssistantPreference(`rowboat-assistant-draft:${tab.chatId}`)
-      if (draft) chatDraftsRef.current.set(tab.chatId, draft)
-    }
-  }
-  const creatingSessionByChatRef = useRef(new Map<string, Promise<{ sessionId: string }>>())
-  // Per-tab selection (model + effort as ONE value) — the composer reports
-  // every change (settings seed included) and reads it back on remount, so
-  // a tab's selection survives tab switches for the life of the app.
-  const selectionByTabRef = useRef(new Map<string, { provider: string; model: string; effort?: 'low' | 'medium' | 'high' }>())
-  // Work directory is per-chat. Keyed by tab id; null/absent means none set.
-  const [workDirByTab, setWorkDirByTab] = useState<Record<string, string | null>>({})
-  const workDirByTabRef = useRef(workDirByTab)
-  workDirByTabRef.current = workDirByTab
-  const [toolOpenByTab, setToolOpenByTab] = useState<Record<string, Record<string, boolean>>>({})
-  const [chatViewportAnchorByTab, setChatViewportAnchorByTab] = useState<Record<string, ChatViewportAnchorState>>({})
-  const activeChatTabIdRef = useRef(activeChatTabId)
-  activeChatTabIdRef.current = activeChatTabId
-  const setChatDraftForTab = useCallback((tabId: string, text: string) => {
-    const chatId = chatIdForTab(tabId)
-    if (text) {
-      chatDraftsRef.current.set(chatId, text)
-    } else {
-      chatDraftsRef.current.delete(chatId)
-    }
-    writeAssistantPreference(`rowboat-assistant-draft:${chatId}`, text || null)
-  }, [chatIdForTab])
-  // Persist a run's work directory to its per-run sidecar config file. The agent
-  // runtime reads this same file (config/workdir-<runId>.json) on each turn.
-  const persistRunWorkDir = useCallback(async (runId: string, value: string | null) => {
-    try {
-      await window.ipc.invoke('workspace:writeFile', {
-        path: `config/workdir-${runId}.json`,
-        data: JSON.stringify(value ? { path: value } : {}, null, 2),
-      })
-    } catch (err) {
-      // Best effort: the chat still runs in the folder; only remembering it for next time failed.
-      console.error('Failed to persist work directory for run', runId, err)
-    }
-  }, [])
-  // Read a run's persisted work directory (used when (re)opening a run into a tab).
-  const loadRunWorkDir = useCallback(async (runId: string): Promise<string | null> => {
-    try {
-      const result = await window.ipc.invoke('workspace:readFile', { path: `config/workdir-${runId}.json` })
-      const parsed = JSON.parse(result.data)
-      const value = typeof parsed?.path === 'string' ? parsed.path.trim() : ''
-      return value || null
-    } catch {
-      return null
-    }
-  }, [])
-  const setTabWorkDir = useCallback((tabId: string, value: string | null) => {
-    setWorkDirByTab((prev) => ({ ...prev, [tabId]: value }))
-    // If the tab is already bound to a run, persist immediately so the change
-    // applies to that chat's subsequent messages.
-    const runId = chatTabsRef.current.find((t) => t.id === tabId)?.runId
-    if (runId) void persistRunWorkDir(runId, value)
-  }, [persistRunWorkDir])
-  // `undefined` = no explicit user choice — TurnConversation then applies the
-  // per-tool default (coding-run cards open, everything else closed).
-  const isToolOpenForTab = useCallback((tabId: string, toolId: string): boolean | undefined => {
-    return toolOpenByTab[tabId]?.[toolId]
-  }, [toolOpenByTab])
-  const setToolOpenForTab = useCallback((tabId: string, toolId: string, open: boolean) => {
-    setToolOpenByTab((prev) => {
-      const prevForTab = prev[tabId] ?? {}
-      if (prevForTab[toolId] === open) return prev
-      return {
-        ...prev,
-        [tabId]: {
-          ...prevForTab,
-          [toolId]: open,
-        },
-      }
-    })
-  }, [])
-  const setChatViewportAnchor = useCallback((tabId: string, messageId: string | null) => {
-    setChatViewportAnchorByTab((prev) => {
-      const prevForTab = prev[tabId]
-      return {
-        ...prev,
-        [tabId]: {
-          messageId,
-          requestKey: (prevForTab?.requestKey ?? 0) + 1,
-        },
-      }
-    })
-  }, [])
-  const getChatTabTitle = useCallback((tab: ChatTab) => {
-    if (!tab.runId) {
-      const draft = chatDraftsRef.current.get(tab.chatId)?.trim()
-      return draft ? `Draft: ${draft.slice(0, 48)}` : 'New chat'
-    }
-    return runs.find(r => r.id === tab.runId)?.title || '(Untitled chat)'
-  }, [runs])
-
-
   // The Code section is a page like every other section (it was once derived
   // from a sentinel entry in an editor-style tab strip, which bulk clears
   // couldn't close — the root of a family of stuck-UI navigation bugs).
@@ -2258,87 +2051,6 @@ function App() {
   const [codeSessionLocks, setCodeSessionLocks] = useState<Record<string, { cwd: string; agent: 'claude' | 'codex'; codeModeEnabled?: boolean }>>({})
   const codeSessionLocksRef = useRef(codeSessionLocks)
   codeSessionLocksRef.current = codeSessionLocks
-
-  // Pending requests state
-  const [, setPendingPermissionRequests] = useState<Map<string, z.infer<typeof ToolPermissionRequestEvent>>>(new Map())
-  const [pendingAskHumanRequests, setPendingAskHumanRequests] = useState<Map<string, z.infer<typeof AskHumanRequestEvent>>>(new Map())
-  // Track ALL permission requests (for rendering with response status)
-  const [allPermissionRequests, setAllPermissionRequests] = useState<Map<string, z.infer<typeof ToolPermissionRequestEvent>>>(new Map())
-  // Track permission responses (toolCallId -> response)
-  const [permissionResponses, setPermissionResponses] = useState<Map<string, 'approve' | 'deny'>>(new Map())
-  const [autoPermissionDecisions, setAutoPermissionDecisions] = useState<Map<string, z.infer<typeof ToolPermissionAutoDecisionEvent>>>(new Map())
-
-  useEffect(() => {
-    chatViewStateByTabRef.current = chatViewStateByTab
-  }, [chatViewStateByTab])
-
-  useEffect(() => {
-    const snapshot: ChatTabViewState = {
-      runId,
-      conversation,
-      currentAssistantMessage,
-      // The legacy mirrors this snapshot is built from never carried usage,
-      // so inactive tabs showed zero tokens; take it from the live session
-      // store instead.
-      sessionUsage: sessionChat.chatState?.sessionUsage ?? {},
-      pendingAskHumanRequests: new Map(pendingAskHumanRequests),
-      allPermissionRequests: new Map(allPermissionRequests),
-      permissionResponses: new Map(permissionResponses),
-      autoPermissionDecisions: new Map(autoPermissionDecisions),
-    }
-    const liveSnapshot = sessionChat.sessionId === runId && sessionChat.chatState
-      ? { runId, ...sessionChat.chatState } : snapshot
-    setChatViewStateByTab((prev) => ({ ...prev, [activeChatTabId]: liveSnapshot }))
-  }, [
-    activeChatTabId,
-    runId,
-    conversation,
-    currentAssistantMessage,
-    sessionChat.chatState,
-    sessionChat.sessionId,
-    pendingAskHumanRequests,
-    allPermissionRequests,
-    permissionResponses,
-    autoPermissionDecisions,
-  ])
-
-  useEffect(() => {
-    const tabIds = new Set(chatTabs.map((tab) => tab.id))
-    setChatViewStateByTab((prev) => {
-      let changed = false
-      const next: Record<string, ChatTabViewState> = {}
-      for (const [tabId, state] of Object.entries(prev)) {
-        if (tabIds.has(tabId)) {
-          next[tabId] = state
-        } else {
-          changed = true
-        }
-      }
-      for (const tabId of tabIds) {
-        if (!next[tabId]) {
-          next[tabId] = createEmptyChatTabViewState()
-          changed = true
-        }
-      }
-      return changed ? next : prev
-    })
-  }, [chatTabs])
-
-  useEffect(() => {
-    const tabIds = new Set(chatTabs.map((tab) => tab.id))
-    setChatViewportAnchorByTab((prev) => {
-      let changed = false
-      const next: Record<string, ChatViewportAnchorState> = {}
-      for (const [tabId, state] of Object.entries(prev)) {
-        if (tabIds.has(tabId)) {
-          next[tabId] = state
-        } else {
-          changed = true
-        }
-      }
-      return changed ? next : prev
-    })
-  }, [chatTabs])
 
   // Workspace root for full paths
   const [workspaceRoot, setWorkspaceRoot] = useState<string>('')
@@ -2359,96 +2071,17 @@ function App() {
   const { tree, setTree, setExpandedPaths, recentWikiFiles, loadDirectory, mentionableFiles,
     knowledgeFilePaths, knowledgeFilePathsKey, visibleKnowledgeFiles } = knowledgeTree
 
-  // Keep runIdRef in sync with runId state (for use in event handlers to avoid stale closures)
-  useEffect(() => {
-    runIdRef.current = runId
-  }, [runId])
-
-  // Keep processingRunIdsRef in sync for use in async callbacks
-  useEffect(() => {
-    processingRunIdsRef.current = processingRunIds
-  }, [processingRunIds])
-
-  // Sync active run streaming UI with background processing tracking.
-  // Depend on both runId and processingRunIds so we don't miss late/early event ordering.
-  useEffect(() => {
-    if (!runId) {
-      setIsProcessing(false)
-      setIsStopping(false)
-      setStopClickedAt(null)
-      setCurrentAssistantMessage('')
-      return
-    }
-    const isRunProcessing = processingRunIds.has(runId)
-    setIsProcessing(isRunProcessing)
-    if (isRunProcessing) {
-      const buffer = streamingBuffersRef.current.get(runId)
-      setCurrentAssistantMessage(buffer?.assistant ?? '')
-    } else {
-      setIsStopping(false)
-      setStopClickedAt(null)
-      setCurrentAssistantMessage('')
-      streamingBuffersRef.current.delete(runId)
-    }
-  }, [runId, processingRunIds])
-
-  // Load runs list (all pages)
-  const loadRuns = useCallback(async () => {
-    try {
-      const { sessions } = await window.ipc.invoke('sessions:list', {})
-      setRuns(sessions.map((entry) => ({
-        id: entry.sessionId,
-        title: entry.title ?? 'New chat',
-        createdAt: entry.createdAt,
-        modifiedAt: entry.updatedAt,
-        agentId: entry.lastAgentId ?? 'copilot',
-        ...(entry.origin ? { origin: entry.origin } : {}),
-      })))
-    } catch (err) {
-      console.error('Failed to load sessions:', err)
-    }
-  }, [])
-
-  // Load runs on mount
-  useEffect(() => {
-    loadRuns()
-  }, [loadRuns])
-
-  // Keep the runs list live: the session index publishes index-changed on
-  // every write (session created, turn settled, title change, delete), so the
-  // list stays current without re-fetching.
-  useEffect(() => {
-    return subscribeSessionFeed((event) => {
-      if (event.kind !== 'index-changed') return
-      setRuns((prev) => {
-        if (event.entry === null) {
-          return prev.filter((run) => run.id !== event.sessionId)
-        }
-        const next: RunListItem = {
-          id: event.entry.sessionId,
-          title: event.entry.title ?? 'New chat',
-          createdAt: event.entry.createdAt,
-          modifiedAt: event.entry.updatedAt,
-          agentId: event.entry.lastAgentId ?? 'copilot',
-          ...(event.entry.origin ? { origin: event.entry.origin } : {}),
-        }
-        // Re-sort: chat-header slices the top of this list without sorting,
-        // so it must stay newest-first like sessions:list.
-        const recency = (run: RunListItem) => {
-          const ms = new Date(run.modifiedAt).getTime()
-          return Number.isNaN(ms) ? 0 : ms
-        }
-        return [...prev.filter((run) => run.id !== next.id), next]
-          .sort((a, b) => recency(b) - recency(a))
-      })
-    })
-  }, [])
-
-  // The person's own chats — what every "recent chats" surface lists. Space
-  // threads and other owned sessions stay in `runs` (tab titles, the history
-  // pane's explicit filter) but out of these. One predicate, applied to the
-  // seed and to every feed event above, so seed and feed never disagree.
-  const chatRuns = useMemo(() => runs.filter(isChatListSession), [runs])
+  // The chat tabs, their per-chat state, and the sessions list (app/use-chat-tabs.ts).
+  const chatTabsState = useChatTabs({
+    activeRun: { runId, conversation, currentAssistantMessage, sessionChat, pendingAskHumanRequests, allPermissionRequests, permissionResponses, autoPermissionDecisions },
+  })
+  const {
+    runs, setRuns, chatRuns, loadRuns, chatTabs, setChatTabs, chatTabsRef, assistantLayout, dispatchAssistantLayout, placeAssistantChat,
+    assistantPageHost, setAssistantPageHost, assistantHeaderHost, setAssistantHeaderHost, chatIdForTab,
+    activeChatTabId, activeChatTabIdRef, chatViewStateByTab, chatDraftsRef, creatingSessionByChatRef, selectionByTabRef,
+    workDirByTab, workDirByTabRef, setWorkDirByTab, setChatDraftForTab, persistRunWorkDir, loadRunWorkDir, setTabWorkDir,
+    isToolOpenForTab, setToolOpenForTab, chatViewportAnchorByTab, setChatViewportAnchor, getChatTabTitle,
+  } = chatTabsState
 
   // Background tasks: the bg-task summaries and the scheduled agents (app/use-background-tasks.ts).
   const { backgroundTasks, bgTaskSummaries, loadBgTaskSummaries, loadBackgroundTasks, handleToggleBackgroundTask } = useBackgroundTasks()
@@ -2464,451 +2097,13 @@ function App() {
     versionHistoryPath, setVersionHistoryPath, viewingHistoricalVersion, setViewingHistoricalVersion,
     baseConfigByPath, setBaseConfigByPath, handleBaseConfigChange, saveTabMarkdown, handleImageUpload,
   } = editor
-  // Switch the active session. The useSessionChat hook loads and follows the
-  // conversation; this only resets composer/tab state.
-  const loadRun = useCallback(async (id: string) => {
-    const requestId = (loadRunRequestIdRef.current += 1)
-    setConversation([])
-    setCurrentAssistantMessage('')
-    setRunId(id)
-    setMessage('')
-    setIsProcessing(false)
-    setIsStopping(false)
-    setStopClickedAt(null)
-    setPendingPermissionRequests(new Map())
-    setPendingAskHumanRequests(new Map())
-    setAllPermissionRequests(new Map())
-    setPermissionResponses(new Map())
-    setAutoPermissionDecisions(new Map())
-    try {
-      // Restore the session's per-chat work directory into the tab BOUND to
-      // this run when one exists — targeting the active tab is racy under
-      // fast switching (the guard below narrows but can't close the gap).
-      const tabId = chatTabsRef.current.find((t) => t.runId === id)?.id
-        ?? activeChatTabIdRef.current
-      const wd = await loadRunWorkDir(id)
-      if (loadRunRequestIdRef.current !== requestId) return
-      setWorkDirByTab((prev) => ({ ...prev, [tabId]: wd }))
-    } catch (err) {
-      console.error('Failed to load session work dir:', err)
-    }
-  }, [loadRunWorkDir])
+  // The active run's lifecycle: switching sessions and the runs:events handler (app/use-chat-run.ts).
+  const { loadRun } = useChatRun({
+    runState, pendingAppNavRef,
+    tabs: { setToolOpenForTab, activeChatTabIdRef, chatTabsRef, setRuns, loadRuns, loadRunWorkDir, setWorkDirByTab },
+    voice: { voiceTextBufferRef, spokenIndexRef, ttsRef, ttsEnabledRef, setAssistantCaption },
+  })
   loadRunRef.current = loadRun
-
-  const getStreamingBuffer = useCallback((id: string) => {
-    const existing = streamingBuffersRef.current.get(id)
-    if (existing) return existing
-    const next = { assistant: '' }
-    streamingBuffersRef.current.set(id, next)
-    return next
-  }, [])
-
-  const appendStreamingBuffer = useCallback((id: string, delta: string) => {
-    if (!delta) return
-    const buffer = getStreamingBuffer(id)
-    buffer.assistant += delta
-  }, [getStreamingBuffer])
-
-  const clearStreamingBuffer = useCallback((id: string) => {
-    streamingBuffersRef.current.delete(id)
-  }, [])
-
-  const handleRunEvent = useCallback((event: RunEventType) => {
-    const activeRunId = runIdRef.current
-    const isActiveRun = event.runId === activeRunId
-
-    console.log('Run event:', event.type, event)
-
-    switch (event.type) {
-      case 'run-processing-start':
-        setProcessingRunIds(prev => {
-          const next = new Set(prev)
-          next.add(event.runId)
-          return next
-        })
-        if (!isActiveRun) return
-        setIsProcessing(true)
-        setModelUsage(null)
-        // Reset voice buffer for new response
-        voiceTextBufferRef.current = ''
-        spokenIndexRef.current = 0
-        break
-
-      case 'run-processing-end':
-        setProcessingRunIds(prev => {
-          const next = new Set(prev)
-          next.delete(event.runId)
-          return next
-        })
-        void loadRuns()
-        clearStreamingBuffer(event.runId)
-        if (!isActiveRun) return
-        setIsProcessing(false)
-        setIsStopping(false)
-        setStopClickedAt(null)
-        break
-
-      case 'start':
-        // Run creation alone isn't a turn. Code-session runs are created when
-        // the session is (no message follows until the user sends one), so
-        // marking them processing here would never be cleared — and wedge the
-        // composer (Stop shown, send blocked) once the session binds a chat tab.
-        if (event.useCase === 'code_session') return
-        setProcessingRunIds(prev => {
-          if (prev.has(event.runId)) return prev
-          const next = new Set(prev)
-          next.add(event.runId)
-          return next
-        })
-        if (!isActiveRun) return
-        setIsProcessing(true)
-        setCurrentAssistantMessage('')
-        setModelUsage(null)
-        break
-
-      case 'llm-stream-event':
-        {
-          const llmEvent = event.event
-          // Fallback: if processing-start is missed/out-of-order, stream activity still means run is active.
-          setProcessingRunIds(prev => {
-            if (prev.has(event.runId)) return prev
-            const next = new Set(prev)
-            next.add(event.runId)
-            return next
-          })
-          if (!isActiveRun) {
-            if (llmEvent.type === 'text-delta' && llmEvent.delta) {
-              appendStreamingBuffer(event.runId, llmEvent.delta)
-            }
-            return
-          }
-          setIsProcessing(true)
-          if (llmEvent.type === 'text-delta' && llmEvent.delta) {
-            appendStreamingBuffer(event.runId, llmEvent.delta)
-            setCurrentAssistantMessage(prev => prev + llmEvent.delta)
-
-            // Extract <voice> tags and send to TTS when enabled
-            voiceTextBufferRef.current += llmEvent.delta
-            const remaining = voiceTextBufferRef.current.substring(spokenIndexRef.current)
-            const voiceRegex = /<voice>([\s\S]*?)<\/voice>/g
-            let voiceMatch: RegExpExecArray | null
-            while ((voiceMatch = voiceRegex.exec(remaining)) !== null) {
-              const voiceContent = voiceMatch[1].trim()
-              console.log('[voice] extracted voice tag:', voiceContent)
-              if (voiceContent && ttsEnabledRef.current) {
-                ttsRef.current.speak(voiceContent)
-                setAssistantCaption(voiceContent)
-              }
-              spokenIndexRef.current += voiceMatch.index + voiceMatch[0].length
-            }
-          } else if (llmEvent.type === 'tool-call') {
-            setConversation(prev => [...prev, {
-              id: llmEvent.toolCallId || `tool-${Date.now()}`,
-              name: llmEvent.toolName || 'tool',
-              input: normalizeToolInput(llmEvent.input as ToolUIPart['input']),
-              status: 'running',
-              timestamp: Date.now(),
-            }])
-          } else if (llmEvent.type === 'finish-step') {
-            const nextUsage = normalizeUsage(llmEvent.usage)
-            if (nextUsage) {
-              setModelUsage(nextUsage)
-              dispatchCreditReplenished()
-            }
-          }
-        }
-        break
-
-      case 'message':
-        {
-          const msg = event.message
-          if (msg.role === 'user' && typeof msg.content === 'string') {
-            const inferredTitle = inferRunTitleFromMessage(msg.content)
-            if (inferredTitle) {
-              setRuns(prev => prev.map(run => (
-                run.id === event.runId && !run.title
-                  ? { ...run, title: inferredTitle }
-                  : run
-              )))
-            }
-          }
-          if (!isActiveRun) {
-            if (msg.role === 'assistant') {
-              clearStreamingBuffer(event.runId)
-            }
-            return
-          }
-          if (msg.role === 'assistant') {
-            setCurrentAssistantMessage(currentMsg => {
-              if (currentMsg) {
-                const cleanedContent = currentMsg.replace(/<\/?voice>/g, '')
-                setConversation(prev => {
-                  const exists = prev.some(m =>
-                    m.id === event.messageId && 'role' in m && m.role === 'assistant'
-                  )
-                  if (exists) return prev
-                  return [...prev, {
-                    id: event.messageId,
-                    role: 'assistant',
-                    content: cleanedContent,
-                    timestamp: Date.now(),
-                  }]
-                })
-              }
-              return ''
-            })
-            clearStreamingBuffer(event.runId)
-          }
-        }
-        break
-
-      case 'tool-invocation':
-        {
-          if (!isActiveRun) return
-          const parsedInput = normalizeToolInput(event.input)
-          setConversation(prev => {
-            let matched = false
-            const next = prev.map(item => {
-              if (
-                isToolCall(item)
-                && (event.toolCallId ? item.id === event.toolCallId : item.name === event.toolName)
-              ) {
-                matched = true
-                return { ...item, input: parsedInput, status: 'running' as const }
-              }
-              return item
-            })
-            if (!matched) {
-              next.push({
-                id: event.toolCallId ?? `tool-${Date.now()}`,
-                name: event.toolName,
-                input: parsedInput,
-                status: 'running',
-                timestamp: Date.now(),
-              })
-            }
-            return next
-          })
-          break
-        }
-
-      case 'tool-result':
-        {
-          if (!isActiveRun) return
-          setConversation(prev => {
-            let matched = false
-            const next = prev.map(item => {
-              if (
-                isToolCall(item)
-                && (event.toolCallId ? item.id === event.toolCallId : item.name === event.toolName)
-              ) {
-                matched = true
-                return {
-                  ...item,
-                  result: event.result as ToolUIPart['output'],
-                  status: 'completed' as const,
-                  // a code_agent_run finished — drop any lingering permission card
-                  pendingCodePermission: null,
-                }
-              }
-              return item
-            })
-            if (!matched) {
-              next.push({
-                id: event.toolCallId ?? `tool-${Date.now()}`,
-                name: event.toolName,
-                input: {},
-                result: event.result as ToolUIPart['output'],
-                status: 'completed',
-                timestamp: Date.now(),
-              })
-            }
-            return next
-          })
-
-          // Coding-run cards stay expanded after the run settles — the card is
-          // the primary output surface (the assistant only confirms in a line).
-          if (event.toolCallId && event.toolName !== 'code_agent_run') {
-            setToolOpenForTab(activeChatTabIdRef.current, event.toolCallId, false)
-          }
-
-          // Handle app-navigation tool results — trigger UI side effects
-          if (event.toolName === 'app-navigation') {
-            const result = event.result as { success?: boolean; action?: string; [key: string]: unknown } | undefined
-            if (result?.success) {
-              pendingAppNavRef.current = result
-            }
-          }
-
-          break
-        }
-
-      case 'tool-output-stream': {
-        if (!isActiveRun) return
-        setConversation(prev => prev.map(item => {
-          if (
-            isToolCall(item)
-            && item.id === event.toolCallId
-          ) {
-            if (!item.streamingOutput) {
-              setToolOpenForTab(activeChatTabIdRef.current, item.id, true)
-            }
-            return { ...item, streamingOutput: (item.streamingOutput ?? '') + event.output }
-          }
-          return item
-        }))
-        break
-      }
-
-      case 'tool-permission-request': {
-        if (!isActiveRun) return
-        const key = event.toolCall.toolCallId
-        setPendingPermissionRequests(prev => {
-          const next = new Map(prev)
-          next.set(key, event)
-          return next
-        })
-        setAllPermissionRequests(prev => {
-          const next = new Map(prev)
-          next.set(key, event)
-          return next
-        })
-        break
-      }
-
-      case 'tool-permission-response': {
-        if (!isActiveRun) return
-        setPendingPermissionRequests(prev => {
-          const next = new Map(prev)
-          next.delete(event.toolCallId)
-          return next
-        })
-        setPermissionResponses(prev => {
-          const next = new Map(prev)
-          next.set(event.toolCallId, event.response)
-          return next
-        })
-        break
-      }
-
-      case 'code-run-event': {
-        if (!isActiveRun) return
-        setConversation(prev => prev.map(item => {
-          if (isToolCall(item) && item.id === event.toolCallId) {
-            const existing = item.codeRunEvents ?? []
-            if (existing.length === 0) {
-              setToolOpenForTab(activeChatTabIdRef.current, item.id, true)
-            }
-            return { ...item, codeRunEvents: [...existing, event.event] }
-          }
-          return item
-        }))
-        break
-      }
-
-      case 'code-run-permission-request': {
-        if (!isActiveRun) return
-        setConversation(prev => prev.map(item => {
-          if (isToolCall(item) && item.id === event.toolCallId) {
-            setToolOpenForTab(activeChatTabIdRef.current, item.id, true)
-            return { ...item, pendingCodePermission: { requestId: event.requestId, ask: event.ask } }
-          }
-          return item
-        }))
-        break
-      }
-
-      case 'tool-permission-auto-decision': {
-        if (!isActiveRun) return
-        setAutoPermissionDecisions(prev => {
-          const next = new Map(prev)
-          next.set(event.toolCallId, event)
-          return next
-        })
-        break
-      }
-
-      case 'ask-human-request': {
-        if (!isActiveRun) return
-        const key = event.toolCallId
-        setPendingAskHumanRequests(prev => {
-          const next = new Map(prev)
-          next.set(key, event)
-          return next
-        })
-        break
-      }
-
-      case 'ask-human-response': {
-        if (!isActiveRun) return
-        setPendingAskHumanRequests(prev => {
-          const next = new Map(prev)
-          next.delete(event.toolCallId)
-          return next
-        })
-        break
-      }
-
-      case 'run-stopped':
-        setProcessingRunIds(prev => {
-          const next = new Set(prev)
-          next.delete(event.runId)
-          return next
-        })
-        clearStreamingBuffer(event.runId)
-        if (!isActiveRun) return
-        setIsProcessing(false)
-        setIsStopping(false)
-        setStopClickedAt(null)
-        // Clear pending requests since they've been aborted
-        setPendingPermissionRequests(new Map())
-        setPendingAskHumanRequests(new Map())
-        // Flush any streaming content as a message
-        setCurrentAssistantMessage(currentMsg => {
-          if (currentMsg) {
-            setConversation(prev => [...prev, {
-              id: `assistant-stopped-${Date.now()}`,
-              role: 'assistant',
-              content: currentMsg,
-              timestamp: Date.now(),
-            }])
-          }
-          return ''
-        })
-        break
-
-      case 'error':
-        setProcessingRunIds(prev => {
-          const next = new Set(prev)
-          next.delete(event.runId)
-          return next
-        })
-        clearStreamingBuffer(event.runId)
-        if (!isActiveRun) return
-        setIsProcessing(false)
-        setIsStopping(false)
-        setStopClickedAt(null)
-        setConversation(prev => [...prev, {
-          id: `error-${Date.now()}`,
-          kind: 'error',
-          message: event.error,
-          timestamp: Date.now(),
-        }])
-        if (!matchBillingError(event.error)) {
-          toast.error(event.error.split('\n')[0] || 'Model error')
-        }
-        console.error('Run error:', event.error)
-        break
-    }
-  }, [appendStreamingBuffer, clearStreamingBuffer, loadRuns])
-
-  // Listen to run events - use refs/callbacks to avoid stale closure issues.
-  useEffect(() => {
-    const cleanup = window.ipc.on('runs:events', ((event: unknown) => {
-      handleRunEvent(event as RunEventType)
-    }) as (event: null) => void)
-    return cleanup
-  }, [handleRunEvent])
 
   type MiddlePaneContextPayload =
     | { kind: 'note'; path: string; content: string }
@@ -3327,203 +2522,37 @@ function App() {
   }
   handlePromptSubmitRef.current = handlePromptSubmit
 
-  const handleComposioConnected = useCallback((toolkitSlug: string, tabId = activeChatTabId) => {
-    // Auto-send a continuation message when a Composio toolkit connects
-    const name = composioDisplayNames[toolkitSlug] || toolkitSlug
-    if (tabId !== activeChatTabIdRef.current) {
-      toast(`${name} connected successfully`, { description: 'Return to the original chat to continue.' })
-      return
-    }
-    handlePromptSubmitRef.current?.({ text: `${name} connected successfully.`, files: [] })
-  }, [activeChatTabId])
-
-  // The composer's stop state clears when the active turn settles.
-  useEffect(() => {
-    if (sessionChat.chatState && !sessionChat.chatState.isProcessing) {
-      setIsStopping(false)
-      setStopClickedAt(null)
-    }
-  }, [sessionChat.chatState])
-
-  const handleStop = useCallback(async () => {
-    if (!runId) return
-    const stoppedTabId = activeChatTabIdRef.current
-    const stoppedChatId = chatIdForTab(stoppedTabId)
-    setStopClickedAt(Date.now())
-    setIsStopping(true)
-    // Stopping the run must also silence it — the TTS queue holds segments
-    // that were already extracted from the stream and would keep playing
-    // long after the turn is aborted.
-    ttsRef.current.cancel()
-    setAssistantCaption('')
-    try {
-      // Stop drains the pending queue (queued messages must not auto-start
-      // after an explicit stop) — restore their text into the composer so
-      // nothing the user typed is lost.
-      const dequeued = await sessionChat.stop()
-      const drainedText = dequeued
-        .map((entry) => queuedMessageText(entry.message))
-        .filter(Boolean)
-        .join('\n\n')
-      if (drainedText) {
-        const draft = chatDraftsRef.current.get(stoppedChatId)?.trim()
-        const restored = draft ? `${draft}\n\n${drainedText}` : drainedText
-        chatDraftsRef.current.set(stoppedChatId, restored)
-        if (activeChatTabIdRef.current === stoppedTabId) setPresetMessage(restored)
-      }
-    } catch (error) {
-      console.error('Failed to stop turn:', error)
-    }
-  }, [runId, sessionChat, chatIdForTab])
+  // Stop, the queue, permission answers and Composio's continue (app/use-chat-controls.ts).
+  const {
+    handleComposioConnected, handleStop, handleRemoveQueued, handlePullQueued,
+    handlePermissionResponse, handleCodePermissionResponse, handleAskHumanResponse,
+  } = useChatControls({
+    runState, handlePromptSubmitRef,
+    tabs: { activeChatTabId, activeChatTabIdRef, chatIdForTab, chatDraftsRef },
+    voice: { ttsRef, setAssistantCaption },
+  })
   stopRunRef.current = handleStop
 
-  // Pending-queue chips (messages sent while the turn was running): ✕
-  // discards the message; clicking the chip body pulls it back out of the
-  // queue and into the composer for editing.
-  const handleRemoveQueued = useCallback((queueId: string) => {
-    sessionChat.removeQueued(queueId).catch((error) => {
-      console.error('Failed to remove queued message:', error)
-    })
-  }, [sessionChat])
-
-  const handlePullQueued = useCallback(async (queueId: string) => {
-    const targetTabId = activeChatTabIdRef.current
-    const targetChatId = chatIdForTab(targetTabId)
-    try {
-      const removed = await sessionChat.removeQueued(queueId)
-      const text = removed ? queuedMessageText(removed.message) : ''
-      if (text) {
-        const draft = chatDraftsRef.current.get(targetChatId)?.trim()
-        const restored = draft ? `${draft}\n\n${text}` : text
-        chatDraftsRef.current.set(targetChatId, restored)
-        if (activeChatTabIdRef.current === targetTabId) setPresetMessage(restored)
-      }
-    } catch (error) {
-      console.error('Failed to pull back queued message:', error)
-    }
-  }, [sessionChat, chatIdForTab])
-
-  const handlePermissionResponse = useCallback(async (
-    toolCallId: string,
-    subflow: string[],
-    response: 'approve' | 'deny',
-  ) => {
-    if (!runId) return
-
-    void subflow // subflows retired with the runs runtime
-    try {
-      await sessionChat.respondToPermission(
-        toolCallId,
-        response === 'approve' ? 'allow' : 'deny',
-      )
-    } catch (error) {
-      console.error('Failed to authorize permission:', error)
-    }
-  }, [runId, sessionChat])
-
-  // Answer a mid-run permission request from a code_agent_run coding turn. The
-  // pending ask lives on the tool call itself, so we optimistically clear it and
-  // tell main which decision the user picked (keyed by the request id).
-  const handleCodePermissionResponse = useCallback(async (
-    toolCallId: string,
-    requestId: string,
-    decision: 'allow_once' | 'allow_always' | 'reject',
-  ) => {
-    setConversation(prev => prev.map(item =>
-      isToolCall(item) && item.id === toolCallId
-        ? { ...item, pendingCodePermission: null }
-        : item
-    ))
-    try {
-      await window.ipc.invoke('codeRun:resolvePermission', { requestId, decision })
-    } catch (error) {
-      console.error('Failed to resolve code permission:', error)
-    }
-  }, [])
-
-  const handleAskHumanResponse = useCallback(async (toolCallId: string, subflow: string[], response: string) => {
-    if (!runId) return
-    void subflow // subflows retired with the runs runtime
-    try {
-      await sessionChat.answerAskHuman(toolCallId, response)
-    } catch (error) {
-      console.error('Failed to provide human input:', error)
-    }
-  }, [runId, sessionChat])
-
-  const dismissBrowserOverlay = useCallback(() => {
-    setIsBrowserOpen(false)
-  }, [])
-
-  const activateAssistantTab = useCallback((tab: ChatTab) => {
-    cancelRecordingIfActive()
-    setPresetMessage(chatDraftsRef.current.get(tab.chatId))
-    activeChatTabIdRef.current = tab.id
-    setActiveChatTabId(tab.id)
-    if (tab.runId) void loadRun(tab.runId)
-    else {
-      loadRunRequestIdRef.current += 1
-      setRunId(null)
-      setConversation([])
-      setCurrentAssistantMessage('')
-      setIsProcessing(false)
-      setIsStopping(false)
-      setPendingAskHumanRequests(new Map())
-      setAllPermissionRequests(new Map())
-      setPermissionResponses(new Map())
-      setAutoPermissionDecisions(new Map())
-    }
-  }, [cancelRecordingIfActive, loadRun])
-
-  useEffect(() => {
-    const initialTab = chatTabsRef.current.find((tab) => tab.id === activeChatTabIdRef.current)
-    if (initialTab?.runId) activateAssistantTab(initialTab)
-  }, [activateAssistantTab])
-
-  const addAssistantTab = useCallback((initialSelection?: ModelSelection | null, activate = true) => {
-    const tab = createAssistantTab()
-    if (initialSelection) selectionByTabRef.current.set(tab.chatId, initialSelection)
-    chatTabsRef.current = [...chatTabsRef.current, tab]
-    setChatTabs(chatTabsRef.current)
-    if (activate) activateAssistantTab(tab)
-    return tab
-  }, [activateAssistantTab])
-
-  const switchChatTab = useCallback((tabId: string) => {
-    const tab = chatTabsRef.current.find((entry) => entry.id === tabId)
-    if (!tab || tabId === activeChatTabIdRef.current) return
-    activateAssistantTab(tab)
-  }, [activateAssistantTab])
-
-  const closeChatTabs = useCallback((ids: string[]) => {
-    for (const id of ids) dispatchAssistantLayout({ type: 'close', id })
-    const next = closeTabs(chatTabsRef.current, activeChatTabIdRef.current, ids, (tab) => tab.id)
-    if (!next.activeId) return // Keep one chat, matching the tab strip's close rules.
-    switchChatTab(next.activeId)
-    chatTabsRef.current = next.tabs
-    setChatTabs(next.tabs)
-  }, [switchChatTab, dispatchAssistantLayout])
-
-  // Closing a chat from a container drops its tab: a sent conversation lives
-  // on in history; an unsent one had no identity to keep.
-  const closeAssistantChat = useCallback((id: string) => {
-    const tab = chatTabsRef.current.find((entry) => entry.id === id)
-    if (tab && !tab.runId) setChatDraftForTab(tab.id, '')
-    closeChatTabs([id])
-  }, [closeChatTabs, setChatDraftForTab])
-
-  // Reuse an existing session tab, or open a new one without replacing a draft.
-  const bindChatToRun = useCallback((rid: string) => {
-    const existing = chatTabsRef.current.find((tab) => tab.runId === rid)
-    if (existing) { switchChatTab(existing.id); return }
-    const active = chatTabsRef.current.find((t) => t.id === activeChatTabIdRef.current)
-    if (active?.runId === rid) return
-    const tab = createAssistantTab(rid)
-    chatTabsRef.current = [...chatTabsRef.current, tab]
-    setChatTabs(chatTabsRef.current)
-    activateAssistantTab(tab)
-  }, [switchChatTab, activateAssistantTab])
+  // No section, file, or task open: the Assistant page.
+  const isFullScreenChat = page === null && !isBrowserOpen
+  // Which chat is active and where each chat shows (app/use-chat-placement.ts).
+  const {
+    dismissBrowserOverlay, activateAssistantTab, switchChatTab, closeChatTabs, closeAssistantChat,
+    bindChatToRun, newChatAt, handleNewChatTab, handleNewChatTabInSidebar, handleRunDeleted, handleCloseBrowser,
+    moveAssistantChat, handleOpenBrowser, handleToggleBrowser, showChatInSidebar, openRunInSidebar, toggleChatSidebar, selectChatAt,
+  } = useChatPlacement({
+    tabs: chatTabsState,
+    run: {
+      loadRun, loadRunRequestIdRef, setRunId, setConversation, setCurrentAssistantMessage, setIsProcessing, setIsStopping,
+      setPendingAskHumanRequests, setAllPermissionRequests, setPermissionResponses, setAutoPermissionDecisions,
+    },
+    cancelRecordingIfActive, setPresetMessage, hoverRunIdRef, setHoverRunId,
+    closeAllSections, section, isFullScreenChat, isBrowserOpen, setIsBrowserOpen, setIsRightPaneMaximized,
+  })
+  // The voice and companion code, above, reaches these through refs filled each render.
   bindChatToRunRef.current = bindChatToRun
+  showChatInSidebarRef.current = showChatInSidebar
+  openRunInSidebarRef.current = openRunInSidebar
 
   // A code session was selected in the Code view: bind the chat to it — the
   // conversation IS the assistant chat, no separate chat surface. No local
@@ -3554,51 +2583,7 @@ function App() {
   // dock/full-screen switches, run rebinds) lives inside the conversation
   // scroll controller now — see lib/chat-scroll.ts (keyed by tab.chatId).
 
-  // No section, file, or task open: the Assistant page.
-  const isFullScreenChat = page === null && !isBrowserOpen
-
   const { orgs: spacesOrgs, loading: spacesLoading } = useSpacesOrgs()
-  const newChatAt = useCallback((location: ChatLocation, replacing?: string, selection?: ModelSelection | null, activate = true) => {
-    const tab = addAssistantTab(selection, activate)
-    dispatchAssistantLayout({ type: 'place', id: tab.id, location, replacing, size: defaultWindowSize() })
-    return tab
-  }, [addAssistantTab, dispatchAssistantLayout])
-
-  // The Assistant page always holds a conversation — a fresh one when its
-  // chat was moved out before the last quit.
-  useEffect(() => {
-    if (!assistantLayout.assistant) newChatAt('assistant', undefined, undefined, false)
-  }, [assistantLayout.assistant, newChatAt])
-
-  const handleNewChatTab = useCallback(() => {
-    newChatAt('assistant')
-    dismissBrowserOverlay()
-    closeAllSections()
-  }, [newChatAt, dismissBrowserOverlay, closeAllSections])
-
-  const handleNewChatTabInSidebar = useCallback((selection?: ModelSelection | null) => {
-    newChatAt('sidebar', undefined, selection)
-  }, [newChatAt])
-
-  // A chat was deleted (sessions:delete succeeded): drop it from the recents
-  // list, and if it was the one on screen, reset the chat surface in place to
-  // a fresh conversation so a dead transcript never stays visible.
-  const handleRunDeleted = useCallback((rid: string) => {
-    setRuns((prev) => prev.filter((r) => r.id !== rid))
-    // The companion must not keep pointing at a deleted conversation.
-    if (hoverRunIdRef.current === rid) {
-      hoverRunIdRef.current = null
-      setHoverRunId(null)
-    }
-    const openTab = chatTabs.find((t) => t.runId === rid)
-    if (!openTab) return
-    // The Assistant page always shows a conversation, so a fresh one takes the
-    // dead transcript's place there — and anywhere when it was the last chat.
-    const location = chatLocation(assistantLayout, openTab.id)
-    if (location === 'assistant' || chatTabs.length === 1) newChatAt(location ?? 'assistant', openTab.id)
-    closeChatTabs([openTab.id])
-  }, [chatTabs, assistantLayout, newChatAt, closeChatTabs])
-
   // A chat's session no longer exists on disk (2026-12-08: open tabs live in
   // localStorage, so they outlive a reset of ~/.rowboat). Unbind every tab and
   // the companion from it, so the chat is empty instead of showing a load
@@ -3613,7 +2598,7 @@ function App() {
       ? prev.map((t) => (t.runId === rid ? { ...t, runId: null } : t))
       : prev)
     setRunId((current) => (current === rid ? null : current))
-  }, [])
+  }, [setChatTabs, setRuns, setRunId])
 
   useEffect(() => {
     if (sessionChat.missing && sessionChat.sessionId) handleSessionMissing(sessionChat.sessionId)
@@ -3674,7 +2659,7 @@ function App() {
   const prefillChat = useCallback((text: string) => {
     handleNewChatTabInSidebar()
     setPresetMessage(text)
-  }, [handleNewChatTabInSidebar])
+  }, [handleNewChatTabInSidebar, setPresetMessage])
 
   useEffect(() => {
     if (!pendingPaletteSubmit) return
@@ -3694,138 +2679,13 @@ function App() {
     setPendingPaletteSubmit(null)
   }, [pendingPaletteSubmit])
 
-  // Home composer → a fresh dock chat. Same settle-then-flush dance as the
-  // palette: the fresh tab's null runId must be visible to handlePromptSubmit
-  // before the message goes out. Model/effort picked on the Home composer are
-  // copied onto the fresh tab at flush time.
-  // The Home composer's selection (model + effort as one value) — handed to
-  // todo:* calls and onto the chat tab a home submit turns into.
-  const homeSelectionRef = useRef<ModelSelection | null>(null)
-  // Destination chip: when set, the Home composer writes to the to-do list
-  // instead of the chat. Entered via the list's ＋ affordances, announced by
-  // the chip + tint, cleared on send/Escape/✕.
-  const [homeComposeTarget, setHomeComposeTarget] = useState<HomeComposeTarget | null>(null)
-  const [homeComposerFocusSignal, setHomeComposerFocusSignal] = useState(0)
-  const [homeComposerPreset, setHomeComposerPreset] = useState<string | undefined>(undefined)
-  // Code dispatch from Home (the Helm): an optional repo lane for the to-do
-  // being composed. Picking a lane makes the item a real code session
-  // (worktree by default) before its first turn — see todo:addItem `code`.
-  const [homeCodeProjects, setHomeCodeProjects] = useState<{ id: string; name: string; path: string }[]>([])
-  const [homeCodeProject, setHomeCodeProject] = useState<{ id: string; name: string; path: string } | null>(null)
-  const [homeCodeIsolation, setHomeCodeIsolation] = useState<'worktree' | 'in-repo'>('worktree')
-  const homeCodeProjectRef = useRef(homeCodeProject)
-  useEffect(() => { homeCodeProjectRef.current = homeCodeProject }, [homeCodeProject])
-  const homeCodeIsolationRef = useRef(homeCodeIsolation)
-  useEffect(() => { homeCodeIsolationRef.current = homeCodeIsolation }, [homeCodeIsolation])
-  const [homeDefaultProjectId, setHomeDefaultProjectId] = useState<string | null>(null)
-  useEffect(() => {
-    if (homeComposeTarget?.kind !== 'todo') return
-    let cancelled = false
-    void Promise.all([
-      window.ipc.invoke('codeProject:list', null),
-      window.ipc.invoke('codeMode:getConfig', null).catch(() => null),
-    ]).then(([list, config]) => {
-      if (cancelled) return
-      const projects = list.projects.map((p) => ({ id: p.project.id, name: p.project.name, path: p.project.path }))
-      // The default repo (explicit, or the only one registered) leads the
-      // lane row — one click, and it's the same repo voice dispatch uses.
-      const defaultId = config?.defaultProjectId ?? (projects.length === 1 ? projects[0].id : null)
-      setHomeDefaultProjectId(defaultId)
-      setHomeCodeProjects(defaultId
-        ? [...projects.filter((p) => p.id === defaultId), ...projects.filter((p) => p.id !== defaultId)]
-        : projects)
-    }).catch(() => {})
-    return () => { cancelled = true }
-  }, [homeComposeTarget?.kind])
-  useEffect(() => {
-    // The lane lives and dies with the destination chip.
-    if (!homeComposeTarget) {
-      setHomeCodeProject(null)
-      setHomeCodeIsolation('worktree')
-    }
-  }, [homeComposeTarget])
-  const composeTodoOnHome = useCallback((target: HomeComposeTarget) => {
-    setHomeComposeTarget(target)
-    if ((target.kind === 'todo' || target.kind === 'sub') && target.prefill) {
-      // Mid-thought handoff from an inline row — carry the typed text along.
-      setHomeComposerPreset(target.prefill.endsWith(' ') ? target.prefill : `${target.prefill} `)
-    }
-    setHomeComposerFocusSignal((n) => n + 1)
-  }, [])
-  const [pendingHomeSubmit, setPendingHomeSubmit] = useState<{
-    message: PromptInputMessage
-    mentions?: Mention[]
-    attachments: StagedAttachment[]
-    searchEnabled?: boolean
-    codeMode?: 'claude' | 'codex'
-    permissionMode?: PermissionMode
-  } | null>(null)
-
-  const handleHomeComposerSubmit = useCallback((
-    message: PromptInputMessage,
-    mentions?: Mention[],
-    stagedAttachments: StagedAttachment[] = [],
-    searchEnabled?: boolean,
-    codeMode?: 'claude' | 'codex',
-    permissionMode?: PermissionMode,
-  ) => {
-    const text = message.text?.trim() ?? ''
-    if (!text && stagedAttachments.length === 0) return
-    // Destination chip set → this is a to-do (or a step), not a chat. The
-    // composer's attachments become links on the line; its model selection
-    // rides along for the run when the item is delegated.
-    const target = homeComposeTargetRef.current
-    if (target) {
-      if (!text) return
-      const attachments = stagedAttachments.length > 0
-        ? stagedAttachments.map((a) => ({ path: a.path, name: a.filename }))
-        : undefined
-      // The full selection — model plus its paired reasoning effort —
-      // rides todo:* into the runner, matching chat.
-      const model = homeSelectionRef.current
-        ? { provider: homeSelectionRef.current.provider, model: homeSelectionRef.current.model, effort: homeSelectionRef.current.effort }
-        : undefined
-      if (target.kind === 'comment') {
-        void window.ipc.invoke('todo:comment', { key: target.key, message: text, attachments, model, permissionMode })
-      } else if (target.kind === 'chatReply') {
-        void window.ipc.invoke('todo:chatReply', { sessionId: target.sessionId, message: text, attachments, model, permissionMode })
-      } else if (target.kind === 'sub') {
-        void window.ipc.invoke('todo:addSubItem', { parentKey: target.parentKey, text, run: /(^|\s)@rowboat\b/i.test(text), attachments, model, permissionMode })
-      } else {
-        // A picked code lane is delegation intent as explicit as @rowboat —
-        // the item runs immediately in its repo.
-        const codeProject = homeCodeProjectRef.current
-        const code = codeProject
-          ? { projectId: codeProject.id, agent: codeMode, isolation: homeCodeIsolationRef.current }
-          : undefined
-        void window.ipc.invoke('todo:addItem', { text, run: /(^|\s)@rowboat\b/i.test(text) || !!code, attachments, model, permissionMode, code })
-      }
-      setHomeComposeTarget(null)
-      return
-    }
-    // Chat mode has NO routing rules: mentions here just address the
-    // assistant. Tasks are born via the chip, the list, or by asking.
-    handleNewChatTabInSidebar(homeSelectionRef.current)
-    setPendingHomeSubmit({ message, mentions, attachments: stagedAttachments, searchEnabled, codeMode, permissionMode })
-  }, [handleNewChatTabInSidebar])
+  // Home's composer: where its next send goes, and its code lane (app/use-home-composer.ts).
+  const {
+    homeSelectionRef, homeComposeTarget, setHomeComposeTarget, homeComposerFocusSignal, setHomeComposerFocusSignal,
+    homeComposerPreset, setHomeComposerPreset, homeCodeProjects, homeCodeProject, setHomeCodeProject,
+    homeCodeIsolation, setHomeCodeIsolation, homeDefaultProjectId, composeTodoOnHome, handleHomeComposerSubmit,
+  } = useHomeComposer({ handleNewChatTabInSidebar, handlePromptSubmitRef, tabs: chatTabsState })
   handleHomeComposerSubmitRef.current = handleHomeComposerSubmit
-  const homeComposeTargetRef = useRef(homeComposeTarget)
-  useEffect(() => { homeComposeTargetRef.current = homeComposeTarget }, [homeComposeTarget])
-
-  useEffect(() => {
-    if (!pendingHomeSubmit) return
-    const tabId = activeChatTabIdRef.current
-    if (homeSelectionRef.current) selectionByTabRef.current.set(chatIdForTab(tabId), homeSelectionRef.current)
-    void handlePromptSubmitRef.current?.(
-      pendingHomeSubmit.message,
-      pendingHomeSubmit.mentions,
-      pendingHomeSubmit.attachments,
-      pendingHomeSubmit.searchEnabled,
-      pendingHomeSubmit.codeMode,
-      pendingHomeSubmit.permissionMode,
-    )
-    setPendingHomeSubmit(null)
-  }, [pendingHomeSubmit])
 
   // Listener for "Edit with Copilot" events from the live-note panel.
   useEffect(() => {
@@ -3886,10 +2746,6 @@ function App() {
     return () => window.removeEventListener('rowboat:open-copilot-prompt', handler as EventListener)
   }, [submitFromPalette])
 
-  const handleCloseBrowser = useCallback(() => {
-    setIsBrowserOpen(false)
-  }, [])
-
   const toggleRightPaneMaximize = useCallback(() => {
     setIsRightPaneMaximized(prev => {
       if (!prev) {
@@ -3914,73 +2770,6 @@ function App() {
     openSpace, openBrowse, openActivity, openAgents, openThreads, openChart, openSpaces, openMeetingsView, openCodeView,
     appMode, selectAppMode,
   } = navigation
-
-  const moveAssistantChat = useCallback((id: string, location: ChatLocation) => {
-    const tab = chatTabsRef.current.find((entry) => entry.id === id)
-    if (!tab) return
-    // Moving the Assistant page's chat out leaves a fresh one behind (placed
-    // first so the moved chat keeps focus).
-    if (assistantLayout.assistant === id && location !== 'assistant') newChatAt('assistant', undefined, undefined, false)
-    dispatchAssistantLayout({ type: 'place', id, location, size: defaultWindowSize() })
-    if (location === 'assistant') { dismissBrowserOverlay(); closeAllSections() }
-    activateAssistantTab(tab)
-  }, [assistantLayout.assistant, newChatAt, activateAssistantTab, dismissBrowserOverlay, closeAllSections, dispatchAssistantLayout])
-
-  const handleOpenBrowser = useCallback(() => {
-    if (isFullScreenChat && assistantLayout.assistant) {
-      moveAssistantChat(assistantLayout.assistant, 'sidebar')
-    } else if (assistantLayout.sidebar) {
-      dispatchAssistantLayout({ type: 'show-sidebar' })
-      switchChatTab(assistantLayout.sidebar)
-    } else {
-      newChatAt('sidebar')
-    }
-    setIsRightPaneMaximized(false)
-    setIsBrowserOpen(true)
-  }, [isFullScreenChat, assistantLayout.assistant, assistantLayout.sidebar, moveAssistantChat, dispatchAssistantLayout, switchChatTab, newChatAt])
-
-  const handleToggleBrowser = useCallback(() => {
-    if (isBrowserOpen) handleCloseBrowser()
-    else handleOpenBrowser()
-  }, [isBrowserOpen, handleCloseBrowser, handleOpenBrowser])
-
-  // Surfaces that hand a conversation to the sidebar (quick-ask, email
-  // drafts, Home items). Projects keeps its own session-bound pane,
-  // so the request is a no-op there.
-  const showChatInSidebar = useCallback((tabId: string) => {
-    if (section === 'code') return
-    placeAssistantChat(tabId, 'sidebar')
-  }, [section, placeAssistantChat])
-  showChatInSidebarRef.current = showChatInSidebar
-  const openRunInSidebar = useCallback((rid: string) => {
-    bindChatToRun(rid)
-    const tab = chatTabsRef.current.find((entry) => entry.runId === rid)
-    if (tab) showChatInSidebar(tab.id)
-  }, [bindChatToRun, showChatInSidebar])
-  openRunInSidebarRef.current = openRunInSidebar
-
-  // Cmd+L hides the sidebar without closing its chat. The same tab and session
-  // return when it is reopened, just as the Assistant page does after navigation.
-  const toggleChatSidebar = useCallback(() => {
-    if (assistantLayout.sidebar && assistantLayout.sidebarVisible) dispatchAssistantLayout({ type: 'hide-sidebar' })
-    else if (assistantLayout.sidebar) {
-      dispatchAssistantLayout({ type: 'show-sidebar' })
-      switchChatTab(assistantLayout.sidebar)
-    }
-    else if (isFullScreenChat && assistantLayout.assistant) moveAssistantChat(assistantLayout.assistant, 'sidebar')
-    else newChatAt('sidebar')
-  }, [assistantLayout.sidebar, assistantLayout.sidebarVisible, assistantLayout.assistant, isFullScreenChat, switchChatTab, moveAssistantChat, newChatAt, dispatchAssistantLayout])
-
-  const selectChatAt = useCallback((id: string, location: ChatLocation, replacing?: string) => {
-    let tab = chatTabsRef.current.find((entry) => entry.id === id || entry.runId === id)
-    if (!tab) {
-      tab = createAssistantTab(id)
-      chatTabsRef.current = [...chatTabsRef.current, tab]
-      setChatTabs(chatTabsRef.current)
-    }
-    placeAssistantChat(tab.id, location, replacing)
-    activateAssistantTab(tab)
-  }, [placeAssistantChat, activateAssistantTab])
 
   // Spaces owns ⌘B for its own rail (SpacesView); here it is Local's sidebar.
   useSidebarShortcut(appMode === 'local', toggleLocalSidebar)
@@ -4421,7 +3210,7 @@ function App() {
     }
     window.addEventListener('email-block:draft-with-assistant', handler)
     return () => window.removeEventListener('email-block:draft-with-assistant', handler)
-  }, [])
+  }, [activeChatTabIdRef, setPresetMessage])
 
   // Meeting prep: create a person note for an unmatched attendee via Copilot.
   useEffect(() => {
@@ -4435,7 +3224,7 @@ function App() {
     }
     window.addEventListener('meeting-prep:create-note', handler)
     return () => window.removeEventListener('meeting-prep:create-note', handler)
-  }, [])
+  }, [activeChatTabIdRef, setPresetMessage])
 
   const isGraphOpen = section === 'graph'
   const isBrainGraphOpen = section === 'knowledge' && knowledgeViewMode === 'graph'

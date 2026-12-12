@@ -4,21 +4,23 @@ name: mobile parity
 # (2026-11-13). The rules live in .github/scripts/mobile-parity.cjs.
 
 on:
+  # The follow-up issue opens on `closed`, not on pull_request_target
+  # (2026-12-12): GitHub now blocks pull_request_target on public repositories
+  # unless an Actions policy allows it, and every follow-up run since
+  # 2026-12-02 failed to start ("GitHub restricts pull_request_target on public
+  # repositories by default"). A fork's PR gets a read-only token here, so its
+  # follow-up issue is opened by hand.
   pull_request:
-    types: [opened, edited, reopened, synchronize, ready_for_review]
-  # _target so a merged fork PR can still open its follow-up issue. Safe: this
-  # job checks out the base branch only and never runs the PR's code.
-  pull_request_target:
-    types: [closed]
+    types: [opened, edited, reopened, synchronize, ready_for_review, closed]
 
 concurrency:
-  group: mobile-parity-${{ github.event_name }}-${{ github.event.pull_request.number }}
+  group: mobile-parity-${{ github.event.action == 'closed' && 'closed' || 'check' }}-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 jobs:
   mobile-line:
     name: Mobile line
-    if: github.event_name == 'pull_request'
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -34,15 +36,17 @@ jobs:
 
   follow-up-issue:
     name: Open mobile follow-up issue
-    if: github.event_name == 'pull_request_target' && github.event.pull_request.merged
+    if: github.event.action == 'closed' && github.event.pull_request.merged
     runs-on: ubuntu-latest
     permissions:
       contents: read
       issues: write
       pull-requests: write
     steps:
+      # A closed PR's merge ref may be gone; the script comes from the base branch.
       - uses: actions/checkout@v4
         with:
+          ref: ${{ github.event.pull_request.base.ref }}
           sparse-checkout: .github/scripts
       - uses: actions/github-script@v7
         with:
