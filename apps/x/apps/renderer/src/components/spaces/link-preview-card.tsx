@@ -116,7 +116,7 @@ function LinkPreviewCard({ url, onHide }: { url: string; onHide?: () => void }) 
             className={cn('cursor-pointer rounded-md border border-border', className)} />
     )
     return (
-        <div data-reveal-host="" className="group/unfurl relative mt-2 flex max-w-[560px] gap-3 py-0.5 pl-3 pr-8">
+        <div data-reveal-host="" className="group/unfurl relative mt-2 flex max-w-[560px] gap-3 py-0.5 pl-3 pr-6">
             <span aria-hidden="true" className="absolute inset-y-0 left-0 w-1 rounded-full bg-border" />
             <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1.5">
@@ -150,7 +150,7 @@ function LinkPreviewCard({ url, onHide }: { url: string; onHide?: () => void }) 
                         onClick={onHide}
                         label="Remove preview"
                         tooltip="Remove preview"
-                        className="absolute right-0 top-0"
+                        className="absolute right-0 top-0 size-4 [&_svg]:size-2.5"
                     >
                         <X />
                     </IconButton>
