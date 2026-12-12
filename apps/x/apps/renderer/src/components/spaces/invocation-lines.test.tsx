@@ -138,7 +138,7 @@ describe('AgentActivity', () => {
         expect(rows).toHaveLength(2)
         // The words beside the orb (whose no-WebGL face is initials).
         const said = (row: Element) => row.querySelector('.spaces-agent-status > .truncate')!.textContent
-        expect(said(rows[0]!)).toBe('Echo is running a command')
+        expect(said(rows[0]!)).toBe('Echo is looking at the changes')
         expect(rows[0]!.textContent).not.toContain('git show')
         expect(said(rows[1]!)).toBe('Claude is starting')
     })
@@ -167,15 +167,25 @@ describe('AgentActivity', () => {
 
 describe('plainActivity', () => {
     it('reads a command as running one, a path as its file, and nothing as working', () => {
-        expect(plainActivity('is running `npm test`')).toBe('Running a command')
+        expect(plainActivity('is running `npm test`')).toBe('Running the tests')
+        expect(plainActivity('is running `ls -la`')).toBe('Looking around the project')
+        expect(plainActivity('is running `./deploy.sh`')).toBe('Running a command')
         expect(plainActivity('is reading /home/user/workspaces/rowboat/src/invocation-lines.tsx')).toBe('Reading invocation-lines.tsx')
         expect(plainActivity('is editing src/thread-pane.tsx')).toBe('Editing thread-pane.tsx')
         expect(plainActivity('Starting a workspace')).toBe('Starting a workspace')
         expect(plainActivity(undefined)).toBe('Working')
     })
 
+    it('reads a command by what it is for (2026-12-12)', () => {
+        expect(plainActivity('is running `cd apps/x && npx tsc -b`')).toBe('Checking types')
+        expect(plainActivity('is running `gh pr create --base main`')).toBe('Opening a pull request')
+        expect(plainActivity('is running `git push -u origin x`')).toBe('Pushing changes')
+        expect(plainActivity('is running `rg -n foo src`')).toBe('Searching the code')
+        expect(plainActivity('is running `pnpm vitest run src`')).toBe('Running the tests')
+    })
+
     it('reads a tool by what it does, never by its MCP name (2026-12-12)', () => {
-        expect(plainActivity('is using mcp__rowboat__post_message')).toBe('Writing a reply')
+        expect(plainActivity('is using mcp__rowboat__post_message')).toBe('Posting an update')
         expect(plainActivity('Using mcp__rowboat__read_thread')).toBe('Reading the thread')
         expect(plainActivity('is using mcp__rowboat__brand_new_tool')).toBe('Using brand new tool')
         expect(plainActivity('is using mcp__linear__create_issue')).toBe('Using Linear')

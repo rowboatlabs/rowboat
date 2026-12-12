@@ -97,7 +97,7 @@ export function sentence(activity: string | undefined): string {
 // Rowboat's own tools, as what the agent is doing (2026-12-12, Gagan in rowboat: the row said
 // "mimi is using mcp__rowboat__post_message"). Connectors report a tool they don't know by its name.
 const ROWBOAT_TOOLS: Record<string, string> = {
-    post_message: 'Writing a reply', edit_message: 'Editing its reply', react: 'Reacting',
+    post_message: 'Posting an update', edit_message: 'Editing its message', react: 'Reacting',
     read_thread: 'Reading the thread', read_stream: 'Reading the channel', read_activity: 'Catching up',
     search_space: 'Searching the space', read_graph: 'Checking what the space knows',
     read_asset: 'Reading a file', list_assets: 'Looking through files', asset_history: 'Reading a file\u2019s history', diff: 'Comparing versions',
@@ -118,6 +118,37 @@ function toolWords(activity: string | undefined): string | undefined {
     return `Using ${app}`
 }
 
+// What a command is for, in everyday words (2026-12-12, Gagan in rowboat: "show something related to
+// what it's doing, but not purely technical"). First match wins; the exact command stays in the history.
+const COMMANDS: ReadonlyArray<readonly [RegExp, string]> = [
+    [/\bgh\s+pr\s+create\b/, 'Opening a pull request'],
+    [/\bgh\s+pr\s+(checks|view|status)\b|\bgh\s+run\b/, 'Checking CI'],
+    [/\bgh\s+pr\s+merge\b/, 'Merging a pull request'],
+    [/\bgit\s+push\b/, 'Pushing changes'],
+    [/\bgit\s+commit\b/, 'Committing changes'],
+    [/\bgit\s+(pull|fetch|rebase|merge)\b/, 'Syncing with the latest code'],
+    [/\bgit\s+(checkout|switch)\b/, 'Switching branches'],
+    [/\bgit\s+(diff|log|show|status|blame)\b/, 'Looking at the changes'],
+    [/\bgit\s+clone\b/, 'Getting the code'],
+    [/\b(vitest|jest|pytest|mocha|playwright)\b|\b(npm|pnpm|yarn|bun)\s+(run\s+)?test\b|\bgo\s+test\b|\bcargo\s+test\b/, 'Running the tests'],
+    [/\btsc\b|\btypecheck\b|\bmypy\b/, 'Checking types'],
+    [/\beslint\b|\bprettier\b|\b(npm|pnpm|yarn)\s+(run\s+)?lint\b|\bruff\b/, 'Checking the code style'],
+    [/\b(npm|pnpm|yarn|bun)\s+(i|install|add)\b|\bpip\s+install\b/, 'Installing packages'],
+    [/\b(npm|pnpm|yarn|bun)\s+(run\s+)?(build|dev)\b|\bvite\b|\bcargo\s+build\b|\bmake\b/, 'Building the app'],
+    [/\b(rg|grep|ag|find|fd)\b/, 'Searching the code'],
+    [/\b(cat|head|tail|sed\s+-n|less)\b/, 'Reading files'],
+    [/\b(curl|wget)\b/, 'Fetching from the web'],
+    [/\b(chrome|chromium|playwright|puppeteer)\b|--screenshot\b/, 'Taking a screenshot'],
+    [/\bffmpeg\b/, 'Making a video'],
+    [/\b(docker|kubectl)\b/, 'Working with containers'],
+    [/\b(ls|tree)\b/, 'Looking around the project'],
+]
+
+/** A command as what it is for; one it can't place reads as running a command. */
+function commandWords(command: string): string {
+    return COMMANDS.find(([pattern]) => pattern.test(command))?.[1] ?? 'Running a command'
+}
+
 /**
  * The activity line in plain words (2026-12-07): connectors send what their
  * agent runs, commands and full paths included. The row says what kind of
@@ -131,7 +162,7 @@ export function plainActivity(activity: string | undefined): string {
     const code = said.indexOf('`')
     if (code >= 0) {
         said = said.slice(0, code).replace(/[\s:·-]+$/, '')
-        if (/^running$/i.test(said)) said = 'Running a command'
+        if (/^running$/i.test(said)) said = commandWords(activity!.slice(activity!.indexOf('`') + 1).replace(/`[^`]*$/, ''))
     }
     said = said.replace(/(?:[^\s/]*\/)+([^\s/]+)/g, '$1')
     return said || 'Working'
