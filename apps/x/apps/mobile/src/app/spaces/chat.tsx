@@ -713,8 +713,15 @@ export default function SpaceChatScreen() {
   const isMember = members.size === 0 || members.has(me);
   // A calendar event's card (2026-12-10, desktop #1437).
   const calendarCardFor = useCallback(
-    (message: Message) => (message.calendarEntry ? <CalendarCard org={org} entry={message.calendarEntry} members={profiles} /> : undefined),
-    [org, profiles],
+    (message: Message) => (message.calendarEntry ? (
+        <CalendarCard
+          org={org}
+          entry={message.calendarEntry}
+          members={profiles}
+          onOpenCalendar={(entry) => router.push({ pathname: '/spaces/calendar', params: { org, space: entry.spaceId, me, entry: entry.id, ...(title ? { title } : {}), ...(direct ? { kind: 'direct' } : {}) } })}
+        />
+      ) : undefined),
+    [org, profiles, me, title, direct],
   );
   // A huddle's summary as its recap card (2026-12-10, desktop #1455); the task list is in its thread.
   const huddleCardFor = useCallback((m: Message) => {
@@ -785,6 +792,8 @@ export default function SpaceChatScreen() {
           { key: 'threads', label: 'Threads', icon: 'bubble.left.and.bubble.right', onPress: () => router.push({ pathname: '/spaces/threads', params: { org, space, title, me } }) },
           // The space's tasks (2026-12-01, the web's Tasks tab): every space has them, a DM included.
           { key: 'tasks', label: 'Tasks', icon: 'checklist', onPress: () => router.push({ pathname: '/spaces/tasks', params: { org, space, me, ...(title ? { title } : {}), ...(direct ? { kind: 'direct' } : {}) } }) },
+          // The space's calendar (2026-12-12, #1446, the web's Calendar tab): every space has one, a DM included, as Harbor has.
+          { key: 'calendar', label: 'Calendar', icon: 'calendar', onPress: () => router.push({ pathname: '/spaces/calendar', params: { org, space, me, ...(title ? { title } : {}), ...(direct ? { kind: 'direct' } : {}) } }) },
           { key: 'saved', label: 'Pinned & saved', icon: 'bookmark', onPress: () => router.push({ pathname: '/spaces/saved', params: { org, space, title, me } }) },
           { key: 'files', label: 'Files', icon: 'folder', onPress: () => router.push({ pathname: '/spaces/files', params: { org, space, title } }) },
         ]}

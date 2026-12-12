@@ -1,4 +1,4 @@
-import { Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import type { CalendarEntry } from '@rowboat/spaces-protocol';
 
 import { Avatar } from '@/components/avatar';
@@ -10,14 +10,16 @@ import { useColors } from '@/theme/colors';
 // desktop calendar-card.tsx from #1437, on the phone): its day as a tile, its
 // title, when on the reader's clock, how it repeats, what it is about and who
 // it is for. It replaces the body, which is Harbor's text for agents and older
-// clients, naming times in the event's own zone. The phone has no Calendar tab
-// yet, so the card has no "Open in calendar".
+// clients, naming times in the event's own zone. "Open in calendar"
+// (2026-12-12, #1446) lands on the event's day in the space's Calendar, as
+// the desktop's does; a cancelled event has no day to land on.
 
-export function CalendarCard({ org, entry: posted, members }: {
+export function CalendarCard({ org, entry: posted, members, onOpenCalendar }: {
   org: string;
   entry: CalendarEntry;
   /** Names and faces for the members it is for. */
   members: ReadonlyMap<string, { displayName?: string; avatarUrl?: string }>;
+  onOpenCalendar?: (entry: CalendarEntry) => void;
 }) {
   const colors = useColors();
   const entry = useCalendarEntry(org, posted);
@@ -70,6 +72,20 @@ export function CalendarCard({ org, entry: posted, members }: {
               </View>
             ))}
           </View>
+        ) : null}
+        {onOpenCalendar && !cancelled ? (
+          <Pressable
+            accessibilityRole="button"
+            hitSlop={6}
+            onPress={() => onOpenCalendar(entry)}
+            style={({ pressed }) => ({
+              alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 10,
+              paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999, backgroundColor: colors.background, opacity: pressed ? 0.6 : 1,
+            })}
+          >
+            <Image source="sf:calendar" style={{ width: 13, height: 13 }} contentFit="contain" tintColor={colors.label} />
+            <Text style={{ fontSize: 13, fontWeight: '600', color: colors.label }}>Open in calendar</Text>
+          </Pressable>
         ) : null}
       </View>
     </View>

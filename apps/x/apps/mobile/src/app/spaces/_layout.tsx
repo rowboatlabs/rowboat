@@ -77,6 +77,10 @@ export default function SpacesLayout() {
       <Stack.Screen name="tasks" options={{ title: 'Tasks', headerBackButtonDisplayMode: 'minimal' }} />
       <Stack.Screen name="task" options={{ title: 'Task', headerBackButtonDisplayMode: 'minimal' }} />
       <Stack.Screen name="new-task" options={{ title: 'New task', headerBackButtonDisplayMode: 'minimal' }} />
+      {/* A space's calendar (2026-12-12, #1446): the list, one event, and the form, which is a sheet as iOS Calendar's New Event is. */}
+      <Stack.Screen name="calendar" options={{ title: 'Calendar', headerBackButtonDisplayMode: 'minimal' }} />
+      <Stack.Screen name="calendar-event" options={{ title: '', headerBackButtonDisplayMode: 'minimal' }} />
+      <Stack.Screen name="calendar-edit" options={{ title: 'New Event', presentation: 'modal' }} />
       <Stack.Screen name="my-tasks" options={{ title: 'My tasks', headerBackButtonDisplayMode: 'minimal' }} />
       <Stack.Screen name="chart" options={{ title: 'Org chart', headerBackButtonDisplayMode: 'minimal' }} />
       <Stack.Screen name="position" options={{ title: 'Position', headerBackButtonDisplayMode: 'minimal' }} />
