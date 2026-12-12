@@ -76,6 +76,12 @@ export function atWork(byMessage: ReadonlyMap<string, spaces.Invocation[]>, thre
     return [...byAgent.values()].sort((a, b) => a.createdAt.localeCompare(b.createdAt))
 }
 
+/** On a message's replies line, in place of "Last reply": the agents at work in its thread, if any (2026-12-12). */
+export function useThreadAtWork(threadRootId: string): spaces.Invocation[] {
+    const { byMessage } = useContext(InvocationsContext)
+    return useMemo(() => atWork(byMessage, threadRootId), [byMessage, threadRootId])
+}
+
 /** The agents with a row at the end of this thread, so a typing line doesn't say it twice. */
 export function useAgentsAtWork(threadRootId: string): string[] {
     const { byMessage } = useContext(InvocationsContext)
@@ -88,6 +94,30 @@ export function sentence(activity: string | undefined): string {
     return said.charAt(0).toUpperCase() + said.slice(1)
 }
 
+// Rowboat's own tools, as what the agent is doing (2026-12-12, Gagan in rowboat: the row said
+// "mimi is using mcp__rowboat__post_message"). Connectors report a tool they don't know by its name.
+const ROWBOAT_TOOLS: Record<string, string> = {
+    post_message: 'Writing a reply', edit_message: 'Editing its reply', react: 'Reacting',
+    read_thread: 'Reading the thread', read_stream: 'Reading the channel', read_activity: 'Catching up',
+    search_space: 'Searching the space', read_graph: 'Checking what the space knows',
+    read_asset: 'Reading a file', list_assets: 'Looking through files', asset_history: 'Reading a file\u2019s history', diff: 'Comparing versions',
+    create_asset: 'Writing a file', propose_change: 'Editing a file',
+    create_task: 'Opening a task', update_task: 'Updating a task', take_task: 'Taking a task', read_task: 'Reading a task', list_tasks: 'Looking at tasks', list_my_tasks: 'Looking at its tasks',
+    create_calendar_entry: 'Adding to the calendar', update_calendar_entry: 'Updating the calendar', list_calendar_entries: 'Checking the calendar',
+    create_topic: 'Naming the thread', manage_topic: 'Renaming the thread',
+    list_members: 'Looking up people', list_spaces: 'Looking up spaces', open_direct: 'Opening a DM',
+}
+
+/** "Using mcp__rowboat__post_message" → "Writing a reply"; another server's tool → "Using Linear". */
+function toolWords(activity: string | undefined): string | undefined {
+    const m = /^(?:is\s+)?using\s+mcp__([A-Za-z0-9-]+)__([A-Za-z0-9_-]+)/i.exec((activity ?? '').trim())
+    if (!m) return undefined
+    const [, server, tool] = m
+    if (server!.toLowerCase() === 'rowboat') return ROWBOAT_TOOLS[tool!] ?? `Using ${tool!.replace(/_/g, ' ')}`
+    const app = server!.replace(/[-_]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
+    return `Using ${app}`
+}
+
 /**
  * The activity line in plain words (2026-12-07): connectors send what their
  * agent runs, commands and full paths included. The row says what kind of
@@ -95,6 +125,8 @@ export function sentence(activity: string | undefined): string {
  * history behind it.
  */
 export function plainActivity(activity: string | undefined): string {
+    const tool = toolWords(activity)
+    if (tool) return tool
     let said = sentence(activity)
     const code = said.indexOf('`')
     if (code >= 0) {

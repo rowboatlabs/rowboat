@@ -469,6 +469,14 @@
 .spaces-agent-activity { padding: 2px var(--spaces-gutter) 6px; }
 .spaces-inline-card .spaces-agent-activity { padding-inline: var(--spaces-card-inset); }
 /* A status line, not a message (2026-12-07): a light sweeps across the words while the agent works, as a spinner turns beside them. */
+/* An agent at work as a clause (2026-12-12, C2a in rowboat): orb, words, three dots that rise in turn. */
+.spaces-agent-status { display: inline-flex; min-width: 0; align-items: center; gap: 6px; font-size: var(--text-sm); color: var(--muted-foreground); }
+.spaces-agent-dots { display: inline-flex; flex: none; align-items: center; gap: 2.5px; height: 10px; margin-left: 1px; }
+.spaces-agent-dots i { width: 4px; height: 4px; border-radius: var(--radius-full); background: var(--progress); opacity: .3; animation: spaces-agent-dot 1.2s ease-in-out infinite; }
+.spaces-agent-dots i:nth-child(2) { animation-delay: .15s; }
+.spaces-agent-dots i:nth-child(3) { animation-delay: .3s; }
+@keyframes spaces-agent-dot { 0%, 60%, 100% { opacity: .3; transform: none; } 30% { opacity: 1; transform: translateY(-2.5px); } }
+@media (prefers-reduced-motion: reduce) { .spaces-agent-dots i { animation: none; opacity: .6; } }
 .spaces-agent-spinner {
   width: 12px; height: 12px; flex-shrink: 0; border-radius: var(--radius-full);
   border: 1.5px solid color-mix(in srgb, currentColor 30%, transparent); border-top-color: var(--progress);

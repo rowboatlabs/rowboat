@@ -136,9 +136,11 @@ describe('AgentActivity', () => {
         )
         const rows = container.querySelectorAll('[data-agent-at-work]')
         expect(rows).toHaveLength(2)
-        expect(rows[0]!.textContent).toBe('Echo is running a command')
+        // The words beside the orb (whose no-WebGL face is initials).
+        const said = (row: Element) => row.querySelector('.spaces-agent-status > .truncate')!.textContent
+        expect(said(rows[0]!)).toBe('Echo is running a command')
         expect(rows[0]!.textContent).not.toContain('git show')
-        expect(rows[1]!.textContent).toBe('Claude is starting')
+        expect(said(rows[1]!)).toBe('Claude is starting')
     })
 
     it('offers Stop to an admin only when the agent can stop', async () => {
@@ -170,6 +172,14 @@ describe('plainActivity', () => {
         expect(plainActivity('is editing src/thread-pane.tsx')).toBe('Editing thread-pane.tsx')
         expect(plainActivity('Starting a workspace')).toBe('Starting a workspace')
         expect(plainActivity(undefined)).toBe('Working')
+    })
+
+    it('reads a tool by what it does, never by its MCP name (2026-12-12)', () => {
+        expect(plainActivity('is using mcp__rowboat__post_message')).toBe('Writing a reply')
+        expect(plainActivity('Using mcp__rowboat__read_thread')).toBe('Reading the thread')
+        expect(plainActivity('is using mcp__rowboat__brand_new_tool')).toBe('Using brand new tool')
+        expect(plainActivity('is using mcp__linear__create_issue')).toBe('Using Linear')
+        expect(plainActivity('is using mcp__google-calendar__list_events')).toBe('Using Google Calendar')
     })
 })
 
