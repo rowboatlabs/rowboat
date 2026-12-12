@@ -1,6 +1,6 @@
 import { SpaceSettings } from '@/components/spaces/space-settings'
 import { SpacesSkeleton } from '@/components/spaces/spaces-skeleton'
-import { MemberDirectory } from '@/components/spaces/member-directory'
+import { SpacePeopleMenu, SpaceTitleMenu } from '@/components/spaces/space-header-menus'
 import { invokeSpace } from '@/lib/spaces-invoke'
 import { HUDDLES, LOCAL_RUNTIME } from '@/lib/feature-flags'
 import { canActInSpace, SpaceAccessProvider, useSpaceAccess } from '@/lib/spaces-access'
@@ -14,17 +14,13 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode, t
 import { createPortal } from 'react-dom'
 import type { SecondaryRailPeek } from '@/components/secondary-rail'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/kit/tooltip'
-import { Archive, Bookmark, Check, ChevronDown, ChevronLeft, ChevronRight, Clock, Columns2, FileText, FolderOpen, Hash, Headphones, Link as LinkIcon, Lock, MessagesSquare, PanelLeftClose, PanelLeftOpen, PenTool, Rows3, Settings, UserPlus, Users } from 'lucide-react'
+import { Archive, Columns2, FileText, FolderOpen, Headphones, PanelLeftClose, PanelLeftOpen, PenTool } from 'lucide-react'
 import { spaces } from '@x/shared'
 import { SpacesNavGroup } from '@/components/spaces/nav-history'
-import { Button, IconButton, RowButton, TextButton } from '@/components/kit/button'
-import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from '@/components/kit/popover'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/kit/dropdown-menu'
-import { MemberAvatar } from '@/components/spaces/atoms'
+import { Button, IconButton, TextButton } from '@/components/kit/button'
 import { openServerDialog } from '@/lib/server-dialog'
 import { type OrgView } from '@/lib/spaces-navigation'
 import { AgentsView } from '@/components/spaces/agents-view'
-import { BookmarksPanel } from '@/components/spaces/bookmarks'
 import { FileColumn, TrashDialog, UploadFilesDialog } from '@/components/spaces/files-tab'
 import { GeneralStream } from '@/components/spaces/general-stream'
 import { ScheduledDialog } from '@/components/spaces/scheduled-dialog'
@@ -35,7 +31,6 @@ import { AddMembersDialog } from '@/components/spaces/add-members-dialog'
 import { MemberAdminProvider } from '@/components/spaces/member-admin'
 import { canInvite, useOrgSettings } from '@/hooks/use-org-settings'
 import { useSpaceDirectory, loadSpaceDirectory, updateDirectoryMembership } from '@/hooks/use-space-directory'
-import { InviteLinkPanel } from '@/components/spaces/invite-link'
 import { SpaceInvocationsProvider } from '@/components/spaces/invocation-lines'
 import { useSpaceInvocations } from '@/hooks/use-space-invocations'
 import { SelectionCopy } from '@/components/spaces/selection-copy'
@@ -69,9 +64,7 @@ import { artifactsForThread, threadTitleOf } from '@/lib/spaces-conventions'
 import { isBlobAppUrl, isUnreadChange, resolveMentions } from '@/lib/spaces-presentation'
 import { getSpaceReadState, markStreamRead, markThreadRead, useStreamReadOffset } from '@/lib/spaces-read-state'
 import { toast } from '@/components/kit/toast'
-import { copySpacesLink } from '@/lib/spaces-copy-link'
 import { cn } from '@/lib/utils'
-import { moveBetweenRows } from '@/lib/arrow-keys'
 import { useShortcut } from '@/hooks/use-shortcut'
 import * as analytics from '@/lib/analytics'
 import { useSidebarShortcut } from '@/hooks/use-sidebar-shortcut'
@@ -104,8 +97,6 @@ export type SpaceSelection = {
 /** Chat never squeezes below this beside a doc; the doc takes the rest. */
 const CHAT_FLOOR = 460
 
-/** A row in the title and people popovers: RowButton's states, the old menu row's layout and 15px muted icons (2026-12-08, kit buttons). */
-const MENU_ROW = 'flex min-h-8 items-center gap-2.5 px-2.5 py-1.5 text-sm [&>svg]:size-[15px] [&>svg]:shrink-0 [&>svg]:text-muted-foreground'
 
 /**
  * Two columns need at least this much content width (CHAT_FLOOR of chat +
@@ -1114,18 +1105,12 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
     const [uploadFiles, setUploadFiles] = useState<File[] | null>(null)
     const [trashOpen, setTrashOpen] = useState(false)
     const [addMembersOpen, setAddMembersOpen] = useState(false)
-    // The header's two menus each swap to a sub-view (pins, invite link) in place.
-    const [titleMenuOpen, setTitleMenuOpen] = useState(false)
     // The title stops short of the desktop's centred Spaces | Local tabs (2026-11-13).
     const titleRef = useRef<HTMLButtonElement | null>(null)
     // The header's search box: the tabs measure the room it leaves them, and rest it and Huddle as icons when short (2026-12-07).
     const searchBoxRef = useRef<HTMLDivElement | null>(null)
     const [headerCompact, setHeaderCompact] = useState(false)
     useTitlebarTabsClearance(titleRef)
-    const [titleMenuView, setTitleMenuView] = useState<'menu' | 'bookmarks'>('menu')
-    const panelOpening = useRef(false)
-    const [peopleOpen, setPeopleOpen] = useState(false)
-    const [peopleView, setPeopleView] = useState<'list' | 'invite'>('list')
     // Archive and delete are a space admin's, on a shared space (harbor #1186, #1189; spec §4 Roles, 2026-11-09).
     const canAdminSpace = selfIsAdmin && !isDirect
     // Anyone in a space invites to it (2026-11-09): no policy knob.
@@ -1206,99 +1191,11 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                     <span className="truncate text-muted-foreground">{org.name}</span>
                     <span aria-hidden="true" className="-mx-1 shrink-0 text-ink-faint">/</span>
                 </>}
-                {/* The space's menu (2026-12-12, "controls" in rowboat): the kit's DropdownMenu, so the arrow
-                    keys, type-to-jump and a screen reader's "menu" come with it; it was a popover of buttons.
-                    Pinned & saved opens as a panel in its place, with a way back to the menu. */}
-                <Popover open={titleMenuView === 'bookmarks'} onOpenChange={(open) => { if (!open) setTitleMenuView('menu') }}>
-                <DropdownMenu open={titleMenuOpen} onOpenChange={setTitleMenuOpen}>
-                    <PopoverAnchor asChild>
-                    <DropdownMenuTrigger asChild>
-                            <Button
-                                ref={titleRef}
-                                type="button"
-                                variant="ghost"
-                                aria-label={isDirect ? 'Conversation menu' : 'Space menu'}
-                                className="group min-w-0 max-w-[320px] shrink"
-                            >
-                                <span className={cn('flex min-w-0 items-center', isDirect ? 'gap-1.5' : 'gap-0.5')}>
-                                    {isDirect
-                                        ? <MemberAvatar id={directOtherId} name={spaceTitle} size="sm" />
-                                        : space.visibility === 'open' ? <Hash className="size-4 shrink-0 text-muted-foreground" /> : <Lock aria-label="Private space" className="size-4 shrink-0 text-muted-foreground" />}
-                                    {/* Exception (kit/page): the space's name, drawn inside the Spaces header bar at chrome size. */}
-                                    <h1 className="truncate text-base font-semibold text-foreground">{spaceTitle}</h1>
-                                </span>
-                                <ChevronDown className="size-3.5 shrink-0 text-muted-foreground transition-transform duration-200 group-data-[state=open]:rotate-180 motion-reduce:transition-none" />
-                            </Button>
-                    </DropdownMenuTrigger>
-                    </PopoverAnchor>
-                    <DropdownMenuContent align="start" sideOffset={6} className="w-[300px]"
-                        // Opening Pinned & saved: focus goes to the panel, not back to the title.
-                        onCloseAutoFocus={(event) => { if (panelOpening.current) { panelOpening.current = false; event.preventDefault() } }}>
-                        <div className="px-2.5 pb-3 pt-2">
-                                <div className={cn('flex items-center text-base font-semibold', isDirect ? 'gap-1.5' : 'gap-0.5')}>
-                                    {isDirect
-                                        ? <MemberAvatar id={directOtherId} name={spaceTitle} size="sm" />
-                                            : space.visibility === 'open' ? <Hash className="size-3.5 text-muted-foreground" /> : <Lock aria-label="Private space" className="size-3.5 text-muted-foreground" />}
-                                    <span className="truncate">{spaceTitle}</span>
-                                </div>
-                                <div className="mt-1 text-sm leading-relaxed text-muted-foreground">
-                                    {isSelf
-                                        ? `Your notes in ${org.name} — just you and your agent`
-                                        : isDirect ? `A direct message in ${org.name} — just the two of you` : `${space.visibility === 'open' ? 'An open' : 'A private'} ${space.autonomous ? 'autonomous ' : ''}space in ${org.name}`}
-                                    {/* Who runs an autonomous space (2026-12-02): its DRI, named for everyone, since settings are an admin's. */}
-                                    {!isDirect && space.autonomous && <span data-space-dri className="block">{space.dri ? `Run by ${members.find((m) => m.id === space.dri)?.displayName ?? 'its DRI'}, its DRI` : 'Its DRI left: no agent runs it'}</span>}
-                                </div>
-                                <div className="mt-2 text-sm text-muted-foreground">
-                                    {members.length} {members.length === 1 ? 'member' : 'members'}
-                                    {here.length > 0 && ` · ${here.length} online`}
-                                </div>
-                            </div>
-                        {canAdminSpace && <DropdownMenuItem onSelect={() => select({ kind: 'settings' })}><Settings aria-hidden="true" /> Space settings</DropdownMenuItem>}
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem onSelect={() => { panelOpening.current = true; setTitleMenuView('bookmarks') }}>
-                            <Bookmark /> Pinned & saved <ChevronRight className="ml-auto" />
-                        </DropdownMenuItem>
-                        {LOCAL_RUNTIME && (
-                            <DropdownMenuItem disabled={!writable} onSelect={() => setScheduledOpen(true)}>
-                                <Clock /> Scheduled messages
-                            </DropdownMenuItem>
-                        )}
-                        <DropdownMenuItem disabled={!member} onSelect={() => markAllRead()}>
-                            <Check /> Mark all as read
-                        </DropdownMenuItem>
-                        {/* Replies inline or in threads (2026-10-25): this space's choice, kept on this device. */}
-                        <DropdownMenuItem onSelect={() => setRepliesInline(streamView !== 'inline')}>
-                            {streamView === 'inline' ? <><MessagesSquare /> Show replies in threads</> : <><Rows3 /> Show replies inline</>}
-                        </DropdownMenuItem>
-                        <DropdownMenuItem onSelect={() => void copySpacesLink(spaces.spaceUrl(org.address, space.id))}>
-                            <LinkIcon /> {isDirect ? 'Copy conversation link' : 'Copy space link'}
-                        </DropdownMenuItem>
-                        {isDirect && (
-                            <DropdownMenuItem onSelect={() => void copySpacesLink(spaces.memberUrl(org.address, directOtherId))}>
-                                <LinkIcon /> Copy member link
-                            </DropdownMenuItem>
-                        )}
-                        <DropdownMenuSeparator />
-                        {/* Who you are here; choosing it copies your member id. */}
-                        <DropdownMenuItem onSelect={() => void navigator.clipboard.writeText(org.memberId).then(() => toast.success('Member id copied'), () => toast.error('Could not copy'))}
-                            className="text-muted-foreground">
-                            <span className="shrink-0">You are</span>
-                            <span className="min-w-0 truncate rounded-xs bg-[var(--stream-you-wash)] px-[3px] py-px font-medium text-[var(--stream-you-ink)]">@{selfName}</span>
-                            <span className="ml-auto min-w-0 truncate font-mono text-xs">{org.memberId}</span>
-                        </DropdownMenuItem>
-                    </DropdownMenuContent>
-                </DropdownMenu>
-                    <PopoverContent align="start" sideOffset={6} className="w-[300px] p-1.5">
-                        <div className="spaces-subview">
-                            <RowButton type="button" className={cn(MENU_ROW, 'font-medium')} onClick={() => { setTitleMenuView('menu'); setTitleMenuOpen(true) }}>
-                                <ChevronLeft /> Pinned & saved
-                            </RowButton>
-                            <div className="spaces-menu-sep" />
-                            <BookmarksPanel orgId={org.id} spaceId={space.id} streamKey={STREAM_READ_KEY} topics={feed.topics}
-                                onNavigate={navigateToMessage} onClose={() => setTitleMenuView('menu')} />
-                        </div>
-                    </PopoverContent>
-                </Popover>
+                <SpaceTitleMenu org={org} space={space} spaceTitle={spaceTitle} isDirect={isDirect} isSelf={isSelf} directOtherId={directOtherId}
+                    members={members} online={here.length} selfName={selfName} canAdminSpace={canAdminSpace} member={!!member} writable={writable}
+                    streamView={streamView} topics={feed.topics} titleRef={titleRef} onNavigate={navigateToMessage}
+                    onOpenSettings={() => select({ kind: 'settings' })} onOpenScheduled={() => setScheduledOpen(true)}
+                    onMarkAllRead={() => markAllRead()} onToggleRepliesInline={() => setRepliesInline(streamView !== 'inline')} />
 
                 {/* The tabs take the free room and fold into More when it runs out (2026-12-07); search shrinks to its icon partway. */}
                 <SpaceContentTabs orgId={org.id} spaceId={space.id} direct={isDirect}
@@ -1313,60 +1210,9 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                     </div>
                 )}
 
-                {/* Members and invites are one control: the face pile opens the
-                    roster with Invite on top (a DM's membership is fixed). */}
-                <Popover open={peopleOpen} onOpenChange={(open) => { setPeopleOpen(open); if (!open) setPeopleView('list') }}>
-                    <PopoverTrigger asChild>
-                        <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            aria-label={`Members — ${members.length}${here.length > 0 ? `, ${here.length} online` : ''}`}
-                            tooltip={here.length > 0 ? `${members.length} members · ${here.length} online` : `${members.length} members`}
-                        >
-                            <span className="spaces-facepile flex" aria-hidden="true">
-                                {facepile.map((m) => <MemberAvatar key={m.id} id={m.id} name={m.displayName} size="sm" agent={m.kind === 'agent'} agentKind={m.agentKind} />)}
-                            </span>
-                            <span className="tabular-nums">{members.length}</span>
-                            {here.length > 0 && <span aria-hidden="true" className="-ml-0.5 size-1.5 rounded-full bg-success" />}
-                        </Button>
-                    </PopoverTrigger>
-                    <PopoverContent align="end" sideOffset={6} onKeyDown={moveBetweenRows} className={cn('max-w-[calc(100vw-24px)] p-1.5', peopleView === 'invite' ? 'w-96' : 'w-[400px]')}>
-                        {peopleView === 'invite' ? (
-                            <div className="spaces-subview">
-                                <RowButton type="button" className={cn(MENU_ROW, 'font-medium')} onClick={() => setPeopleView('list')}>
-                                    <ChevronLeft /> {`Invite to ${org.name}`}
-                                </RowButton>
-                                <div className="spaces-menu-sep" />
-                                <div className="p-1.5"><InviteLinkPanel orgId={org.id} spaceIds={[space.id]} /></div>
-                            </div>
-                        ) : <>
-                            <div className="flex items-baseline justify-between px-2.5 pb-2 pt-1.5">
-                                <span className="text-base font-semibold">Members</span>
-                                <span className="text-sm text-muted-foreground">{members.length}{here.length > 0 && ` · ${here.length} online`}</span>
-                            </div>
-                            {writable && !isDirect && (
-                                <div className="flex flex-col gap-0.5 px-1 pb-1">
-                                    {mayInvite && (
-                                        <Button data-row size="sm" className="mb-1 w-full" onClick={() => setPeopleView('invite')}>
-                                            <UserPlus className="size-3.5" /> {`Invite to ${org.name}`}
-                                        </Button>
-                                    )}
-                                    <RowButton data-row type="button" className={MENU_ROW} onClick={() => { setPeopleOpen(false); setAddMembersOpen(true) }}>
-                                        <Users /> Add people from {org.name}
-                                    </RowButton>
-                                    {mayInvite && (
-                                        <RowButton data-row type="button" className={MENU_ROW} onClick={() => void invite()}>
-                                            <LinkIcon /> Copy invite link
-                                        </RowButton>
-                                    )}
-                                </div>
-                            )}
-                            {writable && !isDirect && <div className="spaces-menu-sep" />}
-                            <MemberDirectory members={members} here={hereSet} selfId={org.memberId} />
-                        </>}
-                    </PopoverContent>
-                </Popover>
+                {/* Members and invites are one control: the face pile opens the roster with Invite on top (a DM's membership is fixed). */}
+                <SpacePeopleMenu org={org} space={space} members={members} hereSet={hereSet} facepile={facepile} isDirect={isDirect}
+                    writable={writable} mayInvite={!!mayInvite} onAddMembers={() => setAddMembersOpen(true)} onCopyInvite={invite} />
                 {!docOpen && lastDocEntry && !lastDocEntry.state && (
                     <Button
                         type="button"

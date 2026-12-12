@@ -595,7 +595,12 @@ Anatomy rules:
 - **Links**: `--stream-link` (not the app-wide blue), no underline, hover underline.
 - **Hover toolbar**: `raised` + ring-in-shadow (`shadow-md`), radius 10,
   28px icon buttons, 16px icons at `ink-secondary` — react, reply in thread,
-  share, more. Appears on row hover, floats at the row's top-right.
+  share, more. Appears on row hover, floats at the row's top-right; a list's
+  first message holds it inside its top edge. One conversation's actions
+  (react, edit, delete, quote, save, forward, a poll's votes) come from
+  `useMessageActions` (`components/spaces/use-message-actions.ts`, 2026-12-12),
+  shared by the stream and a thread, whose opening message is a `MessageRow`
+  like every reply.
 - **Reactions**: bordered pills — white (`background`) with a visible `input`
   border, radius full, emoji 13 + count 11 tabular. *You reacted* = the
   toggle-on state: `--stream-link` border + mention wash + blue count.

@@ -392,8 +392,9 @@ describe('the kit', () => {
             .flatMap((file) => {
                 const text = readFileSync(join(SRC, file), 'utf8')
                 const at = (index: number) => text.slice(0, index).split('\n').length
-                // A file that binds its own confirm (useConfirm's) may call it.
-                const local = /\bconfirm\b[^\n]*=\s*useConfirm\(|const confirm\b|function confirm\b/.test(text)
+                // A file that binds its own confirm (useConfirm's), or takes one as a parameter typed
+                // with the kit's ConfirmOptions (a shared hook, 2026-12-12), may call it.
+                const local = /\bconfirm\b[^\n]*=\s*useConfirm\(|const confirm\b|function confirm\b|\bconfirm:\s*\(options:\s*ConfirmOptions\)/.test(text)
                 return [...text.matchAll(/(?<![\w.])(?:window\.|globalThis\.)?confirm\(/g)]
                     .filter((m) => m[0].includes('.') || !local)
                     .map((m) => `${file}:${at(m.index!)}  the browser's confirm (use ConfirmDialog, or useConfirm from @/components/kit/use-confirm)`)

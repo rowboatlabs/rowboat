@@ -32,10 +32,12 @@ vi.mock('@/components/spaces/composer', () => ({
 vi.mock('@/hooks/use-space-members', () => ({ useSpaceMembers: () => follow.members }))
 vi.mock('@/hooks/use-space-invocations', () => ({ noteInvocations: vi.fn(), useSpaceInvocations: () => follow.invocations }))
 vi.mock('@/components/spaces/message-row', () => ({
-    MessageRow: ({ message, onCopyLink }: { message: spaces.Message; onCopyLink?: (message: spaces.Message) => void }) => (
+    MessageRow: ({ message, onCopyLink, onReact }: { message: spaces.Message; onCopyLink?: (message: spaces.Message) => void; onReact?: (message: spaces.Message, emoji: string) => void }) => (
         <div data-mid={message.id}>
             {message.body}
             {onCopyLink && <button onClick={() => onCopyLink(message)}>Copy link to {message.id}</button>}
+            {onReact && <button onClick={() => onReact(message, '👍')}>React to {message.id}</button>}
+            {(message.reactions ?? []).map((g) => <span key={g.emoji}>{g.emoji} on {message.id}</span>)}
         </div>
     ),
     NewDivider: () => null,
@@ -208,6 +210,17 @@ it('wires a copy action for each reply that links to the reply, not its thread r
         if (previous) Object.defineProperty(navigator, 'clipboard', previous)
         else Reflect.deleteProperty(navigator, 'clipboard')
     }
+})
+
+// One conversation (2026-12-12, "structure" in rowboat): the thread's opening message is a MessageRow
+// with the same actions as its replies; it was drawn by hand, and could not be reacted to here.
+it('gives the opening message the actions its replies have', async () => {
+    mount()
+    fireEvent.click(await screen.findByRole('button', { name: 'React to root' }))
+    // Optimistic: the reaction shows on the root at once.
+    expect(screen.getByText('👍 on root')).toBeInTheDocument()
+    await waitFor(() => expect(window.ipc.invoke).toHaveBeenCalledWith('spaces:reactToMessage', expect.objectContaining({ messageId: 'root', emoji: '👍', action: 'add' })))
+    expect(screen.getByRole('button', { name: 'Copy link to root' })).toBeInTheDocument()
 })
 
 describe('ThreadPane scroll position', () => {

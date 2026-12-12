@@ -1,11 +1,8 @@
 import { invokeSpace } from '@/lib/spaces-invoke'
-import { HuddleMessageCard } from '@/components/spaces/huddle-message'
-import { useHuddleCard } from '@/hooks/use-huddle-card'
 import { HuddleDoneLine, HuddleMoreLine, HuddleTaskCard } from '@/components/spaces/huddle-task-card'
 import { huddleDoneIn, parseHuddleMore, parseHuddleTasks, withHuddleMore, type HuddleTaskItem } from '@/lib/huddle-tasks'
 import { LOCAL_RUNTIME } from '@/lib/feature-flags'
 import { useSpaceAccess, JoinSpacePrompt } from '@/lib/spaces-access'
-import { MESSAGE_PROSE } from '@/components/spaces/message-prose'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Anchor, Archive, ArchiveRestore, ArrowLeft, CircleCheck, ArrowDown, ArrowUp, BellOff, BellRing, Check, Bot, FileText, Link as LinkIcon, MessageSquareOff, MoreHorizontal, Maximize2, Minimize2, Paperclip, Pencil, Plus, ShieldAlert, Square, Tag, Unlink, X } from 'lucide-react'
 import { THREAD_KIND_ICON } from '@/lib/spaces-thread-kind'
@@ -14,21 +11,16 @@ import { mentionsAnyone, messageUrl } from '@x/shared/dist/spaces.js'
 import { copySpacesLink } from '@/lib/spaces-copy-link'
 import { cn } from '@/lib/utils'
 import { Badge } from '@/components/kit/badge'
-import { Button, IconButton, Pressable, RowButton, TextButton } from '@/components/kit/button'
+import { Button, IconButton, RowButton } from '@/components/kit/button'
 import { Input } from '@/components/kit/input'
 import {
     DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger,
 } from '@/components/kit/dropdown-menu'
 import { ArtifactsSummary } from '@/components/spaces/artifacts'
 import { AttachDocumentDialog } from '@/components/spaces/attach-document-dialog'
-import { AgentMark, MemberAvatar, MemberProfilePopover } from '@/components/spaces/atoms'
 import { Composer, type AgentOptions } from '@/components/spaces/composer'
 import { ForwardDialog } from '@/components/spaces/forward-dialog'
 import { MemberName, MemberText } from '@/components/spaces/member-text'
-import { CalendarCard } from '@/components/spaces/calendar-card'
-import { TaskCard } from '@/components/spaces/task-card'
-import { ChartProposalCard } from '@/components/spaces/chart-proposal-card'
-import { SpaceMarkdown } from '@/components/spaces/space-markdown'
 import { MessageRow, NewDivider, TypingIndicator } from '@/components/spaces/message-row'
 import { AgentActivity } from '@/components/spaces/invocation-lines'
 import { useAgentsAtWork } from '@/hooks/use-message-invocations'
@@ -52,16 +44,15 @@ import { AutoBanner } from '@/components/spaces/auto-banner'
 import { FindBanner } from '@/components/spaces/find-banner'
 // The Spaces toast queue has no renderer; sonner is what the person sees.
 import { toast as notify } from '@/components/kit/toast'
-import { applyReaction, artifactsForThread, isContinuation, mergeMessages, sessionArchiveLabel, threadLabelOf, threadTitleOf, withArchived } from '@/lib/spaces-conventions'
+import { artifactsForThread, isContinuation, mergeMessages, sessionArchiveLabel, threadLabelOf, threadTitleOf, withArchived } from '@/lib/spaces-conventions'
 import { sessionCommand } from '@/components/spaces/session-command'
 import { refreshMyThreads, sessionsOf, useMyThreads } from '@/lib/spaces-my-threads'
 import { consumeJump, jumpFailureMessage, resolveJumpOffset, scrollToMessage, subscribeJump, type JumpAnchor } from '@/lib/spaces-jump'
 import { PollDialogHost } from '@/components/spaces/poll-dialog'
-import { applyPollVote, myPollVotes, postPoll } from '@/lib/spaces-poll'
+import { postPoll } from '@/lib/spaces-poll'
 import { attributionLabel, formatFeedTime, resolveMentions, shortId } from '@/lib/spaces-presentation'
 import { formatScheduleTime, parseRemindArgs } from '@/lib/spaces-schedule'
 import { getThreadFollowState, getThreadReadState, markThreadRead, noteThread, noteThreadFollowState, useReadStateVersion, type ThreadFollowState } from '@/lib/spaces-read-state'
-import { toggleSaved, useSaved } from '@/lib/spaces-saved'
 import { maybeInvokeRowboat } from '@/lib/spaces-rowboat'
 import { openResponseChat } from '@/lib/spaces-response-chat'
 import { toast } from '@/components/kit/toast'
@@ -69,6 +60,7 @@ import * as analytics from '@/lib/analytics'
 import { containsRowboatAddress } from '@/lib/spaces-mentions'
 import { LoadingState, PaneHeader, Spinner } from '@/components/kit/page'
 import { useConfirm } from '@/components/kit/use-confirm'
+import { useMessageActions } from './use-message-actions'
 
 // One flat thread (annotation model): the root on top, the artifacts it
 // produced, the replies, a reply composer. A Discussion is the same pane with
@@ -686,7 +678,6 @@ export function ThreadPane({
     }
 
     /** What @rowboat and sessions call this conversation. */
-    const rootCard = useHuddleCard(root)
     const threadLabel = threadTitleOf(topic, root)
 
     // Follow and notify (2026-12-07, "follow and notify" in rowboat; YouTube's
@@ -794,48 +785,20 @@ export function ThreadPane({
         }
     }
 
-    // Toggle: add when the viewer isn't in the group yet, remove when they are.
-    // Optimistic like the stream's — the chip moves on click, the org reconciles.
-    const toggleReaction = async (message: spaces.Message, emoji: string) => {
-        const mine = (message.reactions ?? []).find((g) => g.emoji === emoji)?.memberIds.includes(org.memberId)
-        const action = mine ? 'remove' : 'add'
-        const fold_ = (m: spaces.Message) => ({ ...m, reactions: applyReaction(m.reactions, { emoji, memberId: org.memberId, action: action === 'add' ? 'added' : 'removed' }) })
-        if (message.id === root?.id) setRoot(fold_(root))
-        else setMessages((prev) => prev.map((m) => (m.id === message.id ? fold_(m) : m)))
-        try {
-            const { message: updated } = await invokeSpace('spaces:reactToMessage', {
-                orgId: org.id, spaceId: space.id, messageId: message.id, emoji, action,
-            })
-            if (updated.id === root?.id) setRoot(updated)
-            else setMessages((prev) => prev.map((m) => (m.id === updated.id ? updated : m)))
-            analytics.spacesReactionToggled({ action })
-        } catch (err) {
+
+
+
+
+    // The conversation's actions, shared with the stream (use-message-actions.ts, 2026-12-12). This pane
+    // keeps its replies in `messages` and its opening message in `root`, which takes them too.
+    const actions = useMessageActions({
+        org, spaceId: space.id, memberNames, spaceNames, confirm,
+        apply: (message) => {
             if (message.id === root?.id) setRoot(message)
             else setMessages((prev) => prev.map((m) => (m.id === message.id ? message : m)))
-            toast.error(err instanceof Error ? err.message : 'Could not react')
-        }
-    }
-
-    // Quote-reply, mirroring the stream's: the quoted copy seeds the reply
-    // composer — plain markdown on the wire; image embeds drop, names not ids.
-    const quoteReply = (message: spaces.Message) => {
-        const name = message.author.slack?.name ?? memberNames.get(message.author.memberId) ?? message.author.memberId
-        const text = resolveMentions(message.body, memberNames, spaceNames).replace(/!\[[^\]]*\]\([^)]*\)/g, '').trim()
-        if (!text) return
-        const quote = text.split('\n').map((l) => `> ${l}`).join('\n')
-        setSeed({ text: `${quote}\n> — ${name}\n\n`, nonce: Date.now() })
-    }
-
-    // Saved-for-later: personal, local; the row menu needs the membership.
-    const savedList = useSaved(org.id, space.id)
-    const savedIds = useMemo(() => new Set(savedList.map((s) => s.messageId)), [savedList])
-    const toggleSave = (message: spaces.Message) => {
-        const nowSaved = toggleSaved(org.id, space.id, message)
-        toast.success(nowSaved ? 'Saved for later' : 'Removed from saved')
-    }
-
-    /** The message being forwarded — non-null renders the destination dialog. */
-    const [forwarding, setForwarding] = useState<spaces.Message | null>(null)
+        },
+        seed: (text) => setSeed({ text, nonce: Date.now() }),
+    })
 
     /** Opens the poll dialog (state lives in PollDialogHost — see its doc). */
     const openPollRef = useRef<(() => void) | null>(null)
@@ -852,95 +815,11 @@ export function ThreadPane({
         }
     }
 
-    /** Replace one message in place (the folded result of a poll call). */
-    const reconcile = (updated: spaces.Message) =>
-        setMessages((prev) => prev.map((m) => (m.id === updated.id ? updated : m)))
 
-    // Poll votes, mirroring general's: optimistic fold, confirm, revert on failure.
-    const votePoll = async (message: spaces.Message, answerIds: number[]) => {
-        if (!message.poll || answerIds.length === 0) return
-        let optimistic = message.poll
-        for (const answerId of answerIds) {
-            optimistic = applyPollVote(optimistic, { answerId, memberId: org.memberId, action: 'added' })
-        }
-        reconcile({ ...message, poll: optimistic })
-        try {
-            let updated: spaces.Message | undefined
-            for (const answerId of answerIds) {
-                const res = await invokeSpace('spaces:votePoll', {
-                    orgId: org.id, spaceId: space.id, messageId: message.id, answerId, action: 'add',
-                })
-                updated = res.message
-            }
-            if (updated) reconcile(updated)
-        } catch (err) {
-            reconcile(message)
-            toast.error(err instanceof Error ? err.message : 'Could not vote')
-        }
-    }
 
-    const removePollVote = async (message: spaces.Message) => {
-        if (!message.poll) return
-        const mine = myPollVotes(message.poll, org.memberId)
-        if (mine.length === 0) return
-        let optimistic = message.poll
-        for (const answerId of mine) {
-            optimistic = applyPollVote(optimistic, { answerId, memberId: org.memberId, action: 'removed' })
-        }
-        reconcile({ ...message, poll: optimistic })
-        try {
-            let updated: spaces.Message | undefined
-            for (const answerId of mine) {
-                const res = await invokeSpace('spaces:votePoll', {
-                    orgId: org.id, spaceId: space.id, messageId: message.id, answerId, action: 'remove',
-                })
-                updated = res.message
-            }
-            if (updated) reconcile(updated)
-        } catch (err) {
-            reconcile(message)
-            toast.error(err instanceof Error ? err.message : 'Could not remove the vote')
-        }
-    }
 
-    const endPoll = async (message: spaces.Message) => {
-        if (!(await confirm({ title: 'End this poll?', description: 'Voting stops now, and the results are final.', confirmLabel: 'End poll' }))) return
-        try {
-            const { message: updated } = await invokeSpace('spaces:endPoll', {
-                orgId: org.id, spaceId: space.id, messageId: message.id,
-            })
-            reconcile(updated)
-        } catch (err) {
-            toast.error(err instanceof Error ? err.message : 'Could not end the poll')
-        }
-    }
 
-    // Optimistic rewrite, mirroring the stream's.
-    const editMessage = async (message: spaces.Message, body: string) => {
-        setMessages((prev) => prev.map((m) => (m.id === message.id ? { ...m, body, editedAt: new Date().toISOString() } : m)))
-        try {
-            const { message: updated } = await invokeSpace('spaces:editMessage', {
-                orgId: org.id, spaceId: space.id, messageId: message.id, body,
-            })
-            setMessages((prev) => prev.map((m) => (m.id === updated.id ? updated : m)))
-        } catch (err) {
-            setMessages((prev) => prev.map((m) => (m.id === message.id ? message : m)))
-            toast.error(err instanceof Error ? err.message : 'Could not edit')
-        }
-    }
 
-    const deleteMessage = async (message: spaces.Message) => {
-        if (!(await confirm({ title: 'Delete this message?', description: 'It is removed for everyone, and it cannot be brought back.', confirmLabel: 'Delete', destructive: true }))) return
-        try {
-            const { message: deleted } = await invokeSpace('spaces:deleteMessage', {
-                orgId: org.id, spaceId: space.id, messageId: message.id,
-            })
-            setMessages((prev) => prev.map((m) => (m.id === deleted.id ? deleted : m)))
-            analytics.spacesMessageDeleted()
-        } catch (err) {
-            toast.error(err instanceof Error ? err.message : 'Could not delete')
-        }
-    }
 
     // Topic lifecycle — every action is a one-row op on the annotation; the
     // messages are untouchable by construction.
@@ -1129,20 +1008,10 @@ export function ThreadPane({
                 spaceNames={spaceNames}
                 continuation={isContinuation(prev, message)}
                 selfMemberId={org.memberId}
-                onCopyLink={(m) => void copySpacesLink(messageUrl(org.address, space.id, m.id))}
-                onReact={(m, emoji) => void toggleReaction(m, emoji)}
-                onDelete={(m) => void deleteMessage(m)}
-                onEdit={(m, body) => void editMessage(m, body)}
-                onQuoteReply={quoteReply}
-                onForward={setForwarding}
-                onToggleSave={toggleSave}
-                saved={savedIds.has(message.id)}
+                {...actions.rowProps(message)}
                 onOpenResponseChat={onOpenSession ? openResponse : undefined}
                 onRetryFailed={retryFailed}
                 onDiscardFailed={discardFailed}
-                onVotePoll={(m, answerIds) => void votePoll(m, answerIds)}
-                onRemovePollVote={(m) => void removePollVote(m)}
-                onEndPoll={(m) => void endPoll(m)}
                 dense
             />,
         )
@@ -1150,7 +1019,6 @@ export function ThreadPane({
     }
 
     const typingNames = typingIds.map((id) => memberNames.get(id) ?? id)
-    const parentName = root ? root.author.slack?.name ?? memberNames.get(root.author.memberId) ?? root.author.memberId : ''
     // Reply-to-activity-row provenance: the change-set this root answers.
     const anchorChange = root?.anchorChangeSetId ? changeSets.find((c) => c.id === root.anchorChangeSetId) ?? null : null
     const replyCountLabel = Math.max(visibleReplies.length, root?.replyCount ?? 0)
@@ -1420,46 +1288,12 @@ export function ThreadPane({
                         </div>
                     </RowButton>
                 )}
+                {/* The thread's opening message is a MessageRow (2026-12-12, "structure" in rowboat): it was drawn
+                    by hand here, so it had no hover bar and could not be reacted to, edited or deleted in its thread. */}
                 {root && !(taskId && root.task?.id === taskId) && (
-                    <div className="spaces-thread-root flex items-start gap-3">
-                        <MemberProfilePopover id={root.author.memberId}>
-                            {/* Exception (kit/button): an avatar; the face is the content. */}
-                            <Pressable type="button" aria-label={`${parentName}’s profile`} className="mt-0.5 shrink-0 cursor-pointer rounded-full">
-                                <MemberAvatar id={root.author.memberId} name={parentName} size="xl" />
-                            </Pressable>
-                        </MemberProfilePopover>
-                        <div className="min-w-0 flex-1">
-                            <div className="flex items-baseline gap-1.5 text-sm">
-                                <span className="text-base font-bold">
-                                    <MemberProfilePopover id={root.author.memberId}>
-                                        <TextButton type="button" variant="inherit" className="cursor-pointer">{parentName}</TextButton>
-                                    </MemberProfilePopover>
-                                </span>
-                                <AgentMark id={root.author.memberId} />
-                                {root.author.actingMode !== 'direct' && (
-                                    <span className="text-muted-foreground">via {root.author.agentName ?? 'agent'}</span>
-                                )}
-                                <span className="text-muted-foreground">{formatFeedTime(root.postedAt)}</span>
-                            </div>
-                            <div className={MESSAGE_PROSE}>
-                                {root.deletedAt ? (
-                                    <span className="italic text-muted-foreground">This message was deleted</span>
-                                ) : root.calendarEntry ? (
-                                    // A calendar event's thread opens on its card, as the stream shows it (2026-11-28).
-                                    <CalendarCard entry={root.calendarEntry} />
-                                ) : root.task ? (
-                                    // A task's thread opens on its card, as the stream shows it (2026-12-01).
-                                    <TaskCard task={root.task} />
-                                ) : root.chartProposal ? (
-                                    // A chart proposal's thread opens on its card, as the stream shows it (2026-12-01).
-                                    <ChartProposalCard proposal={root.chartProposal} />
-                                ) : rootCard ? null : (
-                                    <SpaceMarkdown body={root.body} />
-                                )}
-                            </div>
-                            {!root.deletedAt && rootCard && <HuddleMessageCard card={rootCard} memberNames={memberNames} />}
-                        </div>
-                    </div>
+                    <MessageRow orgId={org.id} visible={visible} message={root} memberNames={memberNames} spaceNames={spaceNames}
+                        continuation={false} selfMemberId={org.memberId} onOpenResponseChat={onOpenSession ? openResponse : undefined}
+                        {...actions.rowProps(root)} />
                 )}
 
                 {/* Only once there is something to show (2026-12-11, "calm session view" in
@@ -1605,8 +1439,8 @@ export function ThreadPane({
                     }}
                 />
             )}
-            {writable && forwarding && (
-                <ForwardDialog org={org} space={space} message={forwarding} memberNames={memberNames} onClose={() => setForwarding(null)} />
+            {writable && actions.forwarding && (
+                <ForwardDialog org={org} space={space} message={actions.forwarding} memberNames={memberNames} onClose={() => actions.setForwarding(null)} />
             )}
             {writable && <PollDialogHost openRef={openPollRef} onSubmit={createPoll} />}
             <FindBanner

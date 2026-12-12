@@ -6,8 +6,7 @@ import { useSpaceAccess, JoinSpacePrompt, canActInSpace } from '@/lib/spaces-acc
 import { startTransition, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ArrowDown, ArrowUp, CornerDownRight, MessageSquare, X } from 'lucide-react'
 import type { autoRoute, spaces } from '@x/shared'
-import { isConnectionMember, mentionToken, mentionsAnyone, messageUrl } from '@x/shared/dist/spaces.js'
-import { copySpacesLink } from '@/lib/spaces-copy-link'
+import { isConnectionMember, mentionToken, mentionsAnyone } from '@x/shared/dist/spaces.js'
 import { Composer, type AgentOptions } from '@/components/spaces/composer'
 import { ForwardDialog } from '@/components/spaces/forward-dialog'
 import { AgentActivity } from '@/components/spaces/invocation-lines'
@@ -21,17 +20,16 @@ import {
 } from '@/hooks/use-space-chat'
 import { useSpaceNames, type OrgWithSpaces } from '@/hooks/use-spaces'
 import { subscribeComposeInsert } from '@/lib/spaces-compose'
-import { applyReaction, dayKey, formatDayLabel, isContinuation, threadLabelOf, threadTitleOf } from '@/lib/spaces-conventions'
+import { dayKey, formatDayLabel, isContinuation, threadLabelOf, threadTitleOf } from '@/lib/spaces-conventions'
 import { requestJump } from '@/lib/spaces-jump'
 import { cn } from '@/lib/utils'
 import { useStreamView } from '@/lib/spaces-stream-view'
 import { consumeJump, jumpFailureMessage, resolveJumpOffset, scrollToMessage, subscribeJump, type JumpAnchor } from '@/lib/spaces-jump'
 import { PollDialogHost } from '@/components/spaces/poll-dialog'
-import { applyPollVote, myPollVotes, postPoll } from '@/lib/spaces-poll'
+import { postPoll } from '@/lib/spaces-poll'
 import { resolveMentions } from '@/lib/spaces-presentation'
 import { formatScheduleTime, parseRemindArgs } from '@/lib/spaces-schedule'
 import { getSpaceReadState, getStreamReadOffset, getThreadReadState, isThreadUnread, markStreamRead, markThreadRead, noteThread, useUnfollowedThreads } from '@/lib/spaces-read-state'
-import { toggleSaved, useSaved } from '@/lib/spaces-saved'
 import { maybeInvokeRowboat } from '@/lib/spaces-rowboat'
 import { openResponseChat } from '@/lib/spaces-response-chat'
 import {
@@ -61,6 +59,7 @@ import { directAvatarId, isOthersPersonalAgent, isSelfDirect } from '@/lib/space
 import { useSpaceMembers } from '@/hooks/use-space-members'
 import { PaneHeader } from '@/components/kit/page'
 import { useConfirm } from '@/components/kit/use-confirm'
+import { useMessageActions } from './use-message-actions'
 
 // The space's one stream: ROOT messages in order; each message's flat thread
 // lives behind its reply chip (annotation model — replying creates nothing,
@@ -747,16 +746,6 @@ export function GeneralStream({
         setSeed({ text: `[@rowboat](#rowboat) \n\n${quote}\n— ${name}`, nonce: Date.now() })
     }
 
-    // Quote-reply (the Discord gesture): the quoted copy seeds the composer,
-    // the reply lands in the stream beside it — plain markdown on the wire.
-    // Image embeds drop (a quote is text); names, not wire ids, like askRowboat.
-    const quoteReply = (message: spaces.Message) => {
-        const name = message.author.slack?.name ?? memberNames.get(message.author.memberId) ?? message.author.memberId
-        const text = resolveMentions(message.body, memberNames, spaceNames).replace(/!\[[^\]]*\]\([^)]*\)/g, '').trim()
-        if (!text) return
-        const quote = text.split('\n').map((l) => `> ${l}`).join('\n')
-        setSeed({ text: `${quote}\n> — ${name}\n\n`, nonce: Date.now() })
-    }
 
     // Profile mentions target the active conversation when a thread is beside us.
     useEffect(() => {
@@ -764,17 +753,15 @@ export function GeneralStream({
         return subscribeComposeInsert((insert) => setSeed({ text: insert.text, nonce: Date.now(), append: true }))
     }, [visible, composeActive])
 
-    // Saved-for-later is personal and local; the row's menu label needs to
-    // know which messages are in it.
-    const savedList = useSaved(org.id, space.id)
-    const savedIds = useMemo(() => new Set(savedList.map((s) => s.messageId)), [savedList])
-    const toggleSave = (message: spaces.Message) => {
-        const nowSaved = toggleSaved(org.id, space.id, message)
-        toast.success(nowSaved ? 'Saved for later' : 'Removed from saved')
-    }
 
-    /** The message being forwarded — non-null renders the destination dialog. */
-    const [forwarding, setForwarding] = useState<spaces.Message | null>(null)
+
+    // React, edit, delete, quote, save, forward and the poll's votes: one conversation's actions, shared
+    // with a thread (use-message-actions.ts, 2026-12-12). This pane keeps its messages in the stream's store.
+    const actions = useMessageActions({
+        org, spaceId: space.id, memberNames, spaceNames, confirm,
+        apply: (message) => updateStreamMessage(org.id, space.id, message),
+        seed: (text) => setSeed({ text, nonce: Date.now() }),
+    })
 
     /** Opens the poll dialog (state lives in PollDialogHost — see its doc). */
     const openPollRef = useRef<(() => void) | null>(null)
@@ -804,116 +791,11 @@ export function GeneralStream({
         }
     }
 
-    // Poll votes, the reactions pattern: fold optimistically, confirm with the
-    // org's folded answer, put the old state back on failure. Multiselect
-    // submits one toggle per picked answer; the last response wins the fold.
-    const votePoll = async (message: spaces.Message, answerIds: number[]) => {
-        if (!message.poll || answerIds.length === 0) return
-        let optimistic = message.poll
-        for (const answerId of answerIds) {
-            optimistic = applyPollVote(optimistic, { answerId, memberId: org.memberId, action: 'added' })
-        }
-        updateStreamMessage(org.id, space.id, { ...message, poll: optimistic })
-        try {
-            let updated: spaces.Message | undefined
-            for (const answerId of answerIds) {
-                const res = await invokeSpace('spaces:votePoll', {
-                    orgId: org.id, spaceId: space.id, messageId: message.id, answerId, action: 'add',
-                })
-                updated = res.message
-            }
-            if (updated) updateStreamMessage(org.id, space.id, updated)
-        } catch (err) {
-            updateStreamMessage(org.id, space.id, message)
-            toast.error(err instanceof Error ? err.message : 'Could not vote')
-        }
-    }
 
-    const removePollVote = async (message: spaces.Message) => {
-        if (!message.poll) return
-        const mine = myPollVotes(message.poll, org.memberId)
-        if (mine.length === 0) return
-        let optimistic = message.poll
-        for (const answerId of mine) {
-            optimistic = applyPollVote(optimistic, { answerId, memberId: org.memberId, action: 'removed' })
-        }
-        updateStreamMessage(org.id, space.id, { ...message, poll: optimistic })
-        try {
-            let updated: spaces.Message | undefined
-            for (const answerId of mine) {
-                const res = await invokeSpace('spaces:votePoll', {
-                    orgId: org.id, spaceId: space.id, messageId: message.id, answerId, action: 'remove',
-                })
-                updated = res.message
-            }
-            if (updated) updateStreamMessage(org.id, space.id, updated)
-        } catch (err) {
-            updateStreamMessage(org.id, space.id, message)
-            toast.error(err instanceof Error ? err.message : 'Could not remove the vote')
-        }
-    }
 
-    const endPoll = async (message: spaces.Message) => {
-        if (!(await confirm({ title: 'End this poll?', description: 'Voting stops now, and the results are final.', confirmLabel: 'End poll' }))) return
-        try {
-            const { message: updated } = await invokeSpace('spaces:endPoll', {
-                orgId: org.id, spaceId: space.id, messageId: message.id,
-            })
-            updateStreamMessage(org.id, space.id, updated)
-        } catch (err) {
-            toast.error(err instanceof Error ? err.message : 'Could not end the poll')
-        }
-    }
 
-    // Toggle: add when the viewer isn't in the group yet, remove when they are.
-    // Optimistic — the chip moves the instant it's clicked; the org's answer
-    // replaces it right behind, and a failure puts the old state back.
-    const toggleReaction = async (message: spaces.Message, emoji: string) => {
-        const mine = (message.reactions ?? []).find((g) => g.emoji === emoji)?.memberIds.includes(org.memberId)
-        const action = mine ? 'remove' : 'add'
-        updateStreamMessage(org.id, space.id, {
-            ...message,
-            reactions: applyReaction(message.reactions, { emoji, memberId: org.memberId, action: action === 'add' ? 'added' : 'removed' }),
-        })
-        try {
-            const { message: updated } = await invokeSpace('spaces:reactToMessage', {
-                orgId: org.id, spaceId: space.id, messageId: message.id, emoji, action,
-            })
-            updateStreamMessage(org.id, space.id, updated)
-            analytics.spacesReactionToggled({ action })
-        } catch (err) {
-            updateStreamMessage(org.id, space.id, message)
-            toast.error(err instanceof Error ? err.message : 'Could not react')
-        }
-    }
 
-    // Optimistic rewrite, same shape as reactions: the new body renders on
-    // save; the org's answer (or a failure revert) reconciles right behind.
-    const editMessage = async (message: spaces.Message, body: string) => {
-        updateStreamMessage(org.id, space.id, { ...message, body, editedAt: new Date().toISOString() })
-        try {
-            const { message: updated } = await invokeSpace('spaces:editMessage', {
-                orgId: org.id, spaceId: space.id, messageId: message.id, body,
-            })
-            updateStreamMessage(org.id, space.id, updated)
-        } catch (err) {
-            updateStreamMessage(org.id, space.id, message)
-            toast.error(err instanceof Error ? err.message : 'Could not edit')
-        }
-    }
 
-    const deleteMessage = async (message: spaces.Message) => {
-        if (!(await confirm({ title: 'Delete this message?', description: 'It is removed for everyone, and it cannot be brought back.', confirmLabel: 'Delete', destructive: true }))) return
-        try {
-            const { message: deleted } = await invokeSpace('spaces:deleteMessage', {
-                orgId: org.id, spaceId: space.id, messageId: message.id,
-            })
-            updateStreamMessage(org.id, space.id, deleted)
-            analytics.spacesMessageDeleted()
-        } catch (err) {
-            toast.error(err instanceof Error ? err.message : 'Could not delete')
-        }
-    }
 
     // Long histories: render only the tail — every message is markdown through
     // Streamdown, so an uncapped list makes the first paint crawl. "Show
@@ -1261,19 +1143,9 @@ export function GeneralStream({
                 onStopAgent={(id) => void stopAgent(id)}
                 onReplyInThread={replyInThread}
                 onAskRowboat={askRowboat}
-                onCopyLink={(m) => void copySpacesLink(messageUrl(org.address, space.id, m.id))}
-                onReact={(m, emoji) => void toggleReaction(m, emoji)}
-                onDelete={(m) => void deleteMessage(m)}
-                onEdit={(m, body) => void editMessage(m, body)}
-                onQuoteReply={quoteReply}
-                onForward={setForwarding}
-                onToggleSave={toggleSave}
-                saved={savedIds.has(message.id)}
+                {...actions.rowProps(message)}
                 onRetryFailed={retryFailed}
                 onDiscardFailed={discardFailed}
-                onVotePoll={(m, answerIds) => void votePoll(m, answerIds)}
-                onRemovePollVote={(m) => void removePollVote(m)}
-                onEndPoll={(m) => void endPoll(m)}
             />,
         )
         const threadRootId = message.threadRoot ?? message.id
@@ -1421,8 +1293,8 @@ export function GeneralStream({
                 )
             })()}
             </div>
-            {writable && forwarding && (
-                <ForwardDialog org={org} space={space} message={forwarding} memberNames={memberNames} onClose={() => setForwarding(null)} />
+            {writable && actions.forwarding && (
+                <ForwardDialog org={org} space={space} message={actions.forwarding} memberNames={memberNames} onClose={() => actions.setForwarding(null)} />
             )}
             {writable && <PollDialogHost openRef={openPollRef} onSubmit={createPoll} />}
             {picking && (
