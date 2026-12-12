@@ -1,19 +1,23 @@
 import { Image } from 'expo-image';
 import { memo, useEffect, useState } from 'react';
-import { Linking, Pressable, Text, View, useWindowDimensions } from 'react-native';
+import { Linking, Pressable, Text, View } from 'react-native';
 
 import { fetchLinkPreview, peekLinkPreview, previewUrls, type LinkPreview } from '@/lib/spaces/link-preview';
 import { useColors } from '@/theme/colors';
 
-// Slack-style unfurls under a message: gray accent bar, favicon + site name,
-// the title as a link, the description, the og:image below. Tap opens the
-// link. Nothing renders until the fetch answers with something card-worthy.
+// Unfurls under a message: one compact row — the favicon in a 32pt tile, the
+// title on one line in the text's ink, the site and description on one muted
+// line (2026-12-11, desktop #1635 "calm session view", issue #1636). The
+// og:image under it is gone: at phone width it doubled the card's height and a
+// page screenshot was unreadable; the two-line blue title and two-line
+// description made each unfurl taller than its message. Tap opens the link.
+// Nothing renders until the fetch answers with something card-worthy.
 
 export const MessageLinkPreviews = memo(function MessageLinkPreviews({ body }: { body: string }) {
   const urls = previewUrls(body);
   if (urls.length === 0) return null;
   return (
-    <View style={{ gap: 8, marginTop: 6 }}>
+    <View style={{ gap: 6, marginTop: 6 }}>
       {urls.map((url) => (
         <LinkPreviewCard key={url} url={url} />
       ))}
@@ -21,10 +25,20 @@ export const MessageLinkPreviews = memo(function MessageLinkPreviews({ body }: {
   );
 });
 
+/** "github.com" for a card without a site name. */
+function siteOf(preview: Pick<LinkPreview, 'siteName' | 'url'>): string {
+  if (preview.siteName) return preview.siteName;
+  try {
+    return new URL(preview.url).hostname.replace(/^www\./, '');
+  } catch {
+    return preview.url;
+  }
+}
+
 function LinkPreviewCard({ url }: { url: string }) {
   const colors = useColors();
-  const { width } = useWindowDimensions();
   const [preview, setPreview] = useState<LinkPreview | null>(() => peekLinkPreview(url) ?? null);
+  const [faviconFailed, setFaviconFailed] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -35,43 +49,36 @@ function LinkPreviewCard({ url }: { url: string }) {
   }, [url]);
 
   if (!preview) return null;
-  const imageWidth = Math.min(width - 90, 340);
+  const site = siteOf(preview);
+  const showFavicon = !!preview.favicon && !faviconFailed;
 
   return (
     <Pressable
       onPress={() => void Linking.openURL(preview.url)}
-      style={{ flexDirection: 'row', gap: 10 }}
+      accessibilityRole="link"
+      accessibilityLabel={[preview.title, site].filter(Boolean).join(', ')}
+      style={({ pressed }) => ({
+        flexDirection: 'row', alignItems: 'center', gap: 10, alignSelf: 'stretch', maxWidth: 420,
+        paddingHorizontal: 10, paddingVertical: 8, borderRadius: 12, borderCurve: 'continuous',
+        borderWidth: 1, borderColor: colors.separator, opacity: pressed ? 0.6 : 1,
+      })}
     >
-      {/* Accent bar */}
-      <View style={{ width: 4, borderRadius: 2, backgroundColor: colors.separator }} />
-      <View style={{ flex: 1, gap: 3, paddingVertical: 2 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-          {preview.favicon ? (
-            <Image source={{ uri: preview.favicon }} style={{ width: 16, height: 16, borderRadius: 3 }} />
-          ) : null}
-          {preview.siteName ? (
-            <Text numberOfLines={1} style={{ fontSize: 13, fontWeight: '600', color: colors.label }}>
-              {preview.siteName}
-            </Text>
-          ) : null}
-        </View>
-        {preview.title ? (
-          <Text numberOfLines={2} style={{ fontSize: 15, fontWeight: '600', color: '#0a84ff' }}>
-            {preview.title}
-          </Text>
-        ) : null}
-        {preview.description ? (
-          <Text numberOfLines={2} style={{ fontSize: 14, lineHeight: 19, color: colors.secondaryLabel }}>
-            {preview.description}
-          </Text>
-        ) : null}
-        {preview.imageUrl ? (
-          <Image
-            source={{ uri: preview.imageUrl }}
-            style={{ width: imageWidth, height: imageWidth * 0.52, borderRadius: 10, marginTop: 4 }}
-            contentFit="cover"
-          />
-        ) : null}
+      {/* In dark mode a favicon sits on a light tile: most are drawn for white
+          pages, and GitHub's black mark vanished on the dark fill (simulator, 2026-12-12). */}
+      <View style={{ width: 32, height: 32, borderRadius: 7, borderCurve: 'continuous', alignItems: 'center', justifyContent: 'center', backgroundColor: showFavicon && colors.isDark ? colors.label : colors.secondaryBackground }}>
+        {showFavicon ? (
+          <Image source={{ uri: preview.favicon! }} onError={() => setFaviconFailed(true)} style={{ width: 16, height: 16, borderRadius: 3 }} />
+        ) : (
+          <Image source="sf:globe" style={{ width: 16, height: 16 }} contentFit="contain" tintColor={colors.tertiaryLabel} />
+        )}
+      </View>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text numberOfLines={1} style={{ fontSize: 15, lineHeight: 20, fontWeight: '500', color: colors.label }}>
+          {preview.title ?? site}
+        </Text>
+        <Text numberOfLines={1} style={{ fontSize: 13, lineHeight: 17, color: colors.secondaryLabel }}>
+          {site}{preview.description ? ` · ${preview.description}` : ''}
+        </Text>
       </View>
     </Pressable>
   );
