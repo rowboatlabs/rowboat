@@ -37,6 +37,7 @@ export * as message from './message.js';
 export * as rowboatAccount from './rowboat-account.js';
 export * as turnFollower from './turn-follower.js';
 export * as spaces from './spaces.js';
+export * as spacesSearch from './spaces-search.js';
 export * as autoRoute from './auto-route.js';
 export * as find from './find.js';
 export * as huddle from './huddle.js';

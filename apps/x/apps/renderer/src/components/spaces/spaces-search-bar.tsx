@@ -8,11 +8,11 @@ import { useOrgRoster, usePeopleOnline } from '@/hooks/use-space-members'
 import { refreshSpacesOrgs, type OrgWithSpaces } from '@/hooks/use-spaces'
 import { cn } from '@/lib/utils'
 import { rankItems } from '@/lib/command-palette/rank'
-import { parseSearchQuery } from '@/lib/spaces-corpus'
+import { hitDay, parseSearchQuery, searchable } from '@x/shared/dist/spaces-search.js'
 import { requestJump } from '@/lib/spaces-jump'
 import { FIND_SEARCH_EVENT } from '@/lib/spaces-find'
 import { SHORTCUTS, chord, isShortcut } from '@/lib/shortcuts'
-import { firstLineName, searchText } from '@/lib/spaces-search-text'
+import { searchText, threadName as nameOfThread, threadResultKind } from '@/lib/spaces-search-text'
 import type { RailSelection } from '@/lib/spaces-selection'
 import { spaceVisitedAt } from '@/lib/spaces-visits'
 import { highlight } from './highlight'
@@ -137,12 +137,6 @@ export function serverQueryOf(raw: string): string {
     return text.split(/\s+/).filter((chunk) => !/^in:#/i.test(chunk)).join(' ').trim()
 }
 
-/** A filter alone is a search; words need two characters between them. */
-function searchable(q: string): boolean {
-    const p = parseSearchQuery(q)
-    return p.filtered || p.terms.join(' ').length >= 2
-}
-
 /** `#name` for a space, the person's name for a DM. */
 function placeLabel(place: Place): string {
     return place.direct ? place.name : `#${place.name}`
@@ -167,17 +161,6 @@ function rememberSearch(orgId: string, q: string): string[] {
         // Storage refused: the list lasts this session only.
     }
     return list
-}
-
-/** A hit's day, as Slack labels one: Today, Yesterday, Dec 3, or Dec 3, 2025. */
-export function hitDay(iso: string, now: Date = new Date()): string {
-    const date = new Date(iso)
-    if (Number.isNaN(date.getTime())) return ''
-    if (date.toDateString() === now.toDateString()) return 'Today'
-    const yesterday = new Date(now)
-    yesterday.setDate(now.getDate() - 1)
-    if (date.toDateString() === yesterday.toDateString()) return 'Yesterday'
-    return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(date.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) })
 }
 
 // The panel's type (2026-12-11, the theme's ink roles, "consistent-ui" in
@@ -589,9 +572,7 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
     // its name (its discussion's or session's title, else its first line) and a
     // conversation icon, a message on its own with its author's face, a file
     // with a file icon. The second line is who said what, in plain words.
-    const threadName = (t: spaces.ThreadSearchHit) =>
-        t.title !== undefined ? firstLineName(t.title, names, spaceNames)
-            : t.rootText ? firstLineName(t.rootText, names, spaceNames) : 'A deleted message'
+    const threadName = (t: spaces.ThreadSearchHit) => nameOfThread(t, names, spaceNames)
     const replies = (n: number) => `${n} ${n === 1 ? 'reply' : 'replies'}`
     const conversations = shown.threads.map((t): Item => {
         const name = threadName(t)
@@ -620,7 +601,7 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
         }
         const m = t.hit
         const isRoot = m.threadRootId === m.messageId
-        const lone = t.replyCount === 0 && t.title === undefined
+        const lone = threadResultKind(t) === 'lone'
         const author = names.get(m.author.memberId) ?? m.author.memberId
         const byline = <>{author}{m.author.agentName ? ` · ${m.author.agentName}` : ''}</>
         const open = () => {

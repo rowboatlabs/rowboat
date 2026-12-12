@@ -1,5 +1,6 @@
+import type { ThreadSearchHit } from '@rowboat/spaces-protocol'
 import { describe, expect, it } from 'vitest'
-import { dropCutEdges, firstLineName, plainMarkdown, searchText } from './spaces-search-text'
+import { dropCutEdges, firstLineName, hitDay, parseSearchQuery, plainMarkdown, searchText, searchable, threadName, threadResultKind } from './spaces-search.js'
 
 // The excerpts below are the ones that made results unreadable (2026-12-11, "search" in rowboat).
 
@@ -49,5 +50,42 @@ describe('searchText and firstLineName', () => {
     })
     it('names a thread by its first line, as words', () => {
         expect(firstLineName('**standup 2026-10-29**\nrest', names, new Map())).toBe('standup 2026-10-29')
+    })
+})
+
+describe('the query', () => {
+    it('splits words from filters', () => {
+        expect(parseSearchQuery('Budget from:me has:link')).toEqual({ terms: ['budget'], filtered: true })
+        expect(parseSearchQuery('from:')).toEqual({ terms: ['from:'], filtered: false })
+    })
+    it('asks the org for two characters, or a filter alone', () => {
+        expect(searchable('a')).toBe(false)
+        expect(searchable('ab')).toBe(true)
+        expect(searchable('  ')).toBe(false)
+        expect(searchable('from:me')).toBe(true)
+    })
+})
+
+describe('conversations', () => {
+    const hit = { spaceId: 's1', messageId: 'm2', threadRootId: 'm1', author: { memberId: 'u1' }, snippet: 'x', postedAt: '2026-12-11T10:00:00.000Z', offset: 2 } as unknown as NonNullable<ThreadSearchHit['hit']>
+    const thread = (over: Partial<ThreadSearchHit>): ThreadSearchHit =>
+        ({ spaceId: 's1', threadRootId: 'm1', titleMatch: false, replyCount: 3, matches: 1, at: '2026-12-11T10:00:00.000Z', ...over })
+    it('names a thread by its title, else its first line', () => {
+        expect(threadName(thread({ title: '**Search** plan' }), names)).toBe('Search plan')
+        expect(threadName(thread({ rootText: '\n[@Ramnique Singh](#member:01M0HWBJQVG69P74DFYMCJWDB7) the plan\nmore' }), names)).toBe('@Ramnique Singh the plan')
+        expect(threadName(thread({}), names)).toBe('A deleted message')
+    })
+    it('says what leads a result', () => {
+        expect(threadResultKind(thread({ titleMatch: true, matches: 0 }))).toBe('named')
+        expect(threadResultKind(thread({ hit, replyCount: 0 }))).toBe('lone')
+        expect(threadResultKind(thread({ hit, replyCount: 0, title: 'Standup' }))).toBe('thread')
+        expect(threadResultKind(thread({ hit, replyCount: 4 }))).toBe('thread')
+    })
+    it('dates a hit as Slack does', () => {
+        const now = new Date(2026, 11, 12, 15)
+        expect(hitDay(new Date(2026, 11, 12, 9).toISOString(), now)).toBe('Today')
+        expect(hitDay(new Date(2026, 11, 11, 23).toISOString(), now)).toBe('Yesterday')
+        expect(hitDay(new Date(2025, 11, 3).toISOString(), now)).toMatch(/2025/)
+        expect(hitDay('not a date', now)).toBe('')
     })
 })

@@ -776,7 +776,7 @@ export default function SpaceChatScreen() {
       />
       {/* Two buttons in every chat so the title stays centred (2026-11-13): Search, or Huddle in a space, then ⋯ with the rest. */}
       <SpaceHeaderMenu
-        onSearch={() => router.push({ pathname: '/spaces/search', params: { org, space, title, me } })}
+        onSearch={() => router.push({ pathname: '/spaces/search', params: { org, space, title, me, ...(direct ? { kind: 'direct' } : {}) } })}
         // Huddles (2026-12-12, docs/huddles.md): in a space, not a DM, on an iPhone build that has the call's audio.
         {...(!direct && huddleAudioAvailable ? { onHuddle: () => router.push({ pathname: '/spaces/huddle', params: { org, space, me, ...(title ? { title } : {}) } }) } : {})}
         items={[
