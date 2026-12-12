@@ -544,8 +544,21 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
   const isMember = members.size === 0 || members.has(me);
   // A calendar event's card (2026-12-10, desktop #1437).
   const calendarCardFor = useCallback(
-    (message: Message) => (message.calendarEntry ? <CalendarCard org={org} entry={message.calendarEntry} members={profiles} /> : undefined),
-    [org, profiles],
+    (message: Message) =>
+      message.calendarEntry ? (
+        <CalendarCard
+          org={org}
+          entry={message.calendarEntry}
+          members={profiles}
+          onOpenCalendar={(entry) => {
+            // The space's name from Home's cached list, as the header finds it; a DM's other person goes unnamed.
+            const known = peekValue<Space[]>(`spaces:${org}`)?.find((s) => s.id === entry.spaceId);
+            const named = known?.kind === 'direct' ? { kind: 'direct' } : known ? { title: known.name } : {};
+            router.push({ pathname: '/spaces/calendar', params: { org, space: entry.spaceId, me, entry: entry.id, ...named } });
+          }}
+        />
+      ) : undefined,
+    [org, profiles, me],
   );
   // A huddle's messages as cards (2026-12-10, desktop #1455): the recap at the
   // root, the tasks message with each task's state, and a reply that only says
