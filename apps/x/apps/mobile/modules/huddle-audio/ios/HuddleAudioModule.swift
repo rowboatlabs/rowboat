@@ -27,6 +27,16 @@ public class HuddleAudioModule: Module {
       RTCAudioSessionConfiguration.setWebRTC(config)
     }
 
+    // Whether WebRTC may run the call's audio (2026-12-12, the call made ahead): off, the call
+    // connects with WebRTC's audio unit stopped, so a call made while the start screen shows
+    // neither opens the mic (or lights its indicator) nor plays anything; Start turns it on. This
+    // is WebRTC's manual audio, the switch CallKit apps use; WebRTC starts the unit when it is on.
+    Function("setAudioEnabled") { (enabled: Bool) in
+      let session = RTCAudioSession.sharedInstance()
+      session.useManualAudio = true
+      session.isAudioEnabled = enabled
+    }
+
     Function("currentRoute") { () -> [String: String] in
       return Self.route()
     }

@@ -10,6 +10,7 @@ export type AudioRoute = { kind: 'speaker' | 'phone' | 'bluetooth' | 'headphones
 
 type Native = {
   configure(): void;
+  setAudioEnabled(enabled: boolean): void;
   currentRoute(): AudioRoute;
   addListener(event: 'onRouteChange', listener: (route: AudioRoute) => void): { remove(): void };
 };
@@ -22,6 +23,14 @@ export const huddleAudioAvailable = native !== null;
 /** Sets the call's audio to start on the speaker, with Bluetooth allowed; before the call connects. */
 export function configureHuddleAudio(): void {
   native?.configure();
+}
+
+/**
+ * Whether the call's audio may run: off for a call made ahead, so it opens no mic; on at Start.
+ * A no-op without the module.
+ */
+export function setHuddleAudioEnabled(enabled: boolean): void {
+  native?.setAudioEnabled(enabled);
 }
 
 export function currentAudioRoute(): AudioRoute {

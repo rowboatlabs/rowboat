@@ -1,18 +1,20 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, AppState, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { sameTask, transcriptText, type HuddleExtract, type HuddleLiveTask } from '@x/shared/dist/huddle.js';
 import { postHuddle } from '@x/spaces-client/dist/huddle-post.js';
 import { DEFAULT_VOICE, isBuiltInVoice, type BuiltInVoice } from '@x/spaces-client/dist/huddle-live-gateway.js';
 import { huddleSpacesOf } from '@x/spaces-client/dist/huddle-spaces.js';
+import { liveInstructions } from '@x/spaces-client/dist/huddle-live.js';
 
 import { HuddleCallView } from '@/components/huddle/call-view';
 import { HuddleReviewView, type HuddleDraft } from '@/components/huddle/review-view';
 import { HuddleStartView } from '@/components/huddle/start-view';
 import { Image } from '@/components/sf-image';
 import { extractHuddle } from '@/lib/huddle/brain';
+import { dropPrestarted, liveKey, prestartLive } from '@/lib/huddle/live-connection';
 import { liveGateway } from '@/lib/huddle/rowboat-api';
 import { loadHuddleSetup, type HuddleSetup } from '@/lib/huddle/setup';
 import { useHuddleCall, type HuddleEnded } from '@/lib/huddle/use-huddle-call';
@@ -157,6 +159,37 @@ export default function HuddleScreen() {
     { text: 'Discard', style: 'destructive', onPress: () => router.back() },
   ]);
 
+  // The call is made while the start screen shows, so Start finds it up (2026-12-12, the desktop's
+  // since 2026-12-07; docs/huddles.md "Connecting"): connecting is ~3.5 s of round trips that can't
+  // overlap a tap. It has no mic until Start and is hung up after 25 s if not taken
+  // (lib/huddle/live-connection.ts). Another agent or voice makes another; leaving the screen, or
+  // the app going to the background, hangs it up, since a suspended app's timer can't.
+  const [foreground, setForeground] = useState(AppState.currentState === 'active');
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (s) => setForeground(s === 'active'));
+    return () => sub.remove();
+  }, []);
+  const managed = !!agent?.team && agent.team.length > 0;
+  const aheadInstructions = agent && setup ? liveInstructions(agent.name, agent.briefing, setup.keyterms, managed) : null;
+  const callVoice = isBuiltInVoice(voice) ? voice : DEFAULT_VOICE;
+  const canCall = huddleAudioAvailable && !!gateway;
+  const getTokenRef = useRef(getToken);
+  useEffect(() => {
+    getTokenRef.current = getToken;
+  }, [getToken]);
+  useEffect(() => {
+    if (step !== 'start' || !foreground || !canCall || !gateway || !agent || !aheadInstructions) {
+      if (!foreground) dropPrestarted();
+      return;
+    }
+    // A quick run through the agents or voices makes only the one that is settled on.
+    const timer = setTimeout(() => prestartLive(liveKey(agent.id, callVoice, aheadInstructions), {
+      websocketApiUrl: gateway, getToken: () => getTokenRef.current(), instructions: aheadInstructions, voice: callVoice,
+    }), 300);
+    return () => clearTimeout(timer);
+  }, [step, foreground, canCall, gateway, agent, aheadInstructions, callVoice]);
+  useEffect(() => dropPrestarted, []);
+
   const available: true | null | string = !huddleAudioAvailable
     ? 'Update Rowboat to huddle from your phone.'
     : gateway === undefined ? null : gateway === null ? 'Huddles aren’t available right now. Try again in a minute.' : true;
@@ -206,7 +239,7 @@ export default function HuddleScreen() {
           spaceId={space}
           agent={agent}
           keyterms={setup?.keyterms ?? []}
-          voice={isBuiltInVoice(voice) ? voice : DEFAULT_VOICE}
+          voice={callVoice}
           onEnded={onEnded}
         />
       ) : agent ? (
