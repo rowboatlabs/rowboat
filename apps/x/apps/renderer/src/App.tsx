@@ -19,10 +19,7 @@ import { useSidebarShortcut } from '@/hooks/use-sidebar-shortcut';
 import { useTitlebarTabsClearance } from '@/hooks/use-titlebar-tabs-clearance';
 import { MarkdownEditor, type MarkdownEditorHandle } from './components/markdown-editor';
 import { AssistantWorkspace } from './components/assistant/assistant-workspace';
-import { ASSISTANT_LAYOUT_KEY, chatLocation, defaultWindowSize, restoreAssistantLayout, useAssistantLayout, type ChatLocation } from './lib/assistant-layout';
-import { ASSISTANT_TABS_KEY, createAssistantTab, readAssistantPreference, restoreAssistantTabs, writeAssistantPreference } from './lib/assistant-dock';
 import { useSessionChat } from '@/hooks/useSessionChat';
-import { subscribeSessionFeed } from '@/lib/session-chat/feed';
 import { queuedMessageText } from './components/chat-session';
 // Value import: the Home to-do surface mounts a standalone composer directly
 // (not tab-bound); chat tabs render theirs through ChatSessionComposer.
@@ -90,15 +87,12 @@ import { LiveNoteSidebar } from '@/components/live-note-sidebar'
 import { BackgroundTaskDetail } from '@/components/background-task-detail'
 import { BrowserPane } from '@/components/browser-pane/BrowserPane'
 import { VersionHistoryPanel } from '@/components/version-history-panel'
-import { TabBar, type ChatTab } from '@/components/tab-bar'
-import { closeTabs } from '@/lib/close-tabs'
+import { TabBar } from '@/components/tab-bar'
 import { CaffeinateToggle } from '@/components/caffeinate-toggle'
 import {
   type ChatMessage,
-  type ChatViewportAnchorState,
   type ChatTabViewState,
   type ConversationItem,
-  createEmptyChatTabViewState,
   getToolDisplayName,
   inferRunTitleFromMessage,
   isChatMessage,
@@ -108,8 +102,7 @@ import {
 } from '@/lib/chat-conversation'
 import { COMPOSIO_DISPLAY_NAMES as composioDisplayNames } from '@x/shared/src/composio.js'
 import { COMMAND_CENTER_CHAT_SENTINEL } from '@x/shared/src/home-threads.js'
-import { isChatListSession } from '@x/shared/src/sessions.js'
-import type { SessionOrigin, SpaceThreadOrigin } from '@x/shared/src/origins.js'
+import type { SpaceThreadOrigin } from '@x/shared/src/origins.js'
 import { toast } from "@/components/kit/toast"
 import { useVoiceMode } from '@/hooks/useVoiceMode'
 import { CALL_VOICE_HOLDER, acquireVoice, releaseVoice, useVoiceOwner, voiceOwnerId } from '@/lib/voice-ownership'
@@ -138,6 +131,8 @@ import { useKnowledgeActions } from '@/app/use-knowledge-actions'
 import { useViewState } from '@/app/use-view-state'
 import { useNavigation } from '@/app/use-navigation'
 import { useAssistantNavigation } from '@/app/use-assistant-navigation'
+import { useChatTabs } from '@/app/use-chat-tabs'
+import { useChatPlacement } from '@/app/use-chat-placement'
 import { BASES_DEFAULT_TAB_PATH, getBaseName, isBaseFilePath, isUntitledPlaceholderName } from '@/app/files'
 import type { AppMode, Section } from '@/app/view-state'
 
@@ -1296,6 +1291,10 @@ function App() {
     } else {
       void startCall(preset)
     }
+  // chatTabsRef, activeChatTabIdRef and setChatTabs come from useChatTabs,
+  // called further down (2026-12-12, "splitting App.tsx" step 4). They are
+  // stable and read only when this runs, so they stay out of the list.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [startHoverCall, startCall])
 
   // The user-mute half that lives in the video pipeline: stop sampling
@@ -2017,6 +2016,8 @@ function App() {
     } finally {
       pendingVoiceInputRef.current = false
     }
+  // As above: useChatTabs' refs and setChatTabs are stable and declared further down.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [video])
   handleHoverSubmitRef.current = handleHoverSubmit
 
@@ -2097,149 +2098,6 @@ function App() {
     }
   }, [])
 
-  // Runs history state
-  // origin: what owns the session when something outside the runtime does
-  // (a space thread). Lists that show "your chats" filter on it via
-  // isChatListSession; lookups by id (tab titles, hover) use the full list.
-  type RunListItem = { id: string; title?: string; createdAt: string; modifiedAt: string; agentId: string; useCase?: string; origin?: SessionOrigin }
-  const [runs, setRuns] = useState<RunListItem[]>([])
-
-  // Chat tab state
-  const [chatTabs, setChatTabs] = useState<ChatTab[]>(() => {
-    // Only chats that were showing somewhere come back; a chat has no
-    // identity of its own until its first message, and a hidden sent one is
-    // reachable from history.
-    const restored = restoreAssistantTabs(readAssistantPreference(ASSISTANT_TABS_KEY))
-    const layout = restoreAssistantLayout(readAssistantPreference(ASSISTANT_LAYOUT_KEY), restored.map((tab) => tab.id))
-    const placed = restored.filter((tab) => chatLocation(layout, tab.id))
-    if (placed.length) return placed
-    return [{ id: 'default-chat-tab', runId: null, chatId: crypto.randomUUID() }]
-  })
-  const { layout: assistantLayout, dispatch: dispatchAssistantLayout, place: placeAssistantChat } = useAssistantLayout(chatTabs.map((tab) => tab.id))
-  const [assistantPageHost, setAssistantPageHost] = useState<HTMLDivElement | null>(null)
-  const [assistantHeaderHost, setAssistantHeaderHost] = useState<HTMLDivElement | null>(null)
-  const chatTabsRef = useRef(chatTabs)
-  chatTabsRef.current = chatTabs
-  // A tab's current chat identity (see ChatTab.chatId). Session-scoped maps
-  // below are keyed by chatId, not tab id, so rebinding a tab to another
-  // session can never leak the previous chat's draft/model/effort into it.
-  const chatIdForTab = useCallback((tabId: string) => (
-    chatTabsRef.current.find((t) => t.id === tabId)?.chatId ?? tabId
-  ), [])
-  const [activeChatTabId, setActiveChatTabId] = useState(() => {
-    const saved = readAssistantPreference('rowboat-assistant-active-tab')
-    if (saved && chatTabs.some((tab) => tab.id === saved)) return saved
-    return assistantLayout.focused ?? assistantLayout.assistant ?? chatTabs[0].id
-  })
-  useEffect(() => {
-    writeAssistantPreference(ASSISTANT_TABS_KEY, JSON.stringify(chatTabs))
-    writeAssistantPreference('rowboat-assistant-active-tab', activeChatTabId)
-  }, [chatTabs, activeChatTabId])
-  const [chatViewStateByTab, setChatViewStateByTab] = useState<Record<string, ChatTabViewState>>({
-    'default-chat-tab': createEmptyChatTabViewState(),
-  })
-  const chatViewStateByTabRef = useRef(chatViewStateByTab)
-  const chatDraftsRef = useRef(new Map<string, string>())
-  const draftsRestoredRef = useRef(false)
-  if (!draftsRestoredRef.current) {
-    draftsRestoredRef.current = true
-    for (const tab of chatTabs) {
-      const draft = readAssistantPreference(`rowboat-assistant-draft:${tab.chatId}`)
-      if (draft) chatDraftsRef.current.set(tab.chatId, draft)
-    }
-  }
-  const creatingSessionByChatRef = useRef(new Map<string, Promise<{ sessionId: string }>>())
-  // Per-tab selection (model + effort as ONE value) — the composer reports
-  // every change (settings seed included) and reads it back on remount, so
-  // a tab's selection survives tab switches for the life of the app.
-  const selectionByTabRef = useRef(new Map<string, { provider: string; model: string; effort?: 'low' | 'medium' | 'high' }>())
-  // Work directory is per-chat. Keyed by tab id; null/absent means none set.
-  const [workDirByTab, setWorkDirByTab] = useState<Record<string, string | null>>({})
-  const workDirByTabRef = useRef(workDirByTab)
-  workDirByTabRef.current = workDirByTab
-  const [toolOpenByTab, setToolOpenByTab] = useState<Record<string, Record<string, boolean>>>({})
-  const [chatViewportAnchorByTab, setChatViewportAnchorByTab] = useState<Record<string, ChatViewportAnchorState>>({})
-  const activeChatTabIdRef = useRef(activeChatTabId)
-  activeChatTabIdRef.current = activeChatTabId
-  const setChatDraftForTab = useCallback((tabId: string, text: string) => {
-    const chatId = chatIdForTab(tabId)
-    if (text) {
-      chatDraftsRef.current.set(chatId, text)
-    } else {
-      chatDraftsRef.current.delete(chatId)
-    }
-    writeAssistantPreference(`rowboat-assistant-draft:${chatId}`, text || null)
-  }, [chatIdForTab])
-  // Persist a run's work directory to its per-run sidecar config file. The agent
-  // runtime reads this same file (config/workdir-<runId>.json) on each turn.
-  const persistRunWorkDir = useCallback(async (runId: string, value: string | null) => {
-    try {
-      await window.ipc.invoke('workspace:writeFile', {
-        path: `config/workdir-${runId}.json`,
-        data: JSON.stringify(value ? { path: value } : {}, null, 2),
-      })
-    } catch (err) {
-      // Best effort: the chat still runs in the folder; only remembering it for next time failed.
-      console.error('Failed to persist work directory for run', runId, err)
-    }
-  }, [])
-  // Read a run's persisted work directory (used when (re)opening a run into a tab).
-  const loadRunWorkDir = useCallback(async (runId: string): Promise<string | null> => {
-    try {
-      const result = await window.ipc.invoke('workspace:readFile', { path: `config/workdir-${runId}.json` })
-      const parsed = JSON.parse(result.data)
-      const value = typeof parsed?.path === 'string' ? parsed.path.trim() : ''
-      return value || null
-    } catch {
-      return null
-    }
-  }, [])
-  const setTabWorkDir = useCallback((tabId: string, value: string | null) => {
-    setWorkDirByTab((prev) => ({ ...prev, [tabId]: value }))
-    // If the tab is already bound to a run, persist immediately so the change
-    // applies to that chat's subsequent messages.
-    const runId = chatTabsRef.current.find((t) => t.id === tabId)?.runId
-    if (runId) void persistRunWorkDir(runId, value)
-  }, [persistRunWorkDir])
-  // `undefined` = no explicit user choice — TurnConversation then applies the
-  // per-tool default (coding-run cards open, everything else closed).
-  const isToolOpenForTab = useCallback((tabId: string, toolId: string): boolean | undefined => {
-    return toolOpenByTab[tabId]?.[toolId]
-  }, [toolOpenByTab])
-  const setToolOpenForTab = useCallback((tabId: string, toolId: string, open: boolean) => {
-    setToolOpenByTab((prev) => {
-      const prevForTab = prev[tabId] ?? {}
-      if (prevForTab[toolId] === open) return prev
-      return {
-        ...prev,
-        [tabId]: {
-          ...prevForTab,
-          [toolId]: open,
-        },
-      }
-    })
-  }, [])
-  const setChatViewportAnchor = useCallback((tabId: string, messageId: string | null) => {
-    setChatViewportAnchorByTab((prev) => {
-      const prevForTab = prev[tabId]
-      return {
-        ...prev,
-        [tabId]: {
-          messageId,
-          requestKey: (prevForTab?.requestKey ?? 0) + 1,
-        },
-      }
-    })
-  }, [])
-  const getChatTabTitle = useCallback((tab: ChatTab) => {
-    if (!tab.runId) {
-      const draft = chatDraftsRef.current.get(tab.chatId)?.trim()
-      return draft ? `Draft: ${draft.slice(0, 48)}` : 'New chat'
-    }
-    return runs.find(r => r.id === tab.runId)?.title || '(Untitled chat)'
-  }, [runs])
-
-
   // The Code section is a page like every other section (it was once derived
   // from a sentinel entry in an editor-style tab strip, which bulk clears
   // couldn't close — the root of a family of stuck-UI navigation bugs).
@@ -2267,78 +2125,6 @@ function App() {
   // Track permission responses (toolCallId -> response)
   const [permissionResponses, setPermissionResponses] = useState<Map<string, 'approve' | 'deny'>>(new Map())
   const [autoPermissionDecisions, setAutoPermissionDecisions] = useState<Map<string, z.infer<typeof ToolPermissionAutoDecisionEvent>>>(new Map())
-
-  useEffect(() => {
-    chatViewStateByTabRef.current = chatViewStateByTab
-  }, [chatViewStateByTab])
-
-  useEffect(() => {
-    const snapshot: ChatTabViewState = {
-      runId,
-      conversation,
-      currentAssistantMessage,
-      // The legacy mirrors this snapshot is built from never carried usage,
-      // so inactive tabs showed zero tokens; take it from the live session
-      // store instead.
-      sessionUsage: sessionChat.chatState?.sessionUsage ?? {},
-      pendingAskHumanRequests: new Map(pendingAskHumanRequests),
-      allPermissionRequests: new Map(allPermissionRequests),
-      permissionResponses: new Map(permissionResponses),
-      autoPermissionDecisions: new Map(autoPermissionDecisions),
-    }
-    const liveSnapshot = sessionChat.sessionId === runId && sessionChat.chatState
-      ? { runId, ...sessionChat.chatState } : snapshot
-    setChatViewStateByTab((prev) => ({ ...prev, [activeChatTabId]: liveSnapshot }))
-  }, [
-    activeChatTabId,
-    runId,
-    conversation,
-    currentAssistantMessage,
-    sessionChat.chatState,
-    sessionChat.sessionId,
-    pendingAskHumanRequests,
-    allPermissionRequests,
-    permissionResponses,
-    autoPermissionDecisions,
-  ])
-
-  useEffect(() => {
-    const tabIds = new Set(chatTabs.map((tab) => tab.id))
-    setChatViewStateByTab((prev) => {
-      let changed = false
-      const next: Record<string, ChatTabViewState> = {}
-      for (const [tabId, state] of Object.entries(prev)) {
-        if (tabIds.has(tabId)) {
-          next[tabId] = state
-        } else {
-          changed = true
-        }
-      }
-      for (const tabId of tabIds) {
-        if (!next[tabId]) {
-          next[tabId] = createEmptyChatTabViewState()
-          changed = true
-        }
-      }
-      return changed ? next : prev
-    })
-  }, [chatTabs])
-
-  useEffect(() => {
-    const tabIds = new Set(chatTabs.map((tab) => tab.id))
-    setChatViewportAnchorByTab((prev) => {
-      let changed = false
-      const next: Record<string, ChatViewportAnchorState> = {}
-      for (const [tabId, state] of Object.entries(prev)) {
-        if (tabIds.has(tabId)) {
-          next[tabId] = state
-        } else {
-          changed = true
-        }
-      }
-      return changed ? next : prev
-    })
-  }, [chatTabs])
 
   // Workspace root for full paths
   const [workspaceRoot, setWorkspaceRoot] = useState<string>('')
@@ -2392,63 +2178,17 @@ function App() {
     }
   }, [runId, processingRunIds])
 
-  // Load runs list (all pages)
-  const loadRuns = useCallback(async () => {
-    try {
-      const { sessions } = await window.ipc.invoke('sessions:list', {})
-      setRuns(sessions.map((entry) => ({
-        id: entry.sessionId,
-        title: entry.title ?? 'New chat',
-        createdAt: entry.createdAt,
-        modifiedAt: entry.updatedAt,
-        agentId: entry.lastAgentId ?? 'copilot',
-        ...(entry.origin ? { origin: entry.origin } : {}),
-      })))
-    } catch (err) {
-      console.error('Failed to load sessions:', err)
-    }
-  }, [])
-
-  // Load runs on mount
-  useEffect(() => {
-    loadRuns()
-  }, [loadRuns])
-
-  // Keep the runs list live: the session index publishes index-changed on
-  // every write (session created, turn settled, title change, delete), so the
-  // list stays current without re-fetching.
-  useEffect(() => {
-    return subscribeSessionFeed((event) => {
-      if (event.kind !== 'index-changed') return
-      setRuns((prev) => {
-        if (event.entry === null) {
-          return prev.filter((run) => run.id !== event.sessionId)
-        }
-        const next: RunListItem = {
-          id: event.entry.sessionId,
-          title: event.entry.title ?? 'New chat',
-          createdAt: event.entry.createdAt,
-          modifiedAt: event.entry.updatedAt,
-          agentId: event.entry.lastAgentId ?? 'copilot',
-          ...(event.entry.origin ? { origin: event.entry.origin } : {}),
-        }
-        // Re-sort: chat-header slices the top of this list without sorting,
-        // so it must stay newest-first like sessions:list.
-        const recency = (run: RunListItem) => {
-          const ms = new Date(run.modifiedAt).getTime()
-          return Number.isNaN(ms) ? 0 : ms
-        }
-        return [...prev.filter((run) => run.id !== next.id), next]
-          .sort((a, b) => recency(b) - recency(a))
-      })
-    })
-  }, [])
-
-  // The person's own chats — what every "recent chats" surface lists. Space
-  // threads and other owned sessions stay in `runs` (tab titles, the history
-  // pane's explicit filter) but out of these. One predicate, applied to the
-  // seed and to every feed event above, so seed and feed never disagree.
-  const chatRuns = useMemo(() => runs.filter(isChatListSession), [runs])
+  // The chat tabs, their per-chat state, and the sessions list (app/use-chat-tabs.ts).
+  const chatTabsState = useChatTabs({
+    activeRun: { runId, conversation, currentAssistantMessage, sessionChat, pendingAskHumanRequests, allPermissionRequests, permissionResponses, autoPermissionDecisions },
+  })
+  const {
+    runs, setRuns, chatRuns, loadRuns, chatTabs, setChatTabs, chatTabsRef, assistantLayout, dispatchAssistantLayout, placeAssistantChat,
+    assistantPageHost, setAssistantPageHost, assistantHeaderHost, setAssistantHeaderHost, chatIdForTab,
+    activeChatTabId, activeChatTabIdRef, chatViewStateByTab, chatDraftsRef, creatingSessionByChatRef, selectionByTabRef,
+    workDirByTab, workDirByTabRef, setWorkDirByTab, setChatDraftForTab, persistRunWorkDir, loadRunWorkDir, setTabWorkDir,
+    isToolOpenForTab, setToolOpenForTab, chatViewportAnchorByTab, setChatViewportAnchor, getChatTabTitle,
+  } = chatTabsState
 
   // Background tasks: the bg-task summaries and the scheduled agents (app/use-background-tasks.ts).
   const { backgroundTasks, bgTaskSummaries, loadBgTaskSummaries, loadBackgroundTasks, handleToggleBackgroundTask } = useBackgroundTasks()
@@ -2492,7 +2232,7 @@ function App() {
     } catch (err) {
       console.error('Failed to load session work dir:', err)
     }
-  }, [loadRunWorkDir])
+  }, [loadRunWorkDir, activeChatTabIdRef, chatTabsRef, setWorkDirByTab])
   loadRunRef.current = loadRun
 
   const getStreamingBuffer = useCallback((id: string) => {
@@ -2900,7 +2640,7 @@ function App() {
         console.error('Run error:', event.error)
         break
     }
-  }, [appendStreamingBuffer, clearStreamingBuffer, loadRuns])
+  }, [appendStreamingBuffer, clearStreamingBuffer, loadRuns, activeChatTabIdRef, setRuns, setToolOpenForTab])
 
   // Listen to run events - use refs/callbacks to avoid stale closure issues.
   useEffect(() => {
@@ -3335,7 +3075,7 @@ function App() {
       return
     }
     handlePromptSubmitRef.current?.({ text: `${name} connected successfully.`, files: [] })
-  }, [activeChatTabId])
+  }, [activeChatTabId, activeChatTabIdRef])
 
   // The composer's stop state clears when the active turn settles.
   useEffect(() => {
@@ -3374,7 +3114,7 @@ function App() {
     } catch (error) {
       console.error('Failed to stop turn:', error)
     }
-  }, [runId, sessionChat, chatIdForTab])
+  }, [runId, sessionChat, chatIdForTab, activeChatTabIdRef, chatDraftsRef])
   stopRunRef.current = handleStop
 
   // Pending-queue chips (messages sent while the turn was running): ✕
@@ -3401,7 +3141,7 @@ function App() {
     } catch (error) {
       console.error('Failed to pull back queued message:', error)
     }
-  }, [sessionChat, chatIdForTab])
+  }, [sessionChat, chatIdForTab, activeChatTabIdRef, chatDraftsRef])
 
   const handlePermissionResponse = useCallback(async (
     toolCallId: string,
@@ -3451,79 +3191,26 @@ function App() {
     }
   }, [runId, sessionChat])
 
-  const dismissBrowserOverlay = useCallback(() => {
-    setIsBrowserOpen(false)
-  }, [])
-
-  const activateAssistantTab = useCallback((tab: ChatTab) => {
-    cancelRecordingIfActive()
-    setPresetMessage(chatDraftsRef.current.get(tab.chatId))
-    activeChatTabIdRef.current = tab.id
-    setActiveChatTabId(tab.id)
-    if (tab.runId) void loadRun(tab.runId)
-    else {
-      loadRunRequestIdRef.current += 1
-      setRunId(null)
-      setConversation([])
-      setCurrentAssistantMessage('')
-      setIsProcessing(false)
-      setIsStopping(false)
-      setPendingAskHumanRequests(new Map())
-      setAllPermissionRequests(new Map())
-      setPermissionResponses(new Map())
-      setAutoPermissionDecisions(new Map())
-    }
-  }, [cancelRecordingIfActive, loadRun])
-
-  useEffect(() => {
-    const initialTab = chatTabsRef.current.find((tab) => tab.id === activeChatTabIdRef.current)
-    if (initialTab?.runId) activateAssistantTab(initialTab)
-  }, [activateAssistantTab])
-
-  const addAssistantTab = useCallback((initialSelection?: ModelSelection | null, activate = true) => {
-    const tab = createAssistantTab()
-    if (initialSelection) selectionByTabRef.current.set(tab.chatId, initialSelection)
-    chatTabsRef.current = [...chatTabsRef.current, tab]
-    setChatTabs(chatTabsRef.current)
-    if (activate) activateAssistantTab(tab)
-    return tab
-  }, [activateAssistantTab])
-
-  const switchChatTab = useCallback((tabId: string) => {
-    const tab = chatTabsRef.current.find((entry) => entry.id === tabId)
-    if (!tab || tabId === activeChatTabIdRef.current) return
-    activateAssistantTab(tab)
-  }, [activateAssistantTab])
-
-  const closeChatTabs = useCallback((ids: string[]) => {
-    for (const id of ids) dispatchAssistantLayout({ type: 'close', id })
-    const next = closeTabs(chatTabsRef.current, activeChatTabIdRef.current, ids, (tab) => tab.id)
-    if (!next.activeId) return // Keep one chat, matching the tab strip's close rules.
-    switchChatTab(next.activeId)
-    chatTabsRef.current = next.tabs
-    setChatTabs(next.tabs)
-  }, [switchChatTab, dispatchAssistantLayout])
-
-  // Closing a chat from a container drops its tab: a sent conversation lives
-  // on in history; an unsent one had no identity to keep.
-  const closeAssistantChat = useCallback((id: string) => {
-    const tab = chatTabsRef.current.find((entry) => entry.id === id)
-    if (tab && !tab.runId) setChatDraftForTab(tab.id, '')
-    closeChatTabs([id])
-  }, [closeChatTabs, setChatDraftForTab])
-
-  // Reuse an existing session tab, or open a new one without replacing a draft.
-  const bindChatToRun = useCallback((rid: string) => {
-    const existing = chatTabsRef.current.find((tab) => tab.runId === rid)
-    if (existing) { switchChatTab(existing.id); return }
-    const active = chatTabsRef.current.find((t) => t.id === activeChatTabIdRef.current)
-    if (active?.runId === rid) return
-    const tab = createAssistantTab(rid)
-    chatTabsRef.current = [...chatTabsRef.current, tab]
-    setChatTabs(chatTabsRef.current)
-    activateAssistantTab(tab)
-  }, [switchChatTab, activateAssistantTab])
+  // No section, file, or task open: the Assistant page.
+  const isFullScreenChat = page === null && !isBrowserOpen
+  // Which chat is active and where each chat shows (app/use-chat-placement.ts).
+  const {
+    dismissBrowserOverlay, activateAssistantTab, switchChatTab, closeChatTabs, closeAssistantChat,
+    bindChatToRun, newChatAt, handleNewChatTab, handleNewChatTabInSidebar, handleRunDeleted, handleCloseBrowser,
+    moveAssistantChat, handleOpenBrowser, handleToggleBrowser, showChatInSidebar, openRunInSidebar, toggleChatSidebar, selectChatAt,
+  } = useChatPlacement({
+    tabs: chatTabsState,
+    run: {
+      loadRun, loadRunRequestIdRef, setRunId, setConversation, setCurrentAssistantMessage, setIsProcessing, setIsStopping,
+      setPendingAskHumanRequests, setAllPermissionRequests, setPermissionResponses, setAutoPermissionDecisions,
+    },
+    cancelRecordingIfActive, setPresetMessage, hoverRunIdRef, setHoverRunId,
+    closeAllSections, section, isFullScreenChat, isBrowserOpen, setIsBrowserOpen, setIsRightPaneMaximized,
+  })
+  // The voice and companion code, above, reaches these through refs filled each render.
   bindChatToRunRef.current = bindChatToRun
+  showChatInSidebarRef.current = showChatInSidebar
+  openRunInSidebarRef.current = openRunInSidebar
 
   // A code session was selected in the Code view: bind the chat to it — the
   // conversation IS the assistant chat, no separate chat surface. No local
@@ -3554,51 +3241,7 @@ function App() {
   // dock/full-screen switches, run rebinds) lives inside the conversation
   // scroll controller now — see lib/chat-scroll.ts (keyed by tab.chatId).
 
-  // No section, file, or task open: the Assistant page.
-  const isFullScreenChat = page === null && !isBrowserOpen
-
   const { orgs: spacesOrgs, loading: spacesLoading } = useSpacesOrgs()
-  const newChatAt = useCallback((location: ChatLocation, replacing?: string, selection?: ModelSelection | null, activate = true) => {
-    const tab = addAssistantTab(selection, activate)
-    dispatchAssistantLayout({ type: 'place', id: tab.id, location, replacing, size: defaultWindowSize() })
-    return tab
-  }, [addAssistantTab, dispatchAssistantLayout])
-
-  // The Assistant page always holds a conversation — a fresh one when its
-  // chat was moved out before the last quit.
-  useEffect(() => {
-    if (!assistantLayout.assistant) newChatAt('assistant', undefined, undefined, false)
-  }, [assistantLayout.assistant, newChatAt])
-
-  const handleNewChatTab = useCallback(() => {
-    newChatAt('assistant')
-    dismissBrowserOverlay()
-    closeAllSections()
-  }, [newChatAt, dismissBrowserOverlay, closeAllSections])
-
-  const handleNewChatTabInSidebar = useCallback((selection?: ModelSelection | null) => {
-    newChatAt('sidebar', undefined, selection)
-  }, [newChatAt])
-
-  // A chat was deleted (sessions:delete succeeded): drop it from the recents
-  // list, and if it was the one on screen, reset the chat surface in place to
-  // a fresh conversation so a dead transcript never stays visible.
-  const handleRunDeleted = useCallback((rid: string) => {
-    setRuns((prev) => prev.filter((r) => r.id !== rid))
-    // The companion must not keep pointing at a deleted conversation.
-    if (hoverRunIdRef.current === rid) {
-      hoverRunIdRef.current = null
-      setHoverRunId(null)
-    }
-    const openTab = chatTabs.find((t) => t.runId === rid)
-    if (!openTab) return
-    // The Assistant page always shows a conversation, so a fresh one takes the
-    // dead transcript's place there — and anywhere when it was the last chat.
-    const location = chatLocation(assistantLayout, openTab.id)
-    if (location === 'assistant' || chatTabs.length === 1) newChatAt(location ?? 'assistant', openTab.id)
-    closeChatTabs([openTab.id])
-  }, [chatTabs, assistantLayout, newChatAt, closeChatTabs])
-
   // A chat's session no longer exists on disk (2026-12-08: open tabs live in
   // localStorage, so they outlive a reset of ~/.rowboat). Unbind every tab and
   // the companion from it, so the chat is empty instead of showing a load
@@ -3613,7 +3256,7 @@ function App() {
       ? prev.map((t) => (t.runId === rid ? { ...t, runId: null } : t))
       : prev)
     setRunId((current) => (current === rid ? null : current))
-  }, [])
+  }, [setChatTabs, setRuns])
 
   useEffect(() => {
     if (sessionChat.missing && sessionChat.sessionId) handleSessionMissing(sessionChat.sessionId)
@@ -3825,7 +3468,7 @@ function App() {
       pendingHomeSubmit.permissionMode,
     )
     setPendingHomeSubmit(null)
-  }, [pendingHomeSubmit])
+  }, [pendingHomeSubmit, activeChatTabIdRef, chatIdForTab, selectionByTabRef])
 
   // Listener for "Edit with Copilot" events from the live-note panel.
   useEffect(() => {
@@ -3886,10 +3529,6 @@ function App() {
     return () => window.removeEventListener('rowboat:open-copilot-prompt', handler as EventListener)
   }, [submitFromPalette])
 
-  const handleCloseBrowser = useCallback(() => {
-    setIsBrowserOpen(false)
-  }, [])
-
   const toggleRightPaneMaximize = useCallback(() => {
     setIsRightPaneMaximized(prev => {
       if (!prev) {
@@ -3914,73 +3553,6 @@ function App() {
     openSpace, openBrowse, openActivity, openAgents, openThreads, openChart, openSpaces, openMeetingsView, openCodeView,
     appMode, selectAppMode,
   } = navigation
-
-  const moveAssistantChat = useCallback((id: string, location: ChatLocation) => {
-    const tab = chatTabsRef.current.find((entry) => entry.id === id)
-    if (!tab) return
-    // Moving the Assistant page's chat out leaves a fresh one behind (placed
-    // first so the moved chat keeps focus).
-    if (assistantLayout.assistant === id && location !== 'assistant') newChatAt('assistant', undefined, undefined, false)
-    dispatchAssistantLayout({ type: 'place', id, location, size: defaultWindowSize() })
-    if (location === 'assistant') { dismissBrowserOverlay(); closeAllSections() }
-    activateAssistantTab(tab)
-  }, [assistantLayout.assistant, newChatAt, activateAssistantTab, dismissBrowserOverlay, closeAllSections, dispatchAssistantLayout])
-
-  const handleOpenBrowser = useCallback(() => {
-    if (isFullScreenChat && assistantLayout.assistant) {
-      moveAssistantChat(assistantLayout.assistant, 'sidebar')
-    } else if (assistantLayout.sidebar) {
-      dispatchAssistantLayout({ type: 'show-sidebar' })
-      switchChatTab(assistantLayout.sidebar)
-    } else {
-      newChatAt('sidebar')
-    }
-    setIsRightPaneMaximized(false)
-    setIsBrowserOpen(true)
-  }, [isFullScreenChat, assistantLayout.assistant, assistantLayout.sidebar, moveAssistantChat, dispatchAssistantLayout, switchChatTab, newChatAt])
-
-  const handleToggleBrowser = useCallback(() => {
-    if (isBrowserOpen) handleCloseBrowser()
-    else handleOpenBrowser()
-  }, [isBrowserOpen, handleCloseBrowser, handleOpenBrowser])
-
-  // Surfaces that hand a conversation to the sidebar (quick-ask, email
-  // drafts, Home items). Projects keeps its own session-bound pane,
-  // so the request is a no-op there.
-  const showChatInSidebar = useCallback((tabId: string) => {
-    if (section === 'code') return
-    placeAssistantChat(tabId, 'sidebar')
-  }, [section, placeAssistantChat])
-  showChatInSidebarRef.current = showChatInSidebar
-  const openRunInSidebar = useCallback((rid: string) => {
-    bindChatToRun(rid)
-    const tab = chatTabsRef.current.find((entry) => entry.runId === rid)
-    if (tab) showChatInSidebar(tab.id)
-  }, [bindChatToRun, showChatInSidebar])
-  openRunInSidebarRef.current = openRunInSidebar
-
-  // Cmd+L hides the sidebar without closing its chat. The same tab and session
-  // return when it is reopened, just as the Assistant page does after navigation.
-  const toggleChatSidebar = useCallback(() => {
-    if (assistantLayout.sidebar && assistantLayout.sidebarVisible) dispatchAssistantLayout({ type: 'hide-sidebar' })
-    else if (assistantLayout.sidebar) {
-      dispatchAssistantLayout({ type: 'show-sidebar' })
-      switchChatTab(assistantLayout.sidebar)
-    }
-    else if (isFullScreenChat && assistantLayout.assistant) moveAssistantChat(assistantLayout.assistant, 'sidebar')
-    else newChatAt('sidebar')
-  }, [assistantLayout.sidebar, assistantLayout.sidebarVisible, assistantLayout.assistant, isFullScreenChat, switchChatTab, moveAssistantChat, newChatAt, dispatchAssistantLayout])
-
-  const selectChatAt = useCallback((id: string, location: ChatLocation, replacing?: string) => {
-    let tab = chatTabsRef.current.find((entry) => entry.id === id || entry.runId === id)
-    if (!tab) {
-      tab = createAssistantTab(id)
-      chatTabsRef.current = [...chatTabsRef.current, tab]
-      setChatTabs(chatTabsRef.current)
-    }
-    placeAssistantChat(tab.id, location, replacing)
-    activateAssistantTab(tab)
-  }, [placeAssistantChat, activateAssistantTab])
 
   // Spaces owns ⌘B for its own rail (SpacesView); here it is Local's sidebar.
   useSidebarShortcut(appMode === 'local', toggleLocalSidebar)
@@ -4421,7 +3993,7 @@ function App() {
     }
     window.addEventListener('email-block:draft-with-assistant', handler)
     return () => window.removeEventListener('email-block:draft-with-assistant', handler)
-  }, [])
+  }, [activeChatTabIdRef])
 
   // Meeting prep: create a person note for an unmatched attendee via Copilot.
   useEffect(() => {
@@ -4435,7 +4007,7 @@ function App() {
     }
     window.addEventListener('meeting-prep:create-note', handler)
     return () => window.removeEventListener('meeting-prep:create-note', handler)
-  }, [])
+  }, [activeChatTabIdRef])
 
   const isGraphOpen = section === 'graph'
   const isBrainGraphOpen = section === 'knowledge' && knowledgeViewMode === 'graph'
