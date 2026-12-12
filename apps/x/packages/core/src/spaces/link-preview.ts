@@ -35,6 +35,24 @@ function cachePut(url: string, preview: LinkPreview | null) {
   cache.set(url, { at: Date.now(), preview });
 }
 
+/** Header charset first, then a <meta> declaration in the first 1 KiB, else UTF-8. Unknown labels fall back to UTF-8. */
+function pickCharset(contentType: string, head: Uint8Array): string {
+  const fromHeader = /charset\s*=\s*["']?([\w.:-]+)/i.exec(contentType)?.[1];
+  const sniffed = Buffer.from(head.subarray(0, 1024)).toString('latin1');
+  const fromMeta =
+    /<meta\s[^>]*charset\s*=\s*["']?\s*([\w.:-]+)/i.exec(sniffed)?.[1] ??
+    /<meta\s[^>]*http-equiv\s*=\s*["']?content-type["']?[^>]*charset\s*=\s*([\w.:-]+)/i.exec(sniffed)?.[1];
+  for (const label of [fromHeader, fromMeta]) {
+    if (!label) continue;
+    try {
+      return new TextDecoder(label).encoding;
+    } catch {
+      // unknown label — try the next source
+    }
+  }
+  return 'utf-8';
+}
+
 async function readCapped(res: Response, maxBytes: number): Promise<string> {
   const reader = res.body?.getReader();
   if (!reader) return '';
@@ -47,7 +65,8 @@ async function readCapped(res: Response, maxBytes: number): Promise<string> {
     total += value.byteLength;
   }
   void reader.cancel().catch(() => {});
-  return new TextDecoder('utf-8', { fatal: false }).decode(Buffer.concat(chunks));
+  const bytes = Buffer.concat(chunks);
+  return new TextDecoder(pickCharset(res.headers.get('content-type') ?? '', bytes), { fatal: false }).decode(bytes);
 }
 
 export async function fetchLinkPreview(rawUrl: string): Promise<LinkPreview | null> {

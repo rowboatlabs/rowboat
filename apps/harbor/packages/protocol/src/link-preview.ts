@@ -20,26 +20,61 @@ export type LinkPreview = z.infer<typeof LinkPreview>;
 /** Read at most this much of a page: og tags live in <head>. */
 export const LINK_PREVIEW_MAX_HTML_BYTES = 512 * 1024;
 
+// Latin-1 block, U+00A0..U+00FF in order.
+const LATIN1_ENTITIES =
+  'nbsp iexcl cent pound curren yen brvbar sect uml copy ordf laquo not shy reg macr deg plusmn sup2 sup3 acute micro para middot cedil sup1 ordm raquo frac14 frac12 frac34 iquest Agrave Aacute Acirc Atilde Auml Aring AElig Ccedil Egrave Eacute Ecirc Euml Igrave Iacute Icirc Iuml ETH Ntilde Ograve Oacute Ocirc Otilde Ouml times Oslash Ugrave Uacute Ucirc Uuml Yacute THORN szlig agrave aacute acirc atilde auml aring aelig ccedil egrave eacute ecirc euml igrave iacute icirc iuml eth ntilde ograve oacute ocirc otilde ouml divide oslash ugrave uacute ucirc uuml yacute thorn yuml'.split(' ');
+
+const NAMED_ENTITIES: Record<string, string> = {
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+  ndash: '\u2013',
+  mdash: '\u2014',
+  lsquo: '\u2018',
+  rsquo: '\u2019',
+  sbquo: '\u201A',
+  ldquo: '\u201C',
+  rdquo: '\u201D',
+  bdquo: '\u201E',
+  bull: '\u2022',
+  hellip: '\u2026',
+  prime: '\u2032',
+  Prime: '\u2033',
+  euro: '\u20AC',
+  trade: '\u2122',
+  larr: '\u2190',
+  rarr: '\u2192',
+};
+LATIN1_ENTITIES.forEach((name, i) => {
+  // A non-breaking space reads as a plain space on a card.
+  NAMED_ENTITIES[name] = name === 'nbsp' ? ' ' : String.fromCharCode(0xa0 + i);
+});
+
+/**
+ * One pass over the text, so `&amp;lt;` becomes the literal `&lt;` and is not
+ * decoded a second time. Unknown or out-of-range references are left as written.
+ */
 export function decodeHtmlEntities(text: string): string {
-  return text
-    .replace(/&#x([0-9a-f]+);/gi, (_, hex: string) => String.fromCodePoint(parseInt(hex, 16)))
-    .replace(/&#(\d+);/g, (_, dec: string) => String.fromCodePoint(parseInt(dec, 10)))
-    .replace(/&mdash;/g, '—')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;|&apos;/g, "'")
-    .replace(/&nbsp;/g, ' ');
+  return text.replace(/&(?:#x([0-9a-f]+)|#(\d+)|([a-z][a-z0-9]*));/gi, (whole, hex?: string, dec?: string, name?: string) => {
+    if (name !== undefined) return NAMED_ENTITIES[name] ?? whole;
+    const code = hex !== undefined ? parseInt(hex, 16) : parseInt(dec!, 10);
+    return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : whole;
+  });
 }
+
+/** A quoted attribute value: the quote that opens it is the one that closes it, so `'` may sit inside "…". */
+const QUOTED = `(?:"([^"]*)"|'([^']*)')`;
 
 /** content of the first matching <meta property|name=... content=...>; attribute order varies in the wild. */
 function metaContent(html: string, key: string): string | null {
   const attr = `(?:property|name)\\s*=\\s*["']${key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}["']`;
   const m =
-    new RegExp(`<meta\\s[^>]*${attr}[^>]*?content\\s*=\\s*["']([^"']*)["'][^>]*>`, 'i').exec(html) ??
-    new RegExp(`<meta\\s[^>]*?content\\s*=\\s*["']([^"']*)["'][^>]*${attr}[^>]*>`, 'i').exec(html);
-  const value = m?.[1] ? decodeHtmlEntities(m[1]).trim() : '';
+    new RegExp(`<meta\\s[^>]*${attr}[^>]*?content\\s*=\\s*${QUOTED}[^>]*>`, 'i').exec(html) ??
+    new RegExp(`<meta\\s[^>]*?content\\s*=\\s*${QUOTED}[^>]*${attr}[^>]*>`, 'i').exec(html);
+  const raw = m ? (m[1] ?? m[2]) : undefined;
+  const value = raw ? decodeHtmlEntities(raw).trim() : '';
   return value.length > 0 ? value : null;
 }
 
@@ -56,9 +91,10 @@ function httpsUrl(href: string, base: string): string | undefined {
 function faviconFor(html: string, base: string): string | undefined {
   const rel = `rel\\s*=\\s*["'](?:shortcut icon|icon|apple-touch-icon)["']`;
   const m =
-    new RegExp(`<link\\s[^>]*${rel}[^>]*?href\\s*=\\s*["']([^"']+)["'][^>]*>`, 'i').exec(html) ??
-    new RegExp(`<link\\s[^>]*?href\\s*=\\s*["']([^"']+)["'][^>]*${rel}[^>]*>`, 'i').exec(html);
-  const href = m?.[1] ? decodeHtmlEntities(m[1]).trim() : null;
+    new RegExp(`<link\\s[^>]*${rel}[^>]*?href\\s*=\\s*${QUOTED}[^>]*>`, 'i').exec(html) ??
+    new RegExp(`<link\\s[^>]*?href\\s*=\\s*${QUOTED}[^>]*${rel}[^>]*>`, 'i').exec(html);
+  const raw = m ? (m[1] ?? m[2]) : undefined;
+  const href = raw ? decodeHtmlEntities(raw).trim() : null;
   return (href ? httpsUrl(href, base) : undefined) ?? httpsUrl('/favicon.ico', base);
 }
 
