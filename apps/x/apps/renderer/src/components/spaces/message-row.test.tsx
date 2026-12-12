@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { spaces } from '@x/shared'
@@ -20,6 +20,7 @@ vi.mock('@/components/spaces/emoji-picker', () => ({
 }))
 
 import { FloatingDay, MessageRow } from './message-row'
+import { requestEdit, resetEditRequests } from '@/lib/spaces-edit-last'
 import { byHint } from '@/test/hint'
 
 afterEach(cleanup)
@@ -150,5 +151,46 @@ describe('the floating day', () => {
         cleanup()
         render(<FloatingDay scrollRef={stream([['Today', 40]])} hidden />)
         expect(screen.queryByText('Today')).toBeNull()
+    })
+})
+
+// ↑ in an empty composer edits your last message (2026-12-11, spaces-ux plans/up-arrow-to-edit.md).
+vi.mock('@/components/spaces/edit-box', () => ({
+    MessageEditBox: ({ onSave, onCancel }: { onSave: () => void; onCancel: () => void }) => (
+        <div role="group" aria-label="Edit box"><button onClick={onSave}>Save</button><button onClick={onCancel}>Cancel</button></div>
+    ),
+}))
+describe('edit on request', () => {
+    afterEach(resetEditRequests)
+    const own = { ...message, author: { memberId: 'sam', actingMode: 'direct' } } as spaces.Message
+    const mount = (m: spaces.Message, scope = 'stream') =>
+        render(<MessageRow message={m} memberNames={memberNames} continuation={false} selfMemberId="sam" onEdit={vi.fn()} editScope={scope} />)
+
+    it('opens on a request for its pane, and hands the focus back when cancelled', async () => {
+        const done = vi.fn()
+        mount(own)
+        act(() => requestEdit('stream', own.id, done))
+        expect(screen.getByRole('group', { name: 'Edit box' })).toBeInTheDocument()
+        fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+        expect(screen.queryByRole('group', { name: 'Edit box' })).not.toBeInTheDocument()
+        await waitFor(() => expect(done).toHaveBeenCalledTimes(1))
+    })
+
+    it('hands the focus back when saved', async () => {
+        const done = vi.fn()
+        mount(own)
+        act(() => requestEdit('stream', own.id, done))
+        fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+        await waitFor(() => expect(done).toHaveBeenCalledTimes(1))
+    })
+
+    it('stays shut for a request meant for another pane, or for a message that is not yours', () => {
+        mount(own, 'thread:message-1')
+        act(() => requestEdit('stream', own.id, vi.fn()))
+        expect(screen.queryByRole('group', { name: 'Edit box' })).not.toBeInTheDocument()
+        cleanup()
+        mount(message)
+        act(() => requestEdit('stream', message.id, vi.fn()))
+        expect(screen.queryByRole('group', { name: 'Edit box' })).not.toBeInTheDocument()
     })
 })

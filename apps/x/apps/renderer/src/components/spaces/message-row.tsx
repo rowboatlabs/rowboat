@@ -39,6 +39,7 @@ import { SpaceMarkdown, useSpaceRefs } from '@/components/spaces/space-markdown'
 import { isLongBody } from '@/lib/spaces-conventions'
 import { frequentEmoji, noteEmojiUsed } from '@/lib/emoji-data'
 import { PIN_EMOJI } from '@/lib/spaces-corpus'
+import { useEditRequest } from '@/lib/spaces-edit-last'
 import {
     blobAppUrl, formatClock, formatFeedTime, formatFullTimestamp, joinImageEmbeds,
     parseBlobAppUrl, resolveMentions, rewriteBlobLinks, splitImageEmbeds, type ImageEmbed,
@@ -159,7 +160,7 @@ export interface ThreadRowData {
 }
 
 function MessageRowImpl({
-    message, memberNames, spaceNames, continuation: groupedWithPrevious, thread, inline, threadOpen, arriving, onOpenThread, onPrefetchThread, onOpenAgentChat, onOpenResponseChat, onStopAgent, onReplyInThread, onAskRowboat, onCopyLink, onReact, onDelete, onEdit, onQuoteReply, onForward, onToggleSave, saved, onRetryFailed, onDiscardFailed, onVotePoll, onRemovePollVote, onEndPoll, dense, card, timeAside, selfMemberId, orgId, visible,
+    message, memberNames, spaceNames, continuation: groupedWithPrevious, thread, inline, threadOpen, arriving, onOpenThread, onPrefetchThread, onOpenAgentChat, onOpenResponseChat, onStopAgent, onReplyInThread, onAskRowboat, onCopyLink, onReact, onDelete, onEdit, onQuoteReply, onForward, onToggleSave, saved, onRetryFailed, onDiscardFailed, onVotePoll, onRemovePollVote, onEndPoll, dense, card, timeAside, selfMemberId, orgId, visible, editScope,
 }: {
     message: spaces.Message & { pending?: boolean; failed?: boolean }
     orgId?: string
@@ -209,6 +210,8 @@ function MessageRowImpl({
     onDelete?: (message: spaces.Message) => void
     /** Rewrites the body — only offered on the viewer's own text messages. */
     onEdit?: (message: spaces.Message, body: string) => void
+    /** The pane this row is drawn in, for ↑-to-edit's request (lib/spaces-edit-last.ts). */
+    editScope?: string
     /** Seeds the composer with a quoted copy of this message. */
     onQuoteReply?: (message: spaces.Message) => void
     /** Opens the forward-to-destination dialog. */
@@ -301,10 +304,32 @@ function MessageRowImpl({
         const { text, images } = splitImageEmbeds(message.body)
         setEdit({ initial: text, text, images, baseline: null })
     }
+    // ↑ in this pane's empty composer (2026-12-11): open the edit box, and when it
+    // closes either way hand the focus back to that composer. A new request is a
+    // new nonce, taken once (adjust-on-change).
+    const editRequest = useEditRequest(editScope, message.id)
+    const [takenRequest, setTakenRequest] = useState(0)
+    const [returnFocus, setReturnFocus] = useState<(() => void) | null>(null)
+    if (editRequest && editRequest.nonce !== takenRequest) {
+        setTakenRequest(editRequest.nonce)
+        if (canEdit && edit === null) {
+            const { text, images } = splitImageEmbeds(message.body)
+            setEdit({ initial: text, text, images, baseline: null })
+            setReturnFocus(() => editRequest.done)
+        }
+    }
+    const endEdit = () => {
+        setEdit(null)
+        if (returnFocus) {
+            setReturnFocus(null)
+            // After the edit box unmounts, or its blur would take the focus back.
+            requestAnimationFrame(returnFocus)
+        }
+    }
     const commitEdit = () => {
         if (!edit) return
         const body = joinImageEmbeds(edit.text, edit.images)
-        setEdit(null)
+        endEdit()
         if (!body || body === message.body) return
         // A no-change save must never rewrite the message, and the assembled
         // body alone can't tell: the editor normalizes markdown, legacy inline
@@ -409,7 +434,7 @@ function MessageRowImpl({
                             initial={edit.initial}
                             onChange={(text) => setEdit((e) => (e ? { ...e, text, baseline: e.baseline ?? text } : e))}
                             onSave={commitEdit}
-                            onCancel={() => setEdit(null)}
+                            onCancel={endEdit}
                         >
                             {edit.images.length > 0 && (
                                 <div className="flex flex-wrap items-center gap-1.5 px-2.5 pb-1 pt-1">
