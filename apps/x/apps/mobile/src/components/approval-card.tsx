@@ -4,6 +4,7 @@ import { ActivityIndicator, Alert, Pressable, ScrollView, Text, TextInput, View 
 import { APPROVAL_CHOICE_LABELS, ownerSetsUp, type Approval, type ApprovalChoice } from '@rowboat/spaces-protocol';
 
 import { Image } from '@/components/sf-image';
+import { shownArguments } from '@/lib/spaces/connections';
 import type { SpacesClient } from '@/lib/spaces/client';
 import { friendlyError } from '@/lib/spaces/errors';
 import { useColors } from '@/theme/colors';
@@ -17,8 +18,8 @@ import { useColors } from '@/theme/colors';
 // agent's details in the Agents form, which the phone doesn't have: here it
 // says where to do that, and can still be denied. An agent's change through a
 // space connection (spec §8 Space connections, tools, 2026-12-01) runs on the
-// space's account, so any person here decides it; the phone shows Harbor's
-// sentence for it and what came of it, not yet the argument list the desktop has.
+// space's account, so any person here decides it; the card lists the exact
+// arguments it will run with, as the desktop's does (2026-12-12, #1465).
 
 const DECIDED: Record<ApprovalChoice, string> = {
   allow_once: 'Allowed once',
@@ -140,7 +141,8 @@ export function ApprovalCard({ approval, client, me, memberNames, ownerOf, onDec
         <Text style={{ flex: 1, fontSize: 15, fontWeight: '600', color: colors.label }}>{approval.title}</Text>
       </View>
       {/* An agent's detail is the exact action (a command, a diff); a super agent's request is Harbor's own sentence. */}
-      {approval.detail.trim() ? (
+      {/* A connection's action (2026-12-12, #1465): its arguments listed by name stand in for Harbor's detail, which is the same action and arguments as one JSON block. */}
+      {approval.action?.kind === 'connection_tool' ? <ToolArguments args={approval.action.arguments} /> : approval.detail.trim() ? (
         approval.action ? (
           <Text style={{ marginTop: 8, fontSize: 14, lineHeight: 19, color: colors.label }}>{approval.detail}</Text>
         ) : (
@@ -218,4 +220,35 @@ function ActionOutcome({ approval, memberNames }: { approval: Approval; memberNa
   if (approval.outcome?.error) return <Text style={{ ...style, color: colors.destructive }}>Could not {verb} {name}: {approval.outcome.error}</Text>;
   if (action.kind === 'delete_agent') return <Text style={style}>Deleted {name}.</Text>;
   return <Text style={style}>{ownerSetsUp(action) ? `Added ${name} to this space.` : `Created ${name}. It’s getting ready and joins this space.`}</Text>;
+}
+
+/**
+ * What a connection's action will run with (2026-12-01; on the phone
+ * 2026-12-12, #1465): every argument by name, so the person allowing it reads
+ * the change itself and not a summary of it. Long values and long lists are
+ * cut to keep the card a card, and one tap brings back everything.
+ */
+function ToolArguments({ args }: { args: Record<string, unknown> }) {
+  const colors = useColors();
+  const [all, setAll] = useState(false);
+  const { rows, more, cut } = shownArguments(args, all);
+  if (rows.length === 0) return <Text style={{ marginTop: 8, fontSize: 13, color: colors.secondaryLabel }}>It takes no arguments.</Text>;
+  return (
+    <View
+      accessibilityLabel="What it will run with"
+      style={{ marginTop: 8, paddingHorizontal: 10, paddingVertical: 8, gap: 4, borderRadius: 8, borderCurve: 'continuous', borderWidth: 0.5, borderColor: colors.separator, backgroundColor: colors.background }}
+    >
+      {rows.map(([name, text]) => (
+        <View key={name} style={{ flexDirection: 'row', gap: 10 }}>
+          <Text style={{ fontFamily: 'Menlo', fontSize: 12, lineHeight: 17, color: colors.secondaryLabel }}>{name}</Text>
+          <Text selectable style={{ flex: 1, fontFamily: 'Menlo', fontSize: 12, lineHeight: 17, color: colors.label }}>{text}</Text>
+        </View>
+      ))}
+      {more > 0 || cut ? (
+        <Pressable hitSlop={6} onPress={() => setAll((v) => !v)} accessibilityRole="button" style={{ marginTop: 2 }}>
+          <Text style={{ fontSize: 13, fontWeight: '600', color: colors.label }}>{all ? 'Show less' : more > 0 ? `Show all ${rows.length + more} arguments` : 'Show the full values'}</Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
 }

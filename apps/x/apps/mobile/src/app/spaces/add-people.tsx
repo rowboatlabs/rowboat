@@ -1,7 +1,7 @@
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
-import type { Member } from '@rowboat/spaces-protocol';
+import { isConnectionMember, type Member } from '@rowboat/spaces-protocol';
 
 import { Avatar } from '@/components/avatar';
 import { Group, Row, Tick } from '@/components/grouped';
@@ -50,6 +50,8 @@ export default function AddPeopleScreen() {
       .filter((m) =>
         !inSpace.has(m.id) && !isDeparted(m)
         && m.agentKind !== 'jev'
+        // A connection's member belongs to the one space its app was connected to (2026-12-12, #1465).
+        && !isConnectionMember(m)
         && (!q || m.displayName.toLowerCase().includes(q)))
       .sort((a, b) => a.displayName.localeCompare(b.displayName));
   }, [roster, inSpace, query, params.me]);

@@ -80,6 +80,13 @@ export const MATERIAL_FOR_SF: Record<string, AndroidSymbol> = {
   photo: 'image',
   'play.circle.fill': 'play_circle',
   plus: 'add',
+  // A space's connections (2026-12-12, #1465).
+  powerplug: 'power',
+  globe: 'language',
+  'pause.circle': 'pause_circle',
+  'play.circle': 'play_circle',
+  'arrow.clockwise': 'refresh',
+  'slider.horizontal.3': 'tune',
   'point.3.connected.trianglepath.dotted': 'account_tree',
   'puzzlepiece.extension': 'extension',
   'qrcode.viewfinder': 'qr_code_scanner',
