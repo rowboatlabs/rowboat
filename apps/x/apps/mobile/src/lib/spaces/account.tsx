@@ -6,6 +6,7 @@ import { resetTaskStore } from '@/lib/spaces/tasks';
 import * as SecureStore from 'expo-secure-store';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
+import { ACCOUNT_API_URL, APEX_URL } from './endpoints';
 import { danceForTokens, discoverIssuer, refreshTokens, type SpacesTokens } from './oauth';
 import { registerWithHarbor, unregisterFromHarbor } from '@/lib/push';
 
@@ -13,11 +14,7 @@ import { registerWithHarbor, unregisterFromHarbor } from '@/lib/push';
 // from the apex), tokens in the keychain, orgs from apex GET /v1/orgs.
 // Tokens are realm-generic — the same access token works at every org.
 
-/** The hosted deployment. Overridable for local Harbor dev. */
-export const APEX_URL = process.env.EXPO_PUBLIC_SPACES_APEX ?? 'https://spaces.x.rowboatlabs.com';
-
-/** Rowboat account API (rowboatx-backend) — owns the user record and billing. */
-export const ACCOUNT_API_URL = process.env.EXPO_PUBLIC_ACCOUNT_API ?? 'https://api.x.rowboatlabs.com';
+export { ACCOUNT_API_URL, APEX_URL };
 
 const ACCOUNT_KEY = 'rowboat.spaces.account.v1';
 /** Last-seen org list — painted instantly on launch, refreshed in the background. */

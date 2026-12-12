@@ -12,12 +12,8 @@ import { huddleTasks } from '@x/shared';
 
 export type HuddleTaskStatus = huddleTasks.HuddleTaskStatus;
 
-/** The summary's headings, and what the card calls them. */
-const RECAP_HEADINGS = [
-  { heading: 'Done since last time', label: 'Done' },
-  { heading: 'Still broken', label: 'Still broken' },
-  { heading: 'Asked for', label: 'Asked for' },
-] as const;
+/** The summary's headings, and what the card calls them: the same ones the huddle posts with (shared since 2026-12-12). */
+const RECAP_HEADINGS = huddleTasks.HUDDLE_RECAP_HEADINGS;
 
 export type HuddleRecap = { agentName: string; sections: { label: string; lines: string[] }[] };
 

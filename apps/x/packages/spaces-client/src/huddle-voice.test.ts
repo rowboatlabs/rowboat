@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import type { spaces } from '@x/shared'
-import { hearsEcho, isBackchannel, isBargeIn, isEcho, sentences, spokenSoFar, spokenUpTo } from './huddle-voice'
-import { buildHuddleBriefing, huddleKeyterms } from './huddle-briefing'
+import type { Member, Message } from '@rowboat/spaces-protocol'
+import { hearsEcho, isBackchannel, isBargeIn, isEcho, sentences, spokenSoFar, spokenUpTo } from './huddle-voice.js'
+import { buildHuddleBriefing, huddleKeyterms, type AgentKinds } from './huddle-briefing.js'
+
+const kinds: AgentKinds = { label: () => 'Agent', isBot: () => false }
 
 // Huddles phase 2 (2026-11-24): echo, barge-in and the briefing.
 
@@ -43,12 +45,13 @@ describe('huddle voice rules', () => {
 
 describe('buildHuddleBriefing', () => {
     const msg = (id: string, offset: number, body: string, postedAt: string, session?: string) =>
-        ({ id, offset, author: { memberId: 'G1', actingMode: 'direct' }, body, postedAt, ...(session ? { session: { title: session } } : {}) }) as spaces.Message
+        ({ id, offset, author: { memberId: 'G1', actingMode: 'direct' }, body, postedAt, ...(session ? { session: { title: session } } : {}) }) as Message
     const now = new Date('2026-12-05T09:00:00Z')
 
     // Start afresh, fetch what it needs (2026-12-05, Gagan): nothing that goes stale.
     it('says who the agent is, the date, and points at the last huddle without its content or any messages', () => {
         const briefing = buildHuddleBriefing({
+            kinds,
             agent: { id: 'A1', displayName: 'Atlas', instructions: 'You review PRs.' },
             now,
             roots: [
@@ -67,18 +70,18 @@ describe('buildHuddleBriefing', () => {
     })
 
     it('says when there is no huddle to point at', () => {
-        expect(buildHuddleBriefing({ agent: { id: 'A1', displayName: 'Atlas' }, now, roots: [msg('m1', 1, 'hi', '2026-12-01T10:00:00Z')] }))
+        expect(buildHuddleBriefing({ kinds, agent: { id: 'A1', displayName: 'Atlas' }, now, roots: [msg('m1', 1, 'hi', '2026-12-01T10:00:00Z')] }))
             .toContain('Last huddle: none in the recent messages here.')
     })
 })
 
 describe('huddleKeyterms (2026-11-30)', () => {
     it('names the agents, the repos linked here, the space and the people', () => {
-        const member = (displayName: string, removed = false) => ({ displayName, removed }) as unknown as spaces.Member
+        const member = (displayName: string, removed = false) => ({ displayName, removed }) as unknown as Member
         expect(huddleKeyterms({
             agents: [{ name: 'Atlas' }],
             members: [member('Gagan'), member('Old', true)],
-            roots: [{ body: 'see https://github.com/rowboatlabs/rowboat/pull/1 and https://github.com/rowboatlabs/rowboat/pull/2' } as spaces.Message],
+            roots: [{ body: 'see https://github.com/rowboatlabs/rowboat/pull/1 and https://github.com/rowboatlabs/rowboat/pull/2' } as Message],
             spaceName: 'general',
             departed: (m) => (m as unknown as { removed: boolean }).removed,
         })).toEqual(['Atlas', 'rowboat', 'general', 'Gagan'])

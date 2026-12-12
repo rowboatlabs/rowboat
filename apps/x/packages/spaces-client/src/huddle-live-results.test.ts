@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { asksSomething, quickResult } from './huddle-live-results'
+import { asksSomething, quickResult } from './huddle-live-results.js'
 
 describe('quickResult', () => {
     it('says what a tool did to the list, or which question went out', () => {

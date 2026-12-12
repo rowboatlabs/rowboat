@@ -1,5 +1,5 @@
 import type { HuddleLine } from '@x/shared/dist/huddle.js'
-import { isBackchannel } from '@/lib/huddle-voice'
+import { isBackchannel } from './huddle-voice.js'
 
 // A GPT-Live call's transcript (2026-12-02, exp/huddles-gpt-live): GPT-Live
 // sends each side's words in pieces, with where they fall on the call's

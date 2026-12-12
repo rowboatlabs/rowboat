@@ -38,6 +38,11 @@ export const LOCAL_CONNECTION = 'local';
 /** The connection of the agent that comes with Rowboat. */
 export const BUILT_IN_CONNECTION = 'builtin';
 
+/** A kind the app calls a bot: it runs a service's commands rather than thinking for itself. */
+export function isBotKind(kind: string | undefined): boolean {
+  return !!kind && BOTS.has(kind);
+}
+
 export function kindLabel(kind: string | undefined): string {
   return (kind && KIND_LABELS[kind]) || 'Agent';
 }
