@@ -20,7 +20,6 @@ vi.mock('@/components/spaces/emoji-picker', () => ({
 }))
 
 import { FloatingDay, MessageRow } from './message-row'
-import { byHint } from '@/test/hint'
 
 afterEach(cleanup)
 
@@ -82,7 +81,7 @@ describe('conversation message interactions', () => {
         const reply = { ...message, id: 'reply-1', threadRoot: 'root-1' } as spaces.Message
         const { container } = render(<MessageRow message={reply} memberNames={memberNames} continuation inline timeAside onReplyInThread={vi.fn()} />)
         // Inline there is no thread: the action reads Reply, never Open thread.
-        expect(byHint('Reply')).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: 'Reply' })).toBeInTheDocument()
         expect(container.querySelector('.spaces-message-time')).toHaveTextContent(/\d/)
     })
 

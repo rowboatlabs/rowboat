@@ -1149,7 +1149,9 @@ export function GeneralStream({
             />,
         )
         const threadRootId = message.threadRoot ?? message.id
-        if (lastOfThread.get(threadRootId) === message.id) {
+        // A message whose replies line shows says it there (2026-12-12, C2a in rowboat), so no row of its own.
+        const saysItOnReplies = !!thread && thread.replyCount > 0
+        if (lastOfThread.get(threadRootId) === message.id && !saysItOnReplies) {
             ;(card ? card.rows : rows).push(<AgentActivity key={`at-work:${threadRootId}`} threadRootId={threadRootId} />)
         }
         if (card && lastOfConversation.get(card.conversation) === message.id) card.latest = true
