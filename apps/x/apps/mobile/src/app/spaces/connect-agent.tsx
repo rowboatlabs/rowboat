@@ -8,7 +8,7 @@ import type { PlatformInstance, Space } from '@rowboat/spaces-protocol';
 import { Field, PersonalityFields } from '@/components/agent-form';
 import { Glyph, Group, PrimaryButton, Row, Tick } from '@/components/grouped';
 import { Image } from '@/components/sf-image';
-import { CONNECT_SETUPS, routeText, shortened, type SetupStep, type SetupValue } from '@/lib/spaces/agent-setups';
+import { CONNECT_SETUPS, pickedTitle, routeText, shortened, type SetupStep, type SetupValue } from '@/lib/spaces/agent-setups';
 import { kindLabel } from '@/lib/spaces/agents';
 import { friendlyError } from '@/lib/spaces/errors';
 import { markSpacesChanged, useOrgClient } from '@/lib/spaces/invites';
@@ -25,6 +25,11 @@ import { type } from '@/theme/type';
 // the computer or server that runs the agent. Everything here goes through
 // Harbor, Agent37 and Maritime instance lookups included (since 2026-11-02),
 // so nothing needs the desktop.
+//
+// Since 2026-12-12 (#1477, desktop #1535) New agent's list leads here with the
+// place and the agent picked (`setup`, `kind`): the platform list and the
+// agent choice are hidden, as on the desktop, and a new Agent37 instance
+// starts as the agent picked. Opened without them it is the whole form.
 
 type InstanceChoice =
   | { type: 'existing'; id: string; kind: string; name: string | null }
@@ -48,8 +53,10 @@ const MONO = Platform.select({ ios: 'Menlo', default: 'monospace' });
 
 export default function ConnectAgentScreen() {
   const colors = useColors();
-  const params = useLocalSearchParams<{ org: string; me: string }>();
+  const params = useLocalSearchParams<{ org: string; me: string; setup?: string; kind?: string }>();
   const client = useOrgClient(params.org);
+  const pickedSetup = CONNECT_SETUPS.find((s) => s.id === params.setup && (!params.kind || s.kinds.includes(params.kind)));
+  const pickedKind = pickedSetup && params.kind ? params.kind : undefined;
   const orgUrl = `https://${params.org}`;
 
   const [spaces, setSpaces] = useState<Space[]>([]);
@@ -64,9 +71,9 @@ export default function ConnectAgentScreen() {
     };
   }, [client]);
 
-  const [setupId, setSetupId] = useState(CONNECT_SETUPS[0]!.id);
+  const [setupId, setSetupId] = useState(pickedSetup?.id ?? CONNECT_SETUPS[0]!.id);
   const setup = CONNECT_SETUPS.find((s) => s.id === setupId) ?? CONNECT_SETUPS[0]!;
-  const [chosenKind, setChosenKind] = useState<string | null>(null);
+  const [chosenKind, setChosenKind] = useState<string | null>(pickedKind ?? null);
   const [credential, setCredential] = useState('');
   const [instance, setInstance] = useState<InstanceChoice | null>(null);
   // An agent that is one platform instance runs whatever its instance runs.
@@ -197,9 +204,11 @@ export default function ConnectAgentScreen() {
       keyboardShouldPersistTaps="handled"
       contentContainerStyle={{ padding: 16, paddingBottom: 48, gap: 24 }}
     >
-      <Stack.Screen options={{ title: 'Connect an agent' }} />
+      <Stack.Screen options={{ title: pickedSetup ? pickedTitle(pickedKind ?? setup.kinds[0]!, setup.id) : 'Connect an agent' }} />
 
-      <Group label="Where it runs" footer="Choose where it runs. The steps to connect it come next, with its key.">
+      {pickedSetup ? (
+        <Text style={{ ...type.caption, lineHeight: 18, color: colors.secondaryLabel, paddingHorizontal: 16 }}>{setup.description}. The steps to connect it come next, with its key.</Text>
+      ) : <Group label="Where it runs" footer="Choose where it runs. The steps to connect it come next, with its key.">
         {CONNECT_SETUPS.map((s, i) => (
           <Row key={s.id} first={i === 0} onPress={() => pickSetup(s.id)}>
             <Glyph icon={s.id === 'custom' ? 'sf:puzzlepiece.extension' : 'sf:link'} />
@@ -211,9 +220,9 @@ export default function ConnectAgentScreen() {
             {s.id === setup.id ? <Image source="sf:checkmark" style={{ width: 15, height: 15 }} tintColor={colors.accent} /> : null}
           </Row>
         ))}
-      </Group>
+      </Group>}
 
-      {setup.kinds.length > 1 && !setup.bindsInstance ? (
+      {setup.kinds.length > 1 && !setup.bindsInstance && !pickedSetup ? (
         <Group label={setup.kindChoice ?? 'Agent'}>
           {setup.kinds.map((k, i) => (
             <Row key={k} first={i === 0} onPress={() => setChosenKind(k)}>
@@ -264,6 +273,7 @@ export default function ConnectAgentScreen() {
           choice={instance}
           onChoice={setInstance}
           find={(key) => client.setupInstances(setup.id, key)}
+          {...(pickedKind ? { defaultKind: pickedKind } : {})}
         />
       ) : null}
 
@@ -305,8 +315,10 @@ export default function ConnectAgentScreen() {
  * reaches, or on Agent37 a new one, billed to the person's Agent37 wallet with
  * the monthly model budget they set. It can't be changed later.
  */
-function InstancePicker({ connection, credential, choice, onChoice, find }: {
+function InstancePicker({ connection, credential, choice, onChoice, find, defaultKind = 'hermes' }: {
   connection: 'agent37' | 'maritime';
+  /** What a new instance runs until the person picks: the agent picked on New agent's list (2026-12-12, desktop #1535). */
+  defaultKind?: string;
   credential: string;
   choice: InstanceChoice | null;
   onChoice: (choice: InstanceChoice | null) => void;
@@ -324,7 +336,7 @@ function InstancePicker({ connection, credential, choice, onChoice, find }: {
   const picked = choice?.type === 'existing' ? list?.find((i) => i.id === choice.id) : undefined;
   const newChoice = choice?.type === 'new' ? choice : null;
   const setNew = (patch: Partial<Extract<InstanceChoice, { type: 'new' }>>) =>
-    onChoice({ type: 'new', kind: newChoice?.kind ?? 'hermes', monthlyBudgetUsd: newChoice?.monthlyBudgetUsd ?? (Number(budget) || 0), autoSleep: newChoice?.autoSleep ?? true, ...patch });
+    onChoice({ type: 'new', kind: newChoice?.kind ?? defaultKind, monthlyBudgetUsd: newChoice?.monthlyBudgetUsd ?? (Number(budget) || 0), autoSleep: newChoice?.autoSleep ?? true, ...patch });
 
   const search = async () => {
     if (!key || loading) return;
@@ -337,7 +349,7 @@ function InstancePicker({ connection, credential, choice, onChoice, find }: {
       if (agent37) {
         const usable = instances.filter((i) => i.kind);
         if (usable.length === 1) onChoice({ type: 'existing', id: usable[0]!.id, kind: usable[0]!.kind!, name: usable[0]!.name });
-        else if (usable.length === 0) onChoice({ type: 'new', kind: 'hermes', monthlyBudgetUsd: 5, autoSleep: true });
+        else if (usable.length === 0) onChoice({ type: 'new', kind: defaultKind, monthlyBudgetUsd: 5, autoSleep: true });
       } else if (instances.length === 1) {
         onChoice({ type: 'existing', id: instances[0]!.id, kind: instances[0]!.kind ?? 'hermes', name: instances[0]!.name });
       }
