@@ -5,6 +5,7 @@ import { useSpacesOrgs } from '@/hooks/use-spaces'
 import { previewUrls } from '@/lib/spaces-unfurl'
 import { IconButton, TextButton } from '@/components/kit/button'
 import { useLinkGate } from '@/components/spaces/link-gate'
+import { Card } from '@/components/kit/card'
 import { Reveal } from '@/components/kit/reveal'
 import { cn } from '@/lib/utils'
 
@@ -145,12 +146,12 @@ function LinkPreviewCard({ url, onHide }: { url: string; onHide?: () => void }) 
                     <IconButton
                         type="button"
                         variant="overlay"
-                        size="xs"
+                        size="2xs"
                         round
                         onClick={onHide}
                         label="Remove preview"
                         tooltip="Remove preview"
-                        className="absolute right-0 top-0 size-4 [&_svg]:size-2.5"
+                        className="absolute right-0 top-0"
                     >
                         <X />
                     </IconButton>
@@ -181,7 +182,7 @@ function ComposerLinkPreview({ url, onRemove }: { url: string; onRemove: () => v
     if (!preview) return null
     const site = siteOf(preview)
     return (
-        <div data-reveal-host="" className="relative w-[300px] max-w-full rounded-lg border border-border bg-muted/40 px-3 py-2 pr-6">
+        <Card data-reveal-host="" variant="soft" size="none" className="relative w-[300px] max-w-full px-3 py-2 pr-6">
             <div className="flex items-center gap-1.5">
                 <SiteIcon favicon={preview.favicon} />
                 <span className="truncate text-sm font-semibold leading-5">{site}</span>
@@ -190,10 +191,10 @@ function ComposerLinkPreview({ url, onRemove }: { url: string; onRemove: () => v
                 <span className="shrink-0 truncate font-semibold text-link" style={{ maxWidth: '100%' }}>{preview.title ? cleanTitle(preview.title, site) : site}</span>
                 {preview.description && <span className="min-w-0 truncate border-l border-border pl-1.5 text-muted-foreground">{preview.description}</span>}
             </div>
-            <IconButton type="button" variant="overlay" size="xs" round onClick={onRemove}
-                label="Remove preview" tooltip="Remove preview" className="absolute right-1 top-1 size-4 [&_svg]:size-2.5">
+            <IconButton type="button" variant="overlay" size="2xs" round onClick={onRemove}
+                label="Remove preview" tooltip="Remove preview" className="absolute right-1 top-1">
                 <X />
             </IconButton>
-        </div>
+        </Card>
     )
 }

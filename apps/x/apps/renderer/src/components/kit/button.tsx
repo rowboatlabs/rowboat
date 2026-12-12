@@ -97,6 +97,8 @@ const iconButtonVariants = cva(
                 overlay: 'bg-background/90 text-muted-foreground shadow-sm ring-1 ring-border hover:text-foreground',
             },
             size: {
+                // The × in a link preview's corner (2026-12-12, "make the x button a bit small" in rowboat).
+                '2xs': 'size-4 rounded-xs [&_svg:not([class*="size-"])]:size-2.5',
                 xs: 'size-5 rounded-xs [&_svg:not([class*="size-"])]:size-3',
                 sm: 'size-6 rounded-md [&_svg:not([class*="size-"])]:size-3.5',
                 md: 'size-7 rounded-md [&_svg:not([class*="size-"])]:size-4',
