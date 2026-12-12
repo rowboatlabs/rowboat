@@ -45,6 +45,11 @@
   /* visibility flips at the end of the fade-out, so the bar stays painted while it leaves. */
   transition: opacity 120ms ease, transform 160ms cubic-bezier(.2, .8, .2, 1), visibility 0s linear 120ms;
 }
+/* A list's first message (a thread's opening message, 2026-12-12) has no room above it: its bar sits
+   inside its top edge, where the list's scroll edge would cut it. Touch pins the bar below (pointer: coarse). */
+@media (hover: hover) {
+  .spaces-message-list > div > .spaces-message:first-child .spaces-message-actions { top: 4px; }
+}
 .spaces-message:hover .spaces-message-actions,
 .spaces-message:focus-within .spaces-message-actions,
 .spaces-message-actions--open {
@@ -109,8 +114,6 @@
   .spaces-day-divider + .spaces-message .spaces-message-actions { top: 4px; }
 }
 .spaces-membership-line { padding-inline: var(--spaces-gutter); }
-.spaces-thread-root { padding: 8px var(--spaces-gutter); }
-.spaces-thread-root > div > div:first-child { flex-wrap: wrap; }
 /* The reply count under a thread's opener (2026-12-11), with a hairline after
    it. Firmer text, a solid hairline instead of a fading one, and the label
    2px past the gutter (just inside the avatars) rather than 50px in with the message text

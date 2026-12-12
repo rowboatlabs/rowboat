@@ -238,7 +238,7 @@ describe('the theme', () => {
     it('keeps the message colours to messages', () => {
         const MESSAGES = new Set([
             'components/spaces/message-row.tsx', 'components/spaces/message-link.tsx', 'components/spaces/space-markdown.tsx',
-            'components/spaces-view.tsx', // the "@you" chip, drawn as a mention of you is
+            'components/spaces/space-header-menus.tsx', // the space menu's "@you" chip, drawn as a mention of you is
             'styles/message-prose.css', 'styles/space-composer.css', 'styles/spaces.css', 'styles/spaces-header.css',
         ])
         const found = files.filter((f) => !MESSAGES.has(f)).flatMap((file) =>
