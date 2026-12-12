@@ -19,10 +19,11 @@ import { List } from '@/components/kit/list'
 
 // The Tasks tab (2026-12-01, "pods, org charts and tasks"; harbor spec §7
 // Tasks): who is doing what in a space, and what got done, without reading
-// the whole channel. Three views of the same tasks, Columns by status, a List
-// grouped by status and the Done log, and one task opened in a sheet beside
-// them. Neither is called a board: a space already has one, the whiteboard in
-// its header. Everything drawn comes from the task store, so a task taken or
+// the whole channel. Three views of the same tasks, the Board by status, a
+// List grouped by status and the Done log, and one task opened in a sheet
+// beside them. The Board was called Columns until 2026-12-13, to keep the word
+// for the space's whiteboard; it is Board now, as the prototype (#1668) names
+// it and as people say it. Everything drawn comes from the task store, so a task taken or
 // finished anywhere, by a person or an agent, moves here without asking
 // Harbor again.
 //
@@ -33,10 +34,10 @@ import { List } from '@/components/kit/list'
 // a sheet beside it, so the board stays where the reader left it.
 
 type Task = spaces.Task
-type TasksLayout = 'columns' | 'list' | 'done'
+type TasksLayout = 'board' | 'list' | 'done'
 
 const LAYOUTS: Array<{ value: TasksLayout; label: string }> = [
-    { value: 'columns', label: 'Columns' },
+    { value: 'board', label: 'Board' },
     { value: 'list', label: 'List' },
     // The done log (2026-12-01): what got done here, with what came of it. The Done column says that it is done; this says what was.
     { value: 'done', label: 'Done' },
@@ -53,7 +54,8 @@ function stored<T>(key: string, read: (raw: string | null) => T): T {
 function store(key: string, value: string): void {
     try { localStorage.setItem(key, value) } catch { /* storage is off: the choice lasts the session */ }
 }
-const storedLayout = (): TasksLayout => stored(LAYOUT_KEY, (raw) => (raw === 'list' || raw === 'done' ? raw : 'columns'))
+// 'columns', the Board's name until 2026-12-13, falls through to the Board.
+const storedLayout = (): TasksLayout => stored(LAYOUT_KEY, (raw) => (raw === 'list' || raw === 'done' ? raw : 'board'))
 
 /** The List's groups, top to bottom: what needs a decision first, then the work in hand, then what is stuck, then what no one has started. Done folds away. */
 const LIST_GROUPS: ReadonlyArray<TaskColumnId> = ['in_review', 'in_progress', 'blocked', 'open', 'done']
@@ -193,13 +195,13 @@ export function SpaceTasksView({ orgId, space, spaceLabel, members, selfMemberId
                     {selfMemberId && <Button variant="ghost" size="sm" aria-pressed={mine} tooltip="Assigned to you, or yours to review" onClick={toggleMine}>Mine</Button>}
                     {writable && <Button size="sm" onClick={() => setCreating(true)}><Plus className="size-3.5" />New task</Button>}
                 </>}
-                body={layout === 'columns' && !(loaded && tasks.length === 0) ? 'fill' : 'scroll'}>
+                body={layout === 'board' && !(loaded && tasks.length === 0) ? 'fill' : 'scroll'}>
                 {loaded && tasks.length === 0 ? (
                     <EmptyState icon={<ListTodo />} title={`No tasks in ${spaceLabel} yet`}
                         action={writable && <Button size="sm" onClick={() => setCreating(true)}><Plus className="size-3.5" />New task</Button>}>
                         A task is a piece of work a member asks for here, of a person or an agent: who has it, where it stands, and what came of it.
                     </EmptyState>
-                ) : layout === 'columns' ? (
+                ) : layout === 'board' ? (
                     <div className="flex min-h-0 flex-1 gap-4 overflow-x-auto">
                         {TASK_COLUMNS.map((column) => (
                             // No wash under a column (2026-12-13): the cards' hairlines are the structure; the column lights only as a drop target.

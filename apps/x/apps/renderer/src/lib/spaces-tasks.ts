@@ -178,7 +178,7 @@ export const TASK_STATUSES = Object.keys(TASK_STATUS_LABEL) as spaces.TaskStatus
 
 export type TaskColumnId = 'open' | 'in_progress' | 'blocked' | 'in_review' | 'done'
 
-/** The Columns view, left to right. The two ends share the last column: both are work that is over. */
+/** The Board, left to right. The two ends share the last column: both are work that is over. */
 export const TASK_COLUMNS: ReadonlyArray<{ id: TaskColumnId; label: string; statuses: readonly spaces.TaskStatus[] }> = [
     { id: 'open', label: 'Open', statuses: ['open'] },
     { id: 'in_progress', label: 'In progress', statuses: ['in_progress'] },

@@ -58,7 +58,7 @@ beforeEach(() => {
 })
 
 describe('the Tasks tab', () => {
-    it('reads the space’s tasks and draws them in columns by status, done and cancelled together, most recent first', async () => {
+    it('reads the space’s tasks and draws them on the board by status, done and cancelled together, most recent first', async () => {
         mount()
         expect(invoke).toHaveBeenCalledWith('spaces:listTasks', { orgId: 'org', spaceId: 'S1' })
         await waitFor(() => expect(titles(column('Open'))).toEqual(['Fix the flaky test']))
@@ -71,13 +71,12 @@ describe('the Tasks tab', () => {
         expect(column('In progress')).toHaveTextContent('Waits on: Fix the flaky test')
     })
 
-    it('never calls a view a board: they are Columns, List and Done', async () => {
-        const { container } = mount()
+    it('names its views Board, List and Done', async () => {
+        mount()
         await screen.findByRole('region', { name: 'Open' })
-        expect(screen.getByRole('button', { name: 'Columns' })).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: 'Board' })).toHaveAttribute('aria-pressed', 'true')
         expect(screen.getByRole('button', { name: 'List' })).toBeInTheDocument()
         expect(screen.getByRole('button', { name: 'Done' })).toBeInTheDocument()
-        expect(container.textContent).not.toMatch(/board/i)
     })
 
     it('keeps the view chosen on the device; the List groups by status, what needs a decision first, with Done folded', async () => {
@@ -155,7 +154,7 @@ describe('the Tasks tab', () => {
         expect(within(column('In progress')).queryByRole('button', { name: 'Take' })).not.toBeInTheDocument()
     })
 
-    it('opens a task from its card in a sheet beside the columns, which stay, and closes it with Escape', async () => {
+    it('opens a task from its card in a sheet beside the board, which stays, and closes it with Escape', async () => {
         const { unmount } = mount()
         await screen.findByRole('region', { name: 'Open' })
         fireEvent.click(screen.getByRole('button', { name: 'Write the guide' }))

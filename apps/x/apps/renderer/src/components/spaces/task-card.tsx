@@ -19,7 +19,7 @@ import { cn } from '@/lib/utils'
 
 // A task as people read it (2026-12-01, "pods, org charts and tasks"; harbor
 // spec §7 Tasks): what it is, who has it, where it stands, and what it waits
-// on. The same parts are drawn in four places, a tile in the Columns view, a
+// on. The same parts are drawn in four places, a tile on the Board, a
 // row in the List view and in My tasks, and the card on the message Harbor
 // posts when a task is given to someone, so a task looks the same wherever it
 // is met. The text Harbor wrote on that message is what agents and older
