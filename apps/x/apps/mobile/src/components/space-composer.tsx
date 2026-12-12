@@ -14,6 +14,7 @@ import { mentionToken } from '@rowboat/spaces-protocol';
 
 import { draftImages } from '@/lib/spaces/draft-gallery';
 import { clearUnsent, loadUnsent, newUnsentId, saveUnsent, trackSend } from '@/lib/spaces/unsent';
+import { AgentOrb, useShowsOrb } from '@/components/avatar';
 import { useColors } from '@/theme/colors';
 
 // The space composer (Slack's rounded field) with @-mentions. Pill in, token
@@ -416,7 +417,7 @@ export const SpaceComposer = forwardRef<SpaceComposerHandle, {
                 {s.id === 'here' || s.id === 'rowboat' ? (
                   <Image source={s.id === 'here' ? 'sf:megaphone' : 'sf:sparkles'} style={{ width: 11, height: 11 }} tintColor={colors.label} />
                 ) : (
-                  <Text style={{ fontSize: 10, fontWeight: '600', color: colors.label }}>{(s.label[0] ?? '?').toUpperCase()}</Text>
+                  <MentionFace id={s.id} label={s.label} />
                 )}
               </View>
               <Text style={{ fontSize: 14, color: colors.label }}>@{s.label}</Text>
@@ -552,3 +553,10 @@ export const SpaceComposer = forwardRef<SpaceComposerHandle, {
     </View>
   );
 });
+
+/** A mention suggestion's face: an agent's orb (2026-12-12, desktop #1609), else the initial. */
+function MentionFace({ id, label }: { id: string; label: string }) {
+  const colors = useColors();
+  if (useShowsOrb(id)) return <AgentOrb id={id} size={20} />;
+  return <Text style={{ fontSize: 10, fontWeight: '600', color: colors.label }}>{(label[0] ?? '?').toUpperCase()}</Text>;
+}

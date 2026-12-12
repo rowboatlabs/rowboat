@@ -162,7 +162,7 @@ export function AgentActivity({ invocations, threadRootId, profiles, memberNames
         const text = working ? plainActivity(invocation.activity) : invocation.state === 'pending' ? 'Starting' : 'Up next';
         return (
           <View key={invocation.agentId} testID="agent-at-work" style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 28 }}>
-            <Avatar id={invocation.agentId} name={name} url={profiles?.get(invocation.agentId)?.avatarUrl} size={22} radius={5} />
+            <Avatar id={invocation.agentId} name={name} url={profiles?.get(invocation.agentId)?.avatarUrl} agent size={22} radius={5} />
             <Text numberOfLines={1} style={{ flexShrink: 0, maxWidth: '40%', fontSize: 13, fontWeight: '600', color: colors.label }}>{name}</Text>
             <TypingDots color={colors.secondaryLabel} />
             <Pressable

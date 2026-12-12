@@ -7,6 +7,7 @@ import type { Member, MemberRole, Space } from '@rowboat/spaces-protocol';
 import { SpacesLive } from '@x/spaces-client';
 
 import { Avatar } from '@/components/avatar';
+import { isAgentFace } from '@/lib/spaces/member-faces';
 import { DriPicker } from '@/components/dri-picker';
 import { Chevron, Glyph, Group, Row } from '@/components/grouped';
 import { StatusBanner } from '@/components/status-banner';
@@ -431,7 +432,7 @@ export default function MembersScreen() {
             const acts = actsOn(m);
             return (
               <Row key={m.id} first={i === 0} disabled={busy} onPress={acts.length > 0 ? () => memberMenu(m, [{ label: 'View profile', run: () => openProfile(m) }, ...acts]) : () => openProfile(m)}>
-                <Avatar id={m.id} name={m.displayName} size={28} url={m.avatarUrl} />
+                <Avatar id={m.id} name={m.displayName} size={28} url={m.avatarUrl} agent={isAgentFace(m)} />
                 <Text numberOfLines={1} style={{ flex: 1, ...type.body, color: colors.label }}>
                   {memberLabel(m)}
                   {m.id === params.me ? <Text style={{ color: colors.tertiaryLabel }}> (you)</Text> : null}

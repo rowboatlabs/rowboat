@@ -3,6 +3,7 @@ import type { Member, Position, Team } from '@rowboat/spaces-protocol';
 import type { SpacesClient } from './client';
 import { loadValue, peekValue, saveValue } from './cache';
 import { unknownHolders } from './chart';
+import { rememberFaces } from './member-faces';
 
 // Author names reach past a space's roster to the whole org (2026-10-13):
 // someone who left the space, or deleted their account, still wrote what they
@@ -28,6 +29,7 @@ export function useProfiles(client: SpacesClient, org: string, members: Map<stri
     let cancelled = false;
     let fresh = false;
     void loadValue<Member[]>(cacheKey).then((cached) => {
+      if (cached) rememberFaces(cached);
       if (!cancelled && !fresh && cached) setOrgMembers(new Map(cached.map((m) => [m.id, m])));
     });
     client
@@ -35,6 +37,7 @@ export function useProfiles(client: SpacesClient, org: string, members: Map<stri
       .then((list) => {
         fresh = true;
         saveValue(cacheKey, list);
+        rememberFaces(list);
         if (!cancelled) setOrgMembers(new Map(list.map((m) => [m.id, m])));
       })
       .catch(() => {})

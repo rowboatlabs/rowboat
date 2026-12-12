@@ -4,6 +4,7 @@ import { ActivityIndicator, Alert, Pressable, ScrollView, Text, TextInput, View 
 import type { Member } from '@rowboat/spaces-protocol';
 
 import { Avatar } from '@/components/avatar';
+import { isAgentFace } from '@/lib/spaces/member-faces';
 import { Group, Row, Tick } from '@/components/grouped';
 import { saveRoster } from '@/lib/spaces/cache';
 import { friendlyError } from '@/lib/spaces/errors';
@@ -118,7 +119,7 @@ export default function AddPeopleScreen() {
           <Group footer={`People and agents in ${org?.name ?? 'the org'}. They'll see #${params.title} in their list.`}>
             {candidates.map((m, i) => (
               <Row key={m.id} first={i === 0} onPress={() => toggle(m.id)}>
-                <Avatar id={m.id} name={m.displayName} size={28} url={m.avatarUrl} />
+                <Avatar id={m.id} name={m.displayName} size={28} url={m.avatarUrl} agent={isAgentFace(m)} />
                 <Text numberOfLines={1} style={{ flex: 1, ...type.body, color: colors.label }}>{m.displayName}</Text>
                 {m.kind === 'agent' ? <Text style={{ ...type.caption, color: colors.tertiaryLabel }}>Agent</Text> : null}
                 <Tick on={picked.has(m.id)} />

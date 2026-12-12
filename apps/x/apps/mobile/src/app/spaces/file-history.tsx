@@ -6,6 +6,7 @@ import type { ChangeSet, Member } from '@rowboat/spaces-protocol';
 import { SpacesLive } from '@x/spaces-client';
 
 import { Avatar } from '@/components/avatar';
+import { isAgentFace } from '@/lib/spaces/member-faces';
 import { BottomSheet } from '@/components/bottom-sheet';
 import { Group, PrimaryButton, Row } from '@/components/grouped';
 import { Image } from '@/components/sf-image';
@@ -143,7 +144,7 @@ export default function FileHistoryScreen() {
             const what = cs.op === 'move' ? `Moved from ${cs.movedFrom ?? '…'}` : cs.op === 'delete' ? 'Deleted' : cs.op === 'restore' ? 'Restored from Trash' : null;
             return (
               <Row key={cs.id} first={i === 0} onPress={cs.op ? undefined : () => showDiff(cs)}>
-                <Avatar id={cs.attribution.memberId} name={names.get(cs.attribution.memberId) ?? cs.attribution.memberId} size={28} url={profiles.get(cs.attribution.memberId)?.avatarUrl} />
+                <Avatar id={cs.attribution.memberId} name={names.get(cs.attribution.memberId) ?? cs.attribution.memberId} size={28} url={profiles.get(cs.attribution.memberId)?.avatarUrl} agent={isAgentFace(profiles.get(cs.attribution.memberId))} />
                 <View style={{ flex: 1, paddingVertical: 10, gap: 2 }}>
                   <Text numberOfLines={1} style={{ ...type.bodyStrong, color: colors.label }}>{name}</Text>
                   {what ? <Text numberOfLines={2} style={{ ...type.caption, color: colors.secondaryLabel }}>{what}</Text> : null}

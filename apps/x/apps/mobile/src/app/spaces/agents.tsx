@@ -4,6 +4,7 @@ import { ActivityIndicator, RefreshControl, ScrollView, Text, View } from 'react
 import type { AgentListing, Member } from '@rowboat/spaces-protocol';
 
 import { Avatar } from '@/components/avatar';
+import { isAgentFace } from '@/lib/spaces/member-faces';
 import { Chevron, Glyph, Group, Row } from '@/components/grouped';
 import { StatusBanner } from '@/components/status-banner';
 import { HOSTING_POLL_MS, MOVING_HOSTING, agentLabel, hostingStatusShort, isActiveListing } from '@/lib/spaces/agents';
@@ -106,7 +107,7 @@ export default function AgentsScreen() {
                 first={i === 0}
                 onPress={() => router.push({ pathname: '/spaces/agent', params: { org: params.org, me: params.me, agent: agent.id, title: agent.displayName } })}
               >
-                <Avatar id={agent.id} name={agent.displayName} size={28} url={agent.avatarUrl} />
+                <Avatar id={agent.id} name={agent.displayName} size={28} url={agent.avatarUrl} agent={isAgentFace(agent)} />
                 <View style={{ flex: 1, paddingVertical: 8 }}>
                   <Text numberOfLines={1} style={{ ...type.body, color: colors.label }}>{agent.displayName}</Text>
                   <Text numberOfLines={1} style={{ ...type.caption, color: hosting?.status === 'failed' ? colors.destructive : colors.secondaryLabel }}>
@@ -142,7 +143,7 @@ export default function AgentsScreen() {
               first={i === 0}
               onPress={() => router.push({ pathname: '/spaces/agent', params: { org: params.org, me: params.me, agent: agent.id, title: agent.displayName } })}
             >
-              <Avatar id={agent.id} name={agent.displayName} size={28} url={agent.avatarUrl} />
+              <Avatar id={agent.id} name={agent.displayName} size={28} url={agent.avatarUrl} agent={isAgentFace(agent)} />
               <View style={{ flex: 1, paddingVertical: 8 }}>
                 <Text numberOfLines={1} style={{ ...type.body, color: colors.label }}>{agent.displayName}</Text>
                 <Text numberOfLines={1} style={{ ...type.caption, color: colors.secondaryLabel }}>

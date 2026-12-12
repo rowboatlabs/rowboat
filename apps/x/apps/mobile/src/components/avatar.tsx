@@ -1,8 +1,13 @@
 import { Image } from 'expo-image';
 import { useEffect, useState } from 'react';
 import { Text, View, type ImageStyle, type StyleProp } from 'react-native';
+import type { Member } from '@rowboat/spaces-protocol';
 
+import { orbTintIndex } from '@x/spaces-client/dist/huddle-orb-tint.js';
+
+import { ORB_PICTURES } from '@/components/orb-pictures';
 import { useSpacesAccount } from '@/lib/spaces/account';
+import { isAgentFace, useMemberFace } from '@/lib/spaces/member-faces';
 import { useColors } from '@/theme/colors';
 
 // Profile images (Harbor CONTRACT.md, 2026-10-02): avatars and org logos are
@@ -48,16 +53,52 @@ export function hueOf(id: string): number {
 }
 
 /**
- * A person: their photo when they have one, else their initial on a soft tint of their own hue.
- * `radius` makes a rounded square instead of a circle (the stream's reply row, 2026-11-13).
+ * An agent without a photo, as its orb (2026-12-12, desktop #1609: "the orb profile for agents should appear
+ * everywhere"): the desktop shader's still picture in the agent's own metal (spaces-client orbTintIndex, so it
+ * is the same metal on both), never a live orb, since a list can hold dozens. The pictures ship with the app,
+ * one per metal, theme and size, so expo-image decodes each once and every row of that agent shares it.
+ * Always a circle, as on the desktop, where circles are kept for agents.
  */
-export function Avatar({ id, name, size, url, radius }: { id: string; name: string; size: number; url?: string; radius?: number }) {
+export function AgentOrb({ id, size }: { id: string; size: number }) {
   const colors = useColors();
+  const pictures = ORB_PICTURES[orbTintIndex(id)]![colors.isDark ? 'dark' : 'light'];
+  return (
+    <Image
+      source={size <= 36 ? pictures.sm : pictures.lg}
+      style={{ width: size, height: size, borderRadius: size / 2 }}
+      contentFit="cover"
+      cachePolicy="memory"
+      accessibilityIgnoresInvertColors
+    />
+  );
+}
+
+/**
+ * Whether a surface that draws its own tile for a member (the stream's author, the activity row) shows
+ * this one as its orb instead: an agent with no photo. `member` when the caller holds it, else the rosters.
+ */
+export function useShowsOrb(id: string, member?: Pick<Member, 'kind' | 'agentKind' | 'avatarUrl'>): boolean {
+  const face = useMemberFace(id);
+  return (isAgentFace(member) ?? face?.agent) === true && !(member ?? face)?.avatarUrl;
+}
+
+/**
+ * A member: their photo when they have one, else their initial on a soft tint of their own hue; an agent
+ * without a photo is its orb. `radius` makes a rounded square instead of a circle (the stream's reply row,
+ * 2026-11-13); an orb stays round. `agent` is for a caller that holds the member; otherwise the rosters
+ * the phone has read say (lib/spaces/member-faces.ts), and an agent's photo comes from there too.
+ */
+export function Avatar({ id, name, size, url, radius, agent }: { id: string; name: string; size: number; url?: string; radius?: number; agent?: boolean }) {
+  const colors = useColors();
+  const known = useMemberFace(id);
+  const isAgent = agent ?? known?.agent ?? false;
+  const photo = url ?? (isAgent ? known?.avatarUrl : undefined);
+  if (isAgent && !photo) return <AgentOrb id={id} size={size} />;
   const hue = hueOf(id);
   return (
     <View
       style={{
-        width: size, height: size, borderRadius: radius ?? size / 2, borderCurve: radius !== undefined ? 'continuous' : undefined,
+        width: size, height: size, borderRadius: isAgent ? size / 2 : radius ?? size / 2, borderCurve: radius !== undefined && !isAgent ? 'continuous' : undefined,
         overflow: 'hidden', alignItems: 'center', justifyContent: 'center',
         backgroundColor: colors.isDark ? `hsl(${hue}, 32%, 26%)` : `hsl(${hue}, 62%, 90%)`,
       }}
@@ -65,7 +106,7 @@ export function Avatar({ id, name, size, url, radius }: { id: string; name: stri
       <Text style={{ fontSize: size * 0.43, fontWeight: '600', color: colors.isDark ? `hsl(${hue}, 70%, 82%)` : `hsl(${hue}, 48%, 34%)` }}>
         {(name[0] ?? '?').toUpperCase()}
       </Text>
-      {url ? <AuthedImage url={url} style={{ position: 'absolute', top: 0, left: 0, width: size, height: size }} /> : null}
+      {photo ? <AuthedImage url={photo} style={{ position: 'absolute', top: 0, left: 0, width: size, height: size }} /> : null}
     </View>
   );
 }
