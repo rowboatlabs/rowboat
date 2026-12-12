@@ -14,6 +14,7 @@ import { useKeyboardVisible } from '@/lib/use-keyboard-visible';
 import { onServer, type Approval, type Invocation, type Member, type Message, type Space, type Task } from '@rowboat/spaces-protocol';
 import { spaces } from '@x/shared';
 
+import { FloatingDay, useFloatingDay } from '@/components/floating-day';
 import { DayHeader, MessageActionSheet, MessageRow, applyReaction, dayKey } from '@/components/space-message';
 import { SpaceComposer, type SpaceComposerHandle } from '@/components/space-composer';
 import { SpaceHeaderMenu } from '@/components/space-header-menu';
@@ -320,6 +321,17 @@ export default function SpaceChatScreen() {
     () => visible.map((message, i): StreamRow => ({ message, newDay: i === 0 || dayKey(visible[i - 1]!.postedAt) !== dayKey(message.postedAt) })),
     [visible],
   );
+  // The day floats over a scrolled stream (2026-12-11, issue #1636).
+  const getList = useCallback(() => listRef.current?.getNativeScrollRef() as unknown as { measureInWindow: (cb: (x: number, y: number, w: number, h: number) => void) => void } | null | undefined, []);
+  const floatingDay = useFloatingDay(rows, headerHeight, getList);
+  const { measure: measureDay, dividerRef } = floatingDay;
+  const onStreamScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    onScroll(e);
+    measureDay();
+  }, [onScroll, measureDay]);
+  useEffect(() => {
+    if (positioned) requestAnimationFrame(measureDay);
+  }, [positioned, measureDay]);
 
   // Live: one socket for this screen's lifetime, replay from the last offset
   // the initial fetch saw (subscribe waits until that fetch lands).
@@ -720,9 +732,9 @@ export default function SpaceChatScreen() {
     [client, org, profiles],
   );
   const renderRow: ListRenderItem<StreamRow> = useCallback(
-    ({ item: { message: m, newDay } }) => (
+    ({ item: { message: m, newDay }, index }) => (
       <>
-        {newDay ? <DayHeader iso={m.postedAt} /> : null}
+        {newDay ? <DayHeader iso={m.postedAt} ref={dividerRef(index)} /> : null}
         <MessageRow
           message={m}
           org={org}
@@ -749,7 +761,7 @@ export default function SpaceChatScreen() {
         />
       </>
     ),
-    [org, profiles, memberNames, fileNames, me, toggleReaction, openThread, openActions, openReactions, vote, removeVote, endPoll, openAssetLink, openBlobLink, openProfile, cardFor, taskCardFor, calendarCardFor, chartCardFor, linesFor, huddleCardFor],
+    [org, profiles, memberNames, fileNames, me, toggleReaction, openThread, openActions, openReactions, vote, removeVote, endPoll, openAssetLink, openBlobLink, openProfile, cardFor, taskCardFor, calendarCardFor, chartCardFor, linesFor, huddleCardFor, dividerRef],
   );
 
   const homeBack = useHomeBackButton();
@@ -842,10 +854,12 @@ export default function SpaceChatScreen() {
           onMomentumScrollEnd={settle}
           onContentSizeChange={onContentSizeChange}
           onLayout={onViewportLayout}
-          onScroll={onScroll}
+          onScroll={onStreamScroll}
+          onViewableItemsChanged={floatingDay.onViewableItemsChanged}
           scrollEventThrottle={100}
         />
       )}
+      {positioned ? <FloatingDay label={floatingDay.label} top={headerHeight} /> : null}
 
       {away && positioned ? (
         <View pointerEvents="box-none" style={{ height: 0, alignItems: 'flex-end', zIndex: 3 }}>

@@ -3,14 +3,14 @@ import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { Image } from '@/components/sf-image';
 import * as Haptics from 'expo-haptics';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Alert, FlatList, Linking, Pressable, ScrollView, Text, View, type ListRenderItem } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, Linking, Pressable, ScrollView, StyleSheet, Text, View, type ListRenderItem } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useHomeBackButton } from '@/components/home-back';
 import { openMember } from '@/lib/spaces/open-member';
 import { useKeyboardVisible } from '@/lib/use-keyboard-visible';
-import { onServer, type Approval, type Invocation, type Member, type Message, type Space, type Task, type Topic } from '@rowboat/spaces-protocol';
+import { onServer, type Approval, type ChangeSet, type Invocation, type Member, type Message, type Space, type Task, type Topic } from '@rowboat/spaces-protocol';
 
 import { spaces } from '@x/shared';
 
@@ -55,6 +55,8 @@ import { withArchived, withSession } from '@/lib/spaces/threads';
 import { noteTasks } from '@/lib/spaces/tasks';
 import { noteProposals } from '@/lib/spaces/chart';
 import { useColors } from '@/theme/colors';
+import { filesChangedInThread, type ThreadFile } from '@/lib/spaces/thread-files';
+import { baseName } from '@/lib/spaces/file-actions';
 
 type ReplyRow = { message: Message; newDay: boolean };
 const replyKey = (row: ReplyRow) => row.message.id;
@@ -123,6 +125,8 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
   const memberNames = useMemo(() => new Map([...profiles].map(([id, m]) => [id, memberLabel(m)])), [profiles]);
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
+  const [changeSets, setChangeSets] = useState<ChangeSet[]>([]);
+  const threadFiles = useMemo(() => filesChangedInThread(changeSets, root), [changeSets, root]);
   const [actionMessage, setActionMessage] = useState<Message | null>(null);
   const [reactionsOnly, setReactionsOnly] = useState(false);
   // Follow and the bell, one state (2026-12-07, desktop #1529): the cache keeps only the bell.
@@ -229,6 +233,11 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
       .listInvocations(space, root)
       .then((list) => !cancelled && setInvocations((prev) => foldInvocations(prev, list)))
       .catch(() => {});
+    // The space's recent changes, for the files this thread changed (issue #1636).
+    client
+      .assetHistory(space, { limit: 200 })
+      .then((list) => !cancelled && setChangeSets(list))
+      .catch(() => {});
     client
       .listThread(space, root)
       .then((thread) => {
@@ -301,6 +310,8 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
         } else if (event.type === 'task') {
           // A task's card, and the task above this thread, follow the task as it stands (2026-12-01).
           noteTasks(org, [event.task]);
+        } else if (event.type === 'change') {
+          setChangeSets((prev) => [...prev, event.changeSet]);
         } else if (event.type === 'calendar_entry') {
           // A calendar card shows its event as it stands (2026-12-10): moved, or cancelled.
           noteCalendarEntries(org, [event.entry]);
@@ -720,6 +731,15 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
             // Under a task the header is the task's; its title is the first thing on the screen.
             const kind = task ? 'Task' : topic ? 'Discussion' : rootMessage?.session ? sessionKind(rootMessage.session) : 'Thread';
             const named = task ? undefined : topic?.title ?? rootMessage?.session?.title;
+            // A plain thread is "Thread · #space" on one line (2026-12-11, desktop #1635,
+            // issue #1636): a second line under the bare word made the header taller than its news.
+            if (!named && kind === 'Thread' && spaceName) {
+              return (
+                <Text numberOfLines={1} style={{ maxWidth: 240, fontSize: 17, fontWeight: '600', color: colors.label }}>
+                  Thread<Text style={{ fontWeight: '400', color: colors.tertiaryLabel }}> · #{spaceName}</Text>
+                </Text>
+              );
+            }
             return (
               <View style={{ alignItems: 'center', maxWidth: 220 }}>
                 <Text numberOfLines={1} style={{ fontSize: 17, fontWeight: '600', color: colors.label }}>{named ?? kind}</Text>
@@ -815,26 +835,38 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
                   invocationLines={linesFor(rootMessage)}
                 />
               ) : null}
+              {threadFiles.length > 0 ? (
+                <ThreadFiles files={threadFiles} onOpen={(f) => router.push({ pathname: '/spaces/file', params: { org, space, assetId: f.assetId, path: f.path, title: baseName(f.path), mime: '' } })} />
+              ) : null}
               {rootMessage && visibleReplies !== null ? (
-                <Pressable
-                  onPress={visibleReplies.length === 0 ? () => composerRef.current?.focus() : undefined}
-                  style={{
-                    flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: task ? 0 : 8, marginBottom: 4,
-                    paddingHorizontal: 16, paddingVertical: 12,
-                    borderTopWidth: 0.5, borderBottomWidth: 0.5, borderColor: colors.separator,
-                  }}
-                >
-                  {visibleReplies.length === 0 ? (
-                    <>
-                      <Image source="sf:bubble.left" style={{ width: 17, height: 17 }} tintColor={colors.secondaryLabel} />
-                      <Text style={{ fontSize: 15, fontWeight: '600', color: colors.secondaryLabel }}>Reply in Thread</Text>
-                    </>
-                  ) : (
-                    <Text style={{ fontSize: 15, color: colors.secondaryLabel }}>
+                visibleReplies.length === 0 ? (
+                  <Pressable
+                    onPress={() => composerRef.current?.focus()}
+                    style={{
+                      flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: task ? 0 : 8, marginBottom: 4,
+                      paddingHorizontal: 16, paddingVertical: 12,
+                      borderTopWidth: 0.5, borderBottomWidth: 0.5, borderColor: colors.separator,
+                    }}
+                  >
+                    <Image source="sf:bubble.left" style={{ width: 17, height: 17 }} tintColor={colors.secondaryLabel} />
+                    <Text style={{ fontSize: 15, fontWeight: '600', color: colors.secondaryLabel }}>Reply in Thread</Text>
+                  </Pressable>
+                ) : (
+                  // Where the replies begin, quietly (2026-12-11 desktop #1635, firmer
+                  // 2026-12-12 #1638; issue #1636): a small semibold count just inside
+                  // the gutter and a solid hairline after it. The full-width bordered
+                  // band read as a toolbar; without any mark the opener read as just
+                  // another message.
+                  <View
+                    accessibilityRole="header"
+                    style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 28, marginTop: task ? 0 : 8, paddingLeft: 18, paddingRight: 16, paddingTop: 8, paddingBottom: 4 }}
+                  >
+                    <Text style={{ fontSize: 12, fontWeight: '600', color: colors.secondaryLabel }}>
                       {visibleReplies.length} {visibleReplies.length === 1 ? 'reply' : 'replies'}
                     </Text>
-                  )}
-                </Pressable>
+                    <View style={{ flex: 1, height: StyleSheet.hairlineWidth * 2, backgroundColor: colors.isDark ? 'rgba(242,239,233,0.22)' : 'rgba(28,27,25,0.22)' }} />
+                  </View>
+                )
               ) : null}
               {/* Root painted from the stream; replies still on their way. */}
               {rootMessage && replies === null && !error ? <ActivityIndicator style={{ marginTop: 16 }} /> : null}
@@ -1135,6 +1167,42 @@ function ThreadHeading({ topic, root, fileName, onOpenFile }: {
           <Text numberOfLines={1} style={{ fontSize: 14, color: colors.label, maxWidth: 260 }}>{fileName ?? 'Linked file'}</Text>
         </Pressable>
       ) : null}
+    </View>
+  );
+}
+
+// The files this thread changed, under its opener (2026-12-12, issue #1636, as
+// desktop #1635): only once there is one, so a thread that touched no file
+// opens straight onto its conversation. A row opens the file.
+function ThreadFiles({ files, onOpen }: { files: ThreadFile[]; onOpen: (file: ThreadFile) => void }) {
+  const colors = useColors();
+  return (
+    <View style={{ marginHorizontal: 16, marginTop: 10, gap: 6 }}>
+      <Text style={{ fontSize: 12, fontWeight: '600', color: colors.secondaryLabel }}>Files changed here</Text>
+      <View style={{ borderRadius: 12, borderCurve: 'continuous', borderWidth: StyleSheet.hairlineWidth * 2, borderColor: colors.separator, overflow: 'hidden' }}>
+        {files.map((file, i) => (
+          <Pressable
+            key={file.assetId}
+            disabled={file.deleted}
+            onPress={() => onOpen(file)}
+            accessibilityRole="button"
+            accessibilityLabel={`${file.path}, ${file.changes} ${file.changes === 1 ? 'change' : 'changes'}${file.deleted ? ', deleted' : ''}`}
+            style={({ pressed }) => ({
+              flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 9,
+              borderTopWidth: i === 0 ? 0 : StyleSheet.hairlineWidth, borderColor: colors.separator,
+              backgroundColor: pressed ? colors.secondaryBackground : 'transparent',
+            })}
+          >
+            <Image source="sf:doc.text" style={{ width: 15, height: 15 }} contentFit="contain" tintColor={colors.secondaryLabel} />
+            <Text numberOfLines={1} style={{ flex: 1, fontSize: 14, color: file.deleted ? colors.tertiaryLabel : colors.label, textDecorationLine: file.deleted ? 'line-through' : 'none' }}>
+              {file.path}
+            </Text>
+            <Text style={{ fontSize: 12, color: colors.tertiaryLabel }}>
+              {file.changes} {file.changes === 1 ? 'change' : 'changes'}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
     </View>
   );
 }

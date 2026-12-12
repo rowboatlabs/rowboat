@@ -1,6 +1,6 @@
 import * as Haptics from 'expo-haptics';
-import { memo, useCallback, useMemo, useState, type ReactNode } from 'react';
-import { Linking, Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { memo, useCallback, useMemo, useState, type ReactNode, type Ref } from 'react';
+import { Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { Member, Message } from '@rowboat/spaces-protocol';
 
 import { Image } from '@/components/sf-image';
@@ -283,15 +283,37 @@ export function dayLabel(iso: string, now = new Date()): string {
 }
 
 /**
- * A day's header over its first message (2026-11-17, Arjun: the phone showed
- * only times, the web has day dividers): bold date, hairline under, as Slack's.
+ * A day's divider over its first message (2026-11-17, Arjun: the phone showed
+ * only times, the web has day dividers). Since 2026-12-11 (desktop #1635 "calm
+ * session view", issue #1636) the day is a small bordered chip between
+ * hairlines that fade out toward the edges: the bold date over a full-width
+ * rule read as a second header under the navigation bar. In the stream the
+ * same chip floats at the top once its divider scrolls away (FloatingDay).
  */
-export function DayHeader({ iso }: { iso: string }) {
+export function DayHeader({ iso, ref }: { iso: string; ref?: Ref<View> }) {
+  const colors = useColors();
+  const rule = { flex: 1, height: StyleSheet.hairlineWidth * 2 } as const;
+  return (
+    <View ref={ref} accessibilityRole="header" style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 6 }}>
+      <View style={{ ...rule, experimental_backgroundImage: `linear-gradient(to right, transparent, ${colors.separator})` }} />
+      <DayChip label={dayLabel(iso)} />
+      <View style={{ ...rule, experimental_backgroundImage: `linear-gradient(to left, transparent, ${colors.separator})` }} />
+    </View>
+  );
+}
+
+/** The day's chip: on the divider, and floating over a scrolled stream (with a faint lift). */
+export function DayChip({ label, floating = false }: { label: string; floating?: boolean }) {
   const colors = useColors();
   return (
-    <View style={{ marginTop: 10, marginBottom: 4, paddingHorizontal: 16 }}>
-      <Text style={{ fontSize: 15, fontWeight: '700', color: colors.label, paddingBottom: 6 }}>{dayLabel(iso)}</Text>
-      <View style={{ height: 0.5, backgroundColor: colors.separator }} />
+    <View
+      style={{
+        height: 24, paddingHorizontal: 10, borderRadius: 12, justifyContent: 'center',
+        borderWidth: StyleSheet.hairlineWidth * 2, borderColor: colors.separator, backgroundColor: colors.background,
+        ...(floating ? { shadowColor: '#000', shadowOpacity: colors.isDark ? 0.3 : 0.08, shadowRadius: 4, shadowOffset: { width: 0, height: 1 } } : null),
+      }}
+    >
+      <Text style={{ fontSize: 12, fontWeight: '500', color: colors.secondaryLabel }}>{label}</Text>
     </View>
   );
 }
