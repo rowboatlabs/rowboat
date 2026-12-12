@@ -16,11 +16,12 @@ import { spaces } from '@x/shared';
 
 import { FloatingDay, useFloatingDay } from '@/components/floating-day';
 import { DayHeader, MessageActionSheet, MessageRow, applyReaction, dayKey } from '@/components/space-message';
-import { SpaceComposer, type SpaceComposerHandle } from '@/components/space-composer';
+import { SpaceComposer, type SendExtras, type SpaceComposerHandle } from '@/components/space-composer';
 import { SpaceHeaderMenu } from '@/components/space-header-menu';
 import { huddleAudioAvailable } from '../../../modules/huddle-audio';
 import { applyPollVote } from '@/components/poll-card';
 import { ApprovalCard } from '@/components/approval-card';
+import { copyMessageSecret } from '@/components/message-secrets';
 import { TaskCard, useTakeTask } from '@/components/task-parts';
 import { ChartProposalCard } from '@/components/chart-parts';
 import { AgentActivity, InvocationLines, cancelRequestActions } from '@/components/invocation-lines';
@@ -39,6 +40,7 @@ import { STREAM_CACHE_LIMIT, loadRoster, loadValue, peekRoster, peekValue, saveR
 import { StatusBanner } from '@/components/status-banner';
 import { friendlyError, isNetworkError } from '@/lib/spaces/errors';
 import { blobLinkName, isVideoName, openBlobFile } from '@/lib/spaces/open-blob';
+import { secretReaders, secretsPayload, withPendingSecrets } from '@/lib/spaces/message-secrets';
 import { foldLive, lastConfirmedOffset, pendingMessage, postMessageReliably, settlePending, withoutPending } from '@/lib/spaces/send';
 import { toggleSaved, useSaved } from '@/lib/spaces/saved';
 import { sessionTitleOf } from '@/lib/spaces/session';
@@ -96,6 +98,8 @@ export default function SpaceChatScreen() {
   const streamCacheKey = `stream:${org}:${space}`;
   const [messages, setMessages] = useState<Message[] | null>(() => peekValue<Message[]>(streamCacheKey) ?? null);
   const [members, setMembers] = useState<Map<string, Member>>(() => new Map((peekRoster(org, space) ?? []).map((m) => [m.id, m])));
+  // A DM's secrets go to its other member, mention or not (Harbor's rule, 2026-11-04).
+  const directWith = direct ? [...members.keys()].find((id) => id !== me) : undefined;
   const profiles = useProfiles(client, org, members);
   // A tapped name, avatar or mention opens that person's profile (2026-11-30).
   const openProfile = useCallback((id: string) => openMember({ org, me, id, member: profiles.get(id) }), [org, me, profiles]);
@@ -411,7 +415,7 @@ export default function SpaceChatScreen() {
     return id ? members.get(id) : undefined;
   }, [spaceInfo, me, members]);
 
-  const send = async (body: string): Promise<boolean> => {
+  const send = async (body: string, extras: SendExtras = {}): Promise<boolean> => {
     if (sending) return false;
     // `/session <title>` posts the title as a session's first message and opens it, as on desktop.
     const sessionTitle = sessionTitleOf(body);
@@ -429,7 +433,7 @@ export default function SpaceChatScreen() {
     setPicks({});
     // Show it now, not when the POST returns (2026-11-13): a pending copy,
     // faded, settled by the server's message or removed on failure.
-    const pending = pendingMessage(space, me, sessionTitle ?? body);
+    const pending = withPendingSecrets(pendingMessage(space, me, sessionTitle ?? body), extras.secrets, secretReaders(body, directWith));
     setMessages((prev) => (prev ? [...prev, pending] : prev));
     // Your own message: always land on it, wherever you were scrolled.
     // (2026-10-05) The old animated scroll started BEFORE the new row was
@@ -445,7 +449,7 @@ export default function SpaceChatScreen() {
       const { message, invocations: started } = await postMessageReliably(
         client,
         space,
-        sessionTitle ? { body: sessionTitle, session: { title: sessionTitle } } : { body, ...(toPeople ? { peopleOnly: true } : {}), ...(agentOptions ? { agentOptions } : {}) },
+        sessionTitle ? { body: sessionTitle, session: { title: sessionTitle } } : { body, ...(toPeople ? { peopleOnly: true } : {}), ...(agentOptions ? { agentOptions } : {}), ...secretsPayload(extras.secrets ?? []) },
         me,
       );
       setMessages((prev) => (prev ? settlePending(prev, pending.id, message) : prev));
@@ -739,6 +743,8 @@ export default function SpaceChatScreen() {
     (message: Message) => (message.chartProposal ? <ChartProposalCard client={client} org={org} proposal={message.chartProposal} members={profiles} /> : undefined),
     [client, org, profiles],
   );
+  // A secret handed to you (2026-12-12): Copy reads it on the tap, straight to the clipboard.
+  const copySecret = useCallback((m: Message, name: string) => copyMessageSecret(client, m, name), [client]);
   const renderRow: ListRenderItem<StreamRow> = useCallback(
     ({ item: { message: m, newDay }, index }) => (
       <>
@@ -752,6 +758,7 @@ export default function SpaceChatScreen() {
           members={profiles}
           me={me}
           onToggleReaction={toggleReaction}
+          onCopySecret={copySecret}
           onOpenThread={openThread}
           onLongPress={openActions}
           onAddReaction={openReactions}
@@ -769,7 +776,7 @@ export default function SpaceChatScreen() {
         />
       </>
     ),
-    [org, profiles, memberNames, fileNames, me, toggleReaction, openThread, openActions, openReactions, vote, removeVote, endPoll, openAssetLink, openBlobLink, openProfile, cardFor, taskCardFor, calendarCardFor, chartCardFor, linesFor, huddleCardFor, dividerRef],
+    [org, profiles, memberNames, fileNames, me, toggleReaction, copySecret, openThread, openActions, openReactions, vote, removeVote, endPoll, openAssetLink, openBlobLink, openProfile, cardFor, taskCardFor, calendarCardFor, chartCardFor, linesFor, huddleCardFor, dividerRef],
   );
 
   const homeBack = useHomeBackButton();
@@ -956,6 +963,8 @@ export default function SpaceChatScreen() {
           me={me}
           sending={sending}
           onSend={send}
+          secrets
+          {...(directWith ? { directWith } : {})}
           onPickMedia={uploadMedia}
           onEdit={saveEdit}
           draftKey={`${org}:${space}`}
