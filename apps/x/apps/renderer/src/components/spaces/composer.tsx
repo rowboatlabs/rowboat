@@ -40,6 +40,10 @@ import { blobWireUrl, isImageMime } from '@/lib/spaces-presentation'
 import { toast } from '@/components/kit/toast'
 import { Spinner } from '@/components/kit/page'
 import { ComposerAttachments, type ComposerAttachment } from '@/components/spaces/composer-attachments'
+import { ComposerLinkPreviews } from '@/components/spaces/link-preview-card'
+import { previewUrls, withoutPreviews } from '@/lib/spaces-unfurl'
+import { useSpacesOrgs } from '@/hooks/use-spaces'
+import { useDebounce } from '@/hooks/use-debounce'
 
 // The space composer. A plain message box — Enter sends, Shift+Enter breaks a
 // line — with two things layered on: `@` autocompletes the org's people,
@@ -240,6 +244,10 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
     // --- attachments ---------------------------------------------------------
     const refs = useSpaceRefs()
     const [attachments, setAttachments] = useState<ComposerAttachment[]>([])
+    // Links whose preview the author removed in this draft (2026-12-12): they
+    // send as `<url>`, which no client unfurls.
+    const [unpreviewed, setUnpreviewed] = useState<ReadonlySet<string>>(() => new Set())
+    const { orgs } = useSpacesOrgs()
     const attachmentIdRef = useRef(0)
     const fileInputRef = useRef<HTMLInputElement | null>(null)
     // Depth counter so nested dragenter/dragleave can't flicker the overlay.
@@ -563,8 +571,14 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                       : `[${a.name}](${blobWireUrl(refs, a.hash!, a.name)})`
               })
             : []
-        return [text, attachmentLines.join('\n')].filter(Boolean).join('\n\n')
+        return [withoutPreviews(text, [...unpreviewed]), attachmentLines.join('\n')].filter(Boolean).join('\n\n')
     }
+    // Settled text only: a link being typed would fetch a card per keystroke.
+    const settledDraft = useDebounce(draft, 500)
+    const draftPreviews = useMemo(
+        () => previewUrls(settledDraft, orgs.map((org) => org.address)).filter((url) => !unpreviewed.has(url) && draft.includes(url)),
+        [settledDraft, draft, orgs, unpreviewed],
+    )
 
     const scheduleDraft = async (at: Date) => {
         if (!onSchedule || busy || uploading) return
@@ -584,6 +598,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
         editor?.chain().clearContent().run()
         setDraft('')
         setAttachments([])
+        setUnpreviewed(new Set())
         mention.close()
     }
 
@@ -630,6 +645,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
         editor?.chain().clearContent().run()
         setDraft('')
         setAttachments([])
+        setUnpreviewed(new Set())
         setSecrets([])
         setMemberOptions({})
         mention.close()
@@ -1056,6 +1072,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                     {/* The rich input. What you see is what sends — the doc
                         serializes back to wire markdown on every update. */}
                     <EditorContent editor={editor} className="space-composer" />
+                    <ComposerLinkPreviews urls={draftPreviews} onRemove={(url) => setUnpreviewed((all) => new Set(all).add(url))} />
                     <div className="spaces-compose-actions flex flex-wrap items-center gap-1 px-2 pb-2 pt-1.5">
                         {refs && (
                             <input

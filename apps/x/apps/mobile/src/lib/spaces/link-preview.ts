@@ -45,6 +45,9 @@ export function previewUrls(body: string): string[] {
   const found: string[] = [];
   for (const m of stripped.matchAll(/https:\/\/[^\s<>)"'\]]+/g)) {
     const url = m[0]!.replace(/[.,;:!?]+$/, '');
+    // `<url>`: the author removed this preview in the desktop or web composer
+    // (2026-12-12, renderer lib/spaces-unfurl.ts).
+    if (stripped[m.index! - 1] === '<') continue;
     if (/\.(png|jpe?g|gif|webp|heic|svg)(\?|$)/i.test(url)) continue;
     // A link to a file, attachment or message in a space opens in the app;
     // a web preview of it says nothing (2026-10-28).
