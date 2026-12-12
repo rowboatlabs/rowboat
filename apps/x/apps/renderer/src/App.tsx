@@ -212,6 +212,37 @@ const KEEP_ALIVE_SECTIONS: ReadonlySet<MiddleView> = new Set<MiddleView>([
   'home', 'meetings', 'code', 'bg-tasks', 'apps', 'spaces', 'email', 'workspace', 'knowledge',
 ])
 
+// What the main pane shows (2026-12-12, "structure" in rowboat): one page — a
+// section, a file, a background task — or none, the Assistant's full-screen
+// chat. It was twelve isXOpen flags beside a selected path and a selected task,
+// which closeAllSections reset by hand and four places (the history entry, the
+// middle pane, the sidebar, "is it the Assistant?") each re-listed in their own
+// order. Now a page can only be one thing, and SECTIONS is where a section is
+// described once: the sidebar row it lights.
+type Section =
+  | 'home' | 'suggested-topics' | 'meetings' | 'code' | 'live-notes' | 'bg-tasks'
+  | 'apps' | 'spaces' | 'email' | 'knowledge' | 'chat-history' | 'graph'
+type Page =
+  | { kind: 'section'; section: Section }
+  | { kind: 'file'; path: string }
+  | { kind: 'task'; name: string }
+  | null
+type NavKey = 'assistant' | 'home' | 'email' | 'meetings' | 'code' | 'knowledge' | 'agents' | 'apps' | 'spaces' | 'workspaces'
+const SECTIONS: Record<Section, { nav: NavKey | null }> = {
+  home: { nav: 'home' },
+  'suggested-topics': { nav: null },
+  meetings: { nav: 'meetings' },
+  code: { nav: 'workspaces' },
+  'live-notes': { nav: null },
+  'bg-tasks': { nav: 'agents' },
+  apps: { nav: 'apps' },
+  spaces: { nav: 'spaces' },
+  email: { nav: 'email' },
+  knowledge: { nav: 'knowledge' },
+  'chat-history': { nav: null },
+  graph: { nav: 'knowledge' },
+}
+
 const MACOS_TRAFFIC_LIGHTS_RESERVED_PX = 16 + 12 * 3 + 8 * 2
 const TITLEBAR_TOGGLE_MARGIN_LEFT_PX = 12
 type AppMode = 'spaces' | 'local'
@@ -926,7 +957,16 @@ function App() {
   useAnalyticsIdentity()
 
   // File browser state (for Knowledge section)
-  const [selectedPath, setSelectedPath] = useState<string | null>(null)
+  // The page on screen (see Page above). Spaces is open from the first frame (2026-11-09).
+  const [page, setPage] = useState<Page>(() => (SPACES_ENABLED ? { kind: 'section', section: 'spaces' } : null))
+  const section = page?.kind === 'section' ? page.section : null
+  const selectedPath = page?.kind === 'file' ? page.path : null
+  const selectedBackgroundTask = page?.kind === 'task' ? page.name : null
+  /** The open file moved or was renamed (`path`), or went away (null). Only a file page follows it:
+   *  an event that lands after a switch to a section leaves the section alone. */
+  const setSelectedPath = useCallback((path: string | null) => {
+    setPage((prev) => (prev?.kind !== 'file' ? prev : path ? { kind: 'file', path } : null))
+  }, [])
   const [openFilePaths, setOpenFilePaths] = useState<string[]>([])
   const openFilePathsRef = useRef(openFilePaths)
   openFilePathsRef.current = openFilePaths
@@ -946,19 +986,12 @@ function App() {
   const [tree, setTree] = useState<TreeNode[]>([])
   const [expandedPaths, setExpandedPaths] = useState<Set<string>>(new Set())
   const [recentWikiFiles, setRecentWikiFiles] = useState<string[]>([])
-  const [isGraphOpen, setIsGraphOpen] = useState(false)
   const [aboutOpen, setAboutOpen] = useState(false)
   const [isBrowserOpen, setIsBrowserOpen] = useState(false)
-  const [isSuggestedTopicsOpen, setIsSuggestedTopicsOpen] = useState(false)
-  const [isMeetingsOpen, setIsMeetingsOpen] = useState(false)
-  const [isLiveNotesOpen, setIsLiveNotesOpen] = useState(false)
-  const [isBgTasksOpen, setIsBgTasksOpen] = useState(false)
-  const [isAppsOpen, setIsAppsOpen] = useState(false)
-  // Spaces is open from the first frame (2026-11-09), in the space last
-  // left, so a launch never shows Local while the servers load; the landing
-  // effect below confirms the space once they have.
+  // Spaces opens (the page, above) in the space last left, so a launch never
+  // shows Local while the servers load; the landing effect below confirms the
+  // space once they have.
   const [initialSpace] = useState(() => SPACES_ENABLED ? lastSpaceLocation() : null)
-  const [isSpacesOpen, setIsSpacesOpen] = useState(SPACES_ENABLED)
   // Local's sidebar closes with ⌘B (2026-11-13), remembered across launches.
   const [localSidebarOpen, setLocalSidebarOpen] = useState(() => localStorage.getItem('local:sidebarOpen') !== '0')
   const toggleLocalSidebar = useCallback(() => {
@@ -993,8 +1026,6 @@ function App() {
       setRailSelection({ kind: 'general' })
     }
   }, [spaceSelection])
-  const [isEmailOpen, setIsEmailOpen] = useState(false)
-  const [isKnowledgeViewOpen, setIsKnowledgeViewOpen] = useState(false)
   const [knowledgeViewMode, setKnowledgeViewMode] = useState<KnowledgeViewMode>('graph')
   // Folder being browsed inside the knowledge view (null = root overview).
   // Lives in ViewState so folder drill-down participates in back/forward history.
@@ -1003,11 +1034,9 @@ function App() {
   const [googleDocPickerTargetFolder, setGoogleDocPickerTargetFolder] = useState('knowledge')
   const [newPresentationOpen, setNewPresentationOpen] = useState(false)
   const [newPresentationTargetFolder, setNewPresentationTargetFolder] = useState('knowledge')
-  const [isChatHistoryOpen, setIsChatHistoryOpen] = useState(false)
   // Default landing view: the Assistant. No section open means the middle
   // pane falls through to full-screen chat, which IS the Assistant surface —
-  // so Todo (this flag) starts closed and is one click away in the nav.
-  const [isHomeOpen, setIsHomeOpen] = useState(false)
+  // so Todo starts closed and is one click away in the nav.
   // Home surface: the to-do list is the primary tab; the legacy dashboard
   // stays reachable via its Overview toggle.
   const [emailInitialThreadId, setEmailInitialThreadId] = useState<string | null>(null)
@@ -2825,11 +2854,9 @@ function App() {
   }, [runs])
 
 
-  // The Code section is a plain section boolean like every other section. (It
-  // used to be derived from a sentinel entry in an editor-style tab strip,
-  // which made it the ONE section bulk section-clears couldn't close — the
-  // root of a whole family of stuck/inert-UI navigation bugs.)
-  const [isCodeOpen, setIsCodeOpen] = useState(false)
+  // The Code section is a page like every other section (it was once derived
+  // from a sentinel entry in an editor-style tab strip, which bulk clears
+  // couldn't close — the root of a family of stuck-UI navigation bugs).
   // The code session that owns the right-hand chat pane: selecting a session
   // binds the assistant chat to it (a code session IS a chat session).
   const [activeCodeSession, setActiveCodeSession] = useState<ActiveCodeSession | null>(null)
@@ -2966,7 +2993,6 @@ function App() {
     runCount?: number
   }
   const [backgroundTasks, setBackgroundTasks] = useState<BackgroundTaskItem[]>([])
-  const [selectedBackgroundTask, setSelectedBackgroundTask] = useState<string | null>(null)
 
   // Keep selectedPathRef in sync for async guards
   useEffect(() => {
@@ -3211,8 +3237,8 @@ function App() {
       } else if (event.type === 'deleted') {
         setOpenFilePaths((prev) => prev.filter((path) => path !== event.path && !path.startsWith(`${event.path}/`)))
         if (selectedPathAtEvent && (selectedPathAtEvent === event.path || selectedPathAtEvent.startsWith(`${event.path}/`))) {
-          setSelectedPath(null)
-          setIsKnowledgeViewOpen(true)
+          // The open file went away: Brain, where it was (unless the page has already moved on).
+          setPage((prev) => (prev?.kind === 'file' ? { kind: 'section', section: 'knowledge' } : prev))
         }
       }
 
@@ -3573,7 +3599,7 @@ function App() {
       }
     }
     saveFile()
-  }, [debouncedContent, deleteInitialContentForPath, setHistory, setInitialContentForPath])
+  }, [debouncedContent, deleteInitialContentForPath, setHistory, setInitialContentForPath, setSelectedPath])
 
   // Close version history panel when switching files
   useEffect(() => {
@@ -4192,7 +4218,7 @@ function App() {
     // A shared board open in Spaces: what the user is looking at is the board,
     // and the ids here are exactly what the whiteboard tools take. No content
     // — the board's content is what whiteboard-read reads.
-    if (isSpacesOpen && spaceSelection && !spaceSelection.view && railSelection.kind === 'whiteboard') {
+    if (section === 'spaces' && spaceSelection && !spaceSelection.view && railSelection.kind === 'whiteboard') {
       const org = getSpacesOrgs().find((o) => o.id === spaceSelection.orgId)
       const space = org ? findSpace(org, spaceSelection.spaceId) : undefined
       if (org && space) {
@@ -4825,27 +4851,20 @@ function App() {
   // scroll controller now — see lib/chat-scroll.ts (keyed by tab.chatId).
 
   // No section, file, or task open: the Assistant page.
-  const isFullScreenChat = !selectedPath && !isGraphOpen && !isSuggestedTopicsOpen && !isMeetingsOpen && !isLiveNotesOpen && !isBgTasksOpen && !isAppsOpen && !isSpacesOpen && !isEmailOpen && !isKnowledgeViewOpen && !isChatHistoryOpen && !isHomeOpen && !isCodeOpen && !selectedBackgroundTask && !isBrowserOpen
+  const isFullScreenChat = page === null && !isBrowserOpen
 
   const currentViewState = React.useMemo<ViewState>(() => {
-    if (selectedBackgroundTask) return { type: 'task', name: selectedBackgroundTask }
-    if (isEmailOpen) return { type: 'email' }
-    if (isMeetingsOpen) return { type: 'meetings' }
-    if (isLiveNotesOpen) return { type: 'live-notes' }
-    if (isSuggestedTopicsOpen) return { type: 'suggested-topics' }
-    if (isKnowledgeViewOpen) return { type: 'knowledge-view', folderPath: knowledgeViewFolderPath ?? undefined, mode: knowledgeViewMode }
-    if (isChatHistoryOpen) return { type: 'chat-history' }
-    if (isHomeOpen) return { type: 'home' }
-    if (isCodeOpen) return { type: 'code' }
-    if (isBgTasksOpen) return { type: 'bg-tasks' }
-    if (isAppsOpen) return { type: 'apps' }
-    // The org-level surface (Activity) belongs in here too: without it, history
-    // records Activity as a plain space view and ‹ lands somewhere else.
-    if (isSpacesOpen) return spaceSelection ? { type: 'spaces', orgId: spaceSelection.orgId, spaceId: spaceSelection.spaceId, rail: railSelection, ...(spaceSelection.view ? { view: spaceSelection.view } : {}) } : { type: 'spaces' }
-    if (selectedPath) return { type: 'file', path: selectedPath }
-    if (isGraphOpen) return { type: 'graph' }
-    return { type: 'chat', runId }
-  }, [selectedBackgroundTask, isEmailOpen, isMeetingsOpen, isLiveNotesOpen, isBgTasksOpen, isAppsOpen, isSpacesOpen, spaceSelection, railSelection, isSuggestedTopicsOpen, selectedPath, isGraphOpen, isKnowledgeViewOpen, knowledgeViewFolderPath, knowledgeViewMode, isChatHistoryOpen, isHomeOpen, isCodeOpen, runId])
+    if (!page) return { type: 'chat', runId }
+    if (page.kind === 'task') return { type: 'task', name: page.name }
+    if (page.kind === 'file') return { type: 'file', path: page.path }
+    switch (page.section) {
+      case 'knowledge': return { type: 'knowledge-view', folderPath: knowledgeViewFolderPath ?? undefined, mode: knowledgeViewMode }
+      // The org-level surface (Activity) belongs in here too: without it, history
+      // records Activity as a plain space view and ‹ lands somewhere else.
+      case 'spaces': return spaceSelection ? { type: 'spaces', orgId: spaceSelection.orgId, spaceId: spaceSelection.spaceId, rail: railSelection, ...(spaceSelection.view ? { view: spaceSelection.view } : {}) } : { type: 'spaces' }
+      default: return { type: page.section }
+    }
+  }, [page, spaceSelection, railSelection, knowledgeViewFolderPath, knowledgeViewMode, runId])
 
   // Navigation handlers can be invoked from closures frozen in older renders
   // (Spaces' MessageRow memoizes by data and ignores handler identity), so
@@ -4893,28 +4912,15 @@ function App() {
     }
   }, [currentViewState, spacesOrgs])
 
-  // Close every section flag — THE single place a section switch resets the
-  // rest of the world. Every navigation path funnels through this (via
-  // applyViewState or directly), so no switch can leave two sections both
-  // claiming the screen, or a section flag stuck on with no way to clear it.
+  // Clear the page, and what rides on it (the browser overlay, a maximized
+  // pane): every navigation funnels through here, via applyViewState. Two
+  // sections can no longer both claim the screen: a page is one thing.
   const closeAllSections = useCallback(() => {
-    setSelectedPath(null)
-    setIsGraphOpen(false)
+    setPage(null)
     setIsBrowserOpen(false)
-    setIsSuggestedTopicsOpen(false)
-    setIsMeetingsOpen(false)
-    setIsLiveNotesOpen(false)
-    setIsBgTasksOpen(false)
-    setIsAppsOpen(false)
-    setIsSpacesOpen(false)
-    setIsEmailOpen(false)
-    setIsKnowledgeViewOpen(false)
-    setIsChatHistoryOpen(false)
-    setIsHomeOpen(false)
-    setIsCodeOpen(false)
-    setSelectedBackgroundTask(null)
     setIsRightPaneMaximized(false)
   }, [])
+  const openSection = useCallback((next: Section) => setPage({ kind: 'section', section: next }), [])
 
   const newChatAt = useCallback((location: ChatLocation, replacing?: string, selection?: ModelSelection | null, activate = true) => {
     const tab = addAssistantTab(selection, activate)
@@ -5294,25 +5300,25 @@ function App() {
     closeAllSections()
     switch (view.type) {
       case 'file':
-        setSelectedPath(view.path)
+        setPage({ kind: 'file', path: view.path })
         return
       case 'graph':
-        setIsGraphOpen(true)
+        openSection('graph')
         return
       case 'task':
-        setSelectedBackgroundTask(view.name)
+        setPage({ kind: 'task', name: view.name })
         return
       case 'suggested-topics':
-        setIsSuggestedTopicsOpen(true)
+        openSection('suggested-topics')
         return
       case 'meetings':
-        setIsMeetingsOpen(true)
+        openSection('meetings')
         return
       case 'live-notes':
-        setIsLiveNotesOpen(true)
+        openSection('live-notes')
         return
       case 'email':
-        setIsEmailOpen(true)
+        openSection('email')
         // Deep links (e.g. a new-email notification) carry the thread to open;
         // bump the version so EmailView re-selects it even if email is already open.
         if (view.threadId) {
@@ -5329,29 +5335,29 @@ function App() {
         }
         return
       case 'workspace':
-        setIsCodeOpen(true)
+        openSection('code')
         if (view.runId) setCodeFocusSessionId(view.runId)
         else if (view.path) setCodeFocusProjectPath(view.path)
         return
       case 'knowledge-view':
-        setIsKnowledgeViewOpen(true)
+        openSection('knowledge')
         setKnowledgeViewMode(view.mode ?? (view.folderPath ? 'files' : 'graph'))
         setKnowledgeViewFolderPath(view.folderPath ?? null)
         return
       case 'chat-history':
-        setIsChatHistoryOpen(true)
+        openSection('chat-history')
         return
       case 'home':
-        setIsHomeOpen(true)
+        openSection('home')
         return
       case 'code':
-        setIsCodeOpen(true)
+        openSection('code')
         return
       case 'bg-tasks':
-        setIsBgTasksOpen(true)
+        openSection('bg-tasks')
         return
       case 'apps':
-        setIsAppsOpen(true)
+        openSection('apps')
         return
       case 'spaces': {
         // Feature-flag gate: every route into Spaces (sidebar, palette, deep
@@ -5376,7 +5382,7 @@ function App() {
         // Spaces carries its own conversation surface, so entering it
         // collapses the assistant chat pane by default; in-space navigation
         // (topics, files, history within Spaces) leaves it as the user set it.
-        setIsSpacesOpen(true)
+        openSection('spaces')
         return
       }
       case 'chat': {
@@ -5396,7 +5402,7 @@ function App() {
         return
       }
     }
-  }, [closeAllSections, dismissBrowserOverlay, bindChatToRun, placeAssistantChat, assistantLayout.assistant, activateAssistantTab, newChatAt, dispatchAssistantLayout])
+  }, [closeAllSections, openSection, dismissBrowserOverlay, bindChatToRun, placeAssistantChat, assistantLayout.assistant, activateAssistantTab, newChatAt, dispatchAssistantLayout])
   applyViewStateRef.current = applyViewState
 
   const navigateToView = useCallback(async (nextView: ViewState) => {
@@ -5472,9 +5478,9 @@ function App() {
   // drafts, Home items). Projects keeps its own session-bound pane,
   // so the request is a no-op there.
   const showChatInSidebar = useCallback((tabId: string) => {
-    if (isCodeOpen) return
+    if (section === 'code') return
     placeAssistantChat(tabId, 'sidebar')
-  }, [isCodeOpen, placeAssistantChat])
+  }, [section, placeAssistantChat])
   showChatInSidebarRef.current = showChatInSidebar
   const openRunInSidebar = useCallback((rid: string) => {
     bindChatToRun(rid)
@@ -5584,7 +5590,7 @@ function App() {
 
   // Spaces | Local (2026-11-06). Local returns to the last view that wasn't
   // Spaces, so switching back and forth keeps both places.
-  const appMode: AppMode = SPACES_ENABLED && isSpacesOpen ? 'spaces' : 'local'
+  const appMode: AppMode = SPACES_ENABLED && section === 'spaces' ? 'spaces' : 'local'
   // Spaces owns ⌘B for its own rail (SpacesView); here it is Local's sidebar.
   useSidebarShortcut(appMode === 'local', toggleLocalSidebar)
   const lastLocalViewRef = useRef<ViewState>({ type: 'chat', runId: null })
@@ -6617,7 +6623,7 @@ function App() {
         console.error('Failed to open in file manager:', err)
       })
     },
-  }), [deleteInitialContentForPath, setInitialContentForPath, tree, selectedPath, isGraphOpen, selectedBackgroundTask, workspaceRoot, navigateToFile, navigateToView, openProjects, removeEditorCacheForPath])
+  }), [deleteInitialContentForPath, setInitialContentForPath, tree, selectedPath, section, selectedBackgroundTask, workspaceRoot, setSelectedPath, navigateToFile, navigateToView, openProjects, removeEditorCacheForPath])
 
   // Settings opened from the application menu (Settings… / Keyboard
   // Shortcuts…) — its own dialog instance so the menu can deep-link any tab.
@@ -7062,7 +7068,8 @@ function App() {
     },
   }), [knowledgeFiles, recentWikiFiles, openWikiLink, ensureWikiFile])
 
-  const isBrainGraphOpen = isKnowledgeViewOpen && knowledgeViewMode === 'graph'
+  const isGraphOpen = section === 'graph'
+  const isBrainGraphOpen = section === 'knowledge' && knowledgeViewMode === 'graph'
 
   useEffect(() => {
     if (!isGraphOpen && !isBrainGraphOpen) return
@@ -7220,12 +7227,12 @@ function App() {
   const selectedTask = selectedBackgroundTask
     ? backgroundTasks.find(t => t.name === selectedBackgroundTask)
     : null
-  const isRightPaneContext = Boolean(selectedPath || isGraphOpen || isSuggestedTopicsOpen || isMeetingsOpen || isLiveNotesOpen || isBgTasksOpen || isAppsOpen || isSpacesOpen || isEmailOpen || isKnowledgeViewOpen || isChatHistoryOpen || isHomeOpen || isCodeOpen || isBrowserOpen)
+  const isRightPaneContext = Boolean((page && page.kind !== 'task') || isBrowserOpen)
   // Code mode with a session selected: the chat is the main surface — the
   // middle pane is just the session rail and the chat fills the rest, with
   // the workspace drawer at its edge. Before a session is picked the empty
   // state owns the pane and the chat stays out of the way.
-  const isCodePaneActive = isCodeOpen && !isBrowserOpen
+  const isCodePaneActive = section === 'code' && !isBrowserOpen
   const codeChatMain = isCodePaneActive && activeCodeSession !== null
   const chatPaneOpen = isCodePaneActive ? codeChatMain : !!assistantLayout.sidebar && assistantLayout.sidebarVisible
   // The document pane shares the window with a docked chat (not maximized
@@ -7275,20 +7282,8 @@ function App() {
   // ternary had. Keep-alive sections stay mounted (hidden) once visited.
   const activeMiddle: MiddleView =
     isBrowserOpen ? 'browser'
-    : isHomeOpen ? 'home'
-    : isSuggestedTopicsOpen ? 'suggested-topics'
-    : isMeetingsOpen ? 'meetings'
-    : isCodeOpen ? 'code'
-    : isLiveNotesOpen ? 'live-notes'
-    : isBgTasksOpen ? 'bg-tasks'
-    : isAppsOpen ? 'apps'
-    : isSpacesOpen ? 'spaces'
-    : isEmailOpen ? 'email'
-    : isKnowledgeViewOpen ? 'knowledge'
-    : isChatHistoryOpen ? 'chat-history'
-    : selectedPath && isBaseFilePath(selectedPath) ? 'bases'
-    : isGraphOpen ? 'graph'
-    : selectedPath ? 'file'
+    : page?.kind === 'section' ? page.section
+    : page?.kind === 'file' ? (isBaseFilePath(page.path) ? 'bases' : 'file')
     : selectedTask ? 'task'
     : 'chat'
   const keepAliveSection = activeMiddle
@@ -7313,19 +7308,13 @@ function App() {
     bgTaskSummaries,
     activeNav: (
       isBrowserOpen ? null
-      : isHomeOpen ? 'home'
-      : isEmailOpen ? 'email'
-      : isMeetingsOpen ? 'meetings'
-      : isCodeOpen ? 'workspaces'
-      : (isKnowledgeViewOpen || isGraphOpen || (selectedPath != null && selectedPath.startsWith('knowledge/'))) ? 'knowledge'
-      : isBgTasksOpen ? 'agents'
-      : isAppsOpen ? 'apps'
-      : isSpacesOpen ? 'spaces'
+      : section ? SECTIONS[section].nav
+      : selectedPath?.startsWith('knowledge/') ? 'knowledge'
       // Full-screen chat (no section, file, or task open) is the Assistant's
       // own surface — it carries the dock dot and the switcher's MRU rank.
       : isFullScreenChat ? 'assistant'
       : null
-    ) as 'assistant' | 'home' | 'email' | 'meetings' | 'code' | 'knowledge' | 'agents' | 'apps' | 'spaces' | 'workspaces' | null,
+    ) as NavKey | null,
     onOpenMeetings: openMeetingsView,
     onOpenCode: openCodeView,
     onOpenBgTasks: () => { setBgTaskInitialSlug(null); setBgTaskSlugVersion((v) => v + 1); openBgTasksView() },
@@ -7472,7 +7461,7 @@ function App() {
                     <TooltipContent side="bottom">Version history</TooltipContent>
                   </Tooltip>
                 )}
-                {isHomeOpen && !isBrowserOpen && (
+                {section === 'home' && !isBrowserOpen && (
                   <Tooltip>
                     <TooltipTrigger asChild>
                       <IconButton
