@@ -5,6 +5,7 @@ import type { AgentListing, Space, Member } from '@rowboat/spaces-protocol';
 
 import { Field, PersonalityFields } from '@/components/agent-form';
 import { Avatar } from '@/components/avatar';
+import { isAgentFace } from '@/lib/spaces/member-faces';
 import { Chevron, Glyph, Group, Row } from '@/components/grouped';
 import { StatusBanner } from '@/components/status-banner';
 import { HOSTING_POLL_MS, LOCAL_CONNECTION, MOVING_HOSTING, agentLabel, fundingLine, hostingLine } from '@/lib/spaces/agents';
@@ -252,7 +253,7 @@ function AgentPage({ org, me, client, listing, ownerName, places, error, onChang
       <StatusBanner error={error} />
 
       <View style={{ alignItems: 'center', gap: 8 }}>
-        <Avatar id={agent.id} name={agent.displayName} size={72} url={agent.avatarUrl} />
+        <Avatar id={agent.id} name={agent.displayName} size={72} url={agent.avatarUrl} agent={isAgentFace(agent)} />
         <Text style={{ ...type.title, color: colors.label }}>{agent.displayName}</Text>
         <Text style={{ ...type.caption, color: colors.secondaryLabel }}>
           {mine ? '' : agent.ownerId ? `${ownerName ?? 'Someone else'}’s · ` : 'Built in · '}

@@ -14,7 +14,8 @@ import { MessageSecretsCard } from '@/components/message-secrets';
 import { PollCard } from '@/components/poll-card';
 import { SpaceBlobImage, parseBlobLink } from '@/components/space-blob-image';
 import { EmojiPicker } from '@/components/emoji-picker';
-import { Avatar, AuthedImage } from '@/components/avatar';
+import { AgentOrb, Avatar, AuthedImage, useShowsOrb } from '@/components/avatar';
+import { isAgentFace, useMemberFace } from '@/lib/spaces/member-faces';
 import { ConnectionLogo } from '@/components/connection-logo';
 import { useConnectionApp } from '@/lib/spaces/use-connections';
 import { BottomSheet } from '@/components/bottom-sheet';
@@ -380,7 +381,7 @@ export function ReplyRow({ message, org, members, memberNames, onPress, trailing
           {authors.map((id) => {
             const m = members?.get(id);
             if (isConnectionMember(m)) return <ReplyConnectionMark key={id} org={org} memberId={id} />;
-            return <Avatar key={id} id={id} name={(m ? memberLabel(m) : memberNames?.get(id)) ?? '?'} url={m?.avatarUrl} size={22} radius={5} />;
+            return <Avatar key={id} id={id} name={(m ? memberLabel(m) : memberNames?.get(id)) ?? '?'} url={m?.avatarUrl} agent={isAgentFace(m)} size={22} radius={5} />;
           })}
         </View>
       ) : null}
@@ -468,6 +469,8 @@ export const MessageRow = memo(function MessageRow({
 }) {
   const colors = useColors();
   const dark = colors.isDark;
+  // An agent without a photo is its orb (2026-12-12, desktop #1609); a Slack import's author is a person.
+  const orb = useShowsOrb(message.author.memberId, member) && !message.author.slack;
   const name = message.author.slack?.name ?? (member ? memberLabel(member) : message.author.memberId);
   const agent = !message.author.slack && message.author.actingMode !== 'direct';
   // A space connection's member posts its app's updates (spec §8 Space connections, 2026-12-12, #1465): its mark is the
@@ -571,13 +574,15 @@ export const MessageRow = memo(function MessageRow({
         onPress={openAuthor}
         onLongPress={longPress}
         delayLongPress={250}
-        style={connection ? { marginTop: 2 } : {
+        style={connection ? { marginTop: 2 } : orb ? { width: 34, height: 34, marginTop: 2 } : {
           width: 34, height: 34, borderRadius: 8, borderCurve: 'continuous', marginTop: 2,
           alignItems: 'center', justifyContent: 'center', backgroundColor: avatarColor(message.author.memberId, dark), overflow: 'hidden',
         }}
       >
         {connection ? (
           <ConnectionLogo app={connectionApp} />
+        ) : orb ? (
+          <AgentOrb id={message.author.memberId} size={34} />
         ) : (
           <>
             <Text style={{ fontSize: 15, fontWeight: '600', color: colors.label }}>
@@ -753,14 +758,7 @@ function ReactorsSheet({
               const name = nameOf(id);
               return (
                 <View key={`${emoji}:${id}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 9 }}>
-                  <View
-                    style={{
-                      width: 32, height: 32, borderRadius: 8, borderCurve: 'continuous',
-                      alignItems: 'center', justifyContent: 'center', backgroundColor: avatarColor(id, dark),
-                    }}
-                  >
-                    <Text style={{ fontSize: 14, fontWeight: '600', color: colors.label }}>{(name[0] ?? '?').toUpperCase()}</Text>
-                  </View>
+                  <ReactorFace id={id} name={name} dark={dark} />
                   <Text numberOfLines={1} style={{ flex: 1, fontSize: 16, color: colors.label }}>{name}</Text>
                   {tab === 'all' ? <Text style={{ fontSize: 20 }}>{emoji}</Text> : null}
                 </View>
@@ -768,6 +766,17 @@ function ReactorsSheet({
             })}
           </ScrollView>
     </BottomSheet>
+  );
+}
+
+/** Who reacted: an agent as it is everywhere (its orb or photo), a person as the sheet's tile. */
+function ReactorFace({ id, name, dark }: { id: string; name: string; dark: boolean }) {
+  const colors = useColors();
+  if (useMemberFace(id)?.agent) return <Avatar id={id} name={name} size={32} />;
+  return (
+    <View style={{ width: 32, height: 32, borderRadius: 8, borderCurve: 'continuous', alignItems: 'center', justifyContent: 'center', backgroundColor: avatarColor(id, dark) }}>
+      <Text style={{ fontSize: 14, fontWeight: '600', color: colors.label }}>{(name[0] ?? '?').toUpperCase()}</Text>
+    </View>
   );
 }
 

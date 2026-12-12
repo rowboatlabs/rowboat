@@ -6,6 +6,7 @@ import { ActionSheetIOS, Alert, Pressable, ScrollView, Text, View } from 'react-
 import type { CalendarEntry, Member } from '@rowboat/spaces-protocol';
 
 import { Avatar } from '@/components/avatar';
+import { isAgentFace } from '@/lib/spaces/member-faces';
 import { BottomSheet } from '@/components/bottom-sheet';
 import { Tick } from '@/components/grouped';
 import { Image } from '@/components/sf-image';
@@ -91,7 +92,7 @@ export function AgendaRow({ item, members, past, highlighted, first, onPress }: 
           <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ flexDirection: 'row', opacity: faded ? 0.6 : 1 }}>
             {faces.map((id, i) => (
               <View key={id} style={{ marginLeft: i === 0 ? 0 : -6, borderRadius: 12, borderWidth: 1.5, borderColor: colors.card }}>
-                <Avatar id={id} name={nameOf(id)} url={members.get(id)?.avatarUrl} size={20} />
+                <Avatar id={id} name={nameOf(id)} url={members.get(id)?.avatarUrl} agent={isAgentFace(members.get(id))} size={20} />
               </View>
             ))}
           </View>

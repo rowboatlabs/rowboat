@@ -6,6 +6,7 @@ import { useCallback, useState } from 'react';
 import { ActivityIndicator, Alert, ScrollView, Text, View } from 'react-native';
 
 import { Avatar } from '@/components/avatar';
+import { isAgentFace } from '@/lib/spaces/member-faces';
 import { Chevron, Glyph, Group, Row } from '@/components/grouped';
 import { StatusBanner } from '@/components/status-banner';
 import { peekValue } from '@/lib/spaces/cache';
@@ -103,7 +104,7 @@ export default function MemberScreen() {
       {member ? (
         <View style={{ alignItems: 'center', gap: 6 }}>
           <View style={{ marginBottom: 4 }}>
-            <Avatar id={id} name={member.displayName} size={96} url={member.avatarUrl} />
+            <Avatar id={id} name={member.displayName} size={96} url={member.avatarUrl} agent={isAgentFace(member)} />
             {online && !gone ? (
               <View style={{ position: 'absolute', right: 4, bottom: 4, width: 20, height: 20, borderRadius: 10, backgroundColor: '#34c759', borderWidth: 3, borderColor: colors.groupedBackground }} />
             ) : null}

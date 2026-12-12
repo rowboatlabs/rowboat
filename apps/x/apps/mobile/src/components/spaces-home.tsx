@@ -8,6 +8,7 @@ import { useSpacesAccount, type SpacesOrg } from '@/lib/spaces/account';
 import { SpacesClient } from '@/lib/spaces/client';
 import { isConnectionMember, type Member, type Space, type UnreadSnapshot } from '@rowboat/spaces-protocol';
 import { Avatar, AuthedImage } from '@/components/avatar';
+import { isAgentFace } from '@/lib/spaces/member-faces';
 import { StatusBanner } from '@/components/status-banner';
 import { friendlyError } from '@/lib/spaces/errors';
 import { isDeparted, isOthersPersonalAgent, memberLabel } from '@/lib/spaces/profiles';
@@ -642,7 +643,7 @@ function OrgCard({ org, onSwitch, mode = 'home', query = '' }: { org: SpacesOrg;
     const self = m.id === org.memberId;
     return (
       <CardRow key={m.id} first={i === 0} disabled={openingDm !== null} dimmed={openingDm !== null && openingDm !== m.id} onPress={() => void openDm(m)}>
-        <Avatar id={m.id} name={m.displayName} size={28} url={m.avatarUrl} />
+        <Avatar id={m.id} name={m.displayName} size={28} url={m.avatarUrl} agent={isAgentFace(m)} />
         <Text numberOfLines={1} style={{ flex: 1, ...type.body, fontWeight: badge.unread > 0 ? '600' : '400', color: colors.label }}>
           {m.displayName}
           {self ? <Text style={{ fontWeight: '400', color: colors.tertiaryLabel }}> (you)</Text> : null}
@@ -655,7 +656,7 @@ function OrgCard({ org, onSwitch, mode = 'home', query = '' }: { org: SpacesOrg;
 
   const otherAgentRow = (m: Member, i: number) => (
     <CardRow key={m.id} first={i === 0} onPress={() => router.push({ pathname: '/spaces/agent', params: { ...agentsLink, agent: m.id, title: m.displayName } })}>
-      <Avatar id={m.id} name={m.displayName} size={28} url={m.avatarUrl} />
+      <Avatar id={m.id} name={m.displayName} size={28} url={m.avatarUrl} agent={isAgentFace(m)} />
       <Text numberOfLines={1} style={{ flex: 1, ...type.body, color: colors.label }}>{m.displayName}</Text>
       <Text numberOfLines={1} style={{ ...type.caption, color: colors.tertiaryLabel, maxWidth: '40%' }}>{ownerName(m)}</Text>
       <Chevron />

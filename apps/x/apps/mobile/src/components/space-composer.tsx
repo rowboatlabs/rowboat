@@ -18,6 +18,7 @@ import { FIXED_MENTIONS, tokenizeMentions, type MentionPick } from '@/lib/spaces
 import { secretReaders, valueInBody, withSecret, type DraftSecret } from '@/lib/spaces/message-secrets';
 import { previewUrls, withoutPreviews } from '@/lib/spaces/unfurl';
 import { clearUnsent, loadUnsent, newUnsentId, saveUnsent, trackSend } from '@/lib/spaces/unsent';
+import { Avatar, useIsAgent } from '@/components/avatar';
 import { useColors } from '@/theme/colors';
 
 // The space composer (Slack's rounded field) with @-mentions. Pill in, token
@@ -464,7 +465,7 @@ export const SpaceComposer = forwardRef<SpaceComposerHandle, {
                 {s.id === 'here' ? (
                   <Image source="sf:megaphone" style={{ width: 11, height: 11 }} tintColor={colors.label} />
                 ) : (
-                  <Text style={{ fontSize: 10, fontWeight: '600', color: colors.label }}>{(s.label[0] ?? '?').toUpperCase()}</Text>
+                  <MentionFace id={s.id} label={s.label} />
                 )}
               </View>
               <Text style={{ fontSize: 14, color: colors.label }}>@{s.label}</Text>
@@ -611,3 +612,10 @@ export const SpaceComposer = forwardRef<SpaceComposerHandle, {
     </View>
   );
 });
+
+/** A mention suggestion's face: an agent as it is everywhere, its orb or photo (2026-12-12, desktop #1609); else the initial. */
+function MentionFace({ id, label }: { id: string; label: string }) {
+  const colors = useColors();
+  if (useIsAgent(id)) return <Avatar id={id} name={label} size={20} agent />;
+  return <Text style={{ fontSize: 10, fontWeight: '600', color: colors.label }}>{(label[0] ?? '?').toUpperCase()}</Text>;
+}

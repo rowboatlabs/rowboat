@@ -3,6 +3,7 @@ import { ActionSheetIOS, ActivityIndicator, Pressable, ScrollView, Text, View } 
 import * as Haptics from 'expo-haptics';
 import { LIVE_VOICES, VOICE_NOTES, type BuiltInVoice } from '@x/spaces-client/dist/huddle-live-gateway.js';
 
+import { Avatar } from '@/components/avatar';
 import { HuddleOrb } from '@/components/huddle/orb';
 import type { HuddlePick } from '@/lib/huddle/setup';
 import { useColors } from '@/theme/colors';
@@ -88,8 +89,10 @@ export function HuddleStartView({ mine, shared, agentId, onPick, voice, defaultV
                   void Haptics.selectionAsync();
                   onPick(a.id);
                 }}
-                style={{ paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, backgroundColor: on ? colors.accent : colors.secondaryBackground }}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 7, paddingLeft: 6, paddingRight: 14, paddingVertical: 6, borderRadius: 999, backgroundColor: on ? colors.accent : colors.secondaryBackground }}
               >
+                {/* Each agent is its orb here too (2026-12-12, desktop #1609's huddle picker). */}
+                <Avatar id={a.id} name={a.name} size={22} agent />
                 <Text style={{ ...type.caption, fontSize: 15, fontWeight: '600', color: on ? colors.onAccent : colors.label }}>{a.name}</Text>
               </Pressable>
             );

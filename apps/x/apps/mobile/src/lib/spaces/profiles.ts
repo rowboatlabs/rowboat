@@ -3,6 +3,7 @@ import type { Member, Position, Team } from '@rowboat/spaces-protocol';
 import type { SpacesClient } from './client';
 import { loadValue, peekValue, saveValue } from './cache';
 import { unknownHolders } from './chart';
+import { rememberFaces } from './member-faces';
 
 // Author names reach past a space's roster to the whole org (2026-10-13):
 // someone who left the space, or deleted their account, still wrote what they
@@ -28,6 +29,7 @@ export function useProfiles(client: SpacesClient, org: string, members: Map<stri
     let cancelled = false;
     let fresh = false;
     void loadValue<Member[]>(cacheKey).then((cached) => {
+      if (cached) rememberFaces(cached);
       if (!cancelled && !fresh && cached) setOrgMembers(new Map(cached.map((m) => [m.id, m])));
     });
     client
@@ -35,6 +37,7 @@ export function useProfiles(client: SpacesClient, org: string, members: Map<stri
       .then((list) => {
         fresh = true;
         saveValue(cacheKey, list);
+        rememberFaces(list);
         if (!cancelled) setOrgMembers(new Map(list.map((m) => [m.id, m])));
       })
       .catch(() => {})
@@ -46,6 +49,27 @@ export function useProfiles(client: SpacesClient, org: string, members: Map<stri
     };
   }, [client, cacheKey, asked]);
   return useMemo(() => new Map([...orgMembers, ...members]), [orgMembers, members]);
+}
+
+const facesRead = new Set<string>();
+
+/**
+ * Who in an org is an agent, for a screen that names members by id alone (2026-12-12, desktop #1609: the
+ * Activity tab draws an agent as its orb). The org roster, from the cache or read once per launch, as
+ * useProfiles reads it.
+ */
+export function loadOrgFaces(client: SpacesClient, org: string): void {
+  const cacheKey = `orgRoster:${org}`;
+  void loadValue<Member[]>(cacheKey).then((cached) => cached && rememberFaces(cached));
+  if (facesRead.has(org)) return;
+  facesRead.add(org);
+  client
+    .listOrgMembers()
+    .then((list) => {
+      saveValue(cacheKey, list);
+      rememberFaces(list);
+    })
+    .catch(() => facesRead.delete(org));
 }
 
 const NO_MEMBERS = new Map<string, Member>();

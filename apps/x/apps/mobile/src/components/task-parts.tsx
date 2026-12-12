@@ -4,6 +4,7 @@ import { Alert, Linking, Pressable, Text, View } from 'react-native';
 import { taskIsLive, type Member, type Task, type TaskRefInfo, type TaskStatus } from '@rowboat/spaces-protocol';
 
 import { Avatar } from '@/components/avatar';
+import { isAgentFace } from '@/lib/spaces/member-faces';
 import { ChatMarkdown } from '@/components/markdown';
 import { Image } from '@/components/sf-image';
 import type { SpacesClient } from '@/lib/spaces/client';
@@ -74,7 +75,7 @@ export function TaskAssignee({ memberId, members, size = 20 }: { memberId: strin
   const name = member ? memberLabel(member) : 'Unknown member';
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 }}>
-      <Avatar id={memberId} name={name} size={size} url={member?.avatarUrl} />
+      <Avatar id={memberId} name={name} size={size} url={member?.avatarUrl} agent={isAgentFace(member)} />
       <Text numberOfLines={1} style={{ ...type.caption, color: colors.secondaryLabel, flexShrink: 1 }}>{name}</Text>
       {member?.kind === 'agent' ? <Text style={{ fontSize: 11, color: colors.tertiaryLabel }}>Agent</Text> : null}
     </View>

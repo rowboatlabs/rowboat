@@ -40,7 +40,7 @@ import { agentOptionsFor, lastUsed, mentionedIds, usualSettings, useAgentOffers,
 import { setActiveSpace } from '@/lib/push';
 import { enterView } from '@/lib/spaces/notify-banner';
 import { useSpacesAccount } from '@/lib/spaces/account';
-import { AuthedImage } from '@/components/avatar';
+import { AgentOrb, AuthedImage, useShowsOrb } from '@/components/avatar';
 import { StatusBanner } from '@/components/status-banner';
 import { friendlyError, isNetworkError } from '@/lib/spaces/errors';
 import { blobLinkName, isVideoName, openBlobFile } from '@/lib/spaces/open-blob';
@@ -1052,6 +1052,8 @@ function RootMessage({ message, org, member, memberNames, fileNames, me, onToggl
 }) {
   const colors = useColors();
   const name = message.author.slack?.name ?? (member ? memberLabel(member) : message.author.memberId);
+  // An agent without a photo is its orb (2026-12-12, desktop #1609).
+  const orb = useShowsOrb(message.author.memberId, member) && !message.author.slack;
   const body = nameFileLinks(chipMentions(message.body, memberNames), fileNames);
   // Same authed blob-image rule the chat rows use — the default renderer
   // can't fetch Harbor blobs.
@@ -1081,13 +1083,17 @@ function RootMessage({ message, org, member, memberNames, fileNames, me, onToggl
           accessibilityLabel={`${name}’s profile`}
           disabled={!!message.author.slack}
           onPress={() => onOpenMember(message.author.memberId)}
-          style={{
+          style={orb ? { width: 40, height: 40 } : {
             width: 40, height: 40, borderRadius: 10, borderCurve: 'continuous',
             alignItems: 'center', justifyContent: 'center', backgroundColor: colors.secondaryBackground, overflow: 'hidden',
           }}
         >
-          <Text style={{ fontSize: 17, fontWeight: '600', color: colors.label }}>{(name[0] ?? '?').toUpperCase()}</Text>
-          {!message.author.slack && member?.avatarUrl ? <AuthedImage url={member.avatarUrl} style={{ position: 'absolute', top: 0, left: 0, width: 40, height: 40 }} /> : null}
+          {orb ? <AgentOrb id={message.author.memberId} size={40} /> : (
+            <>
+              <Text style={{ fontSize: 17, fontWeight: '600', color: colors.label }}>{(name[0] ?? '?').toUpperCase()}</Text>
+              {!message.author.slack && member?.avatarUrl ? <AuthedImage url={member.avatarUrl} style={{ position: 'absolute', top: 0, left: 0, width: 40, height: 40 }} /> : null}
+            </>
+          )}
         </Pressable>
         <View>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
