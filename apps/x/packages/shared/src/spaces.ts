@@ -503,6 +503,14 @@ export {
 } from '@rowboat/spaces-protocol';
 export type { MentionRef, MentionStamps, OrgLink } from '@rowboat/spaces-protocol';
 
+/**
+ * What people see for the `#rowboat` address: the author's own Rowboat on
+ * their computer. Named apart from it so a member called "rowboat" is never
+ * mistaken for it (2026-12-11, PR #1614); the wire token stays
+ * `[@rowboat](#rowboat)`. Here so the desktop and the phone say the same.
+ */
+export const LOCAL_AGENT_HANDLE = 'rowboat-local';
+
 /** Does the body deliberately address @rowboat — a token, never the bare word (spec §8)? */
 export function containsRowboatAddress(body: string): boolean {
   return addressesRowboat(body);
