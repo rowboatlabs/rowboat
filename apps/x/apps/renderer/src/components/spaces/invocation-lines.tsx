@@ -74,8 +74,27 @@ export function AgentStatus({ invocation, name, more = 0 }: { invocation: spaces
     return (
         <span className="spaces-agent-status">
             <OrbFace id={invocation.agentId} name={name} className="size-3.5" />
-            <span className="min-w-0 truncate"><span className="font-medium text-ink-secondary">{name}</span> {doing(invocation)}{more > 0 ? ` +${more}` : ''}</span>
+            <span className="spaces-agent-said flex min-w-0 items-baseline gap-[0.3em]"><span className="shrink-0 font-medium text-ink-secondary">{name}</span>{' '}<RollingWords text={`${doing(invocation)}${more > 0 ? ` +${more}` : ''}`} /></span>
             <span aria-hidden="true" className="spaces-agent-dots"><i /><i /><i /></span>
+        </span>
+    )
+}
+
+/**
+ * Words that roll up when they change (2026-12-12, Gagan in rowboat: "a cool, subtle roll up"): the old
+ * line slides up and out as the new one rises in, in one cell. Still on first paint, so a list of
+ * messages doesn't animate as it loads, and under reduced motion (spaces.css).
+ */
+function RollingWords({ text }: { text: string }) {
+    const [shown, setShown] = useState({ text, previous: null as string | null, turn: 0 })
+    if (shown.text !== text) setShown({ text, previous: shown.text, turn: shown.turn + 1 })
+    return (
+        <span className="spaces-roll">
+            {shown.previous !== null && (
+                <span key={`out-${shown.turn}`} aria-hidden="true" className="spaces-roll-out"
+                    onAnimationEnd={() => setShown((s) => (s.turn === shown.turn ? { ...s, previous: null } : s))}>{shown.previous}</span>
+            )}
+            <span key={`in-${shown.turn}`} className={shown.turn > 0 ? 'spaces-roll-in' : undefined}>{shown.text}</span>
         </span>
     )
 }

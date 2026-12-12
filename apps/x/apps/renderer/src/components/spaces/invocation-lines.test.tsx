@@ -137,7 +137,7 @@ describe('AgentActivity', () => {
         const rows = container.querySelectorAll('[data-agent-at-work]')
         expect(rows).toHaveLength(2)
         // The words beside the orb (whose no-WebGL face is initials).
-        const said = (row: Element) => row.querySelector('.spaces-agent-status > .truncate')!.textContent
+        const said = (row: Element) => row.querySelector('.spaces-agent-said')!.textContent!.replace(/\s+/g, ' ')
         expect(said(rows[0]!)).toBe('Echo is looking at the changes')
         expect(rows[0]!.textContent).not.toContain('git show')
         expect(said(rows[1]!)).toBe('Claude is starting')
