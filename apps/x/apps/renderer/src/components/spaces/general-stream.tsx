@@ -60,6 +60,7 @@ import { useSpaceMembers } from '@/hooks/use-space-members'
 import { PaneHeader } from '@/components/kit/page'
 import { useConfirm } from '@/components/kit/use-confirm'
 import { useMessageActions } from './use-message-actions'
+import { lastEditableOwn, requestEdit } from '@/lib/spaces-edit-last'
 
 // The space's one stream: ROOT messages in order; each message's flat thread
 // lives behind its reply chip (annotation model — replying creates nothing,
@@ -1144,6 +1145,7 @@ export function GeneralStream({
                 onReplyInThread={replyInThread}
                 onAskRowboat={askRowboat}
                 {...actions.rowProps(message)}
+                editScope="stream"
                 onRetryFailed={retryFailed}
                 onDiscardFailed={discardFailed}
             />,
@@ -1402,6 +1404,14 @@ export function GeneralStream({
                       ? (isSelfDirect(space, org.memberId) ? 'Note to self' : `Message ${memberNames.get(directAvatarId(space, org.memberId)) ?? 'them'}`)
                       : `Message #${space.name}`}
                 busy={routing}
+                // ↑ in the empty box edits your last message on screen here (2026-12-11):
+                // in threads view the stream shows roots, inline it shows every message.
+                onEditLast={(refocus) => {
+                    const mine = lastEditableOwn(visibleMessages.filter((m) => (inline || m.threadRoot === undefined) && !unfollowed.has(m.threadRoot ?? m.id)), org.memberId)
+                    if (!mine) return false
+                    requestEdit('stream', mine.id, refocus)
+                    return true
+                }}
                 focusNonce={focusNonce}
                 draftKey={memoryKey}
                 onSend={post}

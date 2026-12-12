@@ -133,7 +133,7 @@ async function formatTranscript(raw: string): Promise<string> {
     }
 }
 
-export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, autoFocus, onType, seed, draftKey, commands = [], autoRoute, submit, onDraftChange, onEscape, followUpAgentId, focusNonce, threadRootId, above }: {
+export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, autoFocus, onType, seed, draftKey, commands = [], autoRoute, submit, onDraftChange, onEscape, onEditLast, followUpAgentId, focusNonce, threadRootId, above }: {
     placeholder: string
     /** A new value puts the caret at the end of the box (the inline view's Reply, 2026-12-05). */
     focusNonce?: number
@@ -175,6 +175,12 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
     onDraftChange?: (draft: string) => void
     /** Esc with no popover open. Return true to consume it (a pane closing its notice). */
     onEscape?: () => boolean
+    /**
+     * ↑ in an empty box (2026-12-11, spaces-ux plans/up-arrow-to-edit.md): the
+     * pane opens your last message for editing and calls `refocus` when that
+     * edit ends. Answers whether there was one; with none, ↑ is the editor's.
+     */
+    onEditLast?: (refocus: () => void) => boolean
     /**
      * The agent a reply that mentions nobody goes to (a thread follow-up,
      * 2026-10-27): its options are offered and sent as if the draft mentioned
@@ -868,6 +874,12 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                 setEmojiDismissed(true)
                 return true
             }
+        }
+        // ↑ with nothing typed and nothing attached edits your last message. Any text,
+        // even a blank line, keeps ↑ for moving the cursor.
+        if (e.key === 'ArrowUp' && onEditLast && !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey
+            && editor && editor.isEmpty && attachments.length === 0 && secrets.length === 0) {
+            return onEditLast(() => { if (!editor.isDestroyed) editor.commands.focus('end') })
         }
         // Esc with nothing open above: the pane may have a notice to close.
         if (e.key === 'Escape') return onEscape ? onEscape() : false

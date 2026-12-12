@@ -61,6 +61,7 @@ import { containsRowboatAddress } from '@/lib/spaces-mentions'
 import { LoadingState, PaneHeader, Spinner } from '@/components/kit/page'
 import { useConfirm } from '@/components/kit/use-confirm'
 import { useMessageActions } from './use-message-actions'
+import { lastEditableOwn, requestEdit } from '@/lib/spaces-edit-last'
 
 // One flat thread (annotation model): the root on top, the artifacts it
 // produced, the replies, a reply composer. A Discussion is the same pane with
@@ -1009,6 +1010,7 @@ export function ThreadPane({
                 continuation={isContinuation(prev, message)}
                 selfMemberId={org.memberId}
                 {...actions.rowProps(message)}
+                editScope={`thread:${rootMessageId}`}
                 onOpenResponseChat={onOpenSession ? openResponse : undefined}
                 onRetryFailed={retryFailed}
                 onDiscardFailed={discardFailed}
@@ -1293,7 +1295,7 @@ export function ThreadPane({
                 {root && !(taskId && root.task?.id === taskId) && (
                     <MessageRow orgId={org.id} visible={visible} message={root} memberNames={memberNames} spaceNames={spaceNames}
                         continuation={false} selfMemberId={org.memberId} onOpenResponseChat={onOpenSession ? openResponse : undefined}
-                        {...actions.rowProps(root)} />
+                        {...actions.rowProps(root)} editScope={`thread:${rootMessageId}`} />
                 )}
 
                 {/* Only once there is something to show (2026-12-11, "calm session view" in
@@ -1468,6 +1470,13 @@ export function ThreadPane({
                 threadRootId={rootMessageId}
                 placeholder="Reply…"
                 busy={false}
+                // ↑ in the empty box edits your last message in this thread, its root included (2026-12-11).
+                onEditLast={(refocus) => {
+                    const mine = lastEditableOwn([...(root ? [root] : []), ...messages], org.memberId)
+                    if (!mine) return false
+                    requestEdit(`thread:${rootMessageId}`, mine.id, refocus)
+                    return true
+                }}
                 onSend={post}
                 onDraftChange={(draft) => setDraftMentions(mentionsAnyone(draft))}
                 {...(followUp && !peopleOnly ? { followUpAgentId: followUp.id } : {})}
