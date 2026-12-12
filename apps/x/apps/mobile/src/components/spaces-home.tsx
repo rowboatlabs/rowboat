@@ -93,7 +93,8 @@ function SignIn() {
           <FeatureRow
             icon="sf:sparkles"
             title="Agents included"
-            detail="Mention @rowboat and your agent picks it up — as you, for you."
+            // Agents by name (2026-12-12): @rowboat is your Rowboat on your computer, which a phone has no copy of (desktop #1614).
+            detail="Mention an agent by name and it picks it up — in a thread, or in a DM."
           />
         </View>
       </View>

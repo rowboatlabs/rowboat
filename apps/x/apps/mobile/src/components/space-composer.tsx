@@ -10,19 +10,22 @@ import { TextInputWrapper, type PasteEventPayload } from 'expo-paste-input';
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { ActionSheetIOS, ActivityIndicator, Alert, Keyboard, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import type { Member } from '@rowboat/spaces-protocol';
-import { mentionToken } from '@rowboat/spaces-protocol';
 
 import { AddSecretSheet, DraftSecretChips } from '@/components/message-secrets';
+import { ComposerLinkPreviews } from '@/components/link-preview-card';
 import { draftImages } from '@/lib/spaces/draft-gallery';
+import { FIXED_MENTIONS, tokenizeMentions, type MentionPick } from '@/lib/spaces/mention-tokens';
 import { secretReaders, valueInBody, withSecret, type DraftSecret } from '@/lib/spaces/message-secrets';
+import { previewUrls, withoutPreviews } from '@/lib/spaces/unfurl';
 import { clearUnsent, loadUnsent, newUnsentId, saveUnsent, trackSend } from '@/lib/spaces/unsent';
 import { useColors } from '@/theme/colors';
 
 // The space composer (Slack's rounded field) with @-mentions. Pill in, token
-// out: typing "@" opens a picker over the roster (+ @here, @rowboat); a pick
-// writes "@Name" into the field and remembers name → id; on send every
-// remembered "@Name" (and a bare @here / @rowboat) becomes the wire token
-// `[@Name](#member:<id>)` — the only spelling the org stamps (mentions.ts).
+// out: typing "@" opens a picker over the roster (+ @here; no @rowboat, see
+// lib/spaces/mention-tokens.ts); a pick writes "@Name" into the field and
+// remembers name → id; on send every remembered "@Name" (and a bare @here)
+// becomes the wire token `[@Name](#member:<id>)` — the only spelling the org
+// stamps (mentions.ts).
 // A bare @word nobody picked stays prose, as the contract says it should.
 
 export interface SpaceComposerHandle {
@@ -44,16 +47,6 @@ export interface SendExtras {
   secrets?: DraftSecret[];
 }
 
-interface MentionPick {
-  label: string;
-  id: string; // member id, or 'here' / 'rowboat'
-}
-
-const FIXED: MentionPick[] = [
-  { label: 'here', id: 'here' },
-  { label: 'rowboat', id: 'rowboat' },
-];
-
 /** File extension of a pasted image (expo-paste-input names the temp file by its type) → upload mime. */
 const PASTE_MIME: Record<string, string> = {
   png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif',
@@ -62,24 +55,6 @@ const PASTE_MIME: Record<string, string> = {
 
 function escapeRe(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
-/** "@Name" text → wire tokens, for the labels the composer knows about. */
-export function tokenizeMentions(text: string, picked: ReadonlyMap<string, MentionPick>): string {
-  const labels = [...picked.keys()].sort((a, b) => b.length - a.length);
-  let out = text;
-  for (const label of labels) {
-    const pick = picked.get(label)!;
-    const token =
-      pick.id === 'here' || pick.id === 'rowboat'
-        ? mentionToken({ kind: pick.id })
-        : mentionToken({ kind: 'member', id: pick.id, label: pick.label });
-    out = out.replace(new RegExp(`(^|[\\s([{])@${escapeRe(label)}(?![\\w])(?!\\]\\(#)`, 'g'), `$1${token}`);
-  }
-  // Fixed addresses typed by hand still count — they are deliberate. The
-  // lookahead skips an "@here" that is already a token's label.
-  out = out.replace(/(^|[\s([{])@(here|rowboat)(?![\w])(?!\]\(#)/g, (_m, pre: string, kind: 'here' | 'rowboat') => `${pre}${mentionToken({ kind })}`);
-  return out;
 }
 
 /** The "@query" the cursor sits in, if any. */
@@ -135,6 +110,19 @@ export const SpaceComposer = forwardRef<SpaceComposerHandle, {
   const [secretSheet, setSecretSheet] = useState<{ name?: string } | null>(null);
   const memberNames = useMemo(() => new Map(members.map((m) => [m.id, m.displayName])), [members]);
   const previewImages = useMemo(() => draftImages(attachments).map((a) => ({ key: a.key, source: { uri: a.uri } })), [attachments]);
+  // Links whose preview the author removed in this draft (2026-12-12, desktop
+  // #1645): they send as `<url>`, which no client unfurls.
+  const [unpreviewed, setUnpreviewed] = useState<ReadonlySet<string>>(() => new Set());
+  // Settled text only: a link being typed would fetch a card per keystroke.
+  const [settledText, setSettledText] = useState('');
+  useEffect(() => {
+    const timer = setTimeout(() => setSettledText(text), 500);
+    return () => clearTimeout(timer);
+  }, [text]);
+  const draftPreviews = useMemo(
+    () => previewUrls(settledText).filter((url) => !unpreviewed.has(url) && text.includes(url)),
+    [settledText, text, unpreviewed],
+  );
 
   // "+" → photos and videos, any file, or an image on the clipboard, and a
   // poll (2026-11-13, the desktop composer's poll button). 2026-11-13: the
@@ -294,6 +282,7 @@ export const SpaceComposer = forwardRef<SpaceComposerHandle, {
   const cancelEdit = () => {
     setEditing(null);
     setText('');
+    setUnpreviewed(new Set());
     setInputKey((k) => k + 1);
   };
 
@@ -313,7 +302,7 @@ export const SpaceComposer = forwardRef<SpaceComposerHandle, {
       .filter((m) => m.id !== me && m.displayName.toLowerCase().includes(q))
       .slice(0, 6)
       .map((m) => ({ label: m.displayName, id: m.id }));
-    const fixed = FIXED.filter((f) => f.label.startsWith(q));
+    const fixed = FIXED_MENTIONS.filter((f) => f.label.startsWith(q));
     return [...people, ...fixed];
   }, [active, members, me]);
 
@@ -335,7 +324,7 @@ export const SpaceComposer = forwardRef<SpaceComposerHandle, {
   const readers = useMemo(() => secretReaders(tokenizeMentions(text, picked), directWith), [text, picked, directWith]);
   const send = () => {
     if (!canSend) return;
-    const words = tokenizeMentions(text.trim(), picked);
+    const words = withoutPreviews(tokenizeMentions(text.trim(), picked), [...unpreviewed]);
     const body = [words, ...attachments.map((a) => a.md)].filter(Boolean).join('\n');
     const handing = editing ? [] : secrets;
     if (handing.length > 0 && secretReaders(body, directWith).length === 0) {
@@ -351,7 +340,7 @@ export const SpaceComposer = forwardRef<SpaceComposerHandle, {
     const editingId = editing;
     // Clear at once (it feels sent), but hold the draft: if the send fails
     // it goes back in the box instead of vanishing (2026-10-03).
-    const draft = { text, picked, attachments, secrets: handing };
+    const draft = { text, picked, attachments, unpreviewed, secrets: handing };
     // Edits aren't saved: the message they change is already posted.
     const unsentId = draftKey && !editingId ? newUnsentId() : undefined;
     if (draftKey && unsentId) {
@@ -364,6 +353,7 @@ export const SpaceComposer = forwardRef<SpaceComposerHandle, {
     setPicked(new Map());
     setAttachments([]);
     setSecrets([]);
+    setUnpreviewed(new Set());
     setInputKey((k) => k + 1);
     setPending((n) => n + 1);
     const settled = Promise.resolve(editingId && onEdit ? onEdit(editingId, body) : onSend(body, handing.length > 0 ? { secrets: handing } : {}))
@@ -386,6 +376,7 @@ export const SpaceComposer = forwardRef<SpaceComposerHandle, {
         setAttachments((now) => (now.length > 0 ? now : draft.attachments));
         // Back in memory only, as before the send; never into the saved copy.
         setSecrets((now) => (now.length > 0 ? now : draft.secrets));
+        setUnpreviewed((now) => (now.size > 0 ? now : draft.unpreviewed));
         if (editingId) setEditing((now) => now ?? editingId);
         if (restored) setInputKey((k) => k + 1);
       });
@@ -436,7 +427,8 @@ export const SpaceComposer = forwardRef<SpaceComposerHandle, {
 
   // Picked mentions read as pills: bold spans inside the field.
   const styled = useMemo(() => {
-    const labels = [...picked.keys()].sort((a, b) => b.length - a.length);
+    // An old draft's 'rowboat' pick sends as prose (mention-tokens.ts), so it is no pill.
+    const labels = [...picked.keys()].filter((label) => picked.get(label)!.id !== 'rowboat').sort((a, b) => b.length - a.length);
     if (labels.length === 0) return text;
     const re = new RegExp(`(@(?:${labels.map(escapeRe).join('|')}))(?![\\w])`, 'g');
     const parts = text.split(re);
@@ -469,8 +461,8 @@ export const SpaceComposer = forwardRef<SpaceComposerHandle, {
               })}
             >
               <View style={{ width: 20, height: 20, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.separator }}>
-                {s.id === 'here' || s.id === 'rowboat' ? (
-                  <Image source={s.id === 'here' ? 'sf:megaphone' : 'sf:sparkles'} style={{ width: 11, height: 11 }} tintColor={colors.label} />
+                {s.id === 'here' ? (
+                  <Image source="sf:megaphone" style={{ width: 11, height: 11 }} tintColor={colors.label} />
                 ) : (
                   <Text style={{ fontSize: 10, fontWeight: '600', color: colors.label }}>{(s.label[0] ?? '?').toUpperCase()}</Text>
                 )}
@@ -575,6 +567,7 @@ export const SpaceComposer = forwardRef<SpaceComposerHandle, {
             {styled}
           </TextInput>
         </TextInputWrapper>
+        <ComposerLinkPreviews urls={draftPreviews} onRemove={(url) => setUnpreviewed((all) => new Set(all).add(url))} />
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 18, paddingTop: 2 }}>
           {onPickMedia ? (
             <Pressable

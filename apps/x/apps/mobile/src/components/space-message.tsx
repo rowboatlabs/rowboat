@@ -160,13 +160,16 @@ export function MessageBody({ body, org, fileNames, rules, onLinkPress }: {
 
 /**
  * Mentions read as Slack's chips (2026-11-13): tokens keep their link form with
- * the roster's current name ("[@Name](#member:id)", "[@here](#here)"), so the
- * link rule can paint them; space tokens stay bold "#Space" as before.
+ * the roster's current name ("[@Name](#member:id)", "[@here](#here)",
+ * "[@rowboat-local](#rowboat)"), so the link rule can paint them; space tokens
+ * stay bold "#Space" as before.
  */
 export function chipMentions(body: string, memberNames: ReadonlyMap<string, string>): string {
   return spaces.mapMentionTokens(body, (ref) => {
     if (ref.kind === 'space') return `**#${ref.label}**`;
     if (ref.kind === 'member') return `[@${(memberNames.get(ref.id) ?? ref.label).replace(/[[\]\n]/g, ' ').trim() || ref.id}](#member:${ref.id})`;
+    // The author's own Rowboat on their computer, named as the desktop names it (2026-12-12, desktop #1614).
+    if (ref.kind === 'rowboat') return `[@${spaces.LOCAL_AGENT_HANDLE}](#rowboat)`;
     return `[@${ref.kind}](#${ref.kind})`;
   });
 }
