@@ -76,20 +76,8 @@ export function peekSpaceCorpus(orgId: string, spaceId: string): spaces.Message[
 // highlighting and says whether a filter is present.
 // ---------------------------------------------------------------------------
 
-export interface ParsedQuery {
-    /** Free-text terms, the words a result's text is highlighted by. */
-    terms: string[]
-    /** True when any from:/in:/has:/mentions: token was present. */
-    filtered: boolean
-}
-
-const FILTER_RE = /^(from|in|has|mentions):.+$/
-
-export function parseSearchQuery(query: string): ParsedQuery {
-    const tokens = query.toLowerCase().split(/\s+/).filter(Boolean)
-    const terms = tokens.filter((t) => !FILTER_RE.test(t))
-    return { terms, filtered: terms.length < tokens.length }
-}
+// The parse is shared with the phone since 2026-12-12 (#1606).
+export { parseSearchQuery, type ParsedQuery } from '@x/shared/dist/spaces-search.js'
 
 /**
  * Pins ride the reaction wire: pinned = anyone's 📌 on the message. Shared,

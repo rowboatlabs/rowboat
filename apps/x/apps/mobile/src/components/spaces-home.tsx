@@ -6,7 +6,7 @@ import { ActionSheetIOS, ActivityIndicator, Alert, Pressable, RefreshControl, Sc
 
 import { useSpacesAccount, type SpacesOrg } from '@/lib/spaces/account';
 import { SpacesClient } from '@/lib/spaces/client';
-import type { Member, SearchResults, Space, UnreadSnapshot } from '@rowboat/spaces-protocol';
+import type { Member, Space, UnreadSnapshot } from '@rowboat/spaces-protocol';
 import { Avatar, AuthedImage } from '@/components/avatar';
 import { StatusBanner } from '@/components/status-banner';
 import { friendlyError } from '@/lib/spaces/errors';
@@ -21,7 +21,8 @@ import { canInvite, takeSpacesChanged, useOrgClient, useOrgSettings } from '@/li
 import { refreshMyTasks, useMyTasks } from '@/lib/spaces/tasks';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BottomSheet } from '@/components/bottom-sheet';
-import { SearchHits, noHits, type HitSpace } from '@/components/search-results';
+import { SearchHits, SearchStatus, useOrgSearch } from '@/components/search-results';
+import type { SearchPlace } from '@/lib/spaces/search';
 import { useColors } from '@/theme/colors';
 import { type } from '@/theme/type';
 import { noteUnfollowedSnapshot } from '@/lib/spaces/follow';
@@ -163,8 +164,9 @@ function OrgList({ tab }: { tab: SpacesTabKey }) {
 
 
   // One screen per tab of the Spaces bar ((tabs)/_layout.tsx): Home, DMs,
-  // More, and the search tab — spaces and people by name, then messages,
-  // discussions and files across every space (2026-11-12).
+  // More, and the search tab — spaces and people by name, then the org's
+  // search below them: conversations and files across every space and DM you
+  // are in (2026-12-12, #1606; the web's #1589, #1619 and #1625).
   const [query, setQuery] = useState('');
   const TITLES: Record<SpacesTabKey, string> = { home: 'Spaces', dms: 'Direct messages', more: 'More', search: 'Search' };
   useParentHeader(TITLES[tab]);
@@ -187,11 +189,15 @@ function OrgList({ tab }: { tab: SpacesTabKey }) {
               <Image source="sf:magnifyingglass" style={{ width: 16, height: 16 }} tintColor={colors.tertiaryLabel} />
               <TextInput
                 autoFocus
-                value={query}
+                // Uncontrolled (2026-12-12): every keystroke re-renders the results, and a
+                // controlled field then lost the last letters of fast typing.
+                defaultValue=""
                 onChangeText={setQuery}
                 placeholder="Search messages, files, spaces, people"
                 placeholderTextColor={colors.tertiaryLabel}
                 autoCorrect={false}
+                autoCapitalize="none"
+                returnKeyType="search"
                 clearButtonMode="while-editing"
                 style={{ flex: 1, paddingVertical: 12, ...type.body, color: colors.label }}
               />
@@ -568,8 +574,30 @@ function OrgCard({ org, onSwitch, mode = 'home', query = '' }: { org: SpacesOrg;
   const waitingIn = (list: Member[]) => sum(list.map((m) => { const dm = dmWith(m.id); return dm ? badgeFor(dm.id, true) : { unread: 0, forYou: 0 }; }));
 
   const q = query.trim().toLowerCase();
+  // The org's search (#1606): asked only on the Search tab, and only once the query is worth asking.
+  const search = useOrgSearch(client, mode === 'search' ? query : '');
+  const names = useMemo(() => {
+    const out = new Map<string, string>();
+    for (const list of members.values()) for (const m of list) if (!out.has(m.id)) out.set(m.id, m.displayName);
+    return out;
+  }, [members]);
+  const avatarOf = useCallback((id: string) => {
+    for (const list of members.values()) for (const m of list) if (m.id === id) return m.avatarUrl;
+    return undefined;
+  }, [members]);
+  /** Each hit's space or DM, by id: a DM is named for the other person, your own for you. */
+  const places = useMemo(() => {
+    const out = new Map<string, SearchPlace>();
+    for (const sp of spaces ?? []) out.set(sp.id, { id: sp.id, name: sp.name, direct: false, archived: Boolean(sp.archived) });
+    for (const d of directs) {
+      const other = d.participants?.find((p) => p !== org.memberId) ?? org.memberId;
+      out.set(d.id, { id: d.id, name: names.get(other) ?? d.name, direct: true, other });
+    }
+    return out;
+  }, [spaces, directs, names, org.memberId]);
   const shownSpaces = mode === 'dms' ? null : mode === 'search' && q ? (spaces?.filter((s) => s.name.toLowerCase().includes(q)) ?? null) : spaces;
   const shownMembers = mode === 'search' && q ? orgMembers.filter((m) => m.displayName.toLowerCase().includes(q)) : orgMembers;
+  const namesMatched = (shownSpaces?.length ?? 0) > 0 || shownMembers.length > 0;
   // People and your agents in their own sections (2026-11-09, as the desktop's sidebar has them).
   const shownPeople = shownMembers.filter((m) => m.kind !== 'agent');
   const shownAgents = shownMembers.filter((m) => m.kind === 'agent');
@@ -757,8 +785,18 @@ function OrgCard({ org, onSwitch, mode = 'home', query = '' }: { org: SpacesOrg;
           </CardRow>
         </Card>
       ) : null}
-      {mode === 'search' && q && (shownSpaces?.length ?? 0) === 0 && shownMembers.length === 0 ? (
-        <Text style={{ ...type.body, textAlign: 'center', color: colors.tertiaryLabel, paddingTop: 24 }}>No results for “{query.trim()}”</Text>
+      {mode === 'search' && q ? (
+        <>
+          <SearchHits search={search} org={org.address} me={org.memberId} places={places} names={names} avatarOf={avatarOf} />
+          {/* A name match is a result: "No results" only when nothing matched at all. */}
+          {namesMatched ? (
+            search.error || search.searching ? <SearchStatus search={search} query={query} /> : null
+          ) : search.asked ? (
+            <SearchStatus search={search} query={query} />
+          ) : (
+            <Text style={{ ...type.body, textAlign: 'center', color: colors.tertiaryLabel, paddingTop: 24 }}>No results for “{query.trim()}”</Text>
+          )}
+        </>
       ) : null}
     </View>
   );
