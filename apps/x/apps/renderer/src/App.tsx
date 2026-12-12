@@ -32,7 +32,7 @@ import { queuedMessageText } from './components/chat-session';
 // Value import: the Home to-do surface mounts a standalone composer directly
 // (not tab-bound); chat tabs render theirs through ChatSessionComposer.
 import { ChatInputWithMentions, type CallPreset, type PermissionMode, type StagedAttachment, type ModelSelection } from './components/chat-input-with-mentions';
-import { GraphView, type GraphEdge, type GraphNode } from '@/components/graph-view';
+import { GraphView } from '@/components/graph-view';
 import { BasesView, type BaseConfig, DEFAULT_BASE_CONFIG } from '@/components/bases-view';
 import { PersistentViewerCache } from '@/components/persistent-viewer-cache';
 import { getViewerType, isCacheableViewerPath } from '@/lib/file-types';
@@ -97,7 +97,7 @@ import { splitFrontmatter, joinFrontmatter } from '@/lib/frontmatter'
 import { extractConferenceLink } from '@/lib/calendar-event'
 import { OnboardingModal } from '@/components/onboarding'
 import { ComposioGoogleMigrationModal } from '@/components/composio-google-migration-modal'
-import { ModelRecommendationUpdateModal, type RecommendationUpdate } from '@/components/model-recommendation-update-modal'
+import { ModelRecommendationUpdateModal } from '@/components/model-recommendation-update-modal'
 import { CommandPalette, type CommandPaletteMention } from '@/components/command-palette'
 import type { PaletteDestination, PaletteScope } from '@/lib/command-palette/destinations'
 import { brainNotes } from '@/lib/command-palette/notes'
@@ -126,8 +126,6 @@ import { COMPOSIO_DISPLAY_NAMES as composioDisplayNames } from '@x/shared/src/co
 import { COMMAND_CENTER_CHAT_SENTINEL } from '@x/shared/src/home-threads.js'
 import { isChatListSession } from '@x/shared/src/sessions.js'
 import type { SessionOrigin, SpaceThreadOrigin } from '@x/shared/src/origins.js'
-import { AgentScheduleConfig } from '@x/shared/dist/agent-schedule.js'
-import { AgentScheduleState } from '@x/shared/dist/agent-schedule-state.js'
 import { toast } from "@/components/kit/toast"
 import { useVoiceMode } from '@/hooks/useVoiceMode'
 import { CALL_VOICE_HOLDER, acquireVoice, releaseVoice, useVoiceOwner, voiceOwnerId } from '@/lib/voice-ownership'
@@ -136,7 +134,7 @@ import { useVoiceTTS } from '@/hooks/useVoiceTTS'
 import { VideoCallView } from '@/components/video-call-view'
 import { PermissionDialog, type PermissionKind } from '@/components/permission-dialog'
 import { ProductTour, type TourNavTarget } from '@/components/product-tour'
-import { useMeetingTranscription, type CalendarEventMeta } from '@/hooks/useMeetingTranscription'
+import { useMeetingTranscription } from '@/hooks/useMeetingTranscription'
 import { useAnalyticsIdentity } from '@/hooks/useAnalyticsIdentity'
 import * as analytics from '@/lib/analytics'
 import { playAckCue, playAlertCue, playPopCue } from '@/lib/call-sounds'
@@ -146,6 +144,10 @@ import { Spinner } from '@/components/kit/page'
 import { useConfirm } from '@/components/kit/use-confirm'
 import { failed, sayFailed } from '@/lib/say-failed'
 import { useShortcut } from '@/hooks/use-shortcut'
+import { useBackgroundTasks } from '@/app/use-background-tasks'
+import { useGraphData } from '@/app/use-graph-data'
+import { useMeetingRecording } from '@/app/use-meeting-recording'
+import { useStartupPrompts } from '@/app/use-startup-prompts'
 
 type DirEntry = z.infer<typeof workspace.DirEntry>
 type RunEventType = z.infer<typeof RunEvent>
@@ -156,10 +158,6 @@ interface TreeNode extends DirEntry {
 }
 
 const DEFAULT_CHAT_PANE_WIDTH = 460
-const wikiLinkRegex = /\[\[([^[\]]+)\]\]/g
-// The Brain graph colours its folders with the theme's chart series (2026-12-07,
-// "consistent-ui" in rowboat): categories, kept apart for colour-blind readers.
-const GRAPH_SERIES = 6
 
 // Push-to-talk gesture timing: a talk-key press shorter than PTT_TAP_MS is
 // a tap (toggles hands-free lock); anything longer is a hold (release
@@ -257,8 +255,6 @@ const BASES_DEFAULT_TAB_PATH = '__rowboat_bases_default__'
 // Stable empty conversation for unbound sessions (identity-stable for deps).
 const EMPTY_CONVERSATION: ConversationItem[] = []
 
-const clampNumber = (value: number, min: number, max: number) =>
-  Math.min(max, Math.max(min, value))
 
 const untitledBaseName = 'untitled'
 const untitledIndexedNamePattern = /^untitled-\d+$/
@@ -1046,12 +1042,6 @@ function App() {
   const [emailInitialSearchQuery, setEmailInitialSearchQuery] = useState<string | null>(null)
   const [emailSearchQueryVersion, setEmailSearchQueryVersion] = useState(0)
   const [baseConfigByPath, setBaseConfigByPath] = useState<Record<string, BaseConfig>>({})
-  const [graphData, setGraphData] = useState<{ nodes: GraphNode[]; edges: GraphEdge[] }>({
-    nodes: [],
-    edges: [],
-  })
-  const [graphStatus, setGraphStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle')
-  const [graphError, setGraphError] = useState<string | null>(null)
   const [isRightPaneMaximized, setIsRightPaneMaximized] = useState(false)
   // Middle-pane collapse animation. Animating its max-width from 100% is janky:
   // 100% is relative to the parent (far wider than the pane's real width), so the
@@ -1520,52 +1510,7 @@ function App() {
     return cleanup
   }, [refreshVoiceAvailability])
 
-  // One-time Composio→native Google migration check. Runs on mount and again
-  // after the user signs in to Rowboat (so we catch users who weren't signed
-  // in at startup). The IPC is idempotent — once `dismissed_at` is set on the
-  // main side, every subsequent call returns `{shouldShow: false}`.
-  useEffect(() => {
-    const run = async () => {
-      try {
-        const result = await window.ipc.invoke('migration:check-composio-google', null)
-        if (result.shouldShow) {
-          setShowComposioGoogleMigration(true)
-        }
-      } catch (error) {
-        console.error('[migration] check-composio-google failed:', error)
-      }
-    }
-    void run()
-    const cleanup = window.ipc.on('oauth:didConnect', (event) => {
-      if (event.provider === 'rowboat' && event.success) {
-        void run()
-      }
-    })
-    return cleanup
-  }, [])
-
-  // Recommendation-update prompt: checked at launch and again after a
-  // Rowboat sign-in (sign-in seeds the initial selection main-side and marks
-  // that version seen, so this only fires for a genuinely newer one). The
-  // check is idempotent — a version already answered returns shouldShow
-  // false — and never throws.
-  useEffect(() => {
-    const run = async () => {
-      try {
-        const result = await window.ipc.invoke('models:checkRecommendationUpdate', null)
-        if (result.shouldShow) setRecommendationUpdate(result)
-      } catch (error) {
-        console.error('[models] checkRecommendationUpdate failed:', error)
-      }
-    }
-    void run()
-    const cleanup = window.ipc.on('oauth:didConnect', (event) => {
-      if (event.provider === 'rowboat' && event.success) {
-        void run()
-      }
-    })
-    return cleanup
-  }, [])
+  const { showComposioGoogleMigration, setShowComposioGoogleMigration, recommendationUpdate, setRecommendationUpdate } = useStartupPrompts()
 
   // Which macOS permission explainer is up, if any (replaces the old silent
   // failures: mic/camera denials did nothing visible).
@@ -2969,10 +2914,6 @@ function App() {
   // Onboarding state
   const [showOnboarding, setShowOnboarding] = useState(false)
 
-  // One-time Composio→native Google migration modal
-  const [showComposioGoogleMigration, setShowComposioGoogleMigration] = useState(false)
-  // The pending "Rowboat now recommends…" prompt, if any (see the modal).
-  const [recommendationUpdate, setRecommendationUpdate] = useState<RecommendationUpdate | null>(null)
 
   // Search state
   const [isSearchOpen, setIsSearchOpen] = useState(false)
@@ -2980,19 +2921,6 @@ function App() {
   const [searchDefaultScope, setSearchDefaultScope] = useState<PaletteScope | undefined>(undefined)
 
   // Background tasks state
-  type BackgroundTaskItem = {
-    name: string
-    description?: string
-    schedule: z.infer<typeof AgentScheduleConfig>["agents"][string]["schedule"]
-    enabled: boolean
-    startingMessage?: string
-    status?: z.infer<typeof AgentScheduleState>["agents"][string]["status"]
-    nextRunAt?: string | null
-    lastRunAt?: string | null
-    lastError?: string | null
-    runCount?: number
-  }
-  const [backgroundTasks, setBackgroundTasks] = useState<BackgroundTaskItem[]>([])
 
   // Keep selectedPathRef in sync for async guards
   useEffect(() => {
@@ -3667,99 +3595,14 @@ function App() {
   // seed and to every feed event above, so seed and feed never disagree.
   const chatRuns = useMemo(() => runs.filter(isChatListSession), [runs])
 
-  const [bgTaskSummaries, setBgTaskSummaries] = useState<Array<{
-    slug: string
-    name: string
-    active: boolean
-    createdAt: string
-    lastAttemptAt?: string
-    lastRunAt?: string
-    lastRunError?: string
-  }>>([])
+  // Background tasks: the bg-task summaries and the scheduled agents (app/use-background-tasks.ts).
+  const { backgroundTasks, bgTaskSummaries, loadBgTaskSummaries, loadBackgroundTasks, handleToggleBackgroundTask } = useBackgroundTasks()
+  // Which background task or Mini App a navigation asks its view to open (moves with navigation, step 3).
   const [bgTaskInitialSlug, setBgTaskInitialSlug] = useState<string | null>(null)
   const [bgTaskSlugVersion, setBgTaskSlugVersion] = useState(0)
   // Mini App to auto-open in the Mini Apps view (set by app-navigation open-app).
   const [appInitialId, setAppInitialId] = useState<string | null>(null)
   const [appIdVersion, setAppIdVersion] = useState(0)
-
-  const loadBgTaskSummaries = useCallback(async () => {
-    try {
-      const result = await window.ipc.invoke('bg-task:list', { limit: 200 })
-      setBgTaskSummaries(result.items.map((it) => ({
-        slug: it.slug,
-        name: it.name,
-        active: it.active,
-        createdAt: it.createdAt,
-        lastAttemptAt: it.lastAttemptAt,
-        lastRunAt: it.lastRunAt,
-        lastRunError: it.lastRunError,
-      })))
-    } catch (err) {
-      console.error('Failed to load bg-task summaries:', err)
-    }
-  }, [])
-
-  useEffect(() => {
-    loadBgTaskSummaries()
-  }, [loadBgTaskSummaries])
-
-  // Load background tasks
-  const loadBackgroundTasks = useCallback(async () => {
-    try {
-      const [configResult, stateResult] = await Promise.all([
-        window.ipc.invoke('agent-schedule:getConfig', null),
-        window.ipc.invoke('agent-schedule:getState', null),
-      ])
-
-      const tasks: BackgroundTaskItem[] = Object.entries(configResult.agents).map(([name, entry]) => {
-        const state = stateResult.agents[name]
-        return {
-          name,
-          description: entry.description,
-          schedule: entry.schedule,
-          enabled: entry.enabled ?? true,
-          startingMessage: entry.startingMessage,
-          status: state?.status,
-          nextRunAt: state?.nextRunAt,
-          lastRunAt: state?.lastRunAt,
-          lastError: state?.lastError,
-          runCount: state?.runCount ?? 0,
-        }
-      })
-
-      setBackgroundTasks(tasks)
-    } catch (err) {
-      console.error('Failed to load background tasks:', err)
-    }
-  }, [])
-
-  // Load background tasks on mount
-  useEffect(() => {
-    loadBackgroundTasks()
-  }, [loadBackgroundTasks])
-
-  // Handle toggling background task enabled state
-  const handleToggleBackgroundTask = useCallback(async (taskName: string, enabled: boolean) => {
-    const task = backgroundTasks.find(t => t.name === taskName)
-    if (!task) return
-
-    try {
-      await window.ipc.invoke('agent-schedule:updateAgent', {
-        agentName: taskName,
-        entry: {
-          schedule: task.schedule,
-          enabled,
-          startingMessage: task.startingMessage,
-          description: task.description,
-        },
-      })
-      // Reload to get updated state
-      await loadBackgroundTasks()
-    } catch (err) {
-      sayFailed('Could not update the background task', err)
-    }
-  }, [backgroundTasks, loadBackgroundTasks])
-
   // Switch the active session. The useSessionChat hook loads and follows the
   // conversation; this only resets composer/tab state.
   const loadRun = useCallback(async (id: string) => {
@@ -6841,142 +6684,10 @@ function App() {
     navigateToFile(notePath)
   }, [loadDirectory, navigateToFile, reloadMarkdownFileIntoEditor])
 
-  const meetingNotePathRef = useRef<string | null>(null)
-  const meetingRecordingStartedAtMsRef = useRef<number | null>(null)
-  const pendingCalendarEventRef = useRef<CalendarEventMeta | undefined>(undefined)
-  const [meetingSummarizing, setMeetingSummarizing] = useState(false)
-  const [showMeetingPermissions, setShowMeetingPermissions] = useState(false)
-  const [recordingMeetingSource, setRecordingMeetingSource] = useState<string | null>(null)
-
-  const [checkingPermission, setCheckingPermission] = useState(false)
-
-  const startMeetingNow = useCallback(async () => {
-    const calEvent = pendingCalendarEventRef.current
-    pendingCalendarEventRef.current = undefined
-    setRecordingMeetingSource(calEvent?.source ?? null)
-    const notePath = await meetingTranscription.start(calEvent)
-    if (notePath) {
-      meetingRecordingStartedAtMsRef.current = performance.now()
-      analytics.meetingRecordingStarted(Boolean(calEvent))
-      meetingNotePathRef.current = notePath
-      await handleVoiceNoteCreated(notePath)
-    }
-  }, [meetingTranscription, handleVoiceNoteCreated])
-
-  const handleCheckPermissionAndRetry = useCallback(async () => {
-    setCheckingPermission(true)
-    try {
-      const { granted } = await window.ipc.invoke('meeting:checkScreenPermission', null)
-      if (granted) {
-        setShowMeetingPermissions(false)
-        await startMeetingNow()
-      }
-    } finally {
-      setCheckingPermission(false)
-    }
-  }, [startMeetingNow])
-
-  const handleOpenScreenRecordingSettings = useCallback(async () => {
-    await window.ipc.invoke('meeting:openScreenRecordingSettings', null)
-  }, [])
-
-  const handleToggleMeeting = useCallback(async () => {
-    if (meetingTranscription.state === 'recording') {
-      await meetingTranscription.stop()
-      const recordingStartedAt = meetingRecordingStartedAtMsRef.current
-      meetingRecordingStartedAtMsRef.current = null
-      analytics.meetingRecordingStopped(recordingStartedAt != null ? (performance.now() - recordingStartedAt) / 1000 : 0)
-      setRecordingMeetingSource(null)
-
-      // Read the final transcript and generate meeting notes via LLM
-      const notePath = meetingNotePathRef.current
-      if (notePath) {
-        setMeetingSummarizing(true)
-        try {
-          const result = await window.ipc.invoke('workspace:readFile', { path: notePath, encoding: 'utf8' })
-          const fileContent = result.data
-          if (fileContent && fileContent.trim()) {
-            // Extract meeting start time and calendar event from frontmatter
-            const dateMatch = fileContent.match(/^date:\s*"(.+)"$/m)
-            const meetingStartTime = dateMatch?.[1]
-            // If a calendar event was linked, pass it directly so the summarizer
-            // skips scanning and uses this event for attendee/title info.
-            const calEventMatch = fileContent.match(/^calendar_event:\s*'(.+)'$/m)
-            const calendarEventJson = calEventMatch?.[1]?.replace(/''/g, "'")
-            const { notes } = await window.ipc.invoke('meeting:summarize', { transcript: fileContent, meetingStartTime, calendarEventJson })
-            if (notes) {
-              // Prepend meeting notes above the existing transcript block
-              const { raw: fm, body } = splitFrontmatter(fileContent)
-              const fmTitleMatch = fileContent.match(/^title:\s*(.+)$/m)
-              const noteTitle = fmTitleMatch?.[1]?.trim() || 'Meeting Notes'
-              const cleanedNotes = notes.replace(/^#{1,2}\s+.+\n+/, '')
-              // Extract the existing transcript block and preserve it as-is
-              const transcriptBlockMatch = body.match(/(```transcript\n[\s\S]*?\n```)/)
-              const transcriptBlock = transcriptBlockMatch?.[1] || ''
-              const newBody = `# ${noteTitle}\n\n` + cleanedNotes + (transcriptBlock ? '\n\n' + transcriptBlock : '')
-              const newContent = fm ? `${fm}\n${newBody}` : newBody
-              await window.ipc.invoke('workspace:writeFile', {
-                path: notePath,
-                data: newContent,
-                opts: { encoding: 'utf8' },
-              })
-              // Refresh the file view
-              await handleVoiceNoteCreated(notePath)
-              // Notes are done — bring Rowboat to the foreground on the
-              // finished note (the post-call "redirect"). The notification
-              // below is background-only, so it only fires if the focus
-              // grab didn't take.
-              void window.ipc.invoke('app:focusMainWindow', null).catch(() => {})
-              void window.ipc
-                .invoke('meeting:notifyNotesReady', { notePath, title: noteTitle })
-                .catch(() => { /* notification is best-effort */ })
-            }
-          }
-        } catch (err) {
-          analytics.meetingSummarizeFailed()
-          sayFailed('Could not write the meeting notes', err)
-        }
-        setMeetingSummarizing(false)
-        meetingNotePathRef.current = null
-      }
-    } else if (meetingTranscription.state === 'idle') {
-      // On macOS, check screen recording permission before starting
-      if (isMac) {
-        const result = await window.ipc.invoke('meeting:checkScreenPermission', null)
-        console.log('[meeting] Permission check result:', result)
-        if (!result.granted) {
-          setShowMeetingPermissions(true)
-          return
-        }
-      }
-      await startMeetingNow()
-    }
-  }, [meetingTranscription, handleVoiceNoteCreated, startMeetingNow])
+  const meetings = useMeetingRecording({ meetingTranscription, handleVoiceNoteCreated })
+  const { meetingSummarizing, showMeetingPermissions, setShowMeetingPermissions, recordingMeetingSource, checkingPermission,
+    handleCheckPermissionAndRetry, handleOpenScreenRecordingSettings, handleToggleMeeting } = meetings
   handleToggleMeetingRef.current = handleToggleMeeting
-
-  // Listen for calendar block "join meeting & take notes" events
-  useEffect(() => {
-    const handler = () => {
-      // Read calendar event data set by the calendar block on window
-      const pending = window.__pendingCalendarEvent
-      window.__pendingCalendarEvent = undefined
-      if (pending) {
-        pendingCalendarEventRef.current = {
-          summary: pending.summary,
-          start: pending.start,
-          end: pending.end,
-          location: pending.location,
-          htmlLink: pending.htmlLink,
-          conferenceLink: pending.conferenceLink,
-          source: pending.source,
-        }
-      }
-      // Use the same toggle flow — it will pick up pendingCalendarEventRef
-      handleToggleMeetingRef.current?.()
-    }
-    window.addEventListener('calendar-block:join-meeting', handler)
-    return () => window.removeEventListener('calendar-block:join-meeting', handler)
-  }, [])
 
   // Email block: draft with assistant
   useEffect(() => {
@@ -7071,127 +6782,7 @@ function App() {
   const isGraphOpen = section === 'graph'
   const isBrainGraphOpen = section === 'knowledge' && knowledgeViewMode === 'graph'
 
-  useEffect(() => {
-    if (!isGraphOpen && !isBrainGraphOpen) return
-    let cancelled = false
-
-    const buildGraph = async () => {
-      setGraphStatus('loading')
-      setGraphError(null)
-
-      if (knowledgeFilePaths.length === 0) {
-        setGraphData({ nodes: [], edges: [] })
-        setGraphStatus('ready')
-        return
-      }
-
-      const graphFilePaths = knowledgeFilePaths.filter((p) => {
-        const normalized = stripKnowledgePrefix(p)
-        return !normalized.toLowerCase().startsWith('meetings/')
-      })
-
-      const nodeSet = new Set(graphFilePaths)
-      const edges: GraphEdge[] = []
-      const edgeKeys = new Set<string>()
-
-      const contents = await Promise.all(
-        graphFilePaths.map(async (path) => {
-          try {
-            const result = await window.ipc.invoke('workspace:readFile', { path })
-            return { path, data: result.data as string }
-          } catch (err) {
-            console.error('Failed to read file for graph:', path, err)
-            return { path, data: '' }
-          }
-        })
-      )
-
-      for (const { path, data } of contents) {
-        for (const match of data.matchAll(wikiLinkRegex)) {
-          const rawTarget = match[1]?.trim() ?? ''
-          const targetPath = toKnowledgePath(rawTarget)
-          if (!targetPath || targetPath === path) continue
-          if (!nodeSet.has(targetPath)) continue
-          const edgeKey = path < targetPath ? `${path}|${targetPath}` : `${targetPath}|${path}`
-          if (edgeKeys.has(edgeKey)) continue
-          edgeKeys.add(edgeKey)
-          edges.push({ source: path, target: targetPath })
-        }
-      }
-
-      const degreeMap = new Map<string, number>()
-      edges.forEach((edge) => {
-        degreeMap.set(edge.source, (degreeMap.get(edge.source) ?? 0) + 1)
-        degreeMap.set(edge.target, (degreeMap.get(edge.target) ?? 0) + 1)
-      })
-
-      const groupIndexMap = new Map<string, number>()
-      const getGroupIndex = (group: string) => {
-        const existing = groupIndexMap.get(group)
-        if (existing !== undefined) return existing
-        const nextIndex = groupIndexMap.size
-        groupIndexMap.set(group, nextIndex)
-        return nextIndex
-      }
-      const getNodeGroup = (path: string) => {
-        const normalized = stripKnowledgePrefix(path)
-        const parts = normalized.split('/').filter(Boolean)
-        if (parts.length <= 1) {
-          return { group: 'root', depth: 0 }
-        }
-        return {
-          group: parts[0],
-          depth: Math.max(0, parts.length - 2),
-        }
-      }
-      const getNodeColors = (groupIndex: number, depth: number) => {
-        // Deeper folders fade toward the paper; the ring is a step toward the ink.
-        const series = `var(--chart-${(groupIndex % GRAPH_SERIES) + 1})`
-        const strength = 100 - clampNumber(depth, 0, 4) * 12
-        return {
-          fill: `color-mix(in oklab, ${series} ${strength}%, var(--background))`,
-          stroke: `color-mix(in oklab, ${series} 80%, var(--foreground))`,
-        }
-      }
-
-      const nodes = graphFilePaths.map((path) => {
-        const degree = degreeMap.get(path) ?? 0
-        const radius = 6 + Math.min(18, degree * 2)
-        const { group, depth } = getNodeGroup(path)
-        const groupIndex = getGroupIndex(group)
-        const colors = getNodeColors(groupIndex, depth)
-        return {
-          id: path,
-          label: wikiLabel(path) || path,
-          degree,
-          radius,
-          group,
-          color: colors.fill,
-          stroke: colors.stroke,
-        }
-      })
-
-      if (!cancelled) {
-        setGraphData({ nodes, edges })
-        setGraphStatus('ready')
-      }
-    }
-
-    buildGraph().catch((err) => {
-      if (cancelled) return
-      console.error('Failed to build graph:', err)
-      setGraphStatus('error')
-      setGraphError(err instanceof Error ? err.message : 'Failed to build graph')
-    })
-
-    return () => {
-      cancelled = true
-    }
-    // Keyed on the list of notes, not the array (2026-10-22): the tree hands
-    // back a new array on every file change, and each rebuild re-read all
-    // notes and restarted the layout, freezing the Brain graph.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isGraphOpen, isBrainGraphOpen, knowledgeFilePathsKey])
+  const { graphData, graphStatus, graphError } = useGraphData({ isGraphOpen, isBrainGraphOpen, knowledgeFilePaths, knowledgeFilePathsKey })
 
   // The active chat's view state, backed by the sessions hook (legacy
   // standalone states remain only as the pre-load fallback until stage 7).
