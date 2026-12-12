@@ -97,7 +97,7 @@ function LinkPreviewCard({ url, onHide }: { url: string; onHide?: () => void }) 
                     {preview.title ?? site}
                 </TextButton>
                 {preview.description && (
-                    <p className="mt-0.5 line-clamp-3 text-sm leading-5 text-foreground/80">{preview.description}</p>
+                    <p className="mt-0.5 line-clamp-3 text-sm leading-5 text-ink-secondary">{preview.description}</p>
                 )}
             </div>
             {preview.imageUrl && !imageFailed && (
