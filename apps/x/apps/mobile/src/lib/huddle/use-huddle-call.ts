@@ -13,7 +13,7 @@ import { HUDDLE_MAX_MS, isEcho } from '@x/spaces-client/dist/huddle-voice.js';
 import type { SpacesClient } from '@/lib/spaces/client';
 
 import { huddleTurn, warmBrain } from './brain';
-import { connectLive, MicDeniedError, type GatewayEndReason, type LiveConnection, type LiveServerEvent } from './live-connection';
+import { connectLive, getMic, liveKey, MicDeniedError, takePrestarted, type GatewayEndReason, type LiveConnection, type LiveServerEvent } from './live-connection';
 import type { TokenGetter } from './rowboat-api';
 
 // A huddle's call on the phone (2026-12-12, docs/huddles.md "On the phone"):
@@ -431,15 +431,54 @@ export function useHuddleCall(input: {
     setConnected(false);
     const gen = genRef.current;
     const mine = () => run === runRef.current && !endedRef.current;
-    const token = await getToken();
-    const conn = await connectLive({
-      websocketApiUrl, token, instructions, voice, ...(history ? { history } : {}),
-      wanted: mine,
-      mark: (s) => {
-        if (!mine()) return;
-        if (s === 'mic') setStep('calling');
-        else if (s === 'answer') setStep('joining');
-        else setStep('starting');
+    // The call the start screen made, if it is this one (2026-12-12, docs/huddles.md "Connecting");
+    // a reconnect makes its own.
+    const ahead = history ? null : takePrestarted(liveKey(agent.id, voice, instructions));
+    const letAheadGo = () => void ahead?.then((c) => c?.close());
+    let mic: Awaited<ReturnType<typeof getMic>>;
+    try {
+      mic = await getMic();
+    } catch (err) {
+      letAheadGo();
+      throw err;
+    }
+    if (!mine()) {
+      mic.getTracks().forEach((t) => t.stop());
+      letAheadGo();
+      return;
+    }
+    setStep('calling');
+    let conn = ahead ? await ahead : null;
+    if (conn) {
+      if (mine()) setStep('joining');
+      // Start only gets the mic: the call is up, and its empty sender takes it.
+      await conn.useMic(mic);
+      console.info(`[huddle] took the call made ahead, ${conn.sessionId}`);
+    } else {
+      const token = await getToken();
+      conn = await connectLive({
+        websocketApiUrl, token, instructions, voice, mic, ...(history ? { history } : {}),
+        wanted: mine,
+        mark: (s) => {
+          if (!mine()) return;
+          if (s === 'answer') setStep('joining');
+          else setStep('starting');
+        },
+      });
+    }
+    if (!conn) return;
+    if (!mine()) {
+      conn.close();
+      return;
+    }
+    if (conn.connected()) setStep('starting');
+    connRef.current = conn;
+    mic.getAudioTracks().forEach((t) => {
+      t.enabled = !mutedRef.current;
+    });
+    conn.listen({
+      onEvent: (e) => {
+        if (gen === genRef.current) onEvent(e);
       },
       onLost: () => {
         if (gen === genRef.current && !endedRef.current) reconnectRef.current('the voice connection was lost');
@@ -451,19 +490,7 @@ export function useHuddleCall(input: {
         else if (reason === 'restart' || (reason === 'connection_lost' && final)) reconnectRef.current(reason === 'restart' ? 'Rowboat’s voice service is restarting' : 'Rowboat’s voice service lost the call');
       },
     });
-    if (!conn) return;
-    if (!mine()) {
-      conn.close();
-      return;
-    }
-    connRef.current = conn;
-    conn.mic.getAudioTracks().forEach((t) => {
-      t.enabled = !mutedRef.current;
-    });
-    conn.listen((e) => {
-      if (gen === genRef.current) onEvent(e);
-    });
-  }, [getToken, websocketApiUrl, instructions, voice, onEvent]);
+  }, [getToken, websocketApiUrl, instructions, voice, onEvent, agent.id]);
 
   const reconnect = useCallback((why: string) => {
     if (endedRef.current) return;
@@ -621,7 +648,7 @@ export function useHuddleCall(input: {
     mutedRef.current = next;
     setMuted(next);
     // The track carries silence while muted, and GPT-Live is told so it doesn't wait on it.
-    connRef.current?.mic.getAudioTracks().forEach((t) => {
+    connRef.current?.mic?.getAudioTracks().forEach((t) => {
       t.enabled = !next;
     });
     connRef.current?.send({ type: next ? 'session.input_audio.mute' : 'session.input_audio.unmute' });
