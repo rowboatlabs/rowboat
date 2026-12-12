@@ -13,9 +13,9 @@ import { useColors } from '@/theme/colors';
 import { type } from '@/theme/type';
 
 // Agents (2026-11-13, desktop agents-view.tsx): the agents you own, what each
-// runs on and its one-line description, and New agent: Rowboat runs it, or
-// connect one you already run (new-agent.tsx). The desktop's third way, an
-// agent on your own computer, is run by the desktop app, so it stays there.
+// runs on and its one-line description, and New agent: a list of agents, each
+// with the places it runs (new-agent.tsx, 2026-12-12 as the desktop's #1535).
+// An agent on your own computer is run by the desktop app, so it stays there.
 // Below, everyone else's (2026-11-13, Gagan: "I only see my agents"): Harbor
 // lists only your own, so, as the desktop does, they come from the rosters of
 // the spaces you share, each under its owner's name. Theirs open read-only.
@@ -125,7 +125,7 @@ export default function AgentsScreen() {
       ) : null}
 
       {agents !== null ? (
-        <Group footer="Rowboat runs it in the cloud, or connect one you already run: Hermes, Replicas, Conductor, Agent37, Maritime or your own. To run one on your computer, use the desktop app.">
+        <Group footer="Pick an agent, like Hermes, Claude Code or Codex, then where it runs: Rowboat cloud, or a place you already use. To run one on your computer, use the desktop app.">
           <Row first onPress={() => router.push({ pathname: '/spaces/new-agent', params: { org: params.org, me: params.me } })}>
             <Glyph icon="sf:plus" />
             <Text style={{ flex: 1, ...type.body, color: colors.label }}>New agent</Text>
