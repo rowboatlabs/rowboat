@@ -1,0 +1,13 @@
+name: zz perm probe
+on:
+  push:
+    branches: [ci-perm-probe]
+jobs:
+  write:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    steps:
+      - run: echo ok
