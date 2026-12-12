@@ -26,7 +26,7 @@ export const MessageLinkPreviews = memo(function MessageLinkPreviews({ body }: {
 });
 
 /** "github.com" for a card without a site name. */
-export function siteOf(preview: Pick<LinkPreview, 'siteName' | 'url'>): string {
+function siteOf(preview: Pick<LinkPreview, 'siteName' | 'url'>): string {
   if (preview.siteName) return preview.siteName;
   try {
     return new URL(preview.url).hostname.replace(/^www\./, '');
@@ -50,6 +50,7 @@ function LinkPreviewCard({ url }: { url: string }) {
 
   if (!preview) return null;
   const site = siteOf(preview);
+  const showFavicon = !!preview.favicon && !faviconFailed;
 
   return (
     <Pressable
@@ -62,9 +63,11 @@ function LinkPreviewCard({ url }: { url: string }) {
         borderWidth: 1, borderColor: colors.separator, opacity: pressed ? 0.6 : 1,
       })}
     >
-      <View style={{ width: 32, height: 32, borderRadius: 7, borderCurve: 'continuous', alignItems: 'center', justifyContent: 'center', backgroundColor: colors.secondaryBackground }}>
-        {preview.favicon && !faviconFailed ? (
-          <Image source={{ uri: preview.favicon }} onError={() => setFaviconFailed(true)} style={{ width: 16, height: 16, borderRadius: 3 }} />
+      {/* In dark mode a favicon sits on a light tile: most are drawn for white
+          pages, and GitHub's black mark vanished on the dark fill (simulator, 2026-12-12). */}
+      <View style={{ width: 32, height: 32, borderRadius: 7, borderCurve: 'continuous', alignItems: 'center', justifyContent: 'center', backgroundColor: showFavicon && colors.isDark ? colors.label : colors.secondaryBackground }}>
+        {showFavicon ? (
+          <Image source={{ uri: preview.favicon! }} onError={() => setFaviconFailed(true)} style={{ width: 16, height: 16, borderRadius: 3 }} />
         ) : (
           <Image source="sf:globe" style={{ width: 16, height: 16 }} contentFit="contain" tintColor={colors.tertiaryLabel} />
         )}

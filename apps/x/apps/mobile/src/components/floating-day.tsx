@@ -32,7 +32,7 @@ export function useFloatingDay(rows: readonly Row[], topInset: number, getList: 
     const mounted = [...dividers.current];
     const inWindow = (node: Measurable) => new Promise<{ y: number; h: number }>((resolve) => node.measureInWindow((_x, y, _w, h) => resolve({ y, h })));
     void Promise.all([inWindow(list), ...mounted.map(([, node]) => inWindow(node))]).then(([top, ...frames]) => {
-      const measured: MeasuredDivider[] = mounted.map(([index], i) => ({ index, bottom: frames[i]!.y + frames[i]!.h }));
+      const measured: MeasuredDivider[] = mounted.map(([index], i) => ({ index, top: frames[i]!.y, bottom: frames[i]!.y + frames[i]!.h }));
       const row = floatingDayRow(measured, top!.y + topInset + 8, firstVisible.current);
       const at = row === null ? undefined : rows[row];
       setLabel(at ? dayLabel(at.message.postedAt) : null);
