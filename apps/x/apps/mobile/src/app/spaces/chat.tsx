@@ -24,6 +24,7 @@ import { ChartProposalCard } from '@/components/chart-parts';
 import { AgentActivity, InvocationLines, cancelRequestActions } from '@/components/invocation-lines';
 import { UNDER_MESSAGE, atWork, foldInvocations, frameInvocation, invocationsByMessage, useAgentsCanStop } from '@/lib/spaces/invocations';
 import { setActiveSpace } from '@/lib/push';
+import { enterView } from '@/lib/spaces/notify-banner';
 import { useSpacesAccount } from '@/lib/spaces/account';
 import { STREAM_CACHE_LIMIT, loadRoster, loadValue, peekRoster, peekValue, saveRoster, saveValue, seedThreadRoot } from '@/lib/spaces/cache';
 import { StatusBanner } from '@/components/status-banner';
@@ -444,8 +445,13 @@ export default function SpaceChatScreen() {
   // No push banner for the space on screen.
   useEffect(() => {
     setActiveSpace(space);
-    return () => setActiveSpace(null);
-  }, [space]);
+    // The in-app banner stays quiet for what is on screen (2026-12-10, lib/spaces/notify-banner.ts).
+    const leave = enterView({ org, space });
+    return () => {
+      setActiveSpace(null);
+      leave();
+    };
+  }, [space, org]);
 
   const replaceMessage = useCallback((folded: Message) => {
     setMessages((prev) => prev?.map((m) => (m.id === folded.id ? folded : m)) ?? null);

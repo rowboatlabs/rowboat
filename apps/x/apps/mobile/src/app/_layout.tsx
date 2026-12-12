@@ -1,3 +1,4 @@
+import { NotifyBanners } from '@/components/notify-banner';
 import { DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router';
 import { dark as darkColors, light as lightColors } from '@/theme/colors';
 import { applyStoredTheme } from '@/lib/theme-preference';
@@ -116,6 +117,8 @@ export default function RootLayout() {
             <Drawer.Screen name="pair-dev" options={{ title: 'Dev pairing', headerShown: false }} />
             <Drawer.Screen name="notifications" options={{ title: 'Notifications', headerShown: true }} />
           </Drawer>
+          {/* After the drawer, so it draws over every screen (2026-12-10). */}
+          <NotifyBanners />
           </SpacesAccountProvider>
         </ConnectionProvider>
       </ThemeProvider>
