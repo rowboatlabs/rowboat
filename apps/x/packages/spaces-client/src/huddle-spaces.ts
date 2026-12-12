@@ -1,0 +1,33 @@
+import type { Invocation, Message } from '@rowboat/spaces-protocol';
+import type { SpacesClient } from './client.js';
+
+// What a huddle needs of the org outside the talker's tools (2026-12-12): post
+// the hand-off, ask the agent in a DM, and read its answer. The desktop reaches
+// its org through IPC and the phone through its own SpacesClient, so the shared
+// huddle code takes this, and each app hands it one (the phone: huddleSpacesOf).
+
+export type HuddleMessageInput = {
+    body: string;
+    threadRoot?: string;
+    session?: { title: string };
+    agentOptions?: Record<string, Record<string, string | boolean>>;
+};
+
+export interface HuddleSpaces {
+    postMessage(spaceId: string, input: HuddleMessageInput): Promise<{ message: Message; invocations?: Invocation[] }>;
+    openDirect(memberId: string): Promise<{ space: { id: string } }>;
+    listThread(spaceId: string, rootMessageId: string): Promise<{ messages: Message[] }>;
+    listInvocations(spaceId: string, threadRootId: string): Promise<Invocation[]>;
+    cancelInvocation(invocationId: string): Promise<unknown>;
+}
+
+/** A huddle's view of a SpacesClient: everything it posts, it posts as the person. */
+export function huddleSpacesOf(client: Pick<SpacesClient, 'postMessage' | 'openDirect' | 'listThread' | 'listInvocations' | 'cancelInvocation'>): HuddleSpaces {
+    return {
+        postMessage: (spaceId, input) => client.postMessage(spaceId, { ...input, actingMode: 'direct' }),
+        openDirect: (memberId) => client.openDirect(memberId),
+        listThread: (spaceId, rootMessageId) => client.listThread(spaceId, rootMessageId),
+        listInvocations: (spaceId, threadRootId) => client.listInvocations(spaceId, threadRootId),
+        cancelInvocation: (invocationId) => client.cancelInvocation(invocationId),
+    };
+}

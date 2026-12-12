@@ -19,7 +19,10 @@
           "_http._tcp",
           "_http._tcp"
         ],
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "UIBackgroundModes": [
+          "audio"
+        ]
       },
       "associatedDomains": [
         "applinks:spaces.x.rowboatlabs.com",
@@ -75,7 +78,8 @@
           }
         }
       ],
-      "expo-video"
+      "expo-video",
+      "@config-plugins/react-native-webrtc"
     ],
     "experiments": {
       "typedRoutes": true,

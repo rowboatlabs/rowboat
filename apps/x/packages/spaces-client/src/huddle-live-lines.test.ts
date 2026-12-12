@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { LiveTranscript } from './huddle-live-lines'
+import { LiveTranscript } from './huddle-live-lines.js'
 
 describe('LiveTranscript', () => {
     it('keeps a speaker’s pieces on one line, as they were sent', () => {

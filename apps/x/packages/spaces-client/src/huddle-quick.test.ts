@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dueNudge, nextLine, QUICK_LINES, wantsReply, type QuickKind } from './huddle-quick'
+import { dueNudge, nextLine, QUICK_LINES, wantsReply, type QuickKind } from './huddle-quick.js'
 
 describe('wantsReply', () => {
     it.each([

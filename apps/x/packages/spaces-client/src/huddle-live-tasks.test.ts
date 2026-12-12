@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { HuddleLiveTask, HuddleToolEvent } from '@x/shared/dist/huddle.js'
-import { applyTaskEvent } from './huddle-live-tasks'
+import { applyTaskEvent } from './huddle-live-tasks.js'
 
 const task = (id: string, title: string): HuddleLiveTask => ({ id, kind: 'pr', title, detail: '', quote: 'do it', asked: true })
 const added = (t: HuddleLiveTask): HuddleToolEvent => ({ id: `e-${t.id}`, type: 'task_added', task: t })

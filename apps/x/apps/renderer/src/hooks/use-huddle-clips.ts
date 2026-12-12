@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react'
-import { QUICK_LINES, nextLine, type QuickKind } from '@/lib/huddle-quick'
+import { QUICK_LINES, nextLine, type QuickKind } from '@x/spaces-client/dist/huddle-quick.js'
 
 // The quick lines' audio (2026-11-30), fetched when the call starts: main
 // keeps them on disk, so only a voice's first huddle makes them. A line that
