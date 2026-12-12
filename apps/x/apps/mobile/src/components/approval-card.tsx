@@ -1,12 +1,13 @@
 import * as Haptics from 'expo-haptics';
 import { useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
-import { APPROVAL_CHOICE_LABELS, ownerSetsUp, type Approval, type ApprovalChoice } from '@rowboat/spaces-protocol';
+import { APPROVAL_CHOICE_LABELS, ownerSetsUp, setupTakesKeyInChat, type Approval, type ApprovalChoice } from '@rowboat/spaces-protocol';
 
 import { Image } from '@/components/sf-image';
 import { shownArguments } from '@/lib/spaces/connections';
 import type { SpacesClient } from '@/lib/spaces/client';
 import { friendlyError } from '@/lib/spaces/errors';
+import { setupSecretName } from '@/lib/spaces/message-secrets';
 import { useColors } from '@/theme/colors';
 
 // An agent's approval card (spec §8 part 4; desktop approval-card.tsx, brought
@@ -20,6 +21,13 @@ import { useColors } from '@/theme/colors';
 // space connection (spec §8 Space connections, tools, 2026-12-01) runs on the
 // space's account, so any person here decides it; the card lists the exact
 // arguments it will run with, as the desktop's does (2026-12-12, #1465).
+//
+// A setup card that needs only a key (2026-12-12, #1477; desktop #1476) is
+// finished in the chat: the owner replies with the key as a message secret
+// that mentions the agent, and the super agent completes it. "Reply with the
+// key" (in a thread) mentions the agent and opens Add secret with the key's
+// name; the agent never sees the value. Cards that are set up where the agent
+// runs still say to use a computer or the web.
 
 const DECIDED: Record<ApprovalChoice, string> = {
   allow_once: 'Allowed once',
@@ -28,7 +36,7 @@ const DECIDED: Record<ApprovalChoice, string> = {
   deny: 'Denied',
 };
 
-export function ApprovalCard({ approval, client, me, memberNames, ownerOf, onDecided }: {
+export function ApprovalCard({ approval, client, me, memberNames, ownerOf, onDecided, onReplyWithKey }: {
   approval: Approval;
   client: SpacesClient;
   me: string;
@@ -37,6 +45,8 @@ export function ApprovalCard({ approval, client, me, memberNames, ownerOf, onDec
   ownerOf: (agentId: string) => string | undefined;
   /** The decision's own answer, folded at once: the live event may trail it. */
   onDecided: (approval: Approval) => void;
+  /** Start the reply that hands the agent the key: absent where the composer can't reply in the card's thread. */
+  onReplyWithKey?: (agent: { id: string; label: string }, secretName: string) => void;
 }) {
   const colors = useColors();
   const [busy, setBusy] = useState<ApprovalChoice | null>(null);
@@ -60,6 +70,8 @@ export function ApprovalCard({ approval, client, me, memberNames, ownerOf, onDec
   };
 
   const setup = approval.action ? ownerSetsUp(approval.action) : false;
+  const createAction = approval.action?.kind === 'create_agent' ? approval.action : undefined;
+  const keyInChat = setup && createAction !== undefined && setupTakesKeyInChat(createAction);
   // A connection's action is everyone's here to decide (2026-12-01), so it waits on no owner.
   const owner = approval.action && approval.action.kind !== 'connection_tool' ? ownerOf(approval.agentId) : undefined;
   const waitingOnOwner = owner !== undefined && owner !== me;
@@ -118,10 +130,15 @@ export function ApprovalCard({ approval, client, me, memberNames, ownerOf, onDec
       <>
         {setup ? (
           <Text style={{ marginTop: 10, fontSize: 13, lineHeight: 18, color: colors.secondaryLabel }}>
-            To set it up, open this thread in Rowboat on your computer or on the web.
+            {keyInChat
+              ? `Reply here with the key as a secret that mentions ${agentName}, and it finishes the setup. ${agentName} never sees the key.`
+              : 'To set it up, open this thread in Rowboat on your computer or on the web.'}
           </Text>
         ) : null}
         <View style={{ marginTop: 10, flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          {keyInChat && onReplyWithKey && createAction
+            ? button('Reply with the key', () => onReplyWithKey({ id: approval.agentId, label: agentName }, setupSecretName(createAction)), 'primary')
+            : null}
           {allows.map((choice, i) => button(APPROVAL_CHOICE_LABELS[choice], () => void decide(choice), i === 0 ? 'primary' : 'plain', busy === choice))}
           {canDeny ? button('Deny', () => setDenying(true), 'destructive') : null}
         </View>

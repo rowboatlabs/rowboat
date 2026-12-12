@@ -10,6 +10,7 @@ import { spaces } from '@x/shared';
 import { ChatMarkdown } from '@/components/markdown';
 import { MessageLinkPreviews } from '@/components/link-preview-card';
 import { MessageLinkCards, MessageLinkChip } from '@/components/message-link';
+import { MessageSecretsCard } from '@/components/message-secrets';
 import { PollCard } from '@/components/poll-card';
 import { SpaceBlobImage, parseBlobLink } from '@/components/space-blob-image';
 import { EmojiPicker } from '@/components/emoji-picker';
@@ -418,6 +419,7 @@ export const MessageRow = memo(function MessageRow({
   huddleCard,
   chartCard,
   invocationLines,
+  onCopySecret,
   org,
 }: {
   message: Message;
@@ -461,6 +463,8 @@ export const MessageRow = memo(function MessageRow({
   chartCard?: ReactNode;
   /** What the agents this message invoked are doing (InvocationLines). Pass only when there is something to say, so other rows stay memoized. */
   invocationLines?: ReactNode;
+  /** Copy a secret this message handed you (2026-12-12): read on the tap, never shown. Stable, so rows stay memoized. */
+  onCopySecret?: (message: Message, name: string) => Promise<void>;
 }) {
   const colors = useColors();
   const dark = colors.isDark;
@@ -622,6 +626,7 @@ export const MessageRow = memo(function MessageRow({
             {message.author.slack ? <Text style={{ color: colors.label, fontSize: 15 }}>{message.body}{message.author.slack.reactions?.map(r => `\n:${r.name}: × ${r.count} (Slack)`).join('')}</Text> : <MessageBody body={body} org={org} fileNames={fileNames} rules={imageRule} onLinkPress={onLinkPress} />}
             {!message.author.slack && <MessageLinkCards body={message.body} messageId={message.id} memberNames={memberNames} />}
             {!message.author.slack && <MessageLinkPreviews body={message.body} />}
+            <MessageSecretsCard message={message} names={memberNames} me={me} {...(onCopySecret && !pending ? { onCopy: (name: string) => onCopySecret(message, name) } : {})} />
           </>
         )}
         {!pending && (reactions.length > 0 || alwaysShowReactionBar) ? (

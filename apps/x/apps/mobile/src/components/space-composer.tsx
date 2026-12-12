@@ -11,9 +11,11 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRe
 import { ActionSheetIOS, ActivityIndicator, Alert, Keyboard, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import type { Member } from '@rowboat/spaces-protocol';
 
+import { AddSecretSheet, DraftSecretChips } from '@/components/message-secrets';
 import { ComposerLinkPreviews } from '@/components/link-preview-card';
 import { draftImages } from '@/lib/spaces/draft-gallery';
 import { FIXED_MENTIONS, tokenizeMentions, type MentionPick } from '@/lib/spaces/mention-tokens';
+import { secretReaders, valueInBody, withSecret, type DraftSecret } from '@/lib/spaces/message-secrets';
 import { previewUrls, withoutPreviews } from '@/lib/spaces/unfurl';
 import { clearUnsent, loadUnsent, newUnsentId, saveUnsent, trackSend } from '@/lib/spaces/unsent';
 import { useColors } from '@/theme/colors';
@@ -32,6 +34,17 @@ export interface SpaceComposerHandle {
   quote(text: string): void;
   /** Switch to editing an existing message: its body in the field, send = save. */
   beginEdit(id: string, body: string): void;
+  /**
+   * Hand a member a secret (2026-12-12, #1477): mention them if the draft
+   * doesn't yet, and open Add secret with this name. A setup card's "Reply
+   * with the key" uses it.
+   */
+  handSecret(to: { id: string; label: string }, name: string): void;
+}
+
+/** What goes with the words: the secrets added in the composer (2026-12-12). */
+export interface SendExtras {
+  secrets?: DraftSecret[];
 }
 
 /** File extension of a pasted image (expo-paste-input names the temp file by its type) → upload mime. */
@@ -61,7 +74,11 @@ export const SpaceComposer = forwardRef<SpaceComposerHandle, {
   me: string;
   sending: boolean;
   /** Resolve false when the send failed — the composer puts the draft back. */
-  onSend: (body: string) => Promise<boolean> | boolean | void;
+  onSend: (body: string, extras: SendExtras) => Promise<boolean> | boolean | void;
+  /** Offer Add secret in the "+" menu (absent = no secrets). */
+  secrets?: boolean;
+  /** In a DM, the other member: a DM's secrets go to them, mention or not (Harbor's rule). */
+  directWith?: string;
   /** Upload a picked photo/video and return the markdown to insert (absent = no + button). */
   onPickMedia?: (file: { uri: string; mime: string; name: string }) => Promise<string>;
   /** Save an edit begun with beginEdit (absent = editing unsupported). */
@@ -72,7 +89,7 @@ export const SpaceComposer = forwardRef<SpaceComposerHandle, {
   draftKey?: string;
   /** Opens poll creation from the "+" menu (absent = no Poll item). */
   onCreatePoll?: () => void;
-}>(function SpaceComposer({ placeholder, members, me, sending, onSend, onPickMedia, onEdit, onDraftChange, draftKey, onCreatePoll }, ref) {
+}>(function SpaceComposer({ placeholder, members, me, sending, onSend, onPickMedia, onEdit, onDraftChange, draftKey, onCreatePoll, secrets: allowSecrets = false, directWith }, ref) {
   const colors = useColors();
   const inputRef = useRef<TextInput>(null);
   const [text, setText] = useState('');
@@ -87,6 +104,11 @@ export const SpaceComposer = forwardRef<SpaceComposerHandle, {
   const [attachments, setAttachments] = useState<{ key: string; uri: string; md: string; video: boolean; file?: string }[]>([]);
   // The draft image open in the full-screen viewer (2026-12-12, desktop PR #1631's phone half).
   const [previewKey, setPreviewKey] = useState<string | null>(null);
+  // Secrets waiting to go with the message (2026-12-12, #1477): in memory only,
+  // never in the saved unsent copy, cleared on send and gone with the screen.
+  const [secrets, setSecrets] = useState<DraftSecret[]>([]);
+  const [secretSheet, setSecretSheet] = useState<{ name?: string } | null>(null);
+  const memberNames = useMemo(() => new Map(members.map((m) => [m.id, m.displayName])), [members]);
   const previewImages = useMemo(() => draftImages(attachments).map((a) => ({ key: a.key, source: { uri: a.uri } })), [attachments]);
   // Links whose preview the author removed in this draft (2026-12-12, desktop
   // #1645): they send as `<url>`, which no client unfurls.
@@ -109,26 +131,29 @@ export const SpaceComposer = forwardRef<SpaceComposerHandle, {
   // know a chat box accepts images until they see it offered.
   const openAttachMenu = async () => {
     if (!onPickMedia || uploading) return;
+    const offerSecret = allowSecrets && !editing;
     if (process.env.EXPO_OS !== 'ios') {
-      if (!onCreatePoll) {
+      if (!onCreatePoll && !offerSecret) {
         void pickMedia();
         return;
       }
       Alert.alert('Add', undefined, [
         { text: 'Photo or video', onPress: () => void pickMedia() },
-        { text: 'Poll', onPress: onCreatePoll },
-        { text: 'Cancel', style: 'cancel' },
+        ...(onCreatePoll ? [{ text: 'Poll', onPress: onCreatePoll }] : []),
+        ...(offerSecret ? [{ text: 'Secret', onPress: () => setSecretSheet({}) }] : []),
+        { text: 'Cancel', style: 'cancel' as const },
       ]);
       return;
     }
     const clip = await Clipboard.hasImageAsync().catch(() => false);
-    const options = ['Photo or video', 'File', ...(clip ? ['Paste image'] : []), ...(onCreatePoll ? ['Poll'] : []), 'Cancel'];
+    const options = ['Photo or video', 'File', ...(clip ? ['Paste image'] : []), ...(onCreatePoll ? ['Poll'] : []), ...(offerSecret ? ['Secret'] : []), 'Cancel'];
     ActionSheetIOS.showActionSheetWithOptions({ options, cancelButtonIndex: options.length - 1 }, (i) => {
       const picked = options[i];
       if (picked === 'Photo or video') void pickMedia();
       else if (picked === 'File') void pickFile();
       else if (picked === 'Paste image') void pasteImage();
       else if (picked === 'Poll') onCreatePoll?.();
+      else if (picked === 'Secret') setSecretSheet({});
     });
   };
 
@@ -235,7 +260,20 @@ export const SpaceComposer = forwardRef<SpaceComposerHandle, {
         setText(body);
         setCursor(body.length);
         setAttachments([]);
+        setSecrets([]);
         inputRef.current?.focus();
+      },
+      handSecret: (to: { id: string; label: string }, name: string) => {
+        setEditing(null);
+        const already = [...pickedRef.current.values()].some((p) => p.id === to.id) && textRef.current.includes(`@${to.label}`);
+        if (!already) {
+          const insert = `@${to.label} `;
+          setText((prev) => (prev.trim() ? `${insert}${prev}` : insert));
+          setCursor((c) => c + insert.length);
+          setPicked((prev) => new Map(prev).set(to.label, { label: to.label, id: to.id }));
+        }
+        Keyboard.dismiss();
+        setSecretSheet({ name });
       },
     }),
     [],
@@ -282,16 +320,27 @@ export const SpaceComposer = forwardRef<SpaceComposerHandle, {
   );
 
   const canSend = (text.trim().length > 0 || attachments.length > 0) && !sending && !uploading;
+  // Who the secrets go to, as Harbor will decide it from the mentions.
+  const readers = useMemo(() => secretReaders(tokenizeMentions(text, picked), directWith), [text, picked, directWith]);
   const send = () => {
     if (!canSend) return;
     const words = withoutPreviews(tokenizeMentions(text.trim(), picked), [...unpreviewed]);
     const body = [words, ...attachments.map((a) => a.md)].filter(Boolean).join('\n');
+    const handing = editing ? [] : secrets;
+    if (handing.length > 0 && secretReaders(body, directWith).length === 0) {
+      Alert.alert('Who should read it?', 'Mention the people or agents who should read the secret, or remove it.');
+      return;
+    }
+    if (valueInBody(body, handing)) {
+      Alert.alert('The secret is in your message', 'Take the value out of the text: it goes only in the secret, so the space never sees it.');
+      return;
+    }
     if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
     Keyboard.dismiss();
     const editingId = editing;
     // Clear at once (it feels sent), but hold the draft: if the send fails
     // it goes back in the box instead of vanishing (2026-10-03).
-    const draft = { text, picked, attachments, unpreviewed };
+    const draft = { text, picked, attachments, unpreviewed, secrets: handing };
     // Edits aren't saved: the message they change is already posted.
     const unsentId = draftKey && !editingId ? newUnsentId() : undefined;
     if (draftKey && unsentId) {
@@ -303,10 +352,11 @@ export const SpaceComposer = forwardRef<SpaceComposerHandle, {
     setText('');
     setPicked(new Map());
     setAttachments([]);
+    setSecrets([]);
     setUnpreviewed(new Set());
     setInputKey((k) => k + 1);
     setPending((n) => n + 1);
-    const settled = Promise.resolve(editingId && onEdit ? onEdit(editingId, body) : onSend(body))
+    const settled = Promise.resolve(editingId && onEdit ? onEdit(editingId, body) : onSend(body, handing.length > 0 ? { secrets: handing } : {}))
       .catch(() => false)
       .then((ok) => {
         setPending((n) => n - 1);
@@ -324,6 +374,8 @@ export const SpaceComposer = forwardRef<SpaceComposerHandle, {
         });
         setPicked((now) => (now.size > 0 ? now : draft.picked));
         setAttachments((now) => (now.length > 0 ? now : draft.attachments));
+        // Back in memory only, as before the send; never into the saved copy.
+        setSecrets((now) => (now.length > 0 ? now : draft.secrets));
         setUnpreviewed((now) => (now.size > 0 ? now : draft.unpreviewed));
         if (editingId) setEditing((now) => now ?? editingId);
         if (restored) setInputKey((k) => k + 1);
@@ -333,6 +385,10 @@ export const SpaceComposer = forwardRef<SpaceComposerHandle, {
 
   // A send that failed after you left this chat, or text you typed and left,
   // comes back on the next open.
+  const textRef = useRef(text);
+  textRef.current = text;
+  const pickedRef = useRef(picked);
+  pickedRef.current = picked;
   const boxRef = useRef({ text, attachments });
   boxRef.current = { text, attachments };
   useEffect(() => {
@@ -441,6 +497,7 @@ export const SpaceComposer = forwardRef<SpaceComposerHandle, {
             </Pressable>
           </View>
         ) : null}
+        <DraftSecretChips secrets={secrets} readers={readers} names={memberNames} me={me} onRemove={(gone) => setSecrets((all) => all.filter((x) => x !== gone))} />
         {attachments.length > 0 ? (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingTop: 10, paddingBottom: 2 }}>
             {attachments.map((a) => (
@@ -476,6 +533,15 @@ export const SpaceComposer = forwardRef<SpaceComposerHandle, {
             ))}
           </ScrollView>
         ) : null}
+        <AddSecretSheet
+          visible={secretSheet !== null}
+          readers={readers}
+          names={memberNames}
+          me={me}
+          {...(secretSheet?.name ? { initialName: secretSheet.name } : {})}
+          onAdd={(added) => setSecrets((all) => withSecret(all, added))}
+          onClose={() => setSecretSheet(null)}
+        />
         <ImageViewer
           visible={previewKey !== null}
           images={previewImages}
