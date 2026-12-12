@@ -167,7 +167,7 @@ These four events contain no server/space names, invite URLs, or message content
 
 The adoption metric for the chat-first spike is `spaces_message_posted` where `kind = general`, per day, vs. the team Slack channel.
 
-**Meetings** (`App.tsx`, `components/meetings-view.tsx`):
+**Meetings** (`app/use-meeting-recording.ts`, `components/meetings-view.tsx`):
 
 - `meeting_recording_started` — `{ has_calendar_event }` — transcription actually began (all entry points: meetings view, home, sidebar, popup funnel through one call site)
 - `meeting_recording_stopped` — `{ duration_seconds }`
@@ -217,14 +217,14 @@ The adoption metric for the chat-first spike is `spaces_message_posted` where `k
 **Failures** — success events all have a failure sibling where the operation can fail after the click:
 
 - `email_send_failed` — send returned an error or threw (`components/email-view.tsx`)
-- `meeting_summarize_failed` — post-recording notes generation threw (`App.tsx`)
+- `meeting_summarize_failed` — post-recording notes generation threw (`app/use-meeting-recording.ts`)
 - `bg_agent_run_failed` — `{ trigger: 'manual' | 'cron' | 'window' | 'event', error: string }` **(core)** — emitted when a background-agent run fails; `error` contains the normalized failure message
 - `bg_agent_run_completed` — `{ trigger: 'manual' | 'cron' | 'window' | 'event' }` **(core)** — emitted when a background-agent run succeeds; together these events give a failure *rate* across all trigger sources, not just manual clicks
 
 **Misc**:
 
-- `note_created` — new note from the sidebar/knowledge actions (`App.tsx`)
-- `note_edited` — a note's autosave wrote changed content; deduped to one event per note per app session (so it counts "notes touched", not keystroke bursts)
+- `note_created` — new note from the sidebar/knowledge actions (`app/use-knowledge-actions.ts`)
+- `note_edited` — a note's autosave wrote changed content (`app/use-file-editor.ts`); deduped to one event per note per app session (so it counts "notes touched", not keystroke bursts)
 - `settings_opened` — `{ tab }` — settings dialog opened (tab = the initial tab)
 - `settings_tab_changed` — `{ tab }`
 - `onboarding_completed` — the onboarding flow finished (`App.tsx`)

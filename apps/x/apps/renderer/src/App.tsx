@@ -1,7 +1,7 @@
 import { OpenBrowserContext } from '@/contexts/browser-context';
 import { WorkspaceSessionTabs } from './components/code/workspace-session-tabs'
 import { DocumentFileViewer } from '@/components/document-file-viewer'
-import { isOrgView, lastSpaceLocation, parseSpacesLink, readLastSpace, resolveSpacesLocation, serverLandingSpaceId, type OrgView, type SpacesLinkTarget } from '@/lib/spaces-navigation'
+import { isOrgView, lastSpaceLocation, parseSpacesLink, readLastSpace, resolveSpacesLocation, serverLandingSpaceId, type SpacesLinkTarget } from '@/lib/spaces-navigation'
 import { openServerDialog } from '@/lib/server-dialog'
 import { resolveSpacesLink } from '@/lib/spaces-link-open'
 import { ServerDialogs } from '@/components/spaces/server-dialogs'
@@ -11,7 +11,7 @@ import { SpacesHistoryMenu } from '@/components/spaces/nav-history'
 import { railForOpening, rememberRail } from '@/lib/spaces-rail-memory'
 import * as React from 'react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState, useRef } from 'react'
-import { workspace, quickAskShortcut, pttKey, type ipc } from '@x/shared';
+import { quickAskShortcut, pttKey, type ipc } from '@x/shared';
 import { RunEvent } from '@x/shared/src/runs.js';
 import type { ToolUIPart } from 'ai';
 import './App.css'
@@ -33,14 +33,9 @@ import { queuedMessageText } from './components/chat-session';
 // (not tab-bound); chat tabs render theirs through ChatSessionComposer.
 import { ChatInputWithMentions, type CallPreset, type PermissionMode, type StagedAttachment, type ModelSelection } from './components/chat-input-with-mentions';
 import { GraphView } from '@/components/graph-view';
-import { BasesView, type BaseConfig, DEFAULT_BASE_CONFIG } from '@/components/bases-view';
+import { BasesView, DEFAULT_BASE_CONFIG } from '@/components/bases-view';
 import { PersistentViewerCache } from '@/components/persistent-viewer-cache';
 import { getViewerType, isCacheableViewerPath } from '@/lib/file-types';
-import {
-  readFileAfterExternalChangesSettle,
-  reloadCleanActiveMarkdownAfterExternalChange,
-} from '@/lib/active-markdown-external-change';
-import { useDebounce } from './hooks/use-debounce';
 import { DockSidebar, LAST_SPACE_STORAGE_KEY } from '@/components/dock-sidebar';
 import { SpacesAccount } from '@/components/spaces-account';
 import { SidebarContentPanel } from '@/components/sidebar-content';
@@ -92,7 +87,6 @@ import { BillingErrorDialog } from "@/components/billing-error-dialog"
 import { CreditCelebration } from "@/components/credit-celebration"
 import { matchBillingError, type BillingErrorMatch } from "@/lib/billing-error"
 import { dispatchCreditExhausted, dispatchCreditReplenished } from "@/lib/credit-status"
-import { ensureMarkdownExtension, normalizeWikiPath, splitWikiFragment, stripKnowledgePrefix, toKnowledgePath, wikiLabel } from '@/lib/wiki-links'
 import { splitFrontmatter, joinFrontmatter } from '@/lib/frontmatter'
 import { extractConferenceLink } from '@/lib/calendar-event'
 import { OnboardingModal } from '@/components/onboarding'
@@ -148,14 +142,13 @@ import { useBackgroundTasks } from '@/app/use-background-tasks'
 import { useGraphData } from '@/app/use-graph-data'
 import { useMeetingRecording } from '@/app/use-meeting-recording'
 import { useStartupPrompts } from '@/app/use-startup-prompts'
+import { useKnowledgeTree } from '@/app/use-knowledge-tree'
+import { useFileEditor } from '@/app/use-file-editor'
+import { useKnowledgeActions } from '@/app/use-knowledge-actions'
+import { BASES_DEFAULT_TAB_PATH, getBaseName, isUntitledPlaceholderName } from '@/app/files'
+import type { Page, Section, ViewState } from '@/app/view-state'
 
-type DirEntry = z.infer<typeof workspace.DirEntry>
 type RunEventType = z.infer<typeof RunEvent>
-
-interface TreeNode extends DirEntry {
-  children?: TreeNode[]
-  loaded?: boolean
-}
 
 const DEFAULT_CHAT_PANE_WIDTH = 460
 
@@ -210,21 +203,6 @@ const KEEP_ALIVE_SECTIONS: ReadonlySet<MiddleView> = new Set<MiddleView>([
   'home', 'meetings', 'code', 'bg-tasks', 'apps', 'spaces', 'email', 'workspace', 'knowledge',
 ])
 
-// What the main pane shows (2026-12-12, "structure" in rowboat): one page — a
-// section, a file, a background task — or none, the Assistant's full-screen
-// chat. It was twelve isXOpen flags beside a selected path and a selected task,
-// which closeAllSections reset by hand and four places (the history entry, the
-// middle pane, the sidebar, "is it the Assistant?") each re-listed in their own
-// order. Now a page can only be one thing, and SECTIONS is where a section is
-// described once: the sidebar row it lights.
-type Section =
-  | 'home' | 'suggested-topics' | 'meetings' | 'code' | 'live-notes' | 'bg-tasks'
-  | 'apps' | 'spaces' | 'email' | 'knowledge' | 'chat-history' | 'graph'
-type Page =
-  | { kind: 'section'; section: Section }
-  | { kind: 'file'; path: string }
-  | { kind: 'task'; name: string }
-  | null
 type NavKey = 'assistant' | 'home' | 'email' | 'meetings' | 'code' | 'knowledge' | 'agents' | 'apps' | 'spaces' | 'workspaces'
 const SECTIONS: Record<Section, { nav: NavKey | null }> = {
   home: { nav: 'home' },
@@ -246,63 +224,10 @@ const TITLEBAR_TOGGLE_MARGIN_LEFT_PX = 12
 type AppMode = 'spaces' | 'local'
 /** The mascot tour, off for now (2026-11-06): its stops walk the Local sidebar. */
 const TOUR_ENABLED = false
-const WORKSPACE_ROOT = 'knowledge/Workspace'
-// Sentinel path for the default Bases view (a virtual "file" the bases table
-// renders under). The other __rowboat_* sentinel tab paths died with the tab
-// strip — sections are plain view state now.
-const BASES_DEFAULT_TAB_PATH = '__rowboat_bases_default__'
 
 // Stable empty conversation for unbound sessions (identity-stable for deps).
 const EMPTY_CONVERSATION: ConversationItem[] = []
 
-
-const untitledBaseName = 'untitled'
-const untitledIndexedNamePattern = /^untitled-\d+$/
-
-const isUntitledPlaceholderName = (name: string) =>
-  name === untitledBaseName || untitledIndexedNamePattern.test(name)
-
-const getHeadingTitle = (markdown: string) => {
-  const lines = markdown.split('\n')
-  for (const line of lines) {
-    const match = line.match(/^#\s+(.+)$/)
-    if (match) return match[1].trim()
-    const trimmed = line.trim()
-    if (trimmed !== '') return trimmed
-  }
-  return null
-}
-
-const sanitizeHeadingForFilename = (heading: string) => {
-  let name = heading.trim()
-  if (!name) return null
-  if (name.toLowerCase().endsWith('.md')) {
-    name = name.slice(0, -3)
-  }
-  name = name.replace(/[\\/]/g, '-').replace(/\s+/g, ' ').trim()
-  return name || null
-}
-
-const getBaseName = (path: string) => {
-  const file = path.split('/').pop() ?? ''
-  return file.replace(/\.md$/i, '')
-}
-
-const WIKI_LINK_TOKEN_REGEX = /\[\[([^[\]]+)\]\]/g
-const KNOWLEDGE_PREFIX = 'knowledge/'
-
-const normalizeRelPathForWiki = (relPath: string) =>
-  relPath.replace(/\\/g, '/').replace(/^\/+/, '')
-
-const stripKnowledgePrefixForWiki = (relPath: string) => {
-  const normalized = normalizeRelPathForWiki(relPath)
-  return normalized.toLowerCase().startsWith(KNOWLEDGE_PREFIX)
-    ? normalized.slice(KNOWLEDGE_PREFIX.length)
-    : normalized
-}
-
-const stripMarkdownExtensionForWiki = (wikiPath: string) =>
-  wikiPath.toLowerCase().endsWith('.md') ? wikiPath.slice(0, -3) : wikiPath
 
 type LinkedGoogleDocMeta = {
   id: string
@@ -339,80 +264,6 @@ const parseLinkedGoogleDocFrontmatter = (raw: string | null | undefined): Linked
     doc[key] = value
   }
   return doc.id && doc.title ? doc as LinkedGoogleDocMeta : null
-}
-
-const wikiPathCompareKey = (wikiPath: string) =>
-  stripMarkdownExtensionForWiki(wikiPath).toLowerCase()
-
-const splitWikiPathPrefix = (rawPath: string) => {
-  let normalized = rawPath.trim().replace(/^\/+/, '').replace(/^\.\//, '')
-  const hadKnowledgePrefix = /^knowledge\//i.test(normalized)
-  if (hadKnowledgePrefix) {
-    normalized = normalized.slice(KNOWLEDGE_PREFIX.length)
-  }
-  return { pathWithoutPrefix: normalized, hadKnowledgePrefix }
-}
-
-const rewriteWikiLinksForRenamedFileInMarkdown = (
-  markdown: string,
-  fromRelPath: string,
-  toRelPath: string
-) => {
-  const normalizedFrom = normalizeRelPathForWiki(fromRelPath)
-  const normalizedTo = normalizeRelPathForWiki(toRelPath)
-  const lowerFrom = normalizedFrom.toLowerCase()
-  const lowerTo = normalizedTo.toLowerCase()
-  if (!lowerFrom.startsWith(KNOWLEDGE_PREFIX) || !lowerFrom.endsWith('.md')) return markdown
-  if (!lowerTo.startsWith(KNOWLEDGE_PREFIX) || !lowerTo.endsWith('.md')) return markdown
-
-  const fromWikiPath = stripKnowledgePrefixForWiki(normalizedFrom)
-  const toWikiPath = stripKnowledgePrefixForWiki(normalizedTo)
-  const fromCompareKey = wikiPathCompareKey(fromWikiPath)
-  const fromBaseName = stripMarkdownExtensionForWiki(fromWikiPath).split('/').pop()?.toLowerCase() ?? null
-  const toWikiPathWithoutExtension = stripMarkdownExtensionForWiki(toWikiPath)
-  const toBaseName = toWikiPathWithoutExtension.split('/').pop() ?? toWikiPathWithoutExtension
-
-  return markdown.replace(WIKI_LINK_TOKEN_REGEX, (fullMatch, innerRaw: string) => {
-    const pipeIndex = innerRaw.indexOf('|')
-    const pathAndAnchor = pipeIndex >= 0 ? innerRaw.slice(0, pipeIndex) : innerRaw
-    const aliasSuffix = pipeIndex >= 0 ? innerRaw.slice(pipeIndex) : ''
-
-    const hashIndex = pathAndAnchor.indexOf('#')
-    const pathPart = hashIndex >= 0 ? pathAndAnchor.slice(0, hashIndex) : pathAndAnchor
-    const anchorSuffix = hashIndex >= 0 ? pathAndAnchor.slice(hashIndex) : ''
-
-    const leadingWhitespace = pathPart.match(/^\s*/)?.[0] ?? ''
-    const trailingWhitespace = pathPart.match(/\s*$/)?.[0] ?? ''
-    const rawPath = pathPart.trim()
-    if (!rawPath) return fullMatch
-
-    const { pathWithoutPrefix, hadKnowledgePrefix } = splitWikiPathPrefix(rawPath)
-    if (!pathWithoutPrefix) return fullMatch
-
-    const matchesFullPath = wikiPathCompareKey(pathWithoutPrefix) === fromCompareKey
-    const isBareTarget = !pathWithoutPrefix.includes('/')
-    const targetBaseName = stripMarkdownExtensionForWiki(pathWithoutPrefix).toLowerCase()
-    const matchesBareSelfName = Boolean(fromBaseName && isBareTarget && targetBaseName === fromBaseName)
-    if (!matchesFullPath && !matchesBareSelfName) return fullMatch
-
-    const preserveMarkdownExtension = rawPath.toLowerCase().endsWith('.md')
-    const rewrittenTarget = matchesBareSelfName
-      ? (preserveMarkdownExtension ? `${toBaseName}.md` : toBaseName)
-      : (preserveMarkdownExtension ? toWikiPath : toWikiPathWithoutExtension)
-    const finalPath = hadKnowledgePrefix ? `${KNOWLEDGE_PREFIX}${rewrittenTarget}` : rewrittenTarget
-
-    return `[[${leadingWhitespace}${finalPath}${trailingWhitespace}${anchorSuffix}${aliasSuffix}]]`
-  })
-}
-
-const getAncestorDirectoryPaths = (path: string): string[] => {
-  const parts = path.split('/').filter(Boolean)
-  if (parts.length <= 2) return []
-  const ancestors: string[] = []
-  for (let i = 1; i < parts.length - 1; i++) {
-    ancestors.push(parts.slice(0, i + 1).join('/'))
-  }
-  return ancestors
 }
 
 const isBaseFilePath = (path: string) => path.endsWith('.base') || path === BASES_DEFAULT_TAB_PATH
@@ -507,164 +358,6 @@ const normalizeUsage = (usage?: UsageSummary | null): UsageSummary | null => {
   }
 }
 
-// Sidebar folder ordering — listed folders appear in this order, unlisted ones follow alphabetically
-const FOLDER_ORDER = ['People', 'Organizations', 'Projects', 'Topics', 'Meetings', 'Agent Notes', 'Notes']
-
-/**
- * Per-folder base view config: which columns to show and default sort.
- * Folders not listed here fall back to DEFAULT_BASE_CONFIG.
- */
-const FOLDER_BASE_CONFIGS: Record<string, { visibleColumns: string[]; sort: { field: string; dir: 'asc' | 'desc' } }> = {
-  'Agent Notes': {
-    visibleColumns: ['name', 'folder', 'mtimeMs'],
-    sort: { field: 'mtimeMs', dir: 'desc' },
-  },
-  People: {
-    visibleColumns: ['name', 'relationship', 'organization', 'mtimeMs'],
-    sort: { field: 'name', dir: 'asc' },
-  },
-  Organizations: {
-    visibleColumns: ['name', 'relationship', 'mtimeMs'],
-    sort: { field: 'name', dir: 'asc' },
-  },
-  Projects: {
-    visibleColumns: ['name', 'status', 'topic', 'mtimeMs'],
-    sort: { field: 'name', dir: 'asc' },
-  },
-  Topics: {
-    visibleColumns: ['name', 'mtimeMs'],
-    sort: { field: 'name', dir: 'asc' },
-  },
-  Meetings: {
-    visibleColumns: ['name', 'topic', 'mtimeMs'],
-    sort: { field: 'mtimeMs', dir: 'desc' },
-  },
-}
-
-// Sort nodes (dirs first, ordered folders by FOLDER_ORDER, then alphabetically)
-function sortNodes(nodes: TreeNode[]): TreeNode[] {
-  return nodes.sort((a, b) => {
-    if (a.kind !== b.kind) return a.kind === 'dir' ? -1 : 1
-    const aOrder = FOLDER_ORDER.indexOf(a.name)
-    const bOrder = FOLDER_ORDER.indexOf(b.name)
-    if (aOrder !== -1 && bOrder !== -1) return aOrder - bOrder
-    if (aOrder !== -1) return -1
-    if (bOrder !== -1) return 1
-    return a.name.localeCompare(b.name)
-  }).map(node => {
-    if (node.children) {
-      node.children = sortNodes(node.children)
-    }
-    return node
-  })
-}
-
-/**
- * Organize Meetings/ source folders into date-grouped subfolders.
- *
- * - rowboat:  rowboat/2026-03-20/meeting-xxx.md  → keeps date folders as-is
- * - granola:  granola/2026/03/18/Title.md         → collapses into "2026-03-18" folders
- * - Files directly under a source folder (no date subfolder) are grouped
- *   by the date prefix in their filename (e.g. meeting-2026-03-17T...).
- */
-function flattenMeetingsTree(nodes: TreeNode[]): TreeNode[] {
-  return nodes.flatMap(node => {
-    if (node.kind !== 'dir' || node.name !== 'Meetings') return [node]
-
-    const flattenedSourceChildren = (node.children ?? []).flatMap(sourceNode => {
-      if (sourceNode.kind !== 'dir') return [sourceNode]
-
-      // Collect all files with their date group label
-      const dateGroups = new Map<string, TreeNode[]>()
-
-      function collectFiles(n: TreeNode, dateParts: string[]) {
-        for (const child of n.children ?? []) {
-          if (child.kind === 'file') {
-            const dateStr = dateParts.join('-')
-            // If file is at root of source folder, try to extract date from filename
-            const groupKey = dateStr || extractDateFromFilename(child.name) || 'other'
-            const group = dateGroups.get(groupKey) ?? []
-            group.push(child)
-            dateGroups.set(groupKey, group)
-          } else if (child.kind === 'dir') {
-            collectFiles(child, [...dateParts, child.name])
-          }
-        }
-      }
-      collectFiles(sourceNode, [])
-
-      // Pass through user-created folders that have no meeting-style date files
-      if (dateGroups.size === 0) return [sourceNode]
-
-      // Build date folder nodes, sorted reverse chronologically
-      const dateFolderNodes: TreeNode[] = [...dateGroups.entries()]
-        .sort(([a], [b]) => b.localeCompare(a))
-        .map(([dateKey, files]) => {
-          // Sort files within each date group reverse chronologically
-          files.sort((a, b) => b.name.localeCompare(a.name))
-          return {
-            name: dateKey,
-            path: `${sourceNode.path}/${dateKey}`,
-            kind: 'dir' as const,
-            children: files,
-            loaded: true,
-          }
-        })
-
-      return [{ ...sourceNode, children: dateFolderNodes }]
-    })
-
-    // Hide Meetings folder entirely if no source folders have files
-    if (flattenedSourceChildren.length === 0) return []
-
-    return [{ ...node, children: flattenedSourceChildren }]
-  })
-}
-
-/** Extract YYYY-MM-DD from filenames like "meeting-2026-03-17T05-01-47.md" */
-function extractDateFromFilename(name: string): string | null {
-  const match = name.match(/(\d{4}-\d{2}-\d{2})/)
-  return match ? match[1] : null
-}
-
-// Build tree structure from flat entries
-function buildTree(entries: DirEntry[]): TreeNode[] {
-  const treeMap = new Map<string, TreeNode>()
-  const roots: TreeNode[] = []
-
-  // Create nodes
-  entries.forEach(entry => {
-    const node: TreeNode = { ...entry, children: [], loaded: false }
-    treeMap.set(entry.path, node)
-  })
-
-  // Build hierarchy
-  entries.forEach(entry => {
-    const node = treeMap.get(entry.path)!
-    const parts = entry.path.split('/')
-    if (parts.length === 1) {
-      roots.push(node)
-    } else {
-      const parentPath = parts.slice(0, -1).join('/')
-      const parent = treeMap.get(parentPath)
-      if (parent) {
-        if (!parent.children) parent.children = []
-        parent.children.push(node)
-      } else {
-        roots.push(node)
-      }
-    }
-  })
-
-  return sortNodes(roots)
-}
-
-const collectDirPaths = (nodes: TreeNode[]): string[] =>
-  nodes.flatMap(n => n.kind === 'dir' ? [n.path, ...(n.children ? collectDirPaths(n.children) : [])] : [])
-
-const collectFilePaths = (nodes: TreeNode[]): string[] =>
-  nodes.flatMap(n => n.kind === 'file' ? [n.path] : (n.children ? collectFilePaths(n.children) : []))
-
 /** A snapshot of which view the user is on */
 // Where the Home composer's next send goes — set by the list's ＋/reply
 // affordances, shown as a destination chip. Null = plain assistant chat.
@@ -673,35 +366,6 @@ export type HomeComposeTarget =
   | { kind: 'sub'; parentKey: string; parentText: string; prefill?: string }
   | { kind: 'comment'; key: string; itemText: string; quote?: string }
   | { kind: 'chatReply'; sessionId: string; title: string; quote?: string }
-
-type ViewState =
-  | { type: 'chat'; runId: string | null }
-  | { type: 'file'; path: string }
-  | { type: 'graph' }
-  | { type: 'task'; name: string }
-  | { type: 'suggested-topics' }
-  | { type: 'meetings' }
-  | { type: 'live-notes' }
-  | { type: 'email'; threadId?: string; searchQuery?: string }
-  | { type: 'workspace'; path?: string; runId?: string; filePath?: string }
-  | { type: 'knowledge-view'; folderPath?: string; mode?: KnowledgeViewMode }
-  | { type: 'chat-history' }
-  | { type: 'home' }
-  | { type: 'code' }
-  | { type: 'bg-tasks' }
-  | { type: 'apps' }
-  | {
-      type: 'spaces'
-      orgId?: string
-      spaceId?: string
-      rail?: RailSelection
-      /** An org-level surface instead of a space: Activity (layer 3, 2026-09-10). */
-      view?: OrgView
-      /** Scroll to this message once the pane paints (a notification or Activity click). */
-      messageId?: string
-      /** Its offset, when the producer fetched the message — the pane can load around it without asking. */
-      messageOffset?: number
-    }
 
 /** A view naming a message: the pane consumes the jump once it paints (the thread's when the rail is one, else the stream's). */
 function requestViewJump(view: ViewState): void {
@@ -948,7 +612,6 @@ function App() {
   const isChatPaneInMiddle = chatPanePlacement === 'middle'
 
   type ShortcutPane = 'left' | 'right'
-  type MarkdownHistoryHandlers = { undo: () => boolean; redo: () => boolean }
 
   useAnalyticsIdentity()
 
@@ -970,18 +633,10 @@ function App() {
   useEffect(() => {
     if (selectedPath) setOpenFilePaths((prev) => prev.includes(selectedPath) ? prev : [...prev, selectedPath])
   }, [selectedPath])
-  const [, setFileContent] = useState<string>('')
-  const [editorContent, setEditorContent] = useState<string>('')
-  const editorContentRef = useRef<string>('')
   // The open deck's selected slide, reported by PptxEditor — the deck-kind
   // sibling of editorContentRef: what the middle pane currently SHOWS, read
   // when building each message's user context. slideNumber is 1-based.
   const deckStateRef = useRef<{ path: string; slideNumber: number; slideCount: number } | null>(null)
-  const [editorContentByPath, setEditorContentByPath] = useState<Record<string, string>>({})
-  const editorContentByPathRef = useRef<Map<string, string>>(new Map())
-  const [tree, setTree] = useState<TreeNode[]>([])
-  const [expandedPaths, setExpandedPaths] = useState<Set<string>>(new Set())
-  const [recentWikiFiles, setRecentWikiFiles] = useState<string[]>([])
   const [aboutOpen, setAboutOpen] = useState(false)
   const [isBrowserOpen, setIsBrowserOpen] = useState(false)
   // Spaces opens (the page, above) in the space last left, so a launch never
@@ -1026,10 +681,6 @@ function App() {
   // Folder being browsed inside the knowledge view (null = root overview).
   // Lives in ViewState so folder drill-down participates in back/forward history.
   const [knowledgeViewFolderPath, setKnowledgeViewFolderPath] = useState<string | null>(null)
-  const [googleDocPickerOpen, setGoogleDocPickerOpen] = useState(false)
-  const [googleDocPickerTargetFolder, setGoogleDocPickerTargetFolder] = useState('knowledge')
-  const [newPresentationOpen, setNewPresentationOpen] = useState(false)
-  const [newPresentationTargetFolder, setNewPresentationTargetFolder] = useState('knowledge')
   // Default landing view: the Assistant. No section open means the middle
   // pane falls through to full-screen chat, which IS the Assistant surface —
   // so Todo starts closed and is one click away in the nav.
@@ -1041,7 +692,6 @@ function App() {
   // read-view email query), so threads outside the synced inbox get real rows.
   const [emailInitialSearchQuery, setEmailInitialSearchQuery] = useState<string | null>(null)
   const [emailSearchQueryVersion, setEmailSearchQueryVersion] = useState(0)
-  const [baseConfigByPath, setBaseConfigByPath] = useState<Record<string, BaseConfig>>({})
   const [isRightPaneMaximized, setIsRightPaneMaximized] = useState(false)
   // Middle-pane collapse animation. Animating its max-width from 100% is janky:
   // 100% is relative to the parent (far wider than the pane's real width), so the
@@ -1076,12 +726,6 @@ function App() {
     if (!path) return
     deckStateRef.current = { path, slideNumber, slideCount }
   }, [])
-  const editorPathRef = useRef<string | null>(null)
-  const fileLoadRequestIdRef = useRef(0)
-  const initialContentByPathRef = useRef<Map<string, string>>(new Map())
-  const documentRevisionByPathRef = useRef<Map<string, number>>(new Map())
-  const externalChangeRevisionByPathRef = useRef<Map<string, number>>(new Map())
-  const untitledRenameReadyPathsRef = useRef<Set<string>>(new Set())
 
   // Pending app-navigation result to process once navigation functions are ready
   const pendingAppNavRef = useRef<Record<string, unknown> | null>(null)
@@ -1093,24 +737,6 @@ function App() {
     historyRef.current = next
     setViewHistory(next)
   }, [])
-
-  // Auto-save state
-  const [isSaving, setIsSaving] = useState(false)
-  const [lastSaved, setLastSaved] = useState<Date | null>(null)
-  const [googleDocSyncDirection, setGoogleDocSyncDirection] = useState<'up' | 'down' | null>(null)
-  const debouncedContent = useDebounce(editorContent, 500)
-  const initialContentRef = useRef<string>('')
-  const renameInProgressRef = useRef(false)
-
-  // Frontmatter state: store raw frontmatter per file path
-  const frontmatterByPathRef = useRef<Map<string, string | null>>(new Map())
-
-  // Version history state
-  const [versionHistoryPath, setVersionHistoryPath] = useState<string | null>(null)
-  const [viewingHistoricalVersion, setViewingHistoricalVersion] = useState<{
-    oid: string
-    content: string
-  } | null>(null)
 
   // Chat state
   const [, setMessage] = useState<string>('')
@@ -2821,11 +2447,6 @@ function App() {
   const [codeSessionLocks, setCodeSessionLocks] = useState<Record<string, { cwd: string; agent: 'claude' | 'codex'; codeModeEnabled?: boolean }>>({})
   const codeSessionLocksRef = useRef(codeSessionLocks)
   codeSessionLocksRef.current = codeSessionLocks
-  // Undo/redo handlers of the (single) mounted markdown editor.
-  const fileHistoryHandlersRef = useRef<MarkdownHistoryHandlers | null>(null)
-  // Bumped when a file's content is reloaded from disk behind the editor's
-  // back — remounts the editor session (clears undo history) for that path.
-  const [editorSessionByPath, setEditorSessionByPath] = useState<Record<string, number>>({})
 
   // Pending requests state
   const [, setPendingPermissionRequests] = useState<Map<string, z.infer<typeof ToolPermissionRequestEvent>>>(new Map())
@@ -2922,152 +2543,16 @@ function App() {
 
   // Background tasks state
 
-  // Keep selectedPathRef in sync for async guards
-  useEffect(() => {
-    selectedPathRef.current = selectedPath
-    if (!selectedPath) {
-      editorPathRef.current = null
-    }
-  }, [selectedPath])
-
-  // Keep active file visible in the Knowledge tree by auto-expanding its ancestor folders.
-  useEffect(() => {
-    if (!selectedPath) return
-    const ancestorDirs = getAncestorDirectoryPaths(selectedPath)
-    if (ancestorDirs.length === 0) return
-
-    setExpandedPaths((prev) => {
-      let changed = false
-      const next = new Set(prev)
-      for (const dirPath of ancestorDirs) {
-        if (!next.has(dirPath)) {
-          next.add(dirPath)
-          changed = true
-        }
-      }
-      return changed ? next : prev
-    })
-  }, [selectedPath])
+  // The Brain's file tree: loading, expansion, and the note lists built from it (app/use-knowledge-tree.ts).
+  const knowledgeTree = useKnowledgeTree({ selectedPath })
+  const { tree, setTree, setExpandedPaths, recentWikiFiles, loadDirectory, mentionableFiles,
+    knowledgeFilePaths, knowledgeFilePathsKey, visibleKnowledgeFiles } = knowledgeTree
 
   // Keep runIdRef in sync with runId state (for use in event handlers to avoid stale closures)
   useEffect(() => {
     runIdRef.current = runId
   }, [runId])
 
-  const setEditorCacheForPath = useCallback((path: string, content: string) => {
-    editorContentByPathRef.current.set(path, content)
-    setEditorContentByPath((prev) => {
-      if (prev[path] === content) return prev
-      return { ...prev, [path]: content }
-    })
-  }, [])
-
-  const bumpDocumentRevisionForPath = useCallback((path: string) => {
-    const revisions = documentRevisionByPathRef.current
-    revisions.set(path, (revisions.get(path) ?? 0) + 1)
-  }, [])
-
-  const setInitialContentForPath = useCallback((path: string, content: string) => {
-    initialContentByPathRef.current.set(path, content)
-    bumpDocumentRevisionForPath(path)
-  }, [bumpDocumentRevisionForPath])
-
-  const deleteInitialContentForPath = useCallback((path: string) => {
-    initialContentByPathRef.current.delete(path)
-    bumpDocumentRevisionForPath(path)
-  }, [bumpDocumentRevisionForPath])
-
-  const removeEditorCacheForPath = useCallback((path: string) => {
-    editorContentByPathRef.current.delete(path)
-    setEditorContentByPath((prev) => {
-      if (!(path in prev)) return prev
-      const next = { ...prev }
-      delete next[path]
-      return next
-    })
-  }, [])
-
-  const reloadMarkdownFileIntoEditor = useCallback(async (path: string) => {
-    const result = await window.ipc.invoke('workspace:readFile', { path, encoding: 'utf8' })
-    const { raw: fm, body } = splitFrontmatter(result.data)
-    frontmatterByPathRef.current.set(path, fm)
-    setFileContent(result.data)
-    setEditorContent(body)
-    setEditorCacheForPath(path, body)
-    editorContentRef.current = body
-    editorPathRef.current = path
-    setInitialContentForPath(path, body)
-    initialContentRef.current = body
-    setLastSaved(new Date())
-    setEditorSessionByPath((prev) => ({ ...prev, [path]: (prev[path] ?? 0) + 1 }))
-  }, [setEditorCacheForPath, setInitialContentForPath])
-
-  const handleEditorChange = useCallback((path: string, markdown: string) => {
-    setEditorCacheForPath(path, markdown)
-    const nextSelectedPath = selectedPathRef.current
-    if (nextSelectedPath !== path) {
-      return
-    }
-    // Avoid clobbering editorPath during rapid transitions (e.g. autosave rename) where refs may lag a tick.
-    if (!editorPathRef.current || (nextSelectedPath && editorPathRef.current === nextSelectedPath)) {
-      editorPathRef.current = nextSelectedPath
-    }
-    editorContentRef.current = markdown
-    setEditorContent(markdown)
-  }, [setEditorCacheForPath])
-
-  const syncGoogleDocDown = useCallback(async (targetPath?: string) => {
-    const path = targetPath ?? selectedPathRef.current
-    if (!path || !path.startsWith('knowledge/') || !path.endsWith('.md')) return
-
-    setGoogleDocSyncDirection('down')
-    try {
-      await window.ipc.invoke('google-docs:refreshSnapshot', { path })
-      await reloadMarkdownFileIntoEditor(path)
-      toast.success('Pulled latest Google Doc')
-    } catch (err) {
-      console.error('Failed to sync Google Doc down:', err)
-      toast.error(err instanceof Error ? err.message : 'Failed to pull Google Doc')
-    } finally {
-      setGoogleDocSyncDirection(null)
-    }
-  }, [reloadMarkdownFileIntoEditor])
-
-  const syncGoogleDocUp = useCallback(async (targetPath?: string) => {
-    const path = targetPath ?? selectedPathRef.current
-    if (!path || !path.startsWith('knowledge/') || !path.endsWith('.md')) return
-
-    const body = editorContentByPathRef.current.get(path) ?? editorContentRef.current
-    const markdown = joinFrontmatter(frontmatterByPathRef.current.get(path) ?? null, body)
-    setGoogleDocSyncDirection('up')
-    try {
-      let result = await window.ipc.invoke('google-docs:sync', { path, markdown })
-      if (result.conflict) {
-        // The kit's confirm (2026-12-10): it was the operating system's pop-up.
-        const overwrite = await confirm({
-          title: 'Overwrite the Google Doc?',
-          description: 'It changed since your last sync. Overwrite it with your local version, or cancel to keep the remote copy (Sync down pulls it first).',
-          confirmLabel: 'Overwrite',
-          destructive: true,
-        })
-        if (!overwrite) {
-          toast.info('Sync up cancelled — remote Google Doc is unchanged')
-          return
-        }
-        result = await window.ipc.invoke('google-docs:sync', { path, markdown, force: true })
-      }
-      if (!result.synced) {
-        throw new Error(result.error || 'This note is not linked to a Google Doc.')
-      }
-      await reloadMarkdownFileIntoEditor(path)
-      toast.success('Pushed changes to Google Doc')
-    } catch (err) {
-      console.error('Failed to sync Google Doc up:', err)
-      toast.error(err instanceof Error ? err.message : 'Failed to push Google Doc')
-    } finally {
-      setGoogleDocSyncDirection(null)
-    }
-  }, [reloadMarkdownFileIntoEditor, confirm])
   // Keep processingRunIdsRef in sync for use in async callbacks
   useEffect(() => {
     processingRunIdsRef.current = processingRunIds
@@ -3095,447 +2580,6 @@ function App() {
       streamingBuffersRef.current.delete(runId)
     }
   }, [runId, processingRunIds])
-
-  // Load directory tree (knowledge + bases)
-  const loadDirectory = useCallback(async () => {
-    try {
-      const [knowledgeResult, basesResult] = await Promise.all([
-        window.ipc.invoke('workspace:readdir', {
-          path: 'knowledge',
-          opts: { recursive: true, includeHidden: false, includeStats: true }
-        }),
-        window.ipc.invoke('workspace:readdir', {
-          path: 'bases',
-          opts: { recursive: false, includeHidden: false, includeStats: true }
-        }).catch(() => [] as DirEntry[]),
-      ])
-      const knowledgeTree = flattenMeetingsTree(buildTree(knowledgeResult))
-      const basesChildren: TreeNode[] = (basesResult as DirEntry[])
-        .filter((e) => e.name.endsWith('.base'))
-        .map((e) => ({ ...e, kind: 'file' as const }))
-      if (basesChildren.length > 0) {
-        const basesFolder: TreeNode = {
-          name: 'Bases',
-          path: 'bases',
-          kind: 'dir',
-          children: basesChildren,
-        }
-        return [...knowledgeTree, basesFolder]
-      }
-      return knowledgeTree
-    } catch (err) {
-      console.error('Failed to load directory:', err)
-      return []
-    }
-  }, [])
-
-  // Ensure bases/ and knowledge/Notes/ directories exist on startup
-  useEffect(() => {
-    window.ipc.invoke('workspace:mkdir', { path: 'bases', recursive: true })
-      .catch((err: unknown) => console.error('Failed to ensure bases directory:', err))
-    window.ipc.invoke('workspace:mkdir', { path: 'knowledge/Notes', recursive: true })
-      .catch((err: unknown) => console.error('Failed to ensure Notes directory:', err))
-  }, [])
-
-  // Load initial tree
-  useEffect(() => {
-    loadDirectory().then(setTree)
-  }, [loadDirectory])
-
-  // Listen to workspace change events
-  useEffect(() => {
-    const cleanup = window.ipc.on('workspace:didChange', async (event) => {
-      loadDirectory().then(setTree)
-
-      const changedPath = event.type === 'changed' ? event.path : null
-      const changedPaths = (event.type === 'bulkChanged' ? event.paths : []) ?? []
-      const eventPaths = (() => {
-        if (event.type === 'changed') return [event.path]
-        if (event.type === 'bulkChanged') return event.paths ?? []
-        if (event.type === 'moved') return [event.from, event.to]
-        if (event.type === 'created' || event.type === 'deleted') return [event.path]
-        return []
-      })()
-      const selectedPathAtEvent = selectedPathRef.current
-      if (event.type === 'moved') {
-        const movedPath = (path: string) => path === event.from || path.startsWith(`${event.from}/`)
-          ? event.to + path.slice(event.from.length) : path
-        setOpenFilePaths((prev) => [...new Set(prev.map(movedPath))])
-        if (selectedPathAtEvent && selectedPathAtEvent.startsWith(`${event.from}/`)) setSelectedPath(movedPath(selectedPathAtEvent))
-      } else if (event.type === 'deleted') {
-        setOpenFilePaths((prev) => prev.filter((path) => path !== event.path && !path.startsWith(`${event.path}/`)))
-        if (selectedPathAtEvent && (selectedPathAtEvent === event.path || selectedPathAtEvent.startsWith(`${event.path}/`))) {
-          // The open file went away: Brain, where it was (unless the page has already moved on).
-          setPage((prev) => (prev?.kind === 'file' ? { kind: 'section', section: 'knowledge' } : prev))
-        }
-      }
-
-      // Initial hydration owns its read until editorPath/baseline are ready.
-      // Record every Markdown event so that loader can detect an in-flight
-      // stale snapshot and repeat the read instead of losing this notification.
-      for (const path of new Set(eventPaths)) {
-        if (!path.endsWith('.md')) continue
-        const revisions = externalChangeRevisionByPathRef.current
-        revisions.set(path, (revisions.get(path) ?? 0) + 1)
-      }
-
-      // Reload background tasks if agent-schedule.json changed
-      if (
-        changedPath === 'config/agent-schedule.json'
-        || changedPaths.includes('config/agent-schedule.json')
-      ) {
-        loadBackgroundTasks()
-      }
-
-      // Reload bg-task summaries if anything under bg-tasks/ changed
-      if (
-        eventPaths.some((p) => p === 'bg-tasks' || p.startsWith('bg-tasks/'))
-      ) {
-        loadBgTaskSummaries()
-      }
-
-      // Invalidate cached content for files changed outside the active editor.
-      // This prevents stale backlinks after rename-rewrite passes touch many files.
-      for (const path of eventPaths) {
-        if (!path.endsWith('.md')) continue
-        if (selectedPathAtEvent && path === selectedPathAtEvent) continue
-        removeEditorCacheForPath(path)
-        deleteInitialContentForPath(path)
-      }
-
-      // Keep selection stable if a file is moved externally.
-      if (
-        event.type === 'moved'
-        && selectedPathAtEvent
-        && event.from === selectedPathAtEvent
-      ) {
-        setSelectedPath(event.to)
-      }
-
-      // Reload current file if it was changed externally
-      if (!selectedPathAtEvent) return
-      const pathToReload = selectedPathAtEvent
-
-      const isCurrentFileChanged =
-        changedPath === pathToReload || changedPaths.includes(pathToReload)
-
-      if (isCurrentFileChanged) {
-        await reloadCleanActiveMarkdownAfterExternalChange({
-          path: pathToReload,
-          getSelectedPath: () => selectedPathRef.current,
-          getEditorPath: () => editorPathRef.current,
-          getEditorContent: () => editorContentRef.current,
-          getBaseline: () => initialContentByPathRef.current.get(pathToReload),
-          getDocumentRevision: () => documentRevisionByPathRef.current.get(pathToReload) ?? 0,
-          invalidateCache: () => {
-            removeEditorCacheForPath(pathToReload)
-          },
-          beginRequest: () => (fileLoadRequestIdRef.current += 1),
-          isCurrentRequest: (requestId) => fileLoadRequestIdRef.current === requestId,
-          readFile: () => window.ipc.invoke('workspace:readFile', { path: pathToReload }),
-          getDiskEditorContent: (data) => splitFrontmatter(data).body,
-          applyReload: (data) => {
-            setFileContent(data)
-            const { raw: fm, body } = splitFrontmatter(data)
-            frontmatterByPathRef.current.set(pathToReload, fm)
-            setEditorContent(body)
-            setEditorCacheForPath(pathToReload, body)
-            editorContentRef.current = body
-            editorPathRef.current = pathToReload
-            setInitialContentForPath(pathToReload, body)
-            initialContentRef.current = body
-          },
-          applyUnchangedReload: (data) => {
-            setFileContent(data)
-            const { raw: fm, body } = splitFrontmatter(data)
-            frontmatterByPathRef.current.set(pathToReload, fm)
-            setEditorCacheForPath(pathToReload, body)
-            setInitialContentForPath(pathToReload, body)
-            initialContentRef.current = body
-          },
-          onReadError: (error) => console.error('Failed to reload externally changed file:', error),
-        })
-      }
-    })
-    return cleanup
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [deleteInitialContentForPath, loadDirectory, removeEditorCacheForPath, setEditorCacheForPath, setInitialContentForPath])
-
-  // Load file content when selected
-  useEffect(() => {
-    const requestId = (fileLoadRequestIdRef.current += 1)
-    if (!selectedPath) {
-      setFileContent('')
-      setEditorContent('')
-      editorContentRef.current = ''
-      initialContentRef.current = ''
-      setLastSaved(null)
-      return
-    }
-    if (selectedPath === BASES_DEFAULT_TAB_PATH) {
-      // Virtual default base — no file to load, use DEFAULT_BASE_CONFIG
-      if (!baseConfigByPath[selectedPath]) {
-        setBaseConfigByPath((prev) => ({ ...prev, [selectedPath]: { ...DEFAULT_BASE_CONFIG } }))
-      }
-      return
-    }
-    if (selectedPath.endsWith('.base')) {
-      // Load base config from file only if not already cached
-      if (!baseConfigByPath[selectedPath]) {
-        window.ipc.invoke('workspace:readFile', { path: selectedPath, encoding: 'utf8' })
-          .then((result: { data: string }) => {
-            try {
-              const parsed = JSON.parse(result.data) as BaseConfig
-              setBaseConfigByPath((prev) => ({ ...prev, [selectedPath]: parsed }))
-            } catch {
-              setBaseConfigByPath((prev) => ({ ...prev, [selectedPath]: { ...DEFAULT_BASE_CONFIG } }))
-            }
-          })
-          .catch(() => {
-            setBaseConfigByPath((prev) => ({ ...prev, [selectedPath]: { ...DEFAULT_BASE_CONFIG } }))
-          })
-      }
-      return
-    }
-    if (selectedPath.endsWith('.md')) {
-      const cachedContent = editorContentByPathRef.current.get(selectedPath)
-      const hasBaseline = initialContentByPathRef.current.has(selectedPath)
-      // Only trust cache after we've loaded/saved this file at least once.
-      // This avoids a first-open race where an early empty editor update can poison the cache.
-      if (cachedContent !== undefined && hasBaseline) {
-        setFileContent(cachedContent)
-        setEditorContent(cachedContent)
-        editorContentRef.current = cachedContent
-        editorPathRef.current = selectedPath
-        initialContentRef.current = initialContentByPathRef.current.get(selectedPath) ?? cachedContent
-        return
-      }
-    }
-    const pathToLoad = selectedPath
-    // Only the markdown editor still consumes fileContent. Every other viewer
-    // (media + UnsupportedFileViewer) self-loads, so skip the generic UTF-8
-    // loader to avoid double-fetching and to avoid slurping binary bytes.
-    if (!pathToLoad.endsWith('.md')) {
-      setFileContent('')
-      return
-    }
-    let cancelled = false
-    ;(async () => {
-      try {
-        // For .md files (from the knowledge tree), skip stat and read directly.
-        // For other file types, stat first to check if it's a file vs directory.
-        const isKnownFile = pathToLoad.endsWith('.md')
-        if (!isKnownFile) {
-          const stat = await window.ipc.invoke('workspace:stat', { path: pathToLoad })
-          if (cancelled || fileLoadRequestIdRef.current !== requestId || selectedPathRef.current !== pathToLoad) return
-          if (stat.kind !== 'file') {
-            setFileContent('')
-            setEditorContent('')
-            editorContentRef.current = ''
-            initialContentRef.current = ''
-            return
-          }
-        }
-        const result = await readFileAfterExternalChangesSettle({
-          getExternalRevision: () => externalChangeRevisionByPathRef.current.get(pathToLoad) ?? 0,
-          isCurrent: () => (
-            !cancelled
-            && fileLoadRequestIdRef.current === requestId
-            && selectedPathRef.current === pathToLoad
-          ),
-          readFile: () => window.ipc.invoke('workspace:readFile', { path: pathToLoad }),
-        })
-        if (!result) return
-        setFileContent(result.data)
-        const { raw: fm, body } = splitFrontmatter(result.data)
-        frontmatterByPathRef.current.set(pathToLoad, fm)
-        const normalizeForCompare = (s: string) => s.split('\n').map(line => line.trimEnd()).join('\n').trim()
-        const isSameEditorFile = editorPathRef.current === pathToLoad
-        const knownBaseline = initialContentByPathRef.current.get(pathToLoad)
-        const hasKnownBaseline = knownBaseline !== undefined
-        const hasUnsavedEdits =
-          hasKnownBaseline
-          && normalizeForCompare(editorContentRef.current) !== normalizeForCompare(knownBaseline)
-        const shouldPreserveActiveDraft = isSameEditorFile && hasUnsavedEdits
-        if (!shouldPreserveActiveDraft) {
-          setEditorContent(body)
-          if (pathToLoad.endsWith('.md')) {
-            setEditorCacheForPath(pathToLoad, body)
-          }
-          editorContentRef.current = body
-          editorPathRef.current = pathToLoad
-          setInitialContentForPath(pathToLoad, body)
-          initialContentRef.current = body
-          setLastSaved(null)
-        } else {
-          // Still update the editor's path so subsequent autosaves write to the correct file.
-          editorPathRef.current = pathToLoad
-        }
-      } catch (err) {
-        console.error('Failed to load file:', err)
-        if (!cancelled && fileLoadRequestIdRef.current === requestId && selectedPathRef.current === pathToLoad) {
-          setFileContent('')
-          setEditorContent('')
-          editorContentRef.current = ''
-          initialContentRef.current = ''
-        }
-      }
-    })()
-    return () => {
-      cancelled = true
-    }
-  }, [selectedPath, setEditorCacheForPath, setInitialContentForPath])
-
-  // Track recently opened markdown files for wiki links
-  useEffect(() => {
-    if (!selectedPath || !selectedPath.endsWith('.md')) return
-    const wikiPath = stripKnowledgePrefix(selectedPath)
-    setRecentWikiFiles((prev) => {
-      const next = [wikiPath, ...prev.filter((path) => path !== wikiPath)]
-      return next.slice(0, 50)
-    })
-  }, [selectedPath])
-
-  // Auto-save when content changes
-  useEffect(() => {
-    const pathAtStart = editorPathRef.current
-    if (!pathAtStart || !pathAtStart.endsWith('.md')) return
-
-    const baseline = initialContentByPathRef.current.get(pathAtStart) ?? initialContentRef.current
-    if (debouncedContent === baseline) return
-    if (!debouncedContent) return
-    if (selectedPathRef.current === pathAtStart && debouncedContent !== editorContentRef.current) return
-
-    const saveFile = async () => {
-      const wasActiveAtStart = selectedPathRef.current === pathAtStart
-      if (wasActiveAtStart) setIsSaving(true)
-      let pathToSave = pathAtStart
-      let contentToSave = joinFrontmatter(frontmatterByPathRef.current.get(pathAtStart) ?? null, debouncedContent)
-      let renamedFrom: string | null = null
-      let renamedTo: string | null = null
-      try {
-        // Only rename the currently active file (avoids renaming/jumping while user switches rapidly)
-        if (
-          wasActiveAtStart &&
-          selectedPathRef.current === pathAtStart &&
-          !renameInProgressRef.current &&
-          pathAtStart.startsWith('knowledge/')
-        ) {
-          const currentBase = getBaseName(pathAtStart)
-          if (isUntitledPlaceholderName(currentBase)) {
-            const headingTitle = getHeadingTitle(debouncedContent)
-            const desiredName = headingTitle ? sanitizeHeadingForFilename(headingTitle) : null
-            const shouldAutoRename = untitledRenameReadyPathsRef.current.has(pathAtStart)
-            if (shouldAutoRename && desiredName && desiredName !== currentBase) {
-              const parentDir = pathAtStart.split('/').slice(0, -1).join('/')
-              let targetPath = `${parentDir}/${desiredName}.md`
-              if (targetPath !== pathAtStart) {
-                let suffix = 1
-                while (true) {
-                  const exists = await window.ipc.invoke('workspace:exists', { path: targetPath })
-                  if (!exists.exists) break
-                  targetPath = `${parentDir}/${desiredName}-${suffix}.md`
-                  suffix += 1
-                }
-                renameInProgressRef.current = true
-                await window.ipc.invoke('workspace:rename', { from: pathAtStart, to: targetPath })
-                pathToSave = targetPath
-                const rewrittenBody = rewriteWikiLinksForRenamedFileInMarkdown(
-                  debouncedContent,
-                  pathAtStart,
-                  targetPath
-                )
-                contentToSave = joinFrontmatter(frontmatterByPathRef.current.get(pathAtStart) ?? null, rewrittenBody)
-                renamedFrom = pathAtStart
-                renamedTo = targetPath
-                editorPathRef.current = targetPath
-                untitledRenameReadyPathsRef.current.delete(pathAtStart)
-                // Migrate frontmatter entry
-                const fmEntry = frontmatterByPathRef.current.get(pathAtStart)
-                frontmatterByPathRef.current.delete(pathAtStart)
-                frontmatterByPathRef.current.set(targetPath, fmEntry ?? null)
-                deleteInitialContentForPath(pathAtStart)
-                const cachedContent = editorContentByPathRef.current.get(pathAtStart)
-                if (cachedContent !== undefined) {
-                  const rewrittenCachedContent = rewriteWikiLinksForRenamedFileInMarkdown(
-                    cachedContent,
-                    pathAtStart,
-                    targetPath
-                  )
-                  editorContentByPathRef.current.delete(pathAtStart)
-                  editorContentByPathRef.current.set(targetPath, rewrittenCachedContent)
-                  setEditorContentByPath((prev) => {
-                    const oldContent = prev[pathAtStart]
-                    if (oldContent === undefined) return prev
-                    const next = { ...prev }
-                    delete next[pathAtStart]
-                    next[targetPath] = rewriteWikiLinksForRenamedFileInMarkdown(
-                      oldContent,
-                      pathAtStart,
-                      targetPath
-                    )
-                    return next
-                  })
-                }
-                if (selectedPathRef.current === pathAtStart) {
-                  const bodyForEditor = splitFrontmatter(contentToSave).body
-                  editorContentRef.current = bodyForEditor
-                  setEditorContent(bodyForEditor)
-                }
-              }
-            }
-          }
-        }
-        await window.ipc.invoke('workspace:writeFile', {
-          path: pathToSave,
-          data: contentToSave,
-          opts: { encoding: 'utf8' }
-        })
-        analytics.noteEdited(pathToSave)
-        // Store body-only baseline (matches what debouncedContent compares against)
-        setInitialContentForPath(pathToSave, splitFrontmatter(contentToSave).body)
-
-        // If we renamed the active file, update state/history AFTER the write completes so the editor
-        // doesn't reload stale on-disk content mid-typing (which can drop the latest character).
-        if (renamedFrom && renamedTo) {
-          const fromPath = renamedFrom
-          const toPath = renamedTo
-          const replaceRenamedPath = (stack: ViewState[]) =>
-            stack.map((v) => (v.type === 'file' && v.path === fromPath ? ({ type: 'file', path: toPath } satisfies ViewState) : v))
-          setHistory({
-            back: replaceRenamedPath(historyRef.current.back),
-            forward: replaceRenamedPath(historyRef.current.forward),
-          })
-
-          if (selectedPathRef.current === fromPath) {
-            setSelectedPath(toPath)
-          }
-        }
-
-        // Only update "current file" UI state if we're still on this file
-        if (selectedPathRef.current === pathAtStart || selectedPathRef.current === pathToSave) {
-          initialContentRef.current = splitFrontmatter(contentToSave).body
-          setLastSaved(new Date())
-        }
-      } catch (err) {
-        sayFailed('Could not save the note', err)
-      } finally {
-        renameInProgressRef.current = false
-        if (wasActiveAtStart && (selectedPathRef.current === pathAtStart || selectedPathRef.current === pathToSave)) {
-          setIsSaving(false)
-        }
-      }
-    }
-    saveFile()
-  }, [debouncedContent, deleteInitialContentForPath, setHistory, setInitialContentForPath, setSelectedPath])
-
-  // Close version history panel when switching files
-  useEffect(() => {
-    if (versionHistoryPath && selectedPath !== versionHistoryPath) {
-      setVersionHistoryPath(null)
-      setViewingHistoricalVersion(null)
-    }
-  }, [selectedPath, versionHistoryPath])
 
   // Load runs list (all pages)
   const loadRuns = useCallback(async () => {
@@ -3603,6 +2647,18 @@ function App() {
   // Mini App to auto-open in the Mini Apps view (set by app-navigation open-app).
   const [appInitialId, setAppInitialId] = useState<string | null>(null)
   const [appIdVersion, setAppIdVersion] = useState(0)
+  // The open file's editor: load, auto-save, external changes, Google Doc sync, versions, bases (app/use-file-editor.ts).
+  const editor = useFileEditor({
+    selectedPath, selectedPathRef, setSelectedPath, setPage, setOpenFilePaths, setHistory, historyRef, confirm,
+    loadDirectory, setTree, loadBackgroundTasks, loadBgTaskSummaries,
+  })
+  const {
+    editorContent, editorContentByPath, editorContentRef, editorPathRef, initialContentRef, frontmatterByPathRef,
+    untitledRenameReadyPathsRef, fileHistoryHandlersRef, editorSessionByPath, setInitialContentForPath,
+    handleEditorChange, isSaving, lastSaved, googleDocSyncDirection, syncGoogleDocDown, syncGoogleDocUp,
+    versionHistoryPath, setVersionHistoryPath, viewingHistoricalVersion, setViewingHistoricalVersion,
+    baseConfigByPath, setBaseConfigByPath, handleBaseConfigChange, saveTabMarkdown, handleImageUpload,
+  } = editor
   // Switch the active session. The useSessionChat hook loads and follows the
   // conversation; this only resets composer/tab state.
   const loadRun = useCallback(async (id: string) => {
@@ -5539,19 +4595,6 @@ function App() {
     void navigateToView({ type: 'file', path })
   }, [navigateToView])
 
-  const saveTabMarkdown = useCallback(async (paths: string[]) => {
-    for (const path of paths) {
-      if (!path.endsWith('.md')) continue
-      const content = editorContentByPathRef.current.get(path)
-      const baseline = initialContentByPathRef.current.get(path)
-      if (content === undefined || baseline === undefined || content === baseline) continue
-      await window.ipc.invoke('workspace:writeFile', {
-        path, data: joinFrontmatter(frontmatterByPathRef.current.get(path) ?? null, content),
-      })
-      setInitialContentForPath(path, content)
-    }
-  }, [setInitialContentForPath])
-
   const switchFileTab = useCallback((path: string) => {
     const request = ++fileTabNavigationRef.current
     void (async () => {
@@ -5753,10 +4796,6 @@ function App() {
     })
   }, [])
 
-  const handleBaseConfigChange = useCallback((path: string, config: BaseConfig) => {
-    setBaseConfigByPath((prev) => ({ ...prev, [path]: config }))
-  }, [])
-
   const handleBaseSave = useCallback(async (path: string, name: string | null) => {
     const isDefault = path === BASES_DEFAULT_TAB_PATH
     const config = baseConfigByPath[path] ?? DEFAULT_BASE_CONFIG
@@ -5790,7 +4829,7 @@ function App() {
         sayFailed('Could not save the base', err)
       }
     }
-  }, [baseConfigByPath, loadDirectory, navigateToView])
+  }, [baseConfigByPath, loadDirectory, navigateToView, setBaseConfigByPath, setTree])
 
   // External search set by app-navigation tool (passed to BasesView)
   const [externalBaseSearch, setExternalBaseSearch] = useState<string | undefined>(undefined)
@@ -6070,45 +5109,6 @@ function App() {
     }
   }, [sessionChat.chatState?.conversation, runId, navigateToView])
 
-  // Handle image upload for the markdown editor
-  const handleImageUpload = useCallback(async (file: File): Promise<string | null> => {
-    try {
-      // Read file as data URL (includes mime type)
-      const dataUrl = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader()
-        reader.onload = () => resolve(reader.result as string)
-        reader.onerror = reject
-        reader.readAsDataURL(file)
-      })
-
-      // Also save to .assets folder for persistence
-      const timestamp = Date.now()
-      const extension = file.name.split('.').pop() || 'png'
-      const filename = `image-${timestamp}.${extension}`
-      const assetsPath = 'knowledge/.assets'
-      const imagePath = `${assetsPath}/${filename}`
-
-      try {
-        // Extract base64 data (remove data URL prefix)
-        const base64Data = dataUrl.split(',')[1]
-        await window.ipc.invoke('workspace:writeFile', {
-          path: imagePath,
-          data: base64Data,
-          opts: { encoding: 'base64', mkdirp: true }
-        })
-      } catch (err) {
-        // Best effort: the image still shows, from its data URL, and the note keeps it.
-        console.error('Failed to save image to disk:', err)
-      }
-
-      // Return data URL for immediate display in editor
-      return dataUrl
-    } catch (error) {
-      sayFailed('Could not add the image', error)
-      return null
-    }
-  }, [])
-
   // Keyboard shortcut: Ctrl+L to toggle main chat view
   // The call button on a chat means "float THIS chat": it reads as End call
   // only on the chat the live call is actually bound to; on any other chat
@@ -6126,132 +5126,6 @@ function App() {
 
   // Keyboard shortcut: Cmd+N / Ctrl+N opens a new chat tab.
   useShortcut('newChat', () => handleNewChatTab())
-
-  // Route undo/redo to the open markdown editor (prevents browser undo).
-  // Exception (shortcuts): ⌘Z goes to the note's editor only while a note is open, and Ctrl+Y redoes off a Mac.
-  useEffect(() => {
-    const handleHistoryKeyDown = (e: KeyboardEvent) => {
-      const mod = e.metaKey || e.ctrlKey
-      if (!mod || e.altKey) return
-
-      const key = e.key.toLowerCase()
-      const wantsUndo = key === 'z' && !e.shiftKey
-      const wantsRedo = (key === 'z' && e.shiftKey) || (!isMac && key === 'y')
-      if (!wantsUndo && !wantsRedo) return
-
-      if (!selectedPath || !selectedPath.endsWith('.md')) return
-
-      const target = e.target as EventTarget | null
-      if (target instanceof HTMLElement) {
-        const inTipTapEditor = Boolean(target.closest('.tiptap-editor'))
-        const inOtherTextInput = (
-          target instanceof HTMLInputElement
-          || target instanceof HTMLTextAreaElement
-          || target.isContentEditable
-        ) && !inTipTapEditor
-        if (inOtherTextInput) return
-      }
-
-      const handlers = fileHistoryHandlersRef.current
-      if (!handlers) return
-
-      e.preventDefault()
-      e.stopPropagation()
-      if (wantsUndo) {
-        handlers.undo()
-      } else {
-        handlers.redo()
-      }
-    }
-
-    document.addEventListener('keydown', handleHistoryKeyDown, true)
-    return () => document.removeEventListener('keydown', handleHistoryKeyDown, true)
-    // isMac is a module constant now (lib/shortcut), not a component value.
-  }, [selectedPath])
-
-  const toggleExpand = (path: string, kind: 'file' | 'dir') => {
-    if (kind === 'file') {
-      navigateToFile(path)
-      return
-    }
-
-    // Top-level knowledge folders open as a bases view with folder filter
-    const parts = path.split('/')
-    if (parts.length === 2 && parts[0] === 'knowledge') {
-      const folderName = parts[1]
-      const folderCfg = FOLDER_BASE_CONFIGS[folderName]
-      setBaseConfigByPath((prev) => ({
-        ...prev,
-        [BASES_DEFAULT_TAB_PATH]: {
-          ...DEFAULT_BASE_CONFIG,
-          name: folderName,
-          filters: [{ category: 'folder', value: folderName }],
-          ...(folderCfg && {
-            visibleColumns: folderCfg.visibleColumns,
-            sort: folderCfg.sort,
-          }),
-        },
-      }))
-      if (isFullScreenChat) setIsRightPaneMaximized(false)
-      void navigateToView({ type: 'file', path: BASES_DEFAULT_TAB_PATH })
-      return
-    }
-
-    const newExpanded = new Set(expandedPaths)
-    if (newExpanded.has(path)) {
-      newExpanded.delete(path)
-    } else {
-      newExpanded.add(path)
-    }
-    setExpandedPaths(newExpanded)
-  }
-
-  // Knowledge quick actions
-  const knowledgeFiles = React.useMemo(() => {
-    const files = collectFilePaths(tree).filter((path) => path.endsWith('.md'))
-    return Array.from(new Set(files.map(stripKnowledgePrefix)))
-  }, [tree])
-  // Chat @-mention candidates: notes plus spreadsheets (the assistant reads
-  // workbooks via its spreadsheet/parse tools). Wiki links and the graph stay
-  // markdown-only via knowledgeFiles above.
-  const mentionableFiles = React.useMemo(() => {
-    const files = collectFilePaths(tree).filter(
-      (path) => path.endsWith('.md') || getViewerType(path) === 'spreadsheet',
-    )
-    return Array.from(new Set(files.map(stripKnowledgePrefix)))
-  }, [tree])
-  const knowledgeFilePaths = React.useMemo(() => (
-    knowledgeFiles.reduce<string[]>((acc, filePath) => {
-      const resolved = toKnowledgePath(filePath)
-      if (resolved) acc.push(resolved)
-      return acc
-    }, [])
-  ), [knowledgeFiles])
-  const knowledgeFilePathsKey = knowledgeFilePaths.join('\n')
-
-  // Compute visible files (files whose parent directories are expanded)
-  const visibleKnowledgeFiles = React.useMemo(() => {
-    const visible: string[] = []
-    const isPathVisible = (path: string) => {
-      const parts = path.split('/')
-      // Root level files in knowledge are always visible
-      if (parts.length <= 2) return true
-      // Check if all parent directories are expanded
-      for (let i = 1; i < parts.length - 1; i++) {
-        const parentPath = parts.slice(0, i + 1).join('/')
-        if (!expandedPaths.has(parentPath)) return false
-      }
-      return true
-    }
-
-    for (const file of mentionableFiles) {
-      const fullPath = toKnowledgePath(file)
-      if (fullPath && isPathVisible(fullPath)) {
-        visible.push(file)
-      }
-    }
-    return visible
-  }, [mentionableFiles, expandedPaths])
 
   // Load workspace root on mount
   useEffect(() => {
@@ -6287,186 +5161,15 @@ function App() {
     if (SPACES_ENABLED) void openSpaces()
   }, [openSpaces])
 
-  const knowledgeActions = React.useMemo(() => ({
-    createNote: async (parentPath: string = 'knowledge') => {
-      try {
-        let index = 0
-        let name = untitledBaseName
-        let fullPath = `${parentPath}/${name}.md`
-        while (index < 1000) {
-          const exists = await window.ipc.invoke('workspace:exists', { path: fullPath })
-          if (!exists.exists) break
-          index += 1
-          name = `${untitledBaseName}-${index}`
-          fullPath = `${parentPath}/${name}.md`
-        }
-        await window.ipc.invoke('workspace:writeFile', {
-          path: fullPath,
-          data: `# ${name}\n\n`,
-          opts: { encoding: 'utf8' }
-        })
-        analytics.noteCreated()
-        setExpandedPaths(prev => new Set([...prev, parentPath]))
-        navigateToFile(fullPath)
-      } catch (err) {
-        console.error('Failed to create note:', err)
-        throw err
-      }
-    },
-    addGoogleDoc: (parentPath: string = 'knowledge') => {
-      setGoogleDocPickerTargetFolder(parentPath)
-      setGoogleDocPickerOpen(true)
-    },
-    createPresentation: (parentPath: string = 'knowledge') => {
-      setNewPresentationTargetFolder(parentPath)
-      setNewPresentationOpen(true)
-    },
-    createFolder: async (parentPath: string = 'knowledge'): Promise<string> => {
-      try {
-        let index = 1
-        let name = 'New folder'
-        let fullPath = `${parentPath}/${name}`
-        while (index < 1000) {
-          const exists = await window.ipc.invoke('workspace:exists', { path: fullPath })
-          if (!exists.exists) break
-          index += 1
-          name = `New folder ${index}`
-          fullPath = `${parentPath}/${name}`
-        }
-        await window.ipc.invoke('workspace:mkdir', {
-          path: fullPath,
-          recursive: true
-        })
-        setExpandedPaths(prev => new Set([...prev, parentPath]))
-        return fullPath
-      } catch (err) {
-        console.error('Failed to create folder:', err)
-        throw err
-      }
-    },
-    openGraph: () => {
-      // From chat-only landing state, open graph directly in full knowledge view.
-      if (isFullScreenChat) setIsRightPaneMaximized(false)
-      void navigateToView({ type: 'graph' })
-    },
-    openBases: () => {
-      if (isFullScreenChat) setIsRightPaneMaximized(false)
-      void navigateToView({ type: 'file', path: BASES_DEFAULT_TAB_PATH })
-    },
-    openWorkspaceAt: (path?: string) => {
-      if (isFullScreenChat) setIsRightPaneMaximized(false)
-      openProjects(path)
-    },
-    openKnowledgeView: () => {
-      // Open in the middle pane without touching the chat sidebar — leave it
-      // open or closed exactly as the user had it (matches Email/Meetings).
-      void navigateToView({ type: 'knowledge-view' })
-    },
-    createWorkspace: async (name: string): Promise<string> => {
-      const trimmed = name.trim()
-      if (!trimmed) throw new Error('Name is required')
-      if (trimmed.includes('/')) throw new Error('Name cannot contain "/"')
-      const rootExists = await window.ipc.invoke('workspace:exists', { path: WORKSPACE_ROOT })
-      if (!rootExists.exists) {
-        await window.ipc.invoke('workspace:mkdir', { path: WORKSPACE_ROOT, recursive: true })
-      }
-      const target = `${WORKSPACE_ROOT}/${trimmed}`
-      const exists = await window.ipc.invoke('workspace:exists', { path: target })
-      if (exists.exists) {
-        throw new Error(`A project named "${trimmed}" already exists`)
-      }
-      await window.ipc.invoke('workspace:mkdir', { path: target, recursive: true })
-      await window.ipc.invoke('codeProject:add', { path: target })
-      return target
-    },
-    expandAll: () => setExpandedPaths(new Set(collectDirPaths(tree))),
-    collapseAll: () => setExpandedPaths(new Set()),
-    rename: async (oldPath: string, newName: string, isDir: boolean) => {
-      try {
-        const parts = oldPath.split('/')
-        // For files, ensure .md extension
-        const finalName = isDir ? newName : (newName.endsWith('.md') ? newName : `${newName}.md`)
-        parts[parts.length - 1] = finalName
-        const newPath = parts.join('/')
-        await window.ipc.invoke('workspace:rename', { from: oldPath, to: newPath })
-        untitledRenameReadyPathsRef.current.delete(oldPath)
-        const rewriteForRename = (content: string) =>
-          isDir ? content : rewriteWikiLinksForRenamedFileInMarkdown(content, oldPath, newPath)
-        if (editorPathRef.current === oldPath) {
-          editorPathRef.current = newPath
-        }
-        // Migrate frontmatter entry
-        const fmEntry = frontmatterByPathRef.current.get(oldPath)
-        if (fmEntry !== undefined) {
-          frontmatterByPathRef.current.delete(oldPath)
-          frontmatterByPathRef.current.set(newPath, fmEntry)
-        }
-        const baseline = initialContentByPathRef.current.get(oldPath)
-        if (baseline !== undefined) {
-          deleteInitialContentForPath(oldPath)
-          setInitialContentForPath(newPath, rewriteForRename(baseline))
-        }
-        const cachedContent = editorContentByPathRef.current.get(oldPath)
-        if (cachedContent !== undefined) {
-          const rewrittenCachedContent = rewriteForRename(cachedContent)
-          editorContentByPathRef.current.delete(oldPath)
-          editorContentByPathRef.current.set(newPath, rewrittenCachedContent)
-          setEditorContentByPath(prev => {
-            if (!(oldPath in prev)) return prev
-            const next = { ...prev }
-            delete next[oldPath]
-            next[newPath] = rewriteForRename(cachedContent)
-            return next
-          })
-        }
-        if (selectedPath === oldPath) {
-          const rewrittenEditorContent = rewriteForRename(editorContentRef.current)
-          editorContentRef.current = rewrittenEditorContent
-          setEditorContent(rewrittenEditorContent)
-          initialContentRef.current = rewriteForRename(initialContentRef.current)
-        }
-        if (selectedPath === oldPath) setSelectedPath(newPath)
-      } catch (err) {
-        console.error('Failed to rename:', err)
-        throw err
-      }
-    },
-    remove: async (path: string) => {
-      try {
-        await window.ipc.invoke('workspace:remove', { path, opts: { trash: true } })
-        if (path.endsWith('.md')) {
-          removeEditorCacheForPath(path)
-          deleteInitialContentForPath(path)
-          untitledRenameReadyPathsRef.current.delete(path)
-          frontmatterByPathRef.current.delete(path)
-        }
-        // If the deleted file is on screen, clear it (falls back to chat).
-        if (selectedPath === path) {
-          setSelectedPath(null)
-        }
-      } catch (err) {
-        console.error('Failed to remove:', err)
-        throw err
-      }
-    },
-    copyPath: (path: string) => {
-      const fullPath = workspaceRoot ? `${workspaceRoot}/${path}` : path
-      navigator.clipboard.writeText(fullPath).catch(() => {
-        const textarea = document.createElement('textarea')
-        textarea.value = fullPath
-        document.body.appendChild(textarea)
-        textarea.select()
-        document.execCommand('copy')
-        document.body.removeChild(textarea)
-      })
-    },
-    revealInFileManager: (path: string, isDir: boolean) => {
-      const channel = isDir ? 'shell:openPath' : 'shell:showItemInFolder'
-      void window.ipc.invoke(channel, { path }).catch((err) => {
-        console.error('Failed to open in file manager:', err)
-      })
-    },
-  }), [deleteInitialContentForPath, setInitialContentForPath, tree, selectedPath, section, selectedBackgroundTask, workspaceRoot, setSelectedPath, navigateToFile, navigateToView, openProjects, removeEditorCacheForPath])
+  // What the Brain's menus and the tree do, wiki links, and showing a new note (app/use-knowledge-actions.ts).
+  const {
+    toggleExpand, knowledgeActions, handleVoiceNoteCreated, wikiLinkConfig,
+    googleDocPickerOpen, setGoogleDocPickerOpen, googleDocPickerTargetFolder,
+    newPresentationOpen, setNewPresentationOpen, newPresentationTargetFolder,
+  } = useKnowledgeActions({
+    knowledgeTree, editor, selectedPath, selectedPathRef, setSelectedPath,
+    navigateToFile, navigateToView, openProjects, isFullScreenChat, setIsRightPaneMaximized, workspaceRoot,
+  })
 
   // Settings opened from the application menu (Settings… / Keyboard
   // Shortcuts…) — its own dialog instance so the menu can deep-link any tab.
@@ -6651,39 +5354,6 @@ function App() {
     }
   }, [openAssistant, openSpaces, navigateToView, openEmailView, openMeetingsView, openCodeView, knowledgeActions, openBgTasksView, openAppsGrid])
 
-  // Handler for when a voice note is created/updated
-  const handleVoiceNoteCreated = useCallback(async (notePath: string) => {
-    // Refresh the tree to show the new file/folder
-    const newTree = await loadDirectory()
-    setTree(newTree)
-
-    // Expand parent directories to show the file
-    const parts = notePath.split('/')
-    const parentPaths: string[] = []
-    for (let i = 1; i < parts.length; i++) {
-      parentPaths.push(parts.slice(0, i).join('/'))
-    }
-    setExpandedPaths(prev => {
-      const newSet = new Set(prev)
-      parentPaths.forEach(p => newSet.add(p))
-      return newSet
-    })
-
-    // If the note is already on screen (e.g. second call after transcription),
-    // force a content reload instead of re-navigating.
-    if (selectedPathRef.current === notePath) {
-      try {
-        await reloadMarkdownFileIntoEditor(notePath)
-      } catch {
-        // File read failed — ignore
-      }
-      return
-    }
-
-    // First call — open the file
-    navigateToFile(notePath)
-  }, [loadDirectory, navigateToFile, reloadMarkdownFileIntoEditor])
-
   const meetings = useMeetingRecording({ meetingTranscription, handleVoiceNoteCreated })
   const { meetingSummarizing, showMeetingPermissions, setShowMeetingPermissions, recordingMeetingSource, checkingPermission,
     handleCheckPermissionAndRetry, handleOpenScreenRecordingSettings, handleToggleMeeting } = meetings
@@ -6716,68 +5386,6 @@ function App() {
     window.addEventListener('meeting-prep:create-note', handler)
     return () => window.removeEventListener('meeting-prep:create-note', handler)
   }, [])
-
-  const resolveWikiFilePath = useCallback((wikiPath: string) => {
-    const normalized = normalizeWikiPath(wikiPath)
-    const { path: basePath } = splitWikiFragment(normalized)
-    if (!basePath) return null
-
-    const targetPath = ensureMarkdownExtension(basePath)
-    const targetKey = targetPath.toLowerCase()
-    const exactMatch = knowledgeFiles.find((filePath) => normalizeWikiPath(filePath).toLowerCase() === targetKey)
-    if (exactMatch) return toKnowledgePath(exactMatch)
-
-    if (!basePath.includes('/')) {
-      const targetBaseName = targetPath.split('/').pop()?.toLowerCase()
-      const basenameMatches = knowledgeFiles.filter((filePath) => {
-        const normalizedFile = normalizeWikiPath(filePath)
-        return normalizedFile.split('/').pop()?.toLowerCase() === targetBaseName
-      })
-      if (basenameMatches.length === 1) return toKnowledgePath(basenameMatches[0])
-    }
-
-    return toKnowledgePath(basePath)
-  }, [knowledgeFiles])
-
-  const ensureWikiFile = useCallback(async (wikiPath: string) => {
-    const resolvedPath = resolveWikiFilePath(wikiPath)
-    if (!resolvedPath) return null
-    try {
-      const exists = await window.ipc.invoke('workspace:exists', { path: resolvedPath })
-      if (!exists.exists) {
-        const title = wikiLabel(wikiPath) || 'New Note'
-        await window.ipc.invoke('workspace:writeFile', {
-          path: resolvedPath,
-          data: `# ${title}\n\n`,
-          opts: { encoding: 'utf8', mkdirp: true },
-        })
-      }
-      return resolvedPath
-    } catch (err) {
-      sayFailed('Could not create the linked note', err)
-      return null
-    }
-  }, [resolveWikiFilePath])
-
-  const openWikiLink = useCallback(async (wikiPath: string) => {
-    const { path: basePath } = splitWikiFragment(normalizeWikiPath(wikiPath))
-    if (!basePath) return
-    const resolvedPath = await ensureWikiFile(wikiPath)
-    if (resolvedPath) {
-      navigateToFile(resolvedPath)
-    }
-  }, [ensureWikiFile, navigateToFile])
-
-  const wikiLinkConfig = React.useMemo(() => ({
-    files: knowledgeFiles,
-    recent: recentWikiFiles,
-    onOpen: (path: string) => {
-      void openWikiLink(path)
-    },
-    onCreate: (path: string) => {
-      void ensureWikiFile(path)
-    },
-  }), [knowledgeFiles, recentWikiFiles, openWikiLink, ensureWikiFile])
 
   const isGraphOpen = section === 'graph'
   const isBrainGraphOpen = section === 'knowledge' && knowledgeViewMode === 'graph'
