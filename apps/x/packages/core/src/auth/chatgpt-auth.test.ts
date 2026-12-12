@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach, afterAll, vi } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, afterEach, afterAll, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -326,6 +326,15 @@ describe('getChatGPTAccessToken', () => {
 });
 
 describe('signOutChatGPT', () => {
+    // signOutChatGPT lazily imports models/chatgpt-selection, which loads the
+    // DI container graph: ~3.5s cold, over the 5s test timeout on a busy
+    // 2-core CI shard (core 2/2), and a timed-out import leaves the cycle back
+    // into this module half-evaluated for the next tests. Load it here, with
+    // its own timeout, so no test pays for it (2026-12-10, CI shards #1596).
+    beforeAll(async () => {
+        await import('../models/chatgpt-selection.js');
+    }, 60_000);
+
     it('best-effort revokes the refresh token (with client_id) then clears the store', async () => {
         await saveChatGPTTokens({
             accessToken: makeAccessToken(3600),

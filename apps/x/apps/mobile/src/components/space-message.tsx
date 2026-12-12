@@ -379,6 +379,7 @@ export const MessageRow = memo(function MessageRow({
   onOpenMember,
   approvalCard,
   taskCard,
+  calendarCard,
   chartCard,
   invocationLines,
   org,
@@ -416,6 +417,8 @@ export const MessageRow = memo(function MessageRow({
   approvalCard?: ReactNode;
   /** A task's card (2026-12-01): replaces the body, which is Harbor's text for it, read by agents and older clients. Pass only for a message with `task`. */
   taskCard?: ReactNode;
+  /** A calendar event's card (2026-12-10, desktop #1437): replaces the body, which is Harbor's text for it. Pass only for a message with `calendarEntry`. */
+  calendarCard?: ReactNode;
   /** A chart proposal's card (2026-12-01), as a task's: it replaces the body, which is Harbor's text for it. Pass only for a message with `chartProposal`. */
   chartCard?: ReactNode;
   /** What the agents this message invoked are doing (InvocationLines). Pass only when there is something to say, so other rows stay memoized. */
@@ -551,6 +554,8 @@ export const MessageRow = memo(function MessageRow({
           approvalCard
         ) : message.task && taskCard ? (
           taskCard
+        ) : message.calendarEntry && calendarCard ? (
+          calendarCard
         ) : message.chartProposal && chartCard ? (
           chartCard
         ) : message.poll ? (
