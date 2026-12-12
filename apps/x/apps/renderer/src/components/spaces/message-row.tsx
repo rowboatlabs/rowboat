@@ -829,7 +829,7 @@ function threadRowEqual(a: ThreadRowData | null | undefined, b: ThreadRowData | 
 /** Up to three faces of the people and agents who replied, side by side as Slack has them; an agent is its orb. */
 function ReplyFaces({ ids, nameOf }: { ids: readonly string[]; nameOf: (id: string) => string }) {
     const { byId } = useSpaceProfiles()
-    if (ids.length === 0) return <MessageSquare className="size-3 text-muted-foreground" />
+    if (ids.length === 0) return <ChatCircleText className="size-4 text-muted-foreground" />
     return (
         <span aria-hidden="true" className="flex shrink-0 items-center gap-0.5">
             {ids.slice(0, 3).map((id) => byId.get(id)?.kind === 'agent'
