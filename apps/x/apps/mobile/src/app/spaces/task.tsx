@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, Text, View } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { taskIsLive, type Member, type Space, type Task, type TaskRef, type TaskRefInfo, type TaskStatus } from '@rowboat/spaces-protocol';
+import { isConnectionMember, taskIsLive, type Member, type Space, type Task, type TaskRef, type TaskRefInfo, type TaskStatus } from '@rowboat/spaces-protocol';
 import { SpacesLive } from '@x/spaces-client';
 
 import { SpaceThread } from '@/app/spaces/thread';
@@ -340,7 +340,7 @@ export default function SpaceTaskScreen() {
         <View style={{ paddingTop: 8, paddingBottom: keyboardVisible ? 16 : insets.bottom + 10 }}>
           <SpaceComposer
             placeholder="Write about this task…"
-            members={(roster ?? []).filter((m) => !isDeparted(m) && !isOthersPersonalAgent(m, me))}
+            members={(roster ?? []).filter((m) => !isDeparted(m) && !isOthersPersonalAgent(m, me) && !isConnectionMember(m))}
             me={me}
             sending={sending}
             onSend={postFirst}

@@ -1,7 +1,7 @@
 import { Stack, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, RefreshControl, ScrollView, Text, View } from 'react-native';
-import type { AgentListing, Member } from '@rowboat/spaces-protocol';
+import { isConnectionMember, type AgentListing, type Member } from '@rowboat/spaces-protocol';
 
 import { Avatar } from '@/components/avatar';
 import { Chevron, Glyph, Group, Row } from '@/components/grouped';
@@ -50,7 +50,8 @@ export default function AgentsScreen() {
       for (const roster of rosters) {
         for (const m of roster) {
           if (m.kind !== 'agent') people.set(m.id, m.displayName);
-          else if (m.ownerId !== params.me && !isDeparted(m)) found.set(m.id, m);
+          // A space connection's member is not an agent anyone runs or asks (2026-12-12, #1465).
+          else if (m.ownerId !== params.me && !isDeparted(m) && !isConnectionMember(m)) found.set(m.id, m);
         }
       }
       setOthers(

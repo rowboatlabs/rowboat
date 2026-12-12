@@ -11,7 +11,7 @@ import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useHomeBackButton } from '@/components/home-back';
 import { openMember } from '@/lib/spaces/open-member';
 import { useKeyboardVisible } from '@/lib/use-keyboard-visible';
-import { onServer, type Approval, type Invocation, type Member, type Message, type Space, type Task } from '@rowboat/spaces-protocol';
+import { isConnectionMember, onServer, type Approval, type Invocation, type Member, type Message, type Space, type Task } from '@rowboat/spaces-protocol';
 import { spaces } from '@x/shared';
 
 import { FloatingDay, useFloatingDay } from '@/components/floating-day';
@@ -21,6 +21,8 @@ import { SpaceHeaderMenu } from '@/components/space-header-menu';
 import { huddleAudioAvailable } from '../../../modules/huddle-audio';
 import { applyPollVote } from '@/components/poll-card';
 import { ApprovalCard } from '@/components/approval-card';
+import { BrowserLoginCard } from '@/components/browser-login-card';
+import { useConnectionAppsOf } from '@/lib/spaces/use-connections';
 import { TaskCard, useTakeTask } from '@/components/task-parts';
 import { ChartProposalCard } from '@/components/chart-parts';
 import { AgentActivity, InvocationLines, cancelRequestActions } from '@/components/invocation-lines';
@@ -96,9 +98,11 @@ export default function SpaceChatScreen() {
   const streamCacheKey = `stream:${org}:${space}`;
   const [messages, setMessages] = useState<Message[] | null>(() => peekValue<Message[]>(streamCacheKey) ?? null);
   const [members, setMembers] = useState<Map<string, Member>>(() => new Map((peekRoster(org, space) ?? []).map((m) => [m.id, m])));
+  // A connection member's posts carry its app's logo (2026-12-12, #1465): its space's connections are read once it shows up.
+  useConnectionAppsOf(client, org, space, members.values());
   const profiles = useProfiles(client, org, members);
   // A tapped name, avatar or mention opens that person's profile (2026-11-30).
-  const openProfile = useCallback((id: string) => openMember({ org, me, id, member: profiles.get(id) }), [org, me, profiles]);
+  const openProfile = useCallback((id: string) => openMember({ org, me, id, member: profiles.get(id), space }), [org, me, profiles, space]);
   useEffect(() => {
     if (params.title || spaceInfo) return;
     let cancelled = false;
@@ -696,6 +700,9 @@ export default function SpaceChatScreen() {
     (message: Message) =>
       message.approval ? (
         <ApprovalCard approval={message.approval} client={client} me={me} memberNames={memberNames} ownerOf={(id) => members.get(id)?.ownerId} onDecided={patchApproval} />
+      ) : message.browserLogin ? (
+        // The space's browser asking someone to sign in (2026-12-12, #1465): the same slot, since it too is a decision the thread waits on.
+        <BrowserLoginCard card={message.browserLogin} message={message} client={client} memberNames={memberNames} />
       ) : undefined,
     [client, me, memberNames, members, patchApproval],
   );
@@ -796,6 +803,8 @@ export default function SpaceChatScreen() {
           { key: 'calendar', label: 'Calendar', icon: 'calendar', onPress: () => router.push({ pathname: '/spaces/calendar', params: { org, space, me, ...(title ? { title } : {}), ...(direct ? { kind: 'direct' } : {}) } }) },
           { key: 'saved', label: 'Pinned & saved', icon: 'bookmark', onPress: () => router.push({ pathname: '/spaces/saved', params: { org, space, title, me } }) },
           { key: 'files', label: 'Files', icon: 'folder', onPress: () => router.push({ pathname: '/spaces/files', params: { org, space, title } }) },
+          // The apps connected to this space (2026-12-12, #1465, the web's Space settings → Connections). A DM has none.
+          ...(direct ? [] : [{ key: 'connections', label: 'Connections', icon: 'powerplug' as const, onPress: () => router.push({ pathname: '/spaces/connections', params: { org, space, me, ...(title ? { title } : {}) } }) }]),
         ]}
       />
       <View pointerEvents="box-none" style={{ position: 'absolute', top: headerHeight, left: 0, right: 0, zIndex: 2 }}>
@@ -952,7 +961,8 @@ export default function SpaceChatScreen() {
             setDraftAgentIds(mentionedIds(draft).filter((id) => members.get(id)?.kind === 'agent'));
           }}
           placeholder={`Message #${title ?? ''}`}
-          members={[...members.values()].filter((m) => !isDeparted(m) && !isOthersPersonalAgent(m, me))}
+          // Nor a space connection's member (2026-12-12, #1465): nothing answers a mention of it.
+          members={[...members.values()].filter((m) => !isDeparted(m) && !isOthersPersonalAgent(m, me) && !isConnectionMember(m))}
           me={me}
           sending={sending}
           onSend={send}
