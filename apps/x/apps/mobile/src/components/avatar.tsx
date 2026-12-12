@@ -74,9 +74,15 @@ export function AgentOrb({ id, size }: { id: string; size: number }) {
 }
 
 /**
- * Whether a surface that draws its own tile for a member (the stream's author, the activity row) shows
- * this one as its orb instead: an agent with no photo. `member` when the caller holds it, else the rosters.
+ * Whether a surface that draws its own tile for a member (the stream's author, the activity row) draws
+ * this one as an agent instead: its orb, or its photo. `member` when the caller holds it, else the rosters.
  */
+export function useIsAgent(id: string, member?: Pick<Member, 'kind' | 'agentKind'>): boolean {
+  const face = useMemberFace(id);
+  return (isAgentFace(member) ?? face?.agent) === true;
+}
+
+/** {@link useIsAgent}, and it has no photo: the tile is its orb. */
 export function useShowsOrb(id: string, member?: Pick<Member, 'kind' | 'agentKind' | 'avatarUrl'>): boolean {
   const face = useMemberFace(id);
   return (isAgentFace(member) ?? face?.agent) === true && !(member ?? face)?.avatarUrl;

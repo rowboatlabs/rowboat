@@ -9,8 +9,9 @@ import { spaces } from '@x/shared';
 
 import { useSpacesAccount, type SpacesOrg } from '@/lib/spaces/account';
 import { SpacesClient } from '@/lib/spaces/client';
+import { loadOrgFaces } from '@/lib/spaces/profiles';
 import { StatusBanner } from '@/components/status-banner';
-import { AgentOrb, useShowsOrb } from '@/components/avatar';
+import { Avatar, useIsAgent } from '@/components/avatar';
 import { useColors } from '@/theme/colors';
 
 // Activity (desktop activity-view.tsx for parity): everything that involves
@@ -60,6 +61,7 @@ export default function ActivityScreen() {
       const pages = await Promise.all(
         orgs.map(async (org) => {
           const client = new SpacesClient({ baseUrl: `https://${org.address}`, token: account.getAccessToken });
+          loadOrgFaces(client, org.address);
           const page: ActivityPage = await client.activity({ limit: 50 });
           return page.items.map((item) => ({ org, item, names: page.names }));
         }),
@@ -189,8 +191,8 @@ function ActivityRow({ row, first, onPress }: { row: Row; first: boolean; onPres
   const nameMap = useMemo(() => new Map(Object.entries(names)), [names]);
   const actorId = item.actors[0]?.memberId ?? '';
   const actor = names[actorId] ?? 'Someone';
-  // An agent without a photo is its orb (2026-12-12, desktop #1609).
-  const orb = useShowsOrb(actorId);
+  // An agent is its orb, or its photo (2026-12-12, desktop #1609).
+  const agent = useIsAgent(actorId);
   const others = item.actors.length - 1;
   const who = others > 0 ? `${actor} +${others}` : actor;
   const where = item.spaceKind === 'direct' ? 'Direct message' : `#${item.spaceName}`;
@@ -215,7 +217,7 @@ function ActivityRow({ row, first, onPress }: { row: Row; first: boolean; onPres
         backgroundColor: pressed ? colors.secondaryBackground : item.unread ? (dark ? 'rgba(10,132,255,0.06)' : 'rgba(10,132,255,0.05)') : 'transparent',
       })}
     >
-      {orb ? <AgentOrb id={actorId} size={40} /> : (
+      {agent ? <Avatar id={actorId} name={actor} size={40} agent /> : (
         <View
           style={{
             width: 40, height: 40, borderRadius: 10, borderCurve: 'continuous',

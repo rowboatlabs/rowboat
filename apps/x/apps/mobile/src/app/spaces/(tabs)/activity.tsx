@@ -9,6 +9,7 @@ import { spaces } from '@x/shared';
 
 import { useSpacesAccount, type SpacesOrg } from '@/lib/spaces/account';
 import { SpacesClient } from '@/lib/spaces/client';
+import { loadOrgFaces } from '@/lib/spaces/profiles';
 import { Avatar } from '@/components/avatar';
 import { HeaderAvatar } from '@/components/header-avatar';
 import { StatusBanner } from '@/components/status-banner';
@@ -63,6 +64,7 @@ export default function ActivityScreen() {
       const pages = await Promise.all(
         orgs.map(async (org) => {
           const client = new SpacesClient({ baseUrl: `https://${org.address}`, token: account.getAccessToken });
+          loadOrgFaces(client, org.address);
           const page: ActivityPage = await client.activity({ limit: 50 });
           return page.items.map((item) => ({ org, item, names: page.names }));
         }),

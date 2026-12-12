@@ -51,6 +51,27 @@ export function useProfiles(client: SpacesClient, org: string, members: Map<stri
   return useMemo(() => new Map([...orgMembers, ...members]), [orgMembers, members]);
 }
 
+const facesRead = new Set<string>();
+
+/**
+ * Who in an org is an agent, for a screen that names members by id alone (2026-12-12, desktop #1609: the
+ * Activity tab draws an agent as its orb). The org roster, from the cache or read once per launch, as
+ * useProfiles reads it.
+ */
+export function loadOrgFaces(client: SpacesClient, org: string): void {
+  const cacheKey = `orgRoster:${org}`;
+  void loadValue<Member[]>(cacheKey).then((cached) => cached && rememberFaces(cached));
+  if (facesRead.has(org)) return;
+  facesRead.add(org);
+  client
+    .listOrgMembers()
+    .then((list) => {
+      saveValue(cacheKey, list);
+      rememberFaces(list);
+    })
+    .catch(() => facesRead.delete(org));
+}
+
 const NO_MEMBERS = new Map<string, Member>();
 
 /**

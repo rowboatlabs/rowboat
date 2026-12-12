@@ -14,7 +14,7 @@ import { mentionToken } from '@rowboat/spaces-protocol';
 
 import { draftImages } from '@/lib/spaces/draft-gallery';
 import { clearUnsent, loadUnsent, newUnsentId, saveUnsent, trackSend } from '@/lib/spaces/unsent';
-import { AgentOrb, useShowsOrb } from '@/components/avatar';
+import { Avatar, useIsAgent } from '@/components/avatar';
 import { useColors } from '@/theme/colors';
 
 // The space composer (Slack's rounded field) with @-mentions. Pill in, token
@@ -554,9 +554,9 @@ export const SpaceComposer = forwardRef<SpaceComposerHandle, {
   );
 });
 
-/** A mention suggestion's face: an agent's orb (2026-12-12, desktop #1609), else the initial. */
+/** A mention suggestion's face: an agent as it is everywhere, its orb or photo (2026-12-12, desktop #1609); else the initial. */
 function MentionFace({ id, label }: { id: string; label: string }) {
   const colors = useColors();
-  if (useShowsOrb(id)) return <AgentOrb id={id} size={20} />;
+  if (useIsAgent(id)) return <Avatar id={id} name={label} size={20} agent />;
   return <Text style={{ fontSize: 10, fontWeight: '600', color: colors.label }}>{(label[0] ?? '?').toUpperCase()}</Text>;
 }
