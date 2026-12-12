@@ -554,7 +554,7 @@ function MessageRowImpl({
                         {/* Who replied, as Slack shows it, in place of a speech-bubble icon (2026-12-12, Gagan in rowboat). */}
                         <ReplyFaces ids={message.replyAuthors ?? []} nameOf={(id) => memberNames.get(id) ?? id} />
                         {thread.title && <span className="max-w-48 truncate font-semibold">{thread.title}</span>}
-                        {/* New replies are a dot before the count, as iMessage, Linear and Discord mark unread (2026-12-12, Gagan in
+                        {/* New replies are a red dot before the count, as iMessage, Linear and Discord mark unread (2026-12-12, Gagan in
                             rowboat); a count pill and, before it, a red "New replies" read loud. The words stay for a screen reader. */}
                         <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--stream-link)]">
                             {thread.unreadCount > 0 && <span className="spaces-reply-new" role="img" aria-label={`${thread.unreadCount} new`} />}

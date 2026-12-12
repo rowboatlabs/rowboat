@@ -205,7 +205,8 @@
 }
 .spaces-reply-link:hover .spaces-reply-last, .spaces-reply-link:focus-visible .spaces-reply-last,
 .spaces-reply-link[data-open] .spaces-reply-last { display: inline; }
-.spaces-reply-new { width: 7px; height: 7px; flex: none; border-radius: var(--radius-full); background: var(--stream-link); }
+/* Red, as the app marks unread for you everywhere else (UnreadBadge), 2026-12-12 Gagan in rowboat. */
+.spaces-reply-new { width: 7px; height: 7px; flex: none; border-radius: var(--radius-full); background: var(--destructive); }
 .spaces-reply-link-go {
   opacity: 0;
   transform: translateX(-4px);
