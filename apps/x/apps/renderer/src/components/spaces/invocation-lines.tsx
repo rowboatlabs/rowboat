@@ -8,6 +8,7 @@ import { IconButton, TextButton } from '@/components/kit/button'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/kit/hover-card'
 import { DropdownMenuItem } from '@/components/kit/dropdown-menu'
 import { Reveal } from '@/components/kit/reveal'
+import { OrbFace } from '@/components/spaces/huddle-orb'
 
 // What the space's agents are doing (Harbor spec §8, 2026-09-30), in two places
 // since 2026-12-07 ("improve agent activity display" in rowboat):
@@ -64,6 +65,21 @@ export function InvocationLines({ messageId }: { messageId: string }) {
     )
 }
 
+/**
+ * What an agent at work is doing, as one quiet clause (2026-12-12, option C2a in rowboat):
+ * its orb, "mimi is reading the thread", and three dots. The same on a message's replies
+ * line and on its own row, so it reads alike wherever it shows.
+ */
+export function AgentStatus({ invocation, name, more = 0 }: { invocation: spaces.Invocation; name: string; more?: number }) {
+    return (
+        <span className="spaces-agent-status">
+            <OrbFace id={invocation.agentId} name={name} className="size-3.5" />
+            <span className="min-w-0 truncate"><span className="font-medium text-ink-secondary">{name}</span> {doing(invocation)}{more > 0 ? ` +${more}` : ''}</span>
+            <span aria-hidden="true" className="spaces-agent-dots"><i /><i /><i /></span>
+        </span>
+    )
+}
+
 /** At the end of a thread: one row per agent at work in it. */
 export function AgentActivity({ threadRootId }: { threadRootId: string }) {
     const { byMessage } = useContext(InvocationsContext)
@@ -78,11 +94,11 @@ function AgentRow({ invocation }: { invocation: spaces.Invocation }) {
     const act = useInvocationAct([invocation])(invocation)
     const stop = act?.stops ? act : null
     // A status line, not a message (2026-12-07, option A in rowboat): no avatar or name block, which made it
-    // read as the agent's next message; one quiet line at the text's edge, a shimmer running across it.
+    // read as the agent's next message; one quiet line at the text's edge. Since 2026-12-12 it is the replies
+    // line's clause (AgentStatus), for a thread whose message shows no replies line.
     return (
-        <div data-reveal-host="" data-agent-at-work={invocation.state} className="flex min-h-7 items-center gap-2 pl-12 text-sm text-muted-foreground">
-            <span aria-hidden="true" className="spaces-agent-spinner" />
-            <ActivityPopover invocation={invocation} name={name}><span className="spaces-agent-shimmer min-w-0 truncate">{statusLine(invocation, name)}</span></ActivityPopover>
+        <div data-reveal-host="" data-agent-at-work={invocation.state} className="flex min-h-6 items-center gap-2 pl-12 text-sm text-muted-foreground">
+            <ActivityPopover invocation={invocation} name={name}><AgentStatus invocation={invocation} name={name} /></ActivityPopover>
             <Reveal asChild>
                 <span className="flex shrink-0 items-center gap-0.5">
                     {invocation.link && (
@@ -101,13 +117,13 @@ function AgentRow({ invocation }: { invocation: spaces.Invocation }) {
     )
 }
 
-/** "Claude Code is reading flat-space.png": the agent's name, then what it is doing, as one sentence. */
-function statusLine(invocation: spaces.Invocation, name: string): string {
-    if (invocation.state === 'pending') return `${name} is starting`
-    if (invocation.state === 'queued') return `${name} is up next`
-    if (!invocation.activity) return `${name} is working`
-    const doing = plainActivity(invocation.activity)
-    return /^\w+ing\b/.test(doing) ? `${name} is ${doing.charAt(0).toLowerCase()}${doing.slice(1)}` : `${name} · ${doing}`
+/** "is reading flat-space.png": what the agent is doing, to follow its name. */
+function doing(invocation: spaces.Invocation): string {
+    if (invocation.state === 'pending') return 'is starting'
+    if (invocation.state === 'queued') return 'is up next'
+    if (!invocation.activity) return 'is working'
+    const said = plainActivity(invocation.activity)
+    return /^\w+ing\b/.test(said) ? `is ${said.charAt(0).toLowerCase()}${said.slice(1)}` : `· ${said}`
 }
 
 /** In a message's ⋯ menu: cancel what it asked an agent for, while the agent hasn't picked it up. */

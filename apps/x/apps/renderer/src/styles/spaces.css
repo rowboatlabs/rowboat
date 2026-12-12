@@ -196,6 +196,11 @@
   padding: 4px 10px 4px 4px;
   margin-left: -4px;
 }
+.spaces-reply-new {
+  display: inline-flex; align-items: center; height: 18px; padding: 0 7px; border-radius: var(--radius-full);
+  font-size: var(--text-xs); font-weight: 600; font-variant-numeric: tabular-nums;
+  color: var(--stream-link); background: color-mix(in srgb, var(--stream-link) 12%, transparent);
+}
 .spaces-reply-link-go {
   opacity: 0;
   transform: translateX(-4px);
@@ -469,24 +474,14 @@
 .spaces-agent-activity { padding: 2px var(--spaces-gutter) 6px; }
 .spaces-inline-card .spaces-agent-activity { padding-inline: var(--spaces-card-inset); }
 /* A status line, not a message (2026-12-07): a light sweeps across the words while the agent works, as a spinner turns beside them. */
-.spaces-agent-spinner {
-  width: 12px; height: 12px; flex-shrink: 0; border-radius: var(--radius-full);
-  border: 1.5px solid color-mix(in srgb, currentColor 30%, transparent); border-top-color: var(--progress);
-  animation: spaces-agent-spin 900ms linear infinite;
-}
-.spaces-agent-shimmer {
-  /* Not currentColor: the text itself is transparent so the gradient shows through it. */
-  background: linear-gradient(90deg, var(--muted-foreground) 0%, var(--muted-foreground) 40%, var(--foreground) 50%, var(--muted-foreground) 60%, var(--muted-foreground) 100%);
-  background-size: 250% 100%;
-  -webkit-background-clip: text; background-clip: text; color: transparent;
-  animation: spaces-agent-shimmer 2.2s linear infinite;
-}
-@keyframes spaces-agent-spin { to { transform: rotate(360deg); } }
-@keyframes spaces-agent-shimmer { from { background-position: 100% 0; } to { background-position: -150% 0; } }
-@media (prefers-reduced-motion: reduce) {
-  .spaces-agent-spinner, .spaces-agent-shimmer { animation: none; }
-  .spaces-agent-shimmer { background: none; color: inherit; }
-}
+/* An agent at work as a clause (2026-12-12, C2a in rowboat): orb, words, three dots that rise in turn. */
+.spaces-agent-status { display: inline-flex; min-width: 0; align-items: center; gap: 6px; font-size: var(--text-sm); color: var(--muted-foreground); }
+.spaces-agent-dots { display: inline-flex; flex: none; align-items: center; gap: 2.5px; height: 10px; margin-left: 1px; }
+.spaces-agent-dots i { width: 4px; height: 4px; border-radius: var(--radius-full); background: var(--progress); opacity: .3; animation: spaces-agent-dot 1.2s ease-in-out infinite; }
+.spaces-agent-dots i:nth-child(2) { animation-delay: .15s; }
+.spaces-agent-dots i:nth-child(3) { animation-delay: .3s; }
+@keyframes spaces-agent-dot { 0%, 60%, 100% { opacity: .3; transform: none; } 30% { opacity: 1; transform: translateY(-2.5px); } }
+@media (prefers-reduced-motion: reduce) { .spaces-agent-dots i { animation: none; opacity: .6; } }
 .spaces-inline-card .spaces-message-actions { right: 56px; }
 /* The hover bar rises 16px above its row, which on a run's first row (or a
    row scrolled under the sticky band) put it beneath the band (2026-12-05,
