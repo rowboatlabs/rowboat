@@ -1,13 +1,18 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { sameTask, transcriptText, type HuddleExtract, type HuddleLiveTask } from '@x/shared/dist/huddle.js';
+import { postHuddle } from '@x/spaces-client/dist/huddle-post.js';
 import { DEFAULT_VOICE, isBuiltInVoice, type BuiltInVoice } from '@x/spaces-client/dist/huddle-live-gateway.js';
+import { huddleSpacesOf } from '@x/spaces-client/dist/huddle-spaces.js';
 
 import { HuddleCallView } from '@/components/huddle/call-view';
+import { HuddleReviewView, type HuddleDraft } from '@/components/huddle/review-view';
 import { HuddleStartView } from '@/components/huddle/start-view';
 import { Image } from '@/components/sf-image';
+import { extractHuddle } from '@/lib/huddle/brain';
 import { liveGateway } from '@/lib/huddle/rowboat-api';
 import { loadHuddleSetup, type HuddleSetup } from '@/lib/huddle/setup';
 import { useHuddleCall, type HuddleEnded } from '@/lib/huddle/use-huddle-call';
@@ -21,9 +26,12 @@ import { huddleAudioAvailable } from '../../../modules/huddle-audio';
 
 // A huddle on the phone (2026-12-12, docs/huddles.md "On the phone"): the
 // desktop's huddle window as one full-screen modal. Start (pick the agent and
-// voice), then the call.
+// voice), the call, then the review, which posts the summary and the approved
+// tasks into the space exactly as the desktop does (spaces-client's
+// huddle-post.ts) and opens the huddle's thread.
 
-type Step = 'start' | 'call';
+type Step = 'start' | 'call' | 'review' | 'posting';
+const EMPTY_SUMMARY: HuddleExtract['summary'] = { done: [], broken: [], asked: [] };
 // A voice picked by hand is remembered per agent (2026-12-02); picking the default again forgets it.
 const VOICES_KEY = 'rowboat.huddle.voices.v1';
 
@@ -77,18 +85,85 @@ export default function HuddleScreen() {
     void AsyncStorage.setItem(VOICES_KEY, JSON.stringify(next)).catch(() => {});
   };
 
+  // After the call.
+  const [minutes, setMinutes] = useState(1);
+  const [summary, setSummary] = useState<HuddleExtract['summary']>(EMPTY_SUMMARY);
+  const [drafts, setDrafts] = useState<HuddleDraft[]>([]);
+  const [reading, setReading] = useState<'reading' | 'failed' | null>(null);
+  const callAtRef = useRef(0);
+  const transcriptRef = useRef('');
+  const liveTasksRef = useRef<HuddleLiveTask[]>([]);
+  const droppedRef = useRef<string[]>([]);
+
+  /** Reads the standup: with a list from the call, what it adds is suggested; with none, it is the list. */
+  const pickOut = useCallback(async () => {
+    if (!agent) return;
+    const agreed = liveTasksRef.current.length > 0;
+    setReading('reading');
+    try {
+      const out = await extractHuddle(getToken, { agentName: agent.name, transcript: transcriptRef.current, ...(agreed ? { tasks: liveTasksRef.current } : {}) });
+      // Taken off the list in the call: not suggested again.
+      const found = out.tasks.filter((t) => !droppedRef.current.some((title) => sameTask(title, t.title)));
+      setSummary(out.summary);
+      setDrafts((all) => {
+        const from = all.reduce((max, d) => Math.max(max, d.key), -1) + 1;
+        const fresh = found.filter((t) => !all.some((d) => sameTask(d.title, t.title)));
+        const doer = agent.team ? (agent.team.find((m) => m.mine) ?? agent.team[0])?.id : undefined;
+        return [...all, ...fresh.map((t, i) => ({ ...t, ...(doer ? { agentId: doer } : {}), key: from + i, approved: !agreed || t.asked, ...(agreed ? { suggested: true } : {}) }))];
+      });
+      setReading(null);
+    } catch {
+      setReading('failed');
+    }
+  }, [agent, getToken]);
+
   const onEnded = useCallback((ended: HuddleEnded) => {
     if (ended.error) Alert.alert('Huddle', ended.error);
-    // The review, which posts the summary and the tasks, follows in the next change.
-    router.back();
-  }, []);
+    setMinutes(Math.max(1, Math.round((Date.now() - callAtRef.current) / 60_000)));
+    liveTasksRef.current = ended.tasks;
+    droppedRef.current = ended.dropped;
+    const spoke = ended.lines.some((l) => l.who === 'you');
+    if (!spoke && ended.tasks.length === 0) {
+      setStep('start');
+      return;
+    }
+    transcriptRef.current = transcriptText(agent?.name ?? 'the agent', ended.lines);
+    setSummary(EMPTY_SUMMARY);
+    setDrafts(ended.tasks.map(({ kind, title: t, detail, quote, asked, agentId: who }, key) => ({ kind, title: t, detail, quote, asked, ...(who ? { agentId: who } : {}), key, approved: true })));
+    setStep('review');
+    if (spoke) void pickOut();
+    else setReading(null);
+  }, [agent, pickOut]);
+
+  const post = async (withTasks: boolean) => {
+    if (!agent) return;
+    setStep('posting');
+    try {
+      const tasks = withTasks
+        ? drafts.filter((d) => d.approved && d.title.trim()).map((d) => ({ kind: d.kind, title: d.title.trim(), detail: d.detail.trim(), quote: d.quote, asked: d.asked, ...(d.agentId ? { agentId: d.agentId } : {}) }))
+        : [];
+      const { root } = await postHuddle(huddleSpacesOf(client), { spaceId: space, agent: { id: agent.id, name: agent.name }, summary, tasks, ...(agent.team ? { team: agent.team } : {}) });
+      // The huddle's thread, where the agent reports on the tasks.
+      router.dismiss();
+      router.push({ pathname: '/spaces/thread', params: { org, space, root: root.id, title: title ?? 'Thread', me } });
+    } catch (err) {
+      Alert.alert('Couldn’t post the huddle', friendlyError(err));
+      setStep('review');
+    }
+  };
+
+  const discard = () => Alert.alert('Discard this huddle?', 'Nothing will be posted, and the agent won’t get the tasks.', [
+    { text: 'Keep', style: 'cancel' },
+    { text: 'Discard', style: 'destructive', onPress: () => router.back() },
+  ]);
 
   const available: true | null | string = !huddleAudioAvailable
     ? 'Update Rowboat to huddle from your phone.'
     : gateway === undefined ? null : gateway === null ? 'Huddles aren’t available right now. Try again in a minute.' : true;
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.background }}>
+    // The review is a grouped list, as Settings is; the start and the call sit on the plain ground.
+    <View style={{ flex: 1, backgroundColor: step === 'review' || step === 'posting' ? colors.groupedBackground : colors.background }}>
       <Stack.Screen options={{ headerShown: false, gestureEnabled: step === 'start' }} />
       {step === 'start' ? (
         <>
@@ -114,6 +189,7 @@ export default function HuddleScreen() {
               onVoice={pickVoice}
               available={available}
               onStart={() => {
+                callAtRef.current = Date.now();
                 setCallKey((k) => k + 1);
                 setStep('call');
               }}
@@ -132,6 +208,20 @@ export default function HuddleScreen() {
           keyterms={setup?.keyterms ?? []}
           voice={isBuiltInVoice(voice) ? voice : DEFAULT_VOICE}
           onEnded={onEnded}
+        />
+      ) : agent ? (
+        <HuddleReviewView
+          agentName={agent.name}
+          {...(agent.team ? { team: agent.team } : {})}
+          minutes={minutes}
+          summary={summary}
+          drafts={drafts}
+          reading={reading}
+          onRetry={() => void pickOut()}
+          posting={step === 'posting'}
+          onChange={setDrafts}
+          onPost={(withTasks) => void post(withTasks)}
+          onDiscard={discard}
         />
       ) : null}
     </View>
