@@ -8,7 +8,7 @@ A huddle is a voice call in a Space between a person and an agent: a standup. Th
 |---|---|---|
 | Who is in it | One person, and either one agent or the manager, Rowboat, who asks and hands work to the cloud agents on the team (2026-12-10) | Several people |
 | Where | Inside a Space | — |
-| Apps | Desktop; web, except in Firefox ([WEB.md](../apps/x/apps/renderer/WEB.md)) | Mobile |
+| Apps | Desktop; web, except in Firefox ([WEB.md](../apps/x/apps/renderer/WEB.md)); iPhone, on GPT-Live only (2026-12-12, [On the phone](#on-the-phone)) | Android |
 | How it starts | Huddle button in the Space header | Scheduled daily standup |
 | Voice | Live, both ways, open mic; one voice for every agent | A voice per agent |
 | Agent in the call | Mostly listens, speaks up when something is unclear, reports its own recent work | — |
@@ -188,5 +188,15 @@ First checks against the API (2026-12-02, synthesized speech, quiet-room noise):
 Through the gateway (2026-12-02, its `/openai/live` handler run locally on the real OpenAI API, driven by Chromium's WebRTC with a recorded request as the microphone): the offer was answered in 0.6–2.9 s, the request was heard and handed over, the result was spoken ("Got it, 'Fix the Safari login bug' is on the list."), an event outside the allowed five was refused (`event_not_allowed`), hanging up billed OpenAI's 18 s, and dropping the gateway's socket mid-call ended the call within half a second.
 
 
-Mobile: huddles are not on the phone. Spaces PRs for the call say `Mobile: not needed — huddles are not on the phone`; the summary and thread already show on the phone as ordinary messages.
+## On the phone
+
+Since 2026-12-12 the iPhone app has huddles (`apps/x/apps/mobile`). The Huddle button (a waveform) in a space's header, not a DM's, opens the huddle over the screen, as a call does (`src/app/spaces/huddle.tsx`).
+
+- **GPT-Live only, through Rowboat's gateway.** The phone signs in at the same login desk as the desktop and the web, so its token is a Rowboat account token: it starts the call at `/openai/live` and calls the model gateway (`/v1/llm`) for the backend turn and the extractor, billed to the person's credits as theirs are. There is no classic voice on the phone (no Deepgram, no ElevenLabs) and no own OpenAI key; when `GET /v1/config` doesn't offer `liveVoice`, the start screen says huddles aren't available.
+- **Start.** The desktop's lobby: Mine and Shared, Rowboat first when there is a team, and the voice, picked from the nine with the system's action sheet and remembered per agent. The call isn't made ahead (`prestartLive`), so Start connects the usual way, with the same step words under the orb.
+- **The call** is the desktop's GPT-Live call (`lib/huddle/use-huddle-call.ts`) on react-native-webrtc; everything that isn't the screen, the microphone or the model call is spaces-client's (What is shared, above). The backend turn calls the gateway's chat route directly rather than through the AI SDK (`lib/huddle/brain.ts`): it needs no streaming, since GPT-Live says the result. The orb is drawn in the agent's hue and moves with WebRTC's own audio levels. The captions, the tool chips, the questions out with Stop, and the task list in a sheet; Mute, where the sound goes, and End.
+- **Audio** (`modules/huddle-audio`, a local Expo module). Before the call connects it sets WebRTC's audio session to play-and-record in voice-chat mode on the speaker, with Bluetooth (HFP and A2DP) and AirPlay allowed, so AirPods or a headset take over when connected. The route button is iOS's own picker, as FaceTime's is. Background audio (`UIBackgroundModes`) keeps the call going with the screen locked or the app in the background. Nothing in it waits on app or scene life-cycle events.
+- **Not on the phone yet:** Android (its microphone permission is blocked in `app.json`), the call made ahead, and the latency log.
+
+Spaces PRs for the call now say what happens on the phone like any other Spaces PR.
 

@@ -23,12 +23,13 @@ export type SpaceHeaderItem = {
  * Two items always leave the title centred. iOS gets a native menu; Android a
  * sheet, as the threads filter does (its toolbar menu drops SF icons).
  */
-export function SpaceHeaderMenu({ onSearch, items }: { onSearch: () => void; items: SpaceHeaderItem[] }) {
+export function SpaceHeaderMenu({ onSearch, onHuddle, items }: { onSearch: () => void; /** A space you can huddle in (2026-12-12): a voice call with an agent. */ onHuddle?: () => void; items: SpaceHeaderItem[] }) {
   const colors = useColors();
   const [open, setOpen] = useState(false);
   if (process.env.EXPO_OS === 'ios') {
     return (
       <Stack.Toolbar placement="right">
+        {onHuddle ? <Stack.Toolbar.Button icon="waveform" accessibilityLabel="Huddle" onPress={onHuddle} /> : null}
         <Stack.Toolbar.Button icon="magnifyingglass" accessibilityLabel="Search" onPress={onSearch} />
         <Stack.Toolbar.Menu icon="ellipsis.circle" accessibilityLabel="More">
           {items.map((item) => (
