@@ -48,6 +48,8 @@ export default function SpacesLayout() {
       {/* Title set by the screen from its params; native back chevron, no label. */}
       <Stack.Screen name="chat" options={{ title: '', headerBackButtonDisplayMode: 'minimal' }} />
       <Stack.Screen name="thread" options={{ title: 'Thread', headerBackButtonDisplayMode: 'minimal' }} />
+      {/* A huddle covers the screen, like a call (2026-12-12, docs/huddles.md). */}
+      <Stack.Screen name="huddle" options={{ presentation: 'fullScreenModal', headerShown: false }} />
       <Stack.Screen name="files" options={{ title: 'Files', headerBackButtonDisplayMode: 'minimal' }} />
       <Stack.Screen name="file" options={{ title: '', headerBackButtonDisplayMode: 'minimal' }} />
       <Stack.Screen name="video" options={{ title: '', headerBackButtonDisplayMode: 'minimal' }} />

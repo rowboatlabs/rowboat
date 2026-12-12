@@ -18,6 +18,7 @@ import { FloatingDay, useFloatingDay } from '@/components/floating-day';
 import { DayHeader, MessageActionSheet, MessageRow, applyReaction, dayKey } from '@/components/space-message';
 import { SpaceComposer, type SpaceComposerHandle } from '@/components/space-composer';
 import { SpaceHeaderMenu } from '@/components/space-header-menu';
+import { huddleAudioAvailable } from '../../../modules/huddle-audio';
 import { applyPollVote } from '@/components/poll-card';
 import { ApprovalCard } from '@/components/approval-card';
 import { TaskCard, useTakeTask } from '@/components/task-parts';
@@ -776,6 +777,8 @@ export default function SpaceChatScreen() {
       {/* Search, then ⋯ with the rest, in every chat so the title stays centred (2026-11-13). */}
       <SpaceHeaderMenu
         onSearch={() => router.push({ pathname: '/spaces/search', params: { org, space, title, me } })}
+        // Huddles (2026-12-12, docs/huddles.md): in a space, not a DM, on an iPhone build that has the call's audio.
+        {...(!direct && huddleAudioAvailable ? { onHuddle: () => router.push({ pathname: '/spaces/huddle', params: { org, space, me, ...(title ? { title } : {}) } }) } : {})}
         items={[
           ...(direct ? [] : [{ key: 'members', label: 'Members', icon: 'person.2' as const, onPress: () => router.push({ pathname: '/spaces/members', params: { org, space, title, me } }) }]),
           // Every thread in this space (2026-11-13, the web's Threads tab).
