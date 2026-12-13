@@ -291,11 +291,17 @@ export function positionWork(position: Pick<Position, 'holder' | 'liveTasks' | '
 
 /** Every position below a position, at any depth: what moves with it. */
 export function positionsBelow<P extends Pick<Position, 'id' | 'reportsTo'>>(positions: readonly P[], positionId: string): P[] {
+    const reports = new Map<string, P[]>()
+    for (const position of positions) {
+        if (position.reportsTo === undefined) continue
+        const siblings = reports.get(position.reportsTo)
+        if (siblings) siblings.push(position)
+        else reports.set(position.reportsTo, [position])
+    }
     const out: P[] = []
     const walk = (id: string, depth: number): void => {
         if (depth > 200) return
-        for (const p of positions) {
-            if (p.reportsTo !== id) continue
+        for (const p of reports.get(id) ?? []) {
             out.push(p)
             walk(p.id, depth + 1)
         }
