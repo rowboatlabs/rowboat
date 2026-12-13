@@ -6,6 +6,7 @@ import { createEvent } from '../../events/producer.js';
 import { recordImportanceCorrection } from '../email_importance_feedback.js';
 import { recordCategoryCorrection } from '../email_category_feedback.js';
 import { notifyIfEnabled } from '../../application/notification/notifier.js';
+import { stripLeadingFrontmatter } from './markdown_mirror.js';
 
 // Provider-independent email store: the snapshot cache (inbox_lists/), the
 // search index (search_index/), the markdown mirror directory (gmail_sync/ —
@@ -574,16 +575,6 @@ export function listCachedThreadIds(): string[] {
  */
 export function emailMarkdownPath(threadId: string): string {
     return path.join(SYNC_DIR, `${encodeURIComponent(threadId)}.md`);
-}
-
-/** Drop a leading YAML frontmatter block, returning just the document body. */
-function stripLeadingFrontmatter(content: string): string {
-    if (!content.startsWith('---\n')) return content;
-    const end = content.indexOf('\n---', 4);
-    if (end === -1) return content;
-    const afterClose = content.indexOf('\n', end + 4);
-    if (afterClose === -1) return '';
-    return content.slice(afterClose + 1).replace(/^\n+/, '');
 }
 
 /**

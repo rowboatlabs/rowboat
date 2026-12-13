@@ -37,6 +37,7 @@ import {
     escapeHtml,
     textToHtml,
 } from './email/store.js';
+import { writeEmailMarkdownIfChanged } from './email/markdown_mirror.js';
 import type {
     EmailProvider,
     ThreadActionResult,
@@ -718,7 +719,7 @@ async function processThread(auth: OAuth2Client, threadId: string, syncDir: stri
             mdContent += "\n---\n\n";
         }
 
-        fs.writeFileSync(path.join(syncDir, `${threadId}.md`), mdContent);
+        writeEmailMarkdownIfChanged(path.join(syncDir, `${threadId}.md`), mdContent);
         console.log(`Synced Thread: ${subject} (${threadId})`);
 
         // Also build + cache the rich snapshot for the inbox view.
