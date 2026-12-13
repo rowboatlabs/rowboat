@@ -1,7 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { spaces } from '@x/shared'
-import { useMyThreads } from './spaces-my-threads'
+import { isUnreadThread, useMyThreads } from './spaces-my-threads'
 
 // Your threads (2026-11-05) are Harbor's answer, refetched when a frame
 // says a thread may have moved, and left alone for frames that cannot.
@@ -40,5 +40,24 @@ describe('useMyThreads', () => {
         await act(async () => { await vi.advanceTimersByTimeAsync(600) })
         await waitFor(() => expect(result.current.threads.map((t) => t.root.id)).toEqual(['two', 'one']))
         expect(invoke).toHaveBeenCalledTimes(2)
+    })
+})
+
+// "Unread only" (2026-12-13, spaces-ux plans/threads-unread-filter.md).
+describe('isUnreadThread', () => {
+    const t = (status: spaces.ThreadStatus, unreadReplies: number) => ({ spaceId: 'S', status, unreadReplies, root: { id: 'R' } })
+    const none = () => undefined
+    it('is a thread that needs you, whatever its marks', () => {
+        expect(isUnreadThread(t('needs_you', 0), () => ({ unreadReplies: 0, readOffset: 5, lastReplyOffset: 5 }))).toBe(true)
+    })
+    it('falls back to Harbor\'s count when the app holds no mark', () => {
+        expect(isUnreadThread(t('idle', 2), none)).toBe(true)
+        expect(isUnreadThread(t('working', 0), none)).toBe(false)
+    })
+    it('takes the app\'s own mark over Harbor\'s count, in both directions', () => {
+        expect(isUnreadThread(t('idle', 2), () => ({ unreadReplies: 0, readOffset: 9, lastReplyOffset: 9 }))).toBe(false)
+        expect(isUnreadThread(t('idle', 0), () => ({ unreadReplies: 1, readOffset: 8, lastReplyOffset: 9 }))).toBe(true)
+        expect(isUnreadThread(t('idle', 0), () => ({ unreadReplies: null, readOffset: 8, lastReplyOffset: 9 }))).toBe(true)
+        expect(isUnreadThread(t('idle', 3), () => ({ unreadReplies: null, readOffset: 9, lastReplyOffset: 9 }))).toBe(false)
     })
 })
