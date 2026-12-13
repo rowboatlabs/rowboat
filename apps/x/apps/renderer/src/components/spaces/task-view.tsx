@@ -12,7 +12,7 @@ import { Composer } from '@/components/spaces/composer'
 import { MESSAGE_PROSE } from '@/components/spaces/message-prose'
 import { SpaceMarkdown } from '@/components/spaces/space-markdown'
 import { nameIn, reopenChange, useTaskMoves } from '@/components/spaces/task-actions'
-import { TaskHolds, TaskStatusPill, useTakeTask } from '@/components/spaces/task-card'
+import { TaskHolds, TaskStatusGlyph, TaskStatusPill, useTakeTask } from '@/components/spaces/task-card'
 import { NewTaskDialog } from '@/components/spaces/task-dialog'
 import { MemberPicker, TaskRefPicker } from '@/components/spaces/task-pickers'
 import { useSpaceLive } from '@/hooks/use-spaces'
@@ -59,7 +59,7 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 
 const day = (iso: string): string => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
 
-export function TaskView({ orgId, space, spaceLabel, members, selfMemberId, selfIsAdmin = false, writable, taskId, tasks, onBack, onOpenTask, renderThread }: {
+export function TaskView({ orgId, space, spaceLabel, members, selfMemberId, selfIsAdmin = false, writable, taskId, tasks, placement = 'page', onBack, onOpenTask, renderThread }: {
     orgId: string
     space: spaces.Space
     spaceLabel: string
@@ -70,6 +70,9 @@ export function TaskView({ orgId, space, spaceLabel, members, selfMemberId, self
     taskId: string
     /** The space's tasks, for the pickers. */
     tasks: readonly Task[]
+    /** `page` fills the pane, with Tasks as the way back; `sheet` sits beside the board (2026-12-13), with a close button. */
+    placement?: 'page' | 'sheet'
+    /** Back to all the tasks: the way back from a page, the close of a sheet. */
     onBack: () => void
     /** Opens a task this one names, in this space or another. */
     onOpenTask: (ref: spaces.TaskRef) => void
@@ -111,7 +114,7 @@ export function TaskView({ orgId, space, spaceLabel, members, selfMemberId, self
     const { chart } = useChart(orgId, false)
 
     if (!task) {
-        const back = <Button variant="outline" size="sm" onClick={onBack}><ArrowLeft className="size-3.5" />All tasks</Button>
+        const back = <Button variant="outline" size="sm" onClick={onBack}>{placement === 'sheet' ? 'Close' : <><ArrowLeft className="size-3.5" />All tasks</>}</Button>
         return (
             // The kit's states, in the middle of the pane (2026-12-10, "pages look the same").
             <div className="flex min-h-0 flex-1 flex-col justify-center">
@@ -177,9 +180,10 @@ export function TaskView({ orgId, space, spaceLabel, members, selfMemberId, self
     return (
         <div data-task-view={task.id} className="@container flex min-h-0 flex-1 flex-col">
             <PaneHeader size="split" className="gap-2">
-                <Button variant="ghost" size="xs" onClick={onBack} aria-label="All tasks"><ArrowLeft className="size-3.5" />Tasks</Button>
-                <span className="text-sm text-muted-foreground">in {spaceLabel}</span>
+                {placement === 'page' && <Button variant="ghost" size="xs" onClick={onBack} aria-label="All tasks"><ArrowLeft className="size-3.5" />Tasks</Button>}
+                <span className="text-sm text-muted-foreground">{placement === 'sheet' ? `Task in ${spaceLabel}` : `in ${spaceLabel}`}</span>
                 {saving && <Spinner size="sm" label="Saving" className="text-muted-foreground" />}
+                {placement === 'sheet' && <IconButton label="Close" tooltip="Close (Esc)" className="ml-auto" onClick={onBack}><X /></IconButton>}
             </PaneHeader>
 
             {/* The task beside its thread from 940px of pane (2026-12-01, the UI pass; it was 1100px): a 1280px window leaves the pane
@@ -204,32 +208,44 @@ export function TaskView({ orgId, space, spaceLabel, members, selfMemberId, self
                                     <SelectContent>
                                         {TASK_STATUSES.map((status) => (
                                             <SelectItem key={status} value={status}>
-                                                <span className="inline-flex items-center gap-2"><span aria-hidden="true" className="space-task-dot" data-status={status} />{TASK_STATUS_LABEL[status]}</span>
+                                                <span className="inline-flex items-center gap-2"><TaskStatusGlyph status={status} />{TASK_STATUS_LABEL[status]}</span>
                                             </SelectItem>
                                         ))}
                                     </SelectContent>
                                 </Select>
                             ) : <TaskStatusPill status={task.status} />}
-                            {writable && <>
-                                {can.take && <Button size="sm" disabled={taking === task.id} onClick={() => void take(task)}>Take</Button>}
-                                {can.approve && <Button size="sm" onClick={() => moves.ask('done', task)}>Approve</Button>}
-                                {can.sendBack && <Button size="sm" variant="outline" onClick={() => moves.ask('send_back', task)}>Send back</Button>}
-                                {can.sendForReview && <Button size="sm" variant="outline" onClick={() => moves.ask('review', task)}>Send for review</Button>}
-                                {can.markDone && <Button size="sm" variant="outline" onClick={() => moves.ask('done', task)}>Mark done</Button>}
-                                {can.handOn && <Button size="sm" variant="outline" onClick={() => moves.ask('hand_on', task)}>Hand on</Button>}
-                                {can.block && <Button size="sm" variant="outline" onClick={() => moves.ask('block', task)}>Mark blocked</Button>}
-                                {can.reopen && <Button size="sm" variant="outline" onClick={() => void write(reopenChange(task))}>Reopen</Button>}
-                                {can.cancel && (
-                                    <DropdownMenu>
-                                        <DropdownMenuTrigger asChild>
-                                            <IconButton size="lg" label="More task actions"><MoreHorizontal /></IconButton>
-                                        </DropdownMenuTrigger>
-                                        <DropdownMenuContent align="start">
-                                            <DropdownMenuItem onSelect={() => moves.ask('cancel', task)}>Cancel task…</DropdownMenuItem>
-                                        </DropdownMenuContent>
-                                    </DropdownMenu>
-                                )}
-                            </>}
+                            {writable && (() => {
+                                // At most two moves as buttons (2026-12-13, the calmer Tasks tab): the next ones, in this order;
+                                // the rest, and Cancel, wait behind ⋯. Which a member sees is still Harbor's rules (taskActions).
+                                type Move = { label: string; primary?: boolean; run: () => void; busy?: boolean }
+                                const all = ([
+                                    can.take && { label: 'Take', primary: true, run: () => void take(task), busy: taking === task.id },
+                                    can.approve && { label: 'Approve', primary: true, run: () => moves.ask('done', task) },
+                                    can.sendBack && { label: 'Send back', run: () => moves.ask('send_back', task) },
+                                    // With a reviewer named, review is the way to done; without one, done is.
+                                    ...(task.reviewer
+                                        ? [can.sendForReview && { label: 'Send for review', run: () => moves.ask('review', task) }, can.markDone && { label: 'Mark done', run: () => moves.ask('done', task) }]
+                                        : [can.markDone && { label: 'Mark done', run: () => moves.ask('done', task) }, can.sendForReview && { label: 'Send for review', run: () => moves.ask('review', task) }]),
+                                    can.reopen && { label: 'Reopen', run: () => void write(reopenChange(task)) },
+                                    can.handOn && { label: 'Hand on', run: () => moves.ask('hand_on', task) },
+                                    can.block && { label: 'Mark blocked', run: () => moves.ask('block', task) },
+                                ] as Array<Move | false>).filter((m): m is Move => m !== false)
+                                const [shown, rest] = [all.slice(0, 2), all.slice(2)]
+                                return <>
+                                    {shown.map((m) => <Button key={m.label} size="sm" variant={m.primary ? 'default' : 'outline'} disabled={m.busy} onClick={m.run}>{m.label}</Button>)}
+                                    {(rest.length > 0 || can.cancel) && (
+                                        <DropdownMenu>
+                                            <DropdownMenuTrigger asChild>
+                                                <IconButton size="lg" label="More task actions"><MoreHorizontal /></IconButton>
+                                            </DropdownMenuTrigger>
+                                            <DropdownMenuContent align="start">
+                                                {rest.map((m) => <DropdownMenuItem key={m.label} onSelect={m.run}>{m.label}{m.label === 'Hand on' || m.label === 'Mark blocked' ? '…' : ''}</DropdownMenuItem>)}
+                                                {can.cancel && <DropdownMenuItem onSelect={() => moves.ask('cancel', task)}>Cancel task…</DropdownMenuItem>}
+                                            </DropdownMenuContent>
+                                        </DropdownMenu>
+                                    )}
+                                </>
+                            })()}
                         </div>
 
                         {refused && (
