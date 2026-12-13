@@ -28,21 +28,56 @@ export function isVideoName(name: string): boolean {
   return ext !== undefined && VIDEO_EXTENSIONS.has(ext);
 }
 
+function blobUrl(org: string, spaceId: string, hash: string): string {
+  return `https://${org}/v1/spaces/${encodeURIComponent(spaceId)}/blobs/${hash}`;
+}
+
+function cachedBlobFile(hash: string, name: string): File {
+  return new File(Paths.cache, 'blobs', hash, name);
+}
+
 /**
  * A blob as a local file, downloaded natively (a video can be large, so the
- * bytes never pass through JS). The blob route doesn't serve byte ranges, which
- * AVPlayer needs to stream, so a video plays from this file. Blobs are
- * content-addressed: a file already cached under its hash is the same bytes.
+ * bytes never pass through JS). Blobs are content-addressed: a file already
+ * cached under its hash is the same bytes.
  */
 export async function downloadBlob(org: string, spaceId: string, hash: string, name: string, token: string): Promise<File> {
-  const dir = new Directory(Paths.cache, 'blobs', hash);
-  dir.create({ intermediates: true, idempotent: true });
-  const file = new File(dir, name);
+  const file = cachedBlobFile(hash, name);
   if (file.exists && file.size > 0) return file;
-  return File.downloadFileAsync(`https://${org}/v1/spaces/${encodeURIComponent(spaceId)}/blobs/${hash}`, file, {
+  new Directory(Paths.cache, 'blobs', hash).create({ intermediates: true, idempotent: true });
+  return File.downloadFileAsync(blobUrl(org, spaceId, hash), file, {
     headers: { authorization: `Bearer ${token}` },
     idempotent: true,
   });
+}
+
+/** Where the player reads a video from; `expiresAt` (ms) when it's a presigned storage link. */
+export type VideoSource = { uri: string; headers?: Record<string, string>; expiresAt?: number };
+
+// Harbor presigns storage links for 5 minutes (core/assets.ts downloadBlob);
+// treat one as spent a little early.
+const PRESIGNED_LIFETIME_MS = 270_000;
+
+/**
+ * Where a video streams from (2026-12-01, #1449 item 8). The blob route serves
+ * byte ranges (#1306), so AVPlayer reads the first frame and the start of the
+ * video instead of waiting for the whole file. With a presigned store the
+ * route redirects to storage: follow it here with a one-byte range and hand
+ * the player the storage link bare, because AVPlayer may resend the bearer on
+ * the redirect and S3 refuses a request that carries both. A file already in
+ * the cache plays from disk.
+ */
+export async function videoSource(org: string, spaceId: string, hash: string, name: string, token: string): Promise<VideoSource> {
+  const file = cachedBlobFile(hash, name);
+  if (file.exists && file.size > 0) return { uri: file.uri };
+  const url = blobUrl(org, spaceId, hash);
+  const headers = { authorization: `Bearer ${token}` };
+  // no-store: a cached redirect would hand back a link already part spent.
+  const res = await fetch(url, { headers: { ...headers, range: 'bytes=0-0' }, cache: 'no-store' });
+  const final = res.url || url;
+  if (new URL(final).host !== org) return { uri: final, expiresAt: Date.now() + PRESIGNED_LIFETIME_MS };
+  if (!res.ok) throw new Error(`The video couldn't be loaded (${res.status}).`);
+  return { uri: url, headers };
 }
 
 export async function shareFile(file: File, mime: string | undefined, name: string): Promise<void> {
