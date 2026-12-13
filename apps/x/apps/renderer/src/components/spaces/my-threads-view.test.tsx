@@ -190,20 +190,16 @@ describe('unread only', () => {
         expect(toggle()).toHaveAttribute('aria-pressed', 'false')
     })
 
-    it('drops a thread the moment the app marks it read, and keeps one you opened from the list', () => {
+    it('drops a thread the moment the app marks it read, before Harbor says so', () => {
         live = [
             listing('u1', { session: 'has replies', unread: 2 }),
-            listing('u2', { session: 'opened one', unread: 1 }),
+            listing('u2', { session: 'still unread', unread: 1 }),
         ]
-        const onOpenThread = mount()
+        mount()
         fireEvent.click(toggle())
-        fireEvent.click(screen.getByRole('button', { name: /^opened one/ }))
-        expect(onOpenThread).toHaveBeenCalledWith('main', 'u2')
-        act(() => {
-            noteThreadReadState('org', 'main', 'u1', { following: true, readOffset: 9, lastReplyOffset: 9, unreadReplies: 0, unreadMentions: 0 })
-            noteThreadReadState('org', 'main', 'u2', { following: true, readOffset: 9, lastReplyOffset: 9, unreadReplies: 0, unreadMentions: 0 })
-        })
+        act(() => noteThreadReadState('org', 'main', 'u1', { following: true, readOffset: 9, lastReplyOffset: 9, unreadReplies: 0, unreadMentions: 0 }))
         expect(screen.queryByRole('button', { name: /^has replies/ })).not.toBeInTheDocument()
-        expect(screen.getByRole('button', { name: /^opened one/ })).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: /^still unread/ })).toBeInTheDocument()
+        expect(toggle()).toHaveTextContent('Unread only · 1')
     })
 })

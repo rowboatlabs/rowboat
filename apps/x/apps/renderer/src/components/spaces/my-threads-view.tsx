@@ -60,10 +60,9 @@ export function MyThreadsView({ org, active = true, onOpenThread }: {
     // Unread only (2026-12-13, spaces-ux plans/threads-unread-filter.md): kept per org, like the other filters.
     const [unreadOnlyRaw, setUnreadOnlyRaw] = useThreadsPreference(`spaces:my-threads-unread:${org.id}`, (raw) => raw === '1' ? '1' : null)
     const unreadOnly = unreadOnlyRaw === '1'
-    // A thread opened from the filtered list stays until you leave the page or
-    // turn the filter off: reading it must not pull the row out from under you.
-    const [kept, setKept] = useState<ReadonlySet<string>>(() => new Set())
-    const setUnreadOnly = (on: boolean) => { setUnreadOnlyRaw(on ? '1' : null); setKept(new Set()) }
+    const setUnreadOnly = (on: boolean) => setUnreadOnlyRaw(on ? '1' : null)
+    // Opening a thread leaves this page, so a row never drops out from under the
+    // reader; a thread read elsewhere (another window) drops live.
     useReadStateVersion()
     const people = useMemo(() => list(savedPeople), [savedPeople])
     const chosenSpaces = useMemo(() => list(savedSpaces), [savedSpaces])
@@ -93,14 +92,13 @@ export function MyThreadsView({ org, active = true, onOpenThread }: {
     const loaded = archived ? ended !== null : live.loaded
     const ofKind = all.filter((t) => matches(t, kind, org.memberId))
     const unread = (t: spaces.ThreadListing) => isUnreadThread(t, (spaceId, root) => getThreadReadState(org.id, spaceId, root))
-    const keyOf = (t: spaces.ThreadListing) => `${t.spaceId}/${t.root.id}`
     const filtered = ofKind.filter((t) =>
         (chosenSpaces.length === 0 || chosenSpaces.includes(t.spaceId)) &&
         (people.length === 0 || people.every((id) => participantsOf(t.root).includes(id))))
     // The filter applies to active threads; archived ones are read in their own pill.
     const filtering = unreadOnly && !archived
     const unreadCount = filtered.filter(unread).length
-    const rows = filtering ? filtered.filter((t) => unread(t) || kept.has(keyOf(t))) : filtered
+    const rows = filtering ? filtered.filter(unread) : filtered
     const archivedCount = (ended ?? []).filter((t) => matches(t, kind, org.memberId)).length
     // A DM's listing carries Harbor's placeholder name ("Direct message"), so
     // it is named for the other person, as the sidebar does (2026-11-06,
@@ -160,10 +158,7 @@ export function MyThreadsView({ org, active = true, onOpenThread }: {
             {!loaded && <LoadingState />}
             <ThreadList items={items} nameOf={nameOf} writable pendingKey={pending}
                 actions={{
-                    onOpen: (item) => {
-                        if (filtering) setKept((prev) => new Set(prev).add(`${item.spaceId}/${item.rootMessageId}`))
-                        onOpenThread(item.spaceId, item.rootMessageId)
-                    },
+                    onOpen: (item) => onOpenThread(item.spaceId, item.rootMessageId),
                     onCopyLink: (item) => void copySpacesLink(messageUrl(org.address, item.spaceId, item.rootMessageId)),
                     onArchive: (item, archive) => item.topic
                         ? void manage(item, { action: archive ? 'archive' : 'unarchive' })
