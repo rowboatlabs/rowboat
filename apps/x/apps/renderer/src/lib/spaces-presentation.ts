@@ -134,16 +134,20 @@ export interface FileTreeNode {
 
 export function buildFileTree(entries: spaces.SpacesAssetEntry[], draftFolders: readonly string[] = []): FileTreeNode[] {
     const root: FileTreeNode = { name: '', path: '', kind: 'dir', children: [] }
+    const files = new Map<string, FileTreeNode>()
+    const folders = new Map<string, FileTreeNode>()
     const addPath = (fullPath: string, entry?: spaces.SpacesAssetEntry) => {
         const parts = fullPath.split('/').filter(Boolean)
         let cursor = root
         parts.forEach((part, i) => {
             const isLeaf = entry !== undefined && i === parts.length - 1
-            const path = parts.slice(0, i + 1).join('/')
-            let node = cursor.children.find((c) => c.name === part && c.kind === (isLeaf ? 'file' : 'dir'))
+            const path = cursor.path ? `${cursor.path}/${part}` : part
+            const index = isLeaf ? files : folders
+            let node = index.get(path)
             if (!node) {
                 node = { name: part, path, kind: isLeaf ? 'file' : 'dir', children: [] }
                 if (isLeaf) node.entry = entry
+                index.set(path, node)
                 cursor.children.push(node)
             }
             cursor = node
