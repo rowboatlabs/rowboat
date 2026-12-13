@@ -3,7 +3,7 @@ import type { Member, Position, Team } from '@rowboat/spaces-protocol';
 import type { SpacesClient } from './client';
 import { loadValue, peekValue, saveValue } from './cache';
 import { unknownHolders } from './chart';
-import { rememberFaces } from './member-faces';
+import { claimRosterRead, releaseRosterRead, rememberFaces } from './member-faces';
 
 // Author names reach past a space's roster to the whole org (2026-10-13):
 // someone who left the space, or deleted their account, still wrote what they
@@ -51,8 +51,6 @@ export function useProfiles(client: SpacesClient, org: string, members: Map<stri
   return useMemo(() => new Map([...orgMembers, ...members]), [orgMembers, members]);
 }
 
-const facesRead = new Set<string>();
-
 /**
  * Who in an org is an agent, for a screen that names members by id alone (2026-12-12, desktop #1609: the
  * Activity tab draws an agent as its orb). The org roster, from the cache or read once per launch, as
@@ -61,15 +59,14 @@ const facesRead = new Set<string>();
 export function loadOrgFaces(client: SpacesClient, org: string): void {
   const cacheKey = `orgRoster:${org}`;
   void loadValue<Member[]>(cacheKey).then((cached) => cached && rememberFaces(cached));
-  if (facesRead.has(org)) return;
-  facesRead.add(org);
+  if (!claimRosterRead(org)) return;
   client
     .listOrgMembers()
     .then((list) => {
       saveValue(cacheKey, list);
       rememberFaces(list);
     })
-    .catch(() => facesRead.delete(org));
+    .catch(() => releaseRosterRead(org));
 }
 
 const NO_MEMBERS = new Map<string, Member>();

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import { faceOf, forgetFaces, isAgentFace, rememberFaces, subscribeFaces } from './member-faces';
+import { claimRosterRead, faceOf, forgetFaces, isAgentFace, releaseRosterRead, rememberFaces, subscribeFaces } from './member-faces';
 
 describe('member faces', () => {
   beforeEach(() => forgetFaces());
@@ -32,5 +32,14 @@ describe('member faces', () => {
     expect(faceOf('a1')?.avatarUrl).toBe('https://org/v1/images/def');
     expect(calls).toBe(2);
     stop();
+  });
+
+  it('reads each org roster once, again after a failed read, and again after sign-out', () => {
+    expect(claimRosterRead('org1')).toBe(true);
+    expect(claimRosterRead('org1')).toBe(false);
+    releaseRosterRead('org1');
+    expect(claimRosterRead('org1')).toBe(true);
+    forgetFaces();
+    expect(claimRosterRead('org1')).toBe(true);
   });
 });

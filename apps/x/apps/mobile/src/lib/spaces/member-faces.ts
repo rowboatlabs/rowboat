@@ -11,6 +11,9 @@ export type MemberFace = { agent: boolean; avatarUrl?: string };
 
 const faces = new Map<string, MemberFace>();
 const listeners = new Set<() => void>();
+// Orgs whose roster was read this session. Kept beside the faces so sign-out forgets both (2026-12-13): a set
+// that outlived forgetFaces left a re-signed-in user's agents as letter tiles until the app restarted.
+const rostersRead = new Set<string>();
 
 /**
  * An agent, drawn as one; a connection's member is an app, not an agent, and keeps its face (harbor spec §8
@@ -49,8 +52,21 @@ export function useMemberFace(id: string): MemberFace | undefined {
   return useSyncExternalStore(subscribeFaces, () => faces.get(id));
 }
 
-/** Forgets everyone (sign-out). */
+/** True the first time it is asked for an org this session: that caller reads the roster. */
+export function claimRosterRead(org: string): boolean {
+  if (rostersRead.has(org)) return false;
+  rostersRead.add(org);
+  return true;
+}
+
+/** Lets the next caller read this org's roster again (the read failed). */
+export function releaseRosterRead(org: string): void {
+  rostersRead.delete(org);
+}
+
+/** Forgets everyone, and which rosters were read (sign-out). */
 export function forgetFaces(): void {
   faces.clear();
+  rostersRead.clear();
   for (const l of listeners) l();
 }
