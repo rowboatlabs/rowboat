@@ -2,7 +2,6 @@ import { listProjects, createProjectChat } from '@x/core/dist/projects/projects.
 import container from '@x/core/dist/di/container.js';
 import { deliverLoopbackCallback } from './loopback-relay.js';
 import { spacesRpcHandlers, subscribeSpacesEvents } from './spaces-deps.js';
-import { bus as legacyRunsBus } from '@x/core/dist/runtime/legacy/bus.js';
 import { serviceBus } from '@x/core/dist/services/service_bus.js';
 import { liveNoteBus } from '@x/core/dist/knowledge/live-note/bus.js';
 import { backgroundTaskBus } from '@x/core/dist/background-tasks/bus.js';
@@ -1609,7 +1608,7 @@ export function createCoreEventSources(): EventSources {
 // server-side consumer that needs them running.
 type FeedEvent = { channel: FeedChannel; payload: unknown };
 type FeedChannel =
-  | 'todo:events' | 'runs:events' | 'codeRun:events' | 'codeSession:status'
+  | 'todo:events' | 'codeRun:events' | 'codeSession:status'
   | 'home:threadsChanged' | 'services:events' | 'live-note-agent:events'
   | 'bg-task-agent:events' | 'channels:status' | 'credits:didActivate';
 
@@ -1623,7 +1622,6 @@ function subscribeFeedEvents(listener: (e: FeedEvent) => void): () => void {
   unsubs.push(subscribeCreditActivations(emit('credits:didActivate')));
   unsubs.push(container.resolve<CodeRunFeed>('codeRunFeed').subscribe(emit('codeRun:events')));
   void serviceBus.subscribe(async (event) => listener({ channel: 'services:events', payload: event })).then((u) => unsubs.push(u));
-  void legacyRunsBus.subscribe('*', async (event) => listener({ channel: 'runs:events', payload: event })).then((u) => unsubs.push(u));
   const statusTracker = container.resolve<CodeSessionStatusTracker>('codeSessionStatusTracker');
   void statusTracker.start().then(() => {
     unsubs.push(statusTracker.onTransition((sessionId, status) =>

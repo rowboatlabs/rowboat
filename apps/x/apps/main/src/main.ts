@@ -9,7 +9,7 @@ import {
   startConnectorEventsWatcher,
   startTerminalEventsWatcher,
   findMainAppWindow,
-  startRunsWatcher, startSessionsWatcher, startTurnEventsWatcher, markSessionsIndexReady,
+  startSessionsWatcher, startTurnEventsWatcher, markSessionsIndexReady,
   startCodeRunFeedWatcher,
   startChannelsWatcher,
   startCodeSessionStatusWatcher,
@@ -19,7 +19,6 @@ import {
   startBackgroundTaskAgentWatcher,
   startTodoWatcher,
   startWorkspaceWatcher,
-  stopRunsWatcher,
   stopServicesWatcher,
   stopWorkspaceWatcher
 } from "./ipc.js";
@@ -864,9 +863,6 @@ app.whenReady().then(async () => {
   // (or, remote, watch the wrong machine's disk).
   if (!childServerMode()) startWorkspaceWatcher();
 
-  // start runs watcher
-  startRunsWatcher();
-
   if (!childServerMode()) {
     // One-time data repairs (legacy runs migration, code-session chat
     // backfill) — shared with the standalone server boot.
@@ -958,7 +954,6 @@ app.on("window-all-closed", () => {
 app.on("before-quit", () => {
   // Clean up watcher on app quit
   stopWorkspaceWatcher();
-  stopRunsWatcher();
   stopServicesWatcher();
 stopSkillsWatcher();
   // Local agents stop answering: their sockets close, so Harbor shows them offline.

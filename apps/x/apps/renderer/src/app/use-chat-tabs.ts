@@ -1,6 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { z } from 'zod'
-import type { AskHumanRequestEvent, ToolPermissionAutoDecisionEvent, ToolPermissionRequestEvent } from '@x/shared/src/runs.js'
 import type { SessionOrigin } from '@x/shared/src/origins.js'
 import { isChatListSession } from '@x/shared/src/sessions.js'
 import type { ChatTab } from '@/components/tab-bar'
@@ -22,24 +20,16 @@ import { subscribeSessionFeed } from '@/lib/session-chat/feed'
 // scroll anchor and a view-state snapshot for when it is not on screen).
 
 type ChatTabsArgs = {
-  /** The run on screen (App's legacy run state and the session chat), mirrored into the active tab's view state. */
+  /** The run on screen (its first-message conversation and the session chat), mirrored into the active tab's view state. */
   activeRun: {
     runId: string | null
     conversation: ConversationItem[]
-    currentAssistantMessage: string
     sessionChat: Pick<ReturnType<typeof useSessionChat>, 'chatState' | 'sessionId'>
-    pendingAskHumanRequests: Map<string, z.infer<typeof AskHumanRequestEvent>>
-    allPermissionRequests: Map<string, z.infer<typeof ToolPermissionRequestEvent>>
-    permissionResponses: Map<string, 'approve' | 'deny'>
-    autoPermissionDecisions: Map<string, z.infer<typeof ToolPermissionAutoDecisionEvent>>
   }
 }
 
 export function useChatTabs({ activeRun }: ChatTabsArgs) {
-  const {
-    runId, conversation, currentAssistantMessage, sessionChat,
-    pendingAskHumanRequests, allPermissionRequests, permissionResponses, autoPermissionDecisions,
-  } = activeRun
+  const { runId, conversation, sessionChat } = activeRun
 
   // Runs history state
   // origin: what owns the session when something outside the runtime does
@@ -204,15 +194,17 @@ export function useChatTabs({ activeRun }: ChatTabsArgs) {
     const snapshot: ChatTabViewState = {
       runId,
       conversation,
-      currentAssistantMessage,
+      currentAssistantMessage: '',
       // The legacy mirrors this snapshot is built from never carried usage,
       // so inactive tabs showed zero tokens; take it from the live session
       // store instead.
       sessionUsage: sessionChat.chatState?.sessionUsage ?? {},
-      pendingAskHumanRequests: new Map(pendingAskHumanRequests),
-      allPermissionRequests: new Map(allPermissionRequests),
-      permissionResponses: new Map(permissionResponses),
-      autoPermissionDecisions: new Map(autoPermissionDecisions),
+      // Before its session loads a chat has no requests to show (the legacy
+      // runs:events state that could fill these went on 2026-12-13).
+      pendingAskHumanRequests: new Map(),
+      allPermissionRequests: new Map(),
+      permissionResponses: new Map(),
+      autoPermissionDecisions: new Map(),
     }
     const liveSnapshot = sessionChat.sessionId === runId && sessionChat.chatState
       ? { runId, ...sessionChat.chatState } : snapshot
@@ -221,13 +213,8 @@ export function useChatTabs({ activeRun }: ChatTabsArgs) {
     activeChatTabId,
     runId,
     conversation,
-    currentAssistantMessage,
     sessionChat.chatState,
     sessionChat.sessionId,
-    pendingAskHumanRequests,
-    allPermissionRequests,
-    permissionResponses,
-    autoPermissionDecisions,
   ])
 
   useEffect(() => {

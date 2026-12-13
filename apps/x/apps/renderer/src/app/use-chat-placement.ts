@@ -1,7 +1,5 @@
 import { useCallback, useEffect } from 'react'
 import type { Dispatch, RefObject, SetStateAction } from 'react'
-import type { z } from 'zod'
-import type { AskHumanRequestEvent, ToolPermissionAutoDecisionEvent, ToolPermissionRequestEvent } from '@x/shared/src/runs.js'
 import type { ModelSelection } from '@/components/chat-input-with-mentions'
 import type { ChatTab } from '@/components/tab-bar'
 import { createAssistantTab } from '@/lib/assistant-dock'
@@ -17,25 +15,16 @@ import type { Section } from '@/app/view-state'
 // moving a chat between the Assistant page and the sidebar, the sidebar's
 // toggle, and opening the browser beside a chat.
 
-type PermissionMaps = {
-  setPendingAskHumanRequests: Dispatch<SetStateAction<Map<string, z.infer<typeof AskHumanRequestEvent>>>>
-  setAllPermissionRequests: Dispatch<SetStateAction<Map<string, z.infer<typeof ToolPermissionRequestEvent>>>>
-  setPermissionResponses: Dispatch<SetStateAction<Map<string, 'approve' | 'deny'>>>
-  setAutoPermissionDecisions: Dispatch<SetStateAction<Map<string, z.infer<typeof ToolPermissionAutoDecisionEvent>>>>
-}
-
 type ChatPlacementArgs = {
   tabs: Pick<ReturnType<typeof useChatTabs>,
     'chatTabs' | 'setChatTabs' | 'chatTabsRef' | 'activeChatTabIdRef' | 'setActiveChatTabId' | 'chatDraftsRef' |
     'selectionByTabRef' | 'assistantLayout' | 'dispatchAssistantLayout' | 'placeAssistantChat' | 'setChatDraftForTab' | 'setRuns'>
-  /** Activating a chat loads its run, or clears App's legacy run state for an empty one. */
-  run: PermissionMaps & {
+  /** Activating a chat loads its run, or clears the run state for an empty one. */
+  run: {
     loadRun: (id: string) => Promise<void>
     loadRunRequestIdRef: RefObject<number>
     setRunId: Dispatch<SetStateAction<string | null>>
     setConversation: Dispatch<SetStateAction<ConversationItem[]>>
-    setCurrentAssistantMessage: Dispatch<SetStateAction<string>>
-    setIsProcessing: Dispatch<SetStateAction<boolean>>
     setIsStopping: Dispatch<SetStateAction<boolean>>
   }
   /** Switching chats ends a push-to-talk recording in progress. */
@@ -62,8 +51,7 @@ export function useChatPlacement({
     assistantLayout, dispatchAssistantLayout, placeAssistantChat, setChatDraftForTab, setRuns,
   } = tabs
   const {
-    loadRun, loadRunRequestIdRef, setRunId, setConversation, setCurrentAssistantMessage, setIsProcessing, setIsStopping,
-    setPendingAskHumanRequests, setAllPermissionRequests, setPermissionResponses, setAutoPermissionDecisions,
+    loadRun, loadRunRequestIdRef, setRunId, setConversation, setIsStopping,
   } = run
   const dismissBrowserOverlay = useCallback(() => {
     setIsBrowserOpen(false)
@@ -79,15 +67,9 @@ export function useChatPlacement({
       loadRunRequestIdRef.current += 1
       setRunId(null)
       setConversation([])
-      setCurrentAssistantMessage('')
-      setIsProcessing(false)
       setIsStopping(false)
-      setPendingAskHumanRequests(new Map())
-      setAllPermissionRequests(new Map())
-      setPermissionResponses(new Map())
-      setAutoPermissionDecisions(new Map())
     }
-  }, [cancelRecordingIfActive, loadRun, activeChatTabIdRef, chatDraftsRef, loadRunRequestIdRef, setActiveChatTabId, setAllPermissionRequests, setAutoPermissionDecisions, setConversation, setCurrentAssistantMessage, setIsProcessing, setIsStopping, setPendingAskHumanRequests, setPermissionResponses, setPresetMessage, setRunId])
+  }, [cancelRecordingIfActive, loadRun, activeChatTabIdRef, chatDraftsRef, loadRunRequestIdRef, setActiveChatTabId, setConversation, setIsStopping, setPresetMessage, setRunId])
 
   useEffect(() => {
     const initialTab = chatTabsRef.current.find((tab) => tab.id === activeChatTabIdRef.current)

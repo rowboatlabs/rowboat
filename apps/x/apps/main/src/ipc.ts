@@ -14,7 +14,6 @@ import { WorkDir } from '@x/core/dist/config/config.js';
 import { workspace as workspaceShared } from '@x/shared';
 import * as mcpCore from '@x/core/dist/mcp/mcp.js';
 import * as runsCore from '@x/core/dist/runtime/legacy/runs.js';
-import { bus } from '@x/core/dist/runtime/legacy/bus.js';
 import { serviceBus } from '@x/core/dist/services/service_bus.js';
 import type { FSWatcher } from 'chokidar';
 import fs from 'node:fs/promises';
@@ -50,7 +49,6 @@ import {
   setShortcutCaptureActive,
 } from './quick-ask.js';
 import { screenPointerService } from './screen-pointer.js';
-import { RunEvent } from '@x/shared/dist/runs.js';
 import { ServiceEvent } from '@x/shared/dist/service-events.js';
 import type { SessionBusEvent } from '@x/shared/dist/sessions.js';
 import { isDurableTurnEvent } from '@x/shared/dist/turns.js';
@@ -603,10 +601,6 @@ export function broadcastReload(): void {
   }
 }
 
-function emitRunEvent(event: z.infer<typeof RunEvent>): void {
-  broadcastToWindows('runs:events', event);
-}
-
 function emitServiceEvent(event: z.infer<typeof ServiceEvent>): void {
   broadcastToWindows('services:events', event);
 }
@@ -664,16 +658,6 @@ export function startHomeThreadsWatcher(): void {
   tracker.start();
   homeThreadsWatcher = tracker.onChange(() => {
     broadcastToWindows('home:threadsChanged', {});
-  });
-}
-
-let runsWatcher: (() => void) | null = null;
-export async function startRunsWatcher(): Promise<void> {
-  if (runsWatcher) {
-    return;
-  }
-  runsWatcher = await bus.subscribe('*', async (event) => {
-    emitRunEvent(event);
   });
 }
 
@@ -815,13 +799,6 @@ export function startTodoWatcher(): void {
   todoWatcher = todoBus.subscribe((event) => {
     broadcastToWindows('todo:events', event);
   });
-}
-
-export function stopRunsWatcher(): void {
-  if (runsWatcher) {
-    runsWatcher();
-    runsWatcher = null;
-  }
 }
 
 export function stopServicesWatcher(): void {

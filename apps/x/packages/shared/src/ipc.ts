@@ -676,10 +676,6 @@ export const ipcSchemas = {
       error: z.string().optional(),
     }),
   },
-  'runs:events': {
-    req: z.null(),
-    res: z.null(),
-  },
   // Ephemeral code-run stream (CodeRunFeed): per-event broadcast of a
   // code_agent_run's live ACP activity, keyed by toolCallId. Never persisted —
   // the durable record is the code-run-events-batch tool progress written when
@@ -824,8 +820,7 @@ export const ipcSchemas = {
   },
   'sessions:events': {
     // Typed via z.custom so the renderer's `on` handler is typed without
-    // runtime validation (the broadcast path bypasses preload validation,
-    // like runs:events).
+    // runtime validation (the broadcast path bypasses preload validation).
     req: z.custom<SessionBusEvent>(),
     res: z.null(),
   },

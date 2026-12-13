@@ -15,7 +15,6 @@ type ChatHistoryPageProps = {
   setRuns: ReturnType<typeof useChatTabs>['setRuns']
   loadRuns: ReturnType<typeof useChatTabs>['loadRuns']
   runId: string | null
-  processingRunIds: Set<string>
   openAssistantRun: ReturnType<typeof useNavigation>['openAssistantRun']
   navigateToView: ReturnType<typeof useNavigation>['navigateToView']
   handleRunDeleted: (rid: string) => void
@@ -24,13 +23,12 @@ type ChatHistoryPageProps = {
   setIsSearchOpen: Dispatch<SetStateAction<boolean>>
 }
 
-export function ChatHistoryPage({ runs, setRuns, loadRuns, runId, processingRunIds, openAssistantRun, navigateToView, handleRunDeleted, handleNewChatTab, setSearchDefaultScope, setIsSearchOpen }: ChatHistoryPageProps) {
+export function ChatHistoryPage({ runs, setRuns, loadRuns, runId, openAssistantRun, navigateToView, handleRunDeleted, handleNewChatTab, setSearchDefaultScope, setIsSearchOpen }: ChatHistoryPageProps) {
   return (
     <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
       <ChatHistoryView
         runs={runs}
         currentRunId={runId}
-        processingRunIds={processingRunIds}
         onSelectRun={openAssistantRun}
         onOpenSpaceThread={(origin: SpaceThreadOrigin) => {
           void navigateToView({ type: 'spaces', orgId: origin.orgId, spaceId: origin.spaceId, rail: { kind: 'thread', rootMessageId: origin.threadRootId } })
