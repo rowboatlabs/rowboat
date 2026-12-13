@@ -1,6 +1,5 @@
 import { OpenBrowserContext } from '@/contexts/browser-context';
 import { WorkspaceSessionTabs } from './components/code/workspace-session-tabs'
-import { DocumentFileViewer } from '@/components/document-file-viewer'
 import { serverLandingSpaceId } from '@/lib/spaces-navigation'
 import { ServerDialogs } from '@/components/spaces/server-dialogs'
 import { SpacesHistoryMenu } from '@/components/spaces/nav-history'
@@ -8,38 +7,31 @@ import * as React from 'react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState, useRef } from 'react'
 import { quickAskShortcut, pttKey, type ipc } from '@x/shared';
 import './App.css'
-import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, Plus, HistoryIcon, MessageSquare } from 'lucide-react';
+import { ChevronLeftIcon, ChevronRightIcon } from 'lucide-react';
 import { cn, compactPath, parentPath } from '@/lib/utils';
 import { SPACES_ENABLED } from '@/lib/feature-flags';
 import { useFullScreen } from '@/hooks/use-full-screen';
 import { useSidebarShortcut } from '@/hooks/use-sidebar-shortcut';
-import { useTitlebarTabsClearance } from '@/hooks/use-titlebar-tabs-clearance';
-import { MarkdownEditor, type MarkdownEditorHandle } from './components/markdown-editor';
+import { type MarkdownEditorHandle } from './components/markdown-editor';
 import { AssistantWorkspace } from './components/assistant/assistant-workspace';
 import { useSessionChat } from '@/hooks/useSessionChat';
 // Value import: the Home to-do surface mounts a standalone composer directly
 // (not tab-bound); chat tabs render theirs through ChatSessionComposer.
 import { ChatInputWithMentions, type CallPreset, type PermissionMode, type StagedAttachment, type ModelSelection } from './components/chat-input-with-mentions';
-import { GraphView } from '@/components/graph-view';
-import { BasesView, DEFAULT_BASE_CONFIG } from '@/components/bases-view';
-import { PersistentViewerCache } from '@/components/persistent-viewer-cache';
-import { getViewerType, isCacheableViewerPath } from '@/lib/file-types';
+import { DEFAULT_BASE_CONFIG } from '@/components/bases-view';
+import { getViewerType } from '@/lib/file-types';
 import { DockSidebar } from '@/components/dock-sidebar';
-import { SpacesAccount } from '@/components/spaces-account';
 import { SidebarContentPanel } from '@/components/sidebar-content';
 import { SuggestedTopicsView } from '@/components/suggested-topics-view';
 import { LiveNotesView } from '@/components/live-notes-view';
 import { BgTasksView } from '@/components/bg-tasks-view';
 import { AppsView } from '@/components/apps/apps-view';
-import { SpacesView } from '@/components/spaces-view';
 import { KeepAliveSection } from '@/components/keep-alive-section';
 import { boardPathById } from '@/hooks/use-space-boards';
 import { findSpace, getSpacesOrgs, refreshSpacesOrgs, useSpacesOrgs } from '@/hooks/use-spaces';
 import { EmailView } from '@/components/email-view';
-import { KnowledgeView } from '@/components/knowledge-view';
 import { GoogleDocPickerDialog } from '@/components/google-doc-picker-dialog';
 import { NewPresentationDialog } from '@/components/new-presentation-dialog';
-import { ChatHistoryView } from '@/components/chat-history-view';
 import { TodoView } from '@/components/todo-view';
 import { MeetingsView } from '@/components/meetings-view';
 import { CodeView, type ActiveCodeSession } from '@/components/code/code-view';
@@ -58,7 +50,7 @@ import {
   SidebarProvider,
   useSidebar,
 } from "@/components/kit/sidebar"
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/kit/tooltip"
+import { TooltipProvider } from "@/components/kit/tooltip"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/kit/dialog"
 import { SettingsDialog, type ConfigTab } from "@/components/settings-dialog"
 import { AboutDialog } from "@/components/about-dialog"
@@ -70,7 +62,6 @@ import { BillingErrorDialog } from "@/components/billing-error-dialog"
 import { CreditCelebration } from "@/components/credit-celebration"
 import { matchBillingError, type BillingErrorMatch } from "@/lib/billing-error"
 import { dispatchCreditExhausted } from "@/lib/credit-status"
-import { splitFrontmatter, joinFrontmatter } from '@/lib/frontmatter'
 import { extractConferenceLink } from '@/lib/calendar-event'
 import { OnboardingModal } from '@/components/onboarding'
 import { ComposioGoogleMigrationModal } from '@/components/composio-google-migration-modal'
@@ -78,11 +69,8 @@ import { ModelRecommendationUpdateModal } from '@/components/model-recommendatio
 import { CommandPalette, type CommandPaletteMention } from '@/components/command-palette'
 import type { PaletteDestination, PaletteScope } from '@/lib/command-palette/destinations'
 import { brainNotes } from '@/lib/command-palette/notes'
-import { LiveNoteSidebar } from '@/components/live-note-sidebar'
 import { BackgroundTaskDetail } from '@/components/background-task-detail'
 import { BrowserPane } from '@/components/browser-pane/BrowserPane'
-import { VersionHistoryPanel } from '@/components/version-history-panel'
-import { TabBar } from '@/components/tab-bar'
 import { CaffeinateToggle } from '@/components/caffeinate-toggle'
 import {
   type ChatMessage,
@@ -95,7 +83,6 @@ import {
   isToolCall,
 } from '@/lib/chat-conversation'
 import { COMMAND_CENTER_CHAT_SENTINEL } from '@x/shared/src/home-threads.js'
-import type { SpaceThreadOrigin } from '@x/shared/src/origins.js'
 import { toast } from "@/components/kit/toast"
 import { useVoiceMode } from '@/hooks/useVoiceMode'
 import { CALL_VOICE_HOLDER, acquireVoice, releaseVoice, useVoiceOwner, voiceOwnerId } from '@/lib/voice-ownership'
@@ -110,7 +97,6 @@ import * as analytics from '@/lib/analytics'
 import { playAckCue, playAlertCue, playPopCue } from '@/lib/call-sounds'
 import { useTheme } from '@/contexts/theme-context'
 import { isMac } from '@/lib/shortcuts'
-import { Spinner } from '@/components/kit/page'
 import { useConfirm } from '@/components/kit/use-confirm'
 import { failed, sayFailed } from '@/lib/say-failed'
 import { useShortcut } from '@/hooks/use-shortcut'
@@ -130,7 +116,14 @@ import { useChatRunState } from '@/app/use-chat-run-state'
 import { useChatRun } from '@/app/use-chat-run'
 import { useChatControls } from '@/app/use-chat-controls'
 import { useHomeComposer } from '@/app/use-home-composer'
-import { BASES_DEFAULT_TAB_PATH, getBaseName, isBaseFilePath, isUntitledPlaceholderName } from '@/app/files'
+import { FilePage } from '@/app/pages/file-page'
+import { KnowledgePage } from '@/app/pages/knowledge-page'
+import { ChatHistoryPage } from '@/app/pages/chat-history-page'
+import { BasesPage } from '@/app/pages/bases-page'
+import { GraphPage } from '@/app/pages/graph-page'
+import { SpacesPage } from '@/app/pages/spaces-page'
+import { ViewHeader } from '@/app/view-header'
+import { BASES_DEFAULT_TAB_PATH, getBaseName, isBaseFilePath } from '@/app/files'
 import type { AppMode, Section } from '@/app/view-state'
 
 
@@ -211,43 +204,6 @@ const TOUR_ENABLED = false
 // Stable empty conversation for unbound sessions (identity-stable for deps).
 const EMPTY_CONVERSATION: ConversationItem[] = []
 
-
-type LinkedGoogleDocMeta = {
-  id: string
-  title: string
-  url?: string
-  syncedAt?: string
-}
-
-const parseLinkedGoogleDocFrontmatter = (raw: string | null | undefined): LinkedGoogleDocMeta | null => {
-  if (!raw?.includes('google_doc:')) return null
-  const doc: Partial<LinkedGoogleDocMeta> = {}
-  let inGoogleDoc = false
-  for (const line of raw.split('\n')) {
-    if (line.trim() === '---') {
-      inGoogleDoc = false
-      continue
-    }
-    const topLevel = line.match(/^([A-Za-z_][\w-]*):\s*.*$/)
-    if (topLevel) {
-      inGoogleDoc = topLevel[1] === 'google_doc'
-      continue
-    }
-    if (!inGoogleDoc) continue
-    const nested = line.match(/^\s+([A-Za-z_][\w-]*):\s*(.*)$/)
-    if (!nested) continue
-    const key = nested[1] as keyof LinkedGoogleDocMeta
-    if (!['id', 'title', 'url', 'syncedAt'].includes(key)) continue
-    let value = nested[2].trim()
-    try {
-      value = JSON.parse(value)
-    } catch {
-      value = value.replace(/^['"]|['"]$/g, '')
-    }
-    doc[key] = value
-  }
-  return doc.id && doc.title ? doc as LinkedGoogleDocMeta : null
-}
 
 const getSuggestedTopicTargetFolder = (category?: string) => {
   const normalized = category?.trim().toLowerCase()
@@ -362,13 +318,6 @@ function AppModeTabs({ mode, onSelect }: { mode: AppMode; onSelect: (mode: AppMo
       />
     </div>
   )
-}
-
-/** A header title that stops short of the centred Spaces | Local tabs. */
-function ClearedTitle({ children }: { children: React.ReactNode }) {
-  const ref = useRef<HTMLSpanElement | null>(null)
-  useTitlebarTabsClearance(ref)
-  return <span ref={ref} className="truncate text-base font-medium text-ink-secondary">{children}</span>
 }
 
 /** Main content header. Expanded, the panel absorbs the fixed toggle cluster
@@ -2091,11 +2040,9 @@ function App() {
     loadDirectory, setTree, loadBackgroundTasks, loadBgTaskSummaries,
   })
   const {
-    editorContent, editorContentByPath, editorContentRef, editorPathRef, initialContentRef, frontmatterByPathRef,
-    untitledRenameReadyPathsRef, fileHistoryHandlersRef, editorSessionByPath, setInitialContentForPath,
-    handleEditorChange, isSaving, lastSaved, googleDocSyncDirection, syncGoogleDocDown, syncGoogleDocUp,
-    versionHistoryPath, setVersionHistoryPath, viewingHistoricalVersion, setViewingHistoricalVersion,
-    baseConfigByPath, setBaseConfigByPath, handleBaseConfigChange, saveTabMarkdown, handleImageUpload,
+    editorContent, editorContentByPath, editorContentRef, editorPathRef, fileHistoryHandlersRef,
+    isSaving, lastSaved, versionHistoryPath, setVersionHistoryPath, setViewingHistoricalVersion,
+    baseConfigByPath, setBaseConfigByPath, handleBaseConfigChange, saveTabMarkdown,
   } = editor
   // The active run's lifecycle: switching sessions and the runs:events handler (app/use-chat-run.ts).
   const { loadRun } = useChatRun({
@@ -3439,98 +3386,7 @@ function App() {
                 collapsedLeftPaddingPx={collapsedLeftPaddingPx}
                 navExtra={spacesHistoryMenu}
               >
-                {isFullScreenChat ? (
-                  // The chat's own title, ▾ history and actions land here
-                  // (assistant/chat.tsx), one bar instead of two (2026-10-22).
-                  <div ref={setAssistantHeaderHost} className="flex min-w-0 flex-1 items-stretch" />
-                ) : currentViewState.type === 'file' && selectedPath ? (
-                  <TabBar
-                    tabs={openFilePaths.includes(selectedPath) ? openFilePaths : [...openFilePaths, selectedPath]}
-                    activeTabId={selectedPath}
-                    getTabId={(path) => path}
-                    getTabTitle={(path) => path.split('/').pop() ?? path}
-                    onSwitchTab={switchFileTab}
-                    onCloseTab={(path) => closeFileTabs([path])}
-                    onCloseTabs={closeFileTabs}
-                    layout="scroll"
-                    allowSingleTabClose
-                  />
-                ) : (
-                  <div className="flex min-w-0 flex-1 items-center self-center">
-                    <ClearedTitle>{currentViewTitle}</ClearedTitle>
-                  </div>
-                )}
-                {selectedPath && selectedPath.endsWith('.md') && (
-                  <div className="flex items-center gap-1 text-sm text-muted-foreground self-center shrink-0 pl-2">
-                    {isSaving ? (
-                      <>
-                        <Spinner size="xs" />
-                        <span>Saving...</span>
-                      </>
-                    ) : lastSaved ? (
-                      <>
-                        <CheckIcon className="size-3 text-success" />
-                        <span>Saved</span>
-                      </>
-                    ) : null}
-                  </div>
-                )}
-                {selectedPath && selectedPath.startsWith('knowledge/') && selectedPath.endsWith('.md') && (
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <IconButton
-                        type="button"
-                        size="lg"
-                        onClick={() => {
-                          if (versionHistoryPath) {
-                            setVersionHistoryPath(null)
-                            setViewingHistoricalVersion(null)
-                          } else {
-                            setVersionHistoryPath(selectedPath)
-                          }
-                        }}
-                        aria-pressed={!!versionHistoryPath}
-                        className="titlebar-no-drag self-center"
-                        label="Version history"
-                      >
-                        <HistoryIcon />
-                      </IconButton>
-                    </TooltipTrigger>
-                    <TooltipContent side="bottom">Version history</TooltipContent>
-                  </Tooltip>
-                )}
-                {section === 'home' && !isBrowserOpen && (
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <IconButton
-                        type="button"
-                        size="lg"
-                        onClick={handleNewChatTab}
-                        className="titlebar-no-drag self-center"
-                        label="New chat"
-                      >
-                        <Plus className="size-5" />
-                      </IconButton>
-                    </TooltipTrigger>
-                    <TooltipContent side="bottom">New chat</TooltipContent>
-                  </Tooltip>
-                )}
-                {!assistantLayout.sidebarVisible && (
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <IconButton
-                        type="button"
-                        size="lg"
-                        onClick={toggleChatSidebar}
-                        className="titlebar-no-drag ml-auto self-center"
-                        label="Open chat sidebar"
-                      >
-                        <MessageSquare />
-                      </IconButton>
-                    </TooltipTrigger>
-                    <TooltipContent side="bottom">Open chat sidebar</TooltipContent>
-                  </Tooltip>
-                )}
+                <ViewHeader {...{ isFullScreenChat, setAssistantHeaderHost, currentViewState, currentViewTitle, selectedPath, openFilePaths, switchFileTab, closeFileTabs, isSaving, lastSaved, versionHistoryPath, setVersionHistoryPath, setViewingHistoricalVersion, section, isBrowserOpen, handleNewChatTab, assistantLayout, toggleChatSidebar }} />
               </ContentHeader>
 
               <div className="contents">
@@ -3731,31 +3587,7 @@ function App() {
               )}
               {sectionMounted('spaces') && (
                 <KeepAliveSection visible={activeMiddle === 'spaces'}>
-                <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-                  <SpacesView
-                    active={activeMiddle === 'spaces'}
-                    accountMenu={<SpacesAccount onOpenSettings={() => setMenuSettings({ open: true, tab: 'account' })} />}
-                    selection={spaceSelection}
-                    onSelect={selectSpace}
-                    onSwitchSpace={openSpace}
-                    railSelection={railSelection}
-                    onRailSelect={(rail) => {
-                      // In-space navigation is real navigation: each selection is a history entry,
-                      // so the top ‹ › retrace general → topic → file.
-                      if (spaceSelection && spaceSelection.spaceId) void navigateToView({ type: 'spaces', orgId: spaceSelection.orgId, spaceId: spaceSelection.spaceId, rail })
-                      else setRailSelection(rail)
-                    }}
-                    // Activity → a message: one navigation entry that opens the
-                    // space (or thread) and lands on the row.
-                    onOpenMessage={(target) => void navigateToView({ type: 'spaces', ...target })}
-                    onOpenBrowse={openBrowse}
-                    onOpenAgents={openAgents}
-                    onOpenThreads={openThreads}
-                    onOpenChart={openChart}
-                    onOpenActivity={openActivity}
-                    onOpenSession={openAssistantRun}
-                  />
-                </div>
+                <SpacesPage {...{ active: activeMiddle === 'spaces', setMenuSettings, spaceSelection, selectSpace, railSelection, setRailSelection, navigateToView, openSpace, openBrowse, openAgents, openThreads, openChart, openActivity, openAssistantRun }} />
                 </KeepAliveSection>
               )}
               {sectionMounted('email') && (
@@ -3767,256 +3599,21 @@ function App() {
               )}
               {sectionMounted('knowledge') && (
                 <KeepAliveSection visible={activeMiddle === 'knowledge'}>
-                <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-                  <KnowledgeView
-                    tree={tree}
-                    actions={{
-                      createNote: knowledgeActions.createNote,
-                      addGoogleDoc: knowledgeActions.addGoogleDoc,
-                      createFolder: knowledgeActions.createFolder,
-                      rename: knowledgeActions.rename,
-                      remove: knowledgeActions.remove,
-                      copyPath: knowledgeActions.copyPath,
-                      revealInFileManager: knowledgeActions.revealInFileManager,
-                    }}
-                    mode={knowledgeViewMode}
-                    onModeChange={setKnowledgeViewMode}
-                    graphContent={(
-                      <GraphView
-                        nodes={graphData.nodes}
-                        edges={graphData.edges}
-                        isLoading={false}
-                        error={graphStatus === 'error' ? (graphError ?? 'Failed to build graph') : null}
-                        onSelectNode={(path) => {
-                          navigateToFile(path)
-                        }}
-                      />
-                    )}
-                    basisContent={(
-                      <BasesView
-                        tree={tree}
-                        onSelectNote={(path) => navigateToFile(path)}
-                        config={baseConfigByPath[BASES_DEFAULT_TAB_PATH] ?? DEFAULT_BASE_CONFIG}
-                        onConfigChange={(cfg) => handleBaseConfigChange(BASES_DEFAULT_TAB_PATH, cfg)}
-                        isDefaultBase
-                        onSave={(name) => void handleBaseSave(BASES_DEFAULT_TAB_PATH, name)}
-                        externalSearch={externalBaseSearch}
-                        onExternalSearchConsumed={() => setExternalBaseSearch(undefined)}
-                        actions={{
-                          rename: knowledgeActions.rename,
-                          remove: knowledgeActions.remove,
-                          copyPath: knowledgeActions.copyPath,
-                          revealInFileManager: knowledgeActions.revealInFileManager,
-                        }}
-                      />
-                    )}
-                    folderPath={knowledgeViewFolderPath}
-                    onNavigateFolder={(path) => {
-                      setKnowledgeViewMode('files')
-                      void navigateToView({ type: 'knowledge-view', folderPath: path ?? undefined, mode: 'files' })
-                    }}
-                    onOpenNote={(path) => navigateToFile(path)}
-                    onOpenSearch={() => { setSearchDefaultScope('brain'); setIsSearchOpen(true) }}
-                    onVoiceNoteCreated={handleVoiceNoteCreated}
-                  />
-                </div>
+                <KnowledgePage {...{ tree, knowledgeActions, knowledgeViewMode, setKnowledgeViewMode, knowledgeViewFolderPath, graphData, graphStatus, graphError, navigateToFile, navigateToView, baseConfigByPath, handleBaseConfigChange, handleBaseSave, externalBaseSearch, setExternalBaseSearch, setSearchDefaultScope, setIsSearchOpen, handleVoiceNoteCreated }} />
                 </KeepAliveSection>
               )}
               {activeMiddle === 'chat-history' && (
-                <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-                  <ChatHistoryView
-                    runs={runs}
-                    currentRunId={runId}
-                    processingRunIds={processingRunIds}
-                    onSelectRun={openAssistantRun}
-                    onOpenSpaceThread={(origin: SpaceThreadOrigin) => {
-                      void navigateToView({ type: 'spaces', orgId: origin.orgId, spaceId: origin.spaceId, rail: { kind: 'thread', rootMessageId: origin.threadRootId } })
-                    }}
-                    onRenameRun={(rid, title) => {
-                      void window.ipc.invoke('sessions:setTitle', { sessionId: rid, title })
-                        .then(() => setRuns((prev) => prev.map((r) => (r.id === rid ? { ...r, title } : r))))
-                        .catch(failed('Could not rename the chat'))
-                    }}
-                    onDeleteRun={async (rid) => {
-                      try {
-                        await window.ipc.invoke('sessions:delete', { sessionId: rid })
-                        handleRunDeleted(rid)
-                        await loadRuns()
-                      } catch (err) {
-                        sayFailed('Could not delete the chat', err)
-                      }
-                    }}
-                    onNewChat={handleNewChatTab}
-                    onOpenSearch={() => { setSearchDefaultScope('chats'); setIsSearchOpen(true) }}
-                  />
-                </div>
+                <ChatHistoryPage {...{ runs, setRuns, loadRuns, runId, processingRunIds, openAssistantRun, navigateToView, handleRunDeleted, handleNewChatTab, setSearchDefaultScope, setIsSearchOpen }} />
               )}
               {activeMiddle === 'bases' && selectedPath && (
-                <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-                  <BasesView
-                    tree={tree}
-                    onSelectNote={(path) => navigateToFile(path)}
-                    config={baseConfigByPath[selectedPath] ?? DEFAULT_BASE_CONFIG}
-                    onConfigChange={(cfg) => handleBaseConfigChange(selectedPath, cfg)}
-                    isDefaultBase={selectedPath === BASES_DEFAULT_TAB_PATH}
-                    onSave={(name) => void handleBaseSave(selectedPath, name)}
-                    externalSearch={externalBaseSearch}
-                    onExternalSearchConsumed={() => setExternalBaseSearch(undefined)}
-                    actions={{
-                      rename: knowledgeActions.rename,
-                      remove: knowledgeActions.remove,
-                      copyPath: knowledgeActions.copyPath,
-                      revealInFileManager: knowledgeActions.revealInFileManager,
-                    }}
-                  />
-                </div>
+                <BasesPage {...{ selectedPath, tree, knowledgeActions, navigateToFile, baseConfigByPath, handleBaseConfigChange, handleBaseSave, externalBaseSearch, setExternalBaseSearch }} />
               )}
               {activeMiddle === 'graph' && (
-                <div className="flex-1 min-h-0">
-                  <GraphView
-                    nodes={graphData.nodes}
-                    edges={graphData.edges}
-                    isLoading={false}
-                    error={graphStatus === 'error' ? (graphError ?? 'Failed to build graph') : null}
-                    onSelectNode={(path) => {
-                      navigateToFile(path)
-                    }}
-                  />
-                </div>
+                <GraphPage {...{ graphData, graphStatus, graphError, navigateToFile }} />
               )}
               {activeMiddle === 'file' && selectedPath && (
-                <>
-                {/* Always-mounted persistent cache for HTML/PDF — hidden when active file is something else, so iframes preserve scroll/page/zoom across switches. */}
-                <div
-                  className="flex-1 min-h-0 overflow-hidden"
-                  style={{ display: isCacheableViewerPath(selectedPath) ? 'block' : 'none' }}
-                >
-                  <PersistentViewerCache activePath={selectedPath} />
-                </div>
-                {!isCacheableViewerPath(selectedPath) && (
-                selectedPath.endsWith('.md') ? (
-                  <div className="flex-1 min-h-0 flex flex-row overflow-hidden">
-                    <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-                      {(() => {
-                        const notePath = selectedPath
-                        const isViewingHistory = viewingHistoricalVersion && versionHistoryPath === notePath
-                        const noteFrontmatter = frontmatterByPathRef.current.get(notePath) ?? null
-                        const linkedGoogleDoc = parseLinkedGoogleDocFrontmatter(noteFrontmatter)
-                        const noteContent = isViewingHistory
-                          ? viewingHistoricalVersion.content
-                          : editorContentByPath[notePath]
-                            ?? (editorPathRef.current === notePath ? editorContent : '')
-                        return (
-                          <div
-                            // Keyed by path: switching files remounts the
-                            // editor with a fresh undo history.
-                            key={notePath}
-                            className="flex min-h-0 flex-1 flex-col overflow-hidden"
-                            data-file-tab-panel={notePath}
-                          >
-                            <MarkdownEditor
-                              ref={(el) => { markdownEditorRef.current = el }}
-                              content={noteContent}
-                              notePath={notePath}
-                              onChange={(markdown) => { if (!isViewingHistory) handleEditorChange(notePath, markdown) }}
-                              onPrimaryHeadingCommit={() => {
-                                untitledRenameReadyPathsRef.current.add(notePath)
-                              }}
-                              preserveUntitledTitleHeading={isUntitledPlaceholderName(getBaseName(notePath))}
-                              placeholder="Start writing..."
-                              wikiLinks={wikiLinkConfig}
-                              onImageUpload={handleImageUpload}
-                              editorSessionKey={editorSessionByPath[notePath] ?? 0}
-                              frontmatter={noteFrontmatter}
-                              onFrontmatterChange={(newRaw) => {
-                                frontmatterByPathRef.current.set(notePath, newRaw)
-                                // Write updated frontmatter to disk immediately
-                                const currentBody = editorContentRef.current
-                                const fullContent = joinFrontmatter(newRaw, currentBody)
-                                setInitialContentForPath(notePath, splitFrontmatter(fullContent).body)
-                                initialContentRef.current = splitFrontmatter(fullContent).body
-                                void window.ipc.invoke('workspace:writeFile', {
-                                  path: notePath,
-                                  data: fullContent,
-                                  opts: { encoding: 'utf8' },
-                                })
-                              }}
-                              onHistoryHandlersChange={(handlers) => {
-                                fileHistoryHandlersRef.current = handlers ?? null
-                              }}
-                              editable={!isViewingHistory}
-                              googleDoc={linkedGoogleDoc && !isViewingHistory ? {
-                                title: linkedGoogleDoc.title,
-                                isSyncing: googleDocSyncDirection,
-                                lastSyncedAt: linkedGoogleDoc.syncedAt,
-                                onOpen: () => {
-                                  if (linkedGoogleDoc.url) {
-                                    window.open(linkedGoogleDoc.url, '_blank')
-                                  }
-                                },
-                                onSyncDown: () => { void syncGoogleDocDown(notePath) },
-                                onSyncUp: () => { void syncGoogleDocUp(notePath) },
-                              } : undefined}
-                              onExport={async (format) => {
-                                const markdown = noteContent
-                                const title = getBaseName(notePath)
-                                try {
-                                  await window.ipc.invoke('export:note', { markdown, format, title })
-                                  analytics.noteExported(format)
-                                } catch (err) {
-                                  console.error('Export failed:', err)
-                                }
-                              }}
-                            />
-                          </div>
-                        )
-                      })()}
-                    </div>
-                    <LiveNoteSidebar
-                      filePath={liveNotePanelPath}
-                      onClose={() => setLiveNotePanelPath(null)}
-                    />
-                    {versionHistoryPath && (
-                      <VersionHistoryPanel
-                        path={versionHistoryPath}
-                        onClose={() => {
-                          setVersionHistoryPath(null)
-                          setViewingHistoricalVersion(null)
-                        }}
-                        onSelectVersion={(oid, content) => {
-                          if (oid === null) {
-                            setViewingHistoricalVersion(null)
-                          } else {
-                            setViewingHistoricalVersion({ oid, content })
-                          }
-                        }}
-                        onRestore={async (oid) => {
-                          try {
-                            await window.ipc.invoke('knowledge:restore', {
-                              path: versionHistoryPath.startsWith('knowledge/')
-                                ? versionHistoryPath.slice('knowledge/'.length)
-                                : versionHistoryPath,
-                              oid,
-                            })
-                            // Reload file content
-                            const result = await window.ipc.invoke('workspace:readFile', { path: versionHistoryPath })
-                            handleEditorChange(versionHistoryPath, result.data)
-                            setViewingHistoricalVersion(null)
-                            setVersionHistoryPath(null)
-                          } catch (err) {
-                            sayFailed('Could not restore that version', err)
-                          }
-                        }}
-                      />
-                    )}
-                  </div>
-                ) : (
-                  <div className="flex-1 min-h-0 overflow-hidden">
-                    <DocumentFileViewer path={selectedPath ?? ''} onSlideChange={handleDeckSlideChange} />
-                  </div>
-                )
-                )}
-                </>
+                <FilePage selectedPath={selectedPath} editor={editor} wikiLinkConfig={wikiLinkConfig} markdownEditorRef={markdownEditorRef}
+                  liveNotePanelPath={liveNotePanelPath} setLiveNotePanelPath={setLiveNotePanelPath} handleDeckSlideChange={handleDeckSlideChange} />
               )}
               {activeMiddle === 'task' && selectedTask && (
                 <div className="flex-1 min-h-0 overflow-hidden">
