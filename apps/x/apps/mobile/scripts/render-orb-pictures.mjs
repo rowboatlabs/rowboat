@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // The still pictures of the agent orb the phone shows as an agent's avatar (2026-12-12, desktop #1609
-// "agents are their orb everywhere"). React Native has no WebGL, so the desktop's own shader
-// (renderer lib/huddle-orb.ts) draws each of the sixteen metals (spaces-client huddle-orb-tint.ts) in
-// both themes here, in headless Chrome, the way the desktop's orbPicture does it: 90 frames of a
+// "agents are their orb everywhere"). A list can hold dozens, too many for a live GL view each (the
+// call's big orb is live, components/huddle/orb.tsx), so the desktop's own shader (spaces-client
+// huddle-orb.ts, through the renderer's lib/huddle-orb.ts) draws each of the sixteen metals
+// (spaces-client huddle-orb-tint.ts) in both themes here, in headless Chrome, the way the desktop's orbPicture does it: 90 frames of a
 // listening orb, from the same start. The phone ships the pictures, so the same agent wears the same
 // metal, drawn the same way, on both.
 //
@@ -32,12 +33,14 @@ const SIZES = { sm: 108, lg: 288 };
 const js = (path) => ts.transpileModule(readFileSync(path, 'utf8'), { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText;
 const dataUrl = (source) => `data:text/javascript;base64,${Buffer.from(source).toString('base64')}`;
 const tint = js(join(x, 'packages/spaces-client/src/huddle-orb-tint.ts'));
+const shader = js(join(x, 'packages/spaces-client/src/huddle-orb.ts'));
 const orb = js(join(x, 'apps/renderer/src/lib/huddle-orb.ts'));
 
 const page = `<!doctype html><html><body><pre id="out"></pre>
 <script type="importmap">${JSON.stringify({
   imports: {
     '@x/spaces-client/dist/huddle-orb-tint.js': dataUrl(tint),
+    '@x/spaces-client/dist/huddle-orb.js': dataUrl(shader),
     // Only the huddle's text accent reads it, which the pictures don't use.
     '@/lib/spaces-presentation': dataUrl('export const avatarIndex = () => 0;'),
   },

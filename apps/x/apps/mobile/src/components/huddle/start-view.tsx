@@ -46,7 +46,8 @@ export function HuddleStartView({ mine, shared, agentId, onPick, voice, defaultV
 
   return (
     <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 24, paddingVertical: 24 }}>
-      <HuddleOrb id={agentId} size={220} />
+      {/* At rest, as the desktop's lobby shows it (huddle-window.tsx). */}
+      <HuddleOrb id={agentId} size={264} style={{ marginVertical: -22 }} />
       <Text style={{ marginTop: 8, fontSize: 30, fontWeight: '700', letterSpacing: -0.6, color: colors.label, textAlign: 'center' }} accessibilityRole="header">
         Huddle with {agent?.name ?? 'your agent'}
       </Text>

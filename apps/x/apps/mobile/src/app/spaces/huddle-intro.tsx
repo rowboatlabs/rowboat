@@ -5,7 +5,8 @@ import { AccessibilityInfo, Pressable, ScrollView, Text, View, useWindowDimensio
 import Animated, { Extrapolation, interpolate, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, type SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ActionVisual, VoiceVisual, useReduceMotion } from '@/components/huddle/intro-visuals';
+import { ActionVisual, VoiceVisual } from '@/components/huddle/intro-visuals';
+import { useReduceMotion } from '@/components/huddle/reduce-motion';
 import { markHuddleOnboardingSeen } from '@/lib/huddle/intro';
 import { useColors } from '@/theme/colors';
 
@@ -95,7 +96,7 @@ export default function HuddleIntroScreen() {
           >
             <View style={{ minHeight: big ? 0 : compact ? 250 : 300, alignItems: 'center', justifyContent: 'center' }}>
               {i === 0 ? (
-                <VoiceVisual size={big ? 112 : compact ? 136 : 168} reduce={reduce} />
+                <VoiceVisual size={big ? 112 : compact ? 136 : 168} active={page === 0} reduce={reduce} />
               ) : (
                 // The card's own type doesn't grow (it is a picture, hidden from VoiceOver); with large text it is drawn smaller.
                 <View style={big ? { transform: [{ scale: 0.78 }], marginVertical: -32 } : undefined}>
