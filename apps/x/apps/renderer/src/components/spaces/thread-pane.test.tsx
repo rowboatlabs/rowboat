@@ -266,6 +266,53 @@ describe('ThreadPane scroll position', () => {
     })
 })
 
+// The first frame mounts only the newest replies (2026-12-14, the follow-up
+// in #1692): every body is markdown, so a long thread opened slowly. The
+// rest mount on the next frame, and a jump mounts them before it lands.
+describe('ThreadPane first paint', () => {
+    const many = Array.from({ length: 40 }, (_, i) => message(`m${i + 1}`, `long reply ${i + 1}`, 10 + i, 'root'))
+    const frames: FrameRequestCallback[] = []
+    const runFrames = () => act(() => {
+        for (const cb of frames.splice(0)) cb(performance.now())
+    })
+    const mountedReplies = () => document.querySelectorAll('[data-mid^="m"]').length
+    beforeEach(() => {
+        frames.length = 0
+        vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => frames.push(cb))
+        vi.stubGlobal('cancelAnimationFrame', () => {})
+        const invoke = vi.fn(async (channel: string) => {
+            if (channel === 'spaces:listThread') return { root, topic: null, messages: many, hasMore: false, following: false, readOffset: null }
+            if (channel === 'spaces:topicSession') return { sessionId: null }
+            return {}
+        })
+        Object.defineProperty(window, 'ipc', { configurable: true, value: { invoke } })
+    })
+
+    it('mounts the newest 16 replies first and the rest on the next frame', async () => {
+        const { list } = mount()
+        await screen.findByText('long reply 40')
+        expect(mountedReplies()).toBe(16)
+        expect(rowOf('m25')).not.toBeNull()
+        expect(rowOf('m24')).toBeNull()
+        expect(list.scrollTop).toBe(700)
+        runFrames()
+        await waitFor(() => expect(mountedReplies()).toBe(40))
+        expect(list.scrollTop).toBe(700)
+    })
+
+    it('a jump to a reply not yet mounted mounts them all and lands on it, without a fetch', async () => {
+        mount()
+        await screen.findByText('long reply 40')
+        expect(rowOf('m3')).toBeNull()
+        await act(async () => {
+            requestJump({ topicId: 'root', messageId: 'm3' })
+        })
+        expect(mountedReplies()).toBe(40)
+        expect(scrollIntoView.mock.instances).toContain(rowOf('m3'))
+        expect(vi.mocked(window.ipc.invoke).mock.calls.some(([, args]) => (args as { aroundOffset?: number })?.aroundOffset !== undefined)).toBe(false)
+    })
+})
+
 // The thread's log: the root, an OLD reply the newest page does not hold,
 // then the newest page (r1, r2). A window "around" r0 is r0 alone with the
 // newest page above it; paging forward from it reaches r1, r2.
