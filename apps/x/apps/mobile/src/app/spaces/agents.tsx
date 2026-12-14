@@ -1,6 +1,6 @@
 import { Stack, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { RefreshControl, ScrollView, Text, View } from 'react-native';
 import { isConnectionMember, type AgentListing, type Member } from '@rowboat/spaces-protocol';
 
 import { Avatar } from '@/components/avatar';
@@ -12,6 +12,7 @@ import { useOrgClient } from '@/lib/spaces/invites';
 import { isDeparted } from '@/lib/spaces/profiles';
 import { useColors } from '@/theme/colors';
 import { type } from '@/theme/type';
+import { SkeletonRows } from '@/components/skeleton';
 
 // Agents (2026-11-13, desktop agents-view.tsx): the agents you own, what each
 // runs on and its one-line description, and New agent: a list of agents, each
@@ -97,7 +98,7 @@ export default function AgentsScreen() {
       <Stack.Screen options={{ title: 'Agents' }} />
       <StatusBanner error={error} />
 
-      {agents === null ? <ActivityIndicator /> : null}
+      {agents === null ? <SkeletonRows count={4} leading="avatar" subtitle /> : null}
       {agents !== null && agents.length > 0 ? (
         <Group label={`Your agents · ${agents.length}`}>
           {agents.map(({ agent, hosting }, i) => {

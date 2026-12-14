@@ -6,7 +6,7 @@ import type { Member } from '@rowboat/spaces-protocol';
 import { orbTintIndex } from '@x/spaces-client/dist/huddle-orb-tint.js';
 
 import { ORB_PICTURES } from '@/components/orb-pictures';
-import { useSpacesAccount } from '@/lib/spaces/account';
+import { useSpacesToken } from '@/lib/spaces/account';
 import { isAgentFace, useMemberFace } from '@/lib/spaces/member-faces';
 import { useColors } from '@/theme/colors';
 
@@ -18,12 +18,11 @@ import { useColors } from '@/theme/colors';
 let lastToken: string | null = null;
 
 export function AuthedImage({ url, style }: { url: string; style: StyleProp<ImageStyle> }) {
-  const account = useSpacesAccount();
+  const getAccessToken = useSpacesToken();
   const [token, setToken] = useState<string | null>(lastToken);
   useEffect(() => {
     let cancelled = false;
-    account
-      .getAccessToken()
+    getAccessToken()
       .then((t) => {
         lastToken = t;
         if (!cancelled) setToken(t);
@@ -32,7 +31,7 @@ export function AuthedImage({ url, style }: { url: string; style: StyleProp<Imag
     return () => {
       cancelled = true;
     };
-  }, [account, url]);
+  }, [getAccessToken, url]);
   if (!token) return null;
   return (
     <Image

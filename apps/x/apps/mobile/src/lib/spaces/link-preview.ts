@@ -6,6 +6,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LINK_PREVIEW_MAX_HTML_BYTES, readLinkPreview, readTweetOembed, tweetOembedUrl, type LinkPreview } from '@rowboat/spaces-protocol';
 
+import { remember } from '../remember';
+
 export type { LinkPreview };
 // Which links get a card is unfurl.ts (pure, tested in Node, 2026-12-12).
 export { MAX_UNFURLS, previewUrls } from './unfurl';
@@ -37,14 +39,19 @@ function persistSoon(): void {
   }, 1000);
 }
 
+const hrefOf = remember((rawUrl: string): string | null => {
+  try {
+    return new URL(rawUrl).href;
+  } catch {
+    return null;
+  }
+});
+
 /** Synchronous cache hit — lets a card paint on first render (no layout jump). */
 export function peekLinkPreview(rawUrl: string): LinkPreview | null | undefined {
-  try {
-    const hit = cache.get(new URL(rawUrl).href);
-    return hit && Date.now() - hit.at < SHOW_STALE_MS ? hit.preview : undefined;
-  } catch {
-    return undefined;
-  }
+  const href = hrefOf(rawUrl);
+  const hit = href === null ? undefined : cache.get(href);
+  return hit && Date.now() - hit.at < SHOW_STALE_MS ? hit.preview : undefined;
 }
 
 export async function fetchLinkPreview(rawUrl: string): Promise<LinkPreview | null> {

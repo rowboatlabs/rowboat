@@ -34,6 +34,7 @@ import { memberLabel, useChartRoster } from '@/lib/spaces/profiles';
 import { TASK_STATUS_LABEL, loadSpaceTasks, useSpaceTasks } from '@/lib/spaces/tasks';
 import { useColors } from '@/theme/colors';
 import { type } from '@/theme/type';
+import { SkeletonDetail, SkeletonLines } from '@/components/skeleton';
 
 // One position, opened from its row on the chart (2026-12-01, "pods, org
 // charts and tasks"; the desktop's chart-position-panel.tsx): the job, apart
@@ -142,7 +143,7 @@ export default function PositionScreen() {
             {error && !loaded ? friendlyError(error, "You're offline. This position will load when you're back online.") : 'This position is not on the chart you can see.'}
           </Text>
         ) : (
-          <ActivityIndicator />
+          <SkeletonDetail style={{ alignSelf: 'stretch', flex: 1 }} />
         )}
       </View>
     );
@@ -379,7 +380,7 @@ function Manual({ client, org, spaceId, manual }: { client: ReturnType<typeof us
         <Image source="sf:doc.text" style={{ width: 14, height: 14 }} contentFit="contain" tintColor={colors.secondaryLabel} />
         <Text numberOfLines={1} selectable style={{ flex: 1, fontFamily: mono, fontSize: 12, color: colors.secondaryLabel }}>{manual.path}</Text>
       </View>
-      {!read ? <ActivityIndicator style={{ alignSelf: 'flex-start' }} /> : null}
+      {!read ? <SkeletonLines lines={5} /> : null}
       {read?.error ? <Text accessibilityRole="alert" style={{ ...type.caption, color: colors.tertiaryLabel }}>{read.error}</Text> : null}
       {read?.content !== undefined ? (
         read.content.trim() ? (

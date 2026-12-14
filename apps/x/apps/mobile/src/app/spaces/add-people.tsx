@@ -12,6 +12,7 @@ import { useOrg, useOrgClient, useOrgSettings } from '@/lib/spaces/invites';
 import { isDeparted } from '@/lib/spaces/profiles';
 import { useColors } from '@/theme/colors';
 import { type } from '@/theme/type';
+import { SkeletonRows } from '@/components/skeleton';
 
 // Add people (2026-11-02, desktop add-members-dialog.tsx): any member adds
 // existing org members, people or agents, to a space they're in. Never
@@ -114,7 +115,7 @@ export default function AddPeopleScreen() {
         />
       </View>
 
-      {roster === null && !error ? <ActivityIndicator /> : null}
+      {roster === null && !error ? <SkeletonRows count={6} leading="avatar" /> : null}
       {error ? <Text selectable style={{ ...type.caption, color: colors.destructive, paddingHorizontal: 4 }}>{error}</Text> : null}
       {roster !== null ? (
         candidates.length > 0 ? (

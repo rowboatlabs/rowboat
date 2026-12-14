@@ -1,6 +1,6 @@
 import { Stack, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, AppState, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { AppState, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import type { Member, Space, Task } from '@rowboat/spaces-protocol';
 
 import { Image } from '@/components/sf-image';
@@ -12,6 +12,7 @@ import { memberLabel } from '@/lib/spaces/profiles';
 import { isToReview, refreshMyTasks, tasksBySpace, useMyTasks, useTaskRefs } from '@/lib/spaces/tasks';
 import { useColors } from '@/theme/colors';
 import { type } from '@/theme/type';
+import { SkeletonRows } from '@/components/skeleton';
 
 // Your tasks across the server (2026-12-01, "pods, org charts and tasks";
 // harbor myTasks; the desktop's my-tasks-view.tsx): the tasks you have that
@@ -129,7 +130,7 @@ export default function MyTasksScreen() {
     >
       <Stack.Screen options={{ title: 'My tasks' }} />
       <StatusBanner error={error} offlineText={loaded ? "You're offline. Showing your tasks as last loaded." : "You're offline. Your tasks will load when you're back online."} onRetry={() => void load()} />
-      {!loaded && !error ? <ActivityIndicator style={{ marginTop: 32 }} /> : null}
+      {!loaded && !error ? <SkeletonRows count={6} subtitle style={{ marginHorizontal: 16 }} /> : null}
       {loaded && tasks.length === 0 ? (
         <View style={{ alignItems: 'center', marginTop: 48, gap: 6, paddingHorizontal: 32 }}>
           <Image source="sf:checklist" style={{ width: 30, height: 30, marginBottom: 6 }} tintColor={colors.tertiaryLabel} />

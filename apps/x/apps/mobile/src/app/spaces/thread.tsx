@@ -1,9 +1,10 @@
 import { reportMobileActivity, useReloadOnResume } from '../../lib/spaces/activity';
+import { formatWhen } from '@/lib/when';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { Image } from '@/components/sf-image';
 import * as Haptics from 'expo-haptics';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Alert, FlatList, Linking, Pressable, ScrollView, StyleSheet, Text, View, type ListRenderItem } from 'react-native';
+import { Alert, FlatList, Linking, Pressable, ScrollView, StyleSheet, Text, View, type ListRenderItem } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useHeaderHeight } from 'expo-router/react-navigation';
@@ -50,8 +51,10 @@ import { PIN_EMOJI } from '@/lib/spaces/pins';
 import { toggleSaved, useSaved } from '@/lib/spaces/saved';
 import { sessionKind, sessionTitleFromBody, sessionTitleOf } from '@/lib/spaces/session';
 import { loadRoster, loadThread, peekRoster, peekThread, peekValue, saveRoster, saveThread } from '@/lib/spaces/cache';
-import { SpacesClient } from '@/lib/spaces/client';
-import { isDeparted, isOthersPersonalAgent, memberLabel, useFileNames, useProfiles } from '@/lib/spaces/profiles';
+import { useOrgClient } from '@/lib/spaces/invites';
+import { keep, keepList, keepMembers } from '@/lib/spaces/keep';
+import { withLatest, withOlder } from '@/lib/spaces/stream-window';
+import { isDeparted, isOthersPersonalAgent, memberLabel, useFileNames, useMemberNames, useProfiles } from '@/lib/spaces/profiles';
 import { blockMember, reportMessage, useBlockedIds } from '@/lib/spaces/moderation';
 import { SpacesLive } from '@x/spaces-client';
 import { ThreadOptionsSheet, type ThreadChange } from '@/components/thread-options';
@@ -61,6 +64,7 @@ import { noteProposals } from '@/lib/spaces/chart';
 import { useColors } from '@/theme/colors';
 import { filesChangedInThread, type ThreadFile } from '@/lib/spaces/thread-files';
 import { baseName } from '@/lib/spaces/file-actions';
+import { SkeletonMessages } from '@/components/skeleton';
 
 type ReplyRow = { message: Message; newDay: boolean };
 const replyKey = (row: ReplyRow) => row.message.id;
@@ -108,10 +112,7 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
   // Android's header is solid (spaces/_layout.tsx), so content already starts below it.
   const headerHeight = useHeaderHeight() * (process.env.EXPO_OS === 'android' ? 0 : 1);
   const account = useSpacesAccount();
-  const client = useMemo(
-    () => new SpacesClient({ baseUrl: `https://${org}`, token: (opts) => account.getAccessToken(opts) }),
-    [org, account],
-  );
+  const client = useOrgClient(org);
 
   // Paint from cache synchronously when we can (stream-seeded root, or a
   // thread opened earlier this session); the fetch below replaces it.
@@ -140,7 +141,7 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
   // People you blocked (2026-10-20): their messages are hidden on this phone.
   const blockedIds = useBlockedIds(org);
   const blockedKey = [...blockedIds].join(',');
-  const memberNames = useMemo(() => new Map([...profiles].map(([id, m]) => [id, memberLabel(m)])), [profiles]);
+  const memberNames = useMemberNames(profiles);
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [changeSets, setChangeSets] = useState<ChangeSet[]>([]);
@@ -218,6 +219,13 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
     setTimeout(() => scrollToEnd(true), 120);
   }, [scrollToEnd]);
 
+  // Replies between the root and the oldest one here are still being read.
+  const [missingOlder, setMissingOlder] = useState(false);
+  const repliesRef = useRef<Message[] | null>(null);
+  useLayoutEffect(() => {
+    repliesRef.current = replies;
+  }, [replies]);
+
   // After render, not during it (2026-11-30, #1449).
   useLayoutEffect(() => {
     if (lastOffset.current === undefined && initial?.messages) lastOffset.current = initial.messages.at(-1)?.offset ?? initial.root.offset;
@@ -246,12 +254,31 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
       if (fromCacheFirst) paintCached();
       else fallback = setTimeout(paintCached, 1_500);
     });
+    // The server answers with the newest replies only, and a thread is read
+    // from its root: past a page, the first replies were missing under it with
+    // nothing to say so (2026-12-14). Read back to the first one.
+    const readOlder = async (from: number) => {
+      let before = from;
+      try {
+        for (;;) {
+          const page = await client.listThread(space, root, { beforeOffset: before, limit: 200 });
+          if (cancelled) return;
+          const at = before;
+          setReplies((prev) => prev && withOlder(prev, page.messages, at));
+          if (!page.hasMore || page.messages.length === 0) break;
+          before = page.messages[0]!.offset;
+        }
+        setMissingOlder(false);
+      } catch {
+        // The skeleton stays where they belong; coming back to the app reads again.
+      }
+    };
     // Names don't block the thread: each request lands on its own.
     client
       .listMembers(space)
       .then((memberList) => {
         if (cancelled) return;
-        setMembers(new Map(memberList.map((m) => [m.id, m])));
+        setMembers((prev) => keepMembers(prev, memberList));
         saveRoster(org, space, memberList);
       })
       .catch(() => {});
@@ -276,10 +303,14 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
           return;
         }
         const freshLast = thread.messages.at(-1)?.offset ?? thread.root.offset;
-        setRootMessage(thread.root);
+        setRootMessage((prev) => keep(prev, thread.root));
         setTopic(thread.topic);
         // Keep anything live delivered after the server's snapshot.
-        setReplies((prev) => [...thread.messages, ...(prev ?? []).filter((m) => m.offset > freshLast && !thread.messages.some((f) => f.id === m.id))]);
+        // Rows the cache already drew right are left alone (2026-12-14).
+        const oldest = withLatest(repliesRef.current, thread.messages)[0]?.offset;
+        setReplies((prev) => keepList(prev, withLatest(prev, thread.messages)));
+        setMissingOlder(thread.hasMore);
+        if (thread.hasMore && oldest) void readOlder(oldest);
         setFollowState(followStateOf(thread));
         noteFollowState(org, space, root, followStateOf(thread));
         lastOffset.current = Math.max(lastOffset.current ?? 0, freshLast);
@@ -617,7 +648,7 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
       if (m.deletedAt) return undefined;
       if (!m.threadRoot) {
         const recap = parseHuddleRecap(m);
-        return recap ? <HuddleRecapCard recap={recap} /> : undefined;
+        return recap ? <HuddleRecapCard recap={recap} memberNames={memberNames} /> : undefined;
       }
       const own = huddleLists.find((h) => h.message.id === m.id);
       if (own) {
@@ -833,17 +864,15 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
         }}
       />
       {rootMessage === null && !error && !task ? (
-        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-          <ActivityIndicator />
-        </View>
+        <SkeletonMessages count={4} style={{ flex: 1 }} />
       ) : (
         <FlatList
           ref={scrollRef}
           data={rows}
           renderItem={renderRow}
           keyExtractor={replyKey}
-          windowSize={9}
-          maxToRenderPerBatch={8}
+          windowSize={7}
+          maxToRenderPerBatch={5}
           onContentSizeChange={onThreadContentSize}
           onScrollBeginDrag={() => { pinLatest.current = false; }}
           contentInsetAdjustmentBehavior="automatic"
@@ -926,7 +955,8 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
                 )
               ) : null}
               {/* Root painted from the stream; replies still on their way. */}
-              {rootMessage && replies === null && !error ? <ActivityIndicator style={{ marginTop: 16 }} /> : null}
+              {rootMessage && replies === null && !error ? <SkeletonMessages count={3} /> : null}
+              {missingOlder ? <SkeletonMessages count={2} /> : null}
             </>
           }
         />
@@ -1090,7 +1120,7 @@ function RootMessage({ message, org, member, memberNames, fileNames, me, onToggl
   );
   const posted = new Date(message.postedAt);
   const today = new Date().toDateString() === posted.toDateString();
-  const stamp = `${today ? 'Today' : posted.toLocaleDateString([], { month: 'short', day: 'numeric' })} at ${posted.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
+  const stamp = `${today ? 'Today' : formatWhen(posted, 'day')} at ${formatWhen(posted, 'time')}`;
 
   return (
     <Pressable

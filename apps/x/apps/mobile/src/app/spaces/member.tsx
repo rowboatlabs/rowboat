@@ -16,6 +16,7 @@ import { useBlockedIds } from '@/lib/spaces/moderation';
 import { isDeparted, memberLabel } from '@/lib/spaces/profiles';
 import { useColors } from '@/theme/colors';
 import { type } from '@/theme/type';
+import { SkeletonDetail } from '@/components/skeleton';
 
 // One person's profile (2026-11-30, the desktop's MemberProfilePopover): who
 // they are, whether they're around, the spaces you share, and a message. Opened
@@ -124,7 +125,7 @@ export default function MemberScreen() {
       ) : loaded ? (
         error ? null : <Text style={{ ...type.body, textAlign: 'center', color: colors.secondaryLabel }}>This person is no longer here.</Text>
       ) : (
-        <ActivityIndicator />
+        <SkeletonDetail avatar />
       )}
 
       {member ? (

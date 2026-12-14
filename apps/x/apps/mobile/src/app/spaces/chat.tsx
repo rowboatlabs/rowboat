@@ -4,7 +4,7 @@ import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { Image } from '@/components/sf-image';
 import * as Haptics from 'expo-haptics';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, Linking, Pressable, ScrollView, Text, View, type LayoutChangeEvent, type ListRenderItem, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { Alert, FlatList, Linking, Pressable, ScrollView, Text, View, type LayoutChangeEvent, type ListRenderItem, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useHeaderHeight } from 'expo-router/react-navigation';
@@ -58,15 +58,20 @@ import { fetchLinkPreview, peekLinkPreview, previewUrls } from '@/lib/spaces/lin
  */
 const TAIL_ROWS = 8;
 const TAIL_WAIT_MS = 250;
-import { SpacesClient } from '@/lib/spaces/client';
-import { isDeparted, isOthersPersonalAgent, memberLabel, useFileNames, useProfiles } from '@/lib/spaces/profiles';
+import { PAGE_ROWS, olderWindow, windowStart, withLatest, withOlder, type StreamWindow } from '@/lib/spaces/stream-window';
+import { useOrgClient } from '@/lib/spaces/invites';
+import { keepList, keepMembers } from '@/lib/spaces/keep';
+import { isDeparted, isOthersPersonalAgent, memberLabel, useFileNames, useMemberNames, useProfiles } from '@/lib/spaces/profiles';
 import { blockMember, reportMessage, useBlockedIds } from '@/lib/spaces/moderation';
 import { SpacesLive } from '@x/spaces-client';
 import { useColors } from '@/theme/colors';
+import { SkeletonMessages } from '@/components/skeleton';
 
 type StreamRow = { message: Message; newDay: boolean };
 const rowKey = (row: StreamRow) => row.message.id;
-const INITIAL_ROWS = 15;
+const OLDER = <SkeletonMessages count={2} />;
+/** Rows in the first frame: about a screenful, since the push animation waits for them. */
+const INITIAL_ROWS = 8;
 
 // One space's stream (S2): root messages newest at the bottom, live over the
 // org WS, composer to post. Long-press a row for reactions / reply-in-thread;
@@ -91,10 +96,7 @@ export default function SpaceChatScreen() {
   // says so in the params; other ways in fall back to the space list.
   const direct = params.kind === 'direct' || spaceInfo?.kind === 'direct';
 
-  const client = useMemo(
-    () => new SpacesClient({ baseUrl: `https://${org}`, token: (opts) => account.getAccessToken(opts) }),
-    [org, account],
-  );
+  const client = useOrgClient(org);
 
   // Stream tail cache: paint the last visit instantly (and offline), then the
   // server's answer replaces it.
@@ -135,7 +137,7 @@ export default function SpaceChatScreen() {
   // People you blocked (2026-10-20): their messages are hidden on this phone.
   const blockedIds = useBlockedIds(org);
   const blockedKey = [...blockedIds].join(',');
-  const memberNames = useMemo(() => new Map([...profiles].map(([id, m]) => [id, memberLabel(m)])), [profiles]);
+  const memberNames = useMemberNames(profiles);
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [actionMessage, setActionMessage] = useState<Message | null>(null);
@@ -271,6 +273,33 @@ export default function SpaceChatScreen() {
     if (lastOffset.current === undefined && messages?.length) lastOffset.current = lastConfirmedOffset(messages);
   }, [messages]);
 
+  // Scrolling up past what the first read brought (2026-12-14): the phone read
+  // one page and stopped there, so a busy space ended a week back. Null until
+  // the server has said whether there is more.
+  const [hasOlder, setHasOlder] = useState<boolean | null>(null);
+  const readingOlder = useRef(false);
+  const olderFailedAt = useRef(0);
+  const readOlder = useCallback(() => {
+    const before = withoutPending(messagesRef.current ?? [])[0]?.offset;
+    // Every scroll event near the top asks, so after a failure wait a little.
+    if (!before || !hasOlder || readingOlder.current || Date.now() - olderFailedAt.current < 3_000) return;
+    readingOlder.current = true;
+    client
+      .listStream(space, { beforeOffset: before })
+      .then((page) => {
+        // A reload swapped the stream meanwhile: this page continues the one that left.
+        if (messagesRef.current?.[0]?.offset !== before) return;
+        setMessages((prev) => prev && withOlder(prev, page.messages, before));
+        setHasOlder(page.hasMore && page.messages.length > 0);
+      })
+      .catch(() => {
+        olderFailedAt.current = Date.now();
+      })
+      .finally(() => {
+        readingOlder.current = false;
+      });
+  }, [client, space, hasOlder]);
+
   const [reloadKey, setReloadKey] = useState(0);
   // Back from the background: read what the frozen socket missed (2026-12-14).
   useReloadOnResume(() => setReloadKey((k) => k + 1));
@@ -302,7 +331,7 @@ export default function SpaceChatScreen() {
       .listMembers(space)
       .then((memberList) => {
         if (cancelled) return;
-        setMembers(new Map(memberList.map((m) => [m.id, m])));
+        setMembers((prev) => keepMembers(prev, memberList));
         saveRoster(org, space, memberList);
       })
       .catch(() => {});
@@ -316,7 +345,12 @@ export default function SpaceChatScreen() {
         if (cancelled) return;
         const freshLast = stream.messages.at(-1)?.offset ?? 0;
         // Keep anything live delivered after the server's snapshot.
-        setMessages((prev) => [...stream.messages, ...(prev ?? []).filter((m) => m.offset > freshLast && !stream.messages.some((f) => f.id === m.id))]);
+        // Rows the cache already drew right are left alone (2026-12-14).
+        const merged = withLatest(messagesRef.current, stream.messages);
+        // Older messages that stayed were already read past this page: if they reached the first one, they still do.
+        const keptOlder = merged[0]?.offset !== stream.messages[0]?.offset;
+        setHasOlder((was) => (keptOlder && was === false ? false : stream.hasMore));
+        setMessages((prev) => keepList(prev, withLatest(prev, stream.messages)));
         lastOffset.current = Math.max(lastOffset.current ?? 0, freshLast) || undefined;
         setError(null);
       })
@@ -350,14 +384,41 @@ export default function SpaceChatScreen() {
     () => visible.map((message, i): StreamRow => ({ message, newDay: i === 0 || dayKey(visible[i - 1]!.postedAt) !== dayKey(message.postedAt) })),
     [visible],
   );
+  // Only the newest rows, and more as you scroll up (lib/spaces/stream-window.ts).
+  const [shown, setShown] = useState<StreamWindow | null>(null);
+  const start = windowStart(rows, shown);
+  if (positioned && shown === null && rows.length > 0) setShown({ from: rows[start]!.message.offset, count: rows.length - start });
+  const stream = useMemo(() => rows.slice(start), [rows, start]);
   // The day floats over a scrolled stream (2026-12-11, issue #1636).
   const getList = useCallback(() => listRef.current?.getNativeScrollRef() as unknown as { measureInWindow: (cb: (x: number, y: number, w: number, h: number) => void) => void } | null | undefined, []);
-  const floatingDay = useFloatingDay(rows, headerHeight, getList);
+  const floatingDay = useFloatingDay(stream, headerHeight, getList);
   const { measure: measureDay, dividerRef } = floatingDay;
+  // A screen from the top: the next page up, and the server is asked for more
+  // before the ones here run out. Not the list's onStartReached, which fires
+  // once per height: a short page would use it up before it is placed at the
+  // bottom, and never ask again.
+  const nearTop = useRef(false);
+  const showOlder = useCallback(() => {
+    if (!nearTop.current) return;
+    if (start < PAGE_ROWS) readOlder();
+    if (start === 0) return;
+    // The rows put above move you away from the top; the next scroll says if not.
+    nearTop.current = false;
+    // A tap on the status bar scrolls here with no drag to settle: the rows
+    // arriving would pin the bottom again and throw you back down.
+    if (awayRef.current) atBottom.current = false;
+    setShown(olderWindow(rows, start));
+  }, [rows, start, readOlder]);
   const onStreamScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
     onScroll(e);
     measureDay();
-  }, [onScroll, measureDay]);
+    nearTop.current = positioned && e.nativeEvent.contentOffset.y < e.nativeEvent.layoutMeasurement.height;
+    showOlder();
+  }, [onScroll, measureDay, positioned, showOlder]);
+  // Older messages that arrive while you wait at the top are shown without another scroll.
+  useEffect(() => {
+    showOlder();
+  }, [showOlder]);
   useEffect(() => {
     if (positioned) requestAnimationFrame(measureDay);
   }, [positioned, measureDay]);
@@ -757,8 +818,8 @@ export default function SpaceChatScreen() {
   // A huddle's summary as its recap card (2026-12-10, desktop #1455); the task list is in its thread.
   const huddleCardFor = useCallback((m: Message) => {
     const recap = !m.threadRoot && !m.deletedAt ? parseHuddleRecap(m) : null;
-    return recap ? <HuddleRecapCard recap={recap} /> : undefined;
-  }, []);
+    return recap ? <HuddleRecapCard recap={recap} memberNames={memberNames} /> : undefined;
+  }, [memberNames]);
   const taskCardFor = useCallback(
     (message: Message) =>
       message.task ? <TaskCard client={client} org={org} task={message.task} members={profiles} onOpen={openTask} taking={takingTask === message.task.id} {...(isMember ? { onTake: takeTask } : {})} /> : undefined,
@@ -845,9 +906,7 @@ export default function SpaceChatScreen() {
       />
       </View>
       {messages === null && !error ? (
-        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-          <ActivityIndicator />
-        </View>
+        <SkeletonMessages count={8} style={{ flex: 1, justifyContent: 'flex-end' }} />
       ) : messages === null || visible.length === 0 ? (
         <ScrollView contentInsetAdjustmentBehavior="automatic" keyboardDismissMode="interactive" keyboardShouldPersistTaps="handled" alwaysBounceVertical style={{ flex: 1 }}>
           {messages && visible.length === 0 ? (
@@ -880,16 +939,18 @@ export default function SpaceChatScreen() {
       ) : (
         <FlatList
           ref={listRef}
-          data={rows}
+          data={stream}
           renderItem={renderRow}
           keyExtractor={rowKey}
           // Mount the newest rows first; the reveal below pins the bottom.
           initialNumToRender={INITIAL_ROWS}
-          initialScrollIndex={Math.max(0, rows.length - INITIAL_ROWS)}
+          // More above: skeletons, there until the first message is reached, so nothing moves as pages land.
+          ListHeaderComponent={start > 0 || hasOlder ? OLDER : null}
+          initialScrollIndex={Math.max(0, stream.length - INITIAL_ROWS)}
           // Rows above it aren't measured yet; the reveal pins the bottom anyway.
           onScrollToIndexFailed={toEnd}
-          windowSize={9}
-          maxToRenderPerBatch={8}
+          windowSize={7}
+          maxToRenderPerBatch={5}
           contentInsetAdjustmentBehavior="automatic"
           keyboardDismissMode="interactive"
           keyboardShouldPersistTaps="handled"
@@ -930,8 +991,8 @@ export default function SpaceChatScreen() {
         </View>
       ) : null}
       {messages !== null && visible.length > 0 && !positioned ? (
-        <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' }}>
-          <ActivityIndicator />
+        <View pointerEvents="none" style={{ position: 'absolute', top: headerHeight, left: 0, right: 0, bottom: 0, justifyContent: 'flex-end', overflow: 'hidden' }}>
+          <SkeletonMessages count={8} />
         </View>
       ) : null}
 

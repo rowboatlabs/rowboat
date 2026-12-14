@@ -12,6 +12,7 @@ import { useOrg, useOrgClient } from '@/lib/spaces/invites';
 import { loadConnections, useAppEvents, useConnections } from '@/lib/spaces/use-connections';
 import { useColors } from '@/theme/colors';
 import { type } from '@/theme/type';
+import { SkeletonRows } from '@/components/skeleton';
 
 // A space's connections (spec §8 Space connections, 2026-12-12, #1465; the
 // desktop's Space settings → Connections, #1438): the apps that post into this
@@ -70,7 +71,7 @@ export default function ConnectionsScreen() {
     >
       <Stack.Screen options={{ title: 'Connections' }} />
       <StatusBanner error={error} />
-      {!listed && !error ? <ActivityIndicator style={{ marginTop: 24 }} /> : null}
+      {!listed && !error ? <SkeletonRows count={4} subtitle /> : null}
 
       {listed && !listed.available ? (
         <Group footer="Apps are connected to spaces on Rowboat’s hosted server.">

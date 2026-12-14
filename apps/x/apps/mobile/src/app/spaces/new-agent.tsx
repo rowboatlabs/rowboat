@@ -18,6 +18,7 @@ import { friendlyError } from '@/lib/spaces/errors';
 import { markSpacesChanged, useOrgClient } from '@/lib/spaces/invites';
 import { useColors } from '@/theme/colors';
 import { type } from '@/theme/type';
+import { SkeletonDetail, SkeletonRows } from '@/components/skeleton';
 
 // New agent (2026-12-12, #1477; desktop agents-dialog.tsx since #1535): the
 // agents first, each with a chip for every place it runs. A chip leads to that
@@ -82,7 +83,7 @@ function AgentList() {
     <ScrollView style={{ flex: 1, backgroundColor: colors.groupedBackground }} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ padding: 16, paddingBottom: 48, gap: 24 }}>
       <Stack.Screen options={{ title: 'New agent' }} />
       {managed === null ? (
-        <ActivityIndicator style={{ marginTop: 24 }} />
+        <SkeletonRows count={4} subtitle label />
       ) : (
         <Group label="Pick an agent, then where it runs" footer="To run Claude Code or Codex on your own computer with your login, use the desktop app.">
           {newAgentChoices(managed).map((choice, i) => (
@@ -253,7 +254,7 @@ function CreateAgent({ kind }: { kind: string }) {
     return (
       <ScrollView style={{ flex: 1, backgroundColor: colors.groupedBackground }} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ padding: 32 }}>
         <Stack.Screen options={{ title: label }} />
-        <ActivityIndicator />
+        <SkeletonDetail />
       </ScrollView>
     );
   }

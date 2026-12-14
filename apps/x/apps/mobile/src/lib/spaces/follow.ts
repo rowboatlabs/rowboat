@@ -50,11 +50,23 @@ function publish(next: Map<string, ReadonlySet<string>>) {
   for (const l of listeners) l();
 }
 
-/** Replace each space's set with what the snapshot says (a new Set, so readers re-render). */
+/**
+ * Replace each space's set with what the snapshot says: a new Set, so readers
+ * re-render, but only where it differs (2026-12-14). A snapshot is read on
+ * every return to Home, and a new Set each time filtered and drew an open
+ * stream again.
+ */
 export function noteUnfollowedSnapshot(org: string, snapshot: UnreadSnapshot): void {
   const next = new Map(bySpace);
-  for (const s of snapshot.spaces) next.set(keyOf(org, s.spaceId), new Set(s.unfollowed ?? []));
-  publish(next);
+  let changed = false;
+  for (const s of snapshot.spaces) {
+    const roots = new Set(s.unfollowed ?? []);
+    const had = next.get(keyOf(org, s.spaceId)) ?? EMPTY;
+    if (had.size === roots.size && [...roots].every((r) => had.has(r))) continue;
+    next.set(keyOf(org, s.spaceId), roots);
+    changed = true;
+  }
+  if (changed) publish(next);
 }
 
 /** This phone's own change, before Harbor answers; called again with the old state to roll back. */

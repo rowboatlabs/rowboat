@@ -3,7 +3,7 @@ import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import * as Haptics from 'expo-haptics';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, RefreshControl, SectionList, Text, View } from 'react-native';
+import { Pressable, RefreshControl, SectionList, Text, View } from 'react-native';
 import type { CalendarEntry, Member } from '@rowboat/spaces-protocol';
 import { SpacesLive } from '@x/spaces-client';
 
@@ -30,6 +30,7 @@ import {
 import { useOrgClient } from '@/lib/spaces/invites';
 import { useColors } from '@/theme/colors';
 import { type } from '@/theme/type';
+import { SkeletonRows } from '@/components/skeleton';
 
 // A space's calendar on the phone (2026-12-12, #1446; the desktop's Calendar
 // tab from #1437): what is planned here, as iOS Calendar's list draws it.
@@ -281,7 +282,7 @@ export default function SpaceCalendarScreen() {
               offlineText={entries.length > 0 ? "You're offline. Showing the events saved on this phone." : "You're offline. The calendar will load when you're back online."}
               onRetry={() => void load(segment, days)}
             />
-            {!loaded[segment] && sections.length === 0 && !error ? <ActivityIndicator style={{ marginTop: 32 }} /> : null}
+            {!loaded[segment] && sections.length === 0 && !error ? <SkeletonRows count={5} subtitle label style={{ marginHorizontal: 16 }} /> : null}
           </View>
         }
         renderSectionHeader={({ section }) => {
