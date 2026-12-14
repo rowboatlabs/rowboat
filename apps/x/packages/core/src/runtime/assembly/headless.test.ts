@@ -278,6 +278,43 @@ describe("HeadlessAgentRunner", () => {
         });
     });
 
+    it("stop aborts a running turn by id, and only while it runs", async () => {
+        // The runtime settles the turn as cancelled when the signal it was given aborts.
+        let signal: AbortSignal | undefined;
+        const runtime = new FakeRuntime(turnLog({ failed: "stopped" }), completedOutcome);
+        runtime.advanceTurn = (_turnId?: string, _input?: unknown, opts?: { signal?: AbortSignal }) => {
+            signal = opts?.signal;
+            return {
+                events: (async function* () {})(),
+                outcome: new Promise<TurnOutcome>((resolve) => {
+                    signal?.addEventListener("abort", () => resolve({ status: "cancelled", usage: {} }), { once: true });
+                }),
+            };
+        };
+        const { runner } = createRunner(runtime);
+        expect(runner.stop(TURN_ID)).toBe(false);
+        const handle = await runner.start({ agentId: "worker", message: "go" });
+        expect(signal?.aborted).toBe(false);
+        expect(runner.stop(TURN_ID)).toBe(true);
+        expect(signal?.aborted).toBe(true);
+        expect((await handle.done).outcome.status).toBe("cancelled");
+        expect(runner.stop(TURN_ID)).toBe(false);
+    });
+
+    it("stop follows a caller's own signal too", async () => {
+        let signal: AbortSignal | undefined;
+        const runtime = new FakeRuntime(turnLog({ responseText: "ok" }), completedOutcome);
+        runtime.advanceTurn = (_turnId?: string, _input?: unknown, opts?: { signal?: AbortSignal }) => {
+            signal = opts?.signal;
+            return { events: (async function* () {})(), outcome: new Promise<TurnOutcome>(() => {}) };
+        };
+        const { runner } = createRunner(runtime);
+        const caller = new AbortController();
+        await runner.start({ agentId: "worker", message: "go", signal: caller.signal });
+        caller.abort();
+        expect(signal?.aborted).toBe(true);
+    });
+
     it("throwOnError rejects done with HeadlessRunError on failed outcomes", async () => {
         const runtime = new FakeRuntime(turnLog({ failed: "provider exploded" }), {
             status: "failed",
