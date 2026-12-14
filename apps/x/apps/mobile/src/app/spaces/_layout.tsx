@@ -50,6 +50,8 @@ export default function SpacesLayout() {
       <Stack.Screen name="thread" options={{ title: 'Thread', headerBackButtonDisplayMode: 'minimal' }} />
       {/* A huddle covers the screen, like a call (2026-12-12, docs/huddles.md). */}
       <Stack.Screen name="huddle" options={{ presentation: 'fullScreenModal', headerShown: false }} />
+      {/* A first huddle's intro, once, as a sheet before the start screen (2026-12-14, lib/huddle/intro.ts). */}
+      <Stack.Screen name="huddle-intro" options={{ presentation: 'modal', headerShown: false }} />
       <Stack.Screen name="files" options={{ title: 'Files', headerBackButtonDisplayMode: 'minimal' }} />
       <Stack.Screen name="file" options={{ title: '', headerBackButtonDisplayMode: 'minimal' }} />
       <Stack.Screen name="video" options={{ title: '', headerBackButtonDisplayMode: 'minimal' }} />
