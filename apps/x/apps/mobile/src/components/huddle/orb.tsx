@@ -144,12 +144,13 @@ export function HuddleOrb({ id, size, mode = 'idle', muted = false, level = sile
   }, [ctx]);
 
   const picture = ORB_PICTURES[orbTintIndex(id)]![colors.isDark ? 'dark' : 'light'].lg;
-  // The picture is the sphere's square: the middle two thirds of the orb's (scripts/render-orb-pictures.mjs).
+  // The picture is the sphere's square, the middle two thirds of the orb's (scripts/render-orb-pictures.mjs),
+  // clipped round as an avatar clips it, so its glow's square edge doesn't show.
   const side = size * (2 / 3);
   return (
     <View style={[{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }, style]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       {!drawn || failed ? (
-        <Image source={picture} style={{ position: 'absolute', width: side, height: side }} contentFit="cover" accessibilityIgnoresInvertColors />
+        <Image source={picture} style={{ position: 'absolute', width: side, height: side, borderRadius: side / 2 }} contentFit="cover" accessibilityIgnoresInvertColors />
       ) : null}
       {failed ? null : (
         <GLView style={{ position: 'absolute', width: size, height: size }} msaaSamples={0} enableExperimentalWorkletSupport onContextCreate={onContextCreate} />
