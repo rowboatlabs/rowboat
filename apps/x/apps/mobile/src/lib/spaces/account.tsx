@@ -85,14 +85,25 @@ export function SpacesAccountProvider({ children }: { children: ReactNode }) {
     else await SecureStore.deleteItemAsync(ACCOUNT_KEY).catch(() => {});
   }, []);
 
+  const refreshing = useRef<Promise<string> | null>(null);
   const getAccessToken = useCallback(async (opts?: { forceRefresh?: boolean }): Promise<string> => {
     const account = accountRef.current;
     if (!account) throw new Error('not signed in');
     const nearExpiry = account.tokens.expiresAt - Date.now() < 60_000;
     if (!opts?.forceRefresh && !nearExpiry) return account.tokens.access;
-    const tokens = await refreshTokens(account.issuer, account.clientId, account.tokens.refresh);
-    await persist({ ...account, tokens });
-    return tokens.access;
+    // One refresh at a time (2026-12-14): after expiry every request and
+    // socket asks at once, and with rotating refresh tokens all but the first
+    // would spend a token the first already replaced, and fail.
+    if (!refreshing.current) {
+      refreshing.current = (async () => {
+        const tokens = await refreshTokens(account.issuer, account.clientId, account.tokens.refresh);
+        await persist({ ...account, tokens });
+        return tokens.access;
+      })().finally(() => {
+        refreshing.current = null;
+      });
+    }
+    return refreshing.current;
   }, [persist]);
 
   const refreshOrgs = useCallback(async () => {

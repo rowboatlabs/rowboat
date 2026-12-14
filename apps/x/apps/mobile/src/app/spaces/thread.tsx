@@ -1,4 +1,4 @@
-import { reportMobileActivity } from '../../lib/spaces/activity';
+import { reportMobileActivity, useReloadOnResume } from '../../lib/spaces/activity';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { Image } from '@/components/sf-image';
 import * as Haptics from 'expo-haptics';
@@ -115,9 +115,19 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
 
   // Paint from cache synchronously when we can (stream-seeded root, or a
   // thread opened earlier this session); the fetch below replaces it.
-  const [initial] = useState(() => peekThread(org, space, root));
+  // Opened for the newest reply (a notification, focus=latest; 2026-12-14):
+  // saved replies can't hold the one it was about, so they are only the
+  // fallback for a slow (1.5s) or failed fetch. The root is safe to show.
+  const fromCacheFirst = focus !== 'latest';
+  const [initial] = useState(() => {
+    const peeked = peekThread(org, space, root);
+    return peeked && !fromCacheFirst ? { ...peeked, messages: undefined } : peeked;
+  });
   const [rootMessage, setRootMessage] = useState<Message | null>(initial?.root ?? null);
   const [replies, setReplies] = useState<Message[] | null>(initial?.messages ?? null);
+  const [reloadKey, setReloadKey] = useState(0);
+  // Back from the background: read what the frozen socket missed (2026-12-14).
+  useReloadOnResume(() => setReloadKey((k) => k + 1));
   const [members, setMembers] = useState<Map<string, Member>>(() => new Map((peekRoster(org, space) ?? []).map((m) => [m.id, m])));
   // A DM's secrets go to its other member, mention or not (Harbor's rule, 2026-11-04).
   const directWith = peekValue<Space[]>(`spaces:${org}`)?.find((s) => s.id === space)?.kind === 'direct' ? [...members.keys()].find((id) => id !== me) : undefined;
@@ -215,18 +225,26 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
 
   useEffect(() => {
     let cancelled = false;
-    // Disk cache (after a relaunch) — only if nothing better is on screen yet.
-    void Promise.all([loadThread(org, space, root), loadRoster(org, space)]).then(([cached, roster]) => {
-      if (cancelled) return;
-      if (roster) setMembers((prev) => (prev.size ? prev : new Map(roster.map((m) => [m.id, m]))));
-      if (!cached?.messages) return;
+    let saved: Awaited<ReturnType<typeof loadThread>>;
+    let fallback: ReturnType<typeof setTimeout> | undefined;
+    const paintCached = () => {
+      const cached = saved;
+      if (cancelled || !cached?.messages) return;
       setRootMessage((prev) => prev ?? cached.root);
       setReplies((prev) => {
         if (prev) return prev;
         lastOffset.current = cached.messages!.at(-1)?.offset ?? cached.root.offset;
-        return cached.messages;
+        return cached.messages!;
       });
       setFollowState((prev) => prev ?? (cached.following === null ? null : cached.following ? 'notify' : 'followed'));
+    };
+    // Disk cache (after a relaunch) — only if nothing better is on screen yet.
+    void Promise.all([loadThread(org, space, root), loadRoster(org, space)]).then(([cached, roster]) => {
+      if (cancelled) return;
+      if (roster) setMembers((prev) => (prev.size ? prev : new Map(roster.map((m) => [m.id, m]))));
+      saved = cached;
+      if (fromCacheFirst) paintCached();
+      else fallback = setTimeout(paintCached, 1_500);
     });
     // Names don't block the thread: each request lands on its own.
     client
@@ -266,12 +284,17 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
         noteFollowState(org, space, root, followStateOf(thread));
         lastOffset.current = Math.max(lastOffset.current ?? 0, freshLast);
       })
-      .catch((err) => !cancelled && setError(err instanceof Error ? err.message : String(err)));
+      .catch((err) => {
+        if (cancelled) return;
+        paintCached();
+        setError(err instanceof Error ? err.message : String(err));
+      });
     return () => {
       cancelled = true;
+      if (fallback) clearTimeout(fallback);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- onRoot is the caller's inline closure; the thread loads once per root
-  }, [client, org, space, root]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- onRoot is the caller's inline closure and fromCacheFirst is fixed; loads per root, and again on resume
+  }, [client, org, space, root, reloadKey]);
 
   // Deleted replies vanish (Slack) — they anchor nothing.
   const visibleReplies = useMemo(
