@@ -77,6 +77,15 @@ describe('conversation message interactions', () => {
         expect(screen.getByText(message.body)).toBeInTheDocument()
     })
 
+    it('opens a long message in full under the thread\'s Expand all, and follows the toggle back (2026-12-14)', () => {
+        const long = { ...message, body: Array.from({ length: 12 }, (_, i) => `Step ${i + 1}`).join('\n') } as spaces.Message
+        const { container, rerender } = render(<MessageRow message={long} memberNames={memberNames} continuation={false} expandLong />)
+        expect(container.querySelector('[data-clamped]')).toBeNull()
+        expect(screen.getByRole('button', { name: 'Show less' })).toBeInTheDocument()
+        rerender(<MessageRow message={long} memberNames={memberNames} continuation={false} expandLong={false} />)
+        expect(container.querySelector('[data-clamped]')).not.toBeNull()
+    })
+
     it('inline, reads Reply and keeps its time at the right edge, always shown (2026-12-05)', () => {
         const reply = { ...message, id: 'reply-1', threadRoot: 'root-1' } as spaces.Message
         const { container } = render(<MessageRow message={reply} memberNames={memberNames} continuation inline timeAside onReplyInThread={vi.fn()} />)
