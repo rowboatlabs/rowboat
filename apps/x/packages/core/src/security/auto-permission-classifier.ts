@@ -46,13 +46,33 @@ function compact(value: unknown, max = 8_000): string {
     return `${text.slice(0, max)}\n...<truncated>`;
 }
 
-function recentContext(messages: ModelMessage[]): unknown[] {
-    return messages.slice(-8).map((message) => {
-        if (typeof message.content === "string") {
-            return { role: message.role, content: compact(message.content, 2_000) };
-        }
-        return { role: message.role, content: compact(message.content, 3_000) };
-    });
+const RECENT_MESSAGES = 8;
+
+function contextEntry(message: ModelMessage): unknown {
+    if (typeof message.content === "string") {
+        return { role: message.role, content: compact(message.content, 2_000) };
+    }
+    return { role: message.role, content: compact(message.content, 3_000) };
+}
+
+// The last few messages, plus the user's latest request when it has scrolled
+// out of them (2026-12-14). A turn that searches before it answers fills the
+// window with tool calls and results, and the classifier then judged the
+// agent's final reply "not clearly requested": in a SlackBench run of desktop
+// @rowboat, 7 of the first 23 answers were held for approval that way.
+export function recentContext(messages: ModelMessage[]): unknown[] {
+    const recent = messages.slice(-RECENT_MESSAGES);
+    let requestIndex = -1;
+    for (let i = messages.length - 1; i >= 0; i--) {
+        if (messages[i].role === "user") { requestIndex = i; break; }
+    }
+    const requestScrolledOut = requestIndex >= 0 && requestIndex < messages.length - RECENT_MESSAGES;
+    const entries = recent.map(contextEntry);
+    if (!requestScrolledOut) return entries;
+    return [
+        { ...(contextEntry(messages[requestIndex]) as object), note: "the user's request for this turn; the messages after it are the agent's work since" },
+        ...entries,
+    ];
 }
 
 function buildPrompt(input: {
