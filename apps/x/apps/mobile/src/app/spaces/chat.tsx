@@ -1,5 +1,5 @@
 import { PrimaryButton } from '@/components/grouped';
-import { reportMobileActivity } from '../../lib/spaces/activity';
+import { reportMobileActivity, useReloadOnResume } from '../../lib/spaces/activity';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { Image } from '@/components/sf-image';
 import * as Haptics from 'expo-haptics';
@@ -76,7 +76,7 @@ export default function SpaceChatScreen() {
   const insets = useSafeAreaInsets();
   const keyboardVisible = useKeyboardVisible();
   const account = useSpacesAccount();
-  const params = useLocalSearchParams<{ org: string; space: string; title: string; me: string; kind?: string }>();
+  const params = useLocalSearchParams<{ org: string; space: string; title: string; me: string; kind?: string; fresh?: string }>();
   const { org, space, me } = params;
   // The space as Home last listed it (2026-11-10): links and pushes open the
   // chat with no title or kind, so the name and kind come from here, or from
@@ -99,7 +99,10 @@ export default function SpaceChatScreen() {
   // Stream tail cache: paint the last visit instantly (and offline), then the
   // server's answer replaces it.
   const streamCacheKey = `stream:${org}:${space}`;
-  const [messages, setMessages] = useState<Message[] | null>(() => peekValue<Message[]>(streamCacheKey) ?? null);
+  // Opened from a notification (fresh=1, 2026-12-14): the saved tail can't hold
+  // the message it was about, so wait briefly for the server instead.
+  const fresh = params.fresh === '1';
+  const [messages, setMessages] = useState<Message[] | null>(() => (fresh ? null : peekValue<Message[]>(streamCacheKey) ?? null));
   const [members, setMembers] = useState<Map<string, Member>>(() => new Map((peekRoster(org, space) ?? []).map((m) => [m.id, m])));
   // A DM's secrets go to its other member, mention or not (Harbor's rule, 2026-11-04).
   const directWith = direct ? [...members.keys()].find((id) => id !== me) : undefined;
@@ -269,20 +272,31 @@ export default function SpaceChatScreen() {
   }, [messages]);
 
   const [reloadKey, setReloadKey] = useState(0);
+  // Back from the background: read what the frozen socket missed (2026-12-14).
+  useReloadOnResume(() => setReloadKey((k) => k + 1));
   useEffect(() => {
     let cancelled = false;
+    let cached: Message[] | null = null;
+    let fallback: ReturnType<typeof setTimeout> | undefined;
+    const paintCached = () => {
+      if (cancelled || !cached) return;
+      const tail = cached;
+      setMessages((prev) => {
+        if (prev) return prev;
+        lastOffset.current = tail.at(-1)?.offset;
+        return tail;
+      });
+    };
     // Disk cache after a relaunch — names and messages land in the same
     // render, so rows never flash raw member ids before names arrive.
-    void Promise.all([loadValue<Message[]>(streamCacheKey), loadRoster(org, space)]).then(([cached, roster]) => {
+    void Promise.all([loadValue<Message[]>(streamCacheKey), loadRoster(org, space)]).then(([saved, roster]) => {
       if (cancelled) return;
       if (roster) setMembers((prev) => (prev.size ? prev : new Map(roster.map((m) => [m.id, m]))));
-      if (cached) {
-        setMessages((prev) => {
-          if (prev) return prev;
-          lastOffset.current = cached.at(-1)?.offset;
-          return cached;
-        });
-      }
+      cached = saved ?? null;
+      // From a notification, the saved tail is the fallback: shown only if
+      // the server is slow (1.5s) or fails.
+      if (fresh) fallback = setTimeout(paintCached, 1_500);
+      else paintCached();
     });
     const rosterReq = client
       .listMembers(space)
@@ -306,11 +320,16 @@ export default function SpaceChatScreen() {
         lastOffset.current = Math.max(lastOffset.current ?? 0, freshLast) || undefined;
         setError(null);
       })
-      .catch((err) => !cancelled && setError(err instanceof Error ? err.message : String(err)));
+      .catch((err) => {
+        if (cancelled) return;
+        paintCached();
+        setError(err instanceof Error ? err.message : String(err));
+      });
     return () => {
       cancelled = true;
+      if (fallback) clearTimeout(fallback);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- streamCacheKey derives from org+space
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- streamCacheKey derives from org+space; fresh is fixed for the screen
   }, [client, org, space, reloadKey]);
 
   // Write-through (tail only).

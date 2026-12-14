@@ -182,7 +182,8 @@ function PushNavigator() {
     const base = { org: org.address, space: spaceId, me: org.memberId };
     // From the tabs: back from the thread goes to the channel, then home.
     if (router.canDismiss()) router.dismissAll();
-    router.push({ pathname: '/spaces/chat', params: base });
+    // fresh: the server's messages first, not the saved ones (2026-12-14).
+    router.push({ pathname: '/spaces/chat', params: { ...base, fresh: '1' } });
     if (threadRootId) router.push({ pathname: '/spaces/thread', params: { ...base, root: threadRootId, title: 'Thread', focus: 'latest' } });
   }, [pending, navReady, pathname, account.orgs]);
   return null;
