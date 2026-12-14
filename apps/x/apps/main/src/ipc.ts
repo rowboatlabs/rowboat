@@ -13,7 +13,7 @@ import { watcher as watcherCore, workspace } from '@x/core';
 import { WorkDir } from '@x/core/dist/config/config.js';
 import { workspace as workspaceShared } from '@x/shared';
 import * as mcpCore from '@x/core/dist/mcp/mcp.js';
-import * as runsCore from '@x/core/dist/runtime/legacy/runs.js';
+import { stopHeadlessAgent } from '@x/core/dist/runtime/assembly/headless-app.js';
 import { serviceBus } from '@x/core/dist/services/service_bus.js';
 import type { FSWatcher } from 'chokidar';
 import fs from 'node:fs/promises';
@@ -1404,40 +1404,9 @@ export function setupIpcHandlers() {
     'mcp:executeTool': async (_event, args) => {
       return { result: await mcpCore.executeTool(args.serverName, args.toolName, args.input) };
     },
-    'runs:create': async (_event, args) => {
-      return runsCore.createRun(args);
-    },
-    'runs:createMessage': async (_event, args) => {
-      return { messageId: await runsCore.createMessage(args.runId, args.message, args.voiceInput, args.voiceOutput, args.searchEnabled, args.middlePaneContext, args.codeMode, args.codeCwd, args.codePolicy) };
-    },
-    'runs:authorizePermission': async (_event, args) => {
-      await runsCore.authorizePermission(args.runId, args.authorization);
-      return { success: true };
-    },
     'codeRun:resolvePermission': async (_event, args) => {
       const registry = container.resolve<CodePermissionRegistry>('codePermissionRegistry');
       registry.resolve(args.requestId, args.decision);
-      return { success: true };
-    },
-    'runs:provideHumanInput': async (_event, args) => {
-      await runsCore.replyToHumanInputRequest(args.runId, args.reply);
-      return { success: true };
-    },
-    'runs:stop': async (_event, args) => {
-      await runsCore.stop(args.runId, args.force);
-      return { success: true };
-    },
-    'runs:fetch': async (_event, args) => {
-      return runsCore.fetchRun(args.runId);
-    },
-    'runs:list': async (_event, args) => {
-      return runsCore.listRuns(args.cursor);
-    },
-    'runs:listByWorkDir': async (_event, args) => {
-      return runsCore.listRunsByWorkDir(args.dir);
-    },
-    'runs:delete': async (_event, args) => {
-      await runsCore.deleteRun(args.runId);
       return { success: true };
     },
     // ── New runtime: sessions + turns ─────────────────────────
@@ -1579,35 +1548,6 @@ export function setupIpcHandlers() {
           }
         }
         await fs.writeFile(result.filePath, lines.join('\n') + '\n');
-        return { success: true };
-      } catch (err) {
-        const message = err instanceof Error ? err.message : 'Failed to download chat log';
-        return { success: false, error: message };
-      }
-    },
-    'runs:downloadLog': async (event, args) => {
-      const runFileName = `${args.runId}.jsonl`;
-      if (path.basename(runFileName) !== runFileName) {
-        return { success: false, error: 'Invalid run id' };
-      }
-
-      const sourcePath = path.join(WorkDir, 'runs', runFileName);
-      const win = BrowserWindow.fromWebContents(event.sender);
-      const result = await dialog.showSaveDialog(win!, {
-        defaultPath: `${runFileName}.log`,
-        filters: [
-          { name: 'Chat Log', extensions: ['log'] },
-          { name: 'JSONL', extensions: ['jsonl'] },
-          { name: 'All Files', extensions: ['*'] },
-        ],
-      });
-
-      if (result.canceled || !result.filePath) {
-        return { success: false };
-      }
-
-      try {
-        await fs.copyFile(sourcePath, result.filePath);
         return { success: true };
       } catch (err) {
         const message = err instanceof Error ? err.message : 'Failed to download chat log';
@@ -2894,7 +2834,9 @@ export function setupIpcHandlers() {
         if (!live?.lastRunId) {
           return { success: false, error: 'No active run for this note' };
         }
-        await runsCore.stop(live.lastRunId, false);
+        // A headless turn (2026-12-14): stopped by the runner that started it. The
+        // legacy runs stop this called aborted a key no turn registers, so it did nothing.
+        stopHeadlessAgent(live.lastRunId);
         return { success: true };
       } catch (err) {
         return { success: false, error: err instanceof Error ? err.message : String(err) };
@@ -3190,7 +3132,9 @@ export function setupIpcHandlers() {
         if (!task?.lastRunId) {
           return { success: false, error: 'No active run for this task' };
         }
-        await runsCore.stop(task.lastRunId, false);
+        // A headless turn (2026-12-14): stopped by the runner that started it. The
+        // legacy runs stop this called aborted a key no turn registers, so it did nothing.
+        stopHeadlessAgent(task.lastRunId);
         return { success: true };
       } catch (err) {
         return { success: false, error: err instanceof Error ? err.message : String(err) };

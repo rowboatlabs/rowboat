@@ -10,7 +10,6 @@ describe('turnToTranscript', () => {
     expect(t.createdAt).toBeDefined()
     expect(t.summary).toBe('all done')
     expect(t.error).toBeUndefined()
-    expect(t.trigger).toBeUndefined()
     expect(t.items.length).toBeGreaterThan(0)
   })
 

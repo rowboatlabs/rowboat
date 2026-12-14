@@ -184,11 +184,11 @@ Module: `packages/core/src/knowledge/live-note/runner.ts`.
 1. **Concurrency guard** — static `runningLiveNotes: Set<string>` keyed by `filePath`. Duplicate calls return `{ action: 'no_update', error: 'Already running' }`.
 2. **Fetch live note** via `fetchLiveNote(filePath)`.
 3. **Snapshot body** via `readNoteBody(filePath)` for the post-run diff.
-4. **Create agent run** — `createRun({ agentId: 'live-note-agent' })`.
+4. **Start the agent** — a headless turn: `startHeadlessAgent` for a manual run, `startWhenPossible` otherwise (`agentId: 'live-note-agent'`, `useCase: 'live_note_agent'`, `throwOnError`). The message is built by `buildMessage` (step 7). The turn id is the `runId`.
 5. **Bump `lastAttemptAt` + `lastRunId` immediately** (before the agent executes). `lastAttemptAt` is the disk-persistent backoff anchor — the scheduler suppresses fires within `RETRY_BACKOFF_MS` (5 min) of it, covering both in-flight runs and post-failure backoff. **`lastRunAt` is not touched here** — that field is the cycle anchor and should only move on success.
 6. **Emit `live_note_agent_start`** on the `liveNoteBus` with the trigger type (`manual` / `timed` / `event`).
-7. **Send agent message** built by `buildMessage(filePath, live, trigger, context?)` (see Prompts Catalog #4). The path is converted to its workspace-relative form (`knowledge/${filePath}`) so the agent's tools resolve correctly.
-8. **Wait for completion** — `waitForRunCompletion(runId)`, then `extractAgentResponse(runId)` for the summary.
+7. **The agent message** is built by `buildMessage(filePath, live, trigger, context?)` (see Prompts Catalog #4). The path is converted to its workspace-relative form (`knowledge/${filePath}`) so the agent's tools resolve correctly.
+8. **Wait for completion** — `await handle.done`; its `summary` is the turn's last assistant text.
 9. **Compare body**: re-read body via `readNoteBody(filePath)`, diff vs the snapshot. If changed → `action: 'replace'`; else → `action: 'no_update'`.
 10. **On success:** `patchLiveNote(filePath, { lastRunAt: now, lastRunSummary, lastRunError: undefined })`.
 11. **On failure:** `patchLiveNote(filePath, { lastRunError: msg })`. **`lastRunAt` and `lastRunSummary` are deliberately untouched** so the user keeps seeing the last good state in the UI, and the scheduler treats the cycle as unfired (windows will retry inside the same band, gated only by the 5-min backoff).
@@ -197,7 +197,7 @@ Module: `packages/core/src/knowledge/live-note/runner.ts`.
 
 Returned to callers: `{ filePath, runId, action, contentBefore, contentAfter, summary, error? }`.
 
-**Stops** — when the user clicks Stop in the panel, `live-note:stop` resolves the latest `lastRunId` and calls `runsCore.stop(runId, false)`. The runner's `waitForRunCompletion` throws, the failure branch records `lastRunError`, and the bus emits `complete` with the error. The cycle stays unfired (so the run is retried on the next tick after backoff expires) — exactly the same path as any other failure.
+**Stops** — when the user clicks Stop in the panel, `live-note:stop` resolves the latest `lastRunId` and calls `stopHeadlessAgent(runId)` (2026-12-14; it called the legacy runtime's stop, which never reached a turn). The turn is cancelled, `handle.done` rejects, the failure branch records `lastRunError`, and the bus emits `complete` with the error. The cycle stays unfired (so the run is retried on the next tick after backoff expires) — exactly the same path as any other failure.
 
 ### IPC surface
 
@@ -208,7 +208,7 @@ Returned to callers: `{ filePath, runId, action, contentBefore, contentAfter, su
 | `live-note:set` | Panel save | Validates + writes the whole `live:` block |
 | `live-note:setActive` | Panel toggle | Flips `active` |
 | `live-note:delete` | Panel "Make passive" | Removes the entire `live:` block |
-| `live-note:stop` | Panel Stop button | Resolves the live block's `lastRunId` and calls `runsCore.stop(runId)` |
+| `live-note:stop` | Panel Stop button | Resolves the live block's `lastRunId` and calls `stopHeadlessAgent(runId)` |
 | `live-note:listNotes` | Background-agents view | Lists all live notes with summary fields |
 | `live-note-agent:events` | Server → renderer (`webContents.send`) | Forwards `liveNoteBus` events to `useLiveNoteAgentStatus` |
 

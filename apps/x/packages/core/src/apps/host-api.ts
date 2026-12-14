@@ -31,8 +31,7 @@ import { createProvider } from '../models/models.js';
 import { captureLlmUsage } from '../analytics/usage.js';
 import { withUseCase } from '../analytics/use_case.js';
 import { isSignedIn } from '../account/account.js';
-import { createRun, createMessage, stop as stopRun } from '../runtime/legacy/runs.js';
-import { extractAgentResponse, waitForRunCompletion } from '../runtime/legacy/utils.js';
+import { startHeadlessAgent, stopHeadlessAgent } from '../runtime/assembly/headless-app.js';
 import { getBackgroundTaskAgentModel } from '../models/defaults.js';
 import { API_URL } from '../config/env.js';
 
@@ -433,8 +432,8 @@ async function handleVoiceTranscribe(
 // ---------------------------------------------------------------------------
 
 const copilotInFlight = new Map<string, number>();
-// slug → runId of the app-initiated run currently executing (concurrency is 1
-// per app, so this is unambiguous). Lets /_rowboat/copilot/cancel stop it.
+// slug → turn id of the app-initiated run currently executing (concurrency is
+// 1 per app, so this is unambiguous). Lets /_rowboat/copilot/cancel stop it.
 const copilotActiveRun = new Map<string, string>();
 
 async function handleCopilotRun(
@@ -458,19 +457,10 @@ async function handleCopilotRun(
 
     try {
         // Headless tool profile: the background-task agent (no shell, no
-        // ask-human/interactive tools) — the same runtime scheduled agents use.
-        // The run is recorded as a normal attributed turn (visible in history).
+        // ask-human/interactive tools), on the same runner scheduled agents use
+        // (2026-12-14: it ran on the legacy runs runtime, the last caller of it).
+        // The run is a standalone turn, attributed to app_copilot_run.
         const selection = await getBackgroundTaskAgentModel();
-        const run = await createRun({
-            agentId: 'background-task-agent',
-            model: selection.model,
-            provider: selection.provider,
-            useCase: 'app_copilot_run',
-            subUseCase: slug,
-        });
-        const runId = run.id;
-        activeRunId = runId;
-        copilotActiveRun.set(slug, runId);
 
         // Audit context (REQUIRED, §7.7): the model must know this request
         // originates from the app, not the user.
@@ -484,16 +474,25 @@ async function handleCopilotRun(
             prompt,
         ].join('\n');
 
-        const text = await withUseCase({ useCase: 'app_copilot_run', subUseCase: slug }, async () => {
-            await createMessage(runId, message);
-            await Promise.race([
-                waitForRunCompletion(runId, { throwOnError: true }),
-                new Promise<never>((_, reject) => setTimeout(() => reject(new Error('__timeout__')), COPILOT_RUN_TIMEOUT_MS)),
-            ]);
-            return extractAgentResponse(runId);
+        const handle = await startHeadlessAgent({
+            agentId: 'background-task-agent',
+            message,
+            model: selection.model,
+            provider: selection.provider,
+            useCase: 'app_copilot_run',
+            subUseCase: slug,
+            throwOnError: true,
         });
+        const turnId = handle.turnId;
+        activeRunId = turnId;
+        copilotActiveRun.set(slug, turnId);
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const result = await Promise.race([
+            handle.done,
+            new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('__timeout__')), COPILOT_RUN_TIMEOUT_MS) }),
+        ]).finally(() => clearTimeout(timer));
 
-        res.json({ text, turnId: runId, status: 'completed' });
+        res.json({ text: result.summary, turnId, status: 'completed' });
     } catch (e) {
         const msg = e instanceof Error ? e.message : String(e);
         if (msg === '__timeout__') {
@@ -516,11 +515,11 @@ async function handleCopilotCancel(
     res: express.Response,
 ): Promise<void> {
     if (!checkCapability(manifest, 'copilot')) return rejectCapability(res, 'copilot');
-    const runId = copilotActiveRun.get(slug);
-    if (!runId) return void res.json({ cancelled: false });
+    const turnId = copilotActiveRun.get(slug);
+    if (!turnId) return void res.json({ cancelled: false });
     try {
-        await stopRun(runId);
-        res.json({ cancelled: true, turnId: runId });
+        stopHeadlessAgent(turnId);
+        res.json({ cancelled: true, turnId });
     } catch (e) {
         sendError(res, 502, 'cancel_failed', e instanceof Error ? e.message : String(e));
     }

@@ -270,7 +270,6 @@ Persistent across sessions for the same user. Set via `posthog.people.set` or as
    - Anything else from renderer → add a typed wrapper to `apps/renderer/src/lib/analytics.ts` and call it from the UI code (don't call `posthog.capture()` directly from components).
 3. **If it's a new LLM call site**:
    - Goes through the turn runtime? Pass `useCase` (and optionally `subUseCase`) to `sessions.sendMessage` or the headless runner. It is persisted on `turn_created`, and the runtime emits once per completed model call.
-   - Goes through legacy `createRun`? Pass the same fields to the create call.
    - Direct `generateText` / `generateObject`? Call `captureLlmUsage` after the call with `model`, `provider`, `usage` from the result.
    - Inside a builtin tool? Call `getCurrentUseCase()` from `analytics/use_case.ts`; the turn runtime restores the persisted context around every advance.
 4. **Update this file in the same PR.** That's the contract — without it, dashboards and downstream consumers drift.

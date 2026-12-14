@@ -698,7 +698,8 @@ migrated:
 5. IPC (`sessions:*`) + renderer swap: Copilot chat UI moves to the
    sessions API.
 6. Headless callers move to `runHeadlessTurn`.
-7. Delete the old runs runtime.
+7. Delete the old runs runtime. (Done 2026-12-14: the Mini Apps copilot, its
+   last caller, moved to the headless runner.)
 
 ## 16. Implementation acceptance criteria
 
