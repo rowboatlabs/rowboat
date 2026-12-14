@@ -184,4 +184,25 @@ describe("parseFrontmatter", () => {
       });
     });
   });
+
+  describe("Windows line endings", () => {
+    it("parses CRLF scalars and a list, with the last key a scalar and no blank line before the body", () => {
+      const md =
+        "---\r\ntitle: Hello\r\ntype: note\r\ntags:\r\n  - one\r\n  - two\r\ndate: 2024-01-15\r\n---\r\nBody text";
+      expect(parseFrontmatter(md)).toEqual({
+        fields: {
+          title: "Hello",
+          type: "note",
+          tags: ["one", "two"],
+          date: "2024-01-15",
+        },
+        body: "Body text",
+      });
+    });
+
+    it("strips only the first CRLF before the body", () => {
+      const md = "---\r\ntitle: Hello\r\n---\r\nLine one\r\nLine two";
+      expect(parseFrontmatter(md).body).toBe("Line one\r\nLine two");
+    });
+  });
 });
