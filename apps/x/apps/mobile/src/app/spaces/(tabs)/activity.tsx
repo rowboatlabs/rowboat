@@ -2,19 +2,21 @@ import { router } from 'expo-router';
 import { Image } from '@/components/sf-image';
 import * as Haptics from 'expo-haptics';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { useBlocked } from '@/lib/spaces/moderation';
 import type { ActivityItem, ActivityPage } from '@rowboat/spaces-protocol';
 import { spaces } from '@x/shared';
 
 import { useSpacesAccount, type SpacesOrg } from '@/lib/spaces/account';
 import { SpacesClient } from '@/lib/spaces/client';
+import { loadOrgFaces } from '@/lib/spaces/profiles';
 import { Avatar } from '@/components/avatar';
 import { HeaderAvatar } from '@/components/header-avatar';
 import { StatusBanner } from '@/components/status-banner';
 import { useParentHeader } from '@/lib/use-parent-header';
 import { useColors } from '@/theme/colors';
 import { type } from '@/theme/type';
+import { SkeletonRows } from '@/components/skeleton';
 
 // Activity (desktop activity-view.tsx for parity): everything that involves
 // you across every space — mentions, @here, DMs, replies in threads you
@@ -63,6 +65,7 @@ export default function ActivityScreen() {
       const pages = await Promise.all(
         orgs.map(async (org) => {
           const client = new SpacesClient({ baseUrl: `https://${org.address}`, token: account.getAccessToken });
+          loadOrgFaces(client, org.address);
           const page: ActivityPage = await client.activity({ limit: 50 });
           return page.items.map((item) => ({ org, item, names: page.names }));
         }),
@@ -168,7 +171,7 @@ export default function ActivityScreen() {
         })}
       </ScrollView>
       <StatusBanner error={error} offlineText="You're offline. Activity will update when you're back online." onRetry={() => void load()} />
-      {rows === null && !error ? <ActivityIndicator style={{ marginTop: 32 }} /> : null}
+      {rows === null && !error ? <SkeletonRows count={6} leading="avatar" subtitle style={{ marginHorizontal: 16 }} /> : null}
       {visible?.length === 0 ? (
         <View style={{ alignItems: 'center', marginTop: 56, gap: 6, paddingHorizontal: 32 }}>
           <Image source="sf:bell.slash" style={{ width: 30, height: 30, marginBottom: 6 }} tintColor={colors.tertiaryLabel} />

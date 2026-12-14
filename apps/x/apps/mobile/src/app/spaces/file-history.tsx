@@ -6,6 +6,7 @@ import type { ChangeSet, Member } from '@rowboat/spaces-protocol';
 import { SpacesLive } from '@x/spaces-client';
 
 import { Avatar } from '@/components/avatar';
+import { isAgentFace } from '@/lib/spaces/member-faces';
 import { BottomSheet } from '@/components/bottom-sheet';
 import { Group, PrimaryButton, Row } from '@/components/grouped';
 import { Image } from '@/components/sf-image';
@@ -17,6 +18,7 @@ import { useOrgClient } from '@/lib/spaces/invites';
 import { useProfiles } from '@/lib/spaces/profiles';
 import { useColors } from '@/theme/colors';
 import { type } from '@/theme/type';
+import { SkeletonLines, SkeletonRows } from '@/components/skeleton';
 
 // A file's version history (2026-11-13, the desktop's History panel): who
 // changed it, when, and why, newest first. Tapping an edit shows what it
@@ -134,7 +136,7 @@ export default function FileHistoryScreen() {
     >
       <Stack.Screen options={{ title: 'History', headerBackButtonDisplayMode: 'minimal' }} />
       {error ? <Text style={{ ...type.caption, color: colors.destructive, paddingHorizontal: 4 }}>{error}</Text> : null}
-      {changeSets === null && !error ? <ActivityIndicator style={{ marginTop: 32 }} /> : null}
+      {changeSets === null && !error ? <SkeletonRows count={5} leading="avatar" subtitle /> : null}
       {changeSets !== null ? (
         <Group label={baseName(path)} footer={changeSets.length === 0 ? 'No history yet.' : 'Tap an edit to see what it changed.'}>
           {changeSets.map((cs, i) => {
@@ -143,7 +145,7 @@ export default function FileHistoryScreen() {
             const what = cs.op === 'move' ? `Moved from ${cs.movedFrom ?? '…'}` : cs.op === 'delete' ? 'Deleted' : cs.op === 'restore' ? 'Restored from Trash' : null;
             return (
               <Row key={cs.id} first={i === 0} onPress={cs.op ? undefined : () => showDiff(cs)}>
-                <Avatar id={cs.attribution.memberId} name={names.get(cs.attribution.memberId) ?? cs.attribution.memberId} size={28} url={profiles.get(cs.attribution.memberId)?.avatarUrl} />
+                <Avatar id={cs.attribution.memberId} name={names.get(cs.attribution.memberId) ?? cs.attribution.memberId} size={28} url={profiles.get(cs.attribution.memberId)?.avatarUrl} agent={isAgentFace(profiles.get(cs.attribution.memberId))} />
                 <View style={{ flex: 1, paddingVertical: 10, gap: 2 }}>
                   <Text numberOfLines={1} style={{ ...type.bodyStrong, color: colors.label }}>{name}</Text>
                   {what ? <Text numberOfLines={2} style={{ ...type.caption, color: colors.secondaryLabel }}>{what}</Text> : null}
@@ -180,7 +182,7 @@ export default function FileHistoryScreen() {
       >
         <Text style={{ ...type.bodyStrong, color: colors.label }}>{diff ? `v${diff.from} → v${diff.to}` : ''}</Text>
         {diff?.unified == null ? (
-          <ActivityIndicator style={{ marginVertical: 24 }} />
+          <SkeletonLines lines={8} style={{ marginVertical: 8 }} />
         ) : (
           <ScrollView style={{ maxHeight: 420, borderRadius: 10, backgroundColor: colors.secondaryBackground }} contentContainerStyle={{ padding: 10 }}>
             {diffLines(diff.unified).map((line, i) => (

@@ -1,4 +1,5 @@
 import type { spaces } from '@x/shared'
+import { HUDDLE_RECAP_HEADINGS } from '@x/shared/dist/huddle-tasks.js'
 import { isHuddleSession } from '@/lib/huddle-session'
 
 // A huddle's messages read back into their parts (2026-12-01), so the app can
@@ -6,12 +7,8 @@ import { isHuddleSession } from '@/lib/huddle-session'
 // Anything that isn't exactly what was posted (it was edited) reads as null
 // and stays text, so a card never leaves out what someone wrote.
 
-/** The summary's headings, and what the card calls them. */
-export const HUDDLE_RECAP_HEADINGS = [
-    { key: 'done', heading: 'Done since last time', label: 'Done' },
-    { key: 'broken', heading: 'Still broken', label: 'Still broken' },
-    { key: 'asked', heading: 'Asked for', label: 'Asked for' },
-] as const
+/** The summary's headings, and what the card calls them: shared with the phone since 2026-12-12. */
+export { HUDDLE_RECAP_HEADINGS }
 
 export type HuddleRecap = { agentName: string; sections: Array<{ label: string; lines: string[] }> }
 export type HuddleQuestion = { agentId: string; question: string; said: Array<{ who: 'me' | 'agent'; text: string }> }

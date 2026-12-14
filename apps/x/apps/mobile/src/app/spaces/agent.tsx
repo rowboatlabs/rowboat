@@ -1,10 +1,11 @@
 import { Stack, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import type { AgentListing, Space, Member } from '@rowboat/spaces-protocol';
 
 import { Field, PersonalityFields } from '@/components/agent-form';
 import { Avatar } from '@/components/avatar';
+import { isAgentFace } from '@/lib/spaces/member-faces';
 import { Chevron, Glyph, Group, Row } from '@/components/grouped';
 import { StatusBanner } from '@/components/status-banner';
 import { HOSTING_POLL_MS, LOCAL_CONNECTION, MOVING_HOSTING, agentLabel, fundingLine, hostingLine } from '@/lib/spaces/agents';
@@ -13,6 +14,7 @@ import { friendlyError } from '@/lib/spaces/errors';
 import { markSpacesChanged, useOrg, useOrgClient } from '@/lib/spaces/invites';
 import { useColors } from '@/theme/colors';
 import { type } from '@/theme/type';
+import { SkeletonDetail, SkeletonRows } from '@/components/skeleton';
 
 /** One of your spaces, and the agent's seat there when it is in it; `admin` = you may take it out. */
 type Place = { space: Space; joined: boolean; admin: boolean };
@@ -35,8 +37,12 @@ type Place = { space: Space; joined: boolean; admin: boolean };
 // rule, 2026-11-09). Nothing to edit or delete; nothing stands above the owner.
 export default function AgentScreen() {
   const colors = useColors();
-  const params = useLocalSearchParams<{ org: string; me: string; agent: string; title?: string }>();
+  // `edit` (2026-12-14, Home's long-press Edit agent): open with the name in focus, for its owner.
+  const params = useLocalSearchParams<{ org: string; me: string; agent: string; title?: string; edit?: string }>();
   const client = useOrgClient(params.org);
+  // Until the first save: the page remounts when its listing arrives and on each save (its key), and the
+  // name should keep focus through the first but the keyboard shouldn't come back after a save.
+  const editOnOpen = useRef(params.edit === '1');
 
   const [listing, setListing] = useState<AgentListing | null | undefined>(undefined);
   const [places, setPlaces] = useState<Place[] | null>(null);
@@ -101,7 +107,7 @@ export default function AgentScreen() {
     return (
       <ScrollView style={{ flex: 1, backgroundColor: colors.groupedBackground }} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ padding: 32 }}>
         <Stack.Screen options={{ title: params.title ?? '' }} />
-        <ActivityIndicator />
+        <SkeletonDetail avatar />
       </ScrollView>
     );
   }
@@ -127,12 +133,14 @@ export default function AgentScreen() {
       error={error}
       onChanged={loadAgent}
       onPlacesChanged={loadPlaces}
+      startEditing={editOnOpen.current}
+      onStartedEditing={() => { editOnOpen.current = false; }}
     />
   );
 }
 
 /** The page proper, keyed on the saved name and profile: a save resets the form to them. */
-function AgentPage({ org, me, client, listing, ownerName, places, error, onChanged, onPlacesChanged }: {
+function AgentPage({ org, me, client, listing, ownerName, places, error, onChanged, onPlacesChanged, startEditing, onStartedEditing }: {
   org: string;
   me: string;
   client: ReturnType<typeof useOrgClient>;
@@ -143,6 +151,10 @@ function AgentPage({ org, me, client, listing, ownerName, places, error, onChang
   error: unknown;
   onChanged: () => Promise<void>;
   onPlacesChanged: () => Promise<void>;
+  /** Opened to edit it and not saved yet: the name takes focus, when there is a form to edit. */
+  startEditing: boolean;
+  /** Saved: a remount from here on leaves the keyboard down. */
+  onStartedEditing: () => void;
 }) {
   const colors = useColors();
   const { agent, hosting } = listing;
@@ -171,6 +183,7 @@ function AgentPage({ org, me, client, listing, ownerName, places, error, onChang
       if (nameChanged) await client.renameAgent(agent.id, name.replace(/\s+/g, ' ').trim());
       // An empty field clears it (api.ts setAgentProfile).
       if (profileChanged) await client.setAgentProfile(agent.id, { title: title.trim(), instructions: instructions.trim() });
+      onStartedEditing();
       await onChanged();
     } catch (err) {
       Alert.alert("Couldn't save", friendlyError(err));
@@ -234,6 +247,8 @@ function AgentPage({ org, me, client, listing, ownerName, places, error, onChang
       contentInsetAdjustmentBehavior="automatic"
       keyboardDismissMode="on-drag"
       keyboardShouldPersistTaps="handled"
+      // So the field being edited stays above the keyboard (2026-12-14), the name opened from Edit agent included.
+      automaticallyAdjustKeyboardInsets
       contentContainerStyle={{ padding: 16, paddingBottom: 48, gap: 24 }}
     >
       <Stack.Screen
@@ -252,7 +267,7 @@ function AgentPage({ org, me, client, listing, ownerName, places, error, onChang
       <StatusBanner error={error} />
 
       <View style={{ alignItems: 'center', gap: 8 }}>
-        <Avatar id={agent.id} name={agent.displayName} size={72} url={agent.avatarUrl} />
+        <Avatar id={agent.id} name={agent.displayName} size={72} url={agent.avatarUrl} agent={isAgentFace(agent)} />
         <Text style={{ ...type.title, color: colors.label }}>{agent.displayName}</Text>
         <Text style={{ ...type.caption, color: colors.secondaryLabel }}>
           {mine ? '' : agent.ownerId ? `${ownerName ?? 'Someone else'}’s · ` : 'Built in · '}
@@ -293,7 +308,7 @@ function AgentPage({ org, me, client, listing, ownerName, places, error, onChang
 
       {editable ? (
         <>
-          <Field label="Name" value={name} onChangeText={setName} maxLength={128} autoCorrect={false} note="How it appears in Spaces, and what people type to mention it." />
+          <Field label="Name" value={name} onChangeText={setName} maxLength={128} autoCorrect={false} autoFocus={startEditing} note="How it appears in Spaces, and what people type to mention it." />
           <PersonalityFields title={title} onTitle={setTitle} instructions={instructions} onInstructions={setInstructions} editable={!saving} />
           <Text style={{ ...type.caption, color: colors.secondaryLabel, paddingHorizontal: 16, marginTop: -16 }}>It reads its personality before every request. Changes apply from the next mention.</Text>
         </>
@@ -314,7 +329,7 @@ function AgentPage({ org, me, client, listing, ownerName, places, error, onChang
 
       {!gone ? (
         shownPlaces === null ? (
-          <ActivityIndicator />
+          <SkeletonRows count={3} label />
         ) : shownPlaces.length > 0 ? (
           <Group
             label={mine ? 'Where it works' : 'Spaces you share'}

@@ -1,7 +1,7 @@
 import { Stack, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, SectionList, Text, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, SectionList, Text, View } from 'react-native';
 import type { Member, Task, TaskRefInfo } from '@rowboat/spaces-protocol';
 import { SpacesLive } from '@x/spaces-client';
 
@@ -17,6 +17,7 @@ import { memberLabel } from '@/lib/spaces/profiles';
 import { TASK_GROUPS, filterTasks, groupTasks, loadSpaceTasks, noteTaskRefs, noteTasks, useSpaceTasks, useTaskRefs, type AssigneeFilter } from '@/lib/spaces/tasks';
 import { useColors } from '@/theme/colors';
 import { type } from '@/theme/type';
+import { SkeletonRows } from '@/components/skeleton';
 
 // A space's tasks (2026-12-01, "pods, org charts and tasks"; harbor spec §7
 // Tasks; the desktop's Tasks tab, space-tasks-view.tsx): who is doing what
@@ -201,7 +202,7 @@ export default function SpaceTasksScreen() {
                 </Pressable>
               </View>
             ) : null}
-            {!loaded && tasks.length === 0 && !error ? <ActivityIndicator style={{ marginTop: 32 }} /> : null}
+            {!loaded && tasks.length === 0 && !error ? <SkeletonRows count={6} subtitle style={{ marginHorizontal: 16 }} /> : null}
           </View>
         }
         renderSectionHeader={({ section }) => (

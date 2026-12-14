@@ -4,6 +4,7 @@ import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from 
 import { describeChartOps, type ChartProposal, type Member, type Position } from '@rowboat/spaces-protocol';
 
 import { Avatar } from '@/components/avatar';
+import { isAgentFace } from '@/lib/spaces/member-faces';
 import { BottomSheet } from '@/components/bottom-sheet';
 import { Image } from '@/components/sf-image';
 import { TaskExcerpt, TaskStatusDot } from '@/components/task-parts';
@@ -46,7 +47,7 @@ export function Holder({ memberId, members, me, size = 20 }: { memberId: string 
   const name = member ? memberLabel(member) : 'Unknown member';
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 }}>
-      <Avatar id={memberId} name={name} size={size} url={member?.avatarUrl} />
+      <Avatar id={memberId} name={name} size={size} url={member?.avatarUrl} agent={isAgentFace(member)} />
       <Text numberOfLines={1} style={{ ...type.caption, color: colors.secondaryLabel, flexShrink: 1 }}>{name}</Text>
       {memberId === me ? <Text style={{ fontSize: 11, color: colors.tertiaryLabel }}>you</Text> : null}
       {member?.kind === 'agent' ? <Text style={{ fontSize: 11, color: colors.tertiaryLabel }}>Agent</Text> : null}

@@ -3,10 +3,11 @@ import { CommonActions } from 'expo-router/react-navigation';
 import * as Haptics from 'expo-haptics';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActionSheetIOS, ActivityIndicator, Alert, ScrollView, Text, TextInput } from 'react-native';
-import type { Member, MemberRole, Space } from '@rowboat/spaces-protocol';
+import { isConnectionMember, type Member, type MemberRole, type Space } from '@rowboat/spaces-protocol';
 import { SpacesLive } from '@x/spaces-client';
 
 import { Avatar } from '@/components/avatar';
+import { isAgentFace } from '@/lib/spaces/member-faces';
 import { DriPicker } from '@/components/dri-picker';
 import { Chevron, Glyph, Group, Row } from '@/components/grouped';
 import { StatusBanner } from '@/components/status-banner';
@@ -19,6 +20,7 @@ import { isDeparted, memberLabel } from '@/lib/spaces/profiles';
 import { openMember } from '@/lib/spaces/open-member';
 import { useColors } from '@/theme/colors';
 import { type } from '@/theme/type';
+import { SkeletonRows } from '@/components/skeleton';
 
 /** A roster row; the cached roster may predate roles, so the role is optional until the server answers. */
 type RosterMember = Member & { role?: MemberRole };
@@ -251,12 +253,13 @@ export default function MembersScreen() {
         acts.push({ label: 'Make admin', run: () => setRole(m, 'admin') });
       }
     }
-    if (!self) acts.push({ label: `Remove from #${name}`, destructive: true, run: () => confirmRemove(m) });
+    // A connection's member leaves only when its connection is disconnected (Harbor refuses removing it, 2026-12-12, #1465).
+    if (!self && !isConnectionMember(m)) acts.push({ label: `Remove from #${name}`, destructive: true, run: () => confirmRemove(m) });
     return acts;
   };
 
   // Everyone's row opens their profile (2026-11-30); an admin's menu starts with it.
-  const openProfile = (m: RosterMember) => openMember({ org: params.org, me: params.me, id: m.id, member: m });
+  const openProfile = (m: RosterMember) => openMember({ org: params.org, me: params.me, id: m.id, member: m, space: params.space });
 
   const memberMenu = (m: RosterMember, acts: ReturnType<typeof actsOn>) => {
     const title = m.displayName;
@@ -421,7 +424,7 @@ export default function MembersScreen() {
         />
       ) : null}
 
-      {members === null && !error ? <ActivityIndicator /> : null}
+      {members === null && !error ? <SkeletonRows count={6} leading="avatar" /> : null}
       {sorted.length > 0 ? (
         <Group
           label={`${sorted.length} ${sorted.length === 1 ? 'member' : 'members'}`}
@@ -431,13 +434,13 @@ export default function MembersScreen() {
             const acts = actsOn(m);
             return (
               <Row key={m.id} first={i === 0} disabled={busy} onPress={acts.length > 0 ? () => memberMenu(m, [{ label: 'View profile', run: () => openProfile(m) }, ...acts]) : () => openProfile(m)}>
-                <Avatar id={m.id} name={m.displayName} size={28} url={m.avatarUrl} />
+                <Avatar id={m.id} name={m.displayName} size={28} url={m.avatarUrl} agent={isAgentFace(m)} />
                 <Text numberOfLines={1} style={{ flex: 1, ...type.body, color: colors.label }}>
                   {memberLabel(m)}
                   {m.id === params.me ? <Text style={{ color: colors.tertiaryLabel }}> (you)</Text> : null}
                 </Text>
                 {m.kind === 'agent' ? (
-                  <Text style={{ ...type.caption, color: colors.tertiaryLabel }}>Agent</Text>
+                  <Text style={{ ...type.caption, color: colors.tertiaryLabel }}>{isConnectionMember(m) ? 'Connection' : 'Agent'}</Text>
                 ) : m.role === 'admin' ? (
                   <Text style={{ ...type.caption, color: colors.tertiaryLabel }}>Admin</Text>
                 ) : null}

@@ -17,6 +17,7 @@ import { FileActionSheet } from '@/components/file-action-sheet';
 import { documentToRenderable } from '@/lib/note-markdown';
 import { SpacesLive } from '@x/spaces-client';
 import { useColors } from '@/theme/colors';
+import { SkeletonLines } from '@/components/skeleton';
 
 // One file by asset id: markdown rendered as a document, other text in mono,
 // images from the blob store. Changesets on this id refresh it live.
@@ -211,7 +212,7 @@ export default function SpaceFileScreen() {
     <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ flex: 1, backgroundColor: colors.background }} contentContainerStyle={{ padding: 16, paddingBottom: 48 }}>
       {header}
       {error ? <Text style={{ fontSize: 13, color: colors.destructive }}>{error}</Text> : null}
-      {content === null && imageUri === null && videoHash === null && !error ? <ActivityIndicator style={{ marginTop: 32 }} /> : null}
+      {content === null && imageUri === null && videoHash === null && !error ? <SkeletonLines title lines={10} /> : null}
       {imageUri ? (
         <Image source={imageUri} style={{ width: width - 32, height: width - 32, borderRadius: 10 }} resizeMode="contain" />
       ) : null}

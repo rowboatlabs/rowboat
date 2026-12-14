@@ -1,34 +1,49 @@
 import { PrimaryButton } from '@/components/grouped';
-import { reportMobileActivity } from '../../lib/spaces/activity';
+import { reportMobileActivity, useReloadOnResume } from '../../lib/spaces/activity';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { Image } from '@/components/sf-image';
 import * as Haptics from 'expo-haptics';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, Linking, Pressable, ScrollView, Text, View, type LayoutChangeEvent, type ListRenderItem, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { Alert, FlatList, Linking, Pressable, ScrollView, Text, View, type LayoutChangeEvent, type ListRenderItem, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useHomeBackButton } from '@/components/home-back';
 import { openMember } from '@/lib/spaces/open-member';
 import { useKeyboardVisible } from '@/lib/use-keyboard-visible';
-import { onServer, type Approval, type Invocation, type Member, type Message, type Space, type Task } from '@rowboat/spaces-protocol';
+import { isConnectionMember, onServer, type Approval, type Invocation, type Member, type Message, type Space, type Task } from '@rowboat/spaces-protocol';
 import { spaces } from '@x/shared';
 
+import { FloatingDay, useFloatingDay } from '@/components/floating-day';
 import { DayHeader, MessageActionSheet, MessageRow, applyReaction, dayKey } from '@/components/space-message';
-import { SpaceComposer, type SpaceComposerHandle } from '@/components/space-composer';
+import { SpaceComposer, type SendExtras, type SpaceComposerHandle } from '@/components/space-composer';
 import { SpaceHeaderMenu } from '@/components/space-header-menu';
+import { huddleAudioAvailable } from '../../../modules/huddle-audio';
 import { applyPollVote } from '@/components/poll-card';
 import { ApprovalCard } from '@/components/approval-card';
+import { copyMessageSecret } from '@/components/message-secrets';
+import { BrowserLoginCard } from '@/components/browser-login-card';
+import { useConnectionAppsOf } from '@/lib/spaces/use-connections';
 import { TaskCard, useTakeTask } from '@/components/task-parts';
 import { ChartProposalCard } from '@/components/chart-parts';
-import { InvocationLines } from '@/components/invocation-lines';
-import { foldInvocations, frameInvocation, invocationsByMessage, useAgentsCanStop } from '@/lib/spaces/invocations';
+import { AgentActivity, InvocationLines, cancelRequestActions } from '@/components/invocation-lines';
+import { UNDER_MESSAGE, atWork, foldInvocations, frameInvocation, invocationsByMessage, useAgentsCanStop } from '@/lib/spaces/invocations';
+import { useUnfollowed } from '@/lib/spaces/follow';
+import { CalendarCard } from '@/components/calendar-card';
+import { noteCalendarEntries } from '@/lib/spaces/calendar';
+import { HuddleRecapCard } from '@/components/huddle-cards';
+import { huddleEntry } from '@/lib/huddle/intro';
+import { parseHuddleRecap } from '@/lib/spaces/huddle';
+import { AgentOptionsCaret, AgentOptionsChip } from '@/components/agent-options';
+import { agentOptionsFor, lastUsed, mentionedIds, usualSettings, useAgentOffers, type OptionValues } from '@/lib/spaces/agent-options';
 import { setActiveSpace } from '@/lib/push';
+import { enterView } from '@/lib/spaces/notify-banner';
 import { useSpacesAccount } from '@/lib/spaces/account';
 import { STREAM_CACHE_LIMIT, loadRoster, loadValue, peekRoster, peekValue, saveRoster, saveValue, seedThreadRoot } from '@/lib/spaces/cache';
 import { StatusBanner } from '@/components/status-banner';
 import { friendlyError, isNetworkError } from '@/lib/spaces/errors';
 import { blobLinkName, isVideoName, openBlobFile } from '@/lib/spaces/open-blob';
+import { secretReaders, secretsPayload, withPendingSecrets } from '@/lib/spaces/message-secrets';
 import { foldLive, lastConfirmedOffset, pendingMessage, postMessageReliably, settlePending, withoutPending } from '@/lib/spaces/send';
 import { toggleSaved, useSaved } from '@/lib/spaces/saved';
 import { sessionTitleOf } from '@/lib/spaces/session';
@@ -43,15 +58,20 @@ import { fetchLinkPreview, peekLinkPreview, previewUrls } from '@/lib/spaces/lin
  */
 const TAIL_ROWS = 8;
 const TAIL_WAIT_MS = 250;
-import { SpacesClient } from '@/lib/spaces/client';
-import { isDeparted, isOthersPersonalAgent, memberLabel, useFileNames, useProfiles } from '@/lib/spaces/profiles';
+import { PAGE_ROWS, olderWindow, windowStart, withLatest, withOlder, type StreamWindow } from '@/lib/spaces/stream-window';
+import { useOrgClient } from '@/lib/spaces/invites';
+import { keepList, keepMembers } from '@/lib/spaces/keep';
+import { isDeparted, isOthersPersonalAgent, memberLabel, useFileNames, useMemberNames, useProfiles } from '@/lib/spaces/profiles';
 import { blockMember, reportMessage, useBlockedIds } from '@/lib/spaces/moderation';
 import { SpacesLive } from '@x/spaces-client';
 import { useColors } from '@/theme/colors';
+import { SkeletonMessages } from '@/components/skeleton';
 
 type StreamRow = { message: Message; newDay: boolean };
 const rowKey = (row: StreamRow) => row.message.id;
-const INITIAL_ROWS = 15;
+const OLDER = <SkeletonMessages count={2} />;
+/** Rows in the first frame: about a screenful, since the push animation waits for them. */
+const INITIAL_ROWS = 8;
 
 // One space's stream (S2): root messages newest at the bottom, live over the
 // org WS, composer to post. Long-press a row for reactions / reply-in-thread;
@@ -61,7 +81,7 @@ export default function SpaceChatScreen() {
   const insets = useSafeAreaInsets();
   const keyboardVisible = useKeyboardVisible();
   const account = useSpacesAccount();
-  const params = useLocalSearchParams<{ org: string; space: string; title: string; me: string; kind?: string }>();
+  const params = useLocalSearchParams<{ org: string; space: string; title: string; me: string; kind?: string; fresh?: string }>();
   const { org, space, me } = params;
   // The space as Home last listed it (2026-11-10): links and pushes open the
   // chat with no title or kind, so the name and kind come from here, or from
@@ -76,19 +96,23 @@ export default function SpaceChatScreen() {
   // says so in the params; other ways in fall back to the space list.
   const direct = params.kind === 'direct' || spaceInfo?.kind === 'direct';
 
-  const client = useMemo(
-    () => new SpacesClient({ baseUrl: `https://${org}`, token: (opts) => account.getAccessToken(opts) }),
-    [org, account],
-  );
+  const client = useOrgClient(org);
 
   // Stream tail cache: paint the last visit instantly (and offline), then the
   // server's answer replaces it.
   const streamCacheKey = `stream:${org}:${space}`;
-  const [messages, setMessages] = useState<Message[] | null>(() => peekValue<Message[]>(streamCacheKey) ?? null);
+  // Opened from a notification (fresh=1, 2026-12-14): the saved tail can't hold
+  // the message it was about, so wait briefly for the server instead.
+  const fresh = params.fresh === '1';
+  const [messages, setMessages] = useState<Message[] | null>(() => (fresh ? null : peekValue<Message[]>(streamCacheKey) ?? null));
   const [members, setMembers] = useState<Map<string, Member>>(() => new Map((peekRoster(org, space) ?? []).map((m) => [m.id, m])));
+  // A DM's secrets go to its other member, mention or not (Harbor's rule, 2026-11-04).
+  const directWith = direct ? [...members.keys()].find((id) => id !== me) : undefined;
+  // A connection member's posts carry its app's logo (2026-12-12, #1465): its space's connections are read once it shows up.
+  useConnectionAppsOf(client, org, space, members.values());
   const profiles = useProfiles(client, org, members);
   // A tapped name, avatar or mention opens that person's profile (2026-11-30).
-  const openProfile = useCallback((id: string) => openMember({ org, me, id, member: profiles.get(id) }), [org, me, profiles]);
+  const openProfile = useCallback((id: string) => openMember({ org, me, id, member: profiles.get(id), space }), [org, me, profiles, space]);
   useEffect(() => {
     if (params.title || spaceInfo) return;
     let cancelled = false;
@@ -113,7 +137,7 @@ export default function SpaceChatScreen() {
   // People you blocked (2026-10-20): their messages are hidden on this phone.
   const blockedIds = useBlockedIds(org);
   const blockedKey = [...blockedIds].join(',');
-  const memberNames = useMemo(() => new Map([...profiles].map(([id, m]) => [id, memberLabel(m)])), [profiles]);
+  const memberNames = useMemberNames(profiles);
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [actionMessage, setActionMessage] = useState<Message | null>(null);
@@ -249,27 +273,65 @@ export default function SpaceChatScreen() {
     if (lastOffset.current === undefined && messages?.length) lastOffset.current = lastConfirmedOffset(messages);
   }, [messages]);
 
+  // Scrolling up past what the first read brought (2026-12-14): the phone read
+  // one page and stopped there, so a busy space ended a week back. Null until
+  // the server has said whether there is more.
+  const [hasOlder, setHasOlder] = useState<boolean | null>(null);
+  const readingOlder = useRef(false);
+  const olderFailedAt = useRef(0);
+  const readOlder = useCallback(() => {
+    const before = withoutPending(messagesRef.current ?? [])[0]?.offset;
+    // Every scroll event near the top asks, so after a failure wait a little.
+    if (!before || !hasOlder || readingOlder.current || Date.now() - olderFailedAt.current < 3_000) return;
+    readingOlder.current = true;
+    client
+      .listStream(space, { beforeOffset: before })
+      .then((page) => {
+        // A reload swapped the stream meanwhile: this page continues the one that left.
+        if (messagesRef.current?.[0]?.offset !== before) return;
+        setMessages((prev) => prev && withOlder(prev, page.messages, before));
+        setHasOlder(page.hasMore && page.messages.length > 0);
+      })
+      .catch(() => {
+        olderFailedAt.current = Date.now();
+      })
+      .finally(() => {
+        readingOlder.current = false;
+      });
+  }, [client, space, hasOlder]);
+
   const [reloadKey, setReloadKey] = useState(0);
+  // Back from the background: read what the frozen socket missed (2026-12-14).
+  useReloadOnResume(() => setReloadKey((k) => k + 1));
   useEffect(() => {
     let cancelled = false;
+    let cached: Message[] | null = null;
+    let fallback: ReturnType<typeof setTimeout> | undefined;
+    const paintCached = () => {
+      if (cancelled || !cached) return;
+      const tail = cached;
+      setMessages((prev) => {
+        if (prev) return prev;
+        lastOffset.current = tail.at(-1)?.offset;
+        return tail;
+      });
+    };
     // Disk cache after a relaunch — names and messages land in the same
     // render, so rows never flash raw member ids before names arrive.
-    void Promise.all([loadValue<Message[]>(streamCacheKey), loadRoster(org, space)]).then(([cached, roster]) => {
+    void Promise.all([loadValue<Message[]>(streamCacheKey), loadRoster(org, space)]).then(([saved, roster]) => {
       if (cancelled) return;
       if (roster) setMembers((prev) => (prev.size ? prev : new Map(roster.map((m) => [m.id, m]))));
-      if (cached) {
-        setMessages((prev) => {
-          if (prev) return prev;
-          lastOffset.current = cached.at(-1)?.offset;
-          return cached;
-        });
-      }
+      cached = saved ?? null;
+      // From a notification, the saved tail is the fallback: shown only if
+      // the server is slow (1.5s) or fails.
+      if (fresh) fallback = setTimeout(paintCached, 1_500);
+      else paintCached();
     });
     const rosterReq = client
       .listMembers(space)
       .then((memberList) => {
         if (cancelled) return;
-        setMembers(new Map(memberList.map((m) => [m.id, m])));
+        setMembers((prev) => keepMembers(prev, memberList));
         saveRoster(org, space, memberList);
       })
       .catch(() => {});
@@ -283,15 +345,25 @@ export default function SpaceChatScreen() {
         if (cancelled) return;
         const freshLast = stream.messages.at(-1)?.offset ?? 0;
         // Keep anything live delivered after the server's snapshot.
-        setMessages((prev) => [...stream.messages, ...(prev ?? []).filter((m) => m.offset > freshLast && !stream.messages.some((f) => f.id === m.id))]);
+        // Rows the cache already drew right are left alone (2026-12-14).
+        const merged = withLatest(messagesRef.current, stream.messages);
+        // Older messages that stayed were already read past this page: if they reached the first one, they still do.
+        const keptOlder = merged[0]?.offset !== stream.messages[0]?.offset;
+        setHasOlder((was) => (keptOlder && was === false ? false : stream.hasMore));
+        setMessages((prev) => keepList(prev, withLatest(prev, stream.messages)));
         lastOffset.current = Math.max(lastOffset.current ?? 0, freshLast) || undefined;
         setError(null);
       })
-      .catch((err) => !cancelled && setError(err instanceof Error ? err.message : String(err)));
+      .catch((err) => {
+        if (cancelled) return;
+        paintCached();
+        setError(err instanceof Error ? err.message : String(err));
+      });
     return () => {
       cancelled = true;
+      if (fallback) clearTimeout(fallback);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- streamCacheKey derives from org+space
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- streamCacheKey derives from org+space; fresh is fixed for the screen
   }, [client, org, space, reloadKey]);
 
   // Write-through (tail only).
@@ -301,15 +373,55 @@ export default function SpaceChatScreen() {
   }, [streamCacheKey, messages]);
 
   // Deleted messages vanish (Slack) unless replies still hang off them.
+  // Threads you unfollowed aren't drawn (2026-12-07, desktop #1529); Threads › Unfollowed has them.
+  const unfollowed = useUnfollowed(org, space);
   const visible = useMemo(
-    () => messages?.filter((m) => (!m.deletedAt || m.replyCount > 0) && !blockedIds.has(m.author.memberId)) ?? [],
+    () => messages?.filter((m) => (!m.deletedAt || m.replyCount > 0) && !blockedIds.has(m.author.memberId) && !unfollowed.has(m.threadRoot ?? m.id)) ?? [],
     // eslint-disable-next-line react-hooks/exhaustive-deps -- blockedKey stands for blockedIds
-    [messages, blockedKey],
+    [messages, blockedKey, unfollowed],
   );
   const rows = useMemo(
     () => visible.map((message, i): StreamRow => ({ message, newDay: i === 0 || dayKey(visible[i - 1]!.postedAt) !== dayKey(message.postedAt) })),
     [visible],
   );
+  // Only the newest rows, and more as you scroll up (lib/spaces/stream-window.ts).
+  const [shown, setShown] = useState<StreamWindow | null>(null);
+  const start = windowStart(rows, shown);
+  if (positioned && shown === null && rows.length > 0) setShown({ from: rows[start]!.message.offset, count: rows.length - start });
+  const stream = useMemo(() => rows.slice(start), [rows, start]);
+  // The day floats over a scrolled stream (2026-12-11, issue #1636).
+  const getList = useCallback(() => listRef.current?.getNativeScrollRef() as unknown as { measureInWindow: (cb: (x: number, y: number, w: number, h: number) => void) => void } | null | undefined, []);
+  const floatingDay = useFloatingDay(stream, headerHeight, getList);
+  const { measure: measureDay, dividerRef } = floatingDay;
+  // A screen from the top: the next page up, and the server is asked for more
+  // before the ones here run out. Not the list's onStartReached, which fires
+  // once per height: a short page would use it up before it is placed at the
+  // bottom, and never ask again.
+  const nearTop = useRef(false);
+  const showOlder = useCallback(() => {
+    if (!nearTop.current) return;
+    if (start < PAGE_ROWS) readOlder();
+    if (start === 0) return;
+    // The rows put above move you away from the top; the next scroll says if not.
+    nearTop.current = false;
+    // A tap on the status bar scrolls here with no drag to settle: the rows
+    // arriving would pin the bottom again and throw you back down.
+    if (awayRef.current) atBottom.current = false;
+    setShown(olderWindow(rows, start));
+  }, [rows, start, readOlder]);
+  const onStreamScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    onScroll(e);
+    measureDay();
+    nearTop.current = positioned && e.nativeEvent.contentOffset.y < e.nativeEvent.layoutMeasurement.height;
+    showOlder();
+  }, [onScroll, measureDay, positioned, showOlder]);
+  // Older messages that arrive while you wait at the top are shown without another scroll.
+  useEffect(() => {
+    showOlder();
+  }, [showOlder]);
+  useEffect(() => {
+    if (positioned) requestAnimationFrame(measureDay);
+  }, [positioned, measureDay]);
 
   // Live: one socket for this screen's lifetime, replay from the last offset
   // the initial fetch saw (subscribe waits until that fetch lands).
@@ -334,6 +446,8 @@ export default function SpaceChatScreen() {
         if (event.type === 'approval') patchApproval(event.approval);
         // A task's card shows the task as it stands (2026-12-01): the store folds each change onto it by id.
         else if (event.type === 'task') noteTasks(org, [event.task]);
+        // A calendar card shows its event as it stands (2026-12-10): moved, or cancelled.
+        else if (event.type === 'calendar_entry') noteCalendarEntries(org, [event.entry]);
         // A chart proposal's card follows its proposal the same way: applied, or dismissed.
         else if (event.type === 'chart_proposal') noteProposals(org, [event.proposal]);
         else if (event.type === 'message') foldMessage(event.message);
@@ -378,12 +492,15 @@ export default function SpaceChatScreen() {
   // names it, and its × sends the next message to people only.
   const [peopleOnly, setPeopleOnly] = useState(false);
   const [draftMentions, setDraftMentions] = useState(false);
+  // Agent options for the message being written (2026-12-10, desktop #1507): picks per agent, cleared on send.
+  const [draftAgentIds, setDraftAgentIds] = useState<string[]>([]);
+  const [picks, setPicks] = useState<Record<string, OptionValues>>({});
   const streamAgent = useMemo(() => {
     const id = spaceInfo ? spaces.followUpAgentId([], undefined, me, members, [], spaceInfo) : undefined;
     return id ? members.get(id) : undefined;
   }, [spaceInfo, me, members]);
 
-  const send = async (body: string): Promise<boolean> => {
+  const send = async (body: string, extras: SendExtras = {}): Promise<boolean> => {
     if (sending) return false;
     // `/session <title>` posts the title as a session's first message and opens it, as on desktop.
     const sessionTitle = sessionTitleOf(body);
@@ -395,9 +512,13 @@ export default function SpaceChatScreen() {
     // The × holds for one message.
     const toPeople = peopleOnly && streamAgent !== undefined && !spaces.mentionsAnyone(body);
     setPeopleOnly(false);
+    // Picks reach only the agents this message invokes: those it mentions, else the space's agent it goes to.
+    const mentioned = mentionedIds(body).filter((id) => members.get(id)?.kind === 'agent');
+    const agentOptions = agentOptionsFor(picks, mentioned.length > 0 ? mentioned : streamAgent && !toPeople ? [streamAgent.id] : []);
+    setPicks({});
     // Show it now, not when the POST returns (2026-11-13): a pending copy,
     // faded, settled by the server's message or removed on failure.
-    const pending = pendingMessage(space, me, sessionTitle ?? body);
+    const pending = withPendingSecrets(pendingMessage(space, me, sessionTitle ?? body), extras.secrets, secretReaders(body, directWith));
     setMessages((prev) => (prev ? [...prev, pending] : prev));
     // Your own message: always land on it, wherever you were scrolled.
     // (2026-10-05) The old animated scroll started BEFORE the new row was
@@ -413,7 +534,7 @@ export default function SpaceChatScreen() {
       const { message, invocations: started } = await postMessageReliably(
         client,
         space,
-        sessionTitle ? { body: sessionTitle, session: { title: sessionTitle } } : { body, ...(toPeople ? { peopleOnly: true } : {}) },
+        sessionTitle ? { body: sessionTitle, session: { title: sessionTitle } } : { body, ...(toPeople ? { peopleOnly: true } : {}), ...(agentOptions ? { agentOptions } : {}), ...secretsPayload(extras.secrets ?? []) },
         me,
       );
       setMessages((prev) => (prev ? settlePending(prev, pending.id, message) : prev));
@@ -444,8 +565,13 @@ export default function SpaceChatScreen() {
   // No push banner for the space on screen.
   useEffect(() => {
     setActiveSpace(space);
-    return () => setActiveSpace(null);
-  }, [space]);
+    // The in-app banner stays quiet for what is on screen (2026-12-10, lib/spaces/notify-banner.ts).
+    const leave = enterView({ org, space });
+    return () => {
+      setActiveSpace(null);
+      leave();
+    };
+  }, [space, org]);
 
   const replaceMessage = useCallback((folded: Message) => {
     setMessages((prev) => prev?.map((m) => (m.id === folded.id ? folded : m)) ?? null);
@@ -464,6 +590,19 @@ export default function SpaceChatScreen() {
     [invocations],
   );
   const canStop = useAgentsCanStop(client, org, runningAgents);
+  const offerIds = useMemo(() => [...new Set([...(streamAgent ? [streamAgent.id] : []), ...draftAgentIds])], [streamAgent, draftAgentIds]);
+  const offers = useAgentOffers(client, org, offerIds);
+  const optionsFor = (agentId: string) => {
+    const offer = offers.get(agentId);
+    if (!offer) return null;
+    return {
+      name: memberLabel(members.get(agentId) ?? { displayName: 'Agent' }),
+      offer,
+      usual: usualSettings(offer, lastUsed(invocations, agentId, '')),
+      picked: picks[agentId] ?? {},
+      onChange: (next: OptionValues) => setPicks((prev) => ({ ...prev, [agentId]: next })),
+    };
+  };
   const foldInvocation = useCallback((updated: Invocation) => setInvocations((prev) => foldInvocations(prev, [updated])), []);
   // An approval event carries the whole approval; keep whichever copy is newer.
   const patchApproval = useCallback((approval: Approval) => {
@@ -634,16 +773,21 @@ export default function SpaceChatScreen() {
 
   const linesFor = useCallback(
     (message: Message) => {
-      const list = linesByMessage.get(message.id);
-      if (!list?.some((i) => i.state !== 'done')) return undefined;
-      return <InvocationLines compact onOpen={() => openThread(message)} invocations={list} memberNames={memberNames} me={me} isAdmin={isAdmin} canStop={canStop} client={client} onUpdated={foldInvocation} />;
+      // The thread's agents at work show as dots on its root; the rest is in the thread (2026-12-07, desktop #1518).
+      const list = linesByMessage.get(message.id) ?? [];
+      const working = message.threadRoot ? [] : atWork(invocations, message.id);
+      if (working.length === 0 && !list.some((i) => UNDER_MESSAGE.includes(i.state))) return undefined;
+      return <InvocationLines compact onOpen={() => openThread(message)} invocations={list} working={working} memberNames={memberNames} me={me} isAdmin={isAdmin} canStop={canStop} client={client} onUpdated={foldInvocation} />;
     },
-    [linesByMessage, openThread, memberNames, me, isAdmin, canStop, client, foldInvocation],
+    [linesByMessage, invocations, openThread, memberNames, me, isAdmin, canStop, client, foldInvocation],
   );
   const cardFor = useCallback(
     (message: Message) =>
       message.approval ? (
         <ApprovalCard approval={message.approval} client={client} me={me} memberNames={memberNames} ownerOf={(id) => members.get(id)?.ownerId} onDecided={patchApproval} />
+      ) : message.browserLogin ? (
+        // The space's browser asking someone to sign in (2026-12-12, #1465): the same slot, since it too is a decision the thread waits on.
+        <BrowserLoginCard card={message.browserLogin} message={message} client={client} memberNames={memberNames} />
       ) : undefined,
     [client, me, memberNames, members, patchApproval],
   );
@@ -659,6 +803,23 @@ export default function SpaceChatScreen() {
   );
   const { take: takeTask, taking: takingTask } = useTakeTask(client, org, profiles);
   const isMember = members.size === 0 || members.has(me);
+  // A calendar event's card (2026-12-10, desktop #1437).
+  const calendarCardFor = useCallback(
+    (message: Message) => (message.calendarEntry ? (
+        <CalendarCard
+          org={org}
+          entry={message.calendarEntry}
+          members={profiles}
+          onOpenCalendar={(entry) => router.push({ pathname: '/spaces/calendar', params: { org, space: entry.spaceId, me, entry: entry.id, ...(title ? { title } : {}), ...(direct ? { kind: 'direct' } : {}) } })}
+        />
+      ) : undefined),
+    [org, profiles, me, title, direct],
+  );
+  // A huddle's summary as its recap card (2026-12-10, desktop #1455); the task list is in its thread.
+  const huddleCardFor = useCallback((m: Message) => {
+    const recap = !m.threadRoot && !m.deletedAt ? parseHuddleRecap(m) : null;
+    return recap ? <HuddleRecapCard recap={recap} memberNames={memberNames} /> : undefined;
+  }, [memberNames]);
   const taskCardFor = useCallback(
     (message: Message) =>
       message.task ? <TaskCard client={client} org={org} task={message.task} members={profiles} onOpen={openTask} taking={takingTask === message.task.id} {...(isMember ? { onTake: takeTask } : {})} /> : undefined,
@@ -670,10 +831,12 @@ export default function SpaceChatScreen() {
     (message: Message) => (message.chartProposal ? <ChartProposalCard client={client} org={org} proposal={message.chartProposal} members={profiles} /> : undefined),
     [client, org, profiles],
   );
+  // A secret handed to you (2026-12-12): Copy reads it on the tap, straight to the clipboard.
+  const copySecret = useCallback((m: Message, name: string) => copyMessageSecret(client, m, name), [client]);
   const renderRow: ListRenderItem<StreamRow> = useCallback(
-    ({ item: { message: m, newDay } }) => (
+    ({ item: { message: m, newDay }, index }) => (
       <>
-        {newDay ? <DayHeader iso={m.postedAt} /> : null}
+        {newDay ? <DayHeader iso={m.postedAt} ref={dividerRef(index)} /> : null}
         <MessageRow
           message={m}
           org={org}
@@ -683,6 +846,7 @@ export default function SpaceChatScreen() {
           members={profiles}
           me={me}
           onToggleReaction={toggleReaction}
+          onCopySecret={copySecret}
           onOpenThread={openThread}
           onLongPress={openActions}
           onAddReaction={openReactions}
@@ -693,13 +857,14 @@ export default function SpaceChatScreen() {
           onOpenBlob={openBlobLink}
           onOpenMember={openProfile}
           approvalCard={cardFor(m)}
-          taskCard={taskCardFor(m)}
+          taskCard={taskCardFor(m)} calendarCard={calendarCardFor(m)}
+          huddleCard={huddleCardFor(m)}
           chartCard={chartCardFor(m)}
           invocationLines={linesFor(m)}
         />
       </>
     ),
-    [org, profiles, memberNames, fileNames, me, toggleReaction, openThread, openActions, openReactions, vote, removeVote, endPoll, openAssetLink, openBlobLink, openProfile, cardFor, taskCardFor, chartCardFor, linesFor],
+    [org, profiles, memberNames, fileNames, me, toggleReaction, copySecret, openThread, openActions, openReactions, vote, removeVote, endPoll, openAssetLink, openBlobLink, openProfile, cardFor, taskCardFor, calendarCardFor, chartCardFor, linesFor, huddleCardFor, dividerRef],
   );
 
   const homeBack = useHomeBackButton();
@@ -711,17 +876,23 @@ export default function SpaceChatScreen() {
           title: title ?? 'Space',
         }}
       />
-      {/* Search, then ⋯ with the rest, in every chat so the title stays centred (2026-11-13). */}
+      {/* Two buttons in every chat so the title stays centred (2026-11-13): Search, or Huddle in a space, then ⋯ with the rest. */}
       <SpaceHeaderMenu
-        onSearch={() => router.push({ pathname: '/spaces/search', params: { org, space, title, me } })}
+        onSearch={() => router.push({ pathname: '/spaces/search', params: { org, space, title, me, ...(direct ? { kind: 'direct' } : {}) } })}
+        // Huddles (2026-12-12, docs/huddles.md): in a space, not a DM, on an iPhone build that has the call's audio.
+        {...(!direct && huddleAudioAvailable ? { onHuddle: () => void huddleEntry().then((pathname) => router.push({ pathname, params: { org, space, me, ...(title ? { title } : {}) } })) } : {})}
         items={[
           ...(direct ? [] : [{ key: 'members', label: 'Members', icon: 'person.2' as const, onPress: () => router.push({ pathname: '/spaces/members', params: { org, space, title, me } }) }]),
           // Every thread in this space (2026-11-13, the web's Threads tab).
           { key: 'threads', label: 'Threads', icon: 'bubble.left.and.bubble.right', onPress: () => router.push({ pathname: '/spaces/threads', params: { org, space, title, me } }) },
           // The space's tasks (2026-12-01, the web's Tasks tab): every space has them, a DM included.
           { key: 'tasks', label: 'Tasks', icon: 'checklist', onPress: () => router.push({ pathname: '/spaces/tasks', params: { org, space, me, ...(title ? { title } : {}), ...(direct ? { kind: 'direct' } : {}) } }) },
+          // The space's calendar (2026-12-12, #1446, the web's Calendar tab): every space has one, a DM included, as Harbor has.
+          { key: 'calendar', label: 'Calendar', icon: 'calendar', onPress: () => router.push({ pathname: '/spaces/calendar', params: { org, space, me, ...(title ? { title } : {}), ...(direct ? { kind: 'direct' } : {}) } }) },
           { key: 'saved', label: 'Pinned & saved', icon: 'bookmark', onPress: () => router.push({ pathname: '/spaces/saved', params: { org, space, title, me } }) },
           { key: 'files', label: 'Files', icon: 'folder', onPress: () => router.push({ pathname: '/spaces/files', params: { org, space, title } }) },
+          // The apps connected to this space (2026-12-12, #1465, the web's Space settings → Connections). A DM has none.
+          ...(direct ? [] : [{ key: 'connections', label: 'Connections', icon: 'powerplug' as const, onPress: () => router.push({ pathname: '/spaces/connections', params: { org, space, me, ...(title ? { title } : {}) } }) }]),
         ]}
       />
       <View pointerEvents="box-none" style={{ position: 'absolute', top: headerHeight, left: 0, right: 0, zIndex: 2 }}>
@@ -735,9 +906,7 @@ export default function SpaceChatScreen() {
       />
       </View>
       {messages === null && !error ? (
-        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-          <ActivityIndicator />
-        </View>
+        <SkeletonMessages count={8} style={{ flex: 1, justifyContent: 'flex-end' }} />
       ) : messages === null || visible.length === 0 ? (
         <ScrollView contentInsetAdjustmentBehavior="automatic" keyboardDismissMode="interactive" keyboardShouldPersistTaps="handled" alwaysBounceVertical style={{ flex: 1 }}>
           {messages && visible.length === 0 ? (
@@ -770,16 +939,18 @@ export default function SpaceChatScreen() {
       ) : (
         <FlatList
           ref={listRef}
-          data={rows}
+          data={stream}
           renderItem={renderRow}
           keyExtractor={rowKey}
           // Mount the newest rows first; the reveal below pins the bottom.
           initialNumToRender={INITIAL_ROWS}
-          initialScrollIndex={Math.max(0, rows.length - INITIAL_ROWS)}
+          // More above: skeletons, there until the first message is reached, so nothing moves as pages land.
+          ListHeaderComponent={start > 0 || hasOlder ? OLDER : null}
+          initialScrollIndex={Math.max(0, stream.length - INITIAL_ROWS)}
           // Rows above it aren't measured yet; the reveal pins the bottom anyway.
           onScrollToIndexFailed={toEnd}
-          windowSize={9}
-          maxToRenderPerBatch={8}
+          windowSize={7}
+          maxToRenderPerBatch={5}
           contentInsetAdjustmentBehavior="automatic"
           keyboardDismissMode="interactive"
           keyboardShouldPersistTaps="handled"
@@ -792,10 +963,12 @@ export default function SpaceChatScreen() {
           onMomentumScrollEnd={settle}
           onContentSizeChange={onContentSizeChange}
           onLayout={onViewportLayout}
-          onScroll={onScroll}
+          onScroll={onStreamScroll}
+          onViewableItemsChanged={floatingDay.onViewableItemsChanged}
           scrollEventThrottle={100}
         />
       )}
+      {positioned ? <FloatingDay label={floatingDay.label} top={headerHeight} /> : null}
 
       {away && positioned ? (
         <View pointerEvents="box-none" style={{ height: 0, alignItems: 'flex-end', zIndex: 3 }}>
@@ -818,8 +991,8 @@ export default function SpaceChatScreen() {
         </View>
       ) : null}
       {messages !== null && visible.length > 0 && !positioned ? (
-        <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' }}>
-          <ActivityIndicator />
+        <View pointerEvents="none" style={{ position: 'absolute', top: headerHeight, left: 0, right: 0, bottom: 0, justifyContent: 'flex-end', overflow: 'hidden' }}>
+          <SkeletonMessages count={8} />
         </View>
       ) : null}
 
@@ -851,6 +1024,7 @@ export default function SpaceChatScreen() {
                 <Text style={{ fontSize: 13, color: colors.secondaryLabel }}>
                   To <Text style={{ fontWeight: '600', color: colors.label }}>{memberLabel(streamAgent)}</Text>
                 </Text>
+                {optionsFor(streamAgent.id) ? <AgentOptionsCaret {...optionsFor(streamAgent.id)!} /> : null}
                 <Pressable
                   onPress={() => setPeopleOnly(true)}
                   hitSlop={10}
@@ -863,14 +1037,25 @@ export default function SpaceChatScreen() {
             )}
           </View>
         ) : null}
+        {draftAgentIds.some((id) => offers.has(id)) ? (
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingHorizontal: 16, paddingBottom: 6 }}>
+            {draftAgentIds.map((id) => (optionsFor(id) ? <AgentOptionsChip key={id} {...optionsFor(id)!} /> : null))}
+          </View>
+        ) : null}
         <SpaceComposer
           ref={composerRef}
-          onDraftChange={(draft) => setDraftMentions(spaces.mentionsAnyone(draft))}
+          onDraftChange={(draft) => {
+            setDraftMentions(spaces.mentionsAnyone(draft));
+            setDraftAgentIds(mentionedIds(draft).filter((id) => members.get(id)?.kind === 'agent'));
+          }}
           placeholder={`Message #${title ?? ''}`}
-          members={[...members.values()].filter((m) => !isDeparted(m) && !isOthersPersonalAgent(m, me))}
+          // Nor a space connection's member (2026-12-12, #1465): nothing answers a mention of it.
+          members={[...members.values()].filter((m) => !isDeparted(m) && !isOthersPersonalAgent(m, me) && !isConnectionMember(m))}
           me={me}
           sending={sending}
           onSend={send}
+          secrets
+          {...(directWith ? { directWith } : {})}
           onPickMedia={uploadMedia}
           onEdit={saveEdit}
           draftKey={`${org}:${space}`}
@@ -896,6 +1081,7 @@ export default function SpaceChatScreen() {
         onReport={(m) => reportMessage({ org, message: m, author: profiles.get(m.author.memberId), getAccessToken: () => account.getAccessToken() })}
         onBlock={(m) => blockMember({ org, spaceId: space, member: { id: m.author.memberId, name: profiles.get(m.author.memberId)?.displayName ?? 'this person' }, getAccessToken: () => account.getAccessToken() })}
         linkFor={linkFor}
+        cancelRequests={(m) => cancelRequestActions(linesByMessage.get(m.id), { me, memberNames, client, onUpdated: foldInvocation })}
       />
     </KeyboardAvoidingView>
   );

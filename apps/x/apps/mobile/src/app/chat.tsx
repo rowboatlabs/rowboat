@@ -3,7 +3,6 @@ import { Image } from '@/components/sf-image';
 import * as Haptics from 'expo-haptics';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
   Keyboard,
   Pressable,
   ScrollView,
@@ -24,6 +23,7 @@ import { useKeyboardVisible } from '@/lib/use-keyboard-visible';
 import { useLiveTurn } from '@/lib/use-live-turn';
 import { useModels } from '@/lib/use-models';
 import { useColors } from '@/theme/colors';
+import { SkeletonLines, SkeletonScreen } from '@/components/skeleton';
 
 // The home screen IS a chat (Claude/ChatGPT pattern). `id` picks the session;
 // empty/no id is the new-chat state — the session is created lazily on the
@@ -54,7 +54,7 @@ function Turn({ turnId, isLatest, onStreaming }: { turnId: string; isLatest: boo
   );
 
   if (error) return <Text selectable style={{ color: colors.destructive, marginBottom: 8 }}>{error}</Text>;
-  if (!state) return <ActivityIndicator style={{ marginVertical: 12 }} />;
+  if (!state) return <SkeletonLines lines={3} style={{ marginVertical: 12 }} />;
   return (
     <TurnView
       state={state}
@@ -172,9 +172,7 @@ export default function ChatScreen() {
 
   if (pairing === undefined) {
     return (
-      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.background }}>
-        <ActivityIndicator />
-      </View>
+      <SkeletonScreen style={{ backgroundColor: colors.background }} />
     );
   }
   if (pairing === null) return <Redirect href="/pairing" />;

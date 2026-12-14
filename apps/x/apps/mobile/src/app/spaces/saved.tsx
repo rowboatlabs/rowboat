@@ -1,7 +1,7 @@
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import type { Member, Message, TopicListing } from '@rowboat/spaces-protocol';
 import { spaces } from '@x/shared';
 
@@ -14,6 +14,7 @@ import { memberLabel } from '@/lib/spaces/profiles';
 import { removeSaved, useSaved } from '@/lib/spaces/saved';
 import { useColors } from '@/theme/colors';
 import { type } from '@/theme/type';
+import { SkeletonMessages } from '@/components/skeleton';
 
 // Pinned and saved (2026-11-13, the desktop's bookmarks panel): two lists of
 // messages in one space. Pinned is shared — anyone's 📌, the whole space sees
@@ -100,7 +101,7 @@ export default function SavedScreen() {
       </View>
 
       {tab === 'pinned' && pinned === null ? (
-        <ActivityIndicator style={{ marginTop: 24 }} />
+        <SkeletonMessages count={4} style={{ marginHorizontal: -16 }} />
       ) : rows.length === 0 ? (
         <Text style={{ ...type.caption, lineHeight: 18, color: colors.secondaryLabel, paddingHorizontal: 4 }}>
           {tab === 'pinned'

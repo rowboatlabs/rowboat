@@ -1,6 +1,6 @@
 import { Stack, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, RefreshControl, ScrollView } from 'react-native';
+import { RefreshControl, ScrollView } from 'react-native';
 import type { Member, ThreadListing } from '@rowboat/spaces-protocol';
 import { spaces } from '@x/shared';
 
@@ -21,6 +21,7 @@ import {
   type ThreadsFilters,
 } from '@/lib/spaces/threads';
 import { useColors } from '@/theme/colors';
+import { SkeletonRows } from '@/components/skeleton';
 
 // Your threads across the server (2026-11-13, the web's /threads page,
 // my-threads-view.tsx): every thread you started or follow, in every space,
@@ -167,7 +168,7 @@ export default function MyThreadsScreen() {
       <Stack.Screen options={{ title: 'Your threads' }} />
       <ThreadFilters filters={filters} onChange={setFilters} archivedCount={archivedCount} people={people} nameOf={nameOf} spaces={spaceOptions} />
       <StatusBanner error={error} offlineText="You're offline. Your threads will load when you're back online." onRetry={() => void load()} />
-      {!loaded && !error ? <ActivityIndicator style={{ marginTop: 32 }} /> : null}
+      {!loaded && !error ? <SkeletonRows count={6} subtitle style={{ marginHorizontal: 16 }} /> : null}
       <ThreadRows items={items} nameOf={nameOf} onOpen={open} onLongPress={setOptions} />
       {loaded && rows.length === 0 ? (
         filters.archived && isFiltered(filters) ? (

@@ -33,7 +33,8 @@ const SLIDES = [
   {
     icon: 'sf:sparkles',
     title: 'Agents included',
-    detail: 'Mention @rowboat in any message and your agent picks it up — summarize a thread, draft a doc, fold in a decision.',
+    // Agents by name (2026-12-12): @rowboat is your Rowboat on your computer, which a phone has no copy of (desktop #1614).
+    detail: 'Mention an agent by name in any message and it picks it up — summarize a thread, draft a doc, fold in a decision.',
   },
   {
     icon: 'sf:laptopcomputer.and.iphone',

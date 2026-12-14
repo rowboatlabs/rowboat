@@ -1,12 +1,13 @@
 import { Image } from '@/components/sf-image';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Linking, Modal, Pressable, ScrollView, StatusBar, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { onServer } from '@rowboat/spaces-protocol';
 
 import { useSpacesAccount } from '@/lib/spaces/account';
-import { useColors } from '@/theme/colors';
+import { indexAfterRemove } from '@/lib/spaces/draft-gallery';
+import { dark, useColors } from '@/theme/colors';
 
 // Message bodies reference uploads as canonical wire links
 // (https://<org>/s/<spaceId>/b/<sha256>?name=…&w=…&h=…). The short form isn't
@@ -98,7 +99,7 @@ export function SpaceBlobImage({ src, org }: { src: string; org: string }) {
           recyclingKey={link.hash}
         />
       </Pressable>
-      <ImageViewer visible={open} source={source} onClose={() => setOpen(false)} />
+      <ImageViewer visible={open} images={[{ key: link.hash, source }]} onClose={() => setOpen(false)} />
     </>
   );
 }
@@ -151,45 +152,136 @@ function ExternalImage({ src }: { src: string }) {
           onError={() => setFailed(true)}
         />
       </Pressable>
-      <ImageViewer visible={open} source={{ uri: src }} onClose={() => setOpen(false)} />
+      <ImageViewer visible={open} images={[{ key: src, source: { uri: src } }]} onClose={() => setOpen(false)} />
     </View>
   );
 }
 
+type ViewerSource = { uri: string; headers?: Record<string, string> };
+
 // Full-screen viewer: black ground, pinch-to-zoom (the native scroll view's
-// zoom), tap or × to close — the Photos/iMessage lightbox.
-function ImageViewer({ visible, source, onClose }: { visible: boolean; source: { uri: string; headers?: Record<string, string> }; onClose: () => void }) {
-  const { width, height } = useWindowDimensions();
-  const insets = useSafeAreaInsets();
+// zoom), tap or × to close — the Photos/iMessage lightbox. Given several
+// images it pages between them with a swipe and counts "2 of 3" at the top;
+// given onRemove it carries "Remove from message" along the bottom, for the
+// composer's draft (2026-12-12, the phone's half of desktop PR #1631).
+export function ImageViewer({
+  visible,
+  images,
+  initialIndex = 0,
+  onRemove,
+  onClose,
+}: {
+  visible: boolean;
+  images: readonly { key: string; source: ViewerSource }[];
+  initialIndex?: number;
+  /** Take the image at this index out; the viewer moves to its neighbour, or closes when none are left. */
+  onRemove?: (index: number) => void;
+  onClose: () => void;
+}) {
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <StatusBar hidden />
-      <View style={{ flex: 1, backgroundColor: '#000' }}>
-        <ScrollView
-          style={{ flex: 1 }}
-          contentContainerStyle={{ width, height }}
-          minimumZoomScale={1}
-          maximumZoomScale={4}
-          bouncesZoom
-          centerContent
-          showsVerticalScrollIndicator={false}
-          showsHorizontalScrollIndicator={false}
-        >
-          <Pressable onPress={onClose} style={{ width, height }}>
-            <Image source={source} style={{ width, height }} contentFit="contain" />
-          </Pressable>
-        </ScrollView>
-        <Pressable
-          onPress={onClose}
-          hitSlop={10}
-          style={{
-            position: 'absolute', top: insets.top + 8, right: 16, width: 34, height: 34, borderRadius: 17,
-            alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.18)',
-          }}
-        >
-          <Image source="sf:xmark" style={{ width: 14, height: 14 }} tintColor="#fff" />
-        </Pressable>
-      </View>
+      {/* Mounted per opening, so the pager starts on the tapped image. */}
+      {visible && images.length > 0 ? <Gallery images={images} initialIndex={initialIndex} onRemove={onRemove} onClose={onClose} /> : null}
     </Modal>
+  );
+}
+
+function Gallery({
+  images,
+  initialIndex,
+  onRemove,
+  onClose,
+}: {
+  images: readonly { key: string; source: ViewerSource }[];
+  initialIndex: number;
+  onRemove?: (index: number) => void;
+  onClose: () => void;
+}) {
+  const { width, height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const pager = useRef<ScrollView>(null);
+  const [index, setIndex] = useState(() => Math.min(Math.max(initialIndex, 0), images.length - 1));
+  const at = Math.min(index, images.length - 1);
+
+  // A removal shrinks the pager under us: sit on the image that took the removed one's place.
+  useEffect(() => {
+    pager.current?.scrollTo({ x: at * width, animated: false });
+  }, [images.length, at, width]);
+
+  const remove = () => {
+    if (!onRemove) return;
+    const next = indexAfterRemove(images.length, at);
+    onRemove(at);
+    if (next === null) onClose();
+    else setIndex(next);
+  };
+
+  return (
+    <View style={{ flex: 1, backgroundColor: '#000' }}>
+      <ScrollView
+        ref={pager}
+        horizontal
+        pagingEnabled
+        scrollEnabled={images.length > 1}
+        contentOffset={{ x: at * width, y: 0 }}
+        showsHorizontalScrollIndicator={false}
+        onMomentumScrollEnd={(e) => setIndex(Math.round(e.nativeEvent.contentOffset.x / width))}
+        style={{ flex: 1 }}
+      >
+        {images.map((img) => (
+          <ScrollView
+            key={img.key}
+            style={{ width, height }}
+            contentContainerStyle={{ width, height }}
+            minimumZoomScale={1}
+            maximumZoomScale={4}
+            bouncesZoom
+            centerContent
+            showsVerticalScrollIndicator={false}
+            showsHorizontalScrollIndicator={false}
+          >
+            <Pressable onPress={onClose} style={{ width, height }}>
+              <Image source={img.source} style={{ width, height }} contentFit="contain" />
+            </Pressable>
+          </ScrollView>
+        ))}
+      </ScrollView>
+      {images.length > 1 ? (
+        <View pointerEvents="none" style={{ position: 'absolute', top: insets.top + 8, left: 0, right: 0, height: 34, alignItems: 'center', justifyContent: 'center' }}>
+          <Text style={{ fontSize: 15, fontWeight: '600', color: '#fff', fontVariant: ['tabular-nums'] }}>
+            {at + 1} of {images.length}
+          </Text>
+        </View>
+      ) : null}
+      <Pressable
+        onPress={onClose}
+        hitSlop={10}
+        accessibilityRole="button"
+        accessibilityLabel="Close"
+        style={{
+          position: 'absolute', top: insets.top + 8, right: 16, width: 34, height: 34, borderRadius: 17,
+          alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.18)',
+        }}
+      >
+        <Image source="sf:xmark" style={{ width: 14, height: 14 }} tintColor="#fff" />
+      </Pressable>
+      {onRemove ? (
+        <View style={{ position: 'absolute', left: 0, right: 0, bottom: insets.bottom + 12, alignItems: 'center' }}>
+          <Pressable
+            onPress={remove}
+            accessibilityRole="button"
+            style={({ pressed }) => ({
+              flexDirection: 'row', alignItems: 'center', gap: 8, height: 44, paddingHorizontal: 18, borderRadius: 22,
+              backgroundColor: pressed ? 'rgba(255,255,255,0.28)' : 'rgba(255,255,255,0.18)',
+            })}
+          >
+            {/* The viewer is always dark, so the dark palette's red. */}
+            <Image source="sf:trash" style={{ width: 16, height: 17 }} tintColor={dark.destructive} />
+            <Text style={{ fontSize: 16, fontWeight: '600', color: dark.destructive }}>Remove from message</Text>
+          </Pressable>
+        </View>
+      ) : null}
+    </View>
   );
 }

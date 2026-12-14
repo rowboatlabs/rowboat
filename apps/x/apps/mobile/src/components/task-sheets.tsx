@@ -5,6 +5,7 @@ import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from 
 import type { Member, Task, TaskStatus } from '@rowboat/spaces-protocol';
 
 import { Avatar } from '@/components/avatar';
+import { isAgentFace } from '@/lib/spaces/member-faces';
 import { BottomSheet } from '@/components/bottom-sheet';
 import { Image } from '@/components/sf-image';
 import { TaskStatusDot } from '@/components/task-parts';
@@ -104,7 +105,7 @@ export function MemberLine({ member, trailing }: { member: Member; trailing?: Re
   const colors = useColors();
   return (
     <>
-      <Avatar id={member.id} name={member.displayName} size={28} url={member.avatarUrl} />
+      <Avatar id={member.id} name={member.displayName} size={28} url={member.avatarUrl} agent={isAgentFace(member)} />
       <Text numberOfLines={1} style={{ flex: 1, ...type.body, color: colors.label }}>{memberLabel(member)}</Text>
       {member.kind === 'agent' ? <Text style={{ ...type.caption, color: colors.tertiaryLabel }}>Agent</Text> : null}
       {trailing}
