@@ -455,6 +455,9 @@
 /* A board column has no wash: it lights only while a card is dragged over it, so the drop has a target before it lands. */
 .space-task-column { transition: background-color 150ms; }
 .space-task-column[data-drop='true'] { background: var(--accent); }
+.space-task-ghost { border-radius: var(--radius-lg); border: 1px dashed color-mix(in srgb, var(--foreground) 16%, transparent); }
+/* The empty board's first place (2026-12-14): a dashed tile that becomes a task. */
+button.space-task-ghost:hover { border-color: color-mix(in srgb, var(--foreground) 32%, transparent); }
 .space-task-tile { padding: 11px 13px 10px; border-radius: var(--radius-lg); transition: border-color 150ms; }
 .space-task-tile:hover { border-color: color-mix(in srgb, var(--foreground) 20%, transparent); }
 .space-task-tile[data-selected] { border-color: var(--muted-foreground); }
