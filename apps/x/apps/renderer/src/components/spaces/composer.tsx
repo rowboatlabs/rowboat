@@ -574,7 +574,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
         return [withoutPreviews(text, [...unpreviewed]), attachmentLines.join('\n')].filter(Boolean).join('\n\n')
     }
     // Settled text only: a link being typed would fetch a card per keystroke.
-    const settledDraft = useDebounce(draft, 500)
+    const settledDraft = useDebounce(draft, 250)
     const draftPreviews = useMemo(
         () => previewUrls(settledDraft, orgs.map((org) => org.address)).filter((url) => !unpreviewed.has(url) && draft.includes(url)),
         [settledDraft, draft, orgs, unpreviewed],
