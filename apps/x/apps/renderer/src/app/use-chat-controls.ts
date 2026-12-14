@@ -4,7 +4,6 @@ import type { Mention, PromptInputMessage } from '@/components/ai-elements/promp
 import type { PermissionMode, StagedAttachment } from '@/components/chat-input-with-mentions'
 import { toast } from '@/components/kit/toast'
 import { queuedMessageText } from '@/components/chat-session'
-import { isToolCall } from '@/lib/chat-conversation'
 import { COMPOSIO_DISPLAY_NAMES as composioDisplayNames } from '@x/shared/src/composio.js'
 import type { useVoiceTTS } from '@/hooks/useVoiceTTS'
 import type { useChatRunState } from '@/app/use-chat-run-state'
@@ -18,7 +17,7 @@ import type { useChatTabs } from '@/app/use-chat-tabs'
 
 type ChatControlsArgs = {
   runState: Pick<ReturnType<typeof useChatRunState>,
-    'runId' | 'sessionChat' | 'setConversation' | 'setIsStopping' | 'setStopClickedAt' | 'setPresetMessage'>
+    'runId' | 'sessionChat' | 'setIsStopping' | 'setStopClickedAt' | 'setPresetMessage'>
   /** Composio's continue sends through the composer's submit (App's handlePromptSubmit, late-bound). */
   handlePromptSubmitRef: RefObject<((message: PromptInputMessage, mentions?: Mention[], stagedAttachments?: StagedAttachment[], searchEnabled?: boolean, codeMode?: 'claude' | 'codex', permissionMode?: PermissionMode) => Promise<void>) | null>
   tabs: Pick<ReturnType<typeof useChatTabs>, 'activeChatTabId' | 'activeChatTabIdRef' | 'chatIdForTab' | 'chatDraftsRef'>
@@ -30,7 +29,7 @@ type ChatControlsArgs = {
 }
 
 export function useChatControls({ runState, handlePromptSubmitRef, tabs, voice }: ChatControlsArgs) {
-  const { runId, sessionChat, setConversation, setIsStopping, setStopClickedAt, setPresetMessage } = runState
+  const { runId, sessionChat, setIsStopping, setStopClickedAt, setPresetMessage } = runState
   const { activeChatTabId, activeChatTabIdRef, chatIdForTab, chatDraftsRef } = tabs
   const { ttsRef, setAssistantCaption } = voice
 
@@ -127,25 +126,23 @@ export function useChatControls({ runState, handlePromptSubmitRef, tabs, voice }
     }
   }, [runId, sessionChat])
 
-  // Answer a mid-run permission request from a code_agent_run coding turn. The
-  // pending ask lives on the tool call itself, so we optimistically clear it and
-  // tell main which decision the user picked (keyed by the request id).
+  // Answer a mid-run permission request from a code_agent_run coding turn: tell
+  // main which decision the user picked (keyed by the request id). The card
+  // clears when the turn records the answer. It also used to be cleared at once
+  // on the legacy conversation, which only the old runs:events path ever filled
+  // with tool calls (removed 2026-12-13).
   const handleCodePermissionResponse = useCallback(async (
     toolCallId: string,
     requestId: string,
     decision: 'allow_once' | 'allow_always' | 'reject',
   ) => {
-    setConversation(prev => prev.map(item =>
-      isToolCall(item) && item.id === toolCallId
-        ? { ...item, pendingCodePermission: null }
-        : item
-    ))
+    void toolCallId // the card's id; the answer is keyed by the request
     try {
       await window.ipc.invoke('codeRun:resolvePermission', { requestId, decision })
     } catch (error) {
       console.error('Failed to resolve code permission:', error)
     }
-  }, [setConversation])
+  }, [])
 
   const handleAskHumanResponse = useCallback(async (toolCallId: string, subflow: string[], response: string) => {
     if (!runId) return

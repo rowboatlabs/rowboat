@@ -10,9 +10,10 @@ import type { useNavigation } from '@/app/use-navigation'
 import type { useViewState } from '@/app/use-view-state'
 
 // The assistant opening things (moved out of App.tsx, 2026-12-12, "splitting
-// App.tsx" step 3): its app-navigation results (open a note, a view, an item,
-// an app; update or create a base), from the legacy runs:events path and the
-// session chat alike, and the decks and spreadsheets it writes, opened when new.
+// App.tsx" step 3): its app-navigation results in the session chat (open a
+// note, a view, an item, an app; update or create a base), and the decks and
+// spreadsheets it writes, opened when new. The legacy runs:events path that
+// also fed it went on 2026-12-13.
 
 type AssistantNavigationArgs = {
   view: Pick<ReturnType<typeof useViewState>,
@@ -23,8 +24,6 @@ type AssistantNavigationArgs = {
   /** The session chat on screen: its completed tool calls are what the assistant did. */
   sessionChat: Pick<ReturnType<typeof useSessionChat>, 'chatState'>
   runId: string | null
-  /** Where the legacy runs:events path leaves a result (App's handleRunEvent). */
-  pendingAppNavRef: RefObject<Record<string, unknown> | null>
   /** During a call, a navigation the user must see minimizes the call view. */
   inCallRef: RefObject<boolean>
   setCallMinimized: Dispatch<SetStateAction<boolean>>
@@ -33,7 +32,7 @@ type AssistantNavigationArgs = {
 }
 
 export function useAssistantNavigation({
-  view, navigation, editor, sessionChat, runId, pendingAppNavRef, inCallRef, setCallMinimized, bgTaskSummaries,
+  view, navigation, editor, sessionChat, runId, inCallRef, setCallMinimized, bgTaskSummaries,
 }: AssistantNavigationArgs) {
   const { selectedPath, setBgTaskInitialSlug, setBgTaskSlugVersion, setAppInitialId, setAppIdVersion } = view
   const { navigateToView, navigateToFile, openProjects, openAppsGrid, openSpaces, openBgTasksView, openAppsView } = navigation
@@ -41,8 +40,7 @@ export function useAssistantNavigation({
   // External search set by app-navigation tool (passed to BasesView)
   const [externalBaseSearch, setExternalBaseSearch] = useState<string | undefined>(undefined)
 
-  // Apply an app-navigation tool result to the UI. Shared by both event
-  // paths (legacy runs:events and the session-chat turn runtime).
+  // Apply an app-navigation tool result to the UI (from the session-chat turn runtime, below).
   const applyAppNavigation = useCallback((result: Record<string, unknown>) => {
     // During a call, navigation must be VISIBLE: the full-screen call view
     // would cover the very thing being shown — collapse it to the pill —
@@ -205,15 +203,6 @@ export function useAssistantNavigation({
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bgTaskSummaries, navigateToFile, navigateToView, openAppsGrid, openBgTasksView, openProjects, openSpaces, selectedPath])
-
-  // Legacy runs:events path: handleRunEvent stashes the result in a ref;
-  // polled every render (the triggering event always causes one).
-  useEffect(() => {
-    const result = pendingAppNavRef.current
-    if (!result) return
-    pendingAppNavRef.current = null
-    applyAppNavigation(result)
-  })
 
   // Turn-runtime path: the session-chat store surfaces tool results in the
   // conversation; apply newly completed app-navigation calls exactly once.

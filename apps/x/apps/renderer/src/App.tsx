@@ -112,7 +112,7 @@ import { useNavigation } from '@/app/use-navigation'
 import { useAssistantNavigation } from '@/app/use-assistant-navigation'
 import { useChatTabs } from '@/app/use-chat-tabs'
 import { useChatPlacement } from '@/app/use-chat-placement'
-import { useChatRunState } from '@/app/use-chat-run-state'
+import { NO_PENDING_REQUESTS, useChatRunState } from '@/app/use-chat-run-state'
 import { useChatRun } from '@/app/use-chat-run'
 import { useChatControls } from '@/app/use-chat-controls'
 import { useHomeComposer } from '@/app/use-home-composer'
@@ -454,17 +454,13 @@ function App() {
     deckStateRef.current = { path, slideNumber, slideCount }
   }, [selectedPathRef])
 
-  // Pending app-navigation result to process once navigation functions are ready
-  const pendingAppNavRef = useRef<Record<string, unknown> | null>(null)
 
-  // The active chat's run: the session chat and the legacy run state (app/use-chat-run-state.ts).
+  // The active chat's run: the session chat, and its first message until it loads (app/use-chat-run-state.ts).
   const runState = useChatRunState()
   const {
-    setMessage, conversation, setConversation, currentAssistantMessage, setCurrentAssistantMessage,
-    runId, setRunId, sessionChat, runIdRef, loadRunRequestIdRef, setIsProcessing, processingRunIds, isStopping, setIsStopping,
-    activeIsProcessing, activeIsReasoning, activeIsWaitingOnHuman, sessionLoadErrorItems, agentId, presetMessage, setPresetMessage,
-    pendingAskHumanRequests, setPendingAskHumanRequests, allPermissionRequests, setAllPermissionRequests,
-    permissionResponses, setPermissionResponses, autoPermissionDecisions, setAutoPermissionDecisions,
+    setMessage, conversation, setConversation, runId, setRunId, sessionChat, runIdRef, loadRunRequestIdRef,
+    isStopping, setIsStopping, activeIsProcessing, activeIsReasoning, activeIsWaitingOnHuman,
+    sessionLoadErrorItems, agentId, presetMessage, setPresetMessage,
   } = runState
   const [billingErrorMatch, setBillingErrorMatch] = useState<BillingErrorMatch | null>(null)
   const [billingErrorOpen, setBillingErrorOpen] = useState(false)
@@ -561,8 +557,6 @@ function App() {
   const ttsModeRef = useRef<'summary' | 'full'>('summary')
   const [tourActive, setTourActive] = useState(false)
   const [isRecording, setIsRecording] = useState(false)
-  const voiceTextBufferRef = useRef('')
-  const spokenIndexRef = useRef(0)
   const isRecordingRef = useRef(false)
 
   const tts = useVoiceTTS()
@@ -2022,7 +2016,7 @@ function App() {
 
   // The chat tabs, their per-chat state, and the sessions list (app/use-chat-tabs.ts).
   const chatTabsState = useChatTabs({
-    activeRun: { runId, conversation, currentAssistantMessage, sessionChat, pendingAskHumanRequests, allPermissionRequests, permissionResponses, autoPermissionDecisions },
+    activeRun: { runId, conversation, sessionChat },
   })
   const {
     runs, setRuns, chatRuns, loadRuns, chatTabs, setChatTabs, chatTabsRef, assistantLayout, dispatchAssistantLayout, placeAssistantChat,
@@ -2044,11 +2038,10 @@ function App() {
     isSaving, lastSaved, versionHistoryPath, setVersionHistoryPath, setViewingHistoricalVersion,
     baseConfigByPath, setBaseConfigByPath, handleBaseConfigChange, saveTabMarkdown,
   } = editor
-  // The active run's lifecycle: switching sessions and the runs:events handler (app/use-chat-run.ts).
+  // Switching the active chat's session (app/use-chat-run.ts).
   const { loadRun } = useChatRun({
-    runState, pendingAppNavRef,
-    tabs: { setToolOpenForTab, activeChatTabIdRef, chatTabsRef, setRuns, loadRuns, loadRunWorkDir, setWorkDirByTab },
-    voice: { voiceTextBufferRef, spokenIndexRef, ttsRef, ttsEnabledRef, setAssistantCaption },
+    runState,
+    tabs: { activeChatTabIdRef, chatTabsRef, loadRunWorkDir, setWorkDirByTab },
   })
   loadRunRef.current = loadRun
 
@@ -2490,8 +2483,7 @@ function App() {
   } = useChatPlacement({
     tabs: chatTabsState,
     run: {
-      loadRun, loadRunRequestIdRef, setRunId, setConversation, setCurrentAssistantMessage, setIsProcessing, setIsStopping,
-      setPendingAskHumanRequests, setAllPermissionRequests, setPermissionResponses, setAutoPermissionDecisions,
+      loadRun, loadRunRequestIdRef, setRunId, setConversation, setIsStopping,
     },
     cancelRecordingIfActive, setPresetMessage, hoverRunIdRef, setHoverRunId,
     closeAllSections, section, isFullScreenChat, isBrowserOpen, setIsBrowserOpen, setIsRightPaneMaximized,
@@ -2892,7 +2884,7 @@ function App() {
 
   // The assistant opening notes, views, items and apps, and new decks and spreadsheets (app/use-assistant-navigation.ts).
   const { externalBaseSearch, setExternalBaseSearch } = useAssistantNavigation({
-    view, navigation, editor, sessionChat, runId, pendingAppNavRef, inCallRef, setCallMinimized, bgTaskSummaries,
+    view, navigation, editor, sessionChat, runId, inCallRef, setCallMinimized, bgTaskSummaries,
   })
 
   // Keyboard shortcut: Ctrl+L to toggle main chat view
@@ -3187,11 +3179,8 @@ function App() {
           runId,
           sessionUsage: {},
           conversation: sessionLoadErrorItems.length > 0 ? sessionLoadErrorItems : conversation,
-          currentAssistantMessage,
-          pendingAskHumanRequests,
-          allPermissionRequests,
-          permissionResponses,
-          autoPermissionDecisions,
+          currentAssistantMessage: '',
+          ...NO_PENDING_REQUESTS,
         }
   ), [
     runId,
@@ -3199,11 +3188,6 @@ function App() {
     sessionChat.chatState,
     sessionLoadErrorItems,
     conversation,
-    currentAssistantMessage,
-    pendingAskHumanRequests,
-    allPermissionRequests,
-    permissionResponses,
-    autoPermissionDecisions,
   ])
   const chatTabStatesForRender = React.useMemo(() => ({
     ...chatViewStateByTab,
@@ -3603,7 +3587,7 @@ function App() {
                 </KeepAliveSection>
               )}
               {activeMiddle === 'chat-history' && (
-                <ChatHistoryPage {...{ runs, setRuns, loadRuns, runId, processingRunIds, openAssistantRun, navigateToView, handleRunDeleted, handleNewChatTab, setSearchDefaultScope, setIsSearchOpen }} />
+                <ChatHistoryPage {...{ runs, setRuns, loadRuns, runId, openAssistantRun, navigateToView, handleRunDeleted, handleNewChatTab, setSearchDefaultScope, setIsSearchOpen }} />
               )}
               {activeMiddle === 'bases' && selectedPath && (
                 <BasesPage {...{ selectedPath, tree, knowledgeActions, navigateToFile, baseConfigByPath, handleBaseConfigChange, handleBaseSave, externalBaseSearch, setExternalBaseSearch }} />

@@ -390,10 +390,10 @@ background agent, or past chat, deep-linked on screen). Data comes from the
 same core functions the UI's IPC handlers use (`listImportantThreads` /
 `searchThreads`, background-task `listTasks`, the sessions container) — no
 OCR of screen frames. The renderer applies results via
-`applyAppNavigation` (`app/use-assistant-navigation.ts`), fed from BOTH event paths: the legacy
-`runs:events` ref-poll AND a watcher over the session-chat conversation (the
-turn runtime does not emit legacy run events — miss this and navigation
-silently no-ops while the tool reports success). Session switches seed the
+`applyAppNavigation` (`app/use-assistant-navigation.ts`), fed by a watcher
+over the session-chat conversation: the turn runtime's completed
+`app-navigation` calls. (The legacy `runs:events` path that also fed it went
+on 2026-12-13; no chat runs on the old runtime.) Session switches seed the
 watcher so replaying history never navigates. During a call, visible
 navigations also collapse the full-screen call to the pill and focus the app
 window (`app:focusMainWindow`) so the user actually sees the screen change.
