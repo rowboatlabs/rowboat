@@ -937,8 +937,11 @@ export const SpaceMarkdown = memo(function SpaceMarkdown({ body, className }: { 
                 {/* Chat line breaks are newlines on the wire (both composers
                     write them that way), so a single newline inside a
                     paragraph has to render as one — remarkBreaks, same as
-                    every other typed-message surface. */}
-                <Streamdown className="space-markdown-body" components={spaceComponents} remarkPlugins={userMessageRemarkPlugins}>{text}</Streamdown>
+                    every other typed-message surface.
+                    Static (2026-12-12): a space's messages arrive whole, and
+                    streaming mode's first commit is empty, its text landing
+                    in a later transition — a thread opened with blank rows. */}
+                <Streamdown mode="static" className="space-markdown-body" components={spaceComponents} remarkPlugins={userMessageRemarkPlugins}>{text}</Streamdown>
             </MessageImageGallery>
         </div>
     )
