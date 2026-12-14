@@ -42,7 +42,8 @@ The first implementation will not include:
 - Queued user messages. (The queue stayed a session concern when it later
   shipped; the turn loop's half is the `takeInputs` drain of section 8.6.)
 - Enforcement of the session-level one-active-turn rule.
-- Context pruning or compaction.
+- Context pruning or compaction. (Bounding tool results in the request
+  shipped later, see section 19; summarising has not.)
 - Agent-as-tool behavior. An agent tool handler may implement this separately,
   but the parent turn sees it only as a normal sync or async tool.
 - Inline, caller-supplied agents.
@@ -1640,8 +1641,14 @@ The turn receives either inline messages or a reference to the previous turn
 - The system prompt is immutable.
 - The model and tools are immutable.
 - The loop appends current-turn assistant messages and ordered tool results.
-- No pruning or compaction occurs.
-- Context overflow is a model failure.
+- No compaction occurs: nothing is summarised and no event is dropped.
+- Tool results are bounded in what is sent (amended 2026-12-14): one result
+  is capped at a share of the model's context window, and the oldest are
+  replaced by a short note, in batches, once the prompt nears it. The log
+  keeps every result whole; the bound is a pure function of the log and the
+  window stored in `turn_created.config.contextWindow`
+  (`@rowboat/agent-runtime` `runtime/context-budget.ts`).
+- Context overflow past that is a model failure.
 
 Every model call persists the current-turn portion of its request
 byte-for-byte, even when it duplicates earlier events in the same file

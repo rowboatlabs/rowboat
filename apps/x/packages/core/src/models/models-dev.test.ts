@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ModelsDevResponse, buildReasoningIndex, lookupReasoningFlag, pickImageModelIds } from "./models-dev.js";
+import { ModelsDevResponse, buildContextWindowIndex, buildReasoningIndex, lookupContextWindow, lookupReasoningFlag, pickImageModelIds } from "./models-dev.js";
 
 // Mirrors the real-world shapes that broke the join: models.dev spells
 // versions with dashes ("claude-opus-4-8") while the gateway serves
@@ -134,5 +134,28 @@ describe("catalog parse", () => {
         expect(parsed.openai.models["numeric-output"].modalities?.output).toBeUndefined();
         // …and an unreadable modalities block never reads as image-capable.
         expect(pickImageModelIds(parsed as never, "openai")).toEqual([]);
+    });
+});
+
+describe("context window index", () => {
+    const catalog = ModelsDevResponse.parse({
+        openai: { name: "OpenAI", models: {
+            "gpt-6.1-terra": { id: "gpt-6.1-terra", limit: { context: 1_050_000, output: 65_536 } },
+            "gpt-odd": { id: "gpt-odd", limit: "large" },
+        } },
+        google: { name: "Google", models: { "gemini-4-carbon": { id: "gemini-4-carbon", limit: { context: 1_048_576 } } } },
+    });
+    const index = buildContextWindowIndex(catalog);
+
+    it("finds a gateway id's window, dotted or dashed", () => {
+        expect(lookupContextWindow(index, "openrouter", "openai/gpt-6.1-terra")).toBe(1_050_000);
+        expect(lookupContextWindow(index, "openrouter", "google/gemini-4-carbon")).toBe(1_048_576);
+        expect(lookupContextWindow(index, "openai", "gpt-6-1-terra")).toBe(1_050_000);
+    });
+
+    it("reads an unknown model, vendor or oddly shaped limit as unknown", () => {
+        expect(lookupContextWindow(index, "openrouter", "openai/gpt-none")).toBeUndefined();
+        expect(lookupContextWindow(index, "openrouter", "deepseek/deepseek-v4")).toBeUndefined();
+        expect(lookupContextWindow(index, "openai", "gpt-odd")).toBeUndefined();
     });
 });

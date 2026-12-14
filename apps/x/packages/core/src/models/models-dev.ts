@@ -80,6 +80,9 @@ const ModelsDevModel = z.object({
   reasoning: z.boolean().optional(),
   status: z.enum(["alpha", "beta", "deprecated"]).optional(),
   modalities: ModelsDevModalities.optional().catch(undefined),
+  // Only `context` is read (the tool-result budget, 2026-12-14); like
+  // modalities, an odd shape reads as unknown rather than failing the parse.
+  limit: z.object({ context: z.number().optional().catch(undefined) }).passthrough().optional().catch(undefined),
 }).passthrough();
 
 const ModelsDevProvider = z.object({
@@ -305,28 +308,30 @@ function normalizeModelId(id: string): string {
 const REASONING_VENDORS = ["openai", "anthropic", "google"] as const;
 
 /**
- * Pure reasoning-capability index over a parsed models.dev catalog.
+ * Pure index of one per-model fact over a parsed models.dev catalog.
  * Keys: `${vendor}/${normalizedId}` always; bare `normalizedId` too, unless
- * two vendors disagree on the flag for the same bare id (then ambiguous ids
+ * two vendors disagree on the fact for the same bare id (then ambiguous ids
  * are dropped rather than guessed).
  */
-export function buildReasoningIndex(
+function indexModels<T>(
   data: z.infer<typeof ModelsDevResponse>,
-): Map<string, boolean> {
-  const index = new Map<string, boolean>();
+  read: (model: z.infer<typeof ModelsDevModel>) => T | undefined,
+): Map<string, T> {
+  const index = new Map<string, T>();
   const ambiguous = new Set<string>();
   for (const vendor of REASONING_VENDORS) {
     const provider = pickProvider(data, vendor);
     if (!provider) continue;
     for (const [key, model] of Object.entries(provider.models)) {
-      if (typeof model.reasoning !== "boolean") continue;
+      const fact = read(model);
+      if (fact === undefined) continue;
       const norm = normalizeModelId(model.id ?? key);
-      index.set(`${vendor}/${norm}`, model.reasoning);
+      index.set(`${vendor}/${norm}`, fact);
       if (ambiguous.has(norm)) continue;
       const bare = index.get(norm);
       if (bare === undefined) {
-        index.set(norm, model.reasoning);
-      } else if (bare !== model.reasoning) {
+        index.set(norm, fact);
+      } else if (bare !== fact) {
         index.delete(norm);
         ambiguous.add(norm);
       }
@@ -335,12 +340,12 @@ export function buildReasoningIndex(
   return index;
 }
 
-/** Pure lookup against buildReasoningIndex. undefined = unknown. */
-export function lookupReasoningFlag(
-  index: Map<string, boolean>,
+/** Pure lookup against indexModels. undefined = unknown. */
+function lookupModel<T>(
+  index: Map<string, T>,
   flavor: string,
   modelId: string,
-): boolean | undefined {
+): T | undefined {
   const slash = modelId.indexOf("/");
   if (slash > 0) {
     const vendor = modelId.slice(0, slash).toLowerCase();
@@ -355,6 +360,63 @@ export function lookupReasoningFlag(
   // Unprefixed id on a gateway-ish flavor (rowboat serves "gpt-5.4" bare):
   // match by bare id across vendors.
   return index.get(normalizeModelId(modelId));
+}
+
+/** Pure reasoning-capability index over a parsed models.dev catalog. */
+export function buildReasoningIndex(
+  data: z.infer<typeof ModelsDevResponse>,
+): Map<string, boolean> {
+  return indexModels(data, (model) => (typeof model.reasoning === "boolean" ? model.reasoning : undefined));
+}
+
+/** Pure lookup against buildReasoningIndex. undefined = unknown. */
+export function lookupReasoningFlag(
+  index: Map<string, boolean>,
+  flavor: string,
+  modelId: string,
+): boolean | undefined {
+  return lookupModel(index, flavor, modelId);
+}
+
+/** Pure context-window index (tokens) over a parsed models.dev catalog. */
+export function buildContextWindowIndex(
+  data: z.infer<typeof ModelsDevResponse>,
+): Map<string, number> {
+  return indexModels(data, (model) => {
+    const context = model.limit?.context;
+    return typeof context === "number" && Number.isInteger(context) && context > 0 ? context : undefined;
+  });
+}
+
+/** Pure lookup against buildContextWindowIndex. undefined = unknown. */
+export function lookupContextWindow(
+  index: Map<string, number>,
+  flavor: string,
+  modelId: string,
+): number | undefined {
+  return lookupModel(index, flavor, modelId);
+}
+
+/**
+ * A model's context window in tokens, per the models.dev catalog. Like
+ * isReasoningModel it reads ONLY the on-disk cache: it sits on the
+ * turn-creation path and must never block on the network. undefined when the
+ * model is unknown or no cache exists; the tool-result budget then assumes a
+ * small window (@rowboat/agent-runtime context-budget.ts, 2026-12-14).
+ */
+export async function contextWindowOf(
+  flavor: string,
+  modelId: string,
+): Promise<number | undefined> {
+  try {
+    const cached = await readCache();
+    if (!cached) return undefined;
+    const parsed = ModelsDevResponse.safeParse(cached.data);
+    if (!parsed.success) return undefined;
+    return lookupContextWindow(buildContextWindowIndex(parsed.data), flavor, modelId);
+  } catch {
+    return undefined;
+  }
 }
 
 async function readReasoningIndex(): Promise<Map<string, boolean> | null> {

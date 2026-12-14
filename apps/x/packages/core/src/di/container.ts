@@ -144,6 +144,16 @@ container.register({
         const { loadTurnLimitsSettings } = await import("../config/turn_limits.js");
         return (await loadTurnLimitsSettings()).maxModelCalls;
     }),
+    // The model's context window for the runtime's tool-result budget
+    // (2026-12-14): a local runtime's configured window when there is one,
+    // else the models.dev cache. Unknown is fine; the budget then assumes a
+    // small window.
+    contextWindowOf: asValue(async (model: { provider: string; model: string }): Promise<number | undefined> => {
+        const { resolveProviderConfig } = await import("../models/defaults.js");
+        const { contextWindowOf } = await import("../models/models-dev.js");
+        const provider = await resolveProviderConfig(model.provider);
+        return provider.contextLength ?? contextWindowOf(provider.flavor, model.model);
+    }),
     turnRuntime: asClass<ITurnRuntime>(TurnRuntime).singleton(),
     sessionRepo: asClass<ISessionRepo>(FSSessionRepo).singleton(),
     sessionBus: asClass<ISessionBus>(EmitterSessionBus).singleton(),

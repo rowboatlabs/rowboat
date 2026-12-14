@@ -189,6 +189,11 @@ export const TurnCreated = z.object({
         autoPermission: z.boolean(),
         humanAvailable: z.boolean(),
         maxModelCalls: z.number().int().positive(),
+        // The model's context window in tokens, when the host knew it at
+        // creation (2026-12-14). Stored so the tool-result budget
+        // (runtime/context-budget.ts) is the same on replay as when sent;
+        // absent = unknown, and the budget assumes a small window.
+        contextWindow: z.number().int().positive().optional(),
         // Canonical per-turn reasoning effort; absent = auto (provider
         // default). Stamped into every model call's parameters and mapped
         // to provider-specific options at invoke time.

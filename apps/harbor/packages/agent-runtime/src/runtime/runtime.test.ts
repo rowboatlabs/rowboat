@@ -327,6 +327,7 @@ function makeRuntime(opts: {
     idStart?: number;
     modelRegistry?: IModelRegistry;
     toolRegistry?: IToolRegistry;
+    contextWindowOf?: () => Promise<number | undefined>;
 } = {}) {
     const repo = opts.repo ?? new InMemoryTurnRepo();
     const models = new FakeModelRegistry(opts.models ?? []);
@@ -349,6 +350,7 @@ function makeRuntime(opts: {
         turnEventBus,
         usageReporter: usage,
         defaultMaxModelCalls: async () => turnLimitsMock.maxModelCalls,
+        ...(opts.contextWindowOf ? { contextWindowOf: opts.contextWindowOf } : {}),
     });
     return { runtime, repo, models, checker, classifier, bus, turnEventBus, usage };
 }
@@ -3501,5 +3503,63 @@ describe("added inputs (steering)", () => {
             "model_call_completed",
             "turn_completed",
         ]);
+    });
+});
+
+// ---------------------------------------------------------------------------
+// Tool-result budget (context-budget.ts, 2026-12-14)
+// ---------------------------------------------------------------------------
+
+describe("tool-result budget", () => {
+    async function createdContextWindow(contextWindowOf?: () => Promise<number | undefined>) {
+        const { runtime, repo } = makeRuntime(contextWindowOf ? { contextWindowOf } : {});
+        const [created] = await persisted(repo, await newTurn(runtime));
+        if (created.type !== "turn_created") throw new Error("no turn_created");
+        return created.config.contextWindow;
+    }
+
+    it("stores the host's context window on the turn, and nothing when it is unknown or fails", async () => {
+        expect(await createdContextWindow(async () => 1_048_576)).toBe(1_048_576);
+        expect(await createdContextWindow(async () => undefined)).toBeUndefined();
+        expect(await createdContextWindow(async () => { throw new Error("catalog unreadable"); })).toBeUndefined();
+        expect(await createdContextWindow()).toBeUndefined();
+    });
+
+    it("clears old tool results from what is sent once the prompt nears the window, and keeps the log whole", async () => {
+        const window = 100_000;
+        const big = "x".repeat(25_000);
+        const rounds = 14;
+        // Each call reports what a provider would: the size of what it was sent.
+        const reading = (id: string): ScriptedCall => async function* (request) {
+            yield {
+                type: "completed",
+                message: assistantCalls(toolCallPart(id, "echo")),
+                finishReason: "tool-calls",
+                usage: { inputTokens: Math.ceil(JSON.stringify(request.messages).length / 3) },
+            };
+        };
+        const { runtime, repo, models } = makeRuntime({
+            contextWindowOf: async () => window,
+            tools: [syncTool(echoDescriptor, async () => ({ output: big, isError: false })), ...defaultTools.slice(1)],
+            models: [
+                ...Array.from({ length: rounds }, (_, i) => reading(`tc-${i}`)),
+                respond(completedResp(assistantText("done"))),
+            ],
+        });
+        const turnId = await newTurn(runtime, { config: { humanAvailable: true, autoPermission: true } });
+        const { outcome, error } = await advanceAndSettle(runtime, turnId);
+        expect(error).toBeUndefined();
+        expect(outcome?.status).toBe("completed");
+
+        const sizes = models.requests.map((request) => Math.ceil(JSON.stringify(request.messages).length / 3));
+        expect(Math.max(...sizes)).toBeLessThan(window);
+        const last = sentMessages(models.requests.at(-1)!).filter((m) => m.role === "tool");
+        expect(last).toHaveLength(rounds);
+        expect(last[0]!.content).toBe("[Old tool output cleared to save context space]");
+        expect(last.at(-1)!.content).toBe(big);
+        // The stored results are untouched: only the request is trimmed.
+        const stored = (await persisted(repo, turnId)).filter((e) => e.type === "tool_result");
+        expect(stored).toHaveLength(rounds);
+        expect(stored.every((e) => e.type === "tool_result" && e.result.output === big)).toBe(true);
     });
 });

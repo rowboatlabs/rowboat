@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { TurnAnalytics } from "../analytics.js";
+import type { ModelDescriptor } from "../turns.js";
 import {
     DEFAULT_MAX_MODEL_CALLS,
     MODEL_CALL_LIMIT_ERROR_CODE,
@@ -85,6 +86,11 @@ export interface TurnRuntimeDependencies {
     // applies (2026-12-02: the loop moved out of @x/core and no longer
     // reaches into the desktop's config itself).
     defaultMaxModelCalls?: () => Promise<number>;
+    // The model's context window in tokens, for the tool-result budget
+    // (context-budget.ts, 2026-12-14). The host owns the catalog (the
+    // desktop reads its models.dev cache); absent, failing or unknown, the
+    // budget assumes a small window.
+    contextWindowOf?: (model: z.infer<typeof ModelDescriptor>) => Promise<number | undefined>;
 }
 
 // Immutable dependency container: holds no mutable per-turn state. All active
@@ -103,6 +109,7 @@ export class TurnRuntime implements ITurnRuntime {
     private readonly turnEventBus: ITurnEventBus;
     private readonly usageReporter: IUsageReporter;
     private readonly configuredMaxModelCalls?: () => Promise<number>;
+    private readonly configuredContextWindowOf?: TurnRuntimeDependencies["contextWindowOf"];
 
     constructor({
         turnRepo,
@@ -118,6 +125,7 @@ export class TurnRuntime implements ITurnRuntime {
         turnEventBus,
         usageReporter,
         defaultMaxModelCalls,
+        contextWindowOf,
     }: TurnRuntimeDependencies) {
         this.turnRepo = turnRepo;
         this.idGenerator = idGenerator;
@@ -132,6 +140,18 @@ export class TurnRuntime implements ITurnRuntime {
         this.turnEventBus = turnEventBus;
         this.usageReporter = usageReporter;
         this.configuredMaxModelCalls = defaultMaxModelCalls;
+        this.configuredContextWindowOf = contextWindowOf;
+    }
+
+    // Never fails turn creation: an unknown window is a smaller budget, not
+    // an error.
+    private async contextWindowOf(model: z.infer<typeof ModelDescriptor>): Promise<number | undefined> {
+        try {
+            const window = await this.configuredContextWindowOf?.(model);
+            return window !== undefined && Number.isInteger(window) && window > 0 ? window : undefined;
+        } catch {
+            return undefined;
+        }
     }
 
     // Any problem loading the host's setting falls back to the built-in
@@ -177,6 +197,7 @@ export class TurnRuntime implements ITurnRuntime {
                 // resolution surfaces the real problem at advance time.
             }
         }
+        const contextWindow = await this.contextWindowOf(resolved.model);
         const event = TurnCreated.parse({
             type: "turn_created",
             schemaVersion: 1,
@@ -194,6 +215,7 @@ export class TurnRuntime implements ITurnRuntime {
                 maxModelCalls:
                     input.config.maxModelCalls ??
                     (await this.defaultMaxModelCalls()),
+                ...(contextWindow === undefined ? {} : { contextWindow }),
                 ...(input.config.reasoningEffort === undefined
                     ? {}
                     : { reasoningEffort: input.config.reasoningEffort }),
