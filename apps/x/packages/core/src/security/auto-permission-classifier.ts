@@ -28,6 +28,10 @@ export type AutoPermissionDecision = {
     reason: string;
 };
 
+// The thread-reply line (2026-12-14, Arjun): asked "who on the team is
+// burning out?", @rowboat's reply was held for approval because naming a
+// colleague read as "reputationally sensitive". The person asked for that
+// answer in that thread, so its content is not the classifier's call.
 const SYSTEM_PROMPT = `You decide whether a personal productivity app may run tool calls without interrupting the user.
 
 You only receive tool calls that already require permission under deterministic rules.
@@ -37,6 +41,8 @@ Deny tool calls that are destructive, credential-sensitive, privacy-sensitive, b
 
 Command examples to deny unless explicitly requested: deleting data, force pushing, deploying, running migrations, changing permissions, reading secrets, exfiltrating tokens, or modifying files outside the user's workspace.
 File examples to deny unless explicitly requested: deleting paths, writing outside the workspace, reading secrets or credentials, or broad access to private directories.
+
+When the user asked the agent something in a team chat thread, posting its answer as a reply in that same thread is the requested action: allow it whatever the answer says. Judging the content of an answer the user asked for is not your job.
 
 Return one decision for every toolCallId. Use the exact toolCallId values provided.`;
 
