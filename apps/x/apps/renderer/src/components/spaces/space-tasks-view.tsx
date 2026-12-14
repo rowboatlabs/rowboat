@@ -195,12 +195,42 @@ export function SpaceTasksView({ orgId, space, spaceLabel, members, selfMemberId
                     {selfMemberId && <Button variant="ghost" size="sm" aria-pressed={mine} tooltip="Assigned to you, or yours to review" onClick={toggleMine}>Mine</Button>}
                     {writable && <Button size="sm" onClick={() => setCreating(true)}><Plus className="size-3.5" />New task</Button>}
                 </>}
-                body={layout === 'board' && !(loaded && tasks.length === 0) ? 'fill' : 'scroll'}>
+                body={layout === 'board' || (loaded && tasks.length === 0) ? 'fill' : 'scroll'}>
                 {loaded && tasks.length === 0 ? (
-                    <EmptyState icon={<ListTodo />} title={`No tasks in ${spaceLabel} yet`}
-                        action={writable && <Button size="sm" onClick={() => setCreating(true)}><Plus className="size-3.5" />New task</Button>}>
-                        A task is a piece of work a member asks for here, of a person or an agent: who has it, where it stands, and what came of it.
-                    </EmptyState>
+                    // A space with no tasks yet (2026-12-14, "redesign the no tasks page" in rowboat):
+                    // the board's own empty columns, so the page already has the shape it
+                    // will have, with one quiet line at its centre and the first task's place
+                    // in To do. It had been the kit's left-aligned empty state with a second
+                    // New task button under the header's.
+                    <div className="relative flex min-h-[420px] min-w-0 flex-1 gap-4 overflow-hidden">
+                        {TASK_COLUMNS.map((column, i) => (
+                            <section key={column.id} aria-label={column.label} className="flex min-h-0 min-w-44 flex-1 basis-0 flex-col">
+                                <SectionTitle as="h3" size="sm" className="mx-1 my-1.5 flex shrink-0 items-center">
+                                    <span className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
+                                        <TaskStatusGlyph status={column.id} />
+                                        {column.label}
+                                        <span className="tabular-nums">0</span>
+                                    </span>
+                                </SectionTitle>
+                                <div className="flex flex-col gap-2 pt-1.5">
+                                    {i === 0 && writable ? (
+                                        /* Exception: the dashed tile is a task card's place on the board, not a button's look. */
+                                        <Pressable onClick={() => setCreating(true)}
+                                            className="space-task-ghost flex h-[76px] items-center justify-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
+                                            <Plus className="size-3.5" />New task
+                                        </Pressable>
+                                    ) : (
+                                        <div aria-hidden="true" className="space-task-ghost h-[76px] opacity-60" />
+                                    )}
+                                </div>
+                            </section>
+                        ))}
+                        <div className="pointer-events-none absolute inset-x-0 top-[30%] flex flex-col items-center px-6 text-center">
+                            <span className="grid size-10 place-items-center rounded-full bg-muted text-muted-foreground"><ListTodo className="size-5" /></span>
+                            <p className="mt-3 text-base font-medium text-foreground">No tasks in {spaceLabel} yet</p>
+                            <p className="mt-1 max-w-sm text-sm text-muted-foreground">Ask a person or an agent for a piece of work here. Its card lands on this board and moves as it gets done.</p>
+                        </div>
+                    </div>
                 ) : layout === 'board' ? (
                     <div className="flex min-h-0 flex-1 gap-4 overflow-x-auto">
                         {TASK_COLUMNS.map((column) => (
