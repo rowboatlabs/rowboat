@@ -42,12 +42,13 @@ export function previewUrls(body: string): string[] {
     .replace(/```[\s\S]*?```/g, ' ')
     .replace(/`[^`\n]*`/g, ' ')
     .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ');
+  const removed = new Set([...stripped.matchAll(/\]\(<(https:\/\/[^\s<>]+)>\)/g)].map((m) => m[1]!));
   const found: string[] = [];
   for (const m of stripped.matchAll(/https:\/\/[^\s<>)"'\]]+/g)) {
     const url = m[0]!.replace(/[.,;:!?]+$/, '');
-    // `<url>`: the author removed this preview in the desktop or web composer
-    // (2026-12-12, renderer lib/spaces-unfurl.ts).
-    if (stripped[m.index! - 1] === '<') continue;
+    // `[url](<url>)`: the author removed this preview in the desktop or web
+    // composer (2026-12-14, renderer lib/spaces-unfurl.ts; a bare <url> is a pasted link).
+    if (removed.has(url)) continue;
     if (/\.(png|jpe?g|gif|webp|heic|svg)(\?|$)/i.test(url)) continue;
     // A link to a file, attachment or message in a space opens in the app;
     // a web preview of it says nothing (2026-10-28).

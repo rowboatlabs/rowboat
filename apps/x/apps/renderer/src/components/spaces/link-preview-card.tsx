@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Globe, X } from 'lucide-react'
-import { useLinkPreview } from '@/hooks/use-link-preview'
+import { useLinkPreview, useLinkPreviewState } from '@/hooks/use-link-preview'
+import { Skeleton } from '@/components/kit/skeleton'
 import { useSpacesOrgs } from '@/hooks/use-spaces'
 import { previewUrls } from '@/lib/spaces-unfurl'
 import { IconButton, TextButton } from '@/components/kit/button'
@@ -8,6 +9,7 @@ import { useLinkGate } from '@/components/spaces/link-gate'
 import { Card } from '@/components/kit/card'
 import { Reveal } from '@/components/kit/reveal'
 import { cn } from '@/lib/utils'
+import { cleanTitle } from '@/lib/spaces-unfurl'
 
 // Conversation unfurls under a message, laid out as Slack lays them out
 // (2026-12-12, "make the previews look better" in rowboat: parity with Slack):
@@ -66,22 +68,6 @@ export function MessageLinkPreview({ body, messageId }: { body: string; messageI
             ))}
         </>
     )
-}
-
-/**
- * The title as Slack would show it (2026-12-12): a page's own title often ends
- * with the site's name, which the line above already says. GitHub's PR and
- * issue titles become "#N Title"; X's "Name (@handle) on X" loses "on X".
- */
-export function cleanTitle(title: string, site: string): string {
-    const gh = /^(.*?) by \S+ · (?:Pull Request|Issue|Discussion) #(\d+) · \S+$/.exec(title)
-    if (gh) return `#${gh[2]} ${gh[1]}`
-    let out = title.replace(/ on (?:X|Twitter)$/, '')
-    for (const sep of [' · ', ' | ', ' - ', ' — ', ' – ']) {
-        const at = out.lastIndexOf(sep)
-        if (at > 0 && out.slice(at + sep.length).trim().toLowerCase() === site.trim().toLowerCase()) out = out.slice(0, at)
-    }
-    return out.trim() || title
 }
 
 /** Wider than this, the page's image is a banner: it shows under the text, not as a square. */
@@ -178,7 +164,15 @@ export function ComposerLinkPreviews({ urls, onRemove }: { urls: readonly string
 }
 
 function ComposerLinkPreview({ url, onRemove }: { url: string; onRemove: () => void }) {
-    const preview = useLinkPreview(url)
+    const preview = useLinkPreviewState(url)
+    // The card's shape shows at once while the page is fetched (2026-12-14:
+    // a slow site left the box empty for seconds after a paste).
+    if (preview === undefined) return (
+        <Card aria-busy="true" aria-label="Loading preview" variant="soft" size="none" className="w-[300px] max-w-full px-3 py-2">
+            <div className="flex items-center gap-1.5 py-0.5"><Skeleton className="size-4 rounded-xs" /><Skeleton className="h-3.5 w-24" /></div>
+            <Skeleton className="mt-1.5 h-3.5 w-48" />
+        </Card>
+    )
     if (!preview) return null
     const site = siteOf(preview)
     return (
