@@ -3,7 +3,8 @@ import { HuddleDoneLine, HuddleMoreLine, HuddleTaskCard } from '@/components/spa
 import { huddleDoneIn, parseHuddleMore, parseHuddleTasks, withHuddleMore, type HuddleTaskItem } from '@/lib/huddle-tasks'
 import { LOCAL_RUNTIME } from '@/lib/feature-flags'
 import { useSpaceAccess, JoinSpacePrompt } from '@/lib/spaces-access'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { startTransition, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { flushSync } from 'react-dom'
 import { Anchor, Archive, ArchiveRestore, ArrowLeft, CircleCheck, ArrowDown, ArrowUp, BellOff, BellRing, Check, Bot, FileText, Link as LinkIcon, MessageSquareOff, MoreHorizontal, Maximize2, Minimize2, Paperclip, Pencil, Plus, ShieldAlert, Square, Tag, Unlink, X } from 'lucide-react'
 import { THREAD_KIND_ICON } from '@/lib/spaces-thread-kind'
 import type { spaces } from '@x/shared'
@@ -74,6 +75,12 @@ const NEW_LINGER_MS = 5_000
 const NEW_FADE_MS = 800
 // How far from an end before its jump arrow shows: past a small nudge, not a whole screen (2026-12-12).
 const EDGE_JUMP_PX = 300
+/**
+ * The first frame mounts only the newest replies, as the stream does with its
+ * first-paint cap: every body is markdown, and 60 long replies took ~0.75s to
+ * open (2026-12-14, the follow-up in #1692). The rest mount right after.
+ */
+const FIRST_PAINT_REPLIES = 16
 
 export function ThreadPane({
     org, space, rootMessageId, rootFromStream, topicFromStream, changeSets, entries, presence, memberNames,
@@ -160,6 +167,18 @@ export function ThreadPane({
     const contentRef = useRef<HTMLDivElement | null>(null)
     /** null = following the tail; a number = where the reader parked (kept across hide/show). */
     const parkedTopRef = useRef<number | null>(null)
+    // False for the first frame that has replies: only the newest
+    // FIRST_PAINT_REPLIES rows mount. Then the rest mount as a TRANSITION, so
+    // React time-slices them instead of blocking input. They prepend above the
+    // viewport and the tail pin keeps the bottom in view. The pane is keyed by
+    // its thread, so a new thread starts capped again.
+    const [allReplies, setAllReplies] = useState(false)
+    const hasReplies = messages.length > 0
+    useEffect(() => {
+        if (allReplies || !hasReplies) return
+        const raf = requestAnimationFrame(() => startTransition(() => setAllReplies(true)))
+        return () => cancelAnimationFrame(raf)
+    }, [allReplies, hasReplies])
     /** Composer prefill (quote-reply, mention-from-profile); a new nonce re-applies it. */
     const [seed, setSeed] = useState<{ text: string; nonce: number; append?: boolean } | null>(null)
     const { onType } = usePresenceSender(org.id, space.id, rootMessageId, visible && member)
@@ -410,6 +429,7 @@ export function ThreadPane({
     const loadOlderReplies = async () => {
         const oldest = messages.find((m) => !m.pending && !m.failed)
         if (!oldest || loadingOlder) return
+        setAllReplies(true)
         setLoadingOlder(true)
         const gen = windowGenRef.current
         try {
@@ -509,6 +529,14 @@ export function ThreadPane({
         if (!jump) return
         const el = scrollRef.current
         if (!el) return
+        // Every reply first, even when the target is in the newest rows: the
+        // rest would prepend a frame after the landing, with the tail pin let
+        // go, and push the target out of view. This effect runs again once
+        // they have mounted.
+        if (!allReplies) {
+            setAllReplies(true)
+            return
+        }
         const done = () => {
             setTimeout(() => {
                 if (pendingJumpRef.current === jump) pendingJumpRef.current = null
@@ -553,7 +581,7 @@ export function ThreadPane({
             }
         })()
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [jumpNonce, loaded, messages.length])
+    }, [jumpNonce, loaded, messages.length, allReplies])
 
     // Opening lands on the newest replies: the bottom, pinned before paint (a
     // layout effect — no flash of the top). The pin is not one-shot: bodies
@@ -652,14 +680,17 @@ export function ThreadPane({
         glideTo('bottom')
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [messages, hasMoreAfter])
-    const scrollToOldest = () => glideTo('top')
+    const scrollToOldest = () => {
+        setAllReplies(true)
+        glideTo('top')
+    }
     const scrollToNewest = () => glideTo('bottom')
     // An agent at work has its row at the end of the thread; its own typing would say it twice (2026-12-07).
     const agentsAtWork = useAgentsAtWork(rootMessageId)
     const typingIds = (presence.typing.get(rootMessageId) ?? []).filter((id) => !agentsAtWork.includes(id))
     const typingCount = typingIds.length
     // hasMoreAfter: re-attaching (the snap back to latest) pins the head page's bottom.
-    useLayoutEffect(pinBottom, [loaded, root?.id, messages.length, spinningAgents.length, permissionWait.length, typingCount, agentsAtWork.length, hasMoreAfter])
+    useLayoutEffect(pinBottom, [loaded, root?.id, messages.length, spinningAgents.length, permissionWait.length, typingCount, agentsAtWork.length, hasMoreAfter, allReplies])
     useEffect(() => {
         const el = scrollRef.current
         const content = contentRef.current
@@ -701,6 +732,8 @@ export function ThreadPane({
     }
     const jumpToNew = () => {
         setNewJumped(true)
+        // The divider may sit in the rows not yet mounted.
+        if (!allReplies) flushSync(() => setAllReplies(true))
         const el = scrollRef.current
         const divider = el?.querySelector<HTMLElement>('[data-new-divider]')
         if (!el || !divider) return
@@ -1391,7 +1424,7 @@ export function ThreadPane({
                         )}
                     </div>
                 )}
-                {rows}
+                {allReplies || rows.length <= FIRST_PAINT_REPLIES ? rows : rows.slice(rows.length - FIRST_PAINT_REPLIES)}
 
                 {/* Your agent is stopped, not working — it wants an answer. */}
                 {permissionWait.length > 0 && (
