@@ -36,6 +36,13 @@ type Drawn = { ctx: number; at: OrbProgram; state: OrbState; lastMs: number };
 
 const silent = () => 0;
 
+// The drawing buffer is at most 2x, as desktop caps its canvas (lib/huddle-orb.ts), so a 3x phone works
+// out the shader for 2.25x fewer pixels (2026-12-14, review of #1693). expo-gl sizes its buffer from
+// the screen's scale and the view's own frame, so the view is laid out smaller (2/3 on a 3x screen) and scaled up by a
+// transform, which iOS applies to the finished layer, as a browser upscales the desktop's canvas.
+const BUFFER_SCALE = Math.min(2, PixelRatio.get());
+const SHRINK = BUFFER_SCALE / PixelRatio.get();
+
 export function HuddleOrb({ id, size, mode = 'idle', muted = false, level = silent, active = true, style }: {
   id: string;
   /** The square's side; the sphere is two thirds of it. */
@@ -58,7 +65,7 @@ export function HuddleOrb({ id, size, mode = 'idle', muted = false, level = sile
   const [settling, setSettling] = useState(true);
 
   const ctx = useSharedValue(-1);
-  const px = useSharedValue(Math.round(size * PixelRatio.get()));
+  const px = useSharedValue(Math.round(size * BUFFER_SCALE));
   const input = useSharedValue<OrbInput>({ mode, muted, level: 0, tint: agentTint(id), light: !colors.isDark, still });
   const loud = useSharedValue(0);
   const orb = useSharedValue<Drawn | null>(null);
@@ -69,7 +76,7 @@ export function HuddleOrb({ id, size, mode = 'idle', muted = false, level = sile
   }, []);
 
   useEffect(() => {
-    px.value = Math.round(size * PixelRatio.get());
+    px.value = Math.round(size * BUFFER_SCALE);
   }, [size, px]);
   useEffect(() => {
     input.value = { mode, muted, level: 0, tint: agentTint(id), light: !colors.isDark, still };
@@ -153,7 +160,7 @@ export function HuddleOrb({ id, size, mode = 'idle', muted = false, level = sile
         <Image source={picture} style={{ position: 'absolute', width: side, height: side, borderRadius: side / 2 }} contentFit="cover" accessibilityIgnoresInvertColors />
       ) : null}
       {failed ? null : (
-        <GLView style={{ position: 'absolute', width: size, height: size }} msaaSamples={0} enableExperimentalWorkletSupport onContextCreate={onContextCreate} />
+        <GLView style={{ position: 'absolute', width: size * SHRINK, height: size * SHRINK, transform: [{ scale: 1 / SHRINK }] }} msaaSamples={0} enableExperimentalWorkletSupport onContextCreate={onContextCreate} />
       )}
     </View>
   );
