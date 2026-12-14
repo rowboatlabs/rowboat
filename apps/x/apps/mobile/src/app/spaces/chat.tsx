@@ -32,6 +32,7 @@ import { useUnfollowed } from '@/lib/spaces/follow';
 import { CalendarCard } from '@/components/calendar-card';
 import { noteCalendarEntries } from '@/lib/spaces/calendar';
 import { HuddleRecapCard } from '@/components/huddle-cards';
+import { huddleEntry } from '@/lib/huddle/intro';
 import { parseHuddleRecap } from '@/lib/spaces/huddle';
 import { AgentOptionsCaret, AgentOptionsChip } from '@/components/agent-options';
 import { agentOptionsFor, lastUsed, mentionedIds, usualSettings, useAgentOffers, type OptionValues } from '@/lib/spaces/agent-options';
@@ -799,7 +800,7 @@ export default function SpaceChatScreen() {
       <SpaceHeaderMenu
         onSearch={() => router.push({ pathname: '/spaces/search', params: { org, space, title, me, ...(direct ? { kind: 'direct' } : {}) } })}
         // Huddles (2026-12-12, docs/huddles.md): in a space, not a DM, on an iPhone build that has the call's audio.
-        {...(!direct && huddleAudioAvailable ? { onHuddle: () => router.push({ pathname: '/spaces/huddle', params: { org, space, me, ...(title ? { title } : {}) } }) } : {})}
+        {...(!direct && huddleAudioAvailable ? { onHuddle: () => void huddleEntry().then((pathname) => router.push({ pathname, params: { org, space, me, ...(title ? { title } : {}) } })) } : {})}
         items={[
           ...(direct ? [] : [{ key: 'members', label: 'Members', icon: 'person.2' as const, onPress: () => router.push({ pathname: '/spaces/members', params: { org, space, title, me } }) }]),
           // Every thread in this space (2026-11-13, the web's Threads tab).
