@@ -5,7 +5,7 @@ import { LOCAL_RUNTIME } from '@/lib/feature-flags'
 import { useSpaceAccess, JoinSpacePrompt } from '@/lib/spaces-access'
 import { startTransition, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
-import { Anchor, Archive, ArchiveRestore, ArrowLeft, CircleCheck, ArrowDown, ArrowUp, BellOff, BellRing, Check, Bot, FileText, Link as LinkIcon, MessageSquareOff, MoreHorizontal, Maximize2, Minimize2, Paperclip, Pencil, Plus, ShieldAlert, Square, Tag, Unlink, X } from 'lucide-react'
+import { Anchor, Archive, ArchiveRestore, ArrowLeft, CircleCheck, ArrowDown, ArrowUp, BellOff, ChevronsDownUp, ChevronsUpDown, BellRing, Check, Bot, FileText, Link as LinkIcon, MessageSquareOff, MoreHorizontal, Maximize2, Minimize2, Paperclip, Pencil, Plus, ShieldAlert, Square, Tag, Unlink, X } from 'lucide-react'
 import { THREAD_KIND_ICON } from '@/lib/spaces-thread-kind'
 import type { spaces } from '@x/shared'
 import { mentionsAnyone, messageUrl } from '@x/shared/dist/spaces.js'
@@ -45,7 +45,7 @@ import { AutoBanner } from '@/components/spaces/auto-banner'
 import { FindBanner } from '@/components/spaces/find-banner'
 // The Spaces toast queue has no renderer; sonner is what the person sees.
 import { toast as notify } from '@/components/kit/toast'
-import { artifactsForThread, isContinuation, mergeMessages, sessionArchiveLabel, threadLabelOf, threadTitleOf, withArchived } from '@/lib/spaces-conventions'
+import { artifactsForThread, isContinuation, isLongBody, mergeMessages, sessionArchiveLabel, threadLabelOf, threadTitleOf, withArchived } from '@/lib/spaces-conventions'
 import { sessionCommand } from '@/components/spaces/session-command'
 import { refreshMyThreads, sessionsOf, useMyThreads } from '@/lib/spaces-my-threads'
 import { consumeJump, jumpFailureMessage, resolveJumpOffset, scrollToMessage, subscribeJump, type JumpAnchor } from '@/lib/spaces-jump'
@@ -81,6 +81,8 @@ const EDGE_JUMP_PX = 300
  * open (2026-12-14, the follow-up in #1692). The rest mount right after.
  */
 const FIRST_PAINT_REPLIES = 16
+
+const EXPAND_LONG_KEY = 'spaces.thread.expandLong'
 
 export function ThreadPane({
     org, space, rootMessageId, rootFromStream, topicFromStream, changeSets, entries, presence, memberNames,
@@ -1019,6 +1021,17 @@ export function ThreadPane({
         if (onOpenSession) void openResponseChat({ orgId: org.id, spaceId: space.id, message, onOpenSession })
     }
 
+    // "Expand all" (2026-12-14, Arjun in rowboat): long messages open in full
+    // instead of behind "Show more". The reader's choice, remembered across threads.
+    const [expandLong, setExpandLong] = useState(() => {
+        try { return localStorage.getItem(EXPAND_LONG_KEY) === '1' } catch { return false }
+    })
+    const toggleExpandLong = () => {
+        const next = !expandLong
+        setExpandLong(next)
+        try { localStorage.setItem(EXPAND_LONG_KEY, next ? '1' : '0') } catch { /* storage is off: the choice lasts the session */ }
+    }
+
     // Whether an agent session exists for this thread — powers the header's
     // persistent "Chat" link (the working chip only exists while a turn runs).
     const [hasSession, setHasSession] = useState(false)
@@ -1100,11 +1113,14 @@ export function ThreadPane({
                 onOpenResponseChat={onOpenSession ? openResponse : undefined}
                 onRetryFailed={retryFailed}
                 onDiscardFailed={discardFailed}
+                expandLong={expandLong}
                 dense
             />,
         )
         prev = isTasks ? undefined : message
     }
+
+    const hasLong = (!!root && isLongBody(root.body)) || visibleReplies.some((m) => isLongBody(m.body))
 
     const typingNames = typingIds.map((id) => memberNames.get(id) ?? id)
     // Reply-to-activity-row provenance: the change-set this root answers.
@@ -1221,6 +1237,13 @@ export function ThreadPane({
                         <DropdownMenuItem onSelect={() => void copySpacesLink(messageUrl(org.address, space.id, rootMessageId))}>
                             <LinkIcon className="size-3.5 mr-2" /> Copy link
                         </DropdownMenuItem>
+                        {/* In the menu, not the header (2026-12-14, Arjun in rowboat): a header icon left a split pane's title three letters. */}
+                        {hasLong && (
+                            <DropdownMenuItem onSelect={toggleExpandLong}>
+                                {expandLong ? <ChevronsDownUp className="size-3.5 mr-2" /> : <ChevronsUpDown className="size-3.5 mr-2" />}
+                                {expandLong ? 'Collapse long messages' : 'Expand long messages'}
+                            </DropdownMenuItem>
+                        )}
                         {root && (
                             <DropdownMenuItem disabled={!member} onSelect={() => void setFollowState(following ? 'followed' : 'notify')}>
                                 {following ? <><BellOff className="size-3.5 mr-2" /> Turn off notifications</> : <><BellRing className="size-3.5 mr-2" /> Notify me of every reply</>}
@@ -1386,7 +1409,7 @@ export function ThreadPane({
                 {root && !(taskId && root.task?.id === taskId) && (
                     <MessageRow orgId={org.id} visible={visible} message={root} memberNames={memberNames} spaceNames={spaceNames}
                         continuation={false} selfMemberId={org.memberId} onOpenResponseChat={onOpenSession ? openResponse : undefined}
-                        {...actions.rowProps(root)} />
+                        expandLong={expandLong} {...actions.rowProps(root)} />
                 )}
 
                 {/* Only once there is something to show (2026-12-11, "calm session view" in
