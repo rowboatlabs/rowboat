@@ -16,6 +16,7 @@ import { getRowboatConfig } from '@x/core/dist/config/rowboat.js';
 import { getAccessToken } from '@x/core/dist/auth/tokens.js';
 import * as mcpCore from '@x/core/dist/mcp/mcp.js';
 import * as runsCore from '@x/core/dist/runtime/legacy/runs.js';
+import { stopHeadlessAgent } from '@x/core/dist/runtime/assembly/headless-app.js';
 import { getModelCatalog } from '@x/core/dist/models/catalog.js';
 import { listModelsForProvider } from '@x/core/dist/models/models.js';
 import type { IModelConfigRepo } from '@x/core/dist/models/repo.js';
@@ -1350,7 +1351,9 @@ export function createCoreRpcHandlers(opts?: { sessionsIndexReady?: Promise<void
         if (!live?.lastRunId) {
           return { success: false, error: 'No active run for this note' };
         }
-        await runsCore.stop(live.lastRunId, false);
+        // A headless turn (2026-12-14): stopped by the runner that started it. The
+        // legacy runs stop this called aborted a key no turn registers, so it did nothing.
+        stopHeadlessAgent(live.lastRunId);
         return { success: true };
       } catch (err) {
         return { success: false, error: err instanceof Error ? err.message : String(err) };
@@ -1403,7 +1406,9 @@ export function createCoreRpcHandlers(opts?: { sessionsIndexReady?: Promise<void
         if (!task?.lastRunId) {
           return { success: false, error: 'No active run for this task' };
         }
-        await runsCore.stop(task.lastRunId, false);
+        // A headless turn (2026-12-14): stopped by the runner that started it. The
+        // legacy runs stop this called aborted a key no turn registers, so it did nothing.
+        stopHeadlessAgent(task.lastRunId);
         return { success: true };
       } catch (err) {
         return { success: false, error: err instanceof Error ? err.message : String(err) };
