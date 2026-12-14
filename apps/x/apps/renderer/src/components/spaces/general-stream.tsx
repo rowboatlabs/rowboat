@@ -366,7 +366,7 @@ export function GeneralStream({
     // The pill glides down rather than teleporting (2026-12-14, spaces-ux
     // plans/scroll-to-bottom.md), as the thread pane's arrows do: the reader
     // sees how far they were and what they pass. While it runs the scroll pins
-    // stand aside; any wheel, touch or pointer takes the scroll back.
+    // stand aside; a wheel, touch, press or scrolling key takes the scroll back.
     const glideRef = useRef<(() => void) | null>(null)
     const cancelGlide = () => {
         glideRef.current?.()
@@ -385,6 +385,11 @@ export function GeneralStream({
                 // Following again; the scroll this fires counts the tail as seen.
                 lastScrollTopRef.current = null
                 el.scrollTop = el.scrollHeight
+            },
+            // Taken back mid-way: the reader's own spot from here.
+            onCancel: () => {
+                glideRef.current = null
+                lastScrollTopRef.current = el.scrollTop
             },
         })
         if (!ended) glideRef.current = cancel
@@ -1213,15 +1218,12 @@ export function GeneralStream({
                 ref={scrollRef}
                 className="flex-1 min-h-0 spaces-message-list overflow-y-auto pb-1"
                 onWheel={() => {
-                    cancelGlide()
                     userScrollAtRef.current = performance.now()
                 }}
                 onTouchMove={() => {
-                    cancelGlide()
                     userScrollAtRef.current = performance.now()
                 }}
                 onPointerDown={() => {
-                    cancelGlide()
                     pointerDownRef.current = true
                 }}
                 onScroll={(e) => {

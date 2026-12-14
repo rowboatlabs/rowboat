@@ -673,6 +673,8 @@ export function ThreadPane({
                 if (dest === 'bottom') noteSeen()
                 updateEdges()
             },
+            // Taken back mid-way: the reader parks where it stopped (set each frame).
+            onCancel: () => { glideRef.current = null },
         })
         if (!ended) glideRef.current = cancel
     }
