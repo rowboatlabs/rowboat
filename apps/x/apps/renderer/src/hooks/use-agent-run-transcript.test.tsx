@@ -4,7 +4,7 @@ import { completedTurnLog } from '@/lib/session-chat/test-fixtures'
 import { useAgentRunTranscript } from './use-agent-run-transcript'
 
 // Same preload stub as use-turn.test.tsx: the hook rides useTurn (real
-// turn-feed singleton) plus a runs:fetch legacy fallback.
+// turn-feed singleton).
 let handlers: Record<string, (args: unknown) => Promise<unknown>> = {}
 
 ;(window as unknown as { ipc: unknown }).ipc = {
@@ -34,36 +34,14 @@ describe('useAgentRunTranscript', () => {
     expect(result.current.error).toBeNull()
   })
 
-  it('falls back to legacy runs:fetch when the id is not a turn', async () => {
-    handlers['sessions:getTurn'] = async () => {
-      throw new Error('turn not found: legacy id')
-    }
-    handlers['runs:fetch'] = async (args) => ({
-      id: (args as { runId: string }).runId,
-      createdAt: '2026-07-01T00:00:00Z',
-      subUseCase: 'cron',
-      log: [],
-    })
-    const { result } = renderHook(() => useAgentRunTranscript('legacy-run'))
-
-    await waitFor(() => expect(result.current.transcript).not.toBeNull())
-    expect(result.current.transcript?.id).toBe('legacy-run')
-    expect(result.current.transcript?.trigger).toBe('cron')
-    expect(result.current.loading).toBe(false)
-    expect(result.current.error).toBeNull()
-  })
-
-  it('surfaces an error when both the turn and legacy paths fail', async () => {
+  it('surfaces an error when the turn cannot be read', async () => {
     handlers['sessions:getTurn'] = async () => {
       throw new Error('turn not found')
-    }
-    handlers['runs:fetch'] = async () => {
-      throw new Error('run not found either')
     }
     const { result } = renderHook(() => useAgentRunTranscript('ghost-run'))
 
     await waitFor(() => expect(result.current.error).not.toBeNull())
-    expect(result.current.error).toMatch(/run not found either/)
+    expect(result.current.error).toBe('run not found')
     expect(result.current.transcript).toBeNull()
     expect(result.current.loading).toBe(false)
   })

@@ -999,13 +999,12 @@ function SetupTab({
 // Source of truth: `bg-tasks/<slug>/runs.log` — a plain-text file with one
 // turn id per line (newest first). Transcripts live in the turn runtime's
 // storage; this tab fetches ids via the bg-task IPC, then loads each through
-// the shared agent-transcript loader (turn-first, legacy-run fallback).
+// the shared agent-transcript loader.
 // ---------------------------------------------------------------------------
 
 interface RunRowSummary {
     runId: string
     createdAt?: string
-    trigger?: string
     summary?: string
     error?: string
 }
@@ -1021,9 +1020,9 @@ function RunsHistoryTab({ slug, task }: { slug: string; task: BackgroundTask }) 
         setLoading(true)
         try {
             const { runIds } = await window.ipc.invoke('bg-task:listRunIds', { slug, limit: 100 })
-            // Fetch transcripts in parallel (turn-first, legacy-run
-            // fallback). Ids whose files no longer exist keep a bare row so
-            // the user knows the run happened.
+            // Fetch transcripts in parallel. Ids that can't be read (files
+            // gone, or runs from before the turn-runtime migration) keep a bare
+            // row so the user knows the run happened.
             const settled = await Promise.allSettled(
                 runIds.map(runId => fetchAgentRunTranscript(runId))
             )
@@ -1035,7 +1034,6 @@ function RunsHistoryTab({ slug, task }: { slug: string; task: BackgroundTask }) 
                     next.push({
                         runId: t.id,
                         ...(t.createdAt === undefined ? {} : { createdAt: t.createdAt }),
-                        ...(t.trigger === undefined ? {} : { trigger: t.trigger }),
                         ...(t.summary === undefined ? {} : { summary: t.summary }),
                         ...(t.error === undefined ? {} : { error: t.error }),
                     })
@@ -1103,12 +1101,6 @@ function RunsHistoryTab({ slug, task }: { slug: string; task: BackgroundTask }) 
                                         <span className="font-mono text-xs text-muted-foreground">
                                             {row.createdAt ? formatRunAt(row.createdAt) : row.runId}
                                         </span>
-                                        {row.trigger && (
-                                            <>
-                                                <span className="text-xs text-muted-foreground">·</span>
-                                                <span className="text-xs text-muted-foreground">{row.trigger}</span>
-                                            </>
-                                        )}
                                         {inFlight && (
                                             <span className="text-xs text-progress">· running</span>
                                         )}
@@ -1160,7 +1152,6 @@ function RunTranscriptView({
                 <div className="min-w-0 flex-1">
                     <div className="font-mono text-xs text-muted-foreground">
                         {summary?.createdAt ? formatRunAt(summary.createdAt) : runId}
-                        {summary?.trigger && ` · ${summary.trigger}`}
                         {isInFlight && <span className="ml-1 text-progress">· running</span>}
                     </div>
                 </div>

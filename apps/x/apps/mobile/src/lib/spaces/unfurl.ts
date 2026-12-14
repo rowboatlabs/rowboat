@@ -15,19 +15,20 @@ export const MAX_UNFURLS = 3;
  * The message's links worth a card, in order: skips code (fences and inline),
  * image embeds, direct image links, links into a space (a file, attachment or
  * message opens in the app; a web preview of it says nothing, 2026-10-28), and
- * links in angle brackets, `<https://…>`: the author removed that preview in a
- * composer (2026-12-12, desktop #1645). The brackets are plain CommonMark, so
- * every client still renders the link.
+ * links written `[url](<url>)`: the author removed that preview in a composer
+ * (2026-12-14, desktop #1688). It is plain CommonMark, so every client still
+ * renders the link. A bare `<url>` is how the desktop writes a pasted link.
  */
 export function previewUrls(body: string): string[] {
   const stripped = body
     .replace(/```[\s\S]*?```/g, ' ')
     .replace(/`[^`\n]*`/g, ' ')
     .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ');
+  const removed = new Set([...stripped.matchAll(/\]\(<(https:\/\/[^\s<>]+)>\)/g)].map((m) => m[1]!));
   const found: string[] = [];
   for (const m of stripped.matchAll(/https:\/\/[^\s<>)"'\]]+/g)) {
     const url = m[0]!.replace(/[.,;:!?]+$/, '');
-    if (stripped[m.index! - 1] === '<') continue;
+    if (removed.has(url)) continue;
     if (/\.(png|jpe?g|gif|webp|heic|svg)(\?|$)/i.test(url)) continue;
     if (/^https:\/\/[^/]+\/s\/[^/]+\/[abm]\//.test(url)) continue;
     if (!found.includes(url)) found.push(url);
@@ -36,14 +37,15 @@ export function previewUrls(body: string): string[] {
   return found;
 }
 
-/** The body with each of `urls` written `<url>`, so it sends with no preview (2026-12-12, desktop #1645). */
+/** The body with each of `urls` written `[url](<url>)`, so it sends with no preview (2026-12-14, desktop #1688). */
 export function withoutPreviews(body: string, urls: readonly string[]): string {
   let out = body;
   for (const url of urls) {
     const esc = url.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const marked = `[${url}](<${url}>)`;
     out = out
-      .replace(new RegExp(`\\[${esc}\\]\\(${esc}\\)`, 'g'), `<${url}>`)
-      .replace(new RegExp(`(^|[^<(\\[\\w/])${esc}(?![\\w/>])`, 'g'), `$1<${url}>`);
+      .replace(new RegExp(`\\[${esc}\\]\\(${esc}\\)|<${esc}>`, 'g'), () => marked)
+      .replace(new RegExp(`(^|[^<(\\[\\w/])${esc}(?![\\w/>\\]])`, 'g'), (_, lead: string) => lead + marked);
   }
   return out;
 }

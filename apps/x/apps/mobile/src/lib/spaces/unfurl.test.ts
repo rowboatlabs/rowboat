@@ -10,8 +10,8 @@ describe('previewUrls', () => {
     expect(previewUrls('see https://a.com/x. and `https://b.com` and ![i](https://c.com/i) https://d.com/p.png')).toEqual(['https://a.com/x']);
   });
 
-  it('skips links in angle brackets: their preview was removed in a composer', () => {
-    expect(previewUrls('<https://a.com/x> and https://b.com')).toEqual(['https://b.com']);
+  it('skips a link whose preview was removed in a composer, and keeps a pasted one', () => {
+    expect(previewUrls('[https://a.com/x](<https://a.com/x>) and <https://b.com>')).toEqual(['https://b.com']);
   });
 
   it('skips links into a space', () => {
@@ -20,14 +20,14 @@ describe('previewUrls', () => {
 });
 
 describe('withoutPreviews', () => {
-  it('writes removed links in angle brackets, and those get no card', () => {
+  it('marks removed links, and those get no card', () => {
     const body = withoutPreviews('see https://a.com/x and [https://b.com](https://b.com), keep https://a.com/xy', ['https://a.com/x', 'https://b.com']);
-    expect(body).toBe('see <https://a.com/x> and <https://b.com>, keep https://a.com/xy');
+    expect(body).toBe('see [https://a.com/x](<https://a.com/x>) and [https://b.com](<https://b.com>), keep https://a.com/xy');
     expect(previewUrls(body)).toEqual(['https://a.com/xy']);
   });
 
-  it('leaves a link already in brackets alone', () => {
-    expect(withoutPreviews('<https://a.com>', ['https://a.com'])).toBe('<https://a.com>');
+  it('marks a pasted link', () => {
+    expect(withoutPreviews('<https://a.com>', ['https://a.com'])).toBe('[https://a.com](<https://a.com>)');
   });
 });
 

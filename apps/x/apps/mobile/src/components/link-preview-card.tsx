@@ -132,7 +132,7 @@ function LinkPreviewCard({ url }: { url: string }) {
  * The previews a draft will send with, above the words in the composer, as
  * Slack shows them while you type (2026-12-12, desktop #1645): one compact
  * card per link; its × leaves that link without a preview when the message
- * goes (unfurl.ts's withoutPreviews writes it as `<url>`).
+ * goes (unfurl.ts's withoutPreviews writes it as `[url](<url>)`).
  */
 export function ComposerLinkPreviews({ urls, onRemove }: { urls: readonly string[]; onRemove: (url: string) => void }) {
   if (urls.length === 0) return null;

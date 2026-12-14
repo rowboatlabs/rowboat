@@ -163,7 +163,7 @@ export interface ThreadRowData {
 }
 
 function MessageRowImpl({
-    message, memberNames, spaceNames, continuation: groupedWithPrevious, thread, inline, threadOpen, arriving, onOpenThread, onPrefetchThread, onOpenAgentChat, onOpenResponseChat, onStopAgent, onReplyInThread, onAskRowboat, onCopyLink, onReact, onDelete, onEdit, onQuoteReply, onForward, onToggleSave, saved, onRetryFailed, onDiscardFailed, onVotePoll, onRemovePollVote, onEndPoll, dense, card, timeAside, selfMemberId, orgId, visible,
+    message, memberNames, spaceNames, continuation: groupedWithPrevious, thread, inline, threadOpen, arriving, onOpenThread, onPrefetchThread, onOpenAgentChat, onOpenResponseChat, onStopAgent, onReplyInThread, onAskRowboat, onCopyLink, onReact, onDelete, onEdit, onQuoteReply, onForward, onToggleSave, saved, onRetryFailed, onDiscardFailed, onVotePoll, onRemovePollVote, onEndPoll, dense, card, timeAside, selfMemberId, orgId, visible, expandLong,
 }: {
     message: spaces.Message & { pending?: boolean; failed?: boolean }
     orgId?: string
@@ -237,6 +237,12 @@ function MessageRowImpl({
      * right edge, always shown, instead of beside the name or on hover.
      */
     timeAside?: boolean
+    /**
+     * The thread's "Expand all" (2026-12-14, Arjun in rowboat): long bodies open
+     * fully instead of behind "Show more". Each row still toggles on its own;
+     * flipping this resets every row to it.
+     */
+    expandLong?: boolean
     /** Shown instead of the body and the agent's line under it (a huddle's tasks, 2026-12-01); the body is what agents and other clients read. */
     card?: ReactNode
 }) {
@@ -286,7 +292,8 @@ function MessageRowImpl({
     const [edit, setEdit] = useState<{ initial: string; text: string; images: ImageEmbed[]; baseline: string | null } | null>(null)
     // A long body shows collapsed until the reader asks (2026-10-25): its
     // summary when the author wrote one, else its first lines.
-    const [expanded, setExpanded] = useState(false)
+    const [expanded, setExpanded] = useState(!!expandLong)
+    useEffect(() => { setExpanded(!!expandLong) }, [expandLong])
     const long = isLongBody(message.body)
     const huddleCard = useHuddleCard(message)
     const collapsed = long && !expanded
@@ -851,6 +858,7 @@ export const MessageRow = memo(MessageRowImpl, (prev: MessageRowProps, next: Mes
     prev.threadOpen === next.threadOpen &&
     prev.inline === next.inline &&
     prev.timeAside === next.timeAside &&
+    prev.expandLong === next.expandLong &&
     prev.arriving === next.arriving &&
     prev.memberNames === next.memberNames &&
     prev.spaceNames === next.spaceNames &&

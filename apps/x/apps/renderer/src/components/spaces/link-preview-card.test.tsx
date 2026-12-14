@@ -2,11 +2,15 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // A preview for whatever URL the message names.
+const previewOf = vi.hoisted(() => (url: string | null) => url ? { url, title: 'A page', siteName: 'example', description: 'About it' } : null)
 vi.mock('@/hooks/use-link-preview', () => ({
-    useLinkPreview: (url: string | null) => url ? { url, title: 'A page', siteName: 'example', description: 'About it' } : null,
+    useLinkPreview: previewOf,
+    // A "slow" URL is still being fetched.
+    useLinkPreviewState: (url: string | null) => url?.includes('slow') ? undefined : previewOf(url),
 }))
 
-import { MessageLinkPreview, cleanTitle } from './link-preview-card'
+import { ComposerLinkPreviews, MessageLinkPreview } from './link-preview-card'
+import { cleanTitle } from '@/lib/spaces-unfurl'
 import { trustDomain } from '@/lib/trusted-domains'
 
 // The preview card asks the same question as the link in the message
@@ -41,5 +45,15 @@ describe('cleanTitle', () => {
         expect(cleanTitle('Ved (@vedaudits) on X', 'X (formerly Twitter)')).toBe('Ved (@vedaudits)')
         expect(cleanTitle('Pricing | Linear', 'Linear')).toBe('Pricing')
         expect(cleanTitle('A - B', 'Other')).toBe('A - B')
+    })
+})
+
+// 2026-12-14: a pasted link shows its card's shape at once, then the card.
+describe('the composer preview', () => {
+    afterEach(cleanup)
+    it('shows a placeholder while loading and the card once it arrives', () => {
+        render(<ComposerLinkPreviews urls={['https://slow.example/a', 'https://fast.example/b']} onRemove={vi.fn()} />)
+        expect(screen.getByLabelText('Loading preview')).toBeTruthy()
+        expect(screen.getByText('A page')).toBeTruthy()
     })
 })
