@@ -28,9 +28,11 @@ export type { OrbMode };
 const STILL_SETTLE_MS = 1500;
 // The orb's level is read this often; the call measures it every 100 ms (use-huddle-call.ts).
 const LEVEL_MS = 50;
-// The desktop draws at the display's rate. At most 60 here: every frame of a 60 Hz screen passes, and a
-// ProMotion screen draws every other one of its 120, so it does not pay twice for the same motion.
-const FRAME_MS = 1000 / 75;
+// At most 30 fps (2026-12-14, Gagan: the live orb's CPU cost on a call): every second frame of a 60 Hz
+// screen and every fourth of a ProMotion 120 Hz one. The gate sits between the two tick counts (27.8 ms,
+// against 16.7/25 below and 33.3 above) so frame jitter can't drop it to 20 fps. Motion follows the
+// timestamp, so the silk moves at the same speed, in fewer steps; the desktop draws at the display's rate.
+const FRAME_MS = 1000 / 36;
 
 type Drawn = { ctx: number; at: OrbProgram; state: OrbState; lastMs: number };
 
