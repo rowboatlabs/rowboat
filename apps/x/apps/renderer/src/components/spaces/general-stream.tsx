@@ -60,6 +60,7 @@ import { useSpaceMembers } from '@/hooks/use-space-members'
 import { PaneHeader } from '@/components/kit/page'
 import { useConfirm } from '@/components/kit/use-confirm'
 import { useMessageActions } from './use-message-actions'
+import { glideScroll } from '@/lib/scroll-glide'
 
 // The space's one stream: ROOT messages in order; each message's flat thread
 // lives behind its reply chip (annotation model — replying creates nothing,
@@ -361,6 +362,32 @@ export function GeneralStream({
     const scrollToBottom = () => {
         const el = scrollRef.current
         if (el) el.scrollTop = el.scrollHeight
+    }
+    // The pill glides down rather than teleporting (2026-12-14, spaces-ux
+    // plans/scroll-to-bottom.md), as the thread pane's arrows do: the reader
+    // sees how far they were and what they pass. While it runs the scroll pins
+    // stand aside; any wheel, touch or pointer takes the scroll back.
+    const glideRef = useRef<(() => void) | null>(null)
+    const cancelGlide = () => {
+        glideRef.current?.()
+        glideRef.current = null
+    }
+    useEffect(() => cancelGlide, [])
+    const glideToBottom = () => {
+        const el = scrollRef.current
+        if (!el) return
+        cancelGlide()
+        let ended = false
+        const cancel = glideScroll(el, () => el.scrollHeight - el.clientHeight, {
+            onDone: () => {
+                ended = true
+                glideRef.current = null
+                // Following again; the scroll this fires counts the tail as seen.
+                lastScrollTopRef.current = null
+                el.scrollTop = el.scrollHeight
+            },
+        })
+        if (!ended) glideRef.current = cancel
     }
     // The detached pill's action: back to the tail (the store swaps the
     // window for the head page), pinned to the bottom again. Sends go
@@ -1186,12 +1213,15 @@ export function GeneralStream({
                 ref={scrollRef}
                 className="flex-1 min-h-0 spaces-message-list overflow-y-auto pb-1"
                 onWheel={() => {
+                    cancelGlide()
                     userScrollAtRef.current = performance.now()
                 }}
                 onTouchMove={() => {
+                    cancelGlide()
                     userScrollAtRef.current = performance.now()
                 }}
                 onPointerDown={() => {
+                    cancelGlide()
                     pointerDownRef.current = true
                 }}
                 onScroll={(e) => {
@@ -1199,6 +1229,11 @@ export function GeneralStream({
                     const fromBottom = el.scrollHeight - el.scrollTop - el.clientHeight
                     const userScroll = pointerDownRef.current || performance.now() - userScrollAtRef.current < 250
                     setAwayFromBottom(fromBottom > 200)
+                    // The pill's glide owns the position until it lands.
+                    if (glideRef.current !== null) {
+                        lastScrollTopRef.current = el.scrollTop
+                        return
+                    }
                     if (detached) {
                         // The window's bottom is not the tail: every position
                         // is the reader's own, and the bottom edge pages forward.
@@ -1286,7 +1321,7 @@ export function GeneralStream({
                         variant="overlay"
                         size="sm"
                         pill
-                        onClick={scrollToBottom}
+                        onClick={glideToBottom}
                         className="absolute bottom-3 left-1/2 z-20 -translate-x-1/2 animate-in fade-in slide-in-from-bottom-2"
                     >
                         {unseen > 0 ? `${unseen} new ${unseen === 1 ? 'message' : 'messages'}` : 'Latest'}

@@ -41,6 +41,7 @@ import { noteInvocations } from '@/hooks/use-space-invocations'
 import { useFollowUpAgent } from '@/hooks/use-follow-up-agent'
 import { FollowUpLine } from '@/components/spaces/follow-up-line'
 import { getStreamState, jumpToLatest } from '@/hooks/use-space-chat'
+import { glideScroll } from '@/lib/scroll-glide'
 import { AutoBanner } from '@/components/spaces/auto-banner'
 import { FindBanner } from '@/components/spaces/find-banner'
 // The Spaces toast queue has no renderer; sonner is what the person sees.
@@ -609,9 +610,25 @@ export function ThreadPane({
             window.removeEventListener('pointercancel', up)
         }
     }, [])
+    // Replies that landed below while the reader was up the thread (2026-12-14,
+    // spaces-ux plans/scroll-to-bottom.md): the ↓ arrow says how many, as the
+    // stream's pill does, so a reply never arrives unseen. Everything settled
+    // counts as seen whenever the tail is on screen.
+    const lastSeenRef = useRef(-1)
+    const noteSeen = () => {
+        for (let i = messagesRef.current.length - 1; i >= 0; i--) {
+            const m = messagesRef.current[i]!
+            if (m.pending || m.failed) continue
+            lastSeenRef.current = Math.max(lastSeenRef.current, m.offset)
+            break
+        }
+    }
     const pinBottom = () => {
         const el = scrollRef.current
-        if (el && parkedTopRef.current === null && !pendingJumpRef.current && !hasMoreAfterRef.current) el.scrollTop = el.scrollHeight
+        if (el && parkedTopRef.current === null && !pendingJumpRef.current && !hasMoreAfterRef.current) {
+            el.scrollTop = el.scrollHeight
+            noteSeen()
+        }
         updateEdges()
     }
     // Jump arrows (2026-12-12): a long thread is a long scroll to either end —
@@ -629,14 +646,14 @@ export function ThreadPane({
     // scroll lost to onScroll: its first frame still read as "at the bottom",
     // re-pinned the tail and snapped back — so while the glide runs, onScroll
     // and pinBottom stand aside, and any wheel/touch/pointer cancels it.
-    const glideRef = useRef<number | null>(null)
+    const glideRef = useRef<(() => void) | null>(null)
     const cancelGlide = () => {
-        if (glideRef.current !== null) cancelAnimationFrame(glideRef.current)
+        glideRef.current?.()
         glideRef.current = null
     }
     useEffect(() => cancelGlide, [])
     // dest: 'bottom' re-joins the tail on landing; a number (or one
-    // re-read per frame) is the reader's own spot.
+    // re-read per frame) is the reader's own spot. The frames are lib/scroll-glide.ts's.
     const glideTo = (dest: 'top' | 'bottom' | (() => number)) => {
         const el = scrollRef.current
         if (!el) return
@@ -644,28 +661,20 @@ export function ThreadPane({
         const max = () => el.scrollHeight - el.clientHeight
         const target = () =>
             dest === 'top' ? 0 : dest === 'bottom' ? max() : Math.max(0, Math.min(max(), dest()))
-        const from = el.scrollTop
-        const done = () => {
-            glideRef.current = null
-            el.scrollTop = dest === 'bottom' ? el.scrollHeight : target()
-            parkedTopRef.current = dest === 'bottom' ? null : el.scrollTop
-            updateEdges()
-        }
-        const distance = Math.abs(target() - from)
-        if (distance < 1 || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return done()
-        const duration = Math.min(700, Math.max(250, distance / 4))
-        const start = performance.now()
-        parkedTopRef.current = from
-        const step = (now: number) => {
-            const t = Math.min(1, (now - start) / duration)
-            const eased = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2
-            // Re-read the target each frame: the bottom moves as replies land.
-            el.scrollTop = from + (target() - from) * eased
-            parkedTopRef.current = el.scrollTop
-            if (t < 1) glideRef.current = requestAnimationFrame(step)
-            else done()
-        }
-        glideRef.current = requestAnimationFrame(step)
+        parkedTopRef.current = el.scrollTop
+        let ended = false
+        const cancel = glideScroll(el, target, {
+            onFrame: () => { parkedTopRef.current = el.scrollTop },
+            onDone: () => {
+                ended = true
+                glideRef.current = null
+                el.scrollTop = dest === 'bottom' ? el.scrollHeight : target()
+                parkedTopRef.current = dest === 'bottom' ? null : el.scrollTop
+                if (dest === 'bottom') noteSeen()
+                updateEdges()
+            },
+        })
+        if (!ended) glideRef.current = cancel
     }
     // The "Jump to latest" pill swaps the window for the head page, so there
     // is nothing between here and there to scroll through: it lands a
@@ -1056,6 +1065,7 @@ export function ThreadPane({
     // Replies with compaction and the New line. Deleted replies disappear
     // (nothing anchors to a reply, so no tombstone row is needed here).
     const visibleReplies = replies.filter((m) => !m.deletedAt)
+    const unseenBelow = replies.filter((m) => !m.deletedAt && !m.pending && !m.failed && m.offset > lastSeenRef.current && m.author.memberId !== org.memberId).length
     // A huddle's tasks are their card, and the agent's replies that only say one is done are a line (2026-12-01).
     const huddleTasks = visibleReplies.reduce<{ message: spaces.Message; agentId: string; tasks: HuddleTaskItem[] } | null>((found, message) => {
         const parsed = found ? null : parseHuddleTasks(message.body)
@@ -1350,6 +1360,7 @@ export function ThreadPane({
                     } else if (fromBottom < 8) {
                         // At the bottom = following the tail.
                         parkedTopRef.current = null
+                        noteSeen()
                     } else if (userScroll || parkedTopRef.current !== null) {
                         parkedTopRef.current = el.scrollTop
                     } else if (!pendingJumpRef.current) {
@@ -1496,11 +1507,16 @@ export function ThreadPane({
                             <ArrowUp />
                         </IconButton>
                     )}
-                    {edges.farFromBottom && !hasMoreAfter && (
+                    {edges.farFromBottom && !hasMoreAfter && (unseenBelow > 0 ? (
+                        <Button type="button" variant="overlay" size="sm" pill onClick={scrollToNewest} className="animate-in fade-in">
+                            {unseenBelow} new {unseenBelow === 1 ? 'reply' : 'replies'}
+                            <ArrowDown className="size-3" />
+                        </Button>
+                    ) : (
                         <IconButton variant="overlay" size="sm" round label="Jump to latest" tooltip="Jump to latest" onClick={scrollToNewest}>
                             <ArrowDown />
                         </IconButton>
-                    )}
+                    ))}
                 </div>
             )}
             {hasMoreAfter && (
