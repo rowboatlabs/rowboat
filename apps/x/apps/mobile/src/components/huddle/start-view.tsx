@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ActionSheetIOS, ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
+import { ActionSheetIOS, Pressable, ScrollView, Text, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { LIVE_VOICES, VOICE_NOTES, type BuiltInVoice } from '@x/spaces-client/dist/huddle-live-gateway.js';
 
@@ -8,6 +8,7 @@ import { HuddleOrb } from '@/components/huddle/orb';
 import type { HuddlePick } from '@/lib/huddle/setup';
 import { useColors } from '@/theme/colors';
 import { type } from '@/theme/type';
+import { Bone, Pulse } from '@/components/skeleton';
 
 // A huddle's start screen on the phone (2026-12-12): the desktop's lobby
 // (huddle-window.tsx). Pick who to talk to (Mine and Shared, as on the
@@ -120,7 +121,7 @@ export function HuddleStartView({ mine, shared, agentId, onPick, voice, defaultV
             <Text style={{ fontSize: 17, fontWeight: '600', color: '#ffffff' }}>Start huddle</Text>
           </Pressable>
         ) : available === null ? (
-          <ActivityIndicator style={{ marginTop: 16 }} />
+          <Pulse style={{ alignSelf: 'stretch', alignItems: 'center' }}><Bone width="100%" height={56} radius={28} style={{ maxWidth: 340 }} /></Pulse>
         ) : (
           <Text style={{ ...type.body, color: colors.secondaryLabel, textAlign: 'center', maxWidth: 300 }}>{available}</Text>
         )}

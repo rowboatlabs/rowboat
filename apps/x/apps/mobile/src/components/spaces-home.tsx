@@ -1,12 +1,12 @@
 import { router, useFocusEffect } from 'expo-router';
 import { Image } from '@/components/sf-image';
 import * as Haptics from 'expo-haptics';
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ActionSheetIOS, ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, Text, View, TextInput, LayoutAnimation } from 'react-native';
 
 import { useSpacesAccount, type SpacesOrg } from '@/lib/spaces/account';
-import { SpacesClient } from '@/lib/spaces/client';
-import { isConnectionMember, type Member, type Space, type UnreadSnapshot } from '@rowboat/spaces-protocol';
+import { loadDirectory, refreshUnread, useDirectory } from '@/lib/spaces/directory';
+import { isConnectionMember, type Member, type Space } from '@rowboat/spaces-protocol';
 import { Avatar, AuthedImage } from '@/components/avatar';
 import { isAgentFace } from '@/lib/spaces/member-faces';
 import { StatusBanner } from '@/components/status-banner';
@@ -17,7 +17,6 @@ import { useMyAvatar } from '@/lib/spaces/my-avatar';
 import { useParentHeader } from '@/lib/use-parent-header';
 import { pickProfileImage } from '@/lib/spaces/profile-image';
 import { loadValue, peekValue, saveValue } from '@/lib/spaces/cache';
-import { isNetworkError } from '@/lib/spaces/errors';
 import { canInvite, takeSpacesChanged, useOrgClient, useOrgSettings } from '@/lib/spaces/invites';
 import { refreshMyTasks, useMyTasks } from '@/lib/spaces/tasks';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -26,7 +25,7 @@ import { SearchHits, SearchStatus, useOrgSearch } from '@/components/search-resu
 import type { SearchPlace } from '@/lib/spaces/search';
 import { useColors } from '@/theme/colors';
 import { type } from '@/theme/type';
-import { noteUnfollowedSnapshot } from '@/lib/spaces/follow';
+import { SkeletonRows, SkeletonScreen } from '@/components/skeleton';
 
 // Spaces home: signed out → one sign-in button; signed in → the user's orgs as
 // inset-grouped cards (iOS Settings shape): org identity header, hairline-
@@ -39,9 +38,7 @@ export function SpacesTab({ tab }: { tab: SpacesTabKey }) {
 
   if (account.status === 'loading') {
     return (
-      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.background }}>
-        <ActivityIndicator />
-      </View>
+      <SkeletonScreen style={{ backgroundColor: colors.groupedBackground }} />
     );
   }
   if (account.status === 'signedOut') return <SignIn />;
@@ -147,12 +144,6 @@ function OrgList({ tab }: { tab: SpacesTabKey }) {
   const colors = useColors();
   const [refreshing, setRefreshing] = useState(false);
 
-  const refresh = useCallback(async () => {
-    setRefreshing(true);
-    await account.refreshOrgs();
-    setRefreshing(false);
-  }, [account]);
-
   // One org on screen at a time (Slack's workspace model); the header opens
   // the switcher. The choice is remembered across launches.
   const [selectedId, setSelectedId] = useState<string | null>(() => peekValue<string>('selectedOrg') ?? null);
@@ -161,6 +152,14 @@ function OrgList({ tab }: { tab: SpacesTabKey }) {
     void loadValue<string>('selectedOrg').then((v) => v && setSelectedId((prev) => prev ?? v));
   }, []);
   const current = account.orgs?.find((o) => o.id === selectedId) ?? account.orgs?.[0];
+  const address = current?.address;
+  const client = useOrgClient(address ?? '');
+  const { refreshOrgs } = account;
+  const refresh = useCallback(async () => {
+    setRefreshing(true);
+    await Promise.all([refreshOrgs(), address ? loadDirectory(client, address, { changed: true }) : undefined]);
+    setRefreshing(false);
+  }, [refreshOrgs, client, address]);
   const who = current?.displayName ?? account.orgs?.[0]?.displayName;
   const myAvatar = useMyAvatar(current);
 
@@ -184,7 +183,13 @@ function OrgList({ tab }: { tab: SpacesTabKey }) {
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} />}
         >
           <StatusBanner error={account.orgsError} onRetry={() => void refresh()} />
-          {account.orgs === null && !account.orgsError ? <ActivityIndicator style={{ marginTop: 48 }} /> : null}
+          {account.orgs === null && !account.orgsError ? (
+            <View style={{ gap: 24 }}>
+              <SkeletonRows count={1} subtitle />
+              <SkeletonRows count={4} label leading={tab === 'dms' ? 'avatar' : 'glyph'} />
+              <SkeletonRows count={3} label leading="avatar" />
+            </View>
+          ) : null}
 
           {tab === 'search' ? (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, borderRadius: 14, borderCurve: 'continuous', backgroundColor: colors.card }}>
@@ -399,89 +404,64 @@ function orgTint(id: string, dark: boolean): string {
 }
 
 function OrgCard({ org, onSwitch, mode = 'home', query = '' }: { org: SpacesOrg; onSwitch: () => void; mode?: 'home' | 'dms' | 'search'; query?: string }) {
-  const account = useSpacesAccount();
   const colors = useColors();
-  const dark = colors.isDark;
-  // Last-known space list: instant paint, and still there offline.
-  const spacesKey = `spaces:${org.address}`;
-  const cachedAll = peekValue<Space[]>(spacesKey);
-  const [spaces, setSpaces] = useState<Space[] | null>(cachedAll?.filter((s) => s.kind !== 'direct') ?? null);
-  const [directs, setDirects] = useState<Space[]>(cachedAll?.filter((s) => s.kind === 'direct') ?? []);
-  const [members, setMembers] = useState<Map<string, Member[]>>(() => new Map(peekValue<[string, Member[]][]>(`orgMembers:${org.address}`) ?? []));
-  const [unread, setUnread] = useState<UnreadSnapshot | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  const client = useMemo(
-    () => new SpacesClient({ baseUrl: `https://${org.address}`, token: (opts) => account.getAccessToken(opts) }),
-    [org.address, account],
-  );
-
-  const load = useCallback(async () => {
-    const apply = (all: Space[]) => {
-      setSpaces(all.filter((s) => s.kind !== 'direct'));
-      setDirects(all.filter((s) => s.kind === 'direct'));
-    };
-    const membersKey = `orgMembers:${org.address}`;
-    if (spaces === null) {
-      const [cached, cachedMembers] = await Promise.all([loadValue<Space[]>(spacesKey), loadValue<[string, Member[]][]>(membersKey)]);
-      if (cached) apply(cached);
-      if (cachedMembers) setMembers((prev) => (prev.size ? prev : new Map(cachedMembers)));
-    }
-    try {
-      const all = await client.listSpaces({ includeDirect: true });
-      apply(all);
-      saveValue(spacesKey, all);
-      // Badges: the org's unread snapshot (read state is org-owned).
-      client.unread().then((snapshot) => { setUnread(snapshot); noteUnfollowedSnapshot(org.address, snapshot); }).catch(() => {});
-      // Rosters per space — best-effort, rows render without them first.
-      const loaded = await Promise.all(all.map(async (s) => [s.id, await client.listMembers(s.id).catch(() => [])] as const));
-      setMembers(new Map(loaded));
-      saveValue(membersKey, loaded);
-      setError(null);
-    } catch (err) {
-      // Offline is already said once at the top of the screen (the org list
-      // refresh fails the same way) — cards keep their saved rows quietly.
-      if (!isNetworkError(err)) setError(err instanceof Error ? err.message : String(err));
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- first-load check only
-  }, [client, org.address]);
+  const client = useOrgClient(org.address);
+  // One read of the org for every tab (2026-12-14, lib/spaces/directory.ts):
+  // the last-known list at once, and still there offline.
+  const { spaces: all, rosters: members, unread, talkedWith, error } = useDirectory(org.address);
+  const spaces = useMemo(() => all?.filter((s) => s.kind !== 'direct') ?? null, [all]);
+  const directs = useMemo(() => all?.filter((s) => s.kind === 'direct') ?? [], [all]);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    void loadDirectory(client, org.address);
+  }, [client, org.address]);
 
   // Coming back from a chat: the marks moved, so the badges must too.
+  const listed = spaces !== null;
   useFocusEffect(
     useCallback(() => {
       // A new space, or one joined from Browse, reloads the list.
-      if (takeSpacesChanged(org.address)) void load();
-      else if (spaces !== null) client.unread().then((snapshot) => { setUnread(snapshot); noteUnfollowedSnapshot(org.address, snapshot); }).catch(() => {});
-      // eslint-disable-next-line react-hooks/exhaustive-deps -- spaces !== null stands for spaces
-    }, [client, load, org.address, spaces !== null]),
+      if (takeSpacesChanged(org.address)) void loadDirectory(client, org.address, { changed: true });
+      else if (listed) void refreshUnread(client, org.address);
+    }, [client, org.address, listed]),
   );
 
   // The dot-and-count rule (desktop unread-badge.tsx): grey dot + unread count
   // when nothing is for you; red dot + for-you count when something is —
   // mentions, or every message in a DM.
+  const badges = useMemo(
+    () =>
+      new Map(
+        (unread?.spaces ?? []).map((u) => [
+          u.spaceId,
+          {
+            unread: u.unreadRoots + u.threads.reduce((n, t) => n + t.unreadReplies, 0),
+            mentions: u.unreadMentions + u.threads.reduce((n, t) => n + t.unreadMentions, 0),
+          },
+        ]),
+      ),
+    [unread],
+  );
   const badgeFor = useCallback(
     (spaceId: string, direct: boolean): { unread: number; forYou: number } => {
-      const u = unread?.spaces.find((x) => x.spaceId === spaceId);
-      if (!u) return { unread: 0, forYou: 0 };
-      const total = u.unreadRoots + u.threads.reduce((n, t) => n + t.unreadReplies, 0);
-      const mentions = u.unreadMentions + u.threads.reduce((n, t) => n + t.unreadMentions, 0);
-      return { unread: total, forYou: direct ? total : mentions };
+      const u = badges.get(spaceId);
+      return u ? { unread: u.unread, forYou: direct ? u.unread : u.mentions } : { unread: 0, forYou: 0 };
     },
-    [unread],
+    [badges],
   );
   /** The DM space with this member, if one exists yet. Your own id is the
       self-DM — one participant, so match on that instead of a pair. */
-  const dmWith = useCallback(
-    (memberId: string) =>
-      memberId === org.memberId
-        ? directs.find((d) => d.participants?.length === 1 && d.participants[0] === org.memberId)
-        : directs.find((d) => d.participants?.length === 2 && d.participants.includes(memberId) && d.participants.includes(org.memberId)),
-    [directs, org.memberId],
-  );
+  const dms = useMemo(() => {
+    const out = new Map<string, Space>();
+    for (const d of directs) {
+      const people = d.participants ?? [];
+      if (people.length > 2 || !people.includes(org.memberId)) continue;
+      const other = people.length === 1 ? org.memberId : people.find((p) => p !== org.memberId);
+      if (other && !out.has(other)) out.set(other, d);
+    }
+    return out;
+  }, [directs, org.memberId]);
+  const dmWith = useCallback((memberId: string) => dms.get(memberId), [dms]);
 
   // Under an admins-only invite policy a member's invite is refused, so Invite hides.
   const mayInvite = canInvite(useOrgSettings(client, org.address), org.role);
@@ -490,27 +470,11 @@ function OrgCard({ org, onSwitch, mode = 'home', query = '' }: { org: SpacesOrg;
   const blockedIds = useBlockedIds(org.address);
   const blockedKey = [...blockedIds].join(',');
 
-  // Deleted accounts you share a DM with that has messages in it. A DM's
-  // stream also holds join events, so ask for its newest message instead.
-  const [talkedWith, setTalkedWith] = useState<Set<string>>(() => new Set());
-  useEffect(() => {
-    let cancelled = false;
-    const gone = new Map<string, Member>();
-    for (const list of members.values()) for (const m of list) if (m.deactivatedAt && m.id !== org.memberId) gone.set(m.id, m);
-    void Promise.all(
-      [...gone.keys()].map(async (memberId) => {
-        const dm = dmWith(memberId);
-        if (!dm) return null;
-        const { messages } = await client.listStream(dm.id, { limit: 1 }).catch(() => ({ messages: [] }));
-        return messages.length > 0 ? memberId : null;
-      }),
-    ).then((ids) => !cancelled && setTalkedWith(new Set(ids.filter((x): x is string => x !== null))));
-    return () => {
-      cancelled = true;
-    };
-  }, [client, members, dmWith, org.memberId]);
-
-  const openDm = async (m: Member) => {
+  const openSpace = useCallback(
+    (space: Space) => router.push({ pathname: '/spaces/chat', params: { org: org.address, space: space.id, title: space.name, me: org.memberId } }),
+    [org.address, org.memberId],
+  );
+  const openDm = useCallback(async (m: Member) => {
     if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
     const title = m.id === org.memberId ? `${m.displayName} (you)` : memberLabel(m);
     // An existing DM opens as is (2026-10-19): Harbor refuses to start one
@@ -530,7 +494,7 @@ function OrgCard({ org, onSwitch, mode = 'home', query = '' }: { org: SpacesOrg;
     } finally {
       setOpeningDm(null);
     }
-  };
+  }, [client, dmWith, org.address, org.memberId]);
 
   const orgMembers = useMemo(() => {
     const seen = new Map<string, Member>();
@@ -628,34 +592,50 @@ function OrgCard({ org, onSwitch, mode = 'home', query = '' }: { org: SpacesOrg;
   }, [members, org.memberId, blockedKey]);
   const ownerName = (m: Member) => {
     if (!m.ownerId) return 'Built in';
-    for (const list of members.values()) {
-      const owner = list.find((x) => x.id === m.ownerId);
-      if (owner) return `${owner.displayName}’s`;
-    }
-    return 'Someone else’s';
+    const owner = names.get(m.ownerId);
+    return owner ? `${owner}’s` : 'Someone else’s';
   };
   const homeOthers = othersAgents.slice(0, Math.max(0, HOME_AGENTS - homeAgents.length));
-  const agentsLink = { org: org.address, me: org.memberId };
+  const agentsLink = useMemo(() => ({ org: org.address, me: org.memberId }), [org.address, org.memberId]);
 
-  const memberRow = (m: Member, i: number) => {
+  // Long-press an agent on Home (2026-12-14, Gagan): Message where a tap would, View agent, and
+  // Edit agent for its owner (Harbor lets only the owner change it; agent.tsx opens with the name in focus).
+  const agentMenu = useCallback((m: Member, canMessage: boolean) => {
+    const page = { pathname: '/spaces/agent' as const, params: { ...agentsLink, agent: m.id, title: m.displayName } };
+    const acts = [
+      ...(canMessage ? [{ label: 'Message', run: () => void openDm(m) }] : []),
+      { label: 'View agent', run: () => router.push(page) },
+      ...(m.ownerId === org.memberId && !isDeparted(m) ? [{ label: 'Edit agent', run: () => router.push({ ...page, params: { ...page.params, edit: '1' } }) }] : []),
+    ];
+    if (process.env.EXPO_OS === 'ios') {
+      ActionSheetIOS.showActionSheetWithOptions({ title: m.displayName, options: [...acts.map((a) => a.label), 'Cancel'], cancelButtonIndex: acts.length }, (i) => acts[i]?.run());
+      return;
+    }
+    Alert.alert(m.displayName, undefined, [{ text: 'Cancel', style: 'cancel' }, ...acts.map((a) => ({ text: a.label, onPress: a.run }))], { cancelable: true });
+  }, [agentsLink, openDm, org.memberId]);
+  const ownAgentMenu = useCallback((m: Member) => agentMenu(m, true), [agentMenu]);
+
+  const memberRow = (m: Member, i: number, onLongPress?: (m: Member) => void) => {
     const dm = dmWith(m.id);
     const badge = dm ? badgeFor(dm.id, true) : { unread: 0, forYou: 0 };
-    const self = m.id === org.memberId;
     return (
-      <CardRow key={m.id} first={i === 0} disabled={openingDm !== null} dimmed={openingDm !== null && openingDm !== m.id} onPress={() => void openDm(m)}>
-        <Avatar id={m.id} name={m.displayName} size={28} url={m.avatarUrl} agent={isAgentFace(m)} />
-        <Text numberOfLines={1} style={{ flex: 1, ...type.body, fontWeight: badge.unread > 0 ? '600' : '400', color: colors.label }}>
-          {m.displayName}
-          {self ? <Text style={{ fontWeight: '400', color: colors.tertiaryLabel }}> (you)</Text> : null}
-          {m.deactivatedAt ? <Text style={{ fontWeight: '400', color: colors.tertiaryLabel }}> (deactivated)</Text> : null}
-        </Text>
-        {openingDm === m.id ? <ActivityIndicator size="small" /> : badge.unread > 0 ? <UnreadBadge badge={badge} /> : null}
-      </CardRow>
+      <MemberRow
+        key={m.id}
+        member={m}
+        self={m.id === org.memberId}
+        first={i === 0}
+        unread={badge.unread}
+        forYou={badge.forYou}
+        opening={openingDm === m.id}
+        disabled={openingDm !== null}
+        onOpen={openDm}
+        {...(onLongPress ? { onLongPress } : {})}
+      />
     );
   };
 
   const otherAgentRow = (m: Member, i: number) => (
-    <CardRow key={m.id} first={i === 0} onPress={() => router.push({ pathname: '/spaces/agent', params: { ...agentsLink, agent: m.id, title: m.displayName } })}>
+    <CardRow key={m.id} first={i === 0} onPress={() => router.push({ pathname: '/spaces/agent', params: { ...agentsLink, agent: m.id, title: m.displayName } })} onLongPress={() => agentMenu(m, false)}>
       <Avatar id={m.id} name={m.displayName} size={28} url={m.avatarUrl} agent={isAgentFace(m)} />
       <Text numberOfLines={1} style={{ flex: 1, ...type.body, color: colors.label }}>{m.displayName}</Text>
       <Text numberOfLines={1} style={{ ...type.caption, color: colors.tertiaryLabel, maxWidth: '40%' }}>{ownerName(m)}</Text>
@@ -670,7 +650,7 @@ function OrgCard({ org, onSwitch, mode = 'home', query = '' }: { org: SpacesOrg;
     sections.map(({ key, text, list, closed }) => list.length > 0 ? (
       <View key={key} style={{ gap: 8 }}>
         <SectionLabel text={text} collapsed={closed} onToggle={canCollapse ? () => toggle(key) : undefined} waiting={waitingIn(list)} />
-        {closed ? null : <Card>{list.map(memberRow)}</Card>}
+        {closed ? null : <Card>{list.map((m, i) => memberRow(m, i))}</Card>}
       </View>
     ) : null);
 
@@ -705,7 +685,17 @@ function OrgCard({ org, onSwitch, mode = 'home', query = '' }: { org: SpacesOrg;
       ) : null}
 
       <StatusBanner error={error} />
-      {spaces === null && !error ? <ActivityIndicator style={{ alignSelf: 'center', marginVertical: 16 }} /> : null}
+      {/* Skeletons (2026-12-14): the sections' shape while the first list loads; on DMs, the people rows while rosters arrive. */}
+      {spaces === null && !error ? (
+        mode === 'dms' ? <SkeletonRows count={6} label leading="avatar" /> : (
+          <>
+            <SkeletonRows count={4} label />
+            <SkeletonRows count={3} label leading="avatar" />
+          </>
+        )
+      ) : mode === 'dms' && members.size === 0 && (all?.length ?? 0) > 0 && !error ? (
+        <SkeletonRows count={6} label leading="avatar" />
+      ) : null}
 
       {/* Spaces */}
       {shownSpaces !== null && (mode !== 'search' || shownSpaces.length > 0) ? (
@@ -715,17 +705,7 @@ function OrgCard({ org, onSwitch, mode = 'home', query = '' }: { org: SpacesOrg;
           <Card>
             {shownSpaces.map((space, i) => {
               const badge = badgeFor(space.id, false);
-              return (
-                <CardRow
-                  key={space.id}
-                  first={i === 0}
-                  onPress={() => router.push({ pathname: '/spaces/chat', params: { org: org.address, space: space.id, title: space.name, me: org.memberId } })}
-                >
-                  <Glyph icon="sf:number" />
-                  <Text numberOfLines={1} style={{ flex: 1, ...type.body, fontWeight: badge.unread > 0 ? '600' : '400', color: colors.label }}>{space.name}</Text>
-                  <UnreadBadge badge={badge} />
-                </CardRow>
-              );
+              return <SpaceRow key={space.id} space={space} first={i === 0} unread={badge.unread} forYou={badge.forYou} onOpen={openSpace} />;
             })}
             {shownSpaces.length === 0 && mode !== 'home' ? (
               <Text style={{ ...type.body, color: colors.tertiaryLabel, padding: 14 }}>No spaces in this org yet.</Text>
@@ -764,7 +744,7 @@ function OrgCard({ org, onSwitch, mode = 'home', query = '' }: { org: SpacesOrg;
           <SectionLabel text="Agents" collapsed={agentsClosed} onToggle={() => toggle('agents')} waiting={waitingIn(shownAgents)} />
           {agentsClosed ? null : (
           <Card>
-            {homeAgents.map(memberRow)}
+            {homeAgents.map((m, i) => memberRow(m, i, ownAgentMenu))}
             {homeOthers.map((m, i) => otherAgentRow(m, homeAgents.length + i))}
             <CardRow first={homeAgents.length + homeOthers.length === 0} onPress={() => router.push({ pathname: '/spaces/new-agent', params: agentsLink })}>
               <Glyph icon="sf:plus" />
@@ -813,14 +793,10 @@ function OrgCard({ org, onSwitch, mode = 'home', query = '' }: { org: SpacesOrg;
  */
 function OrgLogo({ org, size = 44, readOnly }: { org: SpacesOrg; size?: number; readOnly?: boolean }) {
   const colors = useColors();
-  const account = useSpacesAccount();
   const key = `orgLogoUrl:${org.id}`;
   const [logo, setLogo] = useState<string | null>(() => peekValue<string | null>(key) ?? null);
   const [busy, setBusy] = useState(false);
-  const client = useMemo(
-    () => new SpacesClient({ baseUrl: `https://${org.address}`, token: (opts) => account.getAccessToken(opts) }),
-    [org.address, account],
-  );
+  const client = useOrgClient(org.address);
   const apply = useCallback(
     (url: string | null) => {
       setLogo(url);
@@ -931,9 +907,11 @@ function Card({ children, radius = 20 }: { children: ReactNode; radius?: number 
 }
 
 /** 46pt row with a hairline inset past the leading glyph. */
-function CardRow({ children, onPress, first, disabled, dimmed }: {
+function CardRow({ children, onPress, onLongPress, first, disabled, dimmed }: {
   children: ReactNode;
   onPress: () => void;
+  /** A row's menu (2026-12-14, Home's agents), also offered to VoiceOver as an action. */
+  onLongPress?: () => void;
   first?: boolean;
   disabled?: boolean;
   dimmed?: boolean;
@@ -946,6 +924,16 @@ function CardRow({ children, onPress, first, disabled, dimmed }: {
         if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
         onPress();
       }}
+      {...(onLongPress
+        ? {
+            onLongPress: () => {
+              if (process.env.EXPO_OS === 'ios') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+              onLongPress();
+            },
+            accessibilityActions: [{ name: 'longpress', label: 'Options' }],
+            onAccessibilityAction: (e: { nativeEvent: { actionName: string } }) => e.nativeEvent.actionName === 'longpress' && onLongPress(),
+          }
+        : {})}
       style={({ pressed }) => ({ backgroundColor: pressed ? colors.secondaryBackground : 'transparent', opacity: dimmed ? 0.5 : 1 })}
     >
       {first ? null : <View style={{ height: 0.5, marginLeft: 54, backgroundColor: colors.separator }} />}
@@ -953,6 +941,53 @@ function CardRow({ children, onPress, first, disabled, dimmed }: {
     </Pressable>
   );
 }
+
+// The list's rows, memoized (2026-12-14): an unread count that moved drew all
+// of them again, in every tab, each time you came back from a chat. They take
+// plain values and callbacks that hold still, so only the row it is on redraws.
+const SpaceRow = memo(function SpaceRow({ space, first, unread, forYou, onOpen }: {
+  space: Space;
+  first: boolean;
+  unread: number;
+  forYou: number;
+  onOpen: (space: Space) => void;
+}) {
+  const colors = useColors();
+  return (
+    <CardRow first={first} onPress={() => onOpen(space)}>
+      <Glyph icon="sf:number" />
+      <Text numberOfLines={1} style={{ flex: 1, ...type.body, fontWeight: unread > 0 ? '600' : '400', color: colors.label }}>{space.name}</Text>
+      <UnreadBadge badge={{ unread, forYou }} />
+    </CardRow>
+  );
+});
+
+const MemberRow = memo(function MemberRow({ member: m, self, first, unread, forYou, opening, disabled, onOpen, onLongPress }: {
+  member: Member;
+  self: boolean;
+  first: boolean;
+  unread: number;
+  forYou: number;
+  /** Its DM is being made. */
+  opening: boolean;
+  /** Someone's is, so no row can be tapped. */
+  disabled: boolean;
+  onOpen: (m: Member) => void;
+  onLongPress?: (m: Member) => void;
+}) {
+  const colors = useColors();
+  return (
+    <CardRow first={first} disabled={disabled} dimmed={disabled && !opening} onPress={() => onOpen(m)} {...(onLongPress ? { onLongPress: () => onLongPress(m) } : {})}>
+      <Avatar id={m.id} name={m.displayName} size={28} url={m.avatarUrl} agent={isAgentFace(m)} />
+      <Text numberOfLines={1} style={{ flex: 1, ...type.body, fontWeight: unread > 0 ? '600' : '400', color: colors.label }}>
+        {m.displayName}
+        {self ? <Text style={{ fontWeight: '400', color: colors.tertiaryLabel }}> (you)</Text> : null}
+        {m.deactivatedAt ? <Text style={{ fontWeight: '400', color: colors.tertiaryLabel }}> (deactivated)</Text> : null}
+      </Text>
+      {opening ? <ActivityIndicator size="small" /> : unread > 0 ? <UnreadBadge badge={{ unread, forYou }} /> : null}
+    </CardRow>
+  );
+});
 
 /** A bare symbol in the leading column — same width as an avatar, no tile. */
 function Glyph({ icon }: { icon: string }) {

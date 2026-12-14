@@ -2,7 +2,7 @@ import { SegmentedControl } from '@expo/ui/community/segmented-control';
 import { Stack, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, LayoutAnimation, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { AppState, LayoutAnimation, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { positionsInTeam, teamOf, type Member, type Position, type Team } from '@rowboat/spaces-protocol';
 import { SpacesLive } from '@x/spaces-client';
 
@@ -28,6 +28,7 @@ import { useOrgClient } from '@/lib/spaces/invites';
 import { memberLabel, useChartRoster } from '@/lib/spaces/profiles';
 import { useColors } from '@/theme/colors';
 import { type } from '@/theme/type';
+import { SkeletonRows } from '@/components/skeleton';
 
 // The org chart (2026-12-01, "pods, org charts and tasks"; harbor spec §5
 // The org chart and teams; the desktop's chart-view.tsx): who does what on
@@ -177,7 +178,7 @@ export default function OrgChartScreen() {
     >
       <Stack.Screen options={{ title: 'Org chart' }} />
       <StatusBanner error={error} offlineText={loaded ? "You're offline. Showing the chart as last loaded." : "You're offline. The chart will load when you're back online."} onRetry={() => void load()} />
-      {!loaded && !error ? <ActivityIndicator style={{ marginTop: 32 }} /> : null}
+      {!loaded && !error ? <SkeletonRows count={6} leading="avatar" subtitle style={{ marginHorizontal: 16 }} /> : null}
       {empty ? (
         <View style={{ alignItems: 'center', marginTop: 48, gap: 6, paddingHorizontal: 32 }}>
           <Image source="sf:point.3.connected.trianglepath.dotted" style={{ width: 30, height: 30, marginBottom: 6 }} contentFit="contain" tintColor={colors.tertiaryLabel} />

@@ -1,5 +1,6 @@
 import { Linking, Pressable, Text, View } from 'react-native';
 
+import { AgentOrb } from '@/components/avatar';
 import { Image } from '@/components/sf-image';
 import { activityWords, type HuddleProgress, type HuddleRecap, type HuddleTaskStatus } from '@/lib/spaces/huddle';
 import { useColors, type Colors } from '@/theme/colors';
@@ -22,28 +23,55 @@ function Card({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** The summary that starts a huddle's thread. */
-export function HuddleRecapCard({ recap }: { recap: HuddleRecap }) {
+// Each part of the summary's mark (2026-12-14, Gagan: the recap should "look much better"): done in green,
+// still broken in red, asked for in the label's grey, so the three read apart at a glance.
+function sectionMark(label: string, colors: Colors): { icon: string; tint: string } {
+  if (label === 'Done') return { icon: 'sf:checkmark.circle.fill', tint: colors.success };
+  if (label === 'Still broken') return { icon: 'sf:exclamationmark.circle.fill', tint: colors.destructive };
+  return { icon: 'sf:text.bubble.fill', tint: colors.secondaryLabel };
+}
+
+// The subtitle's words for each part: "1 asked for" doesn't read, so asks are counted as requests.
+const count = (n: number, label: string) => (label === 'Asked for' ? `${n} ${n === 1 ? 'request' : 'requests'}` : `${n} ${label.toLowerCase()}`);
+
+/**
+ * The summary that starts a huddle's thread (2026-12-14, Gagan: "make the after-huddle message look much
+ * better"): led by the agent's orb, as the desktop's (renderer huddle-message.tsx), in the calendar card's
+ * shape, with a line counting each part and the parts set apart by hairlines.
+ */
+export function HuddleRecapCard({ recap, memberNames }: { recap: HuddleRecap; memberNames: ReadonlyMap<string, string> }) {
   const colors = useColors();
+  // The summary names the agent and nothing else; its orb takes the metal of the member by that name.
+  const id = [...memberNames].find(([, name]) => name === recap.agentName)?.[0] ?? recap.agentName;
+  const lines = recap.sections.reduce((n, s) => n + s.lines.length, 0);
+  const subtitle = lines === 0 ? 'Nothing to report' : recap.sections.map((s) => count(s.lines.length, s.label)).join(' · ');
   return (
-    <Card>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-        <Image source="sf:waveform" style={{ width: 15, height: 15 }} contentFit="contain" tintColor={colors.secondaryLabel} />
-        <Text style={{ fontSize: 15, fontWeight: '600', color: colors.label }}>Huddle with {recap.agentName}</Text>
-      </View>
-      {recap.sections.length === 0 ? <Text style={{ fontSize: 14, color: colors.secondaryLabel }}>Nothing to report.</Text> : null}
-      {recap.sections.map((s) => (
-        <View key={s.label} style={{ gap: 3 }}>
-          <Text style={{ fontSize: 12, fontWeight: '600', letterSpacing: 0.3, textTransform: 'uppercase', color: colors.secondaryLabel }}>{s.label}</Text>
-          {s.lines.map((line, i) => (
-            <View key={i} style={{ flexDirection: 'row', gap: 6 }}>
-              <Text style={{ fontSize: 14, lineHeight: 20, color: colors.tertiaryLabel }}>•</Text>
-              <Text style={{ flex: 1, fontSize: 14, lineHeight: 20, color: colors.label }}>{plain(line)}</Text>
-            </View>
-          ))}
+    <View style={{ marginTop: 4, maxWidth: 460, borderRadius: 16, borderCurve: 'continuous', backgroundColor: colors.secondaryBackground, overflow: 'hidden' }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12 }}>
+        <AgentOrb id={id} size={44} />
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={{ fontSize: 16, fontWeight: '600', letterSpacing: -0.2, color: colors.label }} accessibilityRole="header">Huddle with {recap.agentName}</Text>
+          <Text style={{ fontSize: 13, color: colors.secondaryLabel }}>{subtitle}</Text>
         </View>
-      ))}
-    </Card>
+      </View>
+      {recap.sections.map((s) => {
+        const mark = sectionMark(s.label, colors);
+        return (
+          <View key={s.label} style={{ borderTopWidth: 0.5, borderTopColor: colors.separator, paddingHorizontal: 12, paddingTop: 10, paddingBottom: 12, gap: 6 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Image source={mark.icon} style={{ width: 14, height: 14 }} contentFit="contain" tintColor={mark.tint} />
+              <Text style={{ fontSize: 13, fontWeight: '600', color: colors.secondaryLabel }}>{s.label}</Text>
+            </View>
+            {s.lines.map((line, i) => (
+              <View key={i} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingLeft: 4 }}>
+                <View style={{ width: 5, height: 5, borderRadius: 2.5, marginTop: 8.5, backgroundColor: colors.tertiaryLabel }} />
+                <Text style={{ flex: 1, fontSize: 15, lineHeight: 21, color: colors.label }}>{plain(line)}</Text>
+              </View>
+            ))}
+          </View>
+        );
+      })}
+    </View>
   );
 }
 

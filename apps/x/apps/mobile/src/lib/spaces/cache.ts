@@ -128,6 +128,11 @@ export function saveRoster(org: string, space: string, members: Member[]): void 
 }
 
 
+/** A roster just read with the org's (directory.ts, 2026-12-14): in memory only, since the org's list is what is saved. */
+export function primeRoster(org: string, space: string, members: Member[]): void {
+  rosters.set(rosterKey(org, space), members);
+}
+
 // --- generic small values (a space's stream tail, an org's space list) -------
 
 const values = new Map<string, unknown>();

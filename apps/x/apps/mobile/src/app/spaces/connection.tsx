@@ -24,6 +24,7 @@ import { memberLabel } from '@/lib/spaces/profiles';
 import { loadConnections, useAppEvents, useConnections } from '@/lib/spaces/use-connections';
 import { useColors } from '@/theme/colors';
 import { type } from '@/theme/type';
+import { SkeletonDetail } from '@/components/skeleton';
 
 // One connection (spec §8 Space connections, 2026-12-12, #1465; the desktop's
 // connection row and its editor, #1438 and #1538): its state, what it posts,
@@ -103,7 +104,7 @@ export default function ConnectionScreen() {
     return (
       <View style={{ flex: 1, backgroundColor: colors.groupedBackground, alignItems: 'center', justifyContent: 'center', padding: 32 }}>
         <Stack.Screen options={{ title: params.name ?? '' }} />
-        {gone ? <Text style={{ ...type.body, color: colors.secondaryLabel, textAlign: 'center' }}>This connection was disconnected.</Text> : error ? <StatusBanner error={error} /> : <ActivityIndicator />}
+        {gone ? <Text style={{ ...type.body, color: colors.secondaryLabel, textAlign: 'center' }}>This connection was disconnected.</Text> : error ? <StatusBanner error={error} /> : <SkeletonDetail style={{ alignSelf: 'stretch', flex: 1 }} />}
       </View>
     );
   }

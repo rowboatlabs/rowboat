@@ -18,6 +18,7 @@ import { useOrgClient } from '@/lib/spaces/invites';
 import { useProfiles } from '@/lib/spaces/profiles';
 import { useColors } from '@/theme/colors';
 import { type } from '@/theme/type';
+import { SkeletonLines, SkeletonRows } from '@/components/skeleton';
 
 // A file's version history (2026-11-13, the desktop's History panel): who
 // changed it, when, and why, newest first. Tapping an edit shows what it
@@ -135,7 +136,7 @@ export default function FileHistoryScreen() {
     >
       <Stack.Screen options={{ title: 'History', headerBackButtonDisplayMode: 'minimal' }} />
       {error ? <Text style={{ ...type.caption, color: colors.destructive, paddingHorizontal: 4 }}>{error}</Text> : null}
-      {changeSets === null && !error ? <ActivityIndicator style={{ marginTop: 32 }} /> : null}
+      {changeSets === null && !error ? <SkeletonRows count={5} leading="avatar" subtitle /> : null}
       {changeSets !== null ? (
         <Group label={baseName(path)} footer={changeSets.length === 0 ? 'No history yet.' : 'Tap an edit to see what it changed.'}>
           {changeSets.map((cs, i) => {
@@ -181,7 +182,7 @@ export default function FileHistoryScreen() {
       >
         <Text style={{ ...type.bodyStrong, color: colors.label }}>{diff ? `v${diff.from} → v${diff.to}` : ''}</Text>
         {diff?.unified == null ? (
-          <ActivityIndicator style={{ marginVertical: 24 }} />
+          <SkeletonLines lines={8} style={{ marginVertical: 8 }} />
         ) : (
           <ScrollView style={{ maxHeight: 420, borderRadius: 10, backgroundColor: colors.secondaryBackground }} contentContainerStyle={{ padding: 10 }}>
             {diffLines(diff.unified).map((line, i) => (

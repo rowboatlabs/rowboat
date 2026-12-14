@@ -1,6 +1,6 @@
 import { Stack, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, Text } from 'react-native';
 import type { Member, Message, TopicListing, UnreadSnapshot } from '@rowboat/spaces-protocol';
 import { spaces } from '@x/shared';
 
@@ -23,6 +23,7 @@ import {
 } from '@/lib/spaces/threads';
 import { useColors } from '@/theme/colors';
 import { type } from '@/theme/type';
+import { SkeletonRows } from '@/components/skeleton';
 
 // One space's threads (2026-11-13, the web's Threads tab,
 // space-threads-view.tsx): every conversation in the space, not only the
@@ -188,7 +189,7 @@ export default function SpaceThreadsScreen() {
       <Stack.Screen options={{ title: 'Threads' }} />
       <ThreadFilters filters={filters} onChange={setFilters} archivedCount={archivedCount} unfollowedCount={unfollowedCount} people={people} nameOf={nameOf} />
       <StatusBanner error={error} offlineText="You're offline. Threads will load when you're back online." onRetry={() => void load()} />
-      {!loaded && !error ? <ActivityIndicator style={{ marginTop: 32 }} /> : null}
+      {!loaded && !error ? <SkeletonRows count={6} subtitle style={{ marginHorizontal: 16 }} /> : null}
       <ThreadRows items={items} nameOf={nameOf} onOpen={open} onLongPress={setOptions} />
       {loaded && rows.length === 0 ? (
         filters.archived && isFiltered(filters) ? (

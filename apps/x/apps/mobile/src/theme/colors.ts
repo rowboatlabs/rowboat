@@ -19,7 +19,7 @@ export const light = {
   accent: '#000000',
   onAccent: '#ffffff',
   destructive: '#ff3b30',
-  /** Done, imported (2026-12-10, Slack import progress): Apple's system green. */
+  /** Done, live (2026-12-10): Apple's system green. */
   success: '#34c759',
   /** A search match (2026-12-12, #1606): Notes' yellow find wash, as the web's search marks matches. */
   searchMatch: 'rgba(255,204,0,0.38)',

@@ -1,7 +1,7 @@
 import { Stack, useLocalSearchParams } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, ScrollView, Text, View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
 import type { Space } from '@rowboat/spaces-protocol';
 
 import { Glyph, Group, PrimaryButton, Row, Tick } from '@/components/grouped';
@@ -10,6 +10,7 @@ import { friendlyError } from '@/lib/spaces/errors';
 import { listNames, shareInviteLink, useOrg, useOrgClient } from '@/lib/spaces/invites';
 import { useColors } from '@/theme/colors';
 import { type } from '@/theme/type';
+import { SkeletonRows } from '@/components/skeleton';
 
 // Invite people to the org (2026-11-02, desktop invite-dialog.tsx): pick any
 // spaces you're in to bring them straight there; the org's default spaces
@@ -108,7 +109,7 @@ export default function InviteScreen() {
         {listable.length > 0 ? ' Add spaces to bring them straight there.' : ''}
       </Text>
 
-      {mine === null && !error ? <ActivityIndicator /> : null}
+      {mine === null && !error ? <SkeletonRows count={3} subtitle /> : null}
       {listable.length > 0 ? (
         <Group label="Also add them to">
           {listable.map((s, i) => (

@@ -21,6 +21,7 @@ import { useOrg, useOrgClient } from '@/lib/spaces/invites';
 import { appEventsOf, useConnections } from '@/lib/spaces/use-connections';
 import { useColors } from '@/theme/colors';
 import { type } from '@/theme/type';
+import { SkeletonRows } from '@/components/skeleton';
 
 // What a connection posts (spec §8 Space connections, 2026-12-12, #1465; the
 // desktop editor's "What it posts"): the app's kinds of event, each with the
@@ -109,7 +110,7 @@ export default function ConnectionPostsScreen() {
         }}
       />
       {error ? <Text style={{ ...type.caption, color: colors.destructive, textAlign: 'center' }}>{error}</Text> : null}
-      {!types && !error ? <ActivityIndicator style={{ marginTop: 24 }} /> : null}
+      {!types && !error ? <SkeletonRows count={5} leading="none" /> : null}
       {types && types.length === 0 ? <Text style={{ ...type.body, color: colors.secondaryLabel, textAlign: 'center' }}>{appName} has no events a space can receive.</Text> : null}
 
       {types && types.length > 0 ? (

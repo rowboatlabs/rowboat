@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, AppState, Pressable, Text, View } from 'react-native';
+import { Alert, AppState, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { sameTask, transcriptText, type HuddleExtract, type HuddleLiveTask } from '@x/shared/dist/huddle.js';
 import { postHuddle } from '@x/spaces-client/dist/huddle-post.js';
@@ -25,6 +25,7 @@ import { useColors } from '@/theme/colors';
 import { type } from '@/theme/type';
 
 import { huddleAudioAvailable } from '../../../modules/huddle-audio';
+import { Bone, Pulse } from '@/components/skeleton';
 
 // A huddle on the phone (2026-12-12, docs/huddles.md "On the phone"): the
 // desktop's huddle window as one full-screen modal. Start (pick the agent and
@@ -208,7 +209,7 @@ export default function HuddleScreen() {
           {setupError ? (
             <Centered text={setupError} />
           ) : !setup ? (
-            <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator /></View>
+            <Pulse style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16 }}><Bone width={180} height={180} radius={90} /><Bone width={140} height={14} /></Pulse>
           ) : !agent ? (
             <Centered text="Add an agent to this space to huddle with it." />
           ) : (

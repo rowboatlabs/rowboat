@@ -20,6 +20,7 @@ import { isDeparted, memberLabel } from '@/lib/spaces/profiles';
 import { openMember } from '@/lib/spaces/open-member';
 import { useColors } from '@/theme/colors';
 import { type } from '@/theme/type';
+import { SkeletonRows } from '@/components/skeleton';
 
 /** A roster row; the cached roster may predate roles, so the role is optional until the server answers. */
 type RosterMember = Member & { role?: MemberRole };
@@ -423,7 +424,7 @@ export default function MembersScreen() {
         />
       ) : null}
 
-      {members === null && !error ? <ActivityIndicator /> : null}
+      {members === null && !error ? <SkeletonRows count={6} leading="avatar" /> : null}
       {sorted.length > 0 ? (
         <Group
           label={`${sorted.length} ${sorted.length === 1 ? 'member' : 'members'}`}

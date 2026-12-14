@@ -9,6 +9,7 @@ import { friendlyError } from '@/lib/spaces/errors';
 import { markSpacesChanged, useOrg, useOrgClient } from '@/lib/spaces/invites';
 import { useColors } from '@/theme/colors';
 import { type } from '@/theme/type';
+import { SkeletonRows } from '@/components/skeleton';
 
 type Entry = { space: Space; joined: boolean };
 
@@ -65,7 +66,7 @@ export default function BrowseScreen() {
     >
       <Stack.Screen options={{ title: 'Browse spaces' }} />
       <StatusBanner error={error} />
-      {entries === null && !error ? <ActivityIndicator /> : null}
+      {entries === null && !error ? <SkeletonRows count={6} subtitle /> : null}
       {entries !== null && (!supported || entries.length === 0) ? (
         <Text style={{ ...type.body, lineHeight: 22, textAlign: 'center', color: colors.tertiaryLabel, paddingTop: 24, paddingHorizontal: 16 }}>
           {supported ? `${org?.name ?? 'This org'} has no open spaces yet.` : `${org?.name ?? 'This org'} needs a server update to list open spaces.`}

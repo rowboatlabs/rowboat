@@ -1,6 +1,7 @@
 import * as Haptics from 'expo-haptics';
 import { useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { formatWhen } from '@/lib/when';
 import { APPROVAL_CHOICE_LABELS, ownerSetsUp, setupTakesKeyInChat, type Approval, type ApprovalChoice } from '@rowboat/spaces-protocol';
 
 import { Image } from '@/components/sf-image';
@@ -187,7 +188,7 @@ function Outcome({ approval, agentName, nameOf, setup, memberNames }: {
 }) {
   const colors = useColors();
   const at = new Date(approval.decidedAt ?? approval.updatedAt);
-  const when = ` · ${new Date().toDateString() === at.toDateString() ? '' : `${at.toLocaleDateString([], { month: 'short', day: 'numeric' })} `}${at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
+  const when = ` · ${new Date().toDateString() === at.toDateString() ? '' : `${formatWhen(at, 'day')} `}${formatWhen(at, 'time')}`;
   if (approval.state === 'allowed' || approval.state === 'denied') {
     const denied = approval.state === 'denied';
     return (

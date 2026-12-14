@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Pressable, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import type { SearchResults } from '@rowboat/spaces-protocol';
 import { spacesSearch } from '@x/shared';
 
@@ -21,6 +21,7 @@ import {
 } from '@/lib/spaces/search';
 import { useColors } from '@/theme/colors';
 import { type } from '@/theme/type';
+import { SkeletonRows } from '@/components/skeleton';
 
 // The org's search on the phone (2026-12-12, #1606): the Search tab asks
 // every space and DM you are in, a space's own search screen asks that space
@@ -157,7 +158,7 @@ export function SearchHits({ search, org, me, places, names, avatarOf, scoped, h
           {shownFiles.more ? <ShowMore label="Show more files" onPress={() => search.showMore('assets')} /> : null}
         </ResultSection>
       ) : null}
-      {search.searching && more ? <ActivityIndicator /> : null}
+      {search.searching && more ? <SkeletonRows count={2} subtitle /> : null}
     </View>
   );
 }
@@ -269,7 +270,7 @@ export function SearchStatus({ search, query }: { search: OrgSearch; query: stri
       ? <Notice icon="sf:wifi.slash" title="You’re offline" text={search.error.text} />
       : <Notice icon="sf:exclamationmark.magnifyingglass" title="Search didn’t work" text={search.error.text} selectable />;
   }
-  if (search.searching && !search.more) return <ActivityIndicator style={{ marginTop: 8 }} />;
+  if (search.searching && !search.more) return <SkeletonRows count={4} subtitle style={{ marginTop: 8 }} />;
   if (noHits(search)) return <Notice icon="sf:magnifyingglass" title={`No results for “${query.trim()}”`} text="Try other words, or a filter like from:name or has:link." />;
   return null;
 }

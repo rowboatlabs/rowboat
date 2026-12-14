@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { Invocation, InvocationActivity } from '@rowboat/spaces-protocol';
 
 import type { SpacesClient } from '@/lib/spaces/client';
+import { keepList } from '@/lib/spaces/keep';
 
 // Agent invocations on the phone (Harbor spec §8; mobile parity 2026-11-13):
 // what the line under a message says an agent is doing. The screens seed a
@@ -28,7 +29,8 @@ export function foldInvocations(prev: readonly Invocation[], incoming: readonly 
     const entries = new Map([...(old?.activityHistory ?? []), ...(invocation.activityHistory ?? [])].map((e) => [e.id, e]));
     next.set(current.id, { ...current, activityHistory: [...entries.values()].sort((a, b) => a.id.localeCompare(b.id)) });
   }
-  return [...next.values()];
+  // Harbor's list on every (re)subscribe is mostly what is here already: kept as it is, no row redraws (2026-12-14).
+  return keepList(prev, [...next.values()]);
 }
 
 /** The live frame as an invocation: its one new activity line rides as a one-entry history. */

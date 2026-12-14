@@ -1,6 +1,8 @@
 import { listAccountOrgs } from '@x/spaces-client';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { clearSpacesCache } from '@/lib/spaces/cache';
+import { resetDirectory } from '@/lib/spaces/directory';
+import { keep } from '@/lib/spaces/keep';
 import { resetChartStore } from '@/lib/spaces/chart';
 import { resetTaskStore } from '@/lib/spaces/tasks';
 import * as SecureStore from 'expo-secure-store';
@@ -57,6 +59,10 @@ interface SpacesAccount {
 }
 
 const Ctx = createContext<SpacesAccount | null>(null);
+// Apart from the account (2026-12-14): the account is a new object whenever the
+// org list is read, and a client built on it was rebuilt with it, so every
+// open screen loaded everything again. This never changes.
+const TokenCtx = createContext<SpacesAccount['getAccessToken'] | null>(null);
 
 export function SpacesAccountProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<SpacesAccountStatus>('loading');
@@ -112,7 +118,7 @@ export function SpacesAccountProvider({ children }: { children: ReactNode }) {
     try {
       const token = await getAccessToken();
       const listed = await listAccountOrgs<SpacesOrg>(APEX_URL, { headers: { authorization: `Bearer ${token}` } });
-      setOrgs(listed);
+      setOrgs((prev) => keep(prev, listed));
       void AsyncStorage.setItem(ORGS_CACHE_KEY, JSON.stringify(listed)).catch(() => {});
       // Each org's Harbor is the push sender (PUSH_PLAN.md) — re-register on
       // every refresh: idempotent, and it keeps token + level current.
@@ -141,6 +147,7 @@ export function SpacesAccountProvider({ children }: { children: ReactNode }) {
     await persist(null);
     void AsyncStorage.removeItem(ORGS_CACHE_KEY).catch(() => {});
     void clearSpacesCache();
+    resetDirectory();
     // The task and chart stores hold titles and texts too (2026-12-01).
     resetTaskStore();
     resetChartStore();
@@ -175,7 +182,18 @@ export function SpacesAccountProvider({ children }: { children: ReactNode }) {
     () => ({ status, orgs, orgsError, signIn, signOut, deleteAccount, refreshOrgs, getAccessToken }),
     [status, orgs, orgsError, signIn, signOut, deleteAccount, refreshOrgs, getAccessToken],
   );
-  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+  return (
+    <TokenCtx.Provider value={getAccessToken}>
+      <Ctx.Provider value={value}>{children}</Ctx.Provider>
+    </TokenCtx.Provider>
+  );
+}
+
+/** The bearer alone, for a client or an image: nothing that uses it redraws when the org list is read. */
+export function useSpacesToken(): SpacesAccount['getAccessToken'] {
+  const getAccessToken = useContext(TokenCtx);
+  if (!getAccessToken) throw new Error('useSpacesToken outside SpacesAccountProvider');
+  return getAccessToken;
 }
 
 export function useSpacesAccount(): SpacesAccount {

@@ -1,7 +1,7 @@
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, ScrollView, Text, TextInput, View } from 'react-native';
+import { Alert, ScrollView, Text, TextInput, View } from 'react-native';
 import type { Asset } from '@rowboat/spaces-protocol';
 
 import { Glyph, Group, PrimaryButton, Row, Tick } from '@/components/grouped';
@@ -10,6 +10,7 @@ import { baseName, folderPaths, joinPath, moveFolder, parentFolder } from '@/lib
 import { useOrgClient } from '@/lib/spaces/invites';
 import { useColors } from '@/theme/colors';
 import { type } from '@/theme/type';
+import { SkeletonRows } from '@/components/skeleton';
 
 // Rename or move a file or a folder (2026-11-13). The desktop edits the full
 // path inline; on the phone the path is split into a name and a folder, and
@@ -116,7 +117,7 @@ export default function FileMoveScreen() {
         {field(folder, setFolder, 'Top level — or type a new folder')}
       </View>
       {entries === null ? (
-        <ActivityIndicator />
+        <SkeletonRows count={4} />
       ) : (
         <Group label="Folders">
           <Row first onPress={() => setFolder('')}>

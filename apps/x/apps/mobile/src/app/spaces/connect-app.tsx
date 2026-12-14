@@ -1,7 +1,7 @@
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Alert, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { CONNECTION_NAME_MAX, type ConnectionApp } from '@rowboat/spaces-protocol';
 import { appOffers } from '@x/spaces-client/dist/connection-display.js';
 
@@ -14,6 +14,7 @@ import { friendlyError } from '@/lib/spaces/errors';
 import { useOrgClient } from '@/lib/spaces/invites';
 import { useColors } from '@/theme/colors';
 import { type } from '@/theme/type';
+import { SkeletonRows } from '@/components/skeleton';
 
 // Connect an app to a space (spec §8 Space connections, 2026-12-12, #1465; the
 // desktop's ConnectAppDialog): choose an app from the catalogue, which Harbor
@@ -146,7 +147,7 @@ export default function ConnectAppScreen() {
         />
       </View>
       {error ? <Text style={{ ...type.caption, color: colors.destructive, textAlign: 'center' }}>{error}</Text> : null}
-      {!apps && !error ? <ActivityIndicator style={{ marginTop: 16 }} /> : null}
+      {!apps && !error ? <SkeletonRows count={6} subtitle /> : null}
       {apps && !available ? <Text style={{ ...type.body, color: colors.secondaryLabel, textAlign: 'center', marginTop: 16 }}>This server connects no apps to spaces.</Text> : null}
       {apps && available && apps.length === 0 ? (
         <Text style={{ ...type.body, color: colors.secondaryLabel, textAlign: 'center', marginTop: 16 }}>{search ? 'No apps match.' : 'No apps can be connected yet.'}</Text>

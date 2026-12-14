@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AppState, PixelRatio, View, type StyleProp, type ViewStyle } from 'react-native';
+import * as Device from 'expo-device';
 import { GLView, getWorkletContext, type ExpoWebGLRenderingContext } from 'expo-gl';
 import { useIsFocused } from 'expo-router';
 import { runOnJS, useFrameCallback, useSharedValue } from 'react-native-reanimated';
@@ -34,6 +35,12 @@ const LEVEL_MS = 50;
 // timestamp, so the silk moves at the same speed, in fewer steps; the desktop draws at the display's rate.
 const FRAME_MS = 1000 / 36;
 
+// Live only on a device (2026-12-14, Gagan: the start screen's orb was blank in the simulator). The
+// simulator has no GPU for GL, so the shader runs on the CPU: a frame took 145 ms (1.5 s for the first),
+// against FRAME_MS. expo-gl queues every frame without waiting, so the queue only grew, no frame reached
+// the screen, and the CPU stayed pinned. There it is the still picture, as where GL fails.
+const LIVE = Device.isDevice;
+
 type Drawn = { ctx: number; at: OrbProgram; state: OrbState; lastMs: number };
 
 const silent = () => 0;
@@ -63,7 +70,7 @@ export function HuddleOrb({ id, size, mode = 'idle', muted = false, level = sile
   const [foreground, setForeground] = useState(AppState.currentState === 'active');
   const [ready, setReady] = useState(false);
   const [drawn, setDrawn] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState(!LIVE);
   const [settling, setSettling] = useState(true);
 
   const ctx = useSharedValue(-1);

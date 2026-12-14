@@ -41,6 +41,7 @@ import {
 import { useKeyboardVisible } from '@/lib/use-keyboard-visible';
 import { useColors } from '@/theme/colors';
 import { type } from '@/theme/type';
+import { SkeletonDetail } from '@/components/skeleton';
 
 // One task (2026-12-01, "pods, org charts and tasks"; harbor spec §7 Tasks;
 // the desktop's task-view.tsx): what is wanted, who has it, who checks it,
@@ -237,7 +238,7 @@ export default function SpaceTaskScreen() {
             {missing === 'no such task' ? 'This task is not here, or you cannot read it.' : friendlyError(missing, "You're offline. This task will load when you're back online.")}
           </Text>
         ) : (
-          <ActivityIndicator />
+          <SkeletonDetail style={{ alignSelf: 'stretch', flex: 1 }} />
         )}
       </View>
     );

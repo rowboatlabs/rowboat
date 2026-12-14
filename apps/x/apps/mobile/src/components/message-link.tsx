@@ -1,4 +1,5 @@
 import { router } from 'expo-router';
+import { formatWhen } from '@/lib/when';
 import { memo, useMemo } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { spaces } from '@x/shared';
@@ -60,8 +61,8 @@ function MessageLinkCard({ url, memberNames }: { url: string; memberNames?: Read
   const at = new Date(message.postedAt);
   const now = new Date();
   const when = at.toDateString() === now.toDateString()
-    ? at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
-    : at.toLocaleDateString([], at.getFullYear() === now.getFullYear() ? { day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: 'numeric' });
+    ? formatWhen(at, 'time')
+    : formatWhen(at, at.getFullYear() === now.getFullYear() ? 'day' : 'dayYear');
   return (
     <Pressable
       onPress={() => openLinked(linked)}

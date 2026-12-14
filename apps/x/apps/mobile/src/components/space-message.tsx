@@ -1,6 +1,8 @@
 import * as Haptics from 'expo-haptics';
 import { memo, useCallback, useMemo, useState, type ReactNode, type Ref } from 'react';
 import { Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { remember } from '@/lib/remember';
+import { formatWhen } from '@/lib/when';
 import { isConnectionMember, type Member, type Message } from '@rowboat/spaces-protocol';
 
 import { Image } from '@/components/sf-image';
@@ -175,6 +177,7 @@ export function chipMentions(body: string, memberNames: ReadonlyMap<string, stri
   });
 }
 
+const orgLink = remember(spaces.parseOrgUrl);
 const MENTION_HREF_RE = /^#(member:|here$|rowboat$)/;
 export const MEMBER_HREF = '#member:';
 // The link blue the reply chips already use, and a faint wash of it behind mentions.
@@ -202,7 +205,7 @@ export function fileLinkRule(labelColor: string, memberNames?: ReadonlyMap<strin
   return (node: LinkNode, children: ReactNode, _parent: unknown, styles: { link?: object }, onLinkPress?: (url: string) => boolean) => {
     const href = String(node.attributes.href ?? '');
     if (MENTION_HREF_RE.test(href)) return <MentionChip key={node.key} label={nodeText(node)} onPress={href.startsWith(MEMBER_HREF) ? () => onLinkPress?.(href) : undefined} />;
-    if (spaces.parseOrgUrl(href)?.kind === 'message') return <MessageLinkChip key={node.key} url={href} label={nodeText(node)} memberNames={memberNames} />;
+    if (orgLink(href)?.kind === 'message') return <MessageLinkChip key={node.key} url={href} label={nodeText(node)} memberNames={memberNames} />;
     const file = parseAssetLink(href) !== null;
     return (
       <Text
@@ -257,12 +260,12 @@ function avatarColor(id: string, dark: boolean): string {
  */
 export function replyTimeLabel(iso: string, now = new Date()): string {
   const at = new Date(iso);
-  const time = at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const time = formatWhen(at, 'time');
   if (at.toDateString() === now.toDateString()) return time;
   const yesterday = new Date(now);
   yesterday.setDate(now.getDate() - 1);
   if (at.toDateString() === yesterday.toDateString()) return `Yesterday at ${time}`;
-  const day = at.toLocaleDateString([], at.getFullYear() === now.getFullYear() ? { month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' });
+  const day = formatWhen(at, at.getFullYear() === now.getFullYear() ? 'day' : 'dayYear');
   return `${day} at ${time}`;
 }
 
@@ -285,7 +288,7 @@ export function dayLabel(iso: string, now = new Date()): string {
   const yesterday = new Date(now);
   yesterday.setDate(now.getDate() - 1);
   if (at.toDateString() === yesterday.toDateString()) return 'Yesterday';
-  const day = `${at.toLocaleDateString([], { month: 'short' })} ${ordinal(at.getDate())}`;
+  const day = `${formatWhen(at, 'month')} ${ordinal(at.getDate())}`;
   return at.getFullYear() === now.getFullYear() ? day : `${day}, ${at.getFullYear()}`;
 }
 
@@ -485,7 +488,7 @@ export const MessageRow = memo(function MessageRow({
     if (process.env.EXPO_OS === 'ios') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     onLongPress(message);
   };
-  const time = new Date(message.postedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const time = formatWhen(new Date(message.postedAt), 'time');
   // Wire member addresses ("@01ABC…") → bold display names, code spans untouched.
   const body = useMemo(
     () => nameFileLinks(memberNames ? chipMentions(message.body, memberNames) : message.body, fileNames),
