@@ -168,10 +168,10 @@ function ComposerLinkPreview({ url, onRemove }: { url: string; onRemove: () => v
     // The card's shape shows at once while the page is fetched (2026-12-14:
     // a slow site left the box empty for seconds after a paste).
     if (preview === undefined) return (
-        <div aria-busy="true" aria-label="Loading preview" className="w-[300px] max-w-full rounded-lg border border-border bg-muted/40 px-3 py-2">
+        <Card aria-busy="true" aria-label="Loading preview" variant="soft" size="none" className="w-[300px] max-w-full px-3 py-2">
             <div className="flex items-center gap-1.5 py-0.5"><Skeleton className="size-4 rounded-xs" /><Skeleton className="h-3.5 w-24" /></div>
             <Skeleton className="mt-1.5 h-3.5 w-48" />
-        </div>
+        </Card>
     )
     if (!preview) return null
     const site = siteOf(preview)
