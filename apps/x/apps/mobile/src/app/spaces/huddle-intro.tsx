@@ -28,6 +28,10 @@ export default function HuddleIntroScreen() {
   const reduce = useReduceMotion();
   const window = useWindowDimensions();
   const [width, setWidth] = useState(window.width);
+  // A small phone (an SE's sheet) or large text keeps the picture smaller, so the words have the
+  // room; past that the step scrolls.
+  const big = window.fontScale > 1.3;
+  const compact = window.height < 760 || big;
   const [page, setPage] = useState(0);
   const scrollRef = useRef<Animated.ScrollView>(null);
   const titles = useRef<(Text | null)[]>([]);
@@ -89,8 +93,15 @@ export default function HuddleIntroScreen() {
             accessibilityElementsHidden={i !== page}
             importantForAccessibility={i === page ? 'auto' : 'no-hide-descendants'}
           >
-            <View style={{ minHeight: 300, alignItems: 'center', justifyContent: 'center' }}>
-              {i === 0 ? <VoiceVisual reduce={reduce} /> : <ActionVisual width={Math.min(330, width - 56)} active={page === 1} reduce={reduce} />}
+            <View style={{ minHeight: big ? 0 : compact ? 250 : 300, alignItems: 'center', justifyContent: 'center' }}>
+              {i === 0 ? (
+                <VoiceVisual size={big ? 112 : compact ? 136 : 168} reduce={reduce} />
+              ) : (
+                // The card's own type doesn't grow (it is a picture, hidden from VoiceOver); with large text it is drawn smaller.
+                <View style={big ? { transform: [{ scale: 0.78 }], marginVertical: -32 } : undefined}>
+                  <ActionVisual width={Math.min(330, width - 56)} active={page === 1} reduce={reduce} />
+                </View>
+              )}
             </View>
             <Text
               ref={(r) => {
@@ -98,11 +109,13 @@ export default function HuddleIntroScreen() {
               }}
               accessibilityRole="header"
               maxFontSizeMultiplier={1.8}
-              style={{ marginTop: 28, fontSize: 28, lineHeight: 34, fontWeight: '700', letterSpacing: -0.5, color: colors.label, textAlign: 'center' }}
+              // No lone last word ("…to / action"), as the system's own titles wrap.
+              lineBreakStrategyIOS="push-out"
+              style={{ marginTop: big ? 16 : 28, fontSize: 28, lineHeight: 34, fontWeight: '700', letterSpacing: -0.5, color: colors.label, textAlign: 'center' }}
             >
               {step.title}
             </Text>
-            <Text maxFontSizeMultiplier={2} style={{ marginTop: 10, maxWidth: 330, fontSize: 17, lineHeight: 23, color: colors.secondaryLabel, textAlign: 'center' }}>{step.caption}</Text>
+            <Text maxFontSizeMultiplier={2} lineBreakStrategyIOS="push-out" style={{ marginTop: 10, maxWidth: 330, fontSize: 17, lineHeight: 23, color: colors.secondaryLabel, textAlign: 'center' }}>{step.caption}</Text>
           </ScrollView>
         ))}
       </Animated.ScrollView>

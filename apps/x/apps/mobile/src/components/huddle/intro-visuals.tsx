@@ -229,9 +229,11 @@ function Words({ t, words, from, to, colors, badge }: { t: SharedValue<number>; 
   const n = words.length + (badge ? 1 : 0);
   const step = (to - from) / n;
   const all = badge ? [badge, ...words] : words;
+  // Who is talking shows as they start to.
+  const who = useAnimatedStyle(() => ({ opacity: seg(t.value, from - step, from + step) * out(t.value) }));
   return (
     <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
-      <Text allowFontScaling={false} style={{ fontSize: 12, fontWeight: '600', color: colors.tertiaryLabel, width: 28, marginTop: 3 }}>You</Text>
+      <Animated.Text allowFontScaling={false} style={[{ fontSize: 12, fontWeight: '600', color: colors.tertiaryLabel, width: 28, marginTop: 3 }, who]}>You</Animated.Text>
       <View style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 4, rowGap: 2 }}>
         {all.map((w, i) => (
           <Word key={i} t={t} a={from + i * step} b={from + (i + 1.6) * step} colors={colors} badge={!!badge && i === 0}>
