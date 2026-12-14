@@ -23,6 +23,9 @@ type Call = ReturnType<typeof useHuddleCall>;
 const STEP_WORDS = { mic: 'Getting your mic…', calling: 'Calling', joining: 'Joining…', starting: 'Almost there…' } as const;
 // Words that stay up at least this long, so a step that finishes at once is read rather than flickered past.
 const MIN_WORDS_MS = 600;
+// The orb's square: its sphere two thirds of it, as big as the drawn orb it replaced (2026-12-14), and its
+// glow's room overlapping the words around it, so the layout keeps its 200 points.
+const ORB = 240;
 const ROUTE_ICON: Record<AudioRoute['kind'], string> = {
   speaker: 'speaker.wave.2.fill', phone: 'iphone', bluetooth: 'airpods', headphones: 'headphones', airplay: 'airplayaudio', other: 'speaker.wave.2.fill',
 };
@@ -59,7 +62,8 @@ export function HuddleCallView({ call, agentId, agentName }: { call: Call; agent
       </View>
 
       <View style={{ alignItems: 'center', marginTop: 12 }}>
-        <HuddleOrb id={agentId} size={200} mode={live ? 'live' : 'breathing'} level={call.getLevel} />
+        {/* The desktop's stage (huddle-stage.tsx): it breathes while the call connects, then shows who is talking. */}
+        <HuddleOrb id={agentId} size={ORB} mode={live && call.status !== 'starting' ? call.status : 'connecting'} muted={call.muted} level={call.getLevel} style={{ marginVertical: -20 }} />
         <Text style={{ ...type.body, marginTop: 4, color: colors.secondaryLabel }} accessibilityLiveRegion="polite">{words}</Text>
       </View>
 

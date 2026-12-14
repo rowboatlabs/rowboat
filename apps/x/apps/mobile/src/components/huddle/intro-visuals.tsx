@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { AccessibilityInfo, Text, View } from 'react-native';
+import { useEffect } from 'react';
+import { Text, View } from 'react-native';
 import Animated, {
   Easing,
   Extrapolation,
@@ -7,76 +7,55 @@ import Animated, {
   interpolate,
   interpolateColor,
   useAnimatedStyle,
-  useReducedMotion,
   useSharedValue,
   withDelay,
   withRepeat,
-  withSequence,
   withTiming,
   type SharedValue,
 } from 'react-native-reanimated';
 import Svg, { Circle, Defs, RadialGradient, Stop } from 'react-native-svg';
-import { ORB_TINTS } from '@x/spaces-client/dist/huddle-orb-tint.js';
+import { ORB_TINTS, orbTintIndex } from '@x/spaces-client/dist/huddle-orb-tint.js';
 
+import { HuddleOrb } from '@/components/huddle/orb';
 import { ORB_PICTURES } from '@/components/orb-pictures';
+import { MANAGER_ID } from '@/lib/huddle/setup';
 import { Image } from '@/components/sf-image';
 import { useColors, type Colors } from '@/theme/colors';
 
 // The pictures of a first huddle's intro (2026-12-14, huddle onboarding). Everything moves on the UI
-// thread: each loop is one Reanimated timing that the styles read, so no JS runs per frame and
-// nothing is a live shader. The orb is the desktop shader's own still (assets/orbs, #1672), in
+// thread: each loop is one Reanimated timing that the styles read, so no JS runs per frame. The
+// voice step's orb is the call's live orb (orb.tsx, the desktop's shader since 2026-12-14), in
 // Rowboat's metal (amethyst, orbTintIndex of the manager's id), so the intro's orb is the one the
-// start screen shows when there is a team. Under Reduce Motion each is one still frame.
+// start screen shows when there is a team; the card's small one is its still (assets/orbs, #1672).
+// Under Reduce Motion each is one still frame.
 
-/** Reduce Motion, followed live: Reanimated's hook reads it once, at launch. */
-export function useReduceMotion(): boolean {
-  const initial = useReducedMotion();
-  const [reduce, setReduce] = useState(initial);
-  useEffect(() => {
-    void AccessibilityInfo.isReduceMotionEnabled().then(setReduce).catch(() => {});
-    const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduce);
-    return () => sub.remove();
-  }, []);
-  return reduce;
-}
-
-const METAL = 11; // amethyst
+const METAL = orbTintIndex(MANAGER_ID); // amethyst
 const tintRgb = (c: readonly [number, number, number], alpha: number) => `rgba(${c.map((v) => Math.round(v * 255)).join(', ')}, ${alpha})`;
 
 // ---------------------------------------------------------------------------------------------
-// Step 1: the voice. The orb breathes and sways a little, as if listening, while rings of sound
-// leave its edge.
+// Step 1: the voice. The orb listens, live, while rings of sound leave its edge.
 
 const RIPPLES = 3;
 const RIPPLE_MS = 2700;
 
-export function VoiceVisual({ size = 168, reduce }: { size?: number; reduce: boolean }) {
+export function VoiceVisual({ size = 168, active, reduce }: { size?: number; active: boolean; reduce: boolean }) {
   const colors = useColors();
   const tint = ORB_TINTS[METAL]!;
   const ring = colors.isDark ? tintRgb(tint.silk, 0.55) : tintRgb(tint.drift, 0.45);
   const glow = colors.isDark ? tintRgb(tint.silk, 0.32) : tintRgb(tint.silk, 0.26);
-  const picture = ORB_PICTURES[METAL]![colors.isDark ? 'dark' : 'light'].lg;
 
   const breath = useSharedValue(reduce ? 0.5 : 0);
-  const sway = useSharedValue(0);
   useEffect(() => {
     if (reduce) {
       cancelAnimation(breath);
-      cancelAnimation(sway);
       breath.value = 0.5;
-      sway.value = 0;
       return;
     }
-    // One breath every 1.8 s, as the call's orb breathes (components/huddle/orb.tsx).
+    // One breath every 1.8 s, as the desktop's orb breathes while a call connects (spaces-client huddle-orb.ts).
     breath.value = withRepeat(withTiming(1, { duration: 900, easing: Easing.inOut(Easing.sin) }), -1, true);
-    sway.value = withRepeat(withSequence(withTiming(1, { duration: 3200, easing: Easing.inOut(Easing.sin) }), withTiming(-1, { duration: 6400, easing: Easing.inOut(Easing.sin) }), withTiming(0, { duration: 3200, easing: Easing.inOut(Easing.sin) })), -1);
-    return () => {
-      cancelAnimation(breath);
-      cancelAnimation(sway);
-    };
-  }, [reduce, breath, sway]);
+    return () => cancelAnimation(breath);
+  }, [reduce, breath]);
 
-  const orbStyle = useAnimatedStyle(() => ({ transform: [{ scale: 1 + breath.value * 0.03 }, { rotate: `${sway.value * 7}deg` }] }));
   const glowStyle = useAnimatedStyle(() => ({ opacity: 0.7 + breath.value * 0.3, transform: [{ scale: 1 + breath.value * 0.06 }] }));
   const box = size * 1.7;
 
@@ -96,9 +75,8 @@ export function VoiceVisual({ size = 168, reduce }: { size?: number; reduce: boo
       {Array.from({ length: RIPPLES }, (_, i) => (
         <Ripple key={i} index={i} size={size} color={ring} reduce={reduce} />
       ))}
-      <Animated.View style={[{ width: size, height: size, borderRadius: size / 2, overflow: 'hidden' }, orbStyle]}>
-        <Image source={picture} style={{ width: size, height: size }} contentFit="cover" accessibilityIgnoresInvertColors />
-      </Animated.View>
+      {/* The orb's square is half again its sphere (orb.tsx), so the sphere is `size` across. */}
+      <HuddleOrb id={MANAGER_ID} size={size * 1.5} mode="listening" active={active} />
     </View>
   );
 }
