@@ -1229,13 +1229,6 @@ export function ThreadPane({
                     </>
                 )}
                 {(topic ? topic.archived : root?.archived) && <Badge size="md">{session ? 'ended' : 'archived'}</Badge>}
-                {hasLong && (
-                    <IconButton size="lg" className="shrink-0" aria-pressed={expandLong} onClick={toggleExpandLong}
-                        label={expandLong ? 'Collapse long messages' : 'Expand long messages'}
-                        tooltip={expandLong ? 'Collapse long messages' : 'Expand long messages'}>
-                        {expandLong ? <ChevronsDownUp /> : <ChevronsUpDown />}
-                    </IconButton>
-                )}
                 <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                         <IconButton size="lg" label="Thread options" className="shrink-0"><MoreHorizontal /></IconButton>
@@ -1244,6 +1237,13 @@ export function ThreadPane({
                         <DropdownMenuItem onSelect={() => void copySpacesLink(messageUrl(org.address, space.id, rootMessageId))}>
                             <LinkIcon className="size-3.5 mr-2" /> Copy link
                         </DropdownMenuItem>
+                        {/* In the menu, not the header (2026-12-14, Arjun in rowboat): a header icon left a split pane's title three letters. */}
+                        {hasLong && (
+                            <DropdownMenuItem onSelect={toggleExpandLong}>
+                                {expandLong ? <ChevronsDownUp className="size-3.5 mr-2" /> : <ChevronsUpDown className="size-3.5 mr-2" />}
+                                {expandLong ? 'Collapse long messages' : 'Expand long messages'}
+                            </DropdownMenuItem>
+                        )}
                         {root && (
                             <DropdownMenuItem disabled={!member} onSelect={() => void setFollowState(following ? 'followed' : 'notify')}>
                                 {following ? <><BellOff className="size-3.5 mr-2" /> Turn off notifications</> : <><BellRing className="size-3.5 mr-2" /> Notify me of every reply</>}
