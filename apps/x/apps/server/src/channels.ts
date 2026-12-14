@@ -32,8 +32,6 @@ export const RPC_CHANNELS = [
   // Phase 1 (SEPARATION_PLAN.md): read-only queries. Connectors, code-mode,
   // and apps namespaces migrate in their own phases.
   'mcp:listTools',
-  'runs:list',
-  'runs:listByWorkDir',
   'sessions:listQueued',
   'models:list',
   'models:listForProvider',
@@ -177,17 +175,10 @@ export const RPC_CHANNELS = [
   'githubAuth:start',
   'google-docs:pickViaManaged',
   // Phase 4 (SEPARATION_PLAN.md): feature channels — models/llm, apps,
-  // runs, live-notes, bg-tasks, schedules, search, meeting summarize, voice
+  // live-notes, bg-tasks, schedules, search, meeting summarize, voice
   // synth, session queue/steer. Client-machine state (recording/PTT/native
   // notify, TTS streaming, permission prompts, save dialogs) stays in main.
   'mcp:executeTool',
-  'runs:create',
-  'runs:createMessage',
-  'runs:authorizePermission',
-  'runs:provideHumanInput',
-  'runs:stop',
-  'runs:fetch',
-  'runs:delete',
   'sessions:sendOrQueueMessage',
   'sessions:editQueued',
   'sessions:removeQueued',

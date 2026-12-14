@@ -50,7 +50,6 @@ import { useWindowTheme } from '@/hooks/use-window-theme'
 import { MascotFaceIcon, TalkingHead } from '@/components/talking-head'
 import { isMac } from '@/lib/shortcuts'
 import { isChatMessage } from '@/lib/chat-conversation'
-import { runLogToConversation } from '@/lib/run-to-conversation'
 import { buildTurnConversation, stripVoiceTags } from '@/lib/session-chat/turn-view'
 import { stripKnowledgePrefix } from '@/lib/wiki-links'
 import {
@@ -420,10 +419,8 @@ export function QuickAskBar() {
     setShowHistory(false)
   }
 
-  // Fetch the last few text exchanges of a session. Session chats hydrate
-  // via sessions:get → getTurn → reduceTurn → buildTurnConversation (the
-  // same path the app's chat uses — the legacy Run.log is EMPTY for them);
-  // pre-session chats fall back to runs:fetch + the log converter.
+  // Fetch the last few text exchanges of a session: sessions:get → getTurn →
+  // reduceTurn → buildTurnConversation, the same path the app's chat uses.
   const fetchHistory = useCallback(async (rid: string) => {
     try {
       const state = await window.ipc.invoke('sessions:get', { sessionId: rid })
@@ -437,18 +434,10 @@ export function QuickAskBar() {
         .map((m) => ({ role: m.role, content: stripVoiceTags(m.content ?? '').trim() }))
         .filter((m) => m.content)
         .slice(-6)
-      if (items.length > 0) return items
+      return items
     } catch {
-      // fall through to the legacy path
-    }
-    try {
-      const run = await window.ipc.invoke('runs:fetch', { runId: rid })
-      return runLogToConversation(run.log)
-        .filter(isChatMessage)
-        .map((m) => ({ role: m.role, content: stripVoiceTags(m.content ?? '').trim() }))
-        .filter((m) => m.content)
-        .slice(-6)
-    } catch {
+      // Not a session (a chat recorded before the turn-runtime migration):
+      // nothing to show (its legacy reader went 2026-12-14).
       return []
     }
   }, [])

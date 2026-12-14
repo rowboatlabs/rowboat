@@ -3170,8 +3170,8 @@ function App() {
 
   const { graphData, graphStatus, graphError } = useGraphData({ isGraphOpen, isBrainGraphOpen, knowledgeFilePaths, knowledgeFilePathsKey })
 
-  // The active chat's view state, backed by the sessions hook (legacy
-  // standalone states remain only as the pre-load fallback until stage 7).
+  // The active chat's view state, backed by the sessions hook. Until the
+  // session loads it shows the first message's bubble, or the load error.
   const activeChatTabState = React.useMemo<ChatTabViewState>(() => (
     sessionChat.sessionId === runId && sessionChat.chatState
       ? { runId, ...sessionChat.chatState }

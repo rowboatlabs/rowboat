@@ -15,7 +15,6 @@ import { isSignedIn } from '@x/core/dist/account/account.js';
 import { getRowboatConfig } from '@x/core/dist/config/rowboat.js';
 import { getAccessToken } from '@x/core/dist/auth/tokens.js';
 import * as mcpCore from '@x/core/dist/mcp/mcp.js';
-import * as runsCore from '@x/core/dist/runtime/legacy/runs.js';
 import { stopHeadlessAgent } from '@x/core/dist/runtime/assembly/headless-app.js';
 import { getModelCatalog } from '@x/core/dist/models/catalog.js';
 import { listModelsForProvider } from '@x/core/dist/models/models.js';
@@ -225,8 +224,6 @@ export function createCoreRpcHandlers(opts?: { sessionsIndexReady?: Promise<void
     'workspace:readFile': async (args) => workspaceCore.readFile(args.path, args.encoding),
     // ── Phase 1: read-only queries (verbatim lifts from apps/main/src/ipc.ts) ──
     'mcp:listTools': async (args) => mcpCore.listTools(args.serverName, args.cursor),
-    'runs:list': async (args) => runsCore.listRuns(args.cursor),
-    'runs:listByWorkDir': async (args) => runsCore.listRunsByWorkDir(args.dir),
     'sessions:listQueued': async (args) => ({ queue: sessions().listQueued(args.sessionId) }),
     'models:list': async (args) => getModelCatalog({ refreshProvider: args?.refreshProvider }),
     'models:listForProvider': async (args) => {
@@ -1010,31 +1007,6 @@ export function createCoreRpcHandlers(opts?: { sessionsIndexReady?: Promise<void
 
     'mcp:executeTool': async (args) => {
       return { result: await mcpCore.executeTool(args.serverName, args.toolName, args.input) };
-    },
-    'runs:create': async (args) => {
-      return runsCore.createRun(args);
-    },
-    'runs:createMessage': async (args) => {
-      return { messageId: await runsCore.createMessage(args.runId, args.message, args.voiceInput, args.voiceOutput, args.searchEnabled, args.middlePaneContext, args.codeMode, args.codeCwd, args.codePolicy) };
-    },
-    'runs:authorizePermission': async (args) => {
-      await runsCore.authorizePermission(args.runId, args.authorization);
-      return { success: true };
-    },
-    'runs:provideHumanInput': async (args) => {
-      await runsCore.replyToHumanInputRequest(args.runId, args.reply);
-      return { success: true };
-    },
-    'runs:stop': async (args) => {
-      await runsCore.stop(args.runId, args.force);
-      return { success: true };
-    },
-    'runs:fetch': async (args) => {
-      return runsCore.fetchRun(args.runId);
-    },
-    'runs:delete': async (args) => {
-      await runsCore.deleteRun(args.runId);
-      return { success: true };
     },
     // ── New runtime: sessions + turns ─────────────────────────
     // Thin pass-throughs to the sessions service. sendMessage returns the

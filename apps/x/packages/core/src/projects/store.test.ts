@@ -74,18 +74,6 @@ describe('local project associations', () => {
         await fs.writeFile(path.join(metadata, `${id}.json`), '{}');
         expect((await store.list(sessions))[0]!.chats).toEqual([]);
     });
-    it('retains imported legacy chats after their work directory changes', async () => {
-        const { root, folder, sessions } = await fixture();
-        const chat = { id: 'legacy', title: 'Old report', modifiedAt: '2026-09-10' };
-        const sidecar = path.join(root, 'config', 'workdir-legacy.json');
-        await fs.writeFile(sidecar, JSON.stringify({ path: folder }));
-        let inFolder = true;
-        const store = new ProjectStore(root, async () => inFolder ? [chat] : [], async () => chat);
-        expect((await store.list(sessions))[0]!.chats).toEqual([chat]);
-        inFolder = false;
-        await fs.writeFile(sidecar, JSON.stringify({ path: '/tmp/elsewhere' }));
-        expect((await store.list(sessions))[0]!.chats).toEqual([chat]);
-    });
     it('checks directory boundaries', () => {
         expect(relativeInside('/tmp/project', '/tmp/project/a')).toBe('a');
         expect(relativeInside('/tmp/project', '/tmp/project2/a')).toBeNull();
