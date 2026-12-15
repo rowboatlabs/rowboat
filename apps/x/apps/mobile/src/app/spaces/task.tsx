@@ -302,7 +302,7 @@ export default function SpaceTaskScreen() {
           root={task.threadRoot}
           me={me}
           {...(spaceName ? { title: spaceName } : {})}
-          {...(startedThread ? { focus: 'latest' } : {})}
+          {...(startedThread ? { focus: 'latest' as const } : {})}
           task={{ id: task.id, details, ...(writable ? { onMenu: () => setSheet('menu') } : {}) }}
         />
         {sheets}

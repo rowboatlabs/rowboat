@@ -8,7 +8,7 @@ import { flushSync } from 'react-dom'
 import { Anchor, Archive, ArchiveRestore, ArrowLeft, CircleCheck, ArrowDown, ArrowUp, BellOff, ChevronsDownUp, ChevronsUpDown, BellRing, Check, Bot, FileText, Link as LinkIcon, MessageSquareOff, MoreHorizontal, Maximize2, Minimize2, Paperclip, Pencil, Plus, ShieldAlert, Square, Tag, Unlink, X } from 'lucide-react'
 import { THREAD_KIND_ICON } from '@/lib/spaces-thread-kind'
 import type { spaces } from '@x/shared'
-import { mentionsAnyone, messageUrl } from '@x/shared/dist/spaces.js'
+import { mentionsAnyone, messageUrl, THREAD_PAGE_WEB, threadLanding } from '@x/shared/dist/spaces.js'
 import { copySpacesLink } from '@/lib/spaces-copy-link'
 import { cn } from '@/lib/utils'
 import { Badge } from '@/components/kit/badge'
@@ -372,7 +372,7 @@ export function ThreadPane({
         const detachedAt = hasMoreAfterRef.current ? newestOffset(messagesRef.current, 0) : null
         const gen = windowGenRef.current
         void invokeSpace('spaces:listThread', {
-                orgId: org.id, spaceId: space.id, rootMessageId, ...(detachedAt !== null ? { afterOffset: detachedAt } : {}),
+                orgId: org.id, spaceId: space.id, rootMessageId, limit: THREAD_PAGE_WEB, ...(detachedAt !== null ? { afterOffset: detachedAt } : {}),
             })
             .then((res) => {
                 if (cancelled) return
@@ -399,6 +399,10 @@ export function ThreadPane({
                     setHasMore(res.hasMore)
                 }
                 setLoaded(true)
+                if (!landedRef.current) {
+                    landedRef.current = true
+                    landOnFirstUnread(res)
+                }
                 if (member && visibleRef.current) markThreadRead(org.id, space.id, rootMessageId, newestOffset(res.messages, res.root.offset))
             })
             .catch(() => {})
@@ -436,7 +440,7 @@ export function ThreadPane({
         const gen = windowGenRef.current
         try {
             const res = await invokeSpace('spaces:listThread', {
-                orgId: org.id, spaceId: space.id, rootMessageId, beforeOffset: oldest.offset,
+                orgId: org.id, spaceId: space.id, rootMessageId, beforeOffset: oldest.offset, limit: THREAD_PAGE_WEB,
             })
             if (gen !== windowGenRef.current) return
             setMessages((prev) => mergeMessages(prev, res.messages))
@@ -456,7 +460,7 @@ export function ThreadPane({
         const gen = windowGenRef.current
         try {
             const res = await invokeSpace('spaces:listThread', {
-                orgId: org.id, spaceId: space.id, rootMessageId, afterOffset: newest,
+                orgId: org.id, spaceId: space.id, rootMessageId, afterOffset: newest, limit: THREAD_PAGE_WEB,
             })
             if (gen !== windowGenRef.current) return
             setMessages((prev) => mergeMessages(prev, res.messages))
@@ -477,7 +481,7 @@ export function ThreadPane({
         if (!hasMoreAfterRef.current) return
         setSnapping(true)
         try {
-            const res = await invokeSpace('spaces:listThread', { orgId: org.id, spaceId: space.id, rootMessageId })
+            const res = await invokeSpace('spaces:listThread', { orgId: org.id, spaceId: space.id, rootMessageId, limit: THREAD_PAGE_WEB })
             windowGenRef.current += 1
             noteNewestPage(res)
             setMessages(res.messages)
@@ -515,6 +519,40 @@ export function ThreadPane({
     // a window that still lacks it after that is a real miss — give up.
     const pendingJumpRef = useRef<{ anchor: JumpAnchor; sought: boolean; settled: boolean } | null>(null)
     const [jumpNonce, setJumpNonce] = useState(0)
+    // Opening lands on your first unread reply, the same rule as the phone
+    // (2026-12-15, threadLanding): a jump to it, once the newest page has
+    // answered. Further back than that page, its page is read around your mark
+    // and replaces the window, detached like any jump. Nothing moves once you
+    // have scrolled, or when a jump already claimed the landing.
+    const landedRef = useRef(false)
+    const landOnFirstUnread = (res: spaces.SpacesThreadPage) => {
+        const where = threadLanding(res, org.memberId)
+        if (where.kind === 'latest' || pendingJumpRef.current || parkedTopRef.current !== null) return
+        const jumpTo = (message: spaces.Message | undefined) => {
+            if (!message || pendingJumpRef.current || parkedTopRef.current !== null) return
+            pendingJumpRef.current = { anchor: { messageId: message.id, offset: message.offset }, sought: false, settled: false }
+            setJumpNonce((n) => n + 1)
+        }
+        if (where.kind === 'reply') {
+            jumpTo(res.messages.find((m) => m.offset === where.offset))
+            return
+        }
+        const gen = windowGenRef.current
+        void invokeSpace('spaces:listThread', {
+            orgId: org.id, spaceId: space.id, rootMessageId, aroundOffset: where.offset, limit: THREAD_PAGE_WEB,
+        }).then((around) => {
+            if (gen !== windowGenRef.current || pendingJumpRef.current || parkedTopRef.current !== null) return
+            const first = around.messages.find((m) => m.offset >= where.offset && !m.deletedAt && m.author.memberId !== org.memberId)
+            if (!first) return
+            windowGenRef.current += 1
+            setMessages(around.messages)
+            oldestLoadedRef.current = around.messages[0]?.offset ?? null
+            setHasMore(around.hasMore)
+            setDetached(around.hasMoreAfter ?? false)
+            setNewerCount(0)
+            jumpTo(first)
+        }).catch(() => {})
+    }
     useEffect(() => {
         if (!visible) return
         const attempt = () => {
@@ -563,7 +601,7 @@ export function ThreadPane({
             try {
                 const offset = await resolveJumpOffset(org.id, space.id, jump.anchor)
                 const res = await invokeSpace('spaces:listThread', {
-                    orgId: org.id, spaceId: space.id, rootMessageId, aroundOffset: offset,
+                    orgId: org.id, spaceId: space.id, rootMessageId, aroundOffset: offset, limit: THREAD_PAGE_WEB,
                 })
                 if (pendingJumpRef.current !== jump) return
                 windowGenRef.current += 1

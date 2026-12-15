@@ -49,6 +49,14 @@ const MESSAGES_PAGE_DEFAULT = 100;
 
 const MESSAGES_PAGE_MAX = 200;
 
+/**
+ * A thread's page is smaller (2026-12-15, the long-thread jumping on iOS): a
+ * client opens on one page and pages either way as the reader scrolls, so no
+ * page needs to be large. Asking for more is clamped, not refused: phones
+ * already shipped ask for 200.
+ */
+const THREAD_PAGE_MAX = 50;
+
 export type NewMessage = z.infer<Routes['postMessage']['request']>;
 
 export type CreateTopicInput = z.infer<Routes['createTopic']['request']>;
@@ -202,8 +210,9 @@ export class Feed {
     }));
   }
 
-  private pageLimit(limit?: number): number {
-    return Math.min(Math.max(limit ?? MESSAGES_PAGE_DEFAULT, 1), MESSAGES_PAGE_MAX);
+  /** The page a caller gets: what it asked for, or the default, within the cap (a thread's cap is also its default). */
+  private pageLimit(limit?: number, max = MESSAGES_PAGE_MAX): number {
+    return Math.min(Math.max(limit ?? MESSAGES_PAGE_DEFAULT, 1), max);
   }
 
   async listTopics(ctx: ActorCtx, spaceId: string, includeArchived = false): Promise<TopicListing[]> {
@@ -242,10 +251,11 @@ export class Feed {
   private async pageOf(
     fetch: (window: MessageWindow) => Promise<Message[]>,
     opts?: PageOpts,
+    max = MESSAGES_PAGE_MAX,
   ): Promise<{ rows: Message[]; hasMore: boolean; hasMoreAfter: boolean; span: PageSpan }> {
     const given = [opts?.beforeOffset, opts?.afterOffset, opts?.aroundOffset].filter((v) => v !== undefined).length;
     if (given > 1) throw new HarborError('invalid_request', 'pass at most one of beforeOffset, afterOffset, aroundOffset');
-    const limit = this.pageLimit(opts?.limit);
+    const limit = this.pageLimit(opts?.limit, max);
     if (opts?.aroundOffset !== undefined) {
       // Half the window below the anchor (exclusive); the rest from the anchor
       // up (inclusive: an exclusive edge one below it) — each side fetched one
@@ -354,7 +364,7 @@ export class Feed {
   }> {
     await this.k.requireReadableSpace(ctx, spaceId);
     const root = await this.resolveRoot(spaceId, rootMessageId);
-    const { rows: replies, hasMore, hasMoreAfter } = await this.pageOf((w) => this.k.store.listThread(spaceId, root.id, w), opts);
+    const { rows: replies, hasMore, hasMoreAfter } = await this.pageOf((w) => this.k.store.listThread(spaceId, root.id, w), opts, THREAD_PAGE_MAX);
     const [foldedRoot] = await this.foldPage(spaceId, [root]);
     const mark = await this.k.store.getThreadReadMark(spaceId, root.id, ctx.memberId);
     return {
