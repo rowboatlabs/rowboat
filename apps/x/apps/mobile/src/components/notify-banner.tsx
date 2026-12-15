@@ -76,7 +76,7 @@ function Banner({ shown, onClose }: { shown: Shown; onClose: () => void }) {
     // a chat over a chat only changed its params and left the open one on screen.
     if (router.canDismiss()) router.dismissAll();
     router.push({ pathname: '/spaces/chat', params: base });
-    if (frame.threadRootId) router.push({ pathname: '/spaces/thread', params: { ...base, root: frame.threadRootId, title: 'Thread', focus: 'latest' } });
+    if (frame.threadRootId) router.push({ pathname: '/spaces/thread', params: { ...base, root: frame.threadRootId, title: 'Thread' } });
   };
   const name = frame.title.split(' · ')[0]!.replace(/ (mentioned you|replied in a thread|sent you a message)$/, '');
 

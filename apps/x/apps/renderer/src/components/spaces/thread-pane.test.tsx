@@ -516,3 +516,50 @@ describe('ThreadPane live events', () => {
         expect(fetched()).toBe(before + 1)
     })
 })
+
+// Opening lands on your first unread reply (2026-12-15, threadLanding): a reply
+// on the newest page is jumped to in place; one further back is read around
+// your mark, detached like any jump.
+describe('ThreadPane opens on the first unread reply', () => {
+    function markedOrg(readOffset: number, newest: Page) {
+        const invoke = vi.fn(async (channel: string, args: { aroundOffset?: number }) => {
+            if (channel === 'spaces:listThread') {
+                const page: Page = args.aroundOffset !== undefined ? { messages: [oldReply], hasMore: false, hasMoreAfter: true } : newest
+                return { root, topic: null, ...page, following: true, readOffset }
+            }
+            if (channel === 'spaces:topicSession') return { sessionId: null }
+            return {}
+        })
+        Object.defineProperty(window, 'ipc', { configurable: true, value: { invoke } })
+        return { calls: (channel: string) => invoke.mock.calls.filter(([c]) => c === channel) }
+    }
+
+    it('lands on the first unread reply the newest page holds, without another read', async () => {
+        const org = markedOrg(20, { messages: replies, hasMore: false })
+        mount()
+        await screen.findByText('reply 2')
+        await act(async () => {})
+        expect(scrollIntoView.mock.instances).toContain(rowOf('r2'))
+        expect(org.calls('spaces:listThread').every(([, a]) => (a as { aroundOffset?: number }).aroundOffset === undefined)).toBe(true)
+        expect(org.calls('spaces:listThread')[0]?.[1]).toMatchObject({ limit: 50 })
+    })
+
+    it('reads around the mark when the first unread is older than the newest page', async () => {
+        const org = markedOrg(1, { messages: replies, hasMore: true })
+        mount()
+        await screen.findByText('reply 0')
+        expect(org.calls('spaces:listThread').at(-1)?.[1]).toMatchObject({ aroundOffset: 2 })
+        expect(screen.queryByText('reply 2')).toBeNull()
+        expect(scrollIntoView.mock.instances).toContain(rowOf('r0'))
+        expect(screen.getByText('Jump to latest')).toBeTruthy()
+    })
+
+    it('opens a thread with nothing unread on the newest replies', async () => {
+        const org = markedOrg(21, { messages: replies, hasMore: true })
+        mount()
+        await screen.findByText('reply 2')
+        await act(async () => {})
+        expect(scrollIntoView).not.toHaveBeenCalled()
+        expect(org.calls('spaces:listThread')).toHaveLength(1)
+    })
+})

@@ -595,7 +595,7 @@ export const readThread = tool({
   description:
     'Read one flat thread: the root message, its topic row (null = a plain untitled thread; its ' +
     'documentAssetId, when set, is the file the discussion is about — read_asset it for context), and ' +
-    'the replies (each attributed to its member and acting mode), oldest first (default 50). ' +
+    'the replies (each attributed to its member and acting mode), oldest first (at most 50 per page). ' +
     'Use this to catch up before replying or to answer questions about a conversation. A reply id ' +
     'resolves to its root. When `truncated` is true, pass `beforeOffset` to page back before ' +
     'summarising a whole thread; `aroundOffset` lands on one reply, `afterOffset` pages forward.' + FORMAT_HINT,

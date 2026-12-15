@@ -184,7 +184,7 @@ function PushNavigator() {
     if (router.canDismiss()) router.dismissAll();
     // fresh: the server's messages first, not the saved ones (2026-12-14).
     router.push({ pathname: '/spaces/chat', params: { ...base, fresh: '1' } });
-    if (threadRootId) router.push({ pathname: '/spaces/thread', params: { ...base, root: threadRootId, title: 'Thread', focus: 'latest' } });
+    if (threadRootId) router.push({ pathname: '/spaces/thread', params: { ...base, root: threadRootId, title: 'Thread' } });
   }, [pending, navReady, pathname, account.orgs]);
   return null;
 }

@@ -722,3 +722,41 @@ export function messageLinkExcerpt(body: string, memberNames: ReadonlyMap<string
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 }
+
+// Opening a thread, the same on every client (2026-12-15, the long-thread
+// jumping on iOS): one page of the newest replies, never the whole thread.
+// The reader lands on their first unread reply, else on the newest; a first
+// unread older than that page is read again as the page around it. Older and
+// newer replies are paged in as the reader scrolls to either end. Harbor
+// answers at most 50 a page (CONTRACT.md, amended 2026-12-15).
+
+/** Replies a desktop/web page asks for: Harbor's cap. */
+export const THREAD_PAGE_WEB = 50;
+/** Replies a phone page asks for: a phone screen holds fewer, and each mounted row costs. */
+export const THREAD_PAGE_MOBILE = 30;
+
+export type ThreadLanding =
+  /** The newest reply: nothing unread. */
+  | { kind: 'latest' }
+  /** The first unread reply, which this page holds. */
+  | { kind: 'reply'; offset: number }
+  /** The first unread reply is older than this page: read the page around `offset` (`aroundOffset`) and land on its first reply. */
+  | { kind: 'around'; offset: number };
+
+/**
+ * Where a thread opens, from its newest page. Unread is the replies past the
+ * reader's mark that someone else wrote: your own replies are never news. A
+ * thread never read (no mark) opens at the newest reply.
+ */
+export function threadLanding(
+  page: { messages: readonly { offset: number; author: { memberId: string }; deletedAt?: string | undefined }[]; hasMore: boolean; readOffset: number | null },
+  me: string,
+): ThreadLanding {
+  const mark = page.readOffset;
+  if (mark === null) return { kind: 'latest' };
+  const unread = page.messages.find((m) => m.offset > mark && !m.deletedAt && m.author.memberId !== me);
+  const oldest = page.messages[0];
+  // The page starts past the mark, and there is more below it: the first unread is down there.
+  if (page.hasMore && oldest && oldest.offset > mark + 1) return { kind: 'around', offset: mark + 1 };
+  return unread ? { kind: 'reply', offset: unread.offset } : { kind: 'latest' };
+}

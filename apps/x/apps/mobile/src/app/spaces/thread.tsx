@@ -70,8 +70,8 @@ type ReplyRow = { message: Message; newDay: boolean };
 const replyKey = (row: ReplyRow) => row.message.id;
 
 export default function SpaceThreadScreen() {
-  const params = useLocalSearchParams<{ org: string; space: string; root: string; title: string; me: string; focus?: string }>();
-  return <SpaceThread org={params.org} space={params.space} root={params.root} me={params.me} title={params.title} focus={params.focus} onRoot={(id) => router.setParams({ root: id })} />;
+  const params = useLocalSearchParams<{ org: string; space: string; root: string; title: string; me: string }>();
+  return <SpaceThread org={params.org} space={params.space} root={params.root} me={params.me} title={params.title} onRoot={(id) => router.setParams({ root: id })} />;
 }
 
 /**
@@ -99,8 +99,8 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
   me: string;
   /** The space's name, when whoever opened the thread knew it. */
   title?: string;
-  /** 'latest' lands on the newest reply (a notification, an Activity row). */
-  focus?: string;
+  /** Under a task, 'latest' lands like any thread; otherwise a task's thread opens on the task above it. */
+  focus?: 'latest';
   /** A message link may name a reply: called with the root Harbor answered, to load again under it. */
   onRoot?: (rootMessageId: string) => void;
   task?: ThreadTask;
@@ -115,15 +115,9 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
   const client = useOrgClient(org);
 
   // Paint from cache synchronously when we can (stream-seeded root, or a
-  // thread opened earlier this session); the fetch below replaces it.
-  // Opened for the newest reply (a notification, focus=latest; 2026-12-14):
-  // saved replies can't hold the one it was about, so they are only the
-  // fallback for a slow (1.5s) or failed fetch. The root is safe to show.
-  const fromCacheFirst = focus !== 'latest';
-  const [initial] = useState(() => {
-    const peeked = peekThread(org, space, root);
-    return peeked && !fromCacheFirst ? { ...peeked, messages: undefined } : peeked;
-  });
+  // thread opened earlier this session); the fetch below replaces it. The
+  // cache is the thread's newest page, the same rows the fetch reads.
+  const [initial] = useState(() => peekThread(org, space, root));
   const [rootMessage, setRootMessage] = useState<Message | null>(initial?.root ?? null);
   const [replies, setReplies] = useState<Message[] | null>(initial?.messages ?? null);
   const [reloadKey, setReloadKey] = useState(0);
@@ -189,12 +183,6 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
   const scrollToEnd = useCallback((animated: boolean) => (scrollRef.current?.getScrollResponder() as unknown as ScrollView | undefined)?.scrollToEnd({ animated }), []);
   const composerRef = useRef<SpaceComposerHandle>(null);
   const lastOffset = useRef<number | undefined>(undefined);
-  // Land on the root (what you tapped). Scroll down only for a reply that
-  // arrives live or that you send — never because a refresh swapped the list.
-  // Opened from a notification or an Activity reply (focus=latest): you came
-  // for the newest reply, so land at the bottom and stay there while replies
-  // and previews load — until you scroll yourself. Opened by tapping a
-  // message, a thread lands on its root as before.
   // The bell's answer: a line that says what tapping it just did.
   const [note, setNote] = useState<string | null>(null);
   const noteTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -205,22 +193,65 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
   }, []);
   useEffect(() => () => { if (noteTimer.current) clearTimeout(noteTimer.current); }, []);
 
-  const pinLatest = useRef(focus === 'latest');
-  const [revealed, setRevealed] = useState(focus !== 'latest');
+  // Every thread opens the same way, here and on desktop (2026-12-15,
+  // spaces.threadLanding): on its newest page, at the first reply you haven't
+  // read, else at the newest. The screen holds that spot while rows grow
+  // (images, previews), until you scroll yourself. It used to read the whole
+  // thread on open, and on a long one every page it added moved the end it
+  // was holding: the list jumped for seconds and drew blank frames.
+  // null = where the reader scrolled; 'bottom' = the newest reply; a number = that reply's offset, at the top.
+  const landing = useRef<'bottom' | number | null>(task && focus !== 'latest' ? null : 'bottom');
+  const [revealed, setRevealed] = useState(landing.current === null);
+  const rowsRef = useRef<ReplyRow[]>([]);
+  const land = useCallback(() => {
+    const at = landing.current;
+    if (at === null) return;
+    if (at === 'bottom') scrollToEnd(false);
+    else {
+      const index = rowsRef.current.findIndex((r) => r.message.offset >= at);
+      if (index >= 0) scrollRef.current?.scrollToIndex({ index, animated: false, viewPosition: 0, viewOffset: 8 });
+      else scrollToEnd(false);
+    }
+  }, [scrollToEnd]);
   const onThreadContentSize = useCallback(() => {
-    if (!pinLatest.current) return;
+    if (landing.current === null) return;
     requestAnimationFrame(() => {
-      scrollToEnd(false);
+      land();
       requestAnimationFrame(() => setRevealed(true));
     });
-  }, [scrollToEnd]);
+  }, [land]);
+  // Never hidden for long: a list whose size never changes still shows.
+  useEffect(() => {
+    if (revealed) return;
+    const t = setTimeout(() => setRevealed(true), 600);
+    return () => clearTimeout(t);
+  }, [revealed]);
   const scrollToNewest = useCallback(() => {
+    landing.current = 'bottom';
     // After the new row is laid out — an earlier scroll aims at the old end.
     setTimeout(() => scrollToEnd(true), 120);
   }, [scrollToEnd]);
 
-  // Replies between the root and the oldest one here are still being read.
-  const [missingOlder, setMissingOlder] = useState(false);
+  // The window of replies held: older ones below it (hasOlder), and newer
+  // ones above it when it was read around your first unread (hasNewer).
+  // Each end pages in as you scroll to it. Refs for the async continuations.
+  const [hasOlder, setHasOlderState] = useState(false);
+  const [hasNewer, setHasNewerState] = useState(false);
+  const hasOlderRef = useRef(false);
+  const hasNewerRef = useRef(false);
+  const setHasOlder = (next: boolean) => {
+    hasOlderRef.current = next;
+    setHasOlderState(next);
+  };
+  const setHasNewer = (next: boolean) => {
+    hasNewerRef.current = next;
+    setHasNewerState(next);
+  };
+  const pagingOlder = useRef(false);
+  const pagingNewer = useRef(false);
+  /** Bumped when a page replaces the window: a page read for the window that left must not join the new one. */
+  const windowGen = useRef(0);
+  const landedOnce = useRef(false);
   const repliesRef = useRef<Message[] | null>(null);
   useLayoutEffect(() => {
     repliesRef.current = replies;
@@ -233,11 +264,11 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
 
   useEffect(() => {
     let cancelled = false;
-    let saved: Awaited<ReturnType<typeof loadThread>>;
-    let fallback: ReturnType<typeof setTimeout> | undefined;
-    const paintCached = () => {
-      const cached = saved;
-      if (cancelled || !cached?.messages) return;
+    // Disk cache (after a relaunch) — only if nothing better is on screen yet.
+    void Promise.all([loadThread(org, space, root), loadRoster(org, space)]).then(([cached, roster]) => {
+      if (cancelled) return;
+      if (roster) setMembers((prev) => (prev.size ? prev : new Map(roster.map((m) => [m.id, m]))));
+      if (!cached?.messages) return;
       setRootMessage((prev) => prev ?? cached.root);
       setReplies((prev) => {
         if (prev) return prev;
@@ -245,34 +276,7 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
         return cached.messages!;
       });
       setFollowState((prev) => prev ?? (cached.following === null ? null : cached.following ? 'notify' : 'followed'));
-    };
-    // Disk cache (after a relaunch) — only if nothing better is on screen yet.
-    void Promise.all([loadThread(org, space, root), loadRoster(org, space)]).then(([cached, roster]) => {
-      if (cancelled) return;
-      if (roster) setMembers((prev) => (prev.size ? prev : new Map(roster.map((m) => [m.id, m]))));
-      saved = cached;
-      if (fromCacheFirst) paintCached();
-      else fallback = setTimeout(paintCached, 1_500);
     });
-    // The server answers with the newest replies only, and a thread is read
-    // from its root: past a page, the first replies were missing under it with
-    // nothing to say so (2026-12-14). Read back to the first one.
-    const readOlder = async (from: number) => {
-      let before = from;
-      try {
-        for (;;) {
-          const page = await client.listThread(space, root, { beforeOffset: before, limit: 200 });
-          if (cancelled) return;
-          const at = before;
-          setReplies((prev) => prev && withOlder(prev, page.messages, at));
-          if (!page.hasMore || page.messages.length === 0) break;
-          before = page.messages[0]!.offset;
-        }
-        setMissingOlder(false);
-      } catch {
-        // The skeleton stays where they belong; coming back to the app reads again.
-      }
-    };
     // Names don't block the thread: each request lands on its own.
     client
       .listMembers(space)
@@ -291,9 +295,10 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
       .assetHistory(space, { limit: 200 })
       .then((list) => !cancelled && setChangeSets(list))
       .catch(() => {});
+    const gen = windowGen.current;
     client
-      .listThread(space, root)
-      .then((thread) => {
+      .listThread(space, root, { limit: spaces.THREAD_PAGE_MOBILE })
+      .then(async (thread) => {
         if (cancelled) return;
         // A message link may name a reply (2026-11-10); the server answers with
         // its root. Live replies, read marks and sends key on the root, so take
@@ -305,27 +310,97 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
         const freshLast = thread.messages.at(-1)?.offset ?? thread.root.offset;
         setRootMessage((prev) => keep(prev, thread.root));
         setTopic(thread.topic);
-        // Keep anything live delivered after the server's snapshot.
-        // Rows the cache already drew right are left alone (2026-12-14).
-        const oldest = withLatest(repliesRef.current, thread.messages)[0]?.offset;
-        setReplies((prev) => keepList(prev, withLatest(prev, thread.messages)));
-        setMissingOlder(thread.hasMore);
-        if (thread.hasMore && oldest) void readOlder(oldest);
         setFollowState(followStateOf(thread));
         noteFollowState(org, space, root, followStateOf(thread));
         lastOffset.current = Math.max(lastOffset.current ?? 0, freshLast);
+        // A window read around your first unread floats below the newest page: it stays as it is.
+        if (gen !== windowGen.current || hasNewerRef.current) return;
+        const first = !landedOnce.current;
+        landedOnce.current = true;
+        const where = first && landing.current !== null ? spaces.threadLanding(thread, me) : null;
+        if (where?.kind === 'around') {
+          const around = await client.listThread(space, root, { aroundOffset: where.offset, limit: spaces.THREAD_PAGE_MOBILE }).catch(() => null);
+          if (cancelled || gen !== windowGen.current) return;
+          // Still the reader's to place, and the page arrived: it replaces the window.
+          if (around && landing.current !== null) {
+            windowGen.current += 1;
+            const firstUnread = around.messages.find((m) => m.offset >= where.offset && !m.deletedAt && m.author.memberId !== me);
+            landing.current = firstUnread?.offset ?? 'bottom';
+            setReplies(around.messages);
+            setHasOlder(around.hasMore);
+            setHasNewer(around.hasMoreAfter ?? false);
+            return;
+          }
+        }
+        if (where?.kind === 'reply') landing.current = where.offset;
+        // Keep anything live delivered after the server's snapshot, and the
+        // older pages you already scrolled to. Rows the cache already drew
+        // right are left alone (2026-12-14).
+        const prev = repliesRef.current;
+        const merged = withLatest(prev, thread.messages);
+        const keptOlder = thread.messages.length > 0 && merged[0] !== undefined && merged[0].offset < thread.messages[0]!.offset;
+        setReplies((current) => keepList(current, withLatest(current, thread.messages)));
+        setHasOlder(keptOlder && !first ? hasOlderRef.current : thread.hasMore);
+        // A thread whose newest page lands nothing new keeps its size, so land here too.
+        requestAnimationFrame(() => land());
       })
       .catch((err) => {
         if (cancelled) return;
-        paintCached();
         setError(err instanceof Error ? err.message : String(err));
       });
     return () => {
       cancelled = true;
-      if (fallback) clearTimeout(fallback);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- onRoot is the caller's inline closure and fromCacheFirst is fixed; loads per root, and again on resume
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- onRoot is the caller's inline closure; loads per root, and again on resume
   }, [client, org, space, root, reloadKey]);
+
+  // Scroll up: the page before the oldest reply held, added above it. The
+  // list keeps what you are looking at in place (maintainVisibleContentPosition).
+  const loadOlder = useCallback(async () => {
+    const oldest = withoutPending(repliesRef.current ?? [])[0];
+    if (!oldest || !hasOlderRef.current || pagingOlder.current) return;
+    pagingOlder.current = true;
+    const gen = windowGen.current;
+    try {
+      const page = await client.listThread(space, root, { beforeOffset: oldest.offset, limit: spaces.THREAD_PAGE_MOBILE });
+      if (gen !== windowGen.current) return;
+      setReplies((prev) => prev && withOlder(prev, page.messages, oldest.offset));
+      setHasOlder(page.hasMore);
+    } catch {
+      // The next scroll to the top tries again.
+    } finally {
+      pagingOlder.current = false;
+    }
+  }, [client, space, root]);
+  // Scroll down a window read around your first unread: the page after the
+  // newest reply held. Reaching the newest joins the live thread again.
+  const loadNewer = useCallback(async () => {
+    const newest = lastConfirmedOffset(repliesRef.current);
+    if (newest === undefined || !hasNewerRef.current || pagingNewer.current) return;
+    pagingNewer.current = true;
+    const gen = windowGen.current;
+    try {
+      const page = await client.listThread(space, root, { afterOffset: newest, limit: spaces.THREAD_PAGE_MOBILE });
+      if (gen !== windowGen.current) return;
+      setReplies((prev) => prev && [...prev, ...page.messages.filter((m) => m.offset > newest && !prev.some((p) => p.id === m.id))]);
+      setHasNewer(page.hasMoreAfter ?? false);
+    } catch {
+      // The next scroll to the bottom tries again.
+    } finally {
+      pagingNewer.current = false;
+    }
+  }, [client, space, root]);
+  // Sending from a window that floats below the newest replies: the newest
+  // page replaces it first, so your reply lands under the ones before it.
+  const joinLatest = useCallback(async () => {
+    if (!hasNewerRef.current) return;
+    const page = await client.listThread(space, root, { limit: spaces.THREAD_PAGE_MOBILE });
+    windowGen.current += 1;
+    setReplies(page.messages);
+    setHasOlder(page.hasMore);
+    setHasNewer(false);
+    landing.current = 'bottom';
+  }, [client, space, root]);
 
   // Deleted replies vanish (Slack) — they anchor nothing.
   const visibleReplies = useMemo(
@@ -342,12 +417,16 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
       }) ?? [],
     [visibleReplies, rootMessage],
   );
+  rowsRef.current = rows;
+  // A window doesn't hold the whole thread: the root counts its replies.
+  const replyTotal = hasOlder || hasNewer ? Math.max(rootMessage?.replyCount ?? 0, rows.length) : rows.length;
 
-  // Write-through: whatever is on screen is what the next open paints.
+  // Write-through: the next open paints the newest page from here. Never a
+  // window read around an unread reply: the cache is the thread's newest end.
   useEffect(() => {
     // Pending sends (2026-11-13) are never saved: they have no real id yet.
-    if (rootMessage && replies) saveThread(org, space, { root: rootMessage, messages: withoutPending(replies), following: followState === null ? null : followState === 'notify' });
-  }, [org, space, rootMessage, replies, followState]);
+    if (rootMessage && replies && !hasNewer) saveThread(org, space, { root: rootMessage, messages: withoutPending(replies).slice(-spaces.THREAD_PAGE_MOBILE), following: followState === null ? null : followState === 'notify' });
+  }, [org, space, rootMessage, replies, followState, hasNewer]);
 
   useEffect(() => {
     if (replies === null) return;
@@ -381,13 +460,16 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
           // A chart proposal's card follows its proposal the same way.
           noteProposals(org, [event.proposal]);
         } else if (event.type === 'message' && event.message.threadRoot === root) {
+          // A window read around your first unread doesn't reach the newest
+          // replies: this one is paged in when you scroll down to it.
+          if (hasNewerRef.current) return;
           setReplies((prev) => {
             if (!prev || prev.some((m) => m.id === event.message.id)) return prev;
             // Your own echo may take its pending copy's place (2026-11-13).
             const next = foldLive(prev, event.message);
-            // Under a task the screen stays where it is: the line a change writes here arrives
-            // just as the person is looking at the task they changed, at the top (2026-12-01).
-            if (next.length > prev.length && !task) scrollToNewest();
+            // Only while you are at the newest reply: scrolled up, or under a
+            // task you are looking at, the screen stays where it is (2026-12-01).
+            if (next.length > prev.length && landing.current === 'bottom') scrollToNewest();
             return next;
           });
         } else if (event.type === 'message_deleted') {
@@ -499,6 +581,7 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
     // faded, settled by the server's message or removed on failure. Follow-ups
     // and invocations still read only the server's message.
     const pending = withPendingSecrets({ ...pendingMessage(space, me, body, root), ...(toPeople ? { peopleOnly: true as const } : {}) }, extras.secrets, secretReaders(body, directWith));
+    await joinLatest().catch(() => {});
     setReplies((prev) => (prev ? [...prev, pending] : prev));
     scrollToNewest();
     try {
@@ -871,10 +954,23 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
           data={rows}
           renderItem={renderRow}
           keyExtractor={replyKey}
-          windowSize={7}
-          maxToRenderPerBatch={5}
+          // A page mounts whole, so the spot it lands on is measured, not guessed.
+          initialNumToRender={spaces.THREAD_PAGE_MOBILE}
+          windowSize={11}
+          maxToRenderPerBatch={10}
           onContentSizeChange={onThreadContentSize}
-          onScrollBeginDrag={() => { pinLatest.current = false; }}
+          onScrollBeginDrag={() => { landing.current = null; }}
+          // Older replies come in above what you are reading without moving it.
+          maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
+          onStartReached={hasOlder ? () => void loadOlder() : undefined}
+          onStartReachedThreshold={1}
+          onEndReached={hasNewer ? () => void loadNewer() : undefined}
+          onEndReachedThreshold={1}
+          onScrollToIndexFailed={({ index, averageItemLength }) => {
+            // Not measured yet: get close, then land once it is.
+            scrollRef.current?.scrollToOffset({ offset: index * averageItemLength, animated: false });
+            requestAnimationFrame(() => land());
+          }}
           contentInsetAdjustmentBehavior="automatic"
           keyboardDismissMode="interactive"
           keyboardShouldPersistTaps="handled"
@@ -883,7 +979,7 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
           contentContainerStyle={{ paddingVertical: 12 }}
           // The agents at work in the thread, at its end where the reply will land (2026-12-07, desktop #1518).
           ListFooterComponent={
-            <AgentActivity invocations={invocations} threadRootId={root} profiles={profiles} memberNames={memberNames} me={me} isAdmin={isAdmin} canStop={canStop} client={client} onUpdated={foldInvocation} />
+            hasNewer ? <SkeletonMessages count={2} /> : <AgentActivity invocations={invocations} threadRootId={root} profiles={profiles} memberNames={memberNames} me={me} isAdmin={isAdmin} canStop={canStop} client={client} onUpdated={foldInvocation} />
           }
           ListHeaderComponent={
             <>
@@ -948,7 +1044,7 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
                     style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 28, marginTop: task ? 0 : 8, paddingLeft: 18, paddingRight: 16, paddingTop: 8, paddingBottom: 4 }}
                   >
                     <Text style={{ fontSize: 12, fontWeight: '600', color: colors.secondaryLabel }}>
-                      {visibleReplies.length} {visibleReplies.length === 1 ? 'reply' : 'replies'}
+                      {replyTotal} {replyTotal === 1 ? 'reply' : 'replies'}
                     </Text>
                     <View style={{ flex: 1, height: StyleSheet.hairlineWidth * 2, backgroundColor: colors.isDark ? 'rgba(242,239,233,0.22)' : 'rgba(28,27,25,0.22)' }} />
                   </View>
@@ -956,7 +1052,8 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
               ) : null}
               {/* Root painted from the stream; replies still on their way. */}
               {rootMessage && replies === null && !error ? <SkeletonMessages count={3} /> : null}
-              {missingOlder ? <SkeletonMessages count={2} /> : null}
+              {/* Older replies, read as you scroll up to them. */}
+              {hasOlder ? <SkeletonMessages count={2} /> : null}
             </>
           }
         />
