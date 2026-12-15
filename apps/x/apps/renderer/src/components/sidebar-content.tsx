@@ -136,6 +136,7 @@ const SERVICE_LABELS: Record<string, string> = {
   calendar: "Syncing Calendar",
   fireflies: "Syncing Fireflies",
   granola: "Syncing Granola",
+  spaces: "Syncing Spaces",
   graph: "Updating knowledge",
   voice_memo: "Processing voice memo",
   email_labeling: "Labeling emails",

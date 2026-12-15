@@ -154,7 +154,7 @@ const SlackErrorKindSchema = z.enum([
 
 const KnowledgeSourceConfigSchema = z.object({
   id: z.string(),
-  provider: z.enum(['gmail', 'meeting', 'voice_memo', 'slack', 'github', 'linear']),
+  provider: z.enum(['gmail', 'meeting', 'voice_memo', 'slack', 'spaces', 'github', 'linear']),
   enabled: z.boolean(),
   artifactDir: z.string(),
   syncMode: z.enum(['file', 'poll', 'event', 'manual']).default('file'),
