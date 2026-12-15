@@ -526,6 +526,34 @@ export const createInvite = tool({
 
 // --- reading ------------------------------------------------------------------
 
+/**
+ * How a read answers (2026-12-15). `json`, the default, is the objects the
+ * apps render from. `text` is one line per message: time, author, text and
+ * the ids an agent needs to go further. A 100-message read is ~22% message
+ * text as JSON; in a SlackBench ablation on desktop @rowboat, text read 2.3x
+ * fewer characters and ~20% fewer input tokens for the same answers.
+ */
+export const ReadFormat = z.enum(['json', 'text']);
+export type ReadFormat = z.infer<typeof ReadFormat>;
+const FORMAT_HINT = ' Pass `format: "text"` to get one line per message (time, author, text, ids) instead of full objects: far fewer tokens, for when you are reading rather than acting on one message\'s fields.';
+/**
+ * Rowboat's own agents (the desktop assistant and each space's agent) read
+ * as text unless they ask for JSON (2026-12-15); other agents keep the JSON
+ * default. One place, so both hosts agree on which tools and on the default.
+ */
+export const textReadToolNames: ReadonlySet<string> = new Set(['read_stream', 'read_thread', 'search_space']);
+export function preferTextReads(name: string, args: Record<string, unknown>): Record<string, unknown> {
+  return textReadToolNames.has(name) && args.format === undefined ? { ...args, format: 'text' } : args;
+}
+
+/** A read answered as text: the lines, and the same paging flags as the JSON answer. */
+export const TextRead = z.object({
+  format: z.literal('text'),
+  text: z.string(),
+  truncated: z.boolean(),
+  truncatedAfter: z.boolean(),
+});
+
 export const readStream = tool({
   name: 'read_stream',
   description:
@@ -537,7 +565,7 @@ export const readStream = tool({
     'around one message (a link, an activity item), pass its `offset` as `aroundOffset`; ' +
     '`truncatedAfter` then says newer messages exist above the window (page forward with `afterOffset`). ' +
     'Pass `includeReplies` to read the whole conversation in time order: every reply lists at its own ' +
-    'offset, with `threadRoot` naming its thread.',
+    'offset, with `threadRoot` naming its thread.' + FORMAT_HINT,
   input: z.object({
     spaceId: SpaceId,
     /** Page back: only messages with offset below this. */
@@ -549,15 +577,17 @@ export const readStream = tool({
     limit: z.number().int().positive().max(200).optional(),
     /** Also list every reply at its own offset (the conversation in time order); each carries `threadRoot`. */
     includeReplies: z.boolean().optional(),
+    /** `text`: one line per message instead of full objects (2026-12-15). Default `json`. */
+    format: ReadFormat.optional(),
   }),
-  output: z.object({
+  output: z.union([z.object({
     messages: z.array(Message),
     topics: z.array(Topic),
     /** True when older messages exist beyond the returned window. */
     truncated: z.boolean(),
     /** True when newer messages exist above the returned window (only after aroundOffset / afterOffset). */
     truncatedAfter: z.boolean(),
-  }),
+  }), TextRead]),
 });
 
 export const readThread = tool({
@@ -568,7 +598,7 @@ export const readThread = tool({
     'the replies (each attributed to its member and acting mode), oldest first (default 50). ' +
     'Use this to catch up before replying or to answer questions about a conversation. A reply id ' +
     'resolves to its root. When `truncated` is true, pass `beforeOffset` to page back before ' +
-    'summarising a whole thread; `aroundOffset` lands on one reply, `afterOffset` pages forward.',
+    'summarising a whole thread; `aroundOffset` lands on one reply, `afterOffset` pages forward.' + FORMAT_HINT,
   input: z.object({
     spaceId: SpaceId,
     /** The thread root message id (from read_stream, list_topics, or a message link). */
@@ -577,14 +607,16 @@ export const readThread = tool({
     afterOffset: z.number().int().nonnegative().optional(),
     aroundOffset: z.number().int().positive().optional(),
     limit: z.number().int().positive().max(200).optional(),
+    /** `text`: one line per message instead of full objects (2026-12-15). Default `json`. */
+    format: ReadFormat.optional(),
   }),
-  output: z.object({
+  output: z.union([z.object({
     root: Message,
     topic: Topic.nullable(),
     messages: z.array(Message),
     truncated: z.boolean(),
     truncatedAfter: z.boolean(),
-  }),
+  }), TextRead]),
 });
 
 export const searchSpace = tool({
@@ -600,7 +632,7 @@ export const searchSpace = tool({
     '(threadRootId — feed it to read_thread for context); asset hits carry the assetId for ' +
     'read_asset and the path for display. A truncated flag means more hits existed than limit — refine the query ' +
     'rather than raising the limit. Use before posting a new root to avoid duplicating a ' +
-    'conversation, and to locate files without listing everything.',
+    'conversation, and to locate files without listing everything.' + FORMAT_HINT,
   input: z.object({
     /** One space; omit it to search every space you are in (2026-12-10). Every hit says which. */
     spaceId: SpaceId.optional(),
@@ -609,8 +641,14 @@ export const searchSpace = tool({
     kinds: z.array(SearchKind).optional(),
     /** Per-category cap, default 10. */
     limit: SearchLimit.optional(),
+    /** `text`: one line per message instead of full objects (2026-12-15). Default `json`. */
+    format: ReadFormat.optional(),
   }),
-  output: SearchResults,
+  output: z.union([SearchResults, z.object({
+    format: z.literal('text'),
+    text: z.string(),
+    truncated: SearchResults.shape.truncated,
+  })]),
 });
 
 // --- messages -----------------------------------------------------------------

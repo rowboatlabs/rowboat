@@ -36,7 +36,7 @@ Three pnpm workspace packages under `packages/`:
 | `policy.ts` | who may do what — pure decisions over facts the core loads; `enforce` throws |
 | `store.ts`, `pg-store.ts` | the data boundary and its one driver; `PgStore.transaction(fn)` for an org-level all-or-nothing write the caller shares (`directory.ts`); `sql.ts` (node-postgres), `sql-pglite.ts` (Postgres in-process) |
 | `migrations.ts` | the append-only schema ladder |
-| `http.ts`, `ws.ts`, `mcp.ts` | the three faces; `origin.ts` (the public origin behind the proxy); `cors.ts` (the browser origins the render face and the apex answer); `session.ts` (the web app's session cookie: minting it, and when a request may use it) |
+| `http.ts`, `ws.ts`, `mcp.ts` | the three faces; `mcp-text.ts` (the `text` answer of the agent face's reads, 2026-12-15); `origin.ts` (the public origin behind the proxy); `cors.ts` (the browser origins the render face and the apex answer); `session.ts` (the web app's session cookie: minting it, and when a request may use it) |
 | `auth.ts`, `auth-oidc.ts` | the drivers, `bindAuth` / `OrgAuth` (which resolves agent keys, and since 2026-12-10 Replicas workspace tokens, ahead of any driver), `authenticateRequest`, the RFC 9728 helpers; `consent.ts` (the login page); `agent-keys.ts` (minting and hashing an agent key) |
 | `runtime.ts` | `buildOrgRuntime` — the one assembly of an org |
 | `billing.ts` | billing for managed agents (2026-11-04): the `BillingAccounts` Harbor reports to and asks, and its HTTP client for rowboatx-backend's internal routes; `core/hosting.ts` owns when it is called |

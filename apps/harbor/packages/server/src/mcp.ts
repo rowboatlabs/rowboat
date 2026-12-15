@@ -2,13 +2,14 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
-import { agentOnlyMcpToolNames, mcpTools, NewPoll, type ActingMode, type ReadAssetResult, type ActivityItem, type ActivityKind, type SearchKind, relabelMentions, type Message, type Task, type NewTask, type TaskPatch, type TaskStatus, type ChartOp, type ChartTemplateId, type CalendarEntry, type CalendarEntryPatch, type Invocation, type NewCalendarEntry } from '@rowboat/spaces-protocol';
+import { agentOnlyMcpToolNames, mcpTools, NewPoll, type ActingMode, type ReadAssetResult, type ActivityItem, type ActivityKind, type SearchKind, type ReadFormat, relabelMentions, type Message, type Task, type NewTask, type TaskPatch, type TaskStatus, type ChartOp, type ChartTemplateId, type CalendarEntry, type CalendarEntryPatch, type Invocation, type NewCalendarEntry } from '@rowboat/spaces-protocol';
 import { z } from 'zod';
 import { authenticateRequest, wwwAuthenticate, type OrgAuth } from './auth.js';
 import { HarborError } from './errors.js';
 import { publicOriginOf } from './origin.js';
 import type { ActorCtx, HarborService } from './service.js';
 import type { CompleteSetupInput } from './core/super-agents.js';
+import { searchText, streamText, threadText } from './mcp-text.js';
 
 // The agent face (CONTRACT.md decision 5): the protocol tools served over
 // MCP streamable HTTP at /mcp. Every call is attributed as the token's member;
@@ -104,6 +105,11 @@ function buildMcpServer(service: HarborService, actor: McpActor, origin: string)
  * and which calls its tools through this exact path, so it can do nothing a
  * member on /mcp cannot (no privileged path).
  */
+function isTextRead(result: unknown): result is { format: 'text'; text: string } {
+  return typeof result === 'object' && result !== null && (result as { format?: unknown }).format === 'text'
+    && typeof (result as { text?: unknown }).text === 'string';
+}
+
 export async function runMcpTool(
   service: HarborService,
   actor: McpActor,
@@ -121,8 +127,10 @@ export async function runMcpTool(
   }
   try {
     const result = await dispatch(service, actor, name, parsed.data);
+    // A text read (2026-12-15) is read as is: its lines, not a JSON string with escaped newlines.
+    const text = isTextRead(result) ? result.text : JSON.stringify(result, null, 2);
     return {
-      content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }, ...binaryNote(origin, name, parsed.data, result)],
+      content: [{ type: 'text' as const, text }, ...binaryNote(origin, name, parsed.data, result)],
       structuredContent: result as Record<string, unknown>,
     };
   } catch (err) {
@@ -359,7 +367,7 @@ async function dispatch(
       };
     }
     case 'read_stream': {
-      const a = args as { spaceId: string; beforeOffset?: number; afterOffset?: number; aroundOffset?: number; limit?: number; includeReplies?: boolean };
+      const a = args as { spaceId: string; beforeOffset?: number; afterOffset?: number; aroundOffset?: number; limit?: number; includeReplies?: boolean; format?: ReadFormat };
       const { messages, topics, hasMore, hasMoreAfter } = await service.listStream(ctx, a.spaceId, {
         ...(a.includeReplies ? { replies: true } : {}),
         ...(a.beforeOffset !== undefined ? { beforeOffset: a.beforeOffset } : {}),
@@ -371,10 +379,12 @@ async function dispatch(
       const spaceNames = await spaceNamesFor(service, ctx);
       // Truncation is stated, never silent: the tool description tells the
       // agent to page back with beforeOffset before summarising.
-      return { messages: messages.map((m) => relabel(m, names, spaceNames)), topics, truncated: hasMore, truncatedAfter: hasMoreAfter };
+      const relabelled = messages.map((m) => relabel(m, names, spaceNames));
+      if (a.format === 'text') return { format: 'text', text: streamText(relabelled, topics, names, hasMore, hasMoreAfter), truncated: hasMore, truncatedAfter: hasMoreAfter };
+      return { messages: relabelled, topics, truncated: hasMore, truncatedAfter: hasMoreAfter };
     }
     case 'read_thread': {
-      const a = args as { spaceId: string; rootMessageId: string; beforeOffset?: number; afterOffset?: number; aroundOffset?: number; limit?: number };
+      const a = args as { spaceId: string; rootMessageId: string; beforeOffset?: number; afterOffset?: number; aroundOffset?: number; limit?: number; format?: ReadFormat };
       const { root, topic, messages, hasMore, hasMoreAfter } = await service.listThread(ctx, a.spaceId, a.rootMessageId, {
         ...(a.beforeOffset !== undefined ? { beforeOffset: a.beforeOffset } : {}),
         ...(a.afterOffset !== undefined ? { afterOffset: a.afterOffset } : {}),
@@ -383,6 +393,10 @@ async function dispatch(
       });
       const names = await rosterNames(service, ctx, a.spaceId);
       const spaceNames = await spaceNamesFor(service, ctx);
+      if (a.format === 'text') {
+        const text = threadText(relabel(root, names, spaceNames), topic, messages.map((m) => relabel(m, names, spaceNames)), names, hasMore, hasMoreAfter);
+        return { format: 'text', text, truncated: hasMore, truncatedAfter: hasMoreAfter };
+      }
       return { root: relabel(root, names, spaceNames), topic, messages: messages.map((m) => relabel(m, names, spaceNames)), truncated: hasMore, truncatedAfter: hasMoreAfter };
     }
     case 'read_activity': {
@@ -714,11 +728,15 @@ async function dispatch(
     case 'delete_agent':
       return service.superAgentDelete(ctx, args as { spaceId: string; threadRootId: string; agentId: string; reason: string });
     case 'search_space': {
-      const a = args as { spaceId?: string; query: string; kinds?: SearchKind[]; limit?: number };
-      return service.search(ctx, a.spaceId, a.query, {
+      const a = args as { spaceId?: string; query: string; kinds?: SearchKind[]; limit?: number; format?: ReadFormat };
+      const found = await service.search(ctx, a.spaceId, a.query, {
         ...(a.kinds !== undefined ? { kinds: a.kinds } : {}),
         ...(a.limit !== undefined ? { limit: a.limit } : {}),
       });
+      if (a.format !== 'text') return found;
+      // A search spans spaces, so authors are named from the whole org.
+      const names = new Map((await service.listOrgMembers(ctx)).map((m) => [m.id, m.displayName]));
+      return { format: 'text', text: searchText(found, names, await spaceNamesFor(service, ctx)), truncated: found.truncated };
     }
     default:
       throw new HarborError('invalid_request', `unknown tool ${name}`);
