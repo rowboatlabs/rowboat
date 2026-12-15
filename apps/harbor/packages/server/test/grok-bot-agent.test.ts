@@ -107,14 +107,13 @@ describe('Grok Bot, woken through its routine’s webhook', () => {
     expect(r.status).toBe(401);
   });
 
-  it('waits, without failing, while it has no wake URL', async () => {
+  it('says at once that it isn’t set up, while it has no wake URL', async () => {
     const { invocationId } = await ask('anything yet?');
-    await new Promise((r) => setTimeout(r, 200));
-    expect((await invocation(invocationId))?.state).toBe('pending');
+    const failed = await until(async () => { const i = await invocation(invocationId); return i?.state === 'failed' ? i : undefined; }, 'the failure');
+    expect(failed.error).toMatch(/^it isn’t set up yet\. Its owner can add the Grok webhook URL and key/);
     expect(xai.calls).toHaveLength(0);
-    // The run's own check-in still finds it.
-    const client = await keyed(grok.key);
-    await client.callTool({ name: 'update_invocation', arguments: { invocationId, state: 'done' } });
+    const test = await as('dev-ramnique').post(`/v1/agents/${grok.agent.id}/credential/test`);
+    expect(test).toMatchObject({ status: 400, body: { message: 'Add the Grok webhook URL and key first.' } });
   });
 
   it('takes the URL and key once the routine exists, refusing one that is not public', async () => {
@@ -124,6 +123,17 @@ describe('Grok Bot, woken through its routine’s webhook', () => {
     wakeTransport.allowPrivate = true;
     const set = await as('dev-ramnique').put(`/v1/agents/${grok.agent.id}/credential`, { secret: `${xai.url}/routines/r1/webhook grok-key-good` });
     expect(set.status).toBe(200);
+    // Its owner sees where it points, not the key's last characters.
+    expect(set.body.credential.hint).toBe(new URL(xai.url).host);
+  });
+
+  it('Send test wakes the routine with no work, and only its owner may send one', async () => {
+    const before = xai.calls.length;
+    expect(await as('dev-ramnique').post(`/v1/agents/${grok.agent.id}/credential/test`)).toMatchObject({ status: 200, body: { ok: true } });
+    expect(xai.calls).toHaveLength(before + 1);
+    expect(xai.calls.at(-1)!.body).toMatchObject({ test: true });
+    expect(xai.calls.at(-1)!.body.invocationId).toBeUndefined();
+    expect((await as('dev-harsh').post(`/v1/agents/${grok.agent.id}/credential/test`)).status).toBe(403);
   });
 
   it('wakes the routine with a pointer to the work, and the run answers in the thread', async () => {
@@ -151,6 +161,8 @@ describe('Grok Bot, woken through its routine’s webhook', () => {
     await as('dev-ramnique').put(`/v1/agents/${grok.agent.id}/credential`, { secret: `${xai.url}/routines/r1/webhook grok-key-revoked` });
     const { invocationId } = await ask('again');
     const failed = await until(async () => { const i = await invocation(invocationId); return i?.state === 'failed' ? i : undefined; }, 'the failure');
-    expect(failed.error).toMatch(/Couldn’t wake the Grok Bot routine/);
+    expect(failed.error).toBe('Grok rejected the webhook key. Its owner can paste the key again on its page in Agents.');
+    const test = await as('dev-ramnique').post(`/v1/agents/${grok.agent.id}/credential/test`);
+    expect(test).toMatchObject({ status: 400, body: { message: 'Grok rejected the webhook key. Its owner can paste the key again on its page in Agents.' } });
   });
 });

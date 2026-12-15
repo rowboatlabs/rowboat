@@ -21,7 +21,7 @@ export class WakeError extends Error {
     message: string,
     /** The far side refused our credentials: a 401 or 403. */
     readonly refused = false,
-    /** Stop: the address is unusable, or a 410 or 413. */
+    /** Stop: the address is unusable, or a 404, 410 or 413. */
     readonly gone = false,
   ) {
     super(message);
@@ -83,7 +83,8 @@ export async function postJson(url: string, body: unknown, headers: Record<strin
   const reply = await res.text().catch(() => '');
   if (res.status >= 300 && res.status < 400) throw new WakeError('The wake address redirected; it must answer itself.', false, true);
   if (res.status === 401 || res.status === 403) throw new WakeError(`The wake address refused the token (${res.status}).`, true);
-  if (res.status === 410 || res.status === 413) throw new WakeError(`The wake address answered ${res.status}.`, false, true);
+  // A 404 is a URL pasted wrong or a routine deleted (2026-12-15): retrying won't help, its owner must fix it.
+  if (res.status === 404 || res.status === 410 || res.status === 413) throw new WakeError(`The wake address answered ${res.status}.`, false, true);
   if (res.status < 200 || res.status >= 300) throw new WakeError(`The wake address answered ${res.status}${reply ? `: ${reply.slice(0, 200)}` : ''}.`);
   return { status: res.status, text: reply };
 }

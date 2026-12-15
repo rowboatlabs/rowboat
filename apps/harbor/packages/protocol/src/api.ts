@@ -1215,6 +1215,17 @@ export const routes = {
     response: z.object({ credential: AgentCredential }),
   },
   /**
+   * Test a platform agent's saved credential (2026-12-15, Grok Bot's Send
+   * test): its owner only. A Grok Bot's routine is woken with no work. 200
+   * when the far side took it; otherwise invalid_request saying what to fix.
+   */
+  testAgentCredential: {
+    method: 'POST',
+    path: '/v1/agents/:agentId/credential/test',
+    params: z.object({ agentId: MemberId }),
+    response: z.object({ ok: z.literal(true) }),
+  },
+  /**
    * Rename an agent (spec §4 Agent members, amended 2026-10-21): its owner
    * only, app only like the rest of an agent's settings. Folded to one line,
    * at least one character; the same name is a no-op. No event: rosters carry

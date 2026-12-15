@@ -42,56 +42,102 @@ export function wakeText(env: ConnectorEnv, invocation: Invocation): string {
     'Read it with list_my_invocations on the Rowboat connector.';
 }
 
+/**
+ * What its owner sees of the saved credential (2026-12-15, Harshvardhan: the
+ * key's last characters said nothing): the webhook URL's host, which fits the
+ * hint's 16 characters, or its end when it doesn't.
+ */
+export function webhookHint(secret: string): string {
+  try {
+    const host = new URL(parseWebhookCredential(secret).url).host;
+    return host.length <= 16 ? host : `…${host.slice(-15)}`;
+  } catch {
+    return '…';
+  }
+}
+
+/**
+ * The words a person reads after "Grok Bot couldn't finish:" (2026-12-15,
+ * Harshvardhan: "errors read like logs"): what went wrong and what to do
+ * next, never a status code or a URL.
+ */
+export const WAKE_WORDS = {
+  notSetUp: 'it isn’t set up yet. Its owner can add the Grok webhook URL and key on its page in Agents.',
+  refused: 'Grok rejected the webhook key. Its owner can paste the key again on its page in Agents.',
+  gone: 'the Grok webhook URL doesn’t work. Its owner can copy it again from the Grok routine and paste it on its page in Agents.',
+  unreachable: 'Grok’s webhook didn’t answer. Try again in a minute; if it keeps happening, check the webhook URL on its page.',
+  unclaimed: 'the Grok routine didn’t pick this up. Check that the routine has the Rowboat prompt and its Rowboat connector is on.',
+  quiet: 'Grok stopped reporting on this without finishing.',
+} as const;
+
+/** A wake failure in a person's words, for errors that reach the thread or the agent's page. */
+function wakeWords(err: unknown): string {
+  if (err instanceof WakeError) return err.refused ? WAKE_WORDS.refused : err.gone ? WAKE_WORDS.gone : WAKE_WORDS.unreachable;
+  return WAKE_WORDS.unreachable;
+}
+
 export function webhookPlatform(opts: { tickMs?: number } = {}): ConnectorPlatform {
   return {
     async verify(secret) {
       const { url } = parseWebhookCredential(secret);
       const problem = await unsafeAddress(url);
-      if (problem) throw new HarborError('invalid_request', `the URL ${problem}`);
+      if (problem) throw new HarborError('invalid_request', `The webhook URL ${problem}.`);
+    },
+    hint: webhookHint,
+    // Send test (2026-12-15): a wake that names no work, so the routine runs, finds nothing and stops.
+    async test(env) {
+      let secret: string;
+      try {
+        secret = await env.credential();
+      } catch {
+        throw new HarborError('invalid_request', 'Add the Grok webhook URL and key first.');
+      }
+      const { url, token } = parseWebhookCredential(secret);
+      try {
+        await postJson(url, { text: `Rowboat: a test from ${env.agent.displayName}'s setup. There is no work; check list_my_invocations and stop.`, test: true }, { authorization: `Bearer ${token}` });
+      } catch (err) {
+        if (err instanceof WakeError && err.refused) await env.rejectCredential(err.message).catch(() => false);
+        throw new HarborError('invalid_request', capitalised(wakeWords(err)));
+      }
     },
     start: (env) => startWaking(env, opts),
   };
 }
 
+const capitalised = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
 function startWaking(env: ConnectorEnv, opts: { tickMs?: number }): RunningConnector {
-  const noun = 'the Grok Bot routine';
   const wakes = new Map<string, number>();
   let stopped = false;
   let running: Promise<void> | undefined;
 
-  /** True when delivered; false when there is nowhere to deliver yet. */
-  const wake = async (invocation: Invocation): Promise<boolean> => {
-    let secret: string;
-    try {
-      secret = await env.credential();
-    } catch {
-      return false; // Not set up yet: its owner adds the URL once the routine exists.
-    }
-    const { url, token } = parseWebhookCredential(secret);
-    await postJson(url, { text: wakeText(env, invocation), invocationId: invocation.id, url: threadLink(env, invocation) }, { authorization: `Bearer ${token}` });
-    return true;
-  };
+  const fail = (invocation: Invocation, words: string) =>
+    env.service.failPendingInvocation(env.ctx, invocation.id, words).catch(() => undefined);
 
   const wakeOne = async (invocation: Invocation): Promise<void> => {
     const count = wakes.get(invocation.id) ?? 0;
     if (count >= MAX_WAKES) return;
     wakes.set(invocation.id, count + 1);
+    let secret: string;
     try {
-      if (!(await wake(invocation))) wakes.set(invocation.id, count);
+      secret = await env.credential();
+    } catch {
+      // Not set up (2026-12-15, Harshvardhan: it said "starting" for twenty minutes): say so at once.
+      await fail(invocation, WAKE_WORDS.notSetUp);
+      return;
+    }
+    try {
+      const { url, token } = parseWebhookCredential(secret);
+      await postJson(url, { text: wakeText(env, invocation), invocationId: invocation.id, url: threadLink(env, invocation) }, { authorization: `Bearer ${token}` });
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       env.log(`wake failed: ${message}`);
       if (err instanceof WakeError && (err.refused || err.gone)) {
         if (err.refused) await env.rejectCredential(message).catch(() => false);
-        await env.service.failPendingInvocation(env.ctx, invocation.id, `Couldn’t wake ${noun}: ${message}`).catch(() => undefined);
+        await fail(invocation, wakeWords(err));
       }
     }
   };
-
-  const unclaimed = async (): Promise<string> =>
-    (await env.credential().then(() => true, () => false))
-      ? 'The Grok Bot routine ran but didn’t pick this up. Check its prompt and its Rowboat connector.'
-      : `${env.agent.displayName} has no wake URL yet: add it on its page.`;
 
   const sweep = async (): Promise<void> => {
     let invocations: Invocation[];
@@ -108,12 +154,12 @@ function startWaking(env: ConnectorEnv, opts: { tickMs?: number }): RunningConne
       if (stopped) return;
       if (invocation.state === 'pending') {
         if (now - Date.parse(invocation.createdAt) > PICKUP_MS) {
-          await env.service.failPendingInvocation(env.ctx, invocation.id, await unclaimed()).catch(() => undefined);
+          await fail(invocation, WAKE_WORDS.unclaimed);
           continue;
         }
         await wakeOne(invocation);
       } else if (invocation.state === 'working' && now - Date.parse(invocation.updatedAt) > QUIET_MS) {
-        await env.service.updateInvocation(env.ctx, invocation.id, { state: 'failed', error: `${noun} stopped reporting on this without finishing it.` }).catch(() => undefined);
+        await env.service.updateInvocation(env.ctx, invocation.id, { state: 'failed', error: WAKE_WORDS.quiet }).catch(() => undefined);
       }
     }
   };

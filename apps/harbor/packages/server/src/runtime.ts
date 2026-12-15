@@ -145,6 +145,7 @@ export async function buildOrgRuntime(input: OrgRuntimeInput): Promise<OrgRuntim
     setup: (connection) => connectors.setup(connection),
     stop: (agentId) => connectors.stop(agentId),
     orgUrl: () => orgUrl(service.org.address),
+    test: (agent) => connectors.test(agent),
   });
   // Managed hosting (spec §8 Maritime, 2026-10-26): agents Rowboat's own account creates, when the deployment has its key.
   const provider = input.hosting?.provider ?? hostingFromEnv();

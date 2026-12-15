@@ -10,6 +10,8 @@ import { TerminalScreen } from '@/components/spaces/agent-terminal'
 import { ChatGptSignIn } from '@/components/spaces/agent-sign-in'
 import { AccessChoice } from '@/components/spaces/agent-access'
 import { ConnectAgent, CopyField } from '@/components/spaces/agent-setup'
+import { WakeUrlForm } from '@/components/spaces/agent-wake-url'
+import { WEBHOOK_CONNECTION } from '@/lib/agent-wake'
 import { AgentTabs, ConfirmButton, Sections, FormCard, Row, Rows, ScreenHeader, Tag, type AgentTab } from '@/components/spaces/agent-tabs'
 import { refreshAgentCapabilities } from '@/hooks/use-space-invocations'
 import { refreshOrgRoster, useOrgRoster } from '@/hooks/use-space-members'
@@ -88,6 +90,10 @@ export function AgentPage({ org, listing, isAdmin, onChanged }: {
     const isLocal = agent.agentConnection === LOCAL_CONNECTION
     const roster = useOrgRoster(org.id, [])
     const ownerName = roster.find((m) => m.id === agent.ownerId)?.displayName ?? 'its owner'
+    // Woken by a webhook its owner adds (Grok Bot, 2026-12-15); its key's last use is the last time it answered.
+    const wakes = agent.agentConnection === WEBHOOK_CONNECTION
+    const lastUsed = live.map((k) => k.lastUsedAt).filter((t): t is string => Boolean(t)).sort().at(-1)
+    const lastAnswered = lastUsed ? when(lastUsed) : undefined
 
     const newKey = async () => {
         if (busy) return
@@ -144,6 +150,13 @@ export function AgentPage({ org, listing, isAdmin, onChanged }: {
             // One section style, divided by hairlines (2026-11-13): every heading the same size, every gap the same.
             content: (
                 <Sections>
+                    {/* Not ready is said where it can't be missed (2026-12-15, Harshvardhan's review). */}
+                    {wakes && !credential && (
+                        <Card role="status" tone="warning" size="sm" className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                            <span>Setup isn’t finished. Mentions fail until {mine ? 'you add' : `${ownerName} adds`} the Grok webhook.</span>
+                            {mine && <Button size="sm" variant="outline" onClick={() => document.getElementById(`wake-${agent.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })}>Finish setup</Button>}
+                        </Card>
+                    )}
                     {hosting && <HostingOverview orgId={org.id} agent={agent} hosting={hosting} canManage={canManage} state={hostingState} onChanged={onChanged} />}
                     {/* Keyed on the saved values: a save elsewhere resets the form to them. */}
                     {agent.ownerId && <PersonalitySection key={`${agent.title ?? ''}|${agent.instructions ?? ''}`} orgId={org.id} agent={agent} canEdit={mine} onSaved={onChanged} />}
@@ -152,6 +165,13 @@ export function AgentPage({ org, listing, isAdmin, onChanged }: {
                     {agent.ownerId && <SuperAgentSection orgId={org.id} agent={agent} isAdmin={isAdmin} ownerName={ownerName} onChanged={onChanged} />}
                     {isLocal && (
                         <ScreenHeader title="Who can use it" note={`Personal: it runs on ${mine ? 'your' : `${ownerName}’s`} computer, so only ${mine ? 'you' : ownerName} can mention it or DM it. Everyone sees it and its replies.`} />
+                    )}
+                    {/* A Grok Bot's webhook (2026-12-15): its own section, the one to finish setup in. */}
+                    {wakes && (
+                        <div id={`wake-${agent.id}`} className="flex flex-col gap-2">
+                            <ScreenHeader title="Grok webhook" note="Rowboat calls your Grok routine here whenever someone mentions this agent." />
+                            <WakeUrlForm orgId={org.id} agentId={agent.id} credential={credential} canEdit={mine} lastAnswered={lastAnswered} onSaved={onChanged} />
+                        </div>
                     )}
                     <div className="flex flex-col gap-2">
                         <ScreenHeader
@@ -185,9 +205,7 @@ export function AgentPage({ org, listing, isAdmin, onChanged }: {
                                 ))}
                             </Rows>
                         )}
-                        {credential && !hosting && <CredentialRow orgId={org.id} agent={agent} credential={credential} canReplace={mine} onReplaced={onChanged} />}
-                        {/* A Grok Bot is added before its routine exists, so its wake URL comes here after (2026-12-09). */}
-                        {!credential && agent.agentConnection === 'webhook' && <CredentialRow orgId={org.id} agent={agent} canReplace={mine} onReplaced={onChanged} />}
+                        {credential && !hosting && !wakes && <CredentialRow orgId={org.id} agent={agent} credential={credential} canReplace={mine} onReplaced={onChanged} />}
                         {agent.agentInstance && !hosting && (
                             <p className="text-xs text-muted-foreground">
                                 {PLATFORMS[agent.agentConnection ?? '']?.label ?? 'Platform'} instance {agent.agentInstance}: this agent is that instance, and stays on it.
@@ -745,8 +763,7 @@ function AlertsScreen({ org, agent, hook, note, canSet, url, onUrl, onChanged }:
 export function CredentialRow({ orgId, agent, credential, canReplace, onReplaced }: {
     orgId: string
     agent: spaces.Member
-    /** None yet: a Grok Bot's wake URL, added after the agent (2026-12-09). */
-    credential?: spaces.AgentCredential
+    credential: spaces.AgentCredential
     canReplace: boolean
     onReplaced: () => Promise<void>
 }) {
@@ -754,9 +771,7 @@ export function CredentialRow({ orgId, agent, credential, canReplace, onReplaced
     const [secret, setSecret] = useState('')
     const [error, setError] = useState<string | null>(null)
     const [saving, setSaving] = useState(false)
-    const wake = agent.agentConnection === 'webhook'
     const platform = PLATFORMS[agent.agentConnection ?? '']?.label ?? 'Platform'
-    const what = wake ? 'wake URL' : `${platform} key`
     const save = async () => {
         setSaving(true)
         setError(null)
@@ -764,10 +779,10 @@ export function CredentialRow({ orgId, agent, credential, canReplace, onReplaced
             await window.ipc.invoke('spaces:setAgentCredential', { orgId, agentId: agent.id, secret: secret.trim() })
             setEditing(false)
             setSecret('')
-            toast.success(credential ? `${what} replaced` : `${what} added`)
+            toast.success(`${platform} key replaced`)
             await onReplaced()
         } catch (err) {
-            setError(err instanceof Error ? err.message : `Could not save the ${what}`)
+            setError(err instanceof Error ? err.message : `Could not replace the ${platform} key`)
         } finally {
             setSaving(false)
         }
@@ -776,12 +791,12 @@ export function CredentialRow({ orgId, agent, credential, canReplace, onReplaced
         <div className="mt-1 flex flex-col gap-1 text-xs">
             <div className="flex items-center justify-between gap-2 text-muted-foreground">
                 <span className="min-w-0 truncate">
-                    {credential ? <>{wake ? 'Wake URL' : `${platform} key`} {credential.hint}</> : 'No wake URL yet: mentions wait until you add one'}
-                    {credential?.rejectedAt && <span className="text-destructive"> · Key rejected: replace it to bring the agent back</span>}
+                    {platform} key {credential.hint}
+                    {credential.rejectedAt && <span className="text-destructive"> · Key rejected: replace it to bring the agent back</span>}
                 </span>
                 {canReplace && !editing && (
                     <Button type="button" variant="ghost" size="xs" onClick={() => setEditing(true)}>
-                        {credential ? 'Replace' : 'Add wake URL'}
+                        Replace
                     </Button>
                 )}
             </div>
@@ -797,8 +812,8 @@ export function CredentialRow({ orgId, agent, credential, canReplace, onReplaced
                         type="password"
                         value={secret}
                         onChange={(e) => setSecret(e.target.value)}
-                        placeholder={wake ? 'Webhook URL, a space, then the key' : `New ${platform} key`}
-                        aria-label={wake ? 'Wake URL and key' : `New ${platform} key`}
+                        placeholder={`New ${platform} key`}
+                        aria-label={`New ${platform} key`}
                         size="sm"
                         autoFocus
                     />

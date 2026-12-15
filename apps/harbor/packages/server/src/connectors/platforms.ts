@@ -71,6 +71,10 @@ export interface ConnectorPlatform {
    * the platform allows. The key is used for the call and never kept.
    */
   setup?: PlatformSetup;
+  /** What the owner sees of the saved credential, when the last characters say nothing useful (2026-12-15: a wake URL's host). */
+  hint?(secret: string): string;
+  /** Send a harmless call with the saved credential, so its owner knows setup works (2026-12-15). Throws a HarborError saying what to fix. */
+  test?(env: ConnectorEnv): Promise<void>;
   /** Run the connector for one agent until stopped. */
   start(env: ConnectorEnv): RunningConnector;
   /**

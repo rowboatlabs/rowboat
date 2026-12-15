@@ -4176,6 +4176,11 @@ export const ipcSchemas = {
     req: z.object({ orgId: z.string(), agentId: z.string(), secret: z.string() }),
     res: z.object({ credential: z.custom<SpacesTypes.AgentCredential>() }),
   },
+  // Send test (2026-12-15, Grok Bot): a call with the saved credential; rejects with what to fix.
+  'spaces:testAgentCredential': {
+    req: z.object({ orgId: z.string(), agentId: z.string() }),
+    res: z.object({ ok: z.literal(true) }),
+  },
   // A platform agent's alerts (2026-10-03): the address crosses IPC once, on its way to the screen.
   'spaces:setAgentHook': {
     req: z.object({ orgId: z.string(), agentId: z.string(), spaceId: z.string() }),

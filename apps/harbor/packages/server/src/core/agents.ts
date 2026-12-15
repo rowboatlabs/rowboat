@@ -43,6 +43,8 @@ export interface AgentConnectorHooks {
   stop(agentId: string): Promise<void>;
   /** The org's address with its scheme, for the MCP server a super agent's new agent is pointed at (2026-12-02). */
   orgUrl(): string;
+  /** A test call with the agent's saved credential (2026-12-15, Grok Bot's Send test). */
+  test(agent: Member): Promise<void>;
 }
 
 /** The secret in a hook's address: like an agent key, random enough that a fast hash is safe to store. */
@@ -145,6 +147,18 @@ export class Agents {
     // The new key must still reach the agent's own instance.
     await this.hooks.verify(connection, secret, { kind: agent.agentKind ?? '', ...(agent.agentInstance ? { instance: agent.agentInstance } : {}) });
     return this.hooks.save(agentId, secret, ctx.memberId);
+  }
+
+  /**
+   * Test a platform agent's saved credential (2026-12-15, Harshvardhan: "no
+   * way to know it works"): the owner only. For a Grok Bot, a wake that
+   * names no work, so its routine runs, finds nothing and stops.
+   */
+  async testCredential(ctx: ActorCtx, agentId: string): Promise<void> {
+    const agent = await this.agent(agentId);
+    enforce(canCreateAgentKey(await this.actor(ctx), agent));
+    if (!this.hooks) throw new HarborError('invalid_request', 'this Harbor runs no connectors');
+    await this.hooks.test(agent);
   }
 
   /**
