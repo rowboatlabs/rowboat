@@ -5,9 +5,8 @@ import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState, t
 import { EditorContent, useEditor } from '@tiptap/react'
 import type { EditorView } from '@tiptap/pm/view'
 import { uploadInputFor } from '@/lib/spaces-upload'
-import { ArrowUp, BarChart3, Clock, Eye, KeyRound, Mic, Paperclip, Plus, Route, Send, ShieldCheck, Sparkles, Square, Terminal, Type, X as XIcon } from 'lucide-react'
+import { ArrowUp, BarChart3, ImagePlay, Clock, Eye, KeyRound, Mic, Paperclip, Plus, Route, Send, ShieldCheck, Sparkles, Square, Terminal, Type, X as XIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { Badge } from '@/components/kit/badge'
 import { Button, IconButton, RowButton } from '@/components/kit/button'
 import { Card } from '@/components/kit/card'
 import {
@@ -656,6 +655,9 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
 
     // A picked GIF goes out at once as its own message (2026-12-15), the way
     // Slack and Discord send one; whatever is typed stays in the box.
+    const [gifOpen, setGifOpen] = useState(false)
+    /** Set by the + menu's GIF item; the picker opens when the menu has finished closing. */
+    const gifFromMenu = useRef(false)
     const sendGif = async (gif: KlipyGif) => {
         if (busy) return
         const body = klipyGifMarkdown(gif)
@@ -1104,7 +1106,10 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                         {/* Spaces redesign (2026-10-21): attach and poll share one
                             "+" menu instead of two bare icons. Paste and drop
                             still attach without it. */}
-                        {(refs || onCreatePoll) && (
+                        {/* GIF sits in the + menu too (2026-12-15); its picker opens against the + button. */}
+                        {(refs || onCreatePoll || gifsEnabled) && (
+                            <GifPickerPopover open={gifOpen} onOpenChange={setGifOpen} onPick={(gif) => void sendGif(gif)}>
+                            <span className="inline-flex">
                             <DropdownMenu>
                                 <DropdownMenuTrigger asChild>
                                     <IconButton
@@ -1115,7 +1120,20 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                                         <Plus className="size-[17px]" />
                                     </IconButton>
                                 </DropdownMenuTrigger>
-                                <DropdownMenuContent side="top" align="start" sideOffset={6} className="w-60 p-1.5">
+                                <DropdownMenuContent
+                                    side="top"
+                                    align="start"
+                                    sideOffset={6}
+                                    className="w-60 p-1.5"
+                                    // The picker opens once the menu has closed: opened from the item, the
+                                    // menu's own close (focus back to +, the outside layer) dismissed it.
+                                    onCloseAutoFocus={(e) => {
+                                        if (!gifFromMenu.current) return
+                                        gifFromMenu.current = false
+                                        e.preventDefault()
+                                        setGifOpen(true)
+                                    }}
+                                >
                                     {refs && (
                                         <DropdownMenuItem onSelect={() => fileInputRef.current?.click()} className="items-start">
                                             <Paperclip className="mt-0.5" />
@@ -1141,14 +1159,15 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                                             <DropdownMenuShortcut className="tracking-normal">/poll</DropdownMenuShortcut>
                                         </DropdownMenuItem>
                                     )}
+                                    {gifsEnabled && (
+                                        <DropdownMenuItem onSelect={() => { gifFromMenu.current = true }}>
+                                            <ImagePlay />
+                                            <span>GIF</span>
+                                        </DropdownMenuItem>
+                                    )}
                                 </DropdownMenuContent>
                             </DropdownMenu>
-                        )}
-                        {gifsEnabled && (
-                            <GifPickerPopover onPick={(gif) => void sendGif(gif)}>
-                                <IconButton size="lg" label="GIF">
-                                    <Badge variant="outline">GIF</Badge>
-                                </IconButton>
+                            </span>
                             </GifPickerPopover>
                         )}
                         <Tooltip delayDuration={400}>

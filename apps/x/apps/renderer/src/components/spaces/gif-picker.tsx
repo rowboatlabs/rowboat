@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { KlipyClient, KLIPY_SEARCH_PLACEHOLDER, type KlipyGif } from '@x/spaces-client'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/kit/popover'
+import { Popover, PopoverAnchor, PopoverContent } from '@/components/kit/popover'
 import { SearchField } from '@/components/kit/search-field'
 import { Pressable } from '@/components/kit/button'
 
@@ -98,18 +98,26 @@ function GifGrid({ query, onPick }: { query: string; onPick: (gif: KlipyGif) => 
     )
 }
 
-/** The popover around a trigger. By the time `onPick` runs, KLIPY has been told of the share. */
-export function GifPickerPopover({ onPick, children }: { onPick: (gif: KlipyGif) => void; children: ReactNode }) {
-    const [open, setOpen] = useState(false)
+/**
+ * The picker, opened by its owner (the composer's + menu, 2026-12-15) and
+ * placed against `children`. By the time `onPick` runs, KLIPY has been told
+ * of the share.
+ */
+export function GifPickerPopover({ open, onOpenChange, onPick, children }: {
+    open: boolean
+    onOpenChange: (open: boolean) => void
+    onPick: (gif: KlipyGif) => void
+    children: ReactNode
+}) {
     const [query, setQuery] = useState('')
     const pick = (gif: KlipyGif) => {
-        setOpen(false)
+        onOpenChange(false)
         void klipy().shared(gif.slug, query)
         onPick(gif)
     }
     return (
-        <Popover open={open} onOpenChange={(next) => { setOpen(next); if (next) setQuery('') }}>
-            <PopoverTrigger asChild>{children}</PopoverTrigger>
+        <Popover open={open} onOpenChange={(next) => { onOpenChange(next); if (!next) setQuery('') }}>
+            <PopoverAnchor asChild>{children}</PopoverAnchor>
             <PopoverContent side="top" align="start" className="w-80 p-2">
                 <SearchField
                     size="sm"
