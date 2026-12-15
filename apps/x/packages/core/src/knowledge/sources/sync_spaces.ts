@@ -1,9 +1,8 @@
 import fs from 'fs';
 import path from 'path';
-import type { Member, Message, Space, Topic } from '@rowboat/spaces-protocol';
+import { messageUrl, type Member, type Message, type Space, type Topic } from '@rowboat/spaces-protocol';
 import { WorkDir } from '../../config/config.js';
 import { listOrgs, getClient, type OrgRecord } from '../../spaces/orgs.js';
-import { spaceLink } from '../../spaces/links.js';
 import { serviceLogger } from '../../services/service_logger.js';
 import { knowledgeSourcesRepo } from './repo.js';
 import type { KnowledgeSourceConfig } from './types.js';
@@ -79,7 +78,7 @@ function authorName(message: Message, names: Map<string, string>): string {
 
 /** One thread as the markdown the graph builder reads. Null when nothing in it is left to read. */
 export function threadMarkdown(input: {
-    org: Pick<OrgRecord, 'id' | 'name'>;
+    org: Pick<OrgRecord, 'id' | 'name' | 'address'>;
     space: Pick<Space, 'id' | 'name'>;
     root: Message;
     topic: Pick<Topic, 'title'> | null;
@@ -91,7 +90,10 @@ export function threadMarkdown(input: {
     if (live.length === 0) return null;
     const last = live[live.length - 1]!;
     const title = topic?.title ?? `Thread in #${space.name}`;
-    const url = spaceLink(org.id, space.id, root.id);
+    // The org's https link, not a rowboat:// deep link (2026-12-15): the
+    // desktop opens it in-app (main.ts openOrgLinkInApp), and it still works
+    // from a browser or the phone when a note is read elsewhere.
+    const url = messageUrl(org.address, space.id, root.id);
     const participants = [...new Set(live.map(m => authorName(m, names)))];
 
     const frontmatter = [

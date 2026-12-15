@@ -61,7 +61,7 @@ const client = {
 };
 
 vi.mock('../../spaces/orgs.js', () => ({
-    listOrgs: vi.fn(() => [{ id: 'org-1', name: 'Acme' }]),
+    listOrgs: vi.fn(() => [{ id: 'org-1', name: 'Acme', address: 'acme.rowboat.space' }]),
     getClient: vi.fn(() => client),
 }));
 
@@ -109,6 +109,7 @@ describe('syncSpacesKnowledgeSource', () => {
         expect(content).toContain('Ship on Friday? cc @Bo');
         expect(content).not.toContain('#member:');
         expect(content).toContain('Friday works for me');
+        expect(content).toContain('**Link:** https://acme.rowboat.space/s/sp-eng/m/r1');
         expect(JSON.parse(fs.readFileSync(stateFile, 'utf-8')).cursors['org-1:sp-eng']).toBe(3);
     });
 
@@ -130,12 +131,12 @@ describe('syncSpacesKnowledgeSource', () => {
 describe('threadMarkdown', () => {
     it('is null when every message in the thread is deleted', () => {
         const root = { ...msg('r9', 9, ''), replyCount: 0 } as never;
-        expect(mod.threadMarkdown({ org: { id: 'o', name: 'O' }, space: { id: 's', name: 'eng' }, root, topic: null, replies: [], names: new Map() })).toBeNull();
+        expect(mod.threadMarkdown({ org: { id: 'o', name: 'O', address: 'o.test' }, space: { id: 's', name: 'eng' }, root, topic: null, replies: [], names: new Map() })).toBeNull();
     });
 
     it('names an agent acting for a person', () => {
         const root = { ...msg('r9', 9, 'Summary posted'), author: { memberId: 'm-ana', actingMode: 'agent', agentName: 'Rowboat' } } as never;
-        const out = mod.threadMarkdown({ org: { id: 'o', name: 'O' }, space: { id: 's', name: 'eng' }, root, topic: null, replies: [], names: new Map([['m-ana', 'Ana']]) });
+        const out = mod.threadMarkdown({ org: { id: 'o', name: 'O', address: 'o.test' }, space: { id: 's', name: 'eng' }, root, topic: null, replies: [], names: new Map([['m-ana', 'Ana']]) });
         expect(out).toContain('### Ana (via Rowboat)');
         expect(out).toContain('# Thread in #eng');
     });
