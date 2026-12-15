@@ -79,7 +79,7 @@ function SpacesKnowledgeRow({ dialogOpen }: { dialogOpen: boolean }) {
           <div className="flex flex-col min-w-0">
             <span className="text-base font-medium truncate">Spaces to knowledge</span>
             <span className="text-sm text-muted-foreground truncate">
-              Add threads from the shared spaces you're in to the knowledge graph (DMs stay out)
+              Add shared-space threads to the knowledge graph. DMs stay out.
             </span>
           </div>
         </div>
