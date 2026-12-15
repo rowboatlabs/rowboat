@@ -3,6 +3,7 @@ import path from 'node:path'
 import { cleanup, render } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { Streamdown } from './streamdown'
+import { rehypeTrimCodeBlock } from '@/lib/rehype-trim-code-block'
 
 // Raw HTML in someone else's Markdown never becomes live markup (streamdown.tsx).
 
@@ -57,5 +58,34 @@ describe('Streamdown imports', () => {
         }
         walk(root)
         expect(offenders).toEqual([])
+    })
+})
+
+// A fenced block's last newline (2026-12-15, spaces-ux plans/code-block-copy.md):
+// it drew an empty numbered line and rode along on Copy into a terminal.
+describe('rehypeTrimCodeBlock', () => {
+    type Node = { type: string; tagName?: string; value?: string; children?: Node[] }
+    const text = (value: string): Node => ({ type: 'text', value })
+    const el = (tagName: string, children: Node[]): Node => ({ type: 'element', tagName, children })
+    const trim = (tree: Node) => { rehypeTrimCodeBlock()(tree); return tree }
+
+    it('drops the one newline after a block\'s last line', () => {
+        const code = el('code', [text('rm -rf ~/.cache && pnpm install\n')])
+        trim(el('root', [el('pre', [code])]))
+        expect(code.children![0]!.value).toBe('rm -rf ~/.cache && pnpm install')
+    })
+
+    it('keeps a blank line the author left before the fence, and every line inside', () => {
+        const code = el('code', [text('a\n\nb\n\n')])
+        trim(el('pre', [code]))
+        expect(code.children![0]!.value).toBe('a\n\nb\n')
+    })
+
+    it('leaves inline code, and a block with no trailing newline, as they are', () => {
+        const inline = el('code', [text('pnpm dev\n')])
+        const block = el('code', [text('x = 1')])
+        trim(el('root', [el('p', [inline]), el('pre', [block])]))
+        expect(inline.children![0]!.value).toBe('pnpm dev\n')
+        expect(block.children![0]!.value).toBe('x = 1')
     })
 })
