@@ -26,3 +26,5 @@ export {
   SessionEndedError,
 } from './oauth.js';
 export type { SpacesTokens, AuthServerMetadata } from './oauth.js';
+export { KlipyClient, KLIPY_API, KLIPY_SEARCH_PLACEHOLDER, klipyGifMarkdown, readKlipyGif } from './klipy.js';
+export type { KlipyClientOptions, KlipyGif, KlipyMedia, KlipyPage } from './klipy.js';

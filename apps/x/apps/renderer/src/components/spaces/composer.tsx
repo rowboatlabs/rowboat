@@ -40,6 +40,8 @@ import { blobWireUrl, isImageMime } from '@/lib/spaces-presentation'
 import { toast } from '@/components/kit/toast'
 import { Spinner } from '@/components/kit/page'
 import { ComposerAttachments, type ComposerAttachment } from '@/components/spaces/composer-attachments'
+import { GifPickerPopover, gifsEnabled } from '@/components/spaces/gif-picker'
+import { klipyGifMarkdown, type KlipyGif } from '@x/spaces-client'
 import { ComposerLinkPreviews } from '@/components/spaces/link-preview-card'
 import { previewUrls, withoutPreviews } from '@/lib/spaces-unfurl'
 import { useSpacesOrgs } from '@/hooks/use-spaces'
@@ -651,6 +653,18 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
         mention.close()
     }
 
+    // A picked GIF goes out at once as its own message (2026-12-15), the way
+    // Slack and Discord send one; whatever is typed stays in the box.
+    const sendGif = async (gif: KlipyGif) => {
+        if (busy) return
+        const body = klipyGifMarkdown(gif)
+        try {
+            await onSend(body, agentOptionsFor(body))
+        } catch {
+            // The pane reported it.
+        }
+    }
+
     // The pane's confirm button sends what is in the box, exactly as the
     // arrow would (attachments, commands and all). Guarded by nonce, so it
     // is one send per press however many renders follow.
@@ -1128,6 +1142,13 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                                     )}
                                 </DropdownMenuContent>
                             </DropdownMenu>
+                        )}
+                        {gifsEnabled && (
+                            <GifPickerPopover onPick={(gif) => void sendGif(gif)}>
+                                <IconButton size="lg" label="GIF">
+                                    <span className="rounded-[3px] border border-current px-[3px] text-[9px] font-bold leading-[13px]">GIF</span>
+                                </IconButton>
+                            </GifPickerPopover>
                         )}
                         <Tooltip delayDuration={400}>
                             <TooltipTrigger asChild>
