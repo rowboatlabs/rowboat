@@ -7,6 +7,7 @@ import type { EditorView } from '@tiptap/pm/view'
 import { uploadInputFor } from '@/lib/spaces-upload'
 import { ArrowUp, BarChart3, Clock, Eye, KeyRound, Mic, Paperclip, Plus, Route, Send, ShieldCheck, Sparkles, Square, Terminal, Type, X as XIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { Badge } from '@/components/kit/badge'
 import { Button, IconButton, RowButton } from '@/components/kit/button'
 import { Card } from '@/components/kit/card'
 import {
@@ -1146,7 +1147,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                         {gifsEnabled && (
                             <GifPickerPopover onPick={(gif) => void sendGif(gif)}>
                                 <IconButton size="lg" label="GIF">
-                                    <span className="rounded-2xs border border-current px-0.5 text-2xs font-bold leading-none py-px">GIF</span>
+                                    <Badge variant="outline">GIF</Badge>
                                 </IconButton>
                             </GifPickerPopover>
                         )}
