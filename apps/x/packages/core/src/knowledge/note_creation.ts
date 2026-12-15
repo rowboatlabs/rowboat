@@ -230,6 +230,11 @@ file-readText({ path: "{source_file}" })
 - Source file path is under \`knowledge_sources/slack/\`
 - Contains fields like \`Workspace:\`, \`Channel:\`, \`Author:\`, \`Thread TS:\`, or a \`## Message\` section
 
+**Rowboat Spaces indicators:**
+- YAML frontmatter has \`source: spaces\`
+- Source file path is under \`knowledge_sources/spaces/\`
+- Contains fields like \`Org:\`, \`Space:\`, \`Participants:\`, and a \`## Messages\` section with one heading per message — a whole team-chat thread
+
 **Connected-tool artifact indicators:**
 - YAML frontmatter has \`source:\` set to a provider like \`github\`, \`linear\`, \`jira\`, \`notion\`, etc.
 - Source file path is under \`knowledge_sources/<provider>/\`
@@ -240,6 +245,7 @@ file-readText({ path: "{source_file}" })
 - \`source_type = "email"\` → Can create notes if personalized and relevant
 - \`source_type = "voice_memo"\` → Can create new notes (treat like meetings)
 - \`source_type = "slack"\` → Prefer updating existing project/person/topic notes; create new notes only for clear durable entities
+- \`source_type = "spaces"\` → Treat like Slack: prefer updating existing project/person/topic notes; create new notes only for clear durable entities
 - \`source_type = "connected_tool"\` → Prefer updating existing project/topic notes; create new notes only for durable projects, organizations, repositories, issues, or initiatives
 
 ---
