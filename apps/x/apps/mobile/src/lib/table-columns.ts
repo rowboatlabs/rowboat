@@ -10,8 +10,9 @@ export interface TableNode {
   children: TableNode[];
 }
 
-// Cell text is 14pt: about 7.5pt a character on average, plus the cell's padding.
-const CHAR_WIDTH = 7.5;
+// Cell text is 14pt: about 8.5pt a character leaves room for bold headers and
+// wide glyphs ($, ~, digits), plus the cell's padding.
+const CHAR_WIDTH = 8.5;
 const PADDING = 20;
 // A column never narrower than a short number, nor wider than reads well;
 // longer cells wrap inside it.
