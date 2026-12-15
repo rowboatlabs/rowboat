@@ -17,6 +17,10 @@ vi.mock("../../../spaces/orgs.js", () => ({
     },
 }));
 
+// The org's MCP server, as the projected tools reach it.
+const executeTool = vi.fn();
+vi.mock("../../../mcp/mcp.js", () => ({ executeTool: (...args: unknown[]) => executeTool(...args) }));
+
 const HASH = "a".repeat(64);
 const SPACE = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
 
@@ -107,6 +111,32 @@ describe("the projected agent face", () => {
             "list_scheduled",
             "cancel_scheduled",
         ]);
+    });
+});
+
+describe("text reads (2026-12-15)", () => {
+    const lines = "2 messages, oldest first.\n\n[1] 2026-01-14 19:15  Elliot: i mean maybe 30 min later  (id A)";
+
+    it("asks for text on read_stream, read_thread and search_space, and hands the model the lines", async () => {
+        orgsState.orgs = [{ id: "org-1", name: "Rowboat Labs", address: "rowboat.spaces.test" }];
+        executeTool.mockReset().mockResolvedValue({
+            content: [{ type: "text", text: lines }],
+            structuredContent: { format: "text", text: lines, truncated: false, truncatedAfter: false },
+        });
+        for (const name of ["read_stream", "read_thread", "search_space"]) {
+            expect(await spacesTools[name]!.execute({ spaceId: SPACE, rootMessageId: SPACE, query: "x" })).toBe(lines);
+            expect(executeTool.mock.lastCall![2]).toMatchObject({ format: "text" });
+        }
+    });
+
+    it("keeps an explicit json, and leaves other tools alone", async () => {
+        orgsState.orgs = [{ id: "org-1", name: "Rowboat Labs", address: "rowboat.spaces.test" }];
+        const objects = { messages: [], topics: [], truncated: false, truncatedAfter: false };
+        executeTool.mockReset().mockResolvedValue({ content: [{ type: "text", text: JSON.stringify(objects) }], structuredContent: objects });
+        expect(await spacesTools.read_stream!.execute({ spaceId: SPACE, format: "json" })).toEqual(objects);
+        expect(executeTool.mock.lastCall![2]).toMatchObject({ format: "json" });
+        await spacesTools.list_members!.execute({});
+        expect(executeTool.mock.lastCall![2]).not.toHaveProperty("format");
     });
 });
 
