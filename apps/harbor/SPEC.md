@@ -285,6 +285,7 @@ A deployment runs one Harbor instance until each of these is addressed. Everythi
 
 1. **Live delivery.** The hub is in-process, so a second instance splits live frames: a client connected to one instance misses what another produced. It needs a shared bus between instances (designed, not built).
 2. **Connectors Harbor runs** (§8 Connectors). Every instance would start each one, and two could act on the same invocation: acknowledging is deliberately repeatable, and both would recover the same working invocation after a restart. It needs an ownership lease per invocation, claimed under the space's lock, renewed while the connector follows the work, and expiring after a crash so another instance takes over.
+3. **Space apps' addresses** (§5 Space apps, 2026-12-15). The key that signs an app's address is made when the process starts, so another instance would refuse it. It needs one key shared between instances.
 
 ---
 
@@ -391,6 +392,20 @@ A space is regular or autonomous, chosen when it is made and changeable after. A
 Tried and reversed the same day, 2026-12-02: the chart as only a read of autonomous spaces, with pods and positions taken out. Arjun brought the org chart back ("bring back the original org chart with editable stuff as well as positions and pods"), and later that day made it a tree of positions with named teams (§5 The org chart and teams). Not built: budgets and spend caps, goals, and approval before an agent acts outside Rowboat. An agent asks for its own approvals (§8). A stop for an agent that runs away is what exists already: take it out of the space, or revoke its keys.
 
 Wire and storage: [CONTRACT.md](./CONTRACT.md), the autonomous spaces bullet.
+
+### Space apps — **Decided** *(added 2026-12-15, "apps" in rowboat)*
+
+A team asks an agent for an app (GitHub activity, mentions, a board) and it lives in the space, where everyone opens it and agents keep its data current (Arjun: "a team using rowboat can build a UI that the agents can populate").
+
+- **An app is files in the space.** A folder `apps/<name>/` in the shape of a desktop Rowboat App: `rowboat-app.json` (the manifest), `dist/` (the pages: plain HTML, CSS and script, no build step) and `data/` (what it shows). So an app has the space's history, an agent builds one with the file tools it has, and one format serves the desktop and a space. Rejected: an app object of its own, which would need its own history, permissions and tools.
+- **Any member may add one**, and any agent asked by one (Arjun, 2026-12-15: "lets make it any member. for now"). Connecting an outside product is an admin's act because it shows the space an account; an app shows the space only what is already in it.
+- **It opens from Files.** An app's manifest opens as the app, as a board's file opens as the board. Rejected for now: a tab of its own in a header already called too crowded (2026-12-07).
+- **What an agent wrote runs in a sandbox with nothing in reach.** The pages are code no person reviewed, run in front of every member who opens the app. So Harbor serves them to a frame with an origin of its own and no network: it cannot read the member's session, call Harbor or anything else, or open a window, and the client stops it from navigating away, which would carry out what it was shown. Its address holds a token that reads that app's `dist/` for an hour and nothing more. This is the one place a stored file is served as a page that runs; every other file keeps the rule that it never does (§6 Storage architecture).
+- **The client is the app's only way to the space.** The page asks the client around it (the bridge, `rowboat.js`, which Harbor serves with the app) and the client answers as the member who is looking. An app can read the files in its own `data/` and is told when one changes, and can ask what it is and who is looking. It can read nothing else in the space, and in this version it writes nothing.
+- **Agents keep the data current with the file tools.** No tool is new: an agent writes `data/*.json` as it writes any file, on its own schedule or the space agent's wake-up (§8 The space agent). An app is as fresh as its last write.
+- **Not built:** an app saving anything (a member's input, saved as that member); the live relay for apps (many people in one app at once, as the whiteboard has); apps on the phone, which shows an app's files as files; an app calling a connected app or a model itself; installing a desktop app into a space.
+
+Wire: [CONTRACT.md](./CONTRACT.md), the space apps bullet.
 
 ---
 

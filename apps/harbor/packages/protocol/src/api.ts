@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { SlackSuggestion, ReviewSlackSuggestion, SlackPeoplePreview, SlackProfileLink, LinkSlackProfileInput, StartSlackImportInput, SlackImportJob, SlackImportPreview } from './slack-import.js';
 import { BlobInfo } from './blob.js';
+import { AppFolder, OpenAppFrameResult } from './app.js';
 import {
   Asset,
   ChangeSet,
@@ -1698,6 +1699,25 @@ export const routes = {
     params: z.object({ spaceId: SpaceId, hash: BlobHash }),
     // download=1 serves as an attachment, so a link saves the file (2026-10-12, the web app).
     query: z.object({ name: z.string().max(255).optional(), download: z.literal('1').optional() }),
+    response: z.never(),
+  },
+
+  // --- space apps (spec §5 Space apps, 2026-12-15) ---------------------------
+  /** Open an app for framing: checks its manifest and answers the address its page is served at. */
+  openAppFrame: {
+    method: 'POST',
+    path: '/v1/spaces/:spaceId/apps/:folder/frame',
+    params: z.object({ spaceId: SpaceId, folder: AppFolder }),
+    response: OpenAppFrameResult,
+  },
+  /**
+   * One file of an app's `dist/`, to the frame. Not JSON, and no bearer: the
+   * token in the address is the credential, and reads that app's page files only.
+   */
+  getAppFile: {
+    method: 'GET',
+    path: '/v1/app-frames/:token/*',
+    params: z.object({ token: z.string().min(1).max(1024) }),
     response: z.never(),
   },
 

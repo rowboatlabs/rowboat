@@ -12,6 +12,7 @@ export * from './task.js';
 export * from './chart.js';
 export * from './availability.js';
 export * from './changeset.js';
+export * from './app.js';
 export * from './events.js';
 export * from './invocation.js';
 export * from './approval.js';

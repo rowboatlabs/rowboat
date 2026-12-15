@@ -8,8 +8,9 @@ import { SpaceDocumentViewer } from './document-viewer'
 import { getViewerType } from '@/lib/file-types'
 import { isTodoListPath, todoListDisplayName } from '@/lib/todo-list'
 import { TodoListView } from './todo-list-view'
+import { SpaceAppView } from './space-app-view'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ArrowLeft, Check, Clock, Copy, Download, Eye, FileText, Folder, FolderOpen, History, Image as ImageIcon, Link as LinkIcon, ListTodo, MoreHorizontal, Pencil, PenTool, Plus, RotateCcw, Trash2, Upload, X } from 'lucide-react'
+import { AppWindow, ArrowLeft, Check, Clock, Copy, Download, Eye, FileText, Folder, FolderOpen, History, Image as ImageIcon, Link as LinkIcon, ListTodo, MoreHorizontal, Pencil, PenTool, Plus, RotateCcw, Trash2, Upload, X } from 'lucide-react'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from '@/components/kit/context-menu'
 import { spaces } from '@x/shared'
 import { cn } from '@/lib/utils'
@@ -241,6 +242,8 @@ export function FileTree({ orgId, orgAddress, spaceId, entries, draftFolders = [
         // pen icon, extension dropped from the label.
         const board = spaces.isWhiteboardPath(node.path)
         const todo = isTodoListPath(node.path)
+        // An app's manifest is where the app opens (harbor spec §5 Space apps, 2026-12-15), so its row says so.
+        const app = spaces.appFolderOfManifest(node.path) !== null
         if (renaming?.assetId === entry.id) {
             return (
                 <div key={entry.id} style={pad} className="py-0.5 pr-2">
@@ -284,11 +287,12 @@ export function FileTree({ orgId, orgAddress, spaceId, entries, draftFolders = [
                             <span className="w-4 shrink-0" />
                             {board && <PenTool className="size-4 shrink-0 text-muted-foreground" />}
                             {todo && <ListTodo className="size-4 shrink-0 text-muted-foreground" />}
+                            {app && <AppWindow className="size-4 shrink-0 text-muted-foreground" />}
                             {!board && blob && (isImageMime(blob.mime)
                                 ? <ImageIcon className="size-4 shrink-0 text-muted-foreground" />
                                 : <FileText className="size-4 shrink-0 text-muted-foreground" />)}
                             <ClippedText
-                                text={board ? spaces.whiteboardDisplayName(node.name) : todo ? todoListDisplayName(node.name) : node.name}
+                                text={board ? spaces.whiteboardDisplayName(node.name) : todo ? todoListDisplayName(node.name) : app ? 'App' : node.name}
                                 detail={blob ? `${blob.mime} · ${formatBytes(blob.size)}` : null}
                                 className="flex-1"
                             />
@@ -472,6 +476,9 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
     // The display path: the read record's, else the listing's while the read
     // is in flight (so the name paints in the first frame).
     const path = asset?.path ?? entries.find((e) => e.id === assetId)?.path ?? ''
+
+    /** The app this file is the manifest of, when it is one. */
+    const appFolder = spaces.appFolderOfManifest(path)
 
     useEffect(() => {
         void load()
@@ -749,7 +756,7 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
                         className="w-72 font-mono"
                     />
                 ) : (
-                    <code className="font-mono text-sm text-ink-secondary truncate" title={path}>{fileName}</code>
+                    <code className="font-mono text-sm text-ink-secondary truncate" title={path}>{appFolder && !draft ? appFolder : fileName}</code>
                 )}
                 {blob && <span className="shrink-0">· {blob.mime} · {formatBytes(blob.size)}</span>}
                 {!draft && last && (
@@ -788,7 +795,7 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
                             </>
                         ) : (
                             <Button type="button" variant="ghost" size="xs" disabled={!writable} onClick={beginEdit}>
-                                <Pencil /> {isTodoListPath(path) ? 'Edit as text' : 'Edit'}
+                                <Pencil /> {isTodoListPath(path) ? 'Edit as text' : appFolder ? 'Edit manifest' : 'Edit'}
                             </Button>
                         )}
                         <Button
@@ -888,7 +895,7 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
                 />
             )}
             <div className="flex-1 min-h-0 flex">
-                <div className={cn('flex-1 min-w-0 min-h-0 overflow-y-auto', isTodoListPath(path) && !draft && 'flex flex-col')}>
+                <div className={cn('flex-1 min-w-0 min-h-0 overflow-y-auto', (isTodoListPath(path) || appFolder) && !draft && 'flex flex-col')}>
                     {/* A todo list edits as text: the rich editor would rewrite its lines. */}
                     {draft && /\.md$/i.test(path) && !isTodoListPath(path) ? (
                         <MarkdownEditor
@@ -936,6 +943,16 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
                                 void load()
                                 onChanged()
                             }}
+                        />
+                    ) : asset && !blob && appFolder ? (
+                        // The manifest opens as the app it describes; Edit shows the JSON.
+                        <SpaceAppView
+                            key={`${org.id}:${space.id}:${appFolder}`}
+                            orgId={org.id}
+                            space={{ id: space.id, name: space.name }}
+                            folder={appFolder}
+                            entries={entries}
+                            me={{ id: org.memberId, name: memberNames.get(org.memberId) ?? '' }}
                         />
                     ) : asset && getViewerType(path) ? (
                         <SpaceDocumentViewer

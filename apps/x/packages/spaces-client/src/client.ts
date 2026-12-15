@@ -3,6 +3,7 @@ import {
   routes,
   type AcceptInviteResult,
   type Asset,
+  type OpenAppFrameResult,
   type BlobInfo,
   type ChangeSet,
   type CreateAsset,
@@ -924,6 +925,11 @@ export class SpacesClient {
 
   async restoreAsset(spaceId: string, input: z.infer<Routes['restoreAsset']['request']>): Promise<RestoreAssetResult> {
     return this.request('POST', this.space(spaceId, '/assets/restore'), routes.restoreAsset.response, input);
+  }
+
+  /** Open a space app for framing (spec §5 Space apps, 2026-12-15): the address its page is served at, and its manifest. */
+  async openAppFrame(spaceId: string, folder: string): Promise<OpenAppFrameResult> {
+    return this.request('POST', this.space(spaceId, `/apps/${encodeURIComponent(folder)}/frame`), routes.openAppFrame.response);
   }
 
   async readAsset(spaceId: string, assetId: string, version?: number): Promise<ReadAssetResult> {

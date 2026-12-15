@@ -4443,6 +4443,11 @@ export const ipcSchemas = {
     req: z.object({ orgId: z.string(), spaceId: z.string(), assetId: z.string() }),
     res: z.custom<SpacesTypes.RestoreAssetResult>(),
   },
+  // A space app's frame address and manifest (spec §5 Space apps, 2026-12-15).
+  'spaces:openAppFrame': {
+    req: z.object({ orgId: z.string(), spaceId: z.string(), folder: z.string() }),
+    res: z.custom<SpacesTypes.OpenAppFrameResult>(),
+  },
   'spaces:readAsset': {
     req: z.object({
       orgId: z.string(),

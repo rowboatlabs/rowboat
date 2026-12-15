@@ -2,7 +2,9 @@
 // how bytes are SERVED, never from refusing to store them: only sniffed-image
 // types render inline; everything else is forced `attachment` + nosniff, so a
 // stored HTML/SVG file can never execute in a browsing context (Buzz's
-// stored-XSS posture, adopted). The mime recorded at upload is authoritative
+// stored-XSS posture, adopted). The one exception is a space app's page, served
+// by core/apps.ts into a sandbox with an origin of its own (spec §5 Space apps,
+// 2026-12-15). The mime recorded at upload is authoritative
 // everywhere; a client's declared content-type is a fallback, not a fact.
 
 import contentDisposition from 'content-disposition';
