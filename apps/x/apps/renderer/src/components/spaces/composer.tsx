@@ -1146,7 +1146,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                         {gifsEnabled && (
                             <GifPickerPopover onPick={(gif) => void sendGif(gif)}>
                                 <IconButton size="lg" label="GIF">
-                                    <span className="rounded-[3px] border border-current px-[3px] text-[9px] font-bold leading-[13px]">GIF</span>
+                                    <span className="rounded-2xs border border-current px-0.5 text-2xs font-bold leading-none py-px">GIF</span>
                                 </IconButton>
                             </GifPickerPopover>
                         )}
