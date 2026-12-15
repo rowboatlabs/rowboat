@@ -1,9 +1,17 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 const media = (name: string) => ({ url: `https://static.klipy.com/ii/a/${name}`, width: 200, height: 100 })
 const gif = (slug: string) => ({ slug, title: `GIF ${slug}`, type: 'gif', file: { hd: { webp: media(`${slug}-hd.webp`) }, sm: { webp: media(`${slug}-sm.webp`) } } })
 const page = (...slugs: string[]) => new Response(JSON.stringify({ result: true, data: { data: slugs.map(gif), current_page: 1, has_next: false } }))
+
+type Picker = Awaited<ReturnType<typeof load>>['GifPickerPopover']
+/** The composer's part: something that opens the picker, here a plain button. */
+function Harness({ Picker, onPick }: { Picker: Picker; onPick: Parameters<Picker>[0]['onPick'] }) {
+    const [open, setOpen] = useState(false)
+    return <Picker open={open} onOpenChange={setOpen} onPick={onPick}><button onClick={() => setOpen(true)}>GIF</button></Picker>
+}
 
 async function load() {
     vi.stubEnv('VITE_KLIPY_API_KEY', 'test-key')
@@ -24,7 +32,7 @@ describe('GifPickerPopover', () => {
         const { GifPickerPopover, gifsEnabled } = await load()
         expect(gifsEnabled).toBe(true)
         const onPick = vi.fn()
-        render(<GifPickerPopover onPick={onPick}><button>GIF</button></GifPickerPopover>)
+        render(<Harness Picker={GifPickerPopover} onPick={onPick} />)
         fireEvent.click(screen.getByText('GIF'))
 
         const field = screen.getByPlaceholderText('Search KLIPY')
@@ -43,7 +51,7 @@ describe('GifPickerPopover', () => {
     it('says so when KLIPY cannot be reached', async () => {
         vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 500 })))
         const { GifPickerPopover } = await load()
-        render(<GifPickerPopover onPick={() => {}}><button>GIF</button></GifPickerPopover>)
+        render(<Harness Picker={GifPickerPopover} onPick={() => {}} />)
         await act(async () => { fireEvent.click(screen.getByText('GIF')) })
         expect(await screen.findByText("Couldn't reach KLIPY.")).toBeTruthy()
     })
