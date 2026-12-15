@@ -186,3 +186,32 @@ describe('windowed reads', () => {
     await agent.close();
   });
 });
+
+// Its own org: the long thread would shift the shared fixture's windows.
+describe('a thread page', () => {
+  it('a thread page is at most 50 replies: the default, and asking for more is clamped (2026-12-15)', async () => {
+    const own = await startTestHarbor({ orgName: 'Long Thread Org', seedMembers: [{ id: 'ramnique', displayName: 'Ramnique' }] });
+    harbor = own;
+    const ramnique = api('dev-ramnique');
+    const spaceId = (await ramnique.post('/v1/spaces', { name: 'Long' })).body.space.id as string;
+    const created = await ramnique.post(`/v1/spaces/${spaceId}/messages`, { body: 'the long thread', actingMode: 'direct' });
+    const longRoot = created.body.message.id as string;
+    for (let i = 1; i <= 60; i += 1) {
+      await ramnique.post(`/v1/spaces/${spaceId}/messages`, { threadRoot: longRoot, body: `long${i}`, actingMode: 'direct' });
+    }
+    const newest = await ramnique.get(`/v1/spaces/${spaceId}/threads/${longRoot}`);
+    expect(newest.body.hasMore).toBe(true);
+    expect((newest.body.messages as Message[]).map((m) => m.body)).toEqual(Array.from({ length: 50 }, (_, i) => `long${i + 11}`));
+    // A phone already shipped asks for 200: it gets a page, not an error.
+    const asked = await ramnique.get(`/v1/spaces/${spaceId}/threads/${longRoot}?limit=200`);
+    expect(asked.status).toBe(200);
+    expect((asked.body.messages as Message[]).length).toBe(50);
+    const older = await ramnique.get(`/v1/spaces/${spaceId}/threads/${longRoot}?limit=200&beforeOffset=${(newest.body.messages as Message[])[0]!.offset}`);
+    expect(older.body.hasMore).toBe(false);
+    expect((older.body.messages as Message[]).map((m) => m.body)).toEqual(Array.from({ length: 10 }, (_, i) => `long${i + 1}`));
+    // The stream keeps its own cap.
+    const stream = await ramnique.get(`/v1/spaces/${spaceId}/stream?limit=200`);
+    expect((stream.body.messages as Message[]).length).toBe(1);
+    await own.close();
+  }, 120_000);
+});

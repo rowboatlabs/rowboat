@@ -14,7 +14,7 @@ export default function SpaceSubLink() {
   const parts = Array.isArray(rest) ? rest : rest ? [rest] : [];
   const base = { org: org.address, space: spaceId, me: org.memberId };
   if (parts[0] === 'm' && parts[1]) {
-    return <Redirect href={{ pathname: '/spaces/thread', params: { ...base, root: parts[1], title: 'Thread', focus: 'latest' } }} />;
+    return <Redirect href={{ pathname: '/spaces/thread', params: { ...base, root: parts[1], title: 'Thread' } }} />;
   }
   if (parts[0] === 'calendar') {
     return <Redirect href={{ pathname: '/spaces/calendar', params: { ...base, ...(parts[1] === 'e' && parts[2] ? { entry: parts[2] } : {}) } }} />;
