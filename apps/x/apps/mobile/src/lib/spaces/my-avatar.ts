@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 
 import { useSpacesToken, type SpacesOrg } from '@/lib/spaces/account';
 import { loadValue, peekValue, saveValue } from '@/lib/spaces/cache';
@@ -23,18 +23,21 @@ export function useMyAvatar(org: SpacesOrg | undefined): string | undefined {
   const token = useSpacesToken();
   const orgId = org?.id;
   const address = org?.address;
-  const [, bump] = useState(0);
-  useEffect(() => {
-    const l = () => bump((n) => n + 1);
-    listeners.add(l);
-    return () => {
-      listeners.delete(l);
-    };
-  }, []);
+  // A store read, not a bumped counter (2026-12-16): the React Compiler kept
+  // the first answer of a plain read, so a launch that drew you before the
+  // cache loaded showed your initial until something else redrew the screen.
+  const url = useSyncExternalStore(
+    (l) => {
+      listeners.add(l);
+      return () => listeners.delete(l);
+    },
+    () => (orgId ? (peekValue<string | null>(key(orgId)) ?? undefined) : undefined),
+  );
   useEffect(() => {
     if (!orgId || !address) return;
-    let cancelled = false;
-    void loadValue<string | null>(key(orgId)).then(() => !cancelled && bump((n) => n + 1));
+    void loadValue<string | null>(key(orgId)).then(() => {
+      for (const l of listeners) l();
+    });
     // Each tab, the header and the drawer draw you (2026-12-14): one of them asks.
     if (Date.now() - (askedAt.get(orgId) ?? 0) > ASK_AGAIN_MS) {
       askedAt.set(orgId, Date.now());
@@ -43,9 +46,6 @@ export function useMyAvatar(org: SpacesOrg | undefined): string | undefined {
         .then(({ member }) => setMyAvatar(orgId, member.avatarUrl))
         .catch(() => askedAt.delete(orgId));
     }
-    return () => {
-      cancelled = true;
-    };
   }, [orgId, address, token]);
-  return org ? (peekValue<string | null>(key(org.id)) ?? undefined) : undefined;
+  return url;
 }

@@ -4,6 +4,7 @@ import * as Haptics from 'expo-haptics';
 import { LIVE_VOICES, VOICE_NOTES, type BuiltInVoice } from '@x/spaces-client/dist/huddle-live-gateway.js';
 
 import { Avatar } from '@/components/avatar';
+import { Image } from '@/components/sf-image';
 import { HuddleOrb } from '@/components/huddle/orb';
 import type { HuddlePick } from '@/lib/huddle/setup';
 import { useColors } from '@/theme/colors';
@@ -116,9 +117,17 @@ export function HuddleStartView({ mine, shared, agentId, onPick, voice, defaultV
               void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
               onStart();
             }}
-            style={({ pressed }) => ({ height: 56, alignSelf: 'stretch', maxWidth: 340, width: '100%', borderRadius: 28, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.success, opacity: pressed ? 0.85 : 1 })}
+            // Ink, not green (2026-12-16, Gagan: "more premium"): the app's
+            // own black pill (white in dark mode), a waveform, a soft lift.
+            style={({ pressed }) => ({
+              height: 56, alignSelf: 'stretch', maxWidth: 340, width: '100%', borderRadius: 28, borderCurve: 'continuous',
+              flexDirection: 'row', gap: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.label,
+              boxShadow: colors.isDark ? undefined : '0 8px 24px rgba(0, 0, 0, 0.18)',
+              opacity: pressed ? 0.9 : 1, transform: [{ scale: pressed ? 0.98 : 1 }],
+            })}
           >
-            <Text style={{ fontSize: 17, fontWeight: '600', color: '#ffffff' }}>Start huddle</Text>
+            <Image source="sf:waveform" style={{ width: 18, height: 18 }} tintColor={colors.background} />
+            <Text style={{ fontSize: 17, fontWeight: '600', letterSpacing: 0.2, color: colors.background }}>Start huddle</Text>
           </Pressable>
         ) : available === null ? (
           <Pulse style={{ alignSelf: 'stretch', alignItems: 'center' }}><Bone width="100%" height={56} radius={28} style={{ maxWidth: 340 }} /></Pulse>

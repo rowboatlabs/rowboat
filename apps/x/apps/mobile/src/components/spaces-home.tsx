@@ -17,6 +17,8 @@ import { useMyAvatar } from '@/lib/spaces/my-avatar';
 import { useParentHeader } from '@/lib/use-parent-header';
 import { pickProfileImage } from '@/lib/spaces/profile-image';
 import { loadValue, peekValue, saveValue } from '@/lib/spaces/cache';
+import { selectOrg, useSelectedOrgId } from '@/lib/spaces/selected-org';
+import { deleteChat, restoreChats, useDeletedChats } from '@/lib/spaces/deleted-chats';
 import { canInvite, takeSpacesChanged, useOrgClient, useOrgSettings } from '@/lib/spaces/invites';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BottomSheet } from '@/components/bottom-sheet';
@@ -143,13 +145,10 @@ function OrgList({ tab }: { tab: SpacesTabKey }) {
   const colors = useColors();
   const [refreshing, setRefreshing] = useState(false);
 
-  // One org on screen at a time (Slack's workspace model); the header opens
-  // the switcher. The choice is remembered across launches.
-  const [selectedId, setSelectedId] = useState<string | null>(() => peekValue<string>('selectedOrg') ?? null);
+  // One org on screen at a time (Slack's workspace model); the header and the
+  // sidebar open the switcher. Remembered across launches (lib/spaces/selected-org.ts).
+  const selectedId = useSelectedOrgId();
   const [switching, setSwitching] = useState(false);
-  useEffect(() => {
-    void loadValue<string>('selectedOrg').then((v) => v && setSelectedId((prev) => prev ?? v));
-  }, []);
   const current = account.orgs?.find((o) => o.id === selectedId) ?? account.orgs?.[0];
   const address = current?.address;
   const client = useOrgClient(address ?? '');
@@ -300,8 +299,7 @@ function OrgList({ tab }: { tab: SpacesTabKey }) {
         orgs={account.orgs ?? []}
         currentId={current?.id}
         onPick={(id) => {
-          setSelectedId(id);
-          saveValue('selectedOrg', id);
+          selectOrg(id);
           setSwitching(false);
         }}
         onClose={() => setSwitching(false)}
@@ -421,6 +419,7 @@ function OrgCard({ org, onSwitch, mode = 'home', query = '' }: { org: SpacesOrg;
     return out;
   }, [directs, org.memberId]);
   const dmWith = useCallback((memberId: string) => dms.get(memberId), [dms]);
+  const deletedChats = useDeletedChats(org.address);
 
   // Under an admins-only invite policy a member's invite is refused, so Invite hides.
   const mayInvite = canInvite(useOrgSettings(client, org.address), org.role);
@@ -467,12 +466,14 @@ function OrgCard({ org, onSwitch, mode = 'home', query = '' }: { org: SpacesOrg;
     for (const m of [...seen.values()]) if (isOthersPersonalAgent(m, org.memberId)) seen.delete(m.id);
     // Nor a space connection's member (2026-12-12, #1465): Harbor refuses a DM with it.
     for (const m of [...seen.values()]) if (isConnectionMember(m)) seen.delete(m.id);
+    // Nor anyone whose chat you deleted (2026-12-16, lib/spaces/deleted-chats.ts) — until they write again.
+    for (const id of deletedChats) if (id !== org.memberId) seen.delete(id);
     // You first (the self-DM is your notes-to-self), then everyone by name.
     return [...seen.values()].sort((a, b) =>
       a.id === org.memberId ? -1 : b.id === org.memberId ? 1 : a.displayName.localeCompare(b.displayName),
     );
   // eslint-disable-next-line react-hooks/exhaustive-deps -- blockedKey stands for blockedIds
-  }, [members, org.memberId, talkedWith, blockedKey]);
+  }, [members, org.memberId, talkedWith, blockedKey, deletedChats]);
 
   const people = orgMembers.filter((m) => !m.deactivatedAt).length;
   // Collapsible sections (Slack): remembered per org; only on Home. A
@@ -495,6 +496,15 @@ function OrgCard({ org, onSwitch, mode = 'home', query = '' }: { org: SpacesOrg;
   const spacesClosed = canCollapse && Boolean(collapsed.spaces);
   const dmsClosed = canCollapse && Boolean(collapsed.dms);
   const agentsClosed = canCollapse && Boolean(collapsed.agents);
+  // A deleted chat with a new message comes back.
+  useEffect(() => {
+    if (deletedChats.size === 0) return;
+    restoreChats(org.address, (id) => {
+      const dm = dmWith(id);
+      return dm ? badgeFor(dm.id, true).unread : 0;
+    });
+  }, [deletedChats, dmWith, badgeFor, org.address]);
+
   const sum = (badges: { unread: number; forYou: number }[]) =>
     badges.reduce((t, b) => ({ unread: t.unread + b.unread, forYou: t.forYou + b.forYou }), { unread: 0, forYou: 0 });
   const spacesWaiting = sum((spaces ?? []).map((sp) => badgeFor(sp.id, false)));
@@ -523,7 +533,9 @@ function OrgCard({ org, onSwitch, mode = 'home', query = '' }: { org: SpacesOrg;
     return out;
   }, [spaces, directs, names, org.memberId]);
   const shownSpaces = mode === 'dms' ? null : mode === 'search' && q ? (spaces?.filter((s) => s.name.toLowerCase().includes(q)) ?? null) : spaces;
-  const shownMembers = mode === 'search' && q ? orgMembers.filter((m) => m.displayName.toLowerCase().includes(q)) : orgMembers;
+  // Home leaves out deactivated and removed members (2026-12-16, Gagan); the DMs tab and search keep them, with your history.
+  const listedMembers = mode === 'home' ? orgMembers.filter((m) => !isDeparted(m)) : orgMembers;
+  const shownMembers = mode === 'search' && q ? listedMembers.filter((m) => m.displayName.toLowerCase().includes(q)) : listedMembers;
   const namesMatched = (shownSpaces?.length ?? 0) > 0 || shownMembers.length > 0;
   // People and your agents in their own sections (2026-11-09, as the desktop's sidebar has them).
   const shownPeople = shownMembers.filter((m) => m.kind !== 'agent');
@@ -557,6 +569,26 @@ function OrgCard({ org, onSwitch, mode = 'home', query = '' }: { org: SpacesOrg;
   const homeOthers = othersAgents.slice(0, Math.max(0, HOME_AGENTS - homeAgents.length));
   const agentsLink = useMemo(() => ({ org: org.address, me: org.memberId }), [org.address, org.memberId]);
 
+  // Delete chat (2026-12-16, Gagan): off your lists on this phone. Harbor
+  // keeps a DM for both people and can't delete one, so the words say so.
+  const confirmDeleteChat = useCallback((m: Member) => {
+    Alert.alert(
+      'Delete chat?',
+      `Your chat with ${memberLabel(m)} leaves your lists on this phone. ${m.kind === 'agent' ? 'Its' : 'Their'} copy stays, and a new message brings it back.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: () => {
+            if (process.env.EXPO_OS === 'ios') void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+            deleteChat(org.address, m.id);
+          },
+        },
+      ],
+    );
+  }, [org.address]);
+
   // Long-press an agent on Home (2026-12-14, Gagan): Message where a tap would, View agent, and
   // Edit agent for its owner (Harbor lets only the owner change it; agent.tsx opens with the name in focus).
   const agentMenu = useCallback((m: Member, canMessage: boolean) => {
@@ -565,13 +597,31 @@ function OrgCard({ org, onSwitch, mode = 'home', query = '' }: { org: SpacesOrg;
       ...(canMessage ? [{ label: 'Message', run: () => void openDm(m) }] : []),
       { label: 'View agent', run: () => router.push(page) },
       ...(m.ownerId === org.memberId && !isDeparted(m) ? [{ label: 'Edit agent', run: () => router.push({ ...page, params: { ...page.params, edit: '1' } }) }] : []),
+      ...(dmWith(m.id) ? [{ label: 'Delete chat', destructive: true, run: () => confirmDeleteChat(m) }] : []),
     ];
     if (process.env.EXPO_OS === 'ios') {
-      ActionSheetIOS.showActionSheetWithOptions({ title: m.displayName, options: [...acts.map((a) => a.label), 'Cancel'], cancelButtonIndex: acts.length }, (i) => acts[i]?.run());
+      const del = acts.findIndex((a) => 'destructive' in a);
+      ActionSheetIOS.showActionSheetWithOptions(
+        { title: m.displayName, options: [...acts.map((a) => a.label), 'Cancel'], cancelButtonIndex: acts.length, ...(del >= 0 ? { destructiveButtonIndex: del } : {}) },
+        (i) => acts[i]?.run(),
+      );
       return;
     }
-    Alert.alert(m.displayName, undefined, [{ text: 'Cancel', style: 'cancel' }, ...acts.map((a) => ({ text: a.label, onPress: a.run }))], { cancelable: true });
-  }, [agentsLink, openDm, org.memberId]);
+    Alert.alert(m.displayName, undefined, [{ text: 'Cancel', style: 'cancel' }, ...acts.map((a) => ({ text: a.label, onPress: a.run, ...('destructive' in a ? { style: 'destructive' as const } : {}) }))], { cancelable: true });
+  }, [agentsLink, openDm, org.memberId, dmWith, confirmDeleteChat]);
+  // Long-press a person (2026-12-16): Message, and Delete chat once you have one.
+  const personMenu = useCallback((m: Member) => {
+    if (m.id === org.memberId || !dmWith(m.id)) return;
+    const label = memberLabel(m);
+    if (process.env.EXPO_OS === 'ios') {
+      ActionSheetIOS.showActionSheetWithOptions(
+        { title: label, options: ['Message', 'Delete chat', 'Cancel'], cancelButtonIndex: 2, destructiveButtonIndex: 1 },
+        (i) => (i === 0 ? void openDm(m) : i === 1 ? confirmDeleteChat(m) : undefined),
+      );
+      return;
+    }
+    Alert.alert(label, undefined, [{ text: 'Cancel', style: 'cancel' }, { text: 'Message', onPress: () => void openDm(m) }, { text: 'Delete chat', style: 'destructive', onPress: () => confirmDeleteChat(m) }], { cancelable: true });
+  }, [dmWith, openDm, confirmDeleteChat, org.memberId]);
   const ownAgentMenu = useCallback((m: Member) => agentMenu(m, true), [agentMenu]);
 
   const memberRow = (m: Member, i: number, onLongPress?: (m: Member) => void) => {
@@ -609,7 +659,7 @@ function OrgCard({ org, onSwitch, mode = 'home', query = '' }: { org: SpacesOrg;
     sections.map(({ key, text, list, closed }) => list.length > 0 ? (
       <View key={key} style={{ gap: 8 }}>
         <SectionLabel text={text} collapsed={closed} onToggle={canCollapse ? () => toggle(key) : undefined} waiting={waitingIn(list)} />
-        {closed ? null : <Card>{list.map((m, i) => memberRow(m, i))}</Card>}
+        {closed ? null : <Card>{list.map((m, i) => memberRow(m, i, key === 'agents' ? ownAgentMenu : personMenu))}</Card>}
       </View>
     ) : null);
 
@@ -750,7 +800,7 @@ function OrgCard({ org, onSwitch, mode = 'home', query = '' }: { org: SpacesOrg;
  * /v1/org/logo, shown to every member), else its initial on the org tint.
  * Admins tap it to choose or remove one; the org refuses anyone else.
  */
-function OrgLogo({ org, size = 44, readOnly }: { org: SpacesOrg; size?: number; readOnly?: boolean }) {
+export function OrgLogo({ org, size = 44, readOnly }: { org: SpacesOrg; size?: number; readOnly?: boolean }) {
   const colors = useColors();
   const key = `orgLogoUrl:${org.id}`;
   const [logo, setLogo] = useState<string | null>(() => peekValue<string | null>(key) ?? null);
@@ -964,7 +1014,7 @@ function Chevron() {
 }
 
 /** Unread: a plain grey count, or a small red pill when it's for you. */
-function UnreadBadge({ badge }: { badge: { unread: number; forYou: number } }) {
+export function UnreadBadge({ badge }: { badge: { unread: number; forYou: number } }) {
   const colors = useColors();
   if (badge.unread <= 0) return null;
   const forYou = badge.forYou > 0;
