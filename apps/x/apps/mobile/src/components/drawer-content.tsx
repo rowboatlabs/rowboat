@@ -2,13 +2,10 @@ import { useDrawerStatus, type DrawerContentComponentProps } from 'expo-router/d
 import { router, usePathname, type Href } from 'expo-router';
 import { Image } from '@/components/sf-image';
 import * as Haptics from 'expo-haptics';
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { FlatList, Pressable, Text, TextInput, View } from 'react-native';
+import { useEffect, useMemo } from 'react';
+import { Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { sessions as sessionsShared } from '@x/shared';
 
-import * as analytics from '@/lib/analytics';
-import { useConnection } from '@/lib/connection';
 import { Avatar } from '@/components/avatar';
 import { OrgLogo, UnreadBadge } from '@/components/spaces-home';
 import { useSpacesAccount, type SpacesOrg } from '@/lib/spaces/account';
@@ -20,63 +17,13 @@ import { selectOrg, useSelectedOrgId } from '@/lib/spaces/selected-org';
 import { useColors } from '@/theme/colors';
 import { type } from '@/theme/type';
 
-type Entry = sessionsShared.SessionIndexEntry;
-
 // The sidebar (2026-12-16, Gagan: "spaces are our main focus"): you, then your
-// orgs — Slack's workspace switcher, each with what is waiting in it — then
-// your Mac: an invitation until it's paired, chat history and Brain after. It
-// used to list Spaces, Activity and Settings, which the tab bar already has.
+// orgs — Slack's workspace switcher, each with what is waiting in it. It used
+// to list Spaces, Activity and Settings, which the tab bar already has, and
+// your Mac's chats and Brain, which Gagan dropped from it the same day.
 export function DrawerContent(props: DrawerContentComponentProps) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
-  const { sessions, events, status, pairing, unpair } = useConnection();
-  const [entries, setEntries] = useState<Entry[]>([]);
-  const [query, setQuery] = useState('');
-
-  const refresh = useCallback(async () => {
-    if (!sessions) return;
-    try {
-      const result = await sessions.list();
-      // Space-thread sessions belong to Spaces, not the Mac chat list (main 9bc0e44e).
-      setEntries(
-        result.sessions
-          .filter(sessionsShared.isChatListSession)
-          .sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1)),
-      );
-    } catch {
-      // keep the last list; the connection row shows the state
-    }
-  }, [sessions]);
-
-  useEffect(() => {
-    void refresh();
-  }, [refresh]);
-
-  useEffect(() => {
-    if (!events) return;
-    const offEvents = events.on('sessions:events', () => void refresh());
-    const offResync = events.onResync(() => void refresh());
-    return () => {
-      offEvents();
-      offResync();
-    };
-  }, [events, refresh]);
-
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return entries;
-    return entries.filter((e) => (e.title ?? '').toLowerCase().includes(q));
-  }, [entries, query]);
-
-  const openChat = (id?: string) => {
-    if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
-    router.replace({ pathname: '/chat', params: id ? { id } : { id: '' } });
-    props.navigation.closeDrawer();
-  };
-
-  const paired = Boolean(pairing);
-  const connected = status === 'connected';
-
   const account = useSpacesAccount();
   const pathname = usePathname();
   const selectedOrg = useSelectedOrgId();
@@ -130,76 +77,6 @@ export function DrawerContent(props: DrawerContentComponentProps) {
         </View>
       ) : null}
 
-      <View style={{ height: 0.5, marginHorizontal: 18, marginTop: 14, marginBottom: 18, backgroundColor: colors.separator }} />
-
-      {/* Your Mac: one quiet invitation until it's paired, then chat + Brain. */}
-      <SectionLabel text="Your Mac" />
-      {paired ? (
-        <>
-          <View style={{ gap: 2 }}>
-            <NavRow icon="sf:square.and.pencil" label="New chat" active={false} onPress={() => openChat()} />
-            <NavRow icon="sf:brain" label="Brain" active={pathname.startsWith('/notes')} onPress={() => go('/notes')} />
-          </View>
-          <View
-            style={{
-              flexDirection: 'row', alignItems: 'center', gap: 6, marginHorizontal: 12, marginTop: 10, marginBottom: 4,
-              backgroundColor: colors.secondaryBackground, borderRadius: 10, borderCurve: 'continuous', paddingHorizontal: 10, height: 36,
-            }}
-          >
-            <Image source="sf:magnifyingglass" style={{ width: 14, height: 14 }} tintColor={colors.tertiaryLabel} />
-            <TextInput
-              style={{ flex: 1, ...type.body, color: colors.label }}
-              placeholder="Search chats"
-              placeholderTextColor={colors.tertiaryLabel}
-              value={query}
-              onChangeText={setQuery}
-              returnKeyType="search"
-            />
-          </View>
-          <FlatList
-            style={{ flex: 1 }}
-            data={filtered}
-            keyExtractor={(item) => item.sessionId}
-            contentContainerStyle={{ paddingHorizontal: 8, paddingBottom: 12 }}
-            renderItem={({ item }) => (
-              <Pressable
-                onPress={() => openChat(item.sessionId)}
-                style={({ pressed }) => ({
-                  minHeight: 40, justifyContent: 'center', paddingHorizontal: 10, borderRadius: 10, borderCurve: 'continuous',
-                  backgroundColor: pressed ? colors.secondaryBackground : 'transparent',
-                })}
-              >
-                <Text numberOfLines={1} style={{ ...type.body, color: colors.label }}>{item.title || 'New chat'}</Text>
-              </Pressable>
-            )}
-            ListEmptyComponent={
-              <Text style={{ ...type.caption, color: colors.tertiaryLabel, paddingHorizontal: 10, paddingTop: 8 }}>
-                {query ? 'No matches' : 'No chats yet'}
-              </Text>
-            }
-          />
-          {/* The connection, and the way out of it. */}
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 18, paddingTop: 8, borderTopWidth: 0.5, borderTopColor: colors.separator }}>
-            <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: connected ? '#30d158' : colors.tertiaryLabel }} />
-            <Text numberOfLines={1} style={{ flex: 1, ...type.caption, color: colors.secondaryLabel }}>
-              {connected ? (pairing?.name ?? 'Connected') : 'Reconnecting…'}
-            </Text>
-            <Pressable
-              hitSlop={8}
-              onPress={() => {
-                analytics.mobileUnpaired('user');
-                void unpair().then(() => router.replace('/spaces'));
-              }}
-            >
-              <Text style={{ ...type.caption, color: colors.destructive }}>Unpair</Text>
-            </Pressable>
-          </View>
-        </>
-      ) : (
-        <>
-          <NavRow icon="sf:laptopcomputer" label="Connect your Mac" detail="Chat and Brain, on your phone" active={pathname === '/pairing'} onPress={() => go('/pairing')} />
-        </>
-      )}
     </View>
   );
 }
