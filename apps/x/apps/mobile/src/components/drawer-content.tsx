@@ -2,17 +2,23 @@ import { useDrawerStatus, type DrawerContentComponentProps } from 'expo-router/d
 import { router, usePathname, type Href } from 'expo-router';
 import { Image } from '@/components/sf-image';
 import * as Haptics from 'expo-haptics';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import type { ThreadListing } from '@rowboat/spaces-protocol';
+import { spaces } from '@x/shared';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Avatar } from '@/components/avatar';
 import { OrgLogo, UnreadBadge } from '@/components/spaces-home';
 import { useSpacesAccount, type SpacesOrg } from '@/lib/spaces/account';
+import { loadValue, peekValue, saveValue, seedThreadRoot } from '@/lib/spaces/cache';
 import { loadDirectory, refreshUnread, useDirectory } from '@/lib/spaces/directory';
 import { jumpList, type JumpItem } from '@/lib/spaces/jump-list';
 import { useOrgClient } from '@/lib/spaces/invites';
 import { useMyAvatar } from '@/lib/spaces/my-avatar';
+import { needsYouThreads } from '@/lib/spaces/needs-you';
+import { memberLabel } from '@/lib/spaces/profiles';
+import { threadLabelOf } from '@/lib/spaces/threads';
 import { orgBadge } from '@/lib/spaces/org-badge';
 import { selectOrg, useSelectedOrgId } from '@/lib/spaces/selected-org';
 import { useColors } from '@/theme/colors';
@@ -80,14 +86,27 @@ export function DrawerContent(props: DrawerContentComponentProps) {
         </View>
       ) : null}
 
-      {/* Where to go in the org on screen. */}
-      {org ? <JumpTo org={org} open={open} onGo={() => props.navigation.closeDrawer()} /> : null}
+      {/* Where to go in the org on screen: what waits on you, then its spaces. */}
+      {org ? (
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 8 }} showsVerticalScrollIndicator={false}>
+          <NeedsYou org={org} open={open} onGo={() => props.navigation.closeDrawer()} />
+          <JumpTo org={org} onGo={() => props.navigation.closeDrawer()} />
+        </ScrollView>
+      ) : (
+        <View style={{ flex: 1 }} />
+      )}
+
+      {/* Slack's footer: settings at the bottom edge. */}
+      <View style={{ height: 0.5, marginHorizontal: 18, backgroundColor: colors.separator }} />
+      <View style={{ paddingTop: 6 }}>
+        <NavRow icon="sf:gearshape" label="Settings" active={false} onPress={() => go('/spaces/settings')} />
+      </View>
     </View>
   );
 }
 
 /** The org on screen: spaces and DMs with news first, then the rest of your spaces. */
-function JumpTo({ org, open, onGo }: { org: SpacesOrg; open: boolean; onGo: () => void }) {
+function JumpTo({ org, onGo }: { org: SpacesOrg; onGo: () => void }) {
   const colors = useColors();
   const client = useOrgClient(org.address);
   const { spaces, unread, rosters } = useDirectory(org.address);
@@ -112,9 +131,9 @@ function JumpTo({ org, open, onGo }: { org: SpacesOrg; open: boolean; onGo: () =
   };
   const caughtUp = unread !== null && items.every((i) => i.unread === 0);
   return (
-    <View style={{ flex: 1, paddingTop: 18 }}>
+    <View style={{ paddingTop: 18 }}>
       <SectionLabel text={org.name} />
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ gap: 2, paddingBottom: 8 }} showsVerticalScrollIndicator={false}>
+      <View style={{ gap: 2 }}>
         {caughtUp ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 18, paddingBottom: 6 }}>
             <Image source="sf:checkmark.circle" style={{ width: 15, height: 15 }} tintColor={colors.tertiaryLabel} />
@@ -144,7 +163,99 @@ function JumpTo({ org, open, onGo }: { org: SpacesOrg; open: boolean; onGo: () =
             </Pressable>
           );
         })}
-      </ScrollView>
+      </View>
+    </View>
+  );
+}
+
+/**
+ * Threads that need you in the org on screen (2026-12-16): an agent waiting on
+ * you, or replies you haven't read. Read each time the sidebar opens; the last
+ * answer shows at once. Hidden when there are none.
+ */
+function NeedsYou({ org, open, onGo }: { org: SpacesOrg; open: boolean; onGo: () => void }) {
+  const colors = useColors();
+  const client = useOrgClient(org.address);
+  const { rosters } = useDirectory(org.address);
+  const key = `needsYou:${org.address}`;
+  const [threads, setThreads] = useState<ThreadListing[]>(() => peekValue<ThreadListing[]>(key) ?? []);
+  useEffect(() => {
+    let cancelled = false;
+    setThreads(peekValue<ThreadListing[]>(key) ?? []);
+    void loadValue<ThreadListing[]>(key).then((saved) => !cancelled && saved && setThreads(saved));
+    return () => {
+      cancelled = true;
+    };
+  }, [key]);
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    client
+      .myThreads()
+      .then((all) => {
+        const shown = needsYouThreads(all);
+        saveValue(key, shown);
+        if (!cancelled) setThreads(shown);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [open, client, key]);
+  const names = useMemo(() => {
+    const out = new Map<string, string>();
+    for (const list of rosters.values()) for (const m of list) out.set(m.id, memberLabel(m));
+    return out;
+  }, [rosters]);
+  if (threads.length === 0) return null;
+  const titleOf = (t: ThreadListing) => spaces.resolveMentions(t.topic?.title ?? t.root.session?.title ?? threadLabelOf(t.root.body), names);
+  const openThread = (t: ThreadListing) => {
+    if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
+    selectOrg(org.id);
+    seedThreadRoot(org.address, t.spaceId, t.root);
+    router.push({
+      pathname: '/spaces/thread',
+      params: { org: org.address, space: t.spaceId, root: t.root.id, title: t.spaceKind === 'direct' ? 'Thread' : t.spaceName, me: org.memberId },
+    });
+    onGo();
+  };
+  return (
+    <View style={{ paddingTop: 18 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'baseline', paddingRight: 18 }}>
+        <View style={{ flex: 1 }}>
+          <SectionLabel text="Needs you" />
+        </View>
+        <Pressable
+          hitSlop={8}
+          onPress={() => {
+            selectOrg(org.id);
+            router.push({ pathname: '/spaces/my-threads', params: { org: org.address, me: org.memberId } });
+            onGo();
+          }}
+        >
+          <Text style={{ ...type.caption, color: colors.secondaryLabel }}>See all</Text>
+        </Pressable>
+      </View>
+      <View style={{ gap: 2 }}>
+        {threads.map((t) => (
+          <Pressable
+            key={t.root.id}
+            onPress={() => openThread(t)}
+            style={({ pressed }) => ({
+              flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 8, paddingHorizontal: 10, paddingVertical: 8,
+              borderRadius: 12, borderCurve: 'continuous', backgroundColor: pressed ? colors.secondaryBackground : 'transparent',
+            })}
+          >
+            <View style={{ width: 24, alignItems: 'center' }}>
+              <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: '#f59e0b' }} />
+            </View>
+            <View style={{ flex: 1, gap: 1 }}>
+              <Text numberOfLines={1} style={{ ...type.body, fontWeight: '600', color: colors.label }}>{titleOf(t)}</Text>
+              <Text numberOfLines={1} style={{ ...type.caption, color: colors.tertiaryLabel }}>{t.spaceKind === 'direct' ? 'Direct message' : `#${t.spaceName}`}</Text>
+            </View>
+          </Pressable>
+        ))}
+      </View>
     </View>
   );
 }
