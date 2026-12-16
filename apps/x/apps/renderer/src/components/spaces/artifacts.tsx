@@ -164,9 +164,9 @@ export function ArtifactsSummary({ groups, working, railOpen, onToggleRail, entr
 }) {
     return (
         <div className="mt-1.5 flex min-w-0 items-center gap-2 px-1">
-            {/* A line of metadata, not an action (2026-12-16, "files changed here" in rowboat):
-                drawn as a Button it never shrank, so a long file list widened the thread and it
-                scrolled sideways. Pressable keeps it a real button, styled like the reply count. */}
+            {/* Exception (kit/button): a line of metadata styled like the reply count, not an action
+                (2026-12-16, "files changed here" in rowboat). As a Button it never shrank, so a long
+                file list widened the thread and it scrolled sideways. */}
             <Pressable
                 onClick={onToggleRail}
                 aria-pressed={railOpen}
