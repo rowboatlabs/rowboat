@@ -13,7 +13,7 @@ import { RowboatMark } from '@/components/rowboat-mark';
 import { Image } from '@/components/sf-image';
 import { PROVIDER_INFO, fundingChoices, fundingReady, keyProviders, pickedFunding } from '@/lib/spaces/agent-funding';
 import { agentLogo } from '@/lib/spaces/agent-logos';
-import { newAgentChoices } from '@/lib/spaces/agent-setups';
+import { CONNECT_SETUPS, newAgentChoices } from '@/lib/spaces/agent-setups';
 import { HOSTING_POLL_MS, MANAGED_KINDS, kindLabel } from '@/lib/spaces/agents';
 import { friendlyError } from '@/lib/spaces/errors';
 import { markSpacesChanged, useOrgClient } from '@/lib/spaces/invites';
@@ -39,7 +39,9 @@ const MONO = Platform.select({ ios: 'Menlo', default: 'monospace' });
 
 export default function NewAgentScreen() {
   const params = useLocalSearchParams<{ org: string; me: string; path?: string; kind?: string }>();
-  return params.path === 'create' && params.kind ? <CreateAgent kind={params.kind} /> : <AgentList />;
+  if (params.path === 'create' && params.kind) return <CreateAgent kind={params.kind} />;
+  if (params.path === 'where' && params.kind) return <PlaceList kind={params.kind} />;
+  return <AgentList />;
 }
 
 /** An agent's mark on the list when it has no official logo (lib/spaces/agent-logos.ts): an SF Symbol. */
@@ -71,11 +73,13 @@ function placeIcon(id: string): string | null {
   return 'sf:link';
 }
 
-function AgentList() {
-  const colors = useColors();
-  const params = useLocalSearchParams<{ org: string; me: string }>();
-  const client = useOrgClient(params.org);
-  // A server with no managed hosting has no Rowboat cloud (desktop does the same).
+// Two steps (2026-12-16, Gagan): the agent first (Claude Code, Hermes...),
+// then on its own screen where it runs (Rowboat cloud, Replicas, Maritime...),
+// each with its mark and what it means. Was one list with the places as chips.
+
+/** The org's managed kinds: a server with no managed hosting has no Rowboat cloud (desktop does the same). */
+function useManagedKinds(org: string): string[] | null {
+  const client = useOrgClient(org);
   const [managed, setManaged] = useState<string[] | null>(null);
   useEffect(() => {
     let cancelled = false;
@@ -87,69 +91,125 @@ function AgentList() {
       cancelled = true;
     };
   }, [client]);
+  return managed;
+}
 
-  const pick = (kind: string, place: string) => {
+function pickPlace(org: string, me: string, kind: string, place: string) {
+  if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
+  if (place === agentOnboarding.ROWBOAT_RUNS_IT) router.push({ pathname: '/spaces/new-agent', params: { org, me, path: 'create', kind } });
+  else router.push({ pathname: '/spaces/connect-agent', params: { org, me, setup: place, kind } });
+}
+
+function AgentList() {
+  const colors = useColors();
+  const params = useLocalSearchParams<{ org: string; me: string }>();
+  const managed = useManagedKinds(params.org);
+  const choose = (choice: agentOnboarding.AgentChoice) => {
+    // One place (a custom agent): nothing to choose, straight there.
+    if (choice.places.length === 1) return pickPlace(params.org, params.me, choice.kind, choice.places[0]!.id);
     if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
-    if (place === agentOnboarding.ROWBOAT_RUNS_IT) router.push({ pathname: '/spaces/new-agent', params: { org: params.org, me: params.me, path: 'create', kind } });
-    else router.push({ pathname: '/spaces/connect-agent', params: { org: params.org, me: params.me, setup: place, kind } });
+    router.push({ pathname: '/spaces/new-agent', params: { org: params.org, me: params.me, path: 'where', kind: choice.kind } });
   };
 
   return (
-    // Compact (2026-12-16, Gagan: "make everything fit in the screen"): one-line
-    // blurbs, logos, and smaller place chips, so the five agents fit one screen.
     <ScrollView style={{ flex: 1, backgroundColor: colors.groupedBackground }} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 32, gap: 16 }}>
       <Stack.Screen options={{ title: 'New agent' }} />
       {managed === null ? (
-        <SkeletonRows count={4} subtitle label />
+        <SkeletonRows count={5} subtitle label />
       ) : (
-        <Group label="Pick an agent, then where it runs" footer="To run Claude Code or Codex on your own computer with your login, use the desktop app.">
+        <Group label="Pick an agent" footer="To run Claude Code or Codex on your own computer with your login, use the desktop app.">
           {newAgentChoices(managed).map((choice, i) => (
-            <View key={choice.kind}>
+            <Pressable
+              key={choice.kind}
+              accessibilityRole="button"
+              onPress={() => choose(choice)}
+              style={({ pressed }) => ({ backgroundColor: pressed ? colors.secondaryBackground : 'transparent' })}
+            >
               {i === 0 ? null : <View style={{ height: 0.5, marginLeft: 58, backgroundColor: colors.separator }} />}
-              <View style={{ flexDirection: 'row', gap: 12, paddingHorizontal: 14, paddingVertical: 10 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 11 }}>
                 <KindMark kind={choice.kind} />
-                <View style={{ flex: 1, gap: 7 }}>
-                  <View style={{ gap: 1 }}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                      <Text numberOfLines={1} style={{ flexShrink: 0, ...type.bodyStrong, color: colors.label }}>{choice.label}</Text>
-                      {choice.tag ? (
-                        <View style={{ flexShrink: 1, paddingHorizontal: 6, paddingVertical: 1, borderRadius: 6, borderCurve: 'continuous', backgroundColor: colors.secondaryBackground }}>
-                          <Text numberOfLines={1} style={{ fontSize: 11, fontWeight: '600', color: colors.secondaryLabel }}>{choice.tag}</Text>
-                        </View>
-                      ) : null}
-                    </View>
-                    <Text numberOfLines={1} style={{ ...type.caption, color: colors.secondaryLabel }}>{choice.blurb}</Text>
+                <View style={{ flex: 1, gap: 1 }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <Text numberOfLines={1} style={{ flexShrink: 0, ...type.bodyStrong, color: colors.label }}>{choice.label}</Text>
+                    {choice.tag ? (
+                      <View style={{ flexShrink: 1, paddingHorizontal: 6, paddingVertical: 1, borderRadius: 6, borderCurve: 'continuous', backgroundColor: colors.secondaryBackground }}>
+                        <Text numberOfLines={1} style={{ fontSize: 11, fontWeight: '600', color: colors.secondaryLabel }}>{choice.tag}</Text>
+                      </View>
+                    ) : null}
                   </View>
-                  <View accessibilityLabel={`Where ${choice.label} runs`} style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 5 }}>
-                    {choice.places.map((place) => {
-                      const icon = placeIcon(place.id);
-                      const logo = agentLogo(place.id, colors.isDark);
-                      return (
-                        <Pressable
-                          key={place.id}
-                          accessibilityRole="button"
-                          accessibilityLabel={`${choice.label} on ${place.label}`}
-                          onPress={() => pick(choice.kind, place.id)}
-                          style={({ pressed }) => ({
-                            flexDirection: 'row', alignItems: 'center', gap: 5, paddingLeft: 7, paddingRight: 9, paddingVertical: 5,
-                            borderRadius: 999, backgroundColor: pressed ? colors.separator : colors.secondaryBackground,
-                          })}
-                        >
-                          {logo ? (
-                            <Image source={logo} style={{ width: 14, height: 14, borderRadius: 3 }} contentFit="contain" />
-                          ) : icon ? (
-                            <Image source={icon} style={{ width: 12, height: 12 }} tintColor={colors.secondaryLabel} />
-                          ) : (
-                            <RowboatMark inline size={13} tint={colors.label} />
-                          )}
-                          <Text style={{ fontSize: 13, fontWeight: '500', color: colors.label }}>{place.label}</Text>
-                        </Pressable>
-                      );
-                    })}
-                  </View>
+                  <Text numberOfLines={1} style={{ ...type.caption, color: colors.secondaryLabel }}>{choice.blurb}</Text>
                 </View>
+                <Chevron />
               </View>
-            </View>
+            </Pressable>
+          ))}
+        </Group>
+      )}
+    </ScrollView>
+  );
+}
+
+/** What a place means, under its name. Rowboat cloud is Rowboat's; the rest are the connect setups' own words. */
+function placeBlurb(id: string): string {
+  if (id === agentOnboarding.ROWBOAT_RUNS_IT) return 'Rowboat runs it for you. Nothing to set up.';
+  return CONNECT_SETUPS.find((s) => s.id === id)?.description ?? '';
+}
+
+function PlaceMark({ id }: { id: string }) {
+  const colors = useColors();
+  const logo = agentLogo(id, colors.isDark);
+  const icon = placeIcon(id);
+  return (
+    <View style={{ width: 32, height: 32, borderRadius: 8, borderCurve: 'continuous', overflow: 'hidden', alignItems: 'center', justifyContent: 'center', backgroundColor: colors.secondaryBackground }}>
+      {logo ? (
+        <Image source={logo} style={{ width: 32, height: 32 }} contentFit="contain" />
+      ) : icon ? (
+        <Image source={icon} style={{ width: 16, height: 16 }} tintColor={colors.secondaryLabel} />
+      ) : (
+        <RowboatMark inline size={18} tint={colors.label} />
+      )}
+    </View>
+  );
+}
+
+/** Step two: where the picked agent runs. */
+function PlaceList({ kind }: { kind: string }) {
+  const colors = useColors();
+  const params = useLocalSearchParams<{ org: string; me: string }>();
+  const managed = useManagedKinds(params.org);
+  const choice = managed === null ? undefined : newAgentChoices(managed).find((c) => c.kind === kind);
+  const label = kind === 'custom' ? 'Custom agent' : kindLabel(kind);
+  return (
+    <ScrollView style={{ flex: 1, backgroundColor: colors.groupedBackground }} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 32, gap: 16 }}>
+      <Stack.Screen options={{ title: label }} />
+      <View style={{ alignItems: 'center', gap: 8, paddingVertical: 8 }}>
+        <View style={{ transform: [{ scale: 1.5 }], marginVertical: 8 }}>
+          <KindMark kind={kind} />
+        </View>
+        <Text style={{ ...type.title, color: colors.label, textAlign: 'center' }}>Where should {label} run?</Text>
+      </View>
+      {managed === null ? (
+        <SkeletonRows count={4} subtitle />
+      ) : (
+        <Group>
+          {(choice?.places ?? []).map((place, i) => (
+            <Pressable
+              key={place.id}
+              accessibilityRole="button"
+              accessibilityLabel={`${label} on ${place.label}`}
+              onPress={() => pickPlace(params.org, params.me, kind, place.id)}
+              style={({ pressed }) => ({ backgroundColor: pressed ? colors.secondaryBackground : 'transparent' })}
+            >
+              {i === 0 ? null : <View style={{ height: 0.5, marginLeft: 58, backgroundColor: colors.separator }} />}
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 11 }}>
+                <PlaceMark id={place.id} />
+                <View style={{ flex: 1, gap: 1 }}>
+                  <Text numberOfLines={1} style={{ ...type.bodyStrong, color: colors.label }}>{place.label}</Text>
+                  {placeBlurb(place.id) ? <Text numberOfLines={2} style={{ ...type.caption, color: colors.secondaryLabel }}>{placeBlurb(place.id)}</Text> : null}
+                </View>
+                <Chevron />
+              </View>
+            </Pressable>
           ))}
         </Group>
       )}

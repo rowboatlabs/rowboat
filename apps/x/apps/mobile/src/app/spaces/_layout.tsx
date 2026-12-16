@@ -5,6 +5,11 @@ import { Image } from '@/components/sf-image';
 
 // Spaces is a stack inside the drawer: the org/space list → a space's chat
 // pushes with a native back button (same shape as the notes section).
+// The tabs sit under every Spaces screen (2026-12-16, Gagan: no back button
+// on New agent): a screen opened from the sidebar, a notification or a link
+// started a stack of its own, with nothing to go back to.
+export const unstable_settings = { initialRouteName: '(tabs)' };
+
 export default function SpacesLayout() {
   const colorScheme = useColorScheme();
   const tint = colorScheme === 'dark' ? '#ffffff' : '#000000';
