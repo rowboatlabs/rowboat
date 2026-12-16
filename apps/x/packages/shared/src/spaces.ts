@@ -696,6 +696,17 @@ export function messageLinks(body: string, limit = MAX_MESSAGE_LINK_CARDS): Mess
   return found;
 }
 
+/**
+ * The thread a message link opens (2026-12-16, Arjun in rowboat: a link to a
+ * thread showed its root in the channel and left the thread shut). A reply
+ * opens the thread it is in; a root with replies opens its own thread; a lone
+ * root has no thread and lands in the stream (undefined).
+ */
+export function messageLinkThread(message: { id: string; threadRoot?: string | undefined; replyCount?: number | undefined }): string | undefined {
+  if (message.threadRoot !== undefined) return message.threadRoot;
+  return (message.replyCount ?? 0) > 0 ? message.id : undefined;
+}
+
 /** Where a linked message lives, as its link and card say it: "#general", or a DM. */
 export function messageLinkPlace(space: { name: string; direct: boolean } | null): string | null {
   if (!space) return null;
