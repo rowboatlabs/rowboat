@@ -159,6 +159,14 @@ function PlaceMark({ id }: { id: string }) {
   const colors = useColors();
   const logo = agentLogo(id, colors.isDark);
   const icon = placeIcon(id);
+  // Rowboat's own mark stands bare, no tile behind it (2026-12-16, Gagan).
+  if (!logo && !icon) {
+    return (
+      <View style={{ width: 32, height: 32, alignItems: 'center', justifyContent: 'center' }}>
+        <RowboatMark inline size={24} tint={colors.label} />
+      </View>
+    );
+  }
   return (
     <View style={{ width: 32, height: 32, borderRadius: 8, borderCurve: 'continuous', overflow: 'hidden', alignItems: 'center', justifyContent: 'center', backgroundColor: colors.secondaryBackground }}>
       {logo ? (
