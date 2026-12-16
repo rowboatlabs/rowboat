@@ -14,6 +14,8 @@ const LOGOS: Record<string, Logo> = {
   cursor: { light: require('../../../assets/images/agents/cursor/logo.png'), dark: require('../../../assets/images/agents/cursor/logo-dark.png') },
   opencode: { light: require('../../../assets/images/agents/opencode/logo.png'), dark: require('../../../assets/images/agents/opencode/logo-dark.png') },
   pi: { light: require('../../../assets/images/agents/pi/logo.png'), dark: require('../../../assets/images/agents/pi/logo-dark.png') },
+  // Meta's mark: Muse Code has none of its own (assets/images/agents/muse-code/SOURCE.md).
+  'muse-code': { light: require('../../../assets/images/agents/muse-code/logo.png'), dark: require('../../../assets/images/agents/muse-code/logo-dark.png') },
   replicas: { light: require('../../../assets/images/agents/replicas/logo.png'), dark: require('../../../assets/images/agents/replicas/logo-dark.png') },
   conductor: { light: require('../../../assets/images/agents/conductor/logo.png'), dark: require('../../../assets/images/agents/conductor/logo-dark.png') },
   maritime: { light: require('../../../assets/images/agents/maritime/logo.png'), dark: require('../../../assets/images/agents/maritime/logo-dark.png') },
