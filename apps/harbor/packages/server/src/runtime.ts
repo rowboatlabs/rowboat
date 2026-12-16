@@ -18,7 +18,7 @@ import { maritimeProvisioner } from './connectors/maritime/provisioning.js';
 import type { HostingProvider } from './core/hosting.js';
 import { buildHttpApp } from './http.js';
 import type { SpaceHub } from './hub.js';
-import { handleMcpRequest } from './mcp.js';
+import { handleMcpRequest, isMcpPath } from './mcp.js';
 import { Notifier } from './notify.js';
 import { PushSender } from './push.js';
 import { HarborService, type OrgInfo } from './service.js';
@@ -145,6 +145,7 @@ export async function buildOrgRuntime(input: OrgRuntimeInput): Promise<OrgRuntim
     setup: (connection) => connectors.setup(connection),
     stop: (agentId) => connectors.stop(agentId),
     orgUrl: () => orgUrl(service.org.address),
+    test: (agent) => connectors.test(agent),
   });
   // Managed hosting (spec §8 Maritime, 2026-10-26): agents Rowboat's own account creates, when the deployment has its key.
   const provider = input.hosting?.provider ?? hostingFromEnv();
@@ -237,7 +238,7 @@ export async function buildOrgRuntime(input: OrgRuntimeInput): Promise<OrgRuntim
     service,
     auth,
     handle: (req, res) => {
-      if (req.url === '/mcp' || req.url?.startsWith('/mcp?')) {
+      if (isMcpPath(req.url)) {
         void handleMcpRequest(req, res, { service, auth });
         return;
       }

@@ -7,6 +7,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/kit/toolti
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/kit/dropdown-menu'
 import { DeleteAgentDialog } from '@/components/spaces/delete-agent-dialog'
 import { AccessBadge } from '@/components/spaces/agent-access'
+import { needsWakeUrl } from '@/lib/agent-wake'
 import { AgentsDialog, type AgentsDialogStart } from '@/components/spaces/agents-dialog'
 import { MemberAvatar } from '@/components/spaces/atoms'
 import { OrbFace } from '@/components/spaces/huddle-orb'
@@ -50,6 +51,16 @@ export function AgentsView({ org }: { org: OrgWithSpaces }) {
         window.ipc.invoke('spaces:managedAgentKinds', { orgId: org.id }).then(({ kinds }) => { if (!gone) setCreates(kinds.length > 0) }).catch(() => { if (!gone) setCreates(false) })
         return () => { gone = true }
     }, [org.id])
+    // Agents whose setup isn't finished (2026-12-15, Harshvardhan: nothing in the list said so): a Grok Bot with no webhook yet.
+    // The listing has credentials only for agents you manage, which are the ones you can finish.
+    const [unfinished, setUnfinished] = useState<ReadonlySet<string>>(new Set())
+    useEffect(() => {
+        let gone = false
+        window.ipc.invoke('spaces:listAgents', { orgId: org.id })
+            .then(({ agents: listing }) => { if (!gone) setUnfinished(new Set(listing.filter(needsWakeUrl).map((l) => l.agent.id))) })
+            .catch(() => undefined)
+        return () => { gone = true }
+    }, [org.id, dialog])
 
     const isAdmin = roster.find((m) => m.id === org.memberId)?.role === 'admin'
     const names = useMemo(() => new Map(roster.map((m) => [m.id, m.displayName])), [roster])
@@ -82,6 +93,7 @@ export function AgentsView({ org }: { org: OrgWithSpaces }) {
             agent={agent}
             owner={agent.ownerId === org.memberId ? 'you' : agent.ownerId ? { id: agent.ownerId, name: names.get(agent.ownerId) ?? 'Someone' } : 'built-in'}
             spaceNames={spacesOf.get(agent.id) ?? []}
+            unfinished={unfinished.has(agent.id)}
             isAdmin={isAdmin}
             onOpenSettings={() => setDialog({ name: 'agent', agentId: agent.id })}
         />
@@ -156,11 +168,13 @@ function AgentFace({ agent }: { agent: spaces.Member }) {
     )
 }
 
-function AgentCard({ orgId, agent, owner, spaceNames, isAdmin, onOpenSettings }: {
+function AgentCard({ orgId, agent, owner, spaceNames, unfinished = false, isAdmin, onOpenSettings }: {
     orgId: string
     agent: spaces.Member
     owner: 'you' | 'built-in' | { id: string; name: string }
     spaceNames: string[]
+    /** Setup not finished: a Grok Bot with no webhook yet (2026-12-15). */
+    unfinished?: boolean
     isAdmin: boolean
     onOpenSettings: () => void
 }) {
@@ -285,6 +299,7 @@ function AgentCard({ orgId, agent, owner, spaceNames, isAdmin, onOpenSettings }:
                     <div className="mt-0.5 truncate text-sm text-ink-secondary">
                         {agentLabel(agent.agentKind, agent.agentConnection)}
                         {offline && <span className="text-muted-foreground"> · Offline</span>}
+                        {unfinished && <span className="text-warning"> · Setup not finished</span>}
                     </div>
                     {/* Its description, from its owner (2026-10-29). */}
                     {agent.title && <p className="mt-1.5 line-clamp-2 text-sm leading-snug text-muted-foreground" title={agent.title}>{agent.title}</p>}

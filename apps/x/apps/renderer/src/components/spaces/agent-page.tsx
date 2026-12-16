@@ -10,6 +10,8 @@ import { TerminalScreen } from '@/components/spaces/agent-terminal'
 import { ChatGptSignIn } from '@/components/spaces/agent-sign-in'
 import { AccessChoice } from '@/components/spaces/agent-access'
 import { ConnectAgent, CopyField } from '@/components/spaces/agent-setup'
+import { WakeUrlForm } from '@/components/spaces/agent-wake-url'
+import { WEBHOOK_CONNECTION } from '@/lib/agent-wake'
 import { AgentTabs, ConfirmButton, Sections, FormCard, Row, Rows, ScreenHeader, Tag, type AgentTab } from '@/components/spaces/agent-tabs'
 import { refreshAgentCapabilities } from '@/hooks/use-space-invocations'
 import { refreshOrgRoster, useOrgRoster } from '@/hooks/use-space-members'
@@ -88,6 +90,10 @@ export function AgentPage({ org, listing, isAdmin, onChanged }: {
     const isLocal = agent.agentConnection === LOCAL_CONNECTION
     const roster = useOrgRoster(org.id, [])
     const ownerName = roster.find((m) => m.id === agent.ownerId)?.displayName ?? 'its owner'
+    // Woken by a webhook its owner adds (Grok Bot, 2026-12-15); its key's last use is the last time it answered.
+    const wakes = agent.agentConnection === WEBHOOK_CONNECTION
+    const lastUsed = live.map((k) => k.lastUsedAt).filter((t): t is string => Boolean(t)).sort().at(-1)
+    const lastAnswered = lastUsed ? when(lastUsed) : undefined
 
     const newKey = async () => {
         if (busy) return
@@ -144,6 +150,13 @@ export function AgentPage({ org, listing, isAdmin, onChanged }: {
             // One section style, divided by hairlines (2026-11-13): every heading the same size, every gap the same.
             content: (
                 <Sections>
+                    {/* Not ready is said where it can't be missed (2026-12-15, Harshvardhan's review). */}
+                    {wakes && !credential && (
+                        <Card role="status" tone="warning" size="sm" className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                            <span>Setup isn’t finished. Mentions fail until {mine ? 'you add' : `${ownerName} adds`} the Grok webhook.</span>
+                            {mine && <Button size="sm" variant="outline" onClick={() => document.getElementById(`wake-${agent.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })}>Finish setup</Button>}
+                        </Card>
+                    )}
                     {hosting && <HostingOverview orgId={org.id} agent={agent} hosting={hosting} canManage={canManage} state={hostingState} onChanged={onChanged} />}
                     {/* Keyed on the saved values: a save elsewhere resets the form to them. */}
                     {agent.ownerId && <PersonalitySection key={`${agent.title ?? ''}|${agent.instructions ?? ''}`} orgId={org.id} agent={agent} canEdit={mine} onSaved={onChanged} />}
@@ -152,6 +165,13 @@ export function AgentPage({ org, listing, isAdmin, onChanged }: {
                     {agent.ownerId && <SuperAgentSection orgId={org.id} agent={agent} isAdmin={isAdmin} ownerName={ownerName} onChanged={onChanged} />}
                     {isLocal && (
                         <ScreenHeader title="Who can use it" note={`Personal: it runs on ${mine ? 'your' : `${ownerName}’s`} computer, so only ${mine ? 'you' : ownerName} can mention it or DM it. Everyone sees it and its replies.`} />
+                    )}
+                    {/* A Grok Bot's webhook (2026-12-15): its own section, the one to finish setup in. */}
+                    {wakes && (
+                        <div id={`wake-${agent.id}`} className="flex flex-col gap-2">
+                            <ScreenHeader title="Grok webhook" note="Rowboat calls your Grok routine here whenever someone mentions this agent." />
+                            <WakeUrlForm orgId={org.id} agentId={agent.id} credential={credential} canEdit={mine} lastAnswered={lastAnswered} onSaved={onChanged} />
+                        </div>
                     )}
                     <div className="flex flex-col gap-2">
                         <ScreenHeader
@@ -185,7 +205,7 @@ export function AgentPage({ org, listing, isAdmin, onChanged }: {
                                 ))}
                             </Rows>
                         )}
-                        {credential && !hosting && <CredentialRow orgId={org.id} agent={agent} credential={credential} canReplace={mine} onReplaced={onChanged} />}
+                        {credential && !hosting && !wakes && <CredentialRow orgId={org.id} agent={agent} credential={credential} canReplace={mine} onReplaced={onChanged} />}
                         {agent.agentInstance && !hosting && (
                             <p className="text-xs text-muted-foreground">
                                 {PLATFORMS[agent.agentConnection ?? '']?.label ?? 'Platform'} instance {agent.agentInstance}: this agent is that instance, and stays on it.
