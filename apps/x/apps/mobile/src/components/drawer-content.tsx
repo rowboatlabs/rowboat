@@ -3,13 +3,14 @@ import { router, usePathname, type Href } from 'expo-router';
 import { Image } from '@/components/sf-image';
 import * as Haptics from 'expo-haptics';
 import { useEffect, useMemo } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Avatar } from '@/components/avatar';
 import { OrgLogo, UnreadBadge } from '@/components/spaces-home';
 import { useSpacesAccount, type SpacesOrg } from '@/lib/spaces/account';
-import { refreshUnread, useDirectory } from '@/lib/spaces/directory';
+import { loadDirectory, refreshUnread, useDirectory } from '@/lib/spaces/directory';
+import { jumpList, type JumpItem } from '@/lib/spaces/jump-list';
 import { useOrgClient } from '@/lib/spaces/invites';
 import { useMyAvatar } from '@/lib/spaces/my-avatar';
 import { orgBadge } from '@/lib/spaces/org-badge';
@@ -20,7 +21,9 @@ import { type } from '@/theme/type';
 // The sidebar (2026-12-16, Gagan: "spaces are our main focus"): you, then your
 // orgs — Slack's workspace switcher, each with what is waiting in it. It used
 // to list Spaces, Activity and Settings, which the tab bar already has, and
-// your Mac's chats and Brain, which Gagan dropped from it the same day.
+// your Mac's chats and Brain, which Gagan dropped from it the same day. Below
+// the orgs, the org on screen: what waits for you, then your spaces, so a
+// conversation is one swipe away from anywhere.
 export function DrawerContent(props: DrawerContentComponentProps) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
@@ -77,6 +80,71 @@ export function DrawerContent(props: DrawerContentComponentProps) {
         </View>
       ) : null}
 
+      {/* Where to go in the org on screen. */}
+      {org ? <JumpTo org={org} open={open} onGo={() => props.navigation.closeDrawer()} /> : null}
+    </View>
+  );
+}
+
+/** The org on screen: spaces and DMs with news first, then the rest of your spaces. */
+function JumpTo({ org, open, onGo }: { org: SpacesOrg; open: boolean; onGo: () => void }) {
+  const colors = useColors();
+  const client = useOrgClient(org.address);
+  const { spaces, unread, rosters } = useDirectory(org.address);
+  useEffect(() => {
+    void loadDirectory(client, org.address);
+  }, [client, org.address]);
+  const items = useMemo(() => jumpList(spaces, unread), [spaces, unread]);
+  if (items.length === 0) return null;
+  const titleOf = (i: JumpItem) => {
+    if (!i.direct) return i.space.name;
+    const other = (rosters.get(i.space.id) ?? []).find((m) => m.id !== org.memberId);
+    return other?.displayName ?? i.space.name;
+  };
+  const openItem = (i: JumpItem) => {
+    if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
+    selectOrg(org.id);
+    router.push({
+      pathname: '/spaces/chat',
+      params: { org: org.address, space: i.space.id, title: titleOf(i), me: org.memberId, ...(i.direct ? { kind: 'direct' } : {}) },
+    });
+    onGo();
+  };
+  const caughtUp = unread !== null && items.every((i) => i.unread === 0);
+  return (
+    <View style={{ flex: 1, paddingTop: 18 }}>
+      <SectionLabel text={org.name} />
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ gap: 2, paddingBottom: 8 }} showsVerticalScrollIndicator={false}>
+        {caughtUp ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 18, paddingBottom: 6 }}>
+            <Image source="sf:checkmark.circle" style={{ width: 15, height: 15 }} tintColor={colors.tertiaryLabel} />
+            <Text style={{ ...type.caption, color: colors.tertiaryLabel }}>You're all caught up</Text>
+          </View>
+        ) : null}
+        {items.map((i) => {
+          const other = i.direct ? (rosters.get(i.space.id) ?? []).find((m) => m.id !== org.memberId) : undefined;
+          return (
+            <Pressable
+              key={i.space.id}
+              onPress={() => openItem(i)}
+              style={({ pressed }) => ({
+                flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 8, paddingHorizontal: 10, minHeight: 44,
+                borderRadius: 12, borderCurve: 'continuous', backgroundColor: pressed ? colors.secondaryBackground : 'transparent',
+              })}
+            >
+              {i.direct ? (
+                <Avatar id={other?.id ?? i.space.id} name={titleOf(i)} size={24} />
+              ) : (
+                <View style={{ width: 24, alignItems: 'center' }}>
+                  <Image source="sf:number" style={{ width: 16, height: 16 }} tintColor={colors.secondaryLabel} />
+                </View>
+              )}
+              <Text numberOfLines={1} style={{ flex: 1, ...type.body, fontWeight: i.unread > 0 ? '600' : '400', color: colors.label }}>{titleOf(i)}</Text>
+              <UnreadBadge badge={{ unread: i.unread, forYou: i.forYou }} />
+            </Pressable>
+          );
+        })}
+      </ScrollView>
     </View>
   );
 }
