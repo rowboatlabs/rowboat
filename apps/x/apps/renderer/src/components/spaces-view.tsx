@@ -53,7 +53,7 @@ import { refreshMembers, useOrgRoster, useOrgRosters, useSpaceMembers, usePeople
 import { useNotifyToasts } from '@/hooks/use-notify-toasts'
 import { useConnectionAppsOf } from '@/hooks/use-space-connections'
 import { findSpace, refreshSpacesAccountState, refreshSpacesOrgs, useSpaceFeed, useSpaceLive, useSpaceNames, useSpacesAccountState, useSpacesOrgs, type OrgWithSpaces } from '@/hooks/use-spaces'
-import { onServer } from '@x/shared/dist/spaces.js'
+import { messageLinkThread, onServer } from '@x/shared/dist/spaces.js'
 import { noteListingFromEntries } from '@/hooks/use-space-boards'
 import { directAvatarId, directLabel, isDeparted, isSelfDirect, memberLabel } from '@/lib/spaces-direct'
 import { requestJump } from '@/lib/spaces-jump'
@@ -959,7 +959,9 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
     const openMessage = (orgId: string, spaceId: string, messageId: string) => {
         void invokeSpace('spaces:getMessage', { orgId, spaceId, messageId })
             .then(({ message }) => {
-                const rootId = message.threadRoot === undefined || getStreamView(orgId, spaceId) === 'inline' ? STREAM_READ_KEY : message.threadRoot
+                // A link to a thread's root opens the thread too (2026-12-16), not only a reply's.
+                const thread = messageLinkThread(message)
+                const rootId = thread === undefined || getStreamView(orgId, spaceId) === 'inline' ? STREAM_READ_KEY : thread
                 if (orgId === org.id && spaceId === space.id) {
                     navigateToMessage(rootId, messageId, message.offset)
                     return

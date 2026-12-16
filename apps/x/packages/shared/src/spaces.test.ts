@@ -1,6 +1,6 @@
 import type { Member } from '@rowboat/spaces-protocol';
 import { describe, expect, it } from 'vitest';
-import { containsRowboatAddress, decorateMentions, followUpAgentId, mentionToken, mentionsAnyone, resolveMentions, threadLanding } from './spaces.js';
+import { containsRowboatAddress, decorateMentions, followUpAgentId, mentionToken, mentionsAnyone, messageLinkThread, resolveMentions, threadLanding } from './spaces.js';
 import type { Invocation } from '@rowboat/spaces-protocol';
 
 // The app's faces over the protocol's mention grammar: a token carries the id,
@@ -136,5 +136,18 @@ describe('threadLanding (2026-12-15)', () => {
   });
   it('stays on the page when the page starts right after the mark', () => {
     expect(threadLanding(page([21, 22], 20, true), 'me')).toEqual({ kind: 'reply', offset: 21 });
+  });
+});
+
+describe('messageLinkThread (2026-12-16)', () => {
+  it('opens the thread a reply is in', () => {
+    expect(messageLinkThread({ id: 'r1', threadRoot: 'm1', replyCount: 0 })).toBe('m1');
+  });
+  it('opens a root with replies as its own thread', () => {
+    expect(messageLinkThread({ id: 'm1', replyCount: 3 })).toBe('m1');
+  });
+  it('leaves a lone root in the stream', () => {
+    expect(messageLinkThread({ id: 'm1', replyCount: 0 })).toBeUndefined();
+    expect(messageLinkThread({ id: 'm1' })).toBeUndefined();
   });
 });

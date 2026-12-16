@@ -19,7 +19,7 @@ const LINK_BLUE = '#0a84ff';
 function openLinked(linked: LinkedMessage): void {
   router.push({
     pathname: '/spaces/thread',
-    params: { org: linked.org.address, space: linked.message.spaceId, root: linked.message.id, title: 'Thread', me: linked.org.memberId },
+    params: { org: linked.org.address, space: linked.message.spaceId, root: linked.message.threadRoot ?? linked.message.id, title: 'Thread', me: linked.org.memberId },
   });
 }
 
