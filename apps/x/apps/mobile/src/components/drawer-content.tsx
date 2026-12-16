@@ -2,10 +2,10 @@ import { useDrawerStatus, type DrawerContentComponentProps } from 'expo-router/d
 import { router, usePathname, type Href } from 'expo-router';
 import { Image } from '@/components/sf-image';
 import * as Haptics from 'expo-haptics';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { ThreadListing } from '@rowboat/spaces-protocol';
 import { spaces } from '@x/shared';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Avatar } from '@/components/avatar';
@@ -75,15 +75,12 @@ export function DrawerContent(props: DrawerContentComponentProps) {
 
       {/* Your orgs: the one on screen highlighted while you're in Spaces. */}
       {account.orgs?.length ? (
-        <View style={{ paddingTop: 14 }}>
-          <SectionLabel text="Organizations" />
-          <View style={{ gap: 2 }}>
-            {account.orgs.map((o) => (
-              <OrgRow key={o.id} org={o} active={inSpaces && o.id === org?.id} open={open} onPress={() => pickOrg(o.id)} />
-            ))}
-            <NavRow icon="sf:plus" label="Join another org" active={false} onPress={() => go('/spaces/join')} />
-          </View>
-        </View>
+        <Section id="orgs" title="Organizations" style={{ paddingTop: 14 }}>
+          {account.orgs.map((o) => (
+            <OrgRow key={o.id} org={o} active={inSpaces && o.id === org?.id} open={open} onPress={() => pickOrg(o.id)} />
+          ))}
+          <NavRow icon="sf:plus" label="Join another org" active={false} onPress={() => go('/spaces/join')} />
+        </Section>
       ) : null}
 
       {/* Where to go in the org on screen: what waits on you, then its spaces. */}
@@ -129,17 +126,9 @@ function JumpTo({ org, onGo }: { org: SpacesOrg; onGo: () => void }) {
     });
     onGo();
   };
-  const caughtUp = unread !== null && items.every((i) => i.unread === 0);
+  const waiting = items.reduce((t, i) => ({ unread: t.unread + i.unread, forYou: t.forYou + i.forYou }), { unread: 0, forYou: 0 });
   return (
-    <View style={{ paddingTop: 18 }}>
-      <SectionLabel text={org.name} />
-      <View style={{ gap: 2 }}>
-        {caughtUp ? (
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 18, paddingBottom: 6 }}>
-            <Image source="sf:checkmark.circle" style={{ width: 15, height: 15 }} tintColor={colors.tertiaryLabel} />
-            <Text style={{ ...type.caption, color: colors.tertiaryLabel }}>You're all caught up</Text>
-          </View>
-        ) : null}
+    <Section id="org" title={org.name} waiting={waiting}>
         {items.map((i) => {
           const other = i.direct ? (rosters.get(i.space.id) ?? []).find((m) => m.id !== org.memberId) : undefined;
           return (
@@ -163,8 +152,7 @@ function JumpTo({ org, onGo }: { org: SpacesOrg; onGo: () => void }) {
             </Pressable>
           );
         })}
-      </View>
-    </View>
+    </Section>
   );
 }
 
@@ -220,11 +208,11 @@ function NeedsYou({ org, open, onGo }: { org: SpacesOrg; open: boolean; onGo: ()
     onGo();
   };
   return (
-    <View style={{ paddingTop: 18 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'baseline', paddingRight: 18 }}>
-        <View style={{ flex: 1 }}>
-          <SectionLabel text="Needs you" />
-        </View>
+    <Section
+      id="needsYou"
+      title="Needs you"
+      waiting={{ unread: threads.length, forYou: threads.length }}
+      trailing={
         <Pressable
           hitSlop={8}
           onPress={() => {
@@ -235,8 +223,8 @@ function NeedsYou({ org, open, onGo }: { org: SpacesOrg; open: boolean; onGo: ()
         >
           <Text style={{ ...type.caption, color: colors.secondaryLabel }}>See all</Text>
         </Pressable>
-      </View>
-      <View style={{ gap: 2 }}>
+      }
+    >
         {threads.map((t) => (
           <Pressable
             key={t.root.id}
@@ -255,14 +243,68 @@ function NeedsYou({ org, open, onGo }: { org: SpacesOrg; open: boolean; onGo: ()
             </View>
           </Pressable>
         ))}
-      </View>
-    </View>
+    </Section>
   );
 }
 
-function SectionLabel({ text }: { text: string }) {
+// Which sidebar sections you closed (2026-12-16, Gagan: an arrow to collapse
+// them, as Home's sections have), one value for all of them, kept across launches.
+type Closed = Partial<Record<string, boolean>>;
+const CLOSED_KEY = 'sidebarClosed';
+let closed: Closed = peekValue<Closed>(CLOSED_KEY) ?? {};
+const closedListeners = new Set<() => void>();
+void loadValue<Closed>(CLOSED_KEY).then((saved) => {
+  if (!saved) return;
+  closed = { ...saved, ...closed };
+  for (const l of closedListeners) l();
+});
+function toggleClosed(id: string) {
+  closed = { ...closed, [id]: !closed[id] };
+  saveValue(CLOSED_KEY, closed);
+  for (const l of closedListeners) l();
+}
+function useClosed(id: string): boolean {
+  return useSyncExternalStore(
+    (l) => {
+      closedListeners.add(l);
+      return () => closedListeners.delete(l);
+    },
+    () => Boolean(closed[id]),
+  );
+}
+
+/** A titled group whose header folds it away; closed, it still says what waits inside. */
+function Section({ id, title, waiting, trailing, style, children }: {
+  id: string;
+  title: string;
+  waiting?: { unread: number; forYou: number };
+  trailing?: ReactNode;
+  style?: ViewStyle;
+  children: ReactNode;
+}) {
   const colors = useColors();
-  return <Text style={{ fontSize: 12, fontWeight: '600', letterSpacing: 0.6, textTransform: 'uppercase', color: colors.tertiaryLabel, paddingHorizontal: 18, paddingBottom: 6 }}>{text}</Text>;
+  const isClosed = useClosed(id);
+  return (
+    <View style={[{ paddingTop: 18 }, style]}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', paddingRight: 18, paddingBottom: isClosed ? 0 : 6 }}>
+        <Pressable
+          onPress={() => {
+            if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
+            toggleClosed(id);
+          }}
+          hitSlop={{ top: 10, bottom: 10 }}
+          accessibilityRole="button"
+          accessibilityState={{ expanded: !isClosed }}
+          style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: 18, minHeight: 22, opacity: pressed ? 0.6 : 1 })}
+        >
+          <Text numberOfLines={1} style={{ flexShrink: 1, fontSize: 12, fontWeight: '600', letterSpacing: 0.6, textTransform: 'uppercase', color: colors.tertiaryLabel }}>{title}</Text>
+          <Image source={isClosed ? 'sf:chevron.right' : 'sf:chevron.down'} style={{ width: 9, height: 9 }} contentFit="contain" tintColor={colors.tertiaryLabel} />
+        </Pressable>
+        {isClosed ? (waiting ? <UnreadBadge badge={waiting} /> : null) : trailing}
+      </View>
+      {isClosed ? null : <View style={{ gap: 2 }}>{children}</View>}
+    </View>
+  );
 }
 
 /** One of your orgs: its logo, its name, what is waiting in it. Its unread is read each time the sidebar opens. */
