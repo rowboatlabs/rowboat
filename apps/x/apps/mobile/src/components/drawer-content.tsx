@@ -5,7 +5,7 @@ import * as Haptics from 'expo-haptics';
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { ThreadListing } from '@rowboat/spaces-protocol';
 import { spaces } from '@x/shared';
-import { Pressable, ScrollView, Text, View, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, ScrollView, Text, View, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Avatar } from '@/components/avatar';
@@ -15,7 +15,9 @@ import { loadValue, peekValue, saveValue, seedThreadRoot } from '@/lib/spaces/ca
 import { loadDirectory, refreshUnread, useDirectory } from '@/lib/spaces/directory';
 import { jumpList, type JumpItem } from '@/lib/spaces/jump-list';
 import { useOrgClient } from '@/lib/spaces/invites';
+import { friendlyError } from '@/lib/spaces/errors';
 import { useMyAvatar } from '@/lib/spaces/my-avatar';
+import { sidebarAgents, type SidebarAgent } from '@/lib/spaces/sidebar-agents';
 import { needsYouThreads } from '@/lib/spaces/needs-you';
 import { memberLabel } from '@/lib/spaces/profiles';
 import { threadLabelOf } from '@/lib/spaces/threads';
@@ -28,8 +30,8 @@ import { type } from '@/theme/type';
 // orgs — Slack's workspace switcher, each with what is waiting in it. It used
 // to list Spaces, Activity and Settings, which the tab bar already has, and
 // your Mac's chats and Brain, which Gagan dropped from it the same day. Below
-// the orgs, the org on screen: what waits for you, then your spaces, so a
-// conversation is one swipe away from anywhere.
+// the orgs, the org on screen: what needs you, its spaces, then your agents,
+// so a conversation is one swipe away from anywhere.
 export function DrawerContent(props: DrawerContentComponentProps) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
@@ -88,6 +90,7 @@ export function DrawerContent(props: DrawerContentComponentProps) {
         <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 8 }} showsVerticalScrollIndicator={false}>
           <NeedsYou org={org} open={open} onGo={() => props.navigation.closeDrawer()} />
           <JumpTo org={org} onGo={() => props.navigation.closeDrawer()} />
+          <YourAgents org={org} onGo={() => props.navigation.closeDrawer()} />
         </ScrollView>
       ) : (
         <View style={{ flex: 1 }} />
@@ -243,6 +246,66 @@ function NeedsYou({ org, open, onGo }: { org: SpacesOrg; open: boolean; onGo: ()
             </View>
           </Pressable>
         ))}
+    </Section>
+  );
+}
+
+/** Your agents in the org on screen (lib/spaces/sidebar-agents.ts), each one tap from its DM. */
+function YourAgents({ org, onGo }: { org: SpacesOrg; onGo: () => void }) {
+  const colors = useColors();
+  const client = useOrgClient(org.address);
+  const { spaces: list, unread, rosters } = useDirectory(org.address);
+  const agents = useMemo(() => sidebarAgents(rosters, list, unread, org.memberId), [rosters, list, unread, org.memberId]);
+  const [opening, setOpening] = useState<string | null>(null);
+  if (list === null) return null;
+  const link = { org: org.address, me: org.memberId };
+  const go = (href: Href) => {
+    selectOrg(org.id);
+    router.push(href);
+    onGo();
+  };
+  const openAgent = async ({ member, dm }: SidebarAgent) => {
+    if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
+    const chat = (space: string) => go({ pathname: '/spaces/chat', params: { ...link, space, title: member.displayName, kind: 'direct' } });
+    if (dm) return chat(dm.id);
+    setOpening(member.id);
+    try {
+      chat((await client.openDirect(member.id)).space.id);
+    } catch (err) {
+      Alert.alert("Couldn't open a conversation", friendlyError(err));
+    } finally {
+      setOpening(null);
+    }
+  };
+  const waiting = agents.reduce((t, a) => ({ unread: t.unread + a.unread, forYou: t.forYou + a.unread }), { unread: 0, forYou: 0 });
+  return (
+    <Section
+      id="agents"
+      title="Your agents"
+      waiting={waiting}
+      trailing={
+        <Pressable hitSlop={8} onPress={() => go({ pathname: '/spaces/agents', params: link })}>
+          <Text style={{ ...type.caption, color: colors.secondaryLabel }}>See all</Text>
+        </Pressable>
+      }
+    >
+      {agents.map((a) => (
+        <Pressable
+          key={a.member.id}
+          disabled={opening !== null}
+          onPress={() => void openAgent(a)}
+          style={({ pressed }) => ({
+            flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 8, paddingHorizontal: 10, minHeight: 44,
+            borderRadius: 12, borderCurve: 'continuous', backgroundColor: pressed ? colors.secondaryBackground : 'transparent',
+            opacity: opening !== null && opening !== a.member.id ? 0.5 : 1,
+          })}
+        >
+          <Avatar id={a.member.id} name={a.member.displayName} size={24} agent />
+          <Text numberOfLines={1} style={{ flex: 1, ...type.body, fontWeight: a.unread > 0 ? '600' : '400', color: colors.label }}>{a.member.displayName}</Text>
+          {opening === a.member.id ? <ActivityIndicator size="small" /> : <UnreadBadge badge={{ unread: a.unread, forYou: a.unread }} />}
+        </Pressable>
+      ))}
+      <NavRow icon="sf:plus" label="Add agent" active={false} onPress={() => go({ pathname: '/spaces/new-agent', params: link })} />
     </Section>
   );
 }
