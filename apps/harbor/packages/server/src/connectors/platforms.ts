@@ -12,6 +12,7 @@ import { posthogPlatform } from './posthog/index.js';
 import type { WorkspaceIdentityOptions } from './replicas/identity.js';
 import { replicasPlatform } from './replicas/index.js';
 import { webhookPlatform } from './wake/index.js';
+import { schedulePlatform } from './wake/schedule.js';
 
 // Connectors Harbor runs (spec §8 Connectors, 2026-09-30): for an agent whose
 // connection names a platform Harbor calls on its behalf (HARBOR_RUN_CONNECTIONS
@@ -105,6 +106,8 @@ export const PLATFORMS: Record<string, ConnectorPlatform> = {
   attio: attioPlatform(),
   // Grok Bot (2026-12-09): a routine woken by a POST to its webhook.
   webhook: webhookPlatform(),
+  // Muse (2026-12-16): checks its own work on a schedule; Harbor only fails what no check picks up.
+  schedule: schedulePlatform(),
 };
 
 /** Every connection whose connector Harbor runs: the platforms it calls, and the agent it is. */

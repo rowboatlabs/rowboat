@@ -1,5 +1,5 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
-import { CREDENTIAL_LATER_CONNECTIONS, HARBOR_RUN_CONNECTIONS, INSTANCE_CONNECTIONS, PERSONAL_ONLY_CONNECTIONS, isAgentPair, isConnectionMember, isSpaceAgent, type AgentCredential, type AgentHook, type AgentKey, type AgentKeySecret, type AgentListing, type InvocationOptionValues, type Member, type PlatformInstance, type SuperAgent } from '@rowboat/spaces-protocol';
+import { CREDENTIAL_LATER_CONNECTIONS, HARBOR_RUN_CONNECTIONS, INSTANCE_CONNECTIONS, NO_CREDENTIAL_CONNECTIONS, PERSONAL_ONLY_CONNECTIONS, isAgentPair, isConnectionMember, isSpaceAgent, type AgentCredential, type AgentHook, type AgentKey, type AgentKeySecret, type AgentListing, type InvocationOptionValues, type Member, type PlatformInstance, type SuperAgent } from '@rowboat/spaces-protocol';
 import { hashAgentKey, mintAgentKeySecret } from '../agent-keys.js';
 import { HarborError } from '../errors.js';
 import { agentsManagedBy, canAddAgent, canClearAgentHook, canCreateAgentKey, canDeleteAgent, canRenameAgent, canRevokeAgentKey, canSetAgentHook, canSetAgentPersonal, canSetAgentProfile, canSetSuperAgent, enforce, canRemoveSpaceAgent } from '../policy.js';
@@ -110,7 +110,9 @@ export class Agents {
     }
     // A Grok Bot's wake URL comes after the agent (2026-12-09): its routine needs the agent's MCP address first.
     const later = CREDENTIAL_LATER_CONNECTIONS.includes(input.connection);
-    const platform = HARBOR_RUN_CONNECTIONS.includes(input.connection) && (input.credential !== undefined || !later);
+    // A Muse takes no credential at all (2026-12-16): Harbor never calls it.
+    const none = NO_CREDENTIAL_CONNECTIONS.includes(input.connection);
+    const platform = HARBOR_RUN_CONNECTIONS.includes(input.connection) && !none && (input.credential !== undefined || !later);
     if (platform && input.credential === undefined) throw new HarborError('invalid_request', `a ${input.connection} agent needs its ${input.connection} key`);
     if (!platform && input.credential !== undefined) throw new HarborError('invalid_request', 'only an agent Harbor reaches through a platform takes a credential');
     // An instance connection's agent is one instance on the platform (2026-10-05): named at Add, never after.

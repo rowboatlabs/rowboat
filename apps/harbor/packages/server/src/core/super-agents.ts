@@ -25,10 +25,11 @@ import type { Spaces } from './spaces.js';
 const KIND_LABELS: Record<string, string> = {
   hermes: 'Hermes', codex: 'Codex', 'claude-code': 'Claude Code', openclaw: 'OpenClaw', custom: 'custom agent',
   cursor: 'Cursor', opencode: 'OpenCode', pi: 'Pi', 'muse-code': 'Muse Code', posthog: 'PostHog bot', cal: 'Cal.com bot', attio: 'Attio bot',
+  muse: 'Muse',
 };
 const CONNECTION_LABELS: Record<string, string> = {
   plugin: 'its Hermes plugin', contract: 'the agent contract', replicas: 'Replicas', agent37: 'Agent37', conductor: 'Conductor', maritime: 'Maritime',
-  posthog: 'PostHog', cal: 'Cal.com', attio: 'Attio',
+  posthog: 'PostHog', cal: 'Cal.com', attio: 'Attio', schedule: 'its own schedule',
 };
 const kindLabel = (kind: string) => KIND_LABELS[kind] ?? kind;
 
@@ -54,7 +55,7 @@ export interface CompleteSetupInput {
 /** What the owner gives on a setup card, in a few words. */
 function setupNeeds(kind: string, connection: string | undefined): string {
   if (connection === undefined) return 'adds an Anthropic API key';
-  if (connection === 'plugin' || connection === 'contract') return 'connects it where it runs, with the key the card shows them once';
+  if (connection === 'plugin' || connection === 'contract' || connection === 'schedule') return 'connects it where it runs, with the key the card shows them once';
   if (connection === 'agent37') return 'adds an Agent37 key and picks or creates its instance';
   if (connection === 'maritime') return 'adds a Maritime key and picks the agent';
   return `adds a ${CONNECTION_LABELS[connection] ?? connection} key`;

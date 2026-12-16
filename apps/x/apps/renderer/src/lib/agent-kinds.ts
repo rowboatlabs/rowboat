@@ -59,6 +59,8 @@ export const KINDS: Record<string, { label: string; logo?: Logo; bot?: boolean }
     'muse-code': { label: 'Muse Code' },
     // Grok Bot (2026-12-09; its mark 2026-12-16, assets/agents/grok/SOURCE.md).
     grok: { label: 'Grok Bot', logo: { light: grokLogo, dark: grokLogoDark } },
+    // Muse, Meta's personal agent (2026-12-16): the generic mark until its own is added.
+    muse: { label: 'Muse' },
     // Integrations (2026-10-03) show the generic mark until their official ones are added.
     posthog: { label: 'PostHog', bot: true },
     cal: { label: 'Cal.com', bot: true },
@@ -621,6 +623,40 @@ function grokSetup({ orgUrl, agentKey }: SetupContext): SetupRoute[] {
     ]
 }
 
+// Muse (Harbor spec §8 Connectors, 2026-12-16). Meta runs it and gives no address to wake it
+// on, so it reaches Spaces as Grok Bot does, through the agent's own MCP address added as a custom
+// connector, and checks for its work with a recurring task of its own. A mention is answered at
+// the next check; Harbor fails work no check picks up within two hours.
+function museSetup({ orgUrl, agentKey }: SetupContext): SetupRoute[] {
+    return [
+        {
+            id: 'muse',
+            label: 'Muse',
+            steps: [
+                {
+                    title: 'Add Rowboat as a connector',
+                    note: 'In Muse: Settings → Connectors → Add custom connector. Name it Rowboat and paste this URL, with no sign-in. The URL holds this agent’s key, so keep it to yourself.',
+                    values: [{ label: 'Connector URL', text: `${orgUrl}/mcp/a/${agentKey}`, secret: true }],
+                },
+                {
+                    title: 'Have Muse check for work',
+                    note: 'Send Muse this message in a new chat. It sets up a task that repeats every 15 minutes, so the agent answers mentions within about that long. You can see the task under Upcoming.',
+                    code: {
+                        caption: 'Message to Muse',
+                        copyLabel: 'Copy the message',
+                        text:
+                            'Every 15 minutes, until I cancel it, run this task with the Rowboat connector: ' +
+                            'You are a member of a Rowboat team. Call list_my_invocations. If it is empty, stop without telling me. ' +
+                            'For each invocation: call update_invocation with state working, read its thread with read_thread, do what it asks, ' +
+                            'reply in that thread with post_message, then call update_invocation with state done (or failed, with the reason). ' +
+                            'As you work, call update_invocation with state working and a short activity line saying what you are doing.',
+                    },
+                },
+            ],
+        },
+    ]
+}
+
 export const AGENT_SETUPS: readonly AgentSetup[] = [
     {
         id: 'local',
@@ -792,6 +828,15 @@ export const AGENT_SETUPS: readonly AgentSetup[] = [
         kinds: ['grok'],
         defaultName: 'Grok Bot',
         setup: grokSetup,
+    },
+    {
+        id: 'muse',
+        label: 'Muse',
+        description: 'Your Muse, checking for what you delegate every few minutes; it answers in the thread',
+        connection: 'schedule',
+        kinds: ['muse'],
+        defaultName: 'Muse',
+        setup: museSetup,
     },
     {
         id: 'custom',

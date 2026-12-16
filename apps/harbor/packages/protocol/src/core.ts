@@ -214,6 +214,18 @@ export const WEBHOOK_AGENTS = ['grok'] as const;
  * one; the connector waits until it is set.
  */
 export const CREDENTIAL_LATER_CONNECTIONS: readonly string[] = [WEBHOOK_CONNECTION];
+/**
+ * Muse as an agent (2026-12-16, Harshvardhan: "build the connector first").
+ * Meta runs Muse and offers no address to wake it on, but a Muse runs its own
+ * recurring tasks. So, unlike Grok Bot, Harbor never calls it: a Muse task
+ * checks the agent's work on a schedule through the agent's own MCP address
+ * (`/mcp/a/<key>`), added in Muse as a custom connector. Harbor only fails
+ * work no check picks up, so a thread never waits forever.
+ */
+export const SCHEDULE_CONNECTION = 'schedule';
+export const SCHEDULE_AGENTS = ['muse'] as const;
+/** Connections that take no platform credential, ever (2026-12-16): Harbor runs their connector but calls no one. */
+export const NO_CREDENTIAL_CONNECTIONS: readonly string[] = [SCHEDULE_CONNECTION];
 export const AGENT_PAIRS: ReadonlyArray<{ kind: string; connection: string }> = [
   { kind: 'custom', connection: 'contract' },
   { kind: 'hermes', connection: 'plugin' },
@@ -228,9 +240,11 @@ export const AGENT_PAIRS: ReadonlyArray<{ kind: string; connection: string }> = 
   { kind: 'attio', connection: 'attio' },
   // Grok Bot (2026-12-09): woken, never run, by Harbor.
   ...WEBHOOK_AGENTS.map((kind) => ({ kind, connection: WEBHOOK_CONNECTION })),
+  // Muse (2026-12-16): checks its work on its own schedule; Harbor never calls it.
+  ...SCHEDULE_AGENTS.map((kind) => ({ kind, connection: SCHEDULE_CONNECTION })),
 ];
 /** Connections whose connector Harbor runs, calling the platform with a credential it holds (spec §8 Connectors). */
-export const HARBOR_RUN_CONNECTIONS: readonly string[] = ['replicas', 'agent37', 'conductor', 'maritime', 'posthog', 'cal', 'attio', WEBHOOK_CONNECTION];
+export const HARBOR_RUN_CONNECTIONS: readonly string[] = ['replicas', 'agent37', 'conductor', 'maritime', 'posthog', 'cal', 'attio', WEBHOOK_CONNECTION, SCHEDULE_CONNECTION];
 /**
  * Connections whose agent is one instance on the platform (2026-10-05): the
  * agent is added with it, and Harbor checks the instance runs the agent's kind.
@@ -355,7 +369,7 @@ export function ownerSetsUp(action: ApprovalAction): boolean {
  * than setting the agent up where it runs (plugin, contract).
  */
 export function setupTakesKeyInChat(action: ApprovalAction): boolean {
-  return ownerSetsUp(action) && action.kind === 'create_agent' && (action.connection === undefined || (HARBOR_RUN_CONNECTIONS.includes(action.connection) && !CREDENTIAL_LATER_CONNECTIONS.includes(action.connection)));
+  return ownerSetsUp(action) && action.kind === 'create_agent' && (action.connection === undefined || (HARBOR_RUN_CONNECTIONS.includes(action.connection) && !CREDENTIAL_LATER_CONNECTIONS.includes(action.connection) && !NO_CREDENTIAL_CONNECTIONS.includes(action.connection)));
 }
 
 export function isAgentPair(kind: string, connection: string): boolean {
