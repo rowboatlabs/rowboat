@@ -12,6 +12,7 @@ import { Chevron, Glyph, Group, PrimaryButton, Row, Tick } from '@/components/gr
 import { RowboatMark } from '@/components/rowboat-mark';
 import { Image } from '@/components/sf-image';
 import { PROVIDER_INFO, fundingChoices, fundingReady, keyProviders, pickedFunding } from '@/lib/spaces/agent-funding';
+import { agentLogo } from '@/lib/spaces/agent-logos';
 import { newAgentChoices } from '@/lib/spaces/agent-setups';
 import { HOSTING_POLL_MS, MANAGED_KINDS, kindLabel } from '@/lib/spaces/agents';
 import { friendlyError } from '@/lib/spaces/errors';
@@ -41,12 +42,26 @@ export default function NewAgentScreen() {
   return params.path === 'create' && params.kind ? <CreateAgent kind={params.kind} /> : <AgentList />;
 }
 
-/** An agent's mark on the list: what kind of thing it is, as an SF Symbol (the phone has no logos). */
+/** An agent's mark on the list when it has no official logo (lib/spaces/agent-logos.ts): an SF Symbol. */
 function kindIcon(kind: string): string {
   if (kind === 'hermes') return 'sf:sparkles';
   if (kind === 'openclaw') return 'sf:pawprint';
   if (kind === 'custom') return 'sf:puzzlepiece.extension';
   return 'sf:chevron.left.forwardslash.chevron.right';
+}
+
+/** A kind's mark: its official logo on a white tile (they're drawn for one), else its symbol. */
+function KindMark({ kind }: { kind: string }) {
+  const colors = useColors();
+  const logo = agentLogo(kind, colors.isDark);
+  if (!logo) {
+    return (
+      <View style={{ width: 32, height: 32, borderRadius: 8, borderCurve: 'continuous', alignItems: 'center', justifyContent: 'center', backgroundColor: colors.secondaryBackground }}>
+        <Image source={kindIcon(kind)} style={{ width: 16, height: 16 }} tintColor={colors.secondaryLabel} />
+      </View>
+    );
+  }
+  return <Image source={logo} style={{ width: 32, height: 32, borderRadius: 8 }} contentFit="contain" />;
 }
 
 function placeIcon(id: string): string | null {
@@ -80,7 +95,9 @@ function AgentList() {
   };
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: colors.groupedBackground }} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ padding: 16, paddingBottom: 48, gap: 24 }}>
+    // Compact (2026-12-16, Gagan: "make everything fit in the screen"): one-line
+    // blurbs, logos, and smaller place chips, so the five agents fit one screen.
+    <ScrollView style={{ flex: 1, backgroundColor: colors.groupedBackground }} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 32, gap: 16 }}>
       <Stack.Screen options={{ title: 'New agent' }} />
       {managed === null ? (
         <SkeletonRows count={4} subtitle label />
@@ -88,26 +105,25 @@ function AgentList() {
         <Group label="Pick an agent, then where it runs" footer="To run Claude Code or Codex on your own computer with your login, use the desktop app.">
           {newAgentChoices(managed).map((choice, i) => (
             <View key={choice.kind}>
-              {i === 0 ? null : <View style={{ height: 0.5, marginLeft: 54, backgroundColor: colors.separator }} />}
-              <View style={{ flexDirection: 'row', gap: 12, paddingHorizontal: 14, paddingVertical: 12 }}>
-                <View style={{ paddingTop: 1 }}>
-                  <Glyph icon={kindIcon(choice.kind)} />
-                </View>
-                <View style={{ flex: 1, gap: 8 }}>
-                  <View style={{ gap: 2 }}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
-                      <Text style={{ ...type.bodyStrong, color: colors.label }}>{choice.label}</Text>
+              {i === 0 ? null : <View style={{ height: 0.5, marginLeft: 58, backgroundColor: colors.separator }} />}
+              <View style={{ flexDirection: 'row', gap: 12, paddingHorizontal: 14, paddingVertical: 10 }}>
+                <KindMark kind={choice.kind} />
+                <View style={{ flex: 1, gap: 7 }}>
+                  <View style={{ gap: 1 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                      <Text numberOfLines={1} style={{ flexShrink: 0, ...type.bodyStrong, color: colors.label }}>{choice.label}</Text>
                       {choice.tag ? (
-                        <View style={{ paddingHorizontal: 6, paddingVertical: 1, borderRadius: 6, borderCurve: 'continuous', backgroundColor: colors.secondaryBackground }}>
-                          <Text style={{ fontSize: 11, fontWeight: '600', color: colors.secondaryLabel }}>{choice.tag}</Text>
+                        <View style={{ flexShrink: 1, paddingHorizontal: 6, paddingVertical: 1, borderRadius: 6, borderCurve: 'continuous', backgroundColor: colors.secondaryBackground }}>
+                          <Text numberOfLines={1} style={{ fontSize: 11, fontWeight: '600', color: colors.secondaryLabel }}>{choice.tag}</Text>
                         </View>
                       ) : null}
                     </View>
-                    <Text style={{ ...type.caption, color: colors.secondaryLabel }}>{choice.blurb}</Text>
+                    <Text numberOfLines={1} style={{ ...type.caption, color: colors.secondaryLabel }}>{choice.blurb}</Text>
                   </View>
-                  <View accessibilityLabel={`Where ${choice.label} runs`} style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                  <View accessibilityLabel={`Where ${choice.label} runs`} style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 5 }}>
                     {choice.places.map((place) => {
                       const icon = placeIcon(place.id);
+                      const logo = agentLogo(place.id, colors.isDark);
                       return (
                         <Pressable
                           key={place.id}
@@ -115,12 +131,18 @@ function AgentList() {
                           accessibilityLabel={`${choice.label} on ${place.label}`}
                           onPress={() => pick(choice.kind, place.id)}
                           style={({ pressed }) => ({
-                            flexDirection: 'row', alignItems: 'center', gap: 5, paddingLeft: 9, paddingRight: 11, paddingVertical: 6,
+                            flexDirection: 'row', alignItems: 'center', gap: 5, paddingLeft: 7, paddingRight: 9, paddingVertical: 5,
                             borderRadius: 999, backgroundColor: pressed ? colors.separator : colors.secondaryBackground,
                           })}
                         >
-                          {icon ? <Image source={icon} style={{ width: 12, height: 12 }} tintColor={colors.secondaryLabel} /> : <RowboatMark inline size={13} tint={colors.label} />}
-                          <Text style={{ fontSize: 14, fontWeight: '500', color: colors.label }}>{place.label}</Text>
+                          {logo ? (
+                            <Image source={logo} style={{ width: 14, height: 14, borderRadius: 3 }} contentFit="contain" />
+                          ) : icon ? (
+                            <Image source={icon} style={{ width: 12, height: 12 }} tintColor={colors.secondaryLabel} />
+                          ) : (
+                            <RowboatMark inline size={13} tint={colors.label} />
+                          )}
+                          <Text style={{ fontSize: 13, fontWeight: '500', color: colors.label }}>{place.label}</Text>
                         </Pressable>
                       );
                     })}
