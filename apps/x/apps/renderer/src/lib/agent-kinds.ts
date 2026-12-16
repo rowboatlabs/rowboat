@@ -8,6 +8,8 @@ import codexLogo from '@/assets/agents/codex/logo.png'
 import codexLogoDark from '@/assets/agents/codex/logo-dark.png'
 import cursorLogo from '@/assets/agents/cursor/logo.png'
 import cursorLogoDark from '@/assets/agents/cursor/logo-dark.png'
+import grokLogo from '@/assets/agents/grok/logo.png'
+import grokLogoDark from '@/assets/agents/grok/logo-dark.png'
 import hermesLogo from '@/assets/agents/hermes/logo.png'
 import hermesLogoDark from '@/assets/agents/hermes/logo-dark.png'
 import openclawLogo from '@/assets/agents/openclaw/logo.png'
@@ -55,8 +57,8 @@ export const KINDS: Record<string, { label: string; logo?: Logo; bot?: boolean }
     pi: { label: 'Pi', logo: { light: piLogo, dark: piLogoDark } },
     // Meta publishes no mark for Muse Code (2026-09-30): the generic one until it does.
     'muse-code': { label: 'Muse Code' },
-    // Grok Bot (2026-12-09): the generic mark until xAI's is added.
-    grok: { label: 'Grok Bot' },
+    // Grok Bot (2026-12-09; its mark 2026-12-16, assets/agents/grok/SOURCE.md).
+    grok: { label: 'Grok Bot', logo: { light: grokLogo, dark: grokLogoDark } },
     // Integrations (2026-10-03) show the generic mark until their official ones are added.
     posthog: { label: 'PostHog', bot: true },
     cal: { label: 'Cal.com', bot: true },
@@ -785,6 +787,7 @@ export const AGENT_SETUPS: readonly AgentSetup[] = [
         id: 'grok',
         label: 'Grok Bot',
         description: 'Your Grok Bot, woken by a routine for what you delegate; it answers in the thread',
+        logo: { light: grokLogo, dark: grokLogoDark },
         connection: 'webhook',
         kinds: ['grok'],
         defaultName: 'Grok Bot',
