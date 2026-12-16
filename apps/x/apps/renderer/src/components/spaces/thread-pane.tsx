@@ -86,7 +86,7 @@ const EXPAND_LONG_KEY = 'spaces.thread.expandLong'
 
 export function ThreadPane({
     org, space, rootMessageId, rootFromStream, topicFromStream, changeSets, entries, presence, memberNames,
-    showBack, onBack, expanded = false, onToggleExpanded, onCloseColumn, onOpenFile, onOpenSession, onOpenThread, onOpenThreadIn, artifactsRailOpen, onToggleArtifactsRail, onFolding, visible = true, taskId,
+    showBack, onBack, expanded = false, onToggleExpanded, onCloseColumn, onOpenFile, onOpenSession, onOpenThread, onOpenThreadIn, onOpenFiles, onFolding, visible = true, taskId,
 }: {
     org: OrgWithSpaces
     space: spaces.Space
@@ -113,8 +113,8 @@ export function ThreadPane({
     /** Opens a thread in any space of this org: /session jumps to sessions elsewhere (2026-11-05). */
     onOpenThreadIn?: (spaceId: string, rootMessageId: string) => void
     /** Whether the artifacts rail is showing; the summary line under the opener toggles it. */
-    artifactsRailOpen: boolean
-    onToggleArtifactsRail: () => void
+    /** Opens the pane listing the files this thread changed, in place of the thread. */
+    onOpenFiles: () => void
     /** Lets a parent (the rail) share the fold-busy state. */
     onFolding?: (busy: boolean) => void
     /** False while kept mounted but off screen (read mode, hidden Spaces view) — no presence, no read marks. */
@@ -1456,8 +1456,7 @@ export function ThreadPane({
                 {(groups.length > 0 || workingAgents.length > 0) && <ArtifactsSummary
                     groups={groups}
                     working={workingAgents.length > 0}
-                    railOpen={artifactsRailOpen}
-                    onToggleRail={onToggleArtifactsRail}
+                    onOpenFiles={onOpenFiles}
                     entries={entries}
                     onFold={(file) => void fold(file)}
                     folding={folding}
