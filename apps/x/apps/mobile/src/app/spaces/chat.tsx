@@ -16,6 +16,7 @@ import { spaces } from '@x/shared';
 import { FloatingDay, useFloatingDay } from '@/components/floating-day';
 import { DayHeader, MessageActionSheet, MessageRow, applyReaction, dayKey } from '@/components/space-message';
 import { JumpToLatest } from '@/components/jump-to-latest';
+import { bottomPin } from '@/lib/spaces/bottom-pin';
 import { SpaceComposer, type SendExtras, type SpaceComposerHandle } from '@/components/space-composer';
 import { SpaceHeaderMenu } from '@/components/space-header-menu';
 import { huddleAudioAvailable } from '../../../modules/huddle-audio';
@@ -169,6 +170,9 @@ export default function SpaceChatScreen() {
   // from JS a frame late was the flicker.
   const atBottom = useRef(true);
   const dragging = useRef(false);
+  // Following the bottom can't turn into a loop of scrolls (2026-12-16, lib/spaces/bottom-pin.ts).
+  const [pin] = useState(bottomPin);
+  const streamLength = useRef(0);
   // Jump-to-latest button: shown once you're more than a screenful-ish up,
   // with a dot when something new landed while you were away.
   const [away, setAway] = useState(false);
@@ -186,9 +190,10 @@ export default function SpaceChatScreen() {
   }, []);
   const jumpToLatest = useCallback(() => {
     atBottom.current = true;
+    pin.reset();
     programmaticUntil.current = Date.now() + 800;
     scrollToEnd(true);
-  }, [scrollToEnd]);
+  }, [scrollToEnd, pin]);
   // Our own scrolls end with a momentum-end event too; only a finger's
   // scroll may change whether we're following the bottom.
   const programmaticUntil = useRef(0);
@@ -197,13 +202,15 @@ export default function SpaceChatScreen() {
     dragging.current = false;
     if (!byHand) return;
     const { contentOffset, contentSize, layoutMeasurement, contentInset } = e.nativeEvent;
+    const was = atBottom.current;
     atBottom.current = contentSize.height + (contentInset?.bottom ?? 0) - (contentOffset.y + layoutMeasurement.height) < 80;
-  }, []);
+    if (atBottom.current && !was) pin.reset();
+  }, [pin]);
   // After layout commits (a frame later), not mid-layout.
   const toEnd = useCallback(() => {
     requestAnimationFrame(() => scrollToEnd(false));
   }, [scrollToEnd]);
-  const onContentSizeChange = useCallback(() => {
+  const onContentSizeChange = useCallback((_width: number, height: number) => {
     if (!positioned) {
       toEnd();
       if (revealing.current) return;
@@ -220,8 +227,8 @@ export default function SpaceChatScreen() {
       );
       return;
     }
-    if (atBottom.current && !dragging.current) toEnd();
-  }, [positioned, toEnd, scrollToEnd]);
+    if (atBottom.current && !dragging.current && pin.shouldPin(height, streamLength.current, Date.now())) toEnd();
+  }, [positioned, toEnd, scrollToEnd, pin]);
   // The viewport changes size too — the composer and header settle after a
   // push transition, the keyboard comes and goes. Same rule: re-pin if following.
   const viewportHeight = useRef(0);
@@ -388,6 +395,9 @@ export default function SpaceChatScreen() {
   const start = windowStart(rows, shown);
   if (positioned && shown === null && rows.length > 0) setShown({ from: rows[start]!.message.offset, count: rows.length - start });
   const stream = useMemo(() => rows.slice(start), [rows, start]);
+  useLayoutEffect(() => {
+    streamLength.current = stream.length;
+  }, [stream]);
   // The day floats over a scrolled stream (2026-12-11, issue #1636).
   const getList = useCallback(() => listRef.current?.getNativeScrollRef() as unknown as { measureInWindow: (cb: (x: number, y: number, w: number, h: number) => void) => void } | null | undefined, []);
   const floatingDay = useFloatingDay(stream, headerHeight, getList);
@@ -525,6 +535,7 @@ export default function SpaceChatScreen() {
     // jump — the message stayed just below the fold until you re-entered.
     // Now: follow the bottom, and scroll once the row exists.
     atBottom.current = true;
+    pin.reset();
     dragging.current = false;
     programmaticUntil.current = Date.now() + 800;
     setTimeout(() => scrollToEnd(false), 60);
