@@ -174,7 +174,7 @@ function mount(visible = true, extra: { taskId?: string; showBack?: boolean; roo
     const props = {
         org, space, rootMessageId: 'root', rootFromStream: root, topicFromStream: undefined, changeSets: [], entries: [], presence,
         members: [], memberNames: new Map([['alex', 'Alex']]), showBack: true, onBack: vi.fn(), onOpenFile: vi.fn(),
-        artifactsRailOpen: false, onToggleArtifactsRail: vi.fn(), ...extra,
+        onOpenFiles: vi.fn(), ...extra,
     }
     const utils = render(<ThreadPane {...props} visible={visible} />)
     const list = document.querySelector<HTMLElement>('.spaces-message-list')!

@@ -61,6 +61,7 @@ import { chord } from '@/lib/shortcuts'
 import { SpaceMembersProvider, SpaceProfilesProvider } from '@/components/spaces/member-text'
 import { AttachmentColumn, SpaceAssetsProvider, SpaceNavProvider, SpaceRefsProvider } from '@/components/spaces/space-markdown'
 import { artifactsForThread, threadTitleOf } from '@/lib/spaces-conventions'
+import { ThreadFilesPane } from '@/components/spaces/artifacts'
 import { isBlobAppUrl, isUnreadChange, resolveMentions } from '@/lib/spaces-presentation'
 import { getSpaceReadState, markStreamRead, markThreadRead, useStreamReadOffset } from '@/lib/spaces-read-state'
 import { toast } from '@/components/kit/toast'
@@ -532,9 +533,9 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
     const directOtherId = directAvatarId(space, org.memberId)
     const spaceTitle = isDirect ? directLabel(space, members, org.memberId) : space.name
 
-    // The artifacts rail: open by default when a thread has artifacts, collapsed
-    // when it has none; a per-thread pin remembers a manual toggle.
-    const [railPins, setRailPins] = useState<ReadonlyMap<string, boolean>>(new Map())
+    // The thread whose files pane is open in the thread's column (2026-12-16, "files
+    // changed here" in rowboat). Opening another thread shows that thread, not its files.
+    const [filesPaneFor, setFilesPaneFor] = useState<string | null>(null)
 
     useEffect(() => {
         let cancelled = false
@@ -1065,11 +1066,8 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
     const threadBesideStream = !!chatRootId && !docOpen && !threadExpanded && !threadFocused && conversationWidth >= 840
     const selectedTopic = chatRootId ? feed.topics.find((t) => t.rootMessageId === chatRootId) : undefined
     const selectedGroups = chatRootId ? artifactsForThread(feed.changeSets, chatRootId) : []
-    const artifactsRailOpen = chatRootId ? (railPins.get(chatRootId) ?? selectedGroups.length > 0) : false
-    const toggleArtifactsRail = () => {
-        if (!chatRootId) return
-        setRailPins((prev) => new Map(prev).set(chatRootId, !artifactsRailOpen))
-    }
+    const filesPaneOpen = !!chatRootId && filesPaneFor === chatRootId
+    const closeFilesPane = () => setFilesPaneFor(null)
 
     // Closing the right column lands on the conversation that was beside
     // it (or behind it, narrow). A closed file is remembered (lastDoc) so
@@ -1314,8 +1312,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                                 onBack={() => openTask()}
                                 onOpenFile={openFileFromThread(rootMessageId)}
                                 onOpenSession={onOpenSession}
-                                artifactsRailOpen={false}
-                                onToggleArtifactsRail={() => {}}
+                                onOpenFiles={() => {}}
                                 onOpenThread={(id) => select({ kind: 'thread', rootMessageId: id })}
                                 onOpenThreadIn={openThreadIn}
                                 visible={active}
@@ -1388,6 +1385,19 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                     )}
                     {chatRootId ? (
                         <section aria-label="Thread" style={threadBesideStream ? { width: threadWidthEff } : undefined} className={cn('spaces-thread-column min-w-0 min-h-0 flex flex-col', threadBesideStream ? 'shrink-0' : 'flex-1')}>
+                            {filesPaneOpen && (
+                                <ThreadFilesPane
+                                    groups={selectedGroups}
+                                    entries={entries}
+                                    memberNames={memberNames}
+                                    working={(presence.working.get(chatRootId) ?? []).length > 0}
+                                    onOpenFile={openFileFromThread(chatRootId)}
+                                    onBack={closeFilesPane}
+                                />
+                            )}
+                            {/* Hidden, not unmounted, under the files pane: the thread keeps its
+                                scroll and draft for the way back. */}
+                            <div className={cn('min-h-0 flex-1 flex-col', filesPaneOpen ? 'hidden' : 'flex')}>
                             <ThreadPane
                                 key={chatRootId}
                                 org={org}
@@ -1409,13 +1419,13 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                                 onCloseColumn={split ? closeChat : undefined}
                                 onOpenFile={openFileFromThread(chatRootId)}
                                 onOpenSession={onOpenSession}
-                                artifactsRailOpen={artifactsRailOpen}
-                                onToggleArtifactsRail={toggleArtifactsRail}
+                                onOpenFiles={() => setFilesPaneFor(chatRootId)}
                                 onFolding={setFolding}
                                 onOpenThread={(id) => select({ kind: threadsListOpen ? 'discussions' : 'thread', rootMessageId: id })}
                                 onOpenThreadIn={openThreadIn}
-                                visible={active && !collectionOpen && showChat}
+                                visible={active && !collectionOpen && showChat && !filesPaneOpen}
                             />
+                            </div>
                         </section>
                     ) : null}
                 </div>
