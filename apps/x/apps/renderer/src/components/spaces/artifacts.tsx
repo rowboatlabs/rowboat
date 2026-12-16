@@ -163,7 +163,10 @@ export function ArtifactsSummary({ groups, working, railOpen, onToggleRail, entr
     folding: boolean
 }) {
     return (
-        <div className="mt-1.5 flex items-center gap-2 px-1">
+        <div className="mt-1.5 flex min-w-0 items-center gap-2 px-1">
+            {/* Button is shrink-0, so a long file list widened the thread and it scrolled
+                sideways (2026-12-16, "files changed here" in rowboat): let it shrink so the
+                list truncates. */}
             <Button
                 type="button"
                 variant="ghost"
@@ -171,7 +174,7 @@ export function ArtifactsSummary({ groups, working, railOpen, onToggleRail, entr
                 onClick={onToggleRail}
                 aria-pressed={railOpen}
                 tooltip={railOpen ? 'Hide the files changed here' : 'Show the files changed here'}
-                className="min-w-0"
+                className="min-w-0 max-w-full shrink"
             >
                 <FileText className="size-3 shrink-0" />
                 {groups.length === 0 ? (
