@@ -17,6 +17,7 @@ import { useMyAvatar } from '@/lib/spaces/my-avatar';
 import { useParentHeader } from '@/lib/use-parent-header';
 import { pickProfileImage } from '@/lib/spaces/profile-image';
 import { loadValue, peekValue, saveValue } from '@/lib/spaces/cache';
+import { selectOrg, useSelectedOrgId } from '@/lib/spaces/selected-org';
 import { canInvite, takeSpacesChanged, useOrgClient, useOrgSettings } from '@/lib/spaces/invites';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BottomSheet } from '@/components/bottom-sheet';
@@ -143,13 +144,10 @@ function OrgList({ tab }: { tab: SpacesTabKey }) {
   const colors = useColors();
   const [refreshing, setRefreshing] = useState(false);
 
-  // One org on screen at a time (Slack's workspace model); the header opens
-  // the switcher. The choice is remembered across launches.
-  const [selectedId, setSelectedId] = useState<string | null>(() => peekValue<string>('selectedOrg') ?? null);
+  // One org on screen at a time (Slack's workspace model); the header and the
+  // sidebar open the switcher. Remembered across launches (lib/spaces/selected-org.ts).
+  const selectedId = useSelectedOrgId();
   const [switching, setSwitching] = useState(false);
-  useEffect(() => {
-    void loadValue<string>('selectedOrg').then((v) => v && setSelectedId((prev) => prev ?? v));
-  }, []);
   const current = account.orgs?.find((o) => o.id === selectedId) ?? account.orgs?.[0];
   const address = current?.address;
   const client = useOrgClient(address ?? '');
@@ -300,8 +298,7 @@ function OrgList({ tab }: { tab: SpacesTabKey }) {
         orgs={account.orgs ?? []}
         currentId={current?.id}
         onPick={(id) => {
-          setSelectedId(id);
-          saveValue('selectedOrg', id);
+          selectOrg(id);
           setSwitching(false);
         }}
         onClose={() => setSwitching(false)}
@@ -750,7 +747,7 @@ function OrgCard({ org, onSwitch, mode = 'home', query = '' }: { org: SpacesOrg;
  * /v1/org/logo, shown to every member), else its initial on the org tint.
  * Admins tap it to choose or remove one; the org refuses anyone else.
  */
-function OrgLogo({ org, size = 44, readOnly }: { org: SpacesOrg; size?: number; readOnly?: boolean }) {
+export function OrgLogo({ org, size = 44, readOnly }: { org: SpacesOrg; size?: number; readOnly?: boolean }) {
   const colors = useColors();
   const key = `orgLogoUrl:${org.id}`;
   const [logo, setLogo] = useState<string | null>(() => peekValue<string | null>(key) ?? null);
@@ -964,7 +961,7 @@ function Chevron() {
 }
 
 /** Unread: a plain grey count, or a small red pill when it's for you. */
-function UnreadBadge({ badge }: { badge: { unread: number; forYou: number } }) {
+export function UnreadBadge({ badge }: { badge: { unread: number; forYou: number } }) {
   const colors = useColors();
   if (badge.unread <= 0) return null;
   const forYou = badge.forYou > 0;

@@ -1,4 +1,4 @@
-import type { DrawerContentComponentProps } from 'expo-router/drawer';
+import { useDrawerStatus, type DrawerContentComponentProps } from 'expo-router/drawer';
 import { router, usePathname, type Href } from 'expo-router';
 import { Image } from '@/components/sf-image';
 import * as Haptics from 'expo-haptics';
@@ -10,16 +10,22 @@ import { sessions as sessionsShared } from '@x/shared';
 import * as analytics from '@/lib/analytics';
 import { useConnection } from '@/lib/connection';
 import { Avatar } from '@/components/avatar';
-import { useSpacesAccount } from '@/lib/spaces/account';
-import { peekValue } from '@/lib/spaces/cache';
+import { OrgLogo, UnreadBadge } from '@/components/spaces-home';
+import { useSpacesAccount, type SpacesOrg } from '@/lib/spaces/account';
+import { refreshUnread, useDirectory } from '@/lib/spaces/directory';
+import { useOrgClient } from '@/lib/spaces/invites';
 import { useMyAvatar } from '@/lib/spaces/my-avatar';
+import { orgBadge } from '@/lib/spaces/org-badge';
+import { selectOrg, useSelectedOrgId } from '@/lib/spaces/selected-org';
 import { useColors } from '@/theme/colors';
 import { type } from '@/theme/type';
 
 type Entry = sessionsShared.SessionIndexEntry;
 
-// The drawer: you, then where you can go (Spaces, Activity, Settings), then
-// your Mac — an invitation until it's paired, chat history and Brain after.
+// The sidebar (2026-12-16, Gagan: "spaces are our main focus"): you, then your
+// orgs — Slack's workspace switcher, each with what is waiting in it — then
+// your Mac: an invitation until it's paired, chat history and Brain after. It
+// used to list Spaces, Activity and Settings, which the tab bar already has.
 export function DrawerContent(props: DrawerContentComponentProps) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
@@ -73,16 +79,22 @@ export function DrawerContent(props: DrawerContentComponentProps) {
 
   const account = useSpacesAccount();
   const pathname = usePathname();
-  const selectedOrg = peekValue<string>('selectedOrg');
+  const selectedOrg = useSelectedOrgId();
   const org = account.orgs?.find((o) => o.id === selectedOrg) ?? account.orgs?.[0];
   const myAvatar = useMyAvatar(org);
+  const open = useDrawerStatus() === 'open';
   const go = (href: Href) => {
     router.push(href);
     props.navigation.closeDrawer();
   };
-  const inSettings = /^\/spaces\/(settings|account|notifications)/.test(pathname) || pathname === '/notifications';
-  const inActivity = pathname.startsWith('/spaces/activity');
-  const inSpaces = pathname.startsWith('/spaces') && !inSettings && !inActivity;
+  const inSpaces = pathname.startsWith('/spaces');
+  const pickOrg = (id: string) => {
+    if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
+    selectOrg(id);
+    // To that org's Home, from wherever you were (a chat, a space, your Mac).
+    router.navigate('/spaces');
+    props.navigation.closeDrawer();
+  };
 
   return (
     <View style={{ flex: 1, paddingTop: insets.top + 10, paddingBottom: insets.bottom + 8, backgroundColor: colors.background }}>
@@ -105,17 +117,23 @@ export function DrawerContent(props: DrawerContentComponentProps) {
         <Text style={{ ...type.title, color: colors.label, paddingHorizontal: 18, paddingVertical: 8 }}>Rowboat</Text>
       )}
 
-      {/* Where you can go. */}
-      <View style={{ gap: 2, paddingTop: 14 }}>
-        <NavRow icon="sf:bubble.left.and.bubble.right" label="Spaces" active={inSpaces} onPress={() => go('/spaces')} />
-        <NavRow icon="sf:bell" label="Activity" active={inActivity} onPress={() => go('/spaces/activity')} />
-        <NavRow icon="sf:gearshape" label="Settings" active={inSettings} onPress={() => go('/spaces/settings')} />
-      </View>
+      {/* Your orgs: the one on screen highlighted while you're in Spaces. */}
+      {account.orgs?.length ? (
+        <View style={{ paddingTop: 14 }}>
+          <SectionLabel text="Organizations" />
+          <View style={{ gap: 2 }}>
+            {account.orgs.map((o) => (
+              <OrgRow key={o.id} org={o} active={inSpaces && o.id === org?.id} open={open} onPress={() => pickOrg(o.id)} />
+            ))}
+            <NavRow icon="sf:plus" label="Join another org" active={false} onPress={() => go('/spaces/join')} />
+          </View>
+        </View>
+      ) : null}
 
       <View style={{ height: 0.5, marginHorizontal: 18, marginTop: 14, marginBottom: 18, backgroundColor: colors.separator }} />
 
       {/* Your Mac: one quiet invitation until it's paired, then chat + Brain. */}
-      <Text style={{ fontSize: 12, fontWeight: '600', letterSpacing: 0.6, textTransform: 'uppercase', color: colors.tertiaryLabel, paddingHorizontal: 18, paddingBottom: 6 }}>Your Mac</Text>
+      <SectionLabel text="Your Mac" />
       {paired ? (
         <>
           <View style={{ gap: 2 }}>
@@ -183,6 +201,40 @@ export function DrawerContent(props: DrawerContentComponentProps) {
         </>
       )}
     </View>
+  );
+}
+
+function SectionLabel({ text }: { text: string }) {
+  const colors = useColors();
+  return <Text style={{ fontSize: 12, fontWeight: '600', letterSpacing: 0.6, textTransform: 'uppercase', color: colors.tertiaryLabel, paddingHorizontal: 18, paddingBottom: 6 }}>{text}</Text>;
+}
+
+/** One of your orgs: its logo, its name, what is waiting in it. Its unread is read each time the sidebar opens. */
+function OrgRow({ org, active, open, onPress }: { org: SpacesOrg; active: boolean; open: boolean; onPress: () => void }) {
+  const colors = useColors();
+  const client = useOrgClient(org.address);
+  const { spaces, unread } = useDirectory(org.address);
+  useEffect(() => {
+    if (open) void refreshUnread(client, org.address);
+  }, [open, client, org.address]);
+  const badge = useMemo(() => orgBadge(unread, new Set((spaces ?? []).filter((s) => s.kind === 'direct').map((s) => s.id))), [unread, spaces]);
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityState={{ selected: active }}
+      style={({ pressed }) => ({
+        flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 8, paddingHorizontal: 10, minHeight: 52,
+        borderRadius: 12, borderCurve: 'continuous', backgroundColor: active || pressed ? colors.secondaryBackground : 'transparent',
+      })}
+    >
+      <OrgLogo org={org} size={32} readOnly />
+      <View style={{ flex: 1, gap: 1 }}>
+        <Text numberOfLines={1} style={{ ...type.body, fontWeight: active || badge.unread > 0 ? '600' : '400', color: colors.label }}>{org.name}</Text>
+        <Text numberOfLines={1} style={{ ...type.caption, color: colors.tertiaryLabel }}>{org.address.split('.')[0]}</Text>
+      </View>
+      <UnreadBadge badge={badge} />
+    </Pressable>
   );
 }
 

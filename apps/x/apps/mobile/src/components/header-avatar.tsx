@@ -4,14 +4,14 @@ import { Pressable } from 'react-native';
 
 import { Avatar } from '@/components/avatar';
 import { useSpacesAccount } from '@/lib/spaces/account';
-import { peekValue } from '@/lib/spaces/cache';
+import { useSelectedOrgId } from '@/lib/spaces/selected-org';
 import { useMyAvatar } from '@/lib/spaces/my-avatar';
 
 // You, in the top-right of the Spaces tabs: your photo when you've set one,
 // else your initial. Tap → Account.
 export function HeaderAvatar() {
   const account = useSpacesAccount();
-  const selected = peekValue<string>('selectedOrg');
+  const selected = useSelectedOrgId();
   const org = account.orgs?.find((o) => o.id === selected) ?? account.orgs?.[0];
   const url = useMyAvatar(org);
   if (!org) return null;
