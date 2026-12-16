@@ -640,6 +640,15 @@ function createWindow(options: { startHidden?: boolean } = {}) {
   // navigation untouched so the embeds keep working.
   win.webContents.on("will-frame-navigate", (event) => {
     if (event.isMainFrame) return;
+    // A space app (harbor spec §5 Space apps, 2026-12-15) may move between its
+    // own pages and nowhere else: its sandbox has no network, and a navigation
+    // would be the one way to carry what it was shown out. It is stopped, not
+    // handed to the browser, which would send the address just the same.
+    const appFrame = /^https?:\/\/[^/]+\/v1\/app-frames\/[^/]+\//.exec(event.frame?.url ?? "")?.[0];
+    if (appFrame) {
+      if (!event.url.startsWith(appFrame)) event.preventDefault();
+      return;
+    }
     if (!event.frame?.url.startsWith("app://workspace/") && !event.frame?.url.startsWith("app://space-document/")) return;
     if (routeExternalNavigation(event.url)) event.preventDefault();
   });

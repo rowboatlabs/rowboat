@@ -16,6 +16,9 @@ export type { Task, TaskStatus, TaskRef, TaskOutput, TaskRefInfo, NewTask, TaskP
 // The org chart (harbor spec §5 The org chart and teams, 2026-12-01; a tree of positions with named teams since 2026-12-02): the questions asked of a chart, answered by the protocol so the app and the server agree.
 export { reportsTo, directReports, rootPositions, teamHeadedBy, positionsAbove, teamOf, positionsInTeam, teamsUnder, summarizeChartOps, describeChartOps, chartTemplate, CHART_TEMPLATES, CHART_OPS_MAX } from '@rowboat/spaces-protocol';
 export type { Chart, Position, PositionId, Team, TeamId, ChartOp, ChartRef, ManualSpec, ChartProposal, ChartTemplateId, ChartTemplateInfo } from '@rowboat/spaces-protocol';
+// Space apps (harbor spec §5 Space apps, 2026-12-15): the folder's grammar and the frame's bridge, so the app and the server agree.
+export { AppBridgeRequest, appFolderOfManifest, appDataPrefix, appManifestPath } from '@rowboat/spaces-protocol';
+export type { SpaceAppManifest, OpenAppFrameResult, AppBridgeResults, AppBridgeResponse, AppBridgeEvent, AppTheme } from '@rowboat/spaces-protocol';
 // Autonomous spaces (harbor spec §5 Autonomous spaces, 2026-12-02, "autonomous channels").
 export { CHARTER_PATH, CHARTER_MAX } from '@rowboat/spaces-protocol';
 export type { SetAutonomy } from '@rowboat/spaces-protocol';

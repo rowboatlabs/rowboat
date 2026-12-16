@@ -16,6 +16,7 @@ import { AgentPresence } from './core/agent-presence.js';
 import { Hosting, type HostingHooks, type HostingProvider } from './core/hosting.js';
 import type { BillingAccounts } from './billing.js';
 import { Assets } from './core/assets.js';
+import { SpaceApps, type AppFile } from './core/apps.js';
 import { Images } from './core/images.js';
 import { Feed } from './core/feed.js';
 import { Calendar, type CalendarWrite, type DeleteCalendarEntryInput } from './core/calendar.js';
@@ -119,6 +120,7 @@ export class HarborService {
   private readonly imports: Imports;
   private readonly spaces: Spaces;
   private readonly assets: Assets;
+  private readonly apps: SpaceApps;
   private readonly images: Images;
   private readonly feed: Feed;
   private readonly calendar: Calendar;
@@ -151,6 +153,7 @@ export class HarborService {
     this.imports = new Imports(this.k);
     this.spaces = new Spaces(this.k, blobs);
     this.assets = new Assets(this.k, blobs);
+    this.apps = new SpaceApps(this.k, blobs);
     this.images = new Images(this.k, blobs);
     this.invocations = new Invocations(this.k);
     this.feed = new Feed(this.k, this.assets, notifier, this.invocations);
@@ -751,6 +754,14 @@ export class HarborService {
   }
   replay(ctx: ActorCtx, spaceId: string, afterOffset?: number): Promise<{ head: number; events: StoredEvent[] }> {
     return this.spaces.replay(ctx, spaceId, afterOffset);
+  }
+
+  // --- space apps (core/apps.ts) ---------------------------------------------------
+  openAppFrame(ctx: ActorCtx, spaceId: string, folder: string) {
+    return this.apps.openFrame(ctx, spaceId, folder);
+  }
+  readAppFile(token: string, path: string): Promise<AppFile> {
+    return this.apps.readFile(token, path);
   }
 
   // --- files (core/assets.ts) ------------------------------------------------------

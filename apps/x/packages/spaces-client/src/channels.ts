@@ -42,7 +42,7 @@ export type HarborChannel =
   | 'spaces:listHostingTriggers' | 'spaces:createHostingTrigger' | 'spaces:updateHostingTrigger' | 'spaces:deleteHostingTrigger'
   | 'spaces:createInvite' | 'spaces:resolveInvite' | 'spaces:acceptInvite'
   | 'spaces:listAssets' | 'spaces:createAsset' | 'spaces:moveAsset' | 'spaces:deleteAsset' | 'spaces:restoreAsset'
-  | 'spaces:readAsset' | 'spaces:proposeChange' | 'spaces:assetHistory' | 'spaces:diff'
+  | 'spaces:readAsset' | 'spaces:openAppFrame' | 'spaces:proposeChange' | 'spaces:assetHistory' | 'spaces:diff'
   | 'spaces:listTopics' | 'spaces:createTopic' | 'spaces:manageTopic' | 'spaces:archiveThread' | 'spaces:listArchivedThreads' | 'spaces:setSession' | 'spaces:myThreads' | 'spaces:search' | 'spaces:searchOrg'
   | 'spaces:listStream' | 'spaces:getMessage' | 'spaces:readMessageSecret' | 'spaces:listThread' | 'spaces:postMessage'
   | 'spaces:reactToMessage' | 'spaces:deleteMessage' | 'spaces:editMessage' | 'spaces:votePoll' | 'spaces:endPoll'
@@ -332,6 +332,8 @@ export function harborChannelHandlers({ getClient, getLive, subscriptions, emit,
 
     'spaces:restoreAsset': async (args) =>
       getClient(args.orgId).restoreAsset(args.spaceId, { assetId: args.assetId, actingMode: 'direct' }),
+
+    'spaces:openAppFrame': async (args) => getClient(args.orgId).openAppFrame(args.spaceId, args.folder),
 
     'spaces:readAsset': async (args) => getClient(args.orgId).readAsset(args.spaceId, args.assetId, args.version),
 

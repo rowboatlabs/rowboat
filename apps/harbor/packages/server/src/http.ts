@@ -5,6 +5,7 @@ import { authenticateRequest, protectedResourceMetadata, wwwAuthenticate, type A
 import { consentPageHtml } from './consent.js';
 import { webCors } from './cors.js';
 import { clearedSessionCookie, sessionCookie, sessionToken, type SessionCookieConfig } from './session.js';
+import { APP_FRAME_CSP } from './core/apps.js';
 import { MAX_PROFILE_IMAGE_BYTES } from './core/images.js';
 import { HarborError } from './errors.js';
 import { runMcpTool } from './mcp.js';
@@ -191,6 +192,8 @@ export function buildHttpApp(deps: {
     if (c.req.path.startsWith('/v1/hooks/')) return next();
     // The control plane's delivery of a connection's event is signed, not bearer-authenticated (spec §8 Space connections, 2026-11-28).
     if (c.req.path === routes.receiveConnectionEvent.path) return next();
+    // An app's frame holds no session: the token in its address reads that app's page files (spec §5 Space apps, 2026-12-15).
+    if (c.req.path.startsWith('/v1/app-frames/')) return next();
     const authorization = c.req.header('authorization');
     const query = new URL(c.req.url).searchParams.get('token');
     // The web app's cookie (session.ts) counts only when neither the header
@@ -1116,6 +1119,33 @@ export function buildHttpApp(deps: {
     });
     const unified = await service.diff(actor(c), spaceId, q.assetId, q.from, q.to);
     return reply(c, routes.diff.response, { unified });
+  });
+
+  // --- space apps (spec §5 Space apps, 2026-12-15) -----------------------------
+
+  app.post(routes.openAppFrame.path, async (c) => {
+    const { spaceId, folder } = parseWith(routes.openAppFrame.params, c.req.param());
+    const opened = await service.openAppFrame(actor(c), spaceId, folder);
+    return reply(c, routes.openAppFrame.response, { url: `${publicOrigin(c)}${opened.path}`, expiresAt: opened.expiresAt, manifest: opened.manifest });
+  });
+
+  // The one route that serves a stored file as a page that runs. Every answer,
+  // a refusal included, carries the policy that keeps it in its sandbox.
+  app.get('/v1/app-frames/:token/*', async (c) => {
+    c.header('content-security-policy', APP_FRAME_CSP);
+    c.header('x-content-type-options', 'nosniff');
+    c.header('cache-control', 'no-store');
+    c.header('referrer-policy', 'no-referrer');
+    // A sandboxed page's origin is opaque, so its own module scripts and fonts
+    // are cross-origin fetches. The token is in the address and no credential
+    // rides along, so any origin may read.
+    c.header('access-control-allow-origin', '*');
+    const { token } = parseWith(routes.getAppFile.params, { token: c.req.param('token') });
+    const prefix = `/v1/app-frames/${token}/`;
+    const path = decodeURIComponent(new URL(c.req.url).pathname.slice(prefix.length));
+    const file = await service.readAppFile(token, path);
+    c.header('content-type', file.type);
+    return c.body(typeof file.body === 'string' ? file.body : bodyOf({ bytes: file.body }));
   });
 
   // --- blobs -----------------------------------------------------------------
