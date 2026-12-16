@@ -2,7 +2,6 @@ import { PrimaryButton } from '@/components/grouped';
 import { reportMobileActivity, useReloadOnResume } from '../../lib/spaces/activity';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { Image } from '@/components/sf-image';
-import * as Haptics from 'expo-haptics';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Alert, FlatList, Linking, Pressable, ScrollView, Text, View, type LayoutChangeEvent, type ListRenderItem, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
@@ -16,6 +15,7 @@ import { spaces } from '@x/shared';
 
 import { FloatingDay, useFloatingDay } from '@/components/floating-day';
 import { DayHeader, MessageActionSheet, MessageRow, applyReaction, dayKey } from '@/components/space-message';
+import { JumpToLatest } from '@/components/jump-to-latest';
 import { SpaceComposer, type SendExtras, type SpaceComposerHandle } from '@/components/space-composer';
 import { SpaceHeaderMenu } from '@/components/space-header-menu';
 import { huddleAudioAvailable } from '../../../modules/huddle-audio';
@@ -185,7 +185,6 @@ export default function SpaceChatScreen() {
     }
   }, []);
   const jumpToLatest = useCallback(() => {
-    if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
     atBottom.current = true;
     programmaticUntil.current = Date.now() + 800;
     scrollToEnd(true);
@@ -970,26 +969,7 @@ export default function SpaceChatScreen() {
       )}
       {positioned ? <FloatingDay label={floatingDay.label} top={headerHeight} /> : null}
 
-      {away && positioned ? (
-        <View pointerEvents="box-none" style={{ height: 0, alignItems: 'flex-end', zIndex: 3 }}>
-          <Pressable
-            onPress={jumpToLatest}
-            hitSlop={8}
-            style={({ pressed }) => ({
-              position: 'absolute', right: 16, bottom: 10, width: 38, height: 38, borderRadius: 19,
-              alignItems: 'center', justifyContent: 'center',
-              backgroundColor: colors.background, borderWidth: 0.5, borderColor: colors.separator,
-              shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 8, shadowOffset: { width: 0, height: 2 },
-              opacity: pressed ? 0.7 : 1,
-            })}
-          >
-            <Image source="sf:arrow.down" style={{ width: 15, height: 15 }} tintColor={colors.label} />
-            {newWhileAway ? (
-              <View style={{ position: 'absolute', top: 1, right: 1, width: 10, height: 10, borderRadius: 5, backgroundColor: '#0a84ff', borderWidth: 1.5, borderColor: colors.background }} />
-            ) : null}
-          </Pressable>
-        </View>
-      ) : null}
+      <JumpToLatest visible={away && positioned} unseen={newWhileAway} onPress={jumpToLatest} />
       {messages !== null && visible.length > 0 && !positioned ? (
         <View pointerEvents="none" style={{ position: 'absolute', top: headerHeight, left: 0, right: 0, bottom: 0, justifyContent: 'flex-end', overflow: 'hidden' }}>
           <SkeletonMessages count={8} />

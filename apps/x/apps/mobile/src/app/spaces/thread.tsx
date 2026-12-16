@@ -4,7 +4,7 @@ import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { Image } from '@/components/sf-image';
 import * as Haptics from 'expo-haptics';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Alert, FlatList, Linking, Pressable, ScrollView, StyleSheet, Text, View, type ListRenderItem } from 'react-native';
+import { Alert, FlatList, Linking, Pressable, ScrollView, StyleSheet, Text, View, type ListRenderItem, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useHeaderHeight } from 'expo-router/react-navigation';
@@ -20,6 +20,7 @@ import { MessageLinkPreviews } from '@/components/link-preview-card';
 import { MessageLinkCards } from '@/components/message-link';
 import { SpaceBlobImage, parseBlobLink } from '@/components/space-blob-image';
 import { DayHeader, MessageActionSheet, MessageBody, MEMBER_HREF, MessageRow, SessionPill, dayKey, applyReaction, chipMentions, fileLinkRule, nameFileLinks, parseAssetLink } from '@/components/space-message';
+import { JumpToLatest } from '@/components/jump-to-latest';
 import { SpaceComposer, type SendExtras, type SpaceComposerHandle } from '@/components/space-composer';
 import { PollCard, applyPollVote } from '@/components/poll-card';
 import { ApprovalCard } from '@/components/approval-card';
@@ -231,6 +232,20 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
     // After the new row is laid out — an earlier scroll aims at the old end.
     setTimeout(() => scrollToEnd(true), 120);
   }, [scrollToEnd]);
+  // The jump-to-latest arrow (2026-12-16, as in a space's chat): shown once
+  // you are more than a screenful up from the newest reply, with a dot when a
+  // reply arrived while you were up there.
+  const [away, setAway] = useState(false);
+  const [unseen, setUnseen] = useState(false);
+  const awayRef = useRef(false);
+  const onThreadScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const { contentOffset, contentSize, layoutMeasurement, contentInset } = e.nativeEvent;
+    const next = contentSize.height + (contentInset?.bottom ?? 0) - (contentOffset.y + layoutMeasurement.height) > 400;
+    if (next === awayRef.current) return;
+    awayRef.current = next;
+    setAway(next);
+    if (!next) setUnseen(false);
+  }, []);
 
   // The window of replies held: older ones below it (hasOlder), and newer
   // ones above it when it was read around your first unread (hasNewer).
@@ -401,6 +416,17 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
     setHasNewer(false);
     landing.current = 'bottom';
   }, [client, space, root]);
+  // A window read around your first unread stops short of the newest replies:
+  // the arrow reads the newest page first, which then lands at its end.
+  const jumpToLatest = useCallback(() => {
+    setUnseen(false);
+    if (hasNewerRef.current) {
+      void joinLatest().catch(() => {});
+      return;
+    }
+    landing.current = 'bottom';
+    scrollToEnd(true);
+  }, [joinLatest, scrollToEnd]);
 
   // Deleted replies vanish (Slack) — they anchor nothing.
   const visibleReplies = useMemo(
@@ -462,7 +488,10 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
         } else if (event.type === 'message' && event.message.threadRoot === root) {
           // A window read around your first unread doesn't reach the newest
           // replies: this one is paged in when you scroll down to it.
-          if (hasNewerRef.current) return;
+          if (hasNewerRef.current) {
+            if (event.message.author.memberId !== me) setUnseen(true);
+            return;
+          }
           setReplies((prev) => {
             if (!prev || prev.some((m) => m.id === event.message.id)) return prev;
             // Your own echo may take its pending copy's place (2026-11-13).
@@ -470,6 +499,7 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
             // Only while you are at the newest reply: scrolled up, or under a
             // task you are looking at, the screen stays where it is (2026-12-01).
             if (next.length > prev.length && landing.current === 'bottom') scrollToNewest();
+            else if (next.length > prev.length && awayRef.current && event.message.author.memberId !== me) setUnseen(true);
             return next;
           });
         } else if (event.type === 'message_deleted') {
@@ -960,6 +990,8 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
           maxToRenderPerBatch={10}
           onContentSizeChange={onThreadContentSize}
           onScrollBeginDrag={() => { landing.current = null; }}
+          onScroll={onThreadScroll}
+          scrollEventThrottle={100}
           // Older replies come in above what you are reading without moving it.
           maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
           onStartReached={hasOlder ? () => void loadOlder() : undefined}
@@ -1059,6 +1091,7 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
         />
       )}
 
+      <JumpToLatest visible={revealed && rootMessage !== null && (away || hasNewer)} unseen={unseen} onPress={jumpToLatest} />
       {note ? (
         <View pointerEvents="none" style={{ position: 'absolute', top: headerHeight + 8, left: 0, right: 0, alignItems: 'center', zIndex: 5 }}>
           <View style={{ paddingHorizontal: 14, paddingVertical: 8, borderRadius: 16, backgroundColor: colors.label }}>
