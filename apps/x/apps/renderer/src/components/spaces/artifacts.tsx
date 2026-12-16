@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Bot, ChevronDown, ChevronRight, FileText, PanelRightClose } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { cn } from '@/lib/utils'
-import { Button, IconButton, RowButton } from '@/components/kit/button'
+import { Button, IconButton, Pressable, RowButton } from '@/components/kit/button'
 import { Card } from '@/components/kit/card'
 import {
     DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
@@ -163,28 +163,28 @@ export function ArtifactsSummary({ groups, working, railOpen, onToggleRail, entr
     folding: boolean
 }) {
     return (
-        <div className="mt-1.5 flex items-center gap-2 px-1">
-            <Button
-                type="button"
-                variant="ghost"
-                size="xs"
+        <div className="mt-1.5 flex min-w-0 items-center gap-2 px-1">
+            {/* Exception (kit/button): a line of metadata styled like the reply count, not an action
+                (2026-12-16, "files changed here" in rowboat). As a Button it never shrank, so a long
+                file list widened the thread and it scrolled sideways. */}
+            <Pressable
                 onClick={onToggleRail}
                 aria-pressed={railOpen}
-                tooltip={railOpen ? 'Hide the files changed here' : 'Show the files changed here'}
-                className="min-w-0"
+                title={railOpen ? 'Hide the files changed here' : 'Show the files changed here'}
+                className="flex min-w-0 items-center gap-1.5 rounded-sm px-1 py-0.5 text-left text-xs text-ink-secondary transition-colors hover:text-foreground"
             >
                 <FileText className="size-3 shrink-0" />
                 {groups.length === 0 ? (
                     <span>No files changed here yet</span>
                 ) : (
-                    <span className="truncate">
-                        <span className="font-medium text-foreground">{groups.length} {groups.length === 1 ? 'file' : 'files'} changed here</span>
+                    <span className="min-w-0 truncate">
+                        <span className="font-semibold">{groups.length} {groups.length === 1 ? 'file' : 'files'} changed here</span>
                         <span> · {groups.map((g) => g.assetPath).join(', ')}</span>
                     </span>
                 )}
                 {working && <Spinner size="xs" className="shrink-0" />}
-                {railOpen ? <ChevronRight className="size-3 shrink-0 rotate-180" /> : <ChevronRight className="size-3 shrink-0" />}
-            </Button>
+                <ChevronRight className={cn('size-3 shrink-0', railOpen && 'rotate-180')} />
+            </Pressable>
             {groups.length === 0 && <FoldIntoFileButton entries={entries} onPick={onFold} busy={folding} />}
         </div>
     )
