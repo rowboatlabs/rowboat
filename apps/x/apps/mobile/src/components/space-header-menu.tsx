@@ -36,8 +36,9 @@ export function SpaceHeaderMenu({ onSearch, onHuddle, items }: { onSearch: () =>
     const menu: SpaceHeaderItem[] = onHuddle ? [{ key: 'search', label: 'Search', icon: 'magnifyingglass', onPress: onSearch }, ...items] : items;
     return (
       <Stack.Toolbar placement="right">
+        {/* Huddle: headphones, as Slack's huddles (2026-12-17, Gagan picked it over the waveform). */}
         {onHuddle ? (
-          <Stack.Toolbar.Button icon="waveform" accessibilityLabel="Huddle" onPress={onHuddle} />
+          <Stack.Toolbar.Button icon="headphones" accessibilityLabel="Huddle" onPress={onHuddle} />
         ) : (
           <Stack.Toolbar.Button icon="magnifyingglass" accessibilityLabel="Search" onPress={onSearch} />
         )}

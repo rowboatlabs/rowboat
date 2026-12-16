@@ -118,7 +118,8 @@ export function HuddleStartView({ mine, shared, agentId, onPick, voice, defaultV
               onStart();
             }}
             // Ink, not green (2026-12-16, Gagan: "more premium"): the app's
-            // own black pill (white in dark mode), a waveform, a soft lift.
+            // own black pill (white in dark mode), headphones (2026-12-17, as the
+            // header button), a soft lift.
             style={({ pressed }) => ({
               height: 56, alignSelf: 'stretch', maxWidth: 340, width: '100%', borderRadius: 28, borderCurve: 'continuous',
               flexDirection: 'row', gap: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.label,
@@ -126,7 +127,7 @@ export function HuddleStartView({ mine, shared, agentId, onPick, voice, defaultV
               opacity: pressed ? 0.9 : 1, transform: [{ scale: pressed ? 0.98 : 1 }],
             })}
           >
-            <Image source="sf:waveform" style={{ width: 18, height: 18 }} tintColor={colors.background} />
+            <Image source="sf:headphones" style={{ width: 18, height: 18 }} tintColor={colors.background} />
             <Text style={{ fontSize: 17, fontWeight: '600', letterSpacing: 0.2, color: colors.background }}>Start huddle</Text>
           </Pressable>
         ) : available === null ? (
