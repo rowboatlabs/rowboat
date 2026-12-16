@@ -16,6 +16,7 @@ const LOGOS: Record<string, Logo> = {
   pi: { light: require('../../../assets/images/agents/pi/logo.png'), dark: require('../../../assets/images/agents/pi/logo-dark.png') },
   replicas: { light: require('../../../assets/images/agents/replicas/logo.png'), dark: require('../../../assets/images/agents/replicas/logo-dark.png') },
   conductor: { light: require('../../../assets/images/agents/conductor/logo.png'), dark: require('../../../assets/images/agents/conductor/logo-dark.png') },
+  maritime: { light: require('../../../assets/images/agents/maritime/logo.png'), dark: require('../../../assets/images/agents/maritime/logo-dark.png') },
   agent37: { light: require('../../../assets/images/agents/agent37/logo.png'), dark: require('../../../assets/images/agents/agent37/logo-dark.png') },
 };
 
