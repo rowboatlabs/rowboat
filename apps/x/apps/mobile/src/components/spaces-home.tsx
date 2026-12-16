@@ -589,26 +589,27 @@ function OrgCard({ org, onSwitch, mode = 'home', query = '' }: { org: SpacesOrg;
     );
   }, [org.address]);
 
-  // Long-press an agent on Home (2026-12-14, Gagan): Message where a tap would, View agent, and
-  // Edit agent for its owner (Harbor lets only the owner change it; agent.tsx opens with the name in focus).
-  const agentMenu = useCallback((m: Member, canMessage: boolean) => {
+  // Long-press an agent on Home (2026-12-14; trimmed 2026-12-17, Gagan: "too
+  // many options"). A tap already messages it and its page edits it for its
+  // owner, so two are left: View agent, and Delete chat once you have one.
+  // With no chat, the long-press opens the page itself.
+  const agentMenu = useCallback((m: Member) => {
     const page = { pathname: '/spaces/agent' as const, params: { ...agentsLink, agent: m.id, title: m.displayName } };
-    const acts = [
-      ...(canMessage ? [{ label: 'Message', run: () => void openDm(m) }] : []),
-      { label: 'View agent', run: () => router.push(page) },
-      ...(m.ownerId === org.memberId && !isDeparted(m) ? [{ label: 'Edit agent', run: () => router.push({ ...page, params: { ...page.params, edit: '1' } }) }] : []),
-      ...(dmWith(m.id) ? [{ label: 'Delete chat', destructive: true, run: () => confirmDeleteChat(m) }] : []),
-    ];
+    if (!dmWith(m.id)) {
+      if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
+      router.push(page);
+      return;
+    }
     if (process.env.EXPO_OS === 'ios') {
-      const del = acts.findIndex((a) => 'destructive' in a);
       ActionSheetIOS.showActionSheetWithOptions(
-        { title: m.displayName, options: [...acts.map((a) => a.label), 'Cancel'], cancelButtonIndex: acts.length, ...(del >= 0 ? { destructiveButtonIndex: del } : {}) },
-        (i) => acts[i]?.run(),
+        { title: m.displayName, options: ['View agent', 'Delete chat', 'Cancel'], cancelButtonIndex: 2, destructiveButtonIndex: 1 },
+        (i) => (i === 0 ? router.push(page) : i === 1 ? confirmDeleteChat(m) : undefined),
       );
       return;
     }
-    Alert.alert(m.displayName, undefined, [{ text: 'Cancel', style: 'cancel' }, ...acts.map((a) => ({ text: a.label, onPress: a.run, ...('destructive' in a ? { style: 'destructive' as const } : {}) }))], { cancelable: true });
-  }, [agentsLink, openDm, org.memberId, dmWith, confirmDeleteChat]);
+    Alert.alert(m.displayName, undefined, [{ text: 'Cancel', style: 'cancel' }, { text: 'View agent', onPress: () => router.push(page) }, { text: 'Delete chat', style: 'destructive', onPress: () => confirmDeleteChat(m) }], { cancelable: true });
+  }, [agentsLink, dmWith, confirmDeleteChat]);
+  const ownAgentMenu = agentMenu;
   // Long-press a person (2026-12-16): Message, and Delete chat once you have one.
   const personMenu = useCallback((m: Member) => {
     if (m.id === org.memberId || !dmWith(m.id)) return;
@@ -622,7 +623,6 @@ function OrgCard({ org, onSwitch, mode = 'home', query = '' }: { org: SpacesOrg;
     }
     Alert.alert(label, undefined, [{ text: 'Cancel', style: 'cancel' }, { text: 'Message', onPress: () => void openDm(m) }, { text: 'Delete chat', style: 'destructive', onPress: () => confirmDeleteChat(m) }], { cancelable: true });
   }, [dmWith, openDm, confirmDeleteChat, org.memberId]);
-  const ownAgentMenu = useCallback((m: Member) => agentMenu(m, true), [agentMenu]);
 
   const memberRow = (m: Member, i: number, onLongPress?: (m: Member) => void) => {
     const dm = dmWith(m.id);
@@ -644,7 +644,7 @@ function OrgCard({ org, onSwitch, mode = 'home', query = '' }: { org: SpacesOrg;
   };
 
   const otherAgentRow = (m: Member, i: number) => (
-    <CardRow key={m.id} first={i === 0} onPress={() => router.push({ pathname: '/spaces/agent', params: { ...agentsLink, agent: m.id, title: m.displayName } })} onLongPress={() => agentMenu(m, false)}>
+    <CardRow key={m.id} first={i === 0} onPress={() => router.push({ pathname: '/spaces/agent', params: { ...agentsLink, agent: m.id, title: m.displayName } })} onLongPress={() => agentMenu(m)}>
       <Avatar id={m.id} name={m.displayName} size={28} url={m.avatarUrl} agent={isAgentFace(m)} />
       <Text numberOfLines={1} style={{ flex: 1, ...type.body, color: colors.label }}>{m.displayName}</Text>
       <Text numberOfLines={1} style={{ ...type.caption, color: colors.tertiaryLabel, maxWidth: '40%' }}>{ownerName(m)}</Text>
