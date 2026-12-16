@@ -21,6 +21,7 @@ import { MessageLinkCards } from '@/components/message-link';
 import { SpaceBlobImage, parseBlobLink } from '@/components/space-blob-image';
 import { DayHeader, MessageActionSheet, MessageBody, MEMBER_HREF, MessageRow, SessionPill, dayKey, applyReaction, chipMentions, fileLinkRule, nameFileLinks, parseAssetLink } from '@/components/space-message';
 import { JumpToLatest } from '@/components/jump-to-latest';
+import { bottomPin } from '@/lib/spaces/bottom-pin';
 import { SpaceComposer, type SendExtras, type SpaceComposerHandle } from '@/components/space-composer';
 import { PollCard, applyPollVote } from '@/components/poll-card';
 import { ApprovalCard } from '@/components/approval-card';
@@ -204,6 +205,10 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
   const landing = useRef<'bottom' | number | null>(task && focus !== 'latest' ? null : 'bottom');
   const [revealed, setRevealed] = useState(landing.current === null);
   const rowsRef = useRef<ReplyRow[]>([]);
+  // Holding that spot can't turn into a loop of scrolls (2026-12-16, lib/spaces/bottom-pin.ts),
+  // and a reply that can't be scrolled to is given up after a few tries, for the newest.
+  const [pin] = useState(bottomPin);
+  const indexTries = useRef(0);
   const land = useCallback(() => {
     const at = landing.current;
     if (at === null) return;
@@ -214,13 +219,14 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
       else scrollToEnd(false);
     }
   }, [scrollToEnd]);
-  const onThreadContentSize = useCallback(() => {
+  const onThreadContentSize = useCallback((_width: number, height: number) => {
     if (landing.current === null) return;
+    if (!pin.shouldPin(height, rowsRef.current.length, Date.now())) return;
     requestAnimationFrame(() => {
       land();
       requestAnimationFrame(() => setRevealed(true));
     });
-  }, [land]);
+  }, [land, pin]);
   // Never hidden for long: a list whose size never changes still shows.
   useEffect(() => {
     if (revealed) return;
@@ -229,9 +235,10 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
   }, [revealed]);
   const scrollToNewest = useCallback(() => {
     landing.current = 'bottom';
+    pin.reset();
     // After the new row is laid out — an earlier scroll aims at the old end.
     setTimeout(() => scrollToEnd(true), 120);
-  }, [scrollToEnd]);
+  }, [scrollToEnd, pin]);
   // The jump-to-latest arrow (2026-12-16, as in a space's chat): shown once
   // you are more than a screenful up from the newest reply, with a dot when a
   // reply arrived while you were up there.
@@ -341,13 +348,18 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
             windowGen.current += 1;
             const firstUnread = around.messages.find((m) => m.offset >= where.offset && !m.deletedAt && m.author.memberId !== me);
             landing.current = firstUnread?.offset ?? 'bottom';
+            indexTries.current = 0;
+            pin.reset();
             setReplies(around.messages);
             setHasOlder(around.hasMore);
             setHasNewer(around.hasMoreAfter ?? false);
             return;
           }
         }
-        if (where?.kind === 'reply') landing.current = where.offset;
+        if (where?.kind === 'reply') {
+          landing.current = where.offset;
+          indexTries.current = 0;
+        }
         // Keep anything live delivered after the server's snapshot, and the
         // older pages you already scrolled to. Rows the cache already drew
         // right are left alone (2026-12-14).
@@ -415,7 +427,8 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
     setHasOlder(page.hasMore);
     setHasNewer(false);
     landing.current = 'bottom';
-  }, [client, space, root]);
+    pin.reset();
+  }, [client, space, root, pin]);
   // A window read around your first unread stops short of the newest replies:
   // the arrow reads the newest page first, which then lands at its end.
   const jumpToLatest = useCallback(() => {
@@ -425,8 +438,9 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
       return;
     }
     landing.current = 'bottom';
+    pin.reset();
     scrollToEnd(true);
-  }, [joinLatest, scrollToEnd]);
+  }, [joinLatest, scrollToEnd, pin]);
 
   // Deleted replies vanish (Slack) — they anchor nothing.
   const visibleReplies = useMemo(
@@ -1000,6 +1014,11 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
           onEndReachedThreshold={1}
           onScrollToIndexFailed={({ index, averageItemLength }) => {
             // Not measured yet: get close, then land once it is.
+            if (++indexTries.current > 4) {
+              landing.current = 'bottom';
+              scrollToEnd(false);
+              return;
+            }
             scrollRef.current?.scrollToOffset({ offset: index * averageItemLength, animated: false });
             requestAnimationFrame(() => land());
           }}
