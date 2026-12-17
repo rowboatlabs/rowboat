@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import { useState, useEffect, useCallback, useMemo } from "react"
-import { Server, Key, Shield, ShieldCheck, Palette, Monitor, Sun, Moon, CheckCircle2, Plus, Minus, X, Wrench, ChevronRight, Link2, Tags, Mail, BookOpen, User, Plug, HelpCircle, MessageCircle, Terminal, AlertTriangle, RefreshCw, PanelRight, Bell, Smartphone, Keyboard, QrCode } from "lucide-react"
+import { Server, Key, Shield, ShieldCheck, Palette, Monitor, Sun, Moon, CheckCircle2, Plus, Minus, X, Wrench, ChevronRight, Link2, Tags, Mail, BookOpen, User, Plug, HelpCircle, MessageCircle, Terminal, AlertTriangle, RefreshCw, PanelRight, Bell, Smartphone, Keyboard, QrCode, PanelLeft } from "lucide-react"
 
 import {
   Dialog,
@@ -50,8 +50,9 @@ import { LoadingState, SectionTitle, Spinner } from '@/components/kit/page'
 import { SettingsRow, SettingsSection } from '@/components/kit/settings'
 import { useConfirm } from '@/components/kit/use-confirm'
 import { sayFailed } from '@/lib/say-failed'
+import { setSidebarSection, useSidebarSections, type SidebarSectionId } from '@/lib/sidebar-sections'
 
-export type ConfigTab = "account" | "connections" | "mobile" | "phone" | "models" | "mcp" | "security" | "code-mode" | "appearance" | "shortcuts" | "notifications" | "permissions" | "note-tagging" | "advanced" | "help"
+export type ConfigTab = "account" | "connections" | "mobile" | "phone" | "models" | "mcp" | "security" | "code-mode" | "appearance" | "sidebar" | "shortcuts" | "notifications" | "permissions" | "note-tagging" | "advanced" | "help"
 
 interface TabConfig {
   id: ConfigTab
@@ -120,6 +121,12 @@ const tabs: TabConfig[] = [
     description: "Customize the look and feel",
   },
   {
+    id: "sidebar",
+    label: "Sidebar",
+    icon: PanelLeft,
+    description: "Choose which sections appear in the sidebar",
+  },
+  {
     id: "shortcuts",
     label: "Shortcuts",
     icon: Keyboard,
@@ -162,7 +169,7 @@ const tabs: TabConfig[] = [
 const NAV_SECTIONS: { label: string | null; ids: ConfigTab[] }[] = [
   { label: null, ids: ["account", "connections", "mobile", "phone"] },
   { label: "Configure", ids: ["models", "mcp", "security", "code-mode", "note-tagging", "advanced"] },
-  { label: "App", ids: ["appearance", "shortcuts", "notifications", "permissions", "help"] },
+  { label: "App", ids: ["appearance", "sidebar", "shortcuts", "notifications", "permissions", "help"] },
 ]
 
 interface SettingsDialogProps {
@@ -1635,6 +1642,48 @@ function NotificationSettings({ dialogOpen }: { dialogOpen: boolean }) {
   )
 }
 
+// --- Sidebar tab ---
+// (2026-12-17, local-app huddle Task 1) The local sidebar shows Assistant,
+// Meetings, Brain and Chats; each section below is off until turned on here.
+
+const SIDEBAR_SECTIONS: { id: SidebarSectionId; label: string; description: string }[] = [
+  { id: "email", label: "Email", description: "Your inbox in the sidebar. Rowboat indexes your connected email only while this is on." },
+  { id: "todo", label: "Todo", description: "Your to-do list and morning plan." },
+  { id: "projects", label: "Projects", description: "Project folders and their coding sessions." },
+  { id: "agents", label: "Background agents", description: "Agents that run on a schedule or on events." },
+  { id: "apps", label: "Apps", description: "Rowboat apps, and any apps you pinned to the sidebar." },
+]
+
+function SidebarSectionSettings() {
+  const { sections, loaded } = useSidebarSections()
+
+  const handleToggle = async (id: SidebarSectionId, enabled: boolean) => {
+    try {
+      await setSidebarSection(id, enabled)
+    } catch (err) {
+      sayFailed('Could not change the sidebar setting', err)
+    }
+  }
+
+  return (
+    <div className="space-y-5">
+      <div className="text-base text-muted-foreground leading-relaxed">
+        The sidebar always shows Assistant, Meetings, Brain and your chats. Turn on the sections you want to add.
+      </div>
+      <div className="space-y-2">
+        {SIDEBAR_SECTIONS.map((section) => (
+          <SettingsRow key={section.id} label={section.label} description={section.description}
+            control={<Switch aria-label={section.label}
+              checked={sections[section.id]}
+              onCheckedChange={(next) => void handleToggle(section.id, next)}
+              disabled={!loaded}
+            />} />
+        ))}
+      </div>
+    </div>
+  )
+}
+
 // --- Advanced (runtime/cost controls) tab ---
 
 const MODEL_CALL_LIMIT_MIN = 1
@@ -1943,7 +1992,7 @@ export function SettingsDialog({ children, defaultTab = "account", open: control
   }
 
   const loadConfig = useCallback(async (tab: ConfigTab) => {
-    if (tab === "appearance" || tab === "shortcuts" || tab === "models" || tab === "note-tagging" || tab === "account" || tab === "connections" || tab === "help" || tab === "code-mode" || tab === "notifications" || tab === "advanced") return
+    if (tab === "appearance" || tab === "sidebar" || tab === "shortcuts" || tab === "models" || tab === "note-tagging" || tab === "account" || tab === "connections" || tab === "help" || tab === "code-mode" || tab === "notifications" || tab === "advanced") return
     const tabConfig = tabs.find((t) => t.id === tab)!
     if (!tabConfig.path) return
     setLoading(true)
@@ -2123,6 +2172,8 @@ export function SettingsDialog({ children, defaultTab = "account", open: control
                 <NoteTaggingSettings dialogOpen={open} />
               ) : activeTab === "appearance" ? (
                 <AppearanceSettings />
+              ) : activeTab === "sidebar" ? (
+                <SidebarSectionSettings />
               ) : activeTab === "shortcuts" ? (
                 <ShortcutSettings />
               ) : activeTab === "notifications" ? (
