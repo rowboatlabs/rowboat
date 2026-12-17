@@ -132,6 +132,28 @@ export interface FileTreeNode {
     entry?: spaces.SpacesAssetEntry
 }
 
+/** A path's folders, outermost first: "a/b/c.md" → ["a", "a/b"]. */
+export function ancestorsOf(path: string | undefined): string[] {
+    if (!path) return []
+    const parts = path.split('/').slice(0, -1)
+    return parts.map((_, i) => parts.slice(0, i + 1).join('/'))
+}
+
+/** Every folder in the tree folded, except the ones that lead to `path`. */
+export function collapsedExcept(tree: readonly FileTreeNode[], path: string | undefined): Set<string> {
+    const keep = new Set(ancestorsOf(path))
+    const out = new Set<string>()
+    const walk = (nodes: readonly FileTreeNode[]) => {
+        for (const node of nodes) {
+            if (node.kind !== 'dir') continue
+            if (!keep.has(node.path)) out.add(node.path)
+            walk(node.children)
+        }
+    }
+    walk(tree)
+    return out
+}
+
 export function buildFileTree(entries: spaces.SpacesAssetEntry[], draftFolders: readonly string[] = []): FileTreeNode[] {
     const root: FileTreeNode = { name: '', path: '', kind: 'dir', children: [] }
     const addPath = (fullPath: string, entry?: spaces.SpacesAssetEntry) => {

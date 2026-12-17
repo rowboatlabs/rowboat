@@ -54,3 +54,30 @@ export function folderOf(path: string): string {
     const slash = path.lastIndexOf('/')
     return slash < 0 ? '' : path.slice(0, slash)
 }
+
+// File mode's tree can be folded away (2026-12-17, spaces-ux
+// plans/files-view-two-modes.md), and stays folded or open across files,
+// spaces and reloads: one per-viewer choice in browser storage.
+const SIDEBAR_KEY = 'spaces:filesSidebarCollapsed'
+let sidebarCollapsed: boolean | null = null
+
+function readSidebarCollapsed(): boolean {
+    if (sidebarCollapsed !== null) return sidebarCollapsed
+    try { sidebarCollapsed = window.localStorage.getItem(SIDEBAR_KEY) === '1' } catch { sidebarCollapsed = false }
+    return sidebarCollapsed
+}
+
+export function useFilesSidebarCollapsed(): [boolean, (collapsed: boolean) => void] {
+    const collapsed = useSyncExternalStore(subscribe, readSidebarCollapsed)
+    const set = useCallback((next: boolean) => {
+        sidebarCollapsed = next
+        try { window.localStorage.setItem(SIDEBAR_KEY, next ? '1' : '0') } catch { /* the choice lasts this session */ }
+        emit()
+    }, [])
+    return [collapsed, set]
+}
+
+/** Forget the in-memory copy: tests, and nothing else. */
+export function resetFilesSidebar(): void {
+    sidebarCollapsed = null
+}
