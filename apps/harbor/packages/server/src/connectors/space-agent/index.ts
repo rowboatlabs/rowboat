@@ -31,7 +31,7 @@ import { StoreTurnRepo } from './turn-store.js';
 // carrying an ever longer transcript.
 //
 // What a turn carries of its tool results is bounded (2026-12-17, "rowboat
-// harness" in rowboat): a long result is sent as its head, and a large
+// harness" in rowboat): a long result is sent as its head and tail, and a large
 // result from an earlier turn of the chain as a short preview, as the
 // desktop has trimmed them since before the loop was shared. Both notes
 // point at read_tool_result (tools.ts), which reads the rest from the

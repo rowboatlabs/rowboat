@@ -21,7 +21,7 @@ import type { ConnectorEnv } from '../platforms.js';
 // - wait_for_reply, so it can hand work to another agent in the thread and
 //   carry on with the answer in the same turn;
 // - read_tool_result (2026-12-17, "rowboat harness" in rowboat): the loop
-//   sends a long tool result as its head and trims earlier turns' results,
+//   sends a long tool result as its head and tail and trims earlier turns' results,
 //   and this reads the rest from the turn's own record. Having it is what
 //   turns the cap on (agent-runtime's tool-results.ts).
 

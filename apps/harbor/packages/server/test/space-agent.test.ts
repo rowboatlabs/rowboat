@@ -254,7 +254,7 @@ describe('tool results in context (2026-12-17)', () => {
   let bigId: string;
   let readAssetCall: string;
 
-  it('a file is read a page at a time, a long result is sent as its head, and read_tool_result reads the rest', async () => {
+  it('a file is read a page at a time, a long result is sent as its head and tail, and read_tool_result reads the rest', async () => {
     bigId = ((await gagan().post(`/v1/spaces/${spaceId}/assets`, { path: 'big.md', newContent: big, actingMode: 'direct' })).body as { asset: { id: string } }).asset.id;
     const seen: string[] = [];
     models.script = [
@@ -273,7 +273,7 @@ describe('tool results in context (2026-12-17)', () => {
       },
       (req) => {
         seen.push(lastResult(req));
-        const [, id, offset] = lastResult(req).match(/read on with read_tool_result \(toolCallId "([^"]+)", offset (\d+)\)/) ?? [];
+        const [, id, offset] = lastResult(req).match(/read them with read_tool_result \(toolCallId "([^"]+)", offset (\d+)\)/) ?? [];
         readAssetCall = id!;
         return { calls: [{ name: 'read_tool_result', args: { toolCallId: id, offset: Number(offset) } }] };
       },
@@ -294,15 +294,16 @@ describe('tool results in context (2026-12-17)', () => {
     expect(JSON.parse(seen[1]!)).toMatchObject({ lines: '2999-3000 of 3000', content: big.split('\n').slice(2_998).join('\n') });
     expect(JSON.parse(seen[1]!)).not.toHaveProperty('nextOffset');
 
-    // read_asset: JSON whose content is one long line, cut at 50 KiB, with the note that says how to read on.
+    // read_asset: JSON whose content is one long line, sent as its head and tail with a note between them.
     expect(seen[2]!.length).toBeLessThan(52_000);
-    expect(seen[2]).toMatch(/\[Showing lines 1-\d+ of \d+ \(last line cut\), 51200 of \d+ characters\./);
-    expect(seen[2]).toContain(`Do not call read_asset again to get it.]`);
+    expect(seen[2]).toMatch(/\n\[\d+ of this result's \d+ characters are left out here to save context\./);
+    expect(seen[2]).toContain('Do not call read_asset again to get them.]\n');
+    expect(seen[2]!.trimEnd().endsWith('}')).toBe(true);
 
     // read_tool_result: the next page of the same stored result, from where the head stopped.
-    expect(seen[3]!.startsWith('[read_asset result, characters 51200-101200 of ')).toBe(true);
-    expect(seen[3]).toContain('Use offset=101200 to continue.]');
-    expect(seen[2]!.slice(51_100, 51_200) + seen[3]!.split('\n')[1]!.slice(0, 100)).toMatch(/^[\dx \\n]+$/);
+    expect(seen[3]!.startsWith('[read_asset result, characters 40960-90960 of ')).toBe(true);
+    expect(seen[3]).toContain('Use offset=90960 to continue.]');
+    expect(seen[2]!.slice(40_860, 40_960) + seen[3]!.split('\n')[1]!.slice(0, 100)).toMatch(/^[\dx \\n]+$/);
   });
 
   it('on the next mention the earlier result is a preview, and read_tool_result still reads it', async () => {

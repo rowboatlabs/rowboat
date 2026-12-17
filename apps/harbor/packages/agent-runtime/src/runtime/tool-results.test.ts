@@ -142,32 +142,38 @@ describe("capToolResults", () => {
         expect(capToolResults(messages)).toEqual(messages);
     });
 
-    it("cuts at the character limit, back at a line break, and says where to read on", () => {
+    it("keeps the head and the tail in whole lines, and says which lines are left out and how to read them", () => {
         const content = lines(1_000, 100); // 100,999 characters
-        const [head, note] = capped(toolMsg(content, "fetch", "tc9")).split("[Showing ");
-        // Whole lines only: 50 KiB holds 506 lines of 101 characters.
-        expect(head).toBe(`${lines(506, 100)}\n`);
+        const [head, rest] = capped(toolMsg(content, "fetch", "tc9")).split("[Lines ");
+        const [note, tail] = rest!.split("]\n");
+        // Four fifths of 50 KiB holds 405 lines of 101 characters; the last fifth, 101.
+        expect(head).toBe(`${lines(405, 100)}\n`);
         expect(note).toBe(
-            `lines 1-506 of 1000, 51106 of ${content.length} characters. The full result is stored: ` +
-                `read on with read_tool_result (toolCallId "tc9", offset 51106). Do not call fetch again to get it.]`,
+            `406-899 of 1000 (49894 of ${content.length} characters) are left out here to save context. ` +
+                `The full result is stored: read them with read_tool_result (toolCallId "tc9", offset 40905). Do not call fetch again to get them.`,
         );
+        expect(tail).toBe(content.split("\n").slice(899).join("\n"));
     });
 
-    it("cuts at the line limit when that comes first", () => {
+    it("cuts at the line limit when that comes first: 1,600 lines of head, 400 of tail", () => {
         const content = lines(5_000, 10);
-        expect(capped(toolMsg(content)).startsWith(`${lines(TOOL_RESULT_MAX_LINES, 10)}\n[Showing lines 1-2000 of 5000, 22000 of`)).toBe(true);
+        const text = capped(toolMsg(content));
+        expect(text.startsWith(`${lines(1_600, 10)}\n[Lines 1601-4600 of 5000 (33000 of ${content.length} characters) are left out here`)).toBe(true);
+        expect(text.endsWith(`]\n${content.split("\n").slice(4_600).join("\n")}`)).toBe(true);
     });
 
-    it("cuts one long line where the limit falls", () => {
+    it("cuts one long line where the limits fall, and says so in characters", () => {
         const content = JSON.stringify({ rows: "r".repeat(200_000) });
-        expect(capped(toolMsg(content)).startsWith(content.slice(0, TOOL_RESULT_MAX_CHARS) + "\n[Showing the first 51200 of ")).toBe(true);
+        const text = capped(toolMsg(content));
+        expect(text.startsWith(`${content.slice(0, 40_960)}\n[148811 of this result's ${content.length} characters are left out here to save context. `)).toBe(true);
+        expect(text.endsWith(`]\n${content.slice(-10_240)}`)).toBe(true);
     });
 
-    it("says so when the limit falls inside a line of a result with several", () => {
+    it("speaks in characters when a cut falls inside a line of a result with several", () => {
         const content = `{\n  "content": "${"r".repeat(200_000)}",\n  "version": 1\n}`;
-        expect(capped(toolMsg(content))).toContain(
-            `[Showing lines 1-2 of 4 (last line cut), 51200 of ${content.length} characters.`,
-        );
+        const text = capped(toolMsg(content));
+        expect(text).toContain(` of this result's ${content.length} characters are left out here`);
+        expect(text.endsWith('r",\n  "version": 1\n}')).toBe(true);
     });
 
     it("never cuts a page read_tool_result returned", () => {
@@ -191,7 +197,7 @@ describe("composeModelRequest", () => {
 
     it("caps a long result for an agent that has read_tool_result", () => {
         expect(canReadToolResults([FETCH, READER])).toBe(true);
-        expect(sent([FETCH, READER])).toContain("read on with read_tool_result");
+        expect(sent([FETCH, READER])).toContain("read them with read_tool_result");
     });
 
     it("sends it whole to an agent that has no way to read the rest", () => {

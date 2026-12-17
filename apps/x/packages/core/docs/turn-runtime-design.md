@@ -1648,14 +1648,16 @@ The turn receives either inline messages or a reference to the previous turn
 - The loop appends current-turn assistant messages and ordered tool results.
 - No pruning or compaction occurs.
 - Context overflow is a model failure.
-- A tool result over 2,000 lines or 50 KiB is transmitted as its head with a
-  note saying what is shown (amended 2026-12-17, "rowboat harness" in
+- A tool result over 2,000 lines or 50 KiB is transmitted as its head and
+  tail, with a note between them saying what is left out (amended 2026-12-17, "rowboat harness" in
   rowboat; `tool-results.ts`), to an agent whose tools include
   `read_tool_result`, which pages the stored result by its `toolCallId` and
   also reads a result elided from an earlier turn (section 6.6). An agent
   without that tool is sent every result whole, as before: nothing is cut
   with no way to read the rest. The limits and the shape are pi's and
-  opencode's (head kept, note with the range shown); where they save the
+  opencode's; both ends are kept, as Codex's middle truncation keeps them,
+  because the loop's cap does not know the tool (pi keeps a read's head and
+  a command's tail, each tool cutting its own); where they save the
   full output to a file, the turn log already holds it. The cap is applied
   in `composeModelRequest`, as a pure function of each message and
   constants, so every call of a turn transmits the same bytes for it and
