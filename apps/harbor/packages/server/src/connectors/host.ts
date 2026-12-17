@@ -51,7 +51,9 @@ export class HostedConnectors {
 
   /** Seal and store an agent's credential for this org (a replacement clears a rejection). */
   async save(agentId: string, secret: string, setBy: string): Promise<AgentCredential> {
-    const credential = { hint: credentialHint(secret), setBy, setAt: this.deps.service.now() };
+    const agent = await this.deps.store.getMember(agentId);
+    const hint = (agent ? this.platformOf(agent)?.hint?.(secret) : undefined) ?? credentialHint(secret);
+    const credential = { hint, setBy, setAt: this.deps.service.now() };
     await this.deps.store.putAgentCredential({ agentId, sealed: seal(secret, this.deps.orgId, agentId), ...credential });
     return credential;
   }
@@ -82,6 +84,18 @@ export class HostedConnectors {
   /** Hand a wake-up's run to its agent's connector (wake-ups.ts, 2026-12-05); undefined when the agent isn't running here. */
   wakeUp(agentId: string, entry: CalendarEntry, signal: AbortSignal): Promise<WakeUpOutcome> | undefined {
     return this.running.get(agentId)?.wakeUp?.(entry, signal);
+  }
+
+  /** A test call with the agent's saved credential (2026-12-15, Grok Bot): throws what to fix. */
+  async test(agent: Member): Promise<void> {
+    const platform = this.platformOf(agent);
+    if (!platform?.test) throw new HarborError('invalid_request', `${agent.displayName} has nothing to test`);
+    await platform.test(this.env(agent));
+  }
+
+  private platformOf(agent: Member): ConnectorPlatform | undefined {
+    if (!agent.agentConnection) return undefined;
+    return isSpaceAgent(agent) ? this.spaceAgent : isManagedHermesPlugin(agent) ? PLATFORMS.maritime : PLATFORMS[agent.agentConnection];
   }
 
   /** Stop one agent's connector (a managed agent being deleted, 2026-10-26). Idempotent. */

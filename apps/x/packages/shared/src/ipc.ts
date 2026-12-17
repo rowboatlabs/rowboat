@@ -33,6 +33,7 @@ import { CreditActivatedEventSchema, CreditsStateSchema, ReferralClaimResultSche
 import { GmailThreadSchema } from './blocks.js';
 import { PermissionDecision, ApprovalPolicy, CodingAgent, type CodeRunFeedEvent } from './code-mode.js';
 import { NotificationSettingsSchema } from './notification-settings.js';
+import { SidebarSectionIdSchema, SidebarSectionsSchema } from './sidebar-sections.js';
 import { TurnLimitsSettingsSchema } from './turn-limits.js';
 import { RetentionSettingsSchema, RetentionSettingsUpdateSchema } from './retention.js';
 import { CodeProject, CodeSession, CodeSessionStatus, GitRepoInfo, GitStatusFile, CodeAgentModelOptions } from './code-sessions.js';
@@ -154,7 +155,7 @@ const SlackErrorKindSchema = z.enum([
 
 const KnowledgeSourceConfigSchema = z.object({
   id: z.string(),
-  provider: z.enum(['gmail', 'meeting', 'voice_memo', 'slack', 'github', 'linear']),
+  provider: z.enum(['gmail', 'meeting', 'voice_memo', 'slack', 'spaces', 'github', 'linear']),
   enabled: z.boolean(),
   artifactDir: z.string(),
   syncMode: z.enum(['file', 'poll', 'event', 'manual']).default('file'),
@@ -1295,6 +1296,19 @@ export const ipcSchemas = {
     res: z.object({
       success: z.literal(true),
     }),
+  },
+  // Local sidebar sections the user turned on (Settings › Sidebar). Setting
+  // returns the full map so the renderer's store stays in step. (2026-12-17)
+  'app:getSidebarSections': {
+    req: z.null(),
+    res: SidebarSectionsSchema,
+  },
+  'app:setSidebarSection': {
+    req: z.object({
+      section: SidebarSectionIdSchema,
+      enabled: z.boolean(),
+    }),
+    res: SidebarSectionsSchema,
   },
   // Renderer → main: meeting capture state, so the tray menu/tooltip can
   // reflect an active recording.
@@ -4175,6 +4189,11 @@ export const ipcSchemas = {
   'spaces:setAgentCredential': {
     req: z.object({ orgId: z.string(), agentId: z.string(), secret: z.string() }),
     res: z.object({ credential: z.custom<SpacesTypes.AgentCredential>() }),
+  },
+  // Send test (2026-12-15, Grok Bot): a call with the saved credential; rejects with what to fix.
+  'spaces:testAgentCredential': {
+    req: z.object({ orgId: z.string(), agentId: z.string() }),
+    res: z.object({ ok: z.literal(true) }),
   },
   // A platform agent's alerts (2026-10-03): the address crosses IPC once, on its way to the screen.
   'spaces:setAgentHook': {

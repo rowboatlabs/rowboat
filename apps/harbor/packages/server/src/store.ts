@@ -164,6 +164,8 @@ export interface AssetRecord {
   state: 'live' | 'deleted';
   /** Present when the head version is binary. */
   blob?: BlobInfo;
+  /** The attribution of the change-set that produced the head version (listings only). */
+  lastEditedBy?: Attribution;
 }
 
 /** One version's stored data: exactly one side is populated (spec §6: one namespace, one log). */

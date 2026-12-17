@@ -5,6 +5,7 @@ export const KnowledgeSourceProvider = z.enum([
     'meeting',
     'voice_memo',
     'slack',
+    'spaces',
     'github',
     'linear',
 ]);

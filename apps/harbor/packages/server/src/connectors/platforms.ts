@@ -11,6 +11,7 @@ import { maritimePlatform } from './maritime/index.js';
 import { posthogPlatform } from './posthog/index.js';
 import type { WorkspaceIdentityOptions } from './replicas/identity.js';
 import { replicasPlatform } from './replicas/index.js';
+import { webhookPlatform } from './wake/index.js';
 
 // Connectors Harbor runs (spec §8 Connectors, 2026-09-30): for an agent whose
 // connection names a platform Harbor calls on its behalf (HARBOR_RUN_CONNECTIONS
@@ -70,6 +71,10 @@ export interface ConnectorPlatform {
    * the platform allows. The key is used for the call and never kept.
    */
   setup?: PlatformSetup;
+  /** What the owner sees of the saved credential, when the last characters say nothing useful (2026-12-15: a wake URL's host). */
+  hint?(secret: string): string;
+  /** Send a harmless call with the saved credential, so its owner knows setup works (2026-12-15). Throws a HarborError saying what to fix. */
+  test?(env: ConnectorEnv): Promise<void>;
   /** Run the connector for one agent until stopped. */
   start(env: ConnectorEnv): RunningConnector;
   /**
@@ -98,6 +103,8 @@ export const PLATFORMS: Record<string, ConnectorPlatform> = {
   posthog: posthogPlatform(),
   cal: calPlatform(),
   attio: attioPlatform(),
+  // Grok Bot (2026-12-09): a routine woken by a POST to its webhook.
+  webhook: webhookPlatform(),
 };
 
 /** Every connection whose connector Harbor runs: the platforms it calls, and the agent it is. */

@@ -19,6 +19,7 @@ import { commitAll } from './version_history.js';
 import { getTagDefinitions } from './tag_system.js';
 import { knowledgeSourcesRepo } from './sources/repo.js';
 import { syncSlackKnowledgeSources } from './sources/sync_slack.js';
+import { syncSpacesKnowledgeSource } from './sources/sync_spaces.js';
 import type { KnowledgeSourceConfig } from './sources/types.js';
 import { loadUserConfig } from '../config/user_config.js';
 
@@ -749,6 +750,15 @@ export async function processAllSources(): Promise<void> {
         }
     } catch (error) {
         console.error('[GraphBuilder] Error syncing Slack knowledge sources:', error);
+    }
+
+    try {
+        const spacesFiles = await syncSpacesKnowledgeSource();
+        if (spacesFiles.length > 0) {
+            console.log(`[GraphBuilder] Spaces sync wrote ${spacesFiles.length} thread files`);
+        }
+    } catch (error) {
+        console.error('[GraphBuilder] Error syncing Spaces knowledge source:', error);
     }
 
     // Process voice memos first (they get moved to knowledge/)

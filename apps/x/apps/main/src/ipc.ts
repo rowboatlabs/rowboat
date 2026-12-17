@@ -125,6 +125,7 @@ import * as appsIndexer from '@x/core/dist/apps/indexer.js';
 import * as appsServer from '@x/core/dist/apps/server.js';
 import * as appsAgents from '@x/core/dist/apps/agents.js';
 import { capture, isTelemetryOptedOut, setTelemetryOptedOut } from '@x/core/dist/analytics/posthog.js';
+import { loadSidebarSections, setSidebarSection } from '@x/core/dist/config/sidebar_sections.js';
 import { recordAppVersion, isVersionUpgrade } from '@x/core/dist/config/app_version.js';
 import { getUpdaterStatus, checkForUpdates, quitAndInstallUpdate } from './updater.js';
 import { setSpacesDockBadge } from './dock-badge.js';
@@ -894,6 +895,17 @@ export function setupIpcHandlers() {
     'app:setTelemetrySettings': async (_event, args) => {
       setTelemetryOptedOut(args.optOut);
       return { success: true as const };
+    },
+    'app:getSidebarSections': async () => {
+      return loadSidebarSections();
+    },
+    'app:setSidebarSection': async (_event, args) => {
+      const sections = setSidebarSection(args.section, args.enabled);
+      // Turning Email on starts indexing now, not at the next 30s tick. (In
+      // child-server mode the sync loop lives in the child and picks the
+      // setting up on its next tick.)
+      if (args.section === 'email' && args.enabled) void triggerEmailSync().catch(() => {});
+      return sections;
     },
     'meeting:setRecordingState': async (_event, args) => {
       setTrayRecordingState(args.recording);

@@ -15,6 +15,7 @@ import { InstancePicker, type InstanceChoice } from '@/components/spaces/agent-i
 import { MaritimeAgentPicker } from '@/components/spaces/agent-maritime-picker'
 import { AccessChoice, accessLabel } from '@/components/spaces/agent-access'
 import { AgentLogo, ConnectAgent } from '@/components/spaces/agent-setup'
+import { needsWakeUrl } from '@/lib/agent-wake'
 import { EngineCard, LocalAgentFields, useLocalAgents, useLocalEngine } from '@/components/spaces/local-agent'
 import { PersonalityFields, saveAgentProfile } from '@/components/spaces/agent-personality'
 import { LOCAL_RUNTIME } from '@/lib/feature-flags'
@@ -712,6 +713,7 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                                                                             {' · '}
                                                                             {live.length === 0 ? 'no active keys' : live.length === 1 ? '1 key' : `${live.length} keys`}
                                                                             {credential?.rejectedAt && <span className="text-destructive">{' · '}Key rejected</span>}
+                                                                            {needsWakeUrl({ agent, credential }) && <span className="text-warning">{' · '}Setup not finished</span>}
                                                                             {hosting?.funding === 'trial' && (hosting.trial?.closedAt ? <span className="text-destructive">{' · '}trial over</span> : <span>{' · '}trial credit</span>)}
                                                                         </div>
                                                                     </div>

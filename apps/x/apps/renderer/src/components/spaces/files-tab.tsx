@@ -6,10 +6,13 @@ import { splitFrontmatter, joinFrontmatter } from '@/lib/frontmatter'
 import { MarkdownEditor } from '@/components/markdown-editor'
 import { SpaceDocumentViewer } from './document-viewer'
 import { getViewerType } from '@/lib/file-types'
-import { isTodoListPath, todoListDisplayName } from '@/lib/todo-list'
+import { isTodoListPath } from '@/lib/todo-list'
 import { TodoListView } from './todo-list-view'
+import { spaceFileIcon, spaceFileKind, spaceFileTitle } from '@/lib/spaces-file-kind'
+import { folderOf } from '@/lib/spaces-files-browse'
+import { FolderCrumbs } from './files-browser'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ArrowLeft, Check, Clock, Copy, Download, Eye, FileText, Folder, FolderOpen, History, Image as ImageIcon, Link as LinkIcon, ListTodo, MoreHorizontal, Pencil, PenTool, Plus, RotateCcw, Trash2, Upload, X } from 'lucide-react'
+import { ArrowLeft, Check, Clock, Copy, Download, Eye, FileText, Folder, FolderOpen, History, Image as ImageIcon, Link as LinkIcon, MoreHorizontal, Pencil, Plus, RotateCcw, Trash2, Upload, X } from 'lucide-react'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from '@/components/kit/context-menu'
 import { spaces } from '@x/shared'
 import { cn } from '@/lib/utils'
@@ -54,7 +57,7 @@ import { Reveal } from '@/components/kit/reveal'
 const ASSET_DRAG_MIME = 'application/x-rowboat-asset-id'
 
 /** The space's file tree (README first, folders collapsible) — rendered inside the space rail. Rows are files by id; paths are their labels. */
-export function FileTree({ orgId, orgAddress, spaceId, entries, draftFolders = [], selectedAssetId, unreadAssetIds, onOpenFile, creating, onCreateFile, onCancelCreate, onStartCreate, creatingFolder = false, onCreateFolder, onCancelCreateFolder, onRemoveFolder }: {
+export function FileTree({ orgId, orgAddress, spaceId, entries, draftFolders = [], selectedAssetId, unreadAssetIds, onOpenFile, creating, onCreateFile, onCancelCreate, onStartCreate, creatingFolder = false, onCreateFolder, onCancelCreateFolder, onRemoveFolder, selectedFolder, onSelectFolder }: {
     orgId: string
     orgAddress: string
     spaceId: string
@@ -78,6 +81,10 @@ export function FileTree({ orgId, orgAddress, spaceId, entries, draftFolders = [
     onCancelCreateFolder?: () => void
     /** Remove an empty (draft) folder. */
     onRemoveFolder?: (path: string) => void
+    /** The folder the Files page is showing, lit in the tree (2026-12-17). */
+    selectedFolder?: string
+    /** A folder row picks the folder the page shows; it opens it, and a second click on it folds it. */
+    onSelectFolder?: (path: string) => void
 }) {
     const { writable } = useSpaceAccess()
     const tree = useMemo(() => buildFileTree(entries, draftFolders), [entries, draftFolders])
@@ -161,8 +168,12 @@ export function FileTree({ orgId, orgAddress, spaceId, entries, draftFolders = [
                                 <RowButton
                                     type="button"
                                     style={pad}
-                                    onClick={() => toggle(node.path)}
-                                    selected={dropTarget === node.path}
+                                    onClick={() => {
+                                        if (!onSelectFolder || selectedFolder === node.path) { toggle(node.path); return }
+                                        onSelectFolder(node.path)
+                                        if (!open) toggle(node.path)
+                                    }}
+                                    selected={dropTarget === node.path || (!!onSelectFolder && selectedFolder === node.path)}
                                     className="flex h-9 items-center gap-2 pr-9 text-base text-foreground"
                                 >
                                     {open
@@ -237,10 +248,8 @@ export function FileTree({ orgId, orgAddress, spaceId, entries, draftFolders = [
         const blob = entry.blob
         const fileRef = { orgId, spaceId, assetId: entry.id }
         const copyLabel = spaceFileCopyLabel(entry)
-        // A board is a file at whiteboards/<name>.excalidraw — same tree,
-        // pen icon, extension dropped from the label.
-        const board = spaces.isWhiteboardPath(node.path)
-        const todo = isTodoListPath(node.path)
+        // A board is a file at whiteboards/<name>.excalidraw, in the same tree.
+        const KindIcon = spaceFileIcon(spaceFileKind(entry))
         if (renaming?.assetId === entry.id) {
             return (
                 <div key={entry.id} style={pad} className="py-0.5 pr-2">
@@ -282,13 +291,10 @@ export function FileTree({ orgId, orgAddress, spaceId, entries, draftFolders = [
                             )}
                         >
                             <span className="w-4 shrink-0" />
-                            {board && <PenTool className="size-4 shrink-0 text-muted-foreground" />}
-                            {todo && <ListTodo className="size-4 shrink-0 text-muted-foreground" />}
-                            {!board && blob && (isImageMime(blob.mime)
-                                ? <ImageIcon className="size-4 shrink-0 text-muted-foreground" />
-                                : <FileText className="size-4 shrink-0 text-muted-foreground" />)}
+                            {/* One icon per kind, the list's and the gallery's too (2026-12-17). */}
+                            <KindIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
                             <ClippedText
-                                text={board ? spaces.whiteboardDisplayName(node.name) : todo ? todoListDisplayName(node.name) : node.name}
+                                text={spaceFileTitle(node.path)}
                                 detail={blob ? `${blob.mime} · ${formatBytes(blob.size)}` : null}
                                 className="flex-1"
                             />
@@ -424,7 +430,7 @@ export function FileTree({ orgId, orgAddress, spaceId, entries, draftFolders = [
 /** The draft outlives this component — it is held by file identity in space-drafts. */
 type DraftState = SpaceDraft
 
-export function FileColumn({ org, space, assetId, entries = [], memberNames, refreshTick, onChanged, crumb, onDismiss, onDeleted, onOpenFile, onOpenSpaceFile }: {
+export function FileColumn({ org, space, assetId, entries = [], memberNames, refreshTick, onChanged, crumb, onDismiss, onDeleted, onOpenFile, onOpenSpaceFile, onOpenFolder }: {
     org: OrgWithSpaces
     space: spaces.Space
     /** The file's identity. Its path (name, folder, extension) is the record's — read with the file, refreshed on rename. */
@@ -436,6 +442,8 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
     onChanged: () => void
     /** Where the reader came from (a topic) — renders "← <label>" and makes Esc go back there. */
     crumb?: { label: string; onBack: () => void } | null
+    /** Opened from Files: the file's folders lead back to the Files page on that folder (2026-12-17). */
+    onOpenFolder?: (folder: string) => void
     /** Split only: renders an × that closes the document and returns to Talk. */
     onDismiss?: (() => void) | null
     onDeleted?: () => void
@@ -749,12 +757,18 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
                         className="w-72 font-mono"
                     />
                 ) : (
-                    <code className="font-mono text-sm text-ink-secondary truncate" title={path}>{fileName}</code>
+                    // The file's title, not its path (2026-12-17): `.md` is no file type to a reader.
+                    // Opened from Files, its folders lead back there.
+                    <span className="flex min-w-0 items-center gap-1.5" title={path}>
+                        {onOpenFolder && <FolderCrumbs folder={folderOf(path)} onOpenFolder={onOpenFolder} trailing />}
+                        <span className="truncate font-medium text-foreground">{spaceFileTitle(path)}</span>
+                    </span>
                 )}
                 {blob && <span className="shrink-0">· {blob.mime} · {formatBytes(blob.size)}</span>}
                 {!draft && last && (
-                    <span className="truncate">
-                        · updated {formatFeedTime(last.committedAt)} by {attributionLabel(last.attribution, memberNames)}
+                    <span className="flex min-w-0 items-center gap-1.5">
+                        · <MemberAvatar id={last.attribution.memberId} name={memberNames.get(last.attribution.memberId) ?? last.attribution.memberId} size="sm" />
+                        <span className="truncate">updated {formatFeedTime(last.committedAt)} by {attributionLabel(last.attribution, memberNames)}</span>
                     </span>
                 )}
                 {!draft && asset && !last && <span>· v{asset.version}</span>}

@@ -1,4 +1,4 @@
-import { mcpTools, mentionToken, spaceWorkWithheldToolNames, relabelMentions, type Asset, type Message } from '@rowboat/spaces-protocol';
+import { mcpTools, mentionToken, preferTextReads, spaceWorkWithheldToolNames, relabelMentions, type Asset, type Message } from '@rowboat/spaces-protocol';
 import type { IToolRegistry, RuntimeTool, SyncRuntimeTool, ToolExecutionContext } from '@rowboat/agent-runtime/dist/runtime/tool-registry.js';
 import type { JsonValue, ToolDescriptor } from '@rowboat/agent-runtime/dist/turns.js';
 import { z } from 'zod';
@@ -66,7 +66,7 @@ export function spaceAgentTools(input: SpaceAgentToolsInput): { descriptors: Des
     if (spaceWorkWithheldToolNames.has(def.name)) continue;
     add(def.name, def.description, def.input, async (args) => {
       input.activity(def.name.replace(/_/g, ' '));
-      const result = await runMcpTool(env.service, actor, env.orgUrl, def.name, args);
+      const result = await runMcpTool(env.service, actor, env.orgUrl, def.name, preferTextReads(def.name, args as Record<string, unknown>));
       return { output: result.content.map((c) => c.text).join('\n\n'), isError: result.isError === true };
     });
   }

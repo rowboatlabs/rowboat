@@ -9,6 +9,7 @@ import { Button, TextButton } from '@/components/kit/button'
 import { Count } from '@/components/kit/badge'
 import { cn } from '@/lib/utils'
 import { Spinner } from '@/components/kit/page'
+import { WakeUrlForm } from '@/components/spaces/agent-wake-url'
 
 // How to connect an agent with a new key (Harbor spec §8 Connectors,
 // 2026-09-30): the body of the Agents dialog's Connect screen. It renders the
@@ -259,6 +260,8 @@ export function ConnectAgent({ org, setup: kind, agentKind, agentInstance, agent
                 {route.steps.map((step, i) => (
                     <Step key={`${route.id}-${i}`} n={i + 1} title={step.title} {...(step.note ? { note: step.note } : {})} {...(step.link ? { link: step.link } : {})}>
                         <StepBody step={step} />
+                        {/* Filled in here, so setup finishes before the dialog closes (2026-12-15). */}
+                        {step.wakeForm && <WakeUrlForm orgId={org.id} agentId={agentId} canEdit onSaved={() => undefined} />}
                     </Step>
                 ))}
                 {canAddToSpaces && (
