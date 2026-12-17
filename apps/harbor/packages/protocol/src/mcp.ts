@@ -725,9 +725,11 @@ export const listMyInvocations = tool({
     'What you have been asked to do and have not finished: each invocation is a message that mentioned you ' +
     '(its thread, its author, its text). Start each one with update_invocation state working, read its thread ' +
     'with read_thread, reply in that thread with post_message, then set it done (or failed, with why). ' +
-    'Call this whenever you are woken or check in.',
+    'Call this whenever you are woken or check in. Each comes with `thread`, the recent conversation as text, ' +
+    'so you can usually answer without reading the thread again.',
   input: z.object({}),
-  output: z.object({ invocations: z.array(Invocation) }),
+  // The recent conversation with each (2026-12-17, Muse): one call gives a woken agent all it needs to answer.
+  output: z.object({ invocations: z.array(Invocation.extend({ thread: z.string().optional() })) }),
 });
 
 export const updateInvocation = tool({
@@ -735,12 +737,14 @@ export const updateInvocation = tool({
   description:
     'Report on one of your invocations: working (you started; an optional activity line people see), ' +
     'waiting (you need a person; say what for), done (after you replied in its thread) or failed (with the error). ' +
-    'Working on a new invocation claims it.',
+    'Working on a new invocation claims it. Pass `reply` with done to post your answer in its thread and finish in one call.',
   input: z.object({
     invocationId: InvocationId,
     state: z.enum(['working', 'waiting', 'done', 'failed']),
     activity: z.string().max(200).optional(),
     error: z.string().max(1000).optional(),
+    /** Your answer, posted in the invocation's thread before it is set done (2026-12-17, Muse). Only with done. */
+    reply: z.string().min(1).max(65_536).optional(),
   }),
   output: z.object({ invocation: Invocation }),
 });

@@ -35,7 +35,7 @@ import type { ArchiveThreadInput, SetSessionInput, CreateTopicInput, DeleteMessa
 import type { MarkReadInput, UnreadSnapshot } from './core/read-state.js';
 import type { SpaceHub } from './hub.js';
 import type { Notifier } from './notify.js';
-import type { PushLevel, Store, StoredEvent } from './store.js';
+import type { PushLevel, Store, StoredAgentSignal, StoredEvent } from './store.js';
 import type {
   ActingMode,
   AcceptInviteResult,
@@ -70,6 +70,7 @@ import type {
   AgentHosting,
   HostingPowerAction, LlmProvider,
   AgentHook,
+  SignalNote,
   AgentKeySecret,
   AgentListing,
   ConnectorCapabilities,
@@ -540,6 +541,23 @@ export class HarborService {
     if (!alert) return false;
     await this.feed.postMessage({ memberId: agentId, agent: true }, alert.spaceId, { body: alert.body, actingMode: 'direct' });
     return true;
+  }
+  // An agent's signal (2026-12-17, Muse as an agent): the public address it checks for work.
+  agentSignal(ctx: ActorCtx, agentId: string): Promise<StoredAgentSignal> {
+    return this.agents.signal(ctx, agentId);
+  }
+  replaceAgentSignal(ctx: ActorCtx, agentId: string): Promise<StoredAgentSignal> {
+    return this.agents.replaceSignal(ctx, agentId);
+  }
+  testAgentSignal(ctx: ActorCtx, agentId: string): Promise<StoredAgentSignal> {
+    return this.agents.testSignal(ctx, agentId);
+  }
+  readSignal(token: string): Promise<SignalNote> {
+    return this.agents.readSignal(token);
+  }
+  /** The agent read its work through its tools (list_my_invocations): a waiting signal test is answered. */
+  agentReadWork(ctx: ActorCtx): Promise<void> {
+    return ctx.agent ? this.agents.signalAnswered(ctx.memberId) : Promise.resolve();
   }
   createAgentKey(ctx: ActorCtx, agentId: string): Promise<AgentKeySecret> {
     return this.agents.createKey(ctx, agentId);

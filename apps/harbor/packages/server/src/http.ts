@@ -189,6 +189,8 @@ export function buildHttpApp(deps: {
     if (c.req.path === routes.resolveInvite.path || c.req.path === '/v1/health' || c.req.path === routes.createSession.path) return next();
     // A service's alert carries no bearer: the secret in its address is the credential (spec §8 Alerts, 2026-10-03).
     if (c.req.path.startsWith('/v1/hooks/')) return next();
+    // An agent's signal is read without a bearer: the token in its address is the credential (2026-12-17, Muse).
+    if (c.req.path.startsWith('/v1/signals/')) return next();
     // The control plane's delivery of a connection's event is signed, not bearer-authenticated (spec §8 Space connections, 2026-11-28).
     if (c.req.path === routes.receiveConnectionEvent.path) return next();
     const authorization = c.req.header('authorization');
@@ -823,6 +825,32 @@ export function buildHttpApp(deps: {
     const { agentId } = parseWith(routes.clearAgentHook.params, c.req.param());
     await service.clearAgentHook(actor(c), agentId);
     return reply(c, routes.clearAgentHook.response, {});
+  });
+
+  // --- an agent's signal (2026-12-17, Muse as an agent) ---------------------------
+  const signalView = (c: Parameters<typeof publicOrigin>[0], s: { token: string; polledAt?: string; testedAt?: string; testAnsweredAt?: string }) => ({
+    url: `${publicOrigin(c)}/v1/signals/${s.token}`,
+    ...(s.polledAt ? { polledAt: s.polledAt } : {}),
+    ...(s.testedAt ? { testedAt: s.testedAt } : {}),
+    ...(s.testAnsweredAt ? { testAnsweredAt: s.testAnsweredAt } : {}),
+  });
+  app.get(routes.getAgentSignal.path, async (c) => {
+    const { agentId } = parseWith(routes.getAgentSignal.params, c.req.param());
+    return reply(c, routes.getAgentSignal.response, { signal: signalView(c, await service.agentSignal(actor(c), agentId)) });
+  });
+  app.post(routes.replaceAgentSignal.path, async (c) => {
+    const { agentId } = parseWith(routes.replaceAgentSignal.params, c.req.param());
+    return reply(c, routes.replaceAgentSignal.response, { signal: signalView(c, await service.replaceAgentSignal(actor(c), agentId)) });
+  });
+  app.post(routes.testAgentSignal.path, async (c) => {
+    const { agentId } = parseWith(routes.testAgentSignal.params, c.req.param());
+    return reply(c, routes.testAgentSignal.response, { signal: signalView(c, await service.testAgentSignal(actor(c), agentId)) });
+  });
+  app.get(routes.readSignal.path, async (c) => {
+    const { token } = parseWith(routes.readSignal.params, c.req.param());
+    // Never cached between checks: the note is only worth what it says now.
+    c.header('cache-control', 'no-store');
+    return reply(c, routes.readSignal.response, await service.readSignal(token));
   });
 
   app.post(routes.receiveAgentHook.path, async (c) => {

@@ -12,6 +12,8 @@ import { AccessChoice } from '@/components/spaces/agent-access'
 import { ConnectAgent, CopyField } from '@/components/spaces/agent-setup'
 import { WakeUrlForm } from '@/components/spaces/agent-wake-url'
 import { WEBHOOK_CONNECTION } from '@/lib/agent-wake'
+import { WATCH_CONNECTION } from '@/lib/agent-signal'
+import { MuseConnection } from '@/components/spaces/agent-signal'
 import { AgentTabs, ConfirmButton, Sections, FormCard, Row, Rows, ScreenHeader, Tag, type AgentTab } from '@/components/spaces/agent-tabs'
 import { refreshAgentCapabilities } from '@/hooks/use-space-invocations'
 import { refreshOrgRoster, useOrgRoster } from '@/hooks/use-space-members'
@@ -166,6 +168,8 @@ export function AgentPage({ org, listing, isAdmin, onChanged }: {
                     {isLocal && (
                         <ScreenHeader title="Who can use it" note={`Personal: it runs on ${mine ? 'your' : `${ownerName}’s`} computer, so only ${mine ? 'you' : ownerName} can mention it or DM it. Everyone sees it and its replies.`} />
                     )}
+                    {/* A Muse's connection (2026-12-17): can it talk to Rowboat, can Rowboat reach it. */}
+                    {agent.agentConnection === WATCH_CONNECTION && <MuseConnection orgId={org.id} agentId={agent.id} lastSignedIn={lastUsed} mine={mine} />}
                     {/* A Grok Bot's webhook (2026-12-15): its own section, the one to finish setup in. */}
                     {wakes && (
                         <div id={`wake-${agent.id}`} className="flex flex-col gap-2">

@@ -49,6 +49,7 @@ import {
   type StoredAgentCredential,
   StoredAgentHosting,
   type StoredAgentHook,
+  type StoredAgentSignal,
   type StoredAgentKey,
   type StoredEvent,
   type StoredInvite,
@@ -3103,6 +3104,54 @@ export class PgStore implements Store {
   }
   async deleteAgentHook(agentId: string): Promise<void> {
     await this.sql.query('delete from agent_hooks where org_id = $1 and agent_id = $2', [this.orgId, agentId]);
+  }
+  private async agentSignalWhere(clause: string, value: string): Promise<StoredAgentSignal | undefined> {
+    const rows = await this.sql.query<{ agent_id: string; token: string; created_at: string; polled_at: string | null; tested_at: string | null; test_answered_at: string | null }>(
+      `select agent_id, token, created_at, polled_at, tested_at, test_answered_at from agent_signals where org_id = $1 and ${clause} = $2`,
+      [this.orgId, value],
+    );
+    const r = rows[0];
+    if (!r) return undefined;
+    return {
+      agentId: r.agent_id,
+      token: r.token,
+      createdAt: r.created_at,
+      ...(r.polled_at !== null ? { polledAt: r.polled_at } : {}),
+      ...(r.tested_at !== null ? { testedAt: r.tested_at } : {}),
+      ...(r.test_answered_at !== null ? { testAnsweredAt: r.test_answered_at } : {}),
+    };
+  }
+  getAgentSignal(agentId: string): Promise<StoredAgentSignal | undefined> {
+    return this.agentSignalWhere('agent_id', agentId);
+  }
+  getAgentSignalByToken(token: string): Promise<StoredAgentSignal | undefined> {
+    return this.agentSignalWhere('token', token);
+  }
+  async putAgentSignal(signal: StoredAgentSignal): Promise<void> {
+    await this.sql.query(
+      `insert into agent_signals (org_id, agent_id, token, created_at, polled_at, tested_at, test_answered_at) values ($1, $2, $3, $4, null, null, null)
+       on conflict (org_id, agent_id) do update set token = excluded.token, created_at = excluded.created_at,
+         polled_at = null, tested_at = null, test_answered_at = null`,
+      [this.orgId, signal.agentId, signal.token, signal.createdAt],
+    );
+  }
+  async touchAgentSignal(agentId: string, at: string, before: string): Promise<void> {
+    await this.sql.query(
+      'update agent_signals set polled_at = $3 where org_id = $1 and agent_id = $2 and (polled_at is null or polled_at < $4)',
+      [this.orgId, agentId, at, before],
+    );
+  }
+  async testAgentSignal(agentId: string, at: string): Promise<void> {
+    await this.sql.query('update agent_signals set tested_at = $3, test_answered_at = null where org_id = $1 and agent_id = $2', [this.orgId, agentId, at]);
+  }
+  async answerAgentSignalTest(agentId: string, at: string): Promise<void> {
+    await this.sql.query(
+      'update agent_signals set test_answered_at = $3 where org_id = $1 and agent_id = $2 and tested_at is not null and test_answered_at is null',
+      [this.orgId, agentId, at],
+    );
+  }
+  async deleteAgentSignal(agentId: string): Promise<void> {
+    await this.sql.query('delete from agent_signals where org_id = $1 and agent_id = $2', [this.orgId, agentId]);
   }
   async putAgentCredential(credential: StoredAgentCredential): Promise<void> {
     await this.sql.query(
