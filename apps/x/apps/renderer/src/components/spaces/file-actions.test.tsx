@@ -46,7 +46,8 @@ for (const surface of ['list context menu', 'list actions', 'open file actions']
           onOpenFile={vi.fn()} creating={null} onCreateFile={vi.fn()} onCancelCreate={vi.fn()} />)
       }
       if (surface === 'list context menu') {
-        fireEvent.contextMenu(screen.getByRole('button', { name: new RegExp(file.path) }), { button: 2 })
+        // The tree shows a page's title, without `.md` (2026-12-17).
+        fireEvent.contextMenu(screen.getByRole('button', { name: new RegExp(file.path.replace(/\.md$/, '')) }), { button: 2 })
       } else {
         fireEvent.keyDown(await screen.findByRole('button', { name: 'File actions' }), { key: 'Enter' })
       }

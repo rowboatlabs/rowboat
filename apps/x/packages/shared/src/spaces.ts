@@ -241,6 +241,8 @@ export interface SpacesAssetEntry {
   blob?: BlobInfo;
   /** Present only on trash entries (listAssets includeDeleted); absent = live. */
   state?: 'deleted';
+  /** Who made the head version (2026-12-17, Files view's "Last edited by"); absent from an older org. */
+  lastEditedBy?: ChangeSet['attribution'];
 }
 
 /** A stream page: roots (and every reply, in the inline view), plus the topic rows annotating this page's threads. */

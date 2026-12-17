@@ -2097,6 +2097,13 @@ export const MIGRATIONS: Migration[] = [
       `create index if not exists messages_session_search on messages using gin (to_tsvector('simple', session_title)) where session_title is not null`,
     ],
   },
+  {
+    // Files view's "Last edited by" (2026-12-17): the listing looks up each
+    // file's head change-set by (asset, version), and the only index on
+    // change_sets led with the stream offset, so every row scanned the log.
+    id: '086-change-sets-by-asset-version',
+    statements: [`create index if not exists change_sets_asset_version on change_sets (space_id, asset_id, result_version)`],
+  },
 ];
 
 /**

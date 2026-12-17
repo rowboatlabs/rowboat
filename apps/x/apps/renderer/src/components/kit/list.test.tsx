@@ -32,6 +32,19 @@ describe('a kit list', () => {
         expect(within(list).queryByText('Updated')?.closest('[aria-hidden="true"]')).not.toBeNull()
     })
 
+    it('keeps a sortable header reachable: its titles are buttons', () => {
+        const onSort = vi.fn()
+        render(
+            <List aria-label="Files">
+                <ListHeader sortable><button type="button" onClick={onSort}>Name</button></ListHeader>
+            </List>,
+        )
+        const sort = screen.getByRole('button', { name: 'Name' })
+        expect(sort.closest('[aria-hidden="true"]')).toBeNull()
+        fireEvent.click(sort)
+        expect(onSort).toHaveBeenCalledOnce()
+    })
+
     it('opens a row from its target, a button, and leaves its actions to themselves', () => {
         const onOpen = vi.fn()
         const onRemove = vi.fn()
