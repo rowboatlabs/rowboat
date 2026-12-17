@@ -170,6 +170,8 @@ function rememberSearch(orgId: string, q: string): string[] {
 const NAME = 'min-w-0 truncate text-base font-semibold text-foreground'
 const LINE = 'mt-0.5 block truncate text-sm text-ink-secondary'
 const META = 'shrink-0 text-sm text-muted-foreground'
+/** A result's counts under its name, as the Activity row's summary line. */
+const FACTS = 'mt-0.5 block truncate text-sm text-muted-foreground'
 /** A result's words: the Activity row's excerpt, two lines at most. */
 const EXCERPT = 'mt-0.5 line-clamp-2 text-sm leading-relaxed text-foreground'
 /** A one-line row's label: a place, a person, a recent search. */
@@ -574,28 +576,28 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
     // Drawn as the Activity page draws a conversation since 2026-12-17 (Arjun
     // in rowboat, "search2": "make the search use similar listing as activity"):
     // the face of whoever wrote the match leads, the first line is the
-    // conversation's name and where it is, and the match reads as "Who: words"
+    // conversation's name, where it is and when, a muted line says how much
+    // matched and how long the thread is, and the match reads as "Who: words"
     // over up to two lines. Only a name match, with no message to show, keeps
     // the conversation tile.
     const threadName = (t: spaces.ThreadSearchHit) => nameOfThread(t, names, spaceNames)
     const replies = (n: number) => `${n} ${n === 1 ? 'reply' : 'replies'}`
-    // The first line's right end (2026-12-17, Arjun in "search2": "make the
-    // avatars and match count move to the right of the title line, next to the
-    // time"): who else is in the thread as the stream's reply faces (less the
-    // face the row leads with; past three, "+N"), then the counts, then when.
-    const lineEnd = (iso: string, parts: Array<string | false>, people: readonly string[] = []) => {
+    // Who else is in the thread (2026-12-17, "search2" in rowboat): the stream's
+    // reply faces lead the counts line, as under a thread in the stream, less
+    // the face the row already leads with; past three, "+N".
+    const facts = (parts: Array<string | false>, people: readonly string[] = []) => {
         const shownParts = parts.filter((p): p is string => !!p)
+        if (shownParts.length === 0 && people.length === 0) return null
         const extra = people.length - 3
         return (
-            <span className="ml-auto flex shrink-0 items-center gap-2 self-center pl-3 text-sm text-muted-foreground">
+            <span className={FACTS}>
                 {people.length > 0 && (
-                    <span className="inline-flex items-center gap-1" title={people.map((id) => names.get(id) ?? id).join(', ')}>
+                    <span className="mr-2 inline-flex items-center gap-1 align-middle" title={people.map((id) => names.get(id) ?? id).join(', ')}>
                         <ReplyFaces ids={people} nameOf={(id) => names.get(id) ?? id} />
                         {extra > 0 && <span className="text-xs">+{extra}</span>}
                     </span>
                 )}
-                {shownParts.length > 0 && <span>{shownParts.join(' · ')}</span>}
-                <span className="tabular-nums" title={new Date(iso).toLocaleString()}>{hitDay(iso)}</span>
+                {shownParts.join(' · ')}
             </span>
         )
     }
@@ -618,8 +620,9 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
                             <span className="flex items-baseline gap-2">
                                 <span className={NAME}>{nameNode}</span>
                                 {whereLabel(t.spaceId)}
-                                {lineEnd(t.at, [t.replyCount > 0 ? replies(t.replyCount) : 'No replies yet'], othersIn(t))}
+                                {when(t.at)}
                             </span>
+                            {facts(['Name matches', t.replyCount > 0 ? replies(t.replyCount) : 'No replies yet'], othersIn(t))}
                         </span>
                     </>
                 ),
@@ -648,8 +651,9 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
                             {/* A message on its own has no name but its author's. */}
                             <span className={NAME}>{lone ? byline : nameNode}</span>
                             {whereLabel(m.spaceId, lone ? m.author.memberId : undefined)}
-                            {lone ? when(m.postedAt) : lineEnd(m.postedAt, [t.matches > 1 && `${t.matches} matches`, t.replyCount > 0 && replies(t.replyCount)], othersIn(t, m.author.memberId))}
+                            {when(m.postedAt)}
                         </span>
+                        {!lone && facts([t.matches > 1 && `${t.matches} matches`, t.replyCount > 0 && replies(t.replyCount)], othersIn(t, m.author.memberId))}
                         <span className={EXCERPT}>
                             {!lone && <span className="text-muted-foreground">{byline}: </span>}
                             {mark(m.snippet)}
