@@ -5,7 +5,7 @@ import type { HuddleLine, HuddleLiveTask } from '@x/shared/dist/huddle.js'
 import { Shimmer } from '@/components/ai-elements/shimmer'
 import { Button, RowButton, TextButton } from '@/components/kit/button'
 import { SectionTitle } from '@/components/kit/page'
-import { HuddleOrb } from '@/components/spaces/huddle-orb'
+import { HuddleOrb, OrbFace } from '@/components/spaces/huddle-orb'
 import { HuddleStatus, HuddleTitleBar } from '@/components/spaces/huddle-parts'
 import { HuddleTaskList, type HuddleAnswered, type HuddleCheckView, type HuddleTaskActions } from '@/components/spaces/huddle-panel'
 import { useHuddleWide } from '@/hooks/use-huddle-wide'
@@ -55,6 +55,12 @@ export type HuddleStageProps = {
     onOpenThread: (thread: HuddleQuestionThread) => void
     onMute: () => void
     onHangUp: () => void
+    /**
+     * A group huddle (2026-12-17, Arjun: "manually focussing on an agent when talking and moving focus to
+     * another agent when talking to it"): the agents on the call, one in focus. `agentId` and `agentName`
+     * are the one in focus, so the orb and the name move with it.
+     */
+    group?: { members: ReadonlyArray<{ id: string; name: string }>; focus: string; onFocus: (id: string) => void }
 }
 
 // Each connect step's words stay up at least this long, so a step that finishes at once (the mic, most
@@ -123,6 +129,7 @@ export function HuddleStage(props: HuddleStageProps) {
                     {status === 'thinking' || status === 'starting' ? <Shimmer as="span" duration={1.6}>{state}</Shimmer> : state}
                 </HuddleStatus>
             </div>
+            {props.group && <FocusChips {...props.group} compact={compact} />}
             <Words {...props} wide={wide} compact={compact} />
             <Checks {...props} wide={wide} />
         </>
@@ -186,6 +193,29 @@ export function HuddleStage(props: HuddleStageProps) {
                     </motion.section>
                 )}
             </AnimatePresence>
+        </div>
+    )
+}
+
+/** Who is on a group huddle: tap one to talk to it; saying its name does the same. */
+function FocusChips({ members, focus, onFocus, compact }: NonNullable<HuddleStageProps['group']> & { compact: boolean }) {
+    return (
+        <div className={cn('flex shrink-0 flex-wrap justify-center gap-1.5 px-6', compact ? 'pt-1.5' : 'pt-3')} role="radiogroup" aria-label="Talking to">
+            {members.map((m) => (
+                <RowButton
+                    key={m.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={m.id === focus}
+                    selected={m.id === focus}
+                    onClick={() => onFocus(m.id)}
+                    title={m.id === focus ? `Talking to ${m.name}` : `Talk to ${m.name}, or say “${m.name}, …”`}
+                    className={cn('flex h-8 w-auto items-center gap-1.5 pl-1 pr-3 text-sm', m.id === focus ? 'font-medium' : 'text-muted-foreground')}
+                >
+                    <OrbFace id={m.id} name={m.name} className="size-6" />
+                    {m.name}
+                </RowButton>
+            ))}
         </div>
     )
 }

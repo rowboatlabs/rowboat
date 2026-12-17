@@ -26,12 +26,14 @@ const TOLD_BACK = 10
 // Shared with the phone since 2026-12-12 (spaces-client's huddle-live-tasks.ts).
 export { answerLine, named }
 
-export function useHuddleWork({ orgId, agentId, agentName, team, warm = true, linesRef, endedRef, onAnswer, onDoing, onEndCall }: {
+export function useHuddleWork({ orgId, agentId, agentName, team, focus, warm = true, linesRef, endedRef, onAnswer, onDoing, onEndCall }: {
     orgId: string
     agentId: string
     agentName: string
     /** A call with the manager (exp/huddle-manager): questions go to the agent each one names. */
     team?: readonly HuddleTeamMember[]
+    /** A group huddle (2026-12-17): the agent on the team they are talking to, who gets what names no one. */
+    focus?: string
     /** False for someone else's agent: not woken at the start, since a warm-up is a run on its owner's setup. */
     warm?: boolean
     linesRef: MutableRefObject<HuddleLine[]>
@@ -66,10 +68,12 @@ export function useHuddleWork({ orgId, agentId, agentName, team, warm = true, li
     // This huddle's thread in the DM with each agent asked, once its first question is posted.
     const threadsRef = useRef(new Map<string, Promise<HuddleQuestionThread> | null>())
     const teamRef = useRef(team)
+    const focusRef = useRef(focus)
+    useEffect(() => { focusRef.current = focus }, [focus])
     const managed = !!team && team.length > 0
     /** Who a question goes to: the agent it names, in a call with the manager; else the call's agent. */
     const agentFor = useCallback((id?: string): Agent => {
-        const member = teamRef.current?.find((m) => m.id === id) ?? teamRef.current?.[0]
+        const member = teamRef.current?.find((m) => m.id === id) ?? teamRef.current?.find((m) => m.id === focusRef.current) ?? teamRef.current?.[0]
         return member ? { id: member.id, name: member.name } : { id: agentId, name: agentName }
     }, [agentId, agentName])
 
@@ -172,12 +176,14 @@ export function useHuddleWork({ orgId, agentId, agentName, team, warm = true, li
     }, [writeTasks, linesRef])
 
     const editTask = (id: string, patch: Partial<HuddleLiveTask>) => writeTasks(tasksRef.current.map((t) => (t.id === id ? { ...t, ...patch } : t)))
-    const addTask = (title: string) => writeTasks([...tasksRef.current, { id: `m${++byHandRef.current}`, kind: 'pr', title, detail: '', quote: '', asked: true }])
+    // In a group huddle, one added by hand is for the agent in focus.
+    const forFocus = () => (focusRef.current ? { agentId: focusRef.current } : {})
+    const addTask = (title: string) => writeTasks([...tasksRef.current, { id: `m${++byHandRef.current}`, kind: 'pr', title, detail: '', quote: '', asked: true, ...forFocus() }])
     const putBack = (id: string) => {
         const back = droppedRef.current.find((d) => d.id === id)
         if (!back) return
-        const { kind, title, detail, quote, asked } = back
-        writeTasks([...tasksRef.current, { id: `m${++byHandRef.current}`, kind, title, detail, quote, asked }])
+        const { kind, title, detail, quote, asked, agentId: doer } = back
+        writeTasks([...tasksRef.current, { id: `m${++byHandRef.current}`, kind, title, detail, quote, asked, ...(doer ? { agentId: doer } : forFocus()) }])
     }
     const stopCheck = (id: string) => {
         const question = cancelCheck(id)
@@ -218,8 +224,9 @@ export function useHuddleWork({ orgId, agentId, agentName, team, warm = true, li
     useEffect(() => window.ipc.on('huddle:tool', ({ event }) => onEventRef.current(event)), [])
 
     /** The list, what came off it, and the questions out, as a talker turn is told them. */
-    const turnState = useCallback((now: number): Pick<HuddleTurnRequest, 'tasks' | 'dropped' | 'stopped' | 'checks' | 'team'> => ({
+    const turnState = useCallback((now: number): Pick<HuddleTurnRequest, 'tasks' | 'dropped' | 'stopped' | 'checks' | 'team' | 'focus'> => ({
         ...(teamRef.current && teamRef.current.length > 0 ? { team: [...teamRef.current] } : {}),
+        ...(focusRef.current && teamRef.current?.some((m) => m.id === focusRef.current) ? { focus: focusRef.current } : {}),
         ...(named(tasksRef.current).length > 0 ? { tasks: named(tasksRef.current) } : {}),
         ...(droppedRef.current.length > 0 ? { dropped: droppedRef.current.slice(-TOLD_BACK).map(({ title, said }) => ({ title, said })) } : {}),
         ...(stoppedRef.current.length > 0 ? { stopped: stoppedRef.current.slice(-TOLD_BACK) } : {}),

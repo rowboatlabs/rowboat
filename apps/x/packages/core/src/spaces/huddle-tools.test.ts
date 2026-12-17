@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { HuddleLine, HuddleLiveTask, HuddleTeamMember } from '@x/shared/dist/huddle.js';
-import { callState, huddleTools, teamMember } from './huddle-tools.js';
+import { addressedMember, callState, huddleTools, teamMember } from './huddle-tools.js';
 
 // The talker's tools (2026-11-30), with the org stubbed.
 
@@ -8,14 +8,14 @@ const NOW = Date.parse('2026-11-30T12:00:00Z');
 const task = (id: string, title: string): HuddleLiveTask => ({ id, kind: 'pr', title, detail: '', quote: 'do it', asked: true });
 const msg = (id: string, offset: number, author: string, body: string, extra: object = {}) => ({ id, offset, author: { memberId: author }, body, postedAt: '2026-11-30T11:30:00Z', ...extra });
 
-function setup(opts: { lines?: HuddleLine[]; tasks?: HuddleLiveTask[]; checks?: Array<{ id: string; question: string; seconds: number }>; dropped?: Array<{ title: string; said: number }>; client?: Record<string, unknown>; team?: HuddleTeamMember[] } = {}) {
+function setup(opts: { lines?: HuddleLine[]; tasks?: HuddleLiveTask[]; checks?: Array<{ id: string; question: string; seconds: number }>; dropped?: Array<{ title: string; said: number }>; client?: Record<string, unknown>; team?: HuddleTeamMember[]; focus?: string } = {}) {
   const events: Array<Record<string, unknown>> = [];
   const lines = opts.lines ?? [
     { who: 'agent', text: 'Last time Arjun flagged that people are not showing up in DMs.' },
     { who: 'you', text: 'That is resolved. Can you make the settings page scroll, and yes, look at the icons.' },
   ];
   const tools = huddleTools({
-    input: { agentName: 'Atlas', briefing: '', lines, where: { orgId: 'O', spaceId: 'S', agentId: 'A' }, tasks: opts.tasks, checks: opts.checks, dropped: opts.dropped, ...(opts.team ? { team: opts.team } : {}) },
+    input: { agentName: 'Atlas', briefing: '', lines, where: { orgId: 'O', spaceId: 'S', agentId: 'A' }, tasks: opts.tasks, checks: opts.checks, dropped: opts.dropped, ...(opts.team ? { team: opts.team } : {}), ...(opts.focus ? { focus: opts.focus } : {}) },
     lines,
     client: opts.client === undefined ? undefined : { listMembers: async () => [{ id: 'M', displayName: 'Arjun' }], ...opts.client } as never,
     emit: (e) => events.push(e),
@@ -150,6 +150,47 @@ describe('with the manager', () => {
     expect(await run('agent_status', { agent: 'QA Agent' })).toMatch(/run the tests/);
     expect(await run('agent_status', { agent: 'QA Agent' })).not.toMatch(/not this/);
     expect(await run('agent_status', {})).toMatch(/Say which agent/);
+  });
+});
+
+// A group huddle (2026-12-17): the agents the person picked, one in focus; what names no one is for it.
+describe('in a group huddle', () => {
+  const team: HuddleTeamMember[] = [
+    { id: 'A1', name: 'Atlas', about: 'the Rowboat repo', mine: true },
+    { id: 'A2', name: 'sparta-cloud', about: 'the cloud infra', mine: true },
+    { id: 'A3', name: 'QA Agent', about: 'tests the app' },
+  ];
+
+  it('asks and adds for the agent in focus unless another is named', async () => {
+    const { run, events } = setup({ team, focus: 'A2' });
+    expect(await run('ask_agent', { question: 'Is the deploy green?' })).toMatch(/Being checked/);
+    expect(await run('ask_agent', { question: 'Do the tests pass?', agent: 'QA Agent' })).toMatch(/Being checked/);
+    expect(await run('add_task', { kind: 'pr', title: 'Make the settings page scroll', quote: 'make the settings page scroll' })).toMatch(/for sparta-cloud/);
+    expect(events).toEqual([
+      { type: 'asked', question: 'Is the deploy green?', agentId: 'A2' },
+      { type: 'asked', question: 'Do the tests pass?', agentId: 'A3' },
+      { type: 'task_added', task: expect.objectContaining({ agentId: 'A2' }) },
+    ]);
+  });
+
+  it('checks the status of the agent in focus, and says who it is in the call state', async () => {
+    const listInvocations = vi.fn(async () => [{ agentId: 'A2', state: 'working', updatedAt: '2026-11-30T11:55:00Z', conversation: { threadRootId: 'R' }, trigger: { body: 'scale the db' } }]);
+    const { run } = setup({ team, focus: 'A2', client: { listInvocations } });
+    expect(await run('agent_status', {})).toMatch(/scale the db/);
+    expect(callState({ team, focus: 'A2' })).toBe('They are talking to sparta-cloud.');
+  });
+
+  it('moves focus when they call on an agent by name, not when they talk about one', () => {
+    const who = (said: string) => addressedMember(team, said)?.id ?? null;
+    expect(who('Atlas, can you check the login bug?')).toBe('A1');
+    expect(who('hey atlas what are you on today')).toBe('A1');
+    expect(who('Okay. Sparta cloud, how is the deploy?')).toBe('A2');
+    expect(who('QA agent?')).toBe('A3');
+    expect(who('Let me talk to QA Agent about the release.')).toBe('A3');
+    expect(who('switch to sparta-cloud')).toBe('A2');
+    expect(who('Atlas fixed the login bug yesterday.')).toBeNull();
+    expect(who('I think Atlas, or maybe QA, should look.')).toBeNull();
+    expect(who('Jarvis, are you there?')).toBeNull();
   });
 });
 
