@@ -32,6 +32,12 @@ export interface AppSettings {
      * (2026-10-13, #415)
      */
     telemetryOptOut?: boolean;
+    /**
+     * Local sidebar sections the user turned on in Settings › Sidebar
+     * (todo, projects, agents, apps, email). Absent or missing keys = off.
+     * Read through config/sidebar_sections.ts. (2026-12-17)
+     */
+    sidebarSections?: Partial<Record<string, boolean>>;
 }
 
 export function loadAppSettings(): AppSettings {

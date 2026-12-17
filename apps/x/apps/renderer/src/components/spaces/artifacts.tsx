@@ -1,34 +1,24 @@
-import { useState } from 'react'
-import { Bot, ChevronDown, ChevronRight, FileText, PanelRightClose } from 'lucide-react'
+import { useEffect } from 'react'
+import { ArrowLeft, Bot, ChevronDown, ChevronRight, FileText } from 'lucide-react'
 import type { spaces } from '@x/shared'
-import { cn } from '@/lib/utils'
-import { Button, IconButton, RowButton } from '@/components/kit/button'
-import { Card } from '@/components/kit/card'
+import { Button, IconButton, Pressable, RowButton } from '@/components/kit/button'
 import {
     DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/kit/dropdown-menu'
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/kit/dialog'
-import type { OrgWithSpaces } from '@/hooks/use-spaces'
-import { stripThreadRef, type ArtifactGroup } from '@/lib/spaces-conventions'
-import { MemberText } from '@/components/spaces/member-text'
+import type { ArtifactGroup } from '@/lib/spaces-conventions'
 import { attributionLabel, formatFeedTime } from '@/lib/spaces-presentation'
-import { toast } from '@/components/kit/toast'
 import { PaneHeader, Spinner } from '@/components/kit/page'
 
-// Files changed here — output only: the change-sets made from a topic, grouped
-// by file with their version span. The rail holds the list + a diff preview;
-// a one-line summary under the topic's opener is the stamp and the way in.
-
+// Files changed here: the space files a thread's change-sets touched, grouped by
+// file. A one-line stamp under the thread's opener opens the pane, which takes the
+// thread's column (2026-12-16, "files changed here" in rowboat): the rail that once
+// sat beside the thread was unmounted in August, and the stamp toggled nothing.
 function FileTile() {
     return (
-        <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
+        <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
             <FileText className="size-3.5" />
         </span>
     )
-}
-
-function versionLabel(g: ArtifactGroup): string {
-    return g.fromVersion === 0 ? `new · v${g.toVersion}` : `v${g.fromVersion} → v${g.toVersion}`
 }
 
 export function FoldIntoFileButton({ entries, onPick, busy }: {
@@ -63,159 +53,99 @@ export function FoldIntoFileButton({ entries, onPick, busy }: {
     )
 }
 
-/** "Files changed here": the files this topic changed, newest first. A row opens the file; diff opens the dialog. */
-export function ArtifactsRail({ org, space, groups, memberNames, working, entries, onFold, folding, onOpenFile, onCollapse }: {
-    org: OrgWithSpaces
-    space: spaces.Space
+/** The files a thread changed, one per row, newest first. A row opens the file the way the Files tab does. */
+export function ThreadFilesPane({ groups, entries, memberNames, working, onOpenFile, onBack }: {
     groups: ArtifactGroup[]
+    entries: spaces.SpacesAssetEntry[]
     memberNames: Map<string, string>
     working: boolean
-    entries: spaces.SpacesAssetEntry[]
-    onFold: (file: { assetId: string; path: string }) => void
-    folding: boolean
     /** Opens a changed file by its asset id. */
     onOpenFile: (assetId: string) => void
-    onCollapse: () => void
+    onBack: () => void
 }) {
-    const [diffView, setDiffView] = useState<{ title: string; unified: string } | null>(null)
-    const [diffBusy, setDiffBusy] = useState<string | null>(null)
-
-    const openDiff = async (g: ArtifactGroup) => {
-        setDiffBusy(g.assetId)
-        try {
-            const res = await window.ipc.invoke('spaces:diff', { orgId: org.id, spaceId: space.id, assetId: g.assetId, from: g.fromVersion, to: g.toVersion })
-            setDiffView({ title: `${g.assetPath} · ${versionLabel(g)}`, unified: res.unified })
-        } catch (err) {
-            toast.error(err instanceof Error ? err.message : 'Could not load the diff')
-        } finally {
-            setDiffBusy(null)
+    // Esc goes back to the thread, as the thread's own Esc goes back to Messages.
+    useEffect(() => {
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key !== 'Escape' || e.defaultPrevented) return
+            const t = e.target as HTMLElement | null
+            if (t?.closest('input, textarea, [contenteditable="true"], [role="dialog"], [role="menu"]')) return
+            onBack()
         }
-    }
-
+        window.addEventListener('keydown', onKey)
+        return () => window.removeEventListener('keydown', onKey)
+    }, [onBack])
+    const newestFirst = [...groups].sort((x, y) => y.latest.committedAt.localeCompare(x.latest.committedAt))
     return (
-        <aside className="w-80 shrink-0 flex flex-col min-h-0 border-l border-border">
-            <PaneHeader size="split" className="gap-2 pl-3.5 pr-1.5">
-                <span className="whitespace-nowrap text-sm text-muted-foreground">Files changed here</span>
-                <span className="text-sm text-muted-foreground">{groups.length === 0 ? 'none yet' : groups.length}</span>
-                <span className="flex-1" />
-                <FoldIntoFileButton entries={entries} onPick={onFold} busy={folding} />
-                <IconButton type="button" size="sm" label="Hide" tooltip="Hide" onClick={onCollapse}>
-                    <PanelRightClose />
+        <div className="flex h-full min-h-0 flex-col bg-background">
+            <PaneHeader size="split" className="gap-1.5">
+                <IconButton size="sm" className="shrink-0" onClick={onBack} label="Back to the thread" tooltip="Back to the thread (Esc)">
+                    <ArrowLeft />
                 </IconButton>
+                <span className="min-w-0 truncate pl-1 text-base font-semibold text-foreground">Files changed here</span>
+                <span className="shrink-0 text-sm text-muted-foreground">{groups.length}</span>
             </PaneHeader>
-            <div className="flex flex-1 min-h-0 flex-col gap-1.5 overflow-y-auto px-2.5 pt-2.5 pb-2">
-                {/* Exception (kit/card): the empty state, a dashed placeholder where files will appear. */}
-                {groups.length === 0 && !working && (
-                    <div className="rounded-lg border border-dashed border-border px-3 py-3 text-sm text-muted-foreground">
-                        Nothing changed from this topic yet. Ask @rowboat-local to fold a decision into a file, or pick one above.
-                    </div>
-                )}
-                {groups.map((g) => (
-                    <Card key={g.assetId} size="none" interactive className="group/row flex items-center gap-2 px-2.5 py-2">
-                        <RowButton type="button" onClick={() => onOpenFile(g.assetId)} className="flex min-w-0 flex-1 items-center gap-2" title="Open the file">
+            <div className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-2 py-2">
+                {newestFirst.map((g) => {
+                    const deleted = entries.find((e) => e.id === g.assetId)?.state === 'deleted'
+                    return (
+                        <RowButton
+                            key={g.assetId}
+                            disabled={deleted}
+                            onClick={() => onOpenFile(g.assetId)}
+                            title={deleted ? `${g.assetPath} is in Trash` : `Open ${g.assetPath}`}
+                            className="flex items-center gap-2.5 px-2 py-1.5"
+                        >
                             <FileTile />
-                            <div className="min-w-0 flex-1">
-                                <div className="text-sm"><code className="text-sm">{g.assetPath}</code> <span className="text-muted-foreground">{versionLabel(g)}</span></div>
-                                <div className="truncate text-xs text-muted-foreground">
-                                    {attributionLabel(g.latest.attribution, memberNames)} · {formatFeedTime(g.latest.committedAt)}
-                                    {g.latest.reason && stripThreadRef(g.latest.reason) ? <> · “<MemberText text={stripThreadRef(g.latest.reason)} />”</> : ''}
-                                </div>
-                            </div>
+                            <span className="min-w-0 flex-1">
+                                <span className="block truncate text-sm text-foreground">{g.assetPath}</span>
+                                <span className="block truncate text-xs text-muted-foreground">
+                                    {deleted ? 'In Trash · ' : ''}{attributionLabel(g.latest.attribution, memberNames)} · {formatFeedTime(g.latest.committedAt)}
+                                </span>
+                            </span>
                         </RowButton>
-                        {g.fromVersion > 0 && (
-                            <Button
-                                type="button"
-                                variant="ghost"
-                                size="xs"
-                                tooltip="What this topic changed"
-                                onClick={() => void openDiff(g)}
-                                className="shrink-0"
-                            >
-                                {diffBusy === g.assetId ? <Spinner size="xs" /> : 'diff'}
-                            </Button>
-                        )}
-                    </Card>
-                ))}
+                    )
+                })}
                 {working && (
-                    <div className="flex items-center gap-2 px-1 py-1 text-sm text-muted-foreground"><Spinner size="xs" /> A Rowboat is working in this topic…</div>
+                    <div className="flex items-center gap-2 px-2 py-1.5 text-sm text-muted-foreground"><Spinner size="xs" /> An agent is working in this thread…</div>
                 )}
             </div>
-            <Dialog open={diffView !== null} onOpenChange={(open) => !open && setDiffView(null)}>
-                <DialogContent size="3xl">
-                    <DialogHeader><DialogTitle className="font-mono text-base">{diffView?.title}</DialogTitle></DialogHeader>
-                    <div className="max-h-[60vh] overflow-auto rounded-xs border border-border">
-                        <UnifiedDiff unified={diffView?.unified ?? ''} />
-                    </div>
-                </DialogContent>
-            </Dialog>
-        </aside>
+        </div>
     )
 }
 
 /** One-line stamp under a topic's opener: what it produced, and the way into the rail. */
-export function ArtifactsSummary({ groups, working, railOpen, onToggleRail, entries, onFold, folding }: {
+export function ArtifactsSummary({ groups, working, onOpenFiles, entries, onFold, folding }: {
     groups: ArtifactGroup[]
     working: boolean
-    railOpen: boolean
-    onToggleRail: () => void
+    /** Opens the files pane in the thread's column. */
+    onOpenFiles: () => void
     entries: spaces.SpacesAssetEntry[]
     onFold: (file: { assetId: string; path: string }) => void
     folding: boolean
 }) {
     return (
-        <div className="mt-1.5 flex items-center gap-2 px-1">
-            <Button
-                type="button"
-                variant="ghost"
-                size="xs"
-                onClick={onToggleRail}
-                aria-pressed={railOpen}
-                tooltip={railOpen ? 'Hide the files changed here' : 'Show the files changed here'}
-                className="min-w-0"
+        <div className="mt-1.5 flex min-w-0 items-center gap-2 px-1">
+            {/* Exception (kit/button): a line of metadata styled like the reply count, not an action
+                (2026-12-16, "files changed here" in rowboat). As a Button it never shrank, so a long
+                file list widened the thread and it scrolled sideways. It opens the files pane. */}
+            <Pressable
+                onClick={onOpenFiles}
+                title="Show the files changed here"
+                className="flex min-w-0 items-center gap-1.5 rounded-sm px-1 py-0.5 text-left text-xs text-ink-secondary transition-colors hover:text-foreground"
             >
                 <FileText className="size-3 shrink-0" />
                 {groups.length === 0 ? (
                     <span>No files changed here yet</span>
                 ) : (
-                    <span className="truncate">
-                        <span className="font-medium text-foreground">{groups.length} {groups.length === 1 ? 'file' : 'files'} changed here</span>
+                    <span className="min-w-0 truncate">
+                        <span className="font-semibold">{groups.length} {groups.length === 1 ? 'file' : 'files'} changed here</span>
                         <span> · {groups.map((g) => g.assetPath).join(', ')}</span>
                     </span>
                 )}
                 {working && <Spinner size="xs" className="shrink-0" />}
-                {railOpen ? <ChevronRight className="size-3 shrink-0 rotate-180" /> : <ChevronRight className="size-3 shrink-0" />}
-            </Button>
+                <ChevronRight className="size-3 shrink-0" />
+            </Pressable>
             {groups.length === 0 && <FoldIntoFileButton entries={entries} onPick={onFold} busy={folding} />}
         </div>
-    )
-}
-
-export function UnifiedDiff({ unified }: { unified: string }) {
-    const lines = unified.split('\n')
-    return (
-        <pre className="m-0 whitespace-pre-wrap break-words p-0 font-mono text-sm leading-relaxed">
-            {lines.map((line, i) => {
-                const kind = line.startsWith('+++') || line.startsWith('---') || line.startsWith('===') ? 'meta'
-                    : line.startsWith('@@') ? 'hunk'
-                    : line.startsWith('+') ? 'add'
-                    : line.startsWith('-') ? 'del'
-                    : 'ctx'
-                return (
-                    <div
-                        key={i}
-                        className={cn(
-                            'px-2.5',
-                            kind === 'meta' && 'text-muted-foreground',
-                            kind === 'hunk' && 'bg-muted/60 text-muted-foreground',
-                            kind === 'add' && 'bg-success/10 text-success',
-                            kind === 'del' && 'bg-destructive/10 text-destructive',
-                            kind === 'ctx' && 'text-ink-secondary',
-                        )}
-                    >
-                        {line || ' '}
-                    </div>
-                )
-            })}
-        </pre>
     )
 }

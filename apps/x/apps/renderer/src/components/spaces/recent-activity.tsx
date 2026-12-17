@@ -70,7 +70,7 @@ export function RecentActivity({ orgId, active = true, onOpenMessage, onOpenActi
         {page?.items.length === 0 && <EmptyState title="No activity yet" />}
         <ul className="flex flex-col gap-0.5">
             {page?.items.slice(0, LIMIT).map((item) => <li key={item.id}>
-                <ActivityRow compact item={item} names={names} spaceNames={spaceNames} onOpen={() => onOpenMessage(targetOf(orgId, item))} />
+                <ActivityRow item={item} names={names} spaceNames={spaceNames} onOpen={() => onOpenMessage(targetOf(orgId, item))} />
             </li>)}
         </ul>
         {onOpenActivity && <TextButton type="button" variant="muted" onClick={() => onOpenActivity(orgId)}

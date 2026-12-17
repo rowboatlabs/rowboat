@@ -21,7 +21,8 @@ import { Button, IconButton, TextButton } from '@/components/kit/button'
 import { openServerDialog } from '@/lib/server-dialog'
 import { type OrgView } from '@/lib/spaces-navigation'
 import { AgentsView } from '@/components/spaces/agents-view'
-import { FileColumn, TrashDialog, UploadFilesDialog } from '@/components/spaces/files-tab'
+import { FileColumn, FileTree, TrashDialog, UploadFilesDialog } from '@/components/spaces/files-tab'
+import { setFilesFolder } from '@/lib/spaces-files-browse'
 import { GeneralStream } from '@/components/spaces/general-stream'
 import { ScheduledDialog } from '@/components/spaces/scheduled-dialog'
 import { MANAGER_NAME, buildManagerBriefing, huddleKeyterms, huddleSpaceApps, huddleTeam, huddleWindowAgents } from '@/lib/huddle-briefing'
@@ -61,6 +62,7 @@ import { chord } from '@/lib/shortcuts'
 import { SpaceMembersProvider, SpaceProfilesProvider } from '@/components/spaces/member-text'
 import { AttachmentColumn, SpaceAssetsProvider, SpaceNavProvider, SpaceRefsProvider } from '@/components/spaces/space-markdown'
 import { artifactsForThread, threadTitleOf } from '@/lib/spaces-conventions'
+import { ThreadFilesPane } from '@/components/spaces/artifacts'
 import { isBlobAppUrl, isUnreadChange, resolveMentions } from '@/lib/spaces-presentation'
 import { getSpaceReadState, markStreamRead, markThreadRead, useStreamReadOffset } from '@/lib/spaces-read-state'
 import { toast } from '@/components/kit/toast'
@@ -532,9 +534,9 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
     const directOtherId = directAvatarId(space, org.memberId)
     const spaceTitle = isDirect ? directLabel(space, members, org.memberId) : space.name
 
-    // The artifacts rail: open by default when a thread has artifacts, collapsed
-    // when it has none; a per-thread pin remembers a manual toggle.
-    const [railPins, setRailPins] = useState<ReadonlyMap<string, boolean>>(new Map())
+    // The thread whose files pane is open in the thread's column (2026-12-16, "files
+    // changed here" in rowboat). Opening another thread shows that thread, not its files.
+    const [filesPaneFor, setFilesPaneFor] = useState<string | null>(null)
 
     useEffect(() => {
         let cancelled = false
@@ -894,6 +896,22 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
         placeSelection(next)
     }
     const openFile = (assetId: string) => select({ kind: 'file', assetId })
+    // A file opened from Files keeps the tree beside it instead of the chat
+    // (2026-12-17, spaces-ux "improve files view"): the next file in the folder
+    // is one click away, and its breadcrumb leads back to the folder. Anything
+    // else that opens a file (a thread's link, a search hit) leaves the chat as it was.
+    const [filesBeside, setFilesBeside] = useState(false)
+    const openFileFromFiles = (assetId: string) => {
+        setFilesBeside(true)
+        setChatOpen(false)
+        select({ kind: 'file', assetId })
+    }
+    const treeBesideFile = filesBeside && selection.kind === 'file' && !selection.fromThreadRootId
+    if (filesBeside && selection.kind !== 'file' && selection.kind !== 'files') setFilesBeside(false)
+    const openFilesFolder = (folder: string) => {
+        setFilesFolder(space.id, folder)
+        select({ kind: 'files' })
+    }
     // A thread anywhere in the org (sessions, 2026-11-05): here it is a
     // selection, elsewhere a switch of space that lands on the thread.
     const openThreadIn = (spaceId: string, rootMessageId: string) => {
@@ -1065,11 +1083,8 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
     const threadBesideStream = !!chatRootId && !docOpen && !threadExpanded && !threadFocused && conversationWidth >= 840
     const selectedTopic = chatRootId ? feed.topics.find((t) => t.rootMessageId === chatRootId) : undefined
     const selectedGroups = chatRootId ? artifactsForThread(feed.changeSets, chatRootId) : []
-    const artifactsRailOpen = chatRootId ? (railPins.get(chatRootId) ?? selectedGroups.length > 0) : false
-    const toggleArtifactsRail = () => {
-        if (!chatRootId) return
-        setRailPins((prev) => new Map(prev).set(chatRootId, !artifactsRailOpen))
-    }
+    const filesPaneOpen = !!chatRootId && filesPaneFor === chatRootId
+    const closeFilesPane = () => setFilesPaneFor(null)
 
     // Closing the right column lands on the conversation that was beside
     // it (or behind it, narrow). A closed file is remembered (lastDoc) so
@@ -1314,8 +1329,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                                 onBack={() => openTask()}
                                 onOpenFile={openFileFromThread(rootMessageId)}
                                 onOpenSession={onOpenSession}
-                                artifactsRailOpen={false}
-                                onToggleArtifactsRail={() => {}}
+                                onOpenFiles={() => {}}
                                 onOpenThread={(id) => select({ kind: 'thread', rootMessageId: id })}
                                 onOpenThreadIn={openThreadIn}
                                 visible={active}
@@ -1330,7 +1344,8 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                         </div>}
                         {!filesLoaded && <p className="px-5 py-2 text-sm text-muted-foreground">Loading files…</p>}
                         <SpaceFilesView orgId={org.id} orgAddress={org.address} spaceId={space.id} entries={entries} draftFolders={draftFolders}
-                            unreadAssetIds={unreadAssetIds} selection={selection} onSelect={select} onCreateFile={createNamedFile}
+                            unreadAssetIds={unreadAssetIds} memberNames={memberNames} selection={selection}
+                            onSelect={(next) => (next.kind === 'file' ? openFileFromFiles(next.assetId) : select(next))} onCreateFile={createNamedFile}
                             onCreateBoard={createBoard} onCreateTodoList={createTodoList} onUploadFiles={setUploadFiles} onOpenTrash={() => setTrashOpen(true)}
                             onAddFolder={addFolder} onRemoveFolder={removeFolder} />
                     </>}
@@ -1388,6 +1403,19 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                     )}
                     {chatRootId ? (
                         <section aria-label="Thread" style={threadBesideStream ? { width: threadWidthEff } : undefined} className={cn('spaces-thread-column min-w-0 min-h-0 flex flex-col', threadBesideStream ? 'shrink-0' : 'flex-1')}>
+                            {filesPaneOpen && (
+                                <ThreadFilesPane
+                                    groups={selectedGroups}
+                                    entries={entries}
+                                    memberNames={memberNames}
+                                    working={(presence.working.get(chatRootId) ?? []).length > 0}
+                                    onOpenFile={openFileFromThread(chatRootId)}
+                                    onBack={closeFilesPane}
+                                />
+                            )}
+                            {/* Hidden, not unmounted, under the files pane: the thread keeps its
+                                scroll and draft for the way back. */}
+                            <div className={cn('min-h-0 flex-1 flex-col', filesPaneOpen ? 'hidden' : 'flex')}>
                             <ThreadPane
                                 key={chatRootId}
                                 org={org}
@@ -1409,13 +1437,13 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                                 onCloseColumn={split ? closeChat : undefined}
                                 onOpenFile={openFileFromThread(chatRootId)}
                                 onOpenSession={onOpenSession}
-                                artifactsRailOpen={artifactsRailOpen}
-                                onToggleArtifactsRail={toggleArtifactsRail}
+                                onOpenFiles={() => setFilesPaneFor(chatRootId)}
                                 onFolding={setFolding}
                                 onOpenThread={(id) => select({ kind: threadsListOpen ? 'discussions' : 'thread', rootMessageId: id })}
                                 onOpenThreadIn={openThreadIn}
-                                visible={active && !collectionOpen && showChat}
+                                visible={active && !collectionOpen && showChat && !filesPaneOpen}
                             />
+                            </div>
                         </section>
                     ) : null}
                 </div>
@@ -1438,7 +1466,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                         style={docAnim ? columnStyle(docAnim) : split && !anim ? { width: docWidthEff } : undefined}
                         className={cn('min-w-0 min-h-0 flex', docAnim || (split && !anim) ? 'shrink-0 overflow-hidden' : 'flex-1')}
                     >
-                    <div style={docAnim ? { width: docAnim.width } : undefined} className={cn('flex min-w-0 min-h-0', docAnim ? 'shrink-0' : 'flex-1', !split && !boardId && 'justify-center')}>
+                    <div style={docAnim ? { width: docAnim.width } : undefined} className={cn('flex min-w-0 min-h-0', docAnim ? 'shrink-0' : 'flex-1', !split && !boardId && !treeBesideFile && 'justify-center')}>
                         {isAttachmentKey(docRender) ? (
                             <AttachmentColumn key={docRender} src={docRender} onDismiss={closeDoc} onSaved={(saved) => {
                                 setFilesTick((tick) => tick + 1)
@@ -1464,7 +1492,28 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                                     onClose={closeDoc}
                                 />
                             </Suspense>
-                        ) : centerAssetId ? (
+                        ) : centerAssetId ? (<>
+                            {treeBesideFile && !split && (
+                                <nav aria-label="Files" className="w-60 shrink-0 overflow-y-auto border-r border-border px-2 py-3 max-md:hidden">
+                                    <FileTree
+                                        orgId={org.id}
+                                        orgAddress={org.address}
+                                        spaceId={space.id}
+                                        entries={entries}
+                                        draftFolders={draftFolders}
+                                        selectedAssetId={centerAssetId}
+                                        unreadAssetIds={unreadAssetIds}
+                                        onOpenFile={(assetId) => {
+                                            const entry = entryById.get(assetId)
+                                            if (entry && spaces.isWhiteboardPath(entry.path)) select({ kind: 'whiteboard', assetId })
+                                            else openFileFromFiles(assetId)
+                                        }}
+                                        creating={null}
+                                        onCreateFile={() => {}}
+                                        onCancelCreate={() => {}}
+                                    />
+                                </nav>
+                            )}
                             <div
                                 className={cn('flex min-w-0 min-h-0 flex-1', !split && !getViewerType(entryById.get(centerAssetId)?.path ?? '') && !isTodoListPath(entryById.get(centerAssetId)?.path ?? '') && 'mx-auto max-w-[880px]')}
                                 // Beside the stream the markdown editor steps its headings
@@ -1493,9 +1542,10 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                                         onBack: () => { closeDoc(); select({ kind: 'thread', rootMessageId: crumbRootId }) },
                                     } : null}
                                     onDismiss={closeDoc}
+                                    {...(treeBesideFile ? { onOpenFolder: openFilesFolder } : {})}
                                 />
                             </div>
-                        ) : null}
+                        </>) : null}
                     </div>
                     </aside>
                 ) : null}

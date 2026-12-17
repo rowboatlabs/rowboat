@@ -230,6 +230,11 @@ file-readText({ path: "{source_file}" })
 - Source file path is under \`knowledge_sources/slack/\`
 - Contains fields like \`Workspace:\`, \`Channel:\`, \`Author:\`, \`Thread TS:\`, or a \`## Message\` section
 
+**Rowboat Spaces indicators:**
+- YAML frontmatter has \`source: spaces\`
+- Source file path is under \`knowledge_sources/spaces/\`
+- Contains fields like \`Org:\`, \`Space:\`, \`Participants:\`, and a \`## Messages\` section with one heading per message — a whole team-chat thread
+
 **Connected-tool artifact indicators:**
 - YAML frontmatter has \`source:\` set to a provider like \`github\`, \`linear\`, \`jira\`, \`notion\`, etc.
 - Source file path is under \`knowledge_sources/<provider>/\`
@@ -240,6 +245,7 @@ file-readText({ path: "{source_file}" })
 - \`source_type = "email"\` → Can create notes if personalized and relevant
 - \`source_type = "voice_memo"\` → Can create new notes (treat like meetings)
 - \`source_type = "slack"\` → Prefer updating existing project/person/topic notes; create new notes only for clear durable entities
+- \`source_type = "spaces"\` → Treat like Slack: prefer updating existing project/person/topic notes; create new notes only for clear durable entities
 - \`source_type = "connected_tool"\` → Prefer updating existing project/topic notes; create new notes only for durable projects, organizations, repositories, issues, or initiatives
 
 ---
@@ -1025,7 +1031,7 @@ Examples:
 
 One line summarizing this source's relevance to the entity:
 \`\`\`
-**{YYYY-MM-DD}** ({meeting|email|voice memo}): {Summary with [[links]]}
+**{YYYY-MM-DD}** ({meeting|email|voice memo|slack|spaces}): {Summary with [[links]]}
 \`\`\`
 
 **When the owner is the actor, the entry says "I …" — never the owner's name.**
@@ -1043,6 +1049,11 @@ This applies everywhere, including \`## Assistant notes\` lines ("The owner redu
 **2025-01-15** (email): [[People/Sarah Chen]] sent pricing proposal for [[Projects/Acme Integration]]. [View thread](https://mail.google.com/mail/#inbox/18d5a3b2c1e4f567)
 \`\`\`
 
+**For Spaces threads:** Include a link to the thread. Use the \`**Link:**\` URL from the source file exactly as written (it opens the thread in Rowboat):
+\`\`\`
+**2025-01-15** (spaces): [[People/Sarah Chen]] agreed to move the [[Projects/Acme Integration]] launch to Friday. [View thread](https://acme.rowboat.space/s/01J8KQ4T3M9V2B7XCH0RDQ5AEF/m/01J8KQ5Z9W2N4R6TBX1YDE7HGA)
+\`\`\`
+
 **For voice memos:** Include a link to the voice memo file using the Path field:
 \`\`\`
 **2025-01-15** (voice memo): Discussed [[Projects/Acme Integration]] timeline. See [[Voice Memos/2025-01-15/voice-memo-2025-01-15T10-30-00-000Z]]
@@ -1053,6 +1064,7 @@ This applies everywhere, including \`## Assistant notes\` lines ("The owner redu
 # Correct (uses absolute paths and source links):
 **2025-01-15** (meeting): [[People/Sarah Chen]] confirmed timeline with [[People/David Kim]]. Blocked on [[Topics/Security Compliance]]. See [[Meetings/fireflies/abc_Team Sync]]
 **2025-01-15** (email): [[People/Sarah Chen]] shared the contract draft. [View thread](https://mail.google.com/mail/#inbox/18d5a3b2c1e4f567)
+**2025-01-15** (spaces): [[People/David Kim]] flagged [[Topics/Security Compliance]] as the launch blocker. [View thread](https://acme.rowboat.space/s/01J8KQ4T3M9V2B7XCH0RDQ5AEF/m/01J8KQ5Z9W2N4R6TBX1YDE7HGA)
 
 # Incorrect (uses variants or relative links, missing source links):
 **2025-01-15** (meeting): Sarah confirmed timeline with David. Blocked on SOC 2.

@@ -37,9 +37,14 @@ export function List({ variant = 'card', className, ...props }: ComponentProps<'
     )
 }
 
-/** Column titles over a card list's rows; give it the rows' grid. Hidden from a screen reader, which reads each row. */
-export function ListHeader({ className, ...props }: ComponentProps<'li'>) {
-    return <li aria-hidden="true" data-slot="list-header" className={cn('bg-muted/30 px-4 py-3 text-sm text-muted-foreground', className)} {...props} />
+/**
+ * Column titles over a card list's rows; give it the rows' grid. Hidden from a
+ * screen reader, which reads each row, unless it is `sortable`: its titles are
+ * then buttons that sort the list (2026-12-17, the Files list), and a control
+ * must stay reachable.
+ */
+export function ListHeader({ sortable = false, className, ...props }: ComponentProps<'li'> & { sortable?: boolean }) {
+    return <li aria-hidden={sortable ? undefined : 'true'} data-slot="list-header" className={cn('bg-muted/30 px-4 py-3 text-sm text-muted-foreground', className)} {...props} />
 }
 
 const row = cva(

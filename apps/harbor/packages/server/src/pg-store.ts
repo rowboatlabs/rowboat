@@ -1121,11 +1121,24 @@ export class PgStore implements Store {
 
   async listAssets(spaceId: string, includeDeleted: boolean): Promise<AssetRecord[]> {
     // Head blob metadata rides on the head version's row (one fetch, spec §6).
-    const rows = await this.sql.query<AssetRow>(
-      `${this.assetSelect} where a.space_id = $1 ${includeDeleted ? '' : "and a.state = 'live'"} order by a.path`,
+    // Who made that version rides along too (2026-12-17, Files view's "Last
+    // edited by"): the content change-set that produced it, never a move,
+    // delete or restore, which keep the version they found (op is set).
+    const rows = await this.sql.query<AssetRow & { last_edited_by: Attribution | null }>(
+      `select a.id, a.path, a.version, a.updated_at, a.state, v.blob, e.attribution as last_edited_by from assets a
+       join asset_versions v on v.space_id = a.space_id and v.asset_id = a.id and v.version = a.version
+       left join lateral (
+         select c.attribution from change_sets c
+          where c.space_id = a.space_id and c.asset_id = a.id and c.result_version = a.version and c.op is null
+          order by c.stream_offset desc limit 1
+       ) e on true
+       where a.space_id = $1 ${includeDeleted ? '' : "and a.state = 'live'"} order by a.path`,
       [spaceId],
     );
-    return rows.map((r) => this.assetRow(r));
+    return rows.map((r) => ({
+      ...this.assetRow(r),
+      ...(r.last_edited_by ? { lastEditedBy: r.last_edited_by } : {}),
+    }));
   }
 
   async getLiveAssetByPath(spaceId: string, path: string): Promise<AssetRecord | undefined> {
