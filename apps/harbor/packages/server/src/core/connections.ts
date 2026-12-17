@@ -69,6 +69,8 @@ export interface ConnectionsDeps {
   unseal(sealed: string, connectionId: string): string;
   /** Where the control plane delivers this org's events. */
   deliverUrl(): string;
+  /** The org's stable id: the control plane keeps one mail inbox per org under it (2026-12-10). */
+  orgId: string;
 }
 
 export interface ConnectionsOptions {
@@ -81,6 +83,21 @@ export interface ConnectionsOptions {
 /** The space's browser (2026-12-07): an app the control plane serves itself, and its one tool Harbor answers with a card. */
 const BROWSER_APP = 'rowboat_browser';
 const BROWSER_REQUEST_LOGIN = 'ROWBOAT_BROWSER_REQUEST_LOGIN';
+/**
+ * The space's email address (2026-12-10, Arjun: "give each channel its own
+ * mail address, just like how we connect the browser to each channel"; then
+ * "one inbox per org, with plus-addressing to route mail to each channel"):
+ * `acme+design@<domain>`, a tag in the org's one inbox, which the control
+ * plane serves itself, and its one trigger, which Harbor turns on when it
+ * connects.
+ */
+const MAIL_APP = 'rowboat_mail';
+const MAIL_RECEIVED = 'ROWBOAT_MAIL_RECEIVED';
+/** What the org's inbox is named for: the first label of its host ("acme" of acme.spaces.example.com), else its name. */
+const orgMailbox = (org: { name: string; address: string }) => {
+  const host = org.address.split(':')[0]!;
+  return host.includes('.') && !/^[0-9.]+$/.test(host) ? host.split('.')[0]! : org.name;
+};
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const DEFAULT_TICK_MS = 30_000;
@@ -256,8 +273,9 @@ export class Connections {
     // Checked before anything is made on the control plane: a deployment that cannot seal holds no key.
     deps.seal('', id);
     // The control plane first: a refused link (no credits) makes nothing here.
-    const link = await this.platform(() => deps.backend.link(id, { customer, app: app.slug }));
+    const link = await this.platform(() => deps.backend.link(id, { customer, app: app.slug, ...this.mailbox(deps, app.slug, space.name) }));
     let memberId: string | undefined;
+    let made: StoredConnection;
     try {
       const key = await this.platform(() => deps.billing.mintGatewayKey(customer, { ref: id, name }));
       const member = await this.spaces.createAgent({ displayName: name, ownerId: ctx.memberId, agentKind: CONNECTION_KIND, agentConnection: COMPOSIO_CONNECTION });
@@ -279,13 +297,14 @@ export class Connections {
         // since a browser task is many small changes. An admin can still narrow either.
         agentAccess: 'write',
         askBeforeChanges: app.slug !== BROWSER_APP,
+        ...(link.address ? { address: link.address } : {}),
         customer,
         sealedKey: deps.seal(key.key, id),
         createdBy: ctx.memberId,
         createdAt: this.k.now(),
       };
       await this.k.store.putConnection(connection);
-      return { connection: (await this.wire([connection]))[0]!, authorizeUrl: link.redirectUrl };
+      made = connection;
     } catch (err) {
       // Nothing half-made is left behind: the app's pending account, the key, the member.
       await deps.backend.deleteConnection(id).catch(() => undefined);
@@ -293,18 +312,48 @@ export class Connections {
       if (memberId) await this.spaces.deactivateAgent(memberId).catch(() => undefined);
       throw err;
     }
+    // Mail has nothing to authorise: its inbox is live at once, so it starts posting mail now (2026-12-10).
+    if (made.app.slug === MAIL_APP) made = await this.startMail(deps, made, ctx.memberId);
+    return { connection: (await this.wire([made]))[0]!, authorizeUrl: link.redirectUrl };
+  }
+
+  /** Whose inbox a Mail connection's address is in, and what to tag it: the org (its id and name) and the space's name. Nothing for any other app. */
+  private mailbox(deps: ConnectionsDeps, app: string, spaceName: string): { mailbox?: { org: string; orgName: string; channel: string } } {
+    return app === MAIL_APP ? { mailbox: { org: deps.orgId, orgName: orgMailbox(this.k.org), channel: spaceName } } : {};
+  }
+
+  /**
+   * A new Mail connection, made active, listening for "New email", and its
+   * address said in the space. A step that fails leaves it as it is, for an
+   * admin to finish from the panel like any other app.
+   */
+  private async startMail(deps: ConnectionsDeps, connection: StoredConnection, byMemberId: string): Promise<StoredConnection> {
+    try {
+      let current = await this.refresh(connection);
+      if (current.status !== 'active') return current;
+      current = await this.setTriggers(deps, current, [{ slug: MAIL_RECEIVED, config: {} }]);
+      const by = (await this.k.store.getMember(byMemberId))?.displayName;
+      const said = current.address
+        ? `This space's email address is ${current.address}${by ? `, set up by ${by}` : ''}. Email sent to it is posted here, and agents here can read the inbox and, with someone's OK, send and reply from it.`
+        : `Connected to Mail${by ? ` by ${by}` : ''}. Email to this space is posted here.`;
+      await this.post(current, clean(said)).catch((e) => console.log('[harbor] connections: could not announce', { id: current.id, error: (e as Error).message }));
+      return current;
+    } catch (err) {
+      console.log('[harbor] connections: mail did not start', { id: connection.id, error: (err as Error).message });
+      return (await this.k.store.getConnection(connection.id)) ?? connection;
+    }
   }
 
   async authorize(ctx: ActorCtx, spaceId: string, connectionId: string, _input: AuthorizeInput): Promise<{ connection: SpaceConnection; authorizeUrl: string }> {
-    const { connection, deps } = await this.managed(ctx, spaceId, connectionId);
+    const { space, connection, deps } = await this.managed(ctx, spaceId, connectionId);
     this.k.guardWrite();
-    const link = await this.platform(() => deps.backend.link(connection.id, { customer: connection.customer, app: connection.app.slug }));
+    const link = await this.platform(() => deps.backend.link(connection.id, { customer: connection.customer, app: connection.app.slug, ...this.mailbox(deps, connection.app.slug, space.name) }));
     // A new account on the control plane. The old one's trigger instances go with it, and each is owed again once this one is authorised (rearm).
     for (const old of connection.triggers) {
       if (old.triggerId) await deps.backend.deleteTrigger(connection.id, old.triggerId).catch(() => undefined);
     }
     const { problem: _problem, ...rest } = connection;
-    const next: StoredConnection = { ...rest, status: 'pending', accountId: link.accountId, triggers: connection.triggers.map((t) => ({ ...t, triggerId: '' })) };
+    const next: StoredConnection = { ...rest, status: 'pending', accountId: link.accountId, ...(link.address ? { address: link.address } : {}), triggers: connection.triggers.map((t) => ({ ...t, triggerId: '' })) };
     await this.k.store.putConnection(next);
     return { connection: (await this.wire([next]))[0]!, authorizeUrl: link.redirectUrl };
   }
@@ -548,6 +597,7 @@ export class Connections {
         paused: c.paused,
         agentAccess: c.agentAccess,
         askBeforeChanges: c.askBeforeChanges,
+        ...(c.address ? { address: c.address } : {}),
         createdBy: c.createdBy,
         createdAt: c.createdAt,
         posted: count?.posted ?? 0,

@@ -2104,6 +2104,11 @@ export const MIGRATIONS: Migration[] = [
     id: '086-change-sets-by-asset-version',
     statements: [`create index if not exists change_sets_asset_version on change_sets (space_id, asset_id, result_version)`],
   },
+  {
+    // A Mail connection's address (2026-12-10, spec §8 The space's email address).
+    id: '087-connection-address',
+    statements: [`alter table space_connections add column address text`],
+  },
 ];
 
 /**
