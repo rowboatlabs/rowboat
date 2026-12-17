@@ -126,10 +126,10 @@ describe('SpacesSearchBar', () => {
         ] })
         const input = mount()
         fireEvent.change(input, { target: { value: 'budget' } })
-        // The conversation leads with its name; how many of its messages matched rides beside it.
-        expect(await screen.findByText('4 matches')).toBeTruthy()
+        // The conversation leads with its name; how many of its messages matched, and how long it is, read under it (the Activity row's shape, 2026-12-17).
+        expect(await screen.findByText('4 matches · 6 replies')).toBeTruthy()
         expect(screen.getByText('Planning the offsite')).toBeTruthy()
-        expect(screen.getByText('2 replies')).toBeTruthy()
+        expect(screen.getByText('Name matches · 2 replies')).toBeTruthy()
         fireEvent.click(screen.getByText('Review', { exact: false }))
         expect(onOpen).toHaveBeenCalledWith('S2', { kind: 'thread', rootMessageId: 'r2' })
         invoke.mockResolvedValue(EMPTY)
