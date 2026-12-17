@@ -563,3 +563,18 @@ describe('ThreadPane opens on the first unread reply', () => {
         expect(org.calls('spaces:listThread')).toHaveLength(1)
     })
 })
+
+// Standing alone (2026-12-17, Arjun in rowboat): a titled thread says it is a thread, so
+// the full view is not mistaken for the channel. Beside Messages it needs no prefix.
+describe('the header names a standing-alone thread as a thread', () => {
+    it('prefixes "Thread" to a titled thread opened on its own', async () => {
+        mount(true, { taskId: 'task-1', showBack: true })
+        const header = (await screen.findByRole('button', { name: /Back to/ })).parentElement!
+        expect(header.textContent).toMatch(/^Thread/)
+    })
+    it('leaves the prefix off beside Messages', async () => {
+        mount(true, { taskId: 'task-1', showBack: false })
+        await waitFor(() => expect(document.querySelector('.spaces-message-list')).toBeInTheDocument())
+        expect(screen.queryByText('Thread', { selector: 'span.text-muted-foreground' })).toBeNull()
+    })
+})

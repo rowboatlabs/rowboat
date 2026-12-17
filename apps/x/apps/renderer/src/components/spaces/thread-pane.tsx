@@ -1210,9 +1210,17 @@ export function ThreadPane({
                             className={cn('w-72 min-w-0', showBack || expanded ? 'text-lg' : 'text-base')}
                         />
                     ) : (
+                        <>
+                        {/* Standing alone the pane fills the window where the channel
+                            was, so the title says it is a thread (2026-12-17, Arjun in
+                            rowboat). An untitled thread's title already is "Thread". */}
+                        {(showBack || expanded) && paneTitle !== 'Thread' && (
+                            <span className="shrink-0 text-lg text-muted-foreground">Thread</span>
+                        )}
                         <span className={cn('min-w-0 truncate font-semibold text-foreground', showBack || expanded ? 'text-lg' : 'text-base')} title={paneTitle}>
                             {topic ? <MemberText text={topic.title} /> : session ? <MemberText text={session.title} /> : paneTitle}
                         </span>
+                        </>
                     )}
                     {plainThread && space.kind !== 'direct' && <span className="min-w-0 truncate text-sm text-muted-foreground">#{space.name}</span>}
                     {kindLabel && <Badge size="md" pill className="shrink-0">{kindLabel}</Badge>}
