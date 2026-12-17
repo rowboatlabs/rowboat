@@ -33,6 +33,7 @@ import { CreditActivatedEventSchema, CreditsStateSchema, ReferralClaimResultSche
 import { GmailThreadSchema } from './blocks.js';
 import { PermissionDecision, ApprovalPolicy, CodingAgent, type CodeRunFeedEvent } from './code-mode.js';
 import { NotificationSettingsSchema } from './notification-settings.js';
+import { SidebarSectionIdSchema, SidebarSectionsSchema } from './sidebar-sections.js';
 import { TurnLimitsSettingsSchema } from './turn-limits.js';
 import { RetentionSettingsSchema, RetentionSettingsUpdateSchema } from './retention.js';
 import { CodeProject, CodeSession, CodeSessionStatus, GitRepoInfo, GitStatusFile, CodeAgentModelOptions } from './code-sessions.js';
@@ -1295,6 +1296,19 @@ export const ipcSchemas = {
     res: z.object({
       success: z.literal(true),
     }),
+  },
+  // Local sidebar sections the user turned on (Settings › Sidebar). Setting
+  // returns the full map so the renderer's store stays in step. (2026-12-17)
+  'app:getSidebarSections': {
+    req: z.null(),
+    res: SidebarSectionsSchema,
+  },
+  'app:setSidebarSection': {
+    req: z.object({
+      section: SidebarSectionIdSchema,
+      enabled: z.boolean(),
+    }),
+    res: SidebarSectionsSchema,
   },
   // Renderer → main: meeting capture state, so the tray menu/tooltip can
   // reflect an active recording.

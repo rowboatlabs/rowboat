@@ -67,6 +67,7 @@ import z from "zod"
 import "@/styles/sidebar.css"
 import { Spinner, SectionTitle } from '@/components/kit/page'
 import { sayFailed } from '@/lib/say-failed'
+import { useSidebarSections } from '@/lib/sidebar-sections'
 
 interface TreeNode {
   path: string
@@ -471,6 +472,9 @@ export function SidebarContentPanel({
   }, [])
 
   // Nav previews: unread important emails + next upcoming meetings (top 2 each).
+  // Todo, Projects, Background agents, Apps and Email show only once turned
+  // on in Settings › Sidebar (2026-12-17, local-app huddle Task 1).
+  const { sections } = useSidebarSections()
   const [unreadEmailCount, setUnreadEmailCount] = useState(0)
   const [emailThreads, setEmailThreads] = useState<SidebarEmailThread[]>([])
   const [meetings, setMeetings] = useState<UpcomingMeeting[]>([])
@@ -904,7 +908,7 @@ export function SidebarContentPanel({
 
         <SidebarGroup className="pb-0 pt-0.5">
           <SidebarMenu>
-            <SidebarMenuItem>
+            {sections.email && <SidebarMenuItem>
               <RowTip tip={emailTip}>
                 <SidebarMenuButton data-tour-id="nav-email" isActive={activeNav === 'email'} onClick={() => onOpenEmail?.()}>
                   <Mail />
@@ -913,7 +917,7 @@ export function SidebarContentPanel({
                   <Keys keys={SHORTCUTS.email} className="sb-row-keys" />
                 </SidebarMenuButton>
               </RowTip>
-            </SidebarMenuItem>
+            </SidebarMenuItem>}
             <SidebarMenuItem>
               <RowTip tip={meetingTip}>
                 <SidebarMenuButton data-tour-id="nav-meetings" isActive={activeNav === 'meetings'} onClick={onOpenMeetings}>
@@ -983,13 +987,13 @@ export function SidebarContentPanel({
                 </div>
               ) : null}
             </SidebarMenuItem>
-            <SidebarMenuItem>
+            {sections.todo && <SidebarMenuItem>
               <SidebarMenuButton data-tour-id="nav-home" isActive={activeNav === 'home'} onClick={onOpenHome}>
                 <ListTodo />
                 <span className="flex-1 truncate">Todo</span>
                 <Keys keys={SHORTCUTS.todo} className="sb-row-keys" />
               </SidebarMenuButton>
-            </SidebarMenuItem>
+            </SidebarMenuItem>}
             <SidebarMenuItem>
               <RowTip tip={knowledgeUpdatedLabel}>
                 <SidebarMenuButton data-tour-id="nav-knowledge" isActive={activeNav === 'knowledge'} onClick={() => knowledgeActions.openKnowledgeView()}>
@@ -1002,9 +1006,9 @@ export function SidebarContentPanel({
           </SidebarMenu>
         </SidebarGroup>
 
-        <SidebarGroup className="pb-0 pt-0.5">
+        {(sections.projects || sections.agents || sections.apps) && <SidebarGroup className="pb-0 pt-0.5">
           <SidebarMenu>
-            <SidebarMenuItem>
+            {sections.projects && <SidebarMenuItem>
               <SidebarMenuButton
                 data-tour-id="nav-workspaces"
                 isActive={activeNav === 'workspaces' || activeNav === 'code'}
@@ -1020,8 +1024,8 @@ export function SidebarContentPanel({
                 </span>
                 <Keys keys={SHORTCUTS.projects} className="sb-row-keys" />
               </SidebarMenuButton>
-            </SidebarMenuItem>
-            <SidebarMenuItem>
+            </SidebarMenuItem>}
+            {sections.agents && <SidebarMenuItem>
               <RowTip tip={bgAgentsLabel}>
                 <SidebarMenuButton data-tour-id="nav-agents" isActive={activeNav === 'agents'} onClick={onOpenBgTasks}>
                   <Bot />
@@ -1032,15 +1036,15 @@ export function SidebarContentPanel({
                   <Keys keys={SHORTCUTS.agents} className="sb-row-keys" />
                 </SidebarMenuButton>
               </RowTip>
-            </SidebarMenuItem>
-            <SidebarMenuItem>
+            </SidebarMenuItem>}
+            {sections.apps && <SidebarMenuItem>
               <SidebarMenuButton data-tour-id="nav-apps" isActive={activeNav === 'apps'} onClick={onOpenApps}>
                 <LayoutGrid />
                 <span className="flex-1 truncate">Apps</span>
                 <Keys keys={SHORTCUTS.apps} className="sb-row-keys" />
               </SidebarMenuButton>
-            </SidebarMenuItem>
-            {pinnedApps.map(({ folder, name }) => (
+            </SidebarMenuItem>}
+            {sections.apps && pinnedApps.map(({ folder, name }) => (
               <SidebarMenuItem key={folder}>
                 <ContextMenu>
                   <ContextMenuTrigger asChild>
@@ -1059,7 +1063,7 @@ export function SidebarContentPanel({
               </SidebarMenuItem>
             ))}
           </SidebarMenu>
-        </SidebarGroup>
+        </SidebarGroup>}
 
         <SidebarSection id="chats" label="Chats" tourId="nav-chats">
           {recentChats.length === 0 ? (
