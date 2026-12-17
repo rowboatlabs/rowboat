@@ -1,5 +1,7 @@
 import { mcpTools, mentionToken, preferTextReads, spaceWorkWithheldToolNames, relabelMentions, type Asset, type Message } from '@rowboat/spaces-protocol';
+import type { ITurnRepo } from '@rowboat/agent-runtime/dist/runtime/repo.js';
 import type { IToolRegistry, RuntimeTool, SyncRuntimeTool, ToolExecutionContext } from '@rowboat/agent-runtime/dist/runtime/tool-registry.js';
+import { READ_TOOL_RESULT_DESCRIPTION, READ_TOOL_RESULT_TOOL_NAME, ReadToolResultInput, readToolResult } from '@rowboat/agent-runtime/dist/runtime/tool-results.js';
 import type { JsonValue, ToolDescriptor } from '@rowboat/agent-runtime/dist/turns.js';
 import { z } from 'zod';
 import { HarborError } from '../../errors.js';
@@ -17,7 +19,11 @@ import type { ConnectorEnv } from '../platforms.js';
 //   operations underneath, so reports and task lists it keeps are ordinary
 //   versioned files every member sees;
 // - wait_for_reply, so it can hand work to another agent in the thread and
-//   carry on with the answer in the same turn.
+//   carry on with the answer in the same turn;
+// - read_tool_result (2026-12-17, "rowboat harness" in rowboat): the loop
+//   sends a long tool result as its head and trims earlier turns' results,
+//   and this reads the rest from the turn's own record. Having it is what
+//   turns the cap on (agent-runtime's tool-results.ts).
 
 type Descriptor = z.infer<typeof ToolDescriptor>;
 type ToolResult = { output: JsonValue; isError: boolean };
@@ -28,9 +34,20 @@ type ToolResult = { output: JsonValue; isError: boolean };
 const MAX_WAIT_SECONDS = 900;
 const WAIT_POLL_MS = 3_000;
 
+// One read of a file (2026-12-17): 2,000 lines or 50,000 characters,
+// whichever comes first, then `offset` to read on. The numbers are the ones
+// pi, opencode, Hermes and Claude Code page a file read by, and the
+// desktop's file-readText already reads 2,000 lines at a time. Characters
+// are counted as the model is sent them, in JSON, so a full read stays under
+// the loop's cap on a tool result and is not cut a second time.
+const FILE_READ_LINES = 2_000;
+const FILE_READ_CHARS = 50_000;
+
 export interface SpaceAgentToolsInput {
   env: ConnectorEnv;
   spaceId: string;
+  /** The space's turns, which read_tool_result reads a stored result from. */
+  turnRepo: ITurnRepo;
   /** The thread the turn is in; none on a wake-up (2026-12-05), which no thread asked for. */
   threadRootId?: string;
   /** Called while a tool runs, for the invocation's activity line. */
@@ -83,13 +100,16 @@ export function spaceAgentTools(input: SpaceAgentToolsInput): { descriptors: Des
       return { output: files.map((a) => ({ path: a.path, version: a.version, updatedAt: a.updatedAt, ...(a.blob ? { binary: true } : {}) })) as JsonValue, isError: false };
     });
 
-  add('file_read', 'Read a file in this space by its path. Binary files return no content.',
-    z.object({ path: z.string().min(1).max(512) }),
-    async ({ path }: { path: string }) => {
+  add('file_read',
+    `Read a text file in this space by its path. A read returns up to ${FILE_READ_LINES} lines or ${FILE_READ_CHARS} characters, whichever comes first, from line \`offset\` (1 is the first). ` +
+      'When the answer has `nextOffset`, the file goes on: read again with that offset. Binary files return no content.',
+    z.object({ path: z.string().min(1).max(512), offset: z.number().int().min(1).optional(), limit: z.number().int().min(1).max(FILE_READ_LINES).optional() }),
+    async ({ path, offset, limit }: { path: string; offset?: number; limit?: number }) => {
       const asset = await byPath(path);
       if (!asset) return { output: `no file at ${normalize(path)}`, isError: true };
       const read = await env.service.readAsset(ctx, spaceId, asset.id);
-      return { output: { path: read.path, version: read.version, ...(read.blob ? { binary: true, size: read.blob.size, mime: read.blob.mime } : { content: read.content }) } as JsonValue, isError: false };
+      if (read.blob) return { output: { path: read.path, version: read.version, binary: true, size: read.blob.size, mime: read.blob.mime } as JsonValue, isError: false };
+      return { output: { path: read.path, version: read.version, ...pageOfLines(read.content, offset ?? 1, limit ?? FILE_READ_LINES) } as JsonValue, isError: false };
     });
 
   add('file_write', 'Write a whole text file in this space at a path: creates it, or replaces what is there. Every member sees it, with its history. Give a one-line reason.',
@@ -124,6 +144,10 @@ export function spaceAgentTools(input: SpaceAgentToolsInput): { descriptors: Des
       if (result.outcome === 'conflict') return { output: 'someone changed the same lines meanwhile; read the file and edit again', isError: true };
       return { output: { path: read.path, version: result.version, outcome: result.outcome } as JsonValue, isError: false };
     });
+
+  // --- its own earlier tool results ----------------------------------------------------
+  add(READ_TOOL_RESULT_TOOL_NAME, READ_TOOL_RESULT_DESCRIPTION, ReadToolResultInput,
+    async (args: z.infer<typeof ReadToolResultInput>, c) => readToolResult(input.turnRepo, c.turnId, args));
 
   // --- other agents -----------------------------------------------------------------
   add('wait_for_reply',
@@ -165,6 +189,30 @@ export function spaceAgentTools(input: SpaceAgentToolsInput): { descriptors: Des
       },
     },
   };
+}
+
+/**
+ * One read of a file's text: the lines from `offset` (1 is the first), as many as fit in `limit` lines and
+ * FILE_READ_CHARS characters. A whole file comes back as `content` alone, as it did before reads were paged;
+ * a part says which lines it is, and `nextOffset` when the file goes on. A line too long for a read is cut.
+ */
+function pageOfLines(text: string, offset: number, limit: number): { content: string; lines?: string; nextOffset?: number; lineCut?: true } {
+  const lines = text.split('\n');
+  const from = offset - 1;
+  if (from >= lines.length) return { content: '', lines: `none: the file has ${lines.length} lines` };
+  let to = from;
+  let chars = 0;
+  // A line's JSON string is the line escaped plus two quotes, which stand in here for its escaped line break.
+  const cost = (line: string) => JSON.stringify(line).length;
+  while (to < lines.length && to - from < limit && chars + cost(lines[to]!) <= FILE_READ_CHARS) {
+    chars += cost(lines[to]!);
+    to += 1;
+  }
+  const next = (line: number) => (line < lines.length ? { nextOffset: line + 1 } : {});
+  if (to === from) return { content: lines[from]!.slice(0, FILE_READ_CHARS), lines: `${from + 1}-${from + 1} of ${lines.length}`, lineCut: true, ...next(from + 1) };
+  const content = lines.slice(from, to).join('\n');
+  if (from === 0 && to === lines.length) return { content };
+  return { content, lines: `${from + 1}-${to} of ${lines.length}`, ...next(to) };
 }
 
 function normalize(path: string): string {

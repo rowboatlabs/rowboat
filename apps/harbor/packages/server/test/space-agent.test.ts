@@ -244,6 +244,90 @@ describe('a mention', () => {
   });
 });
 
+describe('tool results in context (2026-12-17)', () => {
+  // 3,000 lines of 60 characters: more than one read of a file, and more than the loop sends of one result.
+  const big = Array.from({ length: 3_000 }, (_, i) => `${String(i + 1).padStart(4, '0')} ${'x'.repeat(55)}`).join('\n');
+  const mention = () => mentionToken({ kind: 'member', id: agent.id, label: agent.displayName });
+  /** The last tool result the model was sent, as its text. */
+  const lastResult = (req: ModelStreamRequest) => (req.messages as unknown as Array<{ role: string; content: string }>).filter((m) => m.role === 'tool').at(-1)!.content;
+  let root: string;
+  let bigId: string;
+  let readAssetCall: string;
+
+  it('a file is read a page at a time, a long result is sent as its head, and read_tool_result reads the rest', async () => {
+    bigId = ((await gagan().post(`/v1/spaces/${spaceId}/assets`, { path: 'big.md', newContent: big, actingMode: 'direct' })).body as { asset: { id: string } }).asset.id;
+    const seen: string[] = [];
+    models.script = [
+      (req) => {
+        expect(req.tools.map((t) => t.name)).toContain('read_tool_result');
+        return { calls: [{ name: 'file_read', args: { path: 'big.md' } }] };
+      },
+      (req) => {
+        seen.push(lastResult(req));
+        return { calls: [{ name: 'file_read', args: { path: 'big.md', offset: 2_999 } }] };
+      },
+      (req) => {
+        seen.push(lastResult(req));
+        // The agent face's read_asset answers with the whole file: 180,000 characters in one result.
+        return { calls: [{ name: 'read_asset', args: { spaceId, assetId: bigId } }] };
+      },
+      (req) => {
+        seen.push(lastResult(req));
+        const [, id, offset] = lastResult(req).match(/read on with read_tool_result \(toolCallId "([^"]+)", offset (\d+)\)/) ?? [];
+        readAssetCall = id!;
+        return { calls: [{ name: 'read_tool_result', args: { toolCallId: id, offset: Number(offset) } }] };
+      },
+      (req) => {
+        seen.push(lastResult(req));
+        return say(req, 'Read all of big.md.');
+      },
+      end,
+    ];
+    root = ((await gagan().post(`/v1/spaces/${spaceId}/messages`, { body: `${mention()} read big.md`, actingMode: 'direct' })).body as { message: Message }).message.id;
+    await until(async () => (await thread(root)).find((m) => m.author.memberId === agent.id), 'the agent’s reply');
+
+    // file_read: 806 lines of 60 characters fit in 50,000 as the model is sent them, and it says where to go on; the last lines end the file.
+    const first = JSON.parse(seen[0]!) as { content: string; lines: string; nextOffset?: number };
+    expect(first.lines).toBe('1-806 of 3000');
+    expect(first.nextOffset).toBe(807);
+    expect(first.content).toBe(big.split('\n').slice(0, 806).join('\n'));
+    expect(JSON.parse(seen[1]!)).toMatchObject({ lines: '2999-3000 of 3000', content: big.split('\n').slice(2_998).join('\n') });
+    expect(JSON.parse(seen[1]!)).not.toHaveProperty('nextOffset');
+
+    // read_asset: JSON whose content is one long line, cut at 50 KiB, with the note that says how to read on.
+    expect(seen[2]!.length).toBeLessThan(52_000);
+    expect(seen[2]).toMatch(/\[Showing lines 1-\d+ of \d+ \(last line cut\), 51200 of \d+ characters\./);
+    expect(seen[2]).toContain(`Do not call read_asset again to get it.]`);
+
+    // read_tool_result: the next page of the same stored result, from where the head stopped.
+    expect(seen[3]!.startsWith('[read_asset result, characters 51200-101200 of ')).toBe(true);
+    expect(seen[3]).toContain('Use offset=101200 to continue.]');
+    expect(seen[2]!.slice(51_100, 51_200) + seen[3]!.split('\n')[1]!.slice(0, 100)).toMatch(/^[\dx \\n]+$/);
+  });
+
+  it('on the next mention the earlier result is a preview, and read_tool_result still reads it', async () => {
+    const seen: string[] = [];
+    let earlier = '';
+    models.script = [
+      (req) => {
+        earlier = (req.messages as unknown as Array<{ role: string; content: string; toolName?: string }>).find((m) => m.role === 'tool' && m.toolName === 'read_asset')!.content;
+        return { calls: [{ name: 'read_tool_result', args: { toolCallId: readAssetCall } }] };
+      },
+      (req) => {
+        seen.push(lastResult(req));
+        return say(req, 'Read it again.');
+      },
+      end,
+    ];
+    await gagan().post(`/v1/spaces/${spaceId}/messages`, { body: `${mention()} what did it start with?`, threadRoot: root, actingMode: 'direct' });
+    await until(async () => (await thread(root)).filter((m) => m.author.memberId === agent.id).length === 2, 'the second reply');
+
+    expect(earlier.length).toBeLessThan(1_000);
+    expect(earlier).toContain(`Read it with read_tool_result (toolCallId "${readAssetCall}") if you need the full output now; do not call read_asset again to get it.]`);
+    expect(seen[0]!.startsWith('[read_asset result, characters 0-50000 of ')).toBe(true);
+  });
+});
+
 describe('a wake-up (2026-12-05)', () => {
   const soon = (ms: number) => new Date(Date.now() + ms).toISOString();
   const tool = async (name: string, args: Record<string, unknown>) => {
