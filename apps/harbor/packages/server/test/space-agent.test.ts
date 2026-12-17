@@ -40,6 +40,11 @@ type Step = (request: ModelStreamRequest) => { text?: string; calls?: Array<{ na
 class ScriptedModels implements SpaceAgentModels {
   readonly descriptor = { provider: 'rowboat', model: 'Auto' };
   readonly requests: Array<{ key: string | undefined; request: ModelStreamRequest }> = [];
+  readonly searches: Array<{ key: string | undefined; query: string }> = [];
+  async search(key: string | undefined, request: { query: string }) {
+    this.searches.push({ key, query: request.query });
+    return [{ title: 'Nvidia misses its 10-Q deadline', url: 'https://example.com/nvda', publishedDate: '2026-12-04', author: '', highlights: [], text: '' }];
+  }
   script: Step[] = [];
   registry(key: string | undefined): IModelRegistry {
     return {
@@ -222,6 +227,29 @@ describe('a mention', () => {
     const read = (await gagan().get(`/v1/spaces/${spaceId}/assets/${tasks.id}`)).body as { content: string; recentHistory: Array<{ attribution: { memberId: string }; threadRootId?: string }> };
     expect(read.content).toBe('- [ ] Ship the web login fix\n');
     expect(read.recentHistory[0]).toMatchObject({ attribution: { memberId: agent.id }, threadRootId: root });
+  });
+
+  // 2026-12-17: web search on the agent's own gateway key, so it bills like its model calls.
+  it('searches the web on its own key and is told it can', async () => {
+    let told = '';
+    models.script = [
+      (req) => {
+        told = req.systemPrompt;
+        expect(req.tools.map((t) => t.name)).toContain('web_search');
+        return { calls: [{ name: 'web_search', args: { query: 'nvidia news', category: 'news' } }] };
+      },
+      (req) => {
+        expect(JSON.stringify(req.messages)).toContain('Nvidia misses its 10-Q deadline');
+        return say(req, 'Nvidia missed its 10-Q deadline: https://example.com/nvda');
+      },
+      end,
+    ];
+    const body = `${mentionToken({ kind: 'member', id: agent.id, label: agent.displayName })} what's the latest on nvidia?`;
+    const asked = ((await gagan().post(`/v1/spaces/${spaceId}/messages`, { body, actingMode: 'direct' })).body as { message: Message }).message.id;
+    const reply = await until(async () => (await thread(asked)).find((m) => m.author.memberId === agent.id), 'the agent’s reply');
+    expect(reply.body).toContain('https://example.com/nvda');
+    expect(models.searches.at(-1)).toEqual({ key: `rbg_${agent.id}`, query: 'nvidia news' });
+    expect(told).toContain('web_search');
   });
 
   it('remembers the thread on the next mention', async () => {

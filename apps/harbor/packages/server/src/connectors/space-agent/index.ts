@@ -12,7 +12,7 @@ import { monotonicFactory } from 'ulid';
 import { HarborError } from '../../errors.js';
 import type { Store } from '../../store.js';
 import type { ConnectorEnv, ConnectorPlatform, RunningConnector } from '../platforms.js';
-import type { SpaceAgentModels } from './models.js';
+import type { SpaceAgentModels, WebSearchRequest } from './models.js';
 import type { WakeUpOutcome } from './wake-ups.js';
 import { requestMessage, systemPrompt, wakeMessage } from './prompt.js';
 import { spaceAgentTools } from './tools.js';
@@ -218,15 +218,17 @@ class SpaceAgentConnector implements RunningConnector {
     const { env } = this;
     const { space, members, connections, owner, agent } = scene;
     const repo = new StoreTurnRepo(this.store, space.id);
+    const credential = await env.credential().catch(() => undefined);
+    const search = this.models.search?.bind(this.models);
     const tools = spaceAgentTools({
       env,
       spaceId: space.id,
       turnRepo: repo,
+      ...(search ? { search: (request: WebSearchRequest, signal: AbortSignal) => search(credential, request, signal) } : {}),
       ...(input.threadRootId ? { threadRootId: input.threadRootId } : {}),
       ...(this.options.pollMs !== undefined ? { pollMs: this.options.pollMs } : {}),
       activity: input.activity,
     });
-    const credential = await env.credential().catch(() => undefined);
     const runtime = new TurnRuntime({
       turnRepo: repo,
       idGenerator: { next: async () => this.ids() },
@@ -234,7 +236,7 @@ class SpaceAgentConnector implements RunningConnector {
       agentResolver: {
         resolve: async () => ({
           agentId: agent.id,
-          systemPrompt: systemPrompt({ agent, space, orgName: env.service.org.name, members, connections, ...(owner ? { owner } : {}) }),
+          systemPrompt: systemPrompt({ agent, space, orgName: env.service.org.name, members, connections, ...(owner ? { owner } : {}), webSearch: search !== undefined }),
           model: this.models.descriptor,
           tools: tools.descriptors,
         }),

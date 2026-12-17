@@ -81,7 +81,7 @@ export interface OrgRuntimeInput {
 /** What space agents run on in production: the gateway on each agent's key where the deployment bills, else the deployment's own model, else nothing. */
 function spaceAgentFromEnv(): OrgRuntimeInput['spaceAgent'] {
   const billing = billingFromEnv();
-  const models = spaceAgentModelsFromEnv(billing?.gatewayUrl);
+  const models = spaceAgentModelsFromEnv(billing);
   if (!models) return undefined;
   return { models, ...(billing ? { billing } : {}) };
 }

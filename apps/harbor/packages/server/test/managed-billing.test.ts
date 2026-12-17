@@ -28,6 +28,7 @@ const UPGRADE = 'https://app.rowboat.test?intent=upgrade';
 class FakeBilling implements BillingAccounts {
   readonly gatewayUrl = 'https://api.rowboat.test/v1/llm';
   readonly composioMcpUrl = 'https://api.rowboat.test/v1/composio/mcp';
+  readonly searchUrl = 'https://api.rowboat.test/v1/search/exa';
   readonly limits = new Map<string, number>();
   readonly registered = new Map<string, Map<string, RegisterAgentInput>>();
   readonly keys = new Map<string, { customer: string; key: string; revoked: boolean }>();

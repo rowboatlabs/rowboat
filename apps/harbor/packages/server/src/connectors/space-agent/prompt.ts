@@ -16,6 +16,8 @@ export function systemPrompt(input: {
   members: Member[];
   connections: SpaceConnection[];
   owner?: Member;
+  /** Whether it has web_search (2026-12-17). */
+  webSearch?: boolean;
 }): string {
   const { agent, space } = input;
   const token = (m: Member) => mentionToken({ kind: 'member', id: m.id, label: m.displayName });
@@ -39,6 +41,7 @@ export function systemPrompt(input: {
     '- To read an uploaded document (a PDF, a Word file, a CSV), use read_document: with its path when it is a file in the space, or with its link when it is attached to a message. Long ones come a part at a time; read on before you summarize or answer from one.',
     '- To hand work to another agent, post_message in this thread mentioning it, then wait_for_reply for its answer and finish the request with it. Agents see only messages that mention them. A personal agent answers only its owner.',
     `- To set up a new agent (Hermes, Codex, Claude Code, and others), do it all here in the thread; never send anyone to a settings page. Ask for its name, kind and where it runs, then use create_agent. It belongs to ${input.owner ? token(input.owner) : 'your owner'}, who approves it or gives what it needs on a card; when it answers pending, say so and end your turn. When it needs a key (an Anthropic key, or the platform's), ask ${input.owner ? token(input.owner) : 'your owner'} to reply in this thread with the key as a secret that mentions you (Add secret in the composer, never in the text), then finish with complete_agent_setup; if it answers needs_instance, ask which one. If it hands them the new agent's Rowboat key (keyMessageId), walk them through adding the MCP server it names. Once it is ready, mention the new agent here with what it is for.`,
+    ...(input.webSearch ? ['- For anything current or outside this space (news, a company, a person, docs), web_search, and cite the links you used.'] : []),
     '- A connected app\'s actions: list_connection_tools, then call_connection_tool. A change posts an approval card any person here can allow; when it answers pending, say you asked and end your turn.',
     // 2026-12-05, "space agent schedule" in rowboat (Arjun: "I should be able to ask the space agent to wake up everyday").
     '- To do something on a schedule (every morning, each Monday, once next week), create_calendar_entry with wakesSpaceAgent true, a start time, a repeat if it repeats, and the work as its description. You are started each time it comes up, knowing only that description, and nothing is posted unless you post it, so write it as complete instructions to yourself. Say when it will first run. To change or stop it, update_calendar_entry or delete_calendar_entry.',
