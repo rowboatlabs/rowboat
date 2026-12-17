@@ -7,6 +7,7 @@ import type { spaces } from '@x/shared'
 import { RowButton, TextButton } from '@/components/kit/button'
 import { cn } from '@/lib/utils'
 import { Card } from '@/components/kit/card'
+import { Reveal } from '@/components/kit/reveal'
 import { agentLabel } from '@/lib/agent-kinds'
 import { MemberAvatar } from '@/components/spaces/atoms'
 import { caretContext, type CaretContext } from '@/components/spaces/composer-editor'
@@ -302,7 +303,7 @@ export function MentionMenu({ anchor, candidates, index, onPick }: {
             className="z-50 max-h-80 w-72 overflow-y-auto p-1.5"
         >
             {candidates.map((c, i) => (
-                <div key={c.id} className="group/mention relative">
+                <div key={c.id} data-reveal-host className="relative">
                     <RowButton
                         selected={i === index}
                         data-active={i === index ? '' : undefined}
@@ -328,19 +329,18 @@ export function MentionMenu({ anchor, candidates, index, onPick }: {
                     </RowButton>
                     {/* A sibling, not inside the row: a button can't hold a button. Shown on the hovered or arrowed-to row. */}
                     {c.taggable && (
-                        <TextButton
-                            variant="muted"
-                            data-slot="mention-tag"
-                            onMouseDown={(e) => e.preventDefault()}
-                            onClick={() => onPick(c, true)}
-                            tooltip="Mention without asking it to act (⇧↵)"
-                            className={cn(
-                                'absolute right-2 top-1/2 -translate-y-1/2 rounded-xs px-1.5 py-0.5 text-xs',
-                                i === index ? 'opacity-100' : 'opacity-0 group-hover/mention:opacity-100 focus-visible:opacity-100',
-                            )}
-                        >
-                            Tag
-                        </TextButton>
+                        <Reveal asChild shown={i === index}>
+                            <TextButton
+                                variant="muted"
+                                data-slot="mention-tag"
+                                onMouseDown={(e) => e.preventDefault()}
+                                onClick={() => onPick(c, true)}
+                                tooltip="Mention without asking it to act (⇧↵)"
+                                className="absolute right-3 top-1/2 -translate-y-1/2 text-xs"
+                            >
+                                Tag
+                            </TextButton>
+                        </Reveal>
                     )}
                 </div>
             ))}
