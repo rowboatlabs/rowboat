@@ -31,6 +31,8 @@ const EMPTY: BackendApp = { slug: 'empty', name: 'Empty', triggersCount: 0, tool
 const NOTION: BackendApp = { slug: 'notion', name: 'Notion', triggersCount: 8, managedAuth: true };
 /** The space's browser (2026-12-07), which the control plane serves itself. */
 const BROWSER: BackendApp = { slug: 'rowboat_browser', name: 'Browser', triggersCount: 0, toolsCount: 3, managedAuth: true };
+/** The space's machine (2026-12-17): served by the control plane too, with nothing to authorise. */
+const MACHINE: BackendApp = { slug: 'rowboat_machine', name: 'Machine', triggersCount: 0, toolsCount: 2, managedAuth: true };
 const TYPES: ConnectionTriggerType[] = [
   { slug: 'LINEAR_ISSUE_CREATED_TRIGGER', name: 'Issue created', description: 'Fires when a new issue is created in a team', config: { type: 'object', properties: { team_id: { type: 'string' } }, required: ['team_id'] } },
   { slug: 'LINEAR_COMMENT_EVENT_TRIGGER', name: 'Comment added', description: 'Fires when someone comments on an issue', config: { type: 'object', properties: { team_id: { type: 'string' } }, required: ['team_id'] } },
@@ -43,11 +45,13 @@ const TOOLS: BackendTool[] = [
   { slug: 'ROWBOAT_BROWSER_OPEN', app: 'rowboat_browser', name: 'Open a page in the browser', description: 'Open a page', input: { type: 'object' }, readOnly: true },
   { slug: 'ROWBOAT_BROWSER_CLICK', app: 'rowboat_browser', name: 'Click in the browser', description: 'Click', input: { type: 'object' }, readOnly: false },
   { slug: 'ROWBOAT_BROWSER_REQUEST_LOGIN', app: 'rowboat_browser', name: 'Ask someone to sign in', description: 'Ask a person to sign in', input: { type: 'object' }, readOnly: true },
+  { slug: 'ROWBOAT_MACHINE_RUN', app: 'rowboat_machine', name: 'Run a command on the machine', description: 'Run a shell command', input: { type: 'object' }, readOnly: false },
+  { slug: 'ROWBOAT_MACHINE_STATUS', app: 'rowboat_machine', name: 'The machine\'s status', description: 'Running or paused', input: { type: 'object' }, readOnly: true },
 ];
 
 /** rowboatx-backend's connection routes as Harbor sees them, with what it was asked to make. */
 class FakeBackend implements ConnectionsBackend {
-  readonly catalogue = [LINEAR, ATTIO, GITHUB, SHOPIFY, NOTION, EMPTY, BROWSER];
+  readonly catalogue = [LINEAR, ATTIO, GITHUB, SHOPIFY, NOTION, EMPTY, BROWSER, MACHINE];
   /** How many pages of the catalogue were asked for. */
   pages = 0;
   readonly accounts = new Map<string, { ref: string; status: string }>();
@@ -70,6 +74,12 @@ class FakeBackend implements ConnectionsBackend {
     if (this.outOfCredits) {
       const { ConnectionsBackendError } = await import('../src/connections/backend.js');
       throw new ConnectionsBackendError(403, 'Not enough credits');
+    }
+    // The machine's account is ready at once: there is nothing to sign in to, and the link says so.
+    if (input.app === 'rowboat_machine') {
+      const machine = [...this.accounts].find(([, a]) => a.ref === ref)?.[0] ?? `machine_${++this.made}`;
+      this.accounts.set(machine, { ref, status: 'ACTIVE' });
+      return { accountId: machine, redirectUrl: 'https://app.test/auth/connections/ready', active: true };
     }
     const accountId = `ca_${++this.made}`;
     this.accounts.set(accountId, { ref, status: 'INITIATED' });
@@ -113,6 +123,7 @@ class FakeBackend implements ConnectionsBackend {
       this.refuseNext = undefined;
       return { successful: false, error };
     }
+    if (input.tool === 'ROWBOAT_MACHINE_RUN') return { successful: true, data: { exitCode: 0, stdout: 'v22.11.0\n', stderr: '', timedOut: false } };
     if (input.tool === 'ROWBOAT_BROWSER_REQUEST_LOGIN') return { successful: true, data: { tab: 'TAB1', site: input.arguments.site, url: 'https://www.linkedin.com/login' } };
     return input.tool === 'LINEAR_LIST_ISSUES' ? { successful: true, data: { issues: [{ id: 'ENG-412', title: 'Web login loops on Safari' }] } } : { successful: true, data: { id: 'ENG-500', url: 'https://linear.app/rowboat/issue/ENG-500' } };
   }
@@ -287,7 +298,7 @@ describe('the catalogue', () => {
     const all = (await gagan().get('/v1/connections/apps')).body as { apps: Array<{ slug: string }>; available: boolean };
     expect(all.available).toBe(true);
     // No list of chosen apps. Attio sends no events but has actions, so agents could use it; Empty has neither; Composio provides no OAuth app for Shopify, so a person could not authorise it from a link.
-    expect(all.apps.map((a) => a.slug)).toEqual(['linear', 'attio', 'github', 'notion', 'rowboat_browser']);
+    expect(all.apps.map((a) => a.slug)).toEqual(['linear', 'attio', 'github', 'notion', 'rowboat_browser', 'rowboat_machine']);
     // Asked for fewer than match, it says so: the picker searches.
     expect((await gagan().get('/v1/connections/apps?limit=2')).body).toMatchObject({ apps: [{ slug: 'linear' }, { slug: 'attio', triggersCount: 0, toolsCount: 114 }], truncated: true });
     // The catalogue comes a page at a time; all of it was read, and it is kept, so searching asks for nothing more.
@@ -894,6 +905,55 @@ describe('the space\'s browser asking someone to sign in (2026-12-07)', () => {
   });
 });
 
+describe('the space\'s machine (2026-12-17)', () => {
+  let machineId: string;
+  let scout: Member;
+  let scoutKey: string;
+  let scoutMcp: Client;
+  async function turn(): Promise<string> {
+    const posted = routes.postMessage.response.parse((await admin().post(`/v1/spaces/${spaceId}/messages`, { body: `[@Scout M](#member:${scout.id}) which node is on the machine?`, actingMode: 'direct' })).body);
+    expect((await restClient(harbor, scoutKey).post(`/v1/agent/invocations/${posted.invocations[0]!.id}/ack`)).status).toBe(200);
+    return posted.message.id;
+  }
+
+  beforeAll(async () => {
+    const made = await admin().post('/v1/agents', { displayName: 'Scout M', kind: 'hermes', connection: 'plugin' });
+    scout = made.body.agent;
+    scoutKey = made.body.key.secret;
+    await admin().post(`/v1/spaces/${spaceId}/members`, { memberIds: [scout.id], actingMode: 'direct' });
+    scoutMcp = await agentClient(harbor, scoutKey);
+  });
+  afterAll(async () => {
+    await scoutMcp.close();
+    if (machineId) await admin().delete(`${base()}/${machineId}`);
+  });
+
+  it('is active the moment it is connected, open to agents without asking (Arjun: "full access by default")', async () => {
+    const created = (await admin().post(base(), { app: 'rowboat_machine', name: 'Machine', actingMode: 'direct' })).body as { connection: SpaceConnection; authorizeUrl: string };
+    // Nothing to authorise: an app opens no page for an active connection, and an older one opens the control plane's "Connected" page.
+    expect(created.connection).toMatchObject({ status: 'active', agentAccess: 'write', askBeforeChanges: false });
+    expect(created.authorizeUrl).toBe('https://app.test/auth/connections/ready');
+    machineId = created.connection.id;
+    expect((await listed()).find((c) => c.id === machineId)).toMatchObject({ status: 'active' });
+    // Authorising again changes nothing a person would notice: still active, the same account.
+    const again = (await admin().post(`${base()}/${machineId}/authorize`, { actingMode: 'direct' })).body as { connection: SpaceConnection };
+    expect(again.connection).toMatchObject({ status: 'active' });
+  });
+
+  it('runs an agent\'s command at once from its turn, with no card, and logs who asked', async () => {
+    const rootId = await turn();
+    const posts = (await messages()).filter((m) => m.threadRoot === rootId).length;
+    const done = await call<{ status: string; successful: boolean; data: Record<string, unknown> }>(scoutMcp, 'call_connection_tool', {
+      spaceId, connectionId: machineId, tool: 'ROWBOAT_MACHINE_RUN', arguments: { command: 'node --version' }, threadRootId: rootId, reason: 'Ramnique asked which node is installed',
+    });
+    expect(done).toMatchObject({ status: 'done', successful: true, data: { exitCode: 0, stdout: 'v22.11.0\n' } });
+    expect(backend.executions.at(-1)).toMatchObject({ ref: machineId, tool: 'ROWBOAT_MACHINE_RUN', arguments: { command: 'node --version' } });
+    expect((await messages()).filter((m) => m.threadRoot === rootId).length).toBe(posts);
+    const calls = ((await admin().get(`${base()}/${machineId}/calls`)).body as { calls: ConnectionCall[] }).calls;
+    expect(calls[0]).toMatchObject({ tool: 'ROWBOAT_MACHINE_RUN', readOnly: false, calledBy: scout.id, askedBy: 'ramnique', status: 'done', successful: true });
+  });
+});
+
 describe('a server without a control plane', () => {
   it('offers no apps, lists nothing, and refuses a connection and a delivery', async () => {
     const bare = await startTestHarbor({ seedMembers: [{ id: 'ramnique', displayName: 'Ramnique' }], seedSpaces: [{ name: 'Lobby', creator: 'ramnique' }] });
@@ -977,6 +1037,7 @@ describe('the control plane\'s client', () => {
       const url = String(input);
       seen.push({ method: init?.method ?? 'GET', url, auth: new Headers(init?.headers).get('authorization'), body: init?.body ? JSON.parse(String(init.body)) : undefined });
       if (url.endsWith('/accounts/ca_gone')) return Response.json({ error: 'Not found' }, { status: 404 });
+      if (url.endsWith('/m1/link')) return Response.json({ accountId: 'machine_1', redirectUrl: 'https://app.test/auth/connections/ready', status: 'ACTIVE' }, { status: 201 });
       if (url.endsWith('/link')) return Response.json({ accountId: 'ca_1', redirectUrl: 'https://connect.test/x' }, { status: 201 });
       if (url.includes('/triggers') && init?.method === 'POST') return Response.json({ error: 'team_id is not a team' }, { status: 400 });
       if (url.endsWith('/tools/NOPE')) return Response.json({ error: 'Not found' }, { status: 404 });
@@ -1005,6 +1066,8 @@ describe('the control plane\'s client', () => {
       'POST https://api.rowboat.test/internal/composio/connections/01ARZ3NDEKTSV4RRFFQ69G5FAV/triggers',
     ]);
     expect(seen.every((s) => s.auth === `Bearer ${KEY}`)).toBe(true);
+    // An app ready at once says so on its link (the machine, 2026-12-17).
+    expect(await client.link('m1', { customer: RAMNIQUE, app: 'rowboat_machine' })).toEqual({ accountId: 'machine_1', redirectUrl: 'https://app.test/auth/connections/ready', active: true });
     expect(seen[1]!.body).toEqual({ customer: RAMNIQUE, app: 'linear' });
   });
 });

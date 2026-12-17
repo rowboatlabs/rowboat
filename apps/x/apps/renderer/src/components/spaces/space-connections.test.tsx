@@ -38,6 +38,9 @@ let calls: spaces.ConnectionCall[]
 /** Whether the catalogue says more apps matched than it sent. */
 let truncated: boolean
 let links = 0
+/** The space's machine (2026-12-17), offered only where a test asks for it. */
+let machineOffered: boolean
+const MACHINE = { slug: 'rowboat_machine', name: 'Machine' }
 
 type Args = Record<string, unknown> & { connectionId?: string }
 const invoke = vi.fn(async (channel: string, args: Args) => {
@@ -50,6 +53,7 @@ const invoke = vi.fn(async (channel: string, args: Args) => {
                 { ...LINEAR, description: 'Issue tracking', triggersCount: 3, toolsCount: 12 },
                 { slug: 'github', name: 'GitHub', triggersCount: 1, toolsCount: 1 },
                 { ...CAL, triggersCount: 0, toolsCount: 31 },
+                ...(machineOffered ? [{ ...MACHINE, triggersCount: 0, toolsCount: 5 }] : []),
             ]
             const needle = typeof args.search === 'string' ? args.search.toLowerCase() : ''
             return { apps: all.filter((a) => a.name.toLowerCase().includes(needle)), available: server.available, ...(truncated ? { truncated } : {}) }
@@ -57,6 +61,12 @@ const invoke = vi.fn(async (channel: string, args: Args) => {
         case 'spaces:listConnectionTriggers': return { triggers: args.app === CAL.slug ? [] : TYPES }
         case 'spaces:listConnectionCalls': return { calls }
         case 'spaces:createSpaceConnection': {
+            // Nothing to authorise: Harbor answers the machine already active, with the control plane's "Connected" page.
+            if (args.app === MACHINE.slug) {
+                const machine = connection({ id: 'C8', app: MACHINE, name: 'Machine', status: 'active', agentAccess: 'write', askBeforeChanges: false })
+                server.connections.push(machine)
+                return { connection: machine, authorizeUrl: 'https://app.test/auth/connections/ready' }
+            }
             const made = connection({ id: 'C9', name: (args.name as string | undefined) ?? 'Linear', status: 'pending' })
             server.connections.push(made)
             return { connection: made, authorizeUrl: 'https://connect.test/link/first' }
@@ -108,6 +118,7 @@ beforeEach(() => {
     events = []
     calls = []
     truncated = false
+    machineOffered = false
     invoke.mockClear()
     ;(window as unknown as { ipc: unknown }).ipc = { invoke, on: () => () => {} }
     open = vi.spyOn(window, 'open').mockReturnValue(null)
@@ -185,6 +196,19 @@ describe('the Connections panel', () => {
         expect(await within(editor).findByRole('checkbox', { name: 'Issue created' })).not.toBeChecked()
         expect(within(made).queryByText('Waiting for you to authorise Linear…')).not.toBeInTheDocument()
     }, 10_000)
+
+    it('connects the space’s machine with no page to open: it is active at once (2026-12-17)', async () => {
+        machineOffered = true
+        show()
+        fireEvent.click(await screen.findByRole('button', { name: 'Connect an app' }))
+        const dialog = await screen.findByRole('dialog', { name: 'Connect an app' })
+        fireEvent.click(await within(dialog).findByRole('button', { name: /Machine/ }))
+        fireEvent.click(await screen.findByRole('button', { name: 'Connect' }))
+        await waitFor(() => expect(sent('spaces:createSpaceConnection')).toEqual([{ orgId, spaceId: 'S1', app: 'rowboat_machine', name: 'Machine' }]))
+        const made = await row('Machine')
+        expect(within(made).queryByText(/Waiting for/)).not.toBeInTheDocument()
+        expect(open).not.toHaveBeenCalled()
+    })
 
     it('shows Harbor’s refusal to connect in the dialog, as worded', async () => {
         refusals['spaces:createSpaceConnection'] = 'A connection bills to the Rowboat account of whoever connects it, and you have none here'
