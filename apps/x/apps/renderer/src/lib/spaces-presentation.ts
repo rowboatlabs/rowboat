@@ -344,7 +344,7 @@ import { mapMentionTokens, onServer, parseOrgUrl } from '@x/shared/dist/spaces.j
  */
 export function rewriteMentionLinks(body: string): string {
     return mapMentionTokens(body, (ref) => {
-        if (ref.kind === 'member') return `[@${ref.label}](${spaceMemberAppUrl(ref.id)})`
+        if (ref.kind === 'member') return `[@${ref.label}](${spaceMemberAppUrl(ref.id, ref.tag)})`
         if (ref.kind === 'space') return `[#${ref.label}](${spaceRefAppUrl(ref.id)})`
         return `[@${ref.kind}](${ref.kind === 'here' ? HERE_APP_URL : ROWBOAT_APP_URL})`
     })
@@ -353,14 +353,20 @@ export function rewriteMentionLinks(body: string): string {
 export const HERE_APP_URL = 'app://space-mention/here'
 export const ROWBOAT_APP_URL = 'app://space-mention/rowboat'
 
-export function spaceMemberAppUrl(memberId: string): string {
-    return `app://space-member/${encodeURIComponent(memberId)}`
+/** A tag (2026-12-17, protocol mentions.ts `?tag`) keeps its flag, so its chip reads as named, not asked. */
+export function spaceMemberAppUrl(memberId: string, tag?: boolean): string {
+    return `app://space-member/${encodeURIComponent(memberId)}${tag ? '?tag' : ''}`
 }
 
 /** The member id behind a rewritten mention link, or null for any other URL. */
 export function parseSpaceMemberAppUrl(url: string): string | null {
-    const m = /^app:\/\/space-member\/([^/?#]+)$/.exec(url)
+    const m = /^app:\/\/space-member\/([^/?#]+)(?:\?tag)?$/.exec(url)
     return m ? decodeURIComponent(m[1]!) : null
+}
+
+/** Whether a rewritten mention link is a tag's. */
+export function isSpaceMemberTagUrl(url: string): boolean {
+    return parseSpaceMemberAppUrl(url) !== null && url.endsWith('?tag')
 }
 
 /** The render form of a space token: a chip that opens the space (on the org the body is read in). */

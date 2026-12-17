@@ -104,10 +104,23 @@ describe('formatting commands produce wire markdown', () => {
             if (node.type.name === 'mention') mentions.push(node.attrs as { kind: string; id: string | null; label: string })
         })
         expect(mentions).toEqual([
-            { kind: 'member', id: '01HADA', label: 'Ada Lovelace' },
-            { kind: 'here', id: null, label: 'here' },
-            { kind: 'rowboat', id: null, label: 'rowboat' },
+            { kind: 'member', id: '01HADA', label: 'Ada Lovelace', tag: false },
+            { kind: 'here', id: null, label: 'here', tag: false },
+            { kind: 'rowboat', id: null, label: 'rowboat', tag: false },
         ])
+        expect(composerMarkdown(editor)).toBe(body)
+    })
+
+    it('a tag (2026-12-17) is a member node marked tag, drawn as a tag, serialized back with ?tag', () => {
+        const body = 'thanks [@Hermes](#member:01HBOT?tag), and [@Ada](#member:01HADA) take it'
+        const editor = makeEditor(body)
+        const mentions: Array<{ id: string | null; tag: boolean }> = []
+        editor.state.doc.descendants((node) => {
+            if (node.type.name === 'mention') mentions.push({ id: node.attrs.id as string, tag: node.attrs.tag as boolean })
+        })
+        expect(mentions).toEqual([{ id: '01HBOT', tag: true }, { id: '01HADA', tag: false }])
+        expect(editor.view.dom.querySelector('[data-id="01HBOT"]')?.hasAttribute('data-tag')).toBe(true)
+        expect(editor.view.dom.querySelector('[data-id="01HADA"]')?.hasAttribute('data-tag')).toBe(false)
         expect(composerMarkdown(editor)).toBe(body)
     })
 
@@ -118,7 +131,7 @@ describe('formatting commands produce wire markdown', () => {
         editor.state.doc.descendants((node) => {
             if (node.type.name === 'mention') mentions.push(node.attrs as { kind: string; id: string | null; label: string })
         })
-        expect(mentions).toEqual([{ kind: 'space', id: '01HSPACEGENERAL0000000000', label: 'General' }])
+        expect(mentions).toEqual([{ kind: 'space', id: '01HSPACEGENERAL0000000000', label: 'General', tag: false }])
         expect(editor.view.dom.querySelector('[data-mention="space"]')?.textContent).toBe('#General')
         expect(composerMarkdown(editor)).toBe(body)
     })

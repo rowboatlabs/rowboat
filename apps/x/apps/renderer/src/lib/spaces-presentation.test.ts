@@ -24,6 +24,7 @@ import {
     parseSpaceRefAppUrl,
     parseSpaceWireUrl,
     rewriteMentionLinks,
+    isSpaceMemberTagUrl,
     resolveMentions,
     resolveSpaceLink,
     rewriteBlobLinks,
@@ -247,6 +248,11 @@ describe('mentions — tokens carry ids, the roster supplies names', () => {
             .toBe('ping [@Harsh](app://space-member/01HXAMPLEULIDHARSH000000) [@here](app://space-mention/here) [@rowboat](app://space-mention/rowboat)')
         expect(rewriteMentionLinks('`' + tok('x', 'X') + '` stays')).toBe('`' + tok('x', 'X') + '` stays')
         expect(parseSpaceMemberAppUrl('app://space-member/01HXAMPLEULIDHARSH000000')).toBe('01HXAMPLEULIDHARSH000000')
+        // A tag keeps its flag on the app link (2026-12-17).
+        expect(rewriteMentionLinks('[@Hermes](#member:01HBOT?tag) did it')).toBe('[@Hermes](app://space-member/01HBOT?tag) did it')
+        expect(parseSpaceMemberAppUrl('app://space-member/01HBOT?tag')).toBe('01HBOT')
+        expect(isSpaceMemberTagUrl('app://space-member/01HBOT?tag')).toBe(true)
+        expect(isSpaceMemberTagUrl('app://space-member/01HBOT')).toBe(false)
         expect(parseSpaceMemberAppUrl('app://space-file/o/s/a.md')).toBeNull()
     })
 

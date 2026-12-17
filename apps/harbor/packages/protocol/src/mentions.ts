@@ -16,9 +16,21 @@
 // reads the stamp. A space token (Slack's <#C123>) is a REFERENCE, not an
 // address: it renders as a chip that opens the space for readers who are in
 // it, and it never stamps, follows, or notifies anyone.
+//
+// A tag (2026-12-17, Arjun: "a way to mention an agent in a chat without
+// invoking it"): `[@Name](#member:<id>?tag)` names a member as an address in
+// every way but one — it stamps, follows and notifies as any mention does,
+// and it never starts an agent's turn (Invocations.onMessage). The flag rides
+// the href because the href is what everything keys on, and a query after
+// the id keeps the token a member token to an older client's parser (which
+// reads the id with "?tag" on it, finds no such member, and draws the label
+// as a chip). Only `?tag`: anything else after the id is not a token. It is
+// the narrow first step toward `invoke` on the message (plans/invoke-spec.md
+// in the Rowboat space), where `invoke` decides turns and every token tags.
 
 export type MentionRef =
-  | { kind: 'member'; id: string; label: string }
+  /** `tag`: a tag-only mention (`?tag`), which never invokes an agent (2026-12-17). */
+  | { kind: 'member'; id: string; label: string; tag?: boolean }
   | { kind: 'space'; id: string; label: string }
   | { kind: 'here' }
   | { kind: 'rowboat' };
@@ -50,22 +62,23 @@ const CODE_REGIONS = /(```[\s\S]*?(?:```|$)|`[^`\n]*`)/g;
  * One token: label = anything but "]" or a newline; an id = anything but ")"
  * or whitespace. Two spellings, told apart by the sigil AND the href kind —
  * `[@…](#member:…)` / `[@here](#here)` / `[@rowboat](#rowboat)` address;
- * `[#…](#space:…)` refers.
+ * `[#…](#space:…)` refers. A member href may end in `?tag` (a tag, 2026-12-17),
+ * so a member id stops at "?".
  */
-export const MENTION_TOKEN_RE = /\[@([^\]\n]*)\]\(#(?:member:([^)\s]+)|(here)|(rowboat))\)|\[#([^\]\n]*)\]\(#space:([^)\s]+)\)/g;
+export const MENTION_TOKEN_RE = /\[@([^\]\n]*)\]\(#(?:member:([^)\s?]+)(\?tag)?|(here)|(rowboat))\)|\[#([^\]\n]*)\]\(#space:([^)\s]+)\)/g;
 
 /** The wire form of one mention. A label may not contain brackets or newlines; the id stands in for an empty one. */
 export function mentionToken(ref: MentionRef): string {
   if (ref.kind === 'member' || ref.kind === 'space') {
     const label = ref.label.replace(/[[\]\n]/g, ' ').trim() || ref.id;
-    return ref.kind === 'member' ? `[@${label}](#member:${ref.id})` : `[#${label}](#space:${ref.id})`;
+    return ref.kind === 'member' ? `[@${label}](#member:${ref.id}${ref.tag ? '?tag' : ''})` : `[#${label}](#space:${ref.id})`;
   }
   return `[@${ref.kind}](#${ref.kind})`;
 }
 
-function refOf(label: string, id: string | undefined, here: string | undefined, spaceLabel: string | undefined, spaceId: string | undefined): MentionRef {
+function refOf(label: string, id: string | undefined, tag: string | undefined, here: string | undefined, spaceLabel: string | undefined, spaceId: string | undefined): MentionRef {
   if (spaceId !== undefined) return { kind: 'space', id: spaceId, label: spaceLabel ?? '' };
-  if (id !== undefined) return { kind: 'member', id, label };
+  if (id !== undefined) return tag !== undefined ? { kind: 'member', id, label, tag: true } : { kind: 'member', id, label };
   return here !== undefined ? { kind: 'here' } : { kind: 'rowboat' };
 }
 
@@ -75,8 +88,8 @@ export function mapMentionTokens(body: string, fn: (ref: MentionRef, raw: string
     .split(CODE_REGIONS)
     .map((part, i) => {
       if (i % 2 === 1) return part; // a code region — cite, not address
-      return part.replace(MENTION_TOKEN_RE, (raw: string, label: string, id?: string, here?: string, _rowboat?: string, spaceLabel?: string, spaceId?: string) =>
-        fn(refOf(label, id, here, spaceLabel, spaceId), raw),
+      return part.replace(MENTION_TOKEN_RE, (raw: string, label: string, id?: string, tag?: string, here?: string, _rowboat?: string, spaceLabel?: string, spaceId?: string) =>
+        fn(refOf(label, id, tag, here, spaceLabel, spaceId), raw),
       );
     })
     .join('');
@@ -99,6 +112,23 @@ export function parseMentions(body: string): MentionStamps {
     return raw;
   });
   return { members, here, rowboat };
+}
+
+/**
+ * The members a body only tags (2026-12-17): every token naming them carries
+ * `?tag`. One plain token anywhere in the body asks them after all — the
+ * stronger reading wins, so a tag elsewhere never silences a request.
+ */
+export function taggedOnly(body: string): string[] {
+  const tagged: string[] = [];
+  const asked = new Set<string>();
+  mapMentionTokens(body, (ref, raw) => {
+    if (ref.kind !== 'member') return raw;
+    if (!ref.tag) asked.add(ref.id);
+    else if (!tagged.includes(ref.id)) tagged.push(ref.id);
+    return raw;
+  });
+  return tagged.filter((id) => !asked.has(id));
 }
 
 /** True when the body deliberately addresses @rowboat (a token, never the word). */
@@ -142,4 +172,8 @@ export const MENTION_GRAMMAR =
   '`[@here](#here)` addresses everyone in the space and `[@rowboat](#rowboat)` addresses the ' +
   "reader's own agent. To point at a space, write `[#Space Name](#space:<spaceId>)` (ids from " +
   'list_spaces) — a reference that opens the space for readers who are in it and notifies nobody. ' +
+  'A mention of an agent asks it to act: it starts a turn for that agent. To name an agent without ' +
+  'asking it to do anything (crediting it, pointing someone at it, listing who is here), tag it: ' +
+  'add `?tag` to the href, `[@Agent Name](#member:<memberId>?tag)`. A tag notifies like a mention ' +
+  'and starts no turn. ' +
   'A bare name, a bare @word, or a bare #word is prose, not a mention — it reaches nobody.';

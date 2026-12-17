@@ -124,6 +124,14 @@
     white-space: nowrap;
 }
 
+/* A tag (2026-12-17): the member is named, not asked to act. No wash and a
+   dashed edge, the same as its chip in a posted message (space-markdown.tsx). */
+.composer-mention[data-tag] {
+    background: transparent;
+    outline: 1px dashed color-mix(in srgb, var(--stream-link) 45%, transparent);
+    outline-offset: -1px;
+}
+
 /* 2026-12-05: drawn by mention-view.tsx. An agent's pill is split, its caret
    opening the agent's options for this message (agent-chip.tsx); a dot on the
    caret marks picks made. Both halves stretch to one height inside the line. */

@@ -6,6 +6,7 @@ import {
   mentionsAsText,
   parseMentions,
   relabelMentions,
+  taggedOnly,
   type Message,
 } from '@rowboat/spaces-protocol';
 import { legacyToTokens } from '../src/mentions-backfill.js';
@@ -63,6 +64,23 @@ describe('the grammar', () => {
     // The sigil and the href kind must agree — a mismatch is prose.
     expect(parseMentions('[#x](#member:harsh) [@y](#space:S1)')).toEqual({ members: [], here: false, rowboat: false });
     expect(mapMentionTokens('[#x](#member:harsh) [@y](#space:S1)', () => 'T')).toBe('[#x](#member:harsh) [@y](#space:S1)');
+  });
+
+  it('a tag (2026-12-17) is a member token with ?tag: it stamps, round-trips, relabels and flattens as a mention', () => {
+    const tag = (id: string, label = id) => mentionToken({ kind: 'member', id, label, tag: true });
+    expect(tag('hermes', 'Hermes')).toBe('[@Hermes](#member:hermes?tag)');
+    const body = `${tag('hermes', 'Old')} wrote it; ask ${tok('harsh', 'Harsh')}`;
+    expect(parseMentions(body)).toEqual({ members: ['hermes', 'harsh'], here: false, rowboat: false });
+    expect(mapMentionTokens(body, (ref, raw) => (ref.kind === 'member' && ref.tag ? 'T' : raw))).toBe(`T wrote it; ask ${tok('harsh', 'Harsh')}`);
+    expect(relabelMentions(body, new Map([['hermes', 'Hermes']]))).toBe(`${tag('hermes', 'Hermes')} wrote it; ask ${tok('harsh', 'Harsh')}`);
+    expect(mentionsAsText(body, new Map([['hermes', 'Hermes']]))).toBe('@Hermes wrote it; ask @Harsh');
+    expect(searchTextFor(body)).toBe('hermes wrote it; ask harsh');
+    // Only the members every token only tags; one plain token asks after all. Code is a cite.
+    expect(taggedOnly(body)).toEqual(['hermes']);
+    expect(taggedOnly(`${tag('hermes')} and again ${tok('hermes')}`)).toEqual([]);
+    expect(taggedOnly(`\`${tag('hermes')}\``)).toEqual([]);
+    // Nothing but ?tag after the id: anything else is prose.
+    expect(parseMentions('[@Hermes](#member:hermes?ask)')).toEqual({ members: [], here: false, rowboat: false });
   });
 
   it('the backfill rewrites the pre-token spelling for known ids only, punctuation intact, idempotently', () => {

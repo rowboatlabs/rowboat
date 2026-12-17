@@ -5,6 +5,7 @@ import {
   JEV_KIND,
   TEAM_DAYS_DEFAULT,
   aloneWithSpaceAgent,
+  taggedOnly,
   takesUnaddressed,
   type ActingMode,
   type Approval,
@@ -153,7 +154,10 @@ export class Invocations {
     // The agents it mentions, and in a DM with an agent that agent, mention or
     // not (spec §8, amended 2026-09-30). The checks below keep a person's DMs
     // and a self-DM out: only an agent that is not the author is invoked.
-    const invoked = new Set(message.mentions);
+    // A tag names an agent and asks nothing of it (2026-12-17, protocol mentions.ts `?tag`): it
+    // stamps and notifies, so it stays in `mentions`, and it is the one mention that starts no turn.
+    const tagged = new Set(taggedOnly(message.body));
+    const invoked = new Set(message.mentions.filter((id) => !tagged.has(id)));
     if (space.kind === 'direct') for (const id of space.participants ?? []) invoked.add(id);
     else {
       const followed = await this.followedUp(ctx, space, message);
@@ -236,6 +240,11 @@ export class Invocations {
    *   in Main): only while that conversation is the thread's latest, so the
    *   message before the reply is the agent's own or the author's to it;
    *   otherwise the reply is to people.
+   *
+   * A tag (`?tag`, 2026-12-17) counts as mentioning someone here, as a
+   * person's mention does: a message that names an agent without asking it
+   * is talking about it to people, so no guess sends it to an agent. A tag
+   * never leads to a turn, by any path.
    */
   private async followedUp(ctx: ActorCtx, space: Space, message: Message): Promise<string | undefined> {
     if (message.peopleOnly || ctx.agent || message.author.actingMode !== 'direct') return undefined;
