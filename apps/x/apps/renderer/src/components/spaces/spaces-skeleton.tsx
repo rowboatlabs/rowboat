@@ -73,9 +73,9 @@ export function StreamSkeleton({ rows = 6 }: { rows?: number }) {
 
 /**
  * The Activity list before it arrives (2026-12-11, "skeleton in activity" in
- * rowboat): a day label, then rows with activity-row.tsx's measures — the
- * unread gutter, a 32px avatar, who-and-why with the time at the right, and a
- * line or two of excerpt.
+ * rowboat): a day label, then rows with activity-conversation-row.tsx's
+ * measures — the unread gutter, a 32px avatar, the title with the time at the
+ * right, and a line or two under it.
  */
 export function ActivitySkeleton({ groups = [4, 3] }: { groups?: number[] }) {
     const excerpts = ['w-3/4', 'w-1/2', 'w-5/6', 'w-2/3', 'w-2/5']
@@ -111,7 +111,7 @@ export function ActivitySkeleton({ groups = [4, 3] }: { groups?: number[] }) {
     )
 }
 
-/** The recent-activity rail's rows before they arrive: activity-row.tsx's compact measures. */
+/** The recent-activity rail's rows before they arrive: activity-row.tsx's measures. */
 export function CompactActivitySkeleton({ rows = 6 }: { rows?: number }) {
     const names = ['w-20', 'w-24', 'w-16', 'w-28']
     const excerpts = ['w-4/5', 'w-3/5', 'w-11/12', 'w-2/3']

@@ -7,7 +7,9 @@ import { subscribeSpacesFeed } from '@/lib/spaces-feed'
 // feed listener per org marks the pages stale when something that could
 // change them arrives, so a return paints instantly and only refetches —
 // quietly — when it has to.
-export type ActivityTab = 'all' | 'mentions' | 'dms' | 'replies' | 'reactions'
+// The tab is what a conversation asks of you (2026-12-17, lib/spaces-activity-conversations.ts),
+// worked out here from the page, so one page serves every tab and only "Unread only" asks the org again.
+export type ActivityTab = 'all' | 'needs_you' | 'agents' | 'fyi'
 type OrgActivity = { pages: Map<string, spaces.SpacesActivityPage>; stale: Set<string>; tab: ActivityTab; unreadOnly: boolean }
 const orgActivity = new Map<string, OrgActivity>()
 export function activityFor(orgId: string): OrgActivity {
