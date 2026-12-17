@@ -68,7 +68,7 @@ export function contextReport(turns: TurnState[], options: ContextReportOptions 
       : 'Input tokens: no turn reported usage',
     input > 0 ? `Input tokens read from the provider's cache: ${Math.round((100 * cached) / input)}% (${n(cached)} of ${n(input)})` : 'Cache: no input tokens reported',
     `Tool results: ${n(sizes.length)}; characters ${spread(sizes)}`,
-    `  over ${n(options.capChars)} characters (sent as their head): ${n(sizes.filter((c) => c > options.capChars).length)} results in ${n(turnsOverCap)} turns`,
+    `  over ${n(options.capChars)} characters (sent as their head and tail): ${n(sizes.filter((c) => c > options.capChars).length)} results in ${n(turnsOverCap)} turns`,
     `  over ${n(options.trimChars)} characters (trimmed in later turns): ${n(sizes.filter((c) => c > options.trimChars).length)} results`,
     'Tools by characters returned:',
     ...[...tools].sort((a, b) => b[1].chars - a[1].chars).slice(0, 15).map(([name, t]) => `  ${name}: ${n(t.chars)} in ${n(t.results)} results, largest ${n(t.largest)}`),

@@ -53,7 +53,7 @@ describe('contextReport', () => {
       "Input tokens in a turn's fullest call: median 8,000, p90 60,000, max 60,000 (3 turns reported usage)",
       "Input tokens read from the provider's cache: 48% (40,000 of 84,000)",
       'Tool results: 4; characters median 3,000, p90 180,000, max 180,000',
-      '  over 51,200 characters (sent as their head): 2 results in 2 turns',
+      '  over 51,200 characters (sent as their head and tail): 2 results in 2 turns',
       '  over 2,500 characters (trimmed in later turns): 3 results',
       'Tools by characters returned:',
       '  read_asset: 270,000 in 2 results, largest 180,000',
