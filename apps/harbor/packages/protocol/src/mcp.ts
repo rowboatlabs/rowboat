@@ -526,6 +526,34 @@ export const createInvite = tool({
 
 // --- reading ------------------------------------------------------------------
 
+/**
+ * How a read answers (2026-12-15). `json`, the default, is the objects the
+ * apps render from. `text` is one line per message: time, author, text and
+ * the ids an agent needs to go further. A 100-message read is ~22% message
+ * text as JSON; in a SlackBench ablation on desktop @rowboat, text read 2.3x
+ * fewer characters and ~20% fewer input tokens for the same answers.
+ */
+export const ReadFormat = z.enum(['json', 'text']);
+export type ReadFormat = z.infer<typeof ReadFormat>;
+const FORMAT_HINT = ' Pass `format: "text"` to get one line per message (time, author, text, ids) instead of full objects: far fewer tokens, for when you are reading rather than acting on one message\'s fields.';
+/**
+ * Rowboat's own agents (the desktop assistant and each space's agent) read
+ * as text unless they ask for JSON (2026-12-15); other agents keep the JSON
+ * default. One place, so both hosts agree on which tools and on the default.
+ */
+export const textReadToolNames: ReadonlySet<string> = new Set(['read_stream', 'read_thread', 'search_space']);
+export function preferTextReads(name: string, args: Record<string, unknown>): Record<string, unknown> {
+  return textReadToolNames.has(name) && args.format === undefined ? { ...args, format: 'text' } : args;
+}
+
+/** A read answered as text: the lines, and the same paging flags as the JSON answer. */
+export const TextRead = z.object({
+  format: z.literal('text'),
+  text: z.string(),
+  truncated: z.boolean(),
+  truncatedAfter: z.boolean(),
+});
+
 export const readStream = tool({
   name: 'read_stream',
   description:
@@ -537,7 +565,7 @@ export const readStream = tool({
     'around one message (a link, an activity item), pass its `offset` as `aroundOffset`; ' +
     '`truncatedAfter` then says newer messages exist above the window (page forward with `afterOffset`). ' +
     'Pass `includeReplies` to read the whole conversation in time order: every reply lists at its own ' +
-    'offset, with `threadRoot` naming its thread.',
+    'offset, with `threadRoot` naming its thread.' + FORMAT_HINT,
   input: z.object({
     spaceId: SpaceId,
     /** Page back: only messages with offset below this. */
@@ -549,15 +577,17 @@ export const readStream = tool({
     limit: z.number().int().positive().max(200).optional(),
     /** Also list every reply at its own offset (the conversation in time order); each carries `threadRoot`. */
     includeReplies: z.boolean().optional(),
+    /** `text`: one line per message instead of full objects (2026-12-15). Default `json`. */
+    format: ReadFormat.optional(),
   }),
-  output: z.object({
+  output: z.union([z.object({
     messages: z.array(Message),
     topics: z.array(Topic),
     /** True when older messages exist beyond the returned window. */
     truncated: z.boolean(),
     /** True when newer messages exist above the returned window (only after aroundOffset / afterOffset). */
     truncatedAfter: z.boolean(),
-  }),
+  }), TextRead]),
 });
 
 export const readThread = tool({
@@ -565,10 +595,10 @@ export const readThread = tool({
   description:
     'Read one flat thread: the root message, its topic row (null = a plain untitled thread; its ' +
     'documentAssetId, when set, is the file the discussion is about — read_asset it for context), and ' +
-    'the replies (each attributed to its member and acting mode), oldest first (default 50). ' +
+    'the replies (each attributed to its member and acting mode), oldest first (at most 50 per page). ' +
     'Use this to catch up before replying or to answer questions about a conversation. A reply id ' +
     'resolves to its root. When `truncated` is true, pass `beforeOffset` to page back before ' +
-    'summarising a whole thread; `aroundOffset` lands on one reply, `afterOffset` pages forward.',
+    'summarising a whole thread; `aroundOffset` lands on one reply, `afterOffset` pages forward.' + FORMAT_HINT,
   input: z.object({
     spaceId: SpaceId,
     /** The thread root message id (from read_stream, list_topics, or a message link). */
@@ -577,37 +607,48 @@ export const readThread = tool({
     afterOffset: z.number().int().nonnegative().optional(),
     aroundOffset: z.number().int().positive().optional(),
     limit: z.number().int().positive().max(200).optional(),
+    /** `text`: one line per message instead of full objects (2026-12-15). Default `json`. */
+    format: ReadFormat.optional(),
   }),
-  output: z.object({
+  output: z.union([z.object({
     root: Message,
     topic: Topic.nullable(),
     messages: z.array(Message),
     truncated: z.boolean(),
     truncatedAfter: z.boolean(),
-  }),
+  }), TextRead]),
 });
 
 export const searchSpace = tool({
   name: 'search_space',
   description:
-    'Search a space: messages, topic titles, and files (by extracted content or filename), ' +
-    'returned as three independently-ranked lists. Query words are AND-ed; a word that is a ' +
+    'Search a space, or every space and DM you are in when spaceId is omitted: messages, topic titles, ' +
+    'and files (by extracted content or filename), ' +
+    'returned as independently-ranked lists, plus threads: the message matches grouped by thread, a thread ' +
+    'whose name (discussion or session title) matches first, then the ones with most matches. Query words are AND-ed; a word that is a ' +
     "member's name also matches @-mentions of them. Filters narrow message hits and work alone: " +
     'from:<name>, mentions:<name> (me is you), in:<thread title>, has:link|image|file; a ' +
-    'filtered query returns messages only. Message hits name their thread ' +
+    'filtered query returns messages only. Every hit names its spaceId; message hits name their thread ' +
     '(threadRootId — feed it to read_thread for context); asset hits carry the assetId for ' +
     'read_asset and the path for display. A truncated flag means more hits existed than limit — refine the query ' +
     'rather than raising the limit. Use before posting a new root to avoid duplicating a ' +
-    'conversation, and to locate files without listing everything.',
+    'conversation, and to locate files without listing everything.' + FORMAT_HINT,
   input: z.object({
-    spaceId: SpaceId,
+    /** One space; omit it to search every space you are in (2026-12-10). Every hit says which. */
+    spaceId: SpaceId.optional(),
     query: z.string().min(1).max(512),
     /** Narrow to specific categories; omit for all three. */
     kinds: z.array(SearchKind).optional(),
     /** Per-category cap, default 10. */
     limit: SearchLimit.optional(),
+    /** `text`: one line per message instead of full objects (2026-12-15). Default `json`. */
+    format: ReadFormat.optional(),
   }),
-  output: SearchResults,
+  output: z.union([SearchResults, z.object({
+    format: z.literal('text'),
+    text: z.string(),
+    truncated: SearchResults.shape.truncated,
+  })]),
 });
 
 // --- messages -----------------------------------------------------------------
@@ -668,6 +709,39 @@ export const stopInvocation = tool({
     'Cancel an agent invocation your person queued, or stop a running one (your person invoked it, ' +
     'or is an admin) when the agent can be stopped. Only when they asked for it.',
   input: z.object({ invocationId: InvocationId }),
+  output: z.object({ invocation: Invocation }),
+});
+
+/**
+ * An agent's inbox on the agent face (2026-12-09, Grok Bot as an agent): what
+ * the contract's REST routes (listAgentInvocations, acknowledge, update) give
+ * a connector, for an agent that reaches Spaces only through MCP. A wake says
+ * only that there is work; the run finds it here, so nothing it is asked to
+ * do arrives through the wake itself.
+ */
+export const listMyInvocations = tool({
+  name: 'list_my_invocations',
+  description:
+    'What you have been asked to do and have not finished: each invocation is a message that mentioned you ' +
+    '(its thread, its author, its text). Start each one with update_invocation state working, read its thread ' +
+    'with read_thread, reply in that thread with post_message, then set it done (or failed, with why). ' +
+    'Call this whenever you are woken or check in.',
+  input: z.object({}),
+  output: z.object({ invocations: z.array(Invocation) }),
+});
+
+export const updateInvocation = tool({
+  name: 'update_invocation',
+  description:
+    'Report on one of your invocations: working (you started; an optional activity line people see), ' +
+    'waiting (you need a person; say what for), done (after you replied in its thread) or failed (with the error). ' +
+    'Working on a new invocation claims it.',
+  input: z.object({
+    invocationId: InvocationId,
+    state: z.enum(['working', 'waiting', 'done', 'failed']),
+    activity: z.string().max(200).optional(),
+    error: z.string().max(1000).optional(),
+  }),
   output: z.object({ invocation: Invocation }),
 });
 
@@ -1319,8 +1393,8 @@ export const completeAgentSetup = tool({
     'reads it, checks it with the platform and creates the agent as your owner\'s, in this space. For agent37 or maritime ' +
     'it may answer needs_instance with the instances the key reaches: ask your owner which, then call again with ' +
     '`instance` (an id) or, on agent37 when canCreate, `newInstance`. When it answers done with keyMessageId, Harbor gave ' +
-    'your owner the new agent\'s Rowboat key in that message: tell them to add the MCP server it names, with that key, ' +
-    'where the agent runs. An agent set up where it runs (plugin, contract) is finished on its card, not here.',
+    'your owner the step to take where the agent runs in that message, with the new agent\'s Rowboat key when it needs one: ' +
+    'tell them to add the MCP server it names there. An agent set up where it runs (plugin, contract) is finished on its card, not here.',
   input: z.object({
     spaceId: SpaceId,
     threadRootId: MessageId,
@@ -1427,6 +1501,8 @@ export const mcpTools = [
   createAgent,
   completeAgentSetup,
   deleteAgent,
+  listMyInvocations,
+  updateInvocation,
 ] as const;
 
 /**
@@ -1434,7 +1510,7 @@ export const mcpTools = [
  * 2026-11-02): Harbor lists them to agents only, and a person's own
  * assistant (the desktop's projection) leaves them out.
  */
-export const agentOnlyMcpToolNames: ReadonlySet<string> = new Set([createAgent.name, completeAgentSetup.name, deleteAgent.name]);
+export const agentOnlyMcpToolNames: ReadonlySet<string> = new Set([createAgent.name, completeAgentSetup.name, deleteAgent.name, listMyInvocations.name, updateInvocation.name]);
 
 /**
  * Agent-face tools a space's own work is not given: what reaches outside the
@@ -1484,4 +1560,5 @@ export const readOnlyMcpToolNames: ReadonlySet<string> = new Set([
   diff.name,
   getInvocations.name,
   getOrgSettings.name,
+  listMyInvocations.name,
 ]);

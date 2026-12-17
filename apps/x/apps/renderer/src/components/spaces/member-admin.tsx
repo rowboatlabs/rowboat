@@ -1,15 +1,12 @@
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react'
 import { ShieldCheck, ShieldOff, UserMinus, UserX } from 'lucide-react'
 import type { spaces } from '@x/shared'
-import {
-    AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
-    AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
-} from '@/components/kit/alert-dialog'
+import { ConfirmDialog } from '@/components/kit/confirm-dialog'
 import { Button } from '@/components/kit/button'
 import { refreshMembers, refreshOrgRoster } from '@/hooks/use-space-members'
 import { isDeparted } from '@/lib/spaces-direct'
 import { isConnectionMember } from '@x/shared/dist/spaces.js'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 
 // An admin's acts on a person or an agent (Harbor spec §4 Roles, 2026-10-19):
 // remove them from this space, remove them from the server, make them an
@@ -83,9 +80,9 @@ export function MemberAdminActions({ member, onAct }: { member: spaces.Member | 
         try {
             await window.ipc.invoke('spaces:setMemberRole', { orgId: admin.orgId, memberId: member.id, role })
             refreshOrgRoster(admin.orgId)
-            toast(role === 'admin' ? `${member.displayName} is now an admin` : `${member.displayName} is no longer an admin`, 'success')
+            toast.success(role === 'admin' ? `${member.displayName} is now an admin` : `${member.displayName} is no longer an admin`)
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not change their role', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not change their role')
         } finally {
             setBusy(false)
         }
@@ -115,43 +112,24 @@ export function MemberAdminActions({ member, onAct }: { member: spaces.Member | 
     )
 }
 
+// The kit's ConfirmDialog (2026-12-10): busy while the server works, and a failure is
+// said on the dialog, which stays open to try again.
 function RemoveFromSpaceDialog({ orgId, space, member, onClose }: {
     orgId: string
     space: spaces.Space
     member: spaces.Member
     onClose: () => void
 }) {
-    const [busy, setBusy] = useState(false)
     const remove = async () => {
-        setBusy(true)
-        try {
-            await window.ipc.invoke('spaces:removeMember', { orgId, spaceId: space.id, memberId: member.id })
-            refreshMembers(orgId, space.id, { force: true })
-            toast(`Removed ${member.displayName} from ${space.name}`, 'success')
-            onClose()
-        } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not remove them', 'error')
-        } finally {
-            setBusy(false)
-        }
+        await window.ipc.invoke('spaces:removeMember', { orgId, spaceId: space.id, memberId: member.id })
+        refreshMembers(orgId, space.id, { force: true })
+        toast.success(`Removed ${member.displayName} from ${space.name}`)
     }
     return (
-        <AlertDialog open onOpenChange={(open) => { if (!open) onClose() }}>
-            <AlertDialogContent>
-                <AlertDialogHeader>
-                    <AlertDialogTitle>Remove {member.displayName} from {space.name}?</AlertDialogTitle>
-                    <AlertDialogDescription>
-                        They stop seeing this space{space.visibility === 'open' ? ', though they can join it again while it’s open' : ''}. What they wrote here stays.
-                    </AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                    <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
-                    <AlertDialogAction variant="destructive" disabled={busy} onClick={(event) => { event.preventDefault(); void remove() }}>
-                        {busy ? 'Removing…' : 'Remove'}
-                    </AlertDialogAction>
-                </AlertDialogFooter>
-            </AlertDialogContent>
-        </AlertDialog>
+        <ConfirmDialog open onOpenChange={(open) => { if (!open) onClose() }} onConfirm={remove}
+            title={`Remove ${member.displayName} from ${space.name}?`}
+            description={`They stop seeing this space${space.visibility === 'open' ? ', though they can join it again while it’s open' : ''}. What they wrote here stays.`}
+            confirmLabel="Remove" destructive />
     )
 }
 
@@ -161,39 +139,17 @@ export function RemoveFromOrgDialog({ orgId, orgName, member, onClose }: {
     member: spaces.Member
     onClose: () => void
 }) {
-    const [busy, setBusy] = useState(false)
     const remove = async () => {
-        setBusy(true)
-        try {
-            await window.ipc.invoke('spaces:removeOrgMember', { orgId, memberId: member.id })
-            refreshOrgRoster(orgId)
-            toast(`Removed ${member.displayName} from ${orgName}`, 'success')
-            onClose()
-        } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not remove them', 'error')
-        } finally {
-            setBusy(false)
-        }
+        await window.ipc.invoke('spaces:removeOrgMember', { orgId, memberId: member.id })
+        refreshOrgRoster(orgId)
+        toast.success(`Removed ${member.displayName} from ${orgName}`)
     }
-    const agent = member.kind === 'agent'
     return (
-        <AlertDialog open onOpenChange={(open) => { if (!open) onClose() }}>
-            <AlertDialogContent>
-                <AlertDialogHeader>
-                    <AlertDialogTitle>Remove {member.displayName} from {orgName}?</AlertDialogTitle>
-                    <AlertDialogDescription>
-                        {agent
-                            ? 'The agent leaves every space and its keys stop working. Its messages stay.'
-                            : 'They leave every space and can no longer sign in. Their messages stay, and their direct messages are kept. A new invite brings them back.'}
-                    </AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                    <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
-                    <AlertDialogAction variant="destructive" disabled={busy} onClick={(event) => { event.preventDefault(); void remove() }}>
-                        {busy ? 'Removing…' : 'Remove from server'}
-                    </AlertDialogAction>
-                </AlertDialogFooter>
-            </AlertDialogContent>
-        </AlertDialog>
+        <ConfirmDialog open onOpenChange={(open) => { if (!open) onClose() }} onConfirm={remove}
+            title={`Remove ${member.displayName} from ${orgName}?`}
+            description={member.kind === 'agent'
+                ? 'The agent leaves every space and its keys stop working. Its messages stay.'
+                : 'They leave every space and can no longer sign in. Their messages stay, and their direct messages are kept. A new invite brings them back.'}
+            confirmLabel="Remove from server" destructive />
     )
 }

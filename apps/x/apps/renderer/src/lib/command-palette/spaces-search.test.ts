@@ -1,26 +1,26 @@
 import { describe, expect, it } from 'vitest'
 import type { spaces } from '@x/shared'
-import { mergeSpaceSearch, type SpaceRef } from './spaces-search'
+import { mergeSpaceSearch, pagesOf, type SpaceRef } from './spaces-search'
 
 const design: SpaceRef = { orgId: 'org', orgName: 'Acme', spaceId: 'design', name: 'design', direct: false }
 const eng: SpaceRef = { orgId: 'org', orgName: 'Acme', spaceId: 'eng', name: 'eng', direct: false }
 
 const pat = { memberId: 'pat', actingMode: 'direct' as const }
 function message(id: string, postedAt: string): spaces.MessageSearchHit {
-    return { messageId: id, threadRootId: id, author: pat, snippet: id, postedAt, offset: 1 }
+    return { spaceId: 'x', messageId: id, threadRootId: id, author: pat, snippet: id, postedAt, offset: 1 }
 }
 function topic(id: string): spaces.TopicSearchHit {
     return { topic: { id, spaceId: 'x', rootMessageId: id, title: id, createdBy: pat, createdAt: '2026-09-01T00:00:00Z', archived: false } }
 }
 function asset(path: string, updatedAt: string): spaces.AssetSearchHit {
-    return { id: `id:${path}`, path, version: 1, updatedAt }
+    return { spaceId: 'x', id: `id:${path}`, path, version: 1, updatedAt }
 }
 function page(space: SpaceRef, partial: Partial<spaces.SearchResults>, truncated = false) {
     return {
         space,
         results: {
-            messages: [], topics: [], assets: [],
-            truncated: { messages: truncated, topics: false, assets: false },
+            messages: [], topics: [], assets: [], threads: [],
+            truncated: { messages: truncated, topics: false, assets: false, threads: false },
             ...partial,
         },
     }
@@ -54,5 +54,23 @@ describe('mergeSpaceSearch', () => {
     })
     it('merges nothing into nothing', () => {
         expect(mergeSpaceSearch([], 5)).toEqual({ messages: [], topics: [], assets: [], truncated: false })
+    })
+})
+
+describe('pagesOf', () => {
+    it("splits one org's answer into its spaces' pages, leaving out spaces the listing doesn't know yet", () => {
+        const results: spaces.SearchResults = {
+            messages: [{ ...message('m1', '2026-09-02T00:00:00Z'), spaceId: 'design' }, { ...message('m2', '2026-09-01T00:00:00Z'), spaceId: 'new' }],
+            topics: [{ topic: { ...topic('t1').topic, spaceId: 'eng' } }],
+            assets: [{ ...asset('a.md', '2026-09-01T00:00:00Z'), spaceId: 'design' }],
+            threads: [],
+            truncated: { messages: true, topics: false, assets: false, threads: false },
+        }
+        const pages = pagesOf([design, eng], results)
+        expect(pages.map((p) => [p.space.spaceId, p.results.messages.length, p.results.topics.length, p.results.assets.length])).toEqual([
+            ['design', 1, 0, 1],
+            ['eng', 0, 1, 0],
+        ])
+        expect(mergeSpaceSearch(pages, 6).truncated).toBe(true)
     })
 })

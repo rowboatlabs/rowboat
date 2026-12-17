@@ -1,6 +1,6 @@
 import { currentStatus, notificationsPaused, type Availability } from '@rowboat/spaces-protocol';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BottomSheet } from '@/components/bottom-sheet';
@@ -11,6 +11,7 @@ import { SpacesClient } from '@/lib/spaces/client';
 import { friendlyError } from '@/lib/spaces/errors';
 import { useColors } from '@/theme/colors';
 import { type } from '@/theme/type';
+import { SkeletonRows } from '@/components/skeleton';
 
 // Status & availability (2026-11-13, mobile parity with the web's
 // availability-menu.tsx): away, a custom status, pausing notifications and
@@ -114,7 +115,7 @@ export default function AvailabilityScreen() {
   if (!value) {
     return (
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, backgroundColor: colors.groupedBackground }}>
-        {loadError ? <Text style={{ ...type.body, color: colors.secondaryLabel, textAlign: 'center' }}>{loadError}</Text> : <ActivityIndicator />}
+        {loadError ? <Text style={{ ...type.body, color: colors.secondaryLabel, textAlign: 'center' }}>{loadError}</Text> : <SkeletonRows count={7} leading="none" style={{ alignSelf: 'stretch' }} />}
       </View>
     );
   }

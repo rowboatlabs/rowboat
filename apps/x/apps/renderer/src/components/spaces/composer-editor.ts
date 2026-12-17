@@ -1,6 +1,7 @@
-import { Extension, Node, mergeAttributes, type Editor, type Command } from '@tiptap/core'
+import { Extension, InputRule, Node, mergeAttributes, type Editor, type Command } from '@tiptap/core'
 import { Fragment, Slice, type Mark, type Node as ProseMirrorNode, type NodeType, type Schema } from '@tiptap/pm/model'
 import { Plugin, PluginKey, TextSelection, type Transaction } from '@tiptap/pm/state'
+import { findWrapping } from '@tiptap/pm/transform'
 import StarterKit from '@tiptap/starter-kit'
 import Link from '@tiptap/extension-link'
 import Image from '@tiptap/extension-image'
@@ -681,6 +682,36 @@ export function chatEnter(editor: Editor, submit: () => void): boolean {
     return true
 }
 
+/**
+ * `- `, `* `, `1. ` or `> ` typed at the start of a line under prose opens
+ * that block, as at the start of the box (2026-12-10). A new line in prose is
+ * a hard break, not a paragraph, and the kit's own rules only see a
+ * paragraph's start; Slack's lines are each their own block. The line splits
+ * off its paragraph at the break and is wrapped. Top-level paragraphs only.
+ */
+const lineStartBlockRule = new InputRule({
+    // The text before the caret reads a hard break as "\n" (its renderText)
+    // and any other leaf as "%leaf%"; the handler checks it is a break.
+    find: /(?:\n|%leaf%)([-+*]|\d+[.)]|>)\s$/,
+    handler: ({ state, range, match }) => {
+        const $start = state.doc.resolve(range.from)
+        if ($start.depth !== 1 || $start.parent.type.name !== 'paragraph') return null
+        if ($start.nodeAfter?.type.name !== 'hardBreak') return null
+        const tr = state.tr
+        tr.delete(range.from, range.to)
+        tr.split(range.from)
+        tr.setSelection(TextSelection.create(tr.doc, range.from + 2))
+        const marker = match[1]!
+        const { nodes } = state.schema
+        const [type, attrs] = marker === '>' ? [nodes.blockquote!, null]
+            : /\d/.test(marker) ? [nodes.orderedList!, { start: parseInt(marker, 10) }]
+                : [nodes.bulletList!, null]
+        const block = tr.selection.$from.blockRange()
+        const wrapping = block && findWrapping(block, type, attrs)
+        if (block && wrapping) tr.wrap(block, wrapping)
+    },
+})
+
 export interface ChatKeysOptions {
     /** Enter's send. Read on every press, so a host can keep it in a ref. */
     onSubmit: () => void
@@ -694,6 +725,9 @@ const ChatKeys = Extension.create<ChatKeysOptions>({
     priority: 1000,
     addOptions() {
         return { onSubmit: () => {} }
+    },
+    addInputRules() {
+        return [lineStartBlockRule]
     },
     addKeyboardShortcuts() {
         const newLine = () => chatNewLine(this.editor)

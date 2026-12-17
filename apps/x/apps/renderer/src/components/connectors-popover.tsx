@@ -19,7 +19,7 @@ import { Separator } from "@/components/kit/separator"
 import { GoogleClientIdModal } from "@/components/google-client-id-modal"
 import { ComposioApiKeyModal } from "@/components/composio-api-key-modal"
 import { useConnectors } from "@/hooks/useConnectors"
-import { Spinner } from '@/components/kit/page'
+import { LoadingState, Spinner, SectionTitle } from '@/components/kit/page'
 
 interface ConnectorsPopoverProps {
   children: React.ReactNode
@@ -182,21 +182,19 @@ export function ConnectorsPopover({ children, tooltip, open: openProp, onOpenCha
         className="w-80 p-0"
       >
         <div className="p-4 border-b">
-          <h4 className="font-semibold text-base flex items-center gap-1.5">
+          <SectionTitle as="h4" size="sm" className="flex items-center gap-1.5">
             {isUnconnectedMode ? "Connect Accounts" : "Connected accounts"}
             {!isUnconnectedMode && c.hasProviderError && (
               <AlertTriangle className="size-3 text-warning/80 animate-pulse" />
             )}
-          </h4>
+          </SectionTitle>
           <p className="text-sm text-muted-foreground mt-1">
             {isUnconnectedMode ? "Add new account connections" : "Connect accounts to sync data"}
           </p>
         </div>
         <div className="p-2">
           {c.providersLoading ? (
-            <div className="flex items-center justify-center py-4">
-              <Spinner size="lg" className="text-muted-foreground" />
-            </div>
+            <LoadingState size="sm" align="center" />
           ) : allConnected ? (
             <div className="flex flex-col items-center py-6 px-4 gap-2">
               <p className="text-base text-muted-foreground text-center">All accounts connected</p>

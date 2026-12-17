@@ -4,11 +4,28 @@ import type { spaces } from '@x/shared'
 import type { RailSelection } from '@/lib/spaces-selection'
 import { SpaceContentTabs } from './space-content-tabs'
 
+// 'read-here' was read on this device; the org's listing hasn't caught up.
 vi.mock('@/lib/spaces-read-state', () => ({
     useReadStateVersion: () => 0,
     streamBadge: () => ({ unread: 4, forYou: 1 }),
-    threadsBadge: (_org: string, _space: string, direct: boolean) => ({ unread: 3, forYou: direct ? 3 : 2 }),
+    getThreadReadState: (_org: string, _space: string, root: string) => (root === 'read-here' ? { following: true } : undefined),
+    isThreadUnread: () => false,
 }))
+// The dot counts unread threads only (2026-12-16): two here, one elsewhere. An
+// agent waiting on you with nothing unread, and a thread read on this device, don't count.
+vi.mock('@/lib/spaces-my-threads', async (actual) => {
+    const listing = (spaceId: string, id: string, status: string, unreadReplies: number) => ({ spaceId, root: { id }, status, unreadReplies })
+    return {
+    ...(await actual<typeof import('@/lib/spaces-my-threads')>()),
+    useMyThreads: () => ({ loaded: true, threads: [
+        listing('space', 'a', 'needs_you', 2),
+        listing('space', 'b', 'working', 1),
+        listing('space', 'waiting', 'needs_you', 0),
+        listing('space', 'read-here', 'needs_you', 3),
+        listing('other', 'c', 'needs_you', 1),
+    ] }),
+    }
+})
 afterEach(cleanup)
 
 const entries: spaces.SpacesAssetEntry[] = [
@@ -41,16 +58,16 @@ describe('space content tabs', () => {
         expect(onSelect).toHaveBeenLastCalledWith({ kind: 'general' })
     })
 
-    it('badges use all followed threads and live unread files', () => {
+    it('counts this space\'s threads with unread replies, and live unread files', () => {
         mount()
         expect(tab('Messages')).toHaveAccessibleName('Messages 4 unread · 1 for you')
-        expect(tab('Threads')).toHaveAccessibleName('Threads 3 unread · 2 for you')
+        expect(tab('Threads')).toHaveAccessibleName('Threads 2 unread · 2 for you')
         expect(tab('Files')).toHaveAccessibleName('Files 1 unread · none for you')
     })
 
     it('uses DM badges in a direct conversation', () => {
         mount({ direct: true })
-        expect(tab('Threads')).toHaveAccessibleName('Threads 3 unread · all for you')
+        expect(tab('Threads')).toHaveAccessibleName('Threads 2 unread · all for you')
     })
 
     it.each([

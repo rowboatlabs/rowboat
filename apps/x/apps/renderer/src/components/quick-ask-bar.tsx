@@ -48,9 +48,8 @@ import { useQuickAskShortcut } from '@/hooks/use-quick-ask-shortcut'
 import { useWindowTheme } from '@/hooks/use-window-theme'
 
 import { MascotFaceIcon, TalkingHead } from '@/components/talking-head'
-import { isMac } from '@/lib/shortcut'
+import { isMac } from '@/lib/shortcuts'
 import { isChatMessage } from '@/lib/chat-conversation'
-import { runLogToConversation } from '@/lib/run-to-conversation'
 import { buildTurnConversation, stripVoiceTags } from '@/lib/session-chat/turn-view'
 import { stripKnowledgePrefix } from '@/lib/wiki-links'
 import {
@@ -236,7 +235,7 @@ export function QuickAskBar() {
     // geometry as one unit, and answers with a quick-ask:mode push. A local
     // flip could disagree with the window size (the squeezed-card wedge
     // where every control looks dead) — one IPC round-trip is imperceptible.
-    void window.ipc.invoke('quickAsk:setPinnedCollapsed', { collapsed: next }).catch(() => {})
+    void window.ipc.invoke('quickAsk:setPinnedCollapsed', { collapsed: next }).catch(() => { /* Best effort: only the window's remembered state */ })
   }, [])
 
   // The card's fold is animated, so it outlives `collapsed` by the length of
@@ -420,10 +419,8 @@ export function QuickAskBar() {
     setShowHistory(false)
   }
 
-  // Fetch the last few text exchanges of a session. Session chats hydrate
-  // via sessions:get → getTurn → reduceTurn → buildTurnConversation (the
-  // same path the app's chat uses — the legacy Run.log is EMPTY for them);
-  // pre-session chats fall back to runs:fetch + the log converter.
+  // Fetch the last few text exchanges of a session: sessions:get → getTurn →
+  // reduceTurn → buildTurnConversation, the same path the app's chat uses.
   const fetchHistory = useCallback(async (rid: string) => {
     try {
       const state = await window.ipc.invoke('sessions:get', { sessionId: rid })
@@ -437,18 +434,10 @@ export function QuickAskBar() {
         .map((m) => ({ role: m.role, content: stripVoiceTags(m.content ?? '').trim() }))
         .filter((m) => m.content)
         .slice(-6)
-      if (items.length > 0) return items
+      return items
     } catch {
-      // fall through to the legacy path
-    }
-    try {
-      const run = await window.ipc.invoke('runs:fetch', { runId: rid })
-      return runLogToConversation(run.log)
-        .filter(isChatMessage)
-        .map((m) => ({ role: m.role, content: stripVoiceTags(m.content ?? '').trim() }))
-        .filter((m) => m.content)
-        .slice(-6)
-    } catch {
+      // Not a session (a chat recorded before the turn-runtime migration):
+      // nothing to show (its legacy reader went 2026-12-14).
       return []
     }
   }, [])
@@ -1044,7 +1033,7 @@ function useClickThrough(active: boolean) {
     const push = (interactive: boolean) => {
       if (interactive === sent) return
       sent = interactive
-      void window.ipc.invoke('quickAsk:setInteractive', { interactive }).catch(() => {})
+      void window.ipc.invoke('quickAsk:setInteractive', { interactive }).catch(() => { /* Best effort: the window keeps its click-through state */ })
     }
     const solidAt = (x: number, y: number) => {
       const el = document.elementFromPoint(x, y)
@@ -1342,7 +1331,7 @@ function useHeldLabel(next: string | null, holdMs = 800): string | null {
  * migration).
  */
 const PANEL_PROSE =
-  'dark prose prose-sm max-w-none [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_p]:my-1.5' +
+  'dark max-w-none [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_p]:my-1.5' +
   ' [&_ul]:my-1.5 [&_ol]:my-1.5 [&_pre]:my-2 [&_pre]:text-xs [&_code]:text-xs' +
   ' [&_:not(pre)>code]:rounded-xs [&_:not(pre)>code]:bg-current/[0.08] [&_:not(pre)>code]:px-1'
 

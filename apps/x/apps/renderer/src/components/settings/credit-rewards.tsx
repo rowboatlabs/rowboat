@@ -9,6 +9,7 @@ import { CREDIT_ACTIVITY_ICONS, useCreditsState } from "@/hooks/use-credits-stat
 import { InviteCodeClaim } from "@/components/invite-code-claim"
 import { formatCreditsAsDollars } from "@x/shared/dist/credits.js"
 import type { BillingStoreBucket } from "@x/shared/dist/billing.js"
+import { SettingsSection } from '@/components/kit/settings'
 
 interface CreditRewardsProps {
   // bonus-credit balance from billing info; null while billing is loading
@@ -50,14 +51,7 @@ export function CreditRewards({ store }: CreditRewardsProps) {
   }
 
   return (
-    <div className="space-y-3">
-      <div className="flex items-center gap-2">
-        <Gift className="size-4 text-muted-foreground" />
-        <h4 className="text-base font-medium">Earn credits</h4>
-      </div>
-      <p className="text-sm text-muted-foreground">
-        Try these for the first time and we&apos;ll add bonus credits to your account.
-      </p>
+    <SettingsSection title="Earn credits" icon={<Gift />} description={<>Try these for the first time and we&apos;ll add bonus credits to your account.</>}>
       <div className="rounded-lg border">
         <div className="flex items-center justify-between border-b px-4 py-2.5">
           <p className="text-sm text-muted-foreground">
@@ -150,6 +144,6 @@ export function CreditRewards({ store }: CreditRewardsProps) {
         </div>
       </div>
       <InviteCodeClaim />
-    </div>
+    </SettingsSection>
   )
 }

@@ -25,7 +25,7 @@ export type HarborChannel =
   | 'spaces:archiveSpace' | 'spaces:unarchiveSpace' | 'spaces:deleteSpace' | 'spaces:setSpaceVisibility' | 'spaces:setDefaultSpace'
   | 'spaces:removeMember' | 'spaces:removeOrgMember' | 'spaces:setMemberRole' | 'spaces:getOrgSettings' | 'spaces:setInvitePolicy' | 'spaces:deleteAgent'
   | 'spaces:addMembers' | 'spaces:openDirect' | 'spaces:listMembers' | 'spaces:listOrgMembers'
-  | 'spaces:listAgents' | 'spaces:addAgent' | 'spaces:setAgentCredential' | 'spaces:setAgentHook' | 'spaces:clearAgentHook'
+  | 'spaces:listAgents' | 'spaces:addAgent' | 'spaces:setAgentCredential' | 'spaces:testAgentCredential' | 'spaces:setAgentHook' | 'spaces:clearAgentHook'
   | 'spaces:createAgentKey' | 'spaces:revokeAgentKey' | 'spaces:renameAgent' | 'spaces:setAgentPersonal' | 'spaces:setAgentSuper' | 'spaces:setupInstances' | 'spaces:createSetupInstance' | 'spaces:setAgentProfile'
   | 'spaces:managedAgentKinds' | 'spaces:createManagedAgent' | 'spaces:deleteManagedAgent' | 'spaces:setHostingLlm'
   | 'spaces:setSpaceGraph' | 'spaces:getSpaceGraph' | 'spaces:getSpaceTeam' | 'spaces:setSpaceAgent'
@@ -43,7 +43,7 @@ export type HarborChannel =
   | 'spaces:createInvite' | 'spaces:resolveInvite' | 'spaces:acceptInvite'
   | 'spaces:listAssets' | 'spaces:createAsset' | 'spaces:moveAsset' | 'spaces:deleteAsset' | 'spaces:restoreAsset'
   | 'spaces:readAsset' | 'spaces:proposeChange' | 'spaces:assetHistory' | 'spaces:diff'
-  | 'spaces:listTopics' | 'spaces:createTopic' | 'spaces:manageTopic' | 'spaces:archiveThread' | 'spaces:listArchivedThreads' | 'spaces:setSession' | 'spaces:myThreads' | 'spaces:search'
+  | 'spaces:listTopics' | 'spaces:createTopic' | 'spaces:manageTopic' | 'spaces:archiveThread' | 'spaces:listArchivedThreads' | 'spaces:setSession' | 'spaces:myThreads' | 'spaces:search' | 'spaces:searchOrg'
   | 'spaces:listStream' | 'spaces:getMessage' | 'spaces:readMessageSecret' | 'spaces:listThread' | 'spaces:postMessage'
   | 'spaces:reactToMessage' | 'spaces:deleteMessage' | 'spaces:editMessage' | 'spaces:votePoll' | 'spaces:endPoll'
   | 'spaces:listInvocations' | 'spaces:cancelInvocation' | 'spaces:getAgentCapabilities' | 'spaces:setAgentOptionDefaults'
@@ -227,6 +227,7 @@ export function harborChannelHandlers({ getClient, getLive, subscriptions, emit,
     'spaces:listAgents': async (args) => ({ agents: await getClient(args.orgId).listAgents() }),
     'spaces:addAgent': async ({ orgId, ...input }) => getClient(orgId).addAgent(input),
     'spaces:setAgentCredential': async (args) => ({ credential: await getClient(args.orgId).setAgentCredential(args.agentId, args.secret) }),
+    'spaces:testAgentCredential': async (args) => getClient(args.orgId).testAgentCredential(args.agentId),
     'spaces:setAgentHook': async (args) => getClient(args.orgId).setAgentHook(args.agentId, args.spaceId),
     'spaces:clearAgentHook': async (args) => {
       await getClient(args.orgId).clearAgentHook(args.agentId);
@@ -390,6 +391,14 @@ export function harborChannelHandlers({ getClient, getLive, subscriptions, emit,
     'spaces:search': async (args) =>
       getClient(args.orgId).search(args.spaceId, {
         q: args.q,
+        ...(args.kinds !== undefined ? { kinds: args.kinds } : {}),
+        ...(args.limit !== undefined ? { limit: args.limit } : {}),
+      }),
+
+    'spaces:searchOrg': async (args) =>
+      getClient(args.orgId).searchOrg({
+        q: args.q,
+        ...(args.spaceId !== undefined ? { spaceId: args.spaceId } : {}),
         ...(args.kinds !== undefined ? { kinds: args.kinds } : {}),
         ...(args.limit !== undefined ? { limit: args.limit } : {}),
       }),

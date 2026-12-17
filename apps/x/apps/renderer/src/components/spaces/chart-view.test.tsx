@@ -6,17 +6,18 @@ vi.mock('@/lib/spaces-feed', () => ({ subscribeSpacesFeed: () => () => {} }))
 vi.mock('@/lib/spaces-access', () => ({ canActInSpace: () => true, isSpaceArchived: () => false }))
 vi.mock('@/hooks/use-spaces', () => ({ useSpaceNames: () => new Map(), refreshSpacesOrgs: vi.fn(async () => {}) }))
 vi.mock('@/hooks/use-space-members', () => ({ useOrgRoster: () => roster.members, usePeopleOnline: () => new Set(), useSpaceRosters: () => new Map() }))
-vi.mock('@/lib/toast', () => ({ toast: vi.fn() }))
+vi.mock('@/components/kit/toast', () => import('@/test/toast'))
 vi.mock('@/hooks/use-profile-image', () => ({ useProfileImage: () => undefined }))
 vi.mock('@/components/spaces/space-markdown', () => ({ SpaceMarkdown: ({ body }: { body: string }) => <div>{body}</div> }))
 
 import type { OrgWithSpaces } from '@/hooks/use-spaces'
 import { resetChartStore } from '@/lib/spaces-chart'
 import { applyChartOps, getDraftSession, resetDraftSessions } from '@/lib/spaces-chart-draft'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { MEMBERS, member, sampleChart } from '@/lib/spaces-chart-fixtures.test-util'
 import { resetTaskStore } from '@/lib/spaces-tasks'
 import { ChartView } from './chart-view'
+import { clearToasts, toastsShown } from '@/test/toast'
 
 // The org chart's page (2026-12-01; a tree of positions with named teams,
 // edited in place, since 2026-12-02): what it reads, what opens from it, and
@@ -58,7 +59,7 @@ beforeEach(() => {
     chart = sampleChart()
     refusal = null
     answer = null
-    vi.mocked(toast).mockClear()
+    clearToasts()
     invoke.mockClear()
     onOpenSpace.mockClear()
     Object.defineProperty(window, 'ipc', { configurable: true, value: { invoke } })
@@ -114,8 +115,11 @@ describe('the org chart page', () => {
         resetChartStore()
         chart = new Error('not found')
         mount()
-        expect(await screen.findByText('The org chart could not be read')).toBeInTheDocument()
-        expect(screen.getByText('not found')).toBeInTheDocument()
+        // The kit's ErrorState (2026-12-10): an alert, with why and a way to try again.
+        const alert = await screen.findByRole('alert')
+        expect(alert).toHaveTextContent('Could not read the org chart')
+        expect(alert).toHaveTextContent('not found')
+        expect(within(alert).getByRole('button', { name: 'Try again' })).toBeInTheDocument()
     })
 
     it('offers Plan changes to everyone, and no New pod form: a position is made where it goes', async () => {
@@ -165,7 +169,7 @@ describe('the chart edited in place', () => {
         fireEvent.dragEnd(from, { dataTransfer })
     }
     const undoLast = async () => {
-        const [, , , action] = vi.mocked(toast).mock.calls.filter(([, type]) => type === 'success').at(-1)!
+        const action = (vi.mocked(toast.success).mock.calls.at(-1)?.[1] as { action?: { label: string; onClick: () => void } } | undefined)?.action
         expect(action?.label).toBe('Undo')
         await act(async () => { action!.onClick() })
     }
@@ -186,7 +190,7 @@ describe('the chart edited in place', () => {
         fireEvent.click(await screen.findByRole('button', { name: /SDR × 3, 2 open/ }))
         drag(tile('tushar'), box('p-sdr-2'))
         await waitFor(() => expect(sent('spaces:applyChart')).toEqual([[{ op: 'update_position', position: 'p-sdr-2', holder: 'tushar' }]]))
-        expect(vi.mocked(toast).mock.calls.at(-1)!.slice(0, 2)).toEqual(['1 change applied', 'success'])
+        expect(toastsShown().at(-1)).toMatchObject({ kind: 'success', message: '1 change applied' })
         await waitFor(() => expect(within(box('p-sdr-2')).getByText('Tushar')).toBeInTheDocument())
         await undoLast()
         await waitFor(() => expect(sent('spaces:applyChart')).toHaveLength(2))
@@ -245,7 +249,7 @@ describe('the chart edited in place', () => {
         fireEvent.click(await screen.findByRole('button', { name: /SDR × 3, 2 open/ }))
         const reads = invoke.mock.calls.filter(([c]) => c === 'spaces:getChart').length
         drag(tile('tushar'), box('p-sdr-2'))
-        await waitFor(() => expect(toast).toHaveBeenCalledWith(refusal, 'error'))
+        await waitFor(() => expect(toast.error).toHaveBeenCalledWith(refusal))
         await waitFor(() => expect(invoke.mock.calls.filter(([c]) => c === 'spaces:getChart').length).toBeGreaterThan(reads))
         expect(within(box('p-sdr-2')).getByText('Open')).toBeInTheDocument()
     })

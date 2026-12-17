@@ -37,7 +37,7 @@ export function ImageCropDialog({ file, title, round, onCancel, onCropped }: {
         finally { setBusy(false) }
     }
     return <Dialog open onOpenChange={(open) => { if (!open && !busy) onCancel() }}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent>
             <DialogHeader><DialogTitle>{title}</DialogTitle><DialogDescription>Drag to position, and zoom to fit the square.</DialogDescription></DialogHeader>
             {error && <p role="alert" className="text-base text-destructive">{error}</p>}
             <div className="relative h-72 w-full overflow-hidden rounded-lg bg-muted">

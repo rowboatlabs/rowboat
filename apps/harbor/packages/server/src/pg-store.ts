@@ -43,6 +43,8 @@ import {
   type AssetSearchRow,
   type AssetVersionData,
   type MessageSearchRow,
+  type SearchScope,
+  type ThreadSearchRow,
   type Store,
   type StoredAgentCredential,
   StoredAgentHosting,
@@ -1121,11 +1123,24 @@ export class PgStore implements Store {
 
   async listAssets(spaceId: string, includeDeleted: boolean): Promise<AssetRecord[]> {
     // Head blob metadata rides on the head version's row (one fetch, spec §6).
-    const rows = await this.sql.query<AssetRow>(
-      `${this.assetSelect} where a.space_id = $1 ${includeDeleted ? '' : "and a.state = 'live'"} order by a.path`,
+    // Who made that version rides along too (2026-12-17, Files view's "Last
+    // edited by"): the content change-set that produced it, never a move,
+    // delete or restore, which keep the version they found (op is set).
+    const rows = await this.sql.query<AssetRow & { last_edited_by: Attribution | null }>(
+      `select a.id, a.path, a.version, a.updated_at, a.state, v.blob, e.attribution as last_edited_by from assets a
+       join asset_versions v on v.space_id = a.space_id and v.asset_id = a.id and v.version = a.version
+       left join lateral (
+         select c.attribution from change_sets c
+          where c.space_id = a.space_id and c.asset_id = a.id and c.result_version = a.version and c.op is null
+          order by c.stream_offset desc limit 1
+       ) e on true
+       where a.space_id = $1 ${includeDeleted ? '' : "and a.state = 'live'"} order by a.path`,
       [spaceId],
     );
-    return rows.map((r) => this.assetRow(r));
+    return rows.map((r) => ({
+      ...this.assetRow(r),
+      ...(r.last_edited_by ? { lastEditedBy: r.last_edited_by } : {}),
+    }));
   }
 
   async getLiveAssetByPath(spaceId: string, path: string): Promise<AssetRecord | undefined> {
@@ -1657,14 +1672,20 @@ export class PgStore implements Store {
   // strings arrive pre-quoted from toTsQueryParams — no user text ever
   // reaches tsquery syntax.
 
-  async searchMessages(spaceId: string, query: SearchQuery, limit: number): Promise<MessageSearchRow[]> {
-    if (query.terms.length === 0 && !query.filtered) return [];
-    const params: unknown[] = [spaceId];
-    const param = (v: unknown) => {
-      params.push(v);
-      return `$${params.length}`;
-    };
-    const where = ['m.space_id = $1'];
+  /**
+   * The search scope as a predicate on `alias.space_id` (2026-12-10). A
+   * member's scope is their memberships in this org, joined in the query, so
+   * the space list never leaves the database however many spaces they are in.
+   */
+  private searchScopeSql(scope: SearchScope, alias: string, param: (v: unknown) => string): string {
+    if ('spaceId' in scope) return `${alias}.space_id = ${param(scope.spaceId)}`;
+    return `${alias}.space_id in (select ms.space_id from memberships ms join spaces s on s.id = ms.space_id
+      where ms.member_id = ${param(scope.memberId)} and s.org_id = ${param(this.orgId)})`;
+  }
+
+  /** The conditions a message search hit meets: the scope, the words (or, filters alone, any live message), the filters. */
+  private messageMatchSql(scope: SearchScope, query: SearchQuery, param: (v: unknown) => string): string[] {
+    const where = [this.searchScopeSql(scope, 'm', param)];
     if (query.terms.length > 0) {
       const [groups, wholes] = tsqueryArgs(query);
       where.push(`m.body_tsv @@ ${tsquerySql(param(groups), param(wholes))}`);
@@ -1683,42 +1704,125 @@ export class PgStore implements Store {
       );
     }
     for (const kind of filters.has) where.push(`m.body ~ ${param(HAS_PATTERNS[kind])}`);
+    return where;
+  }
+
+  async searchMessages(scope: SearchScope, query: SearchQuery, limit: number): Promise<MessageSearchRow[]> {
+    if (query.terms.length === 0 && !query.filtered) return [];
+    const params: unknown[] = [];
+    const param = (v: unknown) => {
+      params.push(v);
+      return `$${params.length}`;
+    };
+    const where = this.messageMatchSql(scope, query, param);
+    // Offsets only compare within one space; across spaces, time orders them.
+    const order = 'spaceId' in scope ? 'm.stream_offset desc' : 'm.posted_at desc, m.id desc';
     const rows = await this.sql.query<MessageRow>(
       `select m.* from messages m where ${where.join(' and ')}
-       order by m.stream_offset desc limit ${param(limit)}`,
+       order by ${order} limit ${param(limit)}`,
       params,
     );
     return rows.map((r) => ({ message: rowToMessage(r), snippet: snippetAround(r.body, query) }));
   }
 
-  async searchTopics(spaceId: string, query: SearchQuery, limit: number): Promise<Topic[]> {
+  /**
+   * Threads (2026-12-11): the message matches grouped by thread root, joined
+   * to the threads whose discussion or session title matches the words (the
+   * session's through migration 085's index). A filtered query is about
+   * messages, so it names nothing.
+   */
+  async searchThreads(scope: SearchScope, query: SearchQuery, limit: number): Promise<ThreadSearchRow[]> {
+    if (query.terms.length === 0 && !query.filtered) return [];
+    const params: unknown[] = [];
+    const param = (v: unknown) => {
+      params.push(v);
+      return `$${params.length}`;
+    };
+    const where = this.messageMatchSql(scope, query, param);
+    let named = 'select null::text as space_id, null::text as root_id where false';
+    if (!query.filtered && query.terms.length > 0) {
+      const [groups, wholes] = tsqueryArgs(query);
+      const tsq = tsquerySql(param(groups), param(wholes));
+      named = `select t.space_id, t.root_message_id as root_id from topics t
+          where ${this.searchScopeSql(scope, 't', param)} and t.title_tsv @@ ${tsq}
+        union
+        select s.space_id, s.id as root_id from messages s
+          where ${this.searchScopeSql(scope, 's', param)} and s.session_title is not null
+            and to_tsvector('simple', s.session_title) @@ ${tsq}`;
+    }
+    const rows = await this.sql.query<MessageRow & { matches: number; best_id: string | null; title_match: boolean; hit_at: string }>(
+      `with hits as (
+         select m.space_id, coalesce(m.thread_root, m.id) as root_id, m.id, m.posted_at
+         from messages m where ${where.join(' and ')}
+       ), grouped as (
+         select space_id, root_id, count(*)::int as matches, max(posted_at) as last_match_at,
+                (array_agg(id order by posted_at desc, id desc))[1] as best_id
+         from hits group by space_id, root_id
+       ), named as (${named}
+       ), threads as (
+         select coalesce(g.space_id, n.space_id) as space_id, coalesce(g.root_id, n.root_id) as root_id,
+                coalesce(g.matches, 0) as matches, g.last_match_at, g.best_id, (n.root_id is not null) as title_match
+         from grouped g full outer join named n on n.space_id = g.space_id and n.root_id = g.root_id
+       )
+       select r.*, x.matches, x.best_id, x.title_match, coalesce(x.last_match_at, r.last_reply_at, r.posted_at) as hit_at
+       from threads x join messages r on r.space_id = x.space_id and r.id = x.root_id
+       order by x.title_match desc, x.matches desc, hit_at desc, r.id desc
+       limit ${param(limit)}`,
+      params,
+    );
+    return rows.map((r) => ({
+      root: rowToMessage(r),
+      matches: r.matches,
+      ...(r.best_id ? { bestId: r.best_id } : {}),
+      titleMatch: r.title_match,
+      at: r.hit_at,
+    }));
+  }
+
+  async searchTopics(scope: SearchScope, query: SearchQuery, limit: number): Promise<Topic[]> {
     if (query.terms.length === 0) return [];
+    const params: unknown[] = [];
+    const param = (v: unknown) => {
+      params.push(v);
+      return `$${params.length}`;
+    };
+    const [groups, wholes] = tsqueryArgs(query);
+    const tsq = tsquerySql(param(groups), param(wholes));
     const rows = await this.sql.query<TopicRow>(
-      `${TOPIC_SELECT} where t.space_id = $1 and t.title_tsv @@ ${tsquerySql('$2', '$3')}
-       order by ts_rank(t.title_tsv, ${tsquerySql('$2', '$3')}) desc, t.created_at desc, t.id desc limit $4`,
-      [spaceId, ...tsqueryArgs(query), limit],
+      `${TOPIC_SELECT} where ${this.searchScopeSql(scope, 't', param)} and t.title_tsv @@ ${tsq}
+       order by ts_rank(t.title_tsv, ${tsq}) desc, t.created_at desc, t.id desc limit ${param(limit)}`,
+      params,
     );
     return rows.map(rowToTopic);
   }
 
-  async searchAssets(spaceId: string, query: SearchQuery, limit: number): Promise<AssetSearchRow[]> {
+  async searchAssets(scope: SearchScope, query: SearchQuery, limit: number): Promise<AssetSearchRow[]> {
     if (query.terms.length === 0) return [];
-    const rows = await this.sql.query<AssetRow & { extracted: string | null; content_hit: boolean; path_hit: boolean }>(
-      `select a.id, a.path, a.version, a.updated_at, a.state, v.blob, s.extracted,
-              coalesce(s.tsv @@ ${tsquerySql('$2', '$3')}, false) as content_hit,
-              (a.path ilike all($4::text[])) as path_hit
+    const params: unknown[] = [];
+    const param = (v: unknown) => {
+      params.push(v);
+      return `$${params.length}`;
+    };
+    const [groups, wholes] = tsqueryArgs(query);
+    const tsq = tsquerySql(param(groups), param(wholes));
+    const paths = `${param(toPathPatterns(query))}::text[]`;
+    const rows = await this.sql.query<AssetRow & { space_id: string; extracted: string | null; content_hit: boolean; path_hit: boolean }>(
+      `select a.space_id, a.id, a.path, a.version, a.updated_at, a.state, v.blob, s.extracted,
+              coalesce(s.tsv @@ ${tsq}, false) as content_hit,
+              (a.path ilike all(${paths})) as path_hit
        from assets a
        join asset_versions v on v.space_id = a.space_id and v.asset_id = a.id and v.version = a.version
        left join asset_search s on s.space_id = a.space_id and s.asset_id = a.id
-       where a.space_id = $1 and a.state = 'live'
-         and (coalesce(s.tsv @@ ${tsquerySql('$2', '$3')}, false) or a.path ilike all($4::text[]))
-       order by (a.path ilike all($4::text[])) desc,
-                coalesce(ts_rank(s.tsv, ${tsquerySql('$2', '$3')}), 0) desc,
+       where ${this.searchScopeSql(scope, 'a', param)} and a.state = 'live'
+         and (coalesce(s.tsv @@ ${tsq}, false) or a.path ilike all(${paths}))
+       order by (a.path ilike all(${paths})) desc,
+                coalesce(ts_rank(s.tsv, ${tsq}), 0) desc,
                 a.updated_at desc
-       limit $5`,
-      [spaceId, ...tsqueryArgs(query), toPathPatterns(query), limit],
+       limit ${param(limit)}`,
+      params,
     );
     return rows.map((r) => ({
+      spaceId: r.space_id,
       record: this.assetRow(r),
       ...(r.content_hit && r.extracted ? { snippet: snippetAround(r.extracted, query) } : {}),
     }));
@@ -3031,6 +3135,13 @@ export class PgStore implements Store {
        on conflict (org_id, agent_id, space_id, thread_root_id) do update set data = excluded.data, updated_at = excluded.updated_at`,
       [this.orgId, agentId, spaceId, threadRootId, JSON.stringify(data), at],
     );
+  }
+  async findConnectionWorkspace(workspaceId: string): Promise<string[]> {
+    const rows = await this.sql.query<{ agent_id: string }>(
+      `select distinct agent_id from agent_connection_threads where org_id = $1 and data ? 'workspaceId' and data->>'workspaceId' = $2`,
+      [this.orgId, workspaceId],
+    );
+    return rows.map((r) => r.agent_id);
   }
   // --- the space agent's turns (spec §8 The space agent, 2026-12-02) -------------
   async createAgentTurn(spaceId: string, turnId: string, event: unknown): Promise<boolean> {

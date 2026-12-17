@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Streamdown } from '@/components/streamdown'
-import '@/styles/live-note-panel.css'
 import * as analytics from '@/lib/analytics'
 import { Button, IconButton, RowButton, TextButton } from '@/components/kit/button'
 import { Switch } from '@/components/kit/switch'
@@ -15,7 +14,8 @@ import { useLiveNoteAgentStatus } from '@/hooks/use-live-note-agent-status'
 import { formatRelativeTime } from '@/lib/relative-time'
 import { useAgentRunTranscript } from '@/hooks/use-agent-run-transcript'
 import { TurnConversation } from '@/components/turn-conversation'
-import { EmptyState, Spinner } from '@/components/kit/page'
+import { EmptyState, LoadingState, PaneHeader, Spinner } from '@/components/kit/page'
+import { ConfirmDialog } from '@/components/kit/confirm-dialog'
 
 export type OpenLiveNotePanelDetail = {
   filePath: string
@@ -271,7 +271,7 @@ export function LiveNoteSidebar({ filePath, onClose }: LiveNoteSidebarProps) {
   if (!loading && !live) {
     return (
       <aside className="flex w-[440px] max-w-[40vw] shrink-0 flex-col overflow-hidden border-l border-border bg-background">
-        <div className="rowboat-header flex shrink-0 items-center gap-2.5 border-b border-border px-4">
+        <PaneHeader className="gap-2.5">
           <RadioIcon className="size-4 shrink-0 text-muted-foreground" />
           <span className="truncate text-base font-semibold">{noteTitle}</span>
           <span className="ml-auto" />
@@ -282,14 +282,14 @@ export function LiveNoteSidebar({ filePath, onClose }: LiveNoteSidebarProps) {
           >
             <X />
           </IconButton>
-        </div>
+        </PaneHeader>
         {error && (
           <Card tone="danger" size="sm" className="mx-4 mt-3 text-sm text-destructive">
             {error}
           </Card>
         )}
         <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 py-12 text-center">
-          <RadioIcon className="size-8 text-muted-foreground/40" />
+          <RadioIcon className="size-8 text-ink-faint" />
           <div className="text-base font-medium text-foreground">This note is passive</div>
           <div className="text-sm text-muted-foreground max-w-[260px]">
             Make it live to have an agent keep its body up to date — describe what you want it to track and how often.
@@ -306,7 +306,7 @@ export function LiveNoteSidebar({ filePath, onClose }: LiveNoteSidebarProps) {
   return (
     <aside className="flex w-[440px] max-w-[40vw] shrink-0 flex-col overflow-hidden border-l border-border bg-background">
       {/* Header */}
-      <div className="rowboat-header flex shrink-0 items-center gap-2.5 border-b border-border px-4">
+      <PaneHeader className="gap-2.5">
         <RadioIcon
           className={`size-4 shrink-0 ${paused ? 'text-muted-foreground' : 'text-success'}`}
         />
@@ -329,7 +329,7 @@ export function LiveNoteSidebar({ filePath, onClose }: LiveNoteSidebarProps) {
         >
           <X />
         </IconButton>
-      </div>
+      </PaneHeader>
 
       {error && (
         <Card tone="danger" size="sm" className="mx-4 mt-3 text-sm text-destructive">
@@ -338,9 +338,7 @@ export function LiveNoteSidebar({ filePath, onClose }: LiveNoteSidebarProps) {
       )}
 
       {loading && (
-        <div className="flex items-center gap-2 px-4 py-3 text-sm text-muted-foreground">
-          <Spinner size="xs" /> Loading…
-        </div>
+        <div className="px-4"><LoadingState size="sm" /></div>
       )}
 
       {!loading && live && draft && (
@@ -410,7 +408,7 @@ export function LiveNoteSidebar({ filePath, onClose }: LiveNoteSidebarProps) {
           {/* Footer — context-dependent. */}
           {tab === 'objective' && editingObjective ? (
             <div className="flex shrink-0 items-center justify-end gap-2 border-t border-border bg-muted/20 px-4 py-2.5">
-              <Button variant="ghost" size="sm" onClick={handleCancelObjective} disabled={saving}>
+              <Button variant="outline" size="sm" onClick={handleCancelObjective} disabled={saving}>
                 Cancel
               </Button>
               <Button size="sm" onClick={handleSave} disabled={saving || !isDirty}>
@@ -540,7 +538,7 @@ function ObjectiveTab({
   return (
     <div className="flex-1 overflow-auto px-5 py-5">
       {draft.objective.trim() ? (
-        <Streamdown className="prose prose-sm dark:prose-invert max-w-none [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">
+        <Streamdown className="max-w-none [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">
           {draft.objective}
         </Streamdown>
       ) : (
@@ -608,29 +606,14 @@ function DetailsTab({
               />
             </div>
             <div className="mt-4">
-              {confirmingDelete ? (
-                <Card tone="danger" size="sm" className="flex flex-wrap items-center justify-between gap-2 text-base">
-                  <span className="text-destructive">Convert to static note?</span>
-                  <div className="flex gap-2">
-                    <Button variant="outline" size="sm" onClick={() => setConfirmingDelete(false)} disabled={saving}>
-                      Cancel
-                    </Button>
-                    <Button variant="destructive" size="sm" onClick={onDelete} disabled={saving}>
-                      {saving ? <Spinner size="xs" /> : null}
-                      Convert
-                    </Button>
-                  </div>
-                </Card>
-              ) : (
-                <Button
-                  type="button"
-                  variant="destructive-ghost"
-                  size="sm"
-                  onClick={() => setConfirmingDelete(true)}
-                >
-                  Convert to static note →
-                </Button>
-              )}
+              {/* The kit's confirm (2026-12-10): it was a Convert / Cancel pair swapped in place. */}
+              <Button type="button" variant="destructive-ghost" size="sm" disabled={saving} onClick={() => setConfirmingDelete(true)}>
+                Convert to static note →
+              </Button>
+              <ConfirmDialog open={confirmingDelete} onOpenChange={setConfirmingDelete} onConfirm={onDelete}
+                title="Convert to a static note?"
+                description="Its agent stops keeping it current. What it says now stays."
+                confirmLabel="Convert" destructive />
             </div>
           </div>
         )}
@@ -694,7 +677,7 @@ function LastRunTab({ live }: { live: LiveNote }) {
           </Card>
         )}
         {live.lastRunSummary && (
-          <Streamdown className="prose prose-sm dark:prose-invert max-w-none text-foreground/85 [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_p]:my-2 [&_ul]:my-2 [&_ol]:my-2">
+          <Streamdown className="max-w-none text-foreground [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_p]:my-2 [&_ul]:my-2 [&_ol]:my-2">
             {live.lastRunSummary}
           </Streamdown>
         )}
@@ -712,9 +695,7 @@ function LastRunTab({ live }: { live: LiveNote }) {
           Transcript
         </div>
         {loadingRun && (
-          <div className="flex items-center gap-2 text-sm text-muted-foreground">
-            <Spinner size="xs" /> Loading…
-          </div>
+          <LoadingState size="sm" />
         )}
         {fetchError && !loadingRun && (
           <Card tone="danger" size="sm" className="text-sm text-destructive">
@@ -914,7 +895,7 @@ function TriggersEditor({
               </div>
             </div>
           ) : (
-            <div className="text-sm leading-relaxed text-foreground/85">
+            <div className="text-sm leading-relaxed text-foreground">
               {triggers.eventMatchCriteria || <span className="italic text-muted-foreground">No criteria yet.</span>}
               <TextButton
                 type="button"

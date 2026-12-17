@@ -745,6 +745,11 @@ export class SpacesClient {
     return (await this.request('PUT', `/v1/agents/${encodeURIComponent(agentId)}/credential`, routes.setAgentCredential.response, { secret })).credential;
   }
 
+  /** Test a platform agent's saved credential (owner only, 2026-12-15): rejects with what to fix. */
+  async testAgentCredential(agentId: string): Promise<{ ok: true }> {
+    return this.request('POST', `/v1/agents/${encodeURIComponent(agentId)}/credential/test`, routes.testAgentCredential.response);
+  }
+
   /** Point a platform agent's alerts at a space; the address is returned this once (api.ts setAgentHook). */
   async setAgentHook(agentId: string, spaceId: string): Promise<{ hook: AgentHook; url: string }> {
     return this.request('PUT', `/v1/agents/${encodeURIComponent(agentId)}/hook`, routes.setAgentHook.response, { spaceId });
@@ -1017,6 +1022,18 @@ export class SpacesClient {
     if (opts.kinds !== undefined) qs.set('kinds', opts.kinds.join(','));
     if (opts.limit !== undefined) qs.set('limit', String(opts.limit));
     return this.request('GET', this.space(spaceId, `/search?${qs.toString()}`), routes.search.response);
+  }
+
+  /**
+   * The org's search (protocol search.ts, 2026-12-10): every space and DM you
+   * are in, each hit naming its space; `spaceId` narrows it to one.
+   */
+  async searchOrg(opts: { q: string; spaceId?: string; kinds?: SearchKind[]; limit?: number }): Promise<SearchResults> {
+    const qs = new URLSearchParams({ q: opts.q });
+    if (opts.spaceId !== undefined) qs.set('spaceId', opts.spaceId);
+    if (opts.kinds !== undefined) qs.set('kinds', opts.kinds.join(','));
+    if (opts.limit !== undefined) qs.set('limit', String(opts.limit));
+    return this.request('GET', `${routes.searchOrg.path}?${qs.toString()}`, routes.searchOrg.response);
   }
 
   /** A page request: newest by default, back from `beforeOffset`, forward from `afterOffset`, or landing around `aroundOffset` (at most one). */

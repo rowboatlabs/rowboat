@@ -48,11 +48,11 @@ describe('the talker on the real SDK', () => {
     expect(JSON.stringify(prompts[1])).toContain('Added as t1');
   });
 
-  it('stops after four steps however often the model calls', async () => {
+  it('stops after six steps however often the model calls', async () => {
     const again = [call('remove_task', { id: 't1' }), finish('tool-calls')];
-    const prompts = steps(again, again, again, again, again, again);
+    const prompts = steps(again, again, again, again, again, again, again, again);
     await huddleTurn({ agentName: 'Atlas', briefing: '', lines });
-    expect(prompts).toHaveLength(4);
+    expect(prompts).toHaveLength(6);
   });
 
   it('survives a call the model got wrong', async () => {

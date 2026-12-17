@@ -22,7 +22,13 @@ vi.mock('@/components/spaces/atoms', () => ({
 // The dialogs are hosted once in App; the switcher only asks for one by intent.
 const { openServerDialog } = vi.hoisted(() => ({ openServerDialog: vi.fn() }))
 vi.mock('@/lib/server-dialog', () => ({ openServerDialog }))
-afterEach(() => { cleanup(); role.current = 'member' })
+// The web app has no local runtime (lib/feature-flags.ts); the desktop does.
+const { flags } = vi.hoisted(() => ({ flags: { local: true } }))
+vi.mock('@/lib/feature-flags', async original => ({
+    ...await original<typeof import('@/lib/feature-flags')>(),
+    get LOCAL_RUNTIME() { return flags.local },
+}))
+afterEach(() => { cleanup(); role.current = 'member'; flags.local = true })
 function setup() {
     const onOpenSpace = vi.fn()
     render(<ServerSwitcher org={servers[0] as unknown as OrgWithSpaces} onOpenSpace={onOpenSpace} />)
@@ -41,6 +47,12 @@ describe('ServerSwitcher', () => {
         expect(screen.queryByRole('alertdialog')).toBeNull()
         fireEvent.keyDown(screen.getByRole('button', { name: 'Switch server: Rowboat' }), { key: 'Enter' })
         expect(screen.getByRole('menuitem', { name: 'Remove server' })).toBeVisible()
+    })
+    it('offers no Remove server on the web, which keeps no list of servers to remove from (2026-12-10)', () => {
+        flags.local = false
+        setup()
+        expect(screen.getByRole('menuitem', { name: /Create an organization/ })).toBeVisible()
+        expect(screen.queryByRole('menuitem', { name: 'Remove server' })).toBeNull()
     })
     it('switches servers even when their space IDs match', () => {
         const onOpenSpace = setup()

@@ -147,7 +147,7 @@ export function RichMarkdownViewer({ content, onToggleTask, onOpenLink }: {
     content: preprocessMarkdown(content),
     editorProps: {
       attributes: {
-        class: 'prose prose-sm max-w-none focus:outline-none',
+        class: 'max-w-none focus:outline-none',
       },
       handleDOMEvents: {
         // Runs before Link's openOnClick plugin; returning true stops it.

@@ -8,6 +8,7 @@ export const ServiceName = z.enum([
   'fireflies',
   'granola',
   'slack',
+  'spaces',
   'voice_memo',
   'email_labeling',
   'note_tagging',

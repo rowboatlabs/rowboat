@@ -4,8 +4,7 @@ import { MotionGlobalConfig } from 'motion/react'
 import type { spaces } from '@x/shared'
 import type { HuddleWindowPayload } from '@x/shared/dist/huddle.js'
 
-vi.mock('@/lib/toast', () => ({ toast: vi.fn() }))
-vi.mock('@/components/kit/toast', () => ({ Toaster: () => null }))
+vi.mock('@/components/kit/toast', () => import('@/test/toast'))
 vi.mock('./huddle-call', () => ({
     HuddleCall: (props: { spaceId: string; onHangUp: (lines: unknown[], tasks: unknown[], dropped: string[]) => void }) => {
         h.hangUp = props.onHangUp
@@ -340,12 +339,16 @@ describe('huddleWindowAgents', () => {
     const atlas = { id: 'AGENT1', displayName: 'Atlas', kind: 'agent', ownerId: 'gagan' } as spaces.Member
     const theirs = { id: 'AGENT2', displayName: 'Scout', kind: 'agent', ownerId: 'arjun' } as spaces.Member
     const gone = { id: 'AGENT4', displayName: 'Old', kind: 'agent', ownerId: 'gagan', removedAt: '2026-11-01' } as spaces.Member
-    it('offers only your own agents that are still here, each with a briefing', () => {
+    // Shared channel agents after yours (exp/huddle-manager, 2026-12-10): not someone else's personal or local agents.
+    it('offers your agents that are still here, then the channel agents others own, each with a briefing', () => {
+        const personal = { id: 'AGENT5', displayName: 'Private', kind: 'agent', ownerId: 'arjun', personal: true } as spaces.Member
+        const local = { id: 'AGENT6', displayName: 'Laptop', kind: 'agent', ownerId: 'arjun', agentConnection: 'local' } as spaces.Member
+        const arjun = { id: 'arjun', displayName: 'Arjun', kind: 'human' } as spaces.Member
         const agents = huddleWindowAgents({
-            members: [me, atlas, theirs, gone], selfMemberId: 'gagan', roots: [],
+            members: [me, arjun, theirs, atlas, gone, personal, local], selfMemberId: 'gagan', roots: [],
             label: (m) => m.displayName, departed: (m) => !!m.removedAt,
         })
-        expect(agents.map((a) => a.name)).toEqual(['Atlas'])
+        expect(agents.map((a) => [a.name, a.owner])).toEqual([['Atlas', undefined], ['Scout', 'Arjun']])
         expect(agents[0]!.briefing).toContain('Atlas')
     })
 })

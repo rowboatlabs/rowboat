@@ -27,9 +27,16 @@ interface Subscription {
 
 const BACKOFF_BASE_MS = 1_000;
 const BACKOFF_CAP_MS = 30_000;
-/** ~3 missed server beacons (25s cadence) before a silent socket is presumed dead. */
-const DEFAULT_STALE_AFTER_MS = 80_000;
-const DEFAULT_WATCHDOG_TICK_MS = 15_000;
+/**
+ * One missed server beacon (25s cadence) plus 10s of slack before a silent
+ * socket is presumed dead, checked every 5s: a dead socket is found within
+ * ~40s. It was 80s on a 15s tick (up to ~95s), and a half-open socket in a
+ * visible web tab held an agent's reply that long while the phone's push
+ * arrived at once (2026-12-10, measured locally at 86s). A false bounce only
+ * costs a reconnect and a replay from the last offset.
+ */
+const DEFAULT_STALE_AFTER_MS = 35_000;
+const DEFAULT_WATCHDOG_TICK_MS = 5_000;
 /**
  * Cap on resolving the connection token. The provider chains OAuth discovery
  * + refresh fetches with no timeout of their own; on a bad network (sleep,
@@ -203,7 +210,22 @@ export class SpacesLive {
     if (this.closed) return;
     this.attempts = 0;
     if (this.ws) {
-      this.dropSocket(this.ws);
+      // Straight to a new socket (2026-12-14, the phone coming back from the
+      // background): dropSocket's reconnect waits out a backoff first, and a
+      // bounce is only called when the host knows now is the time.
+      const ws = this.ws;
+      this.ws = undefined;
+      try {
+        ws.close();
+      } catch {
+        // a torn socket may throw on close; it is already as dead as we need
+      }
+      if (this.reconnectTimer) {
+        clearTimeout(this.reconnectTimer);
+        this.reconnectTimer = undefined;
+      }
+      this.setStatus('connecting');
+      this.ensureConnected();
     } else if (!this.connecting) {
       // No socket at all — a failed attempt waiting out its backoff, or a
       // wedged one that died without scheduling a retry. Wake is the moment

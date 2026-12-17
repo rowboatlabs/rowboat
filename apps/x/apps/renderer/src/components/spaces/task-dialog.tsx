@@ -79,7 +79,7 @@ export function NewTaskDialog({ orgId, spaceLabel, members, selfMemberId, tasks,
 
     return (
         <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose() }}>
-            <DialogContent className="sm:max-w-lg">
+            <DialogContent size="lg">
                 <DialogHeader>
                     <DialogTitle>New task</DialogTitle>
                     <DialogDescription className="sr-only">{`Open a task in ${spaceLabel}.`}</DialogDescription>

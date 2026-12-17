@@ -7,16 +7,15 @@ import { ChartDraft } from '@/components/spaces/chart-draft'
 import { ChartLive } from '@/components/spaces/chart-live'
 import { ChartPositionPanel } from '@/components/spaces/chart-position-panel'
 import { SpaceMembersProvider, SpaceProfilesProvider } from '@/components/spaces/member-text'
-import { SpacesEmpty } from '@/components/spaces/page-shell'
 import { Segmented } from '@/components/kit/segmented'
 import { SpaceRefsProvider } from '@/components/spaces/space-nav'
 import { useOrgRoster } from '@/hooks/use-space-members'
 import { useSpaceNames, type OrgWithSpaces } from '@/hooks/use-spaces'
-import { canChangeChart, chartLine, useChart } from '@/lib/spaces-chart'
+import { canChangeChart, chartLine, refreshChart, useChart } from '@/lib/spaces-chart'
 import { startDraft, useDraftSession } from '@/lib/spaces-chart-draft'
 import { memberLabel } from '@/lib/spaces-direct'
 import type { RailSelection } from '@/lib/spaces-selection'
-import { PageHeader, Spinner } from '@/components/kit/page'
+import { EmptyState, ErrorState, LoadingState, Page, PageColumn } from '@/components/kit/page'
 
 // The org chart (2026-12-01, "pods, org charts and tasks"; harbor spec §5
 // The org chart and teams): who does what on this server, people and agents
@@ -114,29 +113,23 @@ export function ChartView({ org, active = true, onOpenSpace, onOpenAgents }: {
         <SpaceMembersProvider members={memberNames} spaceNames={spaceNames}>
             <SpaceProfilesProvider members={roster} here={NO_ONE_HERE} selfId={org.memberId}>
                 <SpaceRefsProvider refs={refs}>
-                    <section aria-label="Org chart" className="space-chart flex min-h-0 min-w-0 flex-1 flex-col bg-background">
-                        <header className="shrink-0 border-b border-border px-6 pb-3 pt-6">
-                            <PageHeader
-                                title="Org chart"
-                                description={chart.positions.length === 0 || !loaded ? 'Who does what on this server: people and agents, and whom each reports to.' : <span data-chart-counts>{chartLine(chart, members)}</span>}
-                                actions={planChanges}
-                            />
-                            {!empty && loaded && (
-                                <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
-                                    <Segmented label="Whose positions stand out" value={filter} options={FILTERS} onChange={setFilter} />
-                                    <Legend />
-                                    <div className="min-w-0 flex-1" />
-                                    <div role="group" aria-label="Zoom" className="flex items-center gap-1">
-                                        <IconButton variant="outline" size="lg" label="Zoom out" onClick={() => viewport.current?.zoomBy(1 / 1.25)}><Minus className="size-3.5" /></IconButton>
-                                        <span aria-live="polite" className="w-11 text-center text-sm tabular-nums text-muted-foreground">{Math.round(zoom * 100)}%</span>
-                                        <IconButton variant="outline" size="lg" label="Zoom in" onClick={() => viewport.current?.zoomBy(1.25)}><Plus className="size-3.5" /></IconButton>
-                                        <IconButton variant="outline" size="lg" label="Fit the chart" tooltip="Fit the chart" onClick={() => viewport.current?.fit()}><Maximize2 className="size-3.5" /></IconButton>
-                                    </div>
-                                </div>
-                            )}
-                        </header>
-
-                        {!loaded && <p className="flex items-center gap-2 px-6 py-12 text-base text-muted-foreground"><Spinner size="md" /> Loading…</p>}
+                    {/* The page every page is (2026-12-10, "pages look the same"): the title in the
+                        column, the chart edge to edge under it. */}
+                    <Page title="Org chart" className="space-chart" body="bleed"
+                        description={chart.positions.length === 0 || !loaded ? 'Who does what on this server: people and agents, and whom each reports to.' : <span data-chart-counts>{chartLine(chart, members)}</span>}
+                        actions={planChanges}
+                        toolbar={!empty && loaded && <>
+                            <Segmented label="Whose positions stand out" value={filter} options={FILTERS} onChange={setFilter} />
+                            <Legend />
+                            <div className="min-w-0 flex-1" />
+                            <div role="group" aria-label="Zoom" className="flex items-center gap-1">
+                                <IconButton variant="outline" size="lg" label="Zoom out" onClick={() => viewport.current?.zoomBy(1 / 1.25)}><Minus className="size-3.5" /></IconButton>
+                                <span aria-live="polite" className="w-11 text-center text-sm tabular-nums text-muted-foreground">{Math.round(zoom * 100)}%</span>
+                                <IconButton variant="outline" size="lg" label="Zoom in" onClick={() => viewport.current?.zoomBy(1.25)}><Plus className="size-3.5" /></IconButton>
+                                <IconButton variant="outline" size="lg" label="Fit the chart" tooltip="Fit the chart" onClick={() => viewport.current?.fit()}><Maximize2 className="size-3.5" /></IconButton>
+                            </div>
+                        </>}>
+                        {!loaded && <PageColumn><LoadingState /></PageColumn>}
                         {loaded && session && (
                             <ChartDraft org={org} chart={chart} roster={roster} members={members} self={self} session={session} filter={filter}
                                 viewport={viewport} onZoom={setZoom} onOpenSpace={onOpenSpace} onOpenAgents={onOpenAgents} />
@@ -146,19 +139,22 @@ export function ChartView({ org, active = true, onOpenSpace, onOpenAgents }: {
                                 selected={selected} onSelect={setSelected} viewport={viewport} onZoom={setZoom} onOpenChannel={openChannel} onOpenAgents={onOpenAgents}
                                 empty={(
                                     <div className="w-full max-w-xl text-left">
-                                        <SpacesEmpty icon={<Network />} title={error ? 'The org chart could not be read' : 'No positions yet'}>
-                                            {error ?? `A position is a job, held by a person or an agent, that reports to another. A team is a name on a manager's position, with a channel where its people work. ${mayChange ? 'Drag the Position block here for the first one, or start from a template.' : 'Positions whose channels you can read show up here.'}`}
-                                        </SpacesEmpty>
-                                        {/* An empty chart starts from a template (2026-12-01): its changes open as a draft, to be read and changed before anything is applied. */}
-                                        {!error && (
-                                            <div className="flex flex-wrap items-center gap-2 px-3">
-                                                {spaces.CHART_TEMPLATES.map((template) => (
-                                                    <Button key={template.id} size="sm" tooltip={template.description} onClick={() => startDraft(org.id, spaces.chartTemplate(template.id, org.memberId))}>
-                                                        <LayoutTemplate className="size-3.5" />Start from the {template.name} template
-                                                    </Button>
-                                                ))}
-                                                <span className="basis-full text-sm text-muted-foreground">{spaces.CHART_TEMPLATES[0]?.description} Nothing is made until you apply the draft.</span>
-                                            </div>
+                                        {error ? (
+                                            <ErrorState title="Could not read the org chart" onRetry={() => void refreshChart(org.id)}>{error}</ErrorState>
+                                        ) : (
+                                            // An empty chart starts from a template (2026-12-01): its changes open as a draft, to be read and changed before anything is applied.
+                                            <EmptyState icon={<Network />} title="No positions yet" action={(
+                                                <div className="flex flex-wrap items-center gap-2">
+                                                    {spaces.CHART_TEMPLATES.map((template) => (
+                                                        <Button key={template.id} size="sm" tooltip={template.description} onClick={() => startDraft(org.id, spaces.chartTemplate(template.id, org.memberId))}>
+                                                            <LayoutTemplate className="size-3.5" />Start from the {template.name} template
+                                                        </Button>
+                                                    ))}
+                                                    <span className="basis-full text-sm text-muted-foreground">{spaces.CHART_TEMPLATES[0]?.description} Nothing is made until you apply the draft.</span>
+                                                </div>
+                                            )}>
+                                                {`A position is a job, held by a person or an agent, that reports to another. A team is a name on a manager's position, with a channel where its people work. ${mayChange ? 'Drag the Position block here for the first one, or start from a template.' : 'Positions whose channels you can read show up here.'}`}
+                                            </EmptyState>
                                         )}
                                     </div>
                                 )}
@@ -169,7 +165,7 @@ export function ChartView({ org, active = true, onOpenSpace, onOpenAgents }: {
                                         onOpenTask={(spaceId, taskId) => onOpenSpace(spaceId, { kind: 'tasks', taskId })} />
                                 )} />
                         )}
-                    </section>
+                    </Page>
                 </SpaceRefsProvider>
             </SpaceProfilesProvider>
         </SpaceMembersProvider>

@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { Calendar } from "lucide-react"
+import { ChatsCircle } from "@phosphor-icons/react"
 import { FirefliesIcon, GoogleIcon, OutlookIcon, SlackIcon } from "@/components/onboarding/provider-icons"
 import { Button, TextButton } from "@/components/kit/button"
 import { Switch } from "@/components/kit/switch"
@@ -10,7 +11,8 @@ import { Textarea } from "@/components/kit/textarea"
 import { GoogleClientIdModal } from "@/components/google-client-id-modal"
 import { ComposioApiKeyModal } from "@/components/composio-api-key-modal"
 import { useConnectors, actionableSlackError } from "@/hooks/useConnectors"
-import { Spinner } from '@/components/kit/page'
+import { LoadingState, Spinner } from '@/components/kit/page'
+import { toast } from "@/components/kit/toast"
 
 interface ConnectedAccountsSettingsProps {
   dialogOpen: boolean
@@ -27,6 +29,64 @@ function relativeTime(iso?: string): string {
   const diffHr = Math.round(diffMin / 60)
   if (diffHr < 24) return `${diffHr}h ago`
   return `${Math.round(diffHr / 24)}d ago`
+}
+
+// Spaces → brain (2026-12-15): the built-in 'spaces' knowledge source (core
+// knowledge/sources/repo.ts) starts off; this switch is the only way on.
+const SPACES_SOURCE = {
+  id: 'spaces',
+  provider: 'spaces',
+  artifactDir: 'knowledge_sources/spaces',
+  syncMode: 'poll',
+  intervalMs: 5 * 60 * 1000,
+  scopes: [],
+} as const
+
+function SpacesKnowledgeRow({ dialogOpen }: { dialogOpen: boolean }) {
+  const [enabled, setEnabled] = React.useState(false)
+  const [saving, setSaving] = React.useState(false)
+
+  React.useEffect(() => {
+    if (!dialogOpen) return
+    let cancelled = false
+    window.ipc.invoke('knowledgeSources:getConfig', null)
+      .then(result => {
+        if (!cancelled) setEnabled(Boolean(result.sources.find(source => source.id === SPACES_SOURCE.id)?.enabled))
+      })
+      .catch(error => console.error('Failed to load knowledge sources:', error))
+    return () => { cancelled = true }
+  }, [dialogOpen])
+
+  const toggle = async (next: boolean) => {
+    setSaving(true)
+    try {
+      await window.ipc.invoke('knowledgeSources:upsert', { ...SPACES_SOURCE, scopes: [], enabled: next })
+      setEnabled(next)
+      toast.success(next ? 'Spaces will be added to your knowledge' : 'Spaces knowledge sync turned off')
+    } catch (error) {
+      console.error('Failed to save Spaces knowledge source:', error)
+      toast.error('Failed to save Spaces knowledge source')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div className="rounded-md px-3 py-2">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <ChatsCircle className="size-5 shrink-0" />
+          <div className="flex flex-col min-w-0">
+            <span className="text-base font-medium truncate">Spaces to knowledge</span>
+            <span className="text-sm text-muted-foreground truncate">
+              Add shared-space threads to the knowledge graph. DMs stay out.
+            </span>
+          </div>
+        </div>
+        <Switch aria-label="Spaces to knowledge" checked={enabled} onCheckedChange={toggle} disabled={saving} />
+      </div>
+    </div>
+  )
 }
 
 export function ConnectedAccountsSettings({ dialogOpen }: ConnectedAccountsSettingsProps) {
@@ -47,7 +107,7 @@ export function ConnectedAccountsSettings({ dialogOpen }: ConnectedAccountsSetti
     return (
       <div
         key={provider}
-        className="flex items-center justify-between gap-2 rounded-md px-3 py-2 hover:bg-accent/50 transition-colors"
+        className="flex items-center justify-between gap-2 rounded-md px-3 py-2"
       >
         <div className="flex items-center gap-2.5 min-w-0">
           {icon}
@@ -107,9 +167,7 @@ export function ConnectedAccountsSettings({ dialogOpen }: ConnectedAccountsSetti
 
   if (c.providersLoading) {
     return (
-      <div className="flex items-center justify-center py-12">
-        <Spinner size="lg" className="text-muted-foreground" />
-      </div>
+      <LoadingState align="center" />
     )
   }
 
@@ -144,7 +202,7 @@ export function ConnectedAccountsSettings({ dialogOpen }: ConnectedAccountsSetti
               </span>
             </div>
             {c.useComposioForGoogle ? (
-              <div className="flex items-center justify-between gap-2 rounded-md px-3 py-2 hover:bg-accent/50 transition-colors">
+              <div className="flex items-center justify-between gap-2 rounded-md px-3 py-2">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <GoogleIcon className="size-5 shrink-0" />
                   <div className="flex flex-col min-w-0">
@@ -204,7 +262,7 @@ export function ConnectedAccountsSettings({ dialogOpen }: ConnectedAccountsSetti
               c.providerStates.google?.isConnected ? 'Disconnect Google first' : undefined,
             )}
             {c.useComposioForGoogleCalendar && (
-              <div className="flex items-center justify-between gap-2 rounded-md px-3 py-2 hover:bg-accent/50 transition-colors">
+              <div className="flex items-center justify-between gap-2 rounded-md px-3 py-2">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <Calendar className="size-5 shrink-0" />
                   <div className="flex flex-col min-w-0">
@@ -270,7 +328,7 @@ export function ConnectedAccountsSettings({ dialogOpen }: ConnectedAccountsSetti
               Team Communication
             </span>
           </div>
-          <div className="rounded-md px-3 py-2 hover:bg-accent/50 transition-colors">
+          <div className="rounded-md px-3 py-2">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2.5 min-w-0">
                 <SlackIcon className="size-5 shrink-0" />
@@ -402,14 +460,15 @@ export function ConnectedAccountsSettings({ dialogOpen }: ConnectedAccountsSetti
         </>
 
         {/* Knowledge Sources Section */}
+        <div className="px-3 pt-3 pb-0.5">
+          <span className="text-sm text-muted-foreground">
+            Knowledge Sources
+          </span>
+        </div>
+        <SpacesKnowledgeRow dialogOpen={dialogOpen} />
         {c.slackEnabled && (
           <>
-            <div className="px-3 pt-3 pb-0.5">
-              <span className="text-sm text-muted-foreground">
-                Knowledge Sources
-              </span>
-            </div>
-            <div className="rounded-md px-3 py-2 hover:bg-accent/50 transition-colors">
+            <div className="rounded-md px-3 py-2">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <SlackIcon className="size-5 shrink-0" />
@@ -420,7 +479,7 @@ export function ConnectedAccountsSettings({ dialogOpen }: ConnectedAccountsSetti
                     </span>
                   </div>
                 </div>
-                <Switch
+                <Switch aria-label="Slack to knowledge"
                   checked={c.slackKnowledgeEnabled}
                   onCheckedChange={c.setSlackKnowledgeEnabled}
                   disabled={c.slackKnowledgeSaving}

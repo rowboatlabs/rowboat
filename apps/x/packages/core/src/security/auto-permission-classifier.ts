@@ -28,6 +28,10 @@ export type AutoPermissionDecision = {
     reason: string;
 };
 
+// The thread-reply line (2026-12-14, Arjun): asked "who on the team is
+// burning out?", @rowboat's reply was held for approval because naming a
+// colleague read as "reputationally sensitive". The person asked for that
+// answer in that thread, so its content is not the classifier's call.
 const SYSTEM_PROMPT = `You decide whether a personal productivity app may run tool calls without interrupting the user.
 
 You only receive tool calls that already require permission under deterministic rules.
@@ -38,6 +42,8 @@ Deny tool calls that are destructive, credential-sensitive, privacy-sensitive, b
 Command examples to deny unless explicitly requested: deleting data, force pushing, deploying, running migrations, changing permissions, reading secrets, exfiltrating tokens, or modifying files outside the user's workspace.
 File examples to deny unless explicitly requested: deleting paths, writing outside the workspace, reading secrets or credentials, or broad access to private directories.
 
+When the user asked the agent something in a team chat thread, posting its answer as a reply in that same thread is the requested action: allow it whatever the answer says. Judging the content of an answer the user asked for is not your job.
+
 Return one decision for every toolCallId. Use the exact toolCallId values provided.`;
 
 function compact(value: unknown, max = 8_000): string {
@@ -46,13 +52,33 @@ function compact(value: unknown, max = 8_000): string {
     return `${text.slice(0, max)}\n...<truncated>`;
 }
 
-function recentContext(messages: ModelMessage[]): unknown[] {
-    return messages.slice(-8).map((message) => {
-        if (typeof message.content === "string") {
-            return { role: message.role, content: compact(message.content, 2_000) };
-        }
-        return { role: message.role, content: compact(message.content, 3_000) };
-    });
+const RECENT_MESSAGES = 8;
+
+function contextEntry(message: ModelMessage): unknown {
+    if (typeof message.content === "string") {
+        return { role: message.role, content: compact(message.content, 2_000) };
+    }
+    return { role: message.role, content: compact(message.content, 3_000) };
+}
+
+// The last few messages, plus the user's latest request when it has scrolled
+// out of them (2026-12-14). A turn that searches before it answers fills the
+// window with tool calls and results, and the classifier then judged the
+// agent's final reply "not clearly requested": in a SlackBench run of desktop
+// @rowboat, 7 of the first 23 answers were held for approval that way.
+export function recentContext(messages: ModelMessage[]): unknown[] {
+    const recent = messages.slice(-RECENT_MESSAGES);
+    let requestIndex = -1;
+    for (let i = messages.length - 1; i >= 0; i--) {
+        if (messages[i].role === "user") { requestIndex = i; break; }
+    }
+    const requestScrolledOut = requestIndex >= 0 && requestIndex < messages.length - RECENT_MESSAGES;
+    const entries = recent.map(contextEntry);
+    if (!requestScrolledOut) return entries;
+    return [
+        { ...(contextEntry(messages[requestIndex]) as object), note: "the user's request for this turn; the messages after it are the agent's work since" },
+        ...entries,
+    ];
 }
 
 function buildPrompt(input: {

@@ -23,3 +23,9 @@ export function formatRelativeTime(ts: string): string {
   if (diffWeeks < 4) return `${diffWeeks} w`
   return `${Math.max(1, diffMonths)} m`
 }
+
+/** When an agent last ran, for Background tasks and Live notes: "Never" until it has (2026-12-10: each page had its own copy). */
+export function formatLastRanLabel(iso: string | null | undefined): string {
+  if (!iso) return "Never"
+  return formatRelativeTime(iso) || "Never"
+}

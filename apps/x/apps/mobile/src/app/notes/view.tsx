@@ -10,6 +10,7 @@ import { ChatMarkdown } from '@/components/markdown';
 import { useConnection } from '@/lib/connection';
 import { NOTE_LINK, noteToRenderable, splitFrontmatter } from '@/lib/note-markdown';
 import { useColors } from '@/theme/colors';
+import { SkeletonLines } from '@/components/skeleton';
 
 // A note from the paired Mac's knowledge folder. Reading renders it as a
 // document (wiki links open other notes, checkboxes, meeting transcripts —
@@ -183,7 +184,7 @@ export default function NoteViewScreen() {
           contentContainerStyle={styles.container}
         >
           {error && <Text selectable style={{ color: colors.destructive, marginBottom: 8 }}>{error}</Text>}
-          {note === null && !error ? <ActivityIndicator style={{ marginTop: 32 }} /> : null}
+          {note === null && !error ? <SkeletonLines title lines={8} style={{ marginTop: 8 }} /> : null}
           {note !== null && (
             <ChatMarkdown
               variant="document"

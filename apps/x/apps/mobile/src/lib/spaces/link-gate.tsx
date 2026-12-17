@@ -1,7 +1,7 @@
 import { useLocalSearchParams } from 'expo-router';
-import { ActivityIndicator, View } from 'react-native';
 import type { SpacesOrg } from './account';
 import { useSpacesAccount } from './account';
+import { SkeletonScreen } from '@/components/skeleton';
 
 // Where a link that opened the app may go (2026-11-10). A link that launches
 // the app arrives while sign-in is still loading and before the server record
@@ -19,8 +19,6 @@ export function useLinkServer(): 'wait' | 'home' | SpacesOrg {
 
 export function LinkWait() {
   return (
-    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-      <ActivityIndicator />
-    </View>
+    <SkeletonScreen />
   );
 }

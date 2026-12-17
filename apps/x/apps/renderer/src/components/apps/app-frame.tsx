@@ -5,6 +5,7 @@ import { appOpened } from '@/lib/analytics'
 import { AppDetail } from '@/components/apps/app-detail'
 import { PublishDialog } from '@/components/apps/publish-dialog'
 import { Button, IconButton } from '@/components/kit/button'
+import { PaneHeader } from '@/components/kit/page'
 
 // Full-height iframe on the app's own origin (spec §6.6). No sandbox attr —
 // per-app browser origins are the isolation boundary. Toolbar: back, reload,
@@ -53,7 +54,7 @@ export function AppFrame({ app, onBack }: { app: rowboatApp.AppSummary; onBack: 
 
   return (
     <div className="flex h-full flex-col">
-      <div className="rowboat-header flex shrink-0 items-center gap-2 border-b border-border px-3">
+      <PaneHeader className="gap-2 px-3">
         <Button
           variant="ghost"
           onClick={onBack}
@@ -103,7 +104,7 @@ export function AppFrame({ app, onBack }: { app: rowboatApp.AppSummary; onBack: 
         >
           <Info />
         </IconButton>
-      </div>
+      </PaneHeader>
       <div className="flex min-h-0 flex-1">
         <div className="relative min-w-0 flex-1">
           <iframe

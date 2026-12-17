@@ -57,7 +57,7 @@ export function ReasoningRow({
           {isStreaming ? (
             <Spinner size="xs" className="text-muted-foreground" />
           ) : (
-            <ChevronDownIcon className="size-3 text-muted-foreground/50 transition-transform group-data-[state=open]/row:rotate-180" />
+            <ChevronDownIcon className="size-3 text-ink-faint transition-transform group-data-[state=open]/row:rotate-180" />
           )}
         </span>
         {isStreaming ? (

@@ -12,11 +12,12 @@ const letterFor = (index: number): string => String.fromCharCode(65 + index);
 
 // Monochrome panel shared by the pending card and the settled Q&A card.
 const CARD_SHELL_CLASS =
-  "not-prose my-1.5 w-full rounded-xl border border-border/70 bg-muted/30 px-4 py-3 text-sm";
+  "my-1.5 w-full rounded-xl border border-border/70 bg-muted/30 px-4 py-3 text-sm";
 
 const CHOICE_ROW_CLASS =
   "-mx-1.5 flex items-center gap-2.5 px-1.5 py-[5px] text-left";
 
+// Exception (keys): an answer's letter, which lights up as it is chosen, not a shortcut's keycap.
 const LetterChip = ({ char, active, selected }: { char: string; active?: boolean; selected?: boolean }) => (
   <kbd
     className={cn(
@@ -37,7 +38,7 @@ const CircleAGlyph = () => (
   // Exception (kit/badge): a circled letter drawn in place of an icon, not a label.
   <span
     aria-hidden
-    className="flex size-4 shrink-0 items-center justify-center rounded-full border border-muted-foreground/50 font-mono text-2xs leading-none text-muted-foreground/70"
+    className="flex size-4 shrink-0 items-center justify-center rounded-full border border-muted-foreground/50 font-mono text-2xs leading-none text-muted-foreground"
   >
     A
   </span>
@@ -52,9 +53,9 @@ const QuestionLine = ({ question, counter }: { question: string; counter?: strin
     </p>
     <span className="mt-0.5 flex shrink-0 items-center gap-1.5">
       {counter && (
-        <span className="text-xs tabular-nums leading-4 text-muted-foreground/60">{counter}</span>
+        <span className="text-xs tabular-nums leading-4 text-muted-foreground">{counter}</span>
       )}
-      <MessageCircleQuestionMarkIcon aria-hidden className="size-4 shrink-0 text-muted-foreground/60" />
+      <MessageCircleQuestionMarkIcon aria-hidden className="size-4 shrink-0 text-ink-faint" />
     </span>
   </div>
 );
@@ -78,7 +79,7 @@ export const AskHumanSettled = ({ question, answer, skipped, isError = false }: 
       <p
         className={cn(
           "min-w-0 flex-1 whitespace-pre-wrap break-words leading-relaxed text-muted-foreground",
-          skipped && "italic text-muted-foreground/80",
+          skipped && "italic text-muted-foreground",
           isError && "text-destructive"
         )}
       >
@@ -312,7 +313,7 @@ export const AskHumanRequest = ({
         counter={progress ? `${progress.current} of ${progress.total}` : undefined}
       />
       {isMulti && (
-        <p className="mt-0.5 text-sm text-muted-foreground/70">Select all that apply</p>
+        <p className="mt-0.5 text-sm text-muted-foreground">Select all that apply</p>
       )}
 
       <div className="mt-2 pl-1">
@@ -333,7 +334,7 @@ export const AskHumanRequest = ({
                   className={cn(
                     CHOICE_ROW_CLASS,
                     // w-auto (2026-12-08, kit buttons): the row bleeds across -mx-1.5, which RowButton's w-full would cut short.
-                    "w-auto text-foreground/90",
+                    "w-auto text-foreground",
                     isSelected && "text-foreground"
                   )}
                 >

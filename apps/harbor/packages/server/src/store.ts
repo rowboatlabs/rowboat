@@ -166,6 +166,8 @@ export interface AssetRecord {
   state: 'live' | 'deleted';
   /** Present when the head version is binary. */
   blob?: BlobInfo;
+  /** The attribution of the change-set that produced the head version (listings only). */
+  lastEditedBy?: Attribution;
 }
 
 /** One version's stored data: exactly one side is populated (spec §6: one namespace, one log). */
@@ -304,9 +306,30 @@ export interface MessageSearchRow {
 
 /** An asset search hit: snippet present only for extracted-content matches. */
 export interface AssetSearchRow {
+  spaceId: string;
   record: AssetRecord;
   snippet?: string;
 }
+
+/**
+ * A thread in a search (2026-12-11): its root, how many of its messages
+ * matched, the newest one's id, and whether its name matched.
+ */
+export interface ThreadSearchRow {
+  root: Message;
+  matches: number;
+  bestId?: string;
+  titleMatch: boolean;
+  /** The newest match, else the root's last activity. */
+  at: string;
+}
+
+/**
+ * Where a search looks: one space, or every space a member is in, in this
+ * org (2026-12-10, the org's search). The member's spaces are worked out in
+ * the query itself, so no list of space ids crosses into the store.
+ */
+export type SearchScope = { spaceId: string } | { memberId: string };
 
 /** A member's row for one thread: the follow flag and the cursor (read state, 2026-09-09). */
 export interface ActivityQuery {
@@ -641,15 +664,18 @@ export interface Store {
   /** Stamps only (the backfill): derived data, no content change, no event. */
   restampMessage(spaceId: string, messageId: string, stamps: MentionStamps): Promise<void>;
 
-  // search — space-scoped, per kind (the contract categorizes; see
-  // protocol search.ts for ordering semantics). Tombstones never match
-  // (their bodies are blank); deleted assets are filtered, not de-indexed.
-  /** Body matches, newest first. */
-  searchMessages(spaceId: string, query: SearchQuery, limit: number): Promise<MessageSearchRow[]>;
+  // search — one space or a member's spaces (SearchScope), per kind (the
+  // contract categorizes; see protocol search.ts for ordering semantics).
+  // Tombstones never match (their bodies are blank); deleted assets are
+  // filtered, not de-indexed.
+  /** Body matches, newest first: by offset in one space, by postedAt across spaces. */
+  searchMessages(scope: SearchScope, query: SearchQuery, limit: number): Promise<MessageSearchRow[]>;
   /** Title matches, best first. */
-  searchTopics(spaceId: string, query: SearchQuery, limit: number): Promise<Topic[]>;
+  searchTopics(scope: SearchScope, query: SearchQuery, limit: number): Promise<Topic[]>;
   /** Live assets by extracted content or path; path matches rank first. */
-  searchAssets(spaceId: string, query: SearchQuery, limit: number): Promise<AssetSearchRow[]>;
+  searchAssets(scope: SearchScope, query: SearchQuery, limit: number): Promise<AssetSearchRow[]>;
+  /** Message matches grouped by thread, with the threads whose name matches: name matches first, then most matches, then newest. */
+  searchThreads(scope: SearchScope, query: SearchQuery, limit: number): Promise<ThreadSearchRow[]>;
 
   // reactions — per-(member, emoji) toggles on messages
   getReaction(spaceId: string, messageId: string, emoji: string, memberId: string): Promise<StoredReaction | undefined>;
@@ -792,6 +818,8 @@ export interface Store {
   /** A connector's own record for one thread (its shape is the connector's). */
   getConnectionThread(agentId: string, spaceId: string, threadRootId: string): Promise<unknown | undefined>;
   putConnectionThread(agentId: string, spaceId: string, threadRootId: string, data: unknown, at: string): Promise<void>;
+  /** The agents whose connector records name this platform workspace (Replicas workspace identity, 2026-12-10). */
+  findConnectionWorkspace(workspaceId: string): Promise<string[]>;
   /**
    * The space agent's turns (spec §8 The space agent, 2026-12-02): the agent
    * loop's append-only event list per turn. `create` is false when the turn

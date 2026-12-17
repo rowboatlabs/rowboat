@@ -1,32 +1,27 @@
 import { invokeSpace } from '@/lib/spaces-invoke'
-import { HuddleMessageCard } from '@/components/spaces/huddle-message'
-import { useHuddleCard } from '@/hooks/use-huddle-card'
 import { HuddleDoneLine, HuddleMoreLine, HuddleTaskCard } from '@/components/spaces/huddle-task-card'
 import { huddleDoneIn, parseHuddleMore, parseHuddleTasks, withHuddleMore, type HuddleTaskItem } from '@/lib/huddle-tasks'
 import { LOCAL_RUNTIME } from '@/lib/feature-flags'
 import { useSpaceAccess, JoinSpacePrompt } from '@/lib/spaces-access'
-import { MESSAGE_PROSE } from '@/components/spaces/message-prose'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Anchor, Archive, ArchiveRestore, CircleCheck, Timer, ArrowDown, ArrowUp, BellOff, BellRing, Check, Bot, ChevronRight, FileText, Hash, Link as LinkIcon, Lock, MessageSquareOff, MoreHorizontal, Maximize2, Minimize2, Paperclip, Pencil, Plus, ShieldAlert, Square, Tag, Unlink, X } from 'lucide-react'
+import { startTransition, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { flushSync } from 'react-dom'
+import { Anchor, Archive, ArchiveRestore, ArrowLeft, CircleCheck, ArrowDown, ArrowUp, BellOff, ChevronsDownUp, ChevronsUpDown, BellRing, Check, Bot, FileText, Link as LinkIcon, MessageSquareOff, MoreHorizontal, Maximize2, Minimize2, Paperclip, Pencil, Plus, ShieldAlert, Square, Tag, Unlink, X } from 'lucide-react'
+import { THREAD_KIND_ICON } from '@/lib/spaces-thread-kind'
 import type { spaces } from '@x/shared'
-import { mentionsAnyone, messageUrl } from '@x/shared/dist/spaces.js'
+import { mentionsAnyone, messageUrl, THREAD_PAGE_WEB, threadLanding } from '@x/shared/dist/spaces.js'
 import { copySpacesLink } from '@/lib/spaces-copy-link'
+import { cn } from '@/lib/utils'
 import { Badge } from '@/components/kit/badge'
-import { Button, IconButton, Pressable, RowButton, TextButton } from '@/components/kit/button'
+import { Button, IconButton, RowButton } from '@/components/kit/button'
 import { Input } from '@/components/kit/input'
 import {
-    DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
+    DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger,
 } from '@/components/kit/dropdown-menu'
 import { ArtifactsSummary } from '@/components/spaces/artifacts'
 import { AttachDocumentDialog } from '@/components/spaces/attach-document-dialog'
-import { AgentMark, MemberAvatar, MemberProfilePopover } from '@/components/spaces/atoms'
 import { Composer, type AgentOptions } from '@/components/spaces/composer'
 import { ForwardDialog } from '@/components/spaces/forward-dialog'
 import { MemberName, MemberText } from '@/components/spaces/member-text'
-import { CalendarCard } from '@/components/spaces/calendar-card'
-import { TaskCard } from '@/components/spaces/task-card'
-import { ChartProposalCard } from '@/components/spaces/chart-proposal-card'
-import { SpaceMarkdown } from '@/components/spaces/space-markdown'
 import { MessageRow, NewDivider, TypingIndicator } from '@/components/spaces/message-row'
 import { AgentActivity } from '@/components/spaces/invocation-lines'
 import { useAgentsAtWork } from '@/hooks/use-message-invocations'
@@ -50,22 +45,23 @@ import { AutoBanner } from '@/components/spaces/auto-banner'
 import { FindBanner } from '@/components/spaces/find-banner'
 // The Spaces toast queue has no renderer; sonner is what the person sees.
 import { toast as notify } from '@/components/kit/toast'
-import { applyReaction, artifactsForThread, isContinuation, mergeMessages, sessionArchiveLabel, threadLabelOf, threadTitleOf, withArchived } from '@/lib/spaces-conventions'
+import { artifactsForThread, isContinuation, isLongBody, mergeMessages, sessionArchiveLabel, threadLabelOf, threadTitleOf, withArchived } from '@/lib/spaces-conventions'
 import { sessionCommand } from '@/components/spaces/session-command'
 import { refreshMyThreads, sessionsOf, useMyThreads } from '@/lib/spaces-my-threads'
 import { consumeJump, jumpFailureMessage, resolveJumpOffset, scrollToMessage, subscribeJump, type JumpAnchor } from '@/lib/spaces-jump'
 import { PollDialogHost } from '@/components/spaces/poll-dialog'
-import { applyPollVote, myPollVotes, postPoll } from '@/lib/spaces-poll'
+import { postPoll } from '@/lib/spaces-poll'
 import { attributionLabel, formatFeedTime, resolveMentions, shortId } from '@/lib/spaces-presentation'
 import { formatScheduleTime, parseRemindArgs } from '@/lib/spaces-schedule'
 import { getThreadFollowState, getThreadReadState, markThreadRead, noteThread, noteThreadFollowState, useReadStateVersion, type ThreadFollowState } from '@/lib/spaces-read-state'
-import { toggleSaved, useSaved } from '@/lib/spaces-saved'
 import { maybeInvokeRowboat } from '@/lib/spaces-rowboat'
 import { openResponseChat } from '@/lib/spaces-response-chat'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import * as analytics from '@/lib/analytics'
 import { containsRowboatAddress } from '@/lib/spaces-mentions'
-import { Spinner } from '@/components/kit/page'
+import { LoadingState, PaneHeader, Spinner } from '@/components/kit/page'
+import { useConfirm } from '@/components/kit/use-confirm'
+import { useMessageActions } from './use-message-actions'
 
 // One flat thread (annotation model): the root on top, the artifacts it
 // produced, the replies, a reply composer. A Discussion is the same pane with
@@ -77,10 +73,20 @@ import { Spinner } from '@/components/kit/page'
 const NEW_LINGER_MS = 5_000
 /** Clear delay after the fade starts — must outlast the divider's duration-700. */
 const NEW_FADE_MS = 800
+// How far from an end before its jump arrow shows: past a small nudge, not a whole screen (2026-12-12).
+const EDGE_JUMP_PX = 300
+/**
+ * The first frame mounts only the newest replies, as the stream does with its
+ * first-paint cap: every body is markdown, and 60 long replies took ~0.75s to
+ * open (2026-12-14, the follow-up in #1692). The rest mount right after.
+ */
+const FIRST_PAINT_REPLIES = 16
+
+const EXPAND_LONG_KEY = 'spaces.thread.expandLong'
 
 export function ThreadPane({
     org, space, rootMessageId, rootFromStream, topicFromStream, changeSets, entries, presence, memberNames,
-    showBack, onBack, expanded = false, onToggleExpanded, onCloseColumn, onOpenFile, onOpenSession, onOpenThread, onOpenThreadIn, artifactsRailOpen, onToggleArtifactsRail, onFolding, visible = true, taskId,
+    showBack, onBack, expanded = false, onToggleExpanded, onCloseColumn, onOpenFile, onOpenSession, onOpenThread, onOpenThreadIn, onOpenFiles, onFolding, visible = true, taskId,
 }: {
     org: OrgWithSpaces
     space: spaces.Space
@@ -107,8 +113,8 @@ export function ThreadPane({
     /** Opens a thread in any space of this org: /session jumps to sessions elsewhere (2026-11-05). */
     onOpenThreadIn?: (spaceId: string, rootMessageId: string) => void
     /** Whether the artifacts rail is showing; the summary line under the opener toggles it. */
-    artifactsRailOpen: boolean
-    onToggleArtifactsRail: () => void
+    /** Opens the pane listing the files this thread changed, in place of the thread. */
+    onOpenFiles: () => void
     /** Lets a parent (the rail) share the fold-busy state. */
     onFolding?: (busy: boolean) => void
     /** False while kept mounted but off screen (read mode, hidden Spaces view) — no presence, no read marks. */
@@ -121,6 +127,7 @@ export function ThreadPane({
      */
     taskId?: string
 }) {
+    const { confirm, dialog: confirmDialog } = useConfirm()
     const { member, writable } = useSpaceAccess()
     // The cached copy from the last open — plus any replies that streamed in
     // live while the pane was closed. Seeding paints the whole thread in the
@@ -128,6 +135,8 @@ export function ThreadPane({
     // snapshot (live replies grafted without a full fetch) paints too, but
     // doesn't count as loaded — earlier replies may still be missing.
     const [seeded] = useState(() => getThreadSnapshot(org.id, space.id, rootMessageId))
+    // Standing alone, the header has no rule until the replies scroll under it (2026-12-11).
+    const [scrolled, setScrolled] = useState(false)
     const [root, setRoot] = useState<spaces.Message | null>(rootFromStream ?? seeded?.root ?? null)
     const [topic, setTopic] = useState<spaces.Topic | null>(topicFromStream ?? seeded?.topic ?? null)
     const [messages, setMessages] = useState<ChatMessage[]>(seeded?.messages ?? [])
@@ -160,6 +169,18 @@ export function ThreadPane({
     const contentRef = useRef<HTMLDivElement | null>(null)
     /** null = following the tail; a number = where the reader parked (kept across hide/show). */
     const parkedTopRef = useRef<number | null>(null)
+    // False for the first frame that has replies: only the newest
+    // FIRST_PAINT_REPLIES rows mount. Then the rest mount as a TRANSITION, so
+    // React time-slices them instead of blocking input. They prepend above the
+    // viewport and the tail pin keeps the bottom in view. The pane is keyed by
+    // its thread, so a new thread starts capped again.
+    const [allReplies, setAllReplies] = useState(false)
+    const hasReplies = messages.length > 0
+    useEffect(() => {
+        if (allReplies || !hasReplies) return
+        const raf = requestAnimationFrame(() => startTransition(() => setAllReplies(true)))
+        return () => cancelAnimationFrame(raf)
+    }, [allReplies, hasReplies])
     /** Composer prefill (quote-reply, mention-from-profile); a new nonce re-applies it. */
     const [seed, setSeed] = useState<{ text: string; nonce: number; append?: boolean } | null>(null)
     const { onType } = usePresenceSender(org.id, space.id, rootMessageId, visible && member)
@@ -351,7 +372,7 @@ export function ThreadPane({
         const detachedAt = hasMoreAfterRef.current ? newestOffset(messagesRef.current, 0) : null
         const gen = windowGenRef.current
         void invokeSpace('spaces:listThread', {
-                orgId: org.id, spaceId: space.id, rootMessageId, ...(detachedAt !== null ? { afterOffset: detachedAt } : {}),
+                orgId: org.id, spaceId: space.id, rootMessageId, limit: THREAD_PAGE_WEB, ...(detachedAt !== null ? { afterOffset: detachedAt } : {}),
             })
             .then((res) => {
                 if (cancelled) return
@@ -378,6 +399,10 @@ export function ThreadPane({
                     setHasMore(res.hasMore)
                 }
                 setLoaded(true)
+                if (!landedRef.current) {
+                    landedRef.current = true
+                    landOnFirstUnread(res)
+                }
                 if (member && visibleRef.current) markThreadRead(org.id, space.id, rootMessageId, newestOffset(res.messages, res.root.offset))
             })
             .catch(() => {})
@@ -410,18 +435,19 @@ export function ThreadPane({
     const loadOlderReplies = async () => {
         const oldest = messages.find((m) => !m.pending && !m.failed)
         if (!oldest || loadingOlder) return
+        setAllReplies(true)
         setLoadingOlder(true)
         const gen = windowGenRef.current
         try {
             const res = await invokeSpace('spaces:listThread', {
-                orgId: org.id, spaceId: space.id, rootMessageId, beforeOffset: oldest.offset,
+                orgId: org.id, spaceId: space.id, rootMessageId, beforeOffset: oldest.offset, limit: THREAD_PAGE_WEB,
             })
             if (gen !== windowGenRef.current) return
             setMessages((prev) => mergeMessages(prev, res.messages))
             oldestLoadedRef.current = res.messages[0]?.offset ?? oldestLoadedRef.current
             setHasMore(res.hasMore)
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not load earlier replies', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not load earlier replies')
         } finally {
             setLoadingOlder(false)
         }
@@ -434,7 +460,7 @@ export function ThreadPane({
         const gen = windowGenRef.current
         try {
             const res = await invokeSpace('spaces:listThread', {
-                orgId: org.id, spaceId: space.id, rootMessageId, afterOffset: newest,
+                orgId: org.id, spaceId: space.id, rootMessageId, afterOffset: newest, limit: THREAD_PAGE_WEB,
             })
             if (gen !== windowGenRef.current) return
             setMessages((prev) => mergeMessages(prev, res.messages))
@@ -451,11 +477,11 @@ export function ThreadPane({
     // the bottom pin takes over again. Sends go through here first — an
     // optimistic reply belongs at the tail the reader would otherwise not see.
     const [snapping, setSnapping] = useState(false)
-    const snapToLatest = async () => {
+    const snapToLatest = async (opts?: { glide?: boolean }) => {
         if (!hasMoreAfterRef.current) return
         setSnapping(true)
         try {
-            const res = await invokeSpace('spaces:listThread', { orgId: org.id, spaceId: space.id, rootMessageId })
+            const res = await invokeSpace('spaces:listThread', { orgId: org.id, spaceId: space.id, rootMessageId, limit: THREAD_PAGE_WEB })
             windowGenRef.current += 1
             noteNewestPage(res)
             setMessages(res.messages)
@@ -463,9 +489,15 @@ export function ThreadPane({
             setHasMore(res.hasMore)
             setDetached(false)
             setNewerCount(0)
-            parkedTopRef.current = null
+            if (opts?.glide) {
+                // Held off the tail until the glide lands (see glideOnLandRef).
+                parkedTopRef.current = 0
+                glideOnLandRef.current = true
+            } else {
+                parkedTopRef.current = null
+            }
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not load the latest replies', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not load the latest replies')
         } finally {
             setSnapping(false)
         }
@@ -487,6 +519,40 @@ export function ThreadPane({
     // a window that still lacks it after that is a real miss — give up.
     const pendingJumpRef = useRef<{ anchor: JumpAnchor; sought: boolean; settled: boolean } | null>(null)
     const [jumpNonce, setJumpNonce] = useState(0)
+    // Opening lands on your first unread reply, the same rule as the phone
+    // (2026-12-15, threadLanding): a jump to it, once the newest page has
+    // answered. Further back than that page, its page is read around your mark
+    // and replaces the window, detached like any jump. Nothing moves once you
+    // have scrolled, or when a jump already claimed the landing.
+    const landedRef = useRef(false)
+    const landOnFirstUnread = (res: spaces.SpacesThreadPage) => {
+        const where = threadLanding(res, org.memberId)
+        if (where.kind === 'latest' || pendingJumpRef.current || parkedTopRef.current !== null) return
+        const jumpTo = (message: spaces.Message | undefined) => {
+            if (!message || pendingJumpRef.current || parkedTopRef.current !== null) return
+            pendingJumpRef.current = { anchor: { messageId: message.id, offset: message.offset }, sought: false, settled: false }
+            setJumpNonce((n) => n + 1)
+        }
+        if (where.kind === 'reply') {
+            jumpTo(res.messages.find((m) => m.offset === where.offset))
+            return
+        }
+        const gen = windowGenRef.current
+        void invokeSpace('spaces:listThread', {
+            orgId: org.id, spaceId: space.id, rootMessageId, aroundOffset: where.offset, limit: THREAD_PAGE_WEB,
+        }).then((around) => {
+            if (gen !== windowGenRef.current || pendingJumpRef.current || parkedTopRef.current !== null) return
+            const first = around.messages.find((m) => m.offset >= where.offset && !m.deletedAt && m.author.memberId !== org.memberId)
+            if (!first) return
+            windowGenRef.current += 1
+            setMessages(around.messages)
+            oldestLoadedRef.current = around.messages[0]?.offset ?? null
+            setHasMore(around.hasMore)
+            setDetached(around.hasMoreAfter ?? false)
+            setNewerCount(0)
+            jumpTo(first)
+        }).catch(() => {})
+    }
     useEffect(() => {
         if (!visible) return
         const attempt = () => {
@@ -503,6 +569,14 @@ export function ThreadPane({
         if (!jump) return
         const el = scrollRef.current
         if (!el) return
+        // Every reply first, even when the target is in the newest rows: the
+        // rest would prepend a frame after the landing, with the tail pin let
+        // go, and push the target out of view. This effect runs again once
+        // they have mounted.
+        if (!allReplies) {
+            setAllReplies(true)
+            return
+        }
         const done = () => {
             setTimeout(() => {
                 if (pendingJumpRef.current === jump) pendingJumpRef.current = null
@@ -517,7 +591,7 @@ export function ThreadPane({
         if (!loaded) return
         if (jump.settled) {
             // The org sent the window around it and the row still isn't rendered: deleted, or not a reply here.
-            if (messages.some((m) => m.id === jump.anchor.messageId)) toast('That message is no longer here', 'info')
+            if (messages.some((m) => m.id === jump.anchor.messageId)) toast('That message is no longer here')
             done()
             return
         }
@@ -527,7 +601,7 @@ export function ThreadPane({
             try {
                 const offset = await resolveJumpOffset(org.id, space.id, jump.anchor)
                 const res = await invokeSpace('spaces:listThread', {
-                    orgId: org.id, spaceId: space.id, rootMessageId, aroundOffset: offset,
+                    orgId: org.id, spaceId: space.id, rootMessageId, aroundOffset: offset, limit: THREAD_PAGE_WEB,
                 })
                 if (pendingJumpRef.current !== jump) return
                 windowGenRef.current += 1
@@ -542,12 +616,12 @@ export function ThreadPane({
                 setJumpNonce((n) => n + 1)
             } catch (err) {
                 if (pendingJumpRef.current !== jump) return
-                toast(jumpFailureMessage(err), 'info')
+                toast(jumpFailureMessage(err))
                 pendingJumpRef.current = null
             }
         })()
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [jumpNonce, loaded, messages.length])
+    }, [jumpNonce, loaded, messages.length, allReplies])
 
     // Opening lands on the newest replies: the bottom, pinned before paint (a
     // layout effect — no flash of the top). The pin is not one-shot: bodies
@@ -578,13 +652,85 @@ export function ThreadPane({
     const pinBottom = () => {
         const el = scrollRef.current
         if (el && parkedTopRef.current === null && !pendingJumpRef.current && !hasMoreAfterRef.current) el.scrollTop = el.scrollHeight
+        updateEdges()
     }
+    // Jump arrows (2026-12-12): a long thread is a long scroll to either end —
+    // a quiet up/down pair in the corner, each shown only while its end is out
+    // of reach. Down while detached is the "Jump to latest" pill's job.
+    const [edges, setEdges] = useState({ farFromTop: false, farFromBottom: false })
+    const updateEdges = () => {
+        const el = scrollRef.current
+        if (!el) return
+        const farFromTop = el.scrollTop > EDGE_JUMP_PX
+        const farFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight > EDGE_JUMP_PX
+        setEdges((prev) => (prev.farFromTop === farFromTop && prev.farFromBottom === farFromBottom ? prev : { farFromTop, farFromBottom }))
+    }
+    // The arrows glide rather than teleport (2026-12-13). Native smooth
+    // scroll lost to onScroll: its first frame still read as "at the bottom",
+    // re-pinned the tail and snapped back — so while the glide runs, onScroll
+    // and pinBottom stand aside, and any wheel/touch/pointer cancels it.
+    const glideRef = useRef<number | null>(null)
+    const cancelGlide = () => {
+        if (glideRef.current !== null) cancelAnimationFrame(glideRef.current)
+        glideRef.current = null
+    }
+    useEffect(() => cancelGlide, [])
+    // dest: 'bottom' re-joins the tail on landing; a number (or one
+    // re-read per frame) is the reader's own spot.
+    const glideTo = (dest: 'top' | 'bottom' | (() => number)) => {
+        const el = scrollRef.current
+        if (!el) return
+        cancelGlide()
+        const max = () => el.scrollHeight - el.clientHeight
+        const target = () =>
+            dest === 'top' ? 0 : dest === 'bottom' ? max() : Math.max(0, Math.min(max(), dest()))
+        const from = el.scrollTop
+        const done = () => {
+            glideRef.current = null
+            el.scrollTop = dest === 'bottom' ? el.scrollHeight : target()
+            parkedTopRef.current = dest === 'bottom' ? null : el.scrollTop
+            updateEdges()
+        }
+        const distance = Math.abs(target() - from)
+        if (distance < 1 || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return done()
+        const duration = Math.min(700, Math.max(250, distance / 4))
+        const start = performance.now()
+        parkedTopRef.current = from
+        const step = (now: number) => {
+            const t = Math.min(1, (now - start) / duration)
+            const eased = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2
+            // Re-read the target each frame: the bottom moves as replies land.
+            el.scrollTop = from + (target() - from) * eased
+            parkedTopRef.current = el.scrollTop
+            if (t < 1) glideRef.current = requestAnimationFrame(step)
+            else done()
+        }
+        glideRef.current = requestAnimationFrame(step)
+    }
+    // The "Jump to latest" pill swaps the window for the head page, so there
+    // is nothing between here and there to scroll through: it lands a
+    // viewport above the bottom and glides the rest, set by snapToLatest
+    // and claimed once the new page has committed.
+    const glideOnLandRef = useRef(false)
+    useLayoutEffect(() => {
+        const el = scrollRef.current
+        if (!glideOnLandRef.current || !el || hasMoreAfter) return
+        glideOnLandRef.current = false
+        el.scrollTop = Math.max(0, el.scrollHeight - 2 * el.clientHeight)
+        glideTo('bottom')
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [messages, hasMoreAfter])
+    const scrollToOldest = () => {
+        setAllReplies(true)
+        glideTo('top')
+    }
+    const scrollToNewest = () => glideTo('bottom')
     // An agent at work has its row at the end of the thread; its own typing would say it twice (2026-12-07).
     const agentsAtWork = useAgentsAtWork(rootMessageId)
     const typingIds = (presence.typing.get(rootMessageId) ?? []).filter((id) => !agentsAtWork.includes(id))
     const typingCount = typingIds.length
     // hasMoreAfter: re-attaching (the snap back to latest) pins the head page's bottom.
-    useLayoutEffect(pinBottom, [loaded, root?.id, messages.length, spinningAgents.length, permissionWait.length, typingCount, agentsAtWork.length, hasMoreAfter])
+    useLayoutEffect(pinBottom, [loaded, root?.id, messages.length, spinningAgents.length, permissionWait.length, typingCount, agentsAtWork.length, hasMoreAfter, allReplies])
     useEffect(() => {
         const el = scrollRef.current
         const content = contentRef.current
@@ -626,10 +772,17 @@ export function ThreadPane({
     }
     const jumpToNew = () => {
         setNewJumped(true)
+        // The divider may sit in the rows not yet mounted.
+        if (!allReplies) flushSync(() => setAllReplies(true))
         const el = scrollRef.current
-        el?.querySelector<HTMLElement>('[data-new-divider]')?.scrollIntoView({ block: 'center' })
-        // The reader's own spot now — the tail pin lets go.
-        if (el) parkedTopRef.current = el.scrollTop
+        const divider = el?.querySelector<HTMLElement>('[data-new-divider]')
+        if (!el || !divider) return
+        // Glides to the divider, centered (the reader's own spot: the tail pin lets go).
+        glideTo(() => {
+            const box = el.getBoundingClientRect()
+            const row = divider.getBoundingClientRect()
+            return el.scrollTop + row.top - box.top - (el.clientHeight - row.height) / 2
+        })
     }
     useEffect(() => {
         if (!visible || !loaded || !hasNewLine || newFading) return
@@ -653,7 +806,6 @@ export function ThreadPane({
     }
 
     /** What @rowboat and sessions call this conversation. */
-    const rootCard = useHuddleCard(root)
     const threadLabel = threadTitleOf(topic, root)
 
     // Follow and notify (2026-12-07, "follow and notify" in rowboat; YouTube's
@@ -674,7 +826,7 @@ export function ThreadPane({
             noteThreadFollowState(org.id, space.id, rootMessageId, res.state ?? (res.following ? 'notify' : 'followed'), res.readOffset)
         } catch (err) {
             noteThreadFollowState(org.id, space.id, rootMessageId, previous, current?.readOffset ?? null)
-            toast(err instanceof Error ? err.message : 'Could not update following', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not update following')
         }
     }
 
@@ -728,7 +880,7 @@ export function ThreadPane({
                     // A jump swept the row away meanwhile: say so rather than lose the words.
                     if (!prev.some((m) => m.id === pending.id)) {
                         const flat = body.replace(/\s+/g, ' ').trim()
-                        toast(`Could not send: “${flat.length > 60 ? `${flat.slice(0, 59)}…` : flat}”`, 'error')
+                        toast.error(`Could not send: “${flat.length > 60 ? `${flat.slice(0, 59)}…` : flat}”`)
                         return prev
                     }
                     return prev.map((m) => (m.id === pending.id ? { ...m, pending: false, failed: true } : m))
@@ -754,55 +906,27 @@ export function ThreadPane({
             analytics.spacesFoldRequested()
             maybeInvokeRowboat(org, space, { rootMessageId, label: threadLabel }, result.message.id, body)
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not ask Rowboat', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not ask Rowboat')
         } finally {
             setFolding(false)
             onFolding?.(false)
         }
     }
 
-    // Toggle: add when the viewer isn't in the group yet, remove when they are.
-    // Optimistic like the stream's — the chip moves on click, the org reconciles.
-    const toggleReaction = async (message: spaces.Message, emoji: string) => {
-        const mine = (message.reactions ?? []).find((g) => g.emoji === emoji)?.memberIds.includes(org.memberId)
-        const action = mine ? 'remove' : 'add'
-        const fold_ = (m: spaces.Message) => ({ ...m, reactions: applyReaction(m.reactions, { emoji, memberId: org.memberId, action: action === 'add' ? 'added' : 'removed' }) })
-        if (message.id === root?.id) setRoot(fold_(root))
-        else setMessages((prev) => prev.map((m) => (m.id === message.id ? fold_(m) : m)))
-        try {
-            const { message: updated } = await invokeSpace('spaces:reactToMessage', {
-                orgId: org.id, spaceId: space.id, messageId: message.id, emoji, action,
-            })
-            if (updated.id === root?.id) setRoot(updated)
-            else setMessages((prev) => prev.map((m) => (m.id === updated.id ? updated : m)))
-            analytics.spacesReactionToggled({ action })
-        } catch (err) {
+
+
+
+
+    // The conversation's actions, shared with the stream (use-message-actions.ts, 2026-12-12). This pane
+    // keeps its replies in `messages` and its opening message in `root`, which takes them too.
+    const actions = useMessageActions({
+        org, spaceId: space.id, memberNames, spaceNames, confirm,
+        apply: (message) => {
             if (message.id === root?.id) setRoot(message)
             else setMessages((prev) => prev.map((m) => (m.id === message.id ? message : m)))
-            toast(err instanceof Error ? err.message : 'Could not react', 'error')
-        }
-    }
-
-    // Quote-reply, mirroring the stream's: the quoted copy seeds the reply
-    // composer — plain markdown on the wire; image embeds drop, names not ids.
-    const quoteReply = (message: spaces.Message) => {
-        const name = message.author.slack?.name ?? memberNames.get(message.author.memberId) ?? message.author.memberId
-        const text = resolveMentions(message.body, memberNames, spaceNames).replace(/!\[[^\]]*\]\([^)]*\)/g, '').trim()
-        if (!text) return
-        const quote = text.split('\n').map((l) => `> ${l}`).join('\n')
-        setSeed({ text: `${quote}\n> — ${name}\n\n`, nonce: Date.now() })
-    }
-
-    // Saved-for-later: personal, local; the row menu needs the membership.
-    const savedList = useSaved(org.id, space.id)
-    const savedIds = useMemo(() => new Set(savedList.map((s) => s.messageId)), [savedList])
-    const toggleSave = (message: spaces.Message) => {
-        const nowSaved = toggleSaved(org.id, space.id, message)
-        toast(nowSaved ? 'Saved for later' : 'Removed from saved', 'success')
-    }
-
-    /** The message being forwarded — non-null renders the destination dialog. */
-    const [forwarding, setForwarding] = useState<spaces.Message | null>(null)
+        },
+        seed: (text) => setSeed({ text, nonce: Date.now() }),
+    })
 
     /** Opens the poll dialog (state lives in PollDialogHost — see its doc). */
     const openPollRef = useRef<(() => void) | null>(null)
@@ -814,100 +938,16 @@ export function ThreadPane({
             noteThread(org.id, space.id, rootMessageId, { following: true, readOffset: posted.offset, lastReplyOffset: posted.offset })
             analytics.spacesMessagePosted({ kind: 'topic', mentionsRowboat: false })
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not post the poll', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not post the poll')
             throw err
         }
     }
 
-    /** Replace one message in place (the folded result of a poll call). */
-    const reconcile = (updated: spaces.Message) =>
-        setMessages((prev) => prev.map((m) => (m.id === updated.id ? updated : m)))
 
-    // Poll votes, mirroring general's: optimistic fold, confirm, revert on failure.
-    const votePoll = async (message: spaces.Message, answerIds: number[]) => {
-        if (!message.poll || answerIds.length === 0) return
-        let optimistic = message.poll
-        for (const answerId of answerIds) {
-            optimistic = applyPollVote(optimistic, { answerId, memberId: org.memberId, action: 'added' })
-        }
-        reconcile({ ...message, poll: optimistic })
-        try {
-            let updated: spaces.Message | undefined
-            for (const answerId of answerIds) {
-                const res = await invokeSpace('spaces:votePoll', {
-                    orgId: org.id, spaceId: space.id, messageId: message.id, answerId, action: 'add',
-                })
-                updated = res.message
-            }
-            if (updated) reconcile(updated)
-        } catch (err) {
-            reconcile(message)
-            toast(err instanceof Error ? err.message : 'Could not vote', 'error')
-        }
-    }
 
-    const removePollVote = async (message: spaces.Message) => {
-        if (!message.poll) return
-        const mine = myPollVotes(message.poll, org.memberId)
-        if (mine.length === 0) return
-        let optimistic = message.poll
-        for (const answerId of mine) {
-            optimistic = applyPollVote(optimistic, { answerId, memberId: org.memberId, action: 'removed' })
-        }
-        reconcile({ ...message, poll: optimistic })
-        try {
-            let updated: spaces.Message | undefined
-            for (const answerId of mine) {
-                const res = await invokeSpace('spaces:votePoll', {
-                    orgId: org.id, spaceId: space.id, messageId: message.id, answerId, action: 'remove',
-                })
-                updated = res.message
-            }
-            if (updated) reconcile(updated)
-        } catch (err) {
-            reconcile(message)
-            toast(err instanceof Error ? err.message : 'Could not remove the vote', 'error')
-        }
-    }
 
-    const endPoll = async (message: spaces.Message) => {
-        if (!window.confirm('End this poll now? Voting stops immediately.')) return
-        try {
-            const { message: updated } = await invokeSpace('spaces:endPoll', {
-                orgId: org.id, spaceId: space.id, messageId: message.id,
-            })
-            reconcile(updated)
-        } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not end the poll', 'error')
-        }
-    }
 
-    // Optimistic rewrite, mirroring the stream's.
-    const editMessage = async (message: spaces.Message, body: string) => {
-        setMessages((prev) => prev.map((m) => (m.id === message.id ? { ...m, body, editedAt: new Date().toISOString() } : m)))
-        try {
-            const { message: updated } = await invokeSpace('spaces:editMessage', {
-                orgId: org.id, spaceId: space.id, messageId: message.id, body,
-            })
-            setMessages((prev) => prev.map((m) => (m.id === updated.id ? updated : m)))
-        } catch (err) {
-            setMessages((prev) => prev.map((m) => (m.id === message.id ? message : m)))
-            toast(err instanceof Error ? err.message : 'Could not edit', 'error')
-        }
-    }
 
-    const deleteMessage = async (message: spaces.Message) => {
-        if (!window.confirm('Delete this message? This cannot be undone.')) return
-        try {
-            const { message: deleted } = await invokeSpace('spaces:deleteMessage', {
-                orgId: org.id, spaceId: space.id, messageId: message.id,
-            })
-            setMessages((prev) => prev.map((m) => (m.id === deleted.id ? deleted : m)))
-            analytics.spacesMessageDeleted()
-        } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not delete', 'error')
-        }
-    }
 
     // Topic lifecycle — every action is a one-row op on the annotation; the
     // messages are untouchable by construction.
@@ -923,7 +963,7 @@ export function ThreadPane({
                 ingestTopic(org.id, space.id, res.topic)
             }
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not update the discussion', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not update the discussion')
         }
     }
 
@@ -939,7 +979,7 @@ export function ThreadPane({
             ingestTopic(org.id, space.id, res.topic)
             analytics.spacesTopicStarted()
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not create the discussion', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not create the discussion')
         }
     }
 
@@ -952,7 +992,7 @@ export function ThreadPane({
             updateStreamMessage(org.id, space.id, res.root)
             if (res.root.session) void refreshMyThreads(org.id)
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not archive the thread', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not archive the thread')
         }
     }
 
@@ -965,7 +1005,7 @@ export function ThreadPane({
             updateStreamMessage(org.id, space.id, res.root)
             void refreshMyThreads(org.id)
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not update the session', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not update the session')
         }
     }
     const mySessions = sessionsOf(useMyThreads(org.id).threads)
@@ -1007,9 +1047,9 @@ export function ThreadPane({
         try {
             const { sessionId } = await invokeSpace('spaces:topicSession', { orgId: org.id, spaceId: space.id, threadRootId: rootMessageId })
             if (sessionId && onOpenSession) onOpenSession(sessionId)
-            else if (!sessionId) toast('No agent session for this thread yet', 'info')
+            else if (!sessionId) toast('No agent session for this thread yet')
         } catch {
-            toast('Could not open the agent session', 'error')
+            toast.error('Could not open the agent session')
         }
     }
 
@@ -1017,6 +1057,17 @@ export function ThreadPane({
     // it, not merely the thread's session (see lib/spaces-response-chat.ts).
     const openResponse = (message: spaces.Message) => {
         if (onOpenSession) void openResponseChat({ orgId: org.id, spaceId: space.id, message, onOpenSession })
+    }
+
+    // "Expand all" (2026-12-14, Arjun in rowboat): long messages open in full
+    // instead of behind "Show more". The reader's choice, remembered across threads.
+    const [expandLong, setExpandLong] = useState(() => {
+        try { return localStorage.getItem(EXPAND_LONG_KEY) === '1' } catch { return false }
+    })
+    const toggleExpandLong = () => {
+        const next = !expandLong
+        setExpandLong(next)
+        try { localStorage.setItem(EXPAND_LONG_KEY, next ? '1' : '0') } catch { /* storage is off: the choice lasts the session */ }
     }
 
     // Whether an agent session exists for this thread — powers the header's
@@ -1045,9 +1096,9 @@ export function ThreadPane({
         setStopping(true)
         try {
             const { stopped } = await invokeSpace('spaces:stopRowboat', { orgId: org.id, spaceId: space.id, threadRootId: rootMessageId })
-            if (!stopped) toast('Nothing to stop — the run already finished', 'info')
+            if (!stopped) toast('Nothing to stop — the run already finished')
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not stop the run', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not stop the run')
         } finally {
             setStopping(false)
         }
@@ -1096,52 +1147,51 @@ export function ThreadPane({
                 spaceNames={spaceNames}
                 continuation={isContinuation(prev, message)}
                 selfMemberId={org.memberId}
-                onCopyLink={(m) => void copySpacesLink(messageUrl(org.address, space.id, m.id))}
-                onReact={(m, emoji) => void toggleReaction(m, emoji)}
-                onDelete={(m) => void deleteMessage(m)}
-                onEdit={(m, body) => void editMessage(m, body)}
-                onQuoteReply={quoteReply}
-                onForward={setForwarding}
-                onToggleSave={toggleSave}
-                saved={savedIds.has(message.id)}
+                {...actions.rowProps(message)}
                 onOpenResponseChat={onOpenSession ? openResponse : undefined}
                 onRetryFailed={retryFailed}
                 onDiscardFailed={discardFailed}
-                onVotePoll={(m, answerIds) => void votePoll(m, answerIds)}
-                onRemovePollVote={(m) => void removePollVote(m)}
-                onEndPoll={(m) => void endPoll(m)}
+                expandLong={expandLong}
                 dense
             />,
         )
         prev = isTasks ? undefined : message
     }
 
+    const hasLong = (!!root && isLongBody(root.body)) || visibleReplies.some((m) => isLongBody(m.body))
+
     const typingNames = typingIds.map((id) => memberNames.get(id) ?? id)
-    const parentName = root ? root.author.slack?.name ?? memberNames.get(root.author.memberId) ?? root.author.memberId : ''
     // Reply-to-activity-row provenance: the change-set this root answers.
     const anchorChange = root?.anchorChangeSetId ? changeSets.find((c) => c.id === root.anchorChangeSetId) ?? null : null
     const replyCountLabel = Math.max(visibleReplies.length, root?.replyCount ?? 0)
+    const earlierReplies = Math.max(replyCountLabel - visibleReplies.length, 0)
     // The header's title and its kind (2026-12-07): a plain thread is named by its first line.
-    const paneTitle = topic ? topic.title : session ? session.title : root ? resolveMentions(threadLabelOf(root.body), memberNames, spaceNames) : 'Thread'
+    // A plain thread is "Thread" (2026-12-11, "calm session view" in rowboat): its
+    // first line as the title (2026-12-07) repeated the message right below it.
+    // Under a task the root is hidden, so there its first line still names it.
+    const plainThread = !topic && !session && !taskId
+    const paneTitle = topic ? topic.title : session ? session.title : root && taskId ? resolveMentions(threadLabelOf(root.body), memberNames, spaceNames) : 'Thread'
     const kindLabel = topic ? 'Discussion' : session ? 'Session' : taskId ? 'Task' : null
 
     return (
         // Spaces redesign (2026-10-21): spaces-thread-pane slides the pane in from the right on mount.
         <div className="spaces-thread-pane flex h-full min-h-0 flex-col bg-background">
-            <div className="spaces-pane-header flex shrink-0 items-center gap-1.5 border-b border-border">
+            {confirmDialog}
+            {/* Standing alone (2026-12-11, "calm session view" in rowboat): no rule under
+                the header until the replies scroll beneath it, and a title a step larger.
+                Beside Messages the rule stays, level with that pane's. */}
+            <PaneHeader size="split" className={cn('gap-1.5', (showBack || expanded) && !scrolled && 'border-transparent')}>
                 {/* The header names the thread (2026-12-07, "thread name should be the main
-                    title" in rowboat): on its own, a breadcrumb back to the space
-                    ("<- Messages" read as confusing), then the name, then what kind of
-                    thread it is as a pill. */}
+                    title" in rowboat), then what kind of thread it is as a pill. On its
+                    own the pane leads with a back arrow (2026-12-11, "calm session view"
+                    in rowboat): the space's name already heads the window, and repeating
+                    it as a breadcrumb squeezed the title out of a narrow pane. */}
                 {showBack && (
-                    <>
-                        <Button type="button" variant="ghost" size="sm" onClick={onBack} tooltip={`Back to ${space.kind === 'direct' ? 'the conversation' : `#${space.name}`} (Esc)`}
-                            className="min-w-0 max-w-[12rem] shrink-0">
-                            {space.kind === 'direct' ? null : space.visibility === 'open' ? <Hash className="size-3.5 shrink-0" aria-hidden /> : <Lock className="size-3.5 shrink-0" aria-hidden />}
-                            <span className="truncate">{space.kind === 'direct' ? 'Conversation' : space.name}</span>
-                        </Button>
-                        <ChevronRight className="size-3.5 shrink-0 text-muted-foreground/70" aria-hidden />
-                    </>
+                    <IconButton size="sm" className="shrink-0" onClick={onBack}
+                        label={`Back to ${space.kind === 'direct' ? 'the conversation' : `#${space.name}`}`}
+                        tooltip={`Back to ${space.kind === 'direct' ? 'the conversation' : `#${space.name}`} (Esc)`}>
+                        <ArrowLeft />
+                    </IconButton>
                 )}
                 <span className="flex min-w-0 shrink items-center gap-2 pl-1">
                     {editingTitle !== null ? (
@@ -1157,13 +1207,14 @@ export function ThreadPane({
                             }}
                             onBlur={() => setEditingTitle(null)}
                             placeholder={titleFor === 'session' ? 'Session title' : topic ? 'Discussion goal' : 'What needs to get resolved?'}
-                            className="w-72 min-w-0 text-base"
+                            className={cn('w-72 min-w-0', showBack || expanded ? 'text-lg' : 'text-base')}
                         />
                     ) : (
-                        <span className="min-w-0 truncate text-base font-semibold text-foreground" title={paneTitle}>
+                        <span className={cn('min-w-0 truncate font-semibold text-foreground', showBack || expanded ? 'text-lg' : 'text-base')} title={paneTitle}>
                             {topic ? <MemberText text={topic.title} /> : session ? <MemberText text={session.title} /> : paneTitle}
                         </span>
                     )}
+                    {plainThread && space.kind !== 'direct' && <span className="min-w-0 truncate text-sm text-muted-foreground">#{space.name}</span>}
                     {kindLabel && <Badge size="md" pill className="shrink-0">{kindLabel}</Badge>}
                     {groups.length > 0 && <span className="shrink-0 text-sm text-muted-foreground">{groups.length} {groups.length === 1 ? 'file' : 'files'} changed</span>}
                 </span>
@@ -1210,23 +1261,10 @@ export function ThreadPane({
                             {followState === 'unfollowed' ? <Plus className="size-3.5" /> : <Check className="size-3.5" />}
                             <span>{followState === 'unfollowed' ? 'Follow' : 'Following'}</span>
                         </Button>
-                        <IconButton
-                            size="sm"
-                            disabled={!member} onClick={() => void setFollowState(following ? 'followed' : 'notify')}
-                            aria-pressed={following} label={following ? 'Notifications on' : 'Notifications off'}
-                            tooltip={following
-                                ? 'Notifications on: every reply here notifies you. Click to turn off'
-                                : 'Notify me of every reply here'}
-                        >
-                            {following ? <BellRing /> : <BellOff />}
-                        </IconButton>
+                        {/* The bell lives in the menu (2026-12-11, "calm session view" in rowboat):
+                            Following, the bell and End session sat side by side, and in a split
+                            pane they left the title three letters. */}
                     </>
-                )}
-                {session && !root?.archived && (
-                    <Button variant="ghost" size="xs" disabled={!writable} onClick={() => void archiveThread(true)}
-                        tooltip="End this session — it leaves your Sessions until a new reply reopens it">
-                        <CircleCheck className="size-3.5" /> End session
-                    </Button>
                 )}
                 {(topic ? topic.archived : root?.archived) && <Badge size="md">{session ? 'ended' : 'archived'}</Badge>}
                 <DropdownMenu>
@@ -1237,6 +1275,31 @@ export function ThreadPane({
                         <DropdownMenuItem onSelect={() => void copySpacesLink(messageUrl(org.address, space.id, rootMessageId))}>
                             <LinkIcon className="size-3.5 mr-2" /> Copy link
                         </DropdownMenuItem>
+                        {/* In the menu, not the header (2026-12-14, Arjun in rowboat): a header icon left a split pane's title three letters. */}
+                        {hasLong && (
+                            <DropdownMenuItem onSelect={toggleExpandLong}>
+                                {expandLong ? <ChevronsDownUp className="size-3.5 mr-2" /> : <ChevronsUpDown className="size-3.5 mr-2" />}
+                                {expandLong ? 'Collapse long messages' : 'Expand long messages'}
+                            </DropdownMenuItem>
+                        )}
+                        {root && (
+                            <DropdownMenuItem disabled={!member} onSelect={() => void setFollowState(following ? 'followed' : 'notify')}>
+                                {following ? <><BellOff className="size-3.5 mr-2" /> Turn off notifications</> : <><BellRing className="size-3.5 mr-2" /> Notify me of every reply</>}
+                            </DropdownMenuItem>
+                        )}
+                        <DropdownMenuSub>
+                            <DropdownMenuSubTrigger disabled={!writable || folding}>
+                                <Bot className="size-3.5 mr-2" /> Fold into a file
+                            </DropdownMenuSubTrigger>
+                            <DropdownMenuSubContent className="max-h-72 overflow-y-auto">
+                                {entries.length === 0 && <DropdownMenuItem disabled>No files in this space yet</DropdownMenuItem>}
+                                {entries.map((e) => (
+                                    <DropdownMenuItem key={e.id} onSelect={() => void fold({ assetId: e.id, path: e.path })}>
+                                        <FileText className="size-3.5 mr-2 text-muted-foreground" /> <code className="text-sm">{e.path}</code>
+                                    </DropdownMenuItem>
+                                ))}
+                            </DropdownMenuSubContent>
+                        </DropdownMenuSub>
                         <DropdownMenuSeparator />
                         {topic ? (
                             <>
@@ -1271,7 +1334,7 @@ export function ThreadPane({
                                     </DropdownMenuItem>
                                 </> : <>
                                     <DropdownMenuItem disabled={!writable} onClick={() => editTitle('session', root ? threadLabelOf(root.body) : '')}>
-                                        <Timer className="size-3.5 mr-2" /> Make this a session…
+                                        <THREAD_KIND_ICON.session className="size-3.5 mr-2" /> Make this a session…
                                     </DropdownMenuItem>
                                     <DropdownMenuItem disabled={!writable} onClick={() => editTitle('discussion', '')}>
                                         <Tag className="size-3.5 mr-2" /> Make this a discussion…
@@ -1314,23 +1377,30 @@ export function ThreadPane({
                         <X />
                     </IconButton>
                 )}
-            </div>
+            </PaneHeader>
 
             <div className="relative flex-1 min-h-0 flex flex-col">
             <div
                 ref={scrollRef}
-                className="flex-1 min-h-0 spaces-message-list overflow-y-auto py-2"
+                className={cn('flex-1 min-h-0 spaces-message-list overflow-y-auto', showBack || expanded ? 'pt-3 pb-2' : 'py-2')}
                 onWheel={() => {
+                    cancelGlide()
                     userScrollAtRef.current = performance.now()
                 }}
                 onTouchMove={() => {
+                    cancelGlide()
                     userScrollAtRef.current = performance.now()
                 }}
                 onPointerDown={() => {
+                    cancelGlide()
                     pointerDownRef.current = true
                 }}
                 onScroll={(e) => {
                     const el = e.currentTarget
+                    setScrolled(el.scrollTop > 0)
+                    updateEdges()
+                    // An arrow's glide owns the position until it lands.
+                    if (glideRef.current !== null) return
                     const fromBottom = el.scrollHeight - el.scrollTop - el.clientHeight
                     const userScroll = pointerDownRef.current || performance.now() - userScrollAtRef.current < 250
                     if (hasMoreAfter) {
@@ -1351,7 +1421,7 @@ export function ThreadPane({
                 }}
             >
                 <div ref={contentRef}>
-                {!loaded && !root && <div className="px-2 py-2 text-base text-muted-foreground">Loading…</div>}
+                {!loaded && !root && <LoadingState size="sm" />}
 
                 {/* Reply-to-activity-row provenance: the change this root answers. */}
                 {anchorChange && (
@@ -1372,76 +1442,49 @@ export function ThreadPane({
                         </div>
                     </RowButton>
                 )}
+                {/* The thread's opening message is a MessageRow (2026-12-12, "structure" in rowboat): it was drawn
+                    by hand here, so it had no hover bar and could not be reacted to, edited or deleted in its thread. */}
                 {root && !(taskId && root.task?.id === taskId) && (
-                    <div className="spaces-thread-root flex items-start gap-3">
-                        <MemberProfilePopover id={root.author.memberId}>
-                            {/* Exception (kit/button): an avatar; the face is the content. */}
-                            <Pressable type="button" aria-label={`${parentName}’s profile`} className="mt-0.5 shrink-0 cursor-pointer rounded-full">
-                                <MemberAvatar id={root.author.memberId} name={parentName} size="xl" />
-                            </Pressable>
-                        </MemberProfilePopover>
-                        <div className="min-w-0 flex-1">
-                            <div className="flex items-baseline gap-1.5 text-sm">
-                                <span className="text-base font-bold">
-                                    <MemberProfilePopover id={root.author.memberId}>
-                                        <TextButton type="button" variant="inherit" className="cursor-pointer">{parentName}</TextButton>
-                                    </MemberProfilePopover>
-                                </span>
-                                <AgentMark id={root.author.memberId} />
-                                {root.author.actingMode !== 'direct' && (
-                                    <span className="text-muted-foreground">via {root.author.agentName ?? 'agent'}</span>
-                                )}
-                                <span className="text-muted-foreground">{formatFeedTime(root.postedAt)} · in Messages</span>
-                            </div>
-                            <div className={MESSAGE_PROSE}>
-                                {root.deletedAt ? (
-                                    <span className="italic text-muted-foreground">This message was deleted</span>
-                                ) : root.calendarEntry ? (
-                                    // A calendar event's thread opens on its card, as the stream shows it (2026-11-28).
-                                    <CalendarCard entry={root.calendarEntry} />
-                                ) : root.task ? (
-                                    // A task's thread opens on its card, as the stream shows it (2026-12-01).
-                                    <TaskCard task={root.task} />
-                                ) : root.chartProposal ? (
-                                    // A chart proposal's thread opens on its card, as the stream shows it (2026-12-01).
-                                    <ChartProposalCard proposal={root.chartProposal} />
-                                ) : rootCard ? null : (
-                                    <SpaceMarkdown body={root.body} />
-                                )}
-                            </div>
-                            {!root.deletedAt && rootCard && <HuddleMessageCard card={rootCard} memberNames={memberNames} />}
-                        </div>
-                    </div>
+                    <MessageRow orgId={org.id} visible={visible} message={root} memberNames={memberNames} spaceNames={spaceNames}
+                        continuation={false} selfMemberId={org.memberId} onOpenResponseChat={onOpenSession ? openResponse : undefined}
+                        expandLong={expandLong} {...actions.rowProps(root)} />
                 )}
 
-                <ArtifactsSummary
+                {/* Only once there is something to show (2026-12-11, "calm session view" in
+                    rowboat): "No files changed here yet" and a Fold button opened every
+                    thread; Fold into a file lives in the ⋯ menu. */}
+                {(groups.length > 0 || workingAgents.length > 0) && <ArtifactsSummary
                     groups={groups}
                     working={workingAgents.length > 0}
-                    railOpen={artifactsRailOpen}
-                    onToggleRail={onToggleArtifactsRail}
+                    onOpenFiles={onOpenFiles}
                     entries={entries}
                     onFold={(file) => void fold(file)}
                     folding={folding}
-                />
+                />}
 
-                <div className="mx-5 flex items-center gap-2 pb-2 pt-4">
-                    <span className="text-xs font-medium text-muted-foreground">
-                        {replyCountLabel} {replyCountLabel === 1 ? 'reply' : 'replies'}
-                    </span>
-                    <span className="h-px flex-1 bg-border" />
-                    {hasMore && (
-                        <Button
-                            type="button"
-                            variant="ghost"
-                            size="xs"
-                            disabled={loadingOlder}
-                            onClick={() => void loadOlderReplies()}
-                        >
-                            {loadingOlder ? <Spinner size="xs" /> : null} show earlier replies
-                        </Button>
-                    )}
-                </div>
-                {rows}
+                {/* Between the opener and its replies, a quiet count (2026-12-11, "calm session
+                    view" in rowboat): small, aligned with the text, its hairline fading out like
+                    the day divider's. Without it the opener read as just another message. */}
+                {(replyCountLabel > 0 || hasMore) && (
+                    <div className="spaces-thread-count">
+                        <span className="text-xs font-semibold text-ink-secondary">
+                            {replyCountLabel} {replyCountLabel === 1 ? 'reply' : 'replies'}
+                        </span>
+                        {hasMore && (
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                size="xs"
+                                disabled={loadingOlder}
+                                onClick={() => void loadOlderReplies()}
+                                className="order-last"
+                            >
+                                {loadingOlder ? <Spinner size="xs" /> : null} {earlierReplies > 0 ? `Show ${earlierReplies} earlier ${earlierReplies === 1 ? 'reply' : 'replies'}` : 'Show earlier replies'}
+                            </Button>
+                        )}
+                    </div>
+                )}
+                {allReplies || rows.length <= FIRST_PAINT_REPLIES ? rows : rows.slice(rows.length - FIRST_PAINT_REPLIES)}
 
                 {/* Your agent is stopped, not working — it wants an answer. */}
                 {permissionWait.length > 0 && (
@@ -1471,7 +1514,7 @@ export function ThreadPane({
                                 <span key={memberId} className="flex items-center gap-1">
                                     <Button variant="outline" size="xs" pill tooltip="Open the agent chat for this thread" onClick={() => void openTopicSession()}>
                                         <Spinner size="xs" />{label}
-                                        <span className="font-medium text-[var(--stream-link)]">Open chat</span>
+                                        <span className="font-medium text-link">Open chat</span>
                                     </Button>
                                     <Button
                                         variant="destructive-ghost"
@@ -1506,6 +1549,20 @@ export function ThreadPane({
                     {newCount} new — jump to unread
                 </Button>
             )}
+            {(edges.farFromTop || (edges.farFromBottom && !hasMoreAfter)) && (
+                <div className="absolute right-3 bottom-3 z-20 flex flex-col gap-1 animate-in fade-in">
+                    {edges.farFromTop && (
+                        <IconButton variant="overlay" size="sm" round label="Jump to oldest" tooltip="Jump to oldest" onClick={scrollToOldest}>
+                            <ArrowUp />
+                        </IconButton>
+                    )}
+                    {edges.farFromBottom && !hasMoreAfter && (
+                        <IconButton variant="overlay" size="sm" round label="Jump to latest" tooltip="Jump to latest" onClick={scrollToNewest}>
+                            <ArrowDown />
+                        </IconButton>
+                    )}
+                </div>
+            )}
             {hasMoreAfter && (
                 // Detached: the newest replies are not in the window at all —
                 // the pill fetches them, with what arrived since when known.
@@ -1514,7 +1571,7 @@ export function ThreadPane({
                     variant="overlay"
                     size="sm"
                     pill
-                    onClick={() => void snapToLatest()}
+                    onClick={() => void snapToLatest({ glide: true })}
                     disabled={snapping}
                     className="absolute bottom-3 left-1/2 z-20 -translate-x-1/2 animate-in fade-in slide-in-from-bottom-2"
                 >
@@ -1535,8 +1592,8 @@ export function ThreadPane({
                     }}
                 />
             )}
-            {writable && forwarding && (
-                <ForwardDialog org={org} space={space} message={forwarding} memberNames={memberNames} onClose={() => setForwarding(null)} />
+            {writable && actions.forwarding && (
+                <ForwardDialog org={org} space={space} message={actions.forwarding} memberNames={memberNames} onClose={() => actions.setForwarding(null)} />
             )}
             {writable && <PollDialogHost openRef={openPollRef} onSubmit={createPoll} />}
             <FindBanner
@@ -1572,7 +1629,7 @@ export function ThreadPane({
                     await invokeSpace('spaces:schedule', {
                         orgId: org.id, spaceId: space.id, threadRootId: rootMessageId, body, at: at.toISOString(), kind: 'message',
                     })
-                    toast(`Scheduled — sends ${formatScheduleTime(at)}`, 'success')
+                    toast.success(`Scheduled — sends ${formatScheduleTime(at)}`)
                 }}
                 onCreatePoll={() => openPollRef.current?.()}
                 onType={onType}
@@ -1588,7 +1645,7 @@ export function ThreadPane({
                             const name = args.trim()
                             const file = entries.find((e) => e.state !== 'deleted' && (e.path === name || e.path.endsWith(`/${name}`)))
                             if (!file) {
-                                toast(`No file named ${name} in this space`, 'error')
+                                toast.error(`No file named ${name} in this space`)
                                 return
                             }
                             void fold({ assetId: file.id, path: file.path })
@@ -1641,16 +1698,16 @@ export function ThreadPane({
                         run: async (args: string) => {
                             const parsed = parseRemindArgs(args)
                             if (typeof parsed === 'string') {
-                                toast(parsed, 'info')
+                                toast(parsed)
                                 return
                             }
                             try {
                                 await invokeSpace('spaces:schedule', {
                                     orgId: org.id, spaceId: space.id, threadRootId: rootMessageId, body: parsed.text, at: parsed.at.toISOString(), kind: 'reminder',
                                 })
-                                toast(`Reminder set for ${formatScheduleTime(parsed.at)}`, 'success')
+                                toast.success(`Reminder set for ${formatScheduleTime(parsed.at)}`)
                             } catch (err) {
-                                toast(err instanceof Error ? err.message : 'Could not set the reminder', 'error')
+                                toast.error(err instanceof Error ? err.message : 'Could not set the reminder')
                             }
                         },
                     }] : []),
@@ -1662,9 +1719,9 @@ export function ThreadPane({
                                 const result = await invokeSpace('spaces:createInvite', { orgId: org.id, spaceIds: [space.id] })
                                 await navigator.clipboard.writeText(result.link)
                                 analytics.spacesInviteLinkCopied()
-                                toast('Invite link copied to clipboard', 'success')
+                                toast.success('Invite link copied to clipboard')
                             } catch (err) {
-                                toast(err instanceof Error ? err.message : 'Could not create an invite', 'error')
+                                toast.error(err instanceof Error ? err.message : 'Could not create an invite')
                             }
                         },
                     },

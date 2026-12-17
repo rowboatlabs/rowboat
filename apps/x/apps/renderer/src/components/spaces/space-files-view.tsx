@@ -1,18 +1,24 @@
 import { useSpaceAccess } from '@/lib/spaces-access'
-import { useRef, useState } from 'react'
+import { Page } from '@/components/kit/page'
+import { useMemo, useRef, useState } from 'react'
 import { FileText, FolderPlus, ListTodo, MoreHorizontal, PenTool, Plus, Trash2, Upload } from 'lucide-react'
 import { spaces } from '@x/shared'
 import { FileListContextMenu } from '@/components/file-list-context-menu'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/kit/dropdown-menu'
 import { Button, IconButton } from '@/components/kit/button'
 import { Input } from '@/components/kit/input'
-import { SpacesPage } from '@/components/spaces/page-shell'
 import { FileTree } from '@/components/spaces/files-tab'
 import type { RailSelection } from '@/lib/spaces-selection'
 import { todoListPathForName } from '@/lib/todo-list'
+import { EmptyFolder, FilesGallery, FilesLayoutSwitch, FilesList, FolderCrumbs, folderItems, sortFolderItems, type FilesSort } from '@/components/spaces/files-browser'
+import { useFilesFolder, useFilesLayout } from '@/lib/spaces-files-browse'
 
-/** Full-space file browser. Retains the tree's creation, move, rename and trash actions. */
-export function SpaceFilesView({ orgId, orgAddress, spaceId, entries, draftFolders, unreadAssetIds, selection, onSelect,
+/**
+ * Full-space file browser. The tree on the left keeps its creation, move,
+ * rename and trash actions and picks the folder; the folder shows as a List or
+ * a Gallery beside it (2026-12-17, spaces-ux "improve files view").
+ */
+export function SpaceFilesView({ orgId, orgAddress, spaceId, entries, draftFolders, unreadAssetIds, memberNames, selection, onSelect,
     onCreateFile, onCreateBoard, onCreateTodoList, onUploadFiles, onOpenTrash, onAddFolder, onRemoveFolder,
 }: {
     orgId: string
@@ -21,6 +27,7 @@ export function SpaceFilesView({ orgId, orgAddress, spaceId, entries, draftFolde
     entries: spaces.SpacesAssetEntry[]
     draftFolders: readonly string[]
     unreadAssetIds: ReadonlySet<string>
+    memberNames: Map<string, string>
     selection: RailSelection
     onSelect: (selection: RailSelection) => void
     onCreateFile: (path: string) => void
@@ -53,6 +60,18 @@ export function SpaceFilesView({ orgId, orgAddress, spaceId, entries, draftFolde
             if (path) onCreateTodoList(path)
         }
     }
+    const [folder, setFolder] = useFilesFolder(spaceId)
+    const [layout, setLayout] = useFilesLayout(spaceId)
+    // Newest first: "what changed?" is what a shared space's files are asked most.
+    const [sort, setSort] = useState<FilesSort>({ key: 'modified', dir: 'desc' })
+    // A folder that emptied out (its last file moved away) falls back to the nearest one still there.
+    const liveFolder = useMemo(() => {
+        let f = folder
+        const exists = (p: string) => !p || entries.some((e) => !e.state && e.path.startsWith(`${p}/`)) || draftFolders.some((d) => d === p || d.startsWith(`${p}/`))
+        while (f && !exists(f)) f = f.includes('/') ? f.slice(0, f.lastIndexOf('/')) : ''
+        return f
+    }, [folder, entries, draftFolders])
+    const items = useMemo(() => sortFolderItems(folderItems(entries, draftFolders, liveFolder), sort), [entries, draftFolders, liveFolder, sort])
     const liveFiles = entries.filter((e) => !e.state).length
     return <>
         <input ref={uploadInputRef} type="file" multiple className="hidden" onChange={(e) => {
@@ -70,8 +89,8 @@ export function SpaceFilesView({ orgId, orgAddress, spaceId, entries, draftFolde
                     if (files.length > 0) onUploadFiles(files)
                 }}
             >
-            <SpacesPage label="All files" title="Files" count={liveFiles}
-                subtitle="Docs, boards and uploads everyone in this space can open. Drop files anywhere here to upload."
+            <Page label="All files" title="Files" count={liveFiles}
+                description="Docs, boards and uploads everyone in this space can open. Drop files anywhere here to upload."
                 actions={<>
                     <DropdownMenu>
                         <DropdownMenuTrigger asChild disabled={!writable}>
@@ -95,7 +114,7 @@ export function SpaceFilesView({ orgId, orgAddress, spaceId, entries, draftFolde
                             <DropdownMenuItem onClick={() => uploadInputRef.current?.click()}>
                                 <Upload className="size-3.5 mr-2" /> Upload files…
                             </DropdownMenuItem>
-                            <DropdownMenuItem onClick={() => { setNaming(null); setCreatingFile({ prefix: '' }) }}>
+                            <DropdownMenuItem onClick={() => { setNaming(null); setCreatingFile({ prefix: liveFolder ? `${liveFolder}/` : '' }) }}>
                                 <FileText className="size-3.5 mr-2" /> New file
                             </DropdownMenuItem>
                             <DropdownMenuItem onClick={() => { setNaming(null); setCreatingFolder(true) }}>
@@ -111,13 +130,14 @@ export function SpaceFilesView({ orgId, orgAddress, spaceId, entries, draftFolde
                     </DropdownMenu>
                 </>}>
                     <FileListContextMenu actions={writable ? [
-                        { label: 'New file', onSelect: () => { setNaming(null); setCreatingFile({ prefix: '' }) } },
+                        { label: 'New file', onSelect: () => { setNaming(null); setCreatingFile({ prefix: liveFolder ? `${liveFolder}/` : '' }) } },
                         { label: 'New folder', onSelect: () => { setNaming(null); setCreatingFolder(true) } },
                         { label: 'New board', onSelect: () => { setCreatingFile(null); setCreatingFolder(false); setNaming('board') } },
                         { label: 'New todo list', onSelect: () => { setCreatingFile(null); setCreatingFolder(false); setNaming('todo') } },
                         { label: 'Upload files…', onSelect: () => uploadInputRef.current?.click() },
                     ] : []}>
-                    <div className="-mx-1">
+                    <div className="flex min-h-0 flex-1 gap-6">
+                    <div className="-mx-1 w-60 shrink-0 max-md:hidden">
                         <FileTree
                             orgId={orgId}
                             orgAddress={orgAddress}
@@ -141,6 +161,8 @@ export function SpaceFilesView({ orgId, orgAddress, spaceId, entries, draftFolde
                             }}
                             onCancelCreateFolder={() => setCreatingFolder(false)}
                             onRemoveFolder={writable ? onRemoveFolder : undefined}
+                            selectedFolder={liveFolder}
+                            onSelectFolder={setFolder}
                         />
                         {naming && (
                             <div className="flex items-center gap-1.5 px-1 pt-1">
@@ -162,8 +184,23 @@ export function SpaceFilesView({ orgId, orgAddress, spaceId, entries, draftFolde
                             </div>
                         )}
                     </div>
+                    <div className="flex min-w-0 flex-1 flex-col gap-4">
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                            <FolderCrumbs folder={liveFolder} onOpenFolder={setFolder} />
+                            <FilesLayoutSwitch value={layout} onChange={setLayout} />
+                        </div>
+                        {items.length === 0 ? <EmptyFolder folder={liveFolder} />
+                            : layout === 'gallery' ? (
+                                <FilesGallery orgId={orgId} spaceId={spaceId} items={items} memberNames={memberNames}
+                                    unreadAssetIds={unreadAssetIds} onOpenFile={openEntry} onOpenFolder={setFolder} />
+                            ) : (
+                                <FilesList items={items} sort={sort} onSort={setSort} memberNames={memberNames}
+                                    unreadAssetIds={unreadAssetIds} onOpenFile={openEntry} onOpenFolder={setFolder} />
+                            )}
+                    </div>
+                    </div>
                     </FileListContextMenu>
-            </SpacesPage>
+            </Page>
             </div>
     </>
 }

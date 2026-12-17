@@ -33,9 +33,9 @@ export function taskIndexPath(slug: string): string {
 }
 
 /**
- * Plain-text pointer file at `bg-tasks/<slug>/runs.log`. Each line is a runId
- * (the canonical id of a run whose jsonl lives at the global location
- * `$WorkDir/runs/<runId>.jsonl`). Newest first: the runner prepends on each
+ * Plain-text pointer file at `bg-tasks/<slug>/runs.log`. Each line is a runId:
+ * the id of a headless turn, whose events live in the turn runtime's storage
+ * (`$WorkDir/storage/turns/`). Newest first: the runner prepends on each
  * start, so reading top-down gives most-recent-first ordering without sorting.
  */
 export function taskRunsLogPath(slug: string): string {
@@ -241,9 +241,8 @@ export async function listTasks(opts: ListTasksOptions = {}): Promise<ListTasksR
 // Runs pointer file (`runs.log`)
 //
 // One line per run, runId only. Prepended on each start so the newest is at
-// the top — no sorting needed on read. The actual transcript jsonl lives in
-// the global `$WorkDir/runs/<runId>.jsonl`; readers fetch via the standard
-// runs:fetch IPC. Read concurrency is unconstrained; write is serialized via
+// the top — no sorting needed on read. The transcript is the turn's; readers
+// open it with sessions:getTurn. Read concurrency is unconstrained; write is serialized via
 // `withFileLock` on the task.yaml path (same lock as patches, so a run-start
 // patch and a prepend don't race).
 // ---------------------------------------------------------------------------

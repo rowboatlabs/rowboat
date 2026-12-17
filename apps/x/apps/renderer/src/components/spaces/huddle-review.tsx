@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import { Check, Plus, X as XIcon } from 'lucide-react'
-import type { HuddleExtract, HuddleTask } from '@x/shared/dist/huddle.js'
+import { Check, ChevronDown, Plus, X as XIcon } from 'lucide-react'
+import type { HuddleExtract, HuddleTask, HuddleTeamMember } from '@x/shared/dist/huddle.js'
 import { Shimmer } from '@/components/ai-elements/shimmer'
 import { Button, IconButton } from '@/components/kit/button'
 import { Input } from '@/components/kit/input'
@@ -20,8 +20,10 @@ import { SectionTitle, Spinner } from '@/components/kit/page'
 /** `suggested`: picked out after the call, not agreed during it. */
 export type HuddleDraft = HuddleTask & { key: number; approved: boolean; suggested?: boolean }
 
-export function HuddleReview({ agentName, spaceName, minutes, summary, drafts, reading, onRetry, posting, onChange, onPost, onDiscard }: {
+export function HuddleReview({ agentName, team, spaceName, minutes, summary, drafts, reading, onRetry, posting, onChange, onPost, onDiscard }: {
     agentName: string
+    /** With the manager (exp/huddle-manager): each task names who does it, and can be handed to another. */
+    team?: readonly HuddleTeamMember[]
     spaceName: string
     /** How long the call was. */
     minutes: number
@@ -127,6 +129,21 @@ export function HuddleReview({ agentName, spaceName, minutes, summary, drafts, r
                                 )}
                             </div>
                             <div className="flex shrink-0 items-center">
+                                {team && team.length > 0 && (
+                                    <label className="relative mr-1.5 flex h-7 max-w-[140px] items-center gap-1 rounded-full bg-[var(--huddle-pill)] pl-2.5 pr-2 text-sm focus-within:ring-2 focus-within:ring-ring">
+                                        <span className="truncate">{team.find((m) => m.id === d.agentId)?.name ?? team[0]!.name}</span>
+                                        <ChevronDown className="size-3 shrink-0 text-muted-foreground" aria-hidden="true" />
+                                        {/* Exception (kit/field): the system's menu, invisible over the pill that draws it, as the voice picker does. */}
+                                        <select
+                                            aria-label={`Who does task ${i + 1}`}
+                                            value={d.agentId ?? team[0]!.id}
+                                            onChange={(e) => update(d.key, { agentId: e.target.value })}
+                                            className="absolute inset-0 cursor-pointer appearance-none rounded-full opacity-0"
+                                        >
+                                            {team.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+                                        </select>
+                                    </label>
+                                )}
                                 <KindPill n={i + 1} kind={d.kind} onChange={(kind) => update(d.key, { kind })} />
                                 <IconButton
                                     round

@@ -2072,8 +2072,41 @@ export const MIGRATIONS: Migration[] = [
     ],
   },
   {
+    // Replicas workspace identity (2026-12-10): a workspace's token names the
+    // workspace, and Harbor finds the agent whose connector made it by the
+    // workspaceId in that connector's thread records. Indexed so each request
+    // a workspace makes is one lookup, not a scan of every thread record.
+    id: '083-connection-thread-workspace',
+    statements: [
+      `create index if not exists agent_connection_threads_workspace on agent_connection_threads (org_id, (data->>'workspaceId')) where data ? 'workspaceId'`,
+    ],
+  },
+  {
+    // The org's search (2026-12-10) scopes every query to the caller's
+    // memberships, and the only index on memberships led with space_id, so
+    // finding one member's spaces scanned the table. listSpacesFor gains too.
+    id: '084-memberships-by-member',
+    statements: [`create index if not exists memberships_member on memberships (member_id, space_id)`],
+  },
+  {
+    // Threads in search (2026-12-11): a session is found by its title, which
+    // lives on its root message. An expression index, not a generated column,
+    // so the messages table is not rewritten to add it.
+    id: '085-session-title-search',
+    statements: [
+      `create index if not exists messages_session_search on messages using gin (to_tsvector('simple', session_title)) where session_title is not null`,
+    ],
+  },
+  {
+    // Files view's "Last edited by" (2026-12-17): the listing looks up each
+    // file's head change-set by (asset, version), and the only index on
+    // change_sets led with the stream offset, so every row scanned the log.
+    id: '086-change-sets-by-asset-version',
+    statements: [`create index if not exists change_sets_asset_version on change_sets (space_id, asset_id, result_version)`],
+  },
+  {
     // A Mail connection's address (2026-12-10, spec §8 The space's email address).
-    id: '083-connection-address',
+    id: '087-connection-address',
     statements: [`alter table space_connections add column address text`],
   },
 ];

@@ -16,7 +16,7 @@ export function SlackReactions({ message, onReact }: { message: spaces.Message; 
                 <span className="text-lg leading-none">{replaceShortcodes(`:${r.name}:`)}</span>
                 <span className="text-sm font-medium leading-none tabular-nums text-muted-foreground">{r.count} Slack</span>
             </Pressable>)}</div>
-        <Dialog open={!!reaction} onOpenChange={open => { if (!open) setSelected(null) }}><DialogContent>
+        <Dialog open={!!reaction} onOpenChange={open => { if (!open) setSelected(null) }}><DialogContent size="lg">
             <DialogHeader><DialogTitle>{emoji} · {reaction?.count} Slack reactions</DialogTitle><DialogDescription>Historical reactions from the export. These are separate from Rowboat reactions.</DialogDescription></DialogHeader>
             <ul className="max-h-60 overflow-auto text-sm">{reaction?.users.map(user => <li key={user.id}>{user.name}</li>)}</ul>
             {reaction && reaction.count > reaction.users.length && <p className="text-xs text-muted-foreground">Slack did not include every reacting profile in this export.</p>}

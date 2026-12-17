@@ -25,7 +25,7 @@ export function AppActionCard({ data, status }: AppActionCardProps) {
   const isError = status === "error";
 
   return (
-    <div className="not-prose -my-3 flex w-full items-center gap-2 px-1.5 py-[3px] -mx-1.5 text-sm leading-5">
+    <div className="-my-3 flex w-full items-center gap-2 px-1.5 py-[3px] -mx-1.5 text-sm leading-5">
       <span className={quietRowGlyphSlotClass}>
         {isRunning ? (
           <Spinner size="xs" className="text-muted-foreground" />

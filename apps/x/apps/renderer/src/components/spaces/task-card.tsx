@@ -1,7 +1,10 @@
-import { useEffect, useState, type CSSProperties, type DragEvent, type ReactNode } from 'react'
-import { CalendarClock, CircleCheck, CircleSlash, ExternalLink, Hourglass, Link2, ListTodo, OctagonAlert } from 'lucide-react'
+import { useEffect, useId, useState, type CSSProperties, type DragEvent, type ReactNode } from 'react'
+import { ArrowUpRight, CalendarClock, Hourglass, Link2, ListTodo, OctagonAlert } from 'lucide-react'
 import { spaces } from '@x/shared'
-import { Button, Pressable, TextButton } from '@/components/kit/button'
+import { Button, IconButton, Pressable, TextButton } from '@/components/kit/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/kit/dropdown-menu'
+import { Reveal } from '@/components/kit/reveal'
+import { ListRow, ListRowActions, ListRowTarget } from '@/components/kit/list'
 import { Badge } from '@/components/kit/badge'
 import { Card } from '@/components/kit/card'
 import { MemberAvatar } from '@/components/spaces/atoms'
@@ -10,13 +13,13 @@ import { SpaceMarkdown } from '@/components/spaces/space-markdown'
 import { useMemberNames } from '@/components/spaces/member-text'
 import { useSpaceNav, useSpaceRefs } from '@/components/spaces/space-nav'
 import { useSpaceAccess } from '@/lib/spaces-access'
-import { TASK_STATUS_LABEL, dueLabel, finishedStamp, noteTasks, readForCard, refsCover, takeTask, useTask, useTaskRefs, waitsOnLine } from '@/lib/spaces-tasks'
-import { toast } from '@/lib/toast'
+import { TASK_STATUSES, TASK_STATUS_LABEL, dueLabel, finishedStamp, noteTasks, readForCard, refsCover, takeTask, taskWhy, todayDate, useTask, useTaskRefs, waitsOnLine } from '@/lib/spaces-tasks'
+import { toast } from '@/components/kit/toast'
 import { cn } from '@/lib/utils'
 
 // A task as people read it (2026-12-01, "pods, org charts and tasks"; harbor
 // spec §7 Tasks): what it is, who has it, where it stands, and what it waits
-// on. The same parts are drawn in four places, a tile in the Columns view, a
+// on. The same parts are drawn in four places, a tile on the Board, a
 // row in the List view and in My tasks, and the card on the message Harbor
 // posts when a task is given to someone, so a task looks the same wherever it
 // is met. The text Harbor wrote on that message is what agents and older
@@ -24,14 +27,43 @@ import { cn } from '@/lib/utils'
 
 type Task = spaces.Task
 
-/** Where a task stands, as a dot and a word. */
-/** A task's status as a chip; `md` in a dense row, and `plain` (the dot and the word, no frame) inside a picker. */
+/**
+ * Where a task stands, as a glyph (2026-12-13, the calmer Tasks tab): one shape
+ * per status, a dashed ring open, a half disc in progress, a slashed ring
+ * blocked, three quarters in review, a filled check done and a filled cross
+ * cancelled, so a status reads without its colour. The colour, the stream's
+ * own, only confirms it. Decorative: the word beside it, or a label, says it.
+ */
+export function TaskStatusGlyph({ status, className }: { status: spaces.TaskStatus; className?: string }) {
+    const cut = useId()
+    const filled = status === 'done' || status === 'cancelled'
+    return (
+        <svg aria-hidden="true" viewBox="0 0 24 24" data-status={status} className={cn('space-task-glyph size-3.5 shrink-0', className)}
+            fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round">
+            {filled ? <>
+                {/* The mark is cut out of the disc, so it shows the surface under it, whatever that is. */}
+                <mask id={cut}>
+                    <rect width="24" height="24" fill="white" />
+                    <path d={status === 'done' ? 'M8.3 12.2l2.5 2.5 4.9-4.9' : 'M9.3 9.3l5.4 5.4M14.7 9.3l-5.4 5.4'} stroke="black" strokeWidth={2.2} />
+                </mask>
+                <circle cx="12" cy="12" r="9.5" fill="currentColor" stroke="none" mask={`url(#${cut})`} />
+            </> : <>
+                <circle cx="12" cy="12" r="8.5" {...(status === 'open' ? { strokeDasharray: '2.8 2.8' } : {})} />
+                {status === 'in_progress' && <path d="M12 7.5a4.5 4.5 0 0 1 0 9z" fill="currentColor" stroke="none" />}
+                {status === 'in_review' && <path d="M12 7.5a4.5 4.5 0 1 1-4.5 4.5H12z" fill="currentColor" stroke="none" />}
+                {status === 'blocked' && <path d="M6.5 17.5l11-11" />}
+            </>}
+        </svg>
+    )
+}
+
+/** A task's status as a chip; `md` in a dense row, and `plain` (the glyph and the word, no frame) inside a picker. */
 export function TaskStatusPill({ status, size = 'lg', plain = false, className }: { status: spaces.TaskStatus; size?: 'md' | 'lg'; plain?: boolean; className?: string }) {
-    const dot = <span aria-hidden="true" className="space-task-dot" data-status={status} />
-    if (plain) return <span data-task-status={status} className={cn('inline-flex shrink-0 items-center gap-1 text-xs text-muted-foreground', className)}>{dot}{TASK_STATUS_LABEL[status]}</span>
+    const glyph = <TaskStatusGlyph status={status} className={size === 'md' || plain ? 'size-3' : undefined} />
+    if (plain) return <span data-task-status={status} className={cn('inline-flex shrink-0 items-center gap-1 text-xs text-muted-foreground', className)}>{glyph}{TASK_STATUS_LABEL[status]}</span>
     return (
         <Badge variant="outline" size={size} pill data-task-status={status} className={className}>
-            {dot}
+            {glyph}
             {TASK_STATUS_LABEL[status]}
         </Badge>
     )
@@ -62,7 +94,7 @@ export function TaskAssignee({ memberId, className }: { memberId: string | undef
  */
 export function TaskExcerpt({ body, lines = 3, className }: { body: string; lines?: number; className?: string }) {
     return (
-        <div data-task-excerpt className={cn(MESSAGE_PROSE, 'space-task-excerpt text-foreground/90', className)} style={{ '--task-excerpt-lines': lines } as CSSProperties}>
+        <div data-task-excerpt className={cn(MESSAGE_PROSE, 'space-task-excerpt text-foreground', className)} style={{ '--task-excerpt-lines': lines } as CSSProperties}>
             <SpaceMarkdown body={body} />
         </div>
     )
@@ -79,10 +111,10 @@ export function useTakeTask(orgId: string | undefined): { take: (task: Task) => 
             const answer = await takeTask(orgId, task)
             if (!answer.taken) {
                 const has = answer.task.assignee
-                toast(`${has ? names.get(has) ?? has : 'Someone else'} already has this task`, 'info')
+                toast(`${has ? names.get(has) ?? has : 'Someone else'} already has this task`)
             }
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not take the task', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not take the task')
         } finally {
             setTaking(null)
         }
@@ -103,8 +135,8 @@ export function TaskHolds({ task, refs, className }: { task: Task; refs: readonl
                 </p>
             )}
             {blocked && (
-                <p data-task-blocked className="flex items-start gap-1.5 text-foreground/90">
-                    <OctagonAlert aria-hidden="true" className="mt-px size-3 shrink-0 text-[var(--stream-alert)]" /><span className="min-w-0 [overflow-wrap:anywhere]"><span className="font-medium">Blocked:</span> {blocked}</span>
+                <p data-task-blocked className="flex items-start gap-1.5 text-foreground">
+                    <OctagonAlert aria-hidden="true" className="mt-px size-3 shrink-0 text-destructive" /><span className="min-w-0 [overflow-wrap:anywhere]"><span className="font-medium">Blocked:</span> {blocked}</span>
                 </p>
             )}
         </div>
@@ -118,7 +150,7 @@ export function TaskFigures({ task, className }: { task: Task; className?: strin
     return (
         <span className={cn('inline-flex shrink-0 items-center gap-2.5 text-sm tabular-nums text-muted-foreground', className)}>
             {due && (
-                <span data-task-due className={cn('inline-flex items-center gap-1', due.overdue && 'font-medium text-[var(--stream-alert)]')} title={due.overdue ? 'Past its due date' : undefined}>
+                <span data-task-due className={cn('inline-flex items-center gap-1', due.overdue && 'font-medium text-destructive')} title={due.overdue ? 'Past its due date' : undefined}>
                     <CalendarClock aria-hidden="true" className="size-3" />{due.text}
                 </span>
             )}
@@ -131,79 +163,149 @@ export function TaskFigures({ task, className }: { task: Task; className?: strin
     )
 }
 
+// The Tasks tab, calmer (2026-12-13, the prototype merged in #1668): one ink,
+// hairlines and room; colour only on the status glyph and on a late date. A
+// tile, a row and a done entry each say the title, one quiet line on why the
+// task is not moving when it is not, the face of who has it and when it is
+// due, and nothing else; the rest is a click away, in the task sheet.
+
 /**
- * One task in a column. The title is the button that opens it, stretched
- * over the tile; Take sits above that, so a tile holds two actions without
- * one button inside another.
+ * A due date as a tile says it: Today, Tomorrow, Yesterday, "3 days ago", or
+ * the date; red once it has passed. Only on a task still to be done: a finished
+ * task's due date is history, and the sheet keeps it.
  */
-export function TaskTile({ task, refs, onOpen, onTake, taking = false, drag }: {
+export function TaskDue({ task, today = todayDate(), className }: { task: Pick<Task, 'due' | 'status'>; today?: string; className?: string }) {
+    if (!task.due || !spaces.taskIsLive(task.status)) return null
+    const days = Math.round((Date.parse(`${task.due}T12:00:00`) - Date.parse(`${today}T12:00:00`)) / 86_400_000)
+    const text = days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : days === -1 ? 'Yesterday' : days < 0 ? `${-days} days ago`
+        : new Date(`${task.due}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(task.due.slice(0, 4) === today.slice(0, 4) ? {} : { year: 'numeric' }) })
+    return (
+        <span data-task-due className={cn('shrink-0 tabular-nums', days < 0 && 'text-destructive', className)}
+            title={days < 0 ? 'Past its due date' : `Due ${new Date(`${task.due}T12:00:00`).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}`}>
+            {text}
+        </span>
+    )
+}
+
+/** Who has the task, as a face alone: the name is its tooltip and what a screen reader says. No one is an empty ring. */
+export function TaskFace({ memberId }: { memberId: string | undefined }) {
+    const names = useMemberNames()
+    if (!memberId) return <span data-task-face="none" title="Unassigned" className="space-task-face-none"><span className="sr-only">Unassigned</span></span>
+    const name = names.get(memberId) ?? memberId
+    return (
+        <span data-task-face={memberId} title={name} className="inline-flex shrink-0">
+            <MemberAvatar id={memberId} name={name} size="sm" />
+            <span className="sr-only">{name}</span>
+        </span>
+    )
+}
+
+/** The status menu a glyph opens where the reader may change it: the six statuses, each a glyph and a word. */
+export function TaskStatusMenu({ status, onChange }: { status: spaces.TaskStatus; onChange: (status: spaces.TaskStatus) => void }) {
+    return (
+        <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+                <IconButton size="sm" label={`Status: ${TASK_STATUS_LABEL[status]}`} tooltip="Change status" className="relative z-10"><TaskStatusGlyph status={status} /></IconButton>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="min-w-44">
+                {TASK_STATUSES.map((s) => (
+                    <DropdownMenuItem key={s} disabled={s === status} onSelect={() => onChange(s)}>
+                        <TaskStatusGlyph status={s} />{TASK_STATUS_LABEL[s]}
+                    </DropdownMenuItem>
+                ))}
+            </DropdownMenuContent>
+        </DropdownMenu>
+    )
+}
+
+/**
+ * One task in a column: a 1px card, the title, the why line when there is one,
+ * then the face and the due date. The title is the button that opens it,
+ * stretched over the tile; Take sits above that, shown on hover, so a tile
+ * holds two actions without one button inside another.
+ */
+export function TaskTile({ task, refs, onOpen, onTake, taking = false, selected = false, drag }: {
     task: Task
     refs: readonly spaces.TaskRefInfo[]
     onOpen: () => void
     /** Present when the reader may take it. */
     onTake?: () => void
     taking?: boolean
+    /** The task open in the sheet beside the board. */
+    selected?: boolean
     drag?: { onDragStart: (event: DragEvent<HTMLElement>) => void; onDragEnd: () => void }
 }) {
     const over = !spaces.taskIsLive(task.status)
+    const why = taskWhy(task, refs)
     return (
-        <Card asChild size="sm" lifted>
-            <article data-task={task.id} draggable={drag !== undefined} {...(drag ?? {})}
-                className={cn('space-task-tile relative flex flex-col gap-2 text-sm transition-colors', drag && 'cursor-grab active:cursor-grabbing')}>
+        <Card asChild size="none">
+            <article data-task={task.id} data-selected={selected || undefined} draggable={drag !== undefined} data-reveal-host="" {...(drag ?? {})}
+                className={cn('space-task-tile relative flex flex-col', drag && 'cursor-grab active:cursor-grabbing')}>
                 {/* Exception (kit/button): the title stretched over the whole tile (after:inset-0); the tile draws hover and focus. */}
                 <Pressable type="button" onClick={onOpen}
                     className={cn('space-task-open text-left text-sm font-medium leading-snug outline-none focus-visible:ring-0 [overflow-wrap:anywhere] after:absolute after:inset-0 after:rounded-lg', over && 'text-muted-foreground', task.status === 'cancelled' && 'line-through')}>
                     {task.title}
                 </Pressable>
-                <TaskHolds task={task} refs={refs} />
-                {task.status === 'cancelled' && <span className="text-sm text-muted-foreground">Cancelled</span>}
-                <div className="flex min-h-6 flex-wrap items-center justify-between gap-x-2 gap-y-1">
-                    <span className="flex min-w-0 items-center gap-2">
-                        <TaskAssignee memberId={task.assignee} className="text-sm" />
-                        {onTake && !task.assignee && (
-                            <Button type="button" variant="outline" size="xs" className="relative z-10" disabled={taking} onClick={onTake}>Take</Button>
-                        )}
-                    </span>
-                    <TaskFigures task={task} />
+                {why && <p data-task-why className="mt-1 line-clamp-2 text-xs leading-snug text-muted-foreground [overflow-wrap:anywhere]">{why}</p>}
+                <div className="mt-3 flex min-h-5 items-center gap-2.5 text-xs text-muted-foreground">
+                    <TaskFace memberId={task.assignee} />
+                    {onTake && !task.assignee && spaces.taskIsLive(task.status) && (
+                        <Reveal asChild>
+                            <Button type="button" variant="ghost" size="xs" className="relative z-10" disabled={taking} onClick={onTake}>Take</Button>
+                        </Reveal>
+                    )}
+                    <span className="flex-1" />
+                    <TaskDue task={task} />
                 </div>
             </article>
         </Card>
     )
 }
 
-/** One task as a row: the List view's, and My tasks'. `lead` is what the row says before the title (My tasks: "To review"). */
-export function TaskRow({ task, refs, onOpen, onTake, taking = false, lead }: {
+/**
+ * One task as a row: the List view's, and My tasks'. The glyph (a menu where
+ * the reader may change the status), the title with its why line, Take and the
+ * due date, and the face at the end. `lead` is what the row says before the
+ * title (My tasks: "To review").
+ */
+export function TaskRow({ task, refs, onOpen, onTake, onStatus, taking = false, selected = false, lead }: {
     task: Task
     refs: readonly spaces.TaskRefInfo[]
     onOpen: () => void
     onTake?: () => void
+    /** Present when the reader may change the status from the row. */
+    onStatus?: (status: spaces.TaskStatus) => void
     taking?: boolean
+    selected?: boolean
     lead?: ReactNode
 }) {
     const over = !spaces.taskIsLive(task.status)
+    const why = taskWhy(task, refs)
     return (
-        <li data-task={task.id} className="space-task-tile relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 border-b border-border px-3 py-2.5 text-sm last:border-b-0 hover:bg-accent/40 sm:grid-cols-[minmax(0,1fr)_8.5rem_11rem_8.5rem]">
+        // A kit row (2026-12-10, "pages look the same"): its title is the target,
+        // stretched over the row, and the row draws the hover and the focus ring.
+        <ListRow data-task={task.id} selected={selected} className="space-task-row grid grid-cols-[1.75rem_minmax(0,1fr)_auto_1.25rem] gap-x-3 text-sm">
+            {onStatus
+                ? <TaskStatusMenu status={task.status} onChange={onStatus} />
+                : <span className="grid size-7 place-items-center"><TaskStatusGlyph status={task.status} /><span className="sr-only">{TASK_STATUS_LABEL[task.status]}</span></span>}
             <div className="min-w-0">
-                {/* `lead` sits with the title (2026-12-01, the UI pass): beside the status pill the two were wider than their column, and "To review" broke onto two lines. */}
                 <div className="flex min-w-0 items-center gap-2">
                     {lead}
-                    {/* Exception (kit/button): the title stretched over the whole row (after:inset-0); the row draws hover and focus. */}
-                    <Pressable type="button" onClick={onOpen}
-                        className={cn('space-task-open block min-w-0 truncate text-left text-base font-medium outline-none focus-visible:ring-0 after:absolute after:inset-0', over && 'text-muted-foreground', task.status === 'cancelled' && 'line-through')}>
+                    <ListRowTarget onClick={onOpen}
+                        className={cn('block truncate font-medium', over ? 'text-muted-foreground' : 'text-ink-secondary group-hover/row:text-foreground', task.status === 'cancelled' && 'line-through')}>
                         {task.title}
-                    </Pressable>
+                    </ListRowTarget>
                 </div>
-                <TaskHolds task={task} refs={refs} className="mt-1" />
+                {why && <p data-task-why className="truncate text-xs text-muted-foreground">{why}</p>}
             </div>
-            <span className="flex items-center gap-1.5 justify-self-start"><TaskStatusPill status={task.status} /></span>
-            <span className="col-span-1 flex min-w-0 items-center gap-2">
-                <TaskAssignee memberId={task.assignee} />
-                {onTake && !task.assignee && (
-                    <Button type="button" variant="outline" size="xs" className="relative z-10" disabled={taking} onClick={onTake}>Take</Button>
+            <span className="flex items-center gap-4 text-xs text-muted-foreground">
+                {onTake && !task.assignee && spaces.taskIsLive(task.status) && (
+                    <ListRowActions reveal><Button type="button" variant="ghost" size="xs" disabled={taking} onClick={onTake}>Take</Button></ListRowActions>
                 )}
+                <TaskDue task={task} />
             </span>
-            <TaskFigures task={task} className="min-w-16 justify-self-end" />
-        </li>
+            <TaskFace memberId={task.assignee} />
+        </ListRow>
     )
 }
 
@@ -213,53 +315,58 @@ export function finishedDay(iso: string, now = new Date()): string {
     const days = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() - new Date(at.getFullYear(), at.getMonth(), at.getDate()).getTime()) / 86_400_000)
     if (days === 0) return 'Today'
     if (days === 1) return 'Yesterday'
-    return at.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', ...(at.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) })
+    return at.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', ...(at.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) })
 }
 
 /**
- * One finished task in the Done view (2026-12-01): what it was, what came
- * of it, the links it produced, who had it and when it finished. The
- * answer to "what got done here" without opening each task. "When" and
+ * One finished task in the Done view (2026-12-01; read as the List reads since
+ * 2026-12-13): the glyph, what it was and what came of it, the links it
+ * produced as chips, who had it, and when it finished. Who approved it, or
+ * marked it done or cancelled it, is the tooltip on who had it. "When" and
  * "who" are what Harbor recorded as the task reached its end (`finishedAt`,
  * `finishedBy`), so a later edit does not move it or rename who finished it.
+ * Under 768px of list the chips and the face go under the title.
  */
 export function TaskDoneEntry({ task, onOpen }: { task: Task; onOpen: () => void }) {
     const names = useMemberNames()
     const cancelled = task.status === 'cancelled'
     const at = new Date(finishedStamp(task))
     const finisher = task.finishedBy ?? task.updatedBy
+    const closedBy = task.reviewer && !cancelled
+        ? `Approved by ${names.get(task.reviewer) ?? task.reviewer}`
+        : finisher ? `${cancelled ? 'Cancelled' : 'Marked done'} by ${names.get(finisher.memberId) ?? finisher.memberId}` : undefined
     return (
-        <li data-task={task.id} className="flex gap-3 border-b border-border px-3.5 py-3 text-sm last:border-b-0">
-            {cancelled
-                ? <CircleSlash aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-                : <CircleCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-success" />}
-            <div className="min-w-0 flex-1">
-                <div className="flex items-baseline justify-between gap-3">
-                    <span className="min-w-0 text-base font-medium [overflow-wrap:anywhere]"><TextButton type="button" variant={cancelled ? 'muted' : 'inherit'} onClick={onOpen} className={cn(cancelled && 'line-through')}>{task.title}</TextButton></span>
-                    <time dateTime={finishedStamp(task)} title={at.toLocaleString()} className="shrink-0 text-sm tabular-nums text-muted-foreground">
-                        {cancelled ? 'Cancelled' : 'Finished'} {at.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}
-                    </time>
-                </div>
+        // A kit row (2026-12-10): the whole entry opens the task, where only its title did; the links in it stay links.
+        <ListRow size="lg" data-task={task.id}
+            className="space-task-row grid grid-cols-[1rem_minmax(0,1fr)_auto] items-start gap-x-5 gap-y-2 text-sm @3xl:grid-cols-[1rem_minmax(0,1fr)_minmax(0,16rem)_9rem_4rem]">
+            <span className="mt-0.5"><TaskStatusGlyph status={task.status} /></span>
+            <div className="min-w-0">
+                <ListRowTarget onClick={onOpen} className={cn('font-medium [overflow-wrap:anywhere]', cancelled ? 'text-muted-foreground line-through' : 'text-ink-secondary group-hover/row:text-foreground')}>{task.title}</ListRowTarget>
                 {task.result
-                    ? <TaskExcerpt body={task.result} lines={4} className="mt-1" />
-                    : <p className="mt-1 text-muted-foreground">{cancelled ? 'Cancelled, with nothing to show for it.' : 'No result was written.'}</p>}
-                {task.outputs.length > 0 && (
-                    <ul aria-label="Outputs" className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1">
-                        {task.outputs.map((o, i) => (
-                            <li key={`${o.url}/${i}`} className="flex min-w-0 items-center gap-1.5">
-                                <ExternalLink aria-hidden="true" className="size-3 shrink-0 text-muted-foreground" />
-                                <a href={o.url} target="_blank" rel="noreferrer" title={o.url} className="min-w-0 truncate font-medium text-[var(--stream-link)] hover:underline">{o.title}</a>
-                            </li>
-                        ))}
-                    </ul>
-                )}
-                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
-                    <TaskAssignee memberId={task.assignee} className="text-foreground" />
-                    {task.reviewer && !cancelled && <span>Approved by {names.get(task.reviewer) ?? task.reviewer}</span>}
-                    {finisher && (cancelled || !task.reviewer) && <span>{cancelled ? 'Cancelled' : 'Marked done'} by {names.get(finisher.memberId) ?? finisher.memberId}</span>}
-                </div>
+                    ? <TaskExcerpt body={task.result} lines={2} className="mt-0.5 text-muted-foreground" />
+                    : cancelled && <p className="mt-0.5 text-muted-foreground">Cancelled</p>}
             </div>
-        </li>
+            <time dateTime={finishedStamp(task)} title={`${cancelled ? 'Cancelled' : 'Finished'} ${at.toLocaleString()}`}
+                className="col-start-3 row-start-1 pt-px text-right text-xs tabular-nums text-muted-foreground @3xl:col-start-5">
+                {at.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}
+            </time>
+            {task.outputs.length > 0 && (
+                <ul aria-label="Outputs" className="col-start-2 flex min-w-0 flex-wrap gap-1.5 @3xl:col-start-3 @3xl:row-start-1">
+                    {task.outputs.map((o, i) => (
+                        <li key={`${o.url}/${i}`} className="min-w-0 max-w-full">
+                            <a href={o.url} target="_blank" rel="noreferrer" title={o.url} className="space-task-output">
+                                <ArrowUpRight aria-hidden="true" className="size-3 shrink-0 text-muted-foreground" /><span className="truncate">{o.title}</span>
+                            </a>
+                        </li>
+                    ))}
+                </ul>
+            )}
+            <span className="col-start-2 flex min-w-0 items-center gap-2 text-ink-secondary @3xl:col-start-4 @3xl:row-start-1" title={closedBy}>
+                <TaskFace memberId={task.assignee} />
+                {task.assignee && <span aria-hidden="true" className="truncate">{names.get(task.assignee) ?? task.assignee}</span>}
+                {closedBy && <span className="sr-only">{closedBy}</span>}
+            </span>
+        </ListRow>
     )
 }
 
@@ -299,7 +406,7 @@ export function TaskCard({ task: posted }: { task: Task }) {
                 <TaskFigures task={task} />
             </div>
             {open && (
-                <TextButton type="button" variant="stream" onClick={() => {
+                <TextButton type="button" variant="link" onClick={() => {
                     // The task view draws this task at once: it has to know it before it has asked for it.
                     if (refs?.orgId) noteTasks(refs.orgId, [task])
                     open(task.id)

@@ -6,7 +6,7 @@ import Link from '@tiptap/extension-link'
 import Placeholder from '@tiptap/extension-placeholder'
 import type { blocks } from '@x/shared'
 import { cn } from '@/lib/utils'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import * as analytics from '@/lib/analytics'
 import { prepareEmailHtml, splitPlainTextQuote, stripQuotedReplyText, QUOTED_CLASS } from '@/lib/email-quotes'
 import { BUILTIN_LABELS, labelNameFor, orderedCategoryIds, type EmailLabelInfo } from '@/lib/email-labels'
@@ -28,6 +28,9 @@ import {
 } from '@/components/kit/dropdown-menu'
 import { SearchField } from '@/components/kit/search-field'
 import { EmptyState, Spinner } from '@/components/kit/page'
+import { failed } from '@/lib/say-failed'
+import { isMac } from '@/lib/shortcuts'
+import { Keys } from '@/components/keys'
 
 type GmailThread = blocks.GmailThread
 type GmailThreadMessage = blocks.GmailThreadMessage
@@ -452,6 +455,8 @@ function buildEmailDocument(
   :root { color-scheme: ${colorScheme}; }
   html, body { margin: 0; padding: 0; }
   body {
+    /* Exception (theme): an email's own default, as Gmail renders one; the
+       theme's variables don't reach into this iframe. */
     font: 14px/1.6 Arial, sans-serif;
     background: transparent;
     color: ${bodyColor};
@@ -569,7 +574,7 @@ function HtmlMessageBody({ message, threadId }: { message: GmailThreadMessage; t
           threadId,
           messageId: message.id!,
           height: next,
-        }).catch(() => {})
+        }).catch(() => { /* Best effort: only the remembered height is lost */ })
       }, 500)
     }
     measure()
@@ -648,15 +653,15 @@ function MessageAttachments({ attachments }: { attachments: NonNullable<GmailThr
           attachmentId: att.attachmentId,
         })
         if (!dl.ok) {
-          toast(`Could not download ${att.filename}: ${dl.error ?? 'unknown error'}`, 'error')
+          toast.error(`Could not download ${att.filename}: ${dl.error ?? 'unknown error'}`)
           return
         }
       }
       const result = await window.ipc.invoke('shell:openPath', { path: att.savedPath })
-      if (result?.error) toast(`Could not open ${att.filename}: ${result.error}`, 'error')
+      if (result?.error) toast.error(`Could not open ${att.filename}: ${result.error}`)
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err)
-      toast(`Could not open ${att.filename}: ${message}`, 'error')
+      toast.error(`Could not open ${att.filename}: ${message}`)
     }
   }
 
@@ -686,7 +691,6 @@ function MessageAttachments({ attachments }: { attachments: NonNullable<GmailThr
 type ComposeMode = 'reply' | 'replyAll' | 'forward' | 'new' | 'draft'
 
 // Platform-aware modifier: Cmd on macOS, Ctrl on Windows/Linux (App.tsx pattern).
-const isMac = typeof navigator !== 'undefined' && navigator.platform.toLowerCase().includes('mac')
 
 // True when a keyboard event originated in a text-entry context, so
 // single-letter shortcuts must stay inert.
@@ -1063,7 +1067,7 @@ function RecipientField({
                     aria-selected={idx === activeIndex}
                     className={cn(
                       'flex cursor-pointer items-center gap-2.5 rounded-sm px-2.5 py-1.5 text-base transition-colors',
-                      idx === activeIndex ? 'bg-accent text-accent-foreground' : 'hover:bg-accent/60'
+                      idx === activeIndex ? 'bg-accent text-accent-foreground' : 'hover:bg-accent'
                     )}
                     onMouseDown={(event) => {
                       // Prevent input blur before click fires.
@@ -1348,7 +1352,7 @@ const ComposeBox = memo(function ComposeBox({
     let prompt: string
     let system: string
     if (aiMode === 'generate') {
-      if (!instruction.trim()) { toast('Describe what to write.', 'error'); return }
+      if (!instruction.trim()) { toast.error('Describe what to write.'); return }
       system = AI_GENERATE_SYSTEM
       const ctx: string[] = []
       // When replying or forwarding, give the model the thread it's responding
@@ -1377,8 +1381,8 @@ const ComposeBox = memo(function ComposeBox({
       if (current) ctx.push(`Existing draft (revise or build on it):\n${current}`)
       prompt = `${ctx.length ? ctx.join('\n') + '\n\n' : ''}Instruction: ${instruction.trim()}`
     } else {
-      if (!instruction.trim()) { toast('Describe the edit to make.', 'error'); return }
-      if (!current) { toast('Write something first.', 'error'); return }
+      if (!instruction.trim()) { toast.error('Describe the edit to make.'); return }
+      if (!current) { toast.error('Write something first.'); return }
       system = AI_REWRITE_SYSTEM
       const subjectLine = subject.trim() ? `Subject: ${subject.trim()}\n\n` : ''
       prompt = `Instruction: ${instruction}\n\n---\n${subjectLine}${current}`
@@ -1399,7 +1403,7 @@ const ComposeBox = memo(function ComposeBox({
       // same default model/provider the Copilot chat uses (models.json).
       const res = await window.ipc.invoke('llm:generate', { prompt, system })
       if (res.error || !res.text) {
-        toast(res.error || 'No text was generated.', 'error')
+        toast.error(res.error || 'No text was generated.')
         return
       }
       // Replace via a tracked transaction (selectAll + insertContent) so the AI
@@ -1423,7 +1427,7 @@ const ComposeBox = memo(function ComposeBox({
         editor.chain().focus().selectAll().insertContent(plainTextToHtml(body)).run()
       }
     } catch (err) {
-      toast(`Generation failed: ${err instanceof Error ? err.message : String(err)}`, 'error')
+      toast.error(`Generation failed: ${err instanceof Error ? err.message : String(err)}`)
     } finally {
       setGenerating(false)
     }
@@ -1472,7 +1476,7 @@ const ComposeBox = memo(function ComposeBox({
           contentBase64: await readAsBase64(file),
         })
       } catch {
-        toast(`Could not read ${file.name}.`, 'error')
+        toast.error(`Could not read ${file.name}.`)
       }
     }
     setAttachments((prev) => {
@@ -1482,7 +1486,7 @@ const ComposeBox = memo(function ComposeBox({
       }
       const total = merged.reduce((sum, a) => sum + a.size, 0)
       if (total > MAX_TOTAL_BYTES) {
-        toast('Attachments exceed the 25MB limit.', 'error')
+        toast.error('Attachments exceed the 25MB limit.')
         return prev
       }
       return merged
@@ -1616,12 +1620,12 @@ const ComposeBox = memo(function ComposeBox({
       if (!payload) {
         // Edited down to empty, then torn down — drop the stale draft.
         if (draftIdRef.current) {
-          void window.ipc.invoke('gmail:deleteDraft', { draftId: draftIdRef.current }).catch(() => {})
+          void window.ipc.invoke('gmail:deleteDraft', { draftId: draftIdRef.current }).catch(() => { /* Best effort: a stale empty draft stays in Drafts */ })
         }
         return
       }
       payload.draftId = draftIdRef.current
-      void window.ipc.invoke('gmail:saveDraft', payload).catch(() => {})
+      void window.ipc.invoke('gmail:saveDraft', payload).catch(failed('Could not save the draft'))
     }
   }, [])
 
@@ -1635,11 +1639,11 @@ const ComposeBox = memo(function ComposeBox({
       const payload = buildDraftPayload()
       if (payload) {
         payload.draftId = draftIdRef.current
-        void window.ipc.invoke('gmail:saveDraft', payload).catch(() => {})
+        void window.ipc.invoke('gmail:saveDraft', payload).catch(failed('Could not save the draft'))
       } else if (draftIdRef.current) {
         // Closed with the body edited down to empty — mirror Gmail and drop
         // the autosaved draft instead of keeping its stale content.
-        void window.ipc.invoke('gmail:deleteDraft', { draftId: draftIdRef.current }).catch(() => {})
+        void window.ipc.invoke('gmail:deleteDraft', { draftId: draftIdRef.current }).catch(() => { /* Best effort: a stale empty draft stays in Drafts */ })
       }
     }
     onClose()
@@ -1653,7 +1657,7 @@ const ComposeBox = memo(function ComposeBox({
     void (async () => {
       await waitForSaveIdle()
       const id = draftIdRef.current
-      if (id) await window.ipc.invoke('gmail:deleteDraft', { draftId: id }).catch(() => {})
+      if (id) await window.ipc.invoke('gmail:deleteDraft', { draftId: id }).catch(failed('Could not discard the draft'))
     })()
     onClose()
   }, [onClose, waitForSaveIdle])
@@ -1664,12 +1668,12 @@ const ComposeBox = memo(function ComposeBox({
     const html = editor.getHTML()
     const text = editor.getText().trim()
     if (!text) {
-      toast(isNew ? 'Message is empty.' : 'Draft is empty.', 'error')
+      toast.error(isNew ? 'Message is empty.' : 'Draft is empty.')
       return
     }
 
     if (toList.length === 0) {
-      toast('Add at least one recipient.', 'error')
+      toast.error('Add at least one recipient.')
       return
     }
 
@@ -1699,7 +1703,7 @@ const ComposeBox = memo(function ComposeBox({
       if (result.error) {
         sentRef.current = false // allow autosave to resume on a failed send
         analytics.emailSendFailed()
-        toast(`Send failed: ${result.error}`, 'error')
+        toast.error(`Send failed: ${result.error}`)
         return
       }
       analytics.emailSent({ mode, hasAttachments: attachments.length > 0, aiAssisted: aiUsedRef.current })
@@ -1708,15 +1712,15 @@ const ComposeBox = memo(function ComposeBox({
       const leftover = draftIdRef.current
       if (leftover) {
         draftIdRef.current = undefined
-        void window.ipc.invoke('gmail:deleteDraft', { draftId: leftover }).catch(() => {})
+        void window.ipc.invoke('gmail:deleteDraft', { draftId: leftover }).catch(() => { /* Best effort: the message is sent; a leftover draft stays in Drafts */ })
       }
-      toast('Sent.', 'success')
+      toast.success('Sent.')
       closedRef.current = true
       onClose()
     } catch (err) {
       sentRef.current = false
       analytics.emailSendFailed()
-      toast(`Send failed: ${err instanceof Error ? err.message : String(err)}`, 'error')
+      toast.error(`Send failed: ${err instanceof Error ? err.message : String(err)}`)
     } finally {
       setSending(false)
     }
@@ -1999,10 +2003,10 @@ const ComposeBox = memo(function ComposeBox({
   if (isModal) {
     return (
       <Dialog open onOpenChange={(open) => { if (!open) handleClose() }}>
-        <DialogContent
+        <DialogContent size="3xl"
           showCloseButton={false}
           aria-describedby={undefined}
-          className="flex h-[min(720px,calc(100vh-4rem))] flex-col gap-0 overflow-hidden p-0 font-sans sm:max-w-[840px]"
+          className="flex h-[min(720px,calc(100vh-4rem))] flex-col gap-0 overflow-hidden p-0 font-sans"
           onKeyDown={onComposerKeyDown}
           onEscapeKeyDown={(event) => {
             // Radix's Escape runs document-capture, before the inner fields
@@ -2017,6 +2021,7 @@ const ComposeBox = memo(function ComposeBox({
             if (target?.closest('[data-suggestions-open]')) event.preventDefault()
           }}
         >
+          {/* Exception (kit/page): the compose window's own title row, a dialog's, not a pane's. */}
           <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border px-3">
             <DialogTitle className="flex-1 text-base font-medium text-foreground">{modeLabel}</DialogTitle>
             <IconButton
@@ -2497,14 +2502,14 @@ function EmailInstructionsDialog({ open, onOpenChange, onSaved }: { open: boolea
       const result = await window.ipc.invoke('gmail:setEmailInstructions', { instructions: text })
       if (result.ok) {
         analytics.emailInstructionsSaved()
-        toast('Instructions saved — they apply to every email from now on.', 'success')
+        toast.success('Instructions saved — they apply to every email from now on.')
         onOpenChange(false)
         onSaved?.()
       } else {
-        toast(`Could not save: ${result.error ?? 'unknown error'}`, 'error')
+        toast.error(`Could not save: ${result.error ?? 'unknown error'}`)
       }
     } catch (err) {
-      toast(`Could not save: ${err instanceof Error ? err.message : String(err)}`, 'error')
+      toast.error(`Could not save: ${err instanceof Error ? err.message : String(err)}`)
     } finally {
       setSaving(false)
     }
@@ -2512,7 +2517,7 @@ function EmailInstructionsDialog({ open, onOpenChange, onSaved }: { open: boolea
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="font-sans sm:max-w-[560px]">
+      <DialogContent size="lg" className="font-sans">
         <DialogTitle className="text-lg font-semibold">Email agent instructions</DialogTitle>
         <p className="text-base text-muted-foreground">
           Standing instructions for how your email is labeled, prioritized, and how draft replies are written.
@@ -2547,15 +2552,6 @@ function EmailInstructionsDialog({ open, onOpenChange, onSaved }: { open: boolea
   )
 }
 
-function ShortcutKey({ children }: { children: React.ReactNode }) {
-  return (
-    // Exception (kit/badge): a keycap in the shortcuts list.
-    <kbd className="inline-flex h-5 min-w-5 items-center justify-center rounded-xs border border-border bg-muted px-1.5 font-mono text-xs font-medium text-foreground">
-      {children}
-    </kbd>
-  )
-}
-
 // One shortcut line: `combo` keys render as adjacent chips (a chord or a
 // two-key sequence); `alt` is an equivalent alternative shown after "or".
 function ShortcutRow({ combo, alt, label }: { combo: string[]; alt?: string[]; label: string }) {
@@ -2563,11 +2559,11 @@ function ShortcutRow({ combo, alt, label }: { combo: string[]; alt?: string[]; l
     <div className="flex items-center justify-between gap-4 py-1">
       <span className="text-base text-muted-foreground">{label}</span>
       <span className="flex shrink-0 items-center gap-1">
-        {combo.map((key) => <ShortcutKey key={key}>{key}</ShortcutKey>)}
+        <Keys keys={combo} />
         {alt && (
           <>
             <span className="px-0.5 text-sm text-muted-foreground">or</span>
-            {alt.map((key) => <ShortcutKey key={key}>{key}</ShortcutKey>)}
+            <Keys keys={alt} />
           </>
         )}
       </span>
@@ -2590,7 +2586,7 @@ function ShortcutsHelpDialog({ open, onOpenChange }: { open: boolean; onOpenChan
   const mod = isMac ? '⌘' : 'Ctrl'
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent aria-describedby={undefined} className="font-sans sm:max-w-[620px]">
+      <DialogContent size="xl" aria-describedby={undefined} className="font-sans">
         <DialogTitle className="text-lg font-semibold">Keyboard shortcuts</DialogTitle>
         <div className="grid grid-cols-1 gap-x-10 gap-y-5 sm:grid-cols-2">
           <ShortcutSection title="Inbox">
@@ -2864,7 +2860,7 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
     try {
       await window.ipc.invoke('gmail:deleteDraft', { draftId: id })
     } catch (err) {
-      toast(`Could not delete draft: ${err instanceof Error ? err.message : String(err)}`, 'error')
+      toast.error(`Could not delete draft: ${err instanceof Error ? err.message : String(err)}`)
       void loadDrafts()
     }
   }, [loadDrafts, markLeaving])
@@ -2944,6 +2940,7 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
       if (!read) analytics.emailMarkedUnread()
       if (!result.ok && result.error) console.warn('[Gmail] mark-read failed:', result.error)
     } catch (err) {
+      // Best effort: the row already shows it read; the next sync settles it.
       console.warn('[Gmail] mark-read failed:', err)
     }
   }, [updateThreadInState])
@@ -2961,10 +2958,10 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
         analytics.emailArchived()
         removeThreadFromState(threadId)
       } else if (result.error) {
-        toast(`Archive failed: ${result.error}`, 'error')
+        toast.error(`Archive failed: ${result.error}`)
       }
     } catch (err) {
-      toast(`Archive failed: ${err instanceof Error ? err.message : String(err)}`, 'error')
+      toast.error(`Archive failed: ${err instanceof Error ? err.message : String(err)}`)
     } finally {
       markLeaving(threadId, false)
     }
@@ -2991,12 +2988,12 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
             threads: [source, ...prev.threads.filter((t) => t.threadId !== threadId)],
           }))
         }
-        toast(importance === 'important' ? 'Marked important — noted for future emails.' : 'Marked not important — noted for future emails.', 'success')
+        toast.success(importance === 'important' ? 'Marked important — noted for future emails.' : 'Marked not important — noted for future emails.')
       } else if (result.error) {
-        toast(`Could not update importance: ${result.error}`, 'error')
+        toast.error(`Could not update importance: ${result.error}`)
       }
     } catch (err) {
-      toast(`Could not update importance: ${err instanceof Error ? err.message : String(err)}`, 'error')
+      toast.error(`Could not update importance: ${err instanceof Error ? err.message : String(err)}`)
     } finally {
       markLeaving(threadId, false)
     }
@@ -3021,12 +3018,12 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
           }
           return next
         })
-        toast(`Filed as ${labelNameFor(emailLabels, category)} — noted for similar emails.`, 'success')
+        toast.success(`Filed as ${labelNameFor(emailLabels, category)} — noted for similar emails.`)
       } else if (result.error) {
-        toast(`Could not update category: ${result.error}`, 'error')
+        toast.error(`Could not update category: ${result.error}`)
       }
     } catch (err) {
-      toast(`Could not update category: ${err instanceof Error ? err.message : String(err)}`, 'error')
+      toast.error(`Could not update category: ${err instanceof Error ? err.message : String(err)}`)
     }
   }, [updateThreadInState, important.threads, other.threads, emailLabels])
 
@@ -3041,10 +3038,10 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
         analytics.emailTrashed()
         removeThreadFromState(threadId)
       } else if (result.error) {
-        toast(`Delete failed: ${result.error}`, 'error')
+        toast.error(`Delete failed: ${result.error}`)
       }
     } catch (err) {
-      toast(`Delete failed: ${err instanceof Error ? err.message : String(err)}`, 'error')
+      toast.error(`Delete failed: ${err instanceof Error ? err.message : String(err)}`)
     } finally {
       markLeaving(threadId, false)
     }
@@ -3221,18 +3218,17 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
     try {
       const result = await window.ipc.invoke('gmail:archiveCategory', { category })
       if (result.error) {
-        toast(`Bulk archive failed: ${result.error}`, 'error')
+        toast.error(`Bulk archive failed: ${result.error}`)
       } else {
         analytics.emailCategoryArchived(category)
-        toast(
-          `Archived ${result.archived} thread${result.archived === 1 ? '' : 's'}${result.failed ? ` (${result.failed} failed)` : ''}. They stay searchable in your mailbox.`,
-          result.failed ? 'error' : 'success',
-        )
+        const archived = `Archived ${result.archived} thread${result.archived === 1 ? '' : 's'}${result.failed ? ` (${result.failed} failed)` : ''}. They stay searchable in your mailbox.`
+        if (result.failed) toast.error(archived)
+        else toast.success(archived)
       }
       setOtherCategory(null) // triggers the Everything else reload above
       void reloadFirstPage('important', { silent: true })
     } catch (err) {
-      toast(`Bulk archive failed: ${err instanceof Error ? err.message : String(err)}`, 'error')
+      toast.error(`Bulk archive failed: ${err instanceof Error ? err.message : String(err)}`)
     } finally {
       setBulkArchiving(false)
     }

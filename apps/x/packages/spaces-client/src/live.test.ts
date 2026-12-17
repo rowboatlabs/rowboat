@@ -176,6 +176,28 @@ describe('SpacesLive recovery', () => {
     live.close();
   });
 
+  it('bounce on a live socket opens the next one at once and replays from the last offset', async () => {
+    const live = makeLive({ staleAfterMs: 60_000, watchdogTickMs: 60_000 });
+    live.subscribe(SPACE_ULID, () => {}, 7);
+    await settle();
+    const first = FakeWebSocket.instances[0];
+    first.open();
+    first.emit('message', { data: JSON.stringify({ kind: 'subscribed', spaceId: SPACE_ULID, fromOffset: 7 }) });
+
+    live.bounce(); // the app came back from the background
+    await settle(); // only the token hop: no backoff timer
+    expect(first.readyState).toBe(3);
+    expect(FakeWebSocket.instances).toHaveLength(2);
+    const second = FakeWebSocket.instances[1];
+    second.open();
+    expect(second.sent.map((s) => JSON.parse(s)).find((f) => f.kind === 'subscribe')).toEqual({ kind: 'subscribe', spaceId: SPACE_ULID, afterOffset: 7 });
+    // The old socket's late close must not schedule a third.
+    first.close();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(FakeWebSocket.instances).toHaveLength(2);
+    live.close();
+  });
+
   it('a quiet live-only subscription resumes from the head the server announced', async () => {
     const live = makeLive();
     live.subscribe(SPACE_ULID, () => {}); // no afterOffset: live-only

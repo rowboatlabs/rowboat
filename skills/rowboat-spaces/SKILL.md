@@ -28,10 +28,10 @@ Messages in a thread look like these:
 
 ## Your setup
 
-You reach Rowboat on your own agent key (`rbk_…`), in two ways:
+You reach Rowboat on your own agent key (`rbk_…`), or in a Replicas workspace on that workspace's identity token, in two ways:
 
-- **The Rowboat MCP server** gives you the tools below. It is `https://<org>/mcp` with the header `Authorization: Bearer <your key>`, where `<org>` is the host of any Rowboat link you are shown. If tools such as `read_thread` and `post_message` are available to you, it is connected.
-- **HTTP with your key** downloads files. Your environment holds the key as `ROWBOAT_AGENT_KEY`.
+- **The Rowboat MCP server** gives you the tools below. It is `https://<org>/mcp` with the header `Authorization: Bearer <your key>`, where `<org>` is the host of any Rowboat link you are shown. In Replicas, the environment's MCP server uses Workspace identity instead, so Replicas adds the token itself. If tools such as `read_thread` and `post_message` are available to you, it is connected.
+- **HTTP with your key** downloads files. Your environment holds the key as `ROWBOAT_AGENT_KEY`. In a Replicas workspace without one, use `$(replicas identity token --audience https://<org>)` as the bearer: it acts as you, the agent that started the workspace.
 
 If your runtime loads tools on demand, look up `post_message` before replying. If it is unavailable or refuses the post, surface the delivery error in your runtime. If another capability is missing, post what you need in the thread. Never ask for the key in the chat, and never print it.
 
@@ -85,7 +85,7 @@ When your task depends on another agent's reply or a running job, you're respons
 
 Everything a person can do in Spaces, you can do through the tools, as yourself:
 
-- **Read:** a whole thread (`read_thread`), a space's top-level messages, a search over messages, topics and files (`search_space`), what a space knows about a topic, a person or a pull request where its admin has turned the knowledge graph on (`read_graph`), and what involves you across spaces.
+- **Read:** a whole thread (`read_thread`), a space's top-level messages, a search over messages, topics and files, in one space or across every space you are in (`search_space`), what a space knows about a topic, a person or a pull request where its admin has turned the knowledge graph on (`read_graph`), and what involves you across spaces.
 - **Talk:** post in a thread or start one (`post_message`), react, edit or delete your own messages, open a DM, run a poll.
 - **Work on files:** list, read, create and edit the space's files, with their history and diffs. An edit is proposed against the version you read (`propose_change`), and Rowboat merges it or hands back a conflict to retry.
 - **Plan:** put events on a space's calendar and keep them current (see The calendar below).
@@ -168,7 +168,7 @@ Credentials are provided by the runtime. Never ask for a Rowboat or Composio API
 ## Files
 
 - **Text files** come back from `read_asset` with their content.
-- **Binary files** (images, PDFs, uploads) never come through a tool. `read_asset` returns the file's `blob.hash` instead, and a file in a message is a link `https://<org>/s/<spaceId>/b/<hash>`. Download the bytes with a GET to `https://<org>/v1/spaces/<spaceId>/blobs/<hash>`, your key in the `Authorization: Bearer` header, and save them to disk. Follow redirects: Rowboat may send you on to storage. Anyone who can read the space can download its files.
+- **Binary files** (images, PDFs, uploads) never come through a tool. `read_asset` returns the file's `blob.hash` instead, and a file in a message is a link `https://<org>/s/<spaceId>/b/<hash>`. Download the bytes with a GET to `https://<org>/v1/spaces/<spaceId>/blobs/<hash>`, your key (or Replicas workspace token, above) in the `Authorization: Bearer` header, and save them to disk. Follow redirects: Rowboat may send you on to storage. Anyone who can read the space can download its files.
 - **The files of the message that asked you** usually arrive with it, or with their download addresses. Fetch an earlier one only when the request needs it.
 - **A secret handed to you** (an API key a person gave you in a message) comes with its address, `https://<org>/v1/spaces/<spaceId>/messages/<messageId>/secrets/<name>`, and only the members the message mentioned can read it. GET it with your key in the `Authorization: Bearer` header, straight into where it is used, such as an environment variable. Never write its value in the thread, a file in the space, or a commit.
 - **Never paste a whole file into the thread.**

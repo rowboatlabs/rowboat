@@ -21,19 +21,10 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/components/kit/dialog'
-import {
-    AlertDialog,
-    AlertDialogAction,
-    AlertDialogCancel,
-    AlertDialogContent,
-    AlertDialogDescription,
-    AlertDialogFooter,
-    AlertDialogHeader,
-    AlertDialogTitle,
-} from '@/components/kit/alert-dialog'
+import { ConfirmDialog } from '@/components/kit/confirm-dialog'
 import { useBackgroundTaskAgentStatus } from '@/hooks/use-bg-task-agent-status'
-import { formatRelativeTime } from '@/lib/relative-time'
-import { toast } from '@/lib/toast'
+import { formatLastRanLabel, formatRelativeTime } from '@/lib/relative-time'
+import { toast } from '@/components/kit/toast'
 import * as analytics from '@/lib/analytics'
 import type { ConversationItem } from '@/lib/chat-conversation'
 import { fetchAgentRunTranscript } from '@/lib/agent-transcript'
@@ -42,7 +33,10 @@ import { TurnConversation } from '@/components/turn-conversation'
 import { ModelSelector, modelOverrideToRef, refToModelOverride } from '@/components/model-selector'
 import { RichMarkdownViewer } from '@/components/rich-markdown-viewer'
 import { HtmlFileViewer } from '@/components/html-file-viewer'
-import { EmptyState, PageHeader, Spinner } from '@/components/kit/page'
+import { EmptyState, ErrorState, LoadingState, Page, PaneHeader, Spinner } from '@/components/kit/page'
+import { List, ListHeader, ListRow, ListRowActions, ListRowTarget } from '@/components/kit/list'
+import { AgentRowName, AgentRowState } from '@/components/agent-rows'
+import { Keys } from '@/components/keys'
 
 // ---------------------------------------------------------------------------
 // Trigger helpers (inlined; extract to shared <TriggersEditor> as a follow-up)
@@ -275,7 +269,7 @@ function TriggersEditor({
                             </div>
                         </div>
                     ) : (
-                        <div className="text-sm leading-relaxed text-foreground/85">
+                        <div className="text-sm leading-relaxed text-foreground">
                             {triggers.eventMatchCriteria || <span className="italic text-muted-foreground">No criteria yet.</span>}
                             <TextButton
                                 type="button"
@@ -376,13 +370,13 @@ function NewTaskDialog({
             if (!dir) return
             const added = await window.ipc.invoke('codeProject:add', { path: dir })
             if (!added.git?.isGitRepo) {
-                toast('That folder is not a git repository — coding tasks need one.', 'error')
+                toast.error('That folder is not a git repository — coding tasks need one.')
                 return
             }
             setProjectId(added.project.id)
             setProjectName(added.project.name)
         } catch (err) {
-            toast(err instanceof Error ? err.message : String(err), 'error')
+            toast.error(err instanceof Error ? err.message : String(err))
         } finally {
             setAddingProject(false)
         }
@@ -406,10 +400,10 @@ function NewTaskDialog({
                 analytics.bgAgentCreated({ method: 'coding', hasTriggers: Boolean(triggers) })
                 onCreated(result.slug)
             } else {
-                toast(result.error ?? 'Failed to create task', 'error')
+                toast.error(result.error ?? 'Failed to create task')
             }
         } catch (err) {
-            toast(err instanceof Error ? err.message : String(err), 'error')
+            toast.error(err instanceof Error ? err.message : String(err))
         } finally {
             setSubmitting(false)
         }
@@ -435,10 +429,10 @@ function NewTaskDialog({
                 analytics.bgAgentCreated({ method: 'manual', hasTriggers: Boolean(triggers) })
                 onCreated(result.slug)
             } else {
-                toast(result.error ?? 'Failed to create task', 'error')
+                toast.error(result.error ?? 'Failed to create task')
             }
         } catch (err) {
-            toast(err instanceof Error ? err.message : String(err), 'error')
+            toast.error(err instanceof Error ? err.message : String(err))
         } finally {
             setSubmitting(false)
         }
@@ -448,7 +442,7 @@ function NewTaskDialog({
     // except while the task is being made (Cancel is disabled then too).
     return (
         <Dialog open={open} onOpenChange={(next) => { if (!next && !submitting) onClose() }}>
-            <DialogContent className="sm:max-w-xl">
+            <DialogContent size="xl">
                 <DialogHeader>
                     <DialogTitle>New background task</DialogTitle>
                     <DialogDescription className="sr-only">Describe a task for an agent to run on a schedule or on events.</DialogDescription>
@@ -586,9 +580,8 @@ Example: every morning at 7, summarize my unread Gmail into a one-paragraph brie
                             size="sm"
                             className="resize-y"
                         />
-                        {/* Exception (kit/badge): the ⌘↵ keycap, not a badge. */}
                         <p className="mt-2 text-xs text-muted-foreground">
-                            Tip: be specific about the cadence and the format you want. <kbd className="rounded-xs border bg-muted px-1 py-0.5 text-2xs font-mono">⌘↵</kbd> to submit.
+                            Tip: be specific about the cadence and the format you want. <Keys keys={['mod', 'Enter']} className="align-middle" /> to submit.
                         </p>
 
                         <div className="mt-5 flex items-center justify-between gap-2">
@@ -789,9 +782,7 @@ function OutputPane({ slug, taskName, refreshKey }: { slug: string; taskName: st
                 <div className="h-full overflow-y-auto">
                     <div className="mx-auto max-w-[720px] px-16 py-8">
                         {loading ? (
-                            <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                                <Spinner size="xs" /> Loading…
-                            </div>
+                            <LoadingState size="sm" />
                         ) : isEmpty ? (
                             <EmptyState title="No output yet">
                                 Click <span className="font-medium text-foreground">Run now</span> in the sidebar, or wait for a trigger to fire.
@@ -865,7 +856,7 @@ function InstructionsBlock({
                     <Button size="sm" onClick={onSave} disabled={saving || !dirty}>
                         {saving ? <Spinner size="xs" /> : <Check className="size-3" />} Save
                     </Button>
-                    <Button variant="ghost" size="sm" onClick={onCancel} disabled={saving}>
+                    <Button variant="outline" size="sm" onClick={onCancel} disabled={saving}>
                         Cancel
                     </Button>
                 </div>
@@ -887,7 +878,7 @@ function InstructionsBlock({
                 </Button>
             </div>
             {draft.instructions.trim() ? (
-                <Streamdown className="prose prose-sm dark:prose-invert max-w-none [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">
+                <Streamdown className="max-w-none [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">
                     {draft.instructions}
                 </Streamdown>
             ) : (
@@ -1008,13 +999,12 @@ function SetupTab({
 // Source of truth: `bg-tasks/<slug>/runs.log` — a plain-text file with one
 // turn id per line (newest first). Transcripts live in the turn runtime's
 // storage; this tab fetches ids via the bg-task IPC, then loads each through
-// the shared agent-transcript loader (turn-first, legacy-run fallback).
+// the shared agent-transcript loader.
 // ---------------------------------------------------------------------------
 
 interface RunRowSummary {
     runId: string
     createdAt?: string
-    trigger?: string
     summary?: string
     error?: string
 }
@@ -1030,9 +1020,9 @@ function RunsHistoryTab({ slug, task }: { slug: string; task: BackgroundTask }) 
         setLoading(true)
         try {
             const { runIds } = await window.ipc.invoke('bg-task:listRunIds', { slug, limit: 100 })
-            // Fetch transcripts in parallel (turn-first, legacy-run
-            // fallback). Ids whose files no longer exist keep a bare row so
-            // the user knows the run happened.
+            // Fetch transcripts in parallel. Ids that can't be read (files
+            // gone, or runs from before the turn-runtime migration) keep a bare
+            // row so the user knows the run happened.
             const settled = await Promise.allSettled(
                 runIds.map(runId => fetchAgentRunTranscript(runId))
             )
@@ -1044,7 +1034,6 @@ function RunsHistoryTab({ slug, task }: { slug: string; task: BackgroundTask }) 
                     next.push({
                         runId: t.id,
                         ...(t.createdAt === undefined ? {} : { createdAt: t.createdAt }),
-                        ...(t.trigger === undefined ? {} : { trigger: t.trigger }),
                         ...(t.summary === undefined ? {} : { summary: t.summary }),
                         ...(t.error === undefined ? {} : { error: t.error }),
                     })
@@ -1088,25 +1077,20 @@ function RunsHistoryTab({ slug, task }: { slug: string; task: BackgroundTask }) 
     return (
         <div className="flex-1 overflow-auto">
             {loading ? (
-                <div className="flex items-center gap-2 px-4 py-4 text-sm text-muted-foreground">
-                    <Spinner size="xs" /> Loading…
-                </div>
+                <LoadingState size="sm" align="center" />
             ) : rows.length === 0 ? (
                 <EmptyState title="No runs yet" align="center">
                     Click <span className="font-medium text-foreground">Run now</span> below.
                 </EmptyState>
             ) : (
-                <div className="divide-y divide-border">
+                // A kit list, its rules edge to edge in the pane (2026-12-10, "pages look the same").
+                <List variant="flush" aria-label="Runs">
                     {rows.map(row => {
                         const inFlight = row.runId === currentInFlightRunId
                         const isError = !!row.error
                         return (
-                            <RowButton
-                                key={row.runId}
-                                type="button"
-                                onClick={() => setSelectedRunId(row.runId)}
-                                className="flex items-center gap-3 px-4 py-2.5"
-                            >
+                            <ListRow key={row.runId}>
+                            <ListRowTarget onClick={() => setSelectedRunId(row.runId)} className="flex min-w-0 flex-1 items-center gap-3">
                                 <div className={`size-1.5 shrink-0 rounded-full ${
                                     inFlight ? 'bg-progress animate-pulse'
                                         : isError ? 'bg-destructive'
@@ -1117,27 +1101,22 @@ function RunsHistoryTab({ slug, task }: { slug: string; task: BackgroundTask }) 
                                         <span className="font-mono text-xs text-muted-foreground">
                                             {row.createdAt ? formatRunAt(row.createdAt) : row.runId}
                                         </span>
-                                        {row.trigger && (
-                                            <>
-                                                <span className="text-xs text-muted-foreground">·</span>
-                                                <span className="text-xs text-muted-foreground">{row.trigger}</span>
-                                            </>
-                                        )}
                                         {inFlight && (
                                             <span className="text-xs text-progress">· running</span>
                                         )}
                                     </div>
                                     {(row.error || row.summary) && (
-                                        <div className={`truncate text-xs ${row.error ? 'text-destructive' : 'text-foreground/70'}`}>
+                                        <div className={`truncate text-xs ${row.error ? 'text-destructive' : 'text-ink-secondary'}`}>
                                             {row.error ?? row.summary}
                                         </div>
                                     )}
                                 </div>
                                 <ChevronRight className="size-3 shrink-0 text-muted-foreground" />
-                            </RowButton>
+                            </ListRowTarget>
+                            </ListRow>
                         )
                     })}
-                </div>
+                </List>
             )}
         </div>
     )
@@ -1173,7 +1152,6 @@ function RunTranscriptView({
                 <div className="min-w-0 flex-1">
                     <div className="font-mono text-xs text-muted-foreground">
                         {summary?.createdAt ? formatRunAt(summary.createdAt) : runId}
-                        {summary?.trigger && ` · ${summary.trigger}`}
                         {isInFlight && <span className="ml-1 text-progress">· running</span>}
                     </div>
                 </div>
@@ -1191,7 +1169,7 @@ function RunTranscriptView({
                         </Card>
                     )}
                     {summary?.summary && (
-                        <Streamdown className="prose prose-sm dark:prose-invert max-w-none text-foreground/85 [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_p]:my-2 [&_ul]:my-2 [&_ol]:my-2">
+                        <Streamdown className="max-w-none text-foreground [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_p]:my-2 [&_ul]:my-2 [&_ol]:my-2">
                             {summary.summary}
                         </Streamdown>
                     )}
@@ -1207,11 +1185,7 @@ function RunTranscriptView({
                     <div className="mb-2 text-sm text-muted-foreground">
                         Transcript
                     </div>
-                    {loading && (
-                        <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                            <Spinner size="xs" /> Loading…
-                        </div>
-                    )}
+                    {loading && <LoadingState size="sm" />}
                     {error && !loading && (
                         <Card tone="danger" size="sm" className="text-sm text-destructive">
                             Couldn&apos;t load transcript: {error}
@@ -1294,7 +1268,7 @@ function ControlSidebar({
     return (
         <aside className="flex w-[400px] max-w-[40vw] shrink-0 flex-col overflow-hidden border-l border-border bg-background">
             {/* Header */}
-            <div className="rowboat-header flex shrink-0 items-center gap-2.5 border-b border-border px-4">
+            <PaneHeader className="gap-2.5">
                 <ListChecks
                     className={`size-4 shrink-0 ${paused ? 'text-muted-foreground' : 'text-success'}`}
                 />
@@ -1322,7 +1296,7 @@ function ControlSidebar({
                 >
                     <PanelRightClose />
                 </IconButton>
-            </div>
+            </PaneHeader>
 
             {/* Status strip */}
             <div className="shrink-0 border-b border-border px-4 py-3">
@@ -1507,7 +1481,7 @@ function TaskDetail({
                 setDraft(result.task)
                 setEditingInstructions(false)
             } else {
-                toast(result.error ?? 'Failed to save', 'error')
+                toast.error(result.error ?? 'Failed to save')
             }
         } finally {
             setSaving(false)
@@ -1534,7 +1508,7 @@ function TaskDetail({
         analytics.bgAgentRunClicked()
         const result = await window.ipc.invoke('bg-task:run', { slug })
         if (!result.success) {
-            toast(result.error ?? 'Run failed', 'error')
+            toast.error(result.error ?? 'Run failed')
         }
     }
 
@@ -1549,22 +1523,18 @@ function TaskDetail({
             analytics.bgAgentDeleted()
             onDeleted()
         } else {
-            toast(result.error ?? 'Delete failed', 'error')
+            toast.error(result.error ?? 'Delete failed')
         }
     }
 
     if (loading || !task || !draft) {
-        return (
-            <div className="flex h-full items-center justify-center">
-                <Spinner size="xl" className="text-muted-foreground" />
-            </div>
-        )
+        return <LoadingState align="center" className="h-full justify-center" />
     }
 
     return (
         <div className="flex h-full flex-col overflow-hidden">
             {/* Top bar — back to list, sidebar toggle when collapsed */}
-            <div className="rowboat-header flex shrink-0 items-center gap-2 border-b border-border px-3">
+            <PaneHeader className="gap-2 px-3">
                 <IconButton
                     type="button"
                     onClick={onBack}
@@ -1586,7 +1556,7 @@ function TaskDetail({
                         <span>Show details</span>
                     </Button>
                 )}
-            </div>
+            </PaneHeader>
 
             {/* Body: main (output) + right sidebar */}
             <div className="flex flex-1 min-h-0">
@@ -1657,7 +1627,7 @@ function TaskDetailsDialog({ summary, onClose }: { summary: BackgroundTaskSummar
 
     return (
         <Dialog open onOpenChange={open => { if (!open) onClose() }}>
-            <DialogContent className="max-w-lg">
+            <DialogContent size="lg">
                 <DialogHeader>
                     <DialogTitle className="truncate pr-6">{summary.name}</DialogTitle>
                     <DialogDescription className="font-mono text-xs">{summary.slug}</DialogDescription>
@@ -1738,10 +1708,8 @@ export interface BgTasksViewProps {
     slugVersion?: number
 }
 
-function formatLastRanLabel(iso: string | null | undefined): string {
-    if (!iso) return 'Never'
-    return formatRelativeTime(iso) || 'Never'
-}
+// The list's columns, its header's and its rows' (the table's 43 / 16 / 13 / 23%, then the menu).
+const BG_TASK_COLUMNS = 'grid grid-cols-[minmax(0,43fr)_minmax(0,16fr)_minmax(0,13fr)_minmax(0,23fr)_2.25rem] gap-x-6'
 
 export function BgTasksView({ onCreateWithCopilot, onEditWithCopilot, initialSlug, slugVersion }: BgTasksViewProps = {}) {
     const [items, setItems] = useState<BackgroundTaskSummary[]>([])
@@ -1765,7 +1733,6 @@ export function BgTasksView({ onCreateWithCopilot, onEditWithCopilot, initialSlu
     const startingSlugsRef = useRef(new Set<string>())
     const [detailsTask, setDetailsTask] = useState<BackgroundTaskSummary | null>(null)
     const [deleteTarget, setDeleteTarget] = useState<BackgroundTaskSummary | null>(null)
-    const [deleting, setDeleting] = useState(false)
     const agentStatus = useBackgroundTaskAgentStatus()
 
     const load = useCallback(async () => {
@@ -1797,14 +1764,14 @@ export function BgTasksView({ onCreateWithCopilot, onEditWithCopilot, initialSlu
         try {
             const result = await window.ipc.invoke('bg-task:patch', { slug, partial: { active } })
             if (!result.success) {
-                toast(result.error ?? 'Failed to update task', 'error')
+                toast.error(result.error ?? 'Failed to update task')
                 return
             }
             analytics.bgAgentToggled(active)
             // Optimistically reflect the new state without re-fetching the whole list.
             setItems(prev => prev.map(t => t.slug === slug ? { ...t, active } : t))
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Failed to update task', 'error')
+            toast.error(err instanceof Error ? err.message : 'Failed to update task')
         } finally {
             setUpdatingSlugs(prev => {
                 const next = new Set(prev)
@@ -1821,9 +1788,9 @@ export function BgTasksView({ onCreateWithCopilot, onEditWithCopilot, initialSlu
         try {
             analytics.bgAgentRunClicked()
             const result = await window.ipc.invoke('bg-task:run', { slug })
-            if (!result.success) toast(result.error ?? 'Run failed', 'error')
+            if (!result.success) toast.error(result.error ?? 'Run failed')
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Run failed', 'error')
+            toast.error(err instanceof Error ? err.message : 'Run failed')
         } finally {
             startingSlugsRef.current.delete(slug)
             setStartingSlugs(new Set(startingSlugsRef.current))
@@ -1835,10 +1802,10 @@ export function BgTasksView({ onCreateWithCopilot, onEditWithCopilot, initialSlu
         try {
             const result = await window.ipc.invoke('bg-task:stop', { slug })
             if (!result.success && result.error) {
-                toast(result.error, 'error')
+                toast.error(result.error)
             }
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Failed to stop run', 'error')
+            toast.error(err instanceof Error ? err.message : 'Failed to stop run')
         } finally {
             setStoppingSlugs(prev => {
                 const next = new Set(prev)
@@ -1848,23 +1815,13 @@ export function BgTasksView({ onCreateWithCopilot, onEditWithCopilot, initialSlu
         }
     }, [])
 
+    // The kit's ConfirmDialog (2026-12-10) is busy while this runs, and says a failure on itself.
     const handleDelete = useCallback(async () => {
         if (!deleteTarget) return
-        setDeleting(true)
-        try {
-            const result = await window.ipc.invoke('bg-task:delete', { slug: deleteTarget.slug })
-            if (result.success) {
-                analytics.bgAgentDeleted()
-                setDeleteTarget(null)
-                void load()
-            } else {
-                toast(result.error ?? 'Delete failed', 'error')
-            }
-        } catch (err) {
-            toast(err instanceof Error ? err.message : 'Delete failed', 'error')
-        } finally {
-            setDeleting(false)
-        }
+        const result = await window.ipc.invoke('bg-task:delete', { slug: deleteTarget.slug })
+        if (!result.success) throw new Error(result.error ?? 'Could not delete the task')
+        analytics.bgAgentDeleted()
+        void load()
     }, [deleteTarget, load])
 
     if (selectedSlug) {
@@ -1885,191 +1842,87 @@ export function BgTasksView({ onCreateWithCopilot, onEditWithCopilot, initialSlu
     }
 
     return (
-        <div className="flex h-full flex-col overflow-hidden bg-background">
-            <div className="mx-auto w-full max-w-[1120px] shrink-0 px-[30px] pt-[34px] pb-5">
-                <PageHeader
-                    title="Background tasks"
-                    description="Persistent agents that fire on a schedule or in response to events. Toggle a task inactive to pause it."
-                    actions={
+        <Page
+            title="Background tasks"
+            description="Persistent agents that fire on a schedule or in response to events. Toggle a task inactive to pause it."
+            actions={
+                <Button size="sm" onClick={() => setShowNewDialog(true)}>
+                    New task
+                </Button>
+            }
+        >
+            {/* The kit's states, at the page's edge (2026-12-10, "pages look the same"). */}
+            {loading ? (
+                <LoadingState />
+            ) : error ? (
+                <ErrorState title="Could not load background tasks" onRetry={() => void load()}>{error}</ErrorState>
+            ) : items.length === 0 ? (
+                <EmptyState
+                    icon={<ListChecks />}
+                    title="No background tasks yet"
+                    action={
                         <Button size="sm" onClick={() => setShowNewDialog(true)}>
-                            New task
+                            <Plus /> Create your first task
                         </Button>
                     }
                 />
-            </div>
-            <div className="flex-1 overflow-auto">
-                <div className="mx-auto h-full w-full max-w-[1120px] px-[30px] pb-12">
-                {loading ? (
-                    <div className="flex h-full items-center justify-center">
-                        <Spinner size="lg" className="text-muted-foreground" />
-                    </div>
-                ) : error ? (
-                    <div className="flex h-full flex-col items-center justify-center gap-3 px-8 text-center">
-                        <div className="rounded-full bg-muted p-3">
-                            <ListChecks className="size-6 text-muted-foreground" />
-                        </div>
-                        <p className="text-base text-muted-foreground">{error}</p>
-                    </div>
-                ) : items.length === 0 ? (
-                    <div className="flex h-full items-center justify-center">
-                        <EmptyState
-                            icon={<ListChecks />}
-                            title="No background tasks yet"
-                            align="center"
-                            action={
-                                <Button size="sm" onClick={() => setShowNewDialog(true)}>
-                                    <Plus /> Create your first task
-                                </Button>
-                            }
-                        />
-                    </div>
-                ) : (
-                    <div className="overflow-hidden rounded-xl border border-border/60 bg-card">
-                        <table className="w-full table-fixed border-collapse">
-                            <colgroup>
-                                <col className="w-[43%]" />
-                                <col className="w-[16%]" />
-                                <col className="w-[13%]" />
-                                <col className="w-[23%]" />
-                                <col className="w-[5%]" />
-                            </colgroup>
-                            <thead>
-                                <tr className="border-b border-border/60 bg-muted/30 text-left">
-                                    <th className="px-4 py-3 text-sm text-muted-foreground">Task</th>
-                                    <th className="px-4 py-3 text-sm text-muted-foreground">Schedule</th>
-                                    <th className="px-4 py-3 text-sm text-muted-foreground">Last ran</th>
-                                    <th className="px-4 py-3 text-sm text-muted-foreground">State</th>
-                                    <th className="px-2 py-3"><span className="sr-only">Actions</span></th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {items.map(task => {
-                                    const live = agentStatus.get(task.slug)
-                                    const isRunning = live?.status === 'running'
-                                    const isUpdating = updatingSlugs.has(task.slug)
-                                    const isStopping = stoppingSlugs.has(task.slug)
-                                    const hasError = !isRunning && !!task.lastRunError
-                                    const instructionsPreview = task.instructions.split('\n')[0].trim()
-                                    const menuProps = {
-                                        active: task.active,
-                                        busy: isRunning || isStopping || startingSlugs.has(task.slug),
-                                        updating: isUpdating,
-                                        onOpen: () => setSelectedSlug(task.slug),
-                                        onDetails: () => setDetailsTask(task),
-                                        onToggleActive: () => { void handleToggleActive(task.slug, !task.active) },
-                                        onRun: () => { void handleRunNow(task.slug) },
-                                        onDelete: () => setDeleteTarget(task),
-                                    }
-                                    return (
-                                        <ContextMenu key={task.slug}>
-                                            <ContextMenuTrigger asChild>
-                                                <tr
-                                                    className={`border-b border-border/50 last:border-b-0 transition-colors ${isRunning ? 'bg-selected' : 'hover:bg-muted/20'}`}
-                                                >
-                                                    <td className="px-4 py-3 align-top">
-                                                        <div className="flex min-w-0 flex-col gap-1">
-                                                            <div className="flex items-center gap-1.5 text-base font-medium text-foreground">
-                                                                {hasError && (
-                                                                    <AlertCircle
-                                                                        className="size-3.5 shrink-0 text-warning"
-                                                                        aria-label="Last run failed"
-                                                                    >
-                                                                        <title>Last run failed: {task.lastRunError}</title>
-                                                                    </AlertCircle>
-                                                                )}
-                                                                <TextButton
-                                                                    type="button"
-                                                                    variant="inherit"
-                                                                    onClick={() => setSelectedSlug(task.slug)}
-                                                                    className="truncate"
-                                                                    tooltip={task.name}
-                                                                >
-                                                                    {task.name}
-                                                                </TextButton>
-                                                            </div>
-                                                            <div className="truncate font-mono text-xs text-muted-foreground">
-                                                                {task.slug}
-                                                            </div>
-                                                            {instructionsPreview && (
-                                                                <div className="truncate text-sm text-muted-foreground/80" title={task.instructions}>
-                                                                    {instructionsPreview}
-                                                                </div>
-                                                            )}
-                                                            {hasError && task.lastRunError && (
-                                                                <div className="truncate text-sm text-warning" title={task.lastRunError}>
-                                                                    {task.lastRunError}
-                                                                </div>
-                                                            )}
-                                                        </div>
-                                                    </td>
-                                                    <td className="px-4 py-3 text-base text-foreground/80">
-                                                        {summarizeSchedule(task.triggers)}
-                                                    </td>
-                                                    <td className="px-4 py-3 text-base text-foreground/80">
-                                                        {formatLastRanLabel(task.lastRunAt)}
-                                                    </td>
-                                                    <td className="px-4 py-3">
-                                                        {isRunning ? (
-                                                            <div className="flex flex-wrap items-center gap-2">
-                                                                <span className="inline-flex items-center gap-1.5 rounded-md bg-selected px-2 py-0.5 text-sm font-medium text-foreground animate-pulse">
-                                                                    <Spinner size="xs" />
-                                                                    Updating
-                                                                </span>
-                                                                <Button
-                                                                    variant="destructive"
-                                                                    size="xs"
-                                                                    onClick={() => handleStop(task.slug)}
-                                                                    disabled={isStopping}
-                                                                >
-                                                                    {isStopping ? <Spinner size="xs" /> : <Square className="size-3" />}
-                                                                    Stop
-                                                                </Button>
-                                                            </div>
-                                                        ) : (
-                                                            <div className="flex items-center gap-3">
-                                                                <Switch
-                                                                    checked={task.active}
-                                                                    onCheckedChange={(checked) => { void handleToggleActive(task.slug, checked) }}
-                                                                    disabled={isUpdating}
-                                                                />
-                                                                <span className="min-w-16 text-sm font-medium text-foreground/80">
-                                                                    {task.active ? 'Active' : 'Inactive'}
-                                                                </span>
-                                                                {isUpdating && (
-                                                                    <Spinner size="md" className="text-muted-foreground" />
-                                                                )}
-                                                            </div>
-                                                        )}
-                                                    </td>
-                                                    <td className="px-2 py-3">
-                                                        <DropdownMenu>
-                                                            <DropdownMenuTrigger asChild>
-                                                                <IconButton
-                                                                    type="button"
-                                                                    label={`Options for ${task.name}`}
-                                                                >
-                                                                    <MoreVertical />
-                                                                </IconButton>
-                                                            </DropdownMenuTrigger>
-                                                            <DropdownMenuContent align="end" className="w-44">
-                                                                <BgTaskMenuItems {...menuProps} />
-                                                            </DropdownMenuContent>
-                                                        </DropdownMenu>
-                                                    </td>
-                                                </tr>
-                                            </ContextMenuTrigger>
-                                            <ContextMenuContent className="w-44">
-                                                <BgTaskMenuItems context {...menuProps} />
-                                            </ContextMenuContent>
-                                        </ContextMenu>
-                                    )
-                                })}
-                            </tbody>
-                        </table>
-                    </div>
-                )}
-                </div>
-            </div>
+            ) : (
+                // The kit's list (2026-12-10, "pages look the same"): the table Live notes
+                // copied, now one list; a click anywhere on a row opens the task.
+                <List aria-label="Background tasks">
+                    <ListHeader className={BG_TASK_COLUMNS}>
+                        <span>Task</span><span>Schedule</span><span>Last ran</span><span>State</span><span className="sr-only">Actions</span>
+                    </ListHeader>
+                    {items.map(task => {
+                        const live = agentStatus.get(task.slug)
+                        const isRunning = live?.status === 'running'
+                        const isUpdating = updatingSlugs.has(task.slug)
+                        const isStopping = stoppingSlugs.has(task.slug)
+                        const hasError = !isRunning && !!task.lastRunError
+                        const menuProps = {
+                            active: task.active,
+                            busy: isRunning || isStopping || startingSlugs.has(task.slug),
+                            updating: isUpdating,
+                            onOpen: () => setSelectedSlug(task.slug),
+                            onDetails: () => setDetailsTask(task),
+                            onToggleActive: () => { void handleToggleActive(task.slug, !task.active) },
+                            onRun: () => { void handleRunNow(task.slug) },
+                            onDelete: () => setDeleteTarget(task),
+                        }
+                        return (
+                            <ContextMenu key={task.slug}>
+                                <ContextMenuTrigger asChild>
+                                    <ListRow className={BG_TASK_COLUMNS}>
+                                        <AgentRowName name={task.name} onOpen={() => setSelectedSlug(task.slug)}
+                                            detail={<span className="font-mono text-xs">{task.slug}</span>}
+                                            preview={task.instructions.split('\n')[0].trim()}
+                                            {...(hasError && task.lastRunError ? { error: task.lastRunError } : {})} />
+                                        <span className="text-foreground">{summarizeSchedule(task.triggers)}</span>
+                                        <span className="text-foreground">{formatLastRanLabel(task.lastRunAt)}</span>
+                                        <AgentRowState label={`Active: ${task.name}`} running={isRunning} stopping={isStopping} updating={isUpdating}
+                                            active={task.active} onStop={() => handleStop(task.slug)} onToggle={(checked) => { void handleToggleActive(task.slug, checked) }} />
+                                        <ListRowActions>
+                                            <DropdownMenu>
+                                                <DropdownMenuTrigger asChild>
+                                                    <IconButton type="button" label={`Options for ${task.name}`}>
+                                                        <MoreVertical />
+                                                    </IconButton>
+                                                </DropdownMenuTrigger>
+                                                <DropdownMenuContent align="end" className="w-44">
+                                                    <BgTaskMenuItems {...menuProps} />
+                                                </DropdownMenuContent>
+                                            </DropdownMenu>
+                                        </ListRowActions>
+                                    </ListRow>
+                                </ContextMenuTrigger>
+                                <ContextMenuContent className="w-44">
+                                    <BgTaskMenuItems context {...menuProps} />
+                                </ContextMenuContent>
+                            </ContextMenu>
+                        )
+                    })}
+                </List>
+            )}
 
             <NewTaskDialog
                 open={showNewDialog}
@@ -2085,26 +1938,10 @@ export function BgTasksView({ onCreateWithCopilot, onEditWithCopilot, initialSlu
 
             <TaskDetailsDialog summary={detailsTask} onClose={() => setDetailsTask(null)} />
 
-            <AlertDialog open={!!deleteTarget} onOpenChange={open => { if (!open && !deleting) setDeleteTarget(null) }}>
-                <AlertDialogContent>
-                    <AlertDialogHeader>
-                        <AlertDialogTitle>Delete &ldquo;{deleteTarget?.name}&rdquo;?</AlertDialogTitle>
-                        <AlertDialogDescription>
-                            This permanently removes the task, its output, and all run history. This can&apos;t be undone.
-                        </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                        <AlertDialogCancel disabled={deleting}>Cancel</AlertDialogCancel>
-                        <AlertDialogAction
-                            onClick={e => { e.preventDefault(); void handleDelete() }}
-                            disabled={deleting}
-                            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                        >
-                            {deleting ? <Spinner size="xs" /> : <Trash2 className="size-3" />} Delete
-                        </AlertDialogAction>
-                    </AlertDialogFooter>
-                </AlertDialogContent>
-            </AlertDialog>
-        </div>
+            <ConfirmDialog open={!!deleteTarget} onOpenChange={(open) => { if (!open) setDeleteTarget(null) }} onConfirm={handleDelete}
+                title={<>Delete &ldquo;{deleteTarget?.name}&rdquo;?</>}
+                description="This permanently removes the task, its output, and all run history. This can’t be undone."
+                confirmLabel="Delete" destructive />
+        </Page>
     )
 }

@@ -4,7 +4,7 @@ import type { spaces } from '@x/shared'
 import type { OrgWithSpaces } from '@/hooks/use-spaces'
 import { TooltipProvider } from '@/components/kit/tooltip'
 
-vi.mock('@/lib/toast', () => ({ toast: vi.fn() }))
+vi.mock('@/components/kit/toast', () => import('@/test/toast'))
 
 import { AgentsView } from './agents-view'
 

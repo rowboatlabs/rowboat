@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { NativeTabs } from 'expo-router/unstable-native-tabs';
 
 import { useSpacesAccount } from '@/lib/spaces/account';
@@ -10,6 +11,26 @@ import { useColors } from '@/theme/colors';
 export default function SpacesTabsLayout() {
   const account = useSpacesAccount();
   const colors = useColors();
+  // A screen's code is loaded when it first opens, which held the first chat of
+  // a launch (2026-12-14). Once Home is up and idle, load the two you go to next.
+  useEffect(() => {
+    if (account.status !== 'signedIn') return;
+    let idle: number | undefined;
+    const timer = setTimeout(() => {
+      /* eslint-disable @typescript-eslint/no-require-imports */
+      idle = requestIdleCallback(() => {
+        require('@/app/spaces/chat');
+        idle = requestIdleCallback(() => {
+          require('@/app/spaces/thread');
+        });
+      });
+      /* eslint-enable @typescript-eslint/no-require-imports */
+    }, 500);
+    return () => {
+      clearTimeout(timer);
+      if (idle !== undefined) cancelIdleCallback(idle);
+    };
+  }, [account.status]);
   return (
     <NativeTabs
       hidden={account.status !== 'signedIn'}

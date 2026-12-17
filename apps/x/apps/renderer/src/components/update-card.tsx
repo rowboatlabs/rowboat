@@ -6,6 +6,7 @@ import { Card } from "@/components/kit/card"
 import { Button, IconButton } from "@/components/kit/button"
 import { updatePrompted } from "@/lib/analytics"
 import type { ipc as ipcShared } from "@x/shared"
+import { SectionTitle } from "@/components/kit/page"
 
 type UpdaterStatus = ipcShared.IPCChannels["updater:status"]["req"]
 
@@ -66,7 +67,7 @@ export function UpdateCard() {
     >
       <div className="flex items-center gap-2">
         <span className="size-2 rounded-full bg-destructive shrink-0" aria-hidden />
-        <h4 className="text-base font-semibold">Update available</h4>
+        <SectionTitle as="h4" size="sm">Update available</SectionTitle>
         <div className="ml-auto flex items-center gap-1.5">
           {version && <Badge size="md" pill>v{version}</Badge>}
           <IconButton
@@ -87,7 +88,7 @@ export function UpdateCard() {
         // box (not a bare max-h clip): the frame and inset scrollbar signal
         // there is more content below the fold on every platform.
         <Card variant="soft" size="sm" className="mt-3 max-h-56 overflow-y-auto overscroll-contain">
-          <Streamdown className="prose prose-sm dark:prose-invert max-w-none text-sm [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">
+          <Streamdown className="max-w-none text-sm [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">
             {releaseNotes}
           </Streamdown>
         </Card>

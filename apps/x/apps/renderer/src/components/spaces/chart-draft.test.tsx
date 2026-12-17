@@ -2,7 +2,7 @@ import { act, cleanup, createEvent, fireEvent, render, screen, waitFor, within }
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { spaces } from '@x/shared'
 
-vi.mock('@/lib/toast', () => ({ toast: vi.fn() }))
+vi.mock('@/components/kit/toast', () => import('@/test/toast'))
 vi.mock('@/lib/spaces-feed', () => ({ subscribeSpacesFeed: () => () => {} }))
 vi.mock('@/lib/spaces-access', () => ({ canActInSpace: () => true, isSpaceArchived: () => false }))
 vi.mock('@/hooks/use-spaces', () => ({ refreshSpacesOrgs: vi.fn(async () => {}) }))
@@ -16,8 +16,9 @@ import { resetChartStore } from '@/lib/spaces-chart'
 import { getDraftSession, resetDraftSessions, startDraft, useDraftSession } from '@/lib/spaces-chart-draft'
 import { MEMBERS, memberMap, sampleChart } from '@/lib/spaces-chart-fixtures.test-util'
 import { resetTaskStore } from '@/lib/spaces-tasks'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { ChartDraft, accepts } from './chart-draft'
+import { clearToasts } from '@/test/toast'
 
 // The chart as a draft, Plan changes (2026-12-01; positions and named teams
 // since 2026-12-02): every drop, menu and rename becomes the batch, nothing
@@ -78,7 +79,7 @@ beforeEach(() => {
     refusal = null
     invoke.mockClear()
     onOpenSpace.mockClear()
-    vi.mocked(toast).mockClear()
+    clearToasts()
     vi.mocked(refreshSpacesOrgs).mockClear()
     Object.defineProperty(window, 'ipc', { configurable: true, value: { invoke } })
 })
@@ -171,7 +172,7 @@ describe('the chart as a draft', () => {
         expect(ops()).toEqual([{ op: 'create_position', ref: 'new:p001', title: 'Analyst', reportsTo: 'p-sales' }])
         // Never under itself.
         drag(box('p-pm'), box('p-fe-lead'))
-        expect(toast).toHaveBeenCalledWith('Product Manager cannot report to itself or to a position under it.', 'info')
+        expect(toast).toHaveBeenCalledWith('Product Manager cannot report to itself or to a position under it.')
     })
 
     it('does from a menu what a drag does: empty, add a report, move under, remove', async () => {
@@ -275,7 +276,7 @@ describe('the chart as a draft', () => {
         expect(ops()).toEqual(spaces.chartTemplate('startup', 'arjun'))
         fireEvent.click(screen.getByRole('button', { name: 'Start from a template' }))
         fireEvent.click(screen.getByRole('button', { name: /^Startup/ }))
-        expect(toast).toHaveBeenCalledWith('That template is already in this draft.', 'info')
+        expect(toast).toHaveBeenCalledWith('That template is already in this draft.')
         expect(ops()).toHaveLength(spaces.chartTemplate('startup', 'arjun').length)
     })
 
@@ -298,7 +299,7 @@ describe('review and apply', () => {
         fireEvent.click(within(dialog).getByRole('button', { name: 'Apply' }))
         await waitFor(() => expect(screen.getByText('no draft')).toBeInTheDocument())
         expect(invoke).toHaveBeenCalledWith('spaces:applyChart', { orgId: 'org', ops: [{ op: 'update_position', position: 'p-sdr-1', holder: 'tushar' }] })
-        expect(toast).toHaveBeenCalledWith('Applied: 1 change', 'success')
+        expect(toast.success).toHaveBeenCalledWith('Applied: 1 change')
         expect(refreshSpacesOrgs).toHaveBeenCalled()
     })
 

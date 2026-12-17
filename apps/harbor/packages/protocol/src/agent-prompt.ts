@@ -65,6 +65,16 @@ export function downloadLine(orgUrl: string, spaceId: string, a: Attachment): st
 }
 
 /**
+ * The bearer a download sends, as shell: the agent's key where its environment
+ * holds one, else a Replicas workspace token for this org (2026-12-10:
+ * Replicas environments shared by several agents hold no key; the token names
+ * the workspace, and Harbor acts as the agent that started it).
+ */
+function bearer(orgUrl: string): string {
+  return `\${ROWBOAT_AGENT_KEY:-$(replicas identity token --audience ${orgUrl})}`;
+}
+
+/**
  * The secrets a message handed the agent (2026-11-04, "secrets card" in Main):
  * where to read each on its own key, and that its value goes where it is
  * used, never back into the thread, which the rest of the space reads.
@@ -75,7 +85,7 @@ export function secretsSection(orgUrl: string, invocation: Invocation): string |
   const { spaceId } = invocation.conversation;
   return [
     'Secrets handed to you in this message, which only the members it mentions can read. Read one when you need it with',
-    '`curl -fsSL -H "Authorization: Bearer $ROWBOAT_AGENT_KEY" <url>` (when this environment sets ROWBOAT_AGENT_KEY), straight into where it is used, such as an environment variable;',
+    `\`curl -fsSL -H "Authorization: Bearer ${bearer(orgUrl)}" <url>\`, straight into where it is used, such as an environment variable;`,
     'never write its value in the thread, in a file in the space, or in a commit:',
     ...names.map((name) => `- ${name}: ${orgUrl}/v1/spaces/${spaceId}/messages/${invocation.trigger.messageId}/secrets/${name}`),
   ].join('\n');
@@ -117,15 +127,19 @@ export function standingParagraph(input: { invocation: Invocation; agentId: stri
           : 'It has no DRI at the moment. '));
   const thread = messageUrl(input.orgAddress, invocation.conversation.spaceId, invocation.conversation.threadRootId);
   const postHere = `Use post_message with spaceId ${invocation.conversation.spaceId} and threadRoot ${invocation.conversation.threadRootId}`;
+  const milestone = input.agentConnection === 'replicas'
+    ? ' Post milestones before waiting on background work. For example, post the PR link as soon as you open it.'
+    : '';
   const attribution = `Requested by ${invoker}, ${thread}`;
   const voiceReply = `This is a read-only voice request. ${postHere} once with the answer for the call, using only spaceId, threadRoot and body.`;
   if (input.continuingSession) {
-    const route = invocation.options?.huddle === 'question' ? voiceReply : postHere + '.';
+    const route = invocation.options?.huddle === 'question' ? voiceReply : postHere + '.' + milestone;
     return `${token(invocation.trigger.authorId)} in ${where}. ${position}${route} PR attribution: ${attribution}.`;
   }
   const replyInstructions = invocation.options?.huddle === 'question' ? voiceReply + ' ' :
     `${postHere} for every chat reply, even a greeting or your final answer. ` +
-    'On longer tasks, post what you find as you work. If background work wakes you later, use post_message with those same IDs to report the outcome. ';
+    'On longer tasks, post what you find as you work.' + milestone +
+    ' If background work wakes you later, use post_message with those same IDs to report the outcome. ';
   return (
     `You are ${token(input.agentId)}, a teammate on Rowboat, a team chat. ${token(invocation.trigger.authorId)} wrote the message above to you in ${where} and is reading the thread. ` +
     position +
@@ -221,7 +235,7 @@ export function buildPrompt(input: {
     parts.push(
       [
         'Attached files. Download one when you need it, to disk, with',
-        '`curl -fsSL -H "Authorization: Bearer $ROWBOAT_AGENT_KEY" -o <name> <url>` (when this environment sets ROWBOAT_AGENT_KEY):',
+        `\`curl -fsSL -H "Authorization: Bearer ${bearer(input.orgUrl)}" -o <name> <url>\`:`,
         ...files.map((a) => downloadLine(input.orgUrl, invocation.conversation.spaceId, a)),
       ].join('\n'),
     );

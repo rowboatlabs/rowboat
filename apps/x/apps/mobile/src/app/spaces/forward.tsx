@@ -1,6 +1,6 @@
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, ScrollView, Text, TextInput, View } from 'react-native';
+import { Alert, ScrollView, Text, TextInput, View } from 'react-native';
 import type { Member, Message, Space, TopicListing } from '@rowboat/spaces-protocol';
 import { spaces } from '@x/shared';
 
@@ -12,6 +12,7 @@ import { useOrgClient } from '@/lib/spaces/invites';
 import { memberLabel } from '@/lib/spaces/profiles';
 import { useColors } from '@/theme/colors';
 import { type } from '@/theme/type';
+import { SkeletonMessages } from '@/components/skeleton';
 
 // Forward a message (2026-11-13, the desktop's forward-dialog.tsx): pick a
 // destination — this space's messages, one of its discussions, or another
@@ -129,7 +130,7 @@ export default function ForwardScreen() {
     >
       <Stack.Screen options={{ title: 'Forward' }} />
       {message === null ? (
-        <ActivityIndicator style={{ marginTop: 24 }} />
+        <SkeletonMessages count={1} style={{ marginHorizontal: -16 }} />
       ) : (
         <>
           <View style={{ flexDirection: 'row', gap: 10, paddingHorizontal: 14, paddingVertical: 12, borderRadius: 14, borderCurve: 'continuous', backgroundColor: colors.card }}>

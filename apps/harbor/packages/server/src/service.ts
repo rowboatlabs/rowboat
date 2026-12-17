@@ -525,6 +525,9 @@ export class HarborService {
   setAgentCredential(ctx: ActorCtx, agentId: string, secret: string): Promise<AgentCredential> {
     return this.agents.setCredential(ctx, agentId, secret);
   }
+  testAgentCredential(ctx: ActorCtx, agentId: string): Promise<void> {
+    return this.agents.testCredential(ctx, agentId);
+  }
   setAgentHook(ctx: ActorCtx, agentId: string, spaceId: string): Promise<{ hook: AgentHook; token: string }> {
     return this.agents.setHook(ctx, agentId, spaceId);
   }
@@ -1045,7 +1048,7 @@ export class HarborService {
   }
   search(
     ctx: ActorCtx,
-    spaceId: string,
+    spaceId: string | undefined,
     rawQuery: string,
     opts?: { kinds?: SearchKind[]; limit?: number },
   ): Promise<SearchResults> {

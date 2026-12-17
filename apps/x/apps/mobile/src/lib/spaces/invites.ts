@@ -2,9 +2,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { Platform, Share } from 'react-native';
 import type { OrgSettings } from '@rowboat/spaces-protocol';
 
-import { useSpacesAccount, type SpacesOrg } from './account';
+import { useSpacesAccount, useSpacesToken, type SpacesOrg } from './account';
 import { SpacesClient } from './client';
 import { loadValue, peekValue, saveValue } from './cache';
+import { keep } from './keep';
 import * as analytics from '@/lib/analytics';
 
 // Invites and space management on the phone (2026-11-02), mirroring desktop
@@ -14,11 +15,8 @@ import * as analytics from '@/lib/analytics';
 
 /** A client for one org, by host. */
 export function useOrgClient(address: string): SpacesClient {
-  const account = useSpacesAccount();
-  return useMemo(
-    () => new SpacesClient({ baseUrl: `https://${address}`, token: (opts) => account.getAccessToken(opts) }),
-    [address, account],
-  );
+  const token = useSpacesToken();
+  return useMemo(() => new SpacesClient({ baseUrl: `https://${address}`, token }), [address, token]);
 }
 
 /** The signed-in org at this host, if the account knows it. */
@@ -42,12 +40,12 @@ export function useOrgSettings(client: SpacesClient, address: string): OrgSettin
   const [settings, setSettings] = useState<OrgSettings>(() => peekValue<OrgSettings>(key) ?? DEFAULT_SETTINGS);
   useEffect(() => {
     let cancelled = false;
-    void loadValue<OrgSettings>(key).then((v) => !cancelled && v && setSettings(v));
+    void loadValue<OrgSettings>(key).then((v) => !cancelled && v && setSettings((prev) => keep(prev, v)));
     client
       .getOrgSettings()
       .then((s) => {
         if (cancelled) return;
-        setSettings(s);
+        setSettings((prev) => keep(prev, s));
         saveValue(key, s);
       })
       .catch(() => {});

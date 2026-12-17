@@ -8,6 +8,9 @@ import { Card } from '@/components/kit/card'
 import { Switch } from '@/components/kit/switch'
 import { unpinApp } from '@/lib/pinned-apps'
 import * as analytics from '@/lib/analytics'
+import { LoadingState, PaneHeader } from '@/components/kit/page'
+import { useConfirm } from '@/components/kit/use-confirm'
+import { sayFailed } from '@/lib/say-failed'
 
 // App detail panel (spec §14): manifest info, provenance/publish state,
 // bundled agents with enable toggles, rollback when available. Update/publish
@@ -22,6 +25,7 @@ type AgentRow = {
 }
 
 export function AppDetail({ folder, onClose }: { folder: string; onClose: () => void }) {
+  const { confirm, dialog: confirmDialog } = useConfirm()
   const [app, setApp] = useState<rowboatApp.AppSummary | null>(null)
   const [readme, setReadme] = useState<string | undefined>(undefined)
   const [rollback, setRollback] = useState(false)
@@ -62,12 +66,12 @@ export function AppDetail({ folder, onClose }: { folder: string; onClose: () => 
       const msg = e instanceof Error ? e.message : String(e)
       // D18 / modified-files confirmation flows (§12.3)
       if (msg.includes('new_capabilities')) {
-        if (!window.confirm(`This update widens the app's access:\n${msg}\n\nProceed?`)) return
+        if (!(await confirm({ title: 'Give the app wider access?', description: `This update widens what it can reach: ${msg}`, confirmLabel: 'Update' }))) return
         await window.ipc.invoke('apps:update', { folder, confirmNewCapabilities: true, confirmOverwriteModified: true })
         return 'Updated (new capabilities confirmed).'
       }
       if (msg.includes('modified_files')) {
-        if (!window.confirm(`You modified files this update will overwrite:\n${msg}\n\nProceed?`)) return
+        if (!(await confirm({ title: 'Overwrite your changes?', description: `You modified files this update replaces: ${msg}`, confirmLabel: 'Update', destructive: true }))) return
         await window.ipc.invoke('apps:update', { folder, confirmOverwriteModified: true })
         return 'Updated (local modifications overwritten).'
       }
@@ -81,8 +85,8 @@ export function AppDetail({ folder, onClose }: { folder: string; onClose: () => 
   })
 
   const doUninstall = () => runAction('uninstall', async () => {
-    const agentNote = agents.length ? `\n\nThis also deletes its background agents: ${agents.map((a) => a.name).join(', ')}.` : ''
-    if (!window.confirm(`Uninstall this app? Its data/ folder will be deleted.${agentNote}`)) return
+    const agentNote = agents.length ? ` This also deletes its background agents: ${agents.map((a) => a.name).join(', ')}.` : ''
+    if (!(await confirm({ title: 'Uninstall this app?', description: `Its data/ folder is deleted.${agentNote}`, confirmLabel: 'Uninstall', destructive: true }))) return
     await window.ipc.invoke('apps:uninstall', { folder })
     unpinApp(folder)
     onClose()
@@ -90,9 +94,9 @@ export function AppDetail({ folder, onClose }: { folder: string; onClose: () => 
 
   // Local apps aren't "installed", so they get delete instead of uninstall.
   const doDelete = () => runAction('delete', async () => {
-    const agentNote = agents.length ? `\n\nThis also deletes its background agents: ${agents.map((a) => a.name).join(', ')}.` : ''
-    const publishNote = app?.publish ? '\n\nThe published copy (GitHub repo + catalog listing) is not touched.' : ''
-    if (!window.confirm(`Delete this app? The whole folder, including data/, is removed from this machine.${publishNote}${agentNote}`)) return
+    const agentNote = agents.length ? ` This also deletes its background agents: ${agents.map((a) => a.name).join(', ')}.` : ''
+    const publishNote = app?.publish ? ' The published copy (its GitHub repo and catalog listing) is not touched.' : ''
+    if (!(await confirm({ title: 'Delete this app?', description: `Its whole folder, data/ included, is removed from this machine.${publishNote}${agentNote}`, confirmLabel: 'Delete', destructive: true }))) return
     await window.ipc.invoke('apps:delete', { folder })
     unpinApp(folder)
     onClose()
@@ -135,8 +139,9 @@ export function AppDetail({ folder, onClose }: { folder: string; onClose: () => 
     try {
       await window.ipc.invoke('bg-task:patch', { slug, partial: { active } })
       analytics.bgAgentToggled(active)
-    } catch {
+    } catch (err) {
       setReloadNonce((n) => n + 1) // revert to truth on failure
+      sayFailed(active ? 'Could not turn the agent on' : 'Could not turn the agent off', err)
     }
   }
 
@@ -144,25 +149,26 @@ export function AppDetail({ folder, onClose }: { folder: string; onClose: () => 
     analytics.bgAgentRunClicked()
     try {
       await window.ipc.invoke('bg-task:run', { slug })
-    } catch { /* surfaced via bg-task UI */ }
+    } catch { /* Best effort: surfaced via bg-task UI */ }
   }
 
   const manifest = app?.manifest
 
   return (
     <div className="flex h-full flex-col overflow-hidden">
-      <div className="rowboat-header flex shrink-0 items-center gap-2 border-b border-border px-4">
+      {confirmDialog}
+      <PaneHeader className="gap-2">
         <span className="flex-1 truncate text-base font-semibold">{manifest?.name ?? folder}</span>
         <IconButton label="Close" type="button" onClick={onClose}>
           <X />
         </IconButton>
-      </div>
+      </PaneHeader>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 text-base">
         {error && <Card tone="danger" size="sm" className="mb-3 text-destructive">{error}</Card>}
         {notice && <Card variant="soft" size="sm" className="mb-3 text-muted-foreground">{notice}</Card>}
         {!app ? (
-          <div className="text-muted-foreground">Loading…</div>
+          <LoadingState />
         ) : (
           <div className="space-y-5">
             <section className="space-y-1.5">

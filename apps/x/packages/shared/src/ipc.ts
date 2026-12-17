@@ -4,7 +4,6 @@ import { UseCase } from './analytics.js';
 import { DeckOutline, DeckOutlineSlide, EditSlideRequest, GenerateDeckOutlineRequest, GenerateSlideRequest } from './deck.js';
 import { RelPath, Encoding, Stat, DirEntry, ReaddirOptions, ReadFileResult, WorkspaceChangeEvent, WriteFileOptions, WriteFileResult, RemoveOptions } from './workspace.js';
 import { ListToolsResponse } from './mcp.js';
-import { AskHumanResponsePayload, CreateRunOptions, Run, ListRunsResponse, ToolPermissionAuthorizePayload } from './runs.js';
 import { LlmProvider, ModelRef, ModelSelection, ReasoningEffort } from './models.js';
 import { HuddleExtract, HuddleLiveTask, HuddleToolEvent, HuddleTurnRequest, HuddleTurnResult, HuddleWindowPayload } from './huddle.js';
 import { AgentScheduleConfig, AgentScheduleEntry } from './agent-schedule.js';
@@ -19,7 +18,7 @@ import {
     BackgroundTaskSummarySchema,
     TriggersSchema,
 } from './background-task.js';
-import { UserMessage, UserMessageContent } from './message.js';
+import { UserMessage } from './message.js';
 import { RequestedAgent, type TurnBusEvent, type TurnEvent } from './turns.js';
 import type { QueuedSessionMessage, SessionBusEvent, SessionIndexEntry, SessionState } from './sessions.js';
 import { RowboatApiConfig } from './rowboat-account.js';
@@ -34,6 +33,7 @@ import { CreditActivatedEventSchema, CreditsStateSchema, ReferralClaimResultSche
 import { GmailThreadSchema } from './blocks.js';
 import { PermissionDecision, ApprovalPolicy, CodingAgent, type CodeRunFeedEvent } from './code-mode.js';
 import { NotificationSettingsSchema } from './notification-settings.js';
+import { SidebarSectionIdSchema, SidebarSectionsSchema } from './sidebar-sections.js';
 import { TurnLimitsSettingsSchema } from './turn-limits.js';
 import { RetentionSettingsSchema, RetentionSettingsUpdateSchema } from './retention.js';
 import { CodeProject, CodeSession, CodeSessionStatus, GitRepoInfo, GitStatusFile, CodeAgentModelOptions } from './code-sessions.js';
@@ -155,7 +155,7 @@ const SlackErrorKindSchema = z.enum([
 
 const KnowledgeSourceConfigSchema = z.object({
   id: z.string(),
-  provider: z.enum(['gmail', 'meeting', 'voice_memo', 'slack', 'github', 'linear']),
+  provider: z.enum(['gmail', 'meeting', 'voice_memo', 'slack', 'spaces', 'github', 'linear']),
   enabled: z.boolean(),
   artifactDir: z.string(),
   syncMode: z.enum(['file', 'poll', 'event', 'manual']).default('file'),
@@ -583,103 +583,6 @@ export const ipcSchemas = {
       result: z.unknown(),
     }),
   },
-  'runs:create': {
-    req: CreateRunOptions,
-    res: Run,
-  },
-  'runs:createMessage': {
-    req: z.object({
-      runId: z.string(),
-      message: UserMessageContent,
-      voiceInput: z.boolean().optional(),
-      voiceOutput: z.enum(['summary', 'full']).optional(),
-      searchEnabled: z.boolean().optional(),
-      codeMode: z.enum(['claude', 'codex']).optional(),
-      // Code-section sessions pin the coding agent's working directory and
-      // approval policy for the whole turn (see code_agent_run overrides).
-      codeCwd: z.string().optional(),
-      codePolicy: ApprovalPolicy.optional(),
-      middlePaneContext: z.discriminatedUnion('kind', [
-        z.object({
-          kind: z.literal('note'),
-          path: z.string(),
-          content: z.string(),
-        }),
-        z.object({
-          kind: z.literal('browser'),
-          url: z.string(),
-          title: z.string(),
-        }),
-      ]).optional(),
-    }),
-    res: z.object({
-      messageId: z.string(),
-    }),
-  },
-  'runs:authorizePermission': {
-    req: z.object({
-      runId: z.string(),
-      authorization: ToolPermissionAuthorizePayload,
-    }),
-    res: z.object({
-      success: z.literal(true),
-    }),
-  },
-  'runs:provideHumanInput': {
-    req: z.object({
-      runId: z.string(),
-      reply: AskHumanResponsePayload,
-    }),
-    res: z.object({
-      success: z.literal(true),
-    }),
-  },
-  'runs:stop': {
-    req: z.object({
-      runId: z.string(),
-      force: z.boolean().optional().default(false),
-    }),
-    res: z.object({
-      success: z.literal(true),
-    }),
-  },
-  'runs:fetch': {
-    req: z.object({
-      runId: z.string(),
-    }),
-    res: Run,
-  },
-  'runs:list': {
-    req: z.object({
-      cursor: z.string().optional(),
-    }),
-    res: ListRunsResponse,
-  },
-  'runs:listByWorkDir': {
-    req: z.object({
-      dir: z.string(),
-    }),
-    res: ListRunsResponse,
-  },
-  'runs:delete': {
-    req: z.object({
-      runId: z.string(),
-    }),
-    res: z.object({ success: z.boolean() }),
-  },
-  'runs:downloadLog': {
-    req: z.object({
-      runId: z.string().min(1),
-    }),
-    res: z.object({
-      success: z.boolean(),
-      error: z.string().optional(),
-    }),
-  },
-  'runs:events': {
-    req: z.null(),
-    res: z.null(),
-  },
   // Ephemeral code-run stream (CodeRunFeed): per-event broadcast of a
   // code_agent_run's live ACP activity, keyed by toolCallId. Never persisted —
   // the durable record is the code-run-events-batch tool progress written when
@@ -824,8 +727,7 @@ export const ipcSchemas = {
   },
   'sessions:events': {
     // Typed via z.custom so the renderer's `on` handler is typed without
-    // runtime validation (the broadcast path bypasses preload validation,
-    // like runs:events).
+    // runtime validation (the broadcast path bypasses preload validation).
     req: z.custom<SessionBusEvent>(),
     res: z.null(),
   },
@@ -1394,6 +1296,19 @@ export const ipcSchemas = {
     res: z.object({
       success: z.literal(true),
     }),
+  },
+  // Local sidebar sections the user turned on (Settings › Sidebar). Setting
+  // returns the full map so the renderer's store stays in step. (2026-12-17)
+  'app:getSidebarSections': {
+    req: z.null(),
+    res: SidebarSectionsSchema,
+  },
+  'app:setSidebarSection': {
+    req: z.object({
+      section: SidebarSectionIdSchema,
+      enabled: z.boolean(),
+    }),
+    res: SidebarSectionsSchema,
   },
   // Renderer → main: meeting capture state, so the tray menu/tooltip can
   // reflect an active recording.
@@ -3560,8 +3475,8 @@ export const ipcSchemas = {
     }),
   },
   // Returns the runIds recorded in `bg-tasks/<slug>/runs.log` (newest first).
-  // The renderer turns each id into a full Run via the existing `runs:fetch`
-  // channel — bg-task transcripts now live at the global $WorkDir/runs/.
+  // Each is a headless turn id; the renderer opens it with sessions:getTurn
+  // (the transcripts live under $WorkDir/storage/turns/).
   'bg-task:listRunIds': {
     req: z.object({
       slug: z.string(),
@@ -4275,6 +4190,11 @@ export const ipcSchemas = {
     req: z.object({ orgId: z.string(), agentId: z.string(), secret: z.string() }),
     res: z.object({ credential: z.custom<SpacesTypes.AgentCredential>() }),
   },
+  // Send test (2026-12-15, Grok Bot): a call with the saved credential; rejects with what to fix.
+  'spaces:testAgentCredential': {
+    req: z.object({ orgId: z.string(), agentId: z.string() }),
+    res: z.object({ ok: z.literal(true) }),
+  },
   // A platform agent's alerts (2026-10-03): the address crosses IPC once, on its way to the screen.
   'spaces:setAgentHook': {
     req: z.object({ orgId: z.string(), agentId: z.string(), spaceId: z.string() }),
@@ -4589,7 +4509,20 @@ export const ipcSchemas = {
       orgId: z.string(),
       spaceId: z.string(),
       q: z.string(),
-      kinds: z.array(z.enum(['messages', 'topics', 'assets'])).optional(),
+      kinds: z.array(z.enum(['messages', 'topics', 'assets', 'threads'])).optional(),
+      /** Per-category cap (org default 10, max 50). */
+      limit: z.number().optional(),
+    }),
+    res: z.custom<SpacesTypes.SearchResults>(),
+  },
+  // The org's search (2026-12-10): GET /v1/search over every space and DM you
+  // are in, each hit naming its space; `spaceId` narrows it to one.
+  'spaces:searchOrg': {
+    req: z.object({
+      orgId: z.string(),
+      spaceId: z.string().optional(),
+      q: z.string(),
+      kinds: z.array(z.enum(['messages', 'topics', 'assets', 'threads'])).optional(),
       /** Per-category cap (org default 10, max 50). */
       limit: z.number().optional(),
     }),

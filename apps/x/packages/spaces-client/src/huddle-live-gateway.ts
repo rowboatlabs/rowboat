@@ -20,8 +20,8 @@ export const VOICE_NOTES: Record<BuiltInVoice, string> = {
 
 export const isBuiltInVoice = (voice: string | undefined): voice is BuiltInVoice => !!voice && (LIVE_VOICES as readonly string[]).includes(voice);
 
-/** The voice a huddle starts on, for every agent: Pearl, Australian and feminine (2026-12-03, the user's choice). The picker still changes it. */
-export const DEFAULT_VOICE: BuiltInVoice = 'pearl';
+/** The voice a huddle starts on, for every agent: Meridian, North American and masculine (2026-12-10, the user's choice; was Pearl since 2026-12-03). The picker still changes it. */
+export const DEFAULT_VOICE: BuiltInVoice = 'meridian';
 
 /** The voices to pick from on the start screen, with each agent's default, when the gateway runs the call. */
 export function gatewayVoices(agents: ReadonlyArray<{ id: string }>): { voices: Array<{ id: string; label: string; note: string }>; defaults: Record<string, string> } {

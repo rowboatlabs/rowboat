@@ -1,3 +1,6 @@
+/* Cascade layers (2026-12-11, "theme hygiene" in rowboat): the one order, stated
+   first in every stylesheet so it holds whichever loads first. See styles/theme.css. */
+@layer theme, base, vendor, components, utilities, overrides;
 /* The org chart (2026-12-01, "pods, org charts and tasks"; positions with named
    teams since 2026-12-02). A tree drawn top down, of positions: every box is a
    person, an agent or an open position, a line is whom a position reports to,
@@ -6,6 +9,7 @@
    lays itself out with no measuring and follows whatever its boxes hold.
    Colours are the theme's; a status is the Tasks tab's dot (spaces.css). */
 
+@layer components {
 .space-chart {
   --chart-line: color-mix(in srgb, var(--foreground) 24%, transparent);
   --chart-drop: 16px;
@@ -14,7 +18,7 @@
   /* How far a box's reports with none of their own stand in from the rail they hang on. */
   --chart-rail: 14px;
   --chart-row-gap: 8px;
-  --chart-pending: var(--stream-you-ink);
+  --chart-pending: var(--warning);
 }
 
 /* --- the canvas: one layer that pans and zooms ---------------------------------- */
@@ -92,8 +96,8 @@
 .space-chart-position:hover { border-color: color-mix(in srgb, var(--foreground) 26%, transparent); }
 /* No holder: the box itself is dashed, as an empty seat. */
 .space-chart-position[data-open='true'] { border-style: dashed; border-color: color-mix(in srgb, var(--foreground) 28%, transparent); background: transparent; box-shadow: none; }
-.space-chart-position[data-selected='true'] { border-style: solid; border-color: var(--stream-link); box-shadow: 0 0 0 3px color-mix(in srgb, var(--stream-link) 16%, transparent); }
-.space-chart-position:has(.space-chart-open:focus-visible) { outline: 2px solid var(--stream-link); outline-offset: 1px; }
+.space-chart-position[data-selected='true'] { border-style: solid; border-color: var(--link); box-shadow: 0 0 0 3px color-mix(in srgb, var(--link) 16%, transparent); }
+.space-chart-position:has(.space-chart-open:focus-visible) { outline: 2px solid var(--ring); outline-offset: 1px; }
 /* The filter dims the other kind; it never hides it, so the shape of the chart stays. */
 .space-chart [data-dim='true'] { opacity: 0.32; }
 
@@ -103,7 +107,7 @@
 .spaces-message-prose.space-chart-manual :is(h1, h2, h3, h4):first-child { margin-top: 0; }
 
 /* The work a position has in hand: no dot is drawn for one with nothing live. */
-.space-chart-idle { flex: none; width: 7px; height: 7px; border-radius: 9999px; background: color-mix(in srgb, var(--foreground) 16%, transparent); }
+.space-chart-idle { flex: none; width: 7px; height: 7px; border-radius: var(--radius-full); background: color-mix(in srgb, var(--foreground) 16%, transparent); }
 
 /* --- a draft ----------------------------------------------------------------------------
    What the draft made or changed carries the "you" amber down its left edge; what is wrong
@@ -112,17 +116,18 @@
 .space-chart-viewport input { user-select: text; }
 .space-chart-position[data-pending='true'] { box-shadow: inset 3px 0 0 var(--chart-pending); }
 .space-chart-team-label[data-pending='true'] { box-shadow: inset 3px 0 0 var(--chart-pending); }
-.space-chart-position[data-problem='true'], .space-chart-team-label[data-problem='true'] { border-style: solid; border-color: var(--stream-alert); }
+.space-chart-position[data-problem='true'], .space-chart-team-label[data-problem='true'] { border-style: solid; border-color: var(--destructive); }
 /* Where what is being dragged would land: a box, or the place under one for a new report. */
 .space-chart [data-drop='true'].space-chart-position, .space-chart [data-drop='true'].space-chart-add-report {
   opacity: 1;
   border-style: solid;
-  border-color: var(--stream-link);
-  background: color-mix(in srgb, var(--stream-link) 8%, var(--background));
+  border-color: var(--link);
+  background: color-mix(in srgb, var(--link) 8%, var(--background));
 }
-.space-chart [data-drop='true'].space-chart-staff { background: color-mix(in srgb, var(--stream-link) 8%, transparent); box-shadow: 0 0 0 1px color-mix(in srgb, var(--stream-link) 45%, transparent); }
-.space-chart-viewport[data-drop='true'] { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--stream-link) 45%, transparent); }
+.space-chart [data-drop='true'].space-chart-staff { background: color-mix(in srgb, var(--link) 8%, transparent); box-shadow: 0 0 0 1px color-mix(in srgb, var(--link) 45%, transparent); }
+.space-chart-viewport[data-drop='true'] { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--link) 45%, transparent); }
 /* A block or a member in the palette: picked up, not clicked. */
 .space-chart-tile { cursor: grab; border: 1px solid color-mix(in srgb, var(--foreground) 12%, transparent); border-radius: var(--radius-md); background: var(--background); }
 .space-chart-tile:hover { border-color: color-mix(in srgb, var(--foreground) 26%, transparent); }
 .space-chart-tile:active { cursor: grabbing; }
+} /* @layer components */

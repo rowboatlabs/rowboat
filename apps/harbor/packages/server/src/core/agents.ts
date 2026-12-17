@@ -1,5 +1,5 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
-import { HARBOR_RUN_CONNECTIONS, INSTANCE_CONNECTIONS, PERSONAL_ONLY_CONNECTIONS, isAgentPair, isConnectionMember, isSpaceAgent, type AgentCredential, type AgentHook, type AgentKey, type AgentKeySecret, type AgentListing, type InvocationOptionValues, type Member, type PlatformInstance, type SuperAgent } from '@rowboat/spaces-protocol';
+import { CREDENTIAL_LATER_CONNECTIONS, HARBOR_RUN_CONNECTIONS, INSTANCE_CONNECTIONS, PERSONAL_ONLY_CONNECTIONS, isAgentPair, isConnectionMember, isSpaceAgent, type AgentCredential, type AgentHook, type AgentKey, type AgentKeySecret, type AgentListing, type InvocationOptionValues, type Member, type PlatformInstance, type SuperAgent } from '@rowboat/spaces-protocol';
 import { hashAgentKey, mintAgentKeySecret } from '../agent-keys.js';
 import { HarborError } from '../errors.js';
 import { agentsManagedBy, canAddAgent, canClearAgentHook, canCreateAgentKey, canDeleteAgent, canRenameAgent, canRevokeAgentKey, canSetAgentHook, canSetAgentPersonal, canSetAgentProfile, canSetSuperAgent, enforce, canRemoveSpaceAgent } from '../policy.js';
@@ -43,6 +43,8 @@ export interface AgentConnectorHooks {
   stop(agentId: string): Promise<void>;
   /** The org's address with its scheme, for the MCP server a super agent's new agent is pointed at (2026-12-02). */
   orgUrl(): string;
+  /** A test call with the agent's saved credential (2026-12-15, Grok Bot's Send test). */
+  test(agent: Member): Promise<void>;
 }
 
 /** The secret in a hook's address: like an agent key, random enough that a fast hash is safe to store. */
@@ -106,7 +108,9 @@ export class Agents {
     if (!isAgentPair(input.kind, input.connection)) {
       throw new HarborError('invalid_request', `${input.kind} through ${input.connection} is not a kind of agent this Harbor knows`);
     }
-    const platform = HARBOR_RUN_CONNECTIONS.includes(input.connection);
+    // A Grok Bot's wake URL comes after the agent (2026-12-09): its routine needs the agent's MCP address first.
+    const later = CREDENTIAL_LATER_CONNECTIONS.includes(input.connection);
+    const platform = HARBOR_RUN_CONNECTIONS.includes(input.connection) && (input.credential !== undefined || !later);
     if (platform && input.credential === undefined) throw new HarborError('invalid_request', `a ${input.connection} agent needs its ${input.connection} key`);
     if (!platform && input.credential !== undefined) throw new HarborError('invalid_request', 'only an agent Harbor reaches through a platform takes a credential');
     // An instance connection's agent is one instance on the platform (2026-10-05): named at Add, never after.
@@ -143,6 +147,18 @@ export class Agents {
     // The new key must still reach the agent's own instance.
     await this.hooks.verify(connection, secret, { kind: agent.agentKind ?? '', ...(agent.agentInstance ? { instance: agent.agentInstance } : {}) });
     return this.hooks.save(agentId, secret, ctx.memberId);
+  }
+
+  /**
+   * Test a platform agent's saved credential (2026-12-15, Harshvardhan: "no
+   * way to know it works"): the owner only. For a Grok Bot, a wake that
+   * names no work, so its routine runs, finds nothing and stops.
+   */
+  async testCredential(ctx: ActorCtx, agentId: string): Promise<void> {
+    const agent = await this.agent(agentId);
+    enforce(canCreateAgentKey(await this.actor(ctx), agent));
+    if (!this.hooks) throw new HarborError('invalid_request', 'this Harbor runs no connectors');
+    await this.hooks.test(agent);
   }
 
   /**

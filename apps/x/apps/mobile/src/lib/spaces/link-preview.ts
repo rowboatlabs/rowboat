@@ -6,7 +6,11 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LINK_PREVIEW_MAX_HTML_BYTES, readLinkPreview, readTweetOembed, tweetOembedUrl, type LinkPreview } from '@rowboat/spaces-protocol';
 
+import { remember } from '../remember';
+
 export type { LinkPreview };
+// Which links get a card is unfurl.ts (pure, tested in Node, 2026-12-12).
+export { MAX_UNFURLS, previewUrls } from './unfurl';
 
 const FETCH_TIMEOUT_MS = 8_000;
 const CACHE_TTL_MS = 30 * 60 * 1000;
@@ -35,34 +39,19 @@ function persistSoon(): void {
   }, 1000);
 }
 
-/** The message's links worth a card, in order — skips code and image embeds. */
-export const MAX_UNFURLS = 3;
-export function previewUrls(body: string): string[] {
-  const stripped = body
-    .replace(/```[\s\S]*?```/g, ' ')
-    .replace(/`[^`\n]*`/g, ' ')
-    .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ');
-  const found: string[] = [];
-  for (const m of stripped.matchAll(/https:\/\/[^\s<>)"'\]]+/g)) {
-    const url = m[0]!.replace(/[.,;:!?]+$/, '');
-    if (/\.(png|jpe?g|gif|webp|heic|svg)(\?|$)/i.test(url)) continue;
-    // A link to a file, attachment or message in a space opens in the app;
-    // a web preview of it says nothing (2026-10-28).
-    if (/^https:\/\/[^/]+\/s\/[^/]+\/[abm]\//.test(url)) continue;
-    if (!found.includes(url)) found.push(url);
-    if (found.length >= MAX_UNFURLS) break;
+const hrefOf = remember((rawUrl: string): string | null => {
+  try {
+    return new URL(rawUrl).href;
+  } catch {
+    return null;
   }
-  return found;
-}
+});
 
 /** Synchronous cache hit — lets a card paint on first render (no layout jump). */
 export function peekLinkPreview(rawUrl: string): LinkPreview | null | undefined {
-  try {
-    const hit = cache.get(new URL(rawUrl).href);
-    return hit && Date.now() - hit.at < SHOW_STALE_MS ? hit.preview : undefined;
-  } catch {
-    return undefined;
-  }
+  const href = hrefOf(rawUrl);
+  const hit = href === null ? undefined : cache.get(href);
+  return hit && Date.now() - hit.at < SHOW_STALE_MS ? hit.preview : undefined;
 }
 
 export async function fetchLinkPreview(rawUrl: string): Promise<LinkPreview | null> {

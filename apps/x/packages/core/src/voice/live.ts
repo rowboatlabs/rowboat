@@ -39,7 +39,7 @@ type LiveVoice = string | { id: string };
 
 const text = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
 
-/** The voice an agent speaks with: the config's, else Pearl (2026-12-03). */
+/** The voice an agent speaks with: the config's, else Meridian (2026-12-10). */
 export function voiceFor(config: Pick<LiveConfig, 'voice' | 'voices'>, agent?: { id: string; name: string }): LiveVoice {
     const named = (agent && (config.voices[agent.id] ?? config.voices[agent.name])) ?? config.voice;
     if (named) return named.startsWith('voice_') ? { id: named } : named;

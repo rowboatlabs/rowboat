@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { previewUrls } from './spaces-unfurl'
+import { previewUrls, withoutPreviews } from './spaces-unfurl'
 
 describe('previewUrls', () => {
     it('finds bare links and trims trailing punctuation', () => {
@@ -38,5 +38,19 @@ describe('previewUrls', () => {
 
     it('ignores plain-http and non-links', () => {
         expect(previewUrls('http://insecure.example.com and nothing else')).toEqual([])
+    })
+})
+
+// 2026-12-14: a preview removed in the composer sends as [url](<url>). A bare
+// <url> is how the composer writes every pasted link, so it still unfurls.
+describe('withoutPreviews', () => {
+    it('marks removed links, and those get no card', () => {
+        const body = withoutPreviews('see https://a.com/x and <https://b.com>, keep https://a.com/xy', ['https://a.com/x', 'https://b.com'])
+        expect(body).toBe('see [https://a.com/x](<https://a.com/x>) and [https://b.com](<https://b.com>), keep https://a.com/xy')
+        expect(previewUrls(body)).toEqual(['https://a.com/xy'])
+    })
+
+    it('a pasted link, which the composer writes <url>, still unfurls', () => {
+        expect(previewUrls('<https://x.com/a/status/1>')).toEqual(['https://x.com/a/status/1'])
     })
 })

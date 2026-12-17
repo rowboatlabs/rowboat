@@ -2,6 +2,7 @@ import { Text } from 'react-native';
 import type { Member } from '@rowboat/spaces-protocol';
 
 import { Avatar } from '@/components/avatar';
+import { isAgentFace } from '@/lib/spaces/member-faces';
 import { Group, Row, Tick } from '@/components/grouped';
 import { driChoices } from '@/lib/spaces/autonomy';
 import { useColors } from '@/theme/colors';
@@ -38,7 +39,7 @@ export function DriPicker({ members, space, value, onChange, label = 'DRI', foot
     <Group label={label} footer={footer}>
       {agents.map((m, i) => (
         <Row key={m.id} first={i === 0} disabled={disabled} onPress={() => onChange(m.id)}>
-          <Avatar id={m.id} name={m.displayName} size={28} url={m.avatarUrl} />
+          <Avatar id={m.id} name={m.displayName} size={28} url={m.avatarUrl} agent={isAgentFace(m)} />
           <Text numberOfLines={1} style={{ flex: 1, ...type.body, color: colors.label }}>{m.displayName}</Text>
           <Tick on={value === m.id} />
         </Row>

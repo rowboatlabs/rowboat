@@ -6,12 +6,7 @@ import { WorkDir } from "../config/config.js";
 import { FSModelConfigRepo, IModelConfigRepo } from "../models/repo.js";
 import { FSMcpConfigRepo, IMcpConfigRepo } from "../mcp/repo.js";
 import { FSAgentsRepo, IAgentsRepo } from "../runtime/assembly/repo.js";
-import { FSRunsRepo, IRunsRepo } from "../runtime/legacy/repo.js";
 import { IMonotonicallyIncreasingIdGenerator, IdGen } from "../application/lib/id-gen.js";
-import { IMessageQueue, InMemoryMessageQueue } from "../application/lib/message-queue.js";
-import { IBus, InMemoryBus } from "../application/lib/bus.js";
-import { IRunsLock, InMemoryRunsLock } from "../runtime/legacy/lock.js";
-import { IAgentRuntime, AgentRuntime } from "../runtime/legacy/engine.js";
 import { FSOAuthRepo, IOAuthRepo } from "../auth/repo.js";
 import { FSClientRegistrationRepo, IClientRegistrationRepo } from "../auth/client-repo.js";
 import { FSGranolaConfigRepo, IGranolaConfigRepo } from "../knowledge/granola/repo.js";
@@ -78,24 +73,11 @@ const container = createContainer({
 
 container.register({
     idGenerator: asClass<IMonotonicallyIncreasingIdGenerator>(IdGen).singleton(),
-    messageQueue: asClass<IMessageQueue>(InMemoryMessageQueue).singleton(),
-    bus: asClass<IBus>(InMemoryBus).singleton(),
-    runsLock: asClass<IRunsLock>(InMemoryRunsLock).singleton(),
     abortRegistry: asClass<IAbortRegistry>(InMemoryAbortRegistry).singleton(),
-    // Lazy: agents/runtime.js participates in an import cycle with this
-    // module (and is now also reachable via the turn-runtime bridges), so the
-    // class binding may not be initialized yet when this body runs.
-    agentRuntime: asFunction<IAgentRuntime>(
-        (cradle) =>
-            new AgentRuntime(
-                cradle as unknown as ConstructorParameters<typeof AgentRuntime>[0],
-            ),
-    ).singleton(),
 
     mcpConfigRepo: asClass<IMcpConfigRepo>(FSMcpConfigRepo).singleton(),
     modelConfigRepo: asClass<IModelConfigRepo>(FSModelConfigRepo).singleton(),
     agentsRepo: asClass<IAgentsRepo>(FSAgentsRepo).singleton(),
-    runsRepo: asClass<IRunsRepo>(FSRunsRepo).singleton(),
     oauthRepo: asClass<IOAuthRepo>(FSOAuthRepo).singleton(),
     clientRegistrationRepo: asClass<IClientRegistrationRepo>(FSClientRegistrationRepo).singleton(),
     granolaConfigRepo: asClass<IGranolaConfigRepo>(FSGranolaConfigRepo).singleton(),

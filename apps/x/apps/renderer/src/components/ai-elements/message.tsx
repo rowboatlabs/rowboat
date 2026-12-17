@@ -24,6 +24,7 @@ import {
 import type { ComponentProps, HTMLAttributes, ReactElement } from "react";
 import { createContext, memo, useContext, useEffect, useState } from "react";
 import { Streamdown } from "@/components/streamdown";
+import { Reveal } from "@/components/kit/reveal";
 
 export type MessageProps = HTMLAttributes<HTMLDivElement> & {
   from: UIMessage["role"];
@@ -31,6 +32,7 @@ export type MessageProps = HTMLAttributes<HTMLDivElement> & {
 
 export const Message = ({ className, from, ...props }: MessageProps) => (
   <div
+    data-reveal-host=""
     className={cn(
       "group flex w-full max-w-[95%] flex-col gap-2",
       from === "user" ? "is-user ml-auto justify-end" : "is-assistant",
@@ -41,8 +43,8 @@ export const Message = ({ className, from, ...props }: MessageProps) => (
 );
 
 /**
- * Minimal copy-to-clipboard affordance for a message bubble. Invisible until
- * the surrounding Message (`.group`) is hovered.
+ * Minimal copy-to-clipboard affordance for a message bubble, shown the kit's
+ * Reveal way: on hovering the surrounding Message, or focus in it.
  */
 export const MessageCopyButton = ({
   text,
@@ -53,21 +55,20 @@ export const MessageCopyButton = ({
 }) => {
   const [copied, setCopied] = useState(false);
   return (
-    <IconButton
-      type="button"
-      label="Copy message"
-      onClick={() => {
-        void navigator.clipboard.writeText(text);
-        setCopied(true);
-        window.setTimeout(() => setCopied(false), 1200);
-      }}
-      className={cn(
-        "shrink-0 opacity-0 transition-opacity group-hover:opacity-100",
-        className
-      )}
-    >
-      {copied ? <CheckIcon className="size-3.5" /> : <CopyIcon className="size-3.5" />}
-    </IconButton>
+    <Reveal asChild shown={copied}>
+      <IconButton
+        type="button"
+        label="Copy message"
+        onClick={() => {
+          void navigator.clipboard.writeText(text);
+          setCopied(true);
+          window.setTimeout(() => setCopied(false), 1200);
+        }}
+        className={cn("shrink-0", className)}
+      >
+        {copied ? <CheckIcon className="size-3.5" /> : <CopyIcon className="size-3.5" />}
+      </IconButton>
+    </Reveal>
   );
 };
 
@@ -380,7 +381,7 @@ export function MessageAttachment({
   const attachmentLabel = filename || (isImage ? "Image" : "Attachment");
 
   return (
-    <div
+    <div data-reveal-host=""
       className={cn(
         "group relative size-24 overflow-hidden rounded-lg",
         className
@@ -397,20 +398,22 @@ export function MessageAttachment({
             width={100}
           />
           {onRemove && (
-            <IconButton
-              label="Remove attachment"
-              className="absolute top-2 right-2 opacity-0 transition-opacity group-hover:opacity-100"
-              onClick={(e) => {
-                e.stopPropagation();
-                onRemove();
-              }}
-              type="button"
-              variant="overlay"
-              size="sm"
-              round
-            >
-              <XIcon />
-            </IconButton>
+            <Reveal asChild>
+              <IconButton
+                label="Remove attachment"
+                className="absolute top-2 right-2"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onRemove();
+                }}
+                type="button"
+                variant="overlay"
+                size="sm"
+                round
+              >
+                <XIcon />
+              </IconButton>
+            </Reveal>
           )}
         </>
       ) : (
@@ -426,20 +429,22 @@ export function MessageAttachment({
             </TooltipContent>
           </Tooltip>
           {onRemove && (
-            <IconButton
-              label="Remove attachment"
-              className="shrink-0 opacity-0 transition-opacity group-hover:opacity-100"
-              onClick={(e) => {
-                e.stopPropagation();
-                onRemove();
-              }}
-              type="button"
-              variant="ghost"
-              size="sm"
-              round
-            >
-              <XIcon />
-            </IconButton>
+            <Reveal asChild>
+              <IconButton
+                label="Remove attachment"
+                className="shrink-0"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onRemove();
+                }}
+                type="button"
+                variant="ghost"
+                size="sm"
+                round
+              >
+                <XIcon />
+              </IconButton>
+            </Reveal>
           )}
         </>
       )}

@@ -18,6 +18,11 @@ export function startHeadlessAgent(
     return runner().start(options);
 }
 
+/** Stop a running headless turn by id; false when none is running under it. */
+export function stopHeadlessAgent(turnId: string): boolean {
+    return runner().stop(turnId);
+}
+
 export function runHeadlessAgent(
     options: HeadlessAgentOptions,
 ): Promise<HeadlessAgentResult & { turnId: string }> {

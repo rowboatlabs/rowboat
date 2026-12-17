@@ -1,61 +1,17 @@
+/* Cascade layers (2026-12-11, "theme hygiene" in rowboat): the one order, stated
+   first in every stylesheet so it holds whichever loads first. See styles/theme.css. */
+@layer theme, base, vendor, components, utilities, overrides;
 /* Spaces header — redesign (2026-10-21). The space's title menu, the view
    tabs as one segmented control, a search box that widens on focus, the
    members face pile and the board button. Motion stays under 300ms and turns
    off under reduced motion. */
 
-/* Segmented control: the tabs sit on the recessed track (--muted, 2026-12-07
-   "consistent-ui": a grey mixed from ink read cool beside the warm rail), the
-   selected one on the theme's --chip, with a deeper shadow in the dark. */
-.spaces-segmented {
-  position: relative;
-  display: inline-flex;
-  flex-shrink: 0;
-  gap: 2px;
-  padding: 3px;
-  border-radius: var(--radius-lg);
-  background: var(--muted);
-}
-.spaces-segmented-indicator {
-  position: absolute;
-  top: 3px;
-  bottom: 3px;
-  left: 0;
-  border-radius: var(--radius-md);
-  background: var(--chip);
-  box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 8%, transparent), 0 0 0 1px var(--border);
-  pointer-events: none;
-}
-.dark .spaces-segmented-indicator {
-  box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 40%, transparent), inset 0 0 0 1px var(--border);
-}
-.spaces-segmented-indicator.is-animated {
-  transition: transform 260ms cubic-bezier(.2, .8, .2, 1), width 260ms cubic-bezier(.2, .8, .2, 1);
-}
-.spaces-segmented-tab {
-  position: relative;
-  z-index: 1;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 28px;
-  padding: 0 12px;
-  border-radius: var(--radius-md);
-  font-size: var(--text-sm);
-  white-space: nowrap;
-  color: var(--muted-foreground);
-  cursor: pointer;
-  transition: color 160ms ease;
-}
-.spaces-segmented-tab:hover { color: var(--foreground); }
-.spaces-segmented-tab.is-selected { color: var(--foreground); font-weight: 500; }
-.spaces-segmented-tab:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
-
+@layer components {
 /* The tabs' slot takes the header's free room; tabs that don't fit fold into
    More (2026-12-07, space-content-tabs.tsx). The measuring copy is laid out
    but never seen. */
 .spaces-tabs-slot { position: relative; display: flex; flex: 1 1 0; min-width: 0; overflow: hidden; }
 .spaces-tabs-measure { position: absolute; top: 0; left: 0; display: flex; visibility: hidden; pointer-events: none; }
-.spaces-segmented-more { gap: 4px; padding-right: 8px; }
 
 /* Search: compact until you use it, and only its icon when the header is short
    of room (2026-12-07: decided by the tabs' fit, no longer by the window). */
@@ -65,6 +21,32 @@
 .spaces-header-search.is-compact:focus-within { width: min(320px, 60vw); }
 .spaces-header-search.is-compact:not(:focus-within) label { overflow: hidden; }
 .spaces-header-search.is-compact:not(:focus-within) kbd { display: none; }
+
+/* The strip above the rail and the space (2026-12-10, "search" in rowboat):
+   the org's search bar, centred, where Slack keeps it. The web app only; the
+   desktop's titlebar band holds its own controls. */
+.spaces-topbar {
+  height: 44px;
+  padding: 8px 12px 0;
+  column-gap: 12px;
+  /* The sidebar toggle, search in the middle (centred while there is room),
+     then Huddle (2026-12-10): neither end gives up its own width to search. */
+  grid-template-columns: minmax(max-content, 1fr) minmax(0, 640px) minmax(max-content, 1fr);
+}
+.spaces-topbar-end { justify-self: end; height: 30px; }
+.spaces-topbar-search { justify-self: center; width: 100%; transition: width 200ms cubic-bezier(.2, .8, .2, 1); }
+/* Open, it widens past its column, evenly both ways. */
+.spaces-topbar-search.is-open { width: min(760px, 100vw - 24px); }
+/* The kit's SearchField paints bg-field (and the page's colour while typing); on
+   the header's ground the field is a step deeper. */
+.spaces-topbar-search { --field: color-mix(in srgb, var(--foreground) 6%, var(--ground)); }
+
+/* Open, the page dims behind the search panel, which wraps the field
+   (2026-12-10, Slack's look): one object, not a list hanging off a box. */
+@keyframes search-backdrop-in { from { opacity: 0; } to { opacity: 1; } }
+.search-backdrop { background: color-mix(in srgb, var(--foreground) 14%, transparent); animation: search-backdrop-in 150ms ease-out; }
+/* A match in a hit: the wash the stream gives your own mentions. */
+.search-hit-mark { border-radius: var(--radius-xs); padding: 0 1px; background: var(--stream-you-wash); color: inherit; font-weight: 500; }
 
 /* The members face pile: each face ringed in the header's background, overlapping. */
 .spaces-facepile > * { box-shadow: 0 0 0 2px var(--background); }
@@ -79,8 +61,6 @@
 @media (prefers-reduced-motion: reduce) { .spaces-rail-reveal { animation: none; } }
 
 /* Inside the title and people popovers (their rows are kit RowButtons, spaces-view.tsx MENU_ROW). */
-.spaces-menu-hint { margin-left: auto; font-size: var(--text-sm); color: var(--muted-foreground); }
-.spaces-menu-label { padding: 6px 10px 2px; font-size: var(--text-sm); color: var(--muted-foreground); }
 .spaces-menu-sep { height: 1px; margin: 6px 4px; background: var(--border); }
 
 /* A popover that swaps to a sub-view (bookmarks, invite) slides it in. */
@@ -91,7 +71,9 @@
 .spaces-subview { animation: spaces-subview-in 200ms cubic-bezier(.2, .8, .2, 1); }
 
 @media (prefers-reduced-motion: reduce) {
-  .spaces-segmented-indicator.is-animated,
-  .spaces-header-search { transition: none; }
+  .spaces-header-search,
+  .spaces-topbar-search { transition: none; }
+  .search-backdrop { animation: none; }
   .spaces-subview { animation: none; }
 }
+} /* @layer components */

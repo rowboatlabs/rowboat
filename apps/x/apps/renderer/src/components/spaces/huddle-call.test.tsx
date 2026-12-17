@@ -22,11 +22,11 @@ const h = vi.hoisted(() => ({
     ttsState: 'idle' as 'idle' | 'speaking',
     asked: [] as string[],
     threads: [] as Array<string | undefined>,
-    warm: null as null | (() => Promise<{ thread: { spaceId: string; rootMessageId: string }; ready: Promise<void> }>),
+    warm: null as null | (() => Promise<{ thread: { spaceId: string; rootMessageId: string } }>),
     answer: Promise.resolve(''),
 }))
 
-vi.mock('@/lib/toast', () => ({ toast: vi.fn() }))
+vi.mock('@/components/kit/toast', () => import('@/test/toast'))
 vi.mock('@/lib/huddle-ask', () => ({
     // No warm-up unless a test gives one: the rest follow the questions' own thread.
     warmHuddleAgent: () => (h.warm ? h.warm() : Promise.reject(new Error('no warm-up'))),
@@ -230,18 +230,14 @@ describe('HuddleCall', () => {
         expect(h.threads).toEqual([undefined, 'Q1'])
     })
 
-    it('wakes the agent when the call starts, and asks in its thread once the warm-up is over (2026-12-07)', async () => {
+    it('wakes the agent when the call starts, and asks in its thread without waiting for the warm-up’s reply (2026-12-10)', async () => {
         h.answer = new Promise(() => {})
-        let warmed = () => {}
-        h.warm = async () => ({ thread: { spaceId: 'DM1', rootMessageId: 'W1' }, ready: new Promise<void>((r) => { warmed = r }) })
+        h.warm = async () => ({ thread: { spaceId: 'DM1', rootMessageId: 'W1' } })
         render(<HuddleCall orgId="org-1" agentId="A1" agentName="Atlas" briefing="" onHangUp={vi.fn()} />)
         await waitFor(() => expect(screen.getByRole('button', { name: /Hang up/ })).toBeEnabled())
         reply = 'Let me check.'
         question = 'Where is the thread pane rendered?'
         act(() => h.handlers!.onUtterance('Where do we render the thread pane?'))
-        await new Promise((r) => setTimeout(r, 20))
-        expect(h.asked).toEqual([])
-        act(() => warmed())
         await waitFor(() => expect(h.asked).toHaveLength(1))
         expect(h.threads).toEqual(['W1'])
     })

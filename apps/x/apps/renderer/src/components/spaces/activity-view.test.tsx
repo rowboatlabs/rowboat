@@ -1,10 +1,11 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { spaces } from '@x/shared'
 
-// Activity is the org's query rendered, not a client fold: the view asks
-// spaces:getActivity with the chosen tab's kinds, labels rows from the page's
-// own names, and every row opens the message it is about.
+// Activity is the org's query, folded into conversations (2026-12-17): the
+// view asks spaces:getActivity once per unread setting, names rows from the
+// page's own names, files each under a tab, and a row opens the message it is
+// about. lib/spaces-activity-conversations.test.ts pins the fold itself.
 
 vi.mock('@/components/spaces/atoms', () => ({
     MemberAvatar: ({ name }: { name: string }) => <span data-testid="avatar">{name}</span>,
@@ -28,7 +29,7 @@ const msg = (id: string, body: string, author = 'harsh', threadRoot?: string): s
 const page: spaces.SpacesActivityPage = {
     items: [
         { id: 'm:1', kind: 'mention', spaceId: 'road', spaceKind: 'shared', spaceName: 'Roadboard', message: msg('1', 'hey [@Ramnique](#member:ramnique) look'), actors: [{ memberId: 'harsh', actingMode: 'direct' }], at: now, unread: true },
-        { id: 'm:2', kind: 'reply', spaceId: 'road', spaceKind: 'shared', spaceName: 'Roadboard', threadRootId: 'root', message: msg('2', 'done', 'arjun', 'root'), actors: [{ memberId: 'arjun', actingMode: 'agent', agentName: 'Rowboat' }], at: now, unread: false },
+        { id: 'm:2', kind: 'reply', spaceId: 'road', spaceKind: 'shared', spaceName: 'Roadboard', threadRootId: 'root', message: { ...msg('2', 'done', 'arjun', 'root'), author: { memberId: 'arjun', actingMode: 'agent', agentName: 'Rowboat' } }, actors: [{ memberId: 'arjun', actingMode: 'agent', agentName: 'Rowboat' }], at: now, unread: false },
         { id: 'r:3:👍', kind: 'reaction', spaceId: 'road', spaceKind: 'shared', spaceName: 'Roadboard', message: msg('3', 'my **plan**', 'ramnique'), actors: [{ memberId: 'harsh', actingMode: 'direct' }, { memberId: 'arjun', actingMode: 'direct' }], emoji: '👍', at: now, unread: true },
         { id: 'm:4', kind: 'dm', spaceId: 'dm-harsh', spaceKind: 'direct', spaceName: 'dm', message: msg('4', 'got a minute?'), actors: [{ memberId: 'harsh', actingMode: 'direct' }], at: now, unread: false },
     ],
@@ -52,6 +53,8 @@ beforeEach(() => {
     invoke.mockImplementation(async (channel: string) => {
         if (channel === 'spaces:getActivity') return page
         if (channel === 'spaces:markActivitySeen') return { seenAt: now }
+        if (channel === 'spaces:myThreads') return { threads: [] }
+        if (channel === 'spaces:listOrgMembers') return { members: [] }
         throw new Error(`unexpected ${channel}`)
     })
     ;(window as unknown as { ipc: unknown }).ipc = { invoke, on: () => () => {} }
@@ -77,30 +80,67 @@ describe('labels', () => {
     })
 })
 
+/** A tab of the filter, not a row that carries the same word. */
+const tab = (name: RegExp) => within(screen.getByRole('group', { name: 'Show' })).getByRole('button', { name })
+
 describe('ActivityView', () => {
-    it('renders the page’s rows and opens the message a row is about', async () => {
+    it('renders a row per conversation and opens the message a row is about', async () => {
         const onOpenMessage = vi.fn()
         render(<ActivityView org={org} onOpenMessage={onOpenMessage} />)
         await screen.findByText('hey @Ramnique look')
-        expect(invoke).toHaveBeenCalledWith('spaces:getActivity', { orgId: 'org-1', limit: 40 })
-        expect(screen.getByText("Arjun's Rowboat")).toBeTruthy()
-        expect(screen.getByText('Harsh and Arjun')).toBeTruthy()
+        expect(invoke).toHaveBeenCalledWith('spaces:getActivity', { orgId: 'org-1', limit: 100 })
+        expect(screen.getAllByRole('listitem')).toHaveLength(4)
+        expect(screen.getByText("Arjun's Rowboat replied")).toBeTruthy()
+        expect(screen.getByText('👍 Harsh and Arjun on your message')).toBeTruthy()
         expect(screen.getByText('my plan')).toBeTruthy()
-        fireEvent.click(screen.getByText('done'))
+        // A row's button is its title; this thread is not one of yours and its root is not on the page, so it has no name.
+        fireEvent.click(screen.getByRole('button', { name: 'Thread' }))
         expect(onOpenMessage).toHaveBeenCalledWith({ orgId: 'org-1', spaceId: 'road', rail: { kind: 'thread', rootMessageId: 'root' }, messageId: '2' })
-        fireEvent.click(screen.getByText('got a minute?'))
+        fireEvent.click(screen.getByRole('button', { name: 'Direct message' }))
         expect(onOpenMessage).toHaveBeenLastCalledWith({ orgId: 'org-1', spaceId: 'dm-harsh', rail: { kind: 'general' }, messageId: '4' })
         // Listing Activity isn't viewing the original message's reactions.
         expect(invoke).not.toHaveBeenCalledWith('spaces:markActivitySeen', expect.anything())
     })
 
-    it('tabs narrow the kinds; unread-only narrows further', async () => {
+    it('folds a thread’s events into one row that reads in place', async () => {
+        const thread = (id: string, body: string, author: string, unread: boolean): spaces.SpacesActivityItem =>
+            ({ id: `m:${id}`, kind: 'reply', spaceId: 'road', spaceKind: 'shared', spaceName: 'Roadboard', threadRootId: 'root', message: msg(id, body, author, 'root'), actors: [{ memberId: author, actingMode: 'direct' }], at: now, unread })
+        invoke.mockImplementation(async (channel: string) => {
+            if (channel === 'spaces:getActivity') return { ...page, items: [thread('9', 'the newest', 'arjun', true), thread('8', 'the middle', 'harsh', true), thread('7', 'the oldest unread', 'arjun', true)] }
+            if (channel === 'spaces:myThreads') return { threads: [] }
+            return { members: [] }
+        })
+        const onOpenMessage = vi.fn()
+        render(<ActivityView org={org} onOpenMessage={onOpenMessage} />)
+        await screen.findByText('the newest')
+        expect(screen.getAllByRole('listitem')).toHaveLength(1)
+        expect(screen.getByText('3 new replies')).toBeTruthy()
+        expect(screen.queryByText('the middle')).toBeNull()
+        // The row opens the first message you haven't read, not the newest.
+        fireEvent.click(screen.getByRole('button', { name: 'Thread' }))
+        expect(onOpenMessage).toHaveBeenCalledWith(expect.objectContaining({ messageId: '7' }))
+        fireEvent.click(screen.getByRole('button', { name: 'Show the messages here' }))
+        expect(screen.getByText('the middle')).toBeTruthy()
+        expect(screen.getByRole('button', { name: 'Open thread' })).toBeTruthy()
+    })
+
+    it('tabs file what is loaded and ask the org nothing; unread-only asks again', async () => {
         render(<ActivityView org={org} onOpenMessage={vi.fn()} />)
         await screen.findByText('hey @Ramnique look')
-        fireEvent.click(screen.getByText('Mentions'))
-        await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:getActivity', { orgId: 'org-1', kinds: ['mention', 'here'], limit: 40 }))
+        const calls = () => invoke.mock.calls.filter(([channel]) => channel === 'spaces:getActivity').length
+        expect(calls()).toBe(1)
+        // An unread mention needs you; a person's agent with the last word is an agent's update.
+        fireEvent.click(tab(/Needs you/))
+        expect(screen.getByText('hey @Ramnique look')).toBeTruthy()
+        expect(screen.queryByText('done')).toBeNull()
+        fireEvent.click(tab(/Agent updates/))
+        expect(screen.getByText('done')).toBeTruthy()
+        expect(screen.queryByText('hey @Ramnique look')).toBeNull()
+        fireEvent.click(tab(/FYI/))
+        expect(screen.getByText('got a minute?')).toBeTruthy()
+        expect(calls()).toBe(1)
         fireEvent.click(screen.getByLabelText('Unread only'))
-        await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:getActivity', { orgId: 'org-1', kinds: ['mention', 'here'], unread: true, limit: 40 }))
+        await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:getActivity', { orgId: 'org-1', unread: true, limit: 100 }))
     })
 
     it('a hidden view never marks seen', async () => {
@@ -112,27 +152,28 @@ describe('ActivityView', () => {
     // 2026-10-21: the view unmounts whenever a channel opens; coming back
     // paints the last page and keeps the filter, with no refetch.
     it('coming back paints the cached page and filter without refetching', async () => {
+        const calls = () => invoke.mock.calls.filter(([channel]) => channel === 'spaces:getActivity').length
         const first = render(<ActivityView org={org} onOpenMessage={vi.fn()} />)
         await screen.findByText('hey @Ramnique look')
-        fireEvent.click(screen.getByText('Mentions'))
-        await waitFor(() => expect(invoke).toHaveBeenCalledTimes(2))
+        fireEvent.click(tab(/Needs you/))
         first.unmount()
         render(<ActivityView org={org} onOpenMessage={vi.fn()} />)
         expect(screen.getByText('hey @Ramnique look')).toBeTruthy()
         expect(screen.queryByText('Loading…')).toBeNull()
-        expect(screen.getByText('Mentions').getAttribute('aria-pressed')).toBe('true')
+        expect(tab(/Needs you/).getAttribute('aria-pressed')).toBe('true')
         await act(async () => {})
-        expect(invoke).toHaveBeenCalledTimes(2)
+        expect(calls()).toBe(1)
     })
 
     it('refetches on return only when something changed while away', async () => {
+        const calls = () => invoke.mock.calls.filter(([channel]) => channel === 'spaces:getActivity').length
         const first = render(<ActivityView org={org} onOpenMessage={vi.fn()} />)
         await screen.findByText('hey @Ramnique look')
         first.unmount()
         act(() => { for (const listener of feed.all) listener({ orgId: org.id, frame: { kind: 'notify' } } as spaces.SpacesBusEvent) })
         render(<ActivityView org={org} onOpenMessage={vi.fn()} />)
         expect(screen.getByText('hey @Ramnique look')).toBeTruthy()
-        await waitFor(() => expect(invoke).toHaveBeenCalledTimes(2))
+        await waitFor(() => expect(calls()).toBe(2))
     })
 })
 

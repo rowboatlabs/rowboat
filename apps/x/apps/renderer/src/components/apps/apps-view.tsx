@@ -5,7 +5,7 @@ import { AppFrame } from '@/components/apps/app-frame'
 import { Pressable, TextButton } from '@/components/kit/button'
 import { CatalogTab } from '@/components/apps/catalog'
 import { Segmented } from '@/components/kit/segmented'
-import { PageHeader } from '@/components/kit/page'
+import { Page } from '@/components/kit/page'
 import { themeForIndex, patternFor } from '@/components/apps/card-theme'
 import { getPinnedApps, onPinnedAppsChanged, pinApp, unpinApp } from '@/lib/pinned-apps'
 import {
@@ -22,7 +22,6 @@ const CARD_CSS = `
 .ma-page {
   container-type: inline-size;
   /* The page's own names for theme roles (2026-12-07, theme migration). */
-  --ma-bg:var(--background);
   --ma-card-from:var(--raised); --ma-card-mid:var(--ground-soft); --ma-card-to:var(--ground);
   --ma-sheen:color-mix(in srgb, var(--raised) 55%, transparent); --ma-top-highlight:color-mix(in srgb, var(--raised) 90%, transparent);
   --ma-border:var(--border); --ma-border-hover:var(--input);
@@ -33,7 +32,6 @@ const CARD_CSS = `
   --ma-new-border:var(--input); --ma-new-title:var(--ink-secondary); --ma-new-hint:var(--muted-foreground);
   --ma-pat-opacity:0.10; --ma-glow-opacity:0.16; --ma-glow-hover-opacity:0.24;
   --ma-badge-mix:20%; --ma-pill-mix:16%; --ma-tint:16%; --ma-tint-hover:22%;
-  height:100%; overflow:auto; background:var(--ma-bg);
 }
 /* Raised is dark here, so the sheen and the top edge are a touch of ink,
    and the shadow is deeper to read on the dark page. */
@@ -43,7 +41,6 @@ const CARD_CSS = `
   --ma-pat-opacity:0.05; --ma-glow-opacity:0.10; --ma-glow-hover-opacity:0.16;
   --ma-badge-mix:15%; --ma-pill-mix:13%; --ma-tint:20%; --ma-tint-hover:26%;
 }
-.ma-inner { max-width:1120px; margin:0 auto; padding:34px 30px 48px; }
 .ma-hint { font-size: var(--text-sm); color:var(--ma-sub); margin:-6px 0 clamp(12px,1.8cqw,16px); }
 .ma-welcome {
   border:1px solid var(--ma-border); border-radius:var(--radius-xl); padding:12px 16px;
@@ -93,19 +90,19 @@ const CARD_CSS = `
 .ma-pat-beams::before { background-image: repeating-linear-gradient(100deg, var(--ma-hue) 0 2px, transparent 2px 34px); }
 .ma-top { display:flex; justify-content:flex-end; gap:6px; }
 .ma-badge {
-  display:inline-flex; align-items:center; height:22px; padding:0 10px; border-radius:999px;
+  display:inline-flex; align-items:center; height:22px; padding:0 10px; border-radius:var(--radius-full);
   font-size: var(--text-2xs); font-weight:600; letter-spacing:0.07em;
   color: var(--ma-hue); background: color-mix(in srgb, var(--ma-hue) var(--ma-badge-mix), transparent);
 }
 .ma-badge.off { color: var(--ma-off-fg); background: var(--ma-off-bg); }
 .ma-badge.err { color:var(--destructive); background:color-mix(in srgb, var(--destructive) 14%, transparent); }
-.ma-title { font-size:clamp(17px,2.3cqw,21px); font-weight:600; letter-spacing:-0.02em; color:var(--ma-title); margin:clamp(12px,2cqw,18px) 0 8px; }
+.ma-title { font-size:clamp(var(--text-lg),2.3cqw,var(--text-xl)); font-weight:600; letter-spacing:-0.02em; color:var(--ma-title); margin:clamp(12px,2cqw,18px) 0 8px; }
 .ma-desc {
-  font-size:clamp(13px,1.5cqw,14.5px); font-weight:400; line-height:1.45; color:var(--ma-desc); margin:0;
+  font-size:clamp(var(--text-sm),1.5cqw,var(--text-base)); font-weight:400; line-height:1.45; color:var(--ma-desc); margin:0;
   display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;
 }
 .ma-footer { margin-top:auto; padding-top:clamp(14px,2cqw,22px); display:flex; align-items:center; justify-content:space-between; gap:10px; }
-.ma-source { font-size: var(--text-sm); font-weight:600; color:var(--ma-hue-ink); background: color-mix(in srgb, var(--ma-hue) var(--ma-pill-mix), transparent); padding:5px 10px; border-radius:999px; white-space:nowrap; }
+.ma-source { font-size: var(--text-sm); font-weight:600; color:var(--ma-hue-ink); background: color-mix(in srgb, var(--ma-hue) var(--ma-pill-mix), transparent); padding:5px 10px; border-radius:var(--radius-full); white-space:nowrap; }
 .ma-lastrun { font-size: var(--text-sm); color:var(--ma-lastrun); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .ma-new {
   width:100%; font:inherit; min-height:clamp(190px,24cqw,244px); border-radius:var(--radius-2xl); border:1px dashed var(--ma-new-border);
@@ -226,20 +223,23 @@ export function AppsView({ initialAppFolder, initialVersion, onNewApp }: {
   const noOwnApps = appsLoaded && apps.length === 0
   const activeTab = tab ?? (noOwnApps ? 'catalog' : 'mine')
 
+  // The page every page is (2026-12-10, "pages look the same"); .ma-page keeps the
+  // cards' own names for theme roles and the container their sizes are measured in.
   return (
-    <div className="ma-page">
-      <style>{CARD_CSS}</style>
-      <div className="ma-inner">
-        <PageHeader className="mb-5" title="Apps" description="Apps that live inside Rowboat, powered by your agents and integrations." />
-
+    <Page
+      className="ma-page"
+      title="Apps"
+      description="Apps that live inside Rowboat, powered by your agents and integrations."
+      toolbar={
         <Segmented
-          className="mb-4"
           label="Apps"
           value={activeTab}
           onChange={setTab}
           options={[{ value: 'mine', label: 'My apps' }, { value: 'catalog', label: 'Catalog' }]}
         />
-
+      }
+    >
+        <style>{CARD_CSS}</style>
         {serverError && (
           <div className="ma-banner">
             <RefreshCw className="mr-1.5 inline size-3.5" /> Apps server unavailable: {serverError}
@@ -281,7 +281,6 @@ export function AppsView({ initialAppFolder, initialVersion, onNewApp }: {
             </div>
           </>
         )}
-      </div>
-    </div>
+    </Page>
   )
 }

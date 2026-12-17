@@ -1,7 +1,7 @@
-import { Bot, Calendar, Clock, AlertCircle, CheckCircle } from "lucide-react"
+import { Calendar, Clock, AlertCircle, CheckCircle } from "lucide-react"
 import { Switch } from "@/components/kit/switch"
 import { Card } from "@/components/kit/card"
-import { PageHeader, SectionTitle } from "@/components/kit/page"
+import { Page, SectionTitle } from "@/components/kit/page"
 
 interface BackgroundTaskSchedule {
   type: "cron" | "window" | "once"
@@ -61,19 +61,10 @@ export function BackgroundTaskDetail({
   onToggleEnabled,
 }: BackgroundTaskDetailProps) {
   return (
-    <div className="flex flex-col h-full">
-      {/* Header */}
-      <div className="border-b border-border px-6 py-4">
-        <div className="flex items-center gap-3">
-          <div className="flex items-center justify-center size-10 rounded-lg bg-muted">
-            <Bot className="size-5 text-primary" />
-          </div>
-          <PageHeader className="flex-1 min-w-0" title={<span className="truncate">{name}</span>} description="Background Agent" />
-        </div>
-      </div>
-
-      {/* Content */}
-      <div className="flex-1 overflow-y-auto p-6 space-y-6">
+    // The page every page is (2026-12-10, "pages look the same"; it was a bordered
+    // strip with the agent's icon).
+    <Page label={name} title={<span className="truncate">{name}</span>} description="Background agent">
+      <div className="space-y-6">
         {/* Description */}
         {description && (
           <section>
@@ -120,7 +111,7 @@ export function BackgroundTaskDetail({
                   {enabled ? "This agent will run according to its schedule" : "This agent is paused and will not run"}
                 </p>
               </div>
-              <Switch
+              <Switch aria-label="Enabled"
                 checked={enabled}
                 onCheckedChange={onToggleEnabled}
               />
@@ -169,6 +160,6 @@ export function BackgroundTaskDetail({
           </section>
         )}
       </div>
-    </div>
+    </Page>
   )
 }

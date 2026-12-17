@@ -1,7 +1,12 @@
 import type { ReactNode } from 'react'
 
-/** Bold every query-word occurrence (case-insensitive) in already-resolved text. Shared by the space's search bar and the ⌘K palette. */
-export function highlight(text: string, words: readonly string[]): ReactNode {
+/**
+ * Mark every query-word occurrence (case-insensitive) in already-resolved
+ * text. Shared by Spaces' search bar and the ⌘K palette. `wash` lays the
+ * yellow wash the stream gives your own mentions under each match (Spaces'
+ * search, 2026-12-10, Slack's look); `bold` only sets it heavier.
+ */
+export function highlight(text: string, words: readonly string[], tone: 'bold' | 'wash' = 'bold'): ReactNode {
     if (words.length === 0) return text
     const lower = text.toLowerCase()
     const parts: ReactNode[] = []
@@ -22,10 +27,13 @@ export function highlight(text: string, words: readonly string[]): ReactNode {
             break
         }
         if (hit > at) parts.push(text.slice(at, hit))
-        parts.push(
-            <span key={`${hit}`} className="font-semibold text-foreground">
-                {text.slice(hit, hit + hitLen)}
-            </span>,
+        parts.push(tone === 'wash'
+            ? <mark key={`${hit}`} className="search-hit-mark">{text.slice(hit, hit + hitLen)}</mark>
+            : (
+                <span key={`${hit}`} className="font-semibold text-foreground">
+                    {text.slice(hit, hit + hitLen)}
+                </span>
+            ),
         )
         at = hit + hitLen
     }

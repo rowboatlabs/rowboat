@@ -2,18 +2,19 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { spaces } from '@x/shared'
 
-vi.mock('@/lib/toast', () => ({ toast: vi.fn() }))
+vi.mock('@/components/kit/toast', () => import('@/test/toast'))
 vi.mock('@/lib/spaces-feed', () => ({ subscribeSpacesFeed: () => () => {} }))
 vi.mock('@/hooks/use-spaces', () => ({ useSpaceLive: () => {} }))
 vi.mock('@/lib/spaces-access', () => ({ canActInSpace: () => true, isSpaceArchived: () => false }))
 // The task view has its own tests; here it only has to be what opens.
 vi.mock('./task-view', () => ({ TaskView: ({ taskId, onBack }: { taskId: string; onBack: () => void }) => <div data-testid="task-view">{taskId}<button type="button" onClick={onBack}>back</button></div> }))
 
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { resetTaskStore } from '@/lib/spaces-tasks'
 import { SpaceMembersProvider } from './member-text'
 import { SpaceTasksView } from './space-tasks-view'
 import { later, members, names, space, task } from './task-fixtures.test-util'
+import { clearToasts } from '@/test/toast'
 
 // The Tasks tab (2026-12-01): what it reads, draws and writes.
 
@@ -52,12 +53,12 @@ beforeEach(() => {
     listed = [cancelled, done, review, theirs, mine, open]
     invoke.mockClear()
     onOpenTask.mockClear()
-    vi.mocked(toast).mockClear()
+    clearToasts()
     Object.defineProperty(window, 'ipc', { configurable: true, value: { invoke } })
 })
 
 describe('the Tasks tab', () => {
-    it('reads the space’s tasks and draws them in columns by status, done and cancelled together, most recent first', async () => {
+    it('reads the space’s tasks and draws them on the board by status, done and cancelled together, most recent first', async () => {
         mount()
         expect(invoke).toHaveBeenCalledWith('spaces:listTasks', { orgId: 'org', spaceId: 'S1' })
         await waitFor(() => expect(titles(column('Open'))).toEqual(['Fix the flaky test']))
@@ -65,31 +66,58 @@ describe('the Tasks tab', () => {
         expect(titles(column('Blocked'))).toEqual(['Update the pricing page'])
         expect(titles(column('In review'))).toEqual(['Audit the emails'])
         expect(titles(column('Done'))).toEqual(['Print flyers', 'Pick a date'])
-        expect(column('Blocked')).toHaveTextContent('Blocked: Need the prices')
+        // The why line (2026-12-13): the reason alone, since the column already says it is blocked.
+        expect(column('Blocked')).toHaveTextContent('Need the prices')
         expect(column('In progress')).toHaveTextContent('Waits on: Fix the flaky test')
     })
 
-    it('never calls a view a board: they are Columns, List and Done', async () => {
-        const { container } = mount()
+    it('names its views Board, List and Done', async () => {
+        mount()
         await screen.findByRole('region', { name: 'Open' })
-        expect(screen.getByRole('button', { name: 'Columns' })).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: 'Board' })).toHaveAttribute('aria-pressed', 'true')
         expect(screen.getByRole('button', { name: 'List' })).toBeInTheDocument()
         expect(screen.getByRole('button', { name: 'Done' })).toBeInTheDocument()
-        expect(container.textContent).not.toMatch(/board/i)
     })
 
-    it('keeps the view chosen on the device, and offers the status filter in the List only', async () => {
+    it('keeps the view chosen on the device; the List groups by status, what needs a decision first, with Done folded', async () => {
         const { unmount } = mount()
         await screen.findByRole('region', { name: 'Open' })
-        expect(screen.queryByRole('button', { name: 'Status' })).not.toBeInTheDocument()
         fireEvent.click(screen.getByRole('button', { name: 'List' }))
-        expect(screen.getByRole('list', { name: 'Tasks' })).toBeInTheDocument()
-        expect(screen.getByRole('button', { name: 'Status' })).toHaveTextContent('Any status')
         expect(localStorage.getItem('rowboat:spaces:tasks-view')).toBe('list')
         unmount()
         mount()
-        expect(await screen.findByRole('list', { name: 'Tasks' })).toBeInTheDocument()
-        expect(within(screen.getByRole('list', { name: 'Tasks' })).getAllByRole('listitem')).toHaveLength(6)
+        expect(await screen.findByRole('list', { name: 'In review tasks' })).toBeInTheDocument()
+        expect(screen.getAllByRole('region').slice(1).map((r) => r.getAttribute('aria-label'))).toEqual(['In review', 'In progress', 'Blocked', 'Open', 'Done'])
+        // Done is folded until opened, and stays as it was left.
+        expect(screen.queryByRole('list', { name: 'Done tasks' })).not.toBeInTheDocument()
+        fireEvent.click(screen.getByRole('button', { name: /^Done\s*2$/ }))
+        expect(within(screen.getByRole('list', { name: 'Done tasks' })).getAllByRole('listitem')).toHaveLength(2)
+        fireEvent.click(screen.getByRole('button', { name: /^In review/ }))
+        expect(screen.queryByRole('list', { name: 'In review tasks' })).not.toBeInTheDocument()
+        expect(JSON.parse(localStorage.getItem('rowboat:spaces:tasks-folded')!)).toEqual({ done: false, in_review: true })
+    })
+
+    it('changes a status from a row’s glyph, through the same path as a drop', async () => {
+        localStorage.setItem('rowboat:spaces:tasks-view', 'list')
+        mount()
+        const row = within(await screen.findByRole('list', { name: 'Open tasks' })).getByRole('listitem')
+        fireEvent.pointerDown(within(row).getByRole('button', { name: 'Status: Open' }), { button: 0, ctrlKey: false })
+        fireEvent.click(await screen.findByRole('menuitem', { name: 'In progress' }))
+        await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:updateTask', { orgId: 'org', spaceId: 'S1', taskId: 'T1', status: 'in_progress' }))
+    })
+
+    it('shows only what is yours to do or to review under Mine, and remembers it', async () => {
+        const { unmount } = mount()
+        await waitFor(() => expect(titles(column('Open'))).toEqual(['Fix the flaky test']))
+        fireEvent.click(screen.getByRole('button', { name: 'Mine' }))
+        expect(screen.getByRole('button', { name: 'Mine' })).toHaveAttribute('aria-pressed', 'true')
+        expect(titles(column('Open'))).toEqual([])
+        expect(titles(column('Blocked'))).toEqual(['Update the pricing page'])
+        expect(titles(column('In review'))).toEqual(['Audit the emails'])
+        expect(screen.getByRole('heading', { name: /^Tasks/ })).toHaveTextContent(/^Tasks\s*2$/)
+        unmount()
+        mount()
+        expect(await screen.findByRole('button', { name: 'Mine' })).toHaveAttribute('aria-pressed', 'true')
     })
 
     it('has a Done view: what was finished or cancelled, most recent first, with what came of it, kept on the device like the others', async () => {
@@ -101,10 +129,11 @@ describe('the Tasks tab', () => {
         expect(entries.map((li) => within(li).getAllByRole('button')[0]!.textContent)).toEqual(['Print flyers', 'Pick a date'])
         expect(entries[1]).toHaveTextContent('Dec 12')
         expect(entries[0]).toHaveTextContent(/Cancelled/)
+        expect(entries[1]!.querySelector('time')).toHaveAttribute('title', expect.stringMatching(/^Finished /))
         // Its number is how many are finished, and the live tasks are not in it.
-        expect(screen.getByRole('heading', { name: 'Tasks' }).nextElementSibling).toHaveTextContent('2')
+        // The count is the page title's, beside it (2026-12-10, the tab is a Page).
+        expect(screen.getByRole('heading', { name: /^Tasks/ })).toHaveTextContent(/^Tasks\s*2$/)
         expect(screen.queryByText('Fix the flaky test')).not.toBeInTheDocument()
-        expect(screen.queryByRole('button', { name: 'Status' })).not.toBeInTheDocument()
         fireEvent.click(within(entries[1]!).getByRole('button', { name: 'Pick a date' }))
         expect(onOpenTask).toHaveBeenCalledWith('T5')
         expect(localStorage.getItem('rowboat:spaces:tasks-view')).toBe('done')
@@ -125,17 +154,21 @@ describe('the Tasks tab', () => {
         expect(within(column('In progress')).queryByRole('button', { name: 'Take' })).not.toBeInTheDocument()
     })
 
-    it('opens a task from its card, and draws it in place of the columns', async () => {
+    it('opens a task from its card in a sheet beside the board, which stays, and closes it with Escape', async () => {
         const { unmount } = mount()
         await screen.findByRole('region', { name: 'Open' })
         fireEvent.click(screen.getByRole('button', { name: 'Write the guide' }))
         expect(onOpenTask).toHaveBeenCalledWith('T3')
         unmount()
         mount({ taskId: 'T3' })
-        expect(screen.getByTestId('task-view')).toHaveTextContent('T3')
-        expect(screen.queryByRole('region', { name: 'Open' })).not.toBeInTheDocument()
+        expect(within(screen.getByRole('complementary', { name: 'Write the guide' })).getByTestId('task-view')).toHaveTextContent('T3')
+        expect(screen.getByRole('region', { name: 'Open' })).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: 'Write the guide' }).closest('article')).toHaveAttribute('data-selected', 'true')
         fireEvent.click(screen.getByRole('button', { name: 'back' }))
         expect(onOpenTask).toHaveBeenLastCalledWith()
+        onOpenTask.mockClear()
+        fireEvent.keyDown(document.body, { key: 'Escape' })
+        expect(onOpenTask).toHaveBeenCalledWith()
     })
 
     it('creates a task and says when Harbor posted its card', async () => {
@@ -146,7 +179,7 @@ describe('the Tasks tab', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Assignee' }))
         fireEvent.click(screen.getByRole('option', { name: /Gagan/ }))
         fireEvent.click(screen.getByRole('button', { name: 'Create' }))
-        await waitFor(() => expect(toast).toHaveBeenCalledWith('Task created · posted in #launch', 'success'))
+        await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Task created · posted in #launch'))
         expect(invoke).toHaveBeenCalledWith('spaces:createTask', { orgId: 'org', spaceId: 'S1', title: 'Book the venue', assignee: 'gagan' })
         expect(titles(column('Open'))).toEqual(['Book the venue', 'Fix the flaky test'])
     })
@@ -185,6 +218,6 @@ describe('the Tasks tab', () => {
     it('says so when the tasks cannot be read', async () => {
         invoke.mockRejectedValueOnce(new Error('this space is private'))
         mount()
-        await waitFor(() => expect(toast).toHaveBeenCalledWith('this space is private', 'error'))
+        await waitFor(() => expect(toast.error).toHaveBeenCalledWith('this space is private'))
     })
 })

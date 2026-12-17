@@ -1,6 +1,6 @@
 import type { spaces } from '@x/shared'
 import { blobAppUrl } from './spaces-presentation'
-import { toast } from './toast'
+import { toast } from '@/components/kit/toast'
 
 type FileInfo = Pick<spaces.SpacesAssetEntry, 'path' | 'blob'>
 type FileRef = { orgId: string; spaceId: string; assetId: string }
@@ -42,17 +42,17 @@ export async function copySpaceFile(ref: FileRef): Promise<void> {
       content = await response.text()
     }
     await navigator.clipboard.writeText(content)
-    toast(label === 'Copy Markdown' ? 'Markdown copied' : 'Content copied', 'success')
+    toast.success(label === 'Copy Markdown' ? 'Markdown copied' : 'Content copied')
   } catch (err) {
-    toast(err instanceof Error ? err.message : 'Could not copy file contents', 'error')
+    toast.error(err instanceof Error ? err.message : 'Could not copy file contents')
   }
 }
 
 export async function downloadSpaceFile(ref: FileRef): Promise<void> {
   try {
     const result = await window.ipc.invoke('spaces:saveAsset', ref)
-    if (result.saved) toast('Saved', 'success')
+    if (result.saved) toast.success('Saved')
   } catch (err) {
-    toast(err instanceof Error ? err.message : 'Could not download', 'error')
+    toast.error(err instanceof Error ? err.message : 'Could not download')
   }
 }

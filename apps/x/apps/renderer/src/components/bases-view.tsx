@@ -2,7 +2,7 @@ import * as React from 'react'
 import { useEffect, useState, useMemo, useCallback, useRef } from 'react'
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, X, Check, ListFilter, Filter, Search, Save, Copy, FolderOpen, Pencil, Trash2 } from 'lucide-react'
 import { Badge, Count } from '@/components/kit/badge'
-import { Button, IconButton, RowButton } from '@/components/kit/button'
+import { Button, IconButton, Pressable, RowButton } from '@/components/kit/button'
 import { Input } from '@/components/kit/input'
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/kit/popover'
 import { Command, CommandInput, CommandList, CommandItem, CommandEmpty, CommandGroup } from '@/components/kit/command'
@@ -650,7 +650,8 @@ export function BasesView({ tree, onSelectNote, config, onConfigChange, isDefaul
                   onClick={() => handleSort(col)}
                 >
                   <span className="truncate block">{toTitleCase(col)}<SortIcon field={col} /></span>
-                  {/* Resize handle */}
+                  {/* Exception (kit/reveal): the column's resize handle, dragged with a
+                      mouse; a key or a tap has nothing to press. */}
                   <div
                     className="absolute right-0 top-0 bottom-0 w-1.5 cursor-col-resize opacity-0 group-hover:opacity-100 hover:!opacity-100 bg-border/60"
                     onMouseDown={(e) => onResizeStart(col, e)}
@@ -715,7 +716,7 @@ export function BasesView({ tree, onSelectNote, config, onConfigChange, isDefaul
 
       {/* Save As dialog */}
       <Dialog open={saveDialogOpen} onOpenChange={setSaveDialogOpen}>
-        <DialogContent className="sm:max-w-[360px]">
+        <DialogContent size="sm">
           <DialogHeader>
             <DialogTitle>Save Base</DialogTitle>
             <DialogDescription>Choose a name for this base view.</DialogDescription>
@@ -731,7 +732,7 @@ export function BasesView({ tree, onSelectNote, config, onConfigChange, isDefaul
             autoFocus
           />
           <DialogFooter>
-            <Button variant="ghost" onClick={() => setSaveDialogOpen(false)}>
+            <Button variant="outline" onClick={() => setSaveDialogOpen(false)}>
               Cancel
             </Button>
             <Button onClick={handleSaveConfirm} disabled={!saveName.trim()}>
@@ -859,12 +860,15 @@ function NoteRow({
   }, [actions, note.path])
 
   const row = (
-    <tr
-      className="border-b border-border hover:bg-accent/50 cursor-pointer transition-colors"
-      onClick={() => onSelectNote(note.path)}
-    >
-      {visibleColumns.map((col) => (
+    // A real button opens the note (2026-12-10, "pages look the same"): the row was
+    // a tr with onClick, out of the keyboard's reach.
+    <tr className="relative border-b border-border hover:bg-accent transition-colors">
+      {visibleColumns.map((col, i) => (
         <td key={col} className="px-4 py-2 overflow-hidden">
+          {i === 0 && !isRenaming && (
+            // Exception (kit/button): a transparent hit area over a table row, whose columns the person chose.
+            <Pressable type="button" aria-label={`Open ${note.name}`} onClick={() => onSelectNote(note.path)} className="absolute inset-0" />
+          )}
           {col === 'name' && isRenaming ? (
             <Input
               ref={inputRef}
@@ -938,11 +942,8 @@ function CategoryBadge({
   return (
     <Badge
       variant={active ? 'solid' : 'neutral'}
-      className="cursor-pointer"
-      onClick={(e) => {
-        e.stopPropagation()
-        onClick(category, value)
-      }}
+      className="relative z-10 cursor-pointer"
+      onClick={() => onClick(category, value)}
     >
       {value}
     </Badge>

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseServerSentEvents as parseAgent37 } from '../src/connectors/agent37/api.js';
 import { parseServerSentEvents } from '../src/connectors/replicas/api.js';
+import { backgroundWork } from '../src/connectors/replicas/background.js';
 import { attachmentLinks } from '../src/connectors/common/prompt.js';
 import { activityOf, answerOf, failureOf } from '../src/connectors/common/agent-events.js';
 
@@ -42,6 +43,17 @@ describe('what a turn says', () => {
     expect(failureOf('claude-code', [final, { type: 'claude-result', payload: { subtype: 'success', is_error: false } }])).toBeUndefined();
     expect(failureOf('claude-code', [{ type: 'claude-result', payload: { subtype: 'error_during_execution', is_error: false } }])).toBe('Claude Code stopped with an error');
     expect(failureOf('claude-code', [{ type: 'claude-result', payload: { subtype: 'success', is_error: true, result: 'API Error: 401 invalid x-api-key' } }])).toBe('API Error: 401 invalid x-api-key');
+  });
+
+  it('follows only background tasks started by this request, through their parent wake-up', () => {
+    const system = (subtype: string, fields: object) => ({ type: 'claude-system', payload: { subtype, ...fields } });
+    const start = (id: string) => system('task_started', { task_id: id, is_backgrounded: true, description: id });
+    const snapshot = (...ids: string[]) => system('background_tasks_changed', { tasks: ids.map(task_id => ({ task_id })) });
+    const waiting = backgroundWork([snapshot('older', 'ci'), start('ci'), start('screenshots'), snapshot('older', 'screenshots')]);
+    expect(waiting.tasks.map(task => task.id)).toEqual(['screenshots']);
+    const waking = backgroundWork([snapshot('older'), { type: 'claude-result', payload: { parent_tool_use_id: 'child' } }], waiting);
+    expect(waking).toMatchObject({ tasks: [], awaitingReply: true });
+    expect(backgroundWork([{ type: 'claude-result', payload: { subtype: 'success' } }], waking)).toMatchObject({ tasks: [], awaitingReply: false });
   });
 
   it('reads Codex: a shell command given as argv, a patch, and its answer', () => {

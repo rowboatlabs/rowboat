@@ -1,11 +1,14 @@
 import * as Haptics from 'expo-haptics';
 import { useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
-import { APPROVAL_CHOICE_LABELS, ownerSetsUp, type Approval, type ApprovalChoice } from '@rowboat/spaces-protocol';
+import { formatWhen } from '@/lib/when';
+import { APPROVAL_CHOICE_LABELS, ownerSetsUp, setupTakesKeyInChat, type Approval, type ApprovalChoice } from '@rowboat/spaces-protocol';
 
 import { Image } from '@/components/sf-image';
+import { shownArguments } from '@/lib/spaces/connections';
 import type { SpacesClient } from '@/lib/spaces/client';
 import { friendlyError } from '@/lib/spaces/errors';
+import { setupSecretName } from '@/lib/spaces/message-secrets';
 import { useColors } from '@/theme/colors';
 
 // An agent's approval card (spec §8 part 4; desktop approval-card.tsx, brought
@@ -17,8 +20,15 @@ import { useColors } from '@/theme/colors';
 // agent's details in the Agents form, which the phone doesn't have: here it
 // says where to do that, and can still be denied. An agent's change through a
 // space connection (spec §8 Space connections, tools, 2026-12-01) runs on the
-// space's account, so any person here decides it; the phone shows Harbor's
-// sentence for it and what came of it, not yet the argument list the desktop has.
+// space's account, so any person here decides it; the card lists the exact
+// arguments it will run with, as the desktop's does (2026-12-12, #1465).
+//
+// A setup card that needs only a key (2026-12-12, #1477; desktop #1476) is
+// finished in the chat: the owner replies with the key as a message secret
+// that mentions the agent, and the super agent completes it. "Reply with the
+// key" (in a thread) mentions the agent and opens Add secret with the key's
+// name; the agent never sees the value. Cards that are set up where the agent
+// runs still say to use a computer or the web.
 
 const DECIDED: Record<ApprovalChoice, string> = {
   allow_once: 'Allowed once',
@@ -27,7 +37,7 @@ const DECIDED: Record<ApprovalChoice, string> = {
   deny: 'Denied',
 };
 
-export function ApprovalCard({ approval, client, me, memberNames, ownerOf, onDecided }: {
+export function ApprovalCard({ approval, client, me, memberNames, ownerOf, onDecided, onReplyWithKey }: {
   approval: Approval;
   client: SpacesClient;
   me: string;
@@ -36,6 +46,8 @@ export function ApprovalCard({ approval, client, me, memberNames, ownerOf, onDec
   ownerOf: (agentId: string) => string | undefined;
   /** The decision's own answer, folded at once: the live event may trail it. */
   onDecided: (approval: Approval) => void;
+  /** Start the reply that hands the agent the key: absent where the composer can't reply in the card's thread. */
+  onReplyWithKey?: (agent: { id: string; label: string }, secretName: string) => void;
 }) {
   const colors = useColors();
   const [busy, setBusy] = useState<ApprovalChoice | null>(null);
@@ -59,6 +71,8 @@ export function ApprovalCard({ approval, client, me, memberNames, ownerOf, onDec
   };
 
   const setup = approval.action ? ownerSetsUp(approval.action) : false;
+  const createAction = approval.action?.kind === 'create_agent' ? approval.action : undefined;
+  const keyInChat = setup && createAction !== undefined && setupTakesKeyInChat(createAction);
   // A connection's action is everyone's here to decide (2026-12-01), so it waits on no owner.
   const owner = approval.action && approval.action.kind !== 'connection_tool' ? ownerOf(approval.agentId) : undefined;
   const waitingOnOwner = owner !== undefined && owner !== me;
@@ -117,10 +131,15 @@ export function ApprovalCard({ approval, client, me, memberNames, ownerOf, onDec
       <>
         {setup ? (
           <Text style={{ marginTop: 10, fontSize: 13, lineHeight: 18, color: colors.secondaryLabel }}>
-            To set it up, open this thread in Rowboat on your computer or on the web.
+            {keyInChat
+              ? `Reply here with the key as a secret that mentions ${agentName}, and it finishes the setup. ${agentName} never sees the key.`
+              : 'To set it up, open this thread in Rowboat on your computer or on the web.'}
           </Text>
         ) : null}
         <View style={{ marginTop: 10, flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          {keyInChat && onReplyWithKey && createAction
+            ? button('Reply with the key', () => onReplyWithKey({ id: approval.agentId, label: agentName }, setupSecretName(createAction)), 'primary')
+            : null}
           {allows.map((choice, i) => button(APPROVAL_CHOICE_LABELS[choice], () => void decide(choice), i === 0 ? 'primary' : 'plain', busy === choice))}
           {canDeny ? button('Deny', () => setDenying(true), 'destructive') : null}
         </View>
@@ -140,7 +159,8 @@ export function ApprovalCard({ approval, client, me, memberNames, ownerOf, onDec
         <Text style={{ flex: 1, fontSize: 15, fontWeight: '600', color: colors.label }}>{approval.title}</Text>
       </View>
       {/* An agent's detail is the exact action (a command, a diff); a super agent's request is Harbor's own sentence. */}
-      {approval.detail.trim() ? (
+      {/* A connection's action (2026-12-12, #1465): its arguments listed by name stand in for Harbor's detail, which is the same action and arguments as one JSON block. */}
+      {approval.action?.kind === 'connection_tool' ? <ToolArguments args={approval.action.arguments} /> : approval.detail.trim() ? (
         approval.action ? (
           <Text style={{ marginTop: 8, fontSize: 14, lineHeight: 19, color: colors.label }}>{approval.detail}</Text>
         ) : (
@@ -168,7 +188,7 @@ function Outcome({ approval, agentName, nameOf, setup, memberNames }: {
 }) {
   const colors = useColors();
   const at = new Date(approval.decidedAt ?? approval.updatedAt);
-  const when = ` · ${new Date().toDateString() === at.toDateString() ? '' : `${at.toLocaleDateString([], { month: 'short', day: 'numeric' })} `}${at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
+  const when = ` · ${new Date().toDateString() === at.toDateString() ? '' : `${formatWhen(at, 'day')} `}${formatWhen(at, 'time')}`;
   if (approval.state === 'allowed' || approval.state === 'denied') {
     const denied = approval.state === 'denied';
     return (
@@ -218,4 +238,35 @@ function ActionOutcome({ approval, memberNames }: { approval: Approval; memberNa
   if (approval.outcome?.error) return <Text style={{ ...style, color: colors.destructive }}>Could not {verb} {name}: {approval.outcome.error}</Text>;
   if (action.kind === 'delete_agent') return <Text style={style}>Deleted {name}.</Text>;
   return <Text style={style}>{ownerSetsUp(action) ? `Added ${name} to this space.` : `Created ${name}. It’s getting ready and joins this space.`}</Text>;
+}
+
+/**
+ * What a connection's action will run with (2026-12-01; on the phone
+ * 2026-12-12, #1465): every argument by name, so the person allowing it reads
+ * the change itself and not a summary of it. Long values and long lists are
+ * cut to keep the card a card, and one tap brings back everything.
+ */
+function ToolArguments({ args }: { args: Record<string, unknown> }) {
+  const colors = useColors();
+  const [all, setAll] = useState(false);
+  const { rows, more, cut } = shownArguments(args, all);
+  if (rows.length === 0) return <Text style={{ marginTop: 8, fontSize: 13, color: colors.secondaryLabel }}>It takes no arguments.</Text>;
+  return (
+    <View
+      accessibilityLabel="What it will run with"
+      style={{ marginTop: 8, paddingHorizontal: 10, paddingVertical: 8, gap: 4, borderRadius: 8, borderCurve: 'continuous', borderWidth: 0.5, borderColor: colors.separator, backgroundColor: colors.background }}
+    >
+      {rows.map(([name, text]) => (
+        <View key={name} style={{ flexDirection: 'row', gap: 10 }}>
+          <Text style={{ fontFamily: 'Menlo', fontSize: 12, lineHeight: 17, color: colors.secondaryLabel }}>{name}</Text>
+          <Text selectable style={{ flex: 1, fontFamily: 'Menlo', fontSize: 12, lineHeight: 17, color: colors.label }}>{text}</Text>
+        </View>
+      ))}
+      {more > 0 || cut ? (
+        <Pressable hitSlop={6} onPress={() => setAll((v) => !v)} accessibilityRole="button" style={{ marginTop: 2 }}>
+          <Text style={{ fontSize: 13, fontWeight: '600', color: colors.label }}>{all ? 'Show less' : more > 0 ? `Show all ${rows.length + more} arguments` : 'Show the full values'}</Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
 }

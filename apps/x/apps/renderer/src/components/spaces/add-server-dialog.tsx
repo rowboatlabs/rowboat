@@ -7,7 +7,7 @@ export function AddServerDialog({ onClose, onChoose }: {
     onChoose: (kind: 'create' | 'join') => void
 }) {
     return <Dialog open onOpenChange={(open) => { if (!open) onClose() }}>
-        <DialogContent className="max-w-md">
+        <DialogContent>
             <DialogHeader>
                 <DialogTitle>Add an organization</DialogTitle>
                 <DialogDescription>Start one with your people, or join one you were invited to.</DialogDescription>

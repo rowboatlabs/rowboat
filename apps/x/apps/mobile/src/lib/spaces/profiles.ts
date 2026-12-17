@@ -3,6 +3,8 @@ import type { Member, Position, Team } from '@rowboat/spaces-protocol';
 import type { SpacesClient } from './client';
 import { loadValue, peekValue, saveValue } from './cache';
 import { unknownHolders } from './chart';
+import { keepList, keepMembers, sameEntries } from './keep';
+import { claimRosterRead, releaseRosterRead, rememberFaces } from './member-faces';
 
 // Author names reach past a space's roster to the whole org (2026-10-13):
 // someone who left the space, or deleted their account, still wrote what they
@@ -28,14 +30,16 @@ export function useProfiles(client: SpacesClient, org: string, members: Map<stri
     let cancelled = false;
     let fresh = false;
     void loadValue<Member[]>(cacheKey).then((cached) => {
-      if (!cancelled && !fresh && cached) setOrgMembers(new Map(cached.map((m) => [m.id, m])));
+      if (cached) rememberFaces(cached);
+      if (!cancelled && !fresh && cached) setOrgMembers((prev) => keepMembers(prev, cached));
     });
     client
       .listOrgMembers()
       .then((list) => {
         fresh = true;
-        saveValue(cacheKey, list);
-        if (!cancelled) setOrgMembers(new Map(list.map((m) => [m.id, m])));
+        saveValue(cacheKey, keepList(peekValue<Member[]>(cacheKey), list));
+        rememberFaces(list);
+        if (!cancelled) setOrgMembers((prev) => keepMembers(prev, list));
       })
       .catch(() => {})
       .then(() => {
@@ -46,6 +50,39 @@ export function useProfiles(client: SpacesClient, org: string, members: Map<stri
     };
   }, [client, cacheKey, asked]);
   return useMemo(() => new Map([...orgMembers, ...members]), [orgMembers, members]);
+}
+
+/**
+ * id → the name to show, for mentions. The same map while the names are the
+ * same (2026-12-14): every row's markdown is parsed against it, and a roster
+ * changes far more often than a name does (someone goes away, sets a status).
+ */
+export function useMemberNames(profiles: ReadonlyMap<string, Member>): ReadonlyMap<string, string> {
+  const next = useMemo(() => new Map([...profiles].map(([id, m]) => [id, memberLabel(m)])), [profiles]);
+  const [names, setNames] = useState(next);
+  if (names !== next && !sameEntries(names, next)) {
+    setNames(next);
+    return next;
+  }
+  return names;
+}
+
+/**
+ * Who in an org is an agent, for a screen that names members by id alone (2026-12-12, desktop #1609: the
+ * Activity tab draws an agent as its orb). The org roster, from the cache or read once per launch, as
+ * useProfiles reads it.
+ */
+export function loadOrgFaces(client: SpacesClient, org: string): void {
+  const cacheKey = `orgRoster:${org}`;
+  void loadValue<Member[]>(cacheKey).then((cached) => cached && rememberFaces(cached));
+  if (!claimRosterRead(org)) return;
+  client
+    .listOrgMembers()
+    .then((list) => {
+      saveValue(cacheKey, list);
+      rememberFaces(list);
+    })
+    .catch(() => releaseRosterRead(org));
 }
 
 const NO_MEMBERS = new Map<string, Member>();
@@ -88,6 +125,8 @@ export function isOthersPersonalAgent(member: Pick<Member, 'personal' | 'ownerId
   return member.personal === true && member.ownerId !== selfMemberId;
 }
 
+const keepNames = (prev: ReadonlyMap<string, string>, next: ReadonlyMap<string, string>) => (sameEntries(prev, next) ? prev : next);
+
 /**
  * A space's file names by id (2026-10-28), so a bare file link in a message
  * shows the file's name instead of its URL. Cached (2026-11-30, #1449): the
@@ -100,7 +139,7 @@ export function useFileNames(client: SpacesClient, org: string, space: string): 
     let cancelled = false;
     let fresh = false;
     void loadValue<[string, string][]>(cacheKey).then((cached) => {
-      if (!cancelled && !fresh && cached) setNames(new Map(cached));
+      if (!cancelled && !fresh && cached) setNames((prev) => keepNames(prev, new Map(cached)));
     });
     client
       .listAssets(space)
@@ -108,7 +147,7 @@ export function useFileNames(client: SpacesClient, org: string, space: string): 
         fresh = true;
         const entries = list.map((a): [string, string] => [a.id, a.path]);
         saveValue(cacheKey, entries);
-        if (!cancelled) setNames(new Map(entries));
+        if (!cancelled) setNames((prev) => keepNames(prev, new Map(entries)));
       })
       .catch(() => {});
     return () => {

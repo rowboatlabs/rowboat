@@ -31,7 +31,7 @@ vi.mock('@/lib/spaces-my-threads', async (orig) => ({
 }))
 vi.mock('@/hooks/use-spaces', () => ({ useSpaceNames: () => new Map([['dm-harsh', 'Harsh'], ['dm-gagan', 'Gagan']]) }))
 vi.mock('@/hooks/use-space-members', () => ({ useOrgRoster: () => [{ id: 'me', displayName: 'Arjun' }, { id: 'harsh', displayName: 'Harsh' }, { id: 'gagan', displayName: 'Gagan' }] }))
-vi.mock('@/lib/toast', () => ({ toast: vi.fn() }))
+vi.mock('@/components/kit/toast', () => import('@/test/toast'))
 
 const invoke = vi.fn(async (channel: string): Promise<unknown> => channel === 'spaces:myThreads' ? { threads: [listing('old', { session: 'old work' })] } : {})
 beforeEach(() => { Object.defineProperty(window, 'ipc', { configurable: true, value: { invoke } }) })

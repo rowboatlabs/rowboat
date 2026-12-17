@@ -18,7 +18,11 @@ vi.mock('force-graph', () => ({
 }))
 // The Team map opens first and has its own tests (space-team-view.test.tsx); here it has nothing to draw.
 vi.mock('@/hooks/use-space-invocations', () => ({ useSpaceInvocations: () => new Map() }))
-vi.mock('@/lib/spaces-read-state', () => ({ streamBadge: () => ({ unread: 0, forYou: 0 }), threadsBadge: () => ({ unread: 0, forYou: 0 }), useReadStateVersion: () => 0 }))
+vi.mock('@/lib/spaces-my-threads', async (actual) => ({
+    ...(await actual<typeof import('@/lib/spaces-my-threads')>()),
+    useMyThreads: () => ({ loaded: true, threads: [] }),
+}))
+vi.mock('@/lib/spaces-read-state', () => ({ streamBadge: () => ({ unread: 0, forYou: 0 }), useReadStateVersion: () => 0 }))
 
 const space = (graph: boolean): spaces.Space => ({ id: 'S1', name: 'Engineering', createdAt: '2026-11-12T00:00:00.000Z', kind: 'shared', visibility: 'private', isDefault: false, archived: false, graph })
 const answer = (status: spaces.SpaceGraph['status'], pending = 0): spaces.SpaceGraph => ({ status, now: '2026-11-12T00:00:00.000Z', pending, threads: [], entities: [], edges: [] })

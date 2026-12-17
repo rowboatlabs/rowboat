@@ -1,8 +1,9 @@
 import type { spaces } from '@x/shared'
 
-// Cross-space search for the ⌘K palette. The org's search route is per space
-// (GET /v1/spaces/:spaceId/search — see harbor protocol search.ts), so one
-// palette query fans out to every space you are in and merges the categorized
+// Cross-space search for the desktop's ⌘K palette (outside Spaces; inside it
+// ⌘K is Spaces' own search bar). Each org answers for every space you are in
+// there (GET /v1/search, 2026-12-10; it was one request per space, capped at
+// 40), so one palette query asks each org once and merges the categorized
 // pages here: messages and files by time (chat convention), discussions
 // interleaved by rank so no one space monopolises the top.
 
@@ -29,9 +30,6 @@ export interface CrossSpaceResults {
 }
 
 export const EMPTY_CROSS_SPACE: CrossSpaceResults = { messages: [], topics: [], assets: [], truncated: false }
-
-/** Most spaces one query fans out to. Past the cap, a space is still searchable from its own header bar. */
-export const FANOUT_CAP = 40
 
 export function mergeSpaceSearch(
     pages: ReadonlyArray<{ space: SpaceRef; results: spaces.SearchResults }>,
@@ -69,23 +67,47 @@ export function mergeSpaceSearch(
     }
 }
 
-/** One query across `targets` (unreachable orgs simply contribute nothing). */
+/**
+ * One org's answer as per-space pages, for the merge: each hit goes to the
+ * space it names, and a hit in a space not in `targets` (one joined since the
+ * listing loaded) waits for the listing.
+ */
+export function pagesOf(
+    targets: readonly SpaceRef[],
+    results: spaces.SearchResults,
+): Array<{ space: SpaceRef; results: spaces.SearchResults }> {
+    const bySpace = new Map<string, spaces.SearchResults>()
+    const pageFor = (spaceId: string) => {
+        let page = bySpace.get(spaceId)
+        if (!page) {
+            page = { messages: [], topics: [], assets: [], threads: [], truncated: { ...results.truncated } }
+            bySpace.set(spaceId, page)
+        }
+        return page
+    }
+    for (const m of results.messages) pageFor(m.spaceId).messages.push(m)
+    for (const t of results.topics) pageFor(t.topic.spaceId).topics.push(t)
+    for (const a of results.assets) pageFor(a.spaceId).assets.push(a)
+    return targets.flatMap((space) => {
+        const page = bySpace.get(space.spaceId)
+        return page ? [{ space, results: page }] : []
+    })
+}
+
+/** One query across `targets`, one request per org (unreachable orgs simply contribute nothing). */
 export async function searchAllSpaces(
     targets: readonly SpaceRef[],
     q: string,
-    opts: { perSpace: number; limit: number },
+    opts: { limit: number },
 ): Promise<CrossSpaceResults> {
+    const orgIds = [...new Set(targets.map((t) => t.orgId))]
     const settled = await Promise.allSettled(
-        targets.slice(0, FANOUT_CAP).map(async (space) => ({
-            space,
-            results: await window.ipc.invoke('spaces:search', {
-                orgId: space.orgId,
-                spaceId: space.spaceId,
-                q,
-                limit: opts.perSpace,
-            }),
-        })),
+        orgIds.map(async (orgId) => pagesOf(
+            targets.filter((t) => t.orgId === orgId),
+            // The palette lists messages, discussions and files; it asks for no threads (2026-12-11).
+            await window.ipc.invoke('spaces:searchOrg', { orgId, q, kinds: ['messages', 'topics', 'assets'], limit: opts.limit }),
+        )),
     )
-    const pages = settled.flatMap((s) => (s.status === 'fulfilled' ? [s.value] : []))
+    const pages = settled.flatMap((s) => (s.status === 'fulfilled' ? s.value : []))
     return mergeSpaceSearch(pages, opts.limit)
 }
