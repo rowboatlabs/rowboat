@@ -170,7 +170,7 @@ afterEach(() => {
     vi.unstubAllGlobals()
 })
 
-function mount(visible = true, extra: { taskId?: string; showBack?: boolean; rootFromStream?: spaces.Message } = {}) {
+function mount(visible = true, extra: { taskId?: string; showBack?: boolean; rootFromStream?: spaces.Message; onShowInChannel?: () => void } = {}) {
     const props = {
         org, space, rootMessageId: 'root', rootFromStream: root, topicFromStream: undefined, changeSets: [], entries: [], presence,
         members: [], memberNames: new Map([['alex', 'Alex']]), showBack: true, onBack: vi.fn(), onOpenFile: vi.fn(),
@@ -210,6 +210,17 @@ it('wires a copy action for each reply that links to the reply, not its thread r
         if (previous) Object.defineProperty(navigator, 'clipboard', previous)
         else Reflect.deleteProperty(navigator, 'clipboard')
     }
+})
+
+it('offers "Show in channel" only when the parent can show it (2026-12-17)', async () => {
+    const onShowInChannel = vi.fn()
+    mount(true, { onShowInChannel })
+    fireEvent.click(await screen.findByRole('button', { name: 'Show in channel' }))
+    expect(onShowInChannel).toHaveBeenCalledTimes(1)
+    cleanup()
+    mount()
+    await screen.findByRole('button', { name: 'React to root' })
+    expect(screen.queryByRole('button', { name: 'Show in channel' })).toBeNull()
 })
 
 // One conversation (2026-12-12, "structure" in rowboat): the thread's opening message is a MessageRow
