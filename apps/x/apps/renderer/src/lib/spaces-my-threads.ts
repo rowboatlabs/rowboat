@@ -124,6 +124,17 @@ export function unreadThreadsIn(orgId: string, threads: readonly spaces.ThreadLi
 }
 
 /**
+ * Whether a thread of yours is live enough to list under a space that is not
+ * open (2026-12-17, Arjun in rowboat: "if there are active threads happening
+ * in other spaces, show them as well on the sidebar ... if it's inactive,
+ * don't show"): an agent working in it or waiting on you, or replies you
+ * haven't read. Idle and read stays off the rail.
+ */
+export function isActiveThread(orgId: string, t: spaces.ThreadListing): boolean {
+    return t.status === 'working' || t.status === 'needs_you' || hasUnread(orgId, t)
+}
+
+/**
  * One thread's listing, read from what the rail already fetched: no fetch
  * of its own, so every stream row can ask. Absent = not one of yours.
  */

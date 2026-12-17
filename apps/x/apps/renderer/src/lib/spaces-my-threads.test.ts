@@ -1,7 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { spaces } from '@x/shared'
-import { useMyThreads } from './spaces-my-threads'
+import { isActiveThread, useMyThreads } from './spaces-my-threads'
 
 // Your threads (2026-11-05) are Harbor's answer, refetched when a frame
 // says a thread may have moved, and left alone for frames that cannot.
@@ -40,5 +40,16 @@ describe('useMyThreads', () => {
         await act(async () => { await vi.advanceTimersByTimeAsync(600) })
         await waitFor(() => expect(result.current.threads.map((t) => t.root.id)).toEqual(['two', 'one']))
         expect(invoke).toHaveBeenCalledTimes(2)
+    })
+})
+
+// Under a space that isn't open, the rail lists only active threads (2026-12-17).
+describe('isActiveThread', () => {
+    const at = (status: spaces.ThreadStatus, unreadReplies: number) => ({ ...listing('t'), status, unreadReplies }) as spaces.ThreadListing
+    it('is an agent working or waiting, or unread replies; never idle and read', () => {
+        expect(isActiveThread('org-z', at('working', 0))).toBe(true)
+        expect(isActiveThread('org-z', at('needs_you', 0))).toBe(true)
+        expect(isActiveThread('org-z', at('idle', 2))).toBe(true)
+        expect(isActiveThread('org-z', at('idle', 0))).toBe(false)
     })
 })

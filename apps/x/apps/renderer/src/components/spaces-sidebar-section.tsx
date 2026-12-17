@@ -26,7 +26,8 @@ import { prefetchMembers, useOrgRoster, useSelfDisplayName, usePeopleOnline } fr
 import { isSpaceExpanded, setSpaceExpanded, useSpaceExpansionVersion } from '@/lib/spaces-expansion'
 import type { RailSelection } from '@/lib/spaces-selection'
 import { toast } from '@/components/kit/toast'
-import { unreadThreadCount, useMyThreads } from '@/lib/spaces-my-threads'
+import { isActiveThread, unreadThreadCount, useMyThreads } from '@/lib/spaces-my-threads'
+import type { spaces } from '@x/shared'
 import { NewSpaceDialog } from '@/components/spaces/new-space-dialog'
 
 
@@ -87,6 +88,9 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
     const peopleOnline = usePeopleOnline(org.id)
     const selfIsAdmin = profileRoster.find((m) => m.id === org.memberId)?.role === 'admin'
     const mayInvite = canInvite(useOrgSettings(org.id), selfIsAdmin)
+    // Your threads across the org, for the active ones under spaces that aren't open (2026-12-17).
+    const { threads: myThreads } = useMyThreads(org.id)
+    useReadStateVersion() // reading a thread takes it off the rail at once
     // A dead OAuth session shows as a gentle "Sign in again" (org.authError, from core);
     // an unreachable org shows Retry.
     const needsSignIn = !!org.authError
@@ -199,9 +203,12 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
                 <CollapsibleSpace key={space.id} orgId={org.id} spaceId={space.id} name={space.name}
                 showArchived={showArchived} countOverride={active ? activeDiscussionCount : undefined} enabled={!!renderDiscussions}
                 discussions={() => renderDiscussions?.(space.id)}
-                below={active && onOpenThread && !space.archived ? <SpaceThreadTree orgId={org.id} spaceId={space.id} selfMemberId={org.memberId}
-                    roster={profileRoster} selectedThreadId={selectedThreadId} onOpen={(id) => onOpenThread(space.id, id)}
-                    onOpenAll={onOpenSpaceThreads ? () => onOpenSpaceThreads(space.id) : undefined} /> : undefined}>
+                below={!onOpenThread || space.archived ? undefined
+                    : active ? <SpaceThreadTree orgId={org.id} spaceId={space.id} selfMemberId={org.memberId}
+                        roster={profileRoster} selectedThreadId={selectedThreadId} onOpen={(id) => onOpenThread(space.id, id)}
+                        onOpenAll={onOpenSpaceThreads ? () => onOpenSpaceThreads(space.id) : undefined} />
+                    : <ActiveThreadTree orgId={org.id} roster={profileRoster} onOpen={(id) => onOpenThread(space.id, id)}
+                        threads={myThreads.filter((t) => t.spaceId === space.id && isActiveThread(org.id, t))} />}>
                     {(expanded) => { const badge = expanded ? streamBadge(org.id, space.id, false) : summed; return (<>
                     <ContextMenu>
                         <ContextMenuTrigger asChild>
@@ -576,6 +583,35 @@ function SpaceThreadTree({ orgId, spaceId, selfMemberId, roster, selectedThreadI
             </RowButton>
         })}
         {onOpenAll && <TextButton variant="muted" onClick={onOpenAll} className="mx-2 my-1 self-start text-sm">All threads</TextButton>}
+    </div>
+}
+
+/**
+ * A space that isn't open lists only your active threads under it (2026-12-17,
+ * Arjun in rowboat: "if there are active threads happening in other spaces,
+ * show them as well on the sidebar"): an agent working or waiting on you, or
+ * unread replies, newest first, as the open space's tree draws them. Nothing
+ * idle and read, so a quiet space stays one row.
+ */
+function ActiveThreadTree({ orgId, threads, roster, onOpen }: {
+    orgId: string
+    threads: readonly spaces.ThreadListing[]
+    roster: readonly { id: string; displayName: string }[]
+    onOpen: (rootMessageId: string) => void
+}) {
+    const spaceNames = useSpaceNames(orgId)
+    const names = useMemo(() => new Map(roster.map((m) => [m.id, m.displayName])), [roster])
+    if (threads.length === 0) return null
+    return <div className="spaces-thread-tree">
+        {threads.slice(0, TREE_THREADS).map((t) => {
+            const label = resolveMentions(threadTitleOf(t.topic, t.root), names, spaceNames)
+            const badge = threadBadge(orgId, t.spaceId, t.root.id, false)
+            return <RowButton key={t.root.id} title={label} onClick={() => onOpen(t.root.id)}
+                className="flex h-8 items-center gap-2 px-2 text-base text-foreground">
+                <span className={cn('min-w-0 flex-1 truncate', badge.unread > 0 && 'font-semibold text-foreground')}>{label}</span>
+                <UnreadBadge badge={badge} />
+            </RowButton>
+        })}
     </div>
 }
 
