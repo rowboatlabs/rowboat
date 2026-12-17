@@ -135,6 +135,19 @@ describe('SpacesSearchBar', () => {
         invoke.mockResolvedValue(EMPTY)
     })
 
+    // Who else is in a thread (2026-12-17, "search2"): its people lead the counts line, less the face the row leads with.
+    it('shows the other people in a thread beside its counts', async () => {
+        const reply = { ...hit('S1', 'm9', 'the budget for Q3'), threadRootId: 'r1' }
+        invoke.mockResolvedValue({ ...EMPTY, threads: [
+            lone(reply, { threadRootId: 'r1', rootText: 'Planning', replyCount: 3, matches: 2, participants: ['me1', 'harsh', 'arjun'] }),
+        ] })
+        const input = mount()
+        fireEvent.change(input, { target: { value: 'budget' } })
+        const people = await screen.findByTitle('Ramnique Singh, Arjun Maheswaran')
+        expect(people).toBeTruthy()
+        invoke.mockResolvedValue(EMPTY)
+    })
+
     it('reads a snippet as plain words, not Markdown or a cut token', async () => {
         invoke.mockResolvedValue({ ...EMPTY, threads: [lone(hit('S1', 'm1', '…:01M0HWBJQVG69P74DFYMCJWDB7) did the **budget** move? see [#1610](https://github.com/a/b/pull/1610)'))] })
         const input = mount()

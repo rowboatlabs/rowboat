@@ -17,6 +17,7 @@ import type { RailSelection } from '@/lib/spaces-selection'
 import { spaceVisitedAt } from '@/lib/spaces-visits'
 import { highlight } from './highlight'
 import { MemberAvatar } from './atoms'
+import { ReplyFaces } from './message-row'
 import { SpaceProfilesProvider } from './member-text'
 import { SpaceRefsProvider } from './space-nav'
 import { UnreadBadge } from './unread-badge'
@@ -581,10 +582,27 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
     // the conversation tile.
     const threadName = (t: spaces.ThreadSearchHit) => nameOfThread(t, names, spaceNames)
     const replies = (n: number) => `${n} ${n === 1 ? 'reply' : 'replies'}`
-    const facts = (parts: Array<string | false>) => {
+    // Who else is in the thread (2026-12-17, "search2" in rowboat): the stream's
+    // reply faces lead the counts line, as under a thread in the stream, less
+    // the face the row already leads with; past three, "+N".
+    const facts = (parts: Array<string | false>, people: readonly string[] = []) => {
         const shownParts = parts.filter((p): p is string => !!p)
-        return shownParts.length > 0 ? <span className={FACTS}>{shownParts.join(' · ')}</span> : null
+        if (shownParts.length === 0 && people.length === 0) return null
+        const extra = people.length - 3
+        return (
+            <span className={FACTS}>
+                {people.length > 0 && (
+                    <span className="mr-2 inline-flex items-center gap-1 align-middle" title={people.map((id) => names.get(id) ?? id).join(', ')}>
+                        <ReplyFaces ids={people} nameOf={(id) => names.get(id) ?? id} />
+                        {extra > 0 && <span className="text-xs">+{extra}</span>}
+                    </span>
+                )}
+                {shownParts.join(' · ')}
+            </span>
+        )
     }
+    /** A thread's people, less the one its row leads with. Absent from servers before 2026-12-17. */
+    const othersIn = (t: spaces.ThreadSearchHit, lead?: string) => (t.participants ?? []).filter((id) => id !== lead)
     const conversations = shown.threads.map((t): Item => {
         const name = threadName(t)
         const nameNode = t.titleMatch ? highlight(name, words, 'wash') : name
@@ -604,7 +622,7 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
                                 {whereLabel(t.spaceId)}
                                 {when(t.at)}
                             </span>
-                            {facts(['Name matches', t.replyCount > 0 ? replies(t.replyCount) : 'No replies yet'])}
+                            {facts(['Name matches', t.replyCount > 0 ? replies(t.replyCount) : 'No replies yet'], othersIn(t))}
                         </span>
                     </>
                 ),
@@ -635,7 +653,7 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
                             {whereLabel(m.spaceId, lone ? m.author.memberId : undefined)}
                             {when(m.postedAt)}
                         </span>
-                        {!lone && facts([t.matches > 1 && `${t.matches} matches`, t.replyCount > 0 && replies(t.replyCount)])}
+                        {!lone && facts([t.matches > 1 && `${t.matches} matches`, t.replyCount > 0 && replies(t.replyCount)], othersIn(t, m.author.memberId))}
                         <span className={EXCERPT}>
                             {!lone && <span className="text-muted-foreground">{byline}: </span>}
                             {mark(m.snippet)}

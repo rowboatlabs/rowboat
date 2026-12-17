@@ -833,8 +833,11 @@ function threadRowEqual(a: ThreadRowData | null | undefined, b: ThreadRowData | 
  * compared prop — a thread index change reaches the row as a new `thread`
  * object, which re-renders it with fresh closures.
  */
-/** Up to three faces of the people and agents who replied, side by side as Slack has them; an agent is its orb. */
-function ReplyFaces({ ids, nameOf }: { ids: readonly string[]; nameOf: (id: string) => string }) {
+/**
+ * Up to three faces of the people and agents who replied, side by side as Slack has them; an agent is its orb.
+ * Search draws a thread's people with it too (2026-12-17, "search2" in rowboat).
+ */
+export function ReplyFaces({ ids, nameOf }: { ids: readonly string[]; nameOf: (id: string) => string }) {
     const { byId } = useSpaceProfiles()
     if (ids.length === 0) return <ChatCircleText className="size-4 text-muted-foreground" />
     return (
