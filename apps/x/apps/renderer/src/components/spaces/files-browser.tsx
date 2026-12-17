@@ -425,7 +425,7 @@ function GalleryCard({ orgId, spaceId, item, memberNames, unread, actions, onOpe
     const blob = item.entry?.blob
     return (
         <RowMenus item={item} actions={actions} onOpen={onOpen}>
-        <Card asChild size="none" interactive className={cn('flex w-full flex-col overflow-hidden text-left', dropping && 'bg-selected')}>
+        <Card asChild size="none" interactive selected={dropping} className="flex w-full flex-col overflow-hidden text-left">
             {/* Exception: the whole card opens the file, so the card is the button; the kit's Card draws it. */}
             <Pressable onClick={onOpen} aria-label={`Open ${item.title}`} {...dragProps}>
                 <span className="flex h-28 w-full items-center justify-center overflow-hidden border-b border-border bg-muted">

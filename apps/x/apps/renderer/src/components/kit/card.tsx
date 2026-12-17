@@ -21,6 +21,8 @@ import { cn } from '@/lib/utils'
 //             none leaves the padding to the card's own rows
 //   interactive  hover feedback for a card that opens something
 //   lifted    shadow-sm, for a card you can drag
+//   selected  the selected fill, hover included, as ListRow's `selected`: a card that is
+//             the current pick or a drop target (2026-12-17, Files' grid, PR #1742)
 
 const cardVariants = cva('min-w-0 border', {
     variants: {
@@ -40,6 +42,7 @@ const cardVariants = cva('min-w-0 border', {
         // A card that opens something answers the pointer; one you can drag sits a step up (DESIGN_LANGUAGE.md §4).
         interactive: { true: 'cursor-pointer transition-colors hover:border-foreground/20 hover:bg-accent/40', false: '' },
         lifted: { true: 'shadow-sm', false: '' },
+        selected: { true: 'bg-selected hover:bg-selected', false: '' },
         tone: {
             none: '',
             info: 'border-link/30 bg-link/5',
@@ -49,10 +52,10 @@ const cardVariants = cva('min-w-0 border', {
         },
     },
     compoundVariants: [{ variant: 'floating', class: 'rounded-2xl' }],
-    defaultVariants: { variant: 'outline', size: 'md', tone: 'none', interactive: false, lifted: false },
+    defaultVariants: { variant: 'outline', size: 'md', tone: 'none', interactive: false, lifted: false, selected: false },
 })
 
-export function Card({ className, variant, size, tone, interactive, lifted, asChild = false, ...props }: ComponentProps<'div'> & VariantProps<typeof cardVariants> & { asChild?: boolean }) {
+export function Card({ className, variant, size, tone, interactive, lifted, selected, asChild = false, ...props }: ComponentProps<'div'> & VariantProps<typeof cardVariants> & { asChild?: boolean }) {
     const Comp = asChild ? Slot.Root : 'div'
-    return <Comp data-slot="card" className={cn(cardVariants({ variant, size, tone, interactive, lifted }), className)} {...props} />
+    return <Comp data-slot="card" className={cn(cardVariants({ variant, size, tone, interactive, lifted, selected }), className)} {...props} />
 }
