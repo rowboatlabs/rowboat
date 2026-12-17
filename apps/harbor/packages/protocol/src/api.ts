@@ -1437,14 +1437,15 @@ export const routes = {
   },
   /**
    * The signal's public address (2026-12-17). Pre-auth: the token is the
-   * address. It says only whether work waits and since when. An unknown
-   * token is not_found; checking more than once every two seconds is
-   * rate_limited.
+   * address. `since` is the cursor the last read gave; without it, no events
+   * and the current cursor. An unknown token is not_found; more than twenty
+   * reads a minute is rate_limited with Retry-After.
    */
   readSignal: {
     method: 'GET',
     path: '/v1/signals/:token', // pre-auth allowed
     params: z.object({ token: z.string().min(1).max(128) }),
+    query: z.object({ since: z.string().max(64).optional() }),
     response: SignalNote,
   },
   /**

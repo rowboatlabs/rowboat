@@ -18,10 +18,12 @@ describe('Muse', () => {
         const message = steps('https://acme.example/v1/signals/rbs_x')[0]!.code!.text
         expect(message).toContain('https://acme.example/mcp')
         expect(message).toContain('https://acme.example/v1/signals/rbs_x')
-        expect(message).toContain('every 10 seconds')
-        expect(message).toContain('secure key field')
+        expect(message).toContain('10-second interval')
+        expect(message).toContain('?since=<cursor>')
+        expect(message).toContain('Secure Credentials Store, never in this chat')
+        expect(message).toMatch(/Start it disabled, run it dry once, then enable it/)
         expect(message).toMatch(/Remove any Rowboat connector/)
-        expect(message).toMatch(/never share my private information, spend money, delete anything, or contact anyone outside Rowboat/)
+        expect(message).toMatch(/never share their private information, spend money, delete anything, or contact anyone outside Rowboat/)
         expect(message).not.toContain('rbk_secret')
         expect(message).not.toContain('/mcp/a/')
         // The key is its own step, pasted where Muse asks.

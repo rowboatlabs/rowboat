@@ -154,6 +154,7 @@ export function buildHttpApp(deps: {
     // RFC 9728: 401s point clients at the resource metadata so any MCP-style
     // client can find the OAuth dance mechanically.
     if (e.code === 'unauthorized' && auth.metadata()) c.header('WWW-Authenticate', wwwAuthenticate(publicOrigin(c)));
+    if (e.retryAfter !== undefined) c.header('Retry-After', String(e.retryAfter));
     return c.json(e.toBody(), e.status as 400);
   });
 
@@ -848,9 +849,10 @@ export function buildHttpApp(deps: {
   });
   app.get(routes.readSignal.path, async (c) => {
     const { token } = parseWith(routes.readSignal.params, c.req.param());
+    const { since } = parseWith(routes.readSignal.query, c.req.query());
     // Never cached between checks: the note is only worth what it says now.
     c.header('cache-control', 'no-store');
-    return reply(c, routes.readSignal.response, await service.readSignal(token));
+    return reply(c, routes.readSignal.response, await service.readSignal(token, since));
   });
 
   app.post(routes.receiveAgentHook.path, async (c) => {

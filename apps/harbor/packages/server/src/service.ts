@@ -552,8 +552,8 @@ export class HarborService {
   testAgentSignal(ctx: ActorCtx, agentId: string): Promise<StoredAgentSignal> {
     return this.agents.testSignal(ctx, agentId);
   }
-  readSignal(token: string): Promise<SignalNote> {
-    return this.agents.readSignal(token);
+  readSignal(token: string, since?: string): Promise<SignalNote> {
+    return this.agents.readSignal(token, since);
   }
   /** The agent read its work through its tools (list_my_invocations): a waiting signal test is answered. */
   agentReadWork(ctx: ActorCtx): Promise<void> {

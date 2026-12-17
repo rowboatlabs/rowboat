@@ -239,8 +239,16 @@ export const AgentSignal = z.object({
   testAnsweredAt: z.iso.datetime().optional(),
 });
 export type AgentSignal = z.infer<typeof AgentSignal>;
-/** What the signal's public address says (2026-12-17): only whether work waits and since when, never what or whose. */
-export const SignalNote = z.object({ work: z.boolean(), at: z.iso.datetime().nullable() });
+/**
+ * What the signal's public address says (2026-12-17; its shape since Roma's,
+ * roma.app/agents/muse.md): what happened after the caller's cursor, and the
+ * cursor to send next. An event is an opaque id, a type and a time, never
+ * what, where or whose: `work` is an invocation waiting for the agent, `ping`
+ * a test from its owner. Nothing new: no events and the same cursor.
+ */
+export const SignalEvent = z.object({ id: z.string(), type: z.enum(['work', 'ping']), at: z.iso.datetime() });
+export type SignalEvent = z.infer<typeof SignalEvent>;
+export const SignalNote = z.object({ events: z.array(SignalEvent), cursor: z.string() });
 export type SignalNote = z.infer<typeof SignalNote>;
 export const AGENT_PAIRS: ReadonlyArray<{ kind: string; connection: string }> = [
   { kind: 'custom', connection: 'contract' },

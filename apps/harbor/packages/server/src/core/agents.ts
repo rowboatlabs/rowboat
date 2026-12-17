@@ -1,5 +1,5 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
-import { CREDENTIAL_LATER_CONNECTIONS, HARBOR_RUN_CONNECTIONS, INSTANCE_CONNECTIONS, NO_CREDENTIAL_CONNECTIONS, WATCH_CONNECTION, type SignalNote, PERSONAL_ONLY_CONNECTIONS, isAgentPair, isConnectionMember, isSpaceAgent, type AgentCredential, type AgentHook, type AgentKey, type AgentKeySecret, type AgentListing, type InvocationOptionValues, type Member, type PlatformInstance, type SuperAgent } from '@rowboat/spaces-protocol';
+import { CREDENTIAL_LATER_CONNECTIONS, HARBOR_RUN_CONNECTIONS, INSTANCE_CONNECTIONS, NO_CREDENTIAL_CONNECTIONS, WATCH_CONNECTION, type SignalEvent, type SignalNote, PERSONAL_ONLY_CONNECTIONS, isAgentPair, isConnectionMember, isSpaceAgent, type AgentCredential, type AgentHook, type AgentKey, type AgentKeySecret, type AgentListing, type InvocationOptionValues, type Member, type PlatformInstance, type SuperAgent } from '@rowboat/spaces-protocol';
 import { hashAgentKey, mintAgentKeySecret } from '../agent-keys.js';
 import { HarborError } from '../errors.js';
 import { agentsManagedBy, canAddAgent, canClearAgentHook, canCreateAgentKey, canDeleteAgent, canRenameAgent, canRevokeAgentKey, canSetAgentHook, canSetAgentPersonal, canSetAgentProfile, canSetSuperAgent, enforce, canRemoveSpaceAgent } from '../policy.js';
@@ -51,8 +51,11 @@ export interface AgentConnectorHooks {
 const HOOK_TOKEN_PREFIX = 'rbh_';
 /** A signal's address token (2026-12-17): its own prefix, so one is never mistaken for a key. */
 const SIGNAL_TOKEN_PREFIX = 'rbs_';
-/** Muse checks every ten seconds; two is the floor for any one address (2026-12-17). Tests lower it, as wakeTransport lets them reach a local server. */
-export const signalLimits = { minIntervalMs: 2_000 };
+/** Muse checks every ten seconds: six reads a minute, twenty allowed, as Roma's (2026-12-17). Tests change it, as wakeTransport lets them reach a local server. */
+export const signalLimits = { readsPerMinute: 20 };
+const SIGNAL_WINDOW_MS = 60_000;
+/** A first read's cursor sits this far back, so work landing during it is handed out on the next. */
+const SIGNAL_FIRST_LOOKBACK_MS = 5_000;
 /** How often a check is written down: the page says when it last checked, to the half minute. */
 const SIGNAL_TOUCH_MS = 30_000;
 
@@ -415,28 +418,42 @@ export class Agents {
   }
 
   /**
-   * The public address's note. Unknown, replaced and deleted agents' tokens
-   * are all not_found; more than one check every two seconds is rate_limited.
-   * A check is recorded at most once every half minute.
+   * The public address's events after `since` (2026-12-17, the shape of
+   * Roma's signal): waiting invocations and an unanswered test, each an
+   * opaque id, a type and a time. The cursor is the newest time handed out;
+   * without one, no events and a cursor a few seconds back, so work that
+   * lands while the first read runs is still handed out next time (a repeat
+   * does nothing: the agent reads its work from its tools). Unknown,
+   * replaced and deleted agents' tokens are all not_found; more than twenty
+   * reads a minute is rate_limited with Retry-After. A read is recorded at
+   * most once every half minute.
    */
-  async readSignal(token: string): Promise<SignalNote> {
+  async readSignal(token: string, since?: string): Promise<SignalNote> {
     const nowMs = Date.parse(this.k.now());
-    const last = this.signalChecks.get(token);
-    if (last !== undefined && nowMs - last < signalLimits.minIntervalMs) throw new HarborError('rate_limited', 'check at most once every two seconds');
+    const window = this.signalReads.get(token);
+    if (window && nowMs - window.start < SIGNAL_WINDOW_MS && window.count >= signalLimits.readsPerMinute) {
+      const error = new HarborError('rate_limited', `read this address at most ${signalLimits.readsPerMinute} times a minute`);
+      error.retryAfter = Math.max(1, Math.ceil((window.start + SIGNAL_WINDOW_MS - nowMs) / 1000));
+      throw error;
+    }
     const signal = await this.k.store.getAgentSignalByToken(token);
     const agent = signal ? await this.k.store.getMember(signal.agentId) : undefined;
     if (!signal || !agent || agent.deactivatedAt || agent.removedAt) throw new HarborError('not_found', 'no such signal');
-    this.signalChecks.set(token, nowMs);
-    if (this.signalChecks.size > 10_000) this.signalChecks.clear();
+    if (!window || nowMs - window.start >= SIGNAL_WINDOW_MS) this.signalReads.set(token, { start: nowMs, count: 1 });
+    else window.count += 1;
+    if (this.signalReads.size > 10_000) this.signalReads.clear();
     if (!this.k.readOnly) await this.k.store.touchAgentSignal(agent.id, new Date(nowMs).toISOString(), new Date(nowMs - SIGNAL_TOUCH_MS).toISOString());
-    const pending = await this.k.store.listInvocationsForAgent(agent.id, ['pending']);
-    const times = pending.map((i) => i.createdAt);
-    if (signal.testedAt && !signal.testAnsweredAt) times.push(signal.testedAt);
-    times.sort();
-    return { work: times.length > 0, at: times.at(-1) ?? null };
+    const after = since && !Number.isNaN(Date.parse(since)) ? new Date(Date.parse(since)).toISOString() : undefined;
+    if (!after) return { events: [], cursor: new Date(nowMs - SIGNAL_FIRST_LOOKBACK_MS).toISOString() };
+    const events: SignalEvent[] = (await this.k.store.listInvocationsForAgent(agent.id, ['pending']))
+      .filter((i) => i.createdAt > after)
+      .map((i) => ({ id: i.id, type: 'work' as const, at: i.createdAt }));
+    if (signal.testedAt && !signal.testAnsweredAt && signal.testedAt > after) events.push({ id: `ping-${Date.parse(signal.testedAt)}`, type: 'ping', at: signal.testedAt });
+    events.sort((a, b) => a.at.localeCompare(b.at));
+    return { events, cursor: events.at(-1)?.at ?? after };
   }
 
-  private readonly signalChecks = new Map<string, number>();
+  private readonly signalReads = new Map<string, { start: number; count: number }>();
 
   private async watcher(ctx: ActorCtx, agentId: string): Promise<Member> {
     const agent = await this.agent(agentId);

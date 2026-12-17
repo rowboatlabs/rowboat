@@ -38,10 +38,11 @@ async function ask(text: string): Promise<{ root: string; invocationId: string; 
 const invocation = async (id: string) =>
   ((await as('dev-ramnique').get(`/v1/spaces/${spaceId}/invocations`)).body.invocations as Invocation[]).find((i) => i.id === id);
 const signal = async (): Promise<AgentSignal> => (await as('dev-ramnique').get(`/v1/agents/${muse.agent.id}/signal`)).body.signal;
-const note = async (url: string) => {
-  const r = await fetch(url);
-  return { status: r.status, body: await r.json() as { work: boolean; at: string | null }, cache: r.headers.get('cache-control') };
+const note = async (url: string, since?: string) => {
+  const r = await fetch(since ? `${url}?since=${encodeURIComponent(since)}` : url);
+  return { status: r.status, body: await r.json() as { events: Array<{ id: string; type: string; at: string }>; cursor: string }, cache: r.headers.get('cache-control'), retryAfter: r.headers.get('retry-after') };
 };
+let cursor = '';
 
 beforeAll(async () => {
   harbor = await startHarbor({
@@ -61,7 +62,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await Promise.all(clients.map((c) => c.close()));
   await harbor.close();
-  signalLimits.minIntervalMs = 2_000;
+  signalLimits.readsPerMinute = 20;
 });
 
 describe('Muse, checking its signal', () => {
@@ -72,23 +73,33 @@ describe('Muse, checking its signal', () => {
     expect(set.status).toBe(400);
   });
 
-  it('has a signal only its owner sees, which says nothing while no work waits', async () => {
+  it('has a signal only its owner sees; a first read hands out a cursor and no events', async () => {
     expect((await as('dev-harsh').get(`/v1/agents/${muse.agent.id}/signal`)).status).toBe(403);
     const { url } = await signal();
     expect(url).toMatch(/\/v1\/signals\/rbs_/);
     expect((await signal()).url).toBe(url); // made once, the same on every read
+    signalLimits.readsPerMinute = 1;
     const first = await note(url);
-    expect(first).toMatchObject({ status: 200, body: { work: false, at: null }, cache: 'no-store' });
-    // Checked faster than every two seconds: refused.
-    expect((await note(url)).status).toBe(429);
-    signalLimits.minIntervalMs = 0;
+    expect(first).toMatchObject({ status: 200, body: { events: [] }, cache: 'no-store' });
+    cursor = first.body.cursor;
+    // Past the limit: refused, saying when to come back.
+    const limited = await note(url, cursor);
+    expect(limited.status).toBe(429);
+    expect(Number(limited.retryAfter)).toBeGreaterThan(0);
+    signalLimits.readsPerMinute = 1_000;
     expect((await signal()).polledAt).toBeDefined();
+    // Nothing new: no events, the same cursor.
+    expect((await note(url, cursor)).body).toEqual({ events: [], cursor });
   });
 
-  it('says work waits, and since when, without saying what or whose', async () => {
-    const { createdAt } = await ask('what changed in the launch plan?');
-    const { body } = await note((await signal()).url);
-    expect(body).toEqual({ work: true, at: createdAt });
+  it('hands out new work as an id, a type and a time, and moves the cursor past it', async () => {
+    const { invocationId, createdAt } = await ask('what changed in the launch plan?');
+    const { url } = await signal();
+    const { body } = await note(url, cursor);
+    expect(body).toEqual({ events: [{ id: invocationId, type: 'work', at: createdAt }], cursor: createdAt });
+    expect(JSON.stringify(body)).not.toContain('launch plan');
+    cursor = body.cursor;
+    expect((await note(url, cursor)).body).toEqual({ events: [], cursor });
   });
 
   it('hands over the work with its conversation, and takes the answer and done in one call', async () => {
@@ -100,17 +111,17 @@ describe('Muse, checking its signal', () => {
     expect((await invocation(inv.id))?.state).toBe('done');
     const thread = (await as('dev-harsh').get(`/v1/spaces/${spaceId}/threads/${inv.conversation.threadRootId}`)).body.messages as Message[];
     expect(thread.map((m) => m.body)).toContain('Two dates moved.');
-    expect((await note((await signal()).url)).body).toEqual({ work: false, at: null });
   });
 
-  it('is tested by a note its next read of its work answers', async () => {
+  it('is tested by a ping its next read of its work answers', async () => {
     const tested = (await as('dev-ramnique').post(`/v1/agents/${muse.agent.id}/signal/test`)).body.signal as AgentSignal;
     expect(tested.testedAt).toBeDefined();
     expect(tested.testAnsweredAt).toBeUndefined();
-    expect((await note(tested.url)).body).toEqual({ work: true, at: tested.testedAt });
+    const { body } = await note(tested.url, cursor);
+    expect(body.events).toEqual([{ id: expect.stringMatching(/^ping-/), type: 'ping', at: tested.testedAt }]);
     await (await signedIn(muse.key)).callTool({ name: 'list_my_invocations', arguments: {} });
     expect((await signal()).testAnsweredAt).toBeDefined();
-    expect((await note(tested.url)).body.work).toBe(false);
+    expect((await note(tested.url, cursor)).body.events).toEqual([]);
   });
 
   it('gets a new address when the old one leaks, and the old one stops', async () => {
