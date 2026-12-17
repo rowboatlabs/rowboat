@@ -20,17 +20,13 @@ export type LinkPreview = z.infer<typeof LinkPreview>;
 /** Read at most this much of a page: og tags live in <head>. */
 export const LINK_PREVIEW_MAX_HTML_BYTES = 512 * 1024;
 
+const NAMED_ENTITIES: Readonly<Record<string, string>> = { mdash: '—', amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+
+// One pass (2026-12-17): decoding entity by entity turned "&amp;lt;" into "<", not "&lt;".
 export function decodeHtmlEntities(text: string): string {
-  return text
-    .replace(/&#x([0-9a-f]+);/gi, (_, hex: string) => String.fromCodePoint(parseInt(hex, 16)))
-    .replace(/&#(\d+);/g, (_, dec: string) => String.fromCodePoint(parseInt(dec, 10)))
-    .replace(/&mdash;/g, '—')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;|&apos;/g, "'")
-    .replace(/&nbsp;/g, ' ');
+  return text.replace(/&(?:#x([0-9a-f]+)|#(\d+)|(mdash|amp|lt|gt|quot|apos|nbsp));/gi, (raw, hex?: string, dec?: string, name?: string) =>
+    hex ? String.fromCodePoint(parseInt(hex, 16)) : dec ? String.fromCodePoint(parseInt(dec, 10)) : (NAMED_ENTITIES[name!] ?? raw),
+  );
 }
 
 /** content of the first matching <meta property|name=... content=...>; attribute order varies in the wild. */
