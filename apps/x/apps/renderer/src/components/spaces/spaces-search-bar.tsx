@@ -169,6 +169,10 @@ function rememberSearch(orgId: string, q: string): string[] {
 const NAME = 'min-w-0 truncate text-base font-semibold text-foreground'
 const LINE = 'mt-0.5 block truncate text-sm text-ink-secondary'
 const META = 'shrink-0 text-sm text-muted-foreground'
+/** A result's counts under its name, as the Activity row's summary line. */
+const FACTS = 'mt-0.5 block truncate text-sm text-muted-foreground'
+/** A result's words: the Activity row's excerpt, two lines at most. */
+const EXCERPT = 'mt-0.5 line-clamp-2 text-sm leading-relaxed text-foreground'
 /** A one-line row's label: a place, a person, a recent search. */
 const LABEL = 'min-w-0 truncate text-base font-medium text-foreground'
 
@@ -567,13 +571,20 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
         <span className={cn(META, 'ml-auto pl-3 tabular-nums')} title={new Date(iso).toLocaleString()}>{hitDay(iso)}</span>
     )
 
-    // Conversations (2026-12-11, "search" in rowboat): one result per thread,
-    // two lines each. What a result is shows first: a conversation leads with
-    // its name (its discussion's or session's title, else its first line) and a
-    // conversation icon, a message on its own with its author's face, a file
-    // with a file icon. The second line is who said what, in plain words.
+    // Conversations (2026-12-11, "search" in rowboat): one result per thread.
+    // Drawn as the Activity page draws a conversation since 2026-12-17 (Arjun
+    // in rowboat, "search2": "make the search use similar listing as activity"):
+    // the face of whoever wrote the match leads, the first line is the
+    // conversation's name, where it is and when, a muted line says how much
+    // matched and how long the thread is, and the match reads as "Who: words"
+    // over up to two lines. Only a name match, with no message to show, keeps
+    // the conversation tile.
     const threadName = (t: spaces.ThreadSearchHit) => nameOfThread(t, names, spaceNames)
     const replies = (n: number) => `${n} ${n === 1 ? 'reply' : 'replies'}`
+    const facts = (parts: Array<string | false>) => {
+        const shownParts = parts.filter((p): p is string => !!p)
+        return shownParts.length > 0 ? <span className={FACTS}>{shownParts.join(' · ')}</span> : null
+    }
     const conversations = shown.threads.map((t): Item => {
         const name = threadName(t)
         const nameNode = t.titleMatch ? highlight(name, words, 'wash') : name
@@ -593,7 +604,7 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
                                 {whereLabel(t.spaceId)}
                                 {when(t.at)}
                             </span>
-                            <span className={LINE}>{t.replyCount > 0 ? replies(t.replyCount) : 'No replies yet'}</span>
+                            {facts(['Name matches', t.replyCount > 0 ? replies(t.replyCount) : 'No replies yet'])}
                         </span>
                     </>
                 ),
@@ -610,45 +621,24 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
             requestJump({ topicId: isRoot ? STREAM_READ_KEY : m.threadRootId, messageId: m.messageId, offset: m.offset })
             goFromHit(m.spaceId, isRoot ? { kind: 'general' } : opensThread)
         }
-        if (lone) {
-            // A message on its own: its author leads, and its words follow.
-            return {
-                key: `t:${t.spaceId}/${t.threadRootId}`,
-                size: 'lg',
-                pick: open,
-                row: (
-                    <>
-                        {personAvatar(m.author.memberId, author, 'lg')}
-                        <span className="min-w-0 flex-1">
-                            <span className="flex items-baseline gap-2">
-                                <span className={NAME}>{byline}</span>
-                                {whereLabel(m.spaceId, m.author.memberId)}
-                                {when(m.postedAt)}
-                            </span>
-                            <span className={LINE}>{mark(m.snippet)}</span>
-                        </span>
-                    </>
-                ),
-            }
-        }
         return {
             key: `t:${t.spaceId}/${t.threadRootId}`,
             size: 'lg',
             pick: open,
             row: (
                 <>
-                    <Tile icon={MessagesSquare} />
+                    {personAvatar(m.author.memberId, author, 'lg')}
                     <span className="min-w-0 flex-1">
                         <span className="flex items-baseline gap-2">
-                            <span className={NAME}>{nameNode}</span>
-                            {whereLabel(m.spaceId)}
-                            {t.matches > 1
-                                ? <Badge className="shrink-0">{t.matches} matches</Badge>
-                                : isRoot && t.replyCount > 0 && <span className={META}>· {replies(t.replyCount)}</span>}
+                            {/* A message on its own has no name but its author's. */}
+                            <span className={NAME}>{lone ? byline : nameNode}</span>
+                            {whereLabel(m.spaceId, lone ? m.author.memberId : undefined)}
                             {when(m.postedAt)}
                         </span>
-                        <span className={LINE}>
-                            <span className="font-semibold text-foreground">{byline}:</span> {mark(m.snippet)}
+                        {!lone && facts([t.matches > 1 && `${t.matches} matches`, t.replyCount > 0 && replies(t.replyCount)])}
+                        <span className={EXCERPT}>
+                            {!lone && <span className="text-muted-foreground">{byline}: </span>}
+                            {mark(m.snippet)}
                         </span>
                     </span>
                 </>
@@ -794,7 +784,8 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
                                                 onMouseDown={(e) => e.preventDefault()}
                                                 onClick={item.pick}
                                                 ref={index === sel ? (el: HTMLButtonElement | null) => el?.scrollIntoView({ block: 'nearest' }) : undefined}
-                                                className="flex min-w-0 flex-1 items-center gap-3"
+                                                // A result's face sits at its first line, as on the Activity page.
+                                                className={cn('flex min-w-0 flex-1 gap-3', item.size === 'lg' ? 'items-start' : 'items-center')}
                                             >
                                                 {item.row}
                                             </ListRowTarget>
