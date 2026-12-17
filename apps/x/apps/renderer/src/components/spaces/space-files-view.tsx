@@ -1,6 +1,6 @@
 import { useSpaceAccess } from '@/lib/spaces-access'
 import { Page } from '@/components/kit/page'
-import { useMemo, useRef, useState, type DragEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
 import { FileText, FolderPlus, ListTodo, MoreHorizontal, PenTool, Plus, Trash2, Upload } from 'lucide-react'
 import { spaces } from '@x/shared'
 import { FileListContextMenu } from '@/components/file-list-context-menu'
@@ -144,7 +144,8 @@ export function SpaceFilesView({ orgId, orgAddress, spaceId, entries, draftFolde
                                 <Plus className="size-4" /> New
                             </Button>
                         </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
+                        {/* New opens a name box: the closing menu must not take its focus back (2026-12-17). */}
+                        <DropdownMenuContent align="end" onCloseAutoFocus={(e) => e.preventDefault()}>
                             <DropdownMenuItem onClick={() => uploadInputRef.current?.click()}>
                                 <Upload className="size-3.5 mr-2" /> Upload files…
                             </DropdownMenuItem>
@@ -235,9 +236,21 @@ function NewRow({ label, placeholder, value, onChange, onSubmit, onCancel }: {
     onSubmit: (value: string) => void
     onCancel: () => void
 }) {
+    // Focus lands a frame after the menu that opened it has closed, with the caret
+    // after the prefilled folder, so typing names the file inside it (2026-12-17).
+    const ref = useRef<HTMLInputElement>(null)
+    useEffect(() => {
+        const frame = requestAnimationFrame(() => {
+            const el = ref.current
+            if (!el) return
+            el.focus()
+            el.setSelectionRange(el.value.length, el.value.length)
+        })
+        return () => cancelAnimationFrame(frame)
+    }, [])
     return (
         <div className="flex max-w-md items-center gap-1">
-            <Input autoFocus size="md" aria-label={label} value={value} placeholder={placeholder} className="min-w-0 flex-1"
+            <Input ref={ref} size="md" aria-label={label} value={value} placeholder={placeholder} className="min-w-0 flex-1"
                 onChange={(e) => onChange(e.target.value)}
                 onKeyDown={(e) => {
                     if (e.key === 'Enter' && value.trim()) onSubmit(value.trim())
