@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { useState, type ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RailSelection } from '@/lib/spaces-selection'
+import { consumeJump } from '@/lib/spaces-jump'
 
 const fixture = vi.hoisted(() => {
     const space = { id: 'space', name: 'Main', kind: 'shared' }
@@ -38,8 +39,8 @@ vi.mock('@/lib/spaces-read-state', () => ({
 vi.mock('@/lib/spaces-stream-view', () => ({ useStreamView: () => fixture.inline ? 'inline' : 'threads', getStreamView: () => 'threads' }))
 vi.mock('@/lib/analytics', () => ({ spacesTabViewed: vi.fn() }))
 vi.mock('@/components/spaces/general-stream', () => ({ GeneralStream: ({ visible }: { visible: boolean }) => <div data-testid="stream" data-visible={visible} /> }))
-vi.mock('@/components/spaces/thread-pane', () => ({ ThreadPane: ({ rootMessageId, visible, onBack }: { rootMessageId: string; visible: boolean; onBack: () => void }) =>
-    <div data-testid="thread" data-visible={visible}>{rootMessageId}<button onClick={onBack}>Back to list</button></div>,
+vi.mock('@/components/spaces/thread-pane', () => ({ ThreadPane: ({ rootMessageId, visible, onBack, onShowInChannel }: { rootMessageId: string; visible: boolean; onBack: () => void; onShowInChannel?: () => void }) =>
+    <div data-testid="thread" data-visible={visible}>{rootMessageId}<button onClick={onBack}>Back to list</button>{onShowInChannel && <button onClick={onShowInChannel}>Show in channel</button>}</div>,
 }))
 vi.mock('@/components/spaces/member-directory', () => ({ MemberDirectory: () => null }))
 vi.mock('@/components/spaces/space-browser', () => ({ SpaceBrowser: () => null }))
@@ -138,6 +139,25 @@ describe('Threads list and pane navigation', () => {
         rerender(view({ kind: 'thread', rootMessageId: 'one' }))
         expect(screen.getByTestId('stream')).toHaveAttribute('data-visible', 'true')
         expect(screen.getByRole('separator', { name: 'Resize thread pane' })).toBeInTheDocument()
+    })
+    // 2026-12-17, "opening thread" in rowboat: the list keeps a click in place; this is the way to the thread's context.
+    it('shows a thread opened from the list in the channel, the thread staying beside it', () => {
+        render(<App />)
+        fireEvent.click(screen.getByRole('button', { name: /^Thread one/ }))
+        expect(screen.getByTestId('stream')).toHaveAttribute('data-visible', 'false')
+        fireEvent.click(screen.getByRole('button', { name: 'Show in channel' }))
+        expect(screen.getByTestId('stream')).toHaveAttribute('data-visible', 'true')
+        expect(screen.getByTestId('thread')).toHaveTextContent('one')
+        expect(screen.getByTestId('thread')).toHaveAttribute('data-visible', 'true')
+        expect(consumeJump('__stream__')).toEqual({ messageId: 'one', offset: 1 })
+        // Beside the channel already: nothing more to show.
+        expect(screen.queryByRole('button', { name: 'Show in channel' })).toBeNull()
+    })
+    it('offers no "Show in channel" where the thread would take the whole width', () => {
+        width = 600
+        render(<App />)
+        fireEvent.click(screen.getByRole('button', { name: /^Thread one/ }))
+        expect(screen.queryByRole('button', { name: 'Show in channel' })).toBeNull()
     })
     it('returns from a narrow thread pane to the same list', () => {
         width = 600

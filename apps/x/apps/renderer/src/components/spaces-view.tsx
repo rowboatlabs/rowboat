@@ -1081,6 +1081,15 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
     // A thread opened from the rail's tree (2026-12-07) is the main pane on its own.
     const threadFocused = selection.kind === 'thread' && !!selection.focus
     const threadBesideStream = !!chatRootId && !docOpen && !threadExpanded && !threadFocused && conversationWidth >= 840
+    // "Show in channel" only where the channel can sit beside the thread: the
+    // stream consumes its jump once visible, and a thread that would take the
+    // whole width (a file open, expanded, narrow) would hide it.
+    const showInChannelFits = !docOpen && !threadExpanded && conversationWidth >= 840
+    const showInChannel = (rootMessageId: string) => {
+        const root = stream.messages.find((m) => m.id === rootMessageId)
+        requestJump({ topicId: STREAM_READ_KEY, messageId: rootMessageId, ...(root ? { offset: root.offset } : {}) })
+        select({ kind: 'thread', rootMessageId })
+    }
     const selectedTopic = chatRootId ? feed.topics.find((t) => t.rootMessageId === chatRootId) : undefined
     const selectedGroups = chatRootId ? artifactsForThread(feed.changeSets, chatRootId) : []
     const filesPaneOpen = !!chatRootId && filesPaneFor === chatRootId
@@ -1434,6 +1443,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                                     : threadFocused ? (conversationWidth >= 840 ? () => { if (threadExpanded) toggleThreadExpanded(); select({ kind: 'thread', rootMessageId: chatRootId }) } : undefined)
                                     : conversationWidth >= 840 || threadExpanded ? toggleThreadExpanded : undefined}
                                 onBack={() => select(threadsListOpen ? { kind: 'discussions' } : { kind: 'general' })}
+                                onShowInChannel={showInChannelFits && (threadsListOpen || threadFocused) ? () => showInChannel(chatRootId) : undefined}
                                 onCloseColumn={split ? closeChat : undefined}
                                 onOpenFile={openFileFromThread(chatRootId)}
                                 onOpenSession={onOpenSession}
