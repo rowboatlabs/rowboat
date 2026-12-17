@@ -214,13 +214,19 @@ it('wires a copy action for each reply that links to the reply, not its thread r
 
 it('offers "Show in channel" only when the parent can show it (2026-12-17)', async () => {
     const onShowInChannel = vi.fn()
+    const openMenu = async () => {
+        const trigger = await screen.findByRole('button', { name: 'Thread options' })
+        fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false, pointerType: 'mouse' })
+        await screen.findByRole('menuitem', { name: /Copy link/ })
+    }
     mount(true, { onShowInChannel })
-    fireEvent.click(await screen.findByRole('button', { name: 'Show in channel' }))
+    await openMenu()
+    fireEvent.click(screen.getByRole('menuitem', { name: /Show in channel/ }))
     expect(onShowInChannel).toHaveBeenCalledTimes(1)
     cleanup()
     mount()
-    await screen.findByRole('button', { name: 'React to root' })
-    expect(screen.queryByRole('button', { name: 'Show in channel' })).toBeNull()
+    await openMenu()
+    expect(screen.queryByRole('menuitem', { name: /Show in channel/ })).toBeNull()
 })
 
 // One conversation (2026-12-12, "structure" in rowboat): the thread's opening message is a MessageRow

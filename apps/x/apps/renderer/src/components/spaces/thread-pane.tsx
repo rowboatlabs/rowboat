@@ -1278,6 +1278,12 @@ export function ThreadPane({
                         <IconButton size="lg" label="Thread options" className="shrink-0"><MoreHorizontal /></IconButton>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
+                        {/* In the menu, not the header (2026-12-17, "opening thread" in rowboat): the header stays calm. */}
+                        {onShowInChannel && (
+                            <DropdownMenuItem onSelect={onShowInChannel}>
+                                <LocateFixed className="size-3.5 mr-2" /> Show in channel
+                            </DropdownMenuItem>
+                        )}
                         <DropdownMenuItem onSelect={() => void copySpacesLink(messageUrl(org.address, space.id, rootMessageId))}>
                             <LinkIcon className="size-3.5 mr-2" /> Copy link
                         </DropdownMenuItem>
@@ -1362,11 +1368,6 @@ export function ThreadPane({
                         )}
                     </DropdownMenuContent>
                 </DropdownMenu>
-                {onShowInChannel && (
-                    <IconButton size="lg" className="shrink-0" onClick={onShowInChannel} label="Show in channel" tooltip="Show in channel">
-                        <LocateFixed />
-                    </IconButton>
-                )}
                 {onToggleExpanded && (
                     <IconButton
                         size="lg"
