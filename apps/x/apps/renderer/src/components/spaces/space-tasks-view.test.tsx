@@ -39,7 +39,7 @@ function mount(props: Partial<Parameters<typeof SpaceTasksView>[0]> = {}) {
     return render(
         <SpaceMembersProvider members={names}>
             <SpaceTasksView orgId="org" space={space} spaceLabel="#launch" members={members} selfMemberId="arjun" writable
-                onOpenTask={onOpenTask} onOpenTaskIn={() => {}} renderThread={() => null} {...props} />
+                onOpenTask={onOpenTask} onOpenTaskIn={() => {}} onOpenThread={() => {}} {...props} />
         </SpaceMembersProvider>,
     )
 }

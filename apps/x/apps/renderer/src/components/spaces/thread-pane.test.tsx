@@ -474,18 +474,6 @@ describe('thread follow-ups (Harbor spec §8, 2026-10-27)', () => {
         expect(posted().at(-1)!.peopleOnly).toBeUndefined()
     })
 
-    it('under a task, addresses a reply to the task and not to a thread root (2026-12-01)', async () => {
-        mount(true, { taskId: 'task-1', showBack: false })
-        await screen.findByText('reply 2')
-        await act(async () => {
-            await follow.composer!.onSend('on it')
-        })
-        expect(posted().at(-1)).toMatchObject({ body: 'on it', taskId: 'task-1' })
-        expect(posted().at(-1)).not.toHaveProperty('threadRoot')
-        // The thread is part of the task's view: there is nothing to close.
-        expect(screen.queryByRole('button', { name: 'Close thread' })).toBeNull()
-    })
-
     it('names no one once someone else has replied after the conversation (2026-11-05)', async () => {
         latest = [answer, message('r4', 'I saw it too', 23, 'root')]
         mount()

@@ -1316,35 +1316,14 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                             onShown={() => select({ kind: 'calendar' })}
                             onOpenThread={(rootMessageId) => select({ kind: 'thread', rootMessageId })} />
                     </Suspense>}
-                    {/* The space's tasks (2026-12-01, "pods, org charts and tasks"). An open task's thread is the pane's own
-                        thread view, drawn under the task and addressed to it. */}
+                    {/* The space's tasks (2026-12-01, "pods, org charts and tasks"). An open task links to its thread, which opens
+                        in the pane's own thread view (2026-12-17: it was drawn a second time under the task). */}
                     {selection.kind === 'tasks' && <SpaceTasksView orgId={org.id} space={space} spaceLabel={isDirect ? spaceTitle : `#${spaceTitle}`} members={members}
                         selfMemberId={org.memberId} selfIsAdmin={selfIsAdmin} writable={writable}
                         {...(selection.taskId ? { taskId: selection.taskId } : {})}
                         onOpenTask={openTask} onOpenTaskIn={openTaskIn}
-                        renderThread={(rootMessageId, taskId) => (
-                            <ThreadPane
-                                key={rootMessageId}
-                                org={org}
-                                space={space}
-                                rootMessageId={rootMessageId}
-                                rootFromStream={stream.messages.find((m) => m.id === rootMessageId)}
-                                topicFromStream={stream.topicsByRoot.get(rootMessageId)}
-                                changeSets={feed.changeSets}
-                                entries={entries}
-                                presence={presence}
-                                memberNames={memberNames}
-                                showBack={false}
-                                onBack={() => openTask()}
-                                onOpenFile={openFileFromThread(rootMessageId)}
-                                onOpenSession={onOpenSession}
-                                onOpenFiles={() => {}}
-                                onOpenThread={(id) => select({ kind: 'thread', rootMessageId: id })}
-                                onOpenThreadIn={openThreadIn}
-                                visible={active}
-                                taskId={taskId}
-                            />
-                        )} />}
+                        onOpenThread={(rootMessageId) => select({ kind: 'thread', rootMessageId })}
+                        threadRootMessage={(rootMessageId) => stream.messages.find((m) => m.id === rootMessageId)} />}
                     {selection.kind === 'graph' && <SpaceGraphView orgId={org.id} space={space} members={members} selfId={org.memberId} admin={canAdminSpace} refreshTick={refreshTick}
                         onOpenThread={(rootMessageId) => select({ kind: 'thread', rootMessageId })} onOpenSettings={() => select({ kind: 'settings' })} />}
                     {selection.kind === 'files' && <>
