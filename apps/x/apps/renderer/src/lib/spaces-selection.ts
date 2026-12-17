@@ -15,7 +15,8 @@ export type RailSelection =
     | { kind: 'general' }
     | { kind: 'settings' }
     | { kind: 'discussions'; rootMessageId?: string }
-    | { kind: 'files' }
+    /** `folder`: the folder the Files tab is browsing, "plans/qa" (2026-12-17); absent = the root. */
+    | { kind: 'files'; folder?: string }
     // The space graph (2026-11-12): what the space's threads are about.
     | { kind: 'graph' }
     // The space calendar (2026-11-28): what is planned here. `entryId` opens it on one event, from that event's card.
@@ -24,8 +25,11 @@ export type RailSelection =
     | { kind: 'tasks'; taskId?: string }
     // `focus`: the thread alone in the main pane, opened from the rail's tree (2026-12-07); otherwise beside the stream when it fits.
     | { kind: 'thread'; rootMessageId: string; focus?: boolean }
-    /** `fromThreadRootId` = opened from a thread (an artifact link) — the file view shows a crumb back to it. */
-    | { kind: 'file'; assetId: string; fromThreadRootId?: string }
+    /**
+     * `fromThreadRootId` = opened from a thread (an artifact link) — the file view shows a crumb back to it.
+     * `inFiles` = opened from the Files tab: file mode, with the tree beside it (2026-12-17).
+     */
+    | { kind: 'file'; assetId: string; fromThreadRootId?: string; inFiles?: boolean }
     /** A message attachment previewed in the document column: the original blob URL (app://space-blob/…?name=…). */
     | { kind: 'attachment'; src: string; fromThreadRootId?: string }
     /** A shared board, full-bleed. `assetId` is the board's asset id (its path is whiteboards/<name>.excalidraw). */
@@ -36,13 +40,14 @@ export function railKey(sel: RailSelection | undefined): string {
     if (!sel || sel.kind === 'general') return 'general'
     if (sel.kind === 'discussions') return sel.rootMessageId ? `discussions:${sel.rootMessageId}` : 'discussions'
     if (sel.kind === 'settings') return sel.kind
-    if (sel.kind === 'files' || sel.kind === 'graph') return sel.kind
+    if (sel.kind === 'files') return sel.folder ? `files:${sel.folder}` : 'files'
+    if (sel.kind === 'graph') return sel.kind
     if (sel.kind === 'calendar') return sel.entryId ? `calendar:${sel.entryId}` : 'calendar'
     if (sel.kind === 'tasks') return sel.taskId ? `tasks:${sel.taskId}` : 'tasks'
     if (sel.kind === 'thread') return `thread:${sel.rootMessageId}${sel.focus ? ':focus' : ''}`
     if (sel.kind === 'attachment') return `attachment:${sel.src}`
     if (sel.kind === 'whiteboard') return `whiteboard:${sel.assetId}`
-    return `file:${sel.assetId}`
+    return `file:${sel.assetId}${sel.inFiles ? ':files' : ''}`
 }
 
 /**
@@ -62,7 +67,7 @@ export function readRailSelection(raw: unknown): RailSelection {
         case 'settings':
             return { kind: 'settings' }
         case 'files':
-            return { kind: 'files' }
+            return { kind: 'files', ...(typeof sel.folder === 'string' && sel.folder ? { folder: sel.folder } : {}) }
         case 'graph':
             return { kind: 'graph' }
         case 'calendar':
@@ -74,7 +79,7 @@ export function readRailSelection(raw: unknown): RailSelection {
         case 'thread':
             return typeof sel.rootMessageId === 'string' && sel.rootMessageId ? { kind: 'thread', rootMessageId: sel.rootMessageId, ...(sel.focus === true ? { focus: true } : {}) } : { kind: 'general' }
         case 'file':
-            return typeof sel.assetId === 'string' && sel.assetId ? { kind: 'file', assetId: sel.assetId, ...from } : { kind: 'general' }
+            return typeof sel.assetId === 'string' && sel.assetId ? { kind: 'file', assetId: sel.assetId, ...from, ...(sel.inFiles === true ? { inFiles: true } : {}) } : { kind: 'general' }
         case 'whiteboard':
             return typeof sel.assetId === 'string' && sel.assetId ? { kind: 'whiteboard', assetId: sel.assetId } : { kind: 'general' }
         case 'attachment':
