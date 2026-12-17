@@ -9,6 +9,7 @@ import {
     requestMessagesFor,
 } from "../turns.js";
 import type { IContextResolver } from "./context-resolver.js";
+import { fitToolResults } from "./context-budget.js";
 
 // The exact provider payload for one model call, rebuilt deterministically
 // from durable state (turn-runtime-design.md §8.3):
@@ -16,7 +17,8 @@ import type { IContextResolver } from "./context-resolver.js";
 //     (their single canonical copy in turn_created); tools_extended events
 //     add descriptors for the calls requested after them,
 //   - messages are the cross-turn prefix plus every request's reference list
-//     resolved against the turn's own events, encoded to wire form.
+//     resolved against the turn's own events, with tool results bounded
+//     (context-budget.ts), encoded to wire form.
 // This is the SAME code path the loop sends through, so the debug view and
 // the transmitted bytes cannot diverge.
 export interface ComposedModelRequest {
@@ -42,16 +44,23 @@ export function composeModelRequest(
         throw new Error(`no model call at index ${modelCallIndex}`);
     }
     const prefix = Array.isArray(state.definition.context) ? [] : resolvedPrefix;
-    const structural = [...prefix];
+    const segments: Array<Array<z.infer<typeof ConversationMessage>>> = [];
     for (let index = 0; index <= modelCallIndex; index++) {
-        structural.push(...requestMessagesFor(state, index));
+        segments.push(requestMessagesFor(state, index));
     }
+    segments[0] = [...prefix, ...segments[0]!];
+    // The snapshot's base tools plus any durable mid-turn extensions
+    // recorded before this call (tools_extended events).
+    const tools = effectiveTools(state, modelCallIndex, agent.tools);
     return {
         systemPrompt: agent.systemPrompt,
-        messages: encode(structural),
-        // The snapshot's base tools plus any durable mid-turn extensions
-        // recorded before this call (tools_extended events).
-        tools: effectiveTools(state, modelCallIndex, agent.tools),
+        messages: encode(fitToolResults({
+            segments,
+            reportedInputTokens: state.modelCalls.slice(0, modelCallIndex).map((c) => c.usage?.inputTokens),
+            contextWindow: state.definition.config.contextWindow,
+            overheadChars: agent.systemPrompt.length + JSON.stringify(tools).length,
+        })),
+        tools,
         parameters: call.request.parameters,
     };
 }
