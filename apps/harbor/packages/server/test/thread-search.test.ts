@@ -74,6 +74,9 @@ describe('threads in search', () => {
     expect(named).toMatchObject({ spaceId: ids.design, title: 'Search panel redesign', titleMatch: true, matches: 0, replyCount: 1 });
     expect(long).toMatchObject({ titleMatch: false, matches: 4, replyCount: 4, rootText: 'the bar at the top right, does it look in one space or all of them?' });
     expect(long!.title).toBeUndefined();
+    // Who is in it: the root's author, then whoever replied, each once (2026-12-17).
+    expect(long!.participants).toEqual(['ramnique', 'harshv01']);
+    expect(named!.participants).toEqual(['harshv01', 'ramnique']);
     expect(long!.hit).toMatchObject({ snippet: 'search reply 4', threadRootId: ids.long });
   });
 
@@ -83,7 +86,7 @@ describe('threads in search', () => {
     expect(titled).toMatchObject({ title: 'Pricing page', titleMatch: false, matches: 1, replyCount: 1 });
     expect(titled.hit).toMatchObject({ messageId: ids.single, topicTitle: 'Pricing page' });
     const lone = threads.find((t) => t.threadRootId === ids.lone)!;
-    expect(lone).toMatchObject({ matches: 1, replyCount: 0, rootText: 'a lone search question' });
+    expect(lone).toMatchObject({ matches: 1, replyCount: 0, rootText: 'a lone search question', participants: ['harshv01'] });
     expect(lone.hit!.messageId).toBe(ids.lone);
   });
 

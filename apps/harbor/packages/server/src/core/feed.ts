@@ -1291,6 +1291,7 @@ export class Feed {
           titleMatch,
           ...(root.deletedAt === undefined && root.body ? { rootText: root.body.slice(0, 280) } : {}),
           replyCount: root.replyCount,
+          participants: [...new Set([root.author.memberId, ...root.replyAuthors])],
           matches,
           ...(best ? {
             hit: {
