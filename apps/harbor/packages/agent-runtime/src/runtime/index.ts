@@ -4,6 +4,7 @@ export * from "./bus.js";
 export * from "./clock.js";
 export * from "./compose-model-request.js";
 export * from "./context-resolver.js";
+export * from "./context-stats.js";
 export * from "./event-hub.js";
 export * from "./id-generator.js";
 export * from "./in-memory-turn-repo.js";
