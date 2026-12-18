@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { HarborError } from '../../errors.js';
 import { runMcpTool, type McpActor } from '../../mcp.js';
 import type { ConnectorEnv } from '../platforms.js';
+import { DocumentError, DocumentTexts, MAX_DOCUMENT_BYTES, documentFormat, drain, extractDocument, tooLarge, type DocumentText } from './documents.js';
 
 // What a space agent can do (spec §8 The space agent, 2026-12-02), as the
 // loop's tool registry:
@@ -23,7 +24,11 @@ import type { ConnectorEnv } from '../platforms.js';
 // - read_tool_result (2026-12-17, "rowboat harness" in rowboat): the loop
 //   sends a long tool result as its head and tail and trims earlier turns' results,
 //   and this reads the rest from the turn's own record. Having it is what
-//   turns the cap on (agent-runtime's tool-results.ts).
+//   turns the cap on (agent-runtime's tool-results.ts);
+// - read_document (2026-12-18, "rowboat harness" in rowboat): the text of an
+//   uploaded PDF, Word, CSV or text file, a space file or a message's
+//   attachment, a part at a time as file_read reads a text file. What it can
+//   read and within what bounds is documents.ts.
 
 type Descriptor = z.infer<typeof ToolDescriptor>;
 type ToolResult = { output: JsonValue; isError: boolean };
@@ -42,6 +47,12 @@ const WAIT_POLL_MS = 3_000;
 // the loop's cap on a tool result and is not cut a second time.
 const FILE_READ_LINES = 2_000;
 const FILE_READ_CHARS = 50_000;
+
+// The text of documents read lately, by their bytes' hash, so paging through one parses it once (documents.ts).
+const documentTexts = new DocumentTexts();
+// A blob link as message bodies carry it (protocol's ids.ts grammar). The host is not checked: links
+// minted on an org's earlier addresses still mean this org, and the space and hash are what is asked for.
+const BLOB_LINK = /^https?:\/\/[^/\s]+\/s\/([0-9A-HJKMNP-TV-Z]{26})\/b\/([0-9a-f]{64})(?:\?([^#\s]*))?/;
 
 export interface SpaceAgentToolsInput {
   env: ConnectorEnv;
@@ -102,15 +113,83 @@ export function spaceAgentTools(input: SpaceAgentToolsInput): { descriptors: Des
 
   add('file_read',
     `Read a text file in this space by its path. A read returns up to ${FILE_READ_LINES} lines or ${FILE_READ_CHARS} characters, whichever comes first, from line \`offset\` (1 is the first). ` +
-      'When the answer has `nextOffset`, the file goes on: read again with that offset. Binary files return no content.',
+      'When the answer has `nextOffset`, the file goes on: read again with that offset. A binary file returns no content: read a PDF, Word or other uploaded document with read_document.',
     z.object({ path: z.string().min(1).max(512), offset: z.number().int().min(1).optional(), limit: z.number().int().min(1).max(FILE_READ_LINES).optional() }),
     async ({ path, offset, limit }: { path: string; offset?: number; limit?: number }) => {
       const asset = await byPath(path);
       if (!asset) return { output: `no file at ${normalize(path)}`, isError: true };
       const read = await env.service.readAsset(ctx, spaceId, asset.id);
       if (read.blob) return { output: { path: read.path, version: read.version, binary: true, size: read.blob.size, mime: read.blob.mime } as JsonValue, isError: false };
-      return { output: { path: read.path, version: read.version, ...pageOfLines(read.content, offset ?? 1, limit ?? FILE_READ_LINES) } as JsonValue, isError: false };
+      return { output: { path: read.path, version: read.version, ...pageOfLines(read.content.split('\n'), offset ?? 1, limit ?? FILE_READ_LINES) } as JsonValue, isError: false };
     });
+
+  add('read_document',
+    'Read the text of an uploaded document: a PDF, a Word file (.docx), a CSV or a text file. Give `path` for a file in this space, ' +
+      'or `url` for a file attached to a message: its link exactly as it appears in the message (https://…/s/<spaceId>/b/<hash>…). ' +
+      `A read returns up to ${FILE_READ_LINES} lines or ${FILE_READ_CHARS} characters from line \`offset\` (1 is the first); when the answer has \`nextOffset\`, the document goes on: read again with that offset. ` +
+      'A PDF says how many pages it has and marks where each starts ([Page 3 of 40]); `page` starts the read at a page. ' +
+      'Excel files, images and scanned PDFs can’t be read yet.',
+    z.object({
+      path: z.string().min(1).max(512).optional(),
+      url: z.string().min(1).max(2_048).optional(),
+      offset: z.number().int().min(1).optional(),
+      page: z.number().int().min(1).optional(),
+      limit: z.number().int().min(1).max(FILE_READ_LINES).optional(),
+    }),
+    async ({ path, url, offset, page, limit }: { path?: string; url?: string; offset?: number; page?: number; limit?: number }) => {
+      if ((path === undefined) === (url === undefined)) return { output: 'give exactly one of path (a file in this space) or url (a message attachment’s link)', isError: true };
+      if (offset !== undefined && page !== undefined) return { output: 'give offset or page, not both', isError: true };
+      // Which bytes, and what they are called.
+      let source: { spaceId: string; hash: string; name: string } | { name: string; text: string };
+      if (path !== undefined) {
+        const asset = await byPath(path);
+        if (!asset) return { output: `no file at ${normalize(path)}`, isError: true };
+        const read = await env.service.readAsset(ctx, spaceId, asset.id);
+        source = read.blob ? { spaceId, hash: read.blob.hash, name: read.path } : { name: read.path, text: read.content };
+      } else {
+        const link = BLOB_LINK.exec(url!.trim());
+        if (!link) return { output: 'that is not an attachment’s link; copy it from the message exactly: https://…/s/<spaceId>/b/<hash>', isError: true };
+        const named = link[3] ? new URLSearchParams(link[3]).get('name') : null;
+        source = { spaceId: link[1]!, hash: link[2]!, name: named || `${link[2]!.slice(0, 12)}` };
+      }
+      input.activity(`reading ${source.name.split('/').pop()}`);
+      let document: DocumentText;
+      try {
+        document = 'text' in source ? { format: 'text', lines: source.text.split('\n') } : await documentOf(source);
+      } catch (err) {
+        if (err instanceof DocumentError) return { output: err.message, isError: true };
+        throw err;
+      }
+      let from = offset ?? 1;
+      if (page !== undefined) {
+        if (!document.pageStarts) return { output: 'only a PDF has pages; read this document by offset', isError: true };
+        if (page > document.pageStarts.length) return { output: `this PDF has ${document.pageStarts.length} pages`, isError: true };
+        from = document.pageStarts[page - 1]!;
+      }
+      return {
+        output: { name: source.name, format: document.format, ...(document.pages !== undefined ? { pages: document.pages } : {}), ...pageOfLines(document.lines, from, limit ?? FILE_READ_LINES) } as JsonValue,
+        isError: false,
+      };
+    });
+
+  /**
+   * A stored file's text. The service is asked for the blob on every call, as this agent: that is
+   * the check that it may read it, and what says its size and type. Its bytes are fetched and
+   * parsed only when its text is not already held.
+   */
+  async function documentOf(source: { spaceId: string; hash: string; name: string }): Promise<DocumentText> {
+    const stored = await env.service.downloadBlob(ctx, source.spaceId, source.hash);
+    const format = documentFormat(source.name, stored.blob.mime);
+    if (typeof format !== 'string') throw new DocumentError(format.unsupported);
+    if (stored.blob.size > MAX_DOCUMENT_BYTES) throw new DocumentError(tooLarge(stored.blob.size));
+    return documentTexts.get(`${format}:${source.hash}`, async () => {
+      // A disk store answered with the bytes; an S3 store with a link for a browser, so ask for them through Harbor.
+      const held = stored.bytes ? stored : await env.service.downloadBlob(ctx, source.spaceId, source.hash, undefined, { inline: true });
+      const bytes = held.bytes ?? (held.stream ? await drain(held.stream, MAX_DOCUMENT_BYTES) : undefined);
+      if (!bytes) throw new DocumentError('this file’s bytes could not be read from storage');
+      return extractDocument(bytes, format);
+    });
+  }
 
   add('file_write', 'Write a whole text file in this space at a path: creates it, or replaces what is there. Every member sees it, with its history. Give a one-line reason.',
     z.object({ path: z.string().min(1).max(512), content: z.string().max(1_048_576), reason: z.string().min(1).max(1_000) }),
@@ -192,12 +271,11 @@ export function spaceAgentTools(input: SpaceAgentToolsInput): { descriptors: Des
 }
 
 /**
- * One read of a file's text: the lines from `offset` (1 is the first), as many as fit in `limit` lines and
+ * One read of a file's or a document's lines: those from `offset` (1 is the first), as many as fit in `limit` lines and
  * FILE_READ_CHARS characters. A whole file comes back as `content` alone, as it did before reads were paged;
  * a part says which lines it is, and `nextOffset` when the file goes on. A line too long for a read is cut.
  */
-function pageOfLines(text: string, offset: number, limit: number): { content: string; lines?: string; nextOffset?: number; lineCut?: true } {
-  const lines = text.split('\n');
+function pageOfLines(lines: string[], offset: number, limit: number): { content: string; lines?: string; nextOffset?: number; lineCut?: true } {
   const from = offset - 1;
   if (from >= lines.length) return { content: '', lines: `none: the file has ${lines.length} lines` };
   let to = from;

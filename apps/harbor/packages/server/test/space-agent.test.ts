@@ -5,6 +5,8 @@ import type { IModelRegistry, LlmStreamEvent, ModelStreamRequest } from '@rowboa
 import type { BillingAccounts } from '../src/billing.js';
 import type { SpaceAgentModels } from '../src/connectors/space-agent/models.js';
 import type { RunningHarbor } from '../src/server.js';
+import { blobHash } from '../src/blobs.js';
+import { docx, pdf } from './document-fixtures.js';
 import { agentClient, restClient, startTestHarbor } from './helpers.js';
 
 // The space agent (spec §8 The space agent, 2026-12-02), over the wire with a
@@ -326,6 +328,104 @@ describe('tool results in context (2026-12-17)', () => {
     expect(earlier.length).toBeLessThan(1_000);
     expect(earlier).toContain(`Read it with read_tool_result (toolCallId "${readAssetCall}") if you need the full output now; do not call read_asset again to get it.]`);
     expect(seen[0]!.startsWith('[read_asset result, characters 0-50000 of ')).toBe(true);
+  });
+});
+
+describe('uploaded documents (2026-12-18)', () => {
+  const mention = () => mentionToken({ kind: 'member', id: agent.id, label: agent.displayName });
+  const lastResult = (req: ModelStreamRequest) => (req.messages as unknown as Array<{ role: string; content: string }>).filter((m) => m.role === 'tool').at(-1)!.content;
+  const upload = async (bytes: Uint8Array, type: string, into = spaceId, as = 'gagan'): Promise<string> => {
+    const res = await fetch(`${harbor.url}/v1/spaces/${into}/blobs`, { method: 'PUT', headers: { authorization: `Bearer dev-${as}`, 'content-type': type, 'x-blob-sha256': blobHash(bytes) }, body: bytes as unknown as BodyInit });
+    return ((await res.json()) as { blob: { hash: string } }).blob.hash;
+  };
+  // Sixty pages of forty lines: more than one read.
+  const report = pdf(Array.from({ length: 60 }, (_, p) => Array.from({ length: 40 }, (_, l) => `Page ${p + 1} line ${l + 1} of the quarterly report`)));
+
+  it('reads a PDF in the space’s files a part at a time and from a page, and a Word file attached to a message by its link', async () => {
+    await gagan().post(`/v1/spaces/${spaceId}/assets`, { path: 'reports/q3.pdf', blob: await upload(report, 'application/pdf'), actingMode: 'direct' });
+    await gagan().post(`/v1/spaces/${spaceId}/assets`, { path: 'reports/numbers.xlsx', blob: await upload(Buffer.from('PK\u0003\u0004 a sheet'), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'), actingMode: 'direct' });
+    const memo = `https://${harbor.address}/s/${spaceId}/b/${await upload(docx(['Launch memo', 'We ship on Friday.']), 'application/octet-stream')}?name=${encodeURIComponent('Launch memo.docx')}`;
+    const seen: string[] = [];
+    const next = (call: { name: string; args: unknown }): Step => (req) => {
+      seen.push(lastResult(req));
+      return { calls: [call] };
+    };
+    models.script = [
+      (req) => {
+        expect(req.systemPrompt).toContain('use read_document');
+        // What it could do before: see that the file is there, and nothing of what it says.
+        return { calls: [{ name: 'file_read', args: { path: 'reports/q3.pdf' } }] };
+      },
+      next({ name: 'read_document', args: { path: 'reports/q3.pdf' } }),
+      next({ name: 'read_document', args: { path: 'reports/q3.pdf', page: 59 } }),
+      next({ name: 'read_document', args: { url: memo } }),
+      next({ name: 'read_document', args: { path: 'reports/numbers.xlsx' } }),
+      (req) => {
+        seen.push(lastResult(req));
+        return say(req, 'Read them.');
+      },
+      end,
+    ];
+    const body = `${mention()} what do the report and [Launch memo.docx](${memo}) say?`;
+    const root = ((await gagan().post(`/v1/spaces/${spaceId}/messages`, { body, actingMode: 'direct' })).body as { message: Message }).message.id;
+    await until(async () => (await thread(root)).find((m) => m.author.memberId === agent.id), 'the agent’s reply');
+
+    expect(JSON.parse(seen[0]!)).toMatchObject({ binary: true, mime: 'application/pdf' });
+    expect(JSON.parse(seen[0]!)).not.toHaveProperty('content');
+
+    const first = JSON.parse(seen[1]!) as { name: string; format: string; pages: number; content: string; lines: string; nextOffset: number };
+    expect(first).toMatchObject({ name: 'reports/q3.pdf', format: 'pdf', pages: 60 });
+    expect(first.content.startsWith('[Page 1 of 60]\nPage 1 line 1 of the quarterly report\n')).toBe(true);
+    expect(first.lines).toMatch(/^1-\d+ of 2519$/);
+    expect(first.nextOffset).toBeGreaterThan(1_000);
+    // A read stays under what the loop sends of one result, so it is not cut a second time.
+    expect(seen[1]!.length).toBeLessThan(51_200);
+    expect(seen[1]).not.toContain('left out here');
+
+    const fromPage = JSON.parse(seen[2]!) as { content: string; lines: string };
+    expect(fromPage.content.startsWith('[Page 59 of 60]\nPage 59 line 1 of')).toBe(true);
+    expect(fromPage.content.endsWith('Page 60 line 40 of the quarterly report')).toBe(true);
+    expect(fromPage.lines).toBe('2437-2519 of 2519');
+    expect(fromPage).not.toHaveProperty('nextOffset');
+
+    expect(JSON.parse(seen[3]!)).toEqual({ name: 'Launch memo.docx', format: 'docx', content: 'Launch memo\nWe ship on Friday.' });
+    expect(seen[4]).toBe('Excel files can’t be read yet. Ask for the sheet as a CSV file, which can.');
+  });
+
+  it('refuses what it is not given clearly, and a file it may not read', async () => {
+    const seen: string[] = [];
+    const next = (args: unknown): Step => (req) => {
+      seen.push(lastResult(req));
+      return { calls: [{ name: 'read_document', args }] };
+    };
+    // A file uploaded to a private space the agent is not in.
+    const privateId = ((await admin().post('/v1/spaces', { name: 'Board', visibility: 'private' })).body as { space: Space }).space.id;
+    await turn(false, admin(), privateId);
+    const secret = await upload(pdf([['Board only']]), 'application/pdf', privateId, 'ramnique');
+    models.script = [
+      () => ({ calls: [{ name: 'read_document', args: {} }] }),
+      next({ path: 'reports/q3.pdf', url: 'https://x/s/y' }),
+      next({ url: 'https://example.com/report.pdf' }),
+      next({ path: 'reports/q3.pdf', page: 61 }),
+      next({ path: 'tasks.md', page: 1 }),
+      next({ path: 'nope.pdf' }),
+      next({ url: `https://${harbor.address}/s/${privateId}/b/${secret}?name=board.pdf` }),
+      (req) => {
+        seen.push(lastResult(req));
+        return say(req, 'Could not.');
+      },
+      end,
+    ];
+    const root = ((await gagan().post(`/v1/spaces/${spaceId}/messages`, { body: `${mention()} read these`, actingMode: 'direct' })).body as { message: Message }).message.id;
+    await until(async () => (await thread(root)).find((m) => m.author.memberId === agent.id), 'the agent’s reply');
+    expect(seen[0]).toContain('exactly one of path');
+    expect(seen[1]).toContain('exactly one of path');
+    expect(seen[2]).toContain('not an attachment’s link');
+    expect(seen[3]).toBe('this PDF has 60 pages');
+    expect(seen[4]).toBe('only a PDF has pages; read this document by offset');
+    expect(seen[5]).toBe('no file at nope.pdf');
+    expect(seen[6]).toMatch(/^(forbidden|not_found|not_a_member)/);
+    expect(seen[6]).not.toContain('Board only');
   });
 });
 
