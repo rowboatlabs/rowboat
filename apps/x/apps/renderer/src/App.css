@@ -412,6 +412,14 @@
   color: var(--gm-accent);
 }
 
+/* VIP sender (2026-12-18, Split Inbox / VIP triage): first chip on the row, in
+   the accent's outline so it reads apart from the filled Reply-ready chip. */
+.gmail-row-chip-vip {
+  border-color: var(--gm-accent);
+  color: var(--gm-accent);
+  font-weight: 600;
+}
+
 /* Shown in place of the "Needs you" section when it's empty. */
 .gmail-caughtup {
   padding: 18px 24px;

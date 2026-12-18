@@ -72,6 +72,7 @@ import { triggerEmailSync, sendThreadReply, saveThreadDraft, deleteThreadDraft, 
 import { listImportantThreads, listEverythingElseThreads, listSnoozedThreads, saveMessageBodyHeight, setThreadImportance, setThreadCategory } from '@x/core/dist/knowledge/email/store.js';
 import { snoozeThread, unsnoozeThread } from '@x/core/dist/knowledge/email/snooze.js';
 import { listSnippets, saveSnippet, deleteSnippet } from '@x/core/dist/knowledge/email/snippets.js';
+import { listVips, setVip } from '@x/core/dist/knowledge/email/vip.js';
 import { scheduleSend, listScheduledSends, cancelScheduledSend, retryScheduledSend } from '@x/core/dist/knowledge/email/scheduled.js';
 import { getActiveEmailProviderId } from '@x/core/dist/knowledge/email/active-provider.js';
 import { loadEmailInstructions, saveEmailInstructions } from '@x/core/dist/knowledge/email_instructions.js';
@@ -700,6 +701,12 @@ export function createCoreRpcHandlers(opts?: { sessionsIndexReady?: Promise<void
     },
     'gmail:deleteSnippet': async (args) => {
       return deleteSnippet(args.id);
+    },
+    'gmail:getVips': async () => {
+      return { entries: listVips() };
+    },
+    'gmail:setVip': async (args) => {
+      return setVip(args.entry, args.vip);
     },
     'gmail:scheduleSend': async (args) => {
       const result = scheduleSend({ ...args, provider: await getActiveEmailProviderId() });

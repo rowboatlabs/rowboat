@@ -10,7 +10,7 @@ describe('emailShortcuts', () => {
     const listed = new Set(sheet.flatMap((s) => [s.keys, s.alt].filter(Boolean).map((k) => k!.join(' '))))
     // Every context the palette knows, so no conditional command slips past.
     const contexts: EmailCommandContext[] = [false, true].flatMap((inComposer) => [{
-      hasTarget: true, targetImportant: false, targetUnread: true, threadOpen: true, inComposer, inDrafts: false, canUndo: true,
+      hasTarget: true, targetImportant: false, targetUnread: true, targetVip: false, targetVipDomain: false, threadOpen: true, inComposer, inDrafts: false, canUndo: true,
     }])
     for (const ctx of contexts) {
       for (const command of emailCommands(ctx, isMac)) {
@@ -37,12 +37,15 @@ describe('filterEmailShortcuts', () => {
   it('matches a single character by key only', () => {
     expect(ids(filterEmailShortcuts(sheet, 'h'))).toEqual(['snooze'])
     expect(ids(filterEmailShortcuts(sheet, '#'))).toEqual(['trash'])
+    expect(ids(filterEmailShortcuts(sheet, 'v'))).toEqual(['vip'])
     expect(ids(filterEmailShortcuts(sheet, 'O'))).toEqual(['open'])
   })
 
   it('matches sequences with or without the space', () => {
     expect(ids(filterEmailShortcuts(sheet, 'g s'))).toEqual(['go-snoozed'])
     expect(ids(filterEmailShortcuts(sheet, 'gd'))).toEqual(['go-drafts'])
+    expect(ids(filterEmailShortcuts(sheet, 'g v'))).toEqual(['go-vip'])
+    expect(ids(filterEmailShortcuts(sheet, 'shift tab'))).toEqual(['prev-view'])
   })
 
   it('matches modifiers by name on either platform', () => {
@@ -53,6 +56,7 @@ describe('filterEmailShortcuts', () => {
   it('matches labels, keywords and categories', () => {
     expect(ids(filterEmailShortcuts(sheet, 'snooz'))).toEqual(['snooze', 'undo', 'go-snoozed'])
     expect(ids(filterEmailShortcuts(sheet, 'delete'))).toEqual(['trash'])
-    expect(ids(filterEmailShortcuts(sheet, 'triage'))).toHaveLength(6)
+    expect(ids(filterEmailShortcuts(sheet, 'triage'))).toHaveLength(8)
+    expect(ids(filterEmailShortcuts(sheet, 'vip'))).toEqual(['vip', 'vip-domain', 'go-vip', 'next-view'])
   })
 })

@@ -1,14 +1,14 @@
 import type { ReactNode } from 'react'
-import { AlarmClock, Archive, CheckCheck, Mail, Star, StarOff, Trash2 } from 'lucide-react'
+import { AlarmClock, Archive, Building2, CheckCheck, Crown, Mail, Star, StarOff, Trash2 } from 'lucide-react'
 import type { EmailLabelInfo } from '@/lib/email-labels'
 import {
   ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuRadioGroup,
-  ContextMenuRadioItem, ContextMenuSeparator, ContextMenuSub,
+  ContextMenuRadioItem, ContextMenuSeparator, ContextMenuShortcut, ContextMenuSub,
   ContextMenuSubContent, ContextMenuSubTrigger, ContextMenuTrigger,
 } from '@/components/kit/context-menu'
 
 export function EmailThreadContextMenu({
-  children, threadId, unread, category, section, labels,
+  children, threadId, unread, category, section, labels, vipSenderOn, vipDomain, vipDomainOn, onToggleVip,
   onMarkRead, onSetImportance, onSetCategory, onArchive, onTrash, onSnooze,
 }: {
   children: ReactNode
@@ -17,6 +17,13 @@ export function EmailThreadContextMenu({
   category?: string | null
   section: 'important' | 'other' | null
   labels: EmailLabelInfo[]
+  /** The sender's own address is a VIP. */
+  vipSenderOn?: boolean
+  /** The sender's domain ('' hides the domain item, as for gmail.com). */
+  vipDomain?: string
+  vipDomainOn?: boolean
+  /** v / Shift+V: the sender, or their whole domain, as a VIP. */
+  onToggleVip?: (threadId: string, scope: 'sender' | 'domain') => void
   onMarkRead: (threadId: string, read?: boolean) => Promise<void>
   onSetImportance: (threadId: string, importance: 'important' | 'other') => Promise<void>
   onSetCategory?: (threadId: string, category: string) => Promise<void>
@@ -39,6 +46,20 @@ export function EmailThreadContextMenu({
             {section === 'important' ? <StarOff /> : <Star />}
             {section === 'important' ? 'Mark as not important' : 'Mark as important'}
           </ContextMenuItem>
+        )}
+        {onToggleVip && (
+          <>
+            <ContextMenuItem onSelect={() => onToggleVip(threadId, 'sender')}>
+              <Crown /> {vipSenderOn ? 'Remove sender from VIPs' : 'Make sender a VIP'}
+              <ContextMenuShortcut>V</ContextMenuShortcut>
+            </ContextMenuItem>
+            {vipDomain && (
+              <ContextMenuItem onSelect={() => onToggleVip(threadId, 'domain')}>
+                <Building2 /> {vipDomainOn ? `Remove @${vipDomain} from VIPs` : `Make all of @${vipDomain} VIP`}
+                <ContextMenuShortcut>⇧V</ContextMenuShortcut>
+              </ContextMenuItem>
+            )}
+          </>
         )}
         {onSetCategory && labels.length > 0 && (
           <ContextMenuSub>

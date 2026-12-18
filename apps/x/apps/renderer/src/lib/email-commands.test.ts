@@ -8,12 +8,12 @@ const ids = (ctx: Partial<EmailCommandContext>) => emailCommands({ ...base, ...c
 
 describe('emailCommands', () => {
   it('offers navigation, compose and search with no thread', () => {
-    expect(ids({})).toEqual(['go-inbox', 'go-snoozed', 'go-drafts', 'compose', 'search', 'app-search', 'help'])
+    expect(ids({})).toEqual(['go-inbox', 'go-vip', 'next-view', 'prev-view', 'go-snoozed', 'go-drafts', 'compose', 'search', 'app-search', 'help'])
   })
 
   it('adds triage for a target and reply for an open thread', () => {
     const list = ids({ hasTarget: true, threadOpen: true, canUndo: true })
-    expect(list.slice(0, 9)).toEqual(['archive', 'snooze', 'trash', 'read', 'important', 'undo', 'reply', 'reply-all', 'forward'])
+    expect(list.slice(0, 11)).toEqual(['archive', 'snooze', 'trash', 'read', 'important', 'vip', 'vip-domain', 'undo', 'reply', 'reply-all', 'forward'])
   })
 
   it('keeps triage and reply out of Drafts', () => {
@@ -31,6 +31,16 @@ describe('emailCommands', () => {
     const important = cmds.find((c) => c.id === 'important')
     expect(important?.label).toBe('Mark not important')
     expect(important?.keywords).toContain('star')
+  })
+
+  it('flips the VIP labels to the sender’s state', () => {
+    const label = (ctx: Partial<EmailCommandContext>, id: string) =>
+      emailCommands({ ...base, hasTarget: true, ...ctx }, true).find((c) => c.id === id)?.label
+    expect(label({}, 'vip')).toBe('Make sender a VIP')
+    expect(label({ targetVip: true }, 'vip')).toBe('Remove sender from VIPs')
+    expect(label({ targetVipDomain: true }, 'vip-domain')).toBe('Remove sender’s domain from VIPs')
+    expect(emailCommands({ ...base, hasTarget: true }, true).find((c) => c.id === 'vip-domain')?.run)
+      .toEqual({ keys: [{ key: 'V', shift: true }], in: 'list' })
   })
 
   it('badges the keys as pressed', () => {

@@ -368,6 +368,8 @@ export const ipcSchemas = {
       threads: z.array(GmailThreadSchema),
       nextCursor: z.string().nullable(),
       categoryCounts: z.record(z.string(), z.number()).optional(),
+      // Unread VIP threads across the whole section (core email/vip.ts).
+      vipUnreadIds: z.array(z.string()).optional(),
     }),
   },
   'gmail:getEverythingElse': {
@@ -562,6 +564,16 @@ export const ipcSchemas = {
   'gmail:deleteSnippet': {
     req: z.object({ id: z.string().min(1) }),
     res: z.object({ ok: z.boolean(), error: z.string().optional() }),
+  },
+  // VIP senders: addresses and @domains whose threads are always Important,
+  // local to this machine (core knowledge/email/vip.ts).
+  'gmail:getVips': {
+    req: z.object({}),
+    res: z.object({ entries: z.array(z.string()) }),
+  },
+  'gmail:setVip': {
+    req: z.object({ entry: z.string().min(1), vip: z.boolean() }),
+    res: z.object({ ok: z.boolean(), entries: z.array(z.string()).optional(), error: z.string().optional() }),
   },
   // Schedule send: a local queue that this machine sends from (core
   // knowledge/email/scheduled.ts). `payload` is what gmail:sendReply takes.
