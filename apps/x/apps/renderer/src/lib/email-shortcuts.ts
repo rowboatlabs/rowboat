@@ -1,0 +1,76 @@
+// The email view's "?" cheat sheet as data (2026-12-18, 16:00 IST email cycle):
+// it was a hand-written dialog whose comment asked to be kept in sync with the
+// handlers. One list here lets the sheet filter, and lets a test hold it to the
+// Mod+K palette (lib/email-commands), whose commands replay these same keys.
+
+export type EmailShortcutCategory = 'Triage' | 'Navigation' | 'Reply & compose' | 'Command & search'
+
+export const SHORTCUT_CATEGORIES: EmailShortcutCategory[] = ['Triage', 'Navigation', 'Reply & compose', 'Command & search']
+
+export interface EmailShortcut {
+  id: string
+  category: EmailShortcutCategory
+  label: string
+  /** The keys as the user presses them: a chord or a two-key sequence. */
+  keys: string[]
+  /** An equivalent alternative, shown after "or". */
+  alt?: string[]
+  /** Extra words the filter matches ("later" finds Snooze). */
+  keywords?: string[]
+  /** Only inside a reply or a new message. */
+  inComposer?: boolean
+}
+
+export function emailShortcuts(isMac: boolean): EmailShortcut[] {
+  const mod = isMac ? '⌘' : 'Ctrl'
+  return [
+    { id: 'archive', category: 'Triage', label: 'Archive', keys: ['E'], keywords: ['done'] },
+    { id: 'snooze', category: 'Triage', label: 'Snooze', keys: ['H'], keywords: ['later', 'postpone', 'remind'] },
+    { id: 'trash', category: 'Triage', label: 'Move to trash', keys: ['#'], keywords: ['delete'] },
+    { id: 'undo', category: 'Triage', label: 'Undo archive, trash or snooze', keys: ['Z'], keywords: ['revert'] },
+    { id: 'read', category: 'Triage', label: 'Mark read / unread', keys: ['U'], keywords: ['unread'] },
+    { id: 'important', category: 'Triage', label: 'Toggle important (teaches the classifier)', keys: ['I'], keywords: ['star', 'flag', 'priority'] },
+
+    { id: 'next', category: 'Navigation', label: 'Next thread', keys: ['J'], alt: ['↓'], keywords: ['down'] },
+    { id: 'prev', category: 'Navigation', label: 'Previous thread', keys: ['K'], alt: ['↑'], keywords: ['up'] },
+    { id: 'open', category: 'Navigation', label: 'Open / close thread', keys: ['Enter'], alt: ['O'] },
+    { id: 'close', category: 'Navigation', label: 'Close thread / clear search', keys: ['Esc'], keywords: ['back'] },
+    { id: 'go-inbox', category: 'Navigation', label: 'Go to inbox', keys: ['G', 'I'], keywords: ['all mail'] },
+    { id: 'go-snoozed', category: 'Navigation', label: 'Go to snoozed', keys: ['G', 'S'] },
+    { id: 'go-drafts', category: 'Navigation', label: 'Go to drafts', keys: ['G', 'D'] },
+
+    { id: 'reply', category: 'Reply & compose', label: 'Reply', keys: ['R'] },
+    { id: 'reply-all', category: 'Reply & compose', label: 'Reply all', keys: ['A'] },
+    { id: 'forward', category: 'Reply & compose', label: 'Forward', keys: ['F'] },
+    { id: 'compose', category: 'Reply & compose', label: 'New message', keys: ['C'], alt: ['N'], keywords: ['write'] },
+    { id: 'send', category: 'Reply & compose', label: 'Send', keys: [mod, 'Enter'], inComposer: true },
+    { id: 'schedule', category: 'Reply & compose', label: 'Send later', keys: [mod, 'Shift', 'Enter'], keywords: ['schedule', 'delay'], inComposer: true },
+    { id: 'snippet', category: 'Reply & compose', label: 'Insert a snippet', keys: [';'], alt: [mod, ';'], keywords: ['template', 'canned'], inComposer: true },
+    { id: 'cc', category: 'Reply & compose', label: 'Add Cc', keys: [mod, 'Shift', 'C'], inComposer: true },
+    { id: 'bcc', category: 'Reply & compose', label: 'Add Bcc', keys: [mod, 'Shift', 'B'], inComposer: true },
+    { id: 'composer-close', category: 'Reply & compose', label: 'Close composer (saves draft)', keys: ['Esc'], inComposer: true },
+
+    { id: 'palette', category: 'Command & search', label: 'All commands', keys: [mod, 'K'], keywords: ['palette'] },
+    { id: 'search', category: 'Command & search', label: 'Search email', keys: ['/'], keywords: ['find'] },
+    { id: 'help', category: 'Command & search', label: 'Keyboard shortcuts', keys: ['?'], keywords: ['help', 'cheat sheet'] },
+  ]
+}
+
+const norm = (s: string) => s.toLowerCase().replace(/\s+/g, '')
+
+/**
+ * The shortcuts a filter keeps. A one-character query ("h", "#") matches keys
+ * only, or "h" would keep every label with an h in it; longer ones also match
+ * the label, keywords and category. Key sequences match with or without the
+ * space ("gs", "g s"), and modifiers by name ("cmd k", "ctrl enter").
+ */
+export function filterEmailShortcuts(shortcuts: EmailShortcut[], query: string): EmailShortcut[] {
+  const q = norm(query.replace(/\b(cmd|command|ctrl|control)\b/gi, 'mod'))
+  if (!q) return shortcuts
+  const keyText = (keys: string[]) => norm(keys.map((key) => (key === '⌘' || key === 'Ctrl' ? 'mod' : key)).join(''))
+  return shortcuts.filter((s) => {
+    if ([s.keys, s.alt].some((keys) => keys && keyText(keys) === q)) return true
+    if (q.length < 2) return false
+    return [s.label, s.category, ...(s.keywords ?? [])].some((text) => norm(text).includes(q))
+  })
+}

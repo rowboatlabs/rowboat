@@ -1,0 +1,39 @@
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { EmailShortcutsDialog } from './email-shortcuts-dialog'
+
+afterEach(cleanup)
+
+const filter = () => screen.getByLabelText('Filter shortcuts') as HTMLInputElement
+
+describe('EmailShortcutsDialog', () => {
+  it('shows every category and focuses the filter', () => {
+    render(<EmailShortcutsDialog open onOpenChange={() => {}} />)
+    for (const name of ['Triage', 'Navigation', 'Reply & compose', 'Command & search']) {
+      expect(screen.getByRole('region', { name })).toBeTruthy()
+    }
+    expect(document.activeElement).toBe(filter())
+  })
+
+  it('filters as you type, and says when nothing matches', () => {
+    render(<EmailShortcutsDialog open onOpenChange={() => {}} />)
+    fireEvent.change(filter(), { target: { value: 'h' } })
+    expect(screen.getByText('Snooze')).toBeTruthy()
+    expect(screen.queryByText('Archive')).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Navigation' })).toBeNull()
+    fireEvent.change(filter(), { target: { value: 'zzzz' } })
+    expect(screen.getByText(/No shortcut matches/)).toBeTruthy()
+  })
+
+  it('Esc clears the filter first, then closes', () => {
+    const onOpenChange = vi.fn()
+    render(<EmailShortcutsDialog open onOpenChange={onOpenChange} />)
+    fireEvent.change(filter(), { target: { value: 'reply' } })
+    fireEvent.keyDown(filter(), { key: 'Escape' })
+    expect(filter().value).toBe('')
+    expect(onOpenChange).not.toHaveBeenCalled()
+    expect(screen.getByText('Archive')).toBeTruthy()
+    fireEvent.keyDown(filter(), { key: 'Escape' })
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+  })
+})
