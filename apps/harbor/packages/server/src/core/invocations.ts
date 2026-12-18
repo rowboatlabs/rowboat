@@ -25,6 +25,7 @@ import {
 import { HarborError } from '../errors.js';
 import { canCancelQueuedInvocation, canDecideApproval, canDecideSuperAgentRequest, canStopInvocation, enforce, invocationRefusal } from '../policy.js';
 import type { ActorCtx, Kernel } from './kernel.js';
+import { visitOf } from './reporting.js';
 
 // Invoking agent members (spec §8, 2026-09-30). Harbor decides and a
 // connector carries out: a mention of an agent member, when policy allows it,
@@ -185,7 +186,7 @@ export class Invocations {
           // Names only: the agent reads each value on its own key (2026-11-04).
           ...(secrets.length > 0 ? { secrets } : {}),
         },
-        where: { spaceKind: space.kind, spaceName: space.name, ...(await this.positionHeld(space, agentId)), ...(await this.autonomyOf(space)) },
+        where: { spaceKind: space.kind, spaceName: space.name, ...(await this.positionHeld(space, agentId)), ...(await this.autonomyOf(space)), ...(await visitOf(this.k, space, agentId)) },
         depth,
         ...(options && Object.keys(options).length > 0 ? { options } : {}),
         // What its connector gives the agent (2026-10-29); people never see it on an invocation (forPeople).

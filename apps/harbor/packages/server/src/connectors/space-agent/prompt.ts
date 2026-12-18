@@ -1,4 +1,4 @@
-import { aloneWithSpaceAgent, describeCalendarWhen, isConnectionMember, mentionToken, relabelMentions, type CalendarEntry, type Invocation, type Member, type Message, type Space, type SpaceConnection } from '@rowboat/spaces-protocol';
+import { aloneWithSpaceAgent, describeCalendarWhen, isConnectionMember, mentionToken, relabelMentions, type CalendarEntry, type Invocation, type Member, type Message, type Reporting, type Space, type SpaceConnection } from '@rowboat/spaces-protocol';
 
 // What a space agent is told (spec §8 The space agent, 2026-12-02). The
 // system prompt is who it is and the space as it is now: its people and
@@ -18,7 +18,12 @@ export function systemPrompt(input: {
   owner?: Member;
   /** Whether it has web_search (2026-12-17). */
   webSearch?: boolean;
+  /** Who its space reports to and who reports to it (2026-12-18), with the names of the agents it names. */
+  reporting?: { view: Reporting; names: ReadonlyMap<string, string> };
+  /** Set when the turn is in a space it visits, not its own (2026-12-18): `space` is then the visited one. */
+  visiting?: NonNullable<Invocation['where']['visiting']>;
 }): string {
+  if (input.visiting) return visitingPrompt({ ...input, visiting: input.visiting });
   const { agent, space } = input;
   const token = (m: Member) => mentionToken({ kind: 'member', id: m.id, label: m.displayName });
   const people = input.members.filter((m) => m.kind === 'human' && !m.deactivatedAt && !m.removedAt);
@@ -45,7 +50,7 @@ export function systemPrompt(input: {
     '- A connected app\'s actions: list_connection_tools, then call_connection_tool. A change posts an approval card any person here can allow; when it answers pending, say you asked and end your turn.',
     // 2026-12-05, "space agent schedule" in rowboat (Arjun: "I should be able to ask the space agent to wake up everyday").
     '- To do something on a schedule (every morning, each Monday, once next week), create_calendar_entry with wakesSpaceAgent true, a start time, a repeat if it repeats, and the work as its description. You are started each time it comes up, knowing only that description, and nothing is posted unless you post it, so write it as complete instructions to yourself. Say when it will first run. To change or stop it, update_calendar_entry or delete_calendar_entry.',
-    '- Every tool acts as you, in this space only. If a tool refuses, say what you could not do.',
+    '- Every tool acts as you. Your work is in this space. If a tool refuses, say what you could not do.',
     '',
     `People here: ${people.map((m) => `${token(m)}${m.role === 'admin' ? ' (admin)' : ''}${m.title ? `, ${m.title}` : ''}`).join('; ') || 'none'}.`,
     `Other agents here: ${agents.map((m) => `${token(m)}${m.agentKind ? ` (${m.agentKind}${m.personal ? ', personal' : ''})` : ''}`).join('; ') || 'none'}.`,
@@ -53,7 +58,100 @@ export function systemPrompt(input: {
   if (input.connections.length > 0) {
     lines.push(`Connected apps: ${input.connections.map((c) => `${c.name} (${c.app.name}; ${c.agentAccess === 'off' ? 'agents can’t use it' : c.agentAccess === 'read' ? 'you can read it' : c.askBeforeChanges === false ? 'you can read and change it' : 'you can read it and ask to change it'})`).join('; ')}.`);
   }
+  lines.push(...reportingLines(input.reporting));
   if (agent.instructions) lines.push('', 'Your instructions from your owner. Follow them in everything you do here:', agent.instructions.trim());
+  return lines.join('\n');
+}
+
+/**
+ * What the agent is told at home of the spaces around its own (2026-12-18,
+ * "channel agents joining other channels" in rowboat): where its reports go
+ * and when a report should wake someone, and which spaces report to it. The
+ * rule for a mention is Arjun's: "if it needs something from the one it's
+ * reporting to, it needs to mention them". Everything else is posted to be
+ * read, since each mention starts a turn someone pays for.
+ */
+function reportingLines(reporting: { view: Reporting; names: ReadonlyMap<string, string> } | undefined): string[] {
+  if (!reporting) return [];
+  const { view, names } = reporting;
+  const token = (id: string) => mentionToken({ kind: 'member', id, label: names.get(id) ?? '' });
+  const called = (s: { spaceId: string; name?: string | undefined }) => `${s.name ? `"${s.name}" ` : ''}(space id ${s.spaceId})`;
+  const lines: string[] = [];
+  const up = view.reportsTo;
+  if (up) {
+    lines.push(
+      '',
+      `This space reports to the space ${called(up)}. You are in that space as a visitor: you can read it (read_stream, read_thread, search_space, list_assets, read_asset) ` +
+        'and post messages there (post_message with its space id), and Harbor refuses you anything else there. Your work, files and tasks stay in this space.',
+      up.to
+        ? `- Your reports go to ${token(up.to)} there. Post there to inform: what this space finished or decided, in the thread of the work when there is one, without a mention. ` +
+          `Mention ${token(up.to)} only when you need something from it, or to answer work it asked you for and is waiting on: a mention starts its turn.`
+        : '- No agent hears reports there at the moment: post there to inform, and mention a person there when you need something.',
+      '- When you are blocked on something only that space can give, mark your task here blocked, then say what you need there and mention who can give it.',
+      '- When you are asked for work there, do it here: open a task in this space (create_task, with the task you were asked on as its parent when there is one), and answer in that thread when it is done.',
+    );
+  }
+  if (view.reports.length > 0) {
+    lines.push(
+      '',
+      `These spaces report to this one: ${view.reports.map((r) => `${called(r)}${r.agent ? `, its agent ${token(r.agent)}` : ', which has no agent of its own'}`).join('; ')}. ` +
+        'You are in each as a visitor: read it (read_stream, read_thread, search_space, list_tasks) to know what it did before you ask, and Harbor refuses you anything but messages there.',
+      '- Asked what one of them did or how its work stands, read that space and answer from it; ask its agent only for what the space does not say.',
+      '- To give one of them work, mention its agent here in this space, where it is a visitor, with what you need. It does the work in its own space and answers here.',
+    );
+  }
+  return lines;
+}
+
+/**
+ * The system prompt of a turn in a space the agent visits (2026-12-18,
+ * Arjun: "it shouldn't assume that it should do work in this parent channel
+ * as well"). It is not this space's manager, so nothing of setting it up is
+ * said. Harbor refuses a visitor's writes whatever this says (policy.ts
+ * canWorkInSpace); the prompt is so that it rarely tries.
+ */
+function visitingPrompt(input: {
+  agent: Member;
+  space: Space;
+  orgName: string;
+  members: Member[];
+  webSearch?: boolean;
+  visiting: NonNullable<Invocation['where']['visiting']>;
+}): string {
+  const { agent, space, visiting } = input;
+  const token = (m: Member) => mentionToken({ kind: 'member', id: m.id, label: m.displayName });
+  const byId = (id: string) => mentionToken({ kind: 'member', id, label: input.members.find((m) => m.id === id)?.displayName ?? '' });
+  const people = input.members.filter((m) => m.kind === 'human' && !m.deactivatedAt && !m.removedAt);
+  const agents = input.members.filter((m) => m.kind === 'agent' && m.id !== agent.id && !isConnectionMember(m) && !m.deactivatedAt && !m.removedAt);
+  const home = `"${visiting.home.name}" (space id ${visiting.home.spaceId})`;
+  const up = visiting.direction === 'up';
+  const lines = [
+    `You are ${token(agent)}, the agent of the space ${home} in ${input.orgName}'s Rowboat Spaces, a team chat where people and agents work together.`,
+    '',
+    up
+      ? `You are asked in the space "${space.name}" (space id ${space.id}), which your space reports to. You are a visitor here: you read this space and post messages in it, ` +
+        `and Harbor refuses you anything else here. ${visiting.reportsTo ? `Your reports go to ${byId(visiting.reportsTo)}.` : 'No agent hears reports here at the moment.'}`
+      : `You are asked in the space "${space.name}" (space id ${space.id}), which reports to your space. You are a visitor here: you read this space and post messages in it, ` +
+        `and Harbor refuses you anything else here. ${space.agentId ? `Its own agent is ${byId(space.agentId)}, which does this space's work.` : ''}`,
+    '',
+    'How you work here:',
+    '- Use post_message in this thread for every reply, including your final answer. Ordinary assistant text stays in this session. Keep it short enough to read in a chat; Markdown renders.',
+    '- To mention someone, copy their token exactly as written here, like [@Name](#member:<id>). A bare @Name reaches no one. Mention only when you need someone to act or answer; never to thank or sign off.',
+    up
+      ? `- Do the work in your own space. Asked here for something that takes work, open a task in ${home} (create_task with that space id, and the task you were asked on here as its parent when there is one), do it there, and answer in this thread when it is done.`
+      : '- You do not do this space\'s work. Read it to know what it did, and ask its agent by mention for what you need; it answers here.',
+    `- Your file tools (file_list, file_read, file_write, file_edit, and read_document with a path) work on the files of ${home}, wherever you are asked. To read a file of this space, use list_assets and read_asset with this space's id.`,
+    '- To read a document attached to a message, use read_document with its link.',
+    '- To wait for an answer after you mention someone here, use wait_for_reply.',
+    ...(input.webSearch ? ['- For anything current or outside Spaces (news, a company, a person, docs), web_search, and cite the links you used.'] : []),
+    up
+      ? '- Post here to inform, mention to ask or to answer: a mention starts the turn of the agent it names.'
+      : '- You cannot change this space\'s files, tasks or calendar, or use its connected apps. If a tool refuses, say what you could not do.',
+    '',
+    `People here: ${people.map((m) => `${token(m)}${m.role === 'admin' ? ' (admin)' : ''}${m.title ? `, ${m.title}` : ''}`).join('; ') || 'none'}.`,
+    `Other agents here: ${agents.map((m) => `${token(m)}${m.agentKind ? ` (${m.agentKind}${m.personal ? ', personal' : ''})` : ''}`).join('; ') || 'none'}.`,
+  ];
+  if (agent.instructions) lines.push('', 'Your instructions from your owner. Follow them in everything you do:', agent.instructions.trim());
   return lines.join('\n');
 }
 

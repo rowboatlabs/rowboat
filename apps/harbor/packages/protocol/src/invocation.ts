@@ -96,6 +96,17 @@ export const Invocation = z.object({
      * charter, CHARTER.md, is there for the agent to read before it works.
      */
     autonomy: z.object({ dri: MemberId.optional(), charter: z.boolean() }).optional(),
+    /**
+     * When the agent is a visitor here (2026-12-18, Membership.visitingFrom):
+     * the space it is the agent of, and which way the visit runs. `up`: its
+     * own space reports to this one, and `reportsTo` is the agent it reports
+     * to here, when there is one. `down`: this space reports to its own.
+     */
+    visiting: z.object({
+      home: z.object({ spaceId: SpaceId, name: z.string() }),
+      direction: z.enum(['up', 'down']),
+      reportsTo: MemberId.optional(),
+    }).optional(),
   }),
   /** Agent hand-offs that led here: 0 for a person's mention. Harbor refuses past its limit. */
   depth: z.number().int().nonnegative(),

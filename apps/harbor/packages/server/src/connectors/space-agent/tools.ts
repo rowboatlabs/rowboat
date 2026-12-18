@@ -58,6 +58,8 @@ const BLOB_LINK = /^https?:\/\/[^/\s]+\/s\/([0-9A-HJKMNP-TV-Z]{26})\/b\/([0-9a-f
 export interface SpaceAgentToolsInput {
   env: ConnectorEnv;
   spaceId: string;
+  /** The space whose files the file tools work on, when it is not the turn's: the agent's own, on a visit (2026-12-18). */
+  filesSpaceId?: string;
   /** The space's turns, which read_tool_result reads a stored result from. */
   turnRepo: ITurnRepo;
   /** The thread the turn is in; none on a wake-up (2026-12-05), which no thread asked for. */
@@ -103,11 +105,16 @@ export function spaceAgentTools(input: SpaceAgentToolsInput): { descriptors: Des
   }
 
   // --- the space's files, as a file system --------------------------------------------
-  const live = async (): Promise<Asset[]> => (await env.service.listAssets(ctx, spaceId)).filter((a) => a.state !== 'deleted');
+  // Its own space's, wherever the turn is (2026-12-18): asked as a visitor in another space, it still keeps its
+  // notes and reports at home, and Harbor refuses it a write to the files of the space it visits.
+  const files = input.filesSpaceId ?? spaceId;
+  const where = files === spaceId ? 'this space' : 'your own space';
+  const live = async (): Promise<Asset[]> => (await env.service.listAssets(ctx, files)).filter((a) => a.state !== 'deleted');
   const byPath = async (path: string): Promise<Asset | undefined> => (await live()).find((a) => a.path === normalize(path));
-  const attribution = { actingMode: 'direct' as const, ...(threadRootId ? { threadRootId } : {}) };
+  // A change is tied to the thread that asked for it only when that thread is in the files' own space.
+  const attribution = { actingMode: 'direct' as const, ...(threadRootId && files === spaceId ? { threadRootId } : {}) };
 
-  add('file_list', 'List the files in this space, optionally under a folder (a path prefix such as "reports/"). Folders are just path prefixes.',
+  add('file_list', `List the files in ${where}, optionally under a folder (a path prefix such as "reports/"). Folders are just path prefixes.`,
     z.object({ prefix: z.string().max(512).optional() }),
     async ({ prefix }: { prefix?: string }) => {
       const files = (await live()).filter((a) => !prefix || a.path.startsWith(normalize(prefix)));
@@ -115,19 +122,19 @@ export function spaceAgentTools(input: SpaceAgentToolsInput): { descriptors: Des
     });
 
   add('file_read',
-    `Read a text file in this space by its path. A read returns up to ${FILE_READ_LINES} lines or ${FILE_READ_CHARS} characters, whichever comes first, from line \`offset\` (1 is the first). ` +
+    `Read a text file in ${where} by its path. A read returns up to ${FILE_READ_LINES} lines or ${FILE_READ_CHARS} characters, whichever comes first, from line \`offset\` (1 is the first). ` +
       'When the answer has `nextOffset`, the file goes on: read again with that offset. A binary file returns no content: read a PDF, Word or other uploaded document with read_document.',
     z.object({ path: z.string().min(1).max(512), offset: z.number().int().min(1).optional(), limit: z.number().int().min(1).max(FILE_READ_LINES).optional() }),
     async ({ path, offset, limit }: { path: string; offset?: number; limit?: number }) => {
       const asset = await byPath(path);
       if (!asset) return { output: `no file at ${normalize(path)}`, isError: true };
-      const read = await env.service.readAsset(ctx, spaceId, asset.id);
+      const read = await env.service.readAsset(ctx, files, asset.id);
       if (read.blob) return { output: { path: read.path, version: read.version, binary: true, size: read.blob.size, mime: read.blob.mime } as JsonValue, isError: false };
       return { output: { path: read.path, version: read.version, ...pageOfLines(read.content.split('\n'), offset ?? 1, limit ?? FILE_READ_LINES) } as JsonValue, isError: false };
     });
 
   add('read_document',
-    'Read the text of an uploaded document: a PDF, a Word file (.docx), a CSV or a text file. Give `path` for a file in this space, ' +
+    `Read the text of an uploaded document: a PDF, a Word file (.docx), a CSV or a text file. Give \`path\` for a file in ${where}, ` +
       'or `url` for a file attached to a message: its link exactly as it appears in the message (https://…/s/<spaceId>/b/<hash>…). ' +
       `A read returns up to ${FILE_READ_LINES} lines or ${FILE_READ_CHARS} characters from line \`offset\` (1 is the first); when the answer has \`nextOffset\`, the document goes on: read again with that offset. ` +
       'A PDF says how many pages it has and marks where each starts ([Page 3 of 40]); `page` starts the read at a page. ' +
@@ -140,15 +147,15 @@ export function spaceAgentTools(input: SpaceAgentToolsInput): { descriptors: Des
       limit: z.number().int().min(1).max(FILE_READ_LINES).optional(),
     }),
     async ({ path, url, offset, page, limit }: { path?: string; url?: string; offset?: number; page?: number; limit?: number }) => {
-      if ((path === undefined) === (url === undefined)) return { output: 'give exactly one of path (a file in this space) or url (a message attachment’s link)', isError: true };
+      if ((path === undefined) === (url === undefined)) return { output: `give exactly one of path (a file in ${where}) or url (a message attachment’s link)`, isError: true };
       if (offset !== undefined && page !== undefined) return { output: 'give offset or page, not both', isError: true };
       // Which bytes, and what they are called.
       let source: { spaceId: string; hash: string; name: string } | { name: string; text: string };
       if (path !== undefined) {
         const asset = await byPath(path);
         if (!asset) return { output: `no file at ${normalize(path)}`, isError: true };
-        const read = await env.service.readAsset(ctx, spaceId, asset.id);
-        source = read.blob ? { spaceId, hash: read.blob.hash, name: read.path } : { name: read.path, text: read.content };
+        const read = await env.service.readAsset(ctx, files, asset.id);
+        source = read.blob ? { spaceId: files, hash: read.blob.hash, name: read.path } : { name: read.path, text: read.content };
       } else {
         const link = BLOB_LINK.exec(url!.trim());
         if (!link) return { output: 'that is not an attachment’s link; copy it from the message exactly: https://…/s/<spaceId>/b/<hash>', isError: true };
@@ -194,35 +201,35 @@ export function spaceAgentTools(input: SpaceAgentToolsInput): { descriptors: Des
     });
   }
 
-  add('file_write', 'Write a whole text file in this space at a path: creates it, or replaces what is there. Every member sees it, with its history. Give a one-line reason.',
+  add('file_write', `Write a whole text file in ${where} at a path: creates it, or replaces what is there. Every member sees it, with its history. Give a one-line reason.`,
     z.object({ path: z.string().min(1).max(512), content: z.string().max(1_048_576), reason: z.string().min(1).max(1_000) }),
     async ({ path, content, reason }: { path: string; content: string; reason: string }) => {
       input.activity(`writing ${normalize(path)}`);
       const asset = await byPath(path);
       if (!asset) {
-        const made = await env.service.createAsset(ctx, spaceId, { path: normalize(path), newContent: content, reason, ...attribution });
+        const made = await env.service.createAsset(ctx, files, { path: normalize(path), newContent: content, reason, ...attribution });
         return { output: { path: made.asset.path, version: made.asset.version, created: true } as JsonValue, isError: false };
       }
       // Replacing is the intent: proposed against the version there now, so it applies rather than merges.
-      const result = await env.service.proposeChange(ctx, spaceId, { assetId: asset.id, baseVersion: asset.version, newContent: content, reason, ...attribution });
+      const result = await env.service.proposeChange(ctx, files, { assetId: asset.id, baseVersion: asset.version, newContent: content, reason, ...attribution });
       if (result.outcome === 'conflict') return { output: 'the file changed while writing it; read it and try again', isError: true };
       return { output: { path: asset.path, version: result.version, outcome: result.outcome } as JsonValue, isError: false };
     });
 
-  add('file_edit', 'Edit a text file in this space: replace one exact occurrence of oldText with newText. Read the file first. Give a one-line reason.',
+  add('file_edit', `Edit a text file in ${where}: replace one exact occurrence of oldText with newText. Read the file first. Give a one-line reason.`,
     z.object({ path: z.string().min(1).max(512), oldText: z.string().min(1), newText: z.string(), reason: z.string().min(1).max(1_000) }),
     async ({ path, oldText, newText, reason }: { path: string; oldText: string; newText: string; reason: string }) => {
       input.activity(`editing ${normalize(path)}`);
       const asset = await byPath(path);
       if (!asset) return { output: `no file at ${normalize(path)}`, isError: true };
-      const read = await env.service.readAsset(ctx, spaceId, asset.id);
+      const read = await env.service.readAsset(ctx, files, asset.id);
       if (read.blob) return { output: 'this file is binary', isError: true };
       const at = read.content.indexOf(oldText);
       if (at < 0) return { output: 'oldText is not in the file; read it again', isError: true };
       if (read.content.indexOf(oldText, at + 1) >= 0) return { output: 'oldText appears more than once; include more of the surrounding text', isError: true };
       const next = read.content.slice(0, at) + newText + read.content.slice(at + oldText.length);
       // Against the version read: someone else's edit elsewhere in the file merges in, an overlapping one comes back as a conflict.
-      const result = await env.service.proposeChange(ctx, spaceId, { assetId: asset.id, baseVersion: read.version, newContent: next, reason, ...attribution });
+      const result = await env.service.proposeChange(ctx, files, { assetId: asset.id, baseVersion: read.version, newContent: next, reason, ...attribution });
       if (result.outcome === 'conflict') return { output: 'someone changed the same lines meanwhile; read the file and edit again', isError: true };
       return { output: { path: read.path, version: result.version, outcome: result.outcome } as JsonValue, isError: false };
     });

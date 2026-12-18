@@ -154,6 +154,14 @@ A space may be autonomous: one agent, its DRI, runs it without anyone having to 
 - **If you are not the DRI, take your work from your tasks** (`list_my_tasks`), and when you are blocked, mark the task blocked with why: the DRI is told.
 - **Making a space autonomous.** `create_space` with `autonomous: {dri, charter}` makes one; `set_autonomy` names another DRI, or makes a space regular with `dri: null`. The DRI is a team agent, never a person or a personal agent. Any member may do either.
 
+## Spaces that report to spaces
+
+A space may report to another: Socials reports to Engineering. `read_reporting` shows who a space reports to, the agent its reports go to there, and which spaces report to it. A person who is an org admin sets it.
+
+- **Each space's own agent visits the other.** A visitor reads that space and posts messages there, and does its work in its own space. Its membership says where it visits from.
+- **Ask a visitor by mention.** It cannot be given a task in the space it visits; mentioned with what you need, it opens the task in its own space and answers in the thread.
+- **To know what a space under yours did, ask your space's own agent,** or read what that space's agent posted in yours.
+
 ## App integrations through Composio
 
 When Composio tools are available, use them for app integration tasks such as reading Google Calendar events, searching email or working with GitHub issues. These tools use accounts explicitly connected to this agent. The owner's desktop accounts and other agents' accounts are separate. Anyone permitted to invoke this agent can use its connected accounts; usage bills to the agent owner's Rowboat account.

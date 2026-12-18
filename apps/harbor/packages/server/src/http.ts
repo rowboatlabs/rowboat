@@ -1376,6 +1376,17 @@ export function buildHttpApp(deps: {
     return reply(c, routes.setAutonomy.response, { space: await service.setAutonomy(actor(c), spaceId, input) });
   });
 
+  app.put(routes.setReportsTo.path, async (c) => {
+    const { spaceId } = parseWith(routes.setReportsTo.params, c.req.param());
+    const input = await body(c, routes.setReportsTo.request);
+    return reply(c, routes.setReportsTo.response, { space: await service.setReportsTo(actor(c), spaceId, input) });
+  });
+
+  app.get(routes.getReporting.path, async (c) => {
+    const { spaceId } = parseWith(routes.getReporting.params, c.req.param());
+    return reply(c, routes.getReporting.response, await service.getReporting(actor(c), spaceId));
+  });
+
   // --- the space calendar (2026-11-28, "channel calendar" in rowboat) -----------
 
   app.get('/v1/spaces/:spaceId/calendar', async (c) => {

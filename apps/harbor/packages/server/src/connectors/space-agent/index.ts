@@ -7,7 +7,7 @@ import { TurnEventHub } from '@rowboat/agent-runtime/dist/runtime/event-hub.js';
 import { NoopUsageReporter } from '@rowboat/agent-runtime/dist/runtime/usage-reporter.js';
 import { SystemClock } from '@rowboat/agent-runtime/dist/runtime/clock.js';
 import { MODEL_CALL_LIMIT_ERROR_CODE, reduceTurn } from '@rowboat/agent-runtime/dist/turns.js';
-import type { CalendarEntry, ConnectorCapabilities, Invocation, Member, Message, ServerFrame, Space, SpaceConnection } from '@rowboat/spaces-protocol';
+import type { CalendarEntry, ConnectorCapabilities, Invocation, Member, Message, Reporting, ServerFrame, Space, SpaceConnection } from '@rowboat/spaces-protocol';
 import { monotonicFactory } from 'ulid';
 import { HarborError } from '../../errors.js';
 import type { Store } from '../../store.js';
@@ -71,6 +71,10 @@ interface Scene {
   owner: Member | undefined;
   /** The agent as it is now: its owner may have renamed it or changed its instructions since its connector started. */
   agent: Member;
+  /** The turn is in a space the agent visits (2026-12-18): what the invocation said of the visit. */
+  visiting?: NonNullable<Invocation['where']['visiting']>;
+  /** At home: who its space reports to and who reports to it, with the names of the agents that names. */
+  reporting?: { view: Reporting; names: ReadonlyMap<string, string> };
 }
 
 export function spaceAgentPlatform(store: Store, models: SpaceAgentModels, options: { pollMs?: number } = {}): ConnectorPlatform {
@@ -161,7 +165,7 @@ class SpaceAgentConnector implements RunningConnector {
     await this.report(invocation, 'reading the thread');
 
     const record = ((await env.thread.get(spaceId, threadRootId)) ?? {}) as ThreadRecord;
-    const scene = await this.scene(spaceId);
+    const scene = await this.scene(spaceId, invocation.where.visiting);
     if (!scene) return this.fail(invocation, 'I am not in this space any more.');
     const names = new Map(scene.members.map((m) => [m.id, m.displayName]));
 
@@ -200,14 +204,32 @@ class SpaceAgentConnector implements RunningConnector {
     return this.fail(invocation, 'I stopped waiting on something I cannot ask for here. Mention me again.');
   }
 
-  private async scene(spaceId: string): Promise<Scene | undefined> {
+  private async scene(spaceId: string, visiting?: NonNullable<Invocation['where']['visiting']>): Promise<Scene | undefined> {
     const { env } = this;
     const space = (await env.service.listSpaces(env.ctx)).find((s) => s.id === spaceId);
     if (!space) return undefined;
     const members = await env.service.listMembers(env.ctx, spaceId);
-    const connections = await this.quietly(async () => (await env.service.listSpaceConnections(env.ctx, spaceId)).connections, []);
     const owner = env.agent.ownerId ? members.find((m) => m.id === env.agent.ownerId) : undefined;
-    return { space, members, connections, owner, agent: members.find((m) => m.id === env.agent.id) ?? env.agent };
+    const agent = members.find((m) => m.id === env.agent.id) ?? env.agent;
+    // On a visit the space's connected apps are not its to use, and what it is told of the visit came with the invocation.
+    if (visiting) return { space, members, connections: [], owner, agent, visiting };
+    const connections = await this.quietly(async () => (await env.service.listSpaceConnections(env.ctx, spaceId)).connections, []);
+    const reporting = await this.reporting(space, members);
+    return { space, members, connections, owner, agent, ...(reporting ? { reporting } : {}) };
+  }
+
+  /** Who the agent's own space reports to and who reports to it (2026-12-18), when it does either, with a name for each agent that names. */
+  private async reporting(space: Space, members: Member[]): Promise<Scene['reporting']> {
+    const { env } = this;
+    const view = await this.quietly(() => env.service.getReporting(env.ctx, space.id), undefined);
+    if (!view || (!view.reportsTo && view.reports.length === 0)) return undefined;
+    const names = new Map(members.map((m) => [m.id, m.displayName]));
+    // The agent its reports go to is a member of the space reported to, which this agent visits and so may list.
+    const to = view.reportsTo?.to;
+    if (to && !names.has(to)) {
+      for (const m of await this.quietly(() => env.service.listMembers(env.ctx, view.reportsTo!.spaceId), [])) names.set(m.id, m.displayName);
+    }
+    return { view, names };
   }
 
   /** One turn of the loop, run to its end: a mention's in its thread, or a wake-up's in none. */
@@ -216,13 +238,14 @@ class SpaceAgentConnector implements RunningConnector {
     input: { threadRootId?: string; input: string; previousTurnId?: string; activity(line: string): void; signal: AbortSignal },
   ): Promise<{ turnId: string; outcome: Awaited<ReturnType<TurnRuntime['advanceTurn']>['outcome']> }> {
     const { env } = this;
-    const { space, members, connections, owner, agent } = scene;
+    const { space, members, connections, owner, agent, visiting, reporting } = scene;
     const repo = new StoreTurnRepo(this.store, space.id);
     const credential = await env.credential().catch(() => undefined);
     const search = this.models.search?.bind(this.models);
     const tools = spaceAgentTools({
       env,
       spaceId: space.id,
+      ...(visiting ? { filesSpaceId: visiting.home.spaceId } : {}),
       turnRepo: repo,
       ...(search ? { search: (request: WebSearchRequest, signal: AbortSignal) => search(credential, request, signal) } : {}),
       ...(input.threadRootId ? { threadRootId: input.threadRootId } : {}),
@@ -236,7 +259,7 @@ class SpaceAgentConnector implements RunningConnector {
       agentResolver: {
         resolve: async () => ({
           agentId: agent.id,
-          systemPrompt: systemPrompt({ agent, space, orgName: env.service.org.name, members, connections, ...(owner ? { owner } : {}), webSearch: search !== undefined }),
+          systemPrompt: systemPrompt({ agent, space, orgName: env.service.org.name, members, connections, ...(owner ? { owner } : {}), webSearch: search !== undefined, ...(visiting ? { visiting } : {}), ...(reporting ? { reporting } : {}) }),
           model: this.models.descriptor,
           tools: tools.descriptors,
         }),

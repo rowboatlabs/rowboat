@@ -251,6 +251,19 @@ export const SpaceEvent = z.discriminatedUnion('type', [
     space: Space,
     by: Attribution.optional(),
   }),
+  /**
+   * The space was told which space it reports to, or to report to none
+   * (api.ts setReportsTo, 2026-12-18): the full row, whose `reportsTo` says
+   * which, plus who did it. `by` is absent when Harbor cleared it because
+   * the space it reported to was deleted. The visitors it brings or sends
+   * away are `membership` events of their own. Clients older than it skip
+   * the event.
+   */
+  z.object({
+    type: z.literal('space_reports_to_changed'),
+    space: Space,
+    by: Attribution.optional(),
+  }),
   // November 9–24 logs retain their offsets on replay after orgs return.
   z.object({ type: z.literal('role_changed'), membership: Membership, by: Attribution }),
   z.object({ type: z.literal('agent_access_changed'), membership: Membership, by: Attribution }),

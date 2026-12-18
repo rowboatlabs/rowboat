@@ -5,6 +5,7 @@ import { HarborError } from '../errors.js';
 import { canGiveNewSpaceAgent, canSetSpaceAgent, enforce } from '../policy.js';
 import type { Feed } from './feed.js';
 import type { ActorCtx, Kernel } from './kernel.js';
+import type { Reporting } from './reporting.js';
 import type { Spaces } from './spaces.js';
 
 // The space agent's switch (spec §8 The space agent, 2026-12-02): an org admin
@@ -42,6 +43,7 @@ export class SpaceAgents {
     private readonly k: Kernel,
     private readonly spaces: Spaces,
     private readonly feed: Feed,
+    private readonly reporting: Reporting,
   ) {}
 
   attach(deps: SpaceAgentDeps): void {
@@ -108,6 +110,8 @@ export class SpaceAgents {
         return (await this.k.store.getSpace(space.id)) ?? space;
       }
       deps.added(agent);
+      // A space that reports to another, or is reported to, sends its new agent to visit (2026-12-18, core/reporting.ts).
+      await this.reporting.agentTurnedOn(space.id, by).catch((err) => console.error(`[harbor] space agent ${agent.id} could not visit the spaces around its own:`, err));
       await this.welcome(updated, agent, ctx.memberId).catch((err) => console.error(`[harbor] space agent ${agent.id} could not say hello:`, err));
       return updated;
     } catch (err) {

@@ -271,7 +271,7 @@ export class Calendar {
         await this.k.appendNext(spaceId, this.k.now(), { type: 'calendar_entry', entry: threaded, action: 'updated', by });
       }
       return this.feed.postWithin(ctx, space, { ...message, threadRoot }, {}, batch);
-    });
+    }, { visitor: 'allow' });
     this.feed.settle(space, batch);
     return result;
   }

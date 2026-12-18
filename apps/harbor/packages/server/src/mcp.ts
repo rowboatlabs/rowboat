@@ -644,6 +644,12 @@ async function dispatch(
       const a = args as { spaceId: string; dri: string | null; charter?: string };
       return { space: await service.setAutonomy(ctx, a.spaceId, { dri: a.dri, ...(a.charter ? { charter: a.charter } : {}), ...attribution }) };
     }
+    case 'set_reports_to': {
+      const a = args as { spaceId: string; reportsTo: string | null; agent?: string };
+      return { space: await service.setReportsTo(ctx, a.spaceId, { spaceId: a.reportsTo, ...(a.agent ? { agent: a.agent } : {}), ...attribution }) };
+    }
+    case 'read_reporting':
+      return service.getReporting(ctx, (args as { spaceId: string }).spaceId);
     case 'read_chart':
       return service.getChart(ctx);
     case 'propose_chart': {

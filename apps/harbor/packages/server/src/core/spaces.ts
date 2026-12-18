@@ -16,6 +16,7 @@ import { randomBytes } from 'node:crypto';
 import type { z } from 'zod';
 import type { BlobStore } from '../blobs.js';
 import { autonomousSpaceChanged, driLeft } from './autonomy.js';
+import { detachReporting, publishVisits } from './reporting.js';
 import { chartSpaceChanged, defaultSpaceChanged, vacateOnLeave } from './positions.js';
 import { HarborError } from '../errors.js';
 import { browsesOrg, canAddMembers, canAddToSpace, canCreateSpace, canInviteGuest, canSelfJoin, canSetGuest, canArchiveSpace, canBind, canRemoveConnectionMember, canRemoveSpaceAgent, canDeleteSpace, canChangeMembership, canEditProfile, canInvite, canJoinSpace, canListOnInvite, canReachMember, canReachPersonalAgent, canRemoveFromOrg, canRemoveFromSpace, canRenameSpace, canSetDefaultSpace, canSetOrgSettings, canSetRole, canSetSpaceVisibility, canSignIn, canWriteSpace, enforce } from '../policy.js';
@@ -347,6 +348,8 @@ export class Spaces {
     const space = await this.k.requireMember(ctx, spaceId);
     enforce(canDeleteSpace(await this.me(ctx), space));
     const at = this.k.now();
+    // Whoever reported to it reports to none, and its visits end, each said on the log of a space that stays (2026-12-18, core/reporting.ts).
+    publishVisits(this.k, await detachReporting(this.k, spaceId, at), ctx.memberId, at);
     const { hashes, told } = await this.k.lockedAs(ctx, spaceId, async () => {
       const current = (await this.k.store.getSpace(spaceId)) ?? space;
       // An open space may be open in anyone's window, member or not; a
@@ -523,7 +526,7 @@ export class Spaces {
     enforce(canRemoveFromSpace(await this.me(ctx), space, memberId));
     const target = await this.k.store.getMember(memberId);
     enforce(canRemoveConnectionMember(target));
-    enforce(canRemoveSpaceAgent(target));
+    enforce(canRemoveSpaceAgent(target, await this.k.store.getMembership(spaceId, memberId)));
     const by = this.k.attributionOf(ctx, input);
     const at = this.k.now();
     const removed = await this.k.lockedAs(ctx, spaceId, () => this.removeMembershipLocked(spaceId, memberId, by, at), { archived: 'allow' });

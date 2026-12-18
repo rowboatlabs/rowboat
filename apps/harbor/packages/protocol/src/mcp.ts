@@ -5,6 +5,7 @@ import { ActivityKind, NewPoll, ThreadListing } from './api.js';
 import { CalendarEntryPatch, CalendarOccurrence, NewCalendarEntry } from './calendar.js';
 import { NewTask, TaskPatch, TaskRefInfo } from './task.js';
 import { CHARTER_MAX, ChartTemplateId } from './chart.js';
+import { Reporting } from './reporting.js';
 import {
   Asset,
   ChangeSet,
@@ -974,6 +975,30 @@ export const setAutonomy = tool({
   output: z.object({ space: Space }),
 });
 
+// --- spaces that report to spaces (2026-12-18, "channel agents joining other channels") ---
+
+export const setReportsTo = tool({
+  name: 'set_reports_to',
+  description:
+    'Name the shared space a space reports to (`reportsTo`), or pass reportsTo: null for it to report to none. Only ' +
+    'a person who is an org admin and a member of both spaces may. While it is set, each of the two spaces\' own ' +
+    'agents is in the other as a visitor: it reads that space and posts messages there, and nothing else. Pass ' +
+    '`agent` to pick the agent in the space reported to that reports go to (a team agent that is a member of it); ' +
+    'without it, that space\'s own agent.',
+  input: z.object({ spaceId: SpaceId, reportsTo: SpaceId.nullable(), agent: MemberId.optional() }),
+  output: z.object({ space: Space }),
+});
+
+export const readReporting = tool({
+  name: 'read_reporting',
+  description:
+    'Who a space reports to and who reports to it. `reportsTo` is the space it reports to, with `to`, the agent ' +
+    'reports go to there as it stands now. `reports` are the spaces that report to it, each with its own `agent`. ' +
+    'A space you cannot read is given by its id alone. For any member of the space.',
+  input: z.object({ spaceId: SpaceId }),
+  output: Reporting,
+});
+
 export const readChart = tool({
   name: 'read_chart',
   description:
@@ -1481,6 +1506,8 @@ export const mcpTools = [
   updateTask,
   takeTask,
   setAutonomy,
+  setReportsTo,
+  readReporting,
   readChart,
   proposeChart,
   listTopics,
@@ -1538,6 +1565,8 @@ export const spaceWorkWithheldToolNames: ReadonlySet<string> = new Set([
   setSpaceAgent.name, updateProfile.name, createSpace.name, deleteSpace.name, renameSpace.name, archiveSpace.name, unarchiveSpace.name,
   setSpaceVisibility.name, setDefaultSpace.name, joinSpace.name, browseSpaces.name, leaveSpace.name, openDirect.name,
   removeOrgMember.name, setMemberRole.name, setMemberGuest.name, getOrgSettings.name, setInvitePolicy.name,
+  // Naming who a space reports to is a person's, an org admin's (2026-12-18).
+  setReportsTo.name,
   setSpaceGraph.name, createConnection.name, authorizeConnection.name, updateConnection.name, deleteConnection.name, markAllRead.name,
 ]);
 
@@ -1569,6 +1598,7 @@ export const readOnlyMcpToolNames: ReadonlySet<string> = new Set([
   listMyTasks.name,
   readTask.name,
   readChart.name,
+  readReporting.name,
   readAsset.name,
   assetHistory.name,
   diff.name,

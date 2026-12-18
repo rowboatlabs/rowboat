@@ -546,6 +546,8 @@ export interface Store {
   // membership
   getMembership(spaceId: string, memberId: string): Promise<Membership | undefined>;
   listMemberships(spaceId: string): Promise<Membership[]>;
+  /** The spaces that report to this one (Space.reportsTo, 2026-12-18), oldest first. */
+  listSpacesReportingTo(spaceId: string): Promise<Space[]>;
   putMembership(membership: Membership): Promise<void>;
   /** Delete the space row; every space-keyed table cascades from it (migration 039). */
   deleteSpace(spaceId: string): Promise<void>;

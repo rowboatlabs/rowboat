@@ -242,8 +242,10 @@ export function canRemoveConnectionMember(target: Member | undefined): Decision 
  * §8 The space agent, 2026-12-02): removed or deleted any other way, the
  * space would still name an agent that is gone.
  */
-export function canRemoveSpaceAgent(target: Member | undefined): Decision {
+export function canRemoveSpaceAgent(target: Member | undefined, membership?: Membership): Decision {
   if (!isSpaceAgent(target)) return null;
+  // A visitor is here because of who its space reports to (2026-12-18): that setting is the way out.
+  if (membership?.visitingFrom !== undefined) return { code: 'invalid_request', message: `${target!.displayName} is visiting from another space: change which space reports to which in that space’s settings` };
   return { code: 'invalid_request', message: `${target!.displayName} is this space’s own agent: turn it off in the space’s settings` };
 }
 
@@ -338,7 +340,74 @@ export function canInvite(actor: Member, policy: InvitePolicy): Decision {
  * listed — its membership is fixed.
  */
 export function canListOnInvite(space: Space, membership: Membership | undefined): Decision {
-  return canChangeMembership(space, 'invite') ?? canAccessSpace(space, membership);
+  // A visitor brings no one into the space it visits (2026-12-18).
+  return canChangeMembership(space, 'invite') ?? canAccessSpace(space, membership) ?? canWorkInSpace(membership);
+}
+
+// --- spaces that report to spaces (spec §5 Spaces that report to spaces, 2026-12-18) ---
+
+/**
+ * What a visitor may not do (2026-12-18, "channel agents joining other
+ * channels" in rowboat, Arjun: "it shouldn't assume that it should do work
+ * in this parent channel as well"). A space's own agent is in the space its
+ * own reports to, and in the ones that report to its own, to read them and
+ * to talk there: it posts, reacts and edits its own messages. Its work, the
+ * files, tasks, calendar and connected apps, is at home. Asked by the space
+ * lock for every member's act (kernel.ts lockedAs), so a write path added
+ * later is refused until it says a visitor may; the refusal tells the agent
+ * where to go instead.
+ */
+export function canWorkInSpace(membership: Membership | undefined): Decision {
+  if (membership?.visitingFrom === undefined) return null;
+  return { code: 'forbidden', message: 'you are a visitor in this space, the agent of another: here you read and post messages. Do this in your own space instead' };
+}
+
+/** A task is work, so it is not given to a visitor: it is asked by mention, and opens the task in its own space. */
+export function canBeGivenTask(member: Member | undefined, membership: Membership | undefined): Decision {
+  if (membership?.visitingFrom === undefined) return null;
+  return { code: 'invalid_request', message: `${member?.displayName ?? 'that agent'} is a visitor in this space, the agent of another: mention it with what you need, and it opens the task in its own space` };
+}
+
+/**
+ * Who says which space a space reports to: a person who is an org admin and
+ * a member of both (2026-12-18). It puts each space's own agent in the other
+ * to read it, and an admin already decides whether a space has an agent at
+ * all (canSetSpaceAgent); being in both, they open nothing they cannot read
+ * themselves. Clearing asks for the reporting space alone, since the admin
+ * may have left the other. `target` is the space to report to, absent when
+ * clearing.
+ */
+export function canSetReportsTo(
+  actor: Member | undefined,
+  space: Space,
+  target?: { space: Space; membership: Membership | undefined },
+): Decision {
+  if (space.kind === 'direct') return { code: 'invalid_request', message: 'a direct message reports to no space' };
+  if (actor?.kind !== 'human' || actor.role !== 'admin') return { code: 'forbidden', message: 'only an org admin can say which space a space reports to' };
+  if (!target) return null;
+  if (space.archived) return { code: 'invalid_request', message: 'this space is archived' };
+  if (target.space.id === space.id) return { code: 'invalid_request', message: 'a space does not report to itself' };
+  if (target.space.kind === 'direct') return { code: 'invalid_request', message: 'a space reports to a shared space, not a direct message' };
+  if (target.space.archived) return { code: 'invalid_request', message: `${target.space.name} is archived` };
+  if (!target.membership) return { code: 'forbidden', message: 'you are not a member of the space to report to: an admin in both spaces sets this' };
+  return null;
+}
+
+/**
+ * The agent a space's reports go to, when one is picked (2026-12-18, Arjun:
+ * "optionally an agent within the channel to report to"): a member of the
+ * space reported to that anyone there can ask. Not a personal agent, which
+ * answers only its owner; not a connection, which takes no requests; not a
+ * visitor, which is there to read; and not the reporting space's own agent.
+ */
+export function canBeReportedTo(agent: Member | undefined, agentId: string, membership: Membership | undefined, reporting: Pick<Space, 'agentId'>): Decision {
+  if (!agent || agent.removedAt || agent.deactivatedAt) return { code: 'invalid_request', message: `no member ${agentId} in this org` };
+  if (agent.kind !== 'agent') return { code: 'invalid_request', message: `${agent.displayName} is a person: a space reports to an agent` };
+  if (agent.personal === true) return { code: 'invalid_request', message: `${agent.displayName} is a personal agent: it answers only its owner` };
+  if (isConnectionMember(agent)) return { code: 'invalid_request', message: `${agent.displayName} is a connection: it only posts updates` };
+  if (agent.id === reporting.agentId) return { code: 'invalid_request', message: `${agent.displayName} is this space’s own agent: it reports, it is not reported to` };
+  if (!membership || membership.visitingFrom !== undefined) return { code: 'invalid_request', message: `${agent.displayName} is not a member of the space to report to` };
+  return null;
 }
 
 /**

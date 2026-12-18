@@ -747,6 +747,15 @@ export const Space = z.object({
    * space has none, as every space before it and every DM.
    */
   agentId: MemberId.optional(),
+  /**
+   * The space this one reports to (2026-12-18, "channel agents joining other
+   * channels" in rowboat; reporting.ts): a shared space an admin names, and
+   * optionally the agent in it this space's agent reports to. While it is
+   * set, each of the two spaces' own agents is in the other as a visitor
+   * (Membership.visitingFrom). Absent: the space reports to none, as every
+   * space before it. A reader who is not in that space is told its id alone.
+   */
+  reportsTo: z.object({ spaceId: SpaceId, agent: MemberId.optional() }).optional(),
 });
 export type Space = z.infer<typeof Space>;
 
@@ -754,6 +763,14 @@ export const Membership = z.object({
   spaceId: SpaceId,
   memberId: MemberId,
   joinedAt: z.iso.datetime(),
+  /**
+   * Set on a visitor (2026-12-18, reporting.ts): a space's own agent, in a
+   * space its own reports to or one that reports to its own, and the space
+   * it is the agent of. A visitor reads the space and posts messages in it,
+   * and nothing else. Harbor makes and ends a visit; nobody adds or removes
+   * a visitor by hand. Absent on every other membership.
+   */
+  visitingFrom: SpaceId.optional(),
 });
 export type Membership = z.infer<typeof Membership>;
 
