@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Archive, Bold, BookUser, CheckCheck, FileText, Forward, Italic, Link as LinkIcon, List, ListOrdered, Mail, Paperclip, Quote, Redo2, RefreshCw, Reply, ReplyAll, Send, SlidersHorizontal, Sparkles, SquarePen, Star, StarOff, Strikethrough, Trash2, Undo2, X } from 'lucide-react'
+import { Archive, Bold, BookUser, CheckCheck, Clock, FileText, Forward, Italic, Link as LinkIcon, List, ListOrdered, Mail, Paperclip, Quote, Redo2, RefreshCw, Reply, ReplyAll, Send, SlidersHorizontal, Sparkles, SquarePen, Star, StarOff, Strikethrough, Trash2, Undo2, X } from 'lucide-react'
 import { useEditor, EditorContent, type Editor } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import Link from '@tiptap/extension-link'
@@ -8,6 +8,7 @@ import type { blocks } from '@x/shared'
 import { cn } from '@/lib/utils'
 import { toast } from '@/components/kit/toast'
 import { formatSnoozeTime } from '@/lib/email-snooze'
+import { scheduleOptions } from '@/lib/email-schedule'
 import { emailCommands, keyEvents, type EmailCommand } from '@/lib/email-commands'
 import { EmailCommandPalette } from '@/components/email-command-palette'
 import { instantSearch, mergeSearchResults } from '@/lib/email-instant-search'
@@ -1248,6 +1249,10 @@ const ComposeBox = memo(function ComposeBox({
   // That was rare while the body needed a click; with `r` focusing it, it is
   // every reply. True when the composer handled it.
   const escapeRef = useRef<() => boolean>(() => false)
+  // Schedule send (2026-12-18): Mod+Shift+Enter or the Schedule button opens
+  // the picker; the Tiptap key handler reaches it through this ref.
+  const [scheduleOpen, setScheduleOpen] = useState(false)
+  const scheduleRef = useRef<() => void>(() => {})
 
   // Snippets (2026-12-18): `;` at the start of a word, Mod+; anywhere in the
   // composer, or the toolbar button opens the palette. A `;` that opened it
@@ -1279,6 +1284,10 @@ const ComposeBox = memo(function ComposeBox({
       handleKeyDown: (view, event) => {
         if ((event.metaKey || event.ctrlKey) && event.key === 'Enter' && !event.shiftKey) {
           sendRef.current()
+          return true
+        }
+        if ((event.metaKey || event.ctrlKey) && event.key === 'Enter' && event.shiftKey) {
+          scheduleRef.current()
           return true
         }
         if (event.key === 'Escape' && escapeRef.current()) return true
@@ -1761,6 +1770,63 @@ const ComposeBox = memo(function ComposeBox({
     }
   }
   sendRef.current = () => { void sendInGmail() }
+  scheduleRef.current = () => { if (!sending) setScheduleOpen(true) }
+
+  // The draft is saved to the mailbox first (nothing is lost whatever this
+  // machine does next), then queued in core to send at `sendAt`.
+  const scheduleInGmail = async (sendAt: Date) => {
+    setScheduleOpen(false)
+    if (!editor || sending) return
+    const text = editor.getText().trim()
+    if (!text) { toast.error(isNew ? 'Message is empty.' : 'Draft is empty.'); return }
+    if (toList.length === 0) { toast.error('Add at least one recipient.'); return }
+    sentRef.current = true
+    if (autosaveTimer.current) window.clearTimeout(autosaveTimer.current)
+    setSending(true)
+    await waitForSaveIdle()
+    try {
+      const draft = buildDraftPayload()
+      if (!draft) throw new Error('Draft is empty.')
+      const saved = await window.ipc.invoke('gmail:saveDraft', { ...draft, draftId: draftIdRef.current })
+      if (saved.error || !saved.draftId) throw new Error(saved.error ?? 'Could not save the draft.')
+      draftIdRef.current = saved.draftId
+      const result = await window.ipc.invoke('gmail:scheduleSend', {
+        payload: {
+          threadId: draft.threadId,
+          to: toList.join(', '),
+          cc: draft.cc,
+          bcc: draft.bcc,
+          subject: draft.subject || '(No subject)',
+          bodyHtml: draft.bodyHtml,
+          bodyText: draft.bodyText,
+          inReplyTo: draft.inReplyTo,
+          references: draft.references,
+          attachments: draft.attachments,
+        },
+        sendAt: sendAt.toISOString(),
+        draftId: saved.draftId,
+      })
+      if (!result.ok || !result.id) throw new Error(result.error ?? 'Could not schedule it.')
+      analytics.emailScheduled()
+      const id = result.id
+      toast(`Scheduled for ${formatSnoozeTime(sendAt, new Date())}`, {
+        description: 'It waits in Drafts until then.',
+        action: {
+          label: 'Cancel',
+          onClick: () => {
+            void window.ipc.invoke('gmail:cancelScheduled', { id }).then(() => toast('Schedule cancelled. The message is in Drafts.'))
+          },
+        },
+      })
+      closedRef.current = true
+      onClose()
+    } catch (err) {
+      sentRef.current = false
+      toast.error(`Could not schedule: ${err instanceof Error ? err.message : String(err)}`)
+    } finally {
+      setSending(false)
+    }
+  }
   // The modal composer closes through Radix's own Escape; the inline one here.
   escapeRef.current = () => {
     if (isModal) return false
@@ -1796,6 +1862,12 @@ const ComposeBox = memo(function ComposeBox({
       // Deferred one tick: a recipient field may have just committed a
       // half-typed address, and send must read the re-rendered list.
       window.setTimeout(() => sendRef.current(), 0)
+      return
+    }
+    if (mod && e.shiftKey && e.key === 'Enter') {
+      e.preventDefault()
+      e.stopPropagation()
+      scheduleRef.current()
       return
     }
     if (mod && !e.shiftKey && e.key === ';') {
@@ -2023,6 +2095,25 @@ const ComposeBox = memo(function ComposeBox({
             {sending ? <Spinner size="md" /> : <Send className="size-4" />}
             {sending ? 'Sending…' : 'Send'}
           </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => scheduleRef.current()}
+            disabled={sending}
+            tooltip={`Send later (${isMac ? '⌘⇧↵' : 'Ctrl+Shift+Enter'})`}
+          >
+            <Clock className="size-4" />
+            Schedule
+          </Button>
+          <SnoozePicker
+            open={scheduleOpen}
+            onOpenChange={(open) => { if (!open) { setScheduleOpen(false); editor?.commands.focus() } }}
+            title="Send later…"
+            optionsFor={scheduleOptions}
+            submitLabel="Schedule"
+            onPick={(when) => { void scheduleInGmail(when) }}
+          />
           <Button
             type="button"
             variant="outline"
@@ -2697,6 +2788,7 @@ function ShortcutsHelpDialog({ open, onOpenChange }: { open: boolean; onOpenChan
               <ShortcutRow combo={[mod, 'Shift', 'C']} label="Add Cc" />
               <ShortcutRow combo={[mod, 'Shift', 'B']} label="Add Bcc" />
               <ShortcutRow combo={[';']} alt={[mod, ';']} label="Insert a snippet" />
+              <ShortcutRow combo={[mod, 'Shift', 'Enter']} label="Send later" />
               <ShortcutRow combo={['Esc']} label="Close (saves draft)" />
             </ShortcutSection>
           </div>
@@ -2915,6 +3007,22 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
     })
   }, [])
 
+  // Scheduled sends (core knowledge/email/scheduled.ts), shown on their drafts.
+  type ScheduledSendInfo = { id: string; sendAt: string; draftId?: string; status: 'scheduled' | 'sending' | 'failed'; error?: string }
+  const [scheduled, setScheduled] = useState<ScheduledSendInfo[]>([])
+  const loadScheduled = useCallback(async () => {
+    try {
+      const res = await window.ipc.invoke('gmail:getScheduled', {})
+      setScheduled(res.sends)
+    } catch (err) {
+      console.warn('[Email] scheduled list failed:', err)
+    }
+  }, [])
+  const scheduledByDraft = useMemo(
+    () => new Map(scheduled.filter((s) => s.draftId).map((s) => [s.draftId!, s])),
+    [scheduled],
+  )
+
   const loadDrafts = useCallback(async () => {
     setDraftsLoading(true)
     setDraftsError(null)
@@ -2931,8 +3039,38 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
 
   // Load drafts when the Drafts view is opened.
   useEffect(() => {
-    if (view === 'drafts') void loadDrafts()
-  }, [view, loadDrafts])
+    if (view === 'drafts') {
+      void loadDrafts()
+      void loadScheduled()
+    }
+  }, [view, loadDrafts, loadScheduled])
+
+  // Opening a scheduled draft to edit it takes it off the schedule (as
+  // Superhuman does): the queued copy would otherwise go out without the edits.
+  const openDraft = useCallback((thread: GmailThread) => {
+    const pending = thread.draftId ? scheduledByDraft.get(thread.draftId) : undefined
+    if (pending) {
+      void window.ipc.invoke('gmail:cancelScheduled', { id: pending.id }).then(() => {
+        void loadScheduled()
+        toast('Unscheduled while you edit. Schedule it again when you’re done.')
+      })
+    }
+    setEditingDraft(thread)
+  }, [scheduledByDraft, loadScheduled])
+
+  const cancelScheduledAction = useCallback(async (id: string) => {
+    const res = await window.ipc.invoke('gmail:cancelScheduled', { id })
+    if (!res.ok) toast.error(`Could not cancel: ${res.error ?? 'unknown error'}`)
+    else toast('Schedule cancelled. The message stays in Drafts.')
+    void loadScheduled()
+  }, [loadScheduled])
+
+  const retryScheduledAction = useCallback(async (id: string) => {
+    const res = await window.ipc.invoke('gmail:retryScheduled', { id })
+    if (!res.ok) toast.error(`Could not retry: ${res.error ?? 'unknown error'}`)
+    else toast('Sending again within a minute.')
+    void loadScheduled()
+  }, [loadScheduled])
 
   // Debounced full-mailbox search. Each keystroke bumps an epoch so stale
   // responses are ignored; an empty query clears results.
@@ -2968,6 +3106,9 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
   const deleteDraftAction = useCallback(async (thread: GmailThread) => {
     const id = thread.draftId
     if (!id) return
+    // A deleted draft must not still go out on schedule.
+    const pending = scheduledByDraft.get(id)
+    if (pending) void window.ipc.invoke('gmail:cancelScheduled', { id: pending.id }).then(() => loadScheduled())
     // Slide the row out before dropping it from the list.
     markLeaving(id, true)
     await new Promise((resolve) => window.setTimeout(resolve, ROW_LEAVE_MS))
@@ -2979,13 +3120,14 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
       toast.error(`Could not delete draft: ${err instanceof Error ? err.message : String(err)}`)
       void loadDrafts()
     }
-  }, [loadDrafts, markLeaving])
+  }, [loadDrafts, markLeaving, scheduledByDraft, loadScheduled])
 
   // Closing the draft composer may have edited/sent/deleted it — refresh.
   const closeDraftEditor = useCallback(() => {
     setEditingDraft(null)
     void loadDrafts()
-  }, [loadDrafts])
+    void loadScheduled()
+  }, [loadDrafts, loadScheduled])
 
   useEffect(() => {
     let cancelled = false
@@ -3489,6 +3631,8 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
   useEffect(() => {
     const cleanup = window.ipc.on('workspace:didChange', (event) => {
       // email_snoozes.json decides which cached threads the inbox shows.
+      // The send loop rewrites email_scheduled.json as it sends.
+      if (event.type !== 'moved' && event.type !== 'bulkChanged' && event.path === 'email_scheduled.json') void loadScheduled()
       const matches = (p: string) => p.startsWith('inbox_lists/') || p === 'email_snoozes.json'
       switch (event.type) {
         case 'created':
@@ -3508,7 +3652,7 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
       cleanup()
       if (reloadDebounceRef.current) clearTimeout(reloadDebounceRef.current)
     }
-  }, [triggerLiveReload])
+  }, [triggerLiveReload, loadScheduled])
 
   // When the user closes the open thread or the compose-new modal, if updates
   // arrived while it was open, flush them now.
@@ -3867,7 +4011,7 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
           const focused = focusedIndex >= 0 ? visibleList[focusedIndex] : undefined
           if (!focused) return
           e.preventDefault()
-          if (listMode === 'drafts') setEditingDraft(focused)
+          if (listMode === 'drafts') openDraft(focused)
           else toggleThread(focused)
           return
         }
@@ -3924,7 +4068,7 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
     visibleList, focusedThreadId, selectedThreadId, query, listMode, anyModalOpen,
     activeThreadComposing, rowIdOf, toggleThread, markThreadReadAction,
     archiveThreadAction, trashThreadAction, setImportanceAction, important.threads,
-    undoLastThreadAction, openSnoozePicker, selectRail,
+    undoLastThreadAction, openSnoozePicker, selectRail, openDraft,
   ])
 
   // ── Command palette (Mod+K) ─────────────────────────────────────────────────
@@ -4065,23 +4209,39 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
     const rowId = thread.draftId || thread.threadId
     const isFocused = rowId === focusedThreadId
     const isLeaving = leavingThreadIds.has(rowId)
+    const pendingSend = thread.draftId ? scheduledByDraft.get(thread.draftId) : undefined
     return (
       <div key={rowId} className={cn('gmail-row-group', 'gmail-row-group-cv', isLeaving && 'gmail-row-group-leaving')}>
         <div className="gmail-row-shell" data-thread-id={rowId}>
           {/* Exception (kit/button): the inbox row, whose grid and j/k cursor ring are one design in App.css (.gmail-row). */}
           <Pressable
             className={cn('gmail-row', isFocused && 'gmail-row-focused')}
-            onClick={() => setEditingDraft(thread)}
+            onClick={() => openDraft(thread)}
           >
             <span className="gmail-row-dot" aria-hidden />
             <span className="gmail-row-sender">To: {recipient}</span>
             <span className="gmail-row-content">
               <strong>{thread.subject || '(No subject)'}</strong>
               <span>{snippet(thread.gmail_draft || thread.latest_email)}</span>
+              {pendingSend && (
+                <span className={cn('gmail-row-chip', pendingSend.status === 'failed' ? 'gmail-row-chip-waiting' : 'gmail-row-chip-ready')} title={pendingSend.error}>
+                  {pendingSend.status === 'failed' ? 'Not sent' : `Scheduled · ${formatSnoozeTime(new Date(pendingSend.sendAt), new Date())}`}
+                </span>
+              )}
             </span>
             <span className="gmail-row-date">{formatInboxTime(thread.date)}</span>
           </Pressable>
           <div className="gmail-row-actions" onMouseDown={stop} onClick={stop}>
+            {pendingSend?.status === 'failed' && (
+              <IconButton tooltip={`Retry sending${pendingSend.error ? ` (${pendingSend.error})` : ''}`} label="Retry sending" onClick={(e) => { stop(e); void retryScheduledAction(pendingSend.id) }}>
+                <Send size={15} />
+              </IconButton>
+            )}
+            {pendingSend && (
+              <IconButton tooltip="Cancel schedule (keeps the draft)" label="Cancel schedule" onClick={(e) => { stop(e); void cancelScheduledAction(pendingSend.id) }}>
+                <Clock size={15} />
+              </IconButton>
+            )}
             <IconButton
               variant="destructive-ghost"
               tooltip="Delete draft"

@@ -55,6 +55,10 @@ export function emailCommands(ctx: EmailCommandContext, isMac: boolean): EmailCo
   if (ctx.inComposer) {
     return [
       { id: 'snippet', group: 'Compose', label: 'Insert snippet', keywords: ['template', 'canned'], badge: [mod, ';'], run: { keys: [k(';', { mod: true })], in: 'composer' } },
+      {
+        id: 'schedule', group: 'Compose', label: 'Send later…', keywords: ['schedule', 'delay', 'tomorrow'],
+        badge: [mod, 'Shift', 'Enter'], run: { keys: [k('Enter', { mod: true, shift: true })], in: 'composer' },
+      },
       appSearch,
     ]
   }

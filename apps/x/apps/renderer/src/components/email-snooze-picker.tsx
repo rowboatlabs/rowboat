@@ -5,7 +5,7 @@ import { Command, CommandItem, CommandList } from '@/components/kit/command'
 import { Input } from '@/components/kit/input'
 import { Dialog, DialogContent, DialogTitle } from '@/components/kit/dialog'
 import { Keys } from '@/components/keys'
-import { formatSnoozeTime, parseCustomSnooze, snoozeOptions, toDateTimeLocal } from '@/lib/email-snooze'
+import { formatSnoozeTime, parseCustomSnooze, snoozeOptions, toDateTimeLocal, type SnoozeOption } from '@/lib/email-snooze'
 
 // The `h` picker (2026-12-18, Superhuman-style snooze): quick picks, chosen
 // with ↑/↓ and Enter (the kit's Command) or their number key, and a custom
@@ -13,6 +13,10 @@ import { formatSnoozeTime, parseCustomSnooze, snoozeOptions, toDateTimeLocal } f
 type PickerProps = {
   /** Set when the thread is already snoozed (the Snoozed view). */
   snoozedUntil?: string | null
+  /** The same picker for another "when" (schedule send, 2026-12-18): its title, picks and button. */
+  title?: string
+  optionsFor?: (now: Date) => SnoozeOption[]
+  submitLabel?: string
   onPick: (until: Date) => void
   onUnsnooze?: () => void
 }
@@ -23,7 +27,13 @@ export function SnoozePicker({ open, onOpenChange, ...props }: PickerProps & {
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent size="sm" aria-describedby={undefined} className="font-sans">
+      <DialogContent
+        size="sm"
+        aria-describedby={undefined}
+        className="font-sans"
+        // Keys stay in here: a composer around this picker (schedule send) sends on Mod+Enter.
+        onKeyDown={(event) => event.stopPropagation()}
+      >
         {/* Dialog content unmounts on close, so each open starts fresh. */}
         <PickerBody {...props} />
       </DialogContent>
@@ -31,12 +41,12 @@ export function SnoozePicker({ open, onOpenChange, ...props }: PickerProps & {
   )
 }
 
-function PickerBody({ snoozedUntil, onPick, onUnsnooze }: PickerProps) {
+function PickerBody({ snoozedUntil, title = 'Snooze until…', optionsFor = snoozeOptions, submitLabel = 'Snooze', onPick, onUnsnooze }: PickerProps) {
   // "Now" is fixed for as long as the picker is open, so the list holds still.
   const [now] = useState(() => new Date())
   const [custom, setCustom] = useState(() => toDateTimeLocal(new Date(now.getTime() + 60 * 60 * 1000)))
 
-  const options = useMemo(() => snoozeOptions(now), [now])
+  const options = useMemo(() => optionsFor(now), [now, optionsFor])
   const customDate = parseCustomSnooze(custom, now)
   const rows = options.length + (onUnsnooze ? 1 : 0)
 
@@ -57,7 +67,7 @@ function PickerBody({ snoozedUntil, onPick, onUnsnooze }: PickerProps) {
   return (
     <div className="flex flex-col gap-3">
       <DialogTitle className="text-lg font-semibold">
-        {snoozedUntil ? `Snoozed until ${formatSnoozeTime(new Date(snoozedUntil), now)}` : 'Snooze until…'}
+        {snoozedUntil ? `Snoozed until ${formatSnoozeTime(new Date(snoozedUntil), now)}` : title}
       </DialogTitle>
       {/* Focusable, so the dialog focuses it on open (the first thing it can) and
           the arrows and number keys work at once; no autoFocus, so the dialog
@@ -95,13 +105,13 @@ function PickerBody({ snoozedUntil, onPick, onUnsnooze }: PickerProps) {
       >
         <Input
           type="datetime-local"
-          aria-label="Custom snooze time"
+          aria-label="Custom time"
           value={custom}
           min={toDateTimeLocal(now)}
           onChange={(event) => setCustom(event.target.value)}
           className="flex-1"
         />
-        <Button type="submit" size="sm" disabled={!customDate}>Snooze</Button>
+        <Button type="submit" size="sm" disabled={!customDate}>{submitLabel}</Button>
       </form>
     </div>
   )

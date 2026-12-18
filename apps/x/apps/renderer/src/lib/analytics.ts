@@ -174,6 +174,10 @@ export function emailSnippetInserted() {
   posthog.capture('email_snippet_inserted')
 }
 
+export function emailScheduled() {
+  posthog.capture('email_scheduled')
+}
+
 export function emailSnoozed() {
   posthog.capture('email_snoozed')
 }
