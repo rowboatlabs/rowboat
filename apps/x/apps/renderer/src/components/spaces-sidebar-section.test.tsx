@@ -131,11 +131,13 @@ describe('the chat list', () => {
         expect(names('People')).not.toContain(gone.name)
     })
 
-    it('leads with Activity and Threads, then the Agents section, and pins your link to the foot (2026-12-07: no New space button)', () => {
+    it('leads with Activity, then the Agents section, and pins your link to the foot (2026-12-07: no New space button)', () => {
         const openActivity = vi.fn()
         const openAgents = vi.fn()
-        nav({ onOpenActivity: openActivity, onOpenAgents: openAgents, onOpenThreads: vi.fn() })
-        const order = ['Activity', 'Threads', 'View all agents', 'Invite people'].map((name) => screen.getAllByRole('button', { name })[0])
+        nav({ onOpenActivity: openActivity, onOpenAgents: openAgents })
+        // Activity and Threads are one row (2026-12-18).
+        expect(screen.queryByRole('button', { name: 'Threads' })).toBeNull()
+        const order = ['Activity', 'View all agents', 'Invite people'].map((name) => screen.getAllByRole('button', { name })[0])
         for (let i = 1; i < order.length; i++) expect(order[i - 1].compareDocumentPosition(order[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
         // New space and New message are their sections' last rows, once each; the button above and its "…" went.
         expect(screen.getAllByRole('button', { name: /New space/ })).toHaveLength(1)
@@ -143,7 +145,7 @@ describe('the chat list', () => {
         expect(screen.getByRole('region', { name: 'Spaces' })).toContainElement(screen.getByRole('button', { name: /New space/ }))
         fireEvent.click(order[0])
         expect(openActivity).toHaveBeenCalledWith(org.id)
-        fireEvent.click(order[2])
+        fireEvent.click(order[1])
         expect(openAgents).toHaveBeenCalledWith(org.id)
         fireEvent.click(screen.getByRole('button', { name: 'Add an agent' }))
         expect(openAgents).toHaveBeenCalledTimes(2)
@@ -190,7 +192,7 @@ describe('the chat list', () => {
     })
 
     it('has no My tasks or Org chart rows (2026-12-07): those views open from their cards', () => {
-        nav({ onOpenActivity: vi.fn(), onOpenThreads: vi.fn() })
+        nav({ onOpenActivity: vi.fn() })
         expect(screen.queryByRole('button', { name: /My tasks/ })).toBeNull()
         expect(screen.queryByRole('button', { name: 'Org chart' })).toBeNull()
     })

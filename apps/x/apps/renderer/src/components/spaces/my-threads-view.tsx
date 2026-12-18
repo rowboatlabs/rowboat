@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Archive, Users } from 'lucide-react'
 import { THREAD_KIND_ICON } from '@/lib/spaces-thread-kind'
 import type { spaces } from '@x/shared'
@@ -47,8 +47,10 @@ function matches(thread: spaces.ThreadListing, kind: Kind, selfMemberId: string)
 
 const list = (raw: string | null) => raw?.split(',').filter(Boolean) ?? []
 
-export function MyThreadsView({ org, active = true, onOpenThread }: {
+export function MyThreadsView({ org, active = true, onOpenThread, switcher }: {
     org: OrgWithSpaces
+    /** Activity's New for you / All threads switch (2026-12-18): with it, this page is Activity's second half and is titled so. */
+    switcher?: ReactNode
     active?: boolean
     onOpenThread: (spaceId: string, rootMessageId: string) => void
 }) {
@@ -126,9 +128,10 @@ export function MyThreadsView({ org, active = true, onOpenThread }: {
         act(item, () => invokeSpace('spaces:manageTopic', { orgId: org.id, spaceId: item.spaceId, topicId: item.topic!.id, action }), 'Could not update the discussion')
 
     return (
-        <Page label="Your threads" title="Threads" count={rows.length}
+        <Page label="Your threads" title={switcher ? 'Activity' : 'Threads'} count={rows.length}
             description="Threads you started or follow, in every space. Start a session with /session and a title in any message box."
             toolbar={<>
+                {switcher}
                 <Segmented label="Show threads" value={kind} options={KINDS} onChange={setKind} />
                 <Segmented label="Show" value={state} onChange={setState}
                     options={[{ value: 'active', label: 'Active' }, { value: 'archived', label: 'Archived', count: archivedCount }]} />

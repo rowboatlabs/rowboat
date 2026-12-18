@@ -131,4 +131,10 @@ describe('your threads', () => {
         expect(await screen.findByRole('button', { name: /^old work/ })).toBeInTheDocument()
         expect(invoke).toHaveBeenCalledWith('spaces:myThreads', { orgId: 'org', archived: true })
     })
+
+    it('is the All threads half of Activity when reached from Activity (2026-12-18: one sidebar row)', () => {
+        render(<MyThreadsView org={org} onOpenThread={vi.fn()} switcher={<button type="button">New for you</button>} />)
+        expect(screen.getByText('Activity')).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: 'New for you' })).toBeInTheDocument()
+    })
 })

@@ -1995,7 +1995,7 @@ function FlyoutOrgRows({ org, activeSpace, unread, onOpenSpace, onOpenActivity, 
         // Everything for me across the org's spaces — the space rows' "for you", summed.
         let forYou = 0
         for (const [key, badge] of unread) if (key.startsWith(`${org.id}/`)) forYou += badge.forYou
-        const active = activeSpace?.orgId === org.id && activeSpace.view === 'activity'
+        const active = activeSpace?.orgId === org.id && (activeSpace.view === 'activity' || activeSpace.view === 'threads')
         return (
           <RowButton
             type="button"

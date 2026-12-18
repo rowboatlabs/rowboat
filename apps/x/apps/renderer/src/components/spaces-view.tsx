@@ -74,6 +74,9 @@ import { Keys } from '@/components/keys'
 import { SHORTCUTS } from '@/lib/shortcuts'
 import { useTitlebarTabsClearance } from '@/hooks/use-titlebar-tabs-clearance'
 import { LoadingState, PaneHeader, SectionTitle, Spinner } from '@/components/kit/page'
+import { Segmented } from '@/components/kit/segmented'
+
+const ACTIVITY_VIEWS = [{ value: 'activity', label: 'New for you' }, { value: 'threads', label: 'All threads' }] as const
 
 export { OrgMonogram } from '@/components/spaces/atoms'
 
@@ -232,6 +235,12 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
     const discovered = directory.entries.find(e => e.space.id === selection?.spaceId)
     const selectedSpace = joinedSpace ?? discovered?.space ?? null
     const member = !!joinedSpace || !!discovered?.joined
+    // Activity and Threads are one sidebar row (2026-12-18, Arjun in rowboat): its
+    // page switches between what is new for you and every thread you are in.
+    const activitySwitch = (view: 'activity' | 'threads') => selectedOrg && onOpenActivity && onOpenThreads
+        ? <Segmented label="Activity view" value={view} options={ACTIVITY_VIEWS}
+            onChange={(next) => next === 'activity' ? onOpenActivity(selectedOrg.id) : onOpenThreads(selectedOrg.id)} />
+        : undefined
     const [joining, setJoining] = useState(false)
     const joinPending = useRef(false)
     const join = async () => {
@@ -351,9 +360,8 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
                     else onSwitchSpace(selectedOrg.id, spaceId, { kind: 'discussions' })
                 }}
                 selectedThreadId={selectedSpace && railSelection.kind === 'thread' && railSelection.focus ? railSelection.rootMessageId : undefined}
-                onOpenThreads={onOpenThreads} threadsActive={selection?.view === 'threads'}
                 onOpenAgents={onOpenAgents} agentsActive={selection?.view === 'agents'}
-                onOpenActivity={onOpenActivity} activityActive={selection?.view === 'activity'}
+                onOpenActivity={onOpenActivity} activityActive={selection?.view === 'activity' || selection?.view === 'threads'}
                 open={railPinned}
                 onTogglePin={toggleRailPin}
                 peekRef={railPeekRef}
@@ -401,6 +409,7 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
                 <AgentsView key={selectedOrg.id} org={selectedOrg} />
             ) : selection?.view === 'threads' ? (
                 <MyThreadsView key={selectedOrg.id} org={selectedOrg} active={active}
+                    switcher={activitySwitch('threads')}
                     onOpenThread={(spaceId, rootMessageId) => onSwitchSpace(selectedOrg.id, spaceId, { kind: 'thread', rootMessageId })} />
             ) : selection?.view === 'tasks' ? (
                 <MyTasksView key={selectedOrg.id} org={selectedOrg} active={active}
@@ -411,7 +420,7 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
                     onOpenSpace={(spaceId, rail) => onSwitchSpace(selectedOrg.id, spaceId, rail)}
                     onOpenAgents={onOpenAgents ? () => onOpenAgents(selectedOrg.id) : undefined} />
             ) : selection?.view === 'activity' && onOpenMessage ? (
-                <ActivityView org={selectedOrg} active={active} onOpenMessage={onOpenMessage} />
+                <ActivityView org={selectedOrg} active={active} onOpenMessage={onOpenMessage} switcher={activitySwitch('activity')} />
             ) : (
                 <div className="flex flex-1 items-center justify-center p-8 text-base text-muted-foreground">
                     {selectedOrg.error ? 'This server is unreachable. Retry or sign in from the server options.' : <Button variant="outline" onClick={() => onOpenBrowse?.(selectedOrg.id)}>Browse spaces</Button>}
