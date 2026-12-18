@@ -422,7 +422,7 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
  * single section"): one row for what is new for you and every thread you are
  * in. It was two rows, Activity and Threads (2026-11-05), listing mostly the
  * same conversations since Activity became one row per conversation
- * (2026-12-17). Its page switches between the two lists. The figure is what is
+ * (2026-12-17). Its page is one list of both. The figure is what is
  * for you; with nothing for you, the threads with replies you haven't read.
  */
 function ActivityRow({ orgId, forYou, active, onOpen }: { orgId: string; forYou: number; active: boolean; onOpen: () => void }) {

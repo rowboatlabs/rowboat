@@ -59,7 +59,8 @@ beforeEach(() => {
     })
     ;(window as unknown as { ipc: unknown }).ipc = { invoke, on: () => () => {} }
 })
-afterEach(cleanup)
+// The page keeps its filters in storage: a test that picks one must not narrow the next.
+afterEach(() => { cleanup(); window.localStorage.clear() })
 
 describe('labels', () => {
     const names = new Map([['harsh', 'Harsh'], ['arjun', 'Arjun']])
@@ -124,7 +125,7 @@ describe('ActivityView', () => {
         expect(screen.getByRole('button', { name: 'Open thread' })).toBeTruthy()
     })
 
-    it('tabs file what is loaded and ask the org nothing; unread-only asks again', async () => {
+    it('pills file what is loaded and ask the org nothing; Unread asks again', async () => {
         render(<ActivityView org={org} onOpenMessage={vi.fn()} />)
         await screen.findByText('hey @Ramnique look')
         const calls = () => invoke.mock.calls.filter(([channel]) => channel === 'spaces:getActivity').length
@@ -136,11 +137,62 @@ describe('ActivityView', () => {
         fireEvent.click(tab(/Agent updates/))
         expect(screen.getByText('done')).toBeTruthy()
         expect(screen.queryByText('hey @Ramnique look')).toBeNull()
-        fireEvent.click(tab(/FYI/))
-        expect(screen.getByText('got a minute?')).toBeTruthy()
         expect(calls()).toBe(1)
-        fireEvent.click(screen.getByLabelText('Unread only'))
+        // 2026-12-18: "Unread only" was a switch; it is a pill, and FYI went.
+        expect(within(screen.getByRole('group', { name: 'Show' })).queryByRole('button', { name: /FYI/ })).toBeNull()
+        fireEvent.click(tab(/Unread/))
         await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:getActivity', { orgId: 'org-1', unread: true, limit: 100 }))
+        expect(screen.getByText('hey @Ramnique look')).toBeTruthy()
+        expect(screen.queryByText('got a minute?')).toBeNull()
+    })
+
+    // One list (2026-12-18, Arjun in rowboat): the Threads page's threads are rows here, with its menu and filters.
+    describe('your threads', () => {
+        const listing = (id: string, over: { session?: string; topic?: string; author?: string; unread?: number; replies?: number } = {}): spaces.ThreadListing => ({
+            spaceId: 'road', spaceName: 'Roadboard', spaceKind: 'shared',
+            root: { ...msg(id, `${id} body`, over.author ?? 'ramnique'), replyCount: over.replies ?? 2, replyAuthors: ['harsh'], ...(over.session ? { session: { title: over.session } } : {}) },
+            ...(over.topic ? { topic: { id: `t-${id}`, title: over.topic, archived: false } } : {}),
+            status: 'idle', unreadReplies: over.unread ?? 0, unreadMentions: 0, lastActivityAt: now,
+        }) as unknown as spaces.ThreadListing
+        beforeEach(() => {
+            invoke.mockImplementation(async (channel: string, args: { archived?: boolean }) => {
+                if (channel === 'spaces:getActivity') return page
+                if (channel === 'spaces:myThreads') return { threads: args.archived ? [listing('old', { session: 'old work' })] : [listing('s1', { session: 'fix thread nav', unread: 1 }), listing('d1', { topic: 'Pricing page', author: 'harsh' })] }
+                if (channel === 'spaces:listOrgMembers') return { members: [] }
+                return {}
+            })
+        })
+
+        it('are rows among the rest, and one with nothing in Activity opens at its root', async () => {
+            const onOpenMessage = vi.fn()
+            render(<ActivityView org={org} onOpenMessage={onOpenMessage} />)
+            await screen.findByRole('button', { name: 'fix thread nav' })
+            // The four conversations Activity holds, and the two threads it has nothing on.
+            expect(screen.getAllByRole('listitem')).toHaveLength(6)
+            expect(screen.getByText('1 new reply')).toBeTruthy()
+            fireEvent.click(screen.getByRole('button', { name: 'Pricing page' }))
+            expect(onOpenMessage).toHaveBeenCalledWith({ orgId: 'org-1', spaceId: 'road', rail: { kind: 'thread', rootMessageId: 'd1' }, messageId: 'd1' })
+        })
+
+        it('end a session from its menu, and list what is archived', async () => {
+            render(<ActivityView org={org} onOpenMessage={vi.fn()} />)
+            fireEvent.pointerDown(await screen.findByRole('button', { name: 'Options for fix thread nav' }), { button: 0, ctrlKey: false })
+            fireEvent.click(await screen.findByRole('menuitem', { name: 'End session' }))
+            await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:archiveThread', { orgId: 'org-1', spaceId: 'road', rootMessageId: 's1', archived: true }))
+            fireEvent.click(tab(/Archived/))
+            expect(await screen.findByRole('button', { name: 'old work' })).toBeTruthy()
+            expect(screen.queryByRole('button', { name: 'fix thread nav' })).toBeNull()
+        })
+
+        it('narrow by kind from the Filter menu, which a DM and a lone message have none of', async () => {
+            render(<ActivityView org={org} onOpenMessage={vi.fn()} />)
+            await screen.findByRole('button', { name: 'fix thread nav' })
+            fireEvent.pointerDown(screen.getByRole('button', { name: 'Filter' }), { button: 0, ctrlKey: false })
+            fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Sessions' }))
+            await waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(1))
+            expect(screen.getByRole('button', { name: 'fix thread nav' })).toBeTruthy()
+            expect(screen.getByRole('button', { name: 'Filter, 1 on' })).toBeTruthy()
+        })
     })
 
     it('a hidden view never marks seen', async () => {

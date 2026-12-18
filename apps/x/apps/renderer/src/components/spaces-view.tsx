@@ -36,7 +36,6 @@ import { SpaceInvocationsProvider } from '@/components/spaces/invocation-lines'
 import { useSpaceInvocations } from '@/hooks/use-space-invocations'
 import { SelectionCopy } from '@/components/spaces/selection-copy'
 import { ActivityView, type ActivityTarget } from '@/components/spaces/activity-view'
-import { MyThreadsView } from '@/components/spaces/my-threads-view'
 import { MyTasksView } from '@/components/spaces/my-tasks-view'
 import { ChartView } from '@/components/spaces/chart-view'
 import { SpaceTasksView } from '@/components/spaces/space-tasks-view'
@@ -74,7 +73,6 @@ import { Keys } from '@/components/keys'
 import { SHORTCUTS } from '@/lib/shortcuts'
 import { useTitlebarTabsClearance } from '@/hooks/use-titlebar-tabs-clearance'
 import { LoadingState, PaneHeader, SectionTitle, Spinner } from '@/components/kit/page'
-import { ActivityTabs, type ActivityHalf } from '@/components/spaces/activity-tabs'
 
 export { OrgMonogram } from '@/components/spaces/atoms'
 
@@ -147,7 +145,7 @@ const SpaceCalendarView = lazy(() => import('@/components/spaces/space-calendar-
 // Root view: the selected space (the org/space list lives in the app sidebar)
 // ---------------------------------------------------------------------------
 
-export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, onRailSelect, onOpenSession, onOpenMessage, onOpenActivity, onOpenBrowse, onOpenAgents, onOpenThreads, onOpenChart, active = true, accountMenu, searchAtTop = false, navigation }: {
+export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, onRailSelect, onOpenSession, onOpenMessage, onOpenActivity, onOpenBrowse, onOpenAgents, onOpenChart, active = true, accountMenu, searchAtTop = false, navigation }: {
     selection: SpaceSelection
     onSelect: (selection: SpaceSelection) => void
     /** Navigate to the destination and its rail together, without using the current space's selection. */
@@ -163,7 +161,6 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
     /** Every agent in the org (2026-10-21). */
     onOpenAgents?: (orgId: string) => void
     /** Your threads across the org, sessions among them (2026-11-05); absent = no row. */
-    onOpenThreads?: (orgId: string) => void
     /** The org chart (2026-12-01), opened from a chart proposal's card; no longer a sidebar row (2026-12-07). */
     onOpenChart?: (orgId: string) => void
     onOpenActivity?: (orgId: string) => void
@@ -233,11 +230,6 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
     const discovered = directory.entries.find(e => e.space.id === selection?.spaceId)
     const selectedSpace = joinedSpace ?? discovered?.space ?? null
     const member = !!joinedSpace || !!discovered?.joined
-    // Activity and Threads are one sidebar row and one page (2026-12-18, Arjun in rowboat); its two halves are tabs (activity-tabs.tsx).
-    const activityTabs = (half: ActivityHalf) => selectedOrg && onOpenActivity && onOpenThreads
-        ? <ActivityTabs orgId={selectedOrg.id} value={half}
-            onChange={(next) => next === 'activity' ? onOpenActivity(selectedOrg.id) : onOpenThreads(selectedOrg.id)} />
-        : undefined
     const [joining, setJoining] = useState(false)
     const joinPending = useRef(false)
     const join = async () => {
@@ -404,10 +396,6 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
                 <SpaceBrowser orgId={selectedOrg.id} active={active} onOpenSpace={onSwitchSpace} />
             ) : selection?.view === 'agents' ? (
                 <AgentsView key={selectedOrg.id} org={selectedOrg} />
-            ) : selection?.view === 'threads' ? (
-                <MyThreadsView key={selectedOrg.id} org={selectedOrg} active={active}
-                    tabs={activityTabs('threads')}
-                    onOpenThread={(spaceId, rootMessageId) => onSwitchSpace(selectedOrg.id, spaceId, { kind: 'thread', rootMessageId })} />
             ) : selection?.view === 'tasks' ? (
                 <MyTasksView key={selectedOrg.id} org={selectedOrg} active={active}
                     onOpenTask={(spaceId, taskId) => onSwitchSpace(selectedOrg.id, spaceId, { kind: 'tasks', taskId })}
@@ -416,8 +404,9 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
                 <ChartView key={selectedOrg.id} org={selectedOrg} active={active}
                     onOpenSpace={(spaceId, rail) => onSwitchSpace(selectedOrg.id, spaceId, rail)}
                     onOpenAgents={onOpenAgents ? () => onOpenAgents(selectedOrg.id) : undefined} />
-            ) : selection?.view === 'activity' && onOpenMessage ? (
-                <ActivityView org={selectedOrg} active={active} onOpenMessage={onOpenMessage} tabs={activityTabs('activity')} />
+            ) : (selection?.view === 'activity' || selection?.view === 'threads') && onOpenMessage ? (
+                // `threads` was the Threads page (2026-11-05); its threads are rows of Activity since 2026-12-18, and old links land here.
+                <ActivityView org={selectedOrg} active={active} onOpenMessage={onOpenMessage} />
             ) : (
                 <div className="flex flex-1 items-center justify-center p-8 text-base text-muted-foreground">
                     {selectedOrg.error ? 'This server is unreachable. Retry or sign in from the server options.' : <Button variant="outline" onClick={() => onOpenBrowse?.(selectedOrg.id)}>Browse spaces</Button>}

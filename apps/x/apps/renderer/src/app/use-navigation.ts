@@ -357,11 +357,6 @@ export function useNavigation({
     void navigateToView({ type: 'spaces', orgId, view: 'agents' })
   }, [navigateToView])
 
-  /** Your threads across the org, sessions among them (2026-11-05). */
-  const openThreads = useCallback((orgId: string) => {
-    void navigateToView({ type: 'spaces', orgId, view: 'threads' })
-  }, [navigateToView])
-
   /** The org chart (2026-12-01, "pods, org charts and tasks"). */
   const openChart = useCallback((orgId: string) => {
     void navigateToView({ type: 'spaces', orgId, view: 'chart' })
@@ -557,7 +552,7 @@ export function useNavigation({
     currentViewState, currentViewTitle, navigateToView, navigateToViewRef, navigateBack, navigateForward,
     canNavigateBack, canNavigateForward, navigateToFile, switchFileTab, closeFileTabs, openNoteFromEmail,
     openAssistantRun, openAssistant, openProjects, openEmailView, openBgTasksView, openAppsView, openAppsGrid,
-    openSpace, openBrowse, openActivity, openAgents, openThreads, openChart, openSpaces, openMeetingsView, openCodeView,
+    openSpace, openBrowse, openActivity, openAgents, openChart, openSpaces, openMeetingsView, openCodeView,
     appMode, selectAppMode,
   }
 }
