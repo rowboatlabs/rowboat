@@ -25,8 +25,8 @@ import { directAvatarId, isSelfDirect, isSelfDirectUnsupported, markSelfDirectUn
 import { prefetchMembers, useOrgRoster, useSelfDisplayName, usePeopleOnline } from '@/hooks/use-space-members'
 import { isSpaceExpanded, setSpaceExpanded, useSpaceExpansionVersion } from '@/lib/spaces-expansion'
 import type { RailSelection } from '@/lib/spaces-selection'
-import { toast } from '@/lib/toast'
-import { needsYouCount, useMyThreads } from '@/lib/spaces-my-threads'
+import { toast } from '@/components/kit/toast'
+import { unreadThreadCount, useMyThreads } from '@/lib/spaces-my-threads'
 import { NewSpaceDialog } from '@/components/spaces/new-space-dialog'
 
 
@@ -99,10 +99,10 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
         setSigningIn(true)
         try {
             await window.ipc.invoke('spaces:signInOrg', { orgId: org.id })
-            toast(`Signed back into ${org.name}`, 'success')
+            toast.success(`Signed back into ${org.name}`)
             onChanged()
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Sign-in failed', 'error')
+            toast.error(err instanceof Error ? err.message : 'Sign-in failed')
         } finally {
             setSigningIn(false)
         }
@@ -116,7 +116,7 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
             await window.ipc.invoke('spaces:renameSpace', { orgId: org.id, spaceId, name })
             onChanged()
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not rename the space', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not rename the space')
         }
     }
 
@@ -148,7 +148,7 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
                 markSelfDirectUnsupported(org.id)
                 setSelfUnsupported(true)
             }
-            toast(selfDirectFailureMessage(org.name, err), 'error')
+            toast.error(selfDirectFailureMessage(org.name, err))
         } finally {
             setOpeningSelf(false)
         }
@@ -436,16 +436,17 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
  * Threads (2026-11-05, "coding session: threads" in Main): one row for every
  * thread you are in across the server's spaces, sessions among them. The
  * rail is for places, so it lists no threads itself; its number is the
- * threads that need you (an agent waiting on you, or replies you haven't read).
+ * threads with replies you haven't read (2026-12-16: unread only, not "needs you").
  */
 function ThreadsRow({ orgId, active, onOpen }: { orgId: string; active: boolean; onOpen: () => void }) {
     const { threads } = useMyThreads(orgId)
-    const needsYou = needsYouCount(threads)
+    useReadStateVersion()
+    const unread = unreadThreadCount(orgId, threads)
     return <SidebarMenuItem>
         <SidebarMenuButton isActive={active} onClick={onOpen} className="spaces-rail-row">
             <MessagesSquare className="size-4 shrink-0 text-muted-foreground" />
-            <span className={cn('flex-1 truncate', needsYou > 0 && !active && 'font-semibold text-foreground')}>Threads</span>
-            {!active && <UnreadBadge badge={{ unread: needsYou, forYou: needsYou }} />}
+            <span className={cn('flex-1 truncate', unread > 0 && !active && 'font-semibold text-foreground')}>Threads</span>
+            {!active && <UnreadBadge badge={{ unread, forYou: unread }} />}
         </SidebarMenuButton>
     </SidebarMenuItem>
 }
@@ -573,7 +574,7 @@ function SpaceThreadTree({ orgId, spaceId, selfMemberId, roster, selectedThreadI
                 onClick={() => onOpen(row.rootMessageId)}
                 // Full ink, not muted (2026-12-07, "the thread titles are also faint" in rowboat): unread bolds.
                 // The space's own size (2026-12-07, "same size as space name" in rowboat).
-                className={cn('flex h-8 items-center gap-2 px-2 text-base', on ? 'text-foreground' : 'text-foreground/85')}>
+                className={cn('flex h-8 items-center gap-2 px-2 text-base', on ? 'text-foreground' : 'text-foreground')}>
                 <span className={cn('min-w-0 flex-1 truncate', badge.unread > 0 && !on && 'font-semibold text-foreground')}>{label}</span>
                 {!on && <UnreadBadge badge={badge} />}
             </RowButton>

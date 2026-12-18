@@ -2,10 +2,10 @@ import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 
 import { sameTask, type HuddleLine, type HuddleLiveTask, type HuddleTeamMember, type HuddleToolEvent, type HuddleTurnRequest } from '@x/shared/dist/huddle.js'
 import type { HuddleNote } from '@/components/spaces/huddle-stage'
 import type { HuddleAnswered, HuddleCheckView } from '@/components/spaces/huddle-panel'
-import { isEcho } from '@/lib/huddle-voice'
+import { isEcho } from '@x/spaces-client/dist/huddle-voice.js'
 import { postHuddleQuestion, stopHuddleQuestion, waitForHuddleAnswer, warmHuddleAgent, type HuddleQuestionThread } from '@/lib/huddle-ask'
-import { applyTaskEvent } from '@/lib/huddle-live-tasks'
-import { toast } from '@/lib/toast'
+import { answerLine, applyTaskEvent, named, type HuddleAnswer } from '@x/spaces-client/dist/huddle-live-tasks.js'
+import { toast } from '@/components/kit/toast'
 
 // What a huddle's call keeps besides its words (2026-12-02, moved out of
 // huddle-call.tsx for the GPT-Live experiment, so both voices share it): the
@@ -17,19 +17,14 @@ type Check = { id: string; question: string; agent: Agent; askedAt: number; nudg
 /** A task taken off the list, and how many times the person had spoken by then. */
 export type HuddleDropped = HuddleLiveTask & { said: number }
 export type HuddleCheck = Check
-/** What came back from a question to the agent. */
-export type HuddleAnswer = { id: string; question: string; state: 'answered' | 'failed'; text: string; /** Who answered, in a call with the manager. */ from?: string }
+export type { HuddleAnswer }
 // The manager warms up this many of the person's own agents at most: each warm-up is a run.
 const MAX_WARM = 3
 // What the talker is told it must not bring back: the latest few.
 const TOLD_BACK = 10
 
-/** An answer as the transcript keeps it. */
-export const answerLine = (a: Pick<HuddleAnswer, 'question' | 'state' | 'text' | 'from'>): HuddleLine =>
-    ({ who: 'answer', text: `${a.from ? `${a.from}, on ` : ''}${a.question} — ${a.state === 'failed' ? `couldn’t check: ${a.text}` : a.text}` })
-
-/** A title being retyped by hand can be empty for a moment; nobody is told of that one. */
-export const named = (tasks: readonly HuddleLiveTask[]) => tasks.filter((t) => t.title.trim())
+// Shared with the phone since 2026-12-12 (spaces-client's huddle-live-tasks.ts).
+export { answerLine, named }
 
 export function useHuddleWork({ orgId, agentId, agentName, team, warm = true, linesRef, endedRef, onAnswer, onDoing, onEndCall }: {
     orgId: string
@@ -189,7 +184,7 @@ export function useHuddleWork({ orgId, agentId, agentName, team, warm = true, li
         if (question) setNotes((n) => [...n, { id: `stop-${id}`, at: linesRef.current.length, kind: 'stopped', text: `You stopped: ${question}` }])
     }
     const openThread = (thread: HuddleQuestionThread) => {
-        void window.ipc.invoke('huddle:openThread', { orgId, ...thread }).catch(() => toast('Couldn’t open the thread', 'error'))
+        void window.ipc.invoke('huddle:openThread', { orgId, ...thread }).catch(() => toast.error('Couldn’t open the thread'))
     }
 
     /** Something the talker did: once, however often it arrives, and even if its turn was then taken back. */

@@ -14,8 +14,9 @@ import { convertRun } from "./convert.js";
 //   - Successfully migrated runs are MOVED to `runs-archive/`. That move is the
 //     idempotency guard — migrated files leave the scan directory, so a re-run
 //     never re-processes them and no separate marker is needed.
-//   - Any run that fails to convert is LEFT in `runs/` (still served by the
-//     `runs:fetch` fallback the history views keep) and retried next launch.
+//   - Any run that fails to convert is LEFT in `runs/` and retried next
+//     launch. Until it converts it can't be opened: the `runs:fetch` fallback
+//     that read it went with the legacy runtime (2026-12-14).
 //   - code_session runs migrate like any other chat (code sessions ARE
 //     chat sessions since the 2026-08 unification), so their history survives.
 // Every step is defensive; a bad run (or the whole pass) never blocks boot.

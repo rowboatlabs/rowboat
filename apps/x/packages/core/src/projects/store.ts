@@ -21,7 +21,9 @@ export function relativeInside(parent: string, child: string): string | null {
  * rename, while session membership survives later working-directory changes. */
 export class ProjectStore {
     private pending: Promise<unknown> = Promise.resolve();
-    constructor(private root: string, private legacyChats: (dir: string) => Promise<ProjectChat[]> = async () => [], private legacyChat: (id: string) => Promise<ProjectChat | null> = async () => null) {}
+    // Chats recorded on the legacy runs runtime were listed here too, until it
+    // was removed (2026-12-14); a project lists its sessions.
+    constructor(private root: string) {}
     private exclusive<T>(fn: () => Promise<T>): Promise<T> {
         const next = this.pending.then(fn);
         this.pending = next.catch(() => {});
@@ -110,14 +112,7 @@ export class ProjectStore {
                 if (session.origin || (session.lastAgentId && !['copilot', 'rowboatx'].includes(session.lastAgentId))) continue;
                 await add({ id: session.sessionId, title: session.title, modifiedAt: session.updatedAt });
             }
-            const knownSessions = new Set(sessions.listSessions().map((session) => session.sessionId));
             for (const project of projects) {
-                for (const chat of await this.legacyChats(path.join(this.root, project.path))) await add(chat);
-                for (const [id, projectId] of Object.entries(registry.chats)) {
-                    if (projectId !== project.id || knownSessions.has(id) || codeIds.has(id) || project.chats.some((chat) => chat.id === id)) continue;
-                    const chat = await this.legacyChat(id);
-                    if (chat) project.chats.push(chat);
-                }
                 project.chats.sort((a, b) => b.modifiedAt.localeCompare(a.modifiedAt));
             }
             if (before !== JSON.stringify(registry)) await this.save(registry);

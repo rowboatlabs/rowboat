@@ -12,7 +12,7 @@ import { Badge } from '@/components/kit/badge'
 import { memberLabel } from '@/lib/spaces-direct'
 import { tasksBySpace, useMyTasks } from '@/lib/spaces-my-tasks'
 import { useTaskRefs } from '@/lib/spaces-tasks'
-import { SectionTitle, Spinner, EmptyState, Page } from '@/components/kit/page'
+import { EmptyState, LoadingState, Page, SectionTitle } from '@/components/kit/page'
 import { List } from '@/components/kit/list'
 
 /**
@@ -46,7 +46,7 @@ export function MyTasksView({ org, active = true, onOpenTask, onOpenSpaceTasks }
     return (
         <Page label="My tasks" title="My tasks" count={tasks.length}
             description="The tasks you have, and the ones waiting for your review, in every space you are in.">
-            {!loaded && <p className="flex items-center gap-2 px-3 py-12 text-base text-muted-foreground"><Spinner size="md" /> Loading…</p>}
+            {!loaded && <LoadingState />}
             {loaded && tasks.length === 0 && (
                 <EmptyState icon={<ListTodo />} title="Nothing is waiting on you">
                     Tasks given to you, or sent to you for review, show up here. Open a space’s Tasks tab to take one.

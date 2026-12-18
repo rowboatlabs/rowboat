@@ -178,7 +178,7 @@ export const TASK_STATUSES = Object.keys(TASK_STATUS_LABEL) as spaces.TaskStatus
 
 export type TaskColumnId = 'open' | 'in_progress' | 'blocked' | 'in_review' | 'done'
 
-/** The Columns view, left to right. The two ends share the last column: both are work that is over. */
+/** The Board, left to right. The two ends share the last column: both are work that is over. */
 export const TASK_COLUMNS: ReadonlyArray<{ id: TaskColumnId; label: string; statuses: readonly spaces.TaskStatus[] }> = [
     { id: 'open', label: 'Open', statuses: ['open'] },
     { id: 'in_progress', label: 'In progress', statuses: ['in_progress'] },
@@ -252,6 +252,12 @@ export function waitsOnLine(task: Pick<Task, 'waitsOn'>, refs: readonly Ref[]): 
     if (titles.length === 0) return waiting.length === 1 ? 'Waits on a task you can’t see' : `Waits on ${waiting.length} tasks you can’t see`
     const more = waiting.length - 1
     return `Waits on: ${titles[0]}${more > 0 ? ` and ${more} more` : ''}`
+}
+
+/** Why a task is not moving, in one quiet line: the reason it is blocked, or what it waits on. Nothing when it is moving. */
+export function taskWhy(task: Task, refs: readonly Ref[]): string | null {
+    if (task.status === 'blocked' && task.blocked) return task.blocked
+    return spaces.taskIsLive(task.status) ? waitsOnLine(task, refs) : null
 }
 
 const pad = (n: number): string => String(n).padStart(2, '0')

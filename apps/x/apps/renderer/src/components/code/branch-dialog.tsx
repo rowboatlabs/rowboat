@@ -42,7 +42,7 @@ export function BranchDialog({ projectId, mode, initialBranch, excludeBranch, on
   const visibleBranches = branches.filter((branch) => branch.toLowerCase().includes(search.trim().toLowerCase()))
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose() }}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent>
         <DialogHeader>
           <DialogTitle>{mode === 'base' ? 'Change base branch' : 'Change project branch'}</DialogTitle>
           <DialogDescription>{mode === 'base'

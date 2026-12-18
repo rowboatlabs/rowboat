@@ -30,8 +30,9 @@ import { List, ListRow, ListRowTarget } from '@/components/kit/list'
 import { VoiceNoteButton } from '@/components/voice-note-button'
 import { getViewerType } from '@/lib/file-types'
 import { formatRelativeTime } from '@/lib/relative-time'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { GoogleDriveIcon } from "@/components/onboarding/provider-icons"
+import { Reveal } from '@/components/kit/reveal'
 
 interface TreeNode {
   path: string
@@ -425,7 +426,7 @@ function FolderCard({
         <span className="text-sm text-muted-foreground tabular-nums whitespace-nowrap">
           {modified}
         </span>
-        <ChevronRight className="size-4 text-muted-foreground opacity-0 transition-opacity group-hover/row:opacity-100" />
+        <Reveal asChild><ChevronRight className="size-4 text-muted-foreground" /></Reveal>
       </div>
     </ListRow>
   )
@@ -484,7 +485,7 @@ function FolderDetail({
         </Button>
         {crumbs.map((c, i) => (
           <span key={c.path} className="flex min-w-0 items-center gap-1.5">
-            <ChevronRight className="size-3.5 shrink-0 text-muted-foreground/50" />
+            <ChevronRight className="size-3.5 shrink-0 text-ink-faint" />
             {i === crumbs.length - 1 ? (
               <span className="truncate font-medium text-foreground">{c.name}</span>
             ) : (
@@ -581,7 +582,7 @@ function ItemRow({
           {modified}
         </span>
         {isDir && (
-          <ChevronRight className="size-4 text-muted-foreground opacity-0 transition-opacity group-hover/row:opacity-100" />
+          <Reveal asChild><ChevronRight className="size-4 text-muted-foreground" /></Reveal>
         )}
       </div>
     </ListRow>
@@ -625,9 +626,9 @@ function RenameField({
     if (trimmed && trimmed !== initial) {
       try {
         await actions.rename(path, trimmed, isDir)
-        toast('Renamed successfully', 'success')
+        toast.success('Renamed successfully')
       } catch {
-        toast('Failed to rename', 'error')
+        toast.error('Failed to rename')
       }
     }
     onDone()
@@ -680,15 +681,15 @@ function RowContextMenu({
   const handleDelete = useCallback(async () => {
     try {
       await actions.remove(node.path)
-      toast('Moved to trash', 'success')
+      toast.success('Moved to trash')
     } catch {
-      toast('Failed to delete', 'error')
+      toast.error('Failed to delete')
     }
   }, [actions, node.path])
 
   const handleCopyPath = useCallback(() => {
     actions.copyPath(node.path)
-    toast('Path copied', 'success')
+    toast.success('Path copied')
   }, [actions, node.path])
 
   return (

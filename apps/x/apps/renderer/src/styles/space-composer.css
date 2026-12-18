@@ -1,5 +1,9 @@
+/* Cascade layers (2026-12-11, "theme hygiene" in rowboat): the one order, stated
+   first in every stylesheet so it holds whichever loads first. See styles/theme.css. */
+@layer theme, base, vendor, components, utilities, overrides;
 /* Spaces rich-text body: drafts use the same type scale as posted messages. */
 
+@layer components {
 .space-composer {
   max-height: 10rem; /* the textarea's max-h-40 */
   overflow-y: auto;
@@ -110,10 +114,6 @@
   border-radius: var(--radius-sm);
 }
 
-.space-composer .ProseMirror img.ProseMirror-selectednode {
-  outline: 2px solid var(--ring);
-}
-
 /* A mention pill inside the composer (MentionNode) — one atom, one backspace. */
 .composer-mention {
     border-radius: var(--radius-xs);
@@ -171,6 +171,15 @@
 .composer-mention-dot {
     width: 5px;
     height: 5px;
-    border-radius: 999px;
+    border-radius: var(--radius-full);
     background: currentColor;
+}
+} /* @layer components */
+
+@layer overrides {
+/* Over ProseMirror's own base CSS (a selected node's blue #8cf outline), which the
+   docx viewer loads unlayered and so would outrank the components layer. */
+.space-composer .ProseMirror img.ProseMirror-selectednode {
+  outline: 2px solid var(--ring);
+}
 }

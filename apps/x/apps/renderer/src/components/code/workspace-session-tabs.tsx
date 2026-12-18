@@ -2,7 +2,8 @@ import { useRef, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { toast } from '@/components/kit/toast'
 import { codeWorkspaceKey, type CodeSession } from '@x/shared/src/code-sessions.js'
-import { IconButton, RowButton } from '@/components/kit/button'
+import { IconButton } from '@/components/kit/button'
+import { Tabs, TabsList, TabsTrigger } from '@/components/kit/tabs'
 import { cn } from '@/lib/utils'
 import { useCodeSessions } from './use-code-sessions'
 import { useUnreadCodeSessions } from './session-read-state'
@@ -33,16 +34,15 @@ export function WorkspaceSessionTabs({ session, onSelect }: { session: CodeSessi
     finally { creatingRef.current = false; setCreating(false) }
   }
   return <PaneHeader className="min-w-0 items-stretch px-0">
-    <div role="tablist" aria-label="Thread sessions" className="flex min-w-0 flex-1 overflow-x-auto">
-      {members.map((member) => <RowButton key={member.id} type="button" role="tab" aria-selected={member.id === session.id}
-        selected={member.id === session.id}
-        onClick={() => onSelect(member.id)} title={`${member.title} · ${statusOf(member.id)}${member.doneAt ? ' · Done' : ''}`}
-        className={cn('flex w-auto max-w-60 shrink-0 items-center gap-2 px-3 text-sm', member.id === session.id ? 'text-foreground' : 'text-muted-foreground')}>
-        {statusOf(member.id) !== 'idle' && <span className={cn('size-1.5 shrink-0 rounded-full', statusOf(member.id) === 'working' ? 'working-dot bg-progress' : 'animate-pulse bg-warning')} />}
-        <span className="truncate">{member.title}</span>
-        {unreadSessions.has(member.id) && <UnreadBadge badge={{ unread: 1, forYou: 1 }} direct />}
-      </RowButton>)}
-    </div>
+    <Tabs value={session.id} onValueChange={onSelect} className="flex min-w-0 flex-1">
+      <TabsList size="sm" onBar aria-label="Thread sessions">
+        {members.map((member) => <TabsTrigger key={member.id} value={member.id} className="max-w-60"
+          icon={statusOf(member.id) !== 'idle' ? <span className={cn('size-1.5 shrink-0 rounded-full', statusOf(member.id) === 'working' ? 'working-dot bg-progress' : 'animate-pulse bg-warning')} /> : undefined}>
+          <span className="truncate" title={`${member.title} · ${statusOf(member.id)}${member.doneAt ? ' · Done' : ''}`}>{member.title}</span>
+          {unreadSessions.has(member.id) && <UnreadBadge badge={{ unread: 1, forYou: 1 }} direct />}
+        </TabsTrigger>)}
+      </TabsList>
+    </Tabs>
     <IconButton variant="ghost" size="xl" className="shrink-0 self-center" disabled={creating || !!session.worktree?.removedAt}
       label="New session in this thread" tooltip="New session in this thread" onClick={() => void create()}><Plus className="size-4" /></IconButton>
   </PaneHeader>

@@ -28,6 +28,12 @@ export const Asset = z.object({
   blob: BlobInfo.optional(),
   /** Present only on trash entries (listAssets includeDeleted); absent = live. */
   state: z.literal('deleted').optional(),
+  /**
+   * Who made the head version: the attribution of the change-set that produced
+   * it (2026-12-17, Files view's "Last edited by"). Moves, deletes and restores
+   * are not edits, so they never set it. Absent from an older org.
+   */
+  lastEditedBy: Attribution.optional(),
 });
 export type Asset = z.infer<typeof Asset>;
 

@@ -619,7 +619,7 @@ export function ModelSelector({
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <Button variant="ghost" size="sm" pill className="min-w-0">
-            <span className="min-w-0 truncate text-foreground/80">{getModelDisplayName(lockedModel.model)}</span>
+            <span className="min-w-0 truncate text-ink-secondary">{getModelDisplayName(lockedModel.model)}</span>
             {renderEffortBadge()}
             <ChevronDown className="size-3 shrink-0" />
           </Button>
@@ -689,7 +689,7 @@ export function ModelSelector({
               >
                 {/* Name in foreground vs muted effort — same hierarchy as the
                     list rows, else the two read as one undifferentiated label. */}
-                <span className="min-w-0 truncate text-foreground/80">
+                <span className="min-w-0 truncate text-ink-secondary">
                   {staticOptions
                     ? (value ? staticLabelFor(value.model) : (sentinel?.label ?? 'Model'))
                     : getModelDisplayName(value?.model || defaultModel?.model || 'Model')}
@@ -754,9 +754,12 @@ export function ModelSelector({
                 />
                 {splitMode && activeGroup ? (
                   <div className="flex">
-                    {/* Provider column — tab-like: click or ←/→. */}
+                    {/* Provider column — tab-like: click or ←/→.
+                        Exception (kit/tabs): inside the model search, whose input keeps
+                        focus and moves between providers with ←/→, so these never take focus. */}
                     <div className="w-40 shrink-0 border-r max-h-80 overflow-y-auto p-1" role="tablist" aria-label="Providers">
                       {groups.map((g) => (
+                        // Exception (kit/tabs): a provider column tab; the model search keeps focus.
                         <RowButton
                           key={g.id}
                           role="tab"

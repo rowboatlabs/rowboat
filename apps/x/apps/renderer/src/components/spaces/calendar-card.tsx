@@ -32,7 +32,7 @@ function DayTile({ entry, muted }: { entry: Entry; muted: boolean }) {
     const day = firstDay(entry)
     return (
         <div aria-hidden="true" className={cn('flex h-11 w-11 shrink-0 flex-col items-center justify-center overflow-hidden rounded-lg border border-border bg-background', muted && 'opacity-60')}>
-            <span className="text-2xs font-semibold uppercase leading-none tracking-wide text-[var(--stream-link)]">{day.toLocaleDateString(undefined, { month: 'short' })}</span>
+            <span className="text-2xs font-semibold uppercase leading-none tracking-wide text-link">{day.toLocaleDateString(undefined, { month: 'short' })}</span>
             <span className="mt-0.5 text-lg font-semibold leading-none tabular-nums">{day.getDate()}</span>
         </div>
     )
@@ -55,14 +55,14 @@ export function EventSummary({ entry: whole, occurrence }: { entry: Entry; occur
             <div className="min-w-0 flex-1">
                 <div className={cn('text-base font-semibold leading-snug [overflow-wrap:anywhere]', cancelled && 'text-muted-foreground line-through')}>{entry.title}</div>
                 <div className="mt-0.5 text-sm leading-snug text-muted-foreground">
-                    {cancelled ? <span className="font-medium text-foreground/80">Cancelled · </span> : null}
+                    {cancelled ? <span className="font-medium text-ink-secondary">Cancelled · </span> : null}
                     {eventWhen(entry)}
                 </div>
                 {repeats && !cancelled && (
                     <div className="mt-0.5 flex items-center gap-1 text-sm text-muted-foreground"><Repeat aria-hidden="true" className="size-3 shrink-0" />Repeats {repeats}</div>
                 )}
                 {entry.description && !cancelled && (
-                    <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-foreground/90 [overflow-wrap:anywhere]">{entry.description}</p>
+                    <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-foreground [overflow-wrap:anywhere]">{entry.description}</p>
                 )}
                 {entry.attendees.length > 0 && (
                     <ul aria-label="For" className="mt-2 flex flex-wrap gap-x-3 gap-y-1">
@@ -89,7 +89,7 @@ export function CalendarCard({ entry: posted }: { entry: Entry }) {
         <Card data-calendar-card variant="soft" size="sm" className="mt-1 w-full max-w-md">
             <EventSummary entry={entry} />
             {nav?.onOpenCalendar && !entry.deletedAt && (
-                <TextButton type="button" variant="stream" onClick={() => {
+                <TextButton type="button" variant="link" onClick={() => {
                     // The calendar opens on this event's day: it has to know the event before it has asked for any range.
                     if (refs?.orgId) noteCalendarEntries(refs.orgId, entry.spaceId, [entry])
                     nav.onOpenCalendar?.(entry.id)

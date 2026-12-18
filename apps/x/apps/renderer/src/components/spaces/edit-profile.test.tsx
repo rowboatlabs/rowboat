@@ -8,7 +8,7 @@ import type { spaces } from '@x/shared'
 
 const apply = vi.hoisted(() => vi.fn())
 vi.mock('@/hooks/use-space-members', () => ({ applyProfileUpdate: apply, usePeopleOnline: () => new Set(['me', 'other']) }))
-vi.mock('@/lib/toast', () => ({ toast: vi.fn() }))
+vi.mock('@/components/kit/toast', () => import('@/test/toast'))
 // jsdom draws no canvas: the crop step (image-crop-dialog.tsx, 2026-12-07) hands back a fixed square.
 vi.mock('./image-crop-dialog', () => ({
     ImageCropDialog: ({ onCropped }: { onCropped: (image: { bytes: string; mime: 'image/png'; preview: string }) => void }) =>

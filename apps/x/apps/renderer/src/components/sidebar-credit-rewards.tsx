@@ -9,6 +9,7 @@ import { Popover, PopoverArrow, PopoverContent, PopoverTrigger } from "@/compone
 import { useSidebar } from "@/components/kit/sidebar"
 import { CREDIT_ACTIVITY_ICONS, useCreditsState } from "@/hooks/use-credits-state"
 import { formatCreditsAsDollars, type CreditActivityCode } from "@x/shared/dist/credits.js"
+import { SectionTitle } from "@/components/kit/page"
 
 const DISMISSED_KEY = "rowboat.credit-rewards-card-dismissed"
 
@@ -98,11 +99,11 @@ export function SidebarCreditRewards({
               <span className="block truncate text-sm font-medium text-sidebar-foreground">
                 Earn {formatCreditsAsDollars(remainingTotal)} in credits
               </span>
-              <span className="block text-2xs text-sidebar-foreground/60">
+              <span className="block text-2xs text-muted-foreground">
                 {earnedCount} of {totalCount} earned
               </span>
             </div>
-            <ChevronRight className="size-3 shrink-0 text-sidebar-foreground/50" />
+            <ChevronRight className="size-3 shrink-0 text-ink-faint" />
           </RowButton>
         </PopoverTrigger>
         <PopoverContent side="top" align="start" sideOffset={10} className="w-80 p-0">
@@ -113,7 +114,7 @@ export function SidebarCreditRewards({
                 <Gift className="size-4 text-warning" />
               </span>
               <div>
-                <h4 className="text-base font-semibold">Earn {formatCreditsAsDollars(remainingTotal)} in credits</h4>
+                <SectionTitle as="h4" size="sm">Earn {formatCreditsAsDollars(remainingTotal)} in credits</SectionTitle>
                 <p className="text-sm text-muted-foreground">
                   Try these firsts and we&apos;ll credit your account
                 </p>

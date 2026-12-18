@@ -10,6 +10,7 @@ import {
   ContextMenuTrigger,
 } from "@/components/kit/context-menu"
 import { IconButton, Pressable } from "@/components/kit/button"
+import { Reveal } from "@/components/kit/reveal"
 
 export type ChatTab = {
   id: string
@@ -87,13 +88,14 @@ export function TabBar<T>({
                 {/* The tab holds its button and its close button side by side (2026-12-10, "pages
                     look the same"): the close was a span with role="button" inside the tab's
                     button, out of the keyboard's reach. */}
-                <div
+                <div data-reveal-host=""
                   data-busy={busy || undefined}
+                  data-active={isActive || undefined}
                   className={cn(
                     'rowboat-tab titlebar-no-drag group/tab relative flex items-center gap-1.5 px-3 self-stretch text-sm transition-colors',
                     layout === 'scroll' ? 'min-w-[140px] max-w-[240px]' : 'min-w-0 max-w-[220px]',
                     isActive
-                      ? 'bg-background text-foreground'
+                      ? 'bg-raised text-foreground'
                       : 'text-muted-foreground hover:bg-accent hover:text-foreground'
                   )}
                   style={layout === 'scroll' ? { flex: '0 0 auto' } : { flex: '1 1 0px' }}
@@ -103,10 +105,12 @@ export function TabBar<T>({
                     {title}
                   </Pressable>
                   {(allowSingleTabClose || tabs.length > 1) && (
-                    <IconButton size="xs" label="Close tab" onClick={() => onCloseTab(tabId)}
-                      className="relative z-10 opacity-0 transition-opacity focus-visible:opacity-100 group-hover/tab:opacity-100">
-                      <X className="size-3" />
-                    </IconButton>
+                    <Reveal asChild>
+                      <IconButton size="xs" label="Close tab" onClick={() => onCloseTab(tabId)}
+                        className="relative z-10">
+                        <X className="size-3" />
+                      </IconButton>
+                    </Reveal>
                   )}
                 </div>
               </ContextMenuTrigger>

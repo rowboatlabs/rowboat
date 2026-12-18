@@ -48,6 +48,10 @@ export default function SpacesLayout() {
       {/* Title set by the screen from its params; native back chevron, no label. */}
       <Stack.Screen name="chat" options={{ title: '', headerBackButtonDisplayMode: 'minimal' }} />
       <Stack.Screen name="thread" options={{ title: 'Thread', headerBackButtonDisplayMode: 'minimal' }} />
+      {/* A huddle covers the screen, like a call (2026-12-12, docs/huddles.md). */}
+      <Stack.Screen name="huddle" options={{ presentation: 'fullScreenModal', headerShown: false }} />
+      {/* A first huddle's intro, once, as a sheet before the start screen (2026-12-14, lib/huddle/intro.ts). */}
+      <Stack.Screen name="huddle-intro" options={{ presentation: 'modal', headerShown: false }} />
       <Stack.Screen name="files" options={{ title: 'Files', headerBackButtonDisplayMode: 'minimal' }} />
       <Stack.Screen name="file" options={{ title: '', headerBackButtonDisplayMode: 'minimal' }} />
       <Stack.Screen name="video" options={{ title: '', headerBackButtonDisplayMode: 'minimal' }} />
@@ -75,9 +79,18 @@ export default function SpacesLayout() {
       <Stack.Screen name="tasks" options={{ title: 'Tasks', headerBackButtonDisplayMode: 'minimal' }} />
       <Stack.Screen name="task" options={{ title: 'Task', headerBackButtonDisplayMode: 'minimal' }} />
       <Stack.Screen name="new-task" options={{ title: 'New task', headerBackButtonDisplayMode: 'minimal' }} />
+      {/* A space's calendar (2026-12-12, #1446): the list, one event, and the form, which is a sheet as iOS Calendar's New Event is. */}
+      <Stack.Screen name="calendar" options={{ title: 'Calendar', headerBackButtonDisplayMode: 'minimal' }} />
+      <Stack.Screen name="calendar-event" options={{ title: '', headerBackButtonDisplayMode: 'minimal' }} />
+      <Stack.Screen name="calendar-edit" options={{ title: 'New Event', presentation: 'modal' }} />
       <Stack.Screen name="my-tasks" options={{ title: 'My tasks', headerBackButtonDisplayMode: 'minimal' }} />
       <Stack.Screen name="chart" options={{ title: 'Org chart', headerBackButtonDisplayMode: 'minimal' }} />
       <Stack.Screen name="position" options={{ title: 'Position', headerBackButtonDisplayMode: 'minimal' }} />
+      {/* A space's connections (2026-12-12, #1465): the list, one connection, what it posts, and connecting an app, which is a sheet as a picker is. */}
+      <Stack.Screen name="connections" options={{ title: 'Connections', headerBackButtonDisplayMode: 'minimal' }} />
+      <Stack.Screen name="connection" options={{ title: '', headerBackButtonDisplayMode: 'minimal' }} />
+      <Stack.Screen name="connection-posts" options={{ title: 'What It Posts', headerBackButtonDisplayMode: 'minimal' }} />
+      <Stack.Screen name="connect-app" options={{ title: 'Connect an App', presentation: 'modal' }} />
       <Stack.Screen name="browse" options={{ title: 'Browse spaces', headerBackButtonDisplayMode: 'minimal' }} />
     </Stack>
   );

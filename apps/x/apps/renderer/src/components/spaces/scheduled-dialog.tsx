@@ -7,8 +7,8 @@ import { useMemberNames } from '@/components/spaces/member-text'
 import { messageExcerpt } from '@/components/spaces/bookmarks'
 import { useSpaceNames } from '@/hooks/use-spaces'
 import { formatScheduleTime } from '@/lib/spaces-schedule'
-import { toast } from '@/lib/toast'
-import { Spinner } from '@/components/kit/page'
+import { toast } from '@/components/kit/toast'
+import { LoadingState } from '@/components/kit/page'
 import { List, ListRow, ListRowActions } from '@/components/kit/list'
 
 // Pending scheduled sends and reminders for this space — main's queue,
@@ -45,21 +45,19 @@ export function ScheduledDialog({ orgId, spaceId, onClose }: {
             await window.ipc.invoke('spaces:cancelScheduled', { id })
             setItems((prev) => prev?.filter((i) => i.id !== id) ?? prev)
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not cancel', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not cancel')
         }
     }
 
     return (
         <Dialog open onOpenChange={(o) => { if (!o) onClose() }}>
-            <DialogContent className="sm:max-w-md">
+            <DialogContent>
                 <DialogTitle className="flex items-center gap-2">
                     <Clock className="size-4" /> Scheduled
                 </DialogTitle>
                 <div className="max-h-72 overflow-y-auto">
                     {items === null && (
-                        <div className="flex items-center gap-2 px-1 py-3 text-base text-muted-foreground">
-                            <Spinner size="sm" /> Loading…
-                        </div>
+                        <LoadingState size="sm" />
                     )}
                     {/* A kit list (2026-12-10, "pages look the same"): the rows open nothing, so
                         they draw no hover; Cancel shows on hover and on focus, where the

@@ -7,9 +7,10 @@ export const SEARCH_FULL_WIDTH = 200
 export const SEARCH_COMPACT_WIDTH = 36
 /** The Huddle button without its label: the kit's `lg` IconButton, 2rem at the 17px root. */
 export const HUDDLE_COMPACT_WIDTH = 34
-/** `.spaces-segmented`: 3px padding each side, 2px between tabs. */
-const TRACK_PADDING = 6
-const TAB_GAP = 2
+/** The kit's segmented track (segmentedTrack in kit/segmented-parts.tsx): p-0.5, 0.125rem a side at the
+ *  17px root, and no gap between tabs (2026-12-12; it was its own 3px and 2px). */
+const TRACK_PADDING = 4.25
+const TAB_GAP = 0
 /** Messages and Threads never fold. */
 export const ALWAYS_SHOWN = 2
 

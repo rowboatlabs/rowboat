@@ -88,7 +88,7 @@ export function AvailabilityEditor({ mode, value, busy, error, onSave, onClose }
     const [dayPreset, setDayPreset] = useState(value?.schedule?.days.length === 7 ? 'every' : !value?.schedule || value.schedule.days.length === 5 && [1, 2, 3, 4, 5].every(day => value.schedule!.days.includes(day)) ? 'weekdays' : 'custom')
     const [validation, setValidation] = useState('')
     useEffect(() => { setValidation('') }, [schedule])
-    return <Dialog open onOpenChange={open => { if (!open && !busy) onClose() }}><DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto duration-100 sm:max-w-md">
+    return <Dialog open onOpenChange={open => { if (!open && !busy) onClose() }}><DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto duration-100">
         <DialogHeader><div className="mb-1 flex size-10 items-center justify-center rounded-xl bg-muted text-muted-foreground">{mode === 'status' ? <Smile className="size-5" /> : mode === 'pause' ? <Clock className="size-5" /> : <Bell className="size-5" />}</div><DialogTitle>{mode === 'status' ? 'Update status' : mode === 'pause' ? 'Pause notifications' : 'Preferences'}</DialogTitle><DialogDescription>{mode === 'status' ? 'Let teammates know what you’re up to.' : mode === 'pause' ? 'Take a break. Notifications resume at the time you choose.' : 'Choose when you’d like to hear from your team.'}</DialogDescription></DialogHeader>
         <form className="space-y-4" onSubmit={event => {
             event.preventDefault()
@@ -132,5 +132,5 @@ export function AvailabilityEditor({ mode, value, busy, error, onSave, onClose }
 }
 
 export function AvailabilitySettings({ onClose }: { onClose: () => void }) {
-    return <Dialog open onOpenChange={open => { if (!open) onClose() }}><DialogContent><DialogHeader><div className="mb-1 flex size-10 items-center justify-center rounded-xl bg-muted text-muted-foreground"><Bell className="size-5" /></div><DialogTitle>Status &amp; availability</DialogTitle><DialogDescription>Manage your status and notifications on each server.</DialogDescription></DialogHeader><AvailabilityMenu /></DialogContent></Dialog>
+    return <Dialog open onOpenChange={open => { if (!open) onClose() }}><DialogContent size="lg"><DialogHeader><div className="mb-1 flex size-10 items-center justify-center rounded-xl bg-muted text-muted-foreground"><Bell className="size-5" /></div><DialogTitle>Status &amp; availability</DialogTitle><DialogDescription>Manage your status and notifications on each server.</DialogDescription></DialogHeader><AvailabilityMenu /></DialogContent></Dialog>
 }

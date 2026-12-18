@@ -14,6 +14,7 @@ import { Button, TextButton } from "@/components/kit/button"
 import { Card } from "@/components/kit/card"
 import { cn } from "@/lib/utils"
 import { useQuickAskShortcut } from "@/hooks/use-quick-ask-shortcut"
+import { SettingsSection } from "@/components/kit/settings"
 import {
   DEFAULT_QUICK_ASK_SHORTCUT,
   eventCodeToShortcutKey,
@@ -21,8 +22,8 @@ import {
   shortcutDisplayParts,
   type ShortcutModifier,
 } from "@x/shared/src/quick-ask-shortcut.js"
+import { isMac } from "@/lib/shortcuts"
 
-const isMac = typeof navigator !== "undefined" && navigator.platform.toLowerCase().includes("mac")
 
 const MOD_GLYPHS: Record<ShortcutModifier, string> = isMac
   ? { Control: "⌃", Alt: "⌥", Shift: "⇧", Command: "⌘", Super: "⌘" }
@@ -58,7 +59,7 @@ function Keycap({
         "inline-flex items-center justify-center rounded-md font-medium",
         size === "lg" ? "h-11 min-w-11 px-3 text-xl" : "h-8 min-w-8 px-2 text-sm",
         ghost
-          ? "border border-dashed border-muted-foreground/40 text-muted-foreground/60"
+          ? "border border-dashed border-muted-foreground/40 text-muted-foreground"
           : "border border-border bg-muted text-foreground shadow-[inset_0_-1.5px_0_var(--border)]",
       )}
     >
@@ -138,9 +139,9 @@ export function ShortcutSettings() {
   // instead of showing up as keycaps here.
   useEffect(() => {
     if (!open) return
-    void window.ipc.invoke("quickAsk:setShortcutCaptureActive", { active: true }).catch(() => {})
+    void window.ipc.invoke("quickAsk:setShortcutCaptureActive", { active: true }).catch(() => { /* Best effort: the old shortcut may fire while you press the new one */ })
     return () => {
-      void window.ipc.invoke("quickAsk:setShortcutCaptureActive", { active: false }).catch(() => {})
+      void window.ipc.invoke("quickAsk:setShortcutCaptureActive", { active: false }).catch(() => { /* Best effort: capture ends with the next restart */ })
     }
   }, [open])
 
@@ -225,11 +226,7 @@ export function ShortcutSettings() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h4 className="text-base font-medium mb-3">Quick Ask</h4>
-        <p className="text-sm text-muted-foreground mb-4">
-          Summon your Skipper from anywhere — press the shortcut in any app to talk or type; press it again to tuck the text away.
-        </p>
+      <SettingsSection title="Quick Ask" description="Summon your Skipper from anywhere — press the shortcut in any app to talk or type; press it again to tuck the text away.">
         <Card>
           <div className="flex items-center justify-between gap-4">
             <div className="min-w-0">
@@ -280,10 +277,10 @@ export function ShortcutSettings() {
             </div>
           )}
         </Card>
-      </div>
+      </SettingsSection>
 
       <Dialog open={open} onOpenChange={(next) => { if (!next) closeModal() }}>
-        <DialogContent className="sm:max-w-[420px]" onOpenAutoFocus={(e) => e.preventDefault()}>
+        <DialogContent size="sm" onOpenAutoFocus={(e) => e.preventDefault()}>
           <DialogHeader>
             <DialogTitle>Change shortcut</DialogTitle>
             <DialogDescription>

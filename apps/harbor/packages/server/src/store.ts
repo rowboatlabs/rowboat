@@ -164,6 +164,8 @@ export interface AssetRecord {
   state: 'live' | 'deleted';
   /** Present when the head version is binary. */
   blob?: BlobInfo;
+  /** The attribution of the change-set that produced the head version (listings only). */
+  lastEditedBy?: Attribution;
 }
 
 /** One version's stored data: exactly one side is populated (spec §6: one namespace, one log). */
@@ -307,6 +309,19 @@ export interface AssetSearchRow {
   spaceId: string;
   record: AssetRecord;
   snippet?: string;
+}
+
+/**
+ * A thread in a search (2026-12-11): its root, how many of its messages
+ * matched, the newest one's id, and whether its name matched.
+ */
+export interface ThreadSearchRow {
+  root: Message;
+  matches: number;
+  bestId?: string;
+  titleMatch: boolean;
+  /** The newest match, else the root's last activity. */
+  at: string;
 }
 
 /**
@@ -666,6 +681,8 @@ export interface Store {
   searchTopics(scope: SearchScope, query: SearchQuery, limit: number): Promise<Topic[]>;
   /** Live assets by extracted content or path; path matches rank first. */
   searchAssets(scope: SearchScope, query: SearchQuery, limit: number): Promise<AssetSearchRow[]>;
+  /** Message matches grouped by thread, with the threads whose name matches: name matches first, then most matches, then newest. */
+  searchThreads(scope: SearchScope, query: SearchQuery, limit: number): Promise<ThreadSearchRow[]>;
 
   // reactions — per-(member, emoji) toggles on messages
   getReaction(spaceId: string, messageId: string, emoji: string, memberId: string): Promise<StoredReaction | undefined>;

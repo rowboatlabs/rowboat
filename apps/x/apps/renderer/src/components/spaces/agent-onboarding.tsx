@@ -53,7 +53,7 @@ export function ChoiceRow({ icon, title, tag, note, selected, onClick, children 
                 onClick={onClick}
                 className="group flex items-center gap-3.5 px-4 py-3"
             >
-                <span className="flex size-7 shrink-0 items-center justify-center text-foreground/80">{icon}</span>
+                <span className="flex size-7 shrink-0 items-center justify-center text-ink-secondary">{icon}</span>
                 <span className="min-w-0 flex-1">
                     <span className="block text-sm font-medium text-foreground">
                         {title}
@@ -66,7 +66,7 @@ export function ChoiceRow({ icon, title, tag, note, selected, onClick, children 
                         {selected && <Check className="size-2.5" />}
                     </span>
                 ) : (
-                    <ChevronRight className="size-4 shrink-0 text-muted-foreground/50 transition-colors group-hover:text-foreground" />
+                    <ChevronRight className="size-4 shrink-0 text-ink-faint transition-colors group-hover:text-foreground" />
                 )}
             </RowButton>
             {selected && children && <div className="flex flex-col gap-1.5 px-4 pb-3 pl-[3.625rem]">{children}</div>}

@@ -37,8 +37,9 @@ import { useSpacesMentionTargets } from '@/hooks/use-spaces-mention-targets'
 import { toast } from '@/components/kit/toast'
 import * as quickAskShortcut from '@x/shared/src/quick-ask-shortcut.js'
 import { useQuickAskShortcut } from '@/hooks/use-quick-ask-shortcut'
-import { isMac } from '@/lib/shortcut'
+import { isMac } from '@/lib/shortcuts'
 import { Spinner } from '@/components/kit/page'
+import { Reveal } from '@/components/kit/reveal'
 
 export type StagedAttachment = {
   id: string
@@ -135,7 +136,8 @@ async function writeRecentWorkDirs(dirs: RecentWorkDir[]) {
       data: JSON.stringify(dirs.slice(0, MAX_STORED_RECENT_WORK_DIRS), null, 2),
     })
   } catch (err) {
-    console.error('Failed to persist recent work directories', err)
+    // Best effort: only the list of recent folders is not remembered.
+      console.error('Failed to persist recent work directories', err)
   }
   // Notify other mounted chat inputs in this window to re-read.
   window.dispatchEvent(new CustomEvent(RECENT_WORK_DIRS_CHANGED_EVENT))
@@ -657,10 +659,11 @@ function ChatInputInner({
       // The @ menu opens above this box, at its width (see MentionPopover).
       data-mention-anchor=""
       className={cn(
-        // Composer: radius 24, raised surface; the ring is folded into
-        // the shadow (see .rowboat-chat-input in App.css).
-        'rowboat-chat-input rounded-4xl border bg-background',
-        contextChip ? 'border-primary/40 ring-1 ring-primary/25' : 'border-transparent',
+        // Composer: radius 24, raised surface, hairline border and soft
+        // shadow, all from .rowboat-chat-input in App.css (2026-12-11: the
+        // bg-background, border-transparent and context-chip border and ring
+        // written here never showed: the stylesheet overrode them).
+        'rowboat-chat-input rounded-4xl border',
       )}
     >
       {attachments.length > 0 && (
@@ -671,7 +674,7 @@ function ChatInputInner({
             const Icon = getAttachmentIcon(getAttachmentIconKind(attachment))
 
             return (
-              <Card asChild key={attachment.id} variant="soft" size="none" className="group relative inline-flex min-w-[230px] max-w-[320px] items-center gap-2 px-2.5 py-2">
+              <Card data-reveal-host="" asChild key={attachment.id} variant="soft" size="none" className="relative inline-flex min-w-[230px] max-w-[320px] items-center gap-2 px-2.5 py-2">
                 <span>
                   <span
                     className={cn(
@@ -691,17 +694,19 @@ function ChatInputInner({
                     <span className="block truncate text-base leading-tight font-medium">{attachmentName}</span>
                     <span className="block pt-0.5 text-sm leading-tight text-muted-foreground">{attachmentType}</span>
                   </span>
-                  <IconButton
-                    type="button"
-                    onClick={() => removeAttachment(attachment.id)}
-                    label={`Remove ${attachmentName}`}
-                    variant="overlay"
-                    size="xs"
-                    round
-                    className="absolute right-1 top-1 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
-                  >
-                    <X className="size-3.5" />
-                  </IconButton>
+                  <Reveal asChild>
+                    <IconButton
+                      type="button"
+                      onClick={() => removeAttachment(attachment.id)}
+                      label={`Remove ${attachmentName}`}
+                      variant="overlay"
+                      size="xs"
+                      round
+                      className="absolute right-1 top-1"
+                    >
+                      <X className="size-3.5" />
+                    </IconButton>
+                  </Reveal>
                 </span>
               </Card>
             )
@@ -866,7 +871,7 @@ function ChatInputInner({
                           <FolderCheck className="size-4 shrink-0" />
                           <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                             <span className="truncate text-base font-medium">{currentWorkDirLabel}</span>
-                            <span className="truncate text-sm text-muted-foreground/70">
+                            <span className="truncate text-sm text-muted-foreground">
                               {currentWorkDirPath}
                             </span>
                           </span>
@@ -935,8 +940,8 @@ function ChatInputInner({
           <Tooltip delayDuration={CHAT_INPUT_TOOLTIP_DELAY_MS}>
             <TooltipTrigger asChild>
               {/* Level 4: hide the name while keeping the copy action accessible. */}
-              <div className={cn(
-                "group flex h-7 shrink-0 items-center rounded-full border border-border bg-muted/40 text-sm text-muted-foreground transition-colors",
+              <div data-reveal-host="" className={cn(
+                "flex h-7 shrink-0 items-center rounded-full border border-border bg-muted/40 text-sm text-muted-foreground transition-colors",
                 !isCodeLocked && "hover:bg-muted hover:text-foreground",
                 collapseLevel >= 4 ? "px-2" : "max-w-[180px] pl-2.5 pr-2"
               )}>
@@ -966,16 +971,18 @@ function ChatInputInner({
                   // Shown while the chip is hovered or holds focus, so a
                   // keyboard user tabbing through the chip reaches it
                   // (2026-12-08, kit buttons: replaces the width animation).
-                  <IconButton
-                    type="button"
-                    onClick={handleClearWorkDir}
-                    label="Remove work directory"
-                    variant="destructive-ghost"
-                    size="xs"
-                    className="ml-1 hidden shrink-0 group-hover:inline-flex group-focus-within:inline-flex"
-                  >
-                    <X className="size-3.5 shrink-0" />
-                  </IconButton>
+                  <Reveal asChild>
+                    <IconButton
+                      type="button"
+                      onClick={handleClearWorkDir}
+                      label="Remove work directory"
+                      variant="destructive-ghost"
+                      size="xs"
+                      className="ml-1 shrink-0"
+                    >
+                      <X className="size-3.5 shrink-0" />
+                    </IconButton>
+                  </Reveal>
                 )}
               </div>
             </TooltipTrigger>

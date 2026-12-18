@@ -1,5 +1,6 @@
-import type { ComponentType, SVGProps } from 'react'
+import { useRef, type ComponentType, type SVGProps } from 'react'
 import { cn } from '@/lib/utils'
+import { segmentedItem, segmentedTrack, useSegmentedChip, type SegmentedSize } from '@/components/kit/segmented-parts'
 
 // The app's one segmented control (2026-12-08, "standardised components" in
 // rowboat): one choice out of a few, side by side on the recessed track, the
@@ -9,6 +10,12 @@ import { cn } from '@/lib/utils'
 // agent setup's routes, and the title bar's Spaces | Local.
 // Each option is a toggle button (aria-pressed) in a labelled group. A count
 // shows beside its label when there is one.
+//
+// One look (2026-12-12, "controls" in rowboat): a space's view switcher
+// (Messages, Threads, Files…) drew its own track and chip in a stylesheet, so
+// on Threads or Tasks two differently drawn bars sat one above the other. It
+// now builds from these parts, as Segmented does: segmentedTrack and
+// segmentedItem, and the chip that slides to the chosen one (useSegmentedChip).
 
 export interface SegmentedOption<T extends string> {
     value: T
@@ -27,11 +34,14 @@ export function Segmented<T extends string>({ label, value, options, onChange, s
     options: ReadonlyArray<SegmentedOption<T>>
     onChange: (value: T) => void
     /** `sm` fits the window's title bar. */
-    size?: 'sm' | 'md'
+    size?: SegmentedSize
     className?: string
 }) {
+    const track = useRef<HTMLDivElement>(null)
+    const { chip, sliding } = useSegmentedChip(track, `${value}|${options.length}`)
     return (
-        <div role="group" aria-label={label} className={cn('inline-flex flex-wrap rounded-lg bg-muted p-0.5', className)}>
+        <div ref={track} role="group" aria-label={label} data-sliding={sliding || undefined} className={segmentedTrack(cn('group/segmented', className))}>
+            {chip}
             {options.map((o) => {
                 const on = value === o.value
                 return (
@@ -39,14 +49,10 @@ export function Segmented<T extends string>({ label, value, options, onChange, s
                         key={o.value}
                         type="button"
                         aria-pressed={on}
+                        data-on={on}
                         data-tour-id={o.tourId}
                         onClick={() => onChange(o.value)}
-                        className={cn(
-                            'inline-flex items-center gap-1.5 rounded-md px-3 text-sm transition-[color,background-color,box-shadow] duration-150',
-                            size === 'sm' ? 'h-6' : 'h-7',
-                            'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring',
-                            on ? 'bg-chip font-medium text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground',
-                        )}
+                        className={segmentedItem({ on, size })}
                     >
                         {o.icon && <o.icon aria-hidden className="size-3.5" />}
                         {o.label}

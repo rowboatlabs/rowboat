@@ -33,7 +33,7 @@ import { legacyToTokens } from '../mentions-backfill.js';
 import type { Notifier } from '../notify.js';
 import { canHandSecrets, canReadSecret, enforce, isAuthor } from '../policy.js';
 import { assertSealingConfigured, seal, unseal } from '../sealing.js';
-import { parseSearchQuery } from '../search.js';
+import { parseSearchQuery, snippetAround } from '../search.js';
 import type { MessageWindow, SearchScope, StoredPollVote, StoredReaction } from '../store.js';
 import type { Assets } from './assets.js';
 import { forPeople, type InvocationOutbox, type Invocations } from './invocations.js';
@@ -48,6 +48,14 @@ import { followStateOf } from './read-state.js';
 const MESSAGES_PAGE_DEFAULT = 100;
 
 const MESSAGES_PAGE_MAX = 200;
+
+/**
+ * A thread's page is smaller (2026-12-15, the long-thread jumping on iOS): a
+ * client opens on one page and pages either way as the reader scrolls, so no
+ * page needs to be large. Asking for more is clamped, not refused: phones
+ * already shipped ask for 200.
+ */
+const THREAD_PAGE_MAX = 50;
 
 export type NewMessage = z.infer<Routes['postMessage']['request']>;
 
@@ -202,8 +210,9 @@ export class Feed {
     }));
   }
 
-  private pageLimit(limit?: number): number {
-    return Math.min(Math.max(limit ?? MESSAGES_PAGE_DEFAULT, 1), MESSAGES_PAGE_MAX);
+  /** The page a caller gets: what it asked for, or the default, within the cap (a thread's cap is also its default). */
+  private pageLimit(limit?: number, max = MESSAGES_PAGE_MAX): number {
+    return Math.min(Math.max(limit ?? MESSAGES_PAGE_DEFAULT, 1), max);
   }
 
   async listTopics(ctx: ActorCtx, spaceId: string, includeArchived = false): Promise<TopicListing[]> {
@@ -242,10 +251,11 @@ export class Feed {
   private async pageOf(
     fetch: (window: MessageWindow) => Promise<Message[]>,
     opts?: PageOpts,
+    max = MESSAGES_PAGE_MAX,
   ): Promise<{ rows: Message[]; hasMore: boolean; hasMoreAfter: boolean; span: PageSpan }> {
     const given = [opts?.beforeOffset, opts?.afterOffset, opts?.aroundOffset].filter((v) => v !== undefined).length;
     if (given > 1) throw new HarborError('invalid_request', 'pass at most one of beforeOffset, afterOffset, aroundOffset');
-    const limit = this.pageLimit(opts?.limit);
+    const limit = this.pageLimit(opts?.limit, max);
     if (opts?.aroundOffset !== undefined) {
       // Half the window below the anchor (exclusive); the rest from the anchor
       // up (inclusive: an exclusive edge one below it) — each side fetched one
@@ -354,7 +364,7 @@ export class Feed {
   }> {
     await this.k.requireReadableSpace(ctx, spaceId);
     const root = await this.resolveRoot(spaceId, rootMessageId);
-    const { rows: replies, hasMore, hasMoreAfter } = await this.pageOf((w) => this.k.store.listThread(spaceId, root.id, w), opts);
+    const { rows: replies, hasMore, hasMoreAfter } = await this.pageOf((w) => this.k.store.listThread(spaceId, root.id, w), opts, THREAD_PAGE_MAX);
     const [foldedRoot] = await this.foldPage(spaceId, [root]);
     const mark = await this.k.store.getThreadReadMark(spaceId, root.id, ctx.memberId);
     return {
@@ -1203,7 +1213,7 @@ export class Feed {
       roster = await this.k.rosterFor(ctx.memberId); // a guest's filters name only people they can see (2026-12-10)
     }
     const limit = Math.min(opts?.limit ?? 10, 50);
-    const kinds = new Set<SearchKind>(opts?.kinds ?? ['messages', 'topics', 'assets']);
+    const kinds = new Set<SearchKind>(opts?.kinds ?? ['messages', 'topics', 'assets', 'threads']);
 
     const query = parseSearchQuery(rawQuery, roster, ctx.memberId);
 
@@ -1211,7 +1221,8 @@ export class Feed {
       messages: [],
       topics: [],
       assets: [],
-      truncated: { messages: false, topics: false, assets: false },
+      threads: [],
+      truncated: { messages: false, topics: false, assets: false, threads: false },
     };
     if (query.terms.length === 0 && !query.filtered) return empty;
     const results = empty;
@@ -1261,6 +1272,42 @@ export class Feed {
         const { state: _live, ...asset } = this.assets.toAsset(record);
         return { spaceId: hitSpaceId, ...asset, ...(snippet !== undefined ? { snippet } : {}) };
       });
+    }
+    // Threads (2026-12-11): one result per thread, named by its discussion's
+    // title, else its session's; the newest matching message rides along.
+    if (kinds.has('threads')) {
+      const rows = await this.k.store.searchThreads(scope, query, limit + 1);
+      results.truncated.threads = rows.length > limit;
+      for (const { root, matches, bestId, titleMatch, at } of rows.slice(0, limit)) {
+        const topic = await this.k.store.getTopicByRoot(root.spaceId, root.id);
+        const title = topic?.title ?? root.session?.title;
+        const best = bestId === undefined ? undefined
+          : bestId === root.id ? root
+            : await this.k.store.getMessage(root.spaceId, bestId);
+        results.threads.push({
+          spaceId: root.spaceId,
+          threadRootId: root.id,
+          ...(title !== undefined ? { title } : {}),
+          titleMatch,
+          ...(root.deletedAt === undefined && root.body ? { rootText: root.body.slice(0, 280) } : {}),
+          replyCount: root.replyCount,
+          participants: [...new Set([root.author.memberId, ...root.replyAuthors])],
+          matches,
+          ...(best ? {
+            hit: {
+              spaceId: best.spaceId,
+              messageId: best.id,
+              threadRootId: root.id,
+              ...(topic ? { topicTitle: topic.title } : {}),
+              author: best.author,
+              snippet: snippetAround(best.body, query),
+              postedAt: best.postedAt,
+              offset: best.offset,
+            },
+          } : {}),
+          at,
+        });
+      }
     }
     return results;
   }

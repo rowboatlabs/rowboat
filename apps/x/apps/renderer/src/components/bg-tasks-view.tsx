@@ -21,19 +21,10 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/components/kit/dialog'
-import {
-    AlertDialog,
-    AlertDialogAction,
-    AlertDialogCancel,
-    AlertDialogContent,
-    AlertDialogDescription,
-    AlertDialogFooter,
-    AlertDialogHeader,
-    AlertDialogTitle,
-} from '@/components/kit/alert-dialog'
+import { ConfirmDialog } from '@/components/kit/confirm-dialog'
 import { useBackgroundTaskAgentStatus } from '@/hooks/use-bg-task-agent-status'
 import { formatLastRanLabel, formatRelativeTime } from '@/lib/relative-time'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import * as analytics from '@/lib/analytics'
 import type { ConversationItem } from '@/lib/chat-conversation'
 import { fetchAgentRunTranscript } from '@/lib/agent-transcript'
@@ -42,9 +33,10 @@ import { TurnConversation } from '@/components/turn-conversation'
 import { ModelSelector, modelOverrideToRef, refToModelOverride } from '@/components/model-selector'
 import { RichMarkdownViewer } from '@/components/rich-markdown-viewer'
 import { HtmlFileViewer } from '@/components/html-file-viewer'
-import { EmptyState, Page, PaneHeader, Spinner } from '@/components/kit/page'
+import { EmptyState, ErrorState, LoadingState, Page, PaneHeader, Spinner } from '@/components/kit/page'
 import { List, ListHeader, ListRow, ListRowActions, ListRowTarget } from '@/components/kit/list'
 import { AgentRowName, AgentRowState } from '@/components/agent-rows'
+import { Keys } from '@/components/keys'
 
 // ---------------------------------------------------------------------------
 // Trigger helpers (inlined; extract to shared <TriggersEditor> as a follow-up)
@@ -277,7 +269,7 @@ function TriggersEditor({
                             </div>
                         </div>
                     ) : (
-                        <div className="text-sm leading-relaxed text-foreground/85">
+                        <div className="text-sm leading-relaxed text-foreground">
                             {triggers.eventMatchCriteria || <span className="italic text-muted-foreground">No criteria yet.</span>}
                             <TextButton
                                 type="button"
@@ -378,13 +370,13 @@ function NewTaskDialog({
             if (!dir) return
             const added = await window.ipc.invoke('codeProject:add', { path: dir })
             if (!added.git?.isGitRepo) {
-                toast('That folder is not a git repository — coding tasks need one.', 'error')
+                toast.error('That folder is not a git repository — coding tasks need one.')
                 return
             }
             setProjectId(added.project.id)
             setProjectName(added.project.name)
         } catch (err) {
-            toast(err instanceof Error ? err.message : String(err), 'error')
+            toast.error(err instanceof Error ? err.message : String(err))
         } finally {
             setAddingProject(false)
         }
@@ -408,10 +400,10 @@ function NewTaskDialog({
                 analytics.bgAgentCreated({ method: 'coding', hasTriggers: Boolean(triggers) })
                 onCreated(result.slug)
             } else {
-                toast(result.error ?? 'Failed to create task', 'error')
+                toast.error(result.error ?? 'Failed to create task')
             }
         } catch (err) {
-            toast(err instanceof Error ? err.message : String(err), 'error')
+            toast.error(err instanceof Error ? err.message : String(err))
         } finally {
             setSubmitting(false)
         }
@@ -437,10 +429,10 @@ function NewTaskDialog({
                 analytics.bgAgentCreated({ method: 'manual', hasTriggers: Boolean(triggers) })
                 onCreated(result.slug)
             } else {
-                toast(result.error ?? 'Failed to create task', 'error')
+                toast.error(result.error ?? 'Failed to create task')
             }
         } catch (err) {
-            toast(err instanceof Error ? err.message : String(err), 'error')
+            toast.error(err instanceof Error ? err.message : String(err))
         } finally {
             setSubmitting(false)
         }
@@ -450,7 +442,7 @@ function NewTaskDialog({
     // except while the task is being made (Cancel is disabled then too).
     return (
         <Dialog open={open} onOpenChange={(next) => { if (!next && !submitting) onClose() }}>
-            <DialogContent className="sm:max-w-xl">
+            <DialogContent size="xl">
                 <DialogHeader>
                     <DialogTitle>New background task</DialogTitle>
                     <DialogDescription className="sr-only">Describe a task for an agent to run on a schedule or on events.</DialogDescription>
@@ -588,9 +580,8 @@ Example: every morning at 7, summarize my unread Gmail into a one-paragraph brie
                             size="sm"
                             className="resize-y"
                         />
-                        {/* Exception (kit/badge): the ⌘↵ keycap, not a badge. */}
                         <p className="mt-2 text-xs text-muted-foreground">
-                            Tip: be specific about the cadence and the format you want. <kbd className="rounded-xs border bg-muted px-1 py-0.5 text-2xs font-mono">⌘↵</kbd> to submit.
+                            Tip: be specific about the cadence and the format you want. <Keys keys={['mod', 'Enter']} className="align-middle" /> to submit.
                         </p>
 
                         <div className="mt-5 flex items-center justify-between gap-2">
@@ -791,9 +782,7 @@ function OutputPane({ slug, taskName, refreshKey }: { slug: string; taskName: st
                 <div className="h-full overflow-y-auto">
                     <div className="mx-auto max-w-[720px] px-16 py-8">
                         {loading ? (
-                            <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                                <Spinner size="xs" /> Loading…
-                            </div>
+                            <LoadingState size="sm" />
                         ) : isEmpty ? (
                             <EmptyState title="No output yet">
                                 Click <span className="font-medium text-foreground">Run now</span> in the sidebar, or wait for a trigger to fire.
@@ -867,7 +856,7 @@ function InstructionsBlock({
                     <Button size="sm" onClick={onSave} disabled={saving || !dirty}>
                         {saving ? <Spinner size="xs" /> : <Check className="size-3" />} Save
                     </Button>
-                    <Button variant="ghost" size="sm" onClick={onCancel} disabled={saving}>
+                    <Button variant="outline" size="sm" onClick={onCancel} disabled={saving}>
                         Cancel
                     </Button>
                 </div>
@@ -1010,13 +999,12 @@ function SetupTab({
 // Source of truth: `bg-tasks/<slug>/runs.log` — a plain-text file with one
 // turn id per line (newest first). Transcripts live in the turn runtime's
 // storage; this tab fetches ids via the bg-task IPC, then loads each through
-// the shared agent-transcript loader (turn-first, legacy-run fallback).
+// the shared agent-transcript loader.
 // ---------------------------------------------------------------------------
 
 interface RunRowSummary {
     runId: string
     createdAt?: string
-    trigger?: string
     summary?: string
     error?: string
 }
@@ -1032,9 +1020,9 @@ function RunsHistoryTab({ slug, task }: { slug: string; task: BackgroundTask }) 
         setLoading(true)
         try {
             const { runIds } = await window.ipc.invoke('bg-task:listRunIds', { slug, limit: 100 })
-            // Fetch transcripts in parallel (turn-first, legacy-run
-            // fallback). Ids whose files no longer exist keep a bare row so
-            // the user knows the run happened.
+            // Fetch transcripts in parallel. Ids that can't be read (files
+            // gone, or runs from before the turn-runtime migration) keep a bare
+            // row so the user knows the run happened.
             const settled = await Promise.allSettled(
                 runIds.map(runId => fetchAgentRunTranscript(runId))
             )
@@ -1046,7 +1034,6 @@ function RunsHistoryTab({ slug, task }: { slug: string; task: BackgroundTask }) 
                     next.push({
                         runId: t.id,
                         ...(t.createdAt === undefined ? {} : { createdAt: t.createdAt }),
-                        ...(t.trigger === undefined ? {} : { trigger: t.trigger }),
                         ...(t.summary === undefined ? {} : { summary: t.summary }),
                         ...(t.error === undefined ? {} : { error: t.error }),
                     })
@@ -1090,9 +1077,7 @@ function RunsHistoryTab({ slug, task }: { slug: string; task: BackgroundTask }) 
     return (
         <div className="flex-1 overflow-auto">
             {loading ? (
-                <div className="flex items-center gap-2 px-4 py-4 text-sm text-muted-foreground">
-                    <Spinner size="xs" /> Loading…
-                </div>
+                <LoadingState size="sm" align="center" />
             ) : rows.length === 0 ? (
                 <EmptyState title="No runs yet" align="center">
                     Click <span className="font-medium text-foreground">Run now</span> below.
@@ -1116,18 +1101,12 @@ function RunsHistoryTab({ slug, task }: { slug: string; task: BackgroundTask }) 
                                         <span className="font-mono text-xs text-muted-foreground">
                                             {row.createdAt ? formatRunAt(row.createdAt) : row.runId}
                                         </span>
-                                        {row.trigger && (
-                                            <>
-                                                <span className="text-xs text-muted-foreground">·</span>
-                                                <span className="text-xs text-muted-foreground">{row.trigger}</span>
-                                            </>
-                                        )}
                                         {inFlight && (
                                             <span className="text-xs text-progress">· running</span>
                                         )}
                                     </div>
                                     {(row.error || row.summary) && (
-                                        <div className={`truncate text-xs ${row.error ? 'text-destructive' : 'text-foreground/70'}`}>
+                                        <div className={`truncate text-xs ${row.error ? 'text-destructive' : 'text-ink-secondary'}`}>
                                             {row.error ?? row.summary}
                                         </div>
                                     )}
@@ -1173,7 +1152,6 @@ function RunTranscriptView({
                 <div className="min-w-0 flex-1">
                     <div className="font-mono text-xs text-muted-foreground">
                         {summary?.createdAt ? formatRunAt(summary.createdAt) : runId}
-                        {summary?.trigger && ` · ${summary.trigger}`}
                         {isInFlight && <span className="ml-1 text-progress">· running</span>}
                     </div>
                 </div>
@@ -1191,7 +1169,7 @@ function RunTranscriptView({
                         </Card>
                     )}
                     {summary?.summary && (
-                        <Streamdown className="max-w-none text-foreground/85 [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_p]:my-2 [&_ul]:my-2 [&_ol]:my-2">
+                        <Streamdown className="max-w-none text-foreground [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_p]:my-2 [&_ul]:my-2 [&_ol]:my-2">
                             {summary.summary}
                         </Streamdown>
                     )}
@@ -1207,11 +1185,7 @@ function RunTranscriptView({
                     <div className="mb-2 text-sm text-muted-foreground">
                         Transcript
                     </div>
-                    {loading && (
-                        <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                            <Spinner size="xs" /> Loading…
-                        </div>
-                    )}
+                    {loading && <LoadingState size="sm" />}
                     {error && !loading && (
                         <Card tone="danger" size="sm" className="text-sm text-destructive">
                             Couldn&apos;t load transcript: {error}
@@ -1507,7 +1481,7 @@ function TaskDetail({
                 setDraft(result.task)
                 setEditingInstructions(false)
             } else {
-                toast(result.error ?? 'Failed to save', 'error')
+                toast.error(result.error ?? 'Failed to save')
             }
         } finally {
             setSaving(false)
@@ -1534,7 +1508,7 @@ function TaskDetail({
         analytics.bgAgentRunClicked()
         const result = await window.ipc.invoke('bg-task:run', { slug })
         if (!result.success) {
-            toast(result.error ?? 'Run failed', 'error')
+            toast.error(result.error ?? 'Run failed')
         }
     }
 
@@ -1549,16 +1523,12 @@ function TaskDetail({
             analytics.bgAgentDeleted()
             onDeleted()
         } else {
-            toast(result.error ?? 'Delete failed', 'error')
+            toast.error(result.error ?? 'Delete failed')
         }
     }
 
     if (loading || !task || !draft) {
-        return (
-            <div className="flex h-full items-center justify-center">
-                <Spinner size="xl" className="text-muted-foreground" />
-            </div>
-        )
+        return <LoadingState align="center" className="h-full justify-center" />
     }
 
     return (
@@ -1657,7 +1627,7 @@ function TaskDetailsDialog({ summary, onClose }: { summary: BackgroundTaskSummar
 
     return (
         <Dialog open onOpenChange={open => { if (!open) onClose() }}>
-            <DialogContent className="max-w-lg">
+            <DialogContent size="lg">
                 <DialogHeader>
                     <DialogTitle className="truncate pr-6">{summary.name}</DialogTitle>
                     <DialogDescription className="font-mono text-xs">{summary.slug}</DialogDescription>
@@ -1763,7 +1733,6 @@ export function BgTasksView({ onCreateWithCopilot, onEditWithCopilot, initialSlu
     const startingSlugsRef = useRef(new Set<string>())
     const [detailsTask, setDetailsTask] = useState<BackgroundTaskSummary | null>(null)
     const [deleteTarget, setDeleteTarget] = useState<BackgroundTaskSummary | null>(null)
-    const [deleting, setDeleting] = useState(false)
     const agentStatus = useBackgroundTaskAgentStatus()
 
     const load = useCallback(async () => {
@@ -1795,14 +1764,14 @@ export function BgTasksView({ onCreateWithCopilot, onEditWithCopilot, initialSlu
         try {
             const result = await window.ipc.invoke('bg-task:patch', { slug, partial: { active } })
             if (!result.success) {
-                toast(result.error ?? 'Failed to update task', 'error')
+                toast.error(result.error ?? 'Failed to update task')
                 return
             }
             analytics.bgAgentToggled(active)
             // Optimistically reflect the new state without re-fetching the whole list.
             setItems(prev => prev.map(t => t.slug === slug ? { ...t, active } : t))
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Failed to update task', 'error')
+            toast.error(err instanceof Error ? err.message : 'Failed to update task')
         } finally {
             setUpdatingSlugs(prev => {
                 const next = new Set(prev)
@@ -1819,9 +1788,9 @@ export function BgTasksView({ onCreateWithCopilot, onEditWithCopilot, initialSlu
         try {
             analytics.bgAgentRunClicked()
             const result = await window.ipc.invoke('bg-task:run', { slug })
-            if (!result.success) toast(result.error ?? 'Run failed', 'error')
+            if (!result.success) toast.error(result.error ?? 'Run failed')
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Run failed', 'error')
+            toast.error(err instanceof Error ? err.message : 'Run failed')
         } finally {
             startingSlugsRef.current.delete(slug)
             setStartingSlugs(new Set(startingSlugsRef.current))
@@ -1833,10 +1802,10 @@ export function BgTasksView({ onCreateWithCopilot, onEditWithCopilot, initialSlu
         try {
             const result = await window.ipc.invoke('bg-task:stop', { slug })
             if (!result.success && result.error) {
-                toast(result.error, 'error')
+                toast.error(result.error)
             }
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Failed to stop run', 'error')
+            toast.error(err instanceof Error ? err.message : 'Failed to stop run')
         } finally {
             setStoppingSlugs(prev => {
                 const next = new Set(prev)
@@ -1846,23 +1815,13 @@ export function BgTasksView({ onCreateWithCopilot, onEditWithCopilot, initialSlu
         }
     }, [])
 
+    // The kit's ConfirmDialog (2026-12-10) is busy while this runs, and says a failure on itself.
     const handleDelete = useCallback(async () => {
         if (!deleteTarget) return
-        setDeleting(true)
-        try {
-            const result = await window.ipc.invoke('bg-task:delete', { slug: deleteTarget.slug })
-            if (result.success) {
-                analytics.bgAgentDeleted()
-                setDeleteTarget(null)
-                void load()
-            } else {
-                toast(result.error ?? 'Delete failed', 'error')
-            }
-        } catch (err) {
-            toast(err instanceof Error ? err.message : 'Delete failed', 'error')
-        } finally {
-            setDeleting(false)
-        }
+        const result = await window.ipc.invoke('bg-task:delete', { slug: deleteTarget.slug })
+        if (!result.success) throw new Error(result.error ?? 'Could not delete the task')
+        analytics.bgAgentDeleted()
+        void load()
     }, [deleteTarget, load])
 
     if (selectedSlug) {
@@ -1892,30 +1851,21 @@ export function BgTasksView({ onCreateWithCopilot, onEditWithCopilot, initialSlu
                 </Button>
             }
         >
+            {/* The kit's states, at the page's edge (2026-12-10, "pages look the same"). */}
             {loading ? (
-                <div className="flex flex-1 items-center justify-center">
-                    <Spinner size="lg" className="text-muted-foreground" />
-                </div>
+                <LoadingState />
             ) : error ? (
-                <div className="flex flex-1 flex-col items-center justify-center gap-3 px-8 text-center">
-                    <div className="rounded-full bg-muted p-3">
-                        <ListChecks className="size-6 text-muted-foreground" />
-                    </div>
-                    <p className="text-base text-muted-foreground">{error}</p>
-                </div>
+                <ErrorState title="Could not load background tasks" onRetry={() => void load()}>{error}</ErrorState>
             ) : items.length === 0 ? (
-                <div className="flex flex-1 items-center justify-center">
-                    <EmptyState
-                        icon={<ListChecks />}
-                        title="No background tasks yet"
-                        align="center"
-                        action={
-                            <Button size="sm" onClick={() => setShowNewDialog(true)}>
-                                <Plus /> Create your first task
-                            </Button>
-                        }
-                    />
-                </div>
+                <EmptyState
+                    icon={<ListChecks />}
+                    title="No background tasks yet"
+                    action={
+                        <Button size="sm" onClick={() => setShowNewDialog(true)}>
+                            <Plus /> Create your first task
+                        </Button>
+                    }
+                />
             ) : (
                 // The kit's list (2026-12-10, "pages look the same"): the table Live notes
                 // copied, now one list; a click anywhere on a row opens the task.
@@ -1988,26 +1938,10 @@ export function BgTasksView({ onCreateWithCopilot, onEditWithCopilot, initialSlu
 
             <TaskDetailsDialog summary={detailsTask} onClose={() => setDetailsTask(null)} />
 
-            <AlertDialog open={!!deleteTarget} onOpenChange={open => { if (!open && !deleting) setDeleteTarget(null) }}>
-                <AlertDialogContent>
-                    <AlertDialogHeader>
-                        <AlertDialogTitle>Delete &ldquo;{deleteTarget?.name}&rdquo;?</AlertDialogTitle>
-                        <AlertDialogDescription>
-                            This permanently removes the task, its output, and all run history. This can&apos;t be undone.
-                        </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                        <AlertDialogCancel disabled={deleting}>Cancel</AlertDialogCancel>
-                        <AlertDialogAction
-                            onClick={e => { e.preventDefault(); void handleDelete() }}
-                            disabled={deleting}
-                            variant="destructive"
-                        >
-                            {deleting ? <Spinner size="xs" /> : <Trash2 className="size-3" />} Delete
-                        </AlertDialogAction>
-                    </AlertDialogFooter>
-                </AlertDialogContent>
-            </AlertDialog>
+            <ConfirmDialog open={!!deleteTarget} onOpenChange={(open) => { if (!open) setDeleteTarget(null) }} onConfirm={handleDelete}
+                title={<>Delete &ldquo;{deleteTarget?.name}&rdquo;?</>}
+                description="This permanently removes the task, its output, and all run history. This can’t be undone."
+                confirmLabel="Delete" destructive />
         </Page>
     )
 }

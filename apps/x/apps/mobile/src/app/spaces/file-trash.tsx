@@ -10,6 +10,7 @@ import { baseName, parentFolder } from '@/lib/spaces/file-actions';
 import { useOrgClient } from '@/lib/spaces/invites';
 import { useColors } from '@/theme/colors';
 import { type } from '@/theme/type';
+import { SkeletonRows } from '@/components/skeleton';
 
 // Trash (2026-11-13, the desktop's Trash dialog): files moved to Trash keep
 // their history and come back at their old path, while nobody else holds it
@@ -66,7 +67,7 @@ export default function FileTrashScreen() {
     >
       <Stack.Screen options={{ title: 'Trash', headerBackButtonDisplayMode: 'minimal' }} />
       {error ? <Text style={{ ...type.caption, color: colors.destructive, paddingHorizontal: 4 }}>{error}</Text> : null}
-      {entries === null && !error ? <ActivityIndicator style={{ marginTop: 32 }} /> : null}
+      {entries === null && !error ? <SkeletonRows count={5} subtitle /> : null}
       {entries?.length === 0 ? (
         <Text style={{ textAlign: 'center', marginTop: 48, ...type.caption, color: colors.tertiaryLabel }}>Nothing here. Deleted files land here, restorable any time.</Text>
       ) : null}

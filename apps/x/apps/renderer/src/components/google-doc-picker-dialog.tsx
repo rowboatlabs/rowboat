@@ -10,7 +10,7 @@ import {
 } from '@/components/kit/dialog'
 import { Button } from '@/components/kit/button'
 import { Card } from '@/components/kit/card'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { Spinner } from '@/components/kit/page'
 
 type GoogleDocPickerDialogProps = {
@@ -61,13 +61,13 @@ export function GoogleDocPickerDialog({
     // back. No API key, BYOK creds, or redirect URL to configure. Close our
     // modal during the hand-off.
     onOpenChange(false)
-    toast('Continue in your browser: grant access and pick a document…', 'info')
+    toast('Continue in your browser: grant access and pick a document…')
     let result: { path: string; doc: { name: string } } | null = null
     try {
       result = await window.ipc.invoke('google-docs:pickViaManaged', { targetFolder })
     } catch (err) {
       setOpening(false)
-      toast(err instanceof Error ? err.message : 'Failed to open the Google Picker', 'error')
+      toast.error(err instanceof Error ? err.message : 'Failed to open the Google Picker')
       return
     }
 
@@ -76,14 +76,14 @@ export function GoogleDocPickerDialog({
       return
     }
 
-    toast(`Added “${result.doc.name}”`, 'success')
+    toast.success(`Added “${result.doc.name}”`)
     onImported(result.path)
     setOpening(false)
   }, [targetFolder, onImported, onOpenChange])
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[min(720px,calc(100vh-4rem))] max-w-lg flex-col gap-0 overflow-hidden p-0">
+      <DialogContent size="lg" className="flex max-h-[min(720px,calc(100vh-4rem))] flex-col gap-0 overflow-hidden p-0">
         <DialogHeader className="shrink-0 border-b border-border px-5 py-4">
           <DialogTitle>Add Google Doc</DialogTitle>
           <DialogDescription>

@@ -25,7 +25,7 @@ const h = vi.hoisted(() => ({
     voice: 0,
 }))
 
-vi.mock('@/lib/toast', () => ({ toast: vi.fn() }))
+vi.mock('@/components/kit/toast', () => import('@/test/toast'))
 vi.mock('@/lib/huddle-ask', () => ({
     // No warm-up here: these follow the questions' own thread (lib/huddle-ask.test.ts covers it).
     warmHuddleAgent: async () => { throw new Error('not in this test') },
@@ -318,8 +318,8 @@ describe('HuddleLiveCall', () => {
 
         act(() => h.handlers!.onGatewayEnd!('credits', false))
         expect(onHangUp).toHaveBeenCalledTimes(1)
-        const { toast } = await import('@/lib/toast')
-        expect(toast).toHaveBeenCalledWith(expect.stringMatching(/out of Rowboat credits/), 'error')
+        const { toast } = await import('@/components/kit/toast')
+        expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/out of Rowboat credits/))
     })
 
     it('ends when something else takes the microphone, without trying again', async () => {

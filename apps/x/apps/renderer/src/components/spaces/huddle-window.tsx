@@ -11,7 +11,7 @@ import { Toaster } from '@/components/kit/toast'
 import { Shimmer } from '@/components/ai-elements/shimmer'
 import { HuddleCall } from '@/components/spaces/huddle-call'
 import { HuddleLiveCall } from '@/components/spaces/huddle-live-call'
-import { HuddleOrb } from '@/components/spaces/huddle-orb'
+import { HuddleOrb, OrbFace } from '@/components/spaces/huddle-orb'
 import { HuddleStep, HuddleTitleBar } from '@/components/spaces/huddle-parts'
 import { HuddleReview, type HuddleDraft } from '@/components/spaces/huddle-review'
 import { useHuddleWide } from '@/hooks/use-huddle-wide'
@@ -19,8 +19,7 @@ import { useVoiceInputAvailable } from '@/hooks/use-voice-available'
 import { postHuddle } from '@/lib/huddle-post'
 import { huddleAccent } from '@/lib/huddle-orb'
 import { humanizeModelError } from '@/lib/billing-error'
-import { toast } from '@/lib/toast'
-import { avatarColorClass, initials } from '@/lib/spaces-presentation'
+import { toast } from '@/components/kit/toast'
 import { cn } from '@/lib/utils'
 import { dropPrestarted, liveKey, prestartLive } from '@/lib/huddle-live-connection'
 import { liveInstructions } from '@x/spaces-client/dist/huddle-live.js'
@@ -160,7 +159,7 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
     const endCallRef = useRef<(() => void) | null>(null)
 
     const layout = step === 'call' ? 'call' : step === 'review' || step === 'posting' ? 'review' : 'lobby'
-    useEffect(() => { void window.ipc.invoke('huddle:setLayout', { layout }).catch(() => {}) }, [layout])
+    useEffect(() => { void window.ipc.invoke('huddle:setLayout', { layout }).catch(() => { /* Best effort: the window keeps its layout */ }) }, [layout])
 
     // Closing the window mid-call hangs up rather than throwing the call away.
     useEffect(() => {
@@ -200,7 +199,7 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
             setReading(null)
         } catch (err) {
             // The gateway refuses with a bare 403 when credits run out (2026-11-25); say so.
-            toast(err instanceof Error ? humanizeModelError(err.message) : 'Couldn’t read the standup', 'error')
+            toast.error(err instanceof Error ? humanizeModelError(err.message) : 'Couldn’t read the standup')
             setReading('failed')
         }
         setStep('review')
@@ -233,7 +232,7 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
             const rootMessageId = await postHuddle({ orgId, spaceId, agent: { id: agent.id, name: agent.name }, summary, tasks, ...(team ? { team } : {}) })
             await window.ipc.invoke('huddle:posted', { orgId, spaceId, rootMessageId })
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Couldn’t post the huddle', 'error')
+            toast.error(err instanceof Error ? err.message : 'Couldn’t post the huddle')
             setStep('review')
         }
     }
@@ -272,7 +271,7 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
                                                 a.id === agent.id ? 'font-medium' : 'text-muted-foreground',
                                             )}
                                         >
-                                            <span className={cn('grid size-7 place-items-center rounded-full text-xs font-semibold', avatarColorClass(a.id))} aria-hidden="true">{initials(a.name)}</span>
+                                            <OrbFace id={a.id} name={a.name} className="size-7" />
                                             {a.name}
                                             {'owner' in a && a.owner && <span className="text-sm font-normal text-muted-foreground">· {a.owner}’s</span>}
                                         </RowButton>

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type Ref } from 'react'
 import { Redo2, Undo2 } from 'lucide-react'
 import { spaces } from '@x/shared'
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/kit/alert-dialog'
+import { ConfirmDialog } from '@/components/kit/confirm-dialog'
 import { Badge } from '@/components/kit/badge'
 import { Button, IconButton, TextButton } from '@/components/kit/button'
 import { ChartCanvas, type ChartFilter, type ChartViewportHandle } from '@/components/spaces/chart-canvas'
@@ -20,7 +20,7 @@ import { noteChartProposal } from '@/lib/spaces-chart-proposals'
 import { invokeSpace } from '@/lib/spaces-invoke'
 import { memberLabel } from '@/lib/spaces-direct'
 import type { RailSelection } from '@/lib/spaces-selection'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 
 export { accepts } from '@/components/spaces/chart-edit'
 
@@ -81,12 +81,12 @@ export function ChartDraft({ org, chart, roster, members, self, session, filter,
     const act = useCallback((gesture: (draft: DraftChart) => Gesture): string | undefined => {
         const result = gesture(draft)
         if ('refused' in result) {
-            if (result.refused) toast(result.refused, 'info')
+            if (result.refused) toast(result.refused)
             return undefined
         }
         const next = diffChartOps(chart, result.draft)
         changeDraft(org.id, (history) => pushHistory(history, next))
-        if (result.note) toast(result.note, 'info')
+        if (result.note) toast(result.note)
         return result.id
     }, [draft, chart, org.id])
 
@@ -113,7 +113,7 @@ export function ChartDraft({ org, chart, roster, members, self, session, filter,
         if (!self.memberId) return
         const template = spaces.chartTemplate(id, self.memberId)
         const taken = new Set([...draft.positions.map((p) => p.id), ...draft.teams.map((t) => t.id)])
-        if (template.some((op) => (op.op === 'create_position' || op.op === 'name_team') && op.ref !== undefined && taken.has(op.ref))) return toast('That template is already in this draft.', 'info')
+        if (template.some((op) => (op.op === 'create_position' || op.op === 'name_team') && op.ref !== undefined && taken.has(op.ref))) { toast('That template is already in this draft.'); return }
         changeDraft(org.id, (history) => pushHistory(history, [...history.ops, ...template]))
     }
 
@@ -178,33 +178,26 @@ export function ChartDraft({ org, chart, roster, members, self, session, filter,
                         // Its card says so at once; the `chart_proposal` event says the same when it arrives.
                         if (session.proposal && self.memberId) noteChartProposal(org.id, { ...session.proposal, state: 'applied', decidedBy: { memberId: self.memberId, actingMode: 'direct' }, decidedAt: new Date().toISOString() })
                         endDraft(org.id)
-                        toast(`Applied: ${count}`, 'success')
+                        toast.success(`Applied: ${count}`)
                         // New teams are new spaces, and holders were added to others.
                         void refreshSpacesOrgs()
                     }}
                     onProposed={(spaceId) => {
                         endDraft(org.id)
-                        toast(`Proposed in #${shareable.find((s) => s.id === spaceId)?.name ?? 'the space'}`, 'success')
+                        toast.success(`Proposed in #${shareable.find((s) => s.id === spaceId)?.name ?? 'the space'}`)
                         onOpenSpace(spaceId)
                     }} />
             )}
 
             {dialogs}
 
-            <AlertDialog open={discarding} onOpenChange={setDiscarding}>
-                <AlertDialogContent>
-                    <AlertDialogHeader>
-                        <AlertDialogTitle>Discard this draft?</AlertDialogTitle>
-                        <AlertDialogDescription>
-                            {ops.length === 0 ? 'The proposal stays open on its card.' : `${count[0]!.toUpperCase()}${count.slice(1)} will be dropped. Nothing was sent, so the chart stays as it is${session.proposal ? ', and the proposal stays open on its card' : ''}.`}
-                        </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                        <AlertDialogCancel>Keep drafting</AlertDialogCancel>
-                        <AlertDialogAction onClick={() => endDraft(org.id)}>Discard</AlertDialogAction>
-                    </AlertDialogFooter>
-                </AlertDialogContent>
-            </AlertDialog>
+            <ConfirmDialog open={discarding}
+                onOpenChange={setDiscarding}
+                onConfirm={() => endDraft(org.id)}
+                title="Discard this draft?"
+                description={<>{ops.length === 0 ? 'The proposal stays open on its card.' : `${count[0]!.toUpperCase()}${count.slice(1)} will be dropped. Nothing was sent, so the chart stays as it is${session.proposal ? ', and the proposal stays open on its card' : ''}.`}</>}
+                confirmLabel="Discard"
+                cancelLabel="Keep drafting" destructive />
         </>
     )
 }

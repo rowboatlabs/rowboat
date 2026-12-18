@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { spaces } from '@x/shared'
 
-vi.mock('@/lib/toast', () => ({ toast: vi.fn() }))
+vi.mock('@/components/kit/toast', () => import('@/test/toast'))
 
 import { SpaceConnectionsPanel } from './space-connections'
 
@@ -131,7 +131,7 @@ describe('the Connections panel', () => {
 
     it('empty: says so and offers Connect an app, which an archived space cannot use', async () => {
         show()
-        expect(await screen.findByText('No apps are connected to this space.')).toBeInTheDocument()
+        expect(await screen.findByText('No apps are connected to this space')).toBeInTheDocument()
         expect(screen.getByRole('button', { name: 'Connect an app' })).toBeEnabled()
         cleanup()
 
@@ -147,7 +147,7 @@ describe('the Connections panel', () => {
 
         refusals = {}
         fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
-        expect(await screen.findByText('No apps are connected to this space.')).toBeInTheDocument()
+        expect(await screen.findByText('No apps are connected to this space')).toBeInTheDocument()
     })
 
     it('connects an app: search, pick, name it, then authorise in the browser, and choose what it posts once that lands', async () => {
@@ -265,7 +265,7 @@ describe('the Connections panel', () => {
         expect(sent('spaces:deleteSpaceConnection')).toEqual([])
 
         fireEvent.click(within(confirm).getByRole('button', { name: 'Disconnect' }))
-        expect(await screen.findByText('No apps are connected to this space.')).toBeInTheDocument()
+        expect(await screen.findByText('No apps are connected to this space')).toBeInTheDocument()
         expect(sent('spaces:deleteSpaceConnection')).toEqual([{ orgId, spaceId: 'S1', connectionId: 'C1' }])
     })
 })

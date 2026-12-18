@@ -5,6 +5,7 @@ import { toast } from "@/components/kit/toast"
 import { ModelSelector, providerDisplayNames, type ModelRef, type ModelSelection } from "@/components/model-selector"
 import { useModels, type ModelPickerGroup } from "@/hooks/use-models"
 import { TASK_SLOTS, type TaskKey } from "@/components/settings/task-slots"
+import { SettingsSection } from '@/components/kit/settings'
 
 // The unified model-selection surface (signed-in and BYOK alike): ONE
 // required Assistant model plus per-task overrides that default to
@@ -145,20 +146,8 @@ export function ModelSelectionSection({ dialogOpen }: { dialogOpen: boolean }) {
   return (
     <div className="space-y-6">
       {/* Assistant model — the one required primary selection. */}
-      <div className="space-y-2">
-        <div>
-          <h4 className="text-base font-semibold flex items-center gap-2">
-            Assistant model
-            {assistantUnavailable && (
-              <Badge variant="danger" pill>
-                Unavailable
-              </Badge>
-            )}
-          </h4>
-          <p className="text-sm text-muted-foreground mt-0.5">
-            Used for chat and for any task without its own model selection.
-          </p>
-        </div>
+      <SettingsSection title="Assistant model" description="Used for chat and for any task without its own model selection."
+        badge={assistantUnavailable && <Badge variant="danger" pill>Unavailable</Badge>}>
         <ModelSelector
           variant="field"
           value={assistantSelection}
@@ -171,16 +160,10 @@ export function ModelSelectionSection({ dialogOpen }: { dialogOpen: boolean }) {
             This model is no longer listed by {providerDisplayNames[defaultModel.provider] || defaultModel.provider}. Choose another model to continue.
           </p>
         )}
-      </div>
+      </SettingsSection>
 
       {/* Per-task overrides — inherit the assistant unless picked. */}
-      <div className="space-y-3">
-        <div>
-          <h4 className="text-base font-semibold">Models for other tasks</h4>
-          <p className="text-sm text-muted-foreground mt-0.5">
-            These tasks use the Assistant model unless you choose a different one.
-          </p>
-        </div>
+      <SettingsSection title="Models for other tasks" description="These tasks use the Assistant model unless you choose a different one.">
         <div className="grid grid-cols-2 gap-x-4 gap-y-4">
           {TASK_SLOTS.map(({ key, label, description }) => {
             const override = taskModels[key] ?? null
@@ -252,7 +235,7 @@ export function ModelSelectionSection({ dialogOpen }: { dialogOpen: boolean }) {
             <p className="sr-only">Image generation from chat</p>
           </div>
         </div>
-      </div>
+      </SettingsSection>
     </div>
   )
 }

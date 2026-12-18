@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { WRITE_VERB } from '@/lib/say-failed'
 
 // The kit boundary (2026-12-07, "standardised components" in rowboat): app
 // code takes its UI from components/kit, our own names for what the app
@@ -278,11 +279,11 @@ describe('the kit', () => {
                     .flatMap((i) => i[1]!.split(',').map((n) => n.trim().split(/\s+as\s+/).pop()!)))
                 const icons = new Set([...text.matchAll(/import\s+\{([^}]*)\}\s+from\s+['"]lucide-react['"]/g)]
                     .flatMap((i) => i[1]!.split(',').map((n) => n.trim().replace(/^type\s+/, '').split(/\s+as\s+/).pop()!)))
-                for (const m of text.matchAll(/<(h[123]|[A-Z]\w*)\b/g)) {
+                for (const m of text.matchAll(/<(h[1-6]|[A-Z]\w*)\b/g)) {
                     const tag = m[1]!
                     const line = at(m.index!)
                     const attrs = tagAttrs(text, m.index!)
-                    if (/^h[123]$/.test(tag)) {
+                    if (/^h[1-6]$/.test(tag)) {
                         if (!excused(line)) out.push(`${file}:${line}  a <${tag}> written by hand (use PageHeader or SectionTitle from @/components/kit/page)`)
                     } else if (icons.has(tag) && /^Loader/.test(tag) && classes(attrs).includes('animate-spin')) {
                         out.push(`${file}:${line}  a spinning ${tag} (use Spinner from @/components/kit/page)`)
@@ -295,6 +296,108 @@ describe('the kit', () => {
                     }
                 }
                 return out
+            })
+        expect(found, found.join('\n')).toEqual([])
+    })
+
+    // Loading, failure and nothing-here from the kit (2026-12-10, "pages look the
+    // same" in rowboat, part 3): a page said "Loading…" in a dozen ways (a spinner
+    // of five sizes, centred or not, with words or without, "..." or "…"), and an
+    // error as an empty state, a grey line or an icon in a circle. A page's or a
+    // pane's state is LoadingState, ErrorState or EmptyState; one that has to
+    // differ (a veil over a sheet that recomputes) says why in an "Exception".
+    it('says loading, failed and nothing here from the kit', () => {
+        const LOOK = /^(?:bg-|rounded|border|shadow|ring|p[xytrbl]?-|font-|text-|tracking-|leading-)/
+        const found = sources(SRC)
+            .map((p) => relative(SRC, p))
+            .filter((f) => f.endsWith('.tsx') && !f.endsWith('.test.tsx') && !UNDERNEATH.some((dir) => f.startsWith(dir)))
+            .flatMap((file) => {
+                const text = readFileSync(join(SRC, file), 'utf8')
+                const lines = text.split('\n')
+                const at = (index: number) => text.slice(0, index).split('\n').length
+                const excused = (line: number) => lines.slice(Math.max(0, line - 4), line - 1).some((l) => /Exception/.test(l))
+                const out: string[] = []
+                for (const m of text.matchAll(/Loading\.\.\./g)) out.push(`${file}:${at(m.index!)}  "Loading..." (an ellipsis is one character: Loading…)`)
+                for (const m of text.matchAll(/<Spinner\b[^>]*\/>\s*(?:<[a-z]+[^>]*>\s*)?(?:Loading|Opening|Rendering)/g)) {
+                    if (!excused(at(m.index!))) out.push(`${file}:${at(m.index!)}  a spinner and its words built by hand (use LoadingState)`)
+                }
+                for (const m of text.matchAll(/<(div|p|span)\b[^>]*>\s*Loading…\s*<\/\1>/g)) {
+                    if (!excused(at(m.index!))) out.push(`${file}:${at(m.index!)}  a "Loading…" line built by hand (use LoadingState)`)
+                }
+                for (const m of text.matchAll(/<Spinner\b[^>]*\bsize="(?:lg|xl|2xl)"/g)) {
+                    if (!excused(at(m.index!))) out.push(`${file}:${at(m.index!)}  a large spinner (use LoadingState, which sizes it)`)
+                }
+                for (const m of text.matchAll(/<(LoadingState|ErrorState|EmptyState)\b/g)) {
+                    const cls = ownClassName(tagAttrs(text, m.index!)).split(/[\s'"`]+/).map((c) => c.replace(/^(?:[\w-]+(?:-\[[^\]]*\])?:)*/, ''))
+                    for (const c of cls) if (LOOK.test(c)) out.push(`${file}:${at(m.index!)}  ${m[1]} restyled through className: ${c} (choose an align or a size)`)
+                }
+                return out
+            })
+        expect(found, found.join('\n')).toEqual([])
+    })
+
+    // Failures that say so (2026-12-11, "behaviour" in rowboat, part 2): saving a
+    // note, sending, renaming or deleting a chat caught its failure, logged it and
+    // said nothing, so it looked done. A catch around a call that changes something
+    // says what failed (sayFailed or failed from @/lib/say-failed, a toast, an error
+    // the screen shows) or rethrows; one left quiet on purpose says why in a "Best
+    // effort" or "Quiet:" comment inside it.
+    it('says when a change fails', () => {
+        const CALL = /(?:ipc\.invoke|invokeSpace|invoke)\(\s*['"`]([\w-]+):(\w+)/g
+        const SAYS = /toast|sayFailed|\bfailed\(|\bfail\(|set\w*Error\(|\berror:|kind: ['"]error|throw\b|reject\(|alert\(|[Bb]est.effort|Quiet:|Exception/
+        // The end of a balanced span opened at text[open] ('{' or '(').
+        const close = (text: string, open: number) => {
+            let depth = 0
+            for (let j = open; j < text.length; j++) {
+                const c = text[j]
+                if (c === '{' || c === '(' || c === '[') depth++
+                else if (c === '}' || c === ')' || c === ']') { depth--; if (depth === 0) return j }
+            }
+            return text.length
+        }
+        const found = sources(SRC)
+            .map((p) => relative(SRC, p))
+            .filter((f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f) && !UNDERNEATH.some((dir) => f.startsWith(dir)) && !f.startsWith('test/'))
+            .flatMap((file) => {
+                const text = readFileSync(join(SRC, file), 'utf8')
+                const at = (index: number) => text.slice(0, index).split('\n').length
+                const writes = (code: string) => [...code.matchAll(CALL)].some((m) => WRITE_VERB.test(m[2]!))
+                const out: string[] = []
+                for (const m of text.matchAll(/\btry\s*\{/g)) {
+                    const end = close(text, m.index! + m[0].length - 1)
+                    const c = /^\s*catch\s*(\([^)]*\))?\s*\{/.exec(text.slice(end + 1))
+                    if (!c) continue
+                    const open = end + 1 + c[0].length - 1
+                    const body = text.slice(open, close(text, open))
+                    if (writes(text.slice(m.index!, end)) && !SAYS.test(body)) out.push(`${file}:${at(m.index!)}  a change whose failure says nothing (sayFailed from @/lib/say-failed, or a "Best effort" comment saying why)`)
+                }
+                for (const m of text.matchAll(/\.catch\(/g)) {
+                    const end = close(text, m.index! + m[0].length - 1)
+                    const body = text.slice(m.index!, end)
+                    if (writes(text.slice(Math.max(0, m.index! - 400), m.index!)) && !SAYS.test(body)) out.push(`${file}:${at(m.index!)}  a change whose failure says nothing (.catch(failed(…)), or a "Best effort" comment saying why)`)
+                }
+                return out
+            })
+        expect(found, found.join('\n')).toEqual([])
+    })
+
+    // One confirm (2026-12-10, "behaviour" in rowboat, part 1): the app asked "are
+    // you sure?" five ways, 13 of them the operating system's window.confirm. A
+    // question before an action is the kit's ConfirmDialog, or useConfirm() for
+    // code that asks as it goes.
+    it('asks before acting with the kit\'s confirm', () => {
+        const found = sources(SRC)
+            .map((p) => relative(SRC, p))
+            .filter((f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f) && !UNDERNEATH.some((dir) => f.startsWith(dir)))
+            .flatMap((file) => {
+                const text = readFileSync(join(SRC, file), 'utf8')
+                const at = (index: number) => text.slice(0, index).split('\n').length
+                // A file that binds its own confirm (useConfirm's), or takes one as a parameter typed
+                // with the kit's ConfirmOptions (a shared hook, 2026-12-12), may call it.
+                const local = /\bconfirm\b[^\n]*=\s*useConfirm\(|const confirm\b|function confirm\b|\bconfirm:\s*\(options:\s*ConfirmOptions\)/.test(text)
+                return [...text.matchAll(/(?<![\w.])(?:window\.|globalThis\.)?confirm\(/g)]
+                    .filter((m) => m[0].includes('.') || !local)
+                    .map((m) => `${file}:${at(m.index!)}  the browser's confirm (use ConfirmDialog, or useConfirm from @/components/kit/use-confirm)`)
             })
         expect(found, found.join('\n')).toEqual([])
     })
@@ -388,6 +491,37 @@ describe('the kit', () => {
         expect(found, found.join('\n')).toEqual([])
     })
 
+    // Row actions for keyboard and touch (2026-12-11, "behaviour" in rowboat,
+    // part 3): about 50 controls hid until a mouse hovered their row, each its
+    // own way; a keyboard reached some of them hidden, or not at all, and a touch
+    // screen never showed them. A control shown on hover is the kit's Reveal (or
+    // a ListRowActions with `reveal`), which shows it to a keyboard and a touch
+    // screen too; one that has to differ says why in an "Exception" comment.
+    it('shows hover controls to a keyboard and a touch screen', () => {
+        const HIDES = /^(?:opacity-0|invisible|hidden)$/
+        // Shown on focus alone (a field that opens under the one being typed in) reaches a keyboard and a tap already.
+        const SHOWS = /^group-hover(?:\/[\w-]+)?:(?:opacity-\d+|visible|flex|inline-flex|block|grid|pointer-events-auto)$/
+        const found = sources(SRC)
+            .map((p) => relative(SRC, p))
+            .filter((f) => f.endsWith('.tsx') && !f.endsWith('.test.tsx') && !UNDERNEATH.some((dir) => f.startsWith(dir)))
+            .flatMap((file) => {
+                const text = readFileSync(join(SRC, file), 'utf8')
+                const lines = text.split('\n')
+                const at = (index: number) => text.slice(0, index).split('\n').length
+                const excused = (line: number) => lines.slice(Math.max(0, line - 4), line).some((l) => /Exception/.test(l))
+                const out: string[] = []
+                for (const m of text.matchAll(/(["'`])([^"'`\n]*group-hover[^"'`\n]*)\1/g)) {
+                    const classes = m[2]!.split(/\s+/)
+                    const line = at(m.index!)
+                    if (classes.some((c) => HIDES.test(c)) && classes.some((c) => SHOWS.test(c)) && !excused(line)) {
+                        out.push(`${file}:${line}  a control shown only on hover (wrap it in <Reveal asChild> from @/components/kit/reveal, and mark its row data-reveal-host)`)
+                    }
+                }
+                return out
+            })
+        expect(found, found.join('\n')).toEqual([])
+    })
+
     // Pages and the bars over panes from the kit (2026-12-10, "pages look the
     // same" in rowboat): every page had its own column (1120px at 30px, 720px,
     // max-w-4xl, the pane's edge), so the title moved from page to page, and the
@@ -422,6 +556,79 @@ describe('the kit', () => {
                 }
                 return out
             })
+        expect(found, found.join('\n')).toEqual([])
+    })
+
+    // Controls, drawn one way (2026-12-12, "controls" in rowboat): tabs were drawn
+    // five ways, a dialog's width about twenty, Cancel as a ghost in half the
+    // dialogs, settings rows three ways, keycaps five, and the app's shortcuts were
+    // bound by hand in each place with their own rules. Each is the kit's now; one
+    // that has to differ says why in an "Exception" comment.
+    it('draws tabs, dialogs, settings rows and keycaps from the kit', () => {
+        const WIDTH = /(?:^|\s)(?:(?:sm|md|lg):)?(?:max-w-\S+|w-\[[^\]]+\]|w-\d+vw)(?=$|\s)/
+        const found = sources(SRC)
+            .map((p) => relative(SRC, p))
+            .filter((f) => f.endsWith('.tsx') && !f.endsWith('.test.tsx') && !UNDERNEATH.some((dir) => f.startsWith(dir)))
+            .flatMap((file) => {
+                const text = readFileSync(join(SRC, file), 'utf8')
+                const lines = text.split('\n')
+                const at = (index: number) => text.slice(0, index).split('\n').length
+                const excused = (line: number) => lines.slice(Math.max(0, line - 5), line).some((l) => /Exception/.test(l))
+                const out: string[] = []
+                for (const m of text.matchAll(/role=["'](tablist|tab|tabpanel)["']/g)) {
+                    const line = at(m.index!)
+                    if (!excused(line)) out.push(`${file}:${line}  a role="${m[1]}" by hand (use Tabs from @/components/kit/tabs)`)
+                }
+                for (const m of text.matchAll(/<(DialogContent|Button|Card|kbd)\b/g)) {
+                    const line = at(m.index!)
+                    const attrs = tagAttrs(text, m.index!)
+                    if (m[1] === 'DialogContent') {
+                        const cls = ownClassName(attrs)
+                        if (WIDTH.test(cls) && !excused(line)) out.push(`${file}:${line}  a dialog sized through className (choose a size: sm, md, lg, xl, 2xl, 3xl, wide, screen)`)
+                    } else if (m[1] === 'Button') {
+                        const end = m.index! + attrs.length
+                        const inner = text.slice(end, text.indexOf('</Button>', end)).replace(/\s+/g, ' ').trim()
+                        if (/^>\s*Cancel$/.test(inner) && !/variant=["']outline["']/.test(attrs) && !excused(line)) out.push(`${file}:${line}  a Cancel that is not variant="outline"`)
+                    } else if (m[1] === 'Card' && /(?:^|\/)settings(?:-dialog)?(?:\/|\.tsx)/.test(file)) {
+                        const close = text.indexOf('</Card>', m.index!)
+                        const body = text.slice(m.index!, close)
+                        if (close > 0 && /<Switch\b/.test(body) && !/<Card\b/.test(body.slice(4)) && !excused(line)) out.push(`${file}:${line}  a setting drawn on a Card by hand (use SettingsRow from @/components/kit/settings)`)
+                    } else if (m[1] === 'kbd' && file !== 'components/keys.tsx' && !excused(line)) {
+                        out.push(`${file}:${line}  a keycap drawn by hand (use Keys from @/components/keys)`)
+                    }
+                }
+                return out
+            })
+        expect(found, found.join('\n')).toEqual([])
+    })
+
+    // The app's shortcuts (2026-12-12, "controls" in rowboat): one registry,
+    // @x/shared's shortcuts, which the menu bar's accelerators and the renderer's
+    // bindings both read. A chord on the whole window is bound with useShortcut; one
+    // that belongs to one open thing (a spreadsheet's ⌘F) says so in an Exception.
+    it('binds the app\'s shortcuts from the one registry', () => {
+        const CHORD = /\(\s*e\.(?:ctrlKey|metaKey)\s*\|\|\s*e\.(?:ctrlKey|metaKey)\s*\)\s*&&|if\s*\(\s*!\s*\(\s*e\.(?:metaKey|ctrlKey)\s*\|\|\s*e\.(?:metaKey|ctrlKey)\s*\)|\(\s*!e\.metaKey\s*&&\s*!e\.ctrlKey\s*\)\s*\|\||const mod = e\.metaKey \|\| e\.ctrlKey/
+        const found = sources(SRC)
+            .map((p) => relative(SRC, p))
+            .filter((f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f) && !UNDERNEATH.some((dir) => f.startsWith(dir)) && f !== 'hooks/use-shortcut.ts')
+            .flatMap((file) => {
+                const text = readFileSync(join(SRC, file), 'utf8')
+                const lines = text.split('\n')
+                const out: string[] = []
+                lines.forEach((line, i) => {
+                    if (!/(?:document|window)\.addEventListener\(\s*['"]keydown['"]/.test(line)) return
+                    const handler = lines.slice(Math.max(0, i - 60), i).join('\n')
+                    const start = Math.max(0, handler.lastIndexOf('useEffect('))
+                    const effect = handler.slice(start)
+                    // The Exception sits on the comment just above the effect.
+                    if (CHORD.test(effect) && !/Exception/.test(handler.slice(Math.max(0, start - 300), start))) {
+                        out.push(`${file}:${i + 1}  a window shortcut bound by hand (add it to @x/shared's shortcuts and use useShortcut)`)
+                    }
+                })
+                return out
+            })
+        const menu = readFileSync(join(SRC, '../../main/src/menu.ts'), 'utf8')
+        for (const m of menu.matchAll(/accelerator:\s*(?:isMac \? )?["'][^"']+["']/g)) found.push(`main/src/menu.ts  an accelerator written by hand: ${m[0]} (use the shortcuts registry)`)
         expect(found, found.join('\n')).toEqual([])
     })
 

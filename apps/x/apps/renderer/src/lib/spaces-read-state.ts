@@ -302,7 +302,7 @@ function queueMark(orgId: string, spaceId: string, threadRootId: string | undefi
             void window.ipc
                 .invoke('spaces:markRead', { orgId, spaceId, ...(threadRootId ? { threadRootId } : {}), offset: entry.offset })
                 .catch(() => {
-                    // the org disagreed or was unreachable — the next snapshot is the truth
+                    // Best effort: the org disagreed or was unreachable — the next snapshot is the truth
                 })
         }, MARK_DEBOUNCE_MS),
     }

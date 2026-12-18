@@ -22,16 +22,27 @@ export type SpaceHeaderItem = {
  * spaces (a DM has no Members), so chats looked different from each other.
  * Two items always leave the title centred. iOS gets a native menu; Android a
  * sheet, as the threads filter does (its toolbar menu drops SF icons).
+ *
+ * A space you can huddle in (2026-12-12, the huddles polish: centred and native)
+ * has Huddle in Search's place, and Search leads the ⋯ menu: a third button
+ * put the title off-centre again, and on iOS the call is the conversation's
+ * trailing button while search sits with its details, as in Messages and
+ * FaceTime.
  */
-export function SpaceHeaderMenu({ onSearch, items }: { onSearch: () => void; items: SpaceHeaderItem[] }) {
+export function SpaceHeaderMenu({ onSearch, onHuddle, items }: { onSearch: () => void; /** A space you can huddle in (2026-12-12): a voice call with an agent. */ onHuddle?: () => void; items: SpaceHeaderItem[] }) {
   const colors = useColors();
   const [open, setOpen] = useState(false);
   if (process.env.EXPO_OS === 'ios') {
+    const menu: SpaceHeaderItem[] = onHuddle ? [{ key: 'search', label: 'Search', icon: 'magnifyingglass', onPress: onSearch }, ...items] : items;
     return (
       <Stack.Toolbar placement="right">
-        <Stack.Toolbar.Button icon="magnifyingglass" accessibilityLabel="Search" onPress={onSearch} />
+        {onHuddle ? (
+          <Stack.Toolbar.Button icon="waveform" accessibilityLabel="Huddle" onPress={onHuddle} />
+        ) : (
+          <Stack.Toolbar.Button icon="magnifyingglass" accessibilityLabel="Search" onPress={onSearch} />
+        )}
         <Stack.Toolbar.Menu icon="ellipsis.circle" accessibilityLabel="More">
-          {items.map((item) => (
+          {menu.map((item) => (
             <Stack.Toolbar.MenuAction key={item.key} icon={item.icon} onPress={item.onPress}>
               {item.label}
             </Stack.Toolbar.MenuAction>

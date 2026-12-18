@@ -128,7 +128,7 @@ export function SlackImportDialog({ orgId, open, onOpenChange, onOpenSpace, sele
     onOpenSpace: (orgId: string, spaceId: string) => void
 }) {
     return <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="flex max-h-[calc(100dvh-1rem)] flex-col gap-2 overflow-hidden p-3 sm:max-w-4xl sm:p-5">
+        <DialogContent size="wide" className="flex max-h-[calc(100dvh-1rem)] flex-col gap-2 overflow-hidden p-3 sm:p-5">
             <DialogHeader><DialogTitle className="flex items-center gap-3"><Card asChild size="none" className="p-2"><span><SlackIcon className="size-5" /></span></Card>Import from Slack</DialogTitle><DialogDescription className="sr-only">Choose a Slack export and the channels to import.</DialogDescription></DialogHeader>
             <SlackImportPreviewPanel orgId={orgId} selectAll={selectAll} onFinish={() => onOpenChange(false)} onOpenSpace={spaceId => { onOpenChange(false); onOpenSpace(orgId, spaceId) }} />
         </DialogContent>

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import { Button, IconButton } from '@/components/kit/button'
+import { Reveal } from '@/components/kit/reveal'
 
 // How long the popup stays up before dismissing itself. The countdown (and
 // its progress line) pauses while the pointer is over the popup — main only
@@ -117,7 +118,7 @@ export function MeetingDetectedPopup() {
   // `dark` here makes every role inside resolve to the dark palette
   // (2026-12-07, theme migration).
   const popup = (
-    <div
+    <div data-reveal-host=""
       className={`dark group relative flex items-center gap-3 pl-4 pr-2 bg-background overflow-hidden ${
         isPreview ? 'rounded-xl shadow-lg' : 'h-screen w-screen'
       }`}
@@ -126,16 +127,18 @@ export function MeetingDetectedPopup() {
       onMouseLeave={() => { hoveredRef.current = false }}
     >
       {/* Close — top-left corner, revealed on hover */}
-      <IconButton
-        variant="overlay"
-        size="xs"
-        round
-        onClick={() => act('dismiss')}
-        className="absolute left-1 top-1 z-10 opacity-0 group-hover:opacity-100 transition-opacity"
-        label="Dismiss"
-      >
-        <X strokeWidth={2.5} />
-      </IconButton>
+      <Reveal asChild>
+        <IconButton
+          variant="overlay"
+          size="xs"
+          round
+          onClick={() => act('dismiss')}
+          className="absolute left-1 top-1 z-10"
+          label="Dismiss"
+        >
+          <X strokeWidth={2.5} />
+        </IconButton>
+      </Reveal>
 
       <div className="flex-1 min-w-0 transition-[padding] group-hover:pl-6">
         <div className="text-base font-semibold text-foreground leading-tight truncate">

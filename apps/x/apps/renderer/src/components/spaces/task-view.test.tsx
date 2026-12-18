@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { spaces } from '@x/shared'
 
 const live = vi.hoisted(() => ({ onFrame: null as ((frame: unknown) => void) | null }))
-vi.mock('@/lib/toast', () => ({ toast: vi.fn() }))
+vi.mock('@/components/kit/toast', () => import('@/test/toast'))
 vi.mock('@/lib/spaces-feed', () => ({ subscribeSpacesFeed: () => () => {} }))
 vi.mock('@/hooks/use-spaces', () => ({ useSpaceLive: (_org: string, _space: string, onFrame: (frame: unknown) => void) => { live.onFrame = onFrame } }))
 vi.mock('@/lib/spaces-access', () => ({ canActInSpace: () => true, isSpaceArchived: () => false }))
@@ -112,8 +112,12 @@ describe('the task view', () => {
     it('offers each member the moves Harbor will accept from them', () => {
         // No one has it: anyone takes it, and with no reviewer anyone finishes it.
         const { unmount } = mount(task())
-        expect(['Take', 'Mark done', 'Send for review', 'Hand on', 'Mark blocked'].map((n) => !!button(n))).toEqual([true, true, true, true, true])
-        expect([button('Approve'), button('Send back'), button('Reopen')]).toEqual([null, null, null])
+        // Two moves as buttons, the next ones; the rest behind ⋯ (2026-12-13).
+        expect(['Take', 'Mark done'].map((n) => !!button(n))).toEqual([true, true])
+        expect([button('Approve'), button('Send back'), button('Reopen'), button('Send for review')]).toEqual([null, null, null, null])
+        fireEvent.pointerDown(screen.getByRole('button', { name: 'More task actions' }), { button: 0, ctrlKey: false })
+        expect(screen.getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Send for review', 'Hand on…', 'Mark blocked…', 'Cancel task…'])
+        fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
         unmount()
         resetTaskStore()
         // In review, to its reviewer: approve it or send it back.
@@ -288,7 +292,7 @@ describe('the task view', () => {
         stored = task()
         invoke.mockRejectedValueOnce(new Error('no such task'))
         render(<TaskView orgId="org" space={space} spaceLabel="#launch" members={members} selfMemberId="arjun" writable taskId="GONE" tasks={[]} onBack={onBack} onOpenTask={onOpenTask} renderThread={renderThread} />)
-        expect(await screen.findByRole('alert')).toHaveTextContent('This task is not here, or you cannot read it.')
+        expect(await screen.findByRole('alert')).toHaveTextContent('This task is not here, or you cannot read it')
         fireEvent.click(screen.getByRole('button', { name: 'All tasks' }))
         expect(onBack).toHaveBeenCalled()
     })

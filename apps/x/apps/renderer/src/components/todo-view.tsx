@@ -6,10 +6,13 @@ import { Button, IconButton, RowButton, TextButton } from '@/components/kit/butt
 import { Checkbox, Input, Radio } from '@/components/kit/input'
 import { Badge } from '@/components/kit/badge'
 import { Card } from '@/components/kit/card'
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/kit/alert-dialog'
+import { ConfirmDialog } from '@/components/kit/confirm-dialog'
 import type { TodoBlock, TodoChatBubble, TodoEventType, TodoItem, TodoLink, TodoList } from '@x/shared/dist/todo.js'
 import type { HomeThread } from '@x/shared/dist/home-threads.js'
-import { Page, PageColumn, Spinner } from '@/components/kit/page'
+import { LoadingState, Page, PageColumn, Spinner } from '@/components/kit/page'
+import { sayFailed } from '@/lib/say-failed'
+import { Reveal } from '@/components/kit/reveal'
+import { Keys } from '@/components/keys'
 
 // ---------------------------------------------------------------------------
 // The home to-do list — one rolling ~/.rowboat/todo.md shared with @rowboat.
@@ -245,7 +248,7 @@ function ReceiptRow({ item, onOpenNote, onRetry, onOpenThread }: {
               tooltip="Answer in the thread"
               className="flex items-baseline gap-1.5 text-left text-sm"
             >
-              <span className="select-none text-muted-foreground/50">↳</span>
+              <span className="select-none text-ink-faint">↳</span>
               <span className="text-warning"><span className="font-medium">needs you:</span> {r.text}</span>
             </TextButton>
           )
@@ -253,7 +256,7 @@ function ReceiptRow({ item, onOpenNote, onRetry, onOpenThread }: {
         if (r.kind === 'error') {
           return (
             <div key={i} className="flex items-baseline gap-1.5 text-sm text-destructive">
-              <span className="select-none text-muted-foreground/50">↳</span>
+              <span className="select-none text-ink-faint">↳</span>
               <span className="min-w-0 flex-1 truncate" title={r.text}>failed: {r.text}</span>
               <TextButton variant="inherit" onClick={onRetry} className="shrink-0 font-medium">
                 retry
@@ -263,7 +266,7 @@ function ReceiptRow({ item, onOpenNote, onRetry, onOpenThread }: {
         }
         return (
           <div key={i} className="flex flex-wrap items-baseline gap-1.5 text-sm text-muted-foreground">
-            <span className="select-none text-muted-foreground/50">↳</span>
+            <span className="select-none text-ink-faint">↳</span>
             {r.links.map((l, j) => (
               <TextButton
                 key={j}
@@ -526,7 +529,7 @@ function ItemRow({ item, isRunning, needsApproval = null, commentOpen, sessionId
   const collapsedPreview = isCollapsed && bubbles.length > 0 ? previewLine(bubbles) : null
 
   return (
-    <div data-todo-key={item.key} className={`group/todo relative flex items-start gap-2.5 rounded-md px-2 py-[5px] transition-colors duration-100 hover:bg-accent ${dimmed ? 'opacity-35' : ''} ${
+    <div data-reveal-host="" data-todo-key={item.key} className={`relative flex items-start gap-2.5 rounded-md px-2 py-[5px] transition-colors duration-100 hover:bg-accent ${dimmed ? 'opacity-35' : ''} ${
       spotlight ? 'bg-card ring-1 ring-primary/25' : ''
     }`}>
       {changed && (
@@ -542,16 +545,16 @@ function ItemRow({ item, isRunning, needsApproval = null, commentOpen, sessionId
       )}
       {collapsible && onToggleCollapsed && (
         <IconTip label={isCollapsed ? 'Expand' : 'Collapse'}>
-          <IconButton
-            label={isCollapsed ? 'Expand' : 'Collapse'}
-            size="xs"
-            onClick={onToggleCollapsed}
-            className={`absolute -left-5 top-[7px] transition-opacity ${
-              isCollapsed ? '' : 'opacity-0 focus-visible:opacity-100 group-hover/todo:opacity-100'
-            }`}
-          >
-            <ChevronDown className={`size-3.5 transition-transform ${isCollapsed ? '-rotate-90' : ''} motion-reduce:transition-none`} />
-          </IconButton>
+          <Reveal asChild shown={isCollapsed}>
+            <IconButton
+              label={isCollapsed ? 'Expand' : 'Collapse'}
+              size="xs"
+              onClick={onToggleCollapsed}
+              className="absolute -left-5 top-[7px]"
+            >
+              <ChevronDown className={`size-3.5 transition-transform ${isCollapsed ? '-rotate-90' : ''} motion-reduce:transition-none`} />
+            </IconButton>
+          </Reveal>
         </IconTip>
       )}
       <Checkbox
@@ -595,7 +598,7 @@ function ItemRow({ item, isRunning, needsApproval = null, commentOpen, sessionId
             role={item.checked ? undefined : 'button'}
             tabIndex={item.checked ? undefined : 0}
             aria-label={item.checked ? undefined : `Edit to-do: ${item.text}`}
-            className={`cursor-text rounded-xs text-base focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring ${item.checked ? 'text-foreground/40 line-through' : changed ? 'font-semibold' : ''}`}
+            className={`cursor-text rounded-xs text-base focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring ${item.checked ? 'text-muted-foreground line-through' : changed ? 'font-semibold' : ''}`}
           >
             <TextWithMentions text={item.text} onOpenLink={(l) => openLink(l, onOpenNote)} />
             {item.proposed && (
@@ -603,7 +606,7 @@ function ItemRow({ item, isRunning, needsApproval = null, commentOpen, sessionId
             )}
             {item.children.length > 0 && (
               <span
-                className={`${CHIP} ml-2 ${allChildrenDone && !item.checked ? 'bg-selected font-semibold text-primary' : 'text-muted-foreground/70'}`}
+                className={`${CHIP} ml-2 ${allChildrenDone && !item.checked ? 'bg-selected font-semibold text-primary' : 'text-muted-foreground'}`}
                 title={allChildrenDone && !item.checked ? 'All steps done — check it off?' : undefined}
               >
                 {doneChildren}/{item.children.length}
@@ -650,14 +653,16 @@ function ItemRow({ item, isRunning, needsApproval = null, commentOpen, sessionId
             {/* One-click delegation — prepends the mention, which routes
                 through the same "typed @rowboat" go path. */}
             {!item.delegated && !item.checked && !isRunning && (
-              <Button
-                variant="secondary"
-                size="xs"
-                onClick={(e) => { e.stopPropagation(); onCommitText(`@rowboat ${item.text}`) }}
-                className="ml-2 opacity-0 transition-opacity duration-100 focus-visible:opacity-100 group-hover/todo:opacity-100"
-              >
-                <Bot /> assign
-              </Button>
+              <Reveal asChild>
+                <Button
+                  variant="secondary"
+                  size="xs"
+                  onClick={(e) => { e.stopPropagation(); onCommitText(`@rowboat ${item.text}`) }}
+                  className="ml-2"
+                >
+                  <Bot /> assign
+                </Button>
+              </Reveal>
             )}
           </div>
         )}
@@ -670,7 +675,7 @@ function ItemRow({ item, isRunning, needsApproval = null, commentOpen, sessionId
               onClick={onToggleCollapsed}
               className="block w-full truncate text-left text-sm"
             >
-              <span className="text-muted-foreground/50">↳ </span>
+              <span className="text-ink-faint">↳ </span>
               {bubbles.length} repl{bubbles.length === 1 ? 'y' : 'ies'} · {collapsedPreview}
             </TextButton>
           )
@@ -700,50 +705,52 @@ function ItemRow({ item, isRunning, needsApproval = null, commentOpen, sessionId
           grammar: zero resting clutter, one surface to learn. Kept inside
           the row's own band so it never reads as the previous row's
           controls. Opacity (not display) so Tab can reach the buttons. */}
-      <Card variant="toolbar" size="none" className="pointer-events-none absolute right-1 top-1 z-10 flex items-center gap-0.5 p-0.5 opacity-0 transition-opacity duration-100 focus-within:pointer-events-auto focus-within:opacity-100 group-hover/todo:pointer-events-auto group-hover/todo:opacity-100">
-        {!showConversation && (
-          <IconTip label="Reply — tell @rowboat something about this">
+      <Reveal asChild>
+        <Card variant="toolbar" size="none" className="absolute right-1 top-1 z-10 flex items-center gap-0.5 p-0.5">
+          {!showConversation && (
+            <IconTip label="Reply — tell @rowboat something about this">
+              <IconButton
+                label="Reply to this item"
+                size="sm"
+                onClick={onToggleComment}
+              >
+                <Plus />
+              </IconButton>
+            </IconTip>
+          )}
+          {onAddSub && depth === 0 && (
+            <IconTip label="Add a sub-task">
+              <IconButton
+                label="Add a sub-task"
+                size="sm"
+                onClick={onAddSub}
+              >
+                <ListPlus />
+              </IconButton>
+            </IconTip>
+          )}
+          {sessionId && (
+            <IconTip label="Open the full conversation in the sidebar">
+              <IconButton
+                label="Open the full conversation in the sidebar"
+                size="sm"
+                onClick={() => onOpenInChat(sessionId)}
+              >
+                <ArrowUpRight />
+              </IconButton>
+            </IconTip>
+          )}
+          <IconTip label="Dismiss — moves to Done & dismissed, restorable">
             <IconButton
-              label="Reply to this item"
+              label="Dismiss"
               size="sm"
-              onClick={onToggleComment}
+              onClick={onDismiss}
             >
-              <Plus />
+              <X />
             </IconButton>
           </IconTip>
-        )}
-        {onAddSub && depth === 0 && (
-          <IconTip label="Add a sub-task">
-            <IconButton
-              label="Add a sub-task"
-              size="sm"
-              onClick={onAddSub}
-            >
-              <ListPlus />
-            </IconButton>
-          </IconTip>
-        )}
-        {sessionId && (
-          <IconTip label="Open the full conversation in the sidebar">
-            <IconButton
-              label="Open the full conversation in the sidebar"
-              size="sm"
-              onClick={() => onOpenInChat(sessionId)}
-            >
-              <ArrowUpRight />
-            </IconButton>
-          </IconTip>
-        )}
-        <IconTip label="Dismiss — moves to Done & dismissed, restorable">
-          <IconButton
-            label="Dismiss"
-            size="sm"
-            onClick={onDismiss}
-          >
-            <X />
-          </IconButton>
-        </IconTip>
-      </Card>
+        </Card>
+      </Reveal>
     </div>
   )
 }
@@ -827,7 +834,7 @@ function AddItemRow({ onAdd, onHandoff, focusSignal }: {
   return (
     <div className="group/add relative mt-0.5 flex items-center gap-2.5 rounded-md px-2 py-[5px] transition-colors duration-100 hover:bg-accent focus-within:bg-accent">
       {mention.show && <MentionPopup onPick={mention.complete} />}
-      <Plus className="size-4 shrink-0 text-muted-foreground/50" />
+      <Plus className="size-4 shrink-0 text-ink-faint" />
       <Input
         variant="bare"
         ref={inputRef}
@@ -847,10 +854,7 @@ function AddItemRow({ onAdd, onHandoff, focusSignal }: {
         className="min-w-0 flex-1 text-base"
       />
       {!text && (
-        // Exception (kit/badge): a keycap for the N shortcut.
-        <kbd className="rounded-xs border border-border bg-muted px-1 py-px font-mono text-2xs text-muted-foreground/70 group-focus-within/add:hidden">
-          N
-        </kbd>
+        <Keys keys={['N']} className="group-focus-within/add:hidden" />
       )}
     </div>
   )
@@ -913,14 +917,14 @@ function ArchivedSection({ entries, onRestore, onDelete, onOpenNote }: {
       {open && (
         <div className="mt-2 flex flex-col">
           {entries.map((entry) => (
-            <div key={`${entry.month}:${entry.blockIndex}`} className="group/arch flex items-start gap-2.5 rounded-lg px-2 py-1.5">
-              <span className="mt-[3px] size-4 shrink-0 text-center text-sm leading-4 text-muted-foreground/60">
+            <div data-reveal-host="" key={`${entry.month}:${entry.blockIndex}`} className="flex items-start gap-2.5 rounded-lg px-2 py-1.5">
+              <span className="mt-[3px] size-4 shrink-0 text-center text-sm leading-4 text-ink-faint">
                 {entry.item.checked ? '✓' : '·'}
               </span>
               <div className="min-w-0 flex-1">
                 <div className={`text-base text-muted-foreground ${entry.item.checked ? 'line-through' : ''}`}>
                   <TextWithMentions text={entry.item.text} onOpenLink={(l) => openLink(l, onOpenNote)} />
-                  {entry.date && <span className="ml-2 text-xs text-muted-foreground/60">{entry.date}</span>}
+                  {entry.date && <span className="ml-2 text-xs text-muted-foreground">{entry.date}</span>}
                 </div>
                 {entry.item.receipts.length > 0 && (
                   <div className="mt-0.5 flex flex-wrap gap-1.5">
@@ -938,47 +942,42 @@ function ArchivedSection({ entries, onRestore, onDelete, onOpenNote }: {
                 )}
               </div>
               <IconTip label="Bring this back onto the list">
-                <Button
-                  variant="ghost"
-                  size="xs"
-                  onClick={() => onRestore(entry)}
-                  aria-label="Restore"
-                  className="mt-0.5 opacity-0 transition-opacity focus-visible:opacity-100 group-hover/arch:opacity-100"
-                >
-                  <RotateCcw /> restore
-                </Button>
+                <Reveal asChild>
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    onClick={() => onRestore(entry)}
+                    aria-label="Restore"
+                    className="mt-0.5"
+                  >
+                    <RotateCcw /> restore
+                  </Button>
+                </Reveal>
               </IconTip>
               <IconTip label="Delete forever">
-                <Button
-                  variant="destructive-ghost"
-                  size="xs"
-                  onClick={() => setDeleting(entry)}
-                  aria-label="Delete forever"
-                  className="mt-0.5 opacity-0 transition-opacity focus-visible:opacity-100 group-hover/arch:opacity-100"
-                >
-                  <Trash2 /> delete
-                </Button>
+                <Reveal asChild>
+                  <Button
+                    variant="destructive-ghost"
+                    size="xs"
+                    onClick={() => setDeleting(entry)}
+                    aria-label="Delete forever"
+                    className="mt-0.5"
+                  >
+                    <Trash2 /> delete
+                  </Button>
+                </Reveal>
               </IconTip>
             </div>
           ))}
         </div>
       )}
-      <AlertDialog open={deleting !== null} onOpenChange={(o) => { if (!o) setDeleting(null) }}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete this to-do forever?</AlertDialogTitle>
-            <AlertDialogDescription>
-              &ldquo;{deleting?.item.text}&rdquo; is removed from the archive and can&rsquo;t be brought back.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" onClick={() => { if (deleting) onDelete(deleting); setDeleting(null) }}>
-              Delete forever
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDialog open={deleting !== null}
+          onOpenChange={(o) => { if (!o) setDeleting(null) }}
+          onConfirm={() => { if (deleting) onDelete(deleting); setDeleting(null) }}
+          title="Delete this to-do forever?"
+          description={<>&ldquo;{deleting?.item.text}&rdquo; is removed from the archive and can&rsquo;t be brought back.</>}
+          confirmLabel="Delete forever"
+          destructive />
     </div>
   )
 }
@@ -1035,7 +1034,7 @@ export function TodoView({ onOpenNote, onOpenInChat, onFocusComposer, composer, 
     // Dual-write while the seen-state migrates: the workspace registry is
     // what the Deck (and later Skipper/notifications) read; localStorage
     // still drives the row dots until phase 4 retires it.
-    void window.ipc.invoke('home:markSeen', { sessionId }).catch(() => {})
+    void window.ipc.invoke('home:markSeen', { sessionId }).catch(() => { /* Best effort: it may show as new once more */ })
     setSessionSeenAt((m) => {
       const next = { ...m, [sessionId]: new Date().toISOString() }
       // Bounded: drop the oldest marks past 300 — old sessions age out of
@@ -1104,8 +1103,9 @@ export function TodoView({ onOpenNote, onOpenInChat, onFocusComposer, composer, 
       const res = await window.ipc.invoke('todo:save', { list: { blocks: blocksRef.current } })
       if (res.success && res.list && !dirtyRef.current) adopt(res.list)
     } catch (err) {
-      console.error('Todo: save failed', err)
+      // Still dirty: the next edit tries again.
       dirtyRef.current = true
+      sayFailed('Could not save your to-dos', err)
     }
   }, [])
   const saveNowRef = useRef(saveNow)
@@ -1540,7 +1540,7 @@ export function TodoView({ onOpenNote, onOpenInChat, onFocusComposer, composer, 
               </IconTip>
             </div>
             {blocks === null ? (
-              <div className="px-2 py-6 text-center text-base text-muted-foreground">Loading…</div>
+              <LoadingState size="sm" />
             ) : (
               itemBlocks.map(({ block, index }) => {
                 if (block.kind === 'raw') {
@@ -1675,7 +1675,7 @@ export function TodoView({ onOpenNote, onOpenInChat, onFocusComposer, composer, 
               })
             )}
             {blocks !== null && !itemBlocks.some(({ block }) => block.kind === 'item') && (
-              <div className="px-2 py-2 text-sm text-muted-foreground/70">
+              <div className="px-2 py-2 text-sm text-muted-foreground">
                 <TextWithMentions text="Nothing on the list — add your first to-do below, or mention @rowboat to hand one off." />
               </div>
             )}
@@ -1768,7 +1768,7 @@ export function TodoView({ onOpenNote, onOpenInChat, onFocusComposer, composer, 
               }}
             />
 
-            <div className="text-xs text-muted-foreground/60">
+            <div className="text-xs text-muted-foreground">
               Saved to <code className="rounded-xs bg-muted px-1">~/.rowboat/todo.md</code> — done items archive to <code className="rounded-xs bg-muted px-1">todo/archive/</code>.
             </div>
           </div>

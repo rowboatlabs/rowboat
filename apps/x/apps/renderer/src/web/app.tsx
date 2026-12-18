@@ -15,12 +15,14 @@ import { serverLandingSpaceId, type OrgView } from '@/lib/spaces-navigation'
 import { railForOpening, rememberRail } from '@/lib/spaces-rail-memory'
 import { readRailSelection, type RailSelection } from '@/lib/spaces-selection'
 import { noteSpaceVisit } from '@/lib/spaces-visits'
+import { notePlaceVisit } from '@/lib/spaces-recents'
 import { hasSession, onSessionChange } from './account'
 import { WebAccount } from './account-menu'
 import { serveHuddleWindow } from './huddle-window'
 import { takeJoinClick, takeOpenLink } from './links'
 import { startNotifications } from './notifications'
 import { NotificationsPrompt } from './notifications-prompt'
+import { navPosition, pushEntry, replaceEntry } from './nav-history'
 import { orgKey } from './orgs'
 import { parseRoute, routePath } from './routes'
 import { SignedOut } from './signed-out'
@@ -36,11 +38,14 @@ interface Location {
     path: string
     /** A previewed attachment's rail, which has no path of its own. */
     rail?: RailSelection
+    /** Whether the top bar's ← → have anywhere to go (nav-history.ts). */
+    canBack: boolean
+    canForward: boolean
 }
 
 function current(): Location {
     const state = window.history.state as { rail?: unknown } | null
-    return { path: window.location.pathname, ...(state?.rail ? { rail: readRailSelection(state.rail) } : {}) }
+    return { path: window.location.pathname, ...(state?.rail ? { rail: readRailSelection(state.rail) } : {}), ...navPosition() }
 }
 
 /** `signInError`: why the sign-in this load returned from failed, said once the toaster is up. */
@@ -82,8 +87,8 @@ export function WebApp({ signInError }: { signInError: string | null }) {
         if (!found) return
         const path = routePath(orgKey(found), target)
         const state = target.rail?.kind === 'attachment' ? { rail: target.rail } : null
-        if (replace) window.history.replaceState(state, '', path)
-        else window.history.pushState(state, '', path)
+        if (replace) replaceEntry(state, path)
+        else pushEntry(state, path)
         setLocation(current())
     }, [])
 
@@ -94,13 +99,14 @@ export function WebApp({ signInError }: { signInError: string | null }) {
     useEffect(() => {
         if (!orgId || !spaceId) return
         noteSpaceVisit(orgId, spaceId)
+        notePlaceVisit(orgId, spaceId, rail)
         rememberRail(orgId, spaceId, rail)
     }, [orgId, spaceId, rail])
 
     const onSelect = useCallback((next: SpaceSelection) => {
         // The view correcting its own selection: not a navigation.
         if (!next) {
-            window.history.replaceState(null, '', '/')
+            replaceEntry(null, '/')
             setLocation(current())
             return
         }
@@ -186,6 +192,12 @@ export function WebApp({ signInError }: { signInError: string | null }) {
                                 onOpenAgents={(id) => go(id, { view: 'agents' })}
                                 onOpenThreads={(id) => go(id, { view: 'threads' })}
                                 onOpenChart={(id) => go(id, { view: 'chart' })}
+                                navigation={{
+                                    canBack: location.canBack,
+                                    canForward: location.canForward,
+                                    onBack: () => window.history.back(),
+                                    onForward: () => window.history.forward(),
+                                }}
                             />
                         </div>
                     </>

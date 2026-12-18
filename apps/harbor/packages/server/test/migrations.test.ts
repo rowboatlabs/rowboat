@@ -28,7 +28,7 @@ describe('schema migrations', () => {
     try {
       await migrate(db, { upTo: '081-slack-email-links' });
       const store = new PgStore(db);
-      // Written as rows: the store writes today's columns (members.guest, migration 085), which 081 lacks.
+      // Written as rows: the store writes today's columns (members.guest, migration 087), which 081 lacks.
       await db.query(`insert into members (org_id, id, display_name, role, kind) values ('org-default', 'admin', 'Admin', 'admin', 'human'), ('org-default', 'person', 'Person', 'member', 'human')`);
       const createdAt = '2026-12-01T00:00:00Z';
       await store.putSpace({ id: 'space', name: 'Space', kind: 'shared', visibility: 'private', archived: false, isDefault: false, graph: false, createdAt });

@@ -1,0 +1,62 @@
+import { describe, expect, it } from 'vitest'
+import { emailCommands, type EmailCommandContext } from './email-commands'
+import { emailShortcuts, filterEmailShortcuts, SHORTCUT_CATEGORIES } from './email-shortcuts'
+
+const ids = (list: { id: string }[]) => list.map((s) => s.id)
+
+describe('emailShortcuts', () => {
+  it.each([true, false])('lists every Mod+K command\'s keys (isMac=%s)', (isMac) => {
+    const sheet = emailShortcuts(isMac)
+    const listed = new Set(sheet.flatMap((s) => [s.keys, s.alt].filter(Boolean).map((k) => k!.join(' '))))
+    // Every context the palette knows, so no conditional command slips past.
+    const contexts: EmailCommandContext[] = [false, true].flatMap((inComposer) => [{
+      hasTarget: true, targetImportant: false, targetUnread: true, targetVip: false, targetVipDomain: false, threadOpen: true, inComposer, inDrafts: false, canUndo: true,
+    }])
+    for (const ctx of contexts) {
+      for (const command of emailCommands(ctx, isMac)) {
+        if (command.badge.length === 0) continue
+        expect(listed, `${command.id}: ${command.badge.join(' ')}`).toContain(command.badge.join(' '))
+      }
+    }
+  })
+
+  it('puts every shortcut in a known category, once', () => {
+    const sheet = emailShortcuts(true)
+    expect(new Set(ids(sheet)).size).toBe(sheet.length)
+    for (const s of sheet) expect(SHORTCUT_CATEGORIES).toContain(s.category)
+  })
+})
+
+describe('filterEmailShortcuts', () => {
+  const sheet = emailShortcuts(true)
+
+  it('keeps everything for an empty query', () => {
+    expect(filterEmailShortcuts(sheet, '  ')).toHaveLength(sheet.length)
+  })
+
+  it('matches a single character by key only', () => {
+    expect(ids(filterEmailShortcuts(sheet, 'h'))).toEqual(['snooze'])
+    expect(ids(filterEmailShortcuts(sheet, '#'))).toEqual(['trash'])
+    expect(ids(filterEmailShortcuts(sheet, 'v'))).toEqual(['vip'])
+    expect(ids(filterEmailShortcuts(sheet, 'O'))).toEqual(['open'])
+  })
+
+  it('matches sequences with or without the space', () => {
+    expect(ids(filterEmailShortcuts(sheet, 'g s'))).toEqual(['go-snoozed'])
+    expect(ids(filterEmailShortcuts(sheet, 'gd'))).toEqual(['go-drafts'])
+    expect(ids(filterEmailShortcuts(sheet, 'g v'))).toEqual(['go-vip'])
+    expect(ids(filterEmailShortcuts(sheet, 'shift tab'))).toEqual(['prev-view'])
+  })
+
+  it('matches modifiers by name on either platform', () => {
+    expect(ids(filterEmailShortcuts(sheet, 'cmd k'))).toEqual(['palette'])
+    expect(ids(filterEmailShortcuts(emailShortcuts(false), 'ctrl enter'))).toEqual(['send'])
+  })
+
+  it('matches labels, keywords and categories', () => {
+    expect(ids(filterEmailShortcuts(sheet, 'snooz'))).toEqual(['snooze', 'undo', 'go-snoozed'])
+    expect(ids(filterEmailShortcuts(sheet, 'delete'))).toEqual(['trash'])
+    expect(ids(filterEmailShortcuts(sheet, 'triage'))).toHaveLength(8)
+    expect(ids(filterEmailShortcuts(sheet, 'vip'))).toEqual(['vip', 'vip-domain', 'go-vip', 'next-view'])
+  })
+})

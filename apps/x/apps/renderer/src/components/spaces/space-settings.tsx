@@ -1,9 +1,10 @@
 import { SlackSuggestionQueue } from './slack-suggestion-queue'
 import { SlackImportPreviewPanel } from './slack-import-preview'
 import { useMemo, useState } from 'react'
-import { Bot, ChevronRight, Hash, Lock, PanelLeft } from 'lucide-react'
+import { ChevronRight, Hash, Lock, PanelLeft } from 'lucide-react'
 import { spaces } from '@x/shared'
-import { Button, IconButton, Pressable } from '@/components/kit/button'
+import { Button, IconButton } from '@/components/kit/button'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/kit/tabs'
 import { Input, NativeSelect } from '@/components/kit/input'
 import { EmptyState, Page, PaneHeader, SectionTitle } from '@/components/kit/page'
 import { Switch } from '@/components/kit/switch'
@@ -13,19 +14,20 @@ import { refreshMembers, useOrgRoster } from '@/hooks/use-space-members'
 import { useSpaceConnections } from '@/hooks/use-space-connections'
 import { memberLabel } from '@/lib/spaces-direct'
 import { copySpacesLink } from '@/lib/spaces-copy-link'
-import { toast } from '@/lib/toast'
-import { cn } from '@/lib/utils'
+import { toast } from '@/components/kit/toast'
 import { AgentsDialog, type AgentsDialogStart } from './agents-dialog'
 import { AddMembersDialog } from './add-members-dialog'
 import { SpaceConnectionsPanel } from './space-connections'
 import { ArchiveSpaceDialog, DeleteSpaceDialog, SpaceVisibilityDialog } from './space-admin-dialogs'
 import { MemberPicker } from './task-pickers'
+import { MemberAvatar } from './atoms'
 import { driChoices, setAutonomy } from '@/lib/spaces-chart'
-import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction } from '@/components/kit/alert-dialog'
+import { ConfirmDialog } from '@/components/kit/confirm-dialog'
 import { SearchField } from '@/components/kit/search-field'
 
 type Tab = 'imports' | 'general' | 'people' | 'agents' | 'connections' | 'actions'
-type Confirmation = { title: string; description: string; run: () => Promise<unknown> }
+// A change that asks first (the kit's ConfirmDialog, 2026-12-10): its answer is a verb, and what it says when done.
+type Confirmation = { title: string; description: string; confirmLabel: string; destructive?: boolean; done: string; run: () => Promise<unknown> }
 
 // 2026-11-12: Use Harbor's existing operations and live roster for space settings.
 export function SpaceSettings({ org, space, members, onBack, onShowSidebar }: {
@@ -57,8 +59,8 @@ export function SpaceSettings({ org, space, members, onBack, onShowSidebar }: {
     const perform = async (run: () => Promise<unknown>, message: string) => {
         if (busy) return
         setBusy(true)
-        try { await run(); refreshMembers(org.id, space.id, { force: true }); await refreshSpacesOrgs(); toast(message, 'success'); setConfirmation(null) }
-        catch (error) { toast(error instanceof Error ? error.message : 'Could not save changes', 'error') }
+        try { await run(); refreshMembers(org.id, space.id, { force: true }); await refreshSpacesOrgs(); toast.success(message); setConfirmation(null) }
+        catch (error) { toast.error(error instanceof Error ? error.message : 'Could not save changes') }
         finally { setBusy(false) }
     }
     const tabs: {id: Tab; label: string; count?: number}[] = [{id:'general',label:'General'}, {id:'people',label:'People',count:people.length}, {id:'agents',label:'Agents',count:agents.length}, {id:'connections',label:'Connections',...(connections ? {count:connections.length} : {})}, {id:'imports',label:'Imports'}, {id:'actions',label:'Space actions'}]
@@ -84,13 +86,13 @@ export function SpaceSettings({ org, space, members, onBack, onShowSidebar }: {
     </div>
     return <div className="spaces-surface flex min-h-0 flex-1 flex-col">
         {bar}
+        <Tabs value={tab} onValueChange={(next) => { setTab(next as Tab); setQuery('') }} className="flex min-h-0 flex-1 flex-col">
         <Page title="Space settings" width="narrow" description={<>Manage {space.name}, the people and agents who work here, and the apps that post here.</>}
             toolbar={<>
-            {/* Exception (kit/button): an underline tab, its bottom border is the selected state; the kit has no tab bar yet. */}
-            <nav aria-label="Space settings sections" className="flex w-full gap-6 overflow-x-auto border-b border-border">{tabs.map(t => <Pressable key={t.id} aria-current={tab === t.id ? 'page' : undefined} className={cn('flex shrink-0 items-center gap-2 border-b-2 py-3 text-base',tab === t.id ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground')} onClick={() => {setTab(t.id);setQuery('')}}>{t.label}{t.count !== undefined && <span className="rounded-xs bg-muted px-1.5 text-sm">{t.count}</span>}</Pressable>)}</nav>
+            <TabsList aria-label="Space settings sections">{tabs.map(t => <TabsTrigger key={t.id} value={t.id} count={t.count}>{t.label}</TabsTrigger>)}</TabsList>
             </>}>
-            {tab === 'imports' && <><SlackSuggestionQueue key={org.id} orgId={org.id} /><SlackImportPreviewPanel orgId={org.id} /></>}
-            {tab === 'general' && <div className="space-y-8 py-7"><form onSubmit={e => {e.preventDefault();if(!space.isDefault && name.trim() && writable) void perform(() => window.ipc.invoke('spaces:renameSpace',{orgId:org.id,spaceId:space.id,name:name.trim()}),'Space renamed')}}>
+            <TabsContent value="imports"><><SlackSuggestionQueue key={org.id} orgId={org.id} /><SlackImportPreviewPanel orgId={org.id} /></></TabsContent>
+            <TabsContent value="general"><div className="space-y-8 py-7"><form onSubmit={e => {e.preventDefault();if(!space.isDefault && name.trim() && writable) void perform(() => window.ipc.invoke('spaces:renameSpace',{orgId:org.id,spaceId:space.id,name:name.trim()}),'Space renamed')}}>
                 <SectionTitle>Space details</SectionTitle><p className="mt-1 text-base text-muted-foreground">Give this space a name people recognize.</p><label htmlFor="settings-space-name" className="mt-6 mb-2 block text-base">Space name</label><Input id="settings-space-name" className="max-w-lg" value={name} onChange={e => setName(e.target.value)} required maxLength={100} disabled={space.isDefault || !writable || busy} /><div className="mt-5 flex gap-2"><Button type="submit" disabled={space.isDefault || !writable || busy || !name.trim() || name.trim() === space.name}>Save changes</Button><Button type="button" variant="outline" disabled={busy || name === space.name} onClick={() => setName(space.name)}>Discard</Button></div>
             </form>
             <section className="border-t border-border pt-7">
@@ -108,7 +110,7 @@ export function SpaceSettings({ org, space, members, onBack, onShowSidebar }: {
                 <div className="flex flex-wrap items-center gap-2">
                     <MemberPicker orgId={org.id} members={driChoices(orgRoster, space)} value={space.dri} label="DRI" placeholder="Pick an agent" clearLabel={null} searchLabel="Search agents" disabled={!writable || busy}
                         onChange={(id) => { if (id && id !== space.dri) void perform(() => setAutonomy(org.id, space.id, id), space.autonomous ? 'DRI changed' : 'Space is now autonomous') }} />
-                    {space.autonomous && <Button variant="outline" disabled={!writable || busy} onClick={() => setConfirmation({ title: 'Make this a regular space?', description: 'No agent will run it: messages that mention no one, and tasks for no one, will reach no one. The charter file stays.', run: () => setAutonomy(org.id, space.id, null) })}>Make regular</Button>}
+                    {space.autonomous && <Button variant="outline" disabled={!writable || busy} onClick={() => setConfirmation({ title: 'Make this a regular space?', description: 'No agent will run it: messages that mention no one, and tasks for no one, will reach no one. The charter file stays.', confirmLabel: 'Make regular', done: 'This is now a regular space', run: () => setAutonomy(org.id, space.id, null) })}>Make regular</Button>}
                 </div>
             </section>}<section className="border-t border-border pt-7"><SectionTitle>Space link</SectionTitle><p className="mt-1 mb-4 text-base text-muted-foreground">A direct link for people who already have access.</p><Button variant="outline" onClick={() => void copySpacesLink(spaces.spaceUrl(org.address,space.id))}>Copy space link</Button></section>
             {/* The space's own agent (2026-12-02, harbor spec §8 The space agent): an org admin's switch; it bills to whoever turns it on, so it says so. */}
@@ -117,10 +119,10 @@ export function SpaceSettings({ org, space, members, onBack, onShowSidebar }: {
                 <Switch aria-labelledby="space-agent-setting" checked={space.agentId !== undefined} disabled={busy || (!space.agentId && !writable)} onCheckedChange={(enabled) => void perform(() => window.ipc.invoke('spaces:setSpaceAgent',{orgId:org.id,spaceId:space.id,enabled,...(enabled && agentName.trim() ? { name: agentName.trim() } : {})}), enabled ? 'Space agent turned on' : 'Space agent turned off')} /></section>
             {/* The space graph (2026-11-12, harbor spec §8 Space graph): the space's call, so an admin's switch, and it says what turning it on sends. */}
             <section className="flex flex-wrap items-center justify-between gap-4 border-t border-border pt-7"><div className="max-w-xl"><SectionTitle id="space-graph-setting">Knowledge graph</SectionTitle><p className="mt-1 text-base text-muted-foreground">A map of what this space’s threads are about, for people to look through and for agents to ask. While it is on, this space’s messages are sent to Jev, a decision model from TypeSafe, to be classified. Turning it off deletes the map.</p></div>
-                <Switch aria-labelledby="space-graph-setting" checked={space.graph === true} disabled={busy} onCheckedChange={(enabled) => void perform(() => window.ipc.invoke('spaces:setSpaceGraph',{orgId:org.id,spaceId:space.id,enabled}), enabled ? 'Knowledge graph turned on' : 'Knowledge graph turned off')} /></section></div>}
-            {(tab === 'people' || tab === 'agents') && <section className="py-7"><div className="flex flex-wrap items-start justify-between gap-4"><div><SectionTitle>{tab === 'people' ? 'People' : 'Agents'}</SectionTitle><p className="mt-1 text-base text-muted-foreground">{tab === 'people' ? 'Manage membership and who can administer this space.' : 'Manage the agents here and who can ask them to work.'}</p></div><div className="flex flex-wrap gap-2">{tab === 'agents' && <Button variant="outline" disabled={!writable} onClick={() => setAgentDialog({ name: 'choose' })}>Connect an agent</Button>}<Button disabled={!writable} onClick={() => setAdding(true)}>{tab === 'people' ? 'Add people' : 'Add agents'}</Button></div></div>
+                <Switch aria-labelledby="space-graph-setting" checked={space.graph === true} disabled={busy} onCheckedChange={(enabled) => void perform(() => window.ipc.invoke('spaces:setSpaceGraph',{orgId:org.id,spaceId:space.id,enabled}), enabled ? 'Knowledge graph turned on' : 'Knowledge graph turned off')} /></section></div></TabsContent>
+            {(['people', 'agents'] as const).map((t) => <TabsContent key={t} value={t}><section className="py-7"><div className="flex flex-wrap items-start justify-between gap-4"><div><SectionTitle>{tab === 'people' ? 'People' : 'Agents'}</SectionTitle><p className="mt-1 text-base text-muted-foreground">{tab === 'people' ? 'Manage membership and who can administer this space.' : 'Manage the agents here and who can ask them to work.'}</p></div><div className="flex flex-wrap gap-2">{tab === 'agents' && <Button variant="outline" disabled={!writable} onClick={() => setAgentDialog({ name: 'choose' })}>Connect an agent</Button>}<Button disabled={!writable} onClick={() => setAdding(true)}>{tab === 'people' ? 'Add people' : 'Add agents'}</Button></div></div>
                 <SearchField aria-label={`Search ${tab}`} placeholder={`Search ${tab}…`} value={query} onChange={e => setQuery(e.target.value)} onClear={() => setQuery('')} className="mt-6 max-w-sm" /><p className="mt-4 text-sm text-muted-foreground">{tab === 'people' ? 'Only admins can change roles or remove members. The organization must keep at least one admin.' : 'Open Agent settings to manage an agent using its existing controls.'}</p>
-                <div className="mt-3 divide-y divide-border">{roster.map(m => <div key={m.id} className="flex flex-wrap items-center gap-3 py-5"><div className={cn('flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-sm font-medium',m.kind === 'agent' && 'rounded-full')}>{m.kind === 'agent' ? <Bot className="size-4" /> : m.displayName.slice(0,2).toUpperCase()}</div><div className="min-w-0 flex-1 basis-40"><div className="truncate text-base font-medium">{m.displayName}{m.id === org.memberId && <span className="text-muted-foreground"> (you)</span>}</div><p className="mt-1 text-sm text-muted-foreground">{m.kind === 'agent' ? `Owned by ${members.find(p => p.id === m.ownerId)?.displayName ?? 'another member'}` : m.role === 'admin' ? 'Organization admin' : m.guest ? 'Guest' : 'Member'}</p></div>
+                <div className="mt-3 divide-y divide-border">{roster.map(m => <div key={m.id} className="flex flex-wrap items-center gap-3 py-5"><MemberAvatar id={m.id} name={m.displayName} size="xl" agent={m.kind === 'agent'} agentKind={m.agentKind} avatarUrl={m.avatarUrl} /><div className="min-w-0 flex-1 basis-40"><div className="truncate text-base font-medium">{m.displayName}{m.id === org.memberId && <span className="text-muted-foreground"> (you)</span>}</div><p className="mt-1 text-sm text-muted-foreground">{m.kind === 'agent' ? `Owned by ${members.find(p => p.id === m.ownerId)?.displayName ?? 'another member'}` : m.role === 'admin' ? 'Organization admin' : m.guest ? 'Guest' : 'Member'}</p></div>
                     {m.kind === 'agent' ? <Button variant="outline" size="sm" onClick={() => setAgentDialog({ name: 'agent', agentId: m.id })}>Agent settings</Button>
                     : <NativeSelect size="sm" aria-label={`Role for ${m.displayName}`} value={m.guest ? 'guest' : m.role} disabled={busy || !writable || !admin || (m.role === 'admin' && adminCount === 1)} onChange={e => {
                         // Guest is a third standing in the same list (harbor spec §4 Guests, 2026-12-10). It never
@@ -128,21 +130,30 @@ export function SpaceSettings({ org, space, members, onBack, onShowSidebar }: {
                         const next = e.target.value as 'admin' | 'member' | 'guest'
                         if (next === 'guest' || m.guest) {
                             const guest = next === 'guest'
-                            setConfirmation({title: guest ? `Make ${m.displayName} a guest?` : `Make ${m.displayName} a full member?`, description: guest ? 'They keep the spaces they are in, and stop seeing the rest of the organization: its other spaces and people.' : 'They can browse open spaces and see everyone in the organization.', run: () => window.ipc.invoke('spaces:setMemberGuest', {orgId: org.id, memberId: m.id, guest})})
+                            setConfirmation({title: guest ? `Make ${m.displayName} a guest?` : `Make ${m.displayName} a full member?`, description: guest ? 'They keep the spaces they are in, and stop seeing the rest of the organization: its other spaces and people.' : 'They can browse open spaces and see everyone in the organization.', confirmLabel: guest ? 'Make guest' : 'Make full member', done: `${m.displayName} is now ${guest ? 'a guest' : 'a full member'}`, run: () => window.ipc.invoke('spaces:setMemberGuest', {orgId: org.id, memberId: m.id, guest})})
                             return
                         }
-                        setConfirmation({title:`Make ${m.displayName} ${next === 'admin' ? 'an admin' : 'a member'}?`,description:'This changes their role across the organization.',run:() => window.ipc.invoke('spaces:setMemberRole',{orgId:org.id,memberId:m.id,role:next})})
-                    }}><option value="member">Member</option><option value="admin" disabled={m.guest === true}>Admin</option><option value="guest" disabled={m.role === 'admin'}>Guest</option></NativeSelect>}
-                    {m.kind !== 'agent' && <Button variant="destructive-ghost" size="sm" disabled={busy || !writable || !admin || m.id === org.memberId} onClick={() => setConfirmation({title:`Remove ${m.displayName} from ${space.name}?`,description:'They leave this space. Their existing messages stay.',run:() => window.ipc.invoke('spaces:removeMember',{orgId:org.id,spaceId:space.id,memberId:m.id})})}>Remove</Button>}
+                        const role = next
+                        setConfirmation({title:`Make ${m.displayName} ${role === 'admin' ? 'an admin' : 'a member'}?`,description:'This changes their role across the organization.',confirmLabel: role === 'admin' ? 'Make admin' : 'Make member',done:`${m.displayName} is now ${role === 'admin' ? 'an admin' : 'a member'}`,run:() => window.ipc.invoke('spaces:setMemberRole',{orgId:org.id,memberId:m.id,role})})}}><option value="member">Member</option><option value="admin" disabled={m.guest === true}>Admin</option><option value="guest" disabled={m.role === 'admin'}>Guest</option></NativeSelect>}
+                    {m.kind !== 'agent' && <Button variant="destructive-ghost" size="sm" disabled={busy || !writable || !admin || m.id === org.memberId} onClick={() => setConfirmation({title:`Remove ${m.displayName} from ${space.name}?`,description:'They leave this space. Their existing messages stay.',confirmLabel:'Remove',destructive:true,done:`Removed ${m.displayName} from ${space.name}`,run:() => window.ipc.invoke('spaces:removeMember',{orgId:org.id,spaceId:space.id,memberId:m.id})})}>Remove</Button>}
                 </div>)}{roster.length === 0 && <EmptyState title={query ? 'No matches' : `No ${tab} in this space`} />}</div>
-            </section>}
+            </section></TabsContent>)}
             {/* Connections (2026-11-28, harbor spec §8 Space connections): the apps that post into this space. Settings is not offered on a DM, which has none. */}
-            {tab === 'connections' && <SpaceConnectionsPanel key={space.id} org={org} space={space} names={names} writable={writable} />}
-            {tab === 'actions' && <section className="divide-y divide-border py-3"><div className="flex flex-wrap items-center justify-between gap-4 py-6"><div><SectionTitle>{space.archived ? 'Restore this space' : 'Archive this space'}</SectionTitle><p className="mt-1 text-base text-muted-foreground">{space.archived ? 'Allow members to work here again.' : 'Keep the history and close the space to new work.'}</p></div><Button variant="outline" disabled={!admin || busy || space.isDefault} onClick={() => space.archived ? void perform(() => window.ipc.invoke('spaces:unarchiveSpace',{orgId:org.id,spaceId:space.id}),'Space restored') : setArchiveOpen(true)}>{space.archived ? 'Restore space' : 'Archive space'}</Button></div><div className="flex flex-wrap items-center justify-between gap-4 py-6"><div><SectionTitle tone="destructive">Delete this space</SectionTitle><p className="mt-1 text-base text-muted-foreground">Permanently delete the space and its contents.</p></div><Button variant="destructive" disabled={!admin || busy || space.isDefault} onClick={() => setDeleteOpen(true)}>Delete space</Button></div>{!admin && <p className="py-4 text-sm text-muted-foreground">Only an org admin can manage these actions.</p>}</section>}
+            <TabsContent value="connections"><SpaceConnectionsPanel key={space.id} org={org} space={space} names={names} writable={writable} /></TabsContent>
+            <TabsContent value="actions"><section className="divide-y divide-border py-3"><div className="flex flex-wrap items-center justify-between gap-4 py-6"><div><SectionTitle>{space.archived ? 'Restore this space' : 'Archive this space'}</SectionTitle><p className="mt-1 text-base text-muted-foreground">{space.archived ? 'Allow members to work here again.' : 'Keep the history and close the space to new work.'}</p></div><Button variant="outline" disabled={!admin || busy || space.isDefault} onClick={() => space.archived ? void perform(() => window.ipc.invoke('spaces:unarchiveSpace',{orgId:org.id,spaceId:space.id}),'Space restored') : setArchiveOpen(true)}>{space.archived ? 'Restore space' : 'Archive space'}</Button></div><div className="flex flex-wrap items-center justify-between gap-4 py-6"><div><SectionTitle tone="destructive">Delete this space</SectionTitle><p className="mt-1 text-base text-muted-foreground">Permanently delete the space and its contents.</p></div><Button variant="destructive" disabled={!admin || busy || space.isDefault} onClick={() => setDeleteOpen(true)}>Delete space</Button></div>{!admin && <p className="py-4 text-sm text-muted-foreground">Only an org admin can manage these actions.</p>}</section></TabsContent>
         </Page>
+        </Tabs>
         <AddMembersDialog kind={tab === 'agents' ? 'agents' : 'people'} org={org} space={space} members={members} open={adding} onOpenChange={setAdding} />
         {agentDialog && <AgentsDialog org={org} open start={agentDialog} onOpenChange={open => { if (!open) setAgentDialog(null) }} />}
         {admin && <><ArchiveSpaceDialog orgId={org.id} space={space} open={archiveOpen} onOpenChange={setArchiveOpen} /><DeleteSpaceDialog orgId={org.id} space={space} open={deleteOpen} onOpenChange={setDeleteOpen} /></>}
-        <AlertDialog open={confirmation !== null} onOpenChange={open => {if(!open && !busy)setConfirmation(null)}}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>{confirmation?.title}</AlertDialogTitle><AlertDialogDescription>{confirmation?.description}</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel><AlertDialogAction disabled={busy} onClick={e => {e.preventDefault();if(confirmation)void perform(confirmation.run,'Space membership updated')}}>{busy ? 'Saving…' : 'Confirm'}</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
+        <ConfirmDialog open={confirmation !== null} onOpenChange={open => { if (!open) setConfirmation(null) }}
+            title={confirmation?.title ?? ''} description={confirmation?.description} confirmLabel={confirmation?.confirmLabel ?? 'Confirm'} destructive={confirmation?.destructive ?? false}
+            onConfirm={async () => {
+                if (!confirmation) return
+                await confirmation.run()
+                refreshMembers(org.id, space.id, { force: true })
+                await refreshSpacesOrgs()
+                toast.success(confirmation.done)
+            }} />
     </div>
 }

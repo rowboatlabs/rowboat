@@ -77,7 +77,7 @@ async function check({ github, context, core }) {
   core.info(`Mobile: ${result.kind}${result.issue ? ` #${result.issue}` : ''}${result.reason ? ` — ${result.reason}` : ''}`);
 }
 
-// pull_request_target closed+merged: "Mobile: follow-up" without an issue opens one.
+// pull_request closed+merged: "Mobile: follow-up" without an issue opens one.
 async function openFollowUp({ github, context, core }) {
   const pr = context.payload.pull_request;
   const result = parseMobileLine(pr.body);

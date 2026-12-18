@@ -2089,16 +2089,31 @@ export const MIGRATIONS: Migration[] = [
     statements: [`create index if not exists memberships_member on memberships (member_id, space_id)`],
   },
   {
+    // Threads in search (2026-12-11): a session is found by its title, which
+    // lives on its root message. An expression index, not a generated column,
+    // so the messages table is not rewritten to add it.
+    id: '085-session-title-search',
+    statements: [
+      `create index if not exists messages_session_search on messages using gin (to_tsvector('simple', session_title)) where session_title is not null`,
+    ],
+  },
+  {
+    // Files view's "Last edited by" (2026-12-17): the listing looks up each
+    // file's head change-set by (asset, version), and the only index on
+    // change_sets led with the stream offset, so every row scanned the log.
+    id: '086-change-sets-by-asset-version',
+    statements: [`create index if not exists change_sets_asset_version on change_sets (space_id, asset_id, result_version)`],
+  },
+  {
     // Guests (spec §4 Guests, built 2026-12-10): the flag on a member, and on
     // the invite that makes one. An admin is never a guest and an agent is
     // never one; the checks keep a stray write from making either.
-    id: '085-guests',
+    id: '087-guests',
     statements: [
       `alter table members add column guest boolean not null default false`,
       `alter table members add constraint members_guest_check check (not guest or (kind = 'human' and role = 'member'))`,
       `alter table invites add column guest boolean not null default false`,
-    ],
-  },
+    ],  },
 ];
 
 /**

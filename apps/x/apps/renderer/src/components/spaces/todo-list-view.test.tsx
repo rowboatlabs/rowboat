@@ -6,7 +6,7 @@ import { FileColumn } from './files-tab'
 
 vi.mock('@/components/markdown-editor', () => ({ MarkdownEditor: () => null }))
 vi.mock('./document-viewer', () => ({ SpaceDocumentViewer: () => null }))
-vi.mock('@/lib/toast', () => ({ toast: vi.fn() }))
+vi.mock('@/components/kit/toast', () => import('@/test/toast'))
 vi.mock('react-tweet', () => ({ Tweet: () => null }))
 
 const org = { id: 'org', address: 'spaces.example.com' } as OrgWithSpaces

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { spaces } from '@x/shared'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 
 /** Deciding an agent's approval: the card in the thread, and a huddle's task card (2026-12-01). */
 export function useApprovalDecision(approval: spaces.Approval | undefined, orgId: string | undefined, onDecided?: () => void) {
@@ -23,7 +23,7 @@ export function useApprovalDecision(approval: spaces.Approval | undefined, orgId
             setLocal(res.approval)
             onDecided?.()
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not send the decision', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not send the decision')
         } finally {
             setBusy(null)
         }

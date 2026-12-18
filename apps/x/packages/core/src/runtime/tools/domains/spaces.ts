@@ -27,7 +27,7 @@
 
 import path from "node:path";
 import { z } from "zod";
-import { agentOnlyMcpToolNames, blobLinkUrl, mcpTools, readOnlyMcpToolNames } from "@rowboat/spaces-protocol";
+import { agentOnlyMcpToolNames, blobLinkUrl, mcpTools, preferTextReads, readOnlyMcpToolNames } from "@rowboat/spaces-protocol";
 import { isSpacesAvailable } from "../../assembly/connections.js";
 import { BuiltinToolsSchema } from "../types.js";
 
@@ -115,6 +115,11 @@ export async function callOrgTool(org: OrgRecord, toolName: string, args: Record
         }
         return { success: false, error };
     }
+    // A text read (2026-12-15) goes to the model as its lines, not as an
+    // object whose one field is them (which would be re-encoded as a JSON
+    // string, every newline escaped).
+    const structured = result.structuredContent as { format?: unknown; text?: unknown } | undefined;
+    if (structured?.format === "text" && typeof structured.text === "string") return structured.text;
     if (result.structuredContent !== undefined) return result.structuredContent;
     try {
         return JSON.parse(text);
@@ -134,7 +139,7 @@ function projectedTool(def: (typeof mcpTools)[number]): BuiltinTool {
             try {
                 const { org, ...args } = raw;
                 const record = await resolveOrgArg(typeof org === "string" ? org : undefined);
-                return await callOrgTool(record, def.name, args);
+                return await callOrgTool(record, def.name, preferTextReads(def.name, args));
             } catch (e) {
                 return { success: false, error: e instanceof Error ? e.message : String(e) };
             }

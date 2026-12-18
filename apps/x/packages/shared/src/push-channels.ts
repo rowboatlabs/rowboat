@@ -17,7 +17,6 @@ export const PUSH_CHANNELS = [
   'voice:tts-chunk',
   'spaces:events',
   'todo:events',
-  'runs:events',
   'codeRun:events',
   'codeSession:status',
   'home:threadsChanged',

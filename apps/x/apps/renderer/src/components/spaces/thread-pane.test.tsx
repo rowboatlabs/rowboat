@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { spaces } from '@x/shared'
 import type { OrgWithSpaces } from '@/hooks/use-spaces'
 import type { SpacePresence } from '@/hooks/use-space-chat'
+import { clearToasts, toastsShown } from '@/test/toast'
 
 // The pane's scroll contract, with everything around the list stubbed: it
 // opens on the newest replies, stays pinned there while bodies keep
@@ -31,10 +32,12 @@ vi.mock('@/components/spaces/composer', () => ({
 vi.mock('@/hooks/use-space-members', () => ({ useSpaceMembers: () => follow.members }))
 vi.mock('@/hooks/use-space-invocations', () => ({ noteInvocations: vi.fn(), useSpaceInvocations: () => follow.invocations }))
 vi.mock('@/components/spaces/message-row', () => ({
-    MessageRow: ({ message, onCopyLink }: { message: spaces.Message; onCopyLink?: (message: spaces.Message) => void }) => (
+    MessageRow: ({ message, onCopyLink, onReact }: { message: spaces.Message; onCopyLink?: (message: spaces.Message) => void; onReact?: (message: spaces.Message, emoji: string) => void }) => (
         <div data-mid={message.id}>
             {message.body}
             {onCopyLink && <button onClick={() => onCopyLink(message)}>Copy link to {message.id}</button>}
+            {onReact && <button onClick={() => onReact(message, '👍')}>React to {message.id}</button>}
+            {(message.reactions ?? []).map((g) => <span key={g.emoji}>{g.emoji} on {message.id}</span>)}
         </div>
     ),
     NewDivider: () => null,
@@ -82,7 +85,7 @@ vi.mock('@/lib/spaces-read-state', () => ({
 vi.mock('@/lib/spaces-saved', () => ({ toggleSaved: vi.fn(), useSaved: () => [] }))
 vi.mock('@/lib/spaces-rowboat', () => ({ maybeInvokeRowboat: vi.fn() }))
 vi.mock('@/lib/spaces-response-chat', () => ({ openResponseChat: vi.fn() }))
-vi.mock('@/lib/toast', () => ({ toast: vi.fn() }))
+vi.mock('@/components/kit/toast', () => import('@/test/toast'))
 const live = vi.hoisted(() => ({ listeners: new Set<(event: unknown) => void>() }))
 vi.mock('@/lib/spaces-feed', () => ({
     subscribeSpacesFeed: (listener: (event: unknown) => void) => {
@@ -105,7 +108,7 @@ vi.mock('@/lib/analytics', () => ({
 
 import { ThreadPane } from './thread-pane'
 import { requestJump } from '@/lib/spaces-jump'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 
 // scrollToMessage scrolls the row into view and flashes it — neither exists in jsdom.
 const scrollIntoView = vi.fn()
@@ -142,7 +145,7 @@ const resizeCallbacks: Array<() => void> = []
 beforeEach(() => {
     resizeCallbacks.length = 0
     scrollIntoView.mockClear()
-    vi.mocked(toast).mockClear()
+    clearToasts()
     vi.stubGlobal('ResizeObserver', class {
         constructor(cb: () => void) {
             resizeCallbacks.push(cb)
@@ -167,11 +170,11 @@ afterEach(() => {
     vi.unstubAllGlobals()
 })
 
-function mount(visible = true, extra: { taskId?: string; showBack?: boolean; rootFromStream?: spaces.Message } = {}) {
+function mount(visible = true, extra: { taskId?: string; showBack?: boolean; rootFromStream?: spaces.Message; onShowInChannel?: () => void } = {}) {
     const props = {
         org, space, rootMessageId: 'root', rootFromStream: root, topicFromStream: undefined, changeSets: [], entries: [], presence,
         members: [], memberNames: new Map([['alex', 'Alex']]), showBack: true, onBack: vi.fn(), onOpenFile: vi.fn(),
-        artifactsRailOpen: false, onToggleArtifactsRail: vi.fn(), ...extra,
+        onOpenFiles: vi.fn(), ...extra,
     }
     const utils = render(<ThreadPane {...props} visible={visible} />)
     const list = document.querySelector<HTMLElement>('.spaces-message-list')!
@@ -202,11 +205,39 @@ it('wires a copy action for each reply that links to the reply, not its thread r
         mount()
         fireEvent.click(await screen.findByRole('button', { name: 'Copy link to r2' }))
         await waitFor(() => expect(writeText).toHaveBeenCalledWith('https://org.example/s/space/m/r2'))
-        expect(toast).toHaveBeenCalledWith('Link copied', 'success')
+        expect(toast.success).toHaveBeenCalledWith('Link copied')
     } finally {
         if (previous) Object.defineProperty(navigator, 'clipboard', previous)
         else Reflect.deleteProperty(navigator, 'clipboard')
     }
+})
+
+it('offers "Show in channel" only when the parent can show it (2026-12-17)', async () => {
+    const onShowInChannel = vi.fn()
+    const openMenu = async () => {
+        const trigger = await screen.findByRole('button', { name: 'Thread options' })
+        fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false, pointerType: 'mouse' })
+        await screen.findByRole('menuitem', { name: /Copy link/ })
+    }
+    mount(true, { onShowInChannel })
+    await openMenu()
+    fireEvent.click(screen.getByRole('menuitem', { name: /Show in channel/ }))
+    expect(onShowInChannel).toHaveBeenCalledTimes(1)
+    cleanup()
+    mount()
+    await openMenu()
+    expect(screen.queryByRole('menuitem', { name: /Show in channel/ })).toBeNull()
+})
+
+// One conversation (2026-12-12, "structure" in rowboat): the thread's opening message is a MessageRow
+// with the same actions as its replies; it was drawn by hand, and could not be reacted to here.
+it('gives the opening message the actions its replies have', async () => {
+    mount()
+    fireEvent.click(await screen.findByRole('button', { name: 'React to root' }))
+    // Optimistic: the reaction shows on the root at once.
+    expect(screen.getByText('👍 on root')).toBeInTheDocument()
+    await waitFor(() => expect(window.ipc.invoke).toHaveBeenCalledWith('spaces:reactToMessage', expect.objectContaining({ messageId: 'root', emoji: '👍', action: 'add' })))
+    expect(screen.getByRole('button', { name: 'Copy link to root' })).toBeInTheDocument()
 })
 
 describe('ThreadPane scroll position', () => {
@@ -249,6 +280,53 @@ describe('ThreadPane scroll position', () => {
         list.scrollTop = 0
         rerender({ visible: true })
         expect(list.scrollTop).toBe(700)
+    })
+})
+
+// The first frame mounts only the newest replies (2026-12-14, the follow-up
+// in #1692): every body is markdown, so a long thread opened slowly. The
+// rest mount on the next frame, and a jump mounts them before it lands.
+describe('ThreadPane first paint', () => {
+    const many = Array.from({ length: 40 }, (_, i) => message(`m${i + 1}`, `long reply ${i + 1}`, 10 + i, 'root'))
+    const frames: FrameRequestCallback[] = []
+    const runFrames = () => act(() => {
+        for (const cb of frames.splice(0)) cb(performance.now())
+    })
+    const mountedReplies = () => document.querySelectorAll('[data-mid^="m"]').length
+    beforeEach(() => {
+        frames.length = 0
+        vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => frames.push(cb))
+        vi.stubGlobal('cancelAnimationFrame', () => {})
+        const invoke = vi.fn(async (channel: string) => {
+            if (channel === 'spaces:listThread') return { root, topic: null, messages: many, hasMore: false, following: false, readOffset: null }
+            if (channel === 'spaces:topicSession') return { sessionId: null }
+            return {}
+        })
+        Object.defineProperty(window, 'ipc', { configurable: true, value: { invoke } })
+    })
+
+    it('mounts the newest 16 replies first and the rest on the next frame', async () => {
+        const { list } = mount()
+        await screen.findByText('long reply 40')
+        expect(mountedReplies()).toBe(16)
+        expect(rowOf('m25')).not.toBeNull()
+        expect(rowOf('m24')).toBeNull()
+        expect(list.scrollTop).toBe(700)
+        runFrames()
+        await waitFor(() => expect(mountedReplies()).toBe(40))
+        expect(list.scrollTop).toBe(700)
+    })
+
+    it('a jump to a reply not yet mounted mounts them all and lands on it, without a fetch', async () => {
+        mount()
+        await screen.findByText('long reply 40')
+        expect(rowOf('m3')).toBeNull()
+        await act(async () => {
+            requestJump({ topicId: 'root', messageId: 'm3' })
+        })
+        expect(mountedReplies()).toBe(40)
+        expect(scrollIntoView.mock.instances).toContain(rowOf('m3'))
+        expect(vi.mocked(window.ipc.invoke).mock.calls.some(([, args]) => (args as { aroundOffset?: number })?.aroundOffset !== undefined)).toBe(false)
     })
 })
 
@@ -337,8 +415,8 @@ describe('ThreadPane jump to a reply outside the window', () => {
             requestJump({ topicId: 'root', messageId: 'r-gone' })
         })
         await act(async () => {})
-        expect(vi.mocked(toast)).toHaveBeenCalledTimes(1)
-        expect(vi.mocked(toast).mock.calls[0]?.[0]).toBe('That message is no longer here')
+        expect(toastsShown()).toHaveLength(1)
+        expect(toastsShown()[0]?.message).toBe('That message is no longer here')
         expect(org.calls('spaces:getMessage')).toHaveLength(1)
         // No around page was asked for, and nothing keeps trying.
         expect(org.calls('spaces:listThread').some(([, a]) => (a as { aroundOffset?: number }).aroundOffset !== undefined)).toBe(false)
@@ -453,5 +531,67 @@ describe('ThreadPane live events', () => {
             emitLive({ type: 'reaction', action: 'added', reaction: { messageId: 'root', emoji: '👍', by: { memberId: 'alex', actingMode: 'direct' } } }, 33)
         })
         expect(fetched()).toBe(before + 1)
+    })
+})
+
+// Opening lands on your first unread reply (2026-12-15, threadLanding): a reply
+// on the newest page is jumped to in place; one further back is read around
+// your mark, detached like any jump.
+describe('ThreadPane opens on the first unread reply', () => {
+    function markedOrg(readOffset: number, newest: Page) {
+        const invoke = vi.fn(async (channel: string, args: { aroundOffset?: number }) => {
+            if (channel === 'spaces:listThread') {
+                const page: Page = args.aroundOffset !== undefined ? { messages: [oldReply], hasMore: false, hasMoreAfter: true } : newest
+                return { root, topic: null, ...page, following: true, readOffset }
+            }
+            if (channel === 'spaces:topicSession') return { sessionId: null }
+            return {}
+        })
+        Object.defineProperty(window, 'ipc', { configurable: true, value: { invoke } })
+        return { calls: (channel: string) => invoke.mock.calls.filter(([c]) => c === channel) }
+    }
+
+    it('lands on the first unread reply the newest page holds, without another read', async () => {
+        const org = markedOrg(20, { messages: replies, hasMore: false })
+        mount()
+        await screen.findByText('reply 2')
+        await act(async () => {})
+        expect(scrollIntoView.mock.instances).toContain(rowOf('r2'))
+        expect(org.calls('spaces:listThread').every(([, a]) => (a as { aroundOffset?: number }).aroundOffset === undefined)).toBe(true)
+        expect(org.calls('spaces:listThread')[0]?.[1]).toMatchObject({ limit: 50 })
+    })
+
+    it('reads around the mark when the first unread is older than the newest page', async () => {
+        const org = markedOrg(1, { messages: replies, hasMore: true })
+        mount()
+        await screen.findByText('reply 0')
+        expect(org.calls('spaces:listThread').at(-1)?.[1]).toMatchObject({ aroundOffset: 2 })
+        expect(screen.queryByText('reply 2')).toBeNull()
+        expect(scrollIntoView.mock.instances).toContain(rowOf('r0'))
+        expect(screen.getByText('Jump to latest')).toBeTruthy()
+    })
+
+    it('opens a thread with nothing unread on the newest replies', async () => {
+        const org = markedOrg(21, { messages: replies, hasMore: true })
+        mount()
+        await screen.findByText('reply 2')
+        await act(async () => {})
+        expect(scrollIntoView).not.toHaveBeenCalled()
+        expect(org.calls('spaces:listThread')).toHaveLength(1)
+    })
+})
+
+// Standing alone (2026-12-17, Arjun in rowboat): a titled thread says it is a thread, so
+// the full view is not mistaken for the channel. Beside Messages it needs no prefix.
+describe('the header names a standing-alone thread as a thread', () => {
+    it('prefixes "Thread" to a titled thread opened on its own', async () => {
+        mount(true, { taskId: 'task-1', showBack: true })
+        const header = (await screen.findByRole('button', { name: /Back to/ })).parentElement!
+        expect(header.textContent).toMatch(/^Thread/)
+    })
+    it('leaves the prefix off beside Messages', async () => {
+        mount(true, { taskId: 'task-1', showBack: false })
+        await waitFor(() => expect(document.querySelector('.spaces-message-list')).toBeInTheDocument())
+        expect(screen.queryByText('Thread', { selector: 'span.text-muted-foreground' })).toBeNull()
     })
 })

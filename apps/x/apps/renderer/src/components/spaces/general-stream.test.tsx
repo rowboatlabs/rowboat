@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { spaces } from '@x/shared'
 import type { OrgWithSpaces } from '@/hooks/use-spaces'
 import type { SpacePresence, StreamState } from '@/hooks/use-space-chat'
+import { clearToasts, toastsShown } from '@/test/toast'
 
 // The stream pane's side of load-around, with the store mocked and the window
 // handed in as a prop: a jump to a row the window lacks asks the store for
@@ -41,6 +42,7 @@ vi.mock('@/hooks/use-follow-up-agent', () => ({
 vi.mock('@/lib/spaces-post', () => ({ agentOptionsPayload: () => ({}), postStreamMessage: vi.fn(), postInlineReply: vi.fn() }))
 vi.mock('@/components/spaces/message-row', () => ({
     DayDivider: () => null,
+    FloatingDay: () => null,
     CardDayLine: () => null,
     InlineCardHeader: ({ label, general, day, onClick }: { label: string; general: boolean; day: string; onClick?: () => void }) => (
         <div data-card-header={label} data-general={general || undefined} data-day={day}>
@@ -93,7 +95,7 @@ vi.mock('@/lib/spaces-read-state', () => ({
 vi.mock('@/lib/spaces-saved', () => ({ toggleSaved: vi.fn(), useSaved: () => [] }))
 vi.mock('@/lib/spaces-rowboat', () => ({ maybeInvokeRowboat: vi.fn() }))
 vi.mock('@/lib/spaces-response-chat', () => ({ openResponseChat: vi.fn() }))
-vi.mock('@/lib/toast', () => ({ toast: vi.fn() }))
+vi.mock('@/components/kit/toast', () => import('@/test/toast'))
 vi.mock('@/lib/analytics', () => ({
     spacesInviteLinkCopied: vi.fn(),
     spacesMessagePosted: vi.fn(),
@@ -104,7 +106,6 @@ vi.mock('@/lib/analytics', () => ({
 import { GeneralStream } from './general-stream'
 import { jumpToLatest, loadNewerStreamMessages, loadStreamAround } from '@/hooks/use-space-chat'
 import { requestJump } from '@/lib/spaces-jump'
-import { toast } from '@/lib/toast'
 
 // scrollToMessage scrolls the row into view and flashes it — neither exists in jsdom.
 const scrollIntoView = vi.fn()
@@ -144,7 +145,7 @@ beforeEach(() => {
     resizeCallbacks.length = 0
     scrollIntoView.mockClear()
     getMessage.mockClear()
-    vi.mocked(toast).mockClear()
+    clearToasts()
     vi.mocked(loadStreamAround).mockClear()
     vi.mocked(loadNewerStreamMessages).mockClear()
     vi.mocked(jumpToLatest).mockClear()
@@ -251,8 +252,8 @@ describe('GeneralStream jump to a row outside the window', () => {
         const { rerender } = mount(streamOf(range(91, 100)))
         await screen.findByText('body 100')
         await jump('m-gone')
-        expect(vi.mocked(toast)).toHaveBeenCalledTimes(1)
-        expect(vi.mocked(toast).mock.calls[0]?.[0]).toBe('That message is no longer here')
+        expect(toastsShown()).toHaveLength(1)
+        expect(toastsShown()[0]?.message).toBe('That message is no longer here')
         expect(loadStreamAround).not.toHaveBeenCalled()
         // Nothing keeps trying as the window changes.
         rerender(streamOf(range(90, 100)))

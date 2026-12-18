@@ -1,6 +1,6 @@
 import { SpaceSettings } from '@/components/spaces/space-settings'
 import { SpacesSkeleton } from '@/components/spaces/spaces-skeleton'
-import { MemberDirectory } from '@/components/spaces/member-directory'
+import { SpacePeopleMenu, SpaceTitleMenu } from '@/components/spaces/space-header-menus'
 import { invokeSpace } from '@/lib/spaces-invoke'
 import { HUDDLES, LOCAL_RUNTIME } from '@/lib/feature-flags'
 import { canActInSpace, SpaceAccessProvider, useSpaceAccess } from '@/lib/spaces-access'
@@ -11,18 +11,18 @@ import { ThreadResizeHandle, THREAD_DEFAULT_WIDTH, THREAD_MIN_WIDTH, THREAD_DIVI
 import { getViewerType } from '@/lib/file-types'
 import { isTodoListPath, NEW_TODO_LIST_CONTENT } from '@/lib/todo-list'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { createPortal } from 'react-dom'
 import type { SecondaryRailPeek } from '@/components/secondary-rail'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/kit/tooltip'
-import { Archive, Bookmark, Check, ChevronDown, ChevronLeft, ChevronRight, Clock, Columns2, Copy, FileText, FolderOpen, Hash, Headphones, Link as LinkIcon, Lock, MessagesSquare, PanelLeftOpen, PenTool, Rows3, Settings, UserPlus, Users } from 'lucide-react'
+import { Archive, Columns2, FileText, FolderOpen, Headphones, PanelLeftClose, PanelLeftOpen, PenTool } from 'lucide-react'
 import { spaces } from '@x/shared'
-import { Button, IconButton, RowButton, TextButton } from '@/components/kit/button'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/kit/popover'
-import { MemberAvatar } from '@/components/spaces/atoms'
+import { SpacesNavGroup } from '@/components/spaces/nav-history'
+import { Button, IconButton, TextButton } from '@/components/kit/button'
 import { openServerDialog } from '@/lib/server-dialog'
 import { type OrgView } from '@/lib/spaces-navigation'
 import { AgentsView } from '@/components/spaces/agents-view'
-import { BookmarksPanel } from '@/components/spaces/bookmarks'
-import { FileColumn, TrashDialog, UploadFilesDialog } from '@/components/spaces/files-tab'
+import { FileColumn, FileTree, TrashDialog, UploadFilesDialog } from '@/components/spaces/files-tab'
+import { setFilesFolder } from '@/lib/spaces-files-browse'
 import { GeneralStream } from '@/components/spaces/general-stream'
 import { ScheduledDialog } from '@/components/spaces/scheduled-dialog'
 import { MANAGER_NAME, buildManagerBriefing, huddleKeyterms, huddleSpaceApps, huddleTeam, huddleWindowAgents } from '@/lib/huddle-briefing'
@@ -32,7 +32,6 @@ import { AddMembersDialog } from '@/components/spaces/add-members-dialog'
 import { MemberAdminProvider } from '@/components/spaces/member-admin'
 import { canInvite, useOrgSettings } from '@/hooks/use-org-settings'
 import { useSpaceDirectory, loadSpaceDirectory, updateDirectoryMembership } from '@/hooks/use-space-directory'
-import { InviteLinkPanel } from '@/components/spaces/invite-link'
 import { SpaceInvocationsProvider } from '@/components/spaces/invocation-lines'
 import { useSpaceInvocations } from '@/hooks/use-space-invocations'
 import { SelectionCopy } from '@/components/spaces/selection-copy'
@@ -55,25 +54,26 @@ import { refreshMembers, useOrgRoster, useOrgRosters, useSpaceMembers, usePeople
 import { useNotifyToasts } from '@/hooks/use-notify-toasts'
 import { useConnectionAppsOf } from '@/hooks/use-space-connections'
 import { findSpace, refreshSpacesAccountState, refreshSpacesOrgs, useSpaceFeed, useSpaceLive, useSpaceNames, useSpacesAccountState, useSpacesOrgs, type OrgWithSpaces } from '@/hooks/use-spaces'
-import { onServer } from '@x/shared/dist/spaces.js'
+import { messageLinkThread, onServer } from '@x/shared/dist/spaces.js'
 import { noteListingFromEntries } from '@/hooks/use-space-boards'
 import { directAvatarId, directLabel, isDeparted, isSelfDirect, memberLabel } from '@/lib/spaces-direct'
 import { requestJump } from '@/lib/spaces-jump'
-import { chord } from '@/lib/shortcut'
+import { chord } from '@/lib/shortcuts'
 import { SpaceMembersProvider, SpaceProfilesProvider } from '@/components/spaces/member-text'
 import { AttachmentColumn, SpaceAssetsProvider, SpaceNavProvider, SpaceRefsProvider } from '@/components/spaces/space-markdown'
 import { artifactsForThread, threadTitleOf } from '@/lib/spaces-conventions'
+import { ThreadFilesPane } from '@/components/spaces/artifacts'
 import { isBlobAppUrl, isUnreadChange, resolveMentions } from '@/lib/spaces-presentation'
 import { getSpaceReadState, markStreamRead, markThreadRead, useStreamReadOffset } from '@/lib/spaces-read-state'
-import { toast } from '@/lib/toast'
-import { copySpacesLink } from '@/lib/spaces-copy-link'
+import { toast } from '@/components/kit/toast'
 import { cn } from '@/lib/utils'
+import { useShortcut } from '@/hooks/use-shortcut'
 import * as analytics from '@/lib/analytics'
 import { useSidebarShortcut } from '@/hooks/use-sidebar-shortcut'
 import { Keys } from '@/components/keys'
 import { SHORTCUTS } from '@/lib/shortcuts'
 import { useTitlebarTabsClearance } from '@/hooks/use-titlebar-tabs-clearance'
-import { PaneHeader, SectionTitle, Spinner } from '@/components/kit/page'
+import { LoadingState, PaneHeader, SectionTitle, Spinner } from '@/components/kit/page'
 
 export { OrgMonogram } from '@/components/spaces/atoms'
 
@@ -99,8 +99,6 @@ export type SpaceSelection = {
 /** Chat never squeezes below this beside a doc; the doc takes the rest. */
 const CHAT_FLOOR = 460
 
-/** A row in the title and people popovers: RowButton's states, the old menu row's layout and 15px muted icons (2026-12-08, kit buttons). */
-const MENU_ROW = 'flex min-h-8 items-center gap-2.5 px-2.5 py-1.5 text-sm [&>svg]:size-[15px] [&>svg]:shrink-0 [&>svg]:text-muted-foreground'
 
 /**
  * Two columns need at least this much content width (CHAT_FLOOR of chat +
@@ -148,7 +146,7 @@ const SpaceCalendarView = lazy(() => import('@/components/spaces/space-calendar-
 // Root view: the selected space (the org/space list lives in the app sidebar)
 // ---------------------------------------------------------------------------
 
-export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, onRailSelect, onOpenSession, onOpenMessage, onOpenActivity, onOpenBrowse, onOpenAgents, onOpenThreads, onOpenChart, active = true, accountMenu, searchAtTop = false }: {
+export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, onRailSelect, onOpenSession, onOpenMessage, onOpenActivity, onOpenBrowse, onOpenAgents, onOpenThreads, onOpenChart, active = true, accountMenu, searchAtTop = false, navigation }: {
     selection: SpaceSelection
     onSelect: (selection: SpaceSelection) => void
     /** Navigate to the destination and its rail together, without using the current space's selection. */
@@ -182,6 +180,12 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
      * controls there, so it keeps the bar in the space's header.
      */
     searchAtTop?: boolean
+    /**
+     * ← → and the history menu, at the top bar's left beside the sidebar
+     * toggle (2026-12-11, Slack's place). The web's history is the browser's;
+     * the desktop draws its own ‹ › in its title bar and puts the menu there.
+     */
+    navigation?: { canBack: boolean; canForward: boolean; onBack: () => void; onForward: () => void }
 }) {
     const { orgs, loading } = useSpacesOrgs()
     // No Rowboat session → the empty state offers the sign-in first (one
@@ -199,6 +203,9 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
         setRailPinned(pin)
     }
     const railPeekRef = useRef<SecondaryRailPeek | null>(null)
+    // The top bar's right end (2026-12-10, the web app): the open space puts its Huddle button there.
+    const [topBarEnd, setTopBarEnd] = useState<HTMLDivElement | null>(null)
+    const railUnread = useSpacesUnreadCounts()
     useSidebarShortcut(active, toggleRailPin)
     const [signingIn, setSigningIn] = useState(false)
     const signInRowboat = async () => {
@@ -207,9 +214,9 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
             const { orgs: signedIn } = await invokeSpace('spaces:signInRowboat', null)
             refreshSpacesAccountState()
             await refreshSpacesOrgs()
-            if (signedIn.length === 0) toast('Signed in — no servers yet. Create one or join with an invite link.', 'success')
+            if (signedIn.length === 0) toast.success('Signed in — no servers yet. Create one or join with an invite link.')
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Sign-in failed', 'error')
+            toast.error(err instanceof Error ? err.message : 'Sign-in failed')
         } finally {
             setSigningIn(false)
         }
@@ -238,7 +245,7 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
             await refreshSpacesOrgs()
             void loadSpaceDirectory(selectedOrg.id)
         } catch (error) {
-            toast(error instanceof Error ? error.message : 'Could not join this space', 'error')
+            toast.error(error instanceof Error ? error.message : 'Could not join this space')
         } finally {
             joinPending.current = false
             setJoining(false)
@@ -272,7 +279,7 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
     })
 
     // The screen's own shape, pulsing, until the server answers (2026-11-09).
-    if (loading) return <SpacesSkeleton />
+    if (loading) return <SpacesSkeleton topBar={searchAtTop} />
 
     if (selectedOrg) {
 
@@ -284,8 +291,42 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
         }
         return <div className="spaces-surface spaces-canvas flex min-h-0 flex-1 flex-col">
             {searchAtTop && (
-                <div className="spaces-topbar flex shrink-0 items-center justify-center">
+                <div className="spaces-topbar grid shrink-0 items-center">
+                    {/* The sidebar's one toggle, always here (2026-12-10, "search" in rowboat), so neither
+                        the rail nor the space's header draws its own: click docks or tucks the rail, hover
+                        previews it while tucked, and a dot says something in it is unread. */}
+                    <div className="flex items-center gap-1">
+                        <Tooltip delayDuration={500}>
+                            <TooltipTrigger asChild>
+                                <IconButton
+                                    type="button"
+                                    label={railPinned ? 'Hide sidebar' : 'Show sidebar'}
+                                    onClick={() => { railPeekRef.current?.leave(); toggleRailPin() }}
+                                    onMouseEnter={() => { if (!railPinned) railPeekRef.current?.enter() }}
+                                    onMouseLeave={() => railPeekRef.current?.leave()}
+                                    className="relative"
+                                >
+                                    {railPinned ? <PanelLeftClose /> : <PanelLeftOpen />}
+                                    {!railPinned && [...railUnread].some(([key, badge]) => key.startsWith(`${selectedOrg.id}/`) && badge.unread > 0)
+                                        && <span aria-hidden="true" className="absolute right-1 top-1 size-1.5 rounded-full bg-foreground" />}
+                                </IconButton>
+                            </TooltipTrigger>
+                            {/* To the right: below, it would cover the rail it previews. */}
+                            <TooltipContent side="right" sideOffset={6} className="flex items-center gap-2">
+                                {railPinned ? 'Hide sidebar' : 'Show sidebar'} <Keys keys={SHORTCUTS.toggleSidebar} tone="dark" />
+                            </TooltipContent>
+                        </Tooltip>
+                        {navigation && (
+                            <SpacesNavGroup
+                                {...navigation}
+                                org={selectedOrg}
+                                current={selectedSpace ? { spaceId: selectedSpace.id, rail: railSelection } : undefined}
+                                onOpen={openFromSearch}
+                            />
+                        )}
+                    </div>
                     <SpacesSearchBar org={selectedOrg} spaceId={selectedSpace?.id} active={active} onOpen={openFromSearch} className="spaces-topbar-search" />
+                    <div ref={setTopBarEnd} className="spaces-topbar-end flex items-center gap-1" />
                 </div>
             )}
             <div className="flex min-h-0 flex-1">
@@ -318,7 +359,9 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
                 peekRef={railPeekRef}
                 account={accountMenu}
                 // In a space the header's "Show sidebar" button is the way back; the server pages keep the edge sliver.
-                edgeless={!!selectedSpace}
+                // With a top bar its toggle is the way back everywhere, and the rail draws none of its own.
+                edgeless={searchAtTop || !!selectedSpace}
+                toggle={!searchAtTop}
             />
             <div className="spaces-sheet flex min-w-0 min-h-0 flex-1 flex-col">
             {/* A failed refresh keeps the last listing and says so here; the store retries on its own (2026-11-19). */}
@@ -332,6 +375,7 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
                 <SpacePane
                     key={`${selectedOrg.id}/${selectedSpace.id}`}
                     headerSearch={!searchAtTop}
+                    topBarEnd={searchAtTop ? topBarEnd : null}
                     org={selectedOrg}
                     space={selectedSpace}
                     selection={railSelection}
@@ -410,10 +454,16 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
 // One space: header across the top, then the space rail | the selected thing
 // ---------------------------------------------------------------------------
 
-function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSession, onOpenChart, active = true, railOpen, onToggleRail, railPeekRef, headerSearch = true }: {
+function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSession, onOpenChart, active = true, railOpen, onToggleRail, railPeekRef, headerSearch = true, topBarEnd = null }: {
     org: OrgWithSpaces
-    /** The search bar sits in this header (the desktop) rather than above the view (the web). */
+    /**
+     * The search bar sits in this header (the desktop) rather than above the
+     * view (the web). Without it the tabs centre on the header (2026-12-10);
+     * the desktop's centre is its titlebar's Spaces | Local tabs.
+     */
     headerSearch?: boolean
+    /** The top bar's right end, where Huddle goes when there is a top bar (the web, 2026-12-10). */
+    topBarEnd?: HTMLElement | null
     space: spaces.Space
     /** The sidebar, hoisted to SpacesView (2026-11-09): docked or tucked away, its lock, and its hover peek — for the header's "Show sidebar" button. */
     railOpen: boolean
@@ -484,9 +534,9 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
     const directOtherId = directAvatarId(space, org.memberId)
     const spaceTitle = isDirect ? directLabel(space, members, org.memberId) : space.name
 
-    // The artifacts rail: open by default when a thread has artifacts, collapsed
-    // when it has none; a per-thread pin remembers a manual toggle.
-    const [railPins, setRailPins] = useState<ReadonlyMap<string, boolean>>(new Map())
+    // The thread whose files pane is open in the thread's column (2026-12-16, "files
+    // changed here" in rowboat). Opening another thread shows that thread, not its files.
+    const [filesPaneFor, setFilesPaneFor] = useState<string | null>(null)
 
     useEffect(() => {
         let cancelled = false
@@ -545,9 +595,9 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
             const result = await invokeSpace('spaces:createInvite', { orgId: org.id, spaceIds: [space.id] })
             await navigator.clipboard.writeText(result.link)
             analytics.spacesInviteLinkCopied()
-            toast('Invite link copied to clipboard', 'success')
+            toast.success('Invite link copied to clipboard')
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not create an invite', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not create an invite')
         }
     }
 
@@ -564,14 +614,14 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
         ])
         const agents = huddleWindowAgents({ members, selfMemberId: org.memberId, roots: stream.messages, label: memberLabel, departed: isDeparted, spaceApps: huddleSpaceApps(listed?.connections) })
         if (agents.length === 0) {
-            toast('Add an agent to this space to huddle with it', 'info')
+            toast('Add an agent to this space to huddle with it')
             return
         }
         // The manager (exp/huddle-manager): offered when there is a team of cloud agents to manage.
         const team = huddleTeam({ members, selfMemberId: org.memberId, label: memberLabel, departed: isDeparted })
         const manager = team.length > 0 ? { name: MANAGER_NAME, team, briefing: buildManagerBriefing({ team, roots: stream.messages, spaceApps: huddleSpaceApps(listed?.connections) }) } : undefined
         void window.ipc.invoke('huddle:open', { orgId: org.id, selfMemberId: org.memberId, spaceId: space.id, spaceName: spaceTitle, agents, ...(manager ? { manager } : {}), keyterms: cleanKeyterms(huddleKeyterms({ agents: [...agents, ...team, { name: MANAGER_NAME }], members, roots: stream.messages, spaceName: spaceTitle, departed: isDeparted })) })
-            .catch(() => toast('Couldn’t open the huddle', 'error'))
+            .catch(() => toast.error('Couldn’t open the huddle'))
     }
 
     const markAllRead = () => {
@@ -627,14 +677,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
     // It was ⌘4 until 2026-12-10, which the Go menu gives Todo (lib/shortcuts.ts), so the
     // desktop on Windows and Linux opened Todo instead, and a browser switches to its fourth tab.
     const toggleWhiteboardRef = useRef<() => void>(() => {})
-    useEffect(() => {
-        const onKey = (e: KeyboardEvent) => {
-            if ((!e.metaKey && !e.ctrlKey) || e.altKey || !e.shiftKey) return
-            if (e.key.toLowerCase() === 'b') { e.preventDefault(); toggleWhiteboardRef.current() }
-        }
-        window.addEventListener('keydown', onKey)
-        return () => window.removeEventListener('keydown', onKey)
-    }, [])
+    useShortcut('toggleWhiteboard', () => toggleWhiteboardRef.current())
 
     // What renders. Wide: the chat shows when open, or when nothing else is;
     // the doc shows when open; both = two columns. Narrow: one column — the
@@ -822,7 +865,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
         // No board yet: the default one is born now, then opens.
         createFile({ path: spaces.DEFAULT_WHITEBOARD_PATH, newContent: spaces.EMPTY_WHITEBOARD_CONTENT, reason: 'new whiteboard' })
             .then((asset) => select({ kind: 'whiteboard', assetId: asset.id }))
-            .catch((err) => toast(err instanceof Error ? err.message : 'Could not create the board', 'error'))
+            .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not create the board'))
     }
     toggleWhiteboardRef.current = toggleWhiteboard
     /**
@@ -839,7 +882,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
         }
         createFile({ path, newContent: spaces.EMPTY_WHITEBOARD_CONTENT, reason: 'new whiteboard' })
             .then((asset) => select({ kind: 'whiteboard', assetId: asset.id }))
-            .catch((err) => toast(err instanceof Error ? err.message : 'Could not create the board', 'error'))
+            .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not create the board'))
     }
 
     const railUnread = useSpacesUnreadCounts()
@@ -853,6 +896,22 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
         placeSelection(next)
     }
     const openFile = (assetId: string) => select({ kind: 'file', assetId })
+    // A file opened from Files keeps the tree beside it instead of the chat
+    // (2026-12-17, spaces-ux "improve files view"): the next file in the folder
+    // is one click away, and its breadcrumb leads back to the folder. Anything
+    // else that opens a file (a thread's link, a search hit) leaves the chat as it was.
+    const [filesBeside, setFilesBeside] = useState(false)
+    const openFileFromFiles = (assetId: string) => {
+        setFilesBeside(true)
+        setChatOpen(false)
+        select({ kind: 'file', assetId })
+    }
+    const treeBesideFile = filesBeside && selection.kind === 'file' && !selection.fromThreadRootId
+    if (filesBeside && selection.kind !== 'file' && selection.kind !== 'files') setFilesBeside(false)
+    const openFilesFolder = (folder: string) => {
+        setFilesFolder(space.id, folder)
+        select({ kind: 'files' })
+    }
     // A thread anywhere in the org (sessions, 2026-11-05): here it is a
     // selection, elsewhere a switch of space that lands on the thread.
     const openThreadIn = (spaceId: string, rootMessageId: string) => {
@@ -879,7 +938,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
         }
         createFile({ path, newContent: '', reason: 'new file' })
             .then((asset) => openFile(asset.id))
-            .catch((err) => toast(err instanceof Error ? err.message : 'Could not create the file', 'error'))
+            .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not create the file'))
     }
     /** "New todo list": born with one section, opens in the todo editor (a taken name opens that list). */
     const createTodoList = (path: string) => {
@@ -890,7 +949,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
         }
         createFile({ path, newContent: NEW_TODO_LIST_CONTENT, reason: 'new todo list' })
             .then((asset) => openFile(asset.id))
-            .catch((err) => toast(err instanceof Error ? err.message : 'Could not create the todo list', 'error'))
+            .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not create the todo list'))
     }
     /**
      * A canonical link into another space the reader is in: the org address names the org, App does the navigation.
@@ -912,13 +971,15 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                 await refreshSpacesOrgs()
                 if (dm.id !== space.id) onSwitchSpace(orgId, dm.id)
             })
-            .catch((err) => toast(err instanceof Error ? err.message : 'Could not open the conversation', 'error'))
+            .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not open the conversation'))
     }
     /** A message link: read the message to learn its thread, then land on it — here, or in the space it lives in. */
     const openMessage = (orgId: string, spaceId: string, messageId: string) => {
         void invokeSpace('spaces:getMessage', { orgId, spaceId, messageId })
             .then(({ message }) => {
-                const rootId = message.threadRoot === undefined || getStreamView(orgId, spaceId) === 'inline' ? STREAM_READ_KEY : message.threadRoot
+                // A link to a thread's root opens the thread too (2026-12-16), not only a reply's.
+                const thread = messageLinkThread(message)
+                const rootId = thread === undefined || getStreamView(orgId, spaceId) === 'inline' ? STREAM_READ_KEY : thread
                 if (orgId === org.id && spaceId === space.id) {
                     navigateToMessage(rootId, messageId, message.offset)
                     return
@@ -926,7 +987,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                 requestJump({ topicId: rootId, messageId, offset: message.offset })
                 onSwitchSpace(orgId, spaceId, rootId === STREAM_READ_KEY ? { kind: 'general' } : { kind: 'thread', rootMessageId: rootId })
             })
-            .catch((err) => toast(err instanceof Error ? err.message : 'Could not open the message', 'error'))
+            .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not open the message'))
     }
     /** A space chip: this space's lands on its stream; another's opens there. */
     const openSpace = (orgId: string, spaceId: string) => {
@@ -1020,13 +1081,19 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
     // A thread opened from the rail's tree (2026-12-07) is the main pane on its own.
     const threadFocused = selection.kind === 'thread' && !!selection.focus
     const threadBesideStream = !!chatRootId && !docOpen && !threadExpanded && !threadFocused && conversationWidth >= 840
+    // "Show in channel" only where the channel can sit beside the thread: the
+    // stream consumes its jump once visible, and a thread that would take the
+    // whole width (a file open, expanded, narrow) would hide it.
+    const showInChannelFits = !docOpen && !threadExpanded && conversationWidth >= 840
+    const showInChannel = (rootMessageId: string) => {
+        const root = stream.messages.find((m) => m.id === rootMessageId)
+        requestJump({ topicId: STREAM_READ_KEY, messageId: rootMessageId, ...(root ? { offset: root.offset } : {}) })
+        select({ kind: 'thread', rootMessageId })
+    }
     const selectedTopic = chatRootId ? feed.topics.find((t) => t.rootMessageId === chatRootId) : undefined
     const selectedGroups = chatRootId ? artifactsForThread(feed.changeSets, chatRootId) : []
-    const artifactsRailOpen = chatRootId ? (railPins.get(chatRootId) ?? selectedGroups.length > 0) : false
-    const toggleArtifactsRail = () => {
-        if (!chatRootId) return
-        setRailPins((prev) => new Map(prev).set(chatRootId, !artifactsRailOpen))
-    }
+    const filesPaneOpen = !!chatRootId && filesPaneFor === chatRootId
+    const closeFilesPane = () => setFilesPaneFor(null)
 
     // Closing the right column lands on the conversation that was beside
     // it (or behind it, narrow). A closed file is remembered (lastDoc) so
@@ -1064,17 +1131,12 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
     const [uploadFiles, setUploadFiles] = useState<File[] | null>(null)
     const [trashOpen, setTrashOpen] = useState(false)
     const [addMembersOpen, setAddMembersOpen] = useState(false)
-    // The header's two menus each swap to a sub-view (pins, invite link) in place.
-    const [titleMenuOpen, setTitleMenuOpen] = useState(false)
     // The title stops short of the desktop's centred Spaces | Local tabs (2026-11-13).
     const titleRef = useRef<HTMLButtonElement | null>(null)
     // The header's search box: the tabs measure the room it leaves them, and rest it and Huddle as icons when short (2026-12-07).
     const searchBoxRef = useRef<HTMLDivElement | null>(null)
     const [headerCompact, setHeaderCompact] = useState(false)
     useTitlebarTabsClearance(titleRef)
-    const [titleMenuView, setTitleMenuView] = useState<'menu' | 'bookmarks'>('menu')
-    const [peopleOpen, setPeopleOpen] = useState(false)
-    const [peopleView, setPeopleView] = useState<'list' | 'invite'>('list')
     // Archive and delete are a space admin's, on a shared space (harbor #1186, #1189; spec §4 Roles, 2026-11-09).
     const canAdminSpace = selfIsAdmin && !isDirect
     // Anyone in a space invites to it (2026-11-09): no policy knob.
@@ -1089,7 +1151,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
             await window.ipc.invoke('spaces:unarchiveSpace', { orgId: org.id, spaceId: space.id })
             await refreshSpacesOrgs()
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not unarchive the space', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not unarchive the space')
         } finally {
             setUnarchiving(false)
         }
@@ -1130,11 +1192,12 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                 menu for details, pins, admin), its three views, then search,
                 people and the board. The old Invite button, bookmark icon and ⋯
                 menu folded into those — every action is still one or two clicks. */}
-            <PaneHeader as="header" className="spaces-header gap-3">
+            {/* Its sides follow the messages' gutter. */}
+            <PaneHeader as="header" className="spaces-header gap-3 px-(--spaces-gutter)">
                 {/* With the rail tucked away, this is the way back (2026-10-22),
                     replacing the hidden 10px edge sliver: hover previews the
                     rail, click docks it. It carries the sliver's unread dot. */}
-                {!railOpen && <Tooltip delayDuration={500}>
+                {!railOpen && headerSearch && <Tooltip delayDuration={500}>
                     <TooltipTrigger asChild>
                         <IconButton
                             type="button"
@@ -1154,97 +1217,18 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                 {/* The org shows here only while the sidebar, which names it, is hidden (2026-12-07, "do we need the org name again" in rowboat). */}
                 {!railOpen && <>
                     <span className="truncate text-muted-foreground">{org.name}</span>
-                    <span aria-hidden="true" className="-mx-1 shrink-0 text-muted-foreground/50">/</span>
+                    <span aria-hidden="true" className="-mx-1 shrink-0 text-ink-faint">/</span>
                 </>}
-                <Popover open={titleMenuOpen} onOpenChange={(open) => { setTitleMenuOpen(open); if (!open) setTitleMenuView('menu') }}>
-                    <PopoverTrigger asChild>
-                        <Button
-                            ref={titleRef}
-                            type="button"
-                            variant="ghost"
-                            aria-label={isDirect ? 'Conversation menu' : 'Space menu'}
-                            className="group min-w-0 max-w-[320px] shrink"
-                        >
-                            <span className={cn('flex min-w-0 items-center', isDirect ? 'gap-1.5' : 'gap-0.5')}>
-                                {isDirect
-                                    ? <MemberAvatar id={directOtherId} name={spaceTitle} size="sm" />
-                                    : space.visibility === 'open' ? <Hash className="size-4 shrink-0 text-muted-foreground" /> : <Lock aria-label="Private space" className="size-4 shrink-0 text-muted-foreground" />}
-                                {/* Exception (kit/page): the space's name, drawn inside the Spaces header bar at chrome size. */}
-                                <h1 className="truncate text-base font-semibold text-foreground">{spaceTitle}</h1>
-                            </span>
-                            <ChevronDown className="size-3.5 shrink-0 text-muted-foreground transition-transform duration-200 group-data-[state=open]:rotate-180 motion-reduce:transition-none" />
-                        </Button>
-                    </PopoverTrigger>
-                    <PopoverContent align="start" sideOffset={6} className="w-[300px] p-1.5">
-                        {titleMenuView === 'bookmarks' ? (
-                            <div className="spaces-subview">
-                                <RowButton type="button" className={cn(MENU_ROW, 'font-medium')} onClick={() => setTitleMenuView('menu')}>
-                                    <ChevronLeft /> Pinned & saved
-                                </RowButton>
-                                <div className="spaces-menu-sep" />
-                                <BookmarksPanel orgId={org.id} spaceId={space.id} streamKey={STREAM_READ_KEY} topics={feed.topics}
-                                    onNavigate={navigateToMessage} onClose={() => setTitleMenuOpen(false)} />
-                            </div>
-                        ) : <>
-                            <div className="px-2.5 pb-3 pt-2">
-                                <div className={cn('flex items-center text-base font-semibold', isDirect ? 'gap-1.5' : 'gap-0.5')}>
-                                    {isDirect
-                                        ? <MemberAvatar id={directOtherId} name={spaceTitle} size="sm" />
-                                            : space.visibility === 'open' ? <Hash className="size-3.5 text-muted-foreground" /> : <Lock aria-label="Private space" className="size-3.5 text-muted-foreground" />}
-                                    <span className="truncate">{spaceTitle}</span>
-                                </div>
-                                <div className="mt-1 text-sm leading-relaxed text-muted-foreground">
-                                    {isSelf
-                                        ? `Your notes in ${org.name} — just you and your agent`
-                                        : isDirect ? `A direct message in ${org.name} — just the two of you` : `${space.visibility === 'open' ? 'An open' : 'A private'} ${space.autonomous ? 'autonomous ' : ''}space in ${org.name}`}
-                                    {/* Who runs an autonomous space (2026-12-02): its DRI, named for everyone, since settings are an admin's. */}
-                                    {!isDirect && space.autonomous && <span data-space-dri className="block">{space.dri ? `Run by ${members.find((m) => m.id === space.dri)?.displayName ?? 'its DRI'}, its DRI` : 'Its DRI left: no agent runs it'}</span>}
-                                </div>
-                                <div className="mt-2 text-sm text-muted-foreground">
-                                    {members.length} {members.length === 1 ? 'member' : 'members'}
-                                    {here.length > 0 && ` · ${here.length} online`}
-                                </div>
-                            </div>
-                            {canAdminSpace && <RowButton type="button" className={MENU_ROW} onClick={() => { setTitleMenuOpen(false); select({ kind: 'settings' }) }}><Settings aria-hidden="true" /> Space settings</RowButton>}
-                            <div className="spaces-menu-sep" />
-                            <RowButton type="button" className={MENU_ROW} onClick={() => setTitleMenuView('bookmarks')}>
-                                <Bookmark /> Pinned & saved <ChevronRight className="ml-auto" />
-                            </RowButton>
-                            {LOCAL_RUNTIME && (
-                                <RowButton type="button" className={MENU_ROW} disabled={!writable} onClick={() => { setTitleMenuOpen(false); setScheduledOpen(true) }}>
-                                    <Clock /> Scheduled messages
-                                </RowButton>
-                            )}
-                            <RowButton type="button" className={MENU_ROW} disabled={!member} onClick={() => { setTitleMenuOpen(false); markAllRead() }}>
-                                <Check /> Mark all as read
-                            </RowButton>
-                            {/* Replies inline or in threads (2026-10-25): this space's choice, kept on this device. */}
-                            <RowButton type="button" className={MENU_ROW} onClick={() => { setTitleMenuOpen(false); setRepliesInline(streamView !== 'inline') }}>
-                                {streamView === 'inline' ? <><MessagesSquare /> Show replies in threads</> : <><Rows3 /> Show replies inline</>}
-                            </RowButton>
-                            <RowButton type="button" className={MENU_ROW} onClick={() => { setTitleMenuOpen(false); void copySpacesLink(spaces.spaceUrl(org.address, space.id)) }}>
-                                <LinkIcon /> {isDirect ? 'Copy conversation link' : 'Copy space link'}
-                            </RowButton>
-                            {isDirect && (
-                                <RowButton type="button" className={MENU_ROW} onClick={() => { setTitleMenuOpen(false); void copySpacesLink(spaces.memberUrl(org.address, directOtherId)) }}>
-                                    <LinkIcon /> Copy member link
-                                </RowButton>
-                            )}
-
-                            <div className="spaces-menu-sep" />
-                            <div className="flex items-center gap-2 px-2.5 pb-1.5 pt-0.5 text-sm text-muted-foreground">
-                                <span className="shrink-0">You are</span>
-                                <span className="min-w-0 truncate rounded-xs bg-[var(--stream-you-wash)] px-[3px] py-px font-medium text-[var(--stream-you-ink)]">@{selfName}</span>
-                                <CopyLine text={org.memberId} title="Copy your member id" className="font-mono text-xs" />
-                            </div>
-                        </>}
-                    </PopoverContent>
-                </Popover>
+                <SpaceTitleMenu org={org} space={space} spaceTitle={spaceTitle} isDirect={isDirect} isSelf={isSelf} directOtherId={directOtherId}
+                    members={members} online={here.length} selfName={selfName} canAdminSpace={canAdminSpace} member={!!member} writable={writable}
+                    streamView={streamView} topics={feed.topics} titleRef={titleRef} onNavigate={navigateToMessage}
+                    onOpenSettings={() => select({ kind: 'settings' })} onOpenScheduled={() => setScheduledOpen(true)}
+                    onMarkAllRead={() => markAllRead()} onToggleRepliesInline={() => setRepliesInline(streamView !== 'inline')} />
 
                 {/* The tabs take the free room and fold into More when it runs out (2026-12-07); search shrinks to its icon partway. */}
                 <SpaceContentTabs orgId={org.id} spaceId={space.id} direct={isDirect}
                     entries={entries} unreadAssetIds={unreadAssetIds} selection={selection} onSelect={select}
-                    searchRef={headerSearch ? searchBoxRef : undefined} titleRef={titleRef} onCompact={setHeaderCompact} />
+                    searchRef={headerSearch ? searchBoxRef : undefined} titleRef={titleRef} onCompact={setHeaderCompact} centered={!headerSearch} />
 
                 {headerSearch && (
                     <div ref={searchBoxRef} className="shrink-0">
@@ -1254,60 +1238,9 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                     </div>
                 )}
 
-                {/* Members and invites are one control: the face pile opens the
-                    roster with Invite on top (a DM's membership is fixed). */}
-                <Popover open={peopleOpen} onOpenChange={(open) => { setPeopleOpen(open); if (!open) setPeopleView('list') }}>
-                    <PopoverTrigger asChild>
-                        <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            aria-label={`Members — ${members.length}${here.length > 0 ? `, ${here.length} online` : ''}`}
-                            tooltip={here.length > 0 ? `${members.length} members · ${here.length} online` : `${members.length} members`}
-                        >
-                            <span className="spaces-facepile flex" aria-hidden="true">
-                                {facepile.map((m) => <MemberAvatar key={m.id} id={m.id} name={m.displayName} size="sm" agent={m.kind === 'agent'} agentKind={m.agentKind} />)}
-                            </span>
-                            <span className="tabular-nums">{members.length}</span>
-                            {here.length > 0 && <span aria-hidden="true" className="-ml-0.5 size-1.5 rounded-full bg-success" />}
-                        </Button>
-                    </PopoverTrigger>
-                    <PopoverContent align="end" sideOffset={6} className={cn('max-w-[calc(100vw-24px)] p-1.5', peopleView === 'invite' ? 'w-96' : 'w-[400px]')}>
-                        {peopleView === 'invite' ? (
-                            <div className="spaces-subview">
-                                <RowButton type="button" className={cn(MENU_ROW, 'font-medium')} onClick={() => setPeopleView('list')}>
-                                    <ChevronLeft /> {`Invite to ${org.name}`}
-                                </RowButton>
-                                <div className="spaces-menu-sep" />
-                                <div className="p-1.5"><InviteLinkPanel orgId={org.id} spaceIds={[space.id]} /></div>
-                            </div>
-                        ) : <>
-                            <div className="flex items-baseline justify-between px-2.5 pb-2 pt-1.5">
-                                <span className="text-base font-semibold">Members</span>
-                                <span className="text-sm text-muted-foreground">{members.length}{here.length > 0 && ` · ${here.length} online`}</span>
-                            </div>
-                            {writable && !isDirect && !selfIsGuest && (
-                                <div className="flex flex-col gap-0.5 px-1 pb-1">
-                                    {mayInvite && (
-                                        <Button size="sm" className="mb-1 w-full" onClick={() => setPeopleView('invite')}>
-                                            <UserPlus className="size-3.5" /> {`Invite to ${org.name}`}
-                                        </Button>
-                                    )}
-                                    <RowButton type="button" className={MENU_ROW} onClick={() => { setPeopleOpen(false); setAddMembersOpen(true) }}>
-                                        <Users /> Add people from {org.name}
-                                    </RowButton>
-                                    {mayInvite && (
-                                        <RowButton type="button" className={MENU_ROW} onClick={() => void invite()}>
-                                            <LinkIcon /> Copy invite link
-                                        </RowButton>
-                                    )}
-                                </div>
-                            )}
-                            {writable && !isDirect && !selfIsGuest && <div className="spaces-menu-sep" />}
-                            <MemberDirectory members={members} here={hereSet} selfId={org.memberId} />
-                        </>}
-                    </PopoverContent>
-                </Popover>
+                {/* Members and invites are one control: the face pile opens the roster with Invite on top (a DM's membership is fixed). */}
+                <SpacePeopleMenu org={org} space={space} members={members} hereSet={hereSet} facepile={facepile} isDirect={isDirect}
+                    writable={writable} mayInvite={!!mayInvite} mayAdd={!selfIsGuest} onAddMembers={() => setAddMembersOpen(true)} onCopyInvite={invite} />
                 {!docOpen && lastDocEntry && !lastDocEntry.state && (
                     <Button
                         type="button"
@@ -1322,8 +1255,24 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                     </Button>
                 )}
                 {/* Named on the web (2026-12-01, the user); the desktop's header stays as it is. The name
-                    goes with search's when the header is short of room (2026-12-07), not below a window width. */}
-                {HUDDLES && writable && !isDirect && (!LOCAL_RUNTIME && !headerCompact ? (
+                    goes with search's when the header is short of room (2026-12-07), not below a window width.
+                    With a top bar it sits at the bar's right end beside search (2026-12-10, "search" in
+                    rowboat), named, since the bar has room for it. */}
+                {HUDDLES && writable && !isDirect && topBarEnd && createPortal(
+                    <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        aria-label="Huddle"
+                        tooltip="Huddle with one of your agents"
+                        onClick={() => void openHuddle()}
+                    >
+                        <Headphones />
+                        <span>Huddle</span>
+                    </Button>,
+                    topBarEnd,
+                )}
+                {HUDDLES && writable && !isDirect && !topBarEnd && (!LOCAL_RUNTIME && !headerCompact ? (
                     <Button
                         type="button"
                         variant="ghost"
@@ -1391,8 +1340,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                                 onBack={() => openTask()}
                                 onOpenFile={openFileFromThread(rootMessageId)}
                                 onOpenSession={onOpenSession}
-                                artifactsRailOpen={false}
-                                onToggleArtifactsRail={() => {}}
+                                onOpenFiles={() => {}}
                                 onOpenThread={(id) => select({ kind: 'thread', rootMessageId: id })}
                                 onOpenThreadIn={openThreadIn}
                                 visible={active}
@@ -1407,7 +1355,8 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                         </div>}
                         {!filesLoaded && <p className="px-5 py-2 text-sm text-muted-foreground">Loading files…</p>}
                         <SpaceFilesView orgId={org.id} orgAddress={org.address} spaceId={space.id} entries={entries} draftFolders={draftFolders}
-                            unreadAssetIds={unreadAssetIds} selection={selection} onSelect={select} onCreateFile={createNamedFile}
+                            unreadAssetIds={unreadAssetIds} memberNames={memberNames} selection={selection}
+                            onSelect={(next) => (next.kind === 'file' ? openFileFromFiles(next.assetId) : select(next))} onCreateFile={createNamedFile}
                             onCreateBoard={createBoard} onCreateTodoList={createTodoList} onUploadFiles={setUploadFiles} onOpenTrash={() => setTrashOpen(true)}
                             onAddFolder={addFolder} onRemoveFolder={removeFolder} />
                     </>}
@@ -1465,6 +1414,19 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                     )}
                     {chatRootId ? (
                         <section aria-label="Thread" style={threadBesideStream ? { width: threadWidthEff } : undefined} className={cn('spaces-thread-column min-w-0 min-h-0 flex flex-col', threadBesideStream ? 'shrink-0' : 'flex-1')}>
+                            {filesPaneOpen && (
+                                <ThreadFilesPane
+                                    groups={selectedGroups}
+                                    entries={entries}
+                                    memberNames={memberNames}
+                                    working={(presence.working.get(chatRootId) ?? []).length > 0}
+                                    onOpenFile={openFileFromThread(chatRootId)}
+                                    onBack={closeFilesPane}
+                                />
+                            )}
+                            {/* Hidden, not unmounted, under the files pane: the thread keeps its
+                                scroll and draft for the way back. */}
+                            <div className={cn('min-h-0 flex-1 flex-col', filesPaneOpen ? 'hidden' : 'flex')}>
                             <ThreadPane
                                 key={chatRootId}
                                 org={org}
@@ -1483,16 +1445,17 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                                     : threadFocused ? (conversationWidth >= 840 ? () => { if (threadExpanded) toggleThreadExpanded(); select({ kind: 'thread', rootMessageId: chatRootId }) } : undefined)
                                     : conversationWidth >= 840 || threadExpanded ? toggleThreadExpanded : undefined}
                                 onBack={() => select(threadsListOpen ? { kind: 'discussions' } : { kind: 'general' })}
+                                onShowInChannel={showInChannelFits && (threadsListOpen || threadFocused) ? () => showInChannel(chatRootId) : undefined}
                                 onCloseColumn={split ? closeChat : undefined}
                                 onOpenFile={openFileFromThread(chatRootId)}
                                 onOpenSession={onOpenSession}
-                                artifactsRailOpen={artifactsRailOpen}
-                                onToggleArtifactsRail={toggleArtifactsRail}
+                                onOpenFiles={() => setFilesPaneFor(chatRootId)}
                                 onFolding={setFolding}
                                 onOpenThread={(id) => select({ kind: threadsListOpen ? 'discussions' : 'thread', rootMessageId: id })}
                                 onOpenThreadIn={openThreadIn}
-                                visible={active && !collectionOpen && showChat}
+                                visible={active && !collectionOpen && showChat && !filesPaneOpen}
                             />
+                            </div>
                         </section>
                     ) : null}
                 </div>
@@ -1515,7 +1478,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                         style={docAnim ? columnStyle(docAnim) : split && !anim ? { width: docWidthEff } : undefined}
                         className={cn('min-w-0 min-h-0 flex', docAnim || (split && !anim) ? 'shrink-0 overflow-hidden' : 'flex-1')}
                     >
-                    <div style={docAnim ? { width: docAnim.width } : undefined} className={cn('flex min-w-0 min-h-0', docAnim ? 'shrink-0' : 'flex-1', !split && !boardId && 'justify-center')}>
+                    <div style={docAnim ? { width: docAnim.width } : undefined} className={cn('flex min-w-0 min-h-0', docAnim ? 'shrink-0' : 'flex-1', !split && !boardId && !treeBesideFile && 'justify-center')}>
                         {isAttachmentKey(docRender) ? (
                             <AttachmentColumn key={docRender} src={docRender} onDismiss={closeDoc} onSaved={(saved) => {
                                 setFilesTick((tick) => tick + 1)
@@ -1525,9 +1488,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                             // Keyed by id so switching boards remounts a fresh collab session (a rename does not).
                             <Suspense
                                 fallback={
-                                    <div className="flex-1 flex items-center justify-center gap-2 text-base text-muted-foreground">
-                                        <Spinner size="sm" /> Opening board…
-                                    </div>
+                                    <LoadingState align="center" label="Opening board…" className="flex-1 justify-center" />
                                 }
                             >
                                 <WhiteboardPane
@@ -1543,7 +1504,28 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                                     onClose={closeDoc}
                                 />
                             </Suspense>
-                        ) : centerAssetId ? (
+                        ) : centerAssetId ? (<>
+                            {treeBesideFile && !split && (
+                                <nav aria-label="Files" className="w-60 shrink-0 overflow-y-auto border-r border-border px-2 py-3 max-md:hidden">
+                                    <FileTree
+                                        orgId={org.id}
+                                        orgAddress={org.address}
+                                        spaceId={space.id}
+                                        entries={entries}
+                                        draftFolders={draftFolders}
+                                        selectedAssetId={centerAssetId}
+                                        unreadAssetIds={unreadAssetIds}
+                                        onOpenFile={(assetId) => {
+                                            const entry = entryById.get(assetId)
+                                            if (entry && spaces.isWhiteboardPath(entry.path)) select({ kind: 'whiteboard', assetId })
+                                            else openFileFromFiles(assetId)
+                                        }}
+                                        creating={null}
+                                        onCreateFile={() => {}}
+                                        onCancelCreate={() => {}}
+                                    />
+                                </nav>
+                            )}
                             <div
                                 className={cn('flex min-w-0 min-h-0 flex-1', !split && !getViewerType(entryById.get(centerAssetId)?.path ?? '') && !isTodoListPath(entryById.get(centerAssetId)?.path ?? '') && 'mx-auto max-w-[880px]')}
                                 // Beside the stream the markdown editor steps its headings
@@ -1563,7 +1545,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                                     onOpenSpaceFile={(orgAddress, spaceId, assetId) => {
                                         const orgId = resolveSpace(orgAddress, spaceId)
                                         if (orgId) openSpaceFile(orgId, spaceId, assetId)
-                                        else toast('That file is in a space you are not in', 'error')
+                                        else toast.error('That file is in a space you are not in')
                                     }}
                                     onDeleted={() => { setDocKey(null); select({ kind: 'general' }) }}
                                     crumb={selection.kind === 'file' && crumbRootId && crumbLabel ? {
@@ -1572,9 +1554,10 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                                         onBack: () => { closeDoc(); select({ kind: 'thread', rootMessageId: crumbRootId }) },
                                     } : null}
                                     onDismiss={closeDoc}
+                                    {...(treeBesideFile ? { onOpenFolder: openFilesFolder } : {})}
                                 />
                             </div>
-                        ) : null}
+                        </>) : null}
                     </div>
                     </aside>
                 ) : null}
@@ -1609,36 +1592,3 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
     )
 }
 
-/**
- * A line of text you click to copy. The copy glyph shows on hover; a check
- * takes its place for a beat once the clipboard has it, right where you
- * clicked. A failed write (no focus, no permission) says so.
- */
-function CopyLine({ text, title, className }: { text: string; title: string; className?: string }) {
-    const [copied, setCopied] = useState(false)
-    const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
-    useEffect(() => () => { if (timer.current) clearTimeout(timer.current) }, [])
-    const copy = () =>
-        navigator.clipboard.writeText(text).then(
-            () => {
-                setCopied(true)
-                if (timer.current) clearTimeout(timer.current)
-                timer.current = setTimeout(() => setCopied(false), 1500)
-            },
-            () => toast('Could not copy', 'error'),
-        )
-    return (
-        <TextButton
-            type="button"
-            variant="muted"
-            tooltip={title}
-            onClick={() => void copy()}
-            className="group/copy flex max-w-full items-center gap-1"
-        >
-            <span className={cn('truncate', className)}>{text}</span>
-            {copied
-                ? <Check className="size-3 shrink-0 text-success" />
-                : <Copy className="size-3 shrink-0 opacity-0 transition-opacity group-hover/copy:opacity-100" />}
-        </TextButton>
-    )
-}

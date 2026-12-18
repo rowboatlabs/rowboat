@@ -16,6 +16,7 @@ import * as localAgents from '@x/core/dist/spaces/local-agents.js';
 import { writeAgentInstructions } from '@x/core/dist/spaces/agent-instructions.js';
 import { extractHuddle, huddleTurn, warmHuddle } from '@x/core/dist/spaces/huddle.js';
 import { fetchLinkPreview } from './link-preview.js';
+import { childServerMode } from '../server-host.js';
 
 type IPCChannels = ipc.IPCChannels;
 
@@ -72,7 +73,11 @@ orgs.onMemberFrame((orgId, frame) => broadcastSpacesEvent({ orgId, frame }));
 onSpaceAgentActivity((event) => broadcastSpacesEvent(event));
 void startSpaceAgentActivity().catch((err) => console.error('[spaces] agent activity feed failed to start:', err));
 // The org's `notify` frames become OS notifications (unread arc, 2026-09-10).
-startSpaceNotifications();
+// Only where core owns the org sockets (2026-12-11): with a child or remote
+// server, that server shows them through the `notifications` capability, and
+// main can still open its own member socket (any orgs.getClient, e.g. a
+// space-document read), so starting here too showed every notification twice.
+if (!childServerMode()) startSpaceNotifications();
 // Local agents (2026-10-28): this computer answers for its owner's Claude Code
 // or Codex agents while the app runs, window or not; windows hear every change.
 localAgents.onLocalAgentsChanged((agents) => {

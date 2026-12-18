@@ -8,7 +8,8 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/kit/tooltip"
-import { toast } from "@/lib/toast"
+import { toast } from "@/components/kit/toast"
+import { sayFailed } from "@/lib/say-failed"
 
 async function transcribeWithDeepgram(audioBlob: Blob): Promise<string | null> {
   try {
@@ -144,8 +145,8 @@ path: ${relativePath}
             data: base64,
             opts: { encoding: 'base64' },
           })
-        } catch {
-          console.error('Failed to save audio file')
+        } catch (err) {
+          sayFailed('Could not save the voice note', err)
         }
 
         // Update note to show transcribing status
@@ -206,9 +207,9 @@ path: ${currentRelativePath}
           onNoteCreatedRef.current?.(currentNotePath)
 
           if (transcript) {
-            toast('Voice note transcribed', 'success')
+            toast.success('Voice note transcribed')
           } else {
-            toast('Transcription failed', 'error')
+            toast.error('Transcription failed')
           }
         }
       }
@@ -216,9 +217,9 @@ path: ${currentRelativePath}
       recorder.start()
       mediaRecorderRef.current = recorder
       setIsRecording(true)
-      toast('Recording started', 'success')
+      toast.success('Recording started')
     } catch {
-      toast('Could not access microphone', 'error')
+      toast.error('Could not access microphone')
     }
   }
 

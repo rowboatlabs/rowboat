@@ -26,7 +26,7 @@ const h = vi.hoisted(() => ({
     answer: Promise.resolve(''),
 }))
 
-vi.mock('@/lib/toast', () => ({ toast: vi.fn() }))
+vi.mock('@/components/kit/toast', () => import('@/test/toast'))
 vi.mock('@/lib/huddle-ask', () => ({
     // No warm-up unless a test gives one: the rest follow the questions' own thread.
     warmHuddleAgent: () => (h.warm ? h.warm() : Promise.reject(new Error('no warm-up'))),

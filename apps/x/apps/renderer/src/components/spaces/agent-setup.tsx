@@ -3,12 +3,13 @@ import { Check, Copy, ExternalLink, Hash, Plug, Plus } from 'lucide-react'
 import { refreshMembers } from '@/hooks/use-space-members'
 import type { OrgWithSpaces } from '@/hooks/use-spaces'
 import type { AgentSetup, Logo, SetupStep, SetupValue } from '@/lib/agent-kinds'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { Segmented } from '@/components/kit/segmented'
 import { Button, TextButton } from '@/components/kit/button'
 import { Count } from '@/components/kit/badge'
 import { cn } from '@/lib/utils'
 import { Spinner } from '@/components/kit/page'
+import { WakeUrlForm } from '@/components/spaces/agent-wake-url'
 
 // How to connect an agent with a new key (Harbor spec §8 Connectors,
 // 2026-09-30): the body of the Agents dialog's Connect screen. It renders the
@@ -56,7 +57,7 @@ function CopyButton({ text, label }: { text: string; label: string }) {
                         setCopied(true)
                         setTimeout(() => setCopied(false), 1500)
                     },
-                    () => toast('Could not copy', 'error'),
+                    () => toast.error('Could not copy'),
                 )
             }
         >
@@ -153,9 +154,9 @@ function AddToSpaces({ org, agentId, agentName }: { org: OrgWithSpaces; agentId:
             await window.ipc.invoke('spaces:addMembers', { orgId: org.id, spaceId, memberIds: [agentId] })
             refreshMembers(org.id, spaceId, { force: true })
             setInSpaces((prev) => ({ agentId, ids: new Set([...(prev?.agentId === agentId ? prev.ids : []), spaceId]) }))
-            toast(`Added ${agentName} to #${spaceName}`, 'success')
+            toast.success(`Added ${agentName} to #${spaceName}`)
         } catch (err) {
-            toast(err instanceof Error ? err.message : `Could not add ${agentName}`, 'error')
+            toast.error(err instanceof Error ? err.message : `Could not add ${agentName}`)
         } finally {
             setAdding(null)
         }
@@ -259,6 +260,8 @@ export function ConnectAgent({ org, setup: kind, agentKind, agentInstance, agent
                 {route.steps.map((step, i) => (
                     <Step key={`${route.id}-${i}`} n={i + 1} title={step.title} {...(step.note ? { note: step.note } : {})} {...(step.link ? { link: step.link } : {})}>
                         <StepBody step={step} />
+                        {/* Filled in here, so setup finishes before the dialog closes (2026-12-15). */}
+                        {step.wakeForm && <WakeUrlForm orgId={org.id} agentId={agentId} canEdit onSaved={() => undefined} />}
                     </Step>
                 ))}
                 {canAddToSpaces && (

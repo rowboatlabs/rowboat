@@ -14,6 +14,7 @@ import { FileActionSheet, FolderActionSheet, type SheetFile } from '@/components
 import { saveUpload, type UploadChoice, type UploadClash } from '@/lib/spaces/file-actions';
 import type { Asset } from '@rowboat/spaces-protocol';
 import { useColors } from '@/theme/colors';
+import { SkeletonRows } from '@/components/skeleton';
 
 // A space's files: entries grouped into a collapsible tree on
 // '/' (folders are display only — same shape as the Brain tree). Changesets
@@ -215,7 +216,7 @@ export default function SpaceFilesScreen() {
         }}
       />
       {error ? <Text style={{ fontSize: 13, color: colors.destructive, paddingHorizontal: 16, paddingBottom: 8 }}>{error}</Text> : null}
-      {entries === null && !error ? <ActivityIndicator style={{ marginTop: 32 }} /> : null}
+      {entries === null && !error ? <SkeletonRows count={8} subtitle card={false} /> : null}
       {entries !== null ? renderNodes(tree, 0) : null}
       {entries?.length === 0 ? (
         <Text style={{ textAlign: 'center', marginTop: 48, fontSize: 14, color: colors.tertiaryLabel }}>No files yet.</Text>

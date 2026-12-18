@@ -745,6 +745,11 @@ export class SpacesClient {
     return (await this.request('PUT', `/v1/agents/${encodeURIComponent(agentId)}/credential`, routes.setAgentCredential.response, { secret })).credential;
   }
 
+  /** Test a platform agent's saved credential (owner only, 2026-12-15): rejects with what to fix. */
+  async testAgentCredential(agentId: string): Promise<{ ok: true }> {
+    return this.request('POST', `/v1/agents/${encodeURIComponent(agentId)}/credential/test`, routes.testAgentCredential.response);
+  }
+
   /** Point a platform agent's alerts at a space; the address is returned this once (api.ts setAgentHook). */
   async setAgentHook(agentId: string, spaceId: string): Promise<{ hook: AgentHook; url: string }> {
     return this.request('PUT', `/v1/agents/${encodeURIComponent(agentId)}/hook`, routes.setAgentHook.response, { spaceId });

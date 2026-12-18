@@ -27,6 +27,11 @@ function fetchPreview(url: string): Promise<LinkPreviewData | null> {
 
 /** OpenGraph card data for a URL — null while loading or when there is none. */
 export function useLinkPreview(url: string | null): LinkPreviewData | null {
+    return useLinkPreviewState(url) ?? null
+}
+
+/** As useLinkPreview, but undefined while the fetch is in flight (the composer shows a placeholder then). */
+export function useLinkPreviewState(url: string | null): LinkPreviewData | null | undefined {
     // The url rides along with its result; a mismatch (url changed, fetch
     // still in flight) reads as "no preview yet" without an in-effect reset.
     const [state, setState] = useState<{ url: string; preview: LinkPreviewData | null } | null>(null)
@@ -40,5 +45,6 @@ export function useLinkPreview(url: string | null): LinkPreviewData | null {
             cancelled = true
         }
     }, [url])
-    return url && state?.url === url ? state.preview : null
+    if (!url) return null
+    return state?.url === url ? state.preview : undefined
 }

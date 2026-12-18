@@ -99,7 +99,7 @@ export function ThreadList({ items, nameOf, actions, writable, pendingKey, selec
                                 value={renaming.title} onChange={(event) => setRenaming({ key, title: event.target.value })}
                                 onKeyDown={(event) => { if (event.key === 'Escape') setRenaming(null) }} />
                             <Button type="submit" size="sm" disabled={pendingKey === key || !renaming.title.trim()}>Save</Button>
-                            <Button type="button" size="sm" variant="ghost" onClick={() => setRenaming(null)}>Cancel</Button>
+                            <Button type="button" size="sm" variant="outline" onClick={() => setRenaming(null)}>Cancel</Button>
                         </form> : <ListRowTarget className="flex min-w-0 flex-1 items-center gap-3"
                             aria-current={selected ? 'true' : undefined}
                             onMouseEnter={() => actions.onPrefetch?.(item)} onClick={() => actions.onOpen(item)}>
@@ -115,7 +115,7 @@ export function ThreadList({ items, nameOf, actions, writable, pendingKey, selec
                                     {/* The space keeps the accessible name readable now that the time no longer sits between. */}
                                     {' '}{item.status && item.status !== 'idle' && !archived
                                         ? <span className="inline-flex shrink-0 items-center gap-1">· <ThreadStatusDot status={item.status} /> {threadStatusLabel(item.status)}</span>
-                                        : item.working && <span className="inline-flex shrink-0 items-center gap-1 text-[var(--stream-link)]"><Bot className="size-3.5" aria-hidden /> Rowboat is working</span>}
+                                        : item.working && <span className="inline-flex shrink-0 items-center gap-1 text-progress"><Bot className="size-3.5" aria-hidden /> Rowboat is working</span>}
                                 </span>
                             </span>
                             {item.people.length > 0 && <ParticipantStack ids={item.people} nameOf={nameOf} />}
@@ -159,12 +159,12 @@ export function ThreadList({ items, nameOf, actions, writable, pendingKey, selec
 /**
  * A thread's participants as overlapping circles (2026-10-25, "managing
  * sessions" in Main: asked for circular, so people are round here too, unlike
- * the stream's square tiles). Agents are their orbs (2026-12-10, Gagan in rowboat). Names ride the title; the row's label stays the title.
+ * the stream's square tiles). Names ride the title; the row's label stays the title.
  */
 export function ParticipantStack({ ids, nameOf, max = 4 }: { ids: string[]; nameOf: (memberId: string) => string; max?: number }) {
     const shown = ids.slice(0, max)
     return <span aria-hidden title={ids.map(nameOf).join(', ')} className="flex shrink-0 items-center -space-x-1.5">
-        {shown.map((id) => <MemberAvatar key={id} id={id} name={nameOf(id)} size="md" orb className="rounded-full ring-2 ring-background" />)}
+        {shown.map((id) => <MemberAvatar key={id} id={id} name={nameOf(id)} size="md" className="rounded-full ring-2 ring-background" />)}
         {/* Exception (kit/badge): a face pile's overflow, drawn as one of its avatars. */}
         {ids.length > max && <span className="inline-flex size-7 items-center justify-center rounded-full bg-muted text-2xs font-medium text-muted-foreground ring-2 ring-background">
             +{ids.length - max}

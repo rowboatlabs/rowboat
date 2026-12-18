@@ -105,7 +105,7 @@ export function TeamDialog({ draft, head, team, spaces: mine, facts, onClose, on
 
     return (
         <Dialog open onOpenChange={(open) => { if (!open) onClose() }}>
-            <DialogContent className="flex max-h-[90vh] flex-col gap-0 p-0 sm:max-w-lg">
+            <DialogContent size="lg" className="flex max-h-[90vh] flex-col gap-0 p-0">
                 <DialogHeader className="shrink-0 border-b border-border px-6 pb-4 pt-6">
                     <DialogTitle>{team ? `${team.name}: team settings` : `Name a team on ${head.title}`}</DialogTitle>
                     <DialogDescription>
@@ -158,7 +158,7 @@ export function TeamDialog({ draft, head, team, spaces: mine, facts, onClose, on
                         )}
                     </div>
                     <div className="flex shrink-0 flex-col gap-3 border-t border-border px-6 py-4">
-                        {problem && <p data-team-problem className="text-sm text-[var(--stream-you-ink)]">{problem}</p>}
+                        {problem && <p data-team-problem className="text-sm text-warning">{problem}</p>}
                         <DialogFooter className="gap-2">
                             {team && <Button type="button" variant="outline" size="sm" className="mr-auto" onClick={() => onSubmit((d) => unnameTeam(d, team.id))}>Take the name off</Button>}
                             <Button type="button" variant="outline" size="sm" onClick={onClose}>Cancel</Button>

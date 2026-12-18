@@ -25,17 +25,10 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/kit/dropdown-menu'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/kit/dialog'
 import { formatRelativeTime } from '@/lib/relative-time'
 import { avatarIndex } from '@/lib/spaces-presentation'
 import { findSpace, useSpacesOrgs, type OrgWithSpaces } from '@/hooks/use-spaces'
+import { ConfirmDialog } from '@/components/kit/confirm-dialog'
 
 type Run = {
   id: string
@@ -135,9 +128,9 @@ function SpaceChip({ facet }: { facet: SpaceFacet }) {
       title={facet.orgName ? `${facet.label} · ${facet.orgName}` : facet.label}
     >
       <SpaceDot color={spaceColor(facet.key)} />
-      {facet.isDirect && <span className="text-muted-foreground/70">DM</span>}
-      <span className="truncate text-foreground/80">{facet.label}</span>
-      {facet.orgName && <span className="truncate text-muted-foreground/70">· {facet.orgName}</span>}
+      {facet.isDirect && <span className="text-muted-foreground">DM</span>}
+      <span className="truncate text-ink-secondary">{facet.label}</span>
+      {facet.orgName && <span className="truncate text-muted-foreground">· {facet.orgName}</span>}
     </Badge>
   )
 }
@@ -252,13 +245,6 @@ export function ChatHistoryView({
     setSpaceFilter(null)
   }, [])
 
-  const handleConfirmDelete = useCallback(async () => {
-    if (!pendingDeleteId) return
-    const id = pendingDeleteId
-    setPendingDeleteId(null)
-    await onDeleteRun(id)
-  }, [pendingDeleteId, onDeleteRun])
-
   const startRename = useCallback((run: Run) => {
     setRenameDraft(run.title || '')
     setRenamingId(run.id)
@@ -346,7 +332,7 @@ export function ChatHistoryView({
         )}
     >
       {visibleRuns.length === 0 ? (
-        <EmptyState align="center" title={empty.title}>{empty.hint}</EmptyState>
+        <EmptyState title={empty.title}>{empty.hint}</EmptyState>
       ) : (
         // The kit's list (2026-12-10, "pages look the same"): one hover and the selected
         // look, where the row drew a faint wash under the button's own.
@@ -490,26 +476,14 @@ export function ChatHistoryView({
         </List>
       )}
 
-      <Dialog open={!!pendingDeleteId} onOpenChange={(open) => { if (!open) setPendingDeleteId(null) }}>
-        <DialogContent showCloseButton={false} className="sm:max-w-sm">
-          <DialogHeader>
-            <DialogTitle>Delete chat</DialogTitle>
-            <DialogDescription>
-              {runs.find((r) => r.id === pendingDeleteId)?.origin?.kind === 'space_thread'
-                ? 'Are you sure you want to delete this thread’s conversation? The next @rowboat mention in the thread starts a fresh one.'
-                : 'Are you sure you want to delete this chat?'}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setPendingDeleteId(null)}>
-              Cancel
-            </Button>
-            <Button variant="destructive" onClick={() => void handleConfirmDelete()}>
-              Delete
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {/* The kit's confirm (2026-12-10): it was a plain dialog of its own. */}
+      <ConfirmDialog open={!!pendingDeleteId} onOpenChange={(open) => { if (!open) setPendingDeleteId(null) }}
+        onConfirm={async () => { if (pendingDeleteId) await onDeleteRun(pendingDeleteId) }}
+        title="Delete this chat?"
+        description={runs.find((r) => r.id === pendingDeleteId)?.origin?.kind === 'space_thread'
+          ? 'Its conversation is deleted. The next @rowboat mention in the thread starts a fresh one.'
+          : 'It and its history are deleted.'}
+        confirmLabel="Delete" destructive />
     </Page>
   )
 }

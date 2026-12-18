@@ -1,3 +1,4 @@
+import { messageLinkThread } from '@x/shared/dist/spaces.js'
 import { orgForFlatLink } from '@x/spaces-client'
 import { getDirectorySpace, loadSpaceDirectory } from '@/hooks/use-space-directory'
 import { findSpace, getSpacesOrgs, refreshSpacesOrgs } from '@/hooks/use-spaces'
@@ -63,14 +64,15 @@ export async function resolveSpacesLink(target: SpacesLinkTarget): Promise<Space
             return { kind: 'place', place: { orgId: org.id, spaceId: target.spaceId, rail: { kind: 'file', assetId: target.assetId } } }
         }
         if (target.messageId) {
-            // A reply lands in its thread; the org says which one.
+            // A reply lands in its thread, and a thread's root opens that thread (2026-12-16); the org says which one.
             const { message } = await window.ipc.invoke('spaces:getMessage', { orgId: org.id, spaceId: target.spaceId, messageId: target.messageId })
+            const thread = messageLinkThread(message)
             return {
                 kind: 'place',
                 place: {
                     orgId: org.id,
                     spaceId: target.spaceId,
-                    rail: message.threadRoot ? { kind: 'thread', rootMessageId: message.threadRoot } : { kind: 'general' },
+                    rail: thread ? { kind: 'thread', rootMessageId: thread } : { kind: 'general' },
                     messageId: target.messageId,
                     messageOffset: message.offset,
                 },

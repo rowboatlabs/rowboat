@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/kit/dialog'
 import { Textarea } from '@/components/kit/textarea'
 import { getSpaceFeed, getSpacesOrgs, useSpaceNames } from '@/hooks/use-spaces'
 import { resolveMentions } from '@/lib/spaces-presentation'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { SearchField } from '@/components/kit/search-field'
 import { Spinner } from '@/components/kit/page'
 
@@ -99,10 +99,10 @@ export function ForwardDialog({ org, space, message, memberNames, onClose }: {
                 ...(picked.threadRootId ? { threadRoot: picked.threadRootId } : {}),
                 body,
             })
-            toast(`Forwarded to ${picked.label}`, 'success')
+            toast.success(`Forwarded to ${picked.label}`)
             onClose()
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not forward', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not forward')
         } finally {
             setSending(false)
         }
@@ -110,7 +110,7 @@ export function ForwardDialog({ org, space, message, memberNames, onClose }: {
 
     return (
         <Dialog open onOpenChange={(o) => { if (!o) onClose() }}>
-            <DialogContent className="sm:max-w-md">
+            <DialogContent>
                 <DialogTitle className="flex items-center gap-2">
                     <Forward className="size-4" /> Forward message
                 </DialogTitle>
@@ -148,7 +148,7 @@ export function ForwardDialog({ org, space, message, memberNames, onClose }: {
                     rows={2}
                 />
                 <div className="flex justify-end gap-2">
-                    <Button variant="ghost" size="sm" onClick={onClose}>Cancel</Button>
+                    <Button variant="outline" size="sm" onClick={onClose}>Cancel</Button>
                     <Button size="sm" disabled={!picked || sending} onClick={() => void send()}>
                         {sending ? <Spinner size="sm" /> : 'Forward'}
                     </Button>

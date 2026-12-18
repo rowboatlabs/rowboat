@@ -3,6 +3,7 @@ import path from 'path';
 import crypto from 'crypto';
 import { WorkDir } from '../config/config.js';
 import { getMaxEmails } from '../config/gmail_sync_config.js';
+import { isEmailSectionEnabled } from '../config/sidebar_sections.js';
 import { OutlookClientFactory, GraphError } from './outlook-client-factory.js';
 import { outlookCooldownInfo, outlookQuotaTight, outlookRateLimitCooldownMs } from './outlook-rate-limit.js';
 import { serviceLogger, type ServiceRunContext } from '../services/service_logger.js';
@@ -1725,8 +1726,19 @@ export async function init() {
     console.log('Starting Outlook Sync (TS)...');
     console.log(`Will sync every ${SYNC_INTERVAL_MS / 1000} seconds.`);
 
+    let loggedEmailOff = false;
     while (true) {
         try {
+            // Email is an optional sidebar section (2026-12-17): nothing is
+            // indexed until the user turns it on in Settings › Sidebar, which
+            // wakes this loop through triggerSync.
+            if (!isEmailSectionEnabled()) {
+                if (!loggedEmailOff) console.log('[Outlook] Email is off in Settings › Sidebar. Not syncing.');
+                loggedEmailOff = true;
+                await interruptibleSleep(SYNC_INTERVAL_MS);
+                continue;
+            }
+            loggedEmailOff = false;
             const hasCredentials = await OutlookClientFactory.hasValidCredentials(REQUIRED_SCOPE);
             if (!hasCredentials) {
                 console.log('Microsoft OAuth credentials not available or missing required Mail scope. Sleeping...');

@@ -1,6 +1,7 @@
 import type { ComponentProps, ReactNode, Ref, UIEventHandler } from 'react'
 import { cva, type VariantProps } from 'class-variance-authority'
-import { Loader2 } from 'lucide-react'
+import { AlertCircle, Loader2 } from 'lucide-react'
+import { Button } from '@/components/kit/button'
 import { cn } from '@/lib/utils'
 
 // How a page is put together (2026-12-08, "standardised components" in
@@ -20,7 +21,15 @@ import { cn } from '@/lib/utils'
 //                 tone muted or destructive for its state
 //   EmptyState    what a page or a list shows with nothing in it: an icon in a soft
 //                 tile, one line, an optional line under it and an action
+//   LoadingState  what a page or a pane shows while its content loads: the spinner
+//                 and one line, "Loading…" unless it says what (2026-12-10)
+//   ErrorState    what it shows when its content could not load: what failed, why,
+//                 and Try again (2026-12-10)
 //   Spinner       work in progress, sized like the icon it stands in for
+//
+// The three states share a place (2026-12-10, "pages look the same" in rowboat,
+// part 3): `start` at the page's own edge, under its title (a page's body, a
+// list's); `center` in the middle of a pane (a viewer, a panel, a board column).
 
 export function PageHeader({ title, count, description, actions, className }: {
     title: ReactNode
@@ -139,22 +148,74 @@ export function SectionTitle({ as: Tag = 'h2', size, tone, className, ...props }
     return <Tag data-slot="section-title" className={cn(sectionTitle({ size, tone }), className)} {...props} />
 }
 
-export function EmptyState({ icon, title, children, action, align = 'start', className }: {
+const state = cva('flex flex-col', {
+    variants: {
+        align: {
+            // At the column's edge, as the title is: it sat 12px in (2026-12-10).
+            start: 'items-start',
+            center: 'items-center px-6 text-center',
+        },
+        size: { md: 'py-12', sm: 'py-4' },
+    },
+    defaultVariants: { align: 'start', size: 'md' },
+})
+type StateProps = VariantProps<typeof state> & { className?: string }
+// The icon's tile: 44px on a page, 32px in a panel.
+const TILE = 'flex size-11 items-center justify-center rounded-xl [&_svg]:size-5 group-data-[size=sm]/state:size-8 group-data-[size=sm]/state:rounded-lg group-data-[size=sm]/state:[&_svg]:size-4'
+
+export function EmptyState({ icon, title, children, action, align, size, className }: StateProps & {
     icon?: ReactNode
     title: ReactNode
     /** One more line: what to do. */
     children?: ReactNode
     action?: ReactNode
-    /** `start` lines up with the page's column; `center` sits in the middle of a pane. */
-    align?: 'start' | 'center'
-    className?: string
 }) {
     return (
-        <div data-slot="empty-state" className={cn('flex flex-col py-12', align === 'center' ? 'items-center px-6 text-center' : 'items-start px-3', className)}>
-            {icon && <span className="flex size-11 items-center justify-center rounded-xl bg-muted text-muted-foreground [&_svg]:size-5">{icon}</span>}
-            <p className={cn('text-base font-medium text-foreground', icon && 'mt-4')}>{title}</p>
-            {children && <div className="mt-1 max-w-sm text-base text-muted-foreground">{children}</div>}
+        <div data-slot="empty-state" data-size={size ?? 'md'} className={cn('group/state', state({ align, size }), className)}>
+            {icon && <span className={cn(TILE, 'bg-muted text-muted-foreground')}>{icon}</span>}
+            <p className={cn('font-medium text-foreground', size === 'sm' ? 'text-sm' : 'text-base', icon && (size === 'sm' ? 'mt-2' : 'mt-4'))}>{title}</p>
+            {children && <div className={cn('mt-1 max-w-sm text-muted-foreground', size === 'sm' ? 'text-sm' : 'text-base')}>{children}</div>}
             {action && <div className="mt-4">{action}</div>}
+        </div>
+    )
+}
+
+/** While a page's or a pane's content loads: the spinner and what is loading, announced once. */
+export function LoadingState({ label = 'Loading…', align, size, className }: StateProps & { label?: ReactNode }) {
+    return (
+        <div data-slot="loading-state" role="status" className={cn(state({ align, size }), className)}>
+            <span className={cn('flex items-center gap-2 text-muted-foreground', size === 'sm' ? 'text-sm' : 'text-base')}>
+                <Spinner size={size === 'sm' ? 'sm' : 'md'} />{label}
+            </span>
+        </div>
+    )
+}
+
+// A page that keeps its own words for a failure ("Could not load live notes.") gives them
+// as the detail too; said twice, they are said once.
+const said = (text: string) => text.trim().replace(/[.!]+$/, '').toLowerCase()
+const repeats = (title: ReactNode, detail: ReactNode) => typeof title === 'string' && typeof detail === 'string' && said(title) === said(detail)
+
+/** When a page's or a pane's content could not load: what failed, why, and a way to try again. */
+export function ErrorState({ title, children, onRetry, retryLabel = 'Try again', action, align, size, className }: StateProps & {
+    /** What could not load: "Could not load the graph". */
+    title: ReactNode
+    /** Why, when it is known: the error's own words. */
+    children?: ReactNode
+    onRetry?: () => void
+    retryLabel?: string
+    /** A way on that is not trying again: back to the list. */
+    action?: ReactNode
+}) {
+    return (
+        <div data-slot="error-state" role="alert" data-size={size ?? 'md'} className={cn('group/state', state({ align, size }), className)}>
+            <span className={cn(TILE, 'bg-destructive/10 text-destructive')}><AlertCircle /></span>
+            <p className={cn('font-medium text-foreground', size === 'sm' ? 'mt-2 text-sm' : 'mt-4 text-base')}>{title}</p>
+            {children && !repeats(title, children) && <div className={cn('mt-1 max-w-sm text-muted-foreground [overflow-wrap:anywhere]', size === 'sm' ? 'text-sm' : 'text-base')}>{children}</div>}
+            {(onRetry || action) && <div className="mt-4 flex flex-wrap items-center gap-2">
+                {onRetry && <Button variant="outline" size="sm" onClick={onRetry}>{retryLabel}</Button>}
+                {action}
+            </div>}
         </div>
     )
 }

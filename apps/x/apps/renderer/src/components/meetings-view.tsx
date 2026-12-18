@@ -15,7 +15,7 @@ import * as analytics from '@/lib/analytics'
 import { extractConferenceLink } from '@/lib/calendar-event'
 import { cn } from '@/lib/utils'
 import type { MeetingTranscriptionState } from '@/hooks/useMeetingTranscription'
-import { EmptyState, Page, SectionTitle, Spinner } from '@/components/kit/page'
+import { EmptyState, ErrorState, LoadingState, Page, SectionTitle, Spinner } from '@/components/kit/page'
 import { List, ListHeader, ListRow, ListRowActions, ListRowTarget } from '@/components/kit/list'
 
 const MEETINGS_ROOT = 'knowledge/Meetings'
@@ -536,7 +536,7 @@ function InlineMeetingPrep({ event, onOpenNote }: { event: UpcomingEvent; onOpen
     <div className="bg-muted/10">
       {prep.prepNote && prep.prepNote.brief ? (
         <div className="border-b px-5 pb-3 pt-3 text-sm">
-          <Streamdown className="max-w-none text-foreground/90 [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_p]:my-1 [&_ul]:my-1 [&_ol]:my-1 [&_li]:my-0.5 [&_p]:text-sm [&_li]:text-sm">
+          <Streamdown className="max-w-none text-foreground [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_p]:my-1 [&_ul]:my-1 [&_ol]:my-1 [&_li]:my-0.5 [&_p]:text-sm [&_li]:text-sm">
             {prep.prepNote.brief}
           </Streamdown>
           <TextButton
@@ -961,6 +961,7 @@ function EventDetailsPopover({ event, onClose }: { event: UpcomingEvent; onClose
             className="mt-1.5 h-3 w-3 shrink-0 rounded-sm bg-primary"
           />
           <div className="min-w-0">
+            {/* Exception (kit/page): the event's own title, at the event card's display size. */}
             <h4 className="break-words text-xl font-normal leading-6 text-foreground">
               {event.summary}
             </h4>
@@ -1273,13 +1274,9 @@ export function MeetingsView({ onOpenNote, onTakeMeetingNotes, meetingState, mee
         <UpcomingEvents onOpenNote={onOpenNote} captureDisabled={isBusy || isRecording} />
         <div className="pt-6">
         {loading ? (
-          <div className="flex items-center justify-center py-10">
-            <Spinner size="lg" className="text-muted-foreground" />
-          </div>
+          <LoadingState />
         ) : error ? (
-          <div className="flex items-center justify-center px-8 py-10 text-center text-base text-muted-foreground">
-            {error}
-          </div>
+          <ErrorState title="Could not load meeting notes" onRetry={() => void loadNotes()}>{error}</ErrorState>
         ) : notes.length === 0 ? (
           <EmptyState icon={<Mic />} title="No meeting notes yet">
             Use <strong>Take meeting notes</strong> to start one.

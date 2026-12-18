@@ -769,6 +769,12 @@ export function buildHttpApp(deps: {
     return reply(c, routes.setAgentCredential.response, { credential: await service.setAgentCredential(actor(c), agentId, input.secret) });
   });
 
+  app.post(routes.testAgentCredential.path, async (c) => {
+    const { agentId } = parseWith(routes.testAgentCredential.params, c.req.param());
+    await service.testAgentCredential(actor(c), agentId);
+    return reply(c, routes.testAgentCredential.response, { ok: true as const });
+  });
+
   app.put(routes.renameAgent.path, async (c) => {
     const { agentId } = parseWith(routes.renameAgent.params, c.req.param());
     const input = await body(c, routes.renameAgent.request);

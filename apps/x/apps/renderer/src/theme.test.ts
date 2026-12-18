@@ -35,13 +35,20 @@ const RULES: Array<{ name: string, pattern: RegExp }> = [
     // A grey mixed from the ink reads cool beside the warm fills (how the Spaces header came to mismatch its rail).
     { name: 'fill mixed from ink (use bg-muted, bg-accent or bg-selected)', pattern: /(?<![\w-])bg-(?:foreground|primary|black)\/(?:\[0?\.(?:0\d*|1[0-2]?)\]|[1-9]|1[0-2])(?![\w.])/g },
     { name: 'named colour', pattern: /(?:color|background|fill|stroke|outline|border(?:-[a-z]+)?)\s*:\s*['"`]?(?:white|black|red|green|blue|gray|grey|silver|yellow|orange|purple|pink)\b/g },
-    { name: 'font size (name a step: text-sm, var(--text-sm))', pattern: /(?<![\w-])text-\[[0-9.]+(?:px|rem|pt)\]|font-size:\s*[0-9.]+(?:px|rem|pt)\b|fontSize:\s*(?:['"`][0-9.]+(?:px|rem|pt)?['"`]|[0-9.]+)/g },
+    // A clamp() or a font: shorthand writes a size too (2026-12-11).
+    { name: 'font size (name a step: text-sm, var(--text-sm))', pattern: /(?<![\w-])text-\[[0-9.]+(?:px|rem|pt)\]|font-size:\s*(?:clamp\([^;}\n]*?)?[0-9.]+(?:px|rem|pt)\b|(?<![\w-])font:[^;}\n]*?(?<![\w.-])[0-9.]+(?:px|rem|pt)\b|fontSize:\s*(?:['"`][0-9.]+(?:px|rem|pt)?['"`]|[0-9.]+)/g },
     // Tailwind draws nothing for a size name the theme doesn't define, so a typo or a retired step fails here.
     { name: 'size not on the scale', pattern: /(?<![\w-])text-(?:md|xxs|[3-9]xs|10xl)(?![\w-])/g },
     // Corners and shadows (2026-12-07, "corners and shadows" in rowboat). Plain `rounded` and `shadow` are Tailwind's own fixed values, outside the theme.
-    { name: 'corner radius (name a step: rounded-md, var(--radius-md))', pattern: /(?<![\w-])rounded(?:-(?:t|r|b|l|tl|tr|br|bl|s|e|ss|se|es|ee|x|y))?-\[[0-9.]+(?:px|rem)\]|border(?:-[a-z]+)*-radius:[^;}\n]*?(?<![\w.-])(?:[1-9]\d?(?:\.\d+)?|0?\.\d+)(?:px|rem)\b|borderRadius:\s*[1-9]\d?\b/g },
+    { name: 'corner radius (name a step: rounded-md, var(--radius-md))', pattern: /(?<![\w-])rounded(?:-(?:t|r|b|l|tl|tr|br|bl|s|e|ss|se|es|ee|x|y))?-\[[0-9.]+(?:px|rem)\]|border(?:-[a-z]+)*-radius:[^;}\n]*?(?<![\w.-])(?:[1-9]\d*(?:\.\d+)?|0?\.\d+)(?:px|rem)\b|borderRadius:\s*[1-9]\d?\b/g },
     { name: 'plain rounded or shadow (name a step: rounded-xs, shadow-sm)', pattern: /(?<=(?:className|class=|cn\(|clsx\(|@apply)[^\n]*)(?<=['"`\s])(?:rounded(?:-(?:t|r|b|l|tl|tr|br|bl|s|e|ss|se|es|ee|x|y))?|shadow)(?=['"`\s;])/g },
     { name: 'font stack', pattern: /font-family:(?!\s*(?:inherit|var\())\s*[^;}\n]+|fontFamily:\s*['"`](?!var\()[^'"`$]+['"`]/g },
+    // Grey text (2026-12-11, "theme hygiene" in rowboat): ink faded to 130 strengths
+    // in markup and 48 in stylesheets, some near 2:1 against the 4.5:1 the
+    // theme holds for small text. Text is one of four inks: foreground,
+    // ink-secondary, muted-foreground (the faintest for words), ink-faint
+    // (disabled, and glyphs that carry nothing to read).
+    { name: 'faded ink (name one: text-foreground, text-ink-secondary, text-muted-foreground, text-ink-faint)', pattern: /(?<![\w-])(?:[\w&[\]_/-]+:)*text-(?:foreground|muted-foreground|sidebar-foreground|ink-[a-z]+)\/\d+(?![\w.])|(?<![\w-])(?:color|--[\w-]*(?:foreground|text|ink|fg)[\w-]*):\s*color-mix\(in \w+,\s*var\(--(?:foreground|muted-foreground|sidebar-foreground|ink-[\w-]+)\)\s*[\d.]+%/g },
 ]
 
 function sources(dir: string): string[] {
@@ -95,8 +102,11 @@ function stripComments(text: string, css: boolean): string {
 function violations(file: string): string[] {
     const text = stripComments(readFileSync(join(SRC, file), 'utf8'), file.endsWith('.css'))
     const lines = text.split('\n')
+    // A line may be excused by an "Exception (theme)" comment just above it, saying why.
+    const raw = readFileSync(join(SRC, file), 'utf8').split('\n')
     const found: string[] = []
     lines.forEach((line, i) => {
+        if (raw.slice(Math.max(0, i - 3), i).some((l) => /Exception \(theme\)/.test(l))) return
         for (const rule of RULES) {
             for (const match of line.matchAll(rule.pattern)) {
                 found.push(`${file}:${i + 1}  ${rule.name}: ${match[0].trim().slice(0, 60)}`)
@@ -152,6 +162,88 @@ describe('the theme', () => {
                     .filter(() => /className|class:|cn\(|['"`][\w\s:[\]&>*-]*$/.test(line.slice(0, line.indexOf('prose'))))
                     .map((m) => `${file}:${i + 1}  ${m[0]} (no typography plugin: prose builds nothing)`),
             ]))
+        expect(found, found.join('\n')).toEqual([])
+    })
+
+    // Dead CSS (2026-12-11, "theme hygiene" in rowboat): a 473-line stylesheet
+    // styled a panel that no longer existed, still imported, and a dozen rules
+    // elsewhere styled classes nothing drew. A class a stylesheet styles is
+    // named in the code, or is one a library adds.
+    it('styles only classes something draws', () => {
+        const LIBRARY = new Set([
+            'is-editor-empty', 'ProseMirror-selectednode', 'tableWrapper', 'selectedCell', // tiptap and ProseMirror
+            'react-tweet-theme', // react-tweet
+            'theme--dark', 'default-sidebar-trigger', 'HelpDialog__header', // Excalidraw
+            'task-list-item', 'katex-display', // GitHub-flavoured markdown and KaTeX, through Streamdown
+        ])
+        const code = files.filter((f) => /\.tsx?$/.test(f)).map((f) => readFileSync(join(SRC, f), 'utf8')).join('\n')
+        const found = files.filter((f) => f.endsWith('.css')).flatMap((file) => {
+            const css = stripComments(readFileSync(join(SRC, file), 'utf8'), true)
+            const classes = new Set([...css.matchAll(/\.(-?[A-Za-z_][\w-]*)/g)].map((m) => m[1]!))
+            return [...classes].filter((c) => !LIBRARY.has(c) && !code.includes(c)).map((c) => `${file}  .${c} (nothing draws it: delete the rule)`)
+        })
+        expect(found, found.join('\n')).toEqual([])
+    })
+
+    // Cascade layers (2026-12-11, "theme hygiene" in rowboat): 11 stylesheets sat
+    // outside any layer, so every rule in them beat the className in the markup,
+    // and a library's CSS beat both. Each stylesheet states the one order first and
+    // puts its rules in a layer: components for ours, vendor for a library's
+    // (imported with layer(vendor)), overrides only with a comment saying why.
+    it('puts every stylesheet in a layer', () => {
+        const ORDER = '@layer theme, base, vendor, components, utilities, overrides;'
+        const found = files.flatMap((file) => {
+            const raw = readFileSync(join(SRC, file), 'utf8')
+            if (file.endsWith('.css')) {
+                const css = stripComments(raw, true)
+                const out: string[] = []
+                if (!css.trimStart().startsWith(ORDER)) out.push(`${file}  does not state the layer order first (${ORDER})`)
+                // What is left outside every @layer block and statement.
+                let rest = '', depth = 0, inLayer = 0
+                for (let i = 0; i < css.length; i++) {
+                    if (depth === 0 && css.startsWith('@layer', i)) {
+                        const semi = css.indexOf(';', i), brace = css.indexOf('{', i)
+                        if (semi >= 0 && (brace < 0 || semi < brace)) { i = semi; continue }
+                        inLayer = 1; depth = 1; i = brace; continue
+                    }
+                    if (css[i] === '{') depth++
+                    else if (css[i] === '}') { depth--; if (depth === 0) { inLayer = 0; continue } }
+                    if (!inLayer) rest += css[i]
+                }
+                rest = rest.replace(/@(?:import|source|charset)[^;]*;/g, (m) => {
+                    if (/@import\s+['"](?!\.\/styles|\.\/)[^'"]*node_modules|@import\s+['"]@(?!\/)/.test(m) && !/layer\(vendor\)/.test(m)) out.push(`${file}  imports a library's CSS outside the vendor layer: ${m.trim()}`)
+                    return ''
+                })
+                // A file left unlayered whole says why at its top (Excalidraw's skin).
+                if (rest.trim() && !/^\s*(?:\/\*[\s\S]*?\*\/\s*)*@layer[^;]*;\s*\/\*[^*]*Exception/.test(raw)) out.push(`${file}  has rules outside a layer: ${rest.trim().slice(0, 80)}`)
+                const lines = raw.split('\n')
+                lines.forEach((line, i) => {
+                    if (/@layer overrides\s*\{/.test(line) && !/\*\/\s*$/.test(lines[i - 1] ?? '') && !/^\s*\/\*/.test(lines[i + 1] ?? '')) out.push(`${file}:${i + 1}  an overrides block without a comment saying why`)
+                })
+                return out
+            }
+            // A library's stylesheet imported from code lands outside every layer.
+            const lines = raw.split('\n')
+            return lines.flatMap((line, i) => /import\(?\s*['"](?![@]\/|\.)[^'"]+\.css['"]/.test(line) && !lines.slice(Math.max(0, i - 4), i).some((l) => /Exception/.test(l))
+                ? [`${file}:${i + 1}  a library's CSS imported from code, outside the layers (import it from a stylesheet with layer(vendor))`] : [])
+        })
+        expect(found, found.join('\n')).toEqual([])
+    })
+
+    // Spaces' message dialect (2026-12-11, "theme hygiene" in rowboat): its link blue,
+    // its red and its amber had spread from messages into tasks, the calendar, the
+    // chart, unread dots and the kit's own TextButton, so Spaces had two blues, two
+    // reds and two ambers. The --stream-* colours are a message's own text; the rest
+    // names a role (link, destructive, warning, progress).
+    it('keeps the message colours to messages', () => {
+        const MESSAGES = new Set([
+            'components/spaces/message-row.tsx', 'components/spaces/message-link.tsx', 'components/spaces/space-markdown.tsx',
+            'components/spaces/space-header-menus.tsx', // the space menu's "@you" chip, drawn as a mention of you is
+            'styles/message-prose.css', 'styles/space-composer.css', 'styles/spaces.css', 'styles/spaces-header.css',
+        ])
+        const found = files.filter((f) => !MESSAGES.has(f)).flatMap((file) =>
+            readFileSync(join(SRC, file), 'utf8').split('\n').flatMap((line, i) =>
+                /var\(--stream-/.test(line) ? [`${file}:${i + 1}  a message colour outside a message: ${line.trim().slice(0, 80)}`] : []))
         expect(found, found.join('\n')).toEqual([])
     })
 })

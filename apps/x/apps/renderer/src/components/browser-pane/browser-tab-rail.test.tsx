@@ -4,7 +4,7 @@ import { BrowserTabRail } from './browser-tab-rail'
 import { closeOtherBrowserTabs } from './browser-tab-actions'
 import type { BrowserTabState } from '@x/shared/dist/browser-control.js'
 
-vi.mock('@/lib/toast', () => ({ toast: vi.fn() }))
+vi.mock('@/components/kit/toast', () => import('@/test/toast'))
 const originalClipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard')
 const originalIpc = Object.getOwnPropertyDescriptor(window, 'ipc')
 afterEach(() => {

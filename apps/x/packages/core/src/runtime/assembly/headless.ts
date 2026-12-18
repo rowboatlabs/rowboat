@@ -70,6 +70,9 @@ export interface IHeadlessAgentRunner {
     run(
         options: HeadlessAgentOptions,
     ): Promise<HeadlessAgentResult & { turnId: string }>;
+    // Abort a turn this runner started that is still running; false when it
+    // isn't (settled, or never one of this runner's).
+    stop(turnId: string): boolean;
 }
 
 export function assistantText(
@@ -121,6 +124,12 @@ export function toolInputPaths(
 export class HeadlessAgentRunner implements IHeadlessAgentRunner {
     private readonly turnRuntime: ITurnRuntime;
     private readonly defaultModelResolver: IDefaultModelResolver;
+    // One controller per running turn, so a headless turn can be stopped by id
+    // (2026-12-14, "remove legacy stuff"): the Mini Apps copilot's cancel, and
+    // the background-task and live-note Stop buttons. They used the legacy
+    // runtime's stop, which aborted a key the turn runtime never registers, so
+    // Stop did nothing once those runs became turns.
+    private readonly running = new Map<string, AbortController>();
 
     constructor({
         turnRuntime,
@@ -175,9 +184,16 @@ export class HeadlessAgentRunner implements IHeadlessAgentRunner {
             },
         });
 
+        const controller = new AbortController();
+        if (options.signal) {
+            if (options.signal.aborted) controller.abort();
+            else options.signal.addEventListener("abort", () => controller.abort(), { once: true });
+        }
+        this.running.set(turnId, controller);
         const execution = this.turnRuntime.advanceTurn(turnId, undefined, {
-            signal: options.signal,
+            signal: controller.signal,
         });
+        void execution.outcome.finally(() => this.running.delete(turnId)).catch(() => undefined);
         // Drain the execution stream: live delivery rides the turn event bus,
         // and an unconsumed HotStream would buffer every durable event in
         // memory until the turn settles.
@@ -216,5 +232,12 @@ export class HeadlessAgentRunner implements IHeadlessAgentRunner {
         const handle = await this.start(options);
         const result = await handle.done;
         return { turnId: handle.turnId, ...result };
+    }
+
+    stop(turnId: string): boolean {
+        const controller = this.running.get(turnId);
+        if (!controller) return false;
+        controller.abort();
+        return true;
     }
 }

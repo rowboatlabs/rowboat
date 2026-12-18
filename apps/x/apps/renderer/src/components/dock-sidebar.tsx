@@ -42,16 +42,7 @@ import { Bell,
 // Spaces and Chats use Phosphor's chat bubbles (2026-10-22: picked over
 // Lucide's squares after trying Phosphor across the whole sidebar).
 import { ChatCircle, ChatsCircle, type IconProps } from "@phosphor-icons/react"
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/kit/alert-dialog"
+import { ConfirmDialog } from "@/components/kit/confirm-dialog"
 import {
   ContextMenu,
   ContextMenuContent,
@@ -73,11 +64,12 @@ import {
 } from "@/components/kit/popover"
 import { Input } from "@/components/kit/input"
 import { cn } from "@/lib/utils"
-import { toast } from "@/lib/toast"
+import { toast } from "@/components/kit/toast"
 import * as analytics from '@/lib/analytics'
 import { getPinnedApps, onPinnedAppsChanged, unpinApp } from "@/lib/pinned-apps"
 import { isOutOfCredits, CREDIT_EXHAUSTED_EVENT, CREDIT_REPLENISHED_EVENT } from "@/lib/credit-status"
 import { ProfileSettings } from "@/components/spaces/profile-settings"
+import { LoadingState, SectionTitle } from "@/components/kit/page"
 import { SettingsDialog } from "@/components/settings-dialog"
 import { SPACES_ENABLED } from "@/lib/feature-flags"
 import { OrgMonogram, type SpaceSelection } from "@/components/spaces-view"
@@ -97,6 +89,8 @@ import { useRowboatConfig } from "@/hooks/use-rowboat-config"
 import { getBillingPlanData } from "@x/shared/dist/billing.js"
 import { ServiceEvent } from "@x/shared/src/service-events.js"
 import z from "zod"
+import { sayFailed } from "@/lib/say-failed"
+import { Reveal } from "@/components/kit/reveal"
 
 // The app's left navigation collapsed to a slim icon rail (Notion/Linear
 // style): a full-height strip of the same monochrome glyphs the panel sidebar
@@ -344,6 +338,7 @@ const SERVICE_LABELS: Record<string, string> = {
   calendar: "Syncing Calendar",
   fireflies: "Syncing Fireflies",
   granola: "Syncing Granola",
+  spaces: "Syncing Spaces",
   graph: "Updating knowledge",
   voice_memo: "Processing voice memo",
   email_labeling: "Labeling emails",
@@ -494,7 +489,7 @@ function SyncActivityLog({ onErrors }: { onErrors: (errors: Map<string, string>)
   return (
     <div className="max-h-80 overflow-y-auto p-2">
       {logLoading ? (
-        <div className="py-4 text-center text-sm text-muted-foreground">Loading…</div>
+        <LoadingState size="sm" align="center" />
       ) : logEvents.length === 0 ? (
         <div className="py-4 text-center text-sm text-muted-foreground">No recent activity.</div>
       ) : (
@@ -504,7 +499,7 @@ function SyncActivityLog({ onErrors }: { onErrors: (errors: Map<string, string>)
               key={`${event.runId}-${event.ts}-${idx}`}
               className="flex items-start gap-2 rounded-xs px-2 py-1 text-sm hover:bg-accent"
             >
-              <span className="shrink-0 text-2xs leading-4 text-muted-foreground/70">
+              <span className="shrink-0 text-2xs leading-4 text-muted-foreground">
                 {formatEventTime(event.ts)}
               </span>
               <span className="shrink-0">
@@ -513,7 +508,7 @@ function SyncActivityLog({ onErrors }: { onErrors: (errors: Map<string, string>)
                 </Badge>
               </span>
               <div className="min-w-0 flex-1">
-                <p className="leading-4 text-foreground/80">{event.message}</p>
+                <p className="leading-4 text-ink-secondary">{event.message}</p>
                 {event.type === 'error' && (
                   <p
                     className="truncate text-xs leading-4 text-destructive/90"
@@ -725,8 +720,9 @@ export function DockSidebar({
       setLoggingIn(true)
       const result = await window.ipc.invoke('oauth:connect', { provider: 'rowboat' })
       if (!result.success) setLoggingIn(false)
-    } catch {
+    } catch (err) {
       setLoggingIn(false)
+      sayFailed('Could not sign in to Rowboat', err)
     }
   }, [])
 
@@ -878,7 +874,7 @@ export function DockSidebar({
     // stale ids in localStorage and must not eat pin slots.
     const activePinCount = pinnedChatIds.filter((id) => recentRuns.some((r) => r.id === id)).length
     if (!isPinned && activePinCount >= MAX_PINNED_CHATS) {
-      toast(`You can pin up to ${MAX_PINNED_CHATS} chats`, 'error')
+      toast.error(`You can pin up to ${MAX_PINNED_CHATS} chats`)
       return
     }
     const next = isPinned ? pinnedChatIds.filter((id) => id !== chatId) : [...pinnedChatIds, chatId]
@@ -920,6 +916,7 @@ export function DockSidebar({
       unread: spacesNotification.unread,
       forYou: spacesNotification.forYou,
     }).catch((error: unknown) => {
+      // Best effort: the badge catches up on the next change.
       console.warn('[dock-badge] Failed to sync unread counts:', error)
     })
     // No cleanup: retain the last badge when the main window closes.
@@ -1476,7 +1473,7 @@ export function DockSidebar({
             </PopoverAnchor>
             <PopoverContent side="right" align="end" sideOffset={16} className="w-96 p-0">
               <div className="border-b p-3">
-                <h4 className="text-base font-semibold">Sync Activity</h4>
+                <SectionTitle as="h4" size="sm">Sync activity</SectionTitle>
                 <p className="mt-0.5 text-sm text-muted-foreground">
                   {isSyncing || hasServiceErrors ? syncStatusLabel : 'All services up to date'}
                 </p>
@@ -1577,7 +1574,7 @@ export function DockSidebar({
               </div>
             </div>
             {/* Exception (kit/badge): the switcher's key hint, a sentence on frosted glass, not a label. */}
-            <div className="rounded-full bg-background/60 px-3 py-1 text-xs text-foreground/45 backdrop-blur-md">
+            <div className="rounded-full bg-background/60 px-3 py-1 text-xs text-muted-foreground backdrop-blur-md">
               hold ⌥ or ⌃, tap Tab or ` to cycle · release to switch · Esc to cancel
             </div>
           </div>
@@ -1585,54 +1582,30 @@ export function DockSidebar({
       )}
 
       {/* Chat pending delete confirmation */}
-      <AlertDialog open={!!deleteChatTarget} onOpenChange={(open) => { if (!open) setDeleteChatTarget(null) }}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete chat?</AlertDialogTitle>
-            <AlertDialogDescription>
-              &ldquo;{deleteChatTarget?.title}&rdquo; and its full history will be permanently deleted.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              onClick={() => {
+      <ConfirmDialog open={!!deleteChatTarget}
+          onOpenChange={(open) => { if (!open) setDeleteChatTarget(null) }}
+          onConfirm={() => {
                 if (deleteChatTarget) onDeleteRun?.(deleteChatTarget.id)
                 setDeleteChatTarget(null)
               }}
-            >
-              Delete
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+          title="Delete chat?"
+          description={<>&ldquo;{deleteChatTarget?.title}&rdquo; and its full history will be permanently deleted.</>}
+          confirmLabel="Delete"
+          destructive />
 
       {/* Remove-server confirm — hoisted to the root like delete-chat: the
           flyout it's triggered from can close underneath it. */}
-      <AlertDialog open={!!removeOrgTarget} onOpenChange={(open) => { if (!open) setRemoveOrgTarget(null) }}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Remove {removeOrgTarget?.name}?</AlertDialogTitle>
-            <AlertDialogDescription>
-              This only removes the server from this device — you can rejoin with an invite link.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              onClick={() => {
+      <ConfirmDialog open={!!removeOrgTarget}
+          onOpenChange={(open) => { if (!open) setRemoveOrgTarget(null) }}
+          onConfirm={() => {
                 const target = removeOrgTarget
                 setRemoveOrgTarget(null)
                 if (target) void window.ipc.invoke('spaces:removeOrg', { orgId: target.id }).then(() => void refreshSpaces())
               }}
-            >
-              Remove
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+          title={<>Remove {removeOrgTarget?.name}?</>}
+          description="This only removes the server from this device — you can rejoin with an invite link."
+          confirmLabel="Remove"
+          destructive />
 
       {/* Settings dialogs (main + a connections-tab shortcut) */}
       {availabilityOpen && <AvailabilitySettings onClose={() => setAvailabilityOpen(false)} />}
@@ -1684,7 +1657,7 @@ function ChatsFlyout({
   return (
     <div data-dock-flyout="" data-slot="dock-overlay" data-state="open" className="rowboat-dock-flyout titlebar-no-drag" style={{ left: DOCK_FLYOUT_LEFT_PX }}>
       <div className="flex items-center justify-between px-2 pb-2.5 pt-1 text-sm">
-        <span className="text-sm font-bold text-foreground/70">Chats</span>
+        <span className="text-sm font-bold text-ink-secondary">Chats</span>
         {onNewChat && (
           <TextButton
             type="button"
@@ -1701,7 +1674,7 @@ function ChatsFlyout({
         </div>
       ) : (
         recentChats.map((chat) => (
-          <div key={chat.id} className="group/chat-row relative">
+          <div data-reveal-host="" key={chat.id} className="group/chat-row relative">
             {renamingChatId === chat.id ? (
               <div className="flex h-9 items-center gap-2.5 rounded-lg px-2.5">
                 <MessageSquare className="size-4 shrink-0 text-muted-foreground" />
@@ -1742,22 +1715,24 @@ function ChatsFlyout({
                     <MessageSquare className="size-4 shrink-0 text-muted-foreground" />
                     <span className="min-w-0 flex-1 truncate pr-5">{chat.title || '(Untitled chat)'}</span>
                     {pinnedChatIds.includes(chat.id) && (
-                      <Pin className="size-3 shrink-0 text-muted-foreground/70 transition-opacity group-hover/chat-row:opacity-0" />
+                      <Pin className="size-3 shrink-0 text-muted-foreground transition-opacity group-hover/chat-row:opacity-0" />
                     )}
                   </RowButton>
                 </SidebarChatContextMenu>
                 {onRenameRun && (
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
-                      <IconButton
-                        type="button"
-                        size="xs"
-                        label="Chat options"
-                        onClick={(e) => e.stopPropagation()}
-                        className="absolute right-1.5 top-1/2 -translate-y-1/2 opacity-0 transition-opacity group-hover/chat-row:opacity-100 data-[state=open]:opacity-100"
-                      >
-                        <MoreVertical className="size-4" />
-                      </IconButton>
+                      <Reveal asChild>
+                        <IconButton
+                          type="button"
+                          size="xs"
+                          label="Chat options"
+                          onClick={(e) => e.stopPropagation()}
+                          className="absolute right-1.5 top-1/2 -translate-y-1/2"
+                        >
+                          <MoreVertical className="size-4" />
+                        </IconButton>
+                      </Reveal>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent side="right" align="start">
                       <DropdownMenuItem onClick={() => onTogglePin(chat.id)}>
@@ -1832,7 +1807,7 @@ function SpacesFlyout({
   return (
     <div data-dock-flyout="" data-slot="dock-overlay" data-state="open" className="rowboat-dock-flyout titlebar-no-drag" style={{ left: DOCK_FLYOUT_LEFT_PX }}>
       <div className="flex items-center justify-between px-2 pb-2.5 pt-1 text-sm">
-        <span className="text-sm font-bold text-foreground/70">Spaces</span>
+        <span className="text-sm font-bold text-ink-secondary">Spaces</span>
         <TextButton
           type="button"
           onClick={onAddOrg}
@@ -1842,7 +1817,7 @@ function SpacesFlyout({
         </TextButton>
       </div>
       {loading ? (
-        <div className="px-2.5 pb-2 text-sm text-muted-foreground">Loading…</div>
+        <div className="px-2.5"><LoadingState size="sm" /></div>
       ) : orgs.length === 0 ? (
         <RowButton
           type="button"
@@ -1892,10 +1867,10 @@ function FlyoutOrgRows({ org, activeSpace, unread, onOpenSpace, onOpenActivity, 
     setSigningIn(true)
     try {
       await window.ipc.invoke('spaces:signInOrg', { orgId: org.id })
-      toast(`Signed back into ${org.name}`, 'success')
+      toast.success(`Signed back into ${org.name}`)
       onChanged()
     } catch (err) {
-      toast(err instanceof Error ? err.message : 'Sign-in failed', 'error')
+      toast.error(err instanceof Error ? err.message : 'Sign-in failed')
     } finally {
       setSigningIn(false)
     }
@@ -1912,7 +1887,7 @@ function FlyoutOrgRows({ org, activeSpace, unread, onOpenSpace, onOpenActivity, 
       onChanged()
       onOpenSpace(org.id, space.id)
     } catch (err) {
-      toast(err instanceof Error ? err.message : 'Could not create the space', 'error')
+      toast.error(err instanceof Error ? err.message : 'Could not create the space')
     }
   }
 
@@ -1924,7 +1899,7 @@ function FlyoutOrgRows({ org, activeSpace, unread, onOpenSpace, onOpenActivity, 
       await window.ipc.invoke('spaces:renameSpace', { orgId: org.id, spaceId, name })
       onChanged()
     } catch (err) {
-      toast(err instanceof Error ? err.message : 'Could not rename the space', 'error')
+      toast.error(err instanceof Error ? err.message : 'Could not rename the space')
     }
   }
 
@@ -1956,13 +1931,13 @@ function FlyoutOrgRows({ org, activeSpace, unread, onOpenSpace, onOpenActivity, 
         markSelfDirectUnsupported(org.id)
         setSelfUnsupported(true)
       }
-      toast(selfDirectFailureMessage(org.name, err), 'error')
+      toast.error(selfDirectFailureMessage(org.name, err))
     }
   }
 
   return (
     <>
-      <div className="group/org flex h-8 items-center gap-1.5 rounded-lg px-2 text-sm text-muted-foreground" title={`You are ${org.memberId}`}>
+      <div data-reveal-host="" className="flex h-8 items-center gap-1.5 rounded-lg px-2 text-sm text-muted-foreground" title={`You are ${org.memberId}`}>
         <OrgMonogram org={org} size="sm" />
         <span className="flex-1 truncate">{org.name}</span>
         {needsSignIn ? (
@@ -1989,14 +1964,15 @@ function FlyoutOrgRows({ org, activeSpace, unread, onOpenSpace, onOpenActivity, 
         ) : null}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <IconButton
-              type="button"
-              size="xs"
-              label="Server options"
-              className="opacity-0 transition-opacity group-hover/org:opacity-100 data-[state=open]:opacity-100"
-            >
-              <MoreVertical className="size-3.5" />
-            </IconButton>
+            <Reveal asChild>
+              <IconButton
+                type="button"
+                size="xs"
+                label="Server options"
+              >
+                <MoreVertical className="size-3.5" />
+              </IconButton>
+            </Reveal>
           </DropdownMenuTrigger>
           <DropdownMenuContent side="right" align="start">
             <DropdownMenuItem onClick={() => setCreating(true)}>
@@ -2095,7 +2071,7 @@ function FlyoutOrgRows({ org, activeSpace, unread, onOpenSpace, onOpenActivity, 
       )}
       {/* Direct messages — a DM is a space with a two-person roster; the row is the person. */}
       {directsOn && (
-        <div className="flex h-6 items-end pl-5 pr-2.5 text-xs font-medium uppercase tracking-wide text-muted-foreground/70">
+        <div className="flex h-6 items-end pl-5 pr-2.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
           <span className="truncate">Direct messages</span>
         </div>
       )}

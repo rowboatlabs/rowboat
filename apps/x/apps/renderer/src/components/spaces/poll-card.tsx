@@ -155,7 +155,7 @@ export function PollCard({ message, poll, selfMemberId, memberNames, onVote, onR
                         >
                             {answer.emoji && <span className="text-base leading-none">{answer.emoji}</span>}
                             <span className="min-w-0 flex-1 truncate font-medium">{answer.text}</span>
-                            <PickIcon className={cn('size-[18px] shrink-0', picked ? 'text-foreground' : 'text-muted-foreground/70')} />
+                            <PickIcon className={cn('size-[18px] shrink-0', picked ? 'text-foreground' : 'text-muted-foreground')} />
                         </Pressable>
                     )
                 })}

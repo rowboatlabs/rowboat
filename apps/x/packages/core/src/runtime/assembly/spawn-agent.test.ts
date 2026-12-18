@@ -92,6 +92,7 @@ function fakeServices(opts: {
         run: async () => {
             throw new Error("unused");
         },
+        stop: () => false,
     };
     return {
         services: {

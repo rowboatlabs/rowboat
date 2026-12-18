@@ -12,6 +12,7 @@ import { archiveLabel, threadLabelOf, withArchived } from '@/lib/spaces/threads'
 import { useColors } from '@/theme/colors';
 import { type } from '@/theme/type';
 import { sessionKind } from '@/lib/spaces/session';
+import { SkeletonRows } from '@/components/skeleton';
 
 // A thread's options (2026-11-13, the web thread pane's ⋯ menu): copy its
 // link; a discussion renames, links or unlinks its one file, archives, or
@@ -288,7 +289,7 @@ function FilesPage({ client, space, current, busy, onCancel, onPick }: {
         <View style={{ width: 40 }}>{busy ? <ActivityIndicator size="small" /> : null}</View>
       </View>
       {error ? <Text style={{ ...type.caption, color: colors.secondaryLabel, padding: 12 }}>{error}</Text> : null}
-      {files === null && !error ? <ActivityIndicator style={{ marginVertical: 24 }} /> : null}
+      {files === null && !error ? <SkeletonRows count={4} card={false} style={{ marginVertical: 8 }} /> : null}
       {files?.length === 0 ? (
         <Text style={{ ...type.caption, color: colors.secondaryLabel, padding: 12 }}>This space has no files yet.</Text>
       ) : null}

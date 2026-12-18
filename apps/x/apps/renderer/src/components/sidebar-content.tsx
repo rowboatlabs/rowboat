@@ -6,16 +6,7 @@ import { SidebarChatContextMenu } from "./sidebar-chat-context-menu"
 import * as React from "react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { AppWindow, Bot, FileText, Folder, AlertTriangle, LayoutGrid, ListTodo, Mic, PanelLeftClose, Pencil, Pin, Trash2, Plug, Mail, MoreHorizontal, Search, Settings, SquarePen, Square, Video, CircleAlert, X } from "lucide-react"
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/kit/alert-dialog"
+import { ConfirmDialog } from "@/components/kit/confirm-dialog"
 import {
   Sidebar,
   SidebarContent,
@@ -69,12 +60,14 @@ import { MascotFaceIcon } from "@/components/talking-head"
 import { extractConferenceLink } from "@/lib/calendar-event"
 import { useBilling } from "@/hooks/useBilling"
 import { useRowboatConfig } from "@/hooks/use-rowboat-config"
-import { toast } from "@/lib/toast"
+import { toast } from "@/components/kit/toast"
 import { getBillingPlanData } from "@x/shared/dist/billing.js"
 import { ServiceEvent } from "@x/shared/src/service-events.js"
 import z from "zod"
 import "@/styles/sidebar.css"
-import { Spinner } from '@/components/kit/page'
+import { Spinner, SectionTitle } from '@/components/kit/page'
+import { sayFailed } from '@/lib/say-failed'
+import { useSidebarSections } from '@/lib/sidebar-sections'
 
 interface TreeNode {
   path: string
@@ -144,6 +137,7 @@ const SERVICE_LABELS: Record<string, string> = {
   calendar: "Syncing Calendar",
   fireflies: "Syncing Fireflies",
   granola: "Syncing Granola",
+  spaces: "Syncing Spaces",
   graph: "Updating knowledge",
   voice_memo: "Processing voice memo",
   email_labeling: "Labeling emails",
@@ -364,7 +358,7 @@ function SyncStatusBar() {
           className="w-96 p-0"
         >
           <div className="p-3 border-b">
-            <h4 className="font-semibold text-base">Sync Activity</h4>
+            <SectionTitle as="h4" size="sm">Sync activity</SectionTitle>
             <p className="text-sm text-muted-foreground mt-0.5">
               {isSyncing || hasServiceErrors ? statusLabel : "All services up to date"}
             </p>
@@ -385,7 +379,7 @@ function SyncStatusBar() {
                     key={`${event.runId}-${event.ts}-${idx}`}
                     className="flex items-start gap-2 rounded-xs px-2 py-1 text-sm hover:bg-accent"
                   >
-                    <span className="shrink-0 text-2xs leading-4 text-muted-foreground/70">
+                    <span className="shrink-0 text-2xs leading-4 text-muted-foreground">
                       {formatEventTime(event.ts)}
                     </span>
                     <span className="shrink-0">
@@ -394,7 +388,7 @@ function SyncStatusBar() {
                       </Badge>
                     </span>
                     <div className="min-w-0 flex-1">
-                      <p className="leading-4 text-foreground/80">{event.message}</p>
+                      <p className="leading-4 text-ink-secondary">{event.message}</p>
                       {event.type === 'error' && (
                         <p
                           className="truncate text-xs leading-4 text-destructive/90"
@@ -478,6 +472,9 @@ export function SidebarContentPanel({
   }, [])
 
   // Nav previews: unread important emails + next upcoming meetings (top 2 each).
+  // Todo, Projects, Background agents, Apps and Email show only once turned
+  // on in Settings › Sidebar (2026-12-17, local-app huddle Task 1).
+  const { sections } = useSidebarSections()
   const [unreadEmailCount, setUnreadEmailCount] = useState(0)
   const [emailThreads, setEmailThreads] = useState<SidebarEmailThread[]>([])
   const [meetings, setMeetings] = useState<UpcomingMeeting[]>([])
@@ -590,7 +587,7 @@ export function SidebarContentPanel({
     // stale ids in localStorage and must not eat pin slots.
     const activePinCount = pinnedChatIds.filter((id) => recentRuns.some((r) => r.id === id)).length
     if (!isPinned && activePinCount >= MAX_PINNED_CHATS) {
-      toast(`You can pin up to ${MAX_PINNED_CHATS} chats`, 'error')
+      toast.error(`You can pin up to ${MAX_PINNED_CHATS} chats`)
       return
     }
     const next = isPinned ? pinnedChatIds.filter((id) => id !== chatId) : [...pinnedChatIds, chatId]
@@ -724,8 +721,9 @@ export function SidebarContentPanel({
       if (!result.success) {
         setLoggingIn(false)
       }
-    } catch {
+    } catch (err) {
       setLoggingIn(false)
+      sayFailed('Could not sign in to Rowboat', err)
     }
   }, [])
 
@@ -910,7 +908,7 @@ export function SidebarContentPanel({
 
         <SidebarGroup className="pb-0 pt-0.5">
           <SidebarMenu>
-            <SidebarMenuItem>
+            {sections.email && <SidebarMenuItem>
               <RowTip tip={emailTip}>
                 <SidebarMenuButton data-tour-id="nav-email" isActive={activeNav === 'email'} onClick={() => onOpenEmail?.()}>
                   <Mail />
@@ -919,7 +917,7 @@ export function SidebarContentPanel({
                   <Keys keys={SHORTCUTS.email} className="sb-row-keys" />
                 </SidebarMenuButton>
               </RowTip>
-            </SidebarMenuItem>
+            </SidebarMenuItem>}
             <SidebarMenuItem>
               <RowTip tip={meetingTip}>
                 <SidebarMenuButton data-tour-id="nav-meetings" isActive={activeNav === 'meetings'} onClick={onOpenMeetings}>
@@ -989,13 +987,13 @@ export function SidebarContentPanel({
                 </div>
               ) : null}
             </SidebarMenuItem>
-            <SidebarMenuItem>
+            {sections.todo && <SidebarMenuItem>
               <SidebarMenuButton data-tour-id="nav-home" isActive={activeNav === 'home'} onClick={onOpenHome}>
                 <ListTodo />
                 <span className="flex-1 truncate">Todo</span>
                 <Keys keys={SHORTCUTS.todo} className="sb-row-keys" />
               </SidebarMenuButton>
-            </SidebarMenuItem>
+            </SidebarMenuItem>}
             <SidebarMenuItem>
               <RowTip tip={knowledgeUpdatedLabel}>
                 <SidebarMenuButton data-tour-id="nav-knowledge" isActive={activeNav === 'knowledge'} onClick={() => knowledgeActions.openKnowledgeView()}>
@@ -1008,9 +1006,9 @@ export function SidebarContentPanel({
           </SidebarMenu>
         </SidebarGroup>
 
-        <SidebarGroup className="pb-0 pt-0.5">
+        {(sections.projects || sections.agents || sections.apps) && <SidebarGroup className="pb-0 pt-0.5">
           <SidebarMenu>
-            <SidebarMenuItem>
+            {sections.projects && <SidebarMenuItem>
               <SidebarMenuButton
                 data-tour-id="nav-workspaces"
                 isActive={activeNav === 'workspaces' || activeNav === 'code'}
@@ -1026,8 +1024,8 @@ export function SidebarContentPanel({
                 </span>
                 <Keys keys={SHORTCUTS.projects} className="sb-row-keys" />
               </SidebarMenuButton>
-            </SidebarMenuItem>
-            <SidebarMenuItem>
+            </SidebarMenuItem>}
+            {sections.agents && <SidebarMenuItem>
               <RowTip tip={bgAgentsLabel}>
                 <SidebarMenuButton data-tour-id="nav-agents" isActive={activeNav === 'agents'} onClick={onOpenBgTasks}>
                   <Bot />
@@ -1038,15 +1036,15 @@ export function SidebarContentPanel({
                   <Keys keys={SHORTCUTS.agents} className="sb-row-keys" />
                 </SidebarMenuButton>
               </RowTip>
-            </SidebarMenuItem>
-            <SidebarMenuItem>
+            </SidebarMenuItem>}
+            {sections.apps && <SidebarMenuItem>
               <SidebarMenuButton data-tour-id="nav-apps" isActive={activeNav === 'apps'} onClick={onOpenApps}>
                 <LayoutGrid />
                 <span className="flex-1 truncate">Apps</span>
                 <Keys keys={SHORTCUTS.apps} className="sb-row-keys" />
               </SidebarMenuButton>
-            </SidebarMenuItem>
-            {pinnedApps.map(({ folder, name }) => (
+            </SidebarMenuItem>}
+            {sections.apps && pinnedApps.map(({ folder, name }) => (
               <SidebarMenuItem key={folder}>
                 <ContextMenu>
                   <ContextMenuTrigger asChild>
@@ -1065,11 +1063,11 @@ export function SidebarContentPanel({
               </SidebarMenuItem>
             ))}
           </SidebarMenu>
-        </SidebarGroup>
+        </SidebarGroup>}
 
         <SidebarSection id="chats" label="Chats" tourId="nav-chats">
           {recentChats.length === 0 ? (
-            <p className="px-2.5 py-1.5 text-sm text-sidebar-foreground/45">
+            <p className="px-2.5 py-1.5 text-sm text-muted-foreground">
               Your recent chats show up here.
             </p>
           ) : (
@@ -1173,28 +1171,16 @@ export function SidebarContentPanel({
             </SidebarMenu>
           )}
         </SidebarSection>
-        <AlertDialog open={!!deleteChatTarget} onOpenChange={(open) => { if (!open) setDeleteChatTarget(null) }}>
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle>Delete chat?</AlertDialogTitle>
-              <AlertDialogDescription>
-                &ldquo;{deleteChatTarget?.title}&rdquo; and its full history will be permanently deleted.
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel>Cancel</AlertDialogCancel>
-              <AlertDialogAction
-                variant="destructive"
-                onClick={() => {
+        <ConfirmDialog open={!!deleteChatTarget}
+            onOpenChange={(open) => { if (!open) setDeleteChatTarget(null) }}
+            onConfirm={() => {
                   if (deleteChatTarget) onDeleteRun?.(deleteChatTarget.id)
                   setDeleteChatTarget(null)
                 }}
-              >
-                Delete
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
+            title="Delete chat?"
+            description={<>&ldquo;{deleteChatTarget?.title}&rdquo; and its full history will be permanently deleted.</>}
+            confirmLabel="Delete"
+            destructive />
       </SidebarContent>
       {/* First-time-action credit rewards (feature-flagged, signed-in only) */}
       <SidebarCreditRewards
@@ -1312,7 +1298,7 @@ export function SidebarContentPanel({
                 <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-destructive/15 text-destructive">
                   <CircleAlert className="size-4" />
                 </span>
-                <h4 className="text-base font-bold text-foreground">You&apos;ve run out of credits</h4>
+                <SectionTitle as="h4" size="sm">You&apos;ve run out of credits</SectionTitle>
               </div>
               <IconButton
                 label="Close"
@@ -1337,43 +1323,18 @@ export function SidebarContentPanel({
         </Popover>
       </SidebarFooter>
       {hasOauthError && (
-        <AlertDialog open={showOauthAlert} onOpenChange={setShowOauthAlert}>
-          <AlertDialogContent
-            onCloseAutoFocus={(event) => {
-              event.preventDefault()
-              if (openConnectionsAfterClose) {
-                setOpenConnectionsAfterClose(false)
-                setConnectionsSettingsOpen(true)
-              }
-            }}
-          >
-            <AlertDialogHeader>
-              <AlertDialogTitle>Reconnect your accounts</AlertDialogTitle>
-              <AlertDialogDescription>
-                One or more connected accounts need attention. Open Connected accounts
-                to review the status and reconnect if needed.
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel
-                onClick={() => {
-                  setOpenConnectionsAfterClose(false)
-                  setShowOauthAlert(false)
-                }}
-              >
-                Dismiss
-              </AlertDialogCancel>
-              <AlertDialogAction
-                onClick={() => {
-                  setOpenConnectionsAfterClose(true)
-                  setShowOauthAlert(false)
-                }}
-              >
-                View connected accounts
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
+        <ConfirmDialog open={showOauthAlert} onOpenChange={setShowOauthAlert}
+          onConfirm={() => setOpenConnectionsAfterClose(true)}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault()
+            if (openConnectionsAfterClose) {
+              setOpenConnectionsAfterClose(false)
+              setConnectionsSettingsOpen(true)
+            }
+          }}
+          title="Reconnect your accounts"
+          description="One or more connected accounts need attention. Open Connected accounts to review the status and reconnect if needed."
+          confirmLabel="View connected accounts" cancelLabel="Dismiss" />
       )}
       <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} />
       <SettingsDialog

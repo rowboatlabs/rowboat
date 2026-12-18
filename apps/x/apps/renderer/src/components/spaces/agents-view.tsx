@@ -7,20 +7,22 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/kit/toolti
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/kit/dropdown-menu'
 import { DeleteAgentDialog } from '@/components/spaces/delete-agent-dialog'
 import { AccessBadge } from '@/components/spaces/agent-access'
+import { needsWakeUrl } from '@/lib/agent-wake'
 import { AgentsDialog, type AgentsDialogStart } from '@/components/spaces/agents-dialog'
 import { MemberAvatar } from '@/components/spaces/atoms'
+import { OrbFace } from '@/components/spaces/huddle-orb'
 import { isAgentOffline, refreshOrgRoster, useAgentsOnline, useOrgRoster, useSpaceRosters } from '@/hooks/use-space-members'
 import type { OrgWithSpaces } from '@/hooks/use-spaces'
 import { BUILT_IN_CONNECTION, agentLabel, kindInfo } from '@/lib/agent-kinds'
-import { initials } from '@/lib/spaces-presentation'
 import { isRetiredAgent } from '@/lib/spaces-direct'
 import { isConnectionMember } from '@x/shared/dist/spaces.js'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { cn } from '@/lib/utils'
 import { IconButton, Pressable } from '@/components/kit/button'
 import { Card } from '@/components/kit/card'
 import { SectionTitle, Page } from '@/components/kit/page'
 import { LOCAL_RUNTIME } from '@/lib/feature-flags'
+import { Reveal } from '@/components/kit/reveal'
 
 // Agents (2026-10-21): every agent in the org on one page — how many there
 // are, what each one is, who added it, and which of your spaces it is in.
@@ -34,24 +36,7 @@ type Filter = 'all' | 'mine'
 // Light (2026-10-21): a white page with grey-filled cards, so the cards read
 // as objects, not outlines; since 2026-12-08 ("standardised components") they
 // are the kit's soft Card, and CARD_BG matches its fill.
-// Faces are soft tints of the identity hues, not the stream's solid avatars.
 const CARD_BG = 'ring-fill-soft'
-const FACES = [
-    'bg-identity-1/15 text-identity-1-ink',
-    'bg-identity-2/15 text-identity-2-ink',
-    'bg-identity-3/15 text-identity-3-ink',
-    'bg-identity-4/15 text-identity-4-ink',
-    'bg-identity-5/15 text-identity-5-ink',
-    'bg-identity-6/15 text-identity-6-ink',
-    'bg-identity-7/15 text-identity-7-ink',
-    'bg-identity-8/15 text-identity-8-ink',
-] as const
-
-function faceClass(id: string): string {
-    let hash = 0
-    for (let i = 0; i < id.length; i++) hash = (hash * 31 + id.charCodeAt(i)) | 0
-    return FACES[Math.abs(hash) % FACES.length]!
-}
 
 export function AgentsView({ org }: { org: OrgWithSpaces }) {
     const spaceIds = useMemo(() => org.spaces.map((s) => s.id), [org.spaces])
@@ -66,6 +51,16 @@ export function AgentsView({ org }: { org: OrgWithSpaces }) {
         window.ipc.invoke('spaces:managedAgentKinds', { orgId: org.id }).then(({ kinds }) => { if (!gone) setCreates(kinds.length > 0) }).catch(() => { if (!gone) setCreates(false) })
         return () => { gone = true }
     }, [org.id])
+    // Agents whose setup isn't finished (2026-12-15, Harshvardhan: nothing in the list said so): a Grok Bot with no webhook yet.
+    // The listing has credentials only for agents you manage, which are the ones you can finish.
+    const [unfinished, setUnfinished] = useState<ReadonlySet<string>>(new Set())
+    useEffect(() => {
+        let gone = false
+        window.ipc.invoke('spaces:listAgents', { orgId: org.id })
+            .then(({ agents: listing }) => { if (!gone) setUnfinished(new Set(listing.filter(needsWakeUrl).map((l) => l.agent.id))) })
+            .catch(() => undefined)
+        return () => { gone = true }
+    }, [org.id, dialog])
 
     const isAdmin = roster.find((m) => m.id === org.memberId)?.role === 'admin'
     const names = useMemo(() => new Map(roster.map((m) => [m.id, m.displayName])), [roster])
@@ -98,6 +93,7 @@ export function AgentsView({ org }: { org: OrgWithSpaces }) {
             agent={agent}
             owner={agent.ownerId === org.memberId ? 'you' : agent.ownerId ? { id: agent.ownerId, name: names.get(agent.ownerId) ?? 'Someone' } : 'built-in'}
             spaceNames={spacesOf.get(agent.id) ?? []}
+            unfinished={unfinished.has(agent.id)}
             isAdmin={isAdmin}
             onOpenSettings={() => setDialog({ name: 'agent', agentId: agent.id })}
         />
@@ -145,21 +141,19 @@ function Group({ title, count, children }: { title: string; count: number; child
         <section aria-label={title} className="mt-10 first:mt-6">
             <SectionTitle size="label" className="mb-3 flex items-baseline gap-2">
                 {title}
-                {count > 0 && <span className="tabular-nums text-muted-foreground/70">{count}</span>}
+                {count > 0 && <span className="tabular-nums text-muted-foreground">{count}</span>}
             </SectionTitle>
             <ul className="grid grid-cols-[repeat(auto-fill,minmax(210px,1fr))] gap-3">{children}</ul>
         </section>
     )
 }
 
-/** The agent's face: its initials in its color, with what it runs on in the corner. */
+/** The agent's face: its orb (2026-12-10, Gagan in rowboat: orbs everywhere), with what it runs on in the corner. */
 function AgentFace({ agent }: { agent: spaces.Member }) {
     const logo = kindInfo(agent.agentKind).logo
     return (
         <span className="relative inline-flex">
-            <span className={cn('inline-flex size-12 items-center justify-center rounded-full text-lg font-semibold select-none', faceClass(agent.id))}>
-                {initials(agent.displayName)}
-            </span>
+            <OrbFace id={agent.id} name={agent.displayName} className="size-12" />
             <span aria-hidden className={cn('absolute -right-1 -bottom-1 flex size-5 items-center justify-center overflow-hidden rounded-md bg-background ring-2', CARD_BG)}>
                 {logo ? (
                     <>
@@ -174,11 +168,13 @@ function AgentFace({ agent }: { agent: spaces.Member }) {
     )
 }
 
-function AgentCard({ orgId, agent, owner, spaceNames, isAdmin, onOpenSettings }: {
+function AgentCard({ orgId, agent, owner, spaceNames, unfinished = false, isAdmin, onOpenSettings }: {
     orgId: string
     agent: spaces.Member
     owner: 'you' | 'built-in' | { id: string; name: string }
     spaceNames: string[]
+    /** Setup not finished: a Grok Bot with no webhook yet (2026-12-15). */
+    unfinished?: boolean
     isAdmin: boolean
     onOpenSettings: () => void
 }) {
@@ -212,7 +208,7 @@ function AgentCard({ orgId, agent, owner, spaceNames, isAdmin, onOpenSettings }:
             await window.ipc.invoke('spaces:renameAgent', { orgId, agentId: agent.id, displayName: name })
             refreshOrgRoster(orgId)
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not rename the agent', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not rename the agent')
         } finally {
             setPendingName(null)
         }
@@ -221,7 +217,7 @@ function AgentCard({ orgId, agent, owner, spaceNames, isAdmin, onOpenSettings }:
 
     return (
         <Card asChild variant="soft" interactive={canOpen}>
-            <li
+            <li data-reveal-host=""
                 className={cn(
                     'group relative flex min-h-[188px] flex-col transition-transform duration-150',
                     canOpen && 'hover:-translate-y-px',
@@ -240,13 +236,15 @@ function AgentCard({ orgId, agent, owner, spaceNames, isAdmin, onOpenSettings }:
                     {canOpen && (
                         <DropdownMenu>
                             <DropdownMenuTrigger asChild>
-                                <IconButton
-                                    type="button"
-                                    label={`${shownName} options`}
-                                    className="relative z-10 -mr-1.5 -mt-1.5 opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100"
-                                >
-                                    <MoreHorizontal />
-                                </IconButton>
+                                <Reveal asChild>
+                                    <IconButton
+                                        type="button"
+                                        label={`${shownName} options`}
+                                        className="relative z-10 -mr-1.5 -mt-1.5"
+                                    >
+                                        <MoreHorizontal />
+                                    </IconButton>
+                                </Reveal>
                             </DropdownMenuTrigger>
                             {/* Rename focuses its field: the menu must not pull focus back to its trigger as it closes. */}
                             <DropdownMenuContent align="end" className="w-48" onCloseAutoFocus={(e) => { if (renamingRef.current) e.preventDefault() }}>
@@ -301,6 +299,7 @@ function AgentCard({ orgId, agent, owner, spaceNames, isAdmin, onOpenSettings }:
                     <div className="mt-0.5 truncate text-sm text-ink-secondary">
                         {agentLabel(agent.agentKind, agent.agentConnection)}
                         {offline && <span className="text-muted-foreground"> · Offline</span>}
+                        {unfinished && <span className="text-warning"> · Setup not finished</span>}
                     </div>
                     {/* Its description, from its owner (2026-10-29). */}
                     {agent.title && <p className="mt-1.5 line-clamp-2 text-sm leading-snug text-muted-foreground" title={agent.title}>{agent.title}</p>}
@@ -327,7 +326,7 @@ function AgentCard({ orgId, agent, owner, spaceNames, isAdmin, onOpenSettings }:
 }
 
 function SpacesBadge({ names }: { names: string[] }) {
-    if (names.length === 0) return <span className="shrink-0 text-muted-foreground/70">No shared spaces</span>
+    if (names.length === 0) return <span className="shrink-0 text-muted-foreground">No shared spaces</span>
     return (
         <Tooltip>
             <TooltipTrigger asChild>
@@ -364,7 +363,7 @@ function NewAgentCard({ creates, onNew }: { creates: boolean; onNew: () => void 
                     <Plus className="size-4" />
                 </span>
                 New agent
-                <span className="max-w-[16rem] px-4 text-center text-xs leading-snug text-muted-foreground/80">{hint.charAt(0).toUpperCase() + hint.slice(1)}</span>
+                <span className="max-w-[16rem] px-4 text-center text-xs leading-snug text-muted-foreground">{hint.charAt(0).toUpperCase() + hint.slice(1)}</span>
             </Pressable>
         </li>
     )

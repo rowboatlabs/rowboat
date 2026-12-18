@@ -650,7 +650,8 @@ export function BasesView({ tree, onSelectNote, config, onConfigChange, isDefaul
                   onClick={() => handleSort(col)}
                 >
                   <span className="truncate block">{toTitleCase(col)}<SortIcon field={col} /></span>
-                  {/* Resize handle */}
+                  {/* Exception (kit/reveal): the column's resize handle, dragged with a
+                      mouse; a key or a tap has nothing to press. */}
                   <div
                     className="absolute right-0 top-0 bottom-0 w-1.5 cursor-col-resize opacity-0 group-hover:opacity-100 hover:!opacity-100 bg-border/60"
                     onMouseDown={(e) => onResizeStart(col, e)}
@@ -715,7 +716,7 @@ export function BasesView({ tree, onSelectNote, config, onConfigChange, isDefaul
 
       {/* Save As dialog */}
       <Dialog open={saveDialogOpen} onOpenChange={setSaveDialogOpen}>
-        <DialogContent className="sm:max-w-[360px]">
+        <DialogContent size="sm">
           <DialogHeader>
             <DialogTitle>Save Base</DialogTitle>
             <DialogDescription>Choose a name for this base view.</DialogDescription>
@@ -731,7 +732,7 @@ export function BasesView({ tree, onSelectNote, config, onConfigChange, isDefaul
             autoFocus
           />
           <DialogFooter>
-            <Button variant="ghost" onClick={() => setSaveDialogOpen(false)}>
+            <Button variant="outline" onClick={() => setSaveDialogOpen(false)}>
               Cancel
             </Button>
             <Button onClick={handleSaveConfirm} disabled={!saveName.trim()}>

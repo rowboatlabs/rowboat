@@ -26,6 +26,20 @@ export function HuddleOrb({ live = true, className, ...orb }: OrbProps) {
     )
 }
 
+/**
+ * An agent's orb as a round face, for an avatar (2026-12-11, Ramnique in rowboat: one place for it). The
+ * still picture, never a live canvas: a list can hold dozens, and a browser allows few WebGL contexts.
+ * The orb's square is half again its sphere, so it overhangs the face by a quarter each side and the
+ * circle clips it to the sphere. Size it with `className`; `title` only where no name sits beside it.
+ */
+export function OrbFace({ id, name, title, className }: { id: string; name: string; title?: string; className?: string }) {
+    return (
+        <span title={title} className={cn('relative inline-flex shrink-0 overflow-hidden rounded-full bg-background', className)}>
+            <HuddleOrb id={id} name={name} live={false} className="absolute -inset-1/4" />
+        </span>
+    )
+}
+
 function Face({ id, name }: { id: string; name: string }) {
     return <span className={cn('absolute inset-[17%] grid place-items-center rounded-full text-[22cqw] font-semibold', avatarColorClass(id))}>{initials(name)}</span>
 }

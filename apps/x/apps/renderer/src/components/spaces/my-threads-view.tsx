@@ -15,9 +15,9 @@ import { invokeSpace } from '@/lib/spaces-invoke'
 import { refreshMyThreads, useMyThreads } from '@/lib/spaces-my-threads'
 import { threadTitleOf } from '@/lib/spaces-conventions'
 import { resolveMentions } from '@/lib/spaces-presentation'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { isHuddleSession } from '@/lib/huddle-session'
-import { Spinner, EmptyState, Page } from '@/components/kit/page'
+import { EmptyState, LoadingState, Page } from '@/components/kit/page'
 
 /**
  * Your threads across the server (2026-11-05, "coding session: threads" in
@@ -117,7 +117,7 @@ export function MyThreadsView({ org, active = true, onOpenThread }: {
             await run()
             await Promise.all([refreshMyThreads(org.id), loadArchived()])
         } catch (err) {
-            toast(err instanceof Error ? err.message : failure, 'error')
+            toast.error(err instanceof Error ? err.message : failure)
         } finally {
             setPending(null)
         }
@@ -137,7 +137,7 @@ export function MyThreadsView({ org, active = true, onOpenThread }: {
                     isDirect={(id) => directIds.has(id)}
                     onChange={(ids) => setSavedSpaces(ids.length ? ids.join(',') : null)} />
             </>}>
-            {!loaded && <p className="flex items-center gap-2 px-3 py-12 text-base text-muted-foreground"><Spinner size="md" /> Loading…</p>}
+            {!loaded && <LoadingState />}
             <ThreadList items={items} nameOf={nameOf} writable pendingKey={pending}
                 actions={{
                     onOpen: (item) => onOpenThread(item.spaceId, item.rootMessageId),
@@ -154,7 +154,7 @@ export function MyThreadsView({ org, active = true, onOpenThread }: {
                 ? <EmptyState icon={<Archive />} title="Nothing archived">Threads you archive and sessions you end stay readable here. A new reply brings one back.</EmptyState>
                 : people.length || chosenSpaces.length
                     ? <EmptyState icon={<Users />} title="No threads match">
-                        Try fewer people or spaces. <TextButton type="button" variant="stream" onClick={() => { setSavedPeople(null); setSavedSpaces(null) }}>Show all</TextButton>
+                        Try fewer people or spaces. <TextButton type="button" variant="link" onClick={() => { setSavedPeople(null); setSavedSpaces(null) }}>Show all</TextButton>
                     </EmptyState>
                 : kind === 'huddles'
                     ? <EmptyState icon={<THREAD_KIND_ICON.huddle />} title="No huddles">Start one with the headphones button at the top of a space. Its summary and tasks show up here.</EmptyState>

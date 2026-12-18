@@ -1,6 +1,6 @@
 import type { Member } from '@rowboat/spaces-protocol';
 import { describe, expect, it } from 'vitest';
-import { containsRowboatAddress, decorateMentions, followUpAgentId, mentionToken, mentionsAnyone, resolveMentions } from './spaces.js';
+import { containsRowboatAddress, decorateMentions, followUpAgentId, mentionToken, mentionsAnyone, messageLinkThread, resolveMentions, threadLanding } from './spaces.js';
 import type { Invocation } from '@rowboat/spaces-protocol';
 
 // The app's faces over the protocol's mention grammar: a token carries the id,
@@ -110,5 +110,44 @@ describe('thread follow-ups (Harbor spec §8, 2026-10-27)', () => {
     expect(mentionsAnyone('[@here](#here) heads up')).toBe(true);
     expect(mentionsAnyone('[@rowboat](#rowboat) do it')).toBe(true);
     expect(mentionsAnyone('Arjun, look')).toBe(false);
+  });
+});
+
+describe('threadLanding (2026-12-15)', () => {
+  const reply = (offset: number, by = 'gagan') => ({ offset, author: { memberId: by } });
+  const page = (offsets: number[], readOffset: number | null, hasMore = false, by?: string) => ({ messages: offsets.map((o) => reply(o, by)), hasMore, readOffset });
+
+  it('opens a thread never read at the newest reply', () => {
+    expect(threadLanding(page([10, 11, 12], null), 'me')).toEqual({ kind: 'latest' });
+  });
+  it('opens a read thread at the newest reply', () => {
+    expect(threadLanding(page([10, 11, 12], 12), 'me')).toEqual({ kind: 'latest' });
+  });
+  it('lands on the first unread reply the page holds', () => {
+    expect(threadLanding(page([10, 11, 12], 10, true), 'me')).toEqual({ kind: 'reply', offset: 11 });
+  });
+  it('skips your own replies and deleted ones', () => {
+    const p = { messages: [reply(10), reply(11, 'me'), { ...reply(12), deletedAt: '2026-12-15T00:00:00Z' }, reply(13)], hasMore: false, readOffset: 10 };
+    expect(threadLanding(p, 'me')).toEqual({ kind: 'reply', offset: 13 });
+    expect(threadLanding({ ...p, messages: p.messages.slice(0, 3) }, 'me')).toEqual({ kind: 'latest' });
+  });
+  it('reads around the mark when the first unread is older than the page', () => {
+    expect(threadLanding(page([50, 51, 52], 20, true), 'me')).toEqual({ kind: 'around', offset: 21 });
+  });
+  it('stays on the page when the page starts right after the mark', () => {
+    expect(threadLanding(page([21, 22], 20, true), 'me')).toEqual({ kind: 'reply', offset: 21 });
+  });
+});
+
+describe('messageLinkThread (2026-12-16)', () => {
+  it('opens the thread a reply is in', () => {
+    expect(messageLinkThread({ id: 'r1', threadRoot: 'm1', replyCount: 0 })).toBe('m1');
+  });
+  it('opens a root with replies as its own thread', () => {
+    expect(messageLinkThread({ id: 'm1', replyCount: 3 })).toBe('m1');
+  });
+  it('leaves a lone root in the stream', () => {
+    expect(messageLinkThread({ id: 'm1', replyCount: 0 })).toBeUndefined();
+    expect(messageLinkThread({ id: 'm1' })).toBeUndefined();
   });
 });

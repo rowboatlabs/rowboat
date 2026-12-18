@@ -8,7 +8,7 @@ import { Input } from '@/components/kit/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/kit/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/kit/tooltip'
 import { cn } from '@/lib/utils'
-import { isMac } from '@/lib/shortcut'
+import { isMac } from '@/lib/shortcuts'
 import { clearFormatting } from '@/components/spaces/composer-editor'
 import { insertLink, toggleCodeBlock, toggleInline, toggleLinePrefix, type FormatResult } from '@/lib/spaces-format'
 
@@ -160,7 +160,7 @@ export function FormattingToolbar({ textareaRef, value, onChange, onCaret, class
                             size="md"
                         />
                         <div className="flex justify-end gap-1.5">
-                            <Button type="button" variant="ghost" size="sm" onClick={() => setLinkOpen(false)}>
+                            <Button type="button" variant="outline" size="sm" onClick={() => setLinkOpen(false)}>
                                 Cancel
                             </Button>
                             <Button type="button" size="sm" disabled={!linkCtx.url.trim()} onClick={submitLink}>
@@ -341,7 +341,7 @@ export function RichFormattingToolbar({ editor, className }: { editor: Editor | 
                                     Unlink
                                 </Button>
                             ) : null}
-                            <Button type="button" variant="ghost" size="sm" onClick={() => setLinkOpen(false)}>
+                            <Button type="button" variant="outline" size="sm" onClick={() => setLinkOpen(false)}>
                                 Cancel
                             </Button>
                             <Button type="button" size="sm" disabled={!linkUrl.trim()} onClick={submitLink}>

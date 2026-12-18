@@ -3,10 +3,10 @@ import { RadioIcon } from 'lucide-react'
 
 import { Button } from '@/components/kit/button'
 import { stripKnowledgePrefix, wikiLabel } from '@/lib/wiki-links'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import * as analytics from '@/lib/analytics'
 import { useLiveNoteAgentStatus } from '@/hooks/use-live-note-agent-status'
-import { EmptyState, Page, Spinner } from '@/components/kit/page'
+import { EmptyState, ErrorState, LoadingState, Page } from '@/components/kit/page'
 import { List, ListHeader, ListRow } from '@/components/kit/list'
 import { AgentRowName, AgentRowState } from '@/components/agent-rows'
 import { formatLastRanLabel } from '@/lib/relative-time'
@@ -160,7 +160,7 @@ export function LiveNotesView({ onOpenNote, onAddNewLiveNote }: LiveNotesViewPro
       )))
     } catch (err) {
       console.error('Failed to update live-note state:', err)
-      toast(err instanceof Error ? err.message : 'Failed to update live-note state', 'error')
+      toast.error(err instanceof Error ? err.message : 'Failed to update live-note state')
     } finally {
       setUpdatingPaths((prev) => {
         const next = new Set(prev)
@@ -177,10 +177,10 @@ export function LiveNotesView({ onOpenNote, onAddNewLiveNote }: LiveNotesViewPro
       const result = await window.ipc.invoke('live-note:stop', { filePath: knowledgeRelative })
       if (result.success) analytics.liveNoteStopped()
       if (!result.success && result.error) {
-        toast(result.error, 'error')
+        toast.error(result.error)
       }
     } catch (err) {
-      toast(err instanceof Error ? err.message : 'Failed to stop run', 'error')
+      toast.error(err instanceof Error ? err.message : 'Failed to stop run')
     } finally {
       setStoppingPaths((prev) => {
         const next = new Set(prev)
@@ -201,14 +201,14 @@ export function LiveNotesView({ onOpenNote, onAddNewLiveNote }: LiveNotesViewPro
         </Button>
       }
     >
+        {/* The kit's states, at the page's edge (2026-12-10, "pages look the same"): an
+            error was an empty state with the error for its title. */}
         {loading ? (
-          <div className="flex flex-1 items-center justify-center">
-            <Spinner size="lg" className="text-muted-foreground" />
-          </div>
-        ) : error || notes.length === 0 ? (
-          <div className="flex flex-1 items-center justify-center">
-            <EmptyState align="center" icon={<RadioIcon />} title={error || 'No live notes yet'} />
-          </div>
+          <LoadingState />
+        ) : error ? (
+          <ErrorState title="Could not load live notes" onRetry={() => void loadNotes()}>{error}</ErrorState>
+        ) : notes.length === 0 ? (
+          <EmptyState icon={<RadioIcon />} title="No live notes yet">A live note's body is kept current by an agent. Make one with New live note.</EmptyState>
         ) : (
           // The kit's list (2026-12-10, "pages look the same"), with Background tasks'
           // rows: a click anywhere on a row opens the note.

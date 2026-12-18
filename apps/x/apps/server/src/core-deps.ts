@@ -2,7 +2,6 @@ import { listProjects, createProjectChat } from '@x/core/dist/projects/projects.
 import container from '@x/core/dist/di/container.js';
 import { deliverLoopbackCallback } from './loopback-relay.js';
 import { spacesRpcHandlers, subscribeSpacesEvents } from './spaces-deps.js';
-import { bus as legacyRunsBus } from '@x/core/dist/runtime/legacy/bus.js';
 import { serviceBus } from '@x/core/dist/services/service_bus.js';
 import { liveNoteBus } from '@x/core/dist/knowledge/live-note/bus.js';
 import { backgroundTaskBus } from '@x/core/dist/background-tasks/bus.js';
@@ -16,7 +15,7 @@ import { isSignedIn } from '@x/core/dist/account/account.js';
 import { getRowboatConfig } from '@x/core/dist/config/rowboat.js';
 import { getAccessToken } from '@x/core/dist/auth/tokens.js';
 import * as mcpCore from '@x/core/dist/mcp/mcp.js';
-import * as runsCore from '@x/core/dist/runtime/legacy/runs.js';
+import { stopHeadlessAgent } from '@x/core/dist/runtime/assembly/headless-app.js';
 import { getModelCatalog } from '@x/core/dist/models/catalog.js';
 import { listModelsForProvider } from '@x/core/dist/models/models.js';
 import type { IModelConfigRepo } from '@x/core/dist/models/repo.js';
@@ -70,7 +69,12 @@ import {
 import { todoBus } from '@x/core/dist/todo/bus.js';
 import { runTodoItem, stopTodoRun, commentOnTodoItem, startHomeChat, replyHomeChat } from '@x/core/dist/todo/runner.js';
 import { triggerEmailSync, sendThreadReply, saveThreadDraft, deleteThreadDraft, listDraftThreads, searchThreads, archiveThread, archiveCategoryThreads, trashThread, markThreadRead, downloadAttachment, getAccountEmail, getAccountName, getConnectionStatus as getEmailConnectionStatus, searchSentContacts } from '@x/core/dist/knowledge/email/dispatcher.js';
-import { listImportantThreads, listEverythingElseThreads, saveMessageBodyHeight, setThreadImportance, setThreadCategory } from '@x/core/dist/knowledge/email/store.js';
+import { listImportantThreads, listEverythingElseThreads, listSnoozedThreads, saveMessageBodyHeight, setThreadImportance, setThreadCategory } from '@x/core/dist/knowledge/email/store.js';
+import { snoozeThread, unsnoozeThread } from '@x/core/dist/knowledge/email/snooze.js';
+import { listSnippets, saveSnippet, deleteSnippet } from '@x/core/dist/knowledge/email/snippets.js';
+import { listVips, setVip } from '@x/core/dist/knowledge/email/vip.js';
+import { scheduleSend, listScheduledSends, cancelScheduledSend, retryScheduledSend } from '@x/core/dist/knowledge/email/scheduled.js';
+import { getActiveEmailProviderId } from '@x/core/dist/knowledge/email/active-provider.js';
 import { loadEmailInstructions, saveEmailInstructions } from '@x/core/dist/knowledge/email_instructions.js';
 import { getEmailLabels, syncCustomLabelsFromInstructions } from '@x/core/dist/knowledge/email_labels.js';
 import { getChatGPTStatus } from '@x/core/dist/auth/chatgpt-auth.js';
@@ -225,8 +229,6 @@ export function createCoreRpcHandlers(opts?: { sessionsIndexReady?: Promise<void
     'workspace:readFile': async (args) => workspaceCore.readFile(args.path, args.encoding),
     // ── Phase 1: read-only queries (verbatim lifts from apps/main/src/ipc.ts) ──
     'mcp:listTools': async (args) => mcpCore.listTools(args.serverName, args.cursor),
-    'runs:list': async (args) => runsCore.listRuns(args.cursor),
-    'runs:listByWorkDir': async (args) => runsCore.listRunsByWorkDir(args.dir),
     'sessions:listQueued': async (args) => ({ queue: sessions().listQueued(args.sessionId) }),
     'models:list': async (args) => getModelCatalog({ refreshProvider: args?.refreshProvider }),
     'models:listForProvider': async (args) => {
@@ -682,6 +684,47 @@ export function createCoreRpcHandlers(opts?: { sessionsIndexReady?: Promise<void
     'gmail:trashThread': async (args) => {
       return trashThread(args.threadId);
     },
+    'gmail:snoozeThread': async (args) => {
+      return snoozeThread(args.threadId, args.until);
+    },
+    'gmail:unsnoozeThread': async (args) => {
+      return unsnoozeThread(args.threadId);
+    },
+    'gmail:getSnoozed': async () => {
+      return { threads: listSnoozedThreads() };
+    },
+    'gmail:getSnippets': async () => {
+      return { snippets: listSnippets() };
+    },
+    'gmail:saveSnippet': async (args) => {
+      return saveSnippet(args);
+    },
+    'gmail:deleteSnippet': async (args) => {
+      return deleteSnippet(args.id);
+    },
+    'gmail:getVips': async () => {
+      return { entries: listVips() };
+    },
+    'gmail:setVip': async (args) => {
+      return setVip(args.entry, args.vip);
+    },
+    'gmail:scheduleSend': async (args) => {
+      const result = scheduleSend({ ...args, provider: await getActiveEmailProviderId() });
+      return result.ok ? { ok: true, id: result.send.id } : result;
+    },
+    'gmail:getScheduled': async () => {
+      return {
+        sends: listScheduledSends().map((s) => ({
+          id: s.id, sendAt: s.sendAt, draftId: s.draftId, to: s.payload.to, subject: s.payload.subject, status: s.status, error: s.error,
+        })),
+      };
+    },
+    'gmail:cancelScheduled': async (args) => {
+      return cancelScheduledSend(args.id);
+    },
+    'gmail:retryScheduled': async (args) => {
+      return retryScheduledSend(args.id);
+    },
     'gmail:markThreadRead': async (args) => {
       return markThreadRead(args.threadId, args.read);
     },
@@ -1011,31 +1054,6 @@ export function createCoreRpcHandlers(opts?: { sessionsIndexReady?: Promise<void
     'mcp:executeTool': async (args) => {
       return { result: await mcpCore.executeTool(args.serverName, args.toolName, args.input) };
     },
-    'runs:create': async (args) => {
-      return runsCore.createRun(args);
-    },
-    'runs:createMessage': async (args) => {
-      return { messageId: await runsCore.createMessage(args.runId, args.message, args.voiceInput, args.voiceOutput, args.searchEnabled, args.middlePaneContext, args.codeMode, args.codeCwd, args.codePolicy) };
-    },
-    'runs:authorizePermission': async (args) => {
-      await runsCore.authorizePermission(args.runId, args.authorization);
-      return { success: true };
-    },
-    'runs:provideHumanInput': async (args) => {
-      await runsCore.replyToHumanInputRequest(args.runId, args.reply);
-      return { success: true };
-    },
-    'runs:stop': async (args) => {
-      await runsCore.stop(args.runId, args.force);
-      return { success: true };
-    },
-    'runs:fetch': async (args) => {
-      return runsCore.fetchRun(args.runId);
-    },
-    'runs:delete': async (args) => {
-      await runsCore.deleteRun(args.runId);
-      return { success: true };
-    },
     // ── New runtime: sessions + turns ─────────────────────────
     // Thin pass-throughs to the sessions service. sendMessage returns the
     // turnId immediately; the turn advances in the background and the
@@ -1351,7 +1369,9 @@ export function createCoreRpcHandlers(opts?: { sessionsIndexReady?: Promise<void
         if (!live?.lastRunId) {
           return { success: false, error: 'No active run for this note' };
         }
-        await runsCore.stop(live.lastRunId, false);
+        // A headless turn (2026-12-14): stopped by the runner that started it. The
+        // legacy runs stop this called aborted a key no turn registers, so it did nothing.
+        stopHeadlessAgent(live.lastRunId);
         return { success: true };
       } catch (err) {
         return { success: false, error: err instanceof Error ? err.message : String(err) };
@@ -1404,7 +1424,9 @@ export function createCoreRpcHandlers(opts?: { sessionsIndexReady?: Promise<void
         if (!task?.lastRunId) {
           return { success: false, error: 'No active run for this task' };
         }
-        await runsCore.stop(task.lastRunId, false);
+        // A headless turn (2026-12-14): stopped by the runner that started it. The
+        // legacy runs stop this called aborted a key no turn registers, so it did nothing.
+        stopHeadlessAgent(task.lastRunId);
         return { success: true };
       } catch (err) {
         return { success: false, error: err instanceof Error ? err.message : String(err) };
@@ -1609,7 +1631,7 @@ export function createCoreEventSources(): EventSources {
 // server-side consumer that needs them running.
 type FeedEvent = { channel: FeedChannel; payload: unknown };
 type FeedChannel =
-  | 'todo:events' | 'runs:events' | 'codeRun:events' | 'codeSession:status'
+  | 'todo:events' | 'codeRun:events' | 'codeSession:status'
   | 'home:threadsChanged' | 'services:events' | 'live-note-agent:events'
   | 'bg-task-agent:events' | 'channels:status' | 'credits:didActivate';
 
@@ -1623,7 +1645,6 @@ function subscribeFeedEvents(listener: (e: FeedEvent) => void): () => void {
   unsubs.push(subscribeCreditActivations(emit('credits:didActivate')));
   unsubs.push(container.resolve<CodeRunFeed>('codeRunFeed').subscribe(emit('codeRun:events')));
   void serviceBus.subscribe(async (event) => listener({ channel: 'services:events', payload: event })).then((u) => unsubs.push(u));
-  void legacyRunsBus.subscribe('*', async (event) => listener({ channel: 'runs:events', payload: event })).then((u) => unsubs.push(u));
   const statusTracker = container.resolve<CodeSessionStatusTracker>('codeSessionStatusTracker');
   void statusTracker.start().then(() => {
     unsubs.push(statusTracker.onTransition((sessionId, status) =>

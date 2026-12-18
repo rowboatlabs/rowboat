@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react'
-import { AtSign, Check, ChevronDown, Clock, FileText, Hash, Image, Link as LinkIcon, Lock, MessageSquare, Paperclip, PenTool, Search, User } from 'lucide-react'
+import { AtSign, ChevronDown, Clock, FileText, Hash, Image, Link as LinkIcon, Lock, MessageSquare, MessagesSquare, Paperclip, PenTool, Search, User } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { isConnectionMember } from '@x/shared/dist/spaces.js'
 import { useDebounce } from '@/hooks/use-debounce'
@@ -8,23 +8,27 @@ import { useOrgRoster, usePeopleOnline } from '@/hooks/use-space-members'
 import { refreshSpacesOrgs, type OrgWithSpaces } from '@/hooks/use-spaces'
 import { cn } from '@/lib/utils'
 import { rankItems } from '@/lib/command-palette/rank'
-import { parseSearchQuery } from '@/lib/spaces-corpus'
+import { hitDay, parseSearchQuery, searchable } from '@x/shared/dist/spaces-search.js'
 import { requestJump } from '@/lib/spaces-jump'
 import { FIND_SEARCH_EVENT } from '@/lib/spaces-find'
-import { chord } from '@/lib/shortcut'
-import { resolveMentions } from '@/lib/spaces-presentation'
+import { SHORTCUTS, chord, isShortcut } from '@/lib/shortcuts'
+import { searchText, threadName as nameOfThread, threadResultKind } from '@/lib/spaces-search-text'
 import type { RailSelection } from '@/lib/spaces-selection'
 import { spaceVisitedAt } from '@/lib/spaces-visits'
 import { highlight } from './highlight'
 import { MemberAvatar } from './atoms'
+import { ReplyFaces } from './message-row'
 import { SpaceProfilesProvider } from './member-text'
 import { SpaceRefsProvider } from './space-nav'
 import { UnreadBadge } from './unread-badge'
 import { SearchField } from '@/components/kit/search-field'
-import { Button, RowButton } from '@/components/kit/button'
+import { Button } from '@/components/kit/button'
+import { List, ListRow, ListRowTarget } from '@/components/kit/list'
+import { SectionTitle } from '@/components/kit/page'
 import { Badge } from '@/components/kit/badge'
 import { Card } from '@/components/kit/card'
 import { toast } from '@/components/kit/toast'
+import { Keys } from '@/components/keys'
 
 // Spaces' one search (2026-12-10, the "search" thread in rowboat): a bar in
 // the top strip above the rail and the space, as Slack's is, on the web and
@@ -65,8 +69,8 @@ interface Item {
     key: string
     /** A filter or a filter's value: Tab takes it instead of switching the scope. */
     suggestion?: boolean
-    /** Drawn as a framed card (a message hit), not a plain row. */
-    card?: boolean
+    /** `lg` a result, two lines beside a tile or a face; `sm` a place or a suggestion, one line (kit ListRow). */
+    size?: 'sm' | 'lg'
     pick: () => void
     row: ReactNode
 }
@@ -87,7 +91,9 @@ interface Place {
     private: boolean
 }
 
-const EMPTY: spaces.SearchResults = { messages: [], topics: [], assets: [], truncated: { messages: false, topics: false, assets: false } }
+const EMPTY: spaces.SearchResults = { messages: [], topics: [], assets: [], threads: [], truncated: { messages: false, topics: false, assets: false, threads: false } }
+/** What the panel asks for: conversations (matches grouped by thread, 2026-12-11) and files. */
+const KINDS: spaces.SearchKind[] = ['threads', 'assets']
 const PAGE = 5
 /** A filtered query is about messages alone, so it gets the room of all three sections. */
 const FILTERED_PAGE = 20
@@ -132,12 +138,6 @@ export function serverQueryOf(raw: string): string {
     return text.split(/\s+/).filter((chunk) => !/^in:#/i.test(chunk)).join(' ').trim()
 }
 
-/** A filter alone is a search; words need two characters between them. */
-function searchable(q: string): boolean {
-    const p = parseSearchQuery(q)
-    return p.filtered || p.terms.join(' ').length >= 2
-}
-
 /** `#name` for a space, the person's name for a DM. */
 function placeLabel(place: Place): string {
     return place.direct ? place.name : `#${place.name}`
@@ -164,28 +164,24 @@ function rememberSearch(orgId: string, q: string): string[] {
     return list
 }
 
-/** A hit's day, as Slack labels one: Today, Yesterday, Dec 3, or Dec 3, 2025. */
-export function hitDay(iso: string, now: Date = new Date()): string {
-    const date = new Date(iso)
-    if (Number.isNaN(date.getTime())) return ''
-    if (date.toDateString() === now.toDateString()) return 'Today'
-    const yesterday = new Date(now)
-    yesterday.setDate(now.getDate() - 1)
-    if (date.toDateString() === yesterday.toDateString()) return 'Yesterday'
-    return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(date.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) })
-}
+// The panel's type (2026-12-11, the theme's ink roles, "consistent-ui" in
+// rowboat): a result's name in the strongest ink and weight, what was said in
+// secondary ink, where and when in tertiary. No faded greys of its own.
+const NAME = 'min-w-0 truncate text-base font-semibold text-foreground'
+const LINE = 'mt-0.5 block truncate text-sm text-ink-secondary'
+const META = 'shrink-0 text-sm text-muted-foreground'
+/** A result's counts under its name, as the Activity row's summary line. */
+const FACTS = 'mt-0.5 block truncate text-sm text-muted-foreground'
+/** A result's words: the Activity row's excerpt, two lines at most. */
+const EXCERPT = 'mt-0.5 line-clamp-2 text-sm leading-relaxed text-foreground'
+/** A one-line row's label: a place, a person, a recent search. */
+const LABEL = 'min-w-0 truncate text-base font-medium text-foreground'
 
-/** The key a hint names. */
-function Keycap({ children }: { children: ReactNode }) {
-    // Exception (kit/badge): a keycap is the key a hint names, not a label or a count.
-    return <kbd className="inline-flex min-w-5 items-center justify-center rounded-xs border border-border bg-background px-1 font-sans text-2xs leading-4 text-muted-foreground">{children}</kbd>
-}
-
-/** A space, a discussion or a file, drawn where a person has their avatar. */
-function Tile({ icon: Icon }: { icon: ComponentType<{ className?: string }> }) {
+/** A space, a conversation or a file, drawn where a person has their face: the face's size and corner. */
+function Tile({ icon: Icon, size = 'lg' }: { icon: ComponentType<{ className?: string }>; size?: 'md' | 'lg' }) {
     return (
-        <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-sm bg-muted text-muted-foreground">
-            <Icon className="size-3.5" />
+        <span className={cn('inline-flex shrink-0 items-center justify-center bg-muted text-ink-secondary', size === 'lg' ? 'size-8 rounded-sm' : 'size-7 rounded-sm')}>
+            <Icon className={size === 'lg' ? 'size-4' : 'size-3.5'} />
         </span>
     )
 }
@@ -242,10 +238,12 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
     // ⌘K opens this bar while Spaces is on screen. Capture on window fires
     // before App.tsx's document listener (the desktop's palette), and
     // stopPropagation keeps the palette closed.
+    // Exception (shortcuts): the registry's ⌘K (isShortcut), claimed in the capture phase so it reaches
+    // Spaces' search before the app's palette, which binds the same chord with useShortcut.
     useEffect(() => {
         if (!active) return
         const onKey = (e: KeyboardEvent) => {
-            if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') {
+            if (isShortcut(e, 'search')) {
                 e.preventDefault()
                 e.stopPropagation()
                 if (document.activeElement === inputRef.current) {
@@ -301,7 +299,7 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
         const within = scopeKey ? { spaceId: scopeKey } : {}
         const ask = more
             ? window.ipc.invoke('spaces:searchOrg', { orgId: org.id, ...within, q: debounced, kinds: [more], limit: MORE_PAGE })
-            : window.ipc.invoke('spaces:searchOrg', { orgId: org.id, ...within, q: debounced, limit: filtered ? FILTERED_PAGE : PAGE })
+            : window.ipc.invoke('spaces:searchOrg', { orgId: org.id, ...within, q: debounced, kinds: KINDS, limit: filtered ? FILTERED_PAGE : PAGE })
         void ask
             .then((r) => {
                 if (seq.current !== mine) return
@@ -317,7 +315,8 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
     }, [debounced, more, org.id, scopeKey])
 
     const words = parsed.terms
-    const mark = (text: string) => highlight(resolveMentions(text, names, spaceNames), words, 'wash')
+    // Every result reads as plain words (2026-12-11): mentions as names, Markdown as its text, cut edges dropped.
+    const mark = (text: string) => highlight(searchText(text, names, spaceNames), words, 'wash')
 
     const close = () => {
         setFocused(false)
@@ -361,7 +360,7 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
     const placeVisual = (place: Place) => {
         const other = place.direct ? directWith.get(place.id) : undefined
         if (other) return personAvatar(other, place.name)
-        return <Tile icon={place.direct ? User : place.private ? Lock : Hash} />
+        return <Tile size="md" icon={place.direct ? User : place.private ? Lock : Hash} />
     }
     const badgeOf = (place: Place) => {
         const badge = unread.get(`${org.id}/${place.id}`)
@@ -370,8 +369,8 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
     const placeRow = (place: Place, kind: string | null) => (
         <>
             {placeVisual(place)}
-            <span className="min-w-0 truncate text-sm font-medium">{mark(place.name)}</span>
-            {kind && <span className="shrink-0 text-xs text-muted-foreground">{kind}</span>}
+            <span className={LABEL}>{mark(place.name)}</span>
+            {kind && <span className={META}>{kind}</span>}
             {place.archived && <Badge>archived</Badge>}
             {badgeOf(place)}
         </>
@@ -391,8 +390,8 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
                     pick: () => setQuery(q),
                     row: (
                         <>
-                            <Clock className="size-3.5 shrink-0 text-muted-foreground" />
-                            <span className="min-w-0 truncate text-sm">{q}</span>
+                            <Tile size="md" icon={Clock} />
+                            <span className={LABEL}>{q}</span>
                         </>
                     ),
                 })),
@@ -426,8 +425,8 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
                 row: (
                     <>
                         {personAvatar(org.memberId, names.get(org.memberId) ?? 'me', 'sm')}
-                        <span className="text-sm font-medium">me</span>
-                        <span className="text-sm text-muted-foreground">{key === 'from' ? 'messages you wrote' : 'messages that mention you'}</span>
+                        <span className={LABEL}>me</span>
+                        <span className={META}>{key === 'from' ? 'messages you wrote' : 'messages that mention you'}</span>
                     </>
                 ),
             })
@@ -440,7 +439,7 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
                 row: (
                     <>
                         {personAvatar(m.id, m.displayName, 'sm')}
-                        <span className="truncate text-sm font-medium">{m.displayName}</span>
+                        <span className={LABEL}>{m.displayName}</span>
                     </>
                 ),
             })
@@ -474,9 +473,9 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
             pick: () => complete(`has:${h.value}`, true),
             row: (
                 <>
-                    <h.icon className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
-                    <span className="w-20 shrink-0 font-mono text-xs">has:{h.value}</span>
-                    <span className="text-sm text-muted-foreground">Messages with {h.label}</span>
+                    <Tile size="md" icon={h.icon} />
+                    <span className="w-24 shrink-0 font-mono text-sm text-foreground">has:{h.value}</span>
+                    <span className={META}>Messages with {h.label}</span>
                 </>
             ),
         }))
@@ -528,8 +527,8 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
                 row: (
                     <>
                         {personAvatar(t.member.id, t.member.displayName)}
-                        <span className="truncate text-sm font-medium">{mark(t.member.displayName)}</span>
-                        <span className="text-xs text-muted-foreground">Person</span>
+                        <span className={LABEL}>{mark(t.member.displayName)}</span>
+                        <span className={META}>Person</span>
                     </>
                 ),
             })
@@ -550,8 +549,8 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
             pick: () => setMore(kind),
             row: (
                 <>
-                    <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
-                    <span className="text-sm text-muted-foreground">Show more {noun}</span>
+                    <ChevronDown className="size-4 shrink-0 text-ink-secondary" />
+                    <span className="text-sm font-medium text-ink-secondary">Show more {noun}</span>
                 </>
             ),
         }]
@@ -567,84 +566,131 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
         // A DM says so, and names the other person unless they wrote it.
         const label = !place.direct ? placeLabel(place)
             : author && author === directWith.get(id) ? 'Direct message' : `Direct message with ${place.name}`
-        return <span className="shrink-0 text-xs text-muted-foreground">{label}</span>
+        return <span className={cn(META, 'truncate')}>{label}</span>
     }
     const when = (iso: string) => (
-        <span className="ml-auto shrink-0 pl-2 text-xs text-muted-foreground" title={new Date(iso).toLocaleString()}>{hitDay(iso)}</span>
+        <span className={cn(META, 'ml-auto pl-3 tabular-nums')} title={new Date(iso).toLocaleString()}>{hitDay(iso)}</span>
     )
 
-    const messages = shown.messages.map((m): Item => {
+    // Conversations (2026-12-11, "search" in rowboat): one result per thread.
+    // Drawn as the Activity page draws a conversation since 2026-12-17 (Arjun
+    // in rowboat, "search2": "make the search use similar listing as activity"):
+    // the face of whoever wrote the match leads, the first line is the
+    // conversation's name, where it is and when, a muted line says how much
+    // matched and how long the thread is, and the match reads as "Who: words"
+    // over up to two lines. Only a name match, with no message to show, keeps
+    // the conversation tile.
+    const threadName = (t: spaces.ThreadSearchHit) => nameOfThread(t, names, spaceNames)
+    const replies = (n: number) => `${n} ${n === 1 ? 'reply' : 'replies'}`
+    // Who else is in the thread (2026-12-17, "search2" in rowboat): the stream's
+    // reply faces lead the counts line, as under a thread in the stream, less
+    // the face the row already leads with; past three, "+N".
+    const facts = (parts: Array<string | false>, people: readonly string[] = []) => {
+        const shownParts = parts.filter((p): p is string => !!p)
+        if (shownParts.length === 0 && people.length === 0) return null
+        const extra = people.length - 3
+        return (
+            <span className={FACTS}>
+                {people.length > 0 && (
+                    <span className="mr-2 inline-flex items-center gap-1 align-middle" title={people.map((id) => names.get(id) ?? id).join(', ')}>
+                        <ReplyFaces ids={people} nameOf={(id) => names.get(id) ?? id} />
+                        {extra > 0 && <span className="text-xs">+{extra}</span>}
+                    </span>
+                )}
+                {shownParts.join(' · ')}
+            </span>
+        )
+    }
+    /** A thread's people, less the one its row leads with. Absent from servers before 2026-12-17. */
+    const othersIn = (t: spaces.ThreadSearchHit, lead?: string) => (t.participants ?? []).filter((id) => id !== lead)
+    const conversations = shown.threads.map((t): Item => {
+        const name = threadName(t)
+        const nameNode = t.titleMatch ? highlight(name, words, 'wash') : name
+        const opensThread: RailSelection = { kind: 'thread', rootMessageId: t.threadRootId }
+        if (!t.hit) {
+            // Only the name matched: the conversation itself.
+            return {
+                key: `t:${t.spaceId}/${t.threadRootId}`,
+                size: 'lg',
+                pick: () => goFromHit(t.spaceId, opensThread),
+                row: (
+                    <>
+                        <Tile icon={MessagesSquare} />
+                        <span className="min-w-0 flex-1">
+                            <span className="flex items-baseline gap-2">
+                                <span className={NAME}>{nameNode}</span>
+                                {whereLabel(t.spaceId)}
+                                {when(t.at)}
+                            </span>
+                            {facts(['Name matches', t.replyCount > 0 ? replies(t.replyCount) : 'No replies yet'], othersIn(t))}
+                        </span>
+                    </>
+                ),
+            }
+        }
+        const m = t.hit
         const isRoot = m.threadRootId === m.messageId
+        const lone = threadResultKind(t) === 'lone'
         const author = names.get(m.author.memberId) ?? m.author.memberId
+        const byline = <>{author}{m.author.agentName ? ` · ${m.author.agentName}` : ''}</>
+        const open = () => {
+            // Land on the row, not just its pane: the destination scrolls to
+            // data-mid and flashes once it has the message.
+            requestJump({ topicId: isRoot ? STREAM_READ_KEY : m.threadRootId, messageId: m.messageId, offset: m.offset })
+            goFromHit(m.spaceId, isRoot ? { kind: 'general' } : opensThread)
+        }
         return {
-            key: `m:${m.spaceId}/${m.messageId}`,
-            card: true,
-            pick: () => {
-                // Land on the row, not just its pane: the destination scrolls to
-                // data-mid and flashes once it has the message.
-                requestJump({ topicId: isRoot ? STREAM_READ_KEY : m.threadRootId, messageId: m.messageId, offset: m.offset })
-                goFromHit(m.spaceId, isRoot ? { kind: 'general' } : { kind: 'thread', rootMessageId: m.threadRootId })
-            },
+            key: `t:${t.spaceId}/${t.threadRootId}`,
+            size: 'lg',
+            pick: open,
             row: (
                 <>
                     {personAvatar(m.author.memberId, author, 'lg')}
                     <span className="min-w-0 flex-1">
-                        <span className="flex items-baseline gap-1.5">
-                            <span className="truncate text-sm font-semibold">
-                                {author}
-                                {m.author.agentName ? <span className="font-normal text-muted-foreground"> · {m.author.agentName}</span> : null}
-                            </span>
-                            {whereLabel(m.spaceId, m.author.memberId)}
-                            {m.topicTitle
-                                ? <span className="truncate text-xs text-muted-foreground">· {m.topicTitle}</span>
-                                : !isRoot && <span className="shrink-0 text-xs text-muted-foreground">· in a thread</span>}
+                        <span className="flex items-baseline gap-2">
+                            {/* A message on its own has no name but its author's. */}
+                            <span className={NAME}>{lone ? byline : nameNode}</span>
+                            {whereLabel(m.spaceId, lone ? m.author.memberId : undefined)}
                             {when(m.postedAt)}
                         </span>
-                        <span className="mt-0.5 line-clamp-2 text-sm">{mark(m.snippet)}</span>
+                        {!lone && facts([t.matches > 1 && `${t.matches} matches`, t.replyCount > 0 && replies(t.replyCount)], othersIn(t, m.author.memberId))}
+                        <span className={EXCERPT}>
+                            {!lone && <span className="text-muted-foreground">{byline}: </span>}
+                            {mark(m.snippet)}
+                        </span>
                     </span>
                 </>
             ),
         }
     })
-    const topics = shown.topics.map((t): Item => ({
-        key: `t:${t.topic.id}`,
-        pick: () => goFromHit(t.topic.spaceId, { kind: 'thread', rootMessageId: t.topic.rootMessageId }),
-        row: (
-            <>
-                <Tile icon={MessageSquare} />
-                <span className="min-w-0 truncate text-sm font-medium">{mark(t.topic.title)}</span>
-                {whereLabel(t.topic.spaceId)}
-                {t.topic.archived && <Badge>archived</Badge>}
-                {when(t.topic.createdAt)}
-            </>
-        ),
-    }))
     const assets = shown.assets.map((a): Item => {
         const board = /\.excalidraw$/i.test(a.path)
+        const slash = a.path.lastIndexOf('/')
         return {
             key: `a:${a.spaceId}/${a.id}`,
+            size: 'lg',
             pick: () => goFromHit(a.spaceId, board ? { kind: 'whiteboard', assetId: a.id } : { kind: 'file', assetId: a.id }),
             row: (
                 <>
                     <Tile icon={board ? PenTool : FileText} />
                     <span className="min-w-0 flex-1">
-                        <span className="flex items-baseline gap-1.5">
-                            <span className="truncate font-mono text-xs">{mark(a.path)}</span>
+                        <span className="flex items-baseline gap-2">
+                            <span className={NAME}>{highlight(a.path.slice(slash + 1), words, 'wash')}</span>
+                            {slash > 0 && <span className={cn(META, 'min-w-0 shrink truncate')}>{a.path.slice(0, slash)}</span>}
                             {whereLabel(a.spaceId)}
                             {when(a.updatedAt)}
                         </span>
-                        {a.snippet && <span className="line-clamp-1 text-sm text-muted-foreground">{mark(a.snippet)}</span>}
+                        <span className={LINE}>{a.snippet ? mark(a.snippet) : board ? 'Whiteboard' : 'File'}</span>
                     </span>
                 </>
             ),
         }
     })
-    if (messages.length > 0) sections.push({ label: 'Messages', note: cappedNote('messages'), items: [...messages, ...moreItem('messages', 'messages')] })
-    if (topics.length > 0) sections.push({ label: 'Discussions', note: cappedNote('topics'), items: [...topics, ...moreItem('topics', 'discussions')] })
+    if (conversations.length > 0) sections.push({ label: 'Messages', note: cappedNote('threads'), items: [...conversations, ...moreItem('threads', 'messages')] })
     if (assets.length > 0) sections.push({ label: 'Files', note: cappedNote('assets'), items: [...assets, ...moreItem('assets', 'files')] })
 
     const items = sections.flatMap((s) => s.items)
-    const hasResults = messages.length + topics.length + assets.length > 0
+    const hasResults = conversations.length + assets.length > 0
 
     // Selection resets when the result set changes — adjust during render,
     // not in an effect (the composer's candidate-list idiom).
@@ -710,7 +756,23 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
 
     const placeholder = scoped ? `Search ${placeLabel(scoped)}` : `Search ${org.name}`
 
-    const typed = serverQuery
+    // The scope (2026-12-11): one chip in the field, the search it runs; Tab or a click switches.
+    const scopeChip = scopeChoices.length > 1 && (
+        <Button
+            variant="outline"
+            size="xs"
+            pill
+            aria-label={`Searching ${scoped ? placeLabel(scoped) : `all of ${org.name}`} — switch`}
+            tooltip="Tab to switch"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={switchScope}
+            className="shrink-0"
+        >
+            {scoped ? (scoped.direct ? <User /> : scoped.private ? <Lock /> : <Hash />) : <Search />}
+            <span className="max-w-[12rem] truncate">{scoped ? placeLabel(scoped) : `All of ${org.name}`}</span>
+            <Keys keys={['Tab']} />
+        </Button>
+    )
     const top = placement === 'top'
     let at = 0
     const panel = (
@@ -719,63 +781,44 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
             // At the top the panel wraps the field: the input sits in its first row.
             top ? '-inset-x-2 -top-2 pt-[46px]' : 'right-0 top-full z-40 mt-1 w-[min(36rem,85vw)]',
         )}>
-            {scopeChoices.length > 1 && (
-                // The scope as Slack words it: the search this panel runs, and the other one a Tab away.
-                // Choosing keeps the input's focus, so the panel stays open.
-                <div className="border-b border-border p-1" onMouseDown={(e) => e.preventDefault()}>
-                    {scopeChoices.map((c) => {
-                        const on = (scoped?.id ?? null) === c.id
-                        return (
-                            <RowButton key={c.id ?? 'org'} aria-pressed={on} onClick={() => setScope(c.id)} className="flex items-center gap-2.5 px-2 py-1.5">
-                                <Search className="size-4 shrink-0 text-muted-foreground" />
-                                <span className="min-w-0 flex-1 truncate text-sm">
-                                    Search {c.label}{typed ? <> for <span className="font-semibold">{typed}</span></> : null}
-                                </span>
-                                {on ? <Check className="size-3.5 shrink-0 text-muted-foreground" /> : <Keycap>Tab</Keycap>}
-                            </RowButton>
-                        )
-                    })}
-                </div>
-            )}
-            <div className="min-h-0 flex-1 overflow-y-auto p-1">
+            <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
                 {sections.map((s) => {
                     const from = at
                     at += s.items.length
                     return (
-                        <div key={s.label} className="pb-1">
-                            <div className="flex items-baseline justify-between gap-2 px-2 pb-1 pt-2 text-xs font-medium text-muted-foreground">
-                                {s.label}
-                                {s.note && <span className="truncate font-normal">{s.note}</span>}
+                        <section key={s.label} aria-label={s.label}>
+                            <div className="flex items-baseline justify-between gap-2 px-2 pb-1.5 pt-3">
+                                <SectionTitle as="h3" size="label">{s.label}</SectionTitle>
+                                {s.note && <span className="truncate text-xs text-muted-foreground">{s.note}</span>}
                             </div>
-                            {s.items.map((item, i) => {
-                                const index = from + i
-                                const button = (
-                                    <RowButton
-                                        key={item.key}
-                                        type="button"
-                                        selected={index === sel}
-                                        onMouseDown={(e) => e.preventDefault()}
-                                        onClick={item.pick}
-                                        onMouseMove={() => setSel(index)}
-                                        ref={index === sel ? (el) => el?.scrollIntoView({ block: 'nearest' }) : undefined}
-                                        className={item.card ? 'flex items-start gap-3 px-3 py-2.5' : 'flex items-center gap-2.5 px-2 py-1.5'}
-                                    >
-                                        {item.row}
-                                    </RowButton>
-                                )
-                                // A message hit is a framed card, as in Slack's results.
-                                return item.card
-                                    ? <div key={item.key} className="search-hit-card mx-1 my-1.5 overflow-hidden rounded-lg border border-border">{button}</div>
-                                    : button
-                            })}
-                        </div>
+                            {/* The kit's rows (2026-12-11): its hover, its selected wash for the keyboard's row, the whole row a target. */}
+                            <List variant="plain">
+                                {s.items.map((item, i) => {
+                                    const index = from + i
+                                    return (
+                                        <ListRow key={item.key} size={item.size === 'lg' ? 'md' : 'sm'} selected={index === sel} onMouseMove={() => setSel(index)}>
+                                            <ListRowTarget
+                                                tabIndex={-1}
+                                                onMouseDown={(e) => e.preventDefault()}
+                                                onClick={item.pick}
+                                                ref={index === sel ? (el: HTMLButtonElement | null) => el?.scrollIntoView({ block: 'nearest' }) : undefined}
+                                                // A result's face sits at its first line, as on the Activity page.
+                                                className={cn('flex min-w-0 flex-1 gap-3', item.size === 'lg' ? 'items-start' : 'items-center')}
+                                            >
+                                                {item.row}
+                                            </ListRowTarget>
+                                        </ListRow>
+                                    )
+                                })}
+                            </List>
+                        </section>
                     )
                 })}
-                {status && <div className="px-2 py-4 text-center text-sm text-muted-foreground">{status}</div>}
+                {status && <div className="px-2 py-6 text-center text-sm text-ink-secondary">{status}</div>}
                 {query.trim() === '' && (
                     // The filters, as chips that type themselves: what narrows a search, one click away.
                     <div className="flex flex-wrap items-center gap-1.5 px-2 pb-2 pt-1" onMouseDown={(e) => e.preventDefault()}>
-                        <span className="pr-1 text-xs font-medium text-muted-foreground">Narrow with</span>
+                        <SectionTitle as="h3" size="label">Narrow with</SectionTitle>
                         {FILTER_HINTS.map((f) => (
                             <Button key={f.token} variant="outline" size="xs" pill tooltip={f.label} onClick={() => complete(f.token, f.token.startsWith('has:'))}>
                                 <f.icon className="size-3" />
@@ -785,11 +828,11 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
                     </div>
                 )}
             </div>
-            <div className="flex items-center gap-3 border-t border-border px-3 py-1.5 text-xs text-muted-foreground">
-                <span className="flex items-center gap-1"><Keycap>↑</Keycap><Keycap>↓</Keycap> Select</span>
-                <span className="flex items-center gap-1"><Keycap>↵</Keycap> Open</span>
-                {scopeChoices.length > 1 && <span className="flex items-center gap-1"><Keycap>Tab</Keycap> Scope</span>}
-                <span className="flex items-center gap-1"><Keycap>Esc</Keycap> {query ? 'Clear' : 'Close'}</span>
+            <div className="flex items-center gap-4 border-t border-border px-4 py-2 text-xs text-muted-foreground">
+                <span className="flex items-center gap-1"><Keys keys={['↑', '↓']} /> Select</span>
+                <span className="flex items-center gap-1"><Keys keys={['Enter']} /> Open</span>
+                {scopeChoices.length > 1 && <span className="flex items-center gap-1"><Keys keys={['Tab']} /> Scope</span>}
+                <span className="flex items-center gap-1"><Keys keys={['Esc']} /> {query ? 'Clear' : 'Close'}</span>
             </div>
         </Card>
     )
@@ -816,7 +859,7 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
                         spellCheck={false}
                         title={`Search (${chord('K')})`}
                         className="relative"
-                        trailing={!focused && <Keycap>{chord('K')}</Keycap>}
+                        trailing={!focused ? <Keys keys={SHORTCUTS.search} /> : scopeChip}
                     />
                     {open && !top && panel}
                 </div>

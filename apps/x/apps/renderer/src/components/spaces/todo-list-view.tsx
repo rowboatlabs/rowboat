@@ -5,7 +5,7 @@ import { canActInSpace, useSpaceAccess } from '@/lib/spaces-access'
 import { useSpaceMembers } from '@/hooks/use-space-members'
 import { isDeparted, isOthersPersonalAgent, isRetiredAgent } from '@/lib/spaces-direct'
 import { isConnectionMember } from '@x/shared/dist/spaces.js'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { cn } from '@/lib/utils'
 import { MemberAvatar } from '@/components/spaces/atoms'
 import { Segmented } from '@/components/kit/segmented'
@@ -25,6 +25,8 @@ import {
     addItem, addSection, deleteItem, deleteSection, itemDetails, itemRef, itemsOf, moveItem, moveSection, parseTodoList, renameSection, sectionRef, serializeTodoList, updateItem,
     type ItemRef, type TodoAssignee, type TodoDoc, type TodoEdit, type TodoItem,
 } from '@/lib/todo-list'
+import { useConfirm } from '@/components/kit/use-confirm'
+import { Reveal } from '@/components/kit/reveal'
 
 type TodoView = 'document' | 'board'
 
@@ -112,7 +114,7 @@ export function TodoListView({ orgId, spaceId, selfMemberId, assetId, content, v
                 for (let attempt = 0; attempt < 3 && !settled; attempt += 1) {
                     const next = edit(parseTodoList(base.content))
                     if (!next) {
-                        toast('That changed meanwhile — showing the latest', 'error')
+                        toast.error('That changed meanwhile — showing the latest')
                         settled = true
                         break
                     }
@@ -134,13 +136,13 @@ export function TodoListView({ orgId, spaceId, selfMemberId, assetId, content, v
                         base = { content: result.currentContent, version: result.currentVersion }
                     }
                 }
-                if (!settled) toast('Someone is editing the same lines — try again', 'error')
+                if (!settled) toast.error('Someone is editing the same lines — try again')
                 serverRef.current = base
                 pendingRef.current = pendingRef.current.slice(1)
                 sync()
             }
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not save', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not save')
             pendingRef.current = []
             sync()
         } finally {
@@ -350,6 +352,7 @@ function TodoSectionBlock({ doc, index, writable, roster, names, drop, dragging,
     onDragOverAt: (section: number, index: number) => void
     onDragEnd: () => void
 }) {
+    const { confirm, dialog: confirmDialog } = useConfirm()
     const section = doc.sections[index]!
     const items = itemsOf(section)
     const ref = sectionRef(doc, index)
@@ -375,7 +378,7 @@ function TodoSectionBlock({ doc, index, writable, roster, names, drop, dragging,
                 onDrop(index, drop?.section === index ? drop.index : items.length)
             }}
         >
-            <div className={cn('group/section flex items-center gap-2', board ? 'px-1.5 pb-1.5' : 'border-b border-border pb-1.5 mb-1')}>
+            <div data-reveal-host="" className={cn('flex items-center gap-2', board ? 'px-1.5 pb-1.5' : 'border-b border-border pb-1.5 mb-1')}>
                 {renaming ? (
                     <Input
                         variant="inline"
@@ -402,9 +405,11 @@ function TodoSectionBlock({ doc, index, writable, roster, names, drop, dragging,
                 {writable && index > 0 && (
                     <DropdownMenu>
                         <DropdownMenuTrigger asChild>
-                            <IconButton type="button" size="sm" label={`${section.title} options`} className="opacity-0 focus-visible:opacity-100 group-hover/section:opacity-100 data-[state=open]:opacity-100">
-                                <MoreHorizontal />
-                            </IconButton>
+                            <Reveal asChild>
+                                <IconButton type="button" size="sm" label={`${section.title} options`}>
+                                    <MoreHorizontal />
+                                </IconButton>
+                            </Reveal>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end" onCloseAutoFocus={(e) => e.preventDefault()}>
                             <DropdownMenuItem onClick={() => setRenaming(true)}><Pencil className="size-3.5 mr-2" /> Rename</DropdownMenuItem>
@@ -416,7 +421,13 @@ function TodoSectionBlock({ doc, index, writable, roster, names, drop, dragging,
                             </DropdownMenuItem>
                             <DropdownMenuSeparator />
                             <DropdownMenuItem onClick={() => {
-                                if (items.length === 0 || window.confirm(`Delete "${section.title}" and its ${items.length} item${items.length === 1 ? '' : 's'}?`)) onApply(deleteSection(ref))
+                                if (items.length === 0) { onApply(deleteSection(ref)); return }
+                                void confirm({
+                                    title: `Delete “${section.title}”?`,
+                                    description: `Its ${items.length} item${items.length === 1 ? '' : 's'} go with it.`,
+                                    confirmLabel: 'Delete section',
+                                    destructive: true,
+                                }).then((yes) => { if (yes) onApply(deleteSection(ref)) })
                             }}>
                                 <Trash2 className="size-3.5 mr-2" /> Delete section
                             </DropdownMenuItem>
@@ -484,6 +495,7 @@ function TodoSectionBlock({ doc, index, writable, roster, names, drop, dragging,
                     <Plus className="size-3.5" /> Add item
                 </Button>
             ))}
+            {confirmDialog}
         </div>
     )
 }
@@ -542,12 +554,11 @@ function TodoItemRow({ item, board, writable, roster, names, sections, onApply, 
     const menu = writable && (
         <DropdownMenu>
             <DropdownMenuTrigger asChild>
-                <IconButton type="button" size="sm" variant={board ? 'overlay' : 'ghost'} label="Item options" className={cn(
-                    'shrink-0 opacity-0 focus-visible:opacity-100 group-hover/item:opacity-100 data-[state=open]:opacity-100',
-                    board && 'absolute right-1 top-1',
-                )}>
-                    <MoreHorizontal />
-                </IconButton>
+                <Reveal asChild>
+                    <IconButton type="button" size="sm" variant={board ? 'overlay' : 'ghost'} label="Item options" className={cn('shrink-0', board && 'absolute right-1 top-1')}>
+                        <MoreHorizontal />
+                    </IconButton>
+                </Reveal>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" onCloseAutoFocus={(e) => e.preventDefault()}>
                 <DropdownMenuItem onClick={onOpen}><Maximize2 className="size-3.5 mr-2" /> Open card</DropdownMenuItem>
@@ -578,6 +589,7 @@ function TodoItemRow({ item, board, writable, roster, names, sections, onApply, 
     if (board) {
         return (
             <Card
+                data-reveal-host=""
                 size="none"
                 interactive
                 lifted
@@ -622,6 +634,7 @@ function TodoItemRow({ item, board, writable, roster, names, sections, onApply, 
     // in an outline, and a folded row previews its details' first line.
     return (
         <div
+            data-reveal-host=""
             draggable={writable && !editing && !editingDetails}
             onDragStart={onDragStart}
             onDragOver={onDragOver}
@@ -629,7 +642,7 @@ function TodoItemRow({ item, board, writable, roster, names, sections, onApply, 
             className="group/item rounded-md px-1 py-0.5 hover:bg-accent"
         >
             <div className="flex items-start gap-1">
-                {writable && <GripVertical aria-hidden className="mt-[5px] size-3.5 shrink-0 cursor-grab text-muted-foreground opacity-0 group-hover/item:opacity-100" />}
+                {writable && <Reveal asChild><GripVertical aria-hidden className="mt-[5px] size-3.5 shrink-0 cursor-grab text-muted-foreground" /></Reveal>}
                 <span className="inline-flex size-6 shrink-0 items-center justify-center">
                     {details && (
                         <IconButton
@@ -727,8 +740,8 @@ function TodoCardDialog({ item, sectionTitle, sections, writable, roster, names,
     }
     return (
         <Dialog open onOpenChange={(next) => !next && onClose()}>
-            <DialogContent
-                className="max-h-[85vh] gap-5 overflow-y-auto sm:max-w-xl"
+            <DialogContent size="xl"
+                className="max-h-[85vh] gap-5 overflow-y-auto"
                 // Escape in a field cancels that edit first; the next one closes the card.
                 onEscapeKeyDown={(e) => {
                     const el = document.activeElement
@@ -801,7 +814,7 @@ function TodoCardDialog({ item, sectionTitle, sections, writable, roster, names,
                 </div>
                 <div className="pl-7">
                     <div className="mb-1.5 flex items-center gap-2">
-                        <h4 className="flex-1 text-base font-semibold">Details</h4>
+                        <SectionTitle as="h4" size="sm" className="flex-1">Details</SectionTitle>
                         {writable && details && !editingDetails && (
                             <Button type="button" variant="ghost" size="xs" onClick={() => setEditingDetails(true)}>
                                 <Pencil /> Edit
@@ -877,15 +890,16 @@ function AssigneePicker({ assignee, writable, roster, names, labelled, onAssign 
                         <span className={assignee ? 'text-foreground' : ''}>{assignee ? name : 'Assign'}</span>
                     </Button>
                 ) : (
-                    <IconButton
-                        type="button"
-                        size="sm"
-                        tooltip={assignee ? `Assigned to ${name}` : 'Assign'}
-                        label={assignee ? `Assigned to ${name}` : 'Assign'}
-                        className={cn(!assignee && 'opacity-0 focus-visible:opacity-100 group-hover/item:opacity-100 data-[state=open]:opacity-100')}
-                    >
-                        {face}
-                    </IconButton>
+                    <Reveal asChild shown={!!assignee}>
+                        <IconButton
+                            type="button"
+                            size="sm"
+                            tooltip={assignee ? `Assigned to ${name}` : 'Assign'}
+                            label={assignee ? `Assigned to ${name}` : 'Assign'}
+                        >
+                            {face}
+                        </IconButton>
+                    </Reveal>
                 )}
             </PopoverTrigger>
             <PopoverContent align="end" className="w-64 p-0">

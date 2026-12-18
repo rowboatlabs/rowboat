@@ -1,13 +1,24 @@
 import type { Message } from './spaces.js'
 
 // Huddles phase 3 (2026-11-24, docs/huddles.md): the task card. The tasks
-// reply that hands work to the agent (lib/huddle-post.ts) is read back into
+// reply that hands work to the agent (spaces-client's huddle-post.ts) is read back into
 // its list, and each task's status comes from the agent's later replies in
 // the thread: it was asked to reply "Done: <number>. <title>" with the link
 // as it finishes each one. Shared since 2026-11-30: the talker reads it too.
 
 /** A huddle's thread is a Session whose title starts with this and the agent's name. */
 export const HUDDLE_TITLE_PREFIX = 'Huddle with '
+
+/**
+ * The summary's headings, and what a card calls them: the root of a huddle's
+ * thread is written with these and read back by them (2026-12-12, shared so the
+ * phone posts and reads the same text as the desktop: docs/huddles.md).
+ */
+export const HUDDLE_RECAP_HEADINGS = [
+    { key: 'done', heading: 'Done since last time', label: 'Done' },
+    { key: 'broken', heading: 'Still broken', label: 'Still broken' },
+    { key: 'asked', heading: 'Asked for', label: 'Asked for' },
+] as const
 
 export const HUDDLE_TASKS_MARKER = 'here are the tasks from our huddle'
 

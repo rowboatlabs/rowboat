@@ -1,3 +1,6 @@
+/* Cascade layers (2026-12-11, "theme hygiene" in rowboat): the one order, stated
+   first in every stylesheet so it holds whichever loads first. See styles/theme.css. */
+@layer theme, base, vendor, components, utilities, overrides;
 /* The huddle window's look (2026-12-01): the app's roles, so the orb is the
    one colour in it. Its own cool palette is folded into the theme (2026-12-07,
    "consistent-ui" in rowboat); what is left here are three role remaps the
@@ -5,6 +8,8 @@
    secondary words are read (the transcript), so they take the stronger ink,
    and its pills (a pressed chip, a hovered control, a spinner's track) are
    drawn at a control's strength. */
+
+@layer components {
 .huddle-window {
   --card: var(--muted);
   --muted-foreground: var(--ink-secondary);
@@ -42,3 +47,4 @@
   .huddle-move { transition-duration: 0s; }
   .huddle-seg { animation: none; }
 }
+} /* @layer components */
