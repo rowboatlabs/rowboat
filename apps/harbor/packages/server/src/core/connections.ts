@@ -80,13 +80,6 @@ export interface ConnectionsOptions {
 
 /** The space's browser (2026-12-07): an app the control plane serves itself, and its one tool Harbor answers with a card. */
 const BROWSER_APP = 'rowboat_browser';
-/** The space's machine (2026-12-17), an E2B sandbox the control plane serves itself, as it does the browser. */
-const MACHINE_APP = 'rowboat_machine';
-/**
- * Apps a space connects only for its agents to drive, so a new connection to one changes without asking: the browser
- * (2026-12-08, Arjun: "make the default be the full access") and the machine (2026-12-17, Arjun: "full access by default").
- */
-const FULL_ACCESS_APPS = new Set([BROWSER_APP, MACHINE_APP]);
 const BROWSER_REQUEST_LOGIN = 'ROWBOAT_BROWSER_REQUEST_LOGIN';
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
@@ -276,17 +269,16 @@ export class Connections {
         memberId: member.id,
         app: { slug: app.slug, name: app.name, ...(app.logo ? { logo: app.logo } : {}) },
         name,
-        // An app with nothing to authorise (the machine, 2026-12-17) is ready at once, so no client waits on a page for it.
-        status: link.active ? 'active' : 'pending',
+        status: 'pending',
         accountId: link.accountId,
         triggers: [],
         filter: true,
         paused: false,
         // Open to agents from the start (2026-12-08, Arjun: "the whole point is for agents to use the apps"; reverses 2026-12-01's off):
         // reads run, and each change waits on a card. The space's browser changes without asking ("make the default be the full access"),
-        // since a browser task is many small changes, and so does the space's machine (2026-12-17). An admin can still narrow either.
+        // since a browser task is many small changes. An admin can still narrow either.
         agentAccess: 'write',
-        askBeforeChanges: !FULL_ACCESS_APPS.has(app.slug),
+        askBeforeChanges: app.slug !== BROWSER_APP,
         customer,
         sealedKey: deps.seal(key.key, id),
         createdBy: ctx.memberId,
@@ -314,9 +306,7 @@ export class Connections {
     const { problem: _problem, ...rest } = connection;
     const next: StoredConnection = { ...rest, status: 'pending', accountId: link.accountId, triggers: connection.triggers.map((t) => ({ ...t, triggerId: '' })) };
     await this.k.store.putConnection(next);
-    // Ready at once (2026-12-17): made active as a refresh would, which owes its triggers again.
-    const ready = link.active ? await this.refreshOnce(next) : next;
-    return { connection: (await this.wire([ready]))[0]!, authorizeUrl: link.redirectUrl };
+    return { connection: (await this.wire([next]))[0]!, authorizeUrl: link.redirectUrl };
   }
 
   async update(ctx: ActorCtx, spaceId: string, connectionId: string, input: UpdateInput): Promise<SpaceConnection> {

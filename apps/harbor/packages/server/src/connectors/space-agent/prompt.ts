@@ -48,11 +48,6 @@ export function systemPrompt(input: {
   if (input.connections.length > 0) {
     lines.push(`Connected apps: ${input.connections.map((c) => `${c.name} (${c.app.name}; ${c.agentAccess === 'off' ? 'agents can’t use it' : c.agentAccess === 'read' ? 'you can read it' : c.askBeforeChanges === false ? 'you can read and change it' : 'you can read it and ask to change it'})`).join('; ')}.`);
   }
-  // The space's machine (2026-12-17, "e2b" in rowboat): what it is for, and that it is shared, since nothing else here says so.
-  const machine = input.connections.find((c) => c.app.slug === 'rowboat_machine' && c.agentAccess !== 'off' && c.status === 'active');
-  if (machine) {
-    lines.push(`${machine.name} is this space's Linux machine: when a request needs code run, a repository cloned, a build, a test or a script, do it there with its ROWBOAT_MACHINE_* actions. Everyone here shares it and it keeps its files, so work in a folder named for the task.`);
-  }
   if (agent.instructions) lines.push('', 'Your instructions from your owner. Follow them in everything you do here:', agent.instructions.trim());
   return lines.join('\n');
 }
