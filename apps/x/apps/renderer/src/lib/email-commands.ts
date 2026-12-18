@@ -1,0 +1,112 @@
+// The email view's command palette (2026-12-18, Superhuman-style Mod+K):
+// every action by name, with the key that does it. A command runs by
+// replaying that key, so the palette and the shortcuts are one behaviour and
+// cannot drift; the list here only decides which apply right now.
+
+/** One key press: `mod` is ⌘ on macOS and Ctrl elsewhere. */
+export interface KeyStroke {
+  key: string
+  mod?: boolean
+  shift?: boolean
+}
+
+export type EmailCommandGroup = 'Triage' | 'Reply' | 'Go to' | 'Compose' | 'Search' | 'Help'
+
+export interface EmailCommand {
+  id: string
+  group: EmailCommandGroup
+  label: string
+  /** Extra words fuzzy search matches ("star" finds Mark important). */
+  keywords?: string[]
+  /** The badge: the keys as the user presses them. */
+  badge: string[]
+  /** What running it does: replay these keys, or open the app's own search. */
+  run: { keys: KeyStroke[]; in: 'list' | 'composer' } | { appSearch: true }
+}
+
+export interface EmailCommandContext {
+  /** A thread the triage keys would act on: the open one or the cursor row. */
+  hasTarget: boolean
+  /** That target is marked important (the label flips). */
+  targetImportant: boolean
+  /** That target is unread (the label flips). */
+  targetUnread: boolean
+  /** A thread is open, so reply and forward apply. */
+  threadOpen: boolean
+  /** Focus was in a composer, where only the composer's own commands apply. */
+  inComposer: boolean
+  /** The Drafts list, which has no archive, snooze or read state. */
+  inDrafts: boolean
+  /** An archive, delete or snooze is still undoable. */
+  canUndo: boolean
+}
+
+const k = (key: string, extra: Omit<KeyStroke, 'key'> = {}): KeyStroke => ({ key, ...extra })
+
+export function emailCommands(ctx: EmailCommandContext, isMac: boolean): EmailCommand[] {
+  const mod = isMac ? '⌘' : 'Ctrl'
+  const appSearch: EmailCommand = {
+    id: 'app-search', group: 'Search', label: 'Search the whole app', keywords: ['spotlight', 'everything', 'notes', 'chats'],
+    badge: [], run: { appSearch: true },
+  }
+
+  // Typing in a reply or a new message: the list keys are off there, so only
+  // what the composer itself does is offered.
+  if (ctx.inComposer) {
+    return [
+      { id: 'snippet', group: 'Compose', label: 'Insert snippet', keywords: ['template', 'canned'], badge: [mod, ';'], run: { keys: [k(';', { mod: true })], in: 'composer' } },
+      appSearch,
+    ]
+  }
+
+  const list = (...keys: KeyStroke[]) => ({ keys, in: 'list' as const })
+  const out: EmailCommand[] = []
+
+  if (ctx.hasTarget && !ctx.inDrafts) {
+    out.push(
+      { id: 'archive', group: 'Triage', label: 'Archive', keywords: ['done'], badge: ['E'], run: list(k('e')) },
+      { id: 'snooze', group: 'Triage', label: 'Snooze…', keywords: ['later', 'postpone'], badge: ['H'], run: list(k('h')) },
+      { id: 'trash', group: 'Triage', label: 'Move to trash', keywords: ['delete'], badge: ['#'], run: list(k('#', { shift: true })) },
+      {
+        id: 'read', group: 'Triage', label: ctx.targetUnread ? 'Mark as read' : 'Mark as unread', keywords: ['unread', 'read'],
+        badge: ['U'], run: list(k('u')),
+      },
+      {
+        id: 'important', group: 'Triage', label: ctx.targetImportant ? 'Mark not important' : 'Mark important',
+        keywords: ['star', 'unstar', 'flag', 'priority'], badge: ['I'], run: list(k('i')),
+      },
+    )
+  }
+  if (ctx.canUndo) {
+    out.push({ id: 'undo', group: 'Triage', label: 'Undo last archive, delete or snooze', keywords: ['revert'], badge: ['Z'], run: list(k('z')) })
+  }
+  if (ctx.threadOpen && !ctx.inDrafts) {
+    out.push(
+      { id: 'reply', group: 'Reply', label: 'Reply', badge: ['R'], run: list(k('r')) },
+      { id: 'reply-all', group: 'Reply', label: 'Reply all', badge: ['A'], run: list(k('a')) },
+      { id: 'forward', group: 'Reply', label: 'Forward', badge: ['F'], run: list(k('f')) },
+    )
+  }
+  out.push(
+    { id: 'go-inbox', group: 'Go to', label: 'Go to inbox', keywords: ['all mail'], badge: ['G', 'I'], run: list(k('g'), k('i')) },
+    { id: 'go-snoozed', group: 'Go to', label: 'Go to snoozed', badge: ['G', 'S'], run: list(k('g'), k('s')) },
+    { id: 'go-drafts', group: 'Go to', label: 'Go to drafts', badge: ['G', 'D'], run: list(k('g'), k('d')) },
+    { id: 'compose', group: 'Compose', label: 'New message', keywords: ['compose', 'write'], badge: ['C'], run: list(k('c')) },
+    { id: 'search', group: 'Search', label: 'Search email', keywords: ['find'], badge: ['/'], run: list(k('/')) },
+    appSearch,
+    { id: 'help', group: 'Help', label: 'Keyboard shortcuts', keywords: ['help', 'keys'], badge: ['?'], run: list(k('?', { shift: true })) },
+  )
+  return out
+}
+
+/** The keydown events a command replays, in order. */
+export function keyEvents(keys: KeyStroke[], isMac: boolean): KeyboardEvent[] {
+  return keys.map((s) => new KeyboardEvent('keydown', {
+    key: s.key,
+    bubbles: true,
+    cancelable: true,
+    shiftKey: Boolean(s.shift),
+    metaKey: Boolean(s.mod) && isMac,
+    ctrlKey: Boolean(s.mod) && !isMac,
+  }))
+}

@@ -59,9 +59,10 @@ function PickerBody({ snoozedUntil, onPick, onUnsnooze }: PickerProps) {
       <DialogTitle className="text-lg font-semibold">
         {snoozedUntil ? `Snoozed until ${formatSnoozeTime(new Date(snoozedUntil), now)}` : 'Snooze until…'}
       </DialogTitle>
-      {/* Focused on open (autoFocus), so the arrows and number keys work at once. */}
+      {/* Focusable, so the dialog focuses it on open (the first thing it can) and
+          the arrows and number keys work at once; no autoFocus, so the dialog
+          still knows what had focus before and gives it back on close. */}
       <Command
-        autoFocus
         tabIndex={0}
         label="Snooze until"
         onKeyDown={onKeyDown}

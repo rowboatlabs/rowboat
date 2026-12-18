@@ -101,7 +101,8 @@ function PaletteBody({ onInsert, backRef }: { onInsert: (snippet: Snippet) => vo
           }
         }}
       >
-        <CommandInput autoFocus placeholder="Search snippets…" />
+        {/* No autoFocus: the dialog focuses it first and so gives focus back on close. */}
+        <CommandInput placeholder="Search snippets…" />
         <CommandList className="max-h-80">
           {snippets !== null && snippets.length > 0 && <CommandEmpty>No snippet matches.</CommandEmpty>}
           {snippets !== null && snippets.length === 0 && (
