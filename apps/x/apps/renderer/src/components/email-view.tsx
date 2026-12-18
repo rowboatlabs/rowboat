@@ -8,6 +8,8 @@ import type { blocks } from '@x/shared'
 import { cn } from '@/lib/utils'
 import { toast } from '@/components/kit/toast'
 import { formatSnoozeTime } from '@/lib/email-snooze'
+import { emailCommands, keyEvents, type EmailCommand } from '@/lib/email-commands'
+import { EmailCommandPalette } from '@/components/email-command-palette'
 import { instantSearch, mergeSearchResults } from '@/lib/email-instant-search'
 import { expandSnippet, firstNameOf, semicolonOpensSnippets, snippetHtml } from '@/lib/email-snippets'
 import { SnippetPalette } from '@/components/email-snippet-palette'
@@ -35,7 +37,7 @@ import {
 import { SearchField } from '@/components/kit/search-field'
 import { EmptyState, Spinner } from '@/components/kit/page'
 import { failed } from '@/lib/say-failed'
-import { isMac } from '@/lib/shortcuts'
+import { isMac, isShortcut } from '@/lib/shortcuts'
 import { Keys } from '@/components/keys'
 
 type GmailThread = blocks.GmailThread
@@ -2680,6 +2682,8 @@ function ShortcutsHelpDialog({ open, onOpenChange }: { open: boolean; onOpenChan
             <ShortcutRow combo={['/']} label="Search" />
             <ShortcutRow combo={['G', 'I']} label="Go to inbox" />
             <ShortcutRow combo={['G', 'D']} label="Go to drafts" />
+            <ShortcutRow combo={['G', 'S']} label="Go to snoozed" />
+            <ShortcutRow combo={[mod, 'K']} label="All commands" />
             <ShortcutRow combo={['?']} label="Keyboard shortcuts" />
           </ShortcutSection>
           <div className="flex flex-col gap-5">
@@ -2755,9 +2759,11 @@ export type EmailViewProps = {
   /** Opens a knowledge note (workspace-relative path) — enables the "people on
    *  this email with a note" strip in the thread view. */
   onOpenNote?: (path: string) => void
+  /** Opens the app's own search palette, which Mod+K reaches through the email palette here. */
+  onOpenAppSearch?: () => void
 }
 
-export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery, searchQueryVersion, onOpenNote }: EmailViewProps = {}) {
+export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery, searchQueryVersion, onOpenNote, onOpenAppSearch }: EmailViewProps = {}) {
   const [important, setImportant] = useState<SectionState>(() => clearLoadingFlag(persistedImportant))
   const [other, setOther] = useState<SectionState>(() => clearLoadingFlag(persistedOther))
   const hadPersistedDataOnMount = useRef(persistedImportant !== null)
@@ -3821,10 +3827,12 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
       // Two-key "go to" sequences: g then i (inbox) / g then d (drafts).
       if (gPendingRef.current && Date.now() - gPendingRef.current < 1000) {
         gPendingRef.current = 0
-        if (e.key === 'i' || e.key === 'd') {
+        // g s (2026-12-18) joins g i and g d. Each goes through the rail's
+        // own selection, so g i also leaves a Snoozed or category filter.
+        if (e.key === 'i' || e.key === 'd' || e.key === 's') {
           e.preventDefault()
           setQuery('')
-          setView(e.key === 'i' ? 'inbox' : 'drafts')
+          selectRail({ kind: e.key === 'i' ? 'all' : e.key === 'd' ? 'drafts' : 'snoozed' })
           return
         }
         // Any other key cancels the sequence and is handled normally below.
@@ -3916,8 +3924,73 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
     visibleList, focusedThreadId, selectedThreadId, query, listMode, anyModalOpen,
     activeThreadComposing, rowIdOf, toggleThread, markThreadReadAction,
     archiveThreadAction, trashThreadAction, setImportanceAction, important.threads,
-    undoLastThreadAction, openSnoozePicker,
+    undoLastThreadAction, openSnoozePicker, selectRail,
   ])
+
+  // ── Command palette (Mod+K) ─────────────────────────────────────────────────
+  // Mod+K is the app's search palette everywhere else; while the email view is
+  // on screen it opens the email commands instead, as Spaces claims it for its
+  // search bar (capture phase, before App.tsx's binding). The app's search is
+  // one of the commands. Hidden email views (KeepAliveSection) run no effects,
+  // so this only listens while email is showing.
+  const [paletteCommands, setPaletteCommands] = useState<EmailCommand[] | null>(null)
+  const [paletteReturnFocus, setPaletteReturnFocus] = useState<HTMLElement | null>(null)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!isShortcut(e, 'search')) return
+      if (snoozeTarget || helpOpen || settingsOpen || instructionsOpen) return
+      e.preventDefault()
+      e.stopPropagation()
+      if (paletteCommands) {
+        setPaletteCommands(null)
+        return
+      }
+      const open = selectedThreadId ? visibleList.find((t) => t.threadId === selectedThreadId) : undefined
+      const focused = focusedThreadId ? visibleList.find((t) => rowIdOf(t) === focusedThreadId) : undefined
+      const target = open ?? focused
+      setPaletteReturnFocus(document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null)
+      setPaletteCommands(emailCommands({
+        hasTarget: Boolean(target),
+        targetImportant: Boolean(target && important.threads.some((t) => t.threadId === target.threadId)),
+        targetUnread: target?.unread === true,
+        threadOpen: Boolean(open),
+        inComposer: activeThreadComposing || composeOpen || Boolean(editingDraft),
+        inDrafts: listMode === 'drafts',
+        canUndo: pendingActions.size > 0,
+      }, isMac))
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [
+    paletteCommands, snoozeTarget, helpOpen, settingsOpen, instructionsOpen, selectedThreadId, focusedThreadId,
+    visibleList, rowIdOf, important.threads, activeThreadComposing, composeOpen, editingDraft, listMode, pendingActions,
+  ])
+
+  const runCommand = useCallback((command: EmailCommand) => {
+    setPaletteCommands(null)
+    // Focus goes back only for the composer's commands; a list command leaves
+    // the field it came from, so the list keys are live after it.
+    if (!('keys' in command.run) || command.run.in !== 'composer') setPaletteReturnFocus(null)
+    // After the palette has closed and handed focus back, so the keys land
+    // where they would have had the user pressed them.
+    window.setTimeout(() => {
+      if ('appSearch' in command.run) {
+        onOpenAppSearch?.()
+        return
+      }
+      let target: EventTarget = document.body
+      if (command.run.in === 'composer') {
+        const active = document.activeElement
+        target = active instanceof HTMLElement && active.closest('.gmail-compose-inline, [role=dialog]')
+          ? active
+          : document.querySelector('.compose-content') ?? document.body
+      } else if (document.activeElement instanceof HTMLElement && isEditableTarget(document.activeElement)) {
+        // A list key from the search field: leave the field, as Escape would.
+        document.activeElement.blur()
+      }
+      for (const event of keyEvents(command.run.keys, isMac)) target.dispatchEvent(event)
+    }, 0)
+  }, [onOpenAppSearch])
 
   const hasAny = important.threads.length > 0 || other.threads.length > 0
   const initialLoading = !hasAny && refreshing
@@ -4276,6 +4349,12 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
       )}
       <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} defaultTab="connections" />
       <ShortcutsHelpDialog open={helpOpen} onOpenChange={setHelpOpen} />
+      <EmailCommandPalette
+        commands={paletteCommands}
+        returnFocus={paletteReturnFocus}
+        onOpenChange={(open) => { if (!open) setPaletteCommands(null) }}
+        onRun={runCommand}
+      />
       <SnoozePicker
         open={snoozeTarget !== null}
         snoozedUntil={snoozeTarget?.snoozedUntil}

@@ -25,6 +25,8 @@ export interface PendingThreadActions {
   /** Commit every held action now (the view is going away). */
   flushAll(): void
   has(threadId: string): boolean
+  /** Anything held, so `z` has something to undo. */
+  readonly size: number
 }
 
 export function createPendingThreadActions(
@@ -63,6 +65,9 @@ export function createPendingThreadActions(
     },
     has(threadId) {
       return held.has(threadId)
+    },
+    get size() {
+      return held.size
     },
   }
 }
