@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Archive, Users } from 'lucide-react'
+import { Archive, CheckCheck, Users } from 'lucide-react'
 import { THREAD_KIND_ICON } from '@/lib/spaces-thread-kind'
 import type { spaces } from '@x/shared'
 import { messageUrl } from '@x/shared/dist/spaces.js'
@@ -8,11 +8,12 @@ import { useSpaceNames } from '@/hooks/use-spaces'
 import { useOrgRoster } from '@/hooks/use-space-members'
 import { useThreadsPreference } from '@/hooks/use-threads-view-memory'
 import { Segmented } from '@/components/kit/segmented'
-import { TextButton } from '@/components/kit/button'
+import { Button, TextButton } from '@/components/kit/button'
 import { ParticipantFilter, SpaceFilter, ThreadList, participantsOf, type ThreadItem } from '@/components/spaces/thread-list'
 import { copySpacesLink } from '@/lib/spaces-copy-link'
 import { invokeSpace } from '@/lib/spaces-invoke'
-import { refreshMyThreads, useMyThreads } from '@/lib/spaces-my-threads'
+import { isUnreadThread, refreshMyThreads, useMyThreads } from '@/lib/spaces-my-threads'
+import { getThreadReadState, useReadStateVersion } from '@/lib/spaces-read-state'
 import { threadTitleOf } from '@/lib/spaces-conventions'
 import { resolveMentions } from '@/lib/spaces-presentation'
 import { toast } from '@/components/kit/toast'
@@ -56,6 +57,13 @@ export function MyThreadsView({ org, active = true, onOpenThread }: {
     const [state, setState] = useThreadsPreference(`spaces:my-threads-archive:${org.id}`, (raw) => raw === 'archived' ? 'archived' : 'active')
     const [savedPeople, setSavedPeople] = useThreadsPreference(`spaces:my-threads-participant:${org.id}`, (raw) => raw || null)
     const [savedSpaces, setSavedSpaces] = useThreadsPreference(`spaces:my-threads-space:${org.id}`, (raw) => raw || null)
+    // Unread only (2026-12-13, spaces-ux plans/threads-unread-filter.md): kept per org, like the other filters.
+    const [unreadOnlyRaw, setUnreadOnlyRaw] = useThreadsPreference(`spaces:my-threads-unread:${org.id}`, (raw) => raw === '1' ? '1' : null)
+    const unreadOnly = unreadOnlyRaw === '1'
+    const setUnreadOnly = (on: boolean) => setUnreadOnlyRaw(on ? '1' : null)
+    // Opening a thread leaves this page, so a row never drops out from under the
+    // reader; a thread read elsewhere (another window) drops live.
+    useReadStateVersion()
     const people = useMemo(() => list(savedPeople), [savedPeople])
     const chosenSpaces = useMemo(() => list(savedSpaces), [savedSpaces])
     const archived = state === 'archived'
@@ -83,9 +91,14 @@ export function MyThreadsView({ org, active = true, onOpenThread }: {
     const all = archived ? ended ?? [] : live.threads
     const loaded = archived ? ended !== null : live.loaded
     const ofKind = all.filter((t) => matches(t, kind, org.memberId))
-    const rows = ofKind.filter((t) =>
+    const unread = (t: spaces.ThreadListing) => isUnreadThread(t, (spaceId, root) => getThreadReadState(org.id, spaceId, root))
+    const filtered = ofKind.filter((t) =>
         (chosenSpaces.length === 0 || chosenSpaces.includes(t.spaceId)) &&
         (people.length === 0 || people.every((id) => participantsOf(t.root).includes(id))))
+    // The filter applies to active threads; archived ones are read in their own pill.
+    const filtering = unreadOnly && !archived
+    const unreadCount = filtered.filter(unread).length
+    const rows = filtering ? filtered.filter(unread) : filtered
     const archivedCount = (ended ?? []).filter((t) => matches(t, kind, org.memberId)).length
     // A DM's listing carries Harbor's placeholder name ("Direct message"), so
     // it is named for the other person, as the sidebar does (2026-11-06,
@@ -132,6 +145,11 @@ export function MyThreadsView({ org, active = true, onOpenThread }: {
                 <Segmented label="Show threads" value={kind} options={KINDS} onChange={setKind} />
                 <Segmented label="Show" value={state} onChange={setState}
                     options={[{ value: 'active', label: 'Active' }, { value: 'archived', label: 'Archived', count: archivedCount }]} />
+                <Button type="button" variant="outline" size="sm" pill aria-pressed={unreadOnly} disabled={archived}
+                    tooltip={archived ? 'Unread only applies to active threads' : unreadOnly ? 'Show every thread' : 'Show only threads with something new for you'}
+                    onClick={() => setUnreadOnly(!unreadOnly)}>
+                    Unread only{!archived && unreadCount > 0 ? ` · ${unreadCount}` : ''}
+                </Button>
                 <ParticipantFilter chosen={people} options={participantOptions} nameOf={nameOf} onChange={(ids) => setSavedPeople(ids.length ? ids.join(',') : null)} />
                 <SpaceFilter chosen={chosenSpaces} options={spaceOptions} nameOf={(id) => spaceLabel.get(id) ?? spaceNames.get(id) ?? 'Unknown space'}
                     isDirect={(id) => directIds.has(id)}
@@ -152,6 +170,10 @@ export function MyThreadsView({ org, active = true, onOpenThread }: {
                 }} />
             {loaded && rows.length === 0 && (archived
                 ? <EmptyState icon={<Archive />} title="Nothing archived">Threads you archive and sessions you end stay readable here. A new reply brings one back.</EmptyState>
+                : filtering && filtered.length > 0
+                    ? <EmptyState icon={<CheckCheck />} title="All caught up">
+                        No threads with anything new for you. <TextButton type="button" variant="link" onClick={() => setUnreadOnly(false)}>Show all threads</TextButton>
+                    </EmptyState>
                 : people.length || chosenSpaces.length
                     ? <EmptyState icon={<Users />} title="No threads match">
                         Try fewer people or spaces. <TextButton type="button" variant="link" onClick={() => { setSavedPeople(null); setSavedSpaces(null) }}>Show all</TextButton>

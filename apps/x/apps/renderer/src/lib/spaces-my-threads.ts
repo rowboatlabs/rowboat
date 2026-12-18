@@ -141,3 +141,21 @@ export function useThreadListing(orgId: string | undefined, rootMessageId: strin
 export function threadStatusLabel(status: spaces.ThreadStatus): string {
     return status === 'needs_you' ? 'Needs you' : status === 'working' ? 'Working' : 'Idle'
 }
+
+// "Unread only" on Your threads (2026-12-13, spaces-ux plans/threads-unread-filter.md):
+// a long list of read and idle threads hid the few that wanted you. A thread is
+// unread when it waits on you (`needs_you`) or has replies you haven't read.
+// The app's own read marks decide when it holds one for the thread, since they
+// move the moment you read it; Harbor's count is the fallback until then.
+
+/** Whether a thread wants you: it needs you, or has replies you haven't read. */
+export function isUnreadThread(
+    thread: Pick<spaces.ThreadListing, 'status' | 'unreadReplies' | 'spaceId'> & { root: Pick<spaces.Message, 'id'> },
+    local: (spaceId: string, rootMessageId: string) => { unreadReplies: number | null; readOffset: number; lastReplyOffset: number } | undefined,
+): boolean {
+    if (thread.status === 'needs_you') return true
+    const mark = local(thread.spaceId, thread.root.id)
+    // A null count means the store knows there is something unread but not how much.
+    if (mark) return mark.unreadReplies === null ? mark.readOffset < mark.lastReplyOffset : mark.unreadReplies > 0
+    return thread.unreadReplies > 0
+}

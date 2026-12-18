@@ -1,8 +1,26 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { spaces } from '@x/shared'
 import type { OrgWithSpaces } from '@/hooks/use-spaces'
 import { MyThreadsView } from './my-threads-view'
+
+// The app's read marks, controllable: a mark noted here is what the store would hold after reading.
+type Mark = { following: boolean; readOffset: number; lastReplyOffset: number; unreadReplies: number | null; unreadMentions: number }
+const reads = vi.hoisted(() => ({ marks: new Map<string, unknown>(), listeners: new Set<() => void>(), version: 0 }))
+vi.mock('@/lib/spaces-read-state', async (orig) => {
+    const { useSyncExternalStore } = await import('react')
+    return {
+        ...(await orig<typeof import('@/lib/spaces-read-state')>()),
+        getThreadReadState: (_org: string, spaceId: string, root: string) => reads.marks.get(`${spaceId}/${root}`),
+        useReadStateVersion: () => useSyncExternalStore((l) => { reads.listeners.add(l); return () => reads.listeners.delete(l) }, () => reads.version),
+    }
+})
+const resetReadState = () => { reads.marks.clear(); reads.version = 0 }
+const noteThreadReadState = (_org: string, spaceId: string, root: string, mark: Mark) => {
+    reads.marks.set(`${spaceId}/${root}`, mark)
+    reads.version++
+    for (const l of reads.listeners) l()
+}
 
 // Your threads across the server (2026-11-05): All / Sessions / Named over
 // Harbor's list, Archived fetched when shown, End session on a session's menu.
@@ -130,5 +148,58 @@ describe('your threads', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Archived' }))
         expect(await screen.findByRole('button', { name: /^old work/ })).toBeInTheDocument()
         expect(invoke).toHaveBeenCalledWith('spaces:myThreads', { orgId: 'org', archived: true })
+    })
+})
+
+// Unread only (2026-12-13, spaces-ux plans/threads-unread-filter.md).
+describe('unread only', () => {
+    beforeEach(() => {
+        resetReadState()
+        live = [
+            listing('n1', { session: 'needs me', status: 'needs_you' }),
+            listing('u1', { session: 'has replies', unread: 2 }),
+            listing('r1', { session: 'all read' }),
+        ]
+    })
+    const toggle = () => screen.getByRole('button', { name: /^Unread only/ })
+
+    it('shows only threads that need you or have unread replies, says how many, and remembers the choice', () => {
+        mount()
+        expect(toggle()).toHaveAttribute('aria-pressed', 'false')
+        expect(toggle()).toHaveTextContent('Unread only · 2')
+        fireEvent.click(toggle())
+        expect(toggle()).toHaveAttribute('aria-pressed', 'true')
+        expect(screen.getByRole('button', { name: /^needs me/ })).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: /^has replies/ })).toBeInTheDocument()
+        expect(screen.queryByRole('button', { name: /^all read/ })).not.toBeInTheDocument()
+        expect(window.localStorage.getItem('spaces:my-threads-unread:org')).toBe('1')
+        cleanup()
+        mount()
+        expect(toggle()).toHaveAttribute('aria-pressed', 'true')
+        expect(screen.queryByRole('button', { name: /^all read/ })).not.toBeInTheDocument()
+    })
+
+    it('says all caught up when nothing is unread, with a way back to every thread', () => {
+        live = [listing('r1', { session: 'all read' })]
+        mount()
+        expect(toggle()).toHaveTextContent(/^Unread only$/)
+        fireEvent.click(toggle())
+        expect(screen.getByText('All caught up')).toBeInTheDocument()
+        fireEvent.click(screen.getByRole('button', { name: 'Show all threads' }))
+        expect(screen.getByRole('button', { name: /^all read/ })).toBeInTheDocument()
+        expect(toggle()).toHaveAttribute('aria-pressed', 'false')
+    })
+
+    it('drops a thread the moment the app marks it read, before Harbor says so', () => {
+        live = [
+            listing('u1', { session: 'has replies', unread: 2 }),
+            listing('u2', { session: 'still unread', unread: 1 }),
+        ]
+        mount()
+        fireEvent.click(toggle())
+        act(() => noteThreadReadState('org', 'main', 'u1', { following: true, readOffset: 9, lastReplyOffset: 9, unreadReplies: 0, unreadMentions: 0 }))
+        expect(screen.queryByRole('button', { name: /^has replies/ })).not.toBeInTheDocument()
+        expect(screen.getByRole('button', { name: /^still unread/ })).toBeInTheDocument()
+        expect(toggle()).toHaveTextContent('Unread only · 1')
     })
 })
