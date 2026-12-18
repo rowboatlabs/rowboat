@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { mentionToken, type CalendarEntry, type Member, type Message, type Space } from '@rowboat/spaces-protocol';
 import type { IModelRegistry, LlmStreamEvent, ModelStreamRequest } from '@rowboat/agent-runtime/dist/runtime/model-registry.js';
@@ -34,7 +34,7 @@ class FakeBilling implements Pick<BillingAccounts, 'accountFor' | 'mintGatewayKe
   }
 }
 
-type Step = (request: ModelStreamRequest) => { text?: string; calls?: Array<{ name: string; args: unknown }> };
+type Step = (request: ModelStreamRequest) => { text?: string; calls?: Array<{ name: string; args: unknown }>; usage?: { inputTokens?: number; cachedInputTokens?: number; outputTokens?: number } };
 
 /** The model: each step answers from the script, and every request is kept to read what the agent was told. */
 class ScriptedModels implements SpaceAgentModels {
@@ -54,12 +54,12 @@ class ScriptedModels implements SpaceAgentModels {
     this.requests.push({ key, request });
     const next = this.script.shift();
     if (!next) throw new Error('the script ran out');
-    const { text, calls } = next(request);
+    const { text, calls, usage } = next(request);
     const content = [
       ...(text ? [{ type: 'text' as const, text }] : []),
       ...(calls ?? []).map((c, i) => ({ type: 'tool-call' as const, toolCallId: `call-${this.requests.length}-${i}`, toolName: c.name, arguments: c.args })),
     ];
-    yield { type: 'completed', message: { role: 'assistant', content }, finishReason: calls?.length ? 'tool-calls' : 'stop', usage: {} };
+    yield { type: 'completed', message: { role: 'assistant', content }, finishReason: calls?.length ? 'tool-calls' : 'stop', usage: usage ?? {} };
   }
 }
 
@@ -243,6 +243,39 @@ describe('a mention', () => {
       return list.invocations?.find((i) => i.state === 'failed');
     }, 'the failed invocation');
     expect(failed.error).toContain('script ran out');
+  });
+});
+
+describe('what a turn cost (2026-12-17)', () => {
+  it('each turn leaves one line in the log: model calls, the fullest call, what the cache served, the largest tool result', async () => {
+    const logged = vi.spyOn(console, 'log').mockImplementation(() => {});
+    try {
+      models.script = [
+        () => ({ calls: [{ name: 'file_write', args: { path: 'notes/cost.md', content: 'x'.repeat(4_000), reason: 'a note' } }], usage: { inputTokens: 1_000, outputTokens: 40 } }),
+        () => ({ calls: [{ name: 'file_read', args: { path: 'notes/cost.md' } }], usage: { inputTokens: 1_500, cachedInputTokens: 900, outputTokens: 10 } }),
+        (req) => ({ ...say(req, 'Noted.'), usage: { inputTokens: 2_700, cachedInputTokens: 1_400, outputTokens: 10 } }),
+        () => ({ text: 'Done.', usage: { inputTokens: 2_800, cachedInputTokens: 2_600, outputTokens: 5 } }),
+      ];
+      const body = `${mentionToken({ kind: 'member', id: agent.id, label: agent.displayName })} keep a note`;
+      const root = ((await gagan().post(`/v1/spaces/${spaceId}/messages`, { body, actingMode: 'direct' })).body as { message: Message }).message.id;
+      await until(async () => (await thread(root)).find((m) => m.author.memberId === agent.id), 'the agent’s reply');
+      const line = await until(async () => logged.mock.calls.find((args) => args[1] === 'turn'), 'the turn’s line in the log');
+      expect(line[2]).toMatchObject({
+        spaceId,
+        status: 'completed',
+        modelCalls: 4,
+        peakInputTokens: 2_800,
+        inputTokens: 8_000,
+        cachedInputTokens: 4_900,
+        outputTokens: 65,
+        toolResults: 3,
+        largestToolResult: { toolName: 'file_read' },
+      });
+      expect((line[2] as { largestToolResult: { chars: number } }).largestToolResult.chars).toBeGreaterThan(4_000);
+      expect(line[2]).not.toHaveProperty('error');
+    } finally {
+      logged.mockRestore();
+    }
   });
 });
 

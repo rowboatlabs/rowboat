@@ -1,11 +1,12 @@
 import { TurnRuntime } from '@rowboat/agent-runtime/dist/runtime/runtime.js';
 import { DEFAULT_ELISION_POLICY, ElidingContextResolver, OPENCODE_TOOL_RESULT_WINDOW } from '@rowboat/agent-runtime/dist/runtime/context-elision.js';
 import { TurnRepoContextResolver } from '@rowboat/agent-runtime/dist/runtime/context-resolver.js';
+import { turnContextStats } from '@rowboat/agent-runtime/dist/runtime/context-stats.js';
 import { EmitterTurnLifecycleBus } from '@rowboat/agent-runtime/dist/runtime/bus.js';
 import { TurnEventHub } from '@rowboat/agent-runtime/dist/runtime/event-hub.js';
 import { NoopUsageReporter } from '@rowboat/agent-runtime/dist/runtime/usage-reporter.js';
 import { SystemClock } from '@rowboat/agent-runtime/dist/runtime/clock.js';
-import { MODEL_CALL_LIMIT_ERROR_CODE } from '@rowboat/agent-runtime/dist/turns.js';
+import { MODEL_CALL_LIMIT_ERROR_CODE, reduceTurn } from '@rowboat/agent-runtime/dist/turns.js';
 import type { CalendarEntry, ConnectorCapabilities, Invocation, Member, Message, ServerFrame, Space, SpaceConnection } from '@rowboat/spaces-protocol';
 import { monotonicFactory } from 'ulid';
 import { HarborError } from '../../errors.js';
@@ -262,7 +263,16 @@ class SpaceAgentConnector implements RunningConnector {
     const execution = runtime.advanceTurn(turnId, undefined, { signal: input.signal });
     // Drained so the loop never waits on a reader; what it is doing is reported by the tools themselves.
     for await (const _event of execution.events) { /* drain */ }
-    return { turnId, outcome: await execution.outcome };
+    const outcome = await execution.outcome;
+    // What the turn cost in context, one line in the instance's log (2026-12-17, "rowboat harness"
+    // in rowboat): model calls, the fullest call's input tokens, how much was read from the
+    // provider's cache, the largest tool result. The turn's record keeps it all; this is to see
+    // it without a query. scripts/space-agent-context.ts reads the same over stored turns.
+    await this.quietly(async () => {
+      const { error, ...stats } = turnContextStats(reduceTurn(await repo.read(turnId)));
+      env.log('turn', { spaceId: space.id, turnId, ...stats, ...(error ? { error: error.slice(0, 200) } : {}) });
+    }, undefined);
+    return { turnId, outcome };
   }
 
   /**
