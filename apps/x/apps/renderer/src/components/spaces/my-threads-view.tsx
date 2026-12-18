@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Archive, Users } from 'lucide-react'
+import { Archive, CheckCheck, Users } from 'lucide-react'
 import { THREAD_KIND_ICON } from '@/lib/spaces-thread-kind'
 import type { spaces } from '@x/shared'
 import { messageUrl } from '@x/shared/dist/spaces.js'
@@ -8,7 +8,9 @@ import { useSpaceNames } from '@/hooks/use-spaces'
 import { useOrgRoster } from '@/hooks/use-space-members'
 import { useThreadsPreference } from '@/hooks/use-threads-view-memory'
 import { Segmented } from '@/components/kit/segmented'
-import { TextButton } from '@/components/kit/button'
+import { Button, TextButton } from '@/components/kit/button'
+import { ACTIVITY_DESCRIPTION } from '@/components/spaces/activity-tabs'
+import { loadUnread } from '@/lib/spaces-read-state'
 import { ParticipantFilter, SpaceFilter, ThreadList, participantsOf, type ThreadItem } from '@/components/spaces/thread-list'
 import { copySpacesLink } from '@/lib/spaces-copy-link'
 import { invokeSpace } from '@/lib/spaces-invoke'
@@ -47,10 +49,10 @@ function matches(thread: spaces.ThreadListing, kind: Kind, selfMemberId: string)
 
 const list = (raw: string | null) => raw?.split(',').filter(Boolean) ?? []
 
-export function MyThreadsView({ org, active = true, onOpenThread, switcher }: {
+export function MyThreadsView({ org, active = true, onOpenThread, tabs }: {
     org: OrgWithSpaces
-    /** Activity's New for you / All threads switch (2026-12-18): with it, this page is Activity's second half and is titled so. */
-    switcher?: ReactNode
+    /** Activity's What's new / All threads tabs (activity-tabs.tsx, 2026-12-18): with them this is the Activity page's second half, under its title. */
+    tabs?: ReactNode
     active?: boolean
     onOpenThread: (spaceId: string, rootMessageId: string) => void
 }) {
@@ -112,6 +114,22 @@ export function MyThreadsView({ org, active = true, onOpenThread, switcher }: {
         status: t.status,
     }))
 
+    // Activity's "Mark all read" (activity-view.tsx), here too so the page's header is the same on both tabs (2026-12-18).
+    const [clearing, setClearing] = useState(false)
+    const markAllRead = async () => {
+        if (clearing) return
+        setClearing(true)
+        try {
+            await invokeSpace('spaces:readAll', { orgId: org.id })
+            await loadUnread(org.id, org.memberId)
+            await refreshMyThreads(org.id)
+        } catch (err) {
+            toast.error(err instanceof Error ? err.message : 'Could not mark everything read')
+        } finally {
+            setClearing(false)
+        }
+    }
+
     /** One change to a thread, then both lists again. */
     const act = async (item: ThreadItem, run: () => Promise<unknown>, failure: string) => {
         setPending(`${item.spaceId}/${item.rootMessageId}`)
@@ -128,10 +146,15 @@ export function MyThreadsView({ org, active = true, onOpenThread, switcher }: {
         act(item, () => invokeSpace('spaces:manageTopic', { orgId: org.id, spaceId: item.spaceId, topicId: item.topic!.id, action }), 'Could not update the discussion')
 
     return (
-        <Page label="Your threads" title={switcher ? 'Activity' : 'Threads'} count={rows.length}
-            description="Threads you started or follow, in every space. Start a session with /session and a title in any message box."
+        <Page label="Your threads" title={tabs ? 'Activity' : 'Threads'} {...(tabs ? {} : { count: rows.length })}
+            description={tabs ? ACTIVITY_DESCRIPTION : 'Every thread you started or follow, newest first.'}
+            {...(tabs ? { actions: (
+                <Button variant="outline" size="sm" onClick={() => void markAllRead()} disabled={clearing} tooltip="Mark everything read — every space, thread and reaction">
+                    <CheckCheck className="size-4" /> Mark all read
+                </Button>
+            ) } : {})}
             toolbar={<>
-                {switcher}
+                {tabs}
                 <Segmented label="Show threads" value={kind} options={KINDS} onChange={setKind} />
                 <Segmented label="Show" value={state} onChange={setState}
                     options={[{ value: 'active', label: 'Active' }, { value: 'archived', label: 'Archived', count: archivedCount }]} />

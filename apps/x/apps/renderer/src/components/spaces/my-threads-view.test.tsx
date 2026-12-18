@@ -132,9 +132,12 @@ describe('your threads', () => {
         expect(invoke).toHaveBeenCalledWith('spaces:myThreads', { orgId: 'org', archived: true })
     })
 
-    it('is the All threads half of Activity when reached from Activity (2026-12-18: one sidebar row)', () => {
-        render(<MyThreadsView org={org} onOpenThread={vi.fn()} switcher={<button type="button">New for you</button>} />)
+    it('is the All threads half of Activity when given its tabs (2026-12-18: one sidebar row, one page)', async () => {
+        render(<MyThreadsView org={org} onOpenThread={vi.fn()} tabs={<button type="button">What’s new</button>} />)
         expect(screen.getByText('Activity')).toBeInTheDocument()
-        expect(screen.getByRole('button', { name: 'New for you' })).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: 'What’s new' })).toBeInTheDocument()
+        // The header is Activity's on both tabs, Mark all read included.
+        fireEvent.click(screen.getByRole('button', { name: /Mark all read/ }))
+        await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:readAll', { orgId: 'org' }))
     })
 })

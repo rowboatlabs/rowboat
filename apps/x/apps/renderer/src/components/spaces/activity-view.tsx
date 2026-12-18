@@ -14,6 +14,7 @@ import { useMyThreads } from '@/lib/spaces-my-threads'
 import { getSpaceReadState, getThreadFollowState, loadUnread, markStreamRead, markThreadRead, useReadStateVersion } from '@/lib/spaces-read-state'
 import { toast } from '@/components/kit/toast'
 import { targetOf, type ActivityTarget } from '@/lib/spaces-activity'
+import { ACTIVITY_DESCRIPTION } from '@/components/spaces/activity-tabs'
 import { ActivityConversationRow } from '@/components/spaces/activity-conversation-row'
 export type { ActivityTarget } from '@/lib/spaces-activity'
 import { cn } from '@/lib/utils'
@@ -55,10 +56,10 @@ const RELOAD_DEBOUNCE_MS = 1_000
 
 type Page = spaces.SpacesActivityPage
 
-export function ActivityView({ org, active = true, onOpenMessage, switcher }: {
+export function ActivityView({ org, active = true, onOpenMessage, tabs: halves }: {
     org: OrgWithSpaces
-    /** The page's New for you / All threads switch, when Threads is reached from here (2026-12-18). */
-    switcher?: ReactNode
+    /** The page's What's new / All threads tabs (activity-tabs.tsx, 2026-12-18). */
+    tabs?: ReactNode
     /** False while kept mounted but hidden — no marking seen, no reloads. */
     active?: boolean
     onOpenMessage: (target: ActivityTarget) => void
@@ -220,7 +221,7 @@ export function ActivityView({ org, active = true, onOpenMessage, switcher }: {
         <Page
             label="Activity"
             title="Activity"
-            description="Conversations with something new for you, newest first."
+            description={halves ? ACTIVITY_DESCRIPTION : 'Conversations with something new for you, newest first.'}
             actions={<>
                 <IconButton variant="ghost" size="lg" onClick={() => void load()} tooltip="Refresh" label="Refresh">
                     <RefreshCw className={cn('size-4', loading && 'animate-spin')} />
@@ -230,7 +231,7 @@ export function ActivityView({ org, active = true, onOpenMessage, switcher }: {
                 </Button>
             </>}
             toolbar={<>
-                {switcher}
+                {halves}
                 <Segmented label="Show" value={tab} options={tabs} onChange={setTab} />
                 <label htmlFor={unreadId} className="ml-auto flex cursor-pointer select-none items-center gap-2 text-sm text-muted-foreground">
                     Unread only
