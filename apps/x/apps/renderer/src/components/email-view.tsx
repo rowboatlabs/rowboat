@@ -8,6 +8,7 @@ import type { blocks } from '@x/shared'
 import { cn } from '@/lib/utils'
 import { toast } from '@/components/kit/toast'
 import { formatSnoozeTime } from '@/lib/email-snooze'
+import { instantSearch, mergeSearchResults } from '@/lib/email-instant-search'
 import { expandSnippet, firstNameOf, semicolonOpensSnippets, snippetHtml } from '@/lib/email-snippets'
 import { SnippetPalette } from '@/components/email-snippet-palette'
 import { SnoozePicker } from '@/components/email-snooze-picker'
@@ -1240,6 +1241,11 @@ const ComposeBox = memo(function ComposeBox({
   // Ref so the Tiptap keydown handler (captured once at editor creation)
   // always calls the latest send closure; assigned below sendInGmail.
   const sendRef = useRef<() => void>(() => {})
+  // Escape in the body (2026-12-18): ProseMirror's base keymap takes Escape
+  // (select parent node), so it never reached the inline composer's close.
+  // That was rare while the body needed a click; with `r` focusing it, it is
+  // every reply. True when the composer handled it.
+  const escapeRef = useRef<() => boolean>(() => false)
 
   // Snippets (2026-12-18): `;` at the start of a word, Mod+; anywhere in the
   // composer, or the toolbar button opens the palette. A `;` that opened it
@@ -1273,6 +1279,7 @@ const ComposeBox = memo(function ComposeBox({
           sendRef.current()
           return true
         }
+        if (event.key === 'Escape' && escapeRef.current()) return true
         if (event.key === ';' && !event.metaKey && !event.ctrlKey && !event.altKey && !event.isComposing) {
           const { $from, empty } = view.state.selection
           if (empty && semicolonOpensSnippets($from.parent.textBetween(0, $from.parentOffset, undefined, '\ufffc'))) {
@@ -1284,6 +1291,9 @@ const ComposeBox = memo(function ComposeBox({
       },
     },
     content: initialContent,
+    // `r` and `a` (2026-12-18): the reply body takes the cursor at once, so
+    // typing starts with no click. New mail and forwards start in To instead.
+    autofocus: mode === 'reply' || mode === 'replyAll' ? 'start' : false,
   })
 
   const [linkOpen, setLinkOpen] = useState(false)
@@ -1749,6 +1759,13 @@ const ComposeBox = memo(function ComposeBox({
     }
   }
   sendRef.current = () => { void sendInGmail() }
+  // The modal composer closes through Radix's own Escape; the inline one here.
+  escapeRef.current = () => {
+    if (isModal) return false
+    if (linkOpen) cancelLink()
+    else handleClose()
+    return true
+  }
 
   const insertSnippet = (snippet: blocks.EmailSnippet) => {
     setSnippetsOpen(false)
@@ -2822,6 +2839,9 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
   const [editingDraft, setEditingDraft] = useState<GmailThread | null>(null)
   // Server-side search across the whole Gmail mailbox (results indexed locally).
   const [searchResults, setSearchResults] = useState<GmailThread[]>([])
+  // The query searchResults answer, so a previous query's results never mix
+  // into the instant hits for the current one.
+  const [searchResultsQuery, setSearchResultsQuery] = useState('')
   const [searching, setSearching] = useState(false)
   const [searchError, setSearchError] = useState<string | null>(null)
   const searchEpoch = useRef(0)
@@ -2916,6 +2936,7 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
     const epoch = searchEpoch.current
     if (!q) {
       setSearchResults([])
+      setSearchResultsQuery('')
       setSearchError(null)
       setSearching(false)
       return
@@ -2928,6 +2949,7 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
         if (searchEpoch.current !== epoch) return
         setSearchError(res.error ?? null)
         setSearchResults(res.threads ?? [])
+        setSearchResultsQuery(q)
       } catch (err) {
         if (searchEpoch.current === epoch) setSearchError(err instanceof Error ? err.message : String(err))
       } finally {
@@ -3545,10 +3567,18 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
   const visibleOther = useMemo(() => filterThreads(other.threads), [other.threads, filterThreads])
   const visibleDrafts = useMemo(() => filterThreads(drafts), [drafts, filterThreads])
   const visibleSnoozed = useMemo(() => filterThreads(snoozed), [snoozed, filterThreads])
-  const visibleSearchResults = useMemo(
-    () => (pendingThreadIds.size ? searchResults.filter((t) => !pendingThreadIds.has(t.threadId)) : searchResults),
-    [searchResults, pendingThreadIds],
+  // Instant search (2026-12-18): the loaded inbox, ranked on every keystroke
+  // (lib/email-instant-search), with the full-mailbox results for the same
+  // query added after them when they arrive.
+  const trimmedQuery = query.trim()
+  const instantHits = useMemo(
+    () => (trimmedQuery ? instantSearch([...important.threads, ...other.threads], trimmedQuery) : []),
+    [trimmedQuery, important.threads, other.threads],
   )
+  const visibleSearchResults = useMemo(() => {
+    const merged = mergeSearchResults(instantHits, searchResultsQuery === trimmedQuery ? searchResults : [])
+    return pendingThreadIds.size ? merged.filter((t) => !pendingThreadIds.has(t.threadId)) : merged
+  }, [instantHits, searchResults, searchResultsQuery, trimmedQuery, pendingThreadIds])
 
   // Split "Important" into what still needs the user vs. what they've already
   // answered and are waiting on. Derived per render from the messages — thread
@@ -3896,6 +3926,28 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
 
   const closeThread = useCallback(() => setSelectedThreadId(null), [])
 
+  // From the search field (2026-12-18): ↓ steps into the results so j/k take
+  // over, Enter opens the top result, and Escape clears the search and leaves
+  // the field, back to the inbox with the list keys live.
+  const onSearchKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (event.nativeEvent.isComposing) return
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      event.stopPropagation()
+      setQuery('')
+      event.currentTarget.blur()
+      return
+    }
+    if (!trimmedQuery || visibleList.length === 0) return
+    if (event.key === 'ArrowDown' || event.key === 'Enter') {
+      event.preventDefault()
+      event.currentTarget.blur()
+      const first = visibleList[0]
+      setFocusedThreadId(rowIdOf(first))
+      if (event.key === 'Enter') openThread(first)
+    }
+  }
+
   const renderRow = (
     thread: GmailThread,
     section: 'important' | 'other' | null = null,
@@ -3994,7 +4046,9 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             onClear={() => setQuery('')}
+            onKeyDown={onSearchKeyDown}
             placeholder="Search all mail"
+            trailing={!query && <Keys keys={['/']} />}
           />
           {/* Inbox vs Drafts moved to the filter rail — the topbar keeps only
               the icon actions. */}
@@ -4028,7 +4082,10 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
               <section className="gmail-section">
                 <div className="gmail-list-header">
                   <span>Search results</span>
-                  <span>{visibleSearchResults.length} thread{visibleSearchResults.length === 1 ? '' : 's'}</span>
+                  <span>
+                    {visibleSearchResults.length} thread{visibleSearchResults.length === 1 ? '' : 's'}
+                    {searching ? ' · searching all mail…' : ''}
+                  </span>
                 </div>
                 {visibleSearchResults.map((t) => renderRow(t))}
               </section>
