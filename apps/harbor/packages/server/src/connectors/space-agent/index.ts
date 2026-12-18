@@ -1,5 +1,5 @@
 import { TurnRuntime } from '@rowboat/agent-runtime/dist/runtime/runtime.js';
-import { DEFAULT_ELISION_POLICY, ElidingContextResolver } from '@rowboat/agent-runtime/dist/runtime/context-elision.js';
+import { DEFAULT_ELISION_POLICY, ElidingContextResolver, OPENCODE_TOOL_RESULT_WINDOW } from '@rowboat/agent-runtime/dist/runtime/context-elision.js';
 import { TurnRepoContextResolver } from '@rowboat/agent-runtime/dist/runtime/context-resolver.js';
 import { EmitterTurnLifecycleBus } from '@rowboat/agent-runtime/dist/runtime/bus.js';
 import { TurnEventHub } from '@rowboat/agent-runtime/dist/runtime/event-hub.js';
@@ -31,11 +31,10 @@ import { StoreTurnRepo } from './turn-store.js';
 // carrying an ever longer transcript.
 //
 // What a turn carries of its tool results is bounded (2026-12-17, "rowboat
-// harness" in rowboat): a long result is sent as its head and tail, and a large
-// result from an earlier turn of the chain as a short preview, as the
-// desktop has trimmed them since before the loop was shared. Both notes
-// point at read_tool_result (tools.ts), which reads the rest from the
-// turn's record.
+// harness" in rowboat): a long result is sent as its head and tail, and
+// large results from turns well back in the chain as short previews (which
+// ones is opencode's rule, ELISION below). Both notes point at
+// read_tool_result (tools.ts), which reads the rest from the turn's record.
 //
 // Wake-ups (2026-12-05, "space agent schedule" in rowboat): the agent is
 // also started by its space's calendar. The org's worker (wake-ups.ts)
@@ -51,8 +50,10 @@ const LIST_EVERY_MS = 60_000;
 const MAX_CHAINED_TURNS = 20;
 const MAX_MODEL_CALLS = 50;
 const ACTIVITY_EVERY_MS = 5_000;
-// The desktop's defaults, with the note pointing at read_tool_result, which this agent always has.
-const ELISION = { ...DEFAULT_ELISION_POLICY, toolResultsReadable: true };
+// Which earlier tool results are trimmed is opencode's rule (2026-12-18, Arjun: "why not just match
+// hermes (or opencode)?"): the last two turns' stay whole, then the newest 40,000 tokens of output,
+// and older ones go in batches. A trimmed one's note points at read_tool_result, which this agent always has.
+const ELISION = { ...DEFAULT_ELISION_POLICY, toolResultsReadable: true, toolResultWindow: OPENCODE_TOOL_RESULT_WINDOW };
 
 interface ThreadRecord {
   lastTurnId?: string;
@@ -240,7 +241,7 @@ class SpaceAgentConnector implements RunningConnector {
       modelRegistry: this.models.registry(credential),
       toolRegistry: tools.registry,
       // Harbor keeps no compacted context: the chain is cut instead (MAX_CHAINED_TURNS).
-      // Earlier turns' large tool results are trimmed on the way in (2026-12-17).
+      // Older turns' large tool results are trimmed on the way in (2026-12-17; by opencode's rule since 2026-12-18).
       contextResolver: new ElidingContextResolver({ inner: new TurnRepoContextResolver({ turnRepo: repo }), loadPolicy: () => ELISION }),
       // Every tool already answers to Harbor's policy as this agent, and a change to the world
       // outside (a connected app, a new agent) raises its own card for a person: nothing more to ask.

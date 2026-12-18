@@ -23,7 +23,8 @@ import { READ_TOOL_RESULT_TOOL_NAME } from "./tool-results.js";
 //   - Tool results: large tool outputs from earlier turns (skill loads, file
 //     reads, HTTP fetches) dominate resent context; the model rarely needs
 //     them verbatim and can read the stored result or re-run the tool when
-//     it does.
+//     it does. Which ones, and when, is the policy's: every large one at
+//     once (the desktop), or those aged out of a window (Harbor).
 //   - Inline images: video-mode webcam and screen-share frames matter for
 //     the response they were captured for; afterwards the assistant's own
 //     text carries the takeaway, and fresh frames arrive with every new call
@@ -52,6 +53,97 @@ export interface ElisionPolicy {
     // Hermes's pointer says the same: "do NOT re-request the same data"),
     // so a host sets this once its agents have the tool (2026-12-17).
     toolResultsReadable?: boolean;
+    // Which earlier results are trimmed. Absent, every one over the
+    // threshold is, as soon as its turn ends: the desktop's rule since
+    // before the loop was shared. Set, only those that have aged out of this
+    // window are (clearedToolResults below).
+    toolResultWindow?: ToolResultWindow;
+}
+
+// opencode's rule for old tool results (its `prune`, v1.0 to v1.4), which
+// Harbor's space agent follows (2026-12-18, "rowboat harness" in rowboat,
+// Arjun: "why not just match hermes (or opencode)?"). The threshold rule
+// trimmed a result the moment its turn ended, so the agent re-read what it
+// had read one turn before; no other harness does that.
+//   - the results of the last `protectTurns` turns are never touched,
+//   - of older ones, the newest `protectTokens` of output stay whole,
+//   - the rest are cleared only when that frees more than `minimumTokens`,
+//     so clearing comes in batches and the bytes sent, which a provider's
+//     prefix cache keys on, change that seldom.
+// Hermes keeps every result whole until it compacts, and shrinks old ones
+// as compaction's first step; that is the shape to move to once this loop
+// compacts (plans/harness-context-and-memory.md rows 7 and 8).
+export interface ToolResultWindow {
+    protectTurns: number;
+    protectTokens: number;
+    minimumTokens: number;
+}
+
+// opencode's own numbers: PRUNE_PROTECT, PRUNE_MINIMUM, and its `turns < 2`.
+export const OPENCODE_TOOL_RESULT_WINDOW: ToolResultWindow = {
+    protectTurns: 2,
+    protectTokens: 40_000,
+    minimumTokens: 20_000,
+};
+
+// opencode's Token.estimate: four characters to a token.
+const estimateTokens = (text: string): number => Math.round(text.length / 4);
+
+/**
+ * The tool results a window has cleared, as indexes into `messages` (the
+ * turns before the one about to run, oldest first).
+ *
+ * opencode runs its prune after each turn and marks what it clears, so a
+ * cleared result stays cleared and the next prune counts only what is newer.
+ * Nothing is marked here: the same marks are worked out by replaying that
+ * prune after each turn in order. The answer for the first N turns is then
+ * a function of those turns alone, and a longer conversation only adds to
+ * it, so the bytes sent for an earlier stretch never change twice.
+ */
+export function clearedToolResults(
+    messages: Array<z.infer<typeof ConversationMessage>>,
+    window: ToolResultWindow,
+): Set<number> {
+    const cleared = new Set<number>();
+    // A turn starts at each user message, as opencode counts them.
+    const turnStarts: number[] = [];
+    messages.forEach((message, index) => {
+        if (message.role === "user") {
+            turnStarts.push(index);
+        }
+    });
+    for (let turn = 0; turn < turnStarts.length; turn++) {
+        // After this turn: everything from the start of the oldest
+        // protected turn on is left alone.
+        const protectedFrom = turnStarts[turn - (window.protectTurns - 1)];
+        if (protectedFrom === undefined) {
+            continue;
+        }
+        let total = 0;
+        let freed = 0;
+        const candidates: number[] = [];
+        for (let index = protectedFrom - 1; index >= 0; index--) {
+            const message = messages[index];
+            if (message?.role !== "tool") {
+                continue;
+            }
+            if (cleared.has(index)) {
+                break;
+            }
+            const estimate = estimateTokens(message.content);
+            total += estimate;
+            if (total > window.protectTokens) {
+                freed += estimate;
+                candidates.push(index);
+            }
+        }
+        if (freed > window.minimumTokens) {
+            for (const index of candidates) {
+                cleared.add(index);
+            }
+        }
+    }
+    return cleared;
 }
 
 // Threshold rationale: ~2,500 chars ≈ 600 tokens. Observed sessions show
@@ -76,11 +168,17 @@ export function elideHistoricToolResults(
     messages: Array<z.infer<typeof ConversationMessage>>,
     thresholdChars: number,
     readable = false,
+    window?: ToolResultWindow,
 ): Array<z.infer<typeof ConversationMessage>> {
-    return messages.map((message) => {
+    // With a window, only what it has cleared is trimmed. A cleared result
+    // at or under the threshold stays as it is: the preview and its note
+    // would be no shorter (opencode swaps in a fixed line whatever the size).
+    const cleared = window ? clearedToolResults(messages, window) : undefined;
+    return messages.map((message, index) => {
         if (
             message.role !== "tool" ||
-            message.content.length <= thresholdChars
+            message.content.length <= thresholdChars ||
+            (cleared !== undefined && !cleared.has(index))
         ) {
             return message;
         }
@@ -189,6 +287,7 @@ export class ElidingContextResolver implements IContextResolver {
                 prefix,
                 policy.toolResultThresholdChars,
                 policy.toolResultsReadable === true,
+                policy.toolResultWindow,
             );
         }
         if (policy.images) {

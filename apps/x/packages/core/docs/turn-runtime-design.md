@@ -461,7 +461,16 @@ pointing at the still-readable file. The durable log is untouched; only the
 transmitted bytes change. For a host whose agents have `read_tool_result`
 (below; policy `toolResultsReadable`, set by Harbor's space agent), the tool
 result placeholder points at that tool instead of at re-running the tool,
-which is wrong for a tool that changes something or waits.
+which is wrong for a tool that changes something or waits. Which earlier
+results are trimmed is also the policy's (`toolResultWindow`, 2026-12-18):
+absent, every one over the threshold, as soon as its turn ends (the
+desktop); set, opencode's rule (Harbor's space agent), under which the last
+two turns' results are untouched, the newest 40,000 tokens of older output
+stay whole, and the rest are cleared only when that frees more than 20,000.
+opencode marks what it clears; here the same marks are worked out by
+replaying its prune after each turn of the prefix, so the answer for a
+stretch of turns is a function of those turns alone and its bytes change
+once.
 Elision is a pure function of each message, so resolved prefixes stay
 byte-stable across calls (provider prefix caches keep working), and the
 current turn's own messages never pass through the resolver, so in-flight

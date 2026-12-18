@@ -4,6 +4,8 @@ import type { TurnContext, TurnEvent } from "../turns.js";
 import {
     DEFAULT_ELISION_POLICY,
     ElidingContextResolver,
+    OPENCODE_TOOL_RESULT_WINDOW,
+    clearedToolResults,
     elideHistoricImages,
     elideHistoricMiddlePaneContent,
     elideHistoricToolResults,
@@ -233,6 +235,70 @@ describe("elideHistoricToolResults", () => {
     });
 });
 
+// A conversation of turns, each a user message, one tool result per size
+// given (in characters), and a closing assistant message.
+function turnsOf(sizes: number[][]) {
+    return sizes.flatMap((results, turn) => [
+        user(`turn ${turn + 1}`),
+        ...results.map((chars, i) => ({
+            role: "tool" as const,
+            content: "x".repeat(chars),
+            toolCallId: `t${turn + 1}-${i}`,
+            toolName: "fetch",
+        })),
+        assistant(`done ${turn + 1}`),
+    ]);
+}
+
+// Which turns' results a window has cleared, as turn numbers.
+function clearedTurns(sizes: number[][]): number[] {
+    const messages = turnsOf(sizes);
+    const cleared = clearedToolResults(messages, OPENCODE_TOOL_RESULT_WINDOW);
+    return [...new Set([...cleared].map((index) => Number((messages[index] as { toolCallId: string }).toolCallId.slice(1).split("-")[0])))].sort((a, b) => a - b);
+}
+
+describe("clearedToolResults (opencode's rule)", () => {
+    // 40,000 characters is 10,000 tokens by opencode's estimate.
+    const each = (turns: number) => Array.from({ length: turns }, () => [40_000]);
+
+    it("never touches the results of the last two turns", () => {
+        // 200,000 characters is 50,000 tokens: over everything the window keeps.
+        expect(clearedTurns([[200_000], [200_000]])).toEqual([]);
+        expect(clearedTurns([[200_000], [200_000], [200_000]])).toEqual([1]);
+    });
+
+    it("keeps the newest 40,000 tokens of older output, and clears the rest only once that frees more than 20,000", () => {
+        // Eight turns: six older than the last two, 60,000 tokens. 20,000 could go, which is not more than 20,000.
+        expect(clearedTurns(each(8))).toEqual([]);
+        // Nine: 70,000 older, 30,000 can go.
+        expect(clearedTurns(each(9))).toEqual([1, 2, 3]);
+    });
+
+    it("clears in batches: what is cleared stays so, and nothing more goes until another 20,000 can", () => {
+        expect(clearedTurns(each(10))).toEqual([1, 2, 3]);
+        expect(clearedTurns(each(11))).toEqual([1, 2, 3]);
+        expect(clearedTurns(each(12))).toEqual([1, 2, 3, 4, 5, 6]);
+    });
+
+    it("only ever adds to what is cleared as a conversation grows, so an earlier stretch's bytes change once", () => {
+        for (let turns = 1; turns < 14; turns++) {
+            const now = clearedTurns(each(turns));
+            expect(clearedTurns(each(turns + 1)).slice(0, now.length)).toEqual(now);
+        }
+    });
+
+    it("trims only what the window cleared, and leaves a cleared result under the threshold as it is", () => {
+        const messages = turnsOf([[200_000, 300], [200_000], [200_000], [200_000]]);
+        const elided = elideHistoricToolResults(messages, 2500, true, OPENCODE_TOOL_RESULT_WINDOW);
+        const tools = elided.filter((m) => m.role === "tool");
+        // Turn 1's large result and turn 2's are cleared; turn 1's small one is cleared too and stays as it is.
+        expect(tools.map((m) => m.content.length < 1_000)).toEqual([true, true, true, false, false]);
+        expect(tools[0]?.content).toContain('Read it with read_tool_result (toolCallId "t1-0")');
+        expect(tools[1]?.content).toBe("x".repeat(300));
+        expect(tools[3]?.content).toBe("x".repeat(200_000));
+    });
+});
+
 describe("elideHistoricImages", () => {
     it("replaces image parts with a labeled placeholder, keeping other parts", () => {
         const message = {
@@ -349,6 +415,18 @@ describe("ElidingContextResolver", () => {
             "tool",
             "assistant",
         ]);
+    });
+
+    it("with a window, leaves the last turns' results whole", async () => {
+        const repo = new InMemoryTurnRepo();
+        const output = "x".repeat(5000);
+        repo.seed(toolTurnLog(T1, [], output));
+        const resolved = await resolver(repo, {
+            ...POLICY_OFF,
+            toolResults: true,
+            toolResultWindow: OPENCODE_TOOL_RESULT_WINDOW,
+        }).resolve({ previousTurnId: T1 }, FIXTURE_MODEL);
+        expect(resolved.find((m) => m.role === "tool")?.content).toBe(output);
     });
 
     it("returns the prefix unchanged when the policy is disabled", async () => {

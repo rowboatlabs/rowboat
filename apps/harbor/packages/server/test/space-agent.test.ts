@@ -308,26 +308,37 @@ describe('tool results in context (2026-12-17)', () => {
     expect(seen[2]!.slice(40_860, 40_960) + seen[3]!.split('\n')[1]!.slice(0, 100)).toMatch(/^[\dx \\n]+$/);
   });
 
-  it('on the next mention the earlier result is a preview, and read_tool_result still reads it', async () => {
+  // Which earlier results are trimmed is opencode's rule (2026-12-18): the last two turns' stay as they were sent.
+  it('the earlier result stays as it was for the next two mentions; after that it is a preview, and read_tool_result still reads it', async () => {
+    const earlier = (req: ModelStreamRequest) => (req.messages as unknown as Array<{ role: string; content: string; toolName?: string }>).find((m) => m.role === 'tool' && m.toolName === 'read_asset')!.content;
+    const ask = async (text: string, script: Step[], replies: number) => {
+      models.script = script;
+      await gagan().post(`/v1/spaces/${spaceId}/messages`, { body: `${mention()} ${text}`, threadRoot: root, actingMode: 'direct' });
+      await until(async () => (await thread(root)).filter((m) => m.author.memberId === agent.id).length === replies, `reply ${replies}`);
+    };
     const seen: string[] = [];
-    let earlier = '';
-    models.script = [
+    await ask('what did it start with?', [(req) => (seen.push(earlier(req)), say(req, 'The same.')), end], 2);
+    await ask('and how did it end?', [(req) => (seen.push(earlier(req)), say(req, 'The same.')), end], 3);
+    let page = '';
+    await ask('read it once more', [
       (req) => {
-        earlier = (req.messages as unknown as Array<{ role: string; content: string; toolName?: string }>).find((m) => m.role === 'tool' && m.toolName === 'read_asset')!.content;
+        seen.push(earlier(req));
         return { calls: [{ name: 'read_tool_result', args: { toolCallId: readAssetCall } }] };
       },
       (req) => {
-        seen.push(lastResult(req));
+        page = lastResult(req);
         return say(req, 'Read it again.');
       },
       end,
-    ];
-    await gagan().post(`/v1/spaces/${spaceId}/messages`, { body: `${mention()} what did it start with?`, threadRoot: root, actingMode: 'direct' });
-    await until(async () => (await thread(root)).filter((m) => m.author.memberId === agent.id).length === 2, 'the second reply');
+    ], 4);
 
-    expect(earlier.length).toBeLessThan(1_000);
-    expect(earlier).toContain(`Read it with read_tool_result (toolCallId "${readAssetCall}") if you need the full output now; do not call read_asset again to get it.]`);
-    expect(seen[0]!.startsWith('[read_asset result, characters 0-50000 of ')).toBe(true);
+    // One and two turns on: the head and tail it was sent then, byte for byte.
+    expect(seen[0]).toContain('are left out here to save context');
+    expect(seen[1]).toBe(seen[0]);
+    // Three turns on its turn is no longer one of the last two, and its results are more than the window keeps.
+    expect(seen[2]!.length).toBeLessThan(1_000);
+    expect(seen[2]).toContain(`Read it with read_tool_result (toolCallId "${readAssetCall}") if you need the full output now; do not call read_asset again to get it.]`);
+    expect(page.startsWith('[read_asset result, characters 0-50000 of ')).toBe(true);
   });
 });
 
