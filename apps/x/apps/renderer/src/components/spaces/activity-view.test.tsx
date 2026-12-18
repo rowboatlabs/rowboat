@@ -215,7 +215,9 @@ describe('RecentActivity', () => {
         expect(screen.getByText('done')).toBeTruthy()
         view.rerender(<RecentActivity orgId="other" active={false} onOpenMessage={vi.fn()} />)
         expect(feed.listener).toBeNull()
-        expect(invoke).toHaveBeenCalledTimes(2)
+        // Only this view's own loads: an earlier test's late roster or threads
+        // call can land here on a slow runner (2026-12-18, #1760's CI).
+        expect(invoke.mock.calls.filter(([channel]) => channel === 'spaces:getActivity')).toHaveLength(2)
     })
 
     it('coalesces live events for this org and cleans up pending refreshes', async () => {
