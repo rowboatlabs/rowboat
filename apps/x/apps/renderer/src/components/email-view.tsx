@@ -11,6 +11,7 @@ import { formatSnoozeTime } from '@/lib/email-snooze'
 import { scheduleOptions } from '@/lib/email-schedule'
 import { emailCommands, keyEvents, type EmailCommand } from '@/lib/email-commands'
 import { EmailCommandPalette } from '@/components/email-command-palette'
+import { EmailShortcutsDialog } from '@/components/email-shortcuts-dialog'
 import { instantSearch, mergeSearchResults } from '@/lib/email-instant-search'
 import { expandSnippet, firstNameOf, semicolonOpensSnippets, snippetHtml } from '@/lib/email-snippets'
 import { SnippetPalette } from '@/components/email-snippet-palette'
@@ -2721,83 +2722,6 @@ function EmailInstructionsDialog({ open, onOpenChange, onSaved }: { open: boolea
   )
 }
 
-// One shortcut line: `combo` keys render as adjacent chips (a chord or a
-// two-key sequence); `alt` is an equivalent alternative shown after "or".
-function ShortcutRow({ combo, alt, label }: { combo: string[]; alt?: string[]; label: string }) {
-  return (
-    <div className="flex items-center justify-between gap-4 py-1">
-      <span className="text-base text-muted-foreground">{label}</span>
-      <span className="flex shrink-0 items-center gap-1">
-        <Keys keys={combo} />
-        {alt && (
-          <>
-            <span className="px-0.5 text-sm text-muted-foreground">or</span>
-            <Keys keys={alt} />
-          </>
-        )}
-      </span>
-    </div>
-  )
-}
-
-function ShortcutSection({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <div>
-      <div className="mb-1.5 text-sm text-muted-foreground">{title}</div>
-      {children}
-    </div>
-  )
-}
-
-// The "?" cheat sheet. Static list — keep in sync with the handlers in
-// EmailView, ThreadDetail, and ComposeBox.
-function ShortcutsHelpDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
-  const mod = isMac ? '⌘' : 'Ctrl'
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent size="xl" aria-describedby={undefined} className="font-sans">
-        <DialogTitle className="text-lg font-semibold">Keyboard shortcuts</DialogTitle>
-        <div className="grid grid-cols-1 gap-x-10 gap-y-5 sm:grid-cols-2">
-          <ShortcutSection title="Inbox">
-            <ShortcutRow combo={['J']} alt={['↓']} label="Next thread" />
-            <ShortcutRow combo={['K']} alt={['↑']} label="Previous thread" />
-            <ShortcutRow combo={['Enter']} alt={['O']} label="Open / close thread" />
-            <ShortcutRow combo={['Esc']} label="Close thread / clear search" />
-            <ShortcutRow combo={['E']} label="Archive" />
-            <ShortcutRow combo={['#']} label="Move to trash" />
-            <ShortcutRow combo={['H']} label="Snooze" />
-            <ShortcutRow combo={['Z']} label="Undo archive / trash / snooze" />
-            <ShortcutRow combo={['U']} label="Mark read / unread" />
-            <ShortcutRow combo={['I']} label="Toggle important (teaches the classifier)" />
-            <ShortcutRow combo={['C']} alt={['N']} label="New message" />
-            <ShortcutRow combo={['/']} label="Search" />
-            <ShortcutRow combo={['G', 'I']} label="Go to inbox" />
-            <ShortcutRow combo={['G', 'D']} label="Go to drafts" />
-            <ShortcutRow combo={['G', 'S']} label="Go to snoozed" />
-            <ShortcutRow combo={[mod, 'K']} label="All commands" />
-            <ShortcutRow combo={['?']} label="Keyboard shortcuts" />
-          </ShortcutSection>
-          <div className="flex flex-col gap-5">
-            <ShortcutSection title="Thread">
-              <ShortcutRow combo={['R']} label="Reply" />
-              <ShortcutRow combo={['A']} label="Reply all" />
-              <ShortcutRow combo={['F']} label="Forward" />
-            </ShortcutSection>
-            <ShortcutSection title="Composer">
-              <ShortcutRow combo={[mod, 'Enter']} label="Send" />
-              <ShortcutRow combo={[mod, 'Shift', 'C']} label="Add Cc" />
-              <ShortcutRow combo={[mod, 'Shift', 'B']} label="Add Bcc" />
-              <ShortcutRow combo={[';']} alt={[mod, ';']} label="Insert a snippet" />
-              <ShortcutRow combo={[mod, 'Shift', 'Enter']} label="Send later" />
-              <ShortcutRow combo={['Esc']} label="Close (saves draft)" />
-            </ShortcutSection>
-          </div>
-        </div>
-      </DialogContent>
-    </Dialog>
-  )
-}
-
 const MAX_KEPT_OPEN = 5
 // One undo toast: each archive or delete replaces the last one's.
 const UNDO_TOAST_ID = 'email-undo'
@@ -4508,7 +4432,7 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
         />
       )}
       <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} defaultTab="connections" />
-      <ShortcutsHelpDialog open={helpOpen} onOpenChange={setHelpOpen} />
+      <EmailShortcutsDialog open={helpOpen} onOpenChange={setHelpOpen} />
       <EmailCommandPalette
         commands={paletteCommands}
         returnFocus={paletteReturnFocus}
