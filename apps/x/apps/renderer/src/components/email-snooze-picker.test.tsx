@@ -47,7 +47,7 @@ describe('SnoozePicker', () => {
 
   it('snoozes to a custom time', () => {
     const { onPick } = renderPicker()
-    const field = screen.getByLabelText('Custom snooze time')
+    const field = screen.getByLabelText('Custom time')
     fireEvent.change(field, { target: { value: '2026-12-24T17:30' } })
     fireEvent.click(screen.getByRole('button', { name: 'Snooze' }))
     expect(onPick).toHaveBeenCalledWith(new Date(2026, 11, 24, 17, 30))

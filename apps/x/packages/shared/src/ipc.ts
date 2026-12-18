@@ -181,6 +181,29 @@ const UpdaterStatusSchema = z.object({
   lastCheckedAt: z.number().optional(),
 });
 
+// One email to send: gmail:sendReply's request, and what gmail:scheduleSend
+// queues to send later.
+const SendReplyRequest = z.object({
+  threadId: z.string().min(1).optional(),
+  to: z.string().min(1),
+  cc: z.string().optional(),
+  bcc: z.string().optional(),
+  subject: z.string(),
+  bodyHtml: z.string(),
+  bodyText: z.string(),
+  inReplyTo: z.string().optional(),
+  references: z.string().optional(),
+  attachments: z
+    .array(
+      z.object({
+        filename: z.string(),
+        mimeType: z.string(),
+        contentBase64: z.string(),
+      }),
+    )
+    .optional(),
+});
+
 export const ipcSchemas = {
   'app:getVersions': {
     req: z.null(),
@@ -366,26 +389,7 @@ export const ipcSchemas = {
     res: z.object({}),
   },
   'gmail:sendReply': {
-    req: z.object({
-      threadId: z.string().min(1).optional(),
-      to: z.string().min(1),
-      cc: z.string().optional(),
-      bcc: z.string().optional(),
-      subject: z.string(),
-      bodyHtml: z.string(),
-      bodyText: z.string(),
-      inReplyTo: z.string().optional(),
-      references: z.string().optional(),
-      attachments: z
-        .array(
-          z.object({
-            filename: z.string(),
-            mimeType: z.string(),
-            contentBase64: z.string(),
-          }),
-        )
-        .optional(),
-    }),
+    req: SendReplyRequest,
     res: z.object({
       messageId: z.string().optional(),
       error: z.string().optional(),
@@ -556,6 +560,34 @@ export const ipcSchemas = {
     res: z.object({ ok: z.boolean(), snippet: EmailSnippetSchema.optional(), error: z.string().optional() }),
   },
   'gmail:deleteSnippet': {
+    req: z.object({ id: z.string().min(1) }),
+    res: z.object({ ok: z.boolean(), error: z.string().optional() }),
+  },
+  // Schedule send: a local queue that this machine sends from (core
+  // knowledge/email/scheduled.ts). `payload` is what gmail:sendReply takes.
+  'gmail:scheduleSend': {
+    req: z.object({ payload: SendReplyRequest, sendAt: z.string().min(1), draftId: z.string().optional() }),
+    res: z.object({ ok: z.boolean(), id: z.string().optional(), error: z.string().optional() }),
+  },
+  'gmail:getScheduled': {
+    req: z.object({}),
+    res: z.object({
+      sends: z.array(z.object({
+        id: z.string(),
+        sendAt: z.string(),
+        draftId: z.string().optional(),
+        to: z.string(),
+        subject: z.string(),
+        status: z.enum(['scheduled', 'sending', 'failed']),
+        error: z.string().optional(),
+      })),
+    }),
+  },
+  'gmail:cancelScheduled': {
+    req: z.object({ id: z.string().min(1) }),
+    res: z.object({ ok: z.boolean(), error: z.string().optional() }),
+  },
+  'gmail:retryScheduled': {
     req: z.object({ id: z.string().min(1) }),
     res: z.object({ ok: z.boolean(), error: z.string().optional() }),
   },

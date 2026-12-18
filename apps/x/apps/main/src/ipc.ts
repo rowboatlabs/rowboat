@@ -161,6 +161,8 @@ import { runLiveNoteAgent } from '@x/core/dist/knowledge/live-note/runner.js';
 import { listImportantThreads, listEverythingElseThreads, listSnoozedThreads, saveMessageBodyHeight, setThreadImportance, setThreadCategory } from '@x/core/dist/knowledge/email/store.js';
 import { snoozeThread, unsnoozeThread } from '@x/core/dist/knowledge/email/snooze.js';
 import { listSnippets, saveSnippet, deleteSnippet } from '@x/core/dist/knowledge/email/snippets.js';
+import { scheduleSend, listScheduledSends, cancelScheduledSend, retryScheduledSend } from '@x/core/dist/knowledge/email/scheduled.js';
+import { getActiveEmailProviderId } from '@x/core/dist/knowledge/email/active-provider.js';
 import { triggerEmailSync, sendThreadReply, saveThreadDraft, deleteThreadDraft, listDraftThreads, searchThreads, archiveThread, archiveCategoryThreads, trashThread, markThreadRead, downloadAttachment, getAccountEmail, getAccountName, getConnectionStatus as getEmailConnectionStatus, searchSentContacts, warmSentContacts } from '@x/core/dist/knowledge/email/dispatcher.js';
 import { loadEmailInstructions, saveEmailInstructions } from '@x/core/dist/knowledge/email_instructions.js';
 import { getEmailLabels, syncCustomLabelsFromInstructions } from '@x/core/dist/knowledge/email_labels.js';
@@ -1403,6 +1405,23 @@ export function setupIpcHandlers() {
     },
     'gmail:deleteSnippet': async (_event, args) => {
       return deleteSnippet(args.id);
+    },
+    'gmail:scheduleSend': async (_event, args) => {
+      const result = scheduleSend({ ...args, provider: await getActiveEmailProviderId() });
+      return result.ok ? { ok: true, id: result.send.id } : result;
+    },
+    'gmail:getScheduled': async () => {
+      return {
+        sends: listScheduledSends().map((s) => ({
+          id: s.id, sendAt: s.sendAt, draftId: s.draftId, to: s.payload.to, subject: s.payload.subject, status: s.status, error: s.error,
+        })),
+      };
+    },
+    'gmail:cancelScheduled': async (_event, args) => {
+      return cancelScheduledSend(args.id);
+    },
+    'gmail:retryScheduled': async (_event, args) => {
+      return retryScheduledSend(args.id);
     },
     'gmail:markThreadRead': async (_event, args) => {
       return markThreadRead(args.threadId, args.read);

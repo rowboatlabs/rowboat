@@ -22,7 +22,7 @@ describe('emailCommands', () => {
   })
 
   it('offers only the composer’s commands while typing', () => {
-    expect(ids({ inComposer: true, hasTarget: true, threadOpen: true })).toEqual(['snippet', 'app-search'])
+    expect(ids({ inComposer: true, hasTarget: true, threadOpen: true })).toEqual(['snippet', 'schedule', 'app-search'])
   })
 
   it('flips labels to the target’s state, and finds important by "star"', () => {
