@@ -7,6 +7,8 @@ import Placeholder from '@tiptap/extension-placeholder'
 import type { blocks } from '@x/shared'
 import { cn } from '@/lib/utils'
 import { toast } from '@/components/kit/toast'
+import { formatSnoozeTime } from '@/lib/email-snooze'
+import { SnoozePicker } from '@/components/email-snooze-picker'
 import { createPendingThreadActions, neighbourAfterRemoval, UNDO_WINDOW_MS, type PendingThreadAction, type ThreadActionKind } from '@/lib/email-undo'
 import * as analytics from '@/lib/analytics'
 import { prepareEmailHtml, splitPlainTextQuote, stripQuotedReplyText, QUOTED_CLASS } from '@/lib/email-quotes'
@@ -142,7 +144,8 @@ function withDateDividers(threads: GmailThread[], renderThread: (thread: GmailTh
   const out: ReactNode[] = []
   let prev: DateBucket | null = null
   threads.forEach((thread, index) => {
-    const bucket = dateBucketOf(latestMessage(thread)?.date || thread.date)
+    // A thread back from snooze sits where it woke, so it is dated by that.
+    const bucket = dateBucketOf(thread.snoozeWokeAt || latestMessage(thread)?.date || thread.date)
     if (bucket !== prev) {
       prev = bucket
       // Keyed by position too: threads arrive newest-first, but a stray
@@ -2344,6 +2347,7 @@ const ThreadRow = memo(function ThreadRow({
   onMarkRead,
   onArchive,
   onTrash,
+  onSnooze,
   onSetImportance,
   onHoverIn,
   onHoverOut,
@@ -2369,6 +2373,7 @@ const ThreadRow = memo(function ThreadRow({
   onMarkRead: (threadId: string, read?: boolean) => Promise<void>
   onArchive: (threadId: string) => Promise<void>
   onTrash: (threadId: string) => Promise<void>
+  onSnooze?: (threadId: string) => void
   onSetImportance: (threadId: string, importance: 'important' | 'other') => Promise<void>
   onHoverIn: (thread: GmailThread) => void
   onHoverOut: () => void
@@ -2403,6 +2408,7 @@ const ThreadRow = memo(function ThreadRow({
         onSetCategory={onSetCategory}
         onArchive={onArchive}
         onTrash={onTrash}
+        onSnooze={onSnooze}
       >
         <div
           className={cn('gmail-row-shell', isSelected && 'gmail-row-shell-selected')}
@@ -2597,7 +2603,8 @@ function ShortcutsHelpDialog({ open, onOpenChange }: { open: boolean; onOpenChan
             <ShortcutRow combo={['Esc']} label="Close thread / clear search" />
             <ShortcutRow combo={['E']} label="Archive" />
             <ShortcutRow combo={['#']} label="Move to trash" />
-            <ShortcutRow combo={['Z']} label="Undo archive / trash" />
+            <ShortcutRow combo={['H']} label="Snooze" />
+            <ShortcutRow combo={['Z']} label="Undo archive / trash / snooze" />
             <ShortcutRow combo={['U']} label="Mark read / unread" />
             <ShortcutRow combo={['I']} label="Toggle important (teaches the classifier)" />
             <ShortcutRow combo={['C']} alt={['N']} label="New message" />
@@ -2724,7 +2731,7 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
   // (threads with a classifier-drafted reply, across both sections), or
   // Everything else only. Purely a render subset — both sections stay loaded
   // either way.
-  const [inboxFilter, setInboxFilter] = useState<'all' | 'important' | 'reply-ready' | 'other'>('all')
+  const [inboxFilter, setInboxFilter] = useState<'all' | 'important' | 'reply-ready' | 'other' | 'snoozed'>('all')
   // Filter rail collapse, persisted like the Spaces rail.
   const [railOpen, setRailOpen] = useState(() => localStorage.getItem('email:railOpen') !== '0')
   const toggleRail = useCallback(() => {
@@ -2793,11 +2800,29 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
   const listModeRef = useRef<string | null>(null)
   // Timestamp of a pending "g" for the two-key g→i / g→d sequences.
   const gPendingRef = useRef(0)
+  // Threads snoozed right now (core knowledge/email/snooze.ts), soonest wake
+  // first, for the Snoozed view and the wake timer.
+  const [snoozed, setSnoozed] = useState<GmailThread[]>([])
+  // The thread the `h` picker is open for.
+  const [snoozeTarget, setSnoozeTarget] = useState<{ threadId: string; snoozedUntil?: string } | null>(null)
+  const loadSnoozed = useCallback(async () => {
+    try {
+      const res = await window.ipc.invoke('gmail:getSnoozed', {})
+      setSnoozed(res.threads ?? [])
+    } catch (err) {
+      console.warn('[Email] snoozed list failed:', err)
+    }
+  }, [])
   // Archived or deleted rows still inside their undo window (lib/email-undo):
   // kept in state, left out of every list.
   const [pendingThreadIds, setPendingThreadIds] = useState<ReadonlySet<string>>(() => new Set())
   // Read by the archive/delete callbacks at call time, so they stay stable.
   const selectedThreadIdRef = useRef<string | null>(null)
+  const snoozedRef = useRef<GmailThread[]>([])
+  // Reloads the inbox now, even with a thread open (the live reload waits for
+  // it to close): unsnooze is the user's own act, so its result shows at once.
+  // reloadFirstPage is declared further down; the ref reaches it.
+  const reloadInboxRef = useRef<() => void>(() => {})
   const visibleListRef = useRef<GmailThread[]>([])
   // Rows currently animating out (archive/trash/draft-delete in flight).
   const [leavingThreadIds, setLeavingThreadIds] = useState<ReadonlySet<string>>(() => new Set())
@@ -2933,6 +2958,7 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
     setImportant(filterSection)
     setOther(filterSection)
     setSearchResults((prev) => prev.filter((t) => t.threadId !== threadId))
+    setSnoozed((prev) => prev.filter((t) => t.threadId !== threadId))
     setSelectedThreadId((current) => (current === threadId ? null : current))
     setOpenedThreadIds((prev) => prev.filter((id) => id !== threadId))
   }, [])
@@ -3043,16 +3069,20 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
   // `z` or the toast's Undo can bring the row back. Held rows stay in state,
   // hidden by pendingThreadIds, so undo restores them where they were.
   const commitThreadAction = useCallback(async (action: PendingThreadAction) => {
-    const verb = action.kind === 'archive' ? 'Archive' : 'Delete'
+    const verb = action.kind === 'archive' ? 'Archive' : action.kind === 'snooze' ? 'Snooze' : 'Delete'
     try {
-      const result = await window.ipc.invoke(
-        action.kind === 'archive' ? 'gmail:archiveThread' : 'gmail:trashThread',
-        { threadId: action.threadId },
-      )
+      const result = action.kind === 'snooze'
+        ? await window.ipc.invoke('gmail:snoozeThread', { threadId: action.threadId, until: action.until ?? '' })
+        : await window.ipc.invoke(
+          action.kind === 'archive' ? 'gmail:archiveThread' : 'gmail:trashThread',
+          { threadId: action.threadId },
+        )
       if (result.ok) {
         if (action.kind === 'archive') analytics.emailArchived()
+        else if (action.kind === 'snooze') analytics.emailSnoozed()
         else analytics.emailTrashed()
         removeThreadFromState(action.threadId)
+        if (action.kind === 'snooze') void loadSnoozed()
         // A flush on unmount lands after the state is gone; drop the thread
         // from the persisted snapshot too, or it comes back on remount.
         const drop = (state: SectionState | null) => state && ({ ...state, threads: state.threads.filter((t) => t.threadId !== action.threadId) })
@@ -3071,7 +3101,7 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
         return next
       })
     }
-  }, [removeThreadFromState])
+  }, [removeThreadFromState, loadSnoozed])
 
   const commitThreadActionRef = useRef(commitThreadAction)
   useLayoutEffect(() => { commitThreadActionRef.current = commitThreadAction }, [commitThreadAction])
@@ -3096,7 +3126,7 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
     return true
   }, [pendingActions])
 
-  const holdThreadAction = useCallback(async (threadId: string, kind: ThreadActionKind) => {
+  const holdThreadAction = useCallback(async (threadId: string, kind: ThreadActionKind, until?: Date) => {
     if (pendingActions.has(threadId)) return
     const wasOpen = selectedThreadIdRef.current === threadId
     const next = wasOpen ? neighbourAfterRemoval(visibleListRef.current, threadId) : null
@@ -3108,8 +3138,11 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
       if (next) openThread(next)
       else setSelectedThreadId(null)
     }
-    pendingActions.add({ threadId, kind, wasOpen })
-    toast(kind === 'archive' ? 'Archived' : 'Moved to trash', {
+    pendingActions.add({ threadId, kind, wasOpen, until: until?.toISOString() })
+    const message = kind === 'archive' ? 'Archived'
+      : kind === 'snooze' && until ? `Snoozed until ${formatSnoozeTime(until, new Date())}`
+      : 'Moved to trash'
+    toast(message, {
       id: UNDO_TOAST_ID,
       duration: UNDO_WINDOW_MS,
       action: { label: 'Undo', onClick: () => { undoLastThreadAction() } },
@@ -3118,6 +3151,32 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
 
   const archiveThreadAction = useCallback((threadId: string) => holdThreadAction(threadId, 'archive'), [holdThreadAction])
   const trashThreadAction = useCallback((threadId: string) => holdThreadAction(threadId, 'trash'), [holdThreadAction])
+  const openSnoozePicker = useCallback((threadId: string) => {
+    const already = snoozedRef.current.find((t) => t.threadId === threadId)
+    setSnoozeTarget({ threadId, snoozedUntil: already?.snoozedUntil })
+  }, [])
+  const pickSnooze = useCallback((until: Date) => {
+    const target = snoozeTarget
+    setSnoozeTarget(null)
+    if (target) void holdThreadAction(target.threadId, 'snooze', until)
+  }, [snoozeTarget, holdThreadAction])
+  const unsnoozeTarget = useCallback(async () => {
+    const target = snoozeTarget
+    setSnoozeTarget(null)
+    if (!target) return
+    try {
+      const result = await window.ipc.invoke('gmail:unsnoozeThread', { threadId: target.threadId })
+      if (!result.ok) {
+        toast.error(`Unsnooze failed: ${result.error ?? 'unknown error'}`)
+        return
+      }
+      setSnoozed((prev) => prev.filter((t) => t.threadId !== target.threadId))
+      reloadInboxRef.current()
+      toast.success('Back in your inbox.')
+    } catch (err) {
+      toast.error(`Unsnooze failed: ${err instanceof Error ? err.message : String(err)}`)
+    }
+  }, [snoozeTarget])
 
   const prefetchedRef = useRef<Set<string>>(new Set())
   const hoverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -3339,9 +3398,17 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
     }, wait)
   }, [doReload])
 
+  useLayoutEffect(() => {
+    reloadInboxRef.current = () => {
+      void reloadFirstPage('important', { silent: true })
+      void reloadFirstPage('other', { silent: true })
+    }
+  }, [reloadFirstPage])
+
   useEffect(() => {
     const cleanup = window.ipc.on('workspace:didChange', (event) => {
-      const matches = (p: string) => p.startsWith('inbox_lists/')
+      // email_snoozes.json decides which cached threads the inbox shows.
+      const matches = (p: string) => p.startsWith('inbox_lists/') || p === 'email_snoozes.json'
       switch (event.type) {
         case 'created':
         case 'changed':
@@ -3424,6 +3491,7 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
   const visibleImportant = useMemo(() => filterThreads(important.threads), [important.threads, filterThreads])
   const visibleOther = useMemo(() => filterThreads(other.threads), [other.threads, filterThreads])
   const visibleDrafts = useMemo(() => filterThreads(drafts), [drafts, filterThreads])
+  const visibleSnoozed = useMemo(() => filterThreads(snoozed), [snoozed, filterThreads])
   const visibleSearchResults = useMemo(
     () => (pendingThreadIds.size ? searchResults.filter((t) => !pendingThreadIds.has(t.threadId)) : searchResults),
     [searchResults, pendingThreadIds],
@@ -3466,7 +3534,7 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
   // field, while a dialog is up, or while the inline reply composer is open.
 
   const listMode: 'search' | 'drafts' | 'inbox' = query.trim() ? 'search' : view === 'drafts' ? 'drafts' : 'inbox'
-  const anyModalOpen = composeOpen || settingsOpen || Boolean(editingDraft) || helpOpen || instructionsOpen
+  const anyModalOpen = composeOpen || settingsOpen || Boolean(editingDraft) || helpOpen || instructionsOpen || snoozeTarget !== null
 
   // Row identity for the focus cursor — must match each row's data-thread-id.
   const rowIdOf = useCallback((thread: GmailThread) => (
@@ -3481,15 +3549,37 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
     if (query.trim()) return visibleSearchResults
     if (view === 'drafts') return visibleDrafts
     if (inboxFilter === 'reply-ready') return visibleReplyReady
+    if (inboxFilter === 'snoozed') return visibleSnoozed
     const importantRows = inboxFilter === 'other' ? [] : [...visibleNeedsYou, ...visibleWaiting]
     const otherRows = inboxFilter === 'important' || other.threads.length === 0 ? [] : visibleOther
     return [...importantRows, ...otherRows]
-  }, [query, visibleSearchResults, view, inboxFilter, visibleDrafts, visibleReplyReady, visibleNeedsYou, visibleWaiting, visibleOther, other.threads.length])
+  }, [query, visibleSearchResults, view, inboxFilter, visibleDrafts, visibleReplyReady, visibleSnoozed, visibleNeedsYou, visibleWaiting, visibleOther, other.threads.length])
 
   useLayoutEffect(() => {
     visibleListRef.current = visibleList
     selectedThreadIdRef.current = selectedThreadId
-  }, [visibleList, selectedThreadId])
+    snoozedRef.current = snoozed
+  }, [visibleList, selectedThreadId, snoozed])
+
+  // The Snoozed list loads on open and whenever the view is chosen. A timer
+  // set for the soonest wake reloads the inbox then, so a woken thread shows
+  // up on top without waiting for the next sync.
+  useEffect(() => { void loadSnoozed() }, [loadSnoozed])
+  useEffect(() => { if (inboxFilter === 'snoozed') void loadSnoozed() }, [inboxFilter, loadSnoozed])
+  const nextWakeMs = useMemo(() => {
+    const times = snoozed.map((t) => Date.parse(t.snoozedUntil ?? '')).filter(Number.isFinite)
+    return times.length ? Math.min(...times) : null
+  }, [snoozed])
+  useEffect(() => {
+    if (nextWakeMs === null) return
+    // setTimeout overflows past ~24.8 days; check back at most daily.
+    const delay = Math.min(Math.max(0, nextWakeMs - Date.now()) + 500, 24 * 60 * 60 * 1000)
+    const timer = window.setTimeout(() => {
+      void loadSnoozed()
+      triggerLiveReload()
+    }, delay)
+    return () => window.clearTimeout(timer)
+  }, [nextWakeMs, loadSnoozed, triggerLiveReload])
 
   // Narrowing to a different rail subset re-anchors the j/k cursor at the top
   // (same posture as switching between inbox / search / drafts). Skipped on
@@ -3706,6 +3796,16 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
         case 'z':
           if (undoLastThreadAction()) e.preventDefault()
           return
+        case 'h': {
+          if (listMode === 'drafts') return
+          // The open thread, when this list shows it; otherwise the cursor.
+          const open = selectedThreadId ? visibleList.find((t) => t.threadId === selectedThreadId) : undefined
+          const target = open ?? (focusedIndex >= 0 ? visibleList[focusedIndex] : undefined)
+          if (!target) return
+          e.preventDefault()
+          openSnoozePicker(target.threadId)
+          return
+        }
         case 'e':
         case '#':
         case 'u':
@@ -3733,7 +3833,7 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
     visibleList, focusedThreadId, selectedThreadId, query, listMode, anyModalOpen,
     activeThreadComposing, rowIdOf, toggleThread, markThreadReadAction,
     archiveThreadAction, trashThreadAction, setImportanceAction, important.threads,
-    undoLastThreadAction,
+    undoLastThreadAction, openSnoozePicker,
   ])
 
   const hasAny = important.threads.length > 0 || other.threads.length > 0
@@ -3750,6 +3850,8 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
     chipWaiting: boolean = false,
   ) => {
     const isMounted = openedThreadIds.includes(thread.threadId)
+    // A thread back from snooze says so, unless the row has its own chip.
+    const shownChip = chip ?? (thread.snoozeWokeAt ? 'Snoozed' : null)
     return (
       <ThreadRow
         key={thread.threadId}
@@ -3760,14 +3862,15 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
         isLeaving={leavingThreadIds.has(thread.threadId)}
         keysDisabled={isMounted && anyModalOpen}
         section={section}
-        chip={chip}
-        chipWaiting={chipWaiting}
+        chip={shownChip}
+        chipWaiting={chipWaiting || (chip === null && Boolean(thread.snoozeWokeAt))}
         onSetCategory={section ? setCategoryAction : undefined}
         labels={emailLabels}
         onToggle={toggleThread}
         onMarkRead={markThreadReadAction}
         onArchive={archiveThreadAction}
         onTrash={trashThreadAction}
+        onSnooze={openSnoozePicker}
         onSetImportance={setImportanceAction}
         onHoverIn={scheduleHoverPrefetch}
         onHoverOut={cancelHoverPrefetch}
@@ -3825,6 +3928,7 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
         labels={emailLabels}
         draftCount={drafts.length}
         replyReadyCount={replyReadyCount}
+        snoozedCount={snoozed.length}
         open={railOpen}
         onTogglePin={toggleRail}
         onSelect={selectRail}
@@ -3899,6 +4003,19 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
               ? <div className="gmail-empty-state">Loading drafts…</div>
               : <div className="gmail-empty-state"><EmptyState align="center" icon={<SquarePen />} title="No drafts yet" /></div>
           )
+        ) : inboxFilter === 'snoozed' ? (
+          <div className="gmail-list" aria-label="Snoozed">
+            <section className="gmail-section">
+              <div className="gmail-list-header">
+                <span>Snoozed</span>
+                <span>{visibleSnoozed.length} thread{visibleSnoozed.length === 1 ? '' : 's'}</span>
+              </div>
+              {visibleSnoozed.length === 0 && (
+                <div className="gmail-caughtup">Nothing snoozed. Press H on a thread to snooze it.</div>
+              )}
+              {visibleSnoozed.map((t) => renderRow(t, null, t.snoozedUntil ? formatSnoozeTime(new Date(t.snoozedUntil), new Date()) : null, true))}
+            </section>
+          </div>
         ) : error && !hasAny ? (
           <div className="gmail-empty-state">Could not load mail: {error}</div>
         ) : hasAny ? (
@@ -4049,6 +4166,13 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
       )}
       <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} defaultTab="connections" />
       <ShortcutsHelpDialog open={helpOpen} onOpenChange={setHelpOpen} />
+      <SnoozePicker
+        open={snoozeTarget !== null}
+        snoozedUntil={snoozeTarget?.snoozedUntil}
+        onOpenChange={(open) => { if (!open) setSnoozeTarget(null) }}
+        onPick={pickSnooze}
+        onUnsnooze={snoozeTarget?.snoozedUntil ? () => { void unsnoozeTarget() } : undefined}
+      />
       <EmailInstructionsDialog open={instructionsOpen} onOpenChange={setInstructionsOpen} onSaved={() => void refreshLabels()} />
     </div>
   )

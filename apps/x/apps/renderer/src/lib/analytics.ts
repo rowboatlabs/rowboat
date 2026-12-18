@@ -170,6 +170,10 @@ export function emailArchived() {
   posthog.capture('email_archived')
 }
 
+export function emailSnoozed() {
+  posthog.capture('email_snoozed')
+}
+
 export function emailTrashed() {
   posthog.capture('email_trashed')
 }

@@ -69,7 +69,8 @@ import {
 import { todoBus } from '@x/core/dist/todo/bus.js';
 import { runTodoItem, stopTodoRun, commentOnTodoItem, startHomeChat, replyHomeChat } from '@x/core/dist/todo/runner.js';
 import { triggerEmailSync, sendThreadReply, saveThreadDraft, deleteThreadDraft, listDraftThreads, searchThreads, archiveThread, archiveCategoryThreads, trashThread, markThreadRead, downloadAttachment, getAccountEmail, getAccountName, getConnectionStatus as getEmailConnectionStatus, searchSentContacts } from '@x/core/dist/knowledge/email/dispatcher.js';
-import { listImportantThreads, listEverythingElseThreads, saveMessageBodyHeight, setThreadImportance, setThreadCategory } from '@x/core/dist/knowledge/email/store.js';
+import { listImportantThreads, listEverythingElseThreads, listSnoozedThreads, saveMessageBodyHeight, setThreadImportance, setThreadCategory } from '@x/core/dist/knowledge/email/store.js';
+import { snoozeThread, unsnoozeThread } from '@x/core/dist/knowledge/email/snooze.js';
 import { loadEmailInstructions, saveEmailInstructions } from '@x/core/dist/knowledge/email_instructions.js';
 import { getEmailLabels, syncCustomLabelsFromInstructions } from '@x/core/dist/knowledge/email_labels.js';
 import { getChatGPTStatus } from '@x/core/dist/auth/chatgpt-auth.js';
@@ -678,6 +679,15 @@ export function createCoreRpcHandlers(opts?: { sessionsIndexReady?: Promise<void
     },
     'gmail:trashThread': async (args) => {
       return trashThread(args.threadId);
+    },
+    'gmail:snoozeThread': async (args) => {
+      return snoozeThread(args.threadId, args.until);
+    },
+    'gmail:unsnoozeThread': async (args) => {
+      return unsnoozeThread(args.threadId);
+    },
+    'gmail:getSnoozed': async () => {
+      return { threads: listSnoozedThreads() };
     },
     'gmail:markThreadRead': async (args) => {
       return markThreadRead(args.threadId, args.read);

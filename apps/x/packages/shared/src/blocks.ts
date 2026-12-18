@@ -164,6 +164,10 @@ export const GmailThreadSchema = EmailBlockSchema.extend({
   // `snippet` / Graph `bodyPreview`) — clean list-row text, unlike
   // latest_email which is markdown and can lead with table scaffolding.
   preview: z.string().optional(),
+  // ISO wake time, on threads from the Snoozed list only.
+  snoozedUntil: z.string().optional(),
+  // ISO time a snooze ended, on inbox threads it brought back to the top.
+  snoozeWokeAt: z.string().optional(),
   messages: z.array(GmailThreadMessageSchema),
 });
 

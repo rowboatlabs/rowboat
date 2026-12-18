@@ -531,6 +531,20 @@ export const ipcSchemas = {
     req: z.object({ threadId: z.string().min(1) }),
     res: z.object({ ok: z.boolean(), error: z.string().optional() }),
   },
+  // Snooze is local to this machine (core knowledge/email/snooze.ts): the
+  // thread leaves the inbox until `until` (ISO), then returns on top.
+  'gmail:snoozeThread': {
+    req: z.object({ threadId: z.string().min(1), until: z.string().min(1) }),
+    res: z.object({ ok: z.boolean(), error: z.string().optional() }),
+  },
+  'gmail:unsnoozeThread': {
+    req: z.object({ threadId: z.string().min(1) }),
+    res: z.object({ ok: z.boolean(), error: z.string().optional() }),
+  },
+  'gmail:getSnoozed': {
+    req: z.object({}),
+    res: z.object({ threads: z.array(GmailThreadSchema) }),
+  },
   'gmail:markThreadRead': {
     req: z.object({ threadId: z.string().min(1), read: z.boolean().optional() }),
     res: z.object({ ok: z.boolean(), error: z.string().optional() }),
