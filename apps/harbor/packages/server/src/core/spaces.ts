@@ -18,7 +18,7 @@ import type { BlobStore } from '../blobs.js';
 import { autonomousSpaceChanged, driLeft } from './autonomy.js';
 import { chartSpaceChanged, defaultSpaceChanged, vacateOnLeave } from './positions.js';
 import { HarborError } from '../errors.js';
-import { browsesOrg, canAddMembers, canCreateSpace, canInviteGuest, canSelfJoin, canSetGuest, canArchiveSpace, canBind, canRemoveConnectionMember, canRemoveSpaceAgent, canDeleteSpace, canChangeMembership, canEditProfile, canInvite, canJoinSpace, canListOnInvite, canReachMember, canReachPersonalAgent, canRemoveFromOrg, canRemoveFromSpace, canRenameSpace, canSetDefaultSpace, canSetOrgSettings, canSetRole, canSetSpaceVisibility, canSignIn, canWriteSpace, enforce } from '../policy.js';
+import { browsesOrg, canAddMembers, canAddToSpace, canCreateSpace, canInviteGuest, canSelfJoin, canSetGuest, canArchiveSpace, canBind, canRemoveConnectionMember, canRemoveSpaceAgent, canDeleteSpace, canChangeMembership, canEditProfile, canInvite, canJoinSpace, canListOnInvite, canReachMember, canReachPersonalAgent, canRemoveFromOrg, canRemoveFromSpace, canRenameSpace, canSetDefaultSpace, canSetOrgSettings, canSetRole, canSetSpaceVisibility, canSignIn, canWriteSpace, enforce } from '../policy.js';
 import { DIRECT_SPACE_NAME, directKeyFor, type PushLevel, type StoredEvent, type StoredInvite } from '../store.js';
 import { rememberProfileEmail } from '../auth.js';
 import { Kernel, type ActorCtx, type BindIdentity } from './kernel.js';
@@ -471,17 +471,25 @@ export class Spaces {
   async addMembers(ctx: ActorCtx, spaceId: string, input: AddMembersInput): Promise<Membership[]> {
     const space = await this.k.requireMember(ctx, spaceId);
     enforce(canChangeMembership(space, 'add'));
-    enforce(canAddMembers(await this.k.store.getMember(ctx.memberId)));
+    const actor = await this.k.store.getMember(ctx.memberId);
+    enforce(canAddMembers(actor));
     const ids = [...new Set(input.memberIds)];
     for (const id of ids) {
       const member = await this.k.store.getMember(id);
       if (!member) throw new HarborError('not_found', `no member ${id} in this org`);
       enforce(canReachMember(member));
+      enforce(canAddToSpace(actor, space, member));
     }
     const by = this.k.attributionOf(ctx, input);
     const at = this.k.now();
     const { memberships, added } = await this.k.lockedAs(ctx, spaceId, async () => {
-      for (const id of ids) enforce(canReachMember((await this.k.store.getMember(id))!));
+      // Read again inside the lock: the space may have opened, or the person become a guest, since the check above.
+      const current = (await this.k.store.getSpace(spaceId)) ?? space;
+      for (const id of ids) {
+        const member = (await this.k.store.getMember(id))!;
+        enforce(canReachMember(member));
+        enforce(canAddToSpace(actor, current, member));
+      }
       const existing = new Map<string, Membership>();
       for (const id of ids) {
         const m = await this.k.store.getMembership(spaceId, id);
@@ -684,7 +692,9 @@ export class Spaces {
    * space its inviter has since left: what they offered was their own
    * membership (2026-10-19). A guest joins only what is listed, whether the
    * invite is a guest's or the person accepting already is one: the defaults
-   * are the team's spaces (spec §4 Guests, 2026-12-10).
+   * are the team's spaces (spec §4 Guests, 2026-12-10). And a link is one more
+   * way of adding someone, so it follows addMembers' rule (2026-12-18): a
+   * guest joins a listed open space only when the inviter is an admin.
    */
   private async invitePlan(invite: StoredInvite, accepting?: Member): Promise<Space[]> {
     const plan: Space[] = [];
@@ -692,6 +702,7 @@ export class Spaces {
       const space = await this.k.store.getSpace(spaceId);
       if (!space || space.archived) continue;
       if (!(await this.k.store.getMembership(spaceId, invite.createdBy))) continue;
+      if (accepting?.guest && canAddToSpace(await this.k.store.getMember(invite.createdBy), space, accepting)) continue;
       plan.push(space);
     }
     if (invite.guest || accepting?.guest) return plan;

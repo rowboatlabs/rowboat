@@ -28,6 +28,7 @@ import {
   canSelfJoin,
   canCreateSpace,
   canAddMembers,
+  canAddToSpace,
   canUseChart,
   canInviteGuest,
   canSetGuest,
@@ -245,6 +246,13 @@ describe('policy', () => {
       expect(rule(guest)).toMatchObject({ code: 'forbidden' });
     }
     expect(canInvite(guest, 'members')).toMatchObject({ code: 'forbidden' });
+
+    // Slack's rule (2026-12-18): a member adds a guest to a private space, only an admin to an open one.
+    const closed: Space = { ...open, visibility: 'private' };
+    expect(canAddToSpace(member, closed, guest)).toBeNull();
+    expect(canAddToSpace(member, open, guest)).toMatchObject({ code: 'forbidden' });
+    expect(canAddToSpace(admin, open, guest)).toBeNull();
+    expect(canAddToSpace(member, open, member)).toBeNull();
 
     expect(canInviteGuest(admin, 1)).toBeNull();
     expect(canInviteGuest(member, 1)).toMatchObject({ code: 'forbidden' });

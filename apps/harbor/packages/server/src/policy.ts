@@ -69,6 +69,17 @@ export function canAddMembers(actor: Member | undefined): Decision {
   return { code: 'forbidden', message: 'a guest can’t add people to a space' };
 }
 
+/**
+ * Putting a guest in a space, Slack's rule (Arjun, 2026-12-18: "just make it
+ * match"): any member of a private space may add a guest to it, and only an
+ * admin puts one in an open space. An open space is the team's, a private one
+ * its members'. Anyone who is not a guest is added as before.
+ */
+export function canAddToSpace(actor: Member | undefined, space: Space, target: Member): Decision {
+  if (!target.guest || space.visibility !== 'open' || actor?.role === 'admin') return null;
+  return { code: 'forbidden', message: `${target.displayName} is a guest: only an admin can add a guest to an open space` };
+}
+
 /** The chart shows the whole org's people and teams. */
 export function canUseChart(actor: Member | undefined): Decision {
   if (!actor?.guest) return null;

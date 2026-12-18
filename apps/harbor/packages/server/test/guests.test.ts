@@ -22,6 +22,9 @@ let lobby: string; // the seed space, with the three seeded members
 let open: string; // open, the admin and gagan
 let side: string; // private, the admin and prakhar
 
+let gaganClient: Client | undefined;
+const gaganAgent = async () => (gaganClient ??= await agentClient(harbor, 'dev-gagan', { agentName: 'Rowboat' }));
+
 async function refused(client: Client, name: string, args: Record<string, unknown>): Promise<{ code: string }> {
   const result = await client.callTool({ name, arguments: args });
   expect(result.isError).toBe(true);
@@ -53,6 +56,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await adminAgent.close();
   await guestAgent.close();
+  await gaganClient?.close();
   await harbor.close();
 });
 
@@ -139,6 +143,29 @@ describe('what a guest can’t do', () => {
     expect((await admin().post(`/v1/spaces/${side}/members`, { memberIds: ['tushar'], ...direct })).status).toBe(200);
     expect(ids((await guest().get('/v1/members')).body.members)).toContain('prakhar');
     expect((await guest().post(`/v1/spaces/${side}/messages`, { body: 'hi', ...direct })).status).toBe(200);
+  });
+});
+
+describe('adding a guest to a space (Slack’s rule, 2026-12-18)', () => {
+  it('a member adds a guest to a private space; only an admin to an open one', async () => {
+    const priv = (await gagan().post('/v1/spaces', { name: 'Gagan’s', visibility: 'private' })).body.space.id;
+    expect((await gagan().post(`/v1/spaces/${priv}/members`, { memberIds: ['tushar'], ...direct })).status).toBe(200);
+    // All or nothing: the member in the same call is not added either.
+    const refusedAdd = await gagan().post(`/v1/spaces/${open}/members`, { memberIds: ['prakhar', 'tushar'], ...direct });
+    expect(refusedAdd.status).toBe(403);
+    expect(refusedAdd.body.message).toContain('only an admin can add a guest to an open space');
+    expect(ids((await gagan().get(`/v1/spaces/${open}/members`)).body.members)).not.toContain('prakhar');
+    expect((await refused(await gaganAgent(), 'add_members', { spaceId: open, memberIds: ['tushar'] })).code).toBe('forbidden');
+
+    // A member's link takes a guest into its private space and not its open one; an admin's into both.
+    const priv2 = (await gagan().post('/v1/spaces', { name: 'Gagan’s 2', visibility: 'private' })).body.space.id;
+    const link = (await gagan().post('/v1/invites', { spaceIds: [open, priv2] })).body;
+    const viaMember = await guest().post('/v1/invites/accept', { token: link.token });
+    expect(viaMember.body.spaces.map((s: { id: string }) => s.id)).toEqual([priv2]);
+    expect((await admin().post(`/v1/spaces/${open}/members`, { memberIds: ['tushar'], ...direct })).status).toBe(200);
+    expect((await guest().post(`/v1/spaces/${open}/messages`, { body: 'in', ...direct })).status).toBe(200);
+    // Out again, so the tests below find them where they were.
+    expect((await guest().post(`/v1/spaces/${open}/leave`, {})).status).toBe(200);
   });
 });
 
