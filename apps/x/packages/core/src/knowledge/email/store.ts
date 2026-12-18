@@ -6,6 +6,7 @@ import { createEvent } from '../../events/producer.js';
 import { recordImportanceCorrection } from '../email_importance_feedback.js';
 import { recordCategoryCorrection } from '../email_category_feedback.js';
 import { notifyIfEnabled } from '../../application/notification/notifier.js';
+import { readSnoozes, snoozeState } from './snooze.js';
 
 // Provider-independent email store: the snapshot cache (inbox_lists/), the
 // search index (search_index/), the markdown mirror directory (gmail_sync/ —
@@ -78,6 +79,10 @@ export interface EmailThreadSnapshot {
     gmail_draft?: string;
     /** Provider-side draft id, present on entries from listDraftThreads. */
     draftId?: string;
+    /** ISO wake time, set only on entries from listSnoozedThreads. */
+    snoozedUntil?: string;
+    /** ISO time a snooze ended, set on inbox entries it floated to the top. */
+    snoozeWokeAt?: string;
     messages: Array<{
         id?: string;
         from?: string;
@@ -409,6 +414,10 @@ export function listInboxPage(opts: InboxPageOptions): InboxPageResult {
 
     const seen = new Set<string>();
     const entries: IndexedEntry[] = [];
+    // Snoozed threads stay out of the inbox; woken ones sort by their wake
+    // time so they come back on top (snooze.ts).
+    const snoozes = readSnoozes();
+    const nowMs = Date.now();
     for (const name of names) {
         if (!name.endsWith('.json')) continue;
         seen.add(name);
@@ -447,10 +456,17 @@ export function listInboxPage(opts: InboxPageOptions): InboxPageResult {
         }
 
         if (cached.section !== opts.section) continue;
+        const snooze = snoozeState(snoozes[cached.snapshot.threadId], cached.dateMs, nowMs);
+        if (snooze.kind === 'snoozed') continue;
         const cat = cached.snapshot.category ?? 'unclassified';
         categoryCounts[cat] = (categoryCounts[cat] ?? 0) + 1;
         if (opts.category && cat !== opts.category) continue;
-        entries.push({
+        entries.push(snooze.kind === 'woken' ? {
+            threadId: cached.snapshot.threadId,
+            dateMs: Math.max(cached.dateMs, snooze.wokeMs),
+            // A copy: listCache's snapshot is shared across calls.
+            snapshot: { ...cached.snapshot, snoozeWokeAt: new Date(snooze.wokeMs).toISOString() },
+        } : {
             threadId: cached.snapshot.threadId,
             dateMs: cached.dateMs,
             snapshot: cached.snapshot,
@@ -504,16 +520,38 @@ export function listCategoryThreadIds(category: string): string[] {
         return [];
     }
     const targets: string[] = [];
+    const snoozes = readSnoozes();
+    const nowMs = Date.now();
     for (const name of names) {
         if (!name.endsWith('.json')) continue;
         const threadId = decodeURIComponent(name.replace(/\.json$/, ''));
         const snapshot = readCachedSnapshot(threadId)?.snapshot;
         if (!snapshot) continue;
+        // A snoozed thread is out of sight, so a bulk archive leaves it be.
+        if (snoozeState(snoozes[threadId], snapshotDateMs(snapshot), nowMs).kind === 'snoozed') continue;
         if (snapshotImportance(snapshot) !== 'other') continue;
         if ((snapshot.category ?? 'unclassified') !== category) continue;
         targets.push(threadId);
     }
     return targets;
+}
+
+/**
+ * Threads snoozed right now, soonest wake first, each with `snoozedUntil` —
+ * the Snoozed view. A snoozed thread whose snapshot is gone from the cache
+ * (archived or deleted elsewhere) is left out.
+ */
+export function listSnoozedThreads(nowMs: number = Date.now()): EmailThreadSnapshot[] {
+    const out: Array<{ untilMs: number; snapshot: EmailThreadSnapshot }> = [];
+    for (const [threadId, entry] of Object.entries(readSnoozes())) {
+        const snapshot = readCachedSnapshot(threadId)?.snapshot;
+        if (!snapshot) continue;
+        const state = snoozeState(entry, snapshotDateMs(snapshot), nowMs);
+        if (state.kind !== 'snoozed') continue;
+        out.push({ untilMs: state.untilMs, snapshot: { ...snapshot, snoozedUntil: new Date(state.untilMs).toISOString() } });
+    }
+    out.sort((a, b) => a.untilMs - b.untilMs);
+    return out.map((e) => e.snapshot);
 }
 
 /**
@@ -541,7 +579,8 @@ export function purgeEmailCaches(): void {
             console.warn(`[Email store] cache purge failed for ${dir}:`, err);
         }
     }
-    for (const file of ['contacts_sent.json', 'outlook_contacts_sent.json']) {
+    // Snoozes are keyed by the provider's thread ids too.
+    for (const file of ['contacts_sent.json', 'outlook_contacts_sent.json', 'email_snoozes.json']) {
         try {
             fs.rmSync(path.join(WorkDir, file), { force: true });
         } catch (err) {

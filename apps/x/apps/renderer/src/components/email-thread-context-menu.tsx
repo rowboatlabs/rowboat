@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Archive, CheckCheck, Mail, Star, StarOff, Trash2 } from 'lucide-react'
+import { AlarmClock, Archive, CheckCheck, Mail, Star, StarOff, Trash2 } from 'lucide-react'
 import type { EmailLabelInfo } from '@/lib/email-labels'
 import {
   ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuRadioGroup,
@@ -9,7 +9,7 @@ import {
 
 export function EmailThreadContextMenu({
   children, threadId, unread, category, section, labels,
-  onMarkRead, onSetImportance, onSetCategory, onArchive, onTrash,
+  onMarkRead, onSetImportance, onSetCategory, onArchive, onTrash, onSnooze,
 }: {
   children: ReactNode
   threadId: string
@@ -22,6 +22,8 @@ export function EmailThreadContextMenu({
   onSetCategory?: (threadId: string, category: string) => Promise<void>
   onArchive: (threadId: string) => Promise<void>
   onTrash: (threadId: string) => Promise<void>
+  /** Opens the snooze picker for the thread. */
+  onSnooze?: (threadId: string) => void
 }) {
   return (
     <ContextMenu>
@@ -54,6 +56,11 @@ export function EmailThreadContextMenu({
         <ContextMenuItem onSelect={() => { void onArchive(threadId) }}>
           <Archive /> Archive
         </ContextMenuItem>
+        {onSnooze && (
+          <ContextMenuItem onSelect={() => onSnooze(threadId)}>
+            <AlarmClock /> Snooze…
+          </ContextMenuItem>
+        )}
         <ContextMenuSeparator />
         <ContextMenuItem variant="destructive" onSelect={() => { void onTrash(threadId) }}>
           <Trash2 /> Delete

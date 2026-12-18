@@ -1,0 +1,107 @@
+import { useMemo, useState } from 'react'
+import { AlarmClock, AlarmClockOff } from 'lucide-react'
+import { Button } from '@/components/kit/button'
+import { Command, CommandItem, CommandList } from '@/components/kit/command'
+import { Input } from '@/components/kit/input'
+import { Dialog, DialogContent, DialogTitle } from '@/components/kit/dialog'
+import { Keys } from '@/components/keys'
+import { formatSnoozeTime, parseCustomSnooze, snoozeOptions, toDateTimeLocal } from '@/lib/email-snooze'
+
+// The `h` picker (2026-12-18, Superhuman-style snooze): quick picks, chosen
+// with ↑/↓ and Enter (the kit's Command) or their number key, and a custom
+// date and time. On a snoozed thread it also offers to wake it now.
+type PickerProps = {
+  /** Set when the thread is already snoozed (the Snoozed view). */
+  snoozedUntil?: string | null
+  onPick: (until: Date) => void
+  onUnsnooze?: () => void
+}
+
+export function SnoozePicker({ open, onOpenChange, ...props }: PickerProps & {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent size="sm" aria-describedby={undefined} className="font-sans">
+        {/* Dialog content unmounts on close, so each open starts fresh. */}
+        <PickerBody {...props} />
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function PickerBody({ snoozedUntil, onPick, onUnsnooze }: PickerProps) {
+  // "Now" is fixed for as long as the picker is open, so the list holds still.
+  const [now] = useState(() => new Date())
+  const [custom, setCustom] = useState(() => toDateTimeLocal(new Date(now.getTime() + 60 * 60 * 1000)))
+
+  const options = useMemo(() => snoozeOptions(now), [now])
+  const customDate = parseCustomSnooze(custom, now)
+  const rows = options.length + (onUnsnooze ? 1 : 0)
+
+  const choose = (index: number) => {
+    if (index < options.length) onPick(options[index].until)
+    else onUnsnooze?.()
+  }
+
+  // ↑/↓ and Enter come from Command; the number keys pick directly.
+  const onKeyDown = (event: React.KeyboardEvent) => {
+    if (event.target instanceof HTMLInputElement) return
+    if (/^[1-9]$/.test(event.key) && Number(event.key) <= rows) {
+      event.preventDefault()
+      choose(Number(event.key) - 1)
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-3">
+      <DialogTitle className="text-lg font-semibold">
+        {snoozedUntil ? `Snoozed until ${formatSnoozeTime(new Date(snoozedUntil), now)}` : 'Snooze until…'}
+      </DialogTitle>
+      {/* Focused on open (autoFocus), so the arrows and number keys work at once. */}
+      <Command
+        autoFocus
+        tabIndex={0}
+        label="Snooze until"
+        onKeyDown={onKeyDown}
+        className="h-auto bg-transparent outline-none"
+      >
+        <CommandList>
+          {options.map((option, index) => (
+            <CommandItem key={option.id} value={option.id} onSelect={() => choose(index)} className="h-9 gap-3 text-sm">
+              <AlarmClock className="size-4 shrink-0 text-muted-foreground" />
+              <span className="flex-1 truncate">{option.label}</span>
+              <span className="text-xs text-muted-foreground">{formatSnoozeTime(option.until, now)}</span>
+              <Keys keys={[String(index + 1)]} />
+            </CommandItem>
+          ))}
+          {onUnsnooze && (
+            <CommandItem value="unsnooze" onSelect={() => choose(options.length)} className="h-9 gap-3 text-sm">
+              <AlarmClockOff className="size-4 shrink-0 text-muted-foreground" />
+              <span className="flex-1 truncate">Unsnooze now</span>
+              <Keys keys={[String(options.length + 1)]} />
+            </CommandItem>
+          )}
+        </CommandList>
+      </Command>
+      <form
+        className="flex items-center gap-2"
+        onSubmit={(event) => {
+          event.preventDefault()
+          if (customDate) onPick(customDate)
+        }}
+      >
+        <Input
+          type="datetime-local"
+          aria-label="Custom snooze time"
+          value={custom}
+          min={toDateTimeLocal(now)}
+          onChange={(event) => setCustom(event.target.value)}
+          className="flex-1"
+        />
+        <Button type="submit" size="sm" disabled={!customDate}>Snooze</Button>
+      </form>
+    </div>
+  )
+}

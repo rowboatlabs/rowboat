@@ -158,7 +158,8 @@ import { summarizeMeeting } from '@x/core/dist/knowledge/summarize_meeting.js';
 import { getAccessToken } from '@x/core/dist/auth/tokens.js';
 import { getRowboatConfig } from '@x/core/dist/config/rowboat.js';
 import { runLiveNoteAgent } from '@x/core/dist/knowledge/live-note/runner.js';
-import { listImportantThreads, listEverythingElseThreads, saveMessageBodyHeight, setThreadImportance, setThreadCategory } from '@x/core/dist/knowledge/email/store.js';
+import { listImportantThreads, listEverythingElseThreads, listSnoozedThreads, saveMessageBodyHeight, setThreadImportance, setThreadCategory } from '@x/core/dist/knowledge/email/store.js';
+import { snoozeThread, unsnoozeThread } from '@x/core/dist/knowledge/email/snooze.js';
 import { triggerEmailSync, sendThreadReply, saveThreadDraft, deleteThreadDraft, listDraftThreads, searchThreads, archiveThread, archiveCategoryThreads, trashThread, markThreadRead, downloadAttachment, getAccountEmail, getAccountName, getConnectionStatus as getEmailConnectionStatus, searchSentContacts, warmSentContacts } from '@x/core/dist/knowledge/email/dispatcher.js';
 import { loadEmailInstructions, saveEmailInstructions } from '@x/core/dist/knowledge/email_instructions.js';
 import { getEmailLabels, syncCustomLabelsFromInstructions } from '@x/core/dist/knowledge/email_labels.js';
@@ -1383,6 +1384,15 @@ export function setupIpcHandlers() {
     },
     'gmail:trashThread': async (_event, args) => {
       return trashThread(args.threadId);
+    },
+    'gmail:snoozeThread': async (_event, args) => {
+      return snoozeThread(args.threadId, args.until);
+    },
+    'gmail:unsnoozeThread': async (_event, args) => {
+      return unsnoozeThread(args.threadId);
+    },
+    'gmail:getSnoozed': async () => {
+      return { threads: listSnoozedThreads() };
     },
     'gmail:markThreadRead': async (_event, args) => {
       return markThreadRead(args.threadId, args.read);

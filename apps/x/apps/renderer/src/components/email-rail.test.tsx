@@ -103,3 +103,13 @@ describe('EmailRail', () => {
     expect(onTogglePin).toHaveBeenCalled()
   })
 })
+
+describe('EmailRail snoozed row', () => {
+  it('shows the snoozed count and selects the Snoozed view', () => {
+    const { onSelect } = renderRail({ snoozedCount: 3 })
+    const row = screen.getByRole('button', { name: /Snoozed/ })
+    expect(row.textContent).toContain('3')
+    fireEvent.click(row)
+    expect(onSelect).toHaveBeenLastCalledWith({ kind: 'snoozed' })
+  })
+})

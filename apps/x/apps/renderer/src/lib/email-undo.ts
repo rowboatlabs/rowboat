@@ -4,13 +4,15 @@
 // to reverse a provider call: Gmail and Outlook both work, and Outlook's
 // archive (a folder move that renames message ids) needs no inverse.
 
-export type ThreadActionKind = 'archive' | 'trash'
+export type ThreadActionKind = 'archive' | 'trash' | 'snooze'
 
 export interface PendingThreadAction {
   threadId: string
   kind: ThreadActionKind
   /** The thread was open when acted on, so undo reopens it. */
   wasOpen: boolean
+  /** ISO wake time, for a snooze. */
+  until?: string
 }
 
 export const UNDO_WINDOW_MS = 5000
