@@ -10,8 +10,8 @@ import { agentClient, restClient, startTestHarbor } from './helpers.js';
 
 // Spaces that report to spaces (spec §5, 2026-12-18, "channel agents joining
 // other channels" in rowboat), over the wire: an admin says Socials reports
-// to Engineering, each space's own agent becomes a visitor in the other, a
-// visitor reads and posts and is refused everything else, and a visiting
+// to Engineering, Socials' own agent becomes a visitor in Engineering and
+// nothing joins Socials, a visitor reads and posts and is refused everything else, and a visiting
 // agent's turn is told where it is and keeps its files at home.
 
 const ISSUER = 'https://auth.example.com';
@@ -146,7 +146,7 @@ describe('saying which space a space reports to', () => {
     expect(await visitors(eng.id)).toEqual([]);
   });
 
-  it('set: the space says so on its log, and each space’s own agent is a visitor in the other', async () => {
+  it('set: the space says so on its log, and its own agent is a visitor in the space it reports to; nothing joins it', async () => {
     const before = { socials: await head(socials.id), eng: await head(eng.id) };
     const r = await reportsTo(socials.id, eng.id);
     expect(r.status).toBe(200);
@@ -158,7 +158,9 @@ describe('saying which space a space reports to', () => {
     expect(changed[0]!.event).toMatchObject({ space: { reportsTo: { spaceId: eng.id } }, by: { memberId: 'ramnique' } });
 
     expect(await visitors(eng.id)).toMatchObject([{ memberId: socialsAgent, visitingFrom: socials.id }]);
-    expect(await visitors(socials.id)).toMatchObject([{ memberId: engAgent, visitingFrom: eng.id }]);
+    // The visit goes up only: Engineering's agent is not in Socials.
+    expect(await visitors(socials.id)).toEqual([]);
+    expect(await harbor.store.getMembership(socials.id, engAgent)).toBeUndefined();
     const joined = await eventsOf(eng.id, 'membership', before.eng);
     expect(joined.map((e) => e.event)).toMatchObject([{ action: 'joined', membership: { memberId: socialsAgent, visitingFrom: socials.id }, by: { memberId: 'ramnique' } }]);
     // Each agent is still a full member at home.
@@ -180,9 +182,9 @@ describe('saying which space a space reports to', () => {
     expect((await reportsTo(eng.id, design.id)).status).toBe(400);
     // One level only: Design's agent visits Socials, the space it reports to, and not Engineering above that.
     expect((await visitors(eng.id)).map((m) => m.memberId)).toEqual([socialsAgent]);
-    expect((await visitors(socials.id)).map((m) => m.memberId).sort()).toEqual([engAgent, design.agentId!].sort());
+    expect((await visitors(socials.id)).map((m) => m.memberId)).toEqual([design.agentId!]);
     expect((await reportsTo(design.id, null)).status).toBe(200);
-    expect((await visitors(socials.id)).map((m) => m.memberId)).toEqual([engAgent]);
+    expect(await visitors(socials.id)).toEqual([]);
     expect(await visitors(design.id)).toEqual([]);
   });
 
@@ -225,7 +227,8 @@ describe('the agent reports go to', () => {
     expect(picked.body.space.reportsTo).toEqual({ spaceId: eng.id, agent: ada.id });
     expect(((await gagan().get(`/v1/spaces/${socials.id}/reporting`)).body as Reporting).reportsTo).toMatchObject({ agent: engAgent, to: ada.id, picked: true });
     // Picking an agent changes who hears the reports, not who visits.
-    expect((await visitors(socials.id)).map((m) => m.memberId)).toEqual([engAgent]);
+    expect((await visitors(eng.id)).map((m) => m.memberId)).toEqual([socialsAgent]);
+    expect(await visitors(socials.id)).toEqual([]);
   });
 
   it('falls back to the space’s own agent when the one picked leaves that space', async () => {
@@ -311,7 +314,7 @@ describe('a visiting agent’s turn', () => {
       end,
     ];
     const asked = (await gagan().post(`/v1/spaces/${eng.id}/messages`, { body: `${token(socialsAgent, 'Socials agent')} where are the launch notes?`, actingMode: 'direct' })).body as { message: Message; invocations: Invocation[] };
-    expect(asked.invocations[0]!.where).toMatchObject({ spaceName: 'Engineering', visiting: { home: { spaceId: socials.id, name: 'Socials' }, direction: 'up', reportsTo: engAgent } });
+    expect(asked.invocations[0]!.where).toMatchObject({ spaceName: 'Engineering', visiting: { home: { spaceId: socials.id, name: 'Socials' }, reportsTo: engAgent } });
 
     const reply = await until(async () => (await threadIn(eng.id, asked.message.id)).find((m) => m.author.memberId === socialsAgent), 'the visitor’s reply');
     expect(reply.body).toContain('launch.md');
@@ -333,20 +336,17 @@ describe('a visiting agent’s turn', () => {
     expect(models.requests[0]!.tools.find((t) => t.name === 'file_write')!.description).toContain('in this space');
   });
 
-  it('the agent of the space above: at home it is told who reports to it, and in a space below that it is a visitor', async () => {
+  it('the agent of the space above: at home it is told who reports to it, and it is not in the space below', async () => {
     models.requests.length = 0;
-    models.script = [(req) => ({ calls: [{ name: 'post_message', args: { spaceId: eng.id, threadRoot: threadRootOf(req), body: 'Reading Socials.' } }] }), end];
+    models.script = [(req) => ({ calls: [{ name: 'post_message', args: { spaceId: eng.id, threadRoot: threadRootOf(req), body: 'Asking its agent.' } }] }), end];
     const home = (await gagan().post(`/v1/spaces/${eng.id}/messages`, { body: `${token(engAgent, 'Engineering agent')} what did socials do?`, actingMode: 'direct' })).body as { message: Message };
     await until(async () => (await threadIn(eng.id, home.message.id)).find((m) => m.author.memberId === engAgent), 'the reply above');
-    expect(models.requests[0]!.systemPrompt).toContain(`These spaces report to this one: "Socials" (space id ${socials.id}), its agent ${token(socialsAgent, 'Socials agent')}`);
-
-    models.requests.length = 0;
-    models.script = [(req) => ({ calls: [{ name: 'post_message', args: { spaceId: socials.id, threadRoot: threadRootOf(req), body: 'Looking.' } }] }), end];
-    const below = (await gagan().post(`/v1/spaces/${socials.id}/messages`, { body: `${token(engAgent, 'Engineering agent')} see this`, actingMode: 'direct' })).body as { message: Message; invocations: Invocation[] };
-    expect(below.invocations[0]!.where.visiting).toMatchObject({ home: { spaceId: eng.id }, direction: 'down' });
-    await until(async () => (await threadIn(socials.id, below.message.id)).find((m) => m.author.memberId === engAgent), 'the reply below');
-    expect(models.requests[0]!.systemPrompt).toContain(`You are asked in the space "Socials" (space id ${socials.id}), which reports to your space`);
-    expect(models.requests[0]!.systemPrompt).toContain(`Its own agent is ${token(socialsAgent, 'Socials agent')}`);
+    const prompt = models.requests[0]!.systemPrompt;
+    expect(prompt).toContain(`These spaces report to this one: "Socials" (space id ${socials.id}), its agent ${token(socialsAgent, 'Socials agent')}`);
+    expect(prompt).toContain('You are not in those spaces and cannot read them');
+    // Harbor says the same: it is no member of Socials.
+    expect((await refusal(harbor.service.listStream(as(engAgent), socials.id, {}))).code).toBe('forbidden');
+    expect((await refusal(harbor.service.postMessage(as(engAgent), socials.id, { body: 'hello', actingMode: 'direct' }))).code).toBe('forbidden');
   });
 });
 
@@ -354,14 +354,14 @@ describe('a visit ends and begins with what it rests on', () => {
   it('the space’s agent turned off leaves the spaces it visited; turned on again, the new one visits', async () => {
     expect((await admin().post(`/v1/spaces/${socials.id}/agent`, { enabled: false, actingMode: 'direct' })).status).toBe(200);
     expect(await visitors(eng.id)).toEqual([]);
-    // Engineering's agent still visits Socials: the report stands.
-    expect((await visitors(socials.id)).map((m) => m.memberId)).toEqual([engAgent]);
+    // The report stands with no one to send.
+    expect((await spaceOf(socials.id)).reportsTo).toEqual({ spaceId: eng.id });
     const on = (await admin().post(`/v1/spaces/${socials.id}/agent`, { enabled: true, actingMode: 'direct' })).body as { space: Space };
     socialsAgent = on.space.agentId!;
     expect(await visitors(eng.id)).toMatchObject([{ memberId: socialsAgent, visitingFrom: socials.id }]);
   });
 
-  it('reporting to none ends both visits, said on each log; the messages stay', async () => {
+  it('reporting to none ends the visit, said on the log of the space visited; the messages stay', async () => {
     const before = { socials: await head(socials.id), eng: await head(eng.id) };
     const r = await reportsTo(socials.id, null);
     expect(r.status).toBe(200);
@@ -369,7 +369,7 @@ describe('a visit ends and begins with what it rests on', () => {
     expect(await visitors(eng.id)).toEqual([]);
     expect(await visitors(socials.id)).toEqual([]);
     expect((await eventsOf(eng.id, 'membership', before.eng)).map((e) => e.event)).toMatchObject([{ action: 'removed', membership: { memberId: socialsAgent } }]);
-    expect((await eventsOf(socials.id, 'membership', before.socials)).map((e) => e.event)).toMatchObject([{ action: 'removed', membership: { memberId: engAgent } }]);
+    expect(await eventsOf(socials.id, 'membership', before.socials)).toEqual([]);
     const stream = await harbor.service.listStream({ memberId: 'gagan' }, eng.id, {});
     expect(stream.messages.some((m) => m.body.includes('Socials shipped the launch thread'))).toBe(true);
     // Out of the space, it is refused there as anyone who is not a member.

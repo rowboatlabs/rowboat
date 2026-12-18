@@ -10,13 +10,17 @@ import { vacateOnLeave } from './positions.js';
 // channel being a pod, and channels can report to other heads, with me only
 // wanting to talk to one person instead of everybody."
 //
-// A shared space may name one other it reports to. While it does, each of
-// the two spaces' own agents is in the other as a visitor: a membership
-// with `visitingFrom`, which reads the space and posts messages there and
-// nothing else (policy.ts canWorkInSpace, asked by the space lock). So the
-// agent of the space reported to can read what the spaces under it did and
-// ask their agents, they can tell it what they finished and what they need,
-// and two that report to the same space meet in it.
+// A shared space may name one other it reports to. While it does, its own
+// agent is in that space as a visitor: a membership with `visitingFrom`,
+// which reads the space and posts messages there and nothing else
+// (policy.ts canWorkInSpace, asked by the space lock). So the spaces under
+// one tell its agent what they finished and what they need, it asks their
+// agents there, and two that report to the same space meet in it.
+//
+// The visit goes up only (Arjun, 2026-12-18: "why is engineering agent
+// joining the socials channel? it shouldn't"). The first build also put the
+// agent above in each space below, to read it; a space under another keeps
+// its own room, and the agent above knows it by what is posted and answered.
 //
 // A visit is worked out, never set: `syncVisitors` reads who reports to
 // whom and which spaces have an agent, and makes the visiting memberships
@@ -104,23 +108,23 @@ export class Reporting {
             },
           }
         : {}),
-      reports: await Promise.all(reports.map(async (r) => ({ spaceId: r.id, ...(await nameFor(r)), ...(r.agentId ? { agent: r.agentId } : {}) }))),
+      // Named whoever reads: a space that reports here sends its agent here, which says where it is from.
+      reports: reports.map((r) => ({ spaceId: r.id, name: r.name, ...(r.agentId ? { agent: r.agentId } : {}) })),
     };
   }
 
   /**
    * A space's own agent was just turned on (core/space-agent.ts): it visits
-   * the space its own reports to and the ones that report to its own.
-   * Best effort from the switch: the agent is on whether or not this lands,
-   * and the next change to who reports to whom makes the visits right.
+   * the space its own reports to, when it reports to one. Best effort from
+   * the switch: the agent is on whether or not this lands, and the next
+   * change to who reports to whom makes the visits right.
    */
   async agentTurnedOn(spaceId: string, by: Attribution): Promise<void> {
     const space = await this.k.store.getSpace(spaceId);
-    if (!space) return;
-    const around = [...(space.reportsTo ? [space.reportsTo.spaceId] : []), ...(await this.k.store.listSpacesReportingTo(spaceId)).map((s) => s.id)];
-    if (around.length === 0) return;
+    if (!space?.reportsTo) return;
+    const above = space.reportsTo.spaceId;
     const at = this.k.now();
-    const visits = await this.k.locked([spaceId, ...around], () => syncVisitors(this.k, around, by, at));
+    const visits = await this.k.locked([spaceId, above], () => syncVisitors(this.k, [above], by, at));
     publishVisits(this.k, visits, by.memberId, at);
   }
 
@@ -139,10 +143,10 @@ export class Reporting {
 
 /**
  * Inside the locks of `spaceIds`: make each one's visitors what who reports
- * to whom says they are. A space's visitors are the own agent of the space
- * it reports to, and the own agent of each space that reports to it. An
- * agent that is in the space as a full member already (the chart put it
- * there) stays one.
+ * to whom says they are. A space's visitors are the own agents of the
+ * spaces that report to it; the agent of the space it reports to is not one
+ * (the visit goes up only). An agent that is in the space as a full member
+ * already (the chart put it there) stays one.
  */
 export async function syncVisitors(k: Kernel, spaceIds: readonly string[], by: Attribution | undefined, at: string): Promise<VisitChange[]> {
   const changes: VisitChange[] = [];
@@ -151,8 +155,6 @@ export async function syncVisitors(k: Kernel, spaceIds: readonly string[], by: A
     if (!space) continue;
     /** agent → the space it is the agent of */
     const wanted = new Map<string, string>();
-    const above = space.reportsTo ? await k.store.getSpace(space.reportsTo.spaceId) : undefined;
-    if (above?.agentId) wanted.set(above.agentId, above.id);
     for (const below of await k.store.listSpacesReportingTo(spaceId)) {
       if (below.agentId) wanted.set(below.agentId, below.id);
     }
@@ -218,8 +220,8 @@ export async function reportsToIn(k: Kernel, reportsTo: NonNullable<Space['repor
 
 /**
  * What an invocation tells an agent that is a visitor in the space it was
- * asked in (Invocation.where.visiting): the space it is the agent of, which
- * way the visit runs, and going up, the agent its reports go to here.
+ * asked in (Invocation.where.visiting): the space it is the agent of, and
+ * the agent its reports go to here.
  */
 export async function visitOf(k: Kernel, space: Space, agentId: string): Promise<{ visiting?: NonNullable<Invocation['where']['visiting']> }> {
   if (space.kind !== 'shared') return {};
@@ -227,7 +229,6 @@ export async function visitOf(k: Kernel, space: Space, agentId: string): Promise
   if (membership?.visitingFrom === undefined) return {};
   const home = await k.store.getSpace(membership.visitingFrom);
   if (!home) return {};
-  const up = home.reportsTo?.spaceId === space.id;
-  const to = up ? await reportsToIn(k, home.reportsTo!, space) : undefined;
-  return { visiting: { home: { spaceId: home.id, name: home.name }, direction: up ? 'up' : 'down', ...(to ? { reportsTo: to } : {}) } };
+  const to = home.reportsTo?.spaceId === space.id ? await reportsToIn(k, home.reportsTo, space) : undefined;
+  return { visiting: { home: { spaceId: home.id, name: home.name }, ...(to ? { reportsTo: to } : {}) } };
 }

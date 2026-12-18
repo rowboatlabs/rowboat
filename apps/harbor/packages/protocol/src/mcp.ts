@@ -981,8 +981,8 @@ export const setReportsTo = tool({
   name: 'set_reports_to',
   description:
     'Name the shared space a space reports to (`reportsTo`), or pass reportsTo: null for it to report to none. Only ' +
-    'a person who is an org admin and a member of both spaces may. While it is set, each of the two spaces\' own ' +
-    'agents is in the other as a visitor: it reads that space and posts messages there, and nothing else. Pass ' +
+    'a person who is an org admin and a member of both spaces may. While it is set, the reporting space\'s own ' +
+    'agent is in the space reported to as a visitor: it reads that space and posts messages there, and nothing else. Pass ' +
     '`agent` to pick the agent in the space reported to that reports go to (a team agent that is a member of it); ' +
     'without it, that space\'s own agent.',
   input: z.object({ spaceId: SpaceId, reportsTo: SpaceId.nullable(), agent: MemberId.optional() }),
@@ -994,7 +994,7 @@ export const readReporting = tool({
   description:
     'Who a space reports to and who reports to it. `reportsTo` is the space it reports to, with `to`, the agent ' +
     'reports go to there as it stands now. `reports` are the spaces that report to it, each with its own `agent`. ' +
-    'A space you cannot read is given by its id alone. For any member of the space.',
+    'A space reported to that you cannot read is given by its id alone. For any member of the space.',
   input: z.object({ spaceId: SpaceId }),
   output: Reporting,
 });

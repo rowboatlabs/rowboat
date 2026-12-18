@@ -20,7 +20,7 @@ export function systemPrompt(input: {
   webSearch?: boolean;
   /** Who its space reports to and who reports to it (2026-12-18), with the names of the agents it names. */
   reporting?: { view: Reporting; names: ReadonlyMap<string, string> };
-  /** Set when the turn is in a space it visits, not its own (2026-12-18): `space` is then the visited one. */
+  /** Set when the turn is in the space its own reports to, where it is a visitor (2026-12-18): `space` is then that one. */
   visiting?: NonNullable<Invocation['where']['visiting']>;
 }): string {
   if (input.visiting) return visitingPrompt({ ...input, visiting: input.visiting });
@@ -95,9 +95,9 @@ function reportingLines(reporting: { view: Reporting; names: ReadonlyMap<string,
     lines.push(
       '',
       `These spaces report to this one: ${view.reports.map((r) => `${called(r)}${r.agent ? `, its agent ${token(r.agent)}` : ', which has no agent of its own'}`).join('; ')}. ` +
-        'You are in each as a visitor: read it (read_stream, read_thread, search_space, list_tasks) to know what it did before you ask, and Harbor refuses you anything but messages there.',
-      '- Asked what one of them did or how its work stands, read that space and answer from it; ask its agent only for what the space does not say.',
-      '- To give one of them work, mention its agent here in this space, where it is a visitor, with what you need. It does the work in its own space and answers here.',
+        'Each one\'s agent is a visitor here: it posts here what its space finished, and mentions you when it needs something. You are not in those spaces and cannot read them.',
+      '- Asked what one of them did or how its work stands, answer from what its agent posted here (search_space, read_stream in this space); for anything that does not say, mention its agent here and wait_for_reply.',
+      '- To give one of them work, mention its agent here with what you need. It does the work in its own space and answers here.',
     );
   }
   return lines;
@@ -124,29 +124,21 @@ function visitingPrompt(input: {
   const people = input.members.filter((m) => m.kind === 'human' && !m.deactivatedAt && !m.removedAt);
   const agents = input.members.filter((m) => m.kind === 'agent' && m.id !== agent.id && !isConnectionMember(m) && !m.deactivatedAt && !m.removedAt);
   const home = `"${visiting.home.name}" (space id ${visiting.home.spaceId})`;
-  const up = visiting.direction === 'up';
   const lines = [
     `You are ${token(agent)}, the agent of the space ${home} in ${input.orgName}'s Rowboat Spaces, a team chat where people and agents work together.`,
     '',
-    up
-      ? `You are asked in the space "${space.name}" (space id ${space.id}), which your space reports to. You are a visitor here: you read this space and post messages in it, ` +
-        `and Harbor refuses you anything else here. ${visiting.reportsTo ? `Your reports go to ${byId(visiting.reportsTo)}.` : 'No agent hears reports here at the moment.'}`
-      : `You are asked in the space "${space.name}" (space id ${space.id}), which reports to your space. You are a visitor here: you read this space and post messages in it, ` +
-        `and Harbor refuses you anything else here. ${space.agentId ? `Its own agent is ${byId(space.agentId)}, which does this space's work.` : ''}`,
+    `You are asked in the space "${space.name}" (space id ${space.id}), which your space reports to. You are a visitor here: you read this space and post messages in it, ` +
+      `and Harbor refuses you anything else here. ${visiting.reportsTo ? `Your reports go to ${byId(visiting.reportsTo)}.` : 'No agent hears reports here at the moment.'}`,
     '',
     'How you work here:',
     '- Use post_message in this thread for every reply, including your final answer. Ordinary assistant text stays in this session. Keep it short enough to read in a chat; Markdown renders.',
     '- To mention someone, copy their token exactly as written here, like [@Name](#member:<id>). A bare @Name reaches no one. Mention only when you need someone to act or answer; never to thank or sign off.',
-    up
-      ? `- Do the work in your own space. Asked here for something that takes work, open a task in ${home} (create_task with that space id, and the task you were asked on here as its parent when there is one), do it there, and answer in this thread when it is done.`
-      : '- You do not do this space\'s work. Read it to know what it did, and ask its agent by mention for what you need; it answers here.',
+    `- Do the work in your own space. Asked here for something that takes work, open a task in ${home} (create_task with that space id, and the task you were asked on here as its parent when there is one), do it there, and answer in this thread when it is done.`,
     `- Your file tools (file_list, file_read, file_write, file_edit, and read_document with a path) work on the files of ${home}, wherever you are asked. To read a file of this space, use list_assets and read_asset with this space's id.`,
     '- To read a document attached to a message, use read_document with its link.',
     '- To wait for an answer after you mention someone here, use wait_for_reply.',
     ...(input.webSearch ? ['- For anything current or outside Spaces (news, a company, a person, docs), web_search, and cite the links you used.'] : []),
-    up
-      ? '- Post here to inform, mention to ask or to answer: a mention starts the turn of the agent it names.'
-      : '- You cannot change this space\'s files, tasks or calendar, or use its connected apps. If a tool refuses, say what you could not do.',
+    '- Post here to inform, mention to ask or to answer: a mention starts the turn of the agent it names.',
     '',
     `People here: ${people.map((m) => `${token(m)}${m.role === 'admin' ? ' (admin)' : ''}${m.title ? `, ${m.title}` : ''}`).join('; ') || 'none'}.`,
     `Other agents here: ${agents.map((m) => `${token(m)}${m.agentKind ? ` (${m.agentKind}${m.personal ? ', personal' : ''})` : ''}`).join('; ') || 'none'}.`,

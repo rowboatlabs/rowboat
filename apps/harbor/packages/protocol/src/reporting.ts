@@ -10,10 +10,13 @@ import { MemberId, SpaceId } from './ids.js';
 // channel agent."
 //
 // A shared space may name one other it reports to (Space.reportsTo). That
-// one setting puts each of the two spaces' own agents in the other as a
-// visitor (Membership.visitingFrom): it reads the space and posts messages
-// there, and does its work at home. It is not the org chart, which is a tree
-// of positions: a space reports to a space whether or not either is on it.
+// one setting puts the reporting space's own agent in the space reported to
+// as a visitor (Membership.visitingFrom): it reads that space and posts
+// messages there, and does its work at home. The visit goes up only (Arjun,
+// 2026-12-18, of the agent above joining the space below: "it shouldn't"):
+// the agent above knows a space under it by what that space's agent posts
+// and answers. It is not the org chart, which is a tree of positions: a
+// space reports to a space whether or not either is on it.
 
 /** How many spaces up a chain of reports is followed when a loop is looked for. No org is this deep. */
 export const REPORTS_TO_DEPTH_MAX = 32;
@@ -31,7 +34,7 @@ export const SetReportsTo = z.object({
 });
 export type SetReportsTo = z.infer<typeof SetReportsTo>;
 
-/** One end of a report, as a reader may know it: `name` only when they can read that space, `agent` its own agent. */
+/** One end of a report, as a reader may know it: `agent` is its own agent. A space reported to is named only to a reader who can read it; one that reports here always is, since its agent is here. */
 export const ReportingSpace = z.object({
   spaceId: SpaceId,
   name: z.string().optional(),

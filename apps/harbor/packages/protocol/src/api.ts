@@ -2081,11 +2081,11 @@ export const routes = {
   // --- spaces that report to spaces (2026-12-18, "channel agents joining other channels") ---
   /**
    * Name the space this one reports to, or (`spaceId: null`) report to none.
-   * An org admin's act, a person in both spaces: it lets each space's own
-   * agent read the other. While it is set, each of the two spaces' own
-   * agents is in the other as a visitor, which reads and posts messages
-   * there and nothing else. `agent` picks the agent in the space reported to
-   * that reports go to; without it, that space's own agent. Refused for a DM,
+   * An org admin's act, a person in both spaces: it lets the reporting
+   * space's own agent read the space reported to. While it is set, that
+   * agent is in the space reported to as a visitor, which reads and posts
+   * messages there and nothing else; nothing joins the reporting space.
+   * `agent` picks the agent in the space reported to that reports go to; without it, that space's own agent. Refused for a DM,
    * an archived space, and a loop. Setting what the space already has is a
    * no-op with no event.
    */
@@ -2098,7 +2098,7 @@ export const routes = {
   },
   /**
    * Who a space reports to and who reports to it, for any member of it. A
-   * space the reader cannot read is told by its id alone.
+   * space reported to that the reader cannot read is told by its id alone.
    */
   getReporting: {
     method: 'GET',

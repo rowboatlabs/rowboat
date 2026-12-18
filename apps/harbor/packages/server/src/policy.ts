@@ -350,8 +350,7 @@ export function canListOnInvite(space: Space, membership: Membership | undefined
  * What a visitor may not do (2026-12-18, "channel agents joining other
  * channels" in rowboat, Arjun: "it shouldn't assume that it should do work
  * in this parent channel as well"). A space's own agent is in the space its
- * own reports to, and in the ones that report to its own, to read them and
- * to talk there: it posts, reacts and edits its own messages. Its work, the
+ * own reports to, to read it and to talk there: it posts, reacts and edits its own messages. Its work, the
  * files, tasks, calendar and connected apps, is at home. Asked by the space
  * lock for every member's act (kernel.ts lockedAs), so a write path added
  * later is refused until it says a visitor may; the refusal tells the agent
@@ -370,8 +369,8 @@ export function canBeGivenTask(member: Member | undefined, membership: Membershi
 
 /**
  * Who says which space a space reports to: a person who is an org admin and
- * a member of both (2026-12-18). It puts each space's own agent in the other
- * to read it, and an admin already decides whether a space has an agent at
+ * a member of both (2026-12-18). It puts the reporting space's own agent in
+ * the space reported to, to read it, and an admin already decides whether a space has an agent at
  * all (canSetSpaceAgent); being in both, they open nothing they cannot read
  * themselves. Clearing asks for the reporting space alone, since the admin
  * may have left the other. `target` is the space to report to, absent when
