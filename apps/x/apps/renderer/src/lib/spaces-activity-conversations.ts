@@ -38,7 +38,7 @@ export interface Conversation {
     rootMessageId?: string
     /** The Threads page's row for this thread, when it is one of the reader's. */
     listing?: Listing
-    /** What others wrote, newest first. */
+    /** What others wrote, newest first. Empty, with no reactions either, for a thread with nothing in Activity (withQuietThreads). */
     messages: Item[]
     /** Reactions on the reader's own messages here, newest first. */
     reactions: Item[]
@@ -158,10 +158,54 @@ export function foldConversations(items: readonly Item[], opts: FoldOptions = {}
     return out.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0))
 }
 
-/** The item a conversation's row opens on: the first message the reader hasn't read, else the newest. */
-export function landingItem(c: Conversation): Item {
+/** The item a conversation's row opens on: the first message the reader hasn't read, else the newest. None for a quiet thread, which opens at its root. */
+export function landingItem(c: Conversation): Item | undefined {
     const unread = c.messages.filter((i) => i.unread)
-    return unread[unread.length - 1] ?? c.messages[0] ?? c.reactions[0]!
+    return unread[unread.length - 1] ?? c.messages[0] ?? c.reactions[0]
+}
+
+/**
+ * The page is one list (2026-12-18, Arjun in rowboat: "Activity and threads,
+ * just be a single section"): the conversations Activity holds, then every
+ * thread of the reader's that Activity has nothing on, each as a conversation
+ * with no messages. The Threads page listed those threads on their own, so
+ * the two pages showed mostly the same conversations in two row styles.
+ * `unreadOf` is the reader's own marks, which run ahead of the listing.
+ */
+export function withQuietThreads(conversations: readonly Conversation[], listings: readonly Listing[], unreadOf: (t: Listing) => boolean = (t) => t.unreadReplies > 0): Conversation[] {
+    const held = new Set(conversations.map((c) => c.key))
+    const quiet: Conversation[] = []
+    for (const t of listings) {
+        const key = threadKey(t.spaceId, t.root.id)
+        if (held.has(key)) continue
+        const unread = unreadOf(t)
+        quiet.push({
+            key,
+            kind: 'thread',
+            spaceId: t.spaceId,
+            spaceKind: t.spaceKind,
+            spaceName: t.spaceName,
+            rootMessageId: t.root.id,
+            listing: t,
+            messages: [],
+            reactions: [],
+            at: t.lastActivityAt,
+            unread,
+            unreadMessages: unread ? t.unreadReplies : 0,
+            // Harbor's `needs_you` also covers plain unread replies, which is the Unread pill's
+            // job: here it is a mention you haven't read, or an agent waiting with nothing unread.
+            filing: t.unreadMentions > 0 || (t.status === 'needs_you' && t.unreadReplies === 0) ? 'needs_you' : t.status === 'working' ? 'agents' : 'fyi',
+            working: t.status === 'working',
+            replied: false,
+        })
+    }
+    return [...conversations, ...quiet].sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0))
+}
+
+/** Everyone in a conversation: a thread's starter and repliers, else whoever wrote or reacted in what Activity holds. */
+export function conversationPeople(c: Conversation): string[] {
+    const root = c.listing?.root
+    return [...new Set([...(root ? [root.author.memberId, ...root.replyAuthors] : []), ...[...c.messages, ...c.reactions].flatMap((i) => i.actors.map((a) => a.memberId))])]
 }
 
 /** One line of a conversation opened in place: a message, or an agent's earlier updates folded behind its last. */
@@ -239,6 +283,7 @@ const distinctActors = (items: readonly Item[]): Item['actors'] => {
 /** Whose faces a row shows: who wrote what the reader hasn't read, else who wrote at all, else who reacted. */
 export function conversationActors(c: Conversation): Item['actors'] {
     const unread = c.messages.filter((i) => i.unread)
+    if (c.messages.length === 0 && c.reactions.length === 0) return conversationPeople(c).map((memberId) => ({ memberId, actingMode: 'direct' as const }))
     return distinctActors(unread.length > 0 ? unread : c.messages.length > 0 ? c.messages : c.reactions)
 }
 
@@ -249,6 +294,13 @@ export function conversationActors(c: Conversation): Item['actors'] {
  */
 export function conversationSummary(c: Conversation, names: Names): Array<{ strong?: string; text: string }> {
     const out: Array<{ strong?: string; text: string }> = []
+    if (c.messages.length === 0 && c.reactions.length === 0) {
+        // A quiet thread: how long it is, and how much of it the reader hasn't read.
+        const total = c.listing?.root.replyCount ?? 0
+        if (c.unreadMessages > 0) out.push({ strong: `${c.unreadMessages} new ${c.unreadMessages === 1 ? 'reply' : 'replies'}`, text: '' })
+        if (total > c.unreadMessages || out.length === 0) out.push({ text: c.unreadMessages > 0 ? `${total} in all` : `${total} ${total === 1 ? 'reply' : 'replies'}` })
+        return out
+    }
     const unread = c.messages.filter((i) => i.unread)
     const counted = unread.length > 0 ? unread : c.messages
     const replies = counted.filter((i) => i.message.id !== c.rootMessageId)
@@ -272,10 +324,20 @@ export function conversationSummary(c: Conversation, names: Names): Array<{ stro
     return out
 }
 
-/** The row's excerpt: the newest message and who wrote it, or the reader's own message when all that happened is a reaction. */
-export function conversationExcerpt(c: Conversation, names: Names, spaceNames: Names): { who: string; text: string } {
+/**
+ * The row's excerpt: the newest message and who wrote it, or the reader's own
+ * message when all that happened is a reaction. A quiet thread shows how it
+ * began when it is named for something else (a topic, a session), and nothing
+ * when its title is already its first line.
+ */
+export function conversationExcerpt(c: Conversation, names: Names, spaceNames: Names): { who: string; text: string } | null {
     const newest = c.messages[0]
-    const item = newest ?? c.reactions[0]!
+    const item = newest ?? c.reactions[0]
+    if (!item) {
+        const root = c.listing?.root
+        if (!root || !(c.listing?.topic || root.session)) return null
+        return { who: names.get(root.author.memberId) ?? '', text: excerptOf(root.summary ?? root.body, names, spaceNames, 240) }
+    }
     const text = excerptOf(item.message.summary ?? item.message.body, names, spaceNames, 240)
     if (!newest) return { who: 'You', text }
     // A DM's row is already headed with the person's name.

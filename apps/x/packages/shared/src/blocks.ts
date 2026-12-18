@@ -164,10 +164,27 @@ export const GmailThreadSchema = EmailBlockSchema.extend({
   // `snippet` / Graph `bodyPreview`) — clean list-row text, unlike
   // latest_email which is markdown and can lead with table scaffolding.
   preview: z.string().optional(),
+  // ISO wake time, on threads from the Snoozed list only.
+  snoozedUntil: z.string().optional(),
+  // ISO time a snooze ended, on inbox threads it brought back to the top.
+  snoozeWokeAt: z.string().optional(),
+  // From a VIP sender, so listed in Important (core email/vip.ts).
+  vip: z.boolean().optional(),
   messages: z.array(GmailThreadMessageSchema),
 });
 
 export type GmailThread = z.infer<typeof GmailThreadSchema>;
+
+// A composer snippet (quick template), stored locally by core
+// knowledge/email/snippets.ts.
+export const EmailSnippetSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  body: z.string(),
+  updatedAt: z.string(),
+});
+
+export type EmailSnippet = z.infer<typeof EmailSnippetSchema>;
 
 // Provider-neutral aliases: the same thread shape is served for Gmail and
 // Outlook (the sync backends normalize into it). New code should use these;

@@ -2,6 +2,7 @@ import { exec, execSync, spawn, ChildProcess } from 'child_process';
 import { promisify } from 'util';
 import { getSecurityAllowList } from '../../config/security.js';
 import { getExecutionShell } from '../../runtime/assembly/copilot/runtime-context.js';
+import { killProcessTree as killProcessTreeWindows } from '../../terminal/kill-tree.js';
 
 const execPromise = promisify(exec);
 
@@ -126,6 +127,12 @@ const STDIO_DRAIN_GRACE_MS = 1000;
  */
 function killProcessTree(proc: ChildProcess, signal: NodeJS.Signals): void {
   if (!proc.pid || proc.killed) return;
+  if (process.platform === 'win32') {
+    // taskkill /T fells the tree; a gone shell is skipped so a delayed kill cannot hit a reused pid.
+    if (proc.exitCode !== null || proc.signalCode !== null) return;
+    killProcessTreeWindows(proc.pid);
+    return;
+  }
   try {
     // Negative PID kills the entire process group (Unix)
     process.kill(-proc.pid, signal);

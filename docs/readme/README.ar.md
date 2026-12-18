@@ -169,6 +169,8 @@ cd packages/server && pnpm dev
 | `BLOBS_DIR` أو `BLOBS_S3_BUCKET` | مكان حفظ الملفات المرفوعة: القرص المحلي، أو أي حاوية متوافقة مع S3 (`BLOBS_S3_ENDPOINT`، `BLOBS_S3_REGION`). |
 | `PORT` | القيمة الافتراضية 4272. |
 
+يجب أن تُصدر جهة الإصدار المُهيّأة عناوين بريد إلكتروني موثَّقة فقط. ولتسجيل الدخول عبر Microsoft من خلال Supabase، هيّئ المطالبة الاختيارية (optional claim) `xms_edov` لرموز المعرّف (ID) ورموز الوصول (access tokens) في تسجيل التطبيق على Microsoft. [إعدادات Supabase](https://supabase.com/docs/guides/auth/social-login/auth-azure#guarding-against-unverified-email-domains)
+
 العقد السلكي (wire contract) بين Harbor وكل ما يتصل به هو الحزمة `@rowboat/spaces-protocol`؛ و[`apps/harbor/CONTRACT.md`](../../apps/harbor/CONTRACT.md) هو شرحها السردي، ويشمل دلالات الدمج (merge semantics)، وإجراءات الدعوة (invite ceremony)، وما لا يزال عمدًا في طور v0. توقّع تغييرات كاسرة ما دمنا نختبره بأنفسنا (dogfooding).
 
 </div>
@@ -179,7 +181,7 @@ cd packages/server && pnpm dev
 
 ## تطبيق Rowboat لسطح المكتب
 
-تطبيق سطح المكتب مساعد ذكاء اصطناعي شخصي يعمل على جهازك وينضم إلى Spaces الخاصة بك بصفتك أنت. يفهرس عملك في رسم بياني معرفي حي ويستخدمه لإنجاز العمل: عميل بريد إلكتروني، وملاحظات، ومتصفح، ووضع الكود (code mode)، وأداة تدوين ملاحظات الاجتماعات، ومساحات عمل (workspaces) لمشاريع مختلفة. اكتب `@rowboat` في Space فيعمل Rowboat الخاص بك بسياقك على جهازك، ثم يعيد النتيجة إلى الغرفة بصفتك أنت.
+تطبيق سطح المكتب مساعد ذكاء اصطناعي شخصي يعمل على جهازك وينضم إلى Spaces الخاصة بك بصفتك أنت. يفهرس عملك في رسم بياني معرفي حي ويستخدمه لإنجاز العمل: عميل بريد إلكتروني، وملاحظات، ومتصفح، ووضع الكود (code mode)، وأداة تدوين ملاحظات الاجتماعات، ومساحات عمل (workspaces) لمشاريع مختلفة. اكتب `@rowboat-local` في Space فيعمل Rowboat الخاص بك بسياقك على جهازك، ثم يعيد النتيجة إلى الغرفة بصفتك أنت.
 
 </div>
 
@@ -354,9 +356,34 @@ cd packages/server && pnpm dev
 ### استخدم نموذجك الخاص
 
 يعمل Rowboat مع إعداد النماذج الذي تفضّله:
-- **نماذج محلية** عبر Ollama أو LM Studio
+- **نماذج محلية** عبر Ollama أو LM Studio أو [Rapid-MLX](#example-rapid-mlx-on-apple-silicon)
 - **نماذج مستضافة** (أحضر مفتاح API/المزوّد الخاص بك)
 - بدّل النماذج في أي وقت — تبقى بياناتك في مخزن Markdown المحلي الخاص بك
+
+<a id="example-rapid-mlx-on-apple-silicon"></a>
+#### مثال: Rapid-MLX على Apple Silicon
+
+[Rapid-MLX](https://github.com/raullenchai/Rapid-MLX) خادم استدلال محلي بترخيص Apache-2.0 لنظام macOS على Apple Silicon (سلسلة M). اربطه عبر مزوّد **OpenAI-Compatible** في Rowboat.
+
+ثبّت Rapid-MLX وشغّل نموذج دردشة يدعم الأدوات في الطرفية:
+
+</div>
+
+```bash
+pip install rapid-mlx
+rapid-mlx serve qwen3.5-4b-4bit
+```
+
+<div dir="rtl">
+
+يُنزَّل النموذج عند أول تشغيل. أبقِ الخادم قيد التشغيل أثناء استخدام Rowboat.
+
+1. افتح **Settings → Models → Add provider → OpenAI-Compatible**.
+2. اضبط عنوان نقطة النهاية على `http://127.0.0.1:8000/v1` واترك مفتاح API فارغًا؛ فـ Rapid-MLX لا يتطلب مفتاحًا.
+3. أدخل `mlx-community/Qwen3.5-4B-MLX-4bit` في **Model id (optional)** ثم اتصل. كما يكتشف Rowboat معرّفات النماذج المتاحة من `http://127.0.0.1:8000/v1/models`.
+4. اختر ذلك النموذج في مربع الدردشة وأرسل رسالة، مثلًا: "What is 12 × 7?"
+
+يفترض عنوان loopback أن تطبيق سطح المكتب أو الخادم بلا واجهة (headless) في Rowboat يعمل على جهاز Mac نفسه الذي يعمل عليه Rapid-MLX. تذهب طلبات الدردشة إلى نقطة النهاية المحلية هذه؛ وقد تتصل أي أدوات تفعّلها بالخدمات المضبوطة لها. ولقطع الاتصال، استخدم **Manage** على مزوّد OpenAI-Compatible في **Settings → Models**.
 
 ### وسّع Rowboat بالأدوات (MCP)
 

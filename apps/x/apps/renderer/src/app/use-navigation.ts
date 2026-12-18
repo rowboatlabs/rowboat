@@ -109,7 +109,7 @@ export function useNavigation({
       case 'apps': return 'Apps'
       case 'spaces': {
         const org = spacesOrgs.find((o) => o.id === currentViewState.orgId)
-        if (org && currentViewState.view) return currentViewState.view === 'browse' ? 'Browse spaces' : currentViewState.view === 'agents' ? 'Agents' : currentViewState.view === 'threads' ? 'Threads' : currentViewState.view === 'tasks' ? 'My tasks' : currentViewState.view === 'chart' ? 'Org chart' : 'Activity'
+        if (org && currentViewState.view) return currentViewState.view === 'browse' ? 'Browse spaces' : currentViewState.view === 'agents' ? 'Agents' : currentViewState.view === 'tasks' ? 'My tasks' : currentViewState.view === 'chart' ? 'Org chart' : 'Activity'
         const space = org ? findSpace(org, currentViewState.spaceId) : undefined
         return org && space ? spaceDisplayName(org, space) : 'Spaces'
       }
@@ -357,11 +357,6 @@ export function useNavigation({
     void navigateToView({ type: 'spaces', orgId, view: 'agents' })
   }, [navigateToView])
 
-  /** Your threads across the org, sessions among them (2026-11-05). */
-  const openThreads = useCallback((orgId: string) => {
-    void navigateToView({ type: 'spaces', orgId, view: 'threads' })
-  }, [navigateToView])
-
   /** The org chart (2026-12-01, "pods, org charts and tasks"). */
   const openChart = useCallback((orgId: string) => {
     void navigateToView({ type: 'spaces', orgId, view: 'chart' })
@@ -557,7 +552,7 @@ export function useNavigation({
     currentViewState, currentViewTitle, navigateToView, navigateToViewRef, navigateBack, navigateForward,
     canNavigateBack, canNavigateForward, navigateToFile, switchFileTab, closeFileTabs, openNoteFromEmail,
     openAssistantRun, openAssistant, openProjects, openEmailView, openBgTasksView, openAppsView, openAppsGrid,
-    openSpace, openBrowse, openActivity, openAgents, openThreads, openChart, openSpaces, openMeetingsView, openCodeView,
+    openSpace, openBrowse, openActivity, openAgents, openChart, openSpaces, openMeetingsView, openCodeView,
     appMode, selectAppMode,
   }
 }

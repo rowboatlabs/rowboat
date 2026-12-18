@@ -36,7 +36,6 @@ import { SpaceInvocationsProvider } from '@/components/spaces/invocation-lines'
 import { useSpaceInvocations } from '@/hooks/use-space-invocations'
 import { SelectionCopy } from '@/components/spaces/selection-copy'
 import { ActivityView, type ActivityTarget } from '@/components/spaces/activity-view'
-import { MyThreadsView } from '@/components/spaces/my-threads-view'
 import { MyTasksView } from '@/components/spaces/my-tasks-view'
 import { ChartView } from '@/components/spaces/chart-view'
 import { SpaceTasksView } from '@/components/spaces/space-tasks-view'
@@ -146,7 +145,7 @@ const SpaceCalendarView = lazy(() => import('@/components/spaces/space-calendar-
 // Root view: the selected space (the org/space list lives in the app sidebar)
 // ---------------------------------------------------------------------------
 
-export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, onRailSelect, onOpenSession, onOpenMessage, onOpenActivity, onOpenBrowse, onOpenAgents, onOpenThreads, onOpenChart, active = true, accountMenu, searchAtTop = false, navigation }: {
+export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, onRailSelect, onOpenSession, onOpenMessage, onOpenActivity, onOpenBrowse, onOpenAgents, onOpenChart, active = true, accountMenu, searchAtTop = false, navigation }: {
     selection: SpaceSelection
     onSelect: (selection: SpaceSelection) => void
     /** Navigate to the destination and its rail together, without using the current space's selection. */
@@ -162,7 +161,6 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
     /** Every agent in the org (2026-10-21). */
     onOpenAgents?: (orgId: string) => void
     /** Your threads across the org, sessions among them (2026-11-05); absent = no row. */
-    onOpenThreads?: (orgId: string) => void
     /** The org chart (2026-12-01), opened from a chart proposal's card; no longer a sidebar row (2026-12-07). */
     onOpenChart?: (orgId: string) => void
     onOpenActivity?: (orgId: string) => void
@@ -351,9 +349,8 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
                     else onSwitchSpace(selectedOrg.id, spaceId, { kind: 'discussions' })
                 }}
                 selectedThreadId={selectedSpace && railSelection.kind === 'thread' && railSelection.focus ? railSelection.rootMessageId : undefined}
-                onOpenThreads={onOpenThreads} threadsActive={selection?.view === 'threads'}
                 onOpenAgents={onOpenAgents} agentsActive={selection?.view === 'agents'}
-                onOpenActivity={onOpenActivity} activityActive={selection?.view === 'activity'}
+                onOpenActivity={onOpenActivity} activityActive={selection?.view === 'activity' || selection?.view === 'threads'}
                 open={railPinned}
                 onTogglePin={toggleRailPin}
                 peekRef={railPeekRef}
@@ -399,9 +396,6 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
                 <SpaceBrowser orgId={selectedOrg.id} active={active} onOpenSpace={onSwitchSpace} />
             ) : selection?.view === 'agents' ? (
                 <AgentsView key={selectedOrg.id} org={selectedOrg} />
-            ) : selection?.view === 'threads' ? (
-                <MyThreadsView key={selectedOrg.id} org={selectedOrg} active={active}
-                    onOpenThread={(spaceId, rootMessageId) => onSwitchSpace(selectedOrg.id, spaceId, { kind: 'thread', rootMessageId })} />
             ) : selection?.view === 'tasks' ? (
                 <MyTasksView key={selectedOrg.id} org={selectedOrg} active={active}
                     onOpenTask={(spaceId, taskId) => onSwitchSpace(selectedOrg.id, spaceId, { kind: 'tasks', taskId })}
@@ -410,7 +404,8 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
                 <ChartView key={selectedOrg.id} org={selectedOrg} active={active}
                     onOpenSpace={(spaceId, rail) => onSwitchSpace(selectedOrg.id, spaceId, rail)}
                     onOpenAgents={onOpenAgents ? () => onOpenAgents(selectedOrg.id) : undefined} />
-            ) : selection?.view === 'activity' && onOpenMessage ? (
+            ) : (selection?.view === 'activity' || selection?.view === 'threads') && onOpenMessage ? (
+                // `threads` was the Threads page (2026-11-05); its threads are rows of Activity since 2026-12-18, and old links land here.
                 <ActivityView org={selectedOrg} active={active} onOpenMessage={onOpenMessage} />
             ) : (
                 <div className="flex flex-1 items-center justify-center p-8 text-base text-muted-foreground">
@@ -1141,7 +1136,9 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
     const canAdminSpace = selfIsAdmin && !isDirect
     // Anyone in a space invites to it (2026-11-09): no policy knob.
     const inviteSettings = useOrgSettings(org.id)
-    const mayInvite = member && !isDirect && canInvite(inviteSettings, selfIsAdmin)
+    // A guest brings nobody in (harbor spec §4 Guests, 2026-12-10): no invite, and no adding people or agents either.
+    const selfIsGuest = profiles.find((m) => m.id === org.memberId)?.guest === true
+    const mayInvite = member && !isDirect && !selfIsGuest && canInvite(inviteSettings, selfIsAdmin)
     const [unarchiving, setUnarchiving] = useState(false)
     const unarchive = async () => {
         setUnarchiving(true)
@@ -1238,7 +1235,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
 
                 {/* Members and invites are one control: the face pile opens the roster with Invite on top (a DM's membership is fixed). */}
                 <SpacePeopleMenu org={org} space={space} members={members} hereSet={hereSet} facepile={facepile} isDirect={isDirect}
-                    writable={writable} mayInvite={!!mayInvite} onAddMembers={() => setAddMembersOpen(true)} onCopyInvite={invite} />
+                    writable={writable} mayInvite={!!mayInvite} mayAdd={!selfIsGuest} onAddMembers={() => setAddMembersOpen(true)} onCopyInvite={invite} />
                 {!docOpen && lastDocEntry && !lastDocEntry.state && (
                     <Button
                         type="button"

@@ -30,7 +30,7 @@ import { AppSummarySchema, RegistryRecordSchema, RowboatAppManifestSchema } from
 import { BrowserStateSchema, DisplayMediaRequestSchema, HttpAuthRequestSchema } from './browser-control.js';
 import { BillingInfoSchema } from './billing.js';
 import { CreditActivatedEventSchema, CreditsStateSchema, ReferralClaimResultSchema } from './credits.js';
-import { GmailThreadSchema } from './blocks.js';
+import { EmailSnippetSchema, GmailThreadSchema } from './blocks.js';
 import { PermissionDecision, ApprovalPolicy, CodingAgent, type CodeRunFeedEvent } from './code-mode.js';
 import { NotificationSettingsSchema } from './notification-settings.js';
 import { SidebarSectionIdSchema, SidebarSectionsSchema } from './sidebar-sections.js';
@@ -179,6 +179,29 @@ const UpdaterStatusSchema = z.object({
   releaseNotes: z.string().optional(),
   error: z.string().optional(),
   lastCheckedAt: z.number().optional(),
+});
+
+// One email to send: gmail:sendReply's request, and what gmail:scheduleSend
+// queues to send later.
+const SendReplyRequest = z.object({
+  threadId: z.string().min(1).optional(),
+  to: z.string().min(1),
+  cc: z.string().optional(),
+  bcc: z.string().optional(),
+  subject: z.string(),
+  bodyHtml: z.string(),
+  bodyText: z.string(),
+  inReplyTo: z.string().optional(),
+  references: z.string().optional(),
+  attachments: z
+    .array(
+      z.object({
+        filename: z.string(),
+        mimeType: z.string(),
+        contentBase64: z.string(),
+      }),
+    )
+    .optional(),
 });
 
 export const ipcSchemas = {
@@ -345,6 +368,8 @@ export const ipcSchemas = {
       threads: z.array(GmailThreadSchema),
       nextCursor: z.string().nullable(),
       categoryCounts: z.record(z.string(), z.number()).optional(),
+      // Unread VIP threads across the whole section (core email/vip.ts).
+      vipUnreadIds: z.array(z.string()).optional(),
     }),
   },
   'gmail:getEverythingElse': {
@@ -366,26 +391,7 @@ export const ipcSchemas = {
     res: z.object({}),
   },
   'gmail:sendReply': {
-    req: z.object({
-      threadId: z.string().min(1).optional(),
-      to: z.string().min(1),
-      cc: z.string().optional(),
-      bcc: z.string().optional(),
-      subject: z.string(),
-      bodyHtml: z.string(),
-      bodyText: z.string(),
-      inReplyTo: z.string().optional(),
-      references: z.string().optional(),
-      attachments: z
-        .array(
-          z.object({
-            filename: z.string(),
-            mimeType: z.string(),
-            contentBase64: z.string(),
-          }),
-        )
-        .optional(),
-    }),
+    req: SendReplyRequest,
     res: z.object({
       messageId: z.string().optional(),
       error: z.string().optional(),
@@ -529,6 +535,72 @@ export const ipcSchemas = {
   },
   'gmail:trashThread': {
     req: z.object({ threadId: z.string().min(1) }),
+    res: z.object({ ok: z.boolean(), error: z.string().optional() }),
+  },
+  // Snooze is local to this machine (core knowledge/email/snooze.ts): the
+  // thread leaves the inbox until `until` (ISO), then returns on top.
+  'gmail:snoozeThread': {
+    req: z.object({ threadId: z.string().min(1), until: z.string().min(1) }),
+    res: z.object({ ok: z.boolean(), error: z.string().optional() }),
+  },
+  'gmail:unsnoozeThread': {
+    req: z.object({ threadId: z.string().min(1) }),
+    res: z.object({ ok: z.boolean(), error: z.string().optional() }),
+  },
+  'gmail:getSnoozed': {
+    req: z.object({}),
+    res: z.object({ threads: z.array(GmailThreadSchema) }),
+  },
+  // Snippets: the composer's quick templates, local to this machine (core
+  // knowledge/email/snippets.ts).
+  'gmail:getSnippets': {
+    req: z.object({}),
+    res: z.object({ snippets: z.array(EmailSnippetSchema) }),
+  },
+  'gmail:saveSnippet': {
+    req: z.object({ id: z.string().optional(), name: z.string(), body: z.string() }),
+    res: z.object({ ok: z.boolean(), snippet: EmailSnippetSchema.optional(), error: z.string().optional() }),
+  },
+  'gmail:deleteSnippet': {
+    req: z.object({ id: z.string().min(1) }),
+    res: z.object({ ok: z.boolean(), error: z.string().optional() }),
+  },
+  // VIP senders: addresses and @domains whose threads are always Important,
+  // local to this machine (core knowledge/email/vip.ts).
+  'gmail:getVips': {
+    req: z.object({}),
+    res: z.object({ entries: z.array(z.string()) }),
+  },
+  'gmail:setVip': {
+    req: z.object({ entry: z.string().min(1), vip: z.boolean() }),
+    res: z.object({ ok: z.boolean(), entries: z.array(z.string()).optional(), error: z.string().optional() }),
+  },
+  // Schedule send: a local queue that this machine sends from (core
+  // knowledge/email/scheduled.ts). `payload` is what gmail:sendReply takes.
+  'gmail:scheduleSend': {
+    req: z.object({ payload: SendReplyRequest, sendAt: z.string().min(1), draftId: z.string().optional() }),
+    res: z.object({ ok: z.boolean(), id: z.string().optional(), error: z.string().optional() }),
+  },
+  'gmail:getScheduled': {
+    req: z.object({}),
+    res: z.object({
+      sends: z.array(z.object({
+        id: z.string(),
+        sendAt: z.string(),
+        draftId: z.string().optional(),
+        to: z.string(),
+        subject: z.string(),
+        status: z.enum(['scheduled', 'sending', 'failed']),
+        error: z.string().optional(),
+      })),
+    }),
+  },
+  'gmail:cancelScheduled': {
+    req: z.object({ id: z.string().min(1) }),
+    res: z.object({ ok: z.boolean(), error: z.string().optional() }),
+  },
+  'gmail:retryScheduled': {
+    req: z.object({ id: z.string().min(1) }),
     res: z.object({ ok: z.boolean(), error: z.string().optional() }),
   },
   'gmail:markThreadRead': {
@@ -3988,6 +4060,11 @@ export const ipcSchemas = {
     req: z.object({ orgId: z.string(), memberId: z.string(), role: z.enum(['admin', 'member']) }),
     res: z.object({ member: z.custom<SpacesTypes.Member>() }),
   },
+  // A guest or a full member again (2026-12-10, harbor spec §4 Guests): admin only.
+  'spaces:setMemberGuest': {
+    req: z.object({ orgId: z.string(), memberId: z.string(), guest: z.boolean() }),
+    res: z.object({ member: z.custom<SpacesTypes.Member>() }),
+  },
   'spaces:getOrgSettings': {
     req: z.object({ orgId: z.string() }),
     res: z.object({ settings: z.custom<SpacesTypes.OrgSettings>() }),
@@ -4413,7 +4490,8 @@ export const ipcSchemas = {
   // An invite to the org (2026-10-19): it lists spaces the caller is in, or
   // none, and accepting also joins the org's default spaces.
   'spaces:createInvite': {
-    req: z.object({ orgId: z.string(), spaceIds: z.array(z.string()).optional(), expiresInHours: z.number().optional() }),
+    // `guest` (2026-12-10): an admin's invite for someone outside the team, who joins the listed spaces only.
+    req: z.object({ orgId: z.string(), spaceIds: z.array(z.string()).optional(), expiresInHours: z.number().optional(), guest: z.boolean().optional() }),
     res: z.custom<SpacesTypes.CreateInviteResult>(),
   },
   // Pre-auth by design (spec §4): resolvable before the org has been added,

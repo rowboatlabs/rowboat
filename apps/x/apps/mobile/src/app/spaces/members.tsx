@@ -443,6 +443,9 @@ export default function MembersScreen() {
                   <Text style={{ ...type.caption, color: colors.tertiaryLabel }}>{isConnectionMember(m) ? 'Connection' : 'Agent'}</Text>
                 ) : m.role === 'admin' ? (
                   <Text style={{ ...type.caption, color: colors.tertiaryLabel }}>Admin</Text>
+                ) : m.guest ? (
+                  // Someone from outside the team (harbor spec §4 Guests, 2026-12-10).
+                  <Text style={{ ...type.caption, color: colors.tertiaryLabel }}>Guest</Text>
                 ) : null}
                 {acts.length > 0 ? <Glyph icon="sf:ellipsis" tint={colors.tertiaryLabel} /> : <Chevron />}
               </Row>

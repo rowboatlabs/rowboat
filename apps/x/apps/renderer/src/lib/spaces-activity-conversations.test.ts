@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { spaces } from '@x/shared'
-import { conversationExcerpt, conversationHeading, conversationSummary, filingCounts, foldConversations, landingItem, peekLines } from './spaces-activity-conversations'
+import { conversationExcerpt, conversationHeading, conversationSummary, conversationActors, conversationPeople, filingCounts, foldConversations, landingItem, peekLines, withQuietThreads } from './spaces-activity-conversations'
 
 // Activity by conversation (2026-12-17): the org answers in events, the page
 // shows the conversations they belong to. These pin the fold, and above all
@@ -218,14 +218,53 @@ describe('a row', () => {
     })
 
     it('opens on the first message you have not read, else the newest', () => {
-        expect(landingItem(thread).message.id).toBe('1')
+        expect(landingItem(thread)?.message.id).toBe('1')
         const [read] = foldConversations([item({ id: '2', root: 'r1', at: T(2) }), item({ id: '1', root: 'r1', at: T(1) })])
-        expect(landingItem(read!).message.id).toBe('2')
+        expect(landingItem(read!)?.message.id).toBe('2')
     })
 
     it('read in place: the unread messages oldest first, an agent’s run folded to its last', () => {
         const lines = peekLines(thread, isAgent)
         expect(lines.map((l) => l.kind === 'fold' ? `fold:${l.items.map((i) => i.message.id).join(',')}` : l.item.message.id))
             .toEqual(['1', 'fold:2', '3', '4', '5'])
+    })
+})
+
+// One list (2026-12-18): the reader's threads that Activity holds nothing on are rows too.
+describe('withQuietThreads', () => {
+    const held = foldConversations([item({ id: '1', root: 'r1', at: T(5), unread: true })], { listings: [listing({ root: 'r1' })] })
+
+    it('adds each thread Activity has nothing on, once, in order of its last activity', () => {
+        const out = withQuietThreads(held, [listing({ root: 'r1' }), listing({ root: 'old', lastReplyAt: T(2) }), listing({ root: 'new', lastReplyAt: T(9) })])
+        expect(out.map((c) => c.rootMessageId)).toEqual(['new', 'r1', 'old'])
+        expect(out[0]).toMatchObject({ kind: 'thread', messages: [], reactions: [], unread: false, filing: 'fyi' })
+        expect(landingItem(out[0]!)).toBeUndefined()
+    })
+
+    it('files a quiet thread by where it stands: a waiting agent or an unread mention needs you, plain unread replies do not', () => {
+        const waiting = listing({ root: 'a', status: 'needs_you' })
+        const unread = { ...listing({ root: 'b', status: 'needs_you', replyCount: 3 }), unreadReplies: 2 }
+        const mentioned = { ...unread, root: { ...unread.root, id: 'c' }, unreadMentions: 1 }
+        const out = withQuietThreads([], [waiting, unread, mentioned, listing({ root: 'd', status: 'working' })])
+        expect(Object.fromEntries(out.map((c) => [c.rootMessageId, c.filing]))).toEqual({ a: 'needs_you', b: 'fyi', c: 'needs_you', d: 'agents' })
+        const row = out.find((c) => c.rootMessageId === 'b')!
+        expect(row).toMatchObject({ unread: true, unreadMessages: 2 })
+        expect(conversationSummary(row, names)).toEqual([{ strong: '2 new replies', text: '' }, { text: '3 in all' }])
+        // The reader's own marks run ahead of the listing.
+        expect(withQuietThreads([], [unread], () => false)[0]).toMatchObject({ unread: false, unreadMessages: 0 })
+    })
+
+    it('draws a quiet thread from its listing: its people, its length, and how it began when it is named for something else', () => {
+        const plain = { ...listing({ root: 'p', body: 'how do we ship', replyCount: 1 }) }
+        ;(plain.root as { replyAuthors: string[] }).replyAuthors = ['gagan']
+        const [row] = withQuietThreads([], [plain])
+        expect(conversationPeople(row!)).toEqual(['ramnique', 'gagan'])
+        expect(conversationActors(row!).map((a) => a.memberId)).toEqual(['ramnique', 'gagan'])
+        expect(conversationSummary(row!, names)).toEqual([{ text: '1 reply' }])
+        // Its title is already its first line.
+        expect(conversationExcerpt(row!, names, spaceNames)).toBeNull()
+        const named = { ...listing({ root: 'n', title: 'Pricing', body: 'what should the page say' }) }
+        ;(named.root as { replyAuthors: string[] }).replyAuthors = []
+        expect(conversationExcerpt(withQuietThreads([], [named])[0]!, names, spaceNames)).toEqual({ who: 'Ramnique', text: 'what should the page say' })
     })
 })

@@ -69,7 +69,12 @@ import {
 import { todoBus } from '@x/core/dist/todo/bus.js';
 import { runTodoItem, stopTodoRun, commentOnTodoItem, startHomeChat, replyHomeChat } from '@x/core/dist/todo/runner.js';
 import { triggerEmailSync, sendThreadReply, saveThreadDraft, deleteThreadDraft, listDraftThreads, searchThreads, archiveThread, archiveCategoryThreads, trashThread, markThreadRead, downloadAttachment, getAccountEmail, getAccountName, getConnectionStatus as getEmailConnectionStatus, searchSentContacts } from '@x/core/dist/knowledge/email/dispatcher.js';
-import { listImportantThreads, listEverythingElseThreads, saveMessageBodyHeight, setThreadImportance, setThreadCategory } from '@x/core/dist/knowledge/email/store.js';
+import { listImportantThreads, listEverythingElseThreads, listSnoozedThreads, saveMessageBodyHeight, setThreadImportance, setThreadCategory } from '@x/core/dist/knowledge/email/store.js';
+import { snoozeThread, unsnoozeThread } from '@x/core/dist/knowledge/email/snooze.js';
+import { listSnippets, saveSnippet, deleteSnippet } from '@x/core/dist/knowledge/email/snippets.js';
+import { listVips, setVip } from '@x/core/dist/knowledge/email/vip.js';
+import { scheduleSend, listScheduledSends, cancelScheduledSend, retryScheduledSend } from '@x/core/dist/knowledge/email/scheduled.js';
+import { getActiveEmailProviderId } from '@x/core/dist/knowledge/email/active-provider.js';
 import { loadEmailInstructions, saveEmailInstructions } from '@x/core/dist/knowledge/email_instructions.js';
 import { getEmailLabels, syncCustomLabelsFromInstructions } from '@x/core/dist/knowledge/email_labels.js';
 import { getChatGPTStatus } from '@x/core/dist/auth/chatgpt-auth.js';
@@ -678,6 +683,47 @@ export function createCoreRpcHandlers(opts?: { sessionsIndexReady?: Promise<void
     },
     'gmail:trashThread': async (args) => {
       return trashThread(args.threadId);
+    },
+    'gmail:snoozeThread': async (args) => {
+      return snoozeThread(args.threadId, args.until);
+    },
+    'gmail:unsnoozeThread': async (args) => {
+      return unsnoozeThread(args.threadId);
+    },
+    'gmail:getSnoozed': async () => {
+      return { threads: listSnoozedThreads() };
+    },
+    'gmail:getSnippets': async () => {
+      return { snippets: listSnippets() };
+    },
+    'gmail:saveSnippet': async (args) => {
+      return saveSnippet(args);
+    },
+    'gmail:deleteSnippet': async (args) => {
+      return deleteSnippet(args.id);
+    },
+    'gmail:getVips': async () => {
+      return { entries: listVips() };
+    },
+    'gmail:setVip': async (args) => {
+      return setVip(args.entry, args.vip);
+    },
+    'gmail:scheduleSend': async (args) => {
+      const result = scheduleSend({ ...args, provider: await getActiveEmailProviderId() });
+      return result.ok ? { ok: true, id: result.send.id } : result;
+    },
+    'gmail:getScheduled': async () => {
+      return {
+        sends: listScheduledSends().map((s) => ({
+          id: s.id, sendAt: s.sendAt, draftId: s.draftId, to: s.payload.to, subject: s.payload.subject, status: s.status, error: s.error,
+        })),
+      };
+    },
+    'gmail:cancelScheduled': async (args) => {
+      return cancelScheduledSend(args.id);
+    },
+    'gmail:retryScheduled': async (args) => {
+      return retryScheduledSend(args.id);
     },
     'gmail:markThreadRead': async (args) => {
       return markThreadRead(args.threadId, args.read);

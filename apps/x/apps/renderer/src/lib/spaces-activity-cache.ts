@@ -8,14 +8,16 @@ import { subscribeSpacesFeed } from '@/lib/spaces-feed'
 // change them arrives, so a return paints instantly and only refetches —
 // quietly — when it has to.
 // The tab is what a conversation asks of you (2026-12-17, lib/spaces-activity-conversations.ts),
-// worked out here from the page, so one page serves every tab and only "Unread only" asks the org again.
-export type ActivityTab = 'all' | 'needs_you' | 'agents' | 'fyi'
-type OrgActivity = { pages: Map<string, spaces.SpacesActivityPage>; stale: Set<string>; tab: ActivityTab; unreadOnly: boolean }
+// worked out here from the page, so one page serves every tab. Unread asks the org again
+// (2026-12-18: a tab, where it was an "Unread only" switch), since unread things reach
+// further back than a page does; Archived is the reader's archived threads.
+export type ActivityTab = 'all' | 'unread' | 'needs_you' | 'agents' | 'archived'
+type OrgActivity = { pages: Map<string, spaces.SpacesActivityPage>; stale: Set<string>; tab: ActivityTab }
 const orgActivity = new Map<string, OrgActivity>()
 export function activityFor(orgId: string): OrgActivity {
     let entry = orgActivity.get(orgId)
     if (entry) return entry
-    const created: OrgActivity = { pages: new Map(), stale: new Set(), tab: 'all', unreadOnly: false }
+    const created: OrgActivity = { pages: new Map(), stale: new Set(), tab: 'all' }
     entry = created
     orgActivity.set(orgId, created)
     subscribeSpacesFeed((event) => {

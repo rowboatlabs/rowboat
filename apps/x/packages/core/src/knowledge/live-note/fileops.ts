@@ -181,7 +181,7 @@ export async function listLiveNotes(): Promise<LiveNoteSummary[]> {
     }
 
     const markdownFiles = await walk();
-    const summaries = await Promise.all(markdownFiles.map(async (relativePath) => {
+    const readSummary = async (relativePath: string) => {
         try {
             const live = await fetchLiveNote(relativePath);
             if (!live) return null;
@@ -189,7 +189,13 @@ export async function listLiveNotes(): Promise<LiveNoteSummary[]> {
         } catch {
             return null;
         }
-    }));
+    };
+    const summaries: (LiveNoteSummary | null)[] = [];
+    const batchSize = 32;
+    for (let i = 0; i < markdownFiles.length; i += batchSize) {
+        const batch = markdownFiles.slice(i, i + batchSize);
+        summaries.push(...await Promise.all(batch.map(readSummary)));
+    }
 
     return summaries
         .filter((note): note is LiveNoteSummary => note !== null)

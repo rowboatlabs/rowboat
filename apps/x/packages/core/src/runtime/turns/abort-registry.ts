@@ -1,4 +1,5 @@
 import { ChildProcess } from "child_process";
+import { killProcessTree as killProcessTreeWindows } from "../../terminal/kill-tree.js";
 
 export interface IAbortRegistry {
     /**
@@ -154,6 +155,13 @@ export class InMemoryAbortRegistry implements IAbortRegistry {
      */
     private killProcessTree(proc: ChildProcess, signal: NodeJS.Signals): void {
         if (!proc.pid || proc.killed) return;
+
+        if (process.platform === "win32") {
+            // taskkill /T fells the tree; a gone shell is skipped so a delayed kill cannot hit a reused pid.
+            if (proc.exitCode !== null || proc.signalCode !== null) return;
+            killProcessTreeWindows(proc.pid);
+            return;
+        }
 
         try {
             // Negative PID kills the entire process group (Unix)
