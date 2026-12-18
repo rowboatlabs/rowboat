@@ -1338,6 +1338,13 @@ export class SpacesClient {
     return (await this.request('PUT', this.space(spaceId, '/autonomy'), routes.setAutonomy.response, { dri, ...(charter ? { charter } : {}), actingMode: 'direct' })).space;
   }
 
+  // --- spaces that report to spaces (api.ts, 2026-12-18, "channel agents joining other channels") ---
+
+  /** Name the space this one reports to, with the agent there its reports go to, or (`null`) report to none (api.ts setReportsTo). */
+  async setReportsTo(spaceId: string, reportsTo: string | null, agent?: string): Promise<Space> {
+    return (await this.request('PUT', this.space(spaceId, '/reports-to'), routes.setReportsTo.response, { spaceId: reportsTo, ...(agent ? { agent } : {}), actingMode: 'direct' })).space;
+  }
+
   async archiveThread(spaceId: string, rootMessageId: string, archived: boolean): Promise<Message> {
     return (
       await this.request(

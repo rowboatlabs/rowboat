@@ -4820,6 +4820,13 @@ export const ipcSchemas = {
     req: z.object({ orgId: z.string(), spaceId: z.string(), dri: z.string().nullable(), charter: z.string().optional() }),
     res: z.object({ space: z.custom<SpacesTypes.Space>() }),
   },
+  // Spaces that report to spaces (harbor spec §5, 2026-12-18): name the space
+  // a space reports to and the agent there its reports go to, or (`null`)
+  // report to none.
+  'spaces:setReportsTo': {
+    req: z.object({ orgId: z.string(), spaceId: z.string(), reportsTo: z.string().nullable(), agent: z.string().optional() }),
+    res: z.object({ space: z.custom<SpacesTypes.Space>() }),
+  },
   // Agent invocations (Harbor spec §8, 2026-09-30): a space's, newest first,
   // for the lines under the messages that invoked an agent; cancel a queued
   // one or stop a running one; an agent's declared capabilities (the
