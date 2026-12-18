@@ -173,6 +173,17 @@ export const GmailThreadSchema = EmailBlockSchema.extend({
 
 export type GmailThread = z.infer<typeof GmailThreadSchema>;
 
+// A composer snippet (quick template), stored locally by core
+// knowledge/email/snippets.ts.
+export const EmailSnippetSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  body: z.string(),
+  updatedAt: z.string(),
+});
+
+export type EmailSnippet = z.infer<typeof EmailSnippetSchema>;
+
 // Provider-neutral aliases: the same thread shape is served for Gmail and
 // Outlook (the sync backends normalize into it). New code should use these;
 // the Gmail-prefixed names above are kept for the existing renderer surface.
