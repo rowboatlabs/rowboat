@@ -10,6 +10,7 @@ import { Count } from '@/components/kit/badge'
 import { cn } from '@/lib/utils'
 import { Spinner } from '@/components/kit/page'
 import { WakeUrlForm } from '@/components/spaces/agent-wake-url'
+import { WATCH_CONNECTION } from '@/lib/agent-signal'
 
 // How to connect an agent with a new key (Harbor spec §8 Connectors,
 // 2026-09-30): the body of the Agents dialog's Connect screen. It renders the
@@ -222,6 +223,22 @@ export function ConnectAgent({ org, setup: kind, agentKind, agentInstance, agent
     canAddToSpaces?: boolean
 }) {
     const wantsHome = kind.wantsHomeChannel === true
+    // A Muse's setup message names its signal (2026-12-17): the address is its owner's to read, made on first read.
+    const wantsSignal = kind.connection === WATCH_CONNECTION
+    const [signal, setSignal] = useState<{ agentId: string; url: string | null } | null>(null)
+    const signalReady = !wantsSignal || signal?.agentId === agentId
+    useEffect(() => {
+        if (!wantsSignal) return
+        let live = true
+        window.ipc.invoke('spaces:getAgentSignal', { orgId: org.id, agentId }).then(
+            ({ signal: s }) => live && setSignal({ agentId, url: s.url }),
+            // Not its owner: the message shows where the address goes.
+            () => live && setSignal({ agentId, url: null }),
+        )
+        return () => {
+            live = false
+        }
+    }, [wantsSignal, org.id, agentId])
     // The home channel is the owner's DM with the agent; a result counts only for the agent it was opened for.
     const [home, setHome] = useState<{ agentId: string; spaceId: string | null } | null>(null)
     const homeReady = !wantsHome || home?.agentId === agentId
@@ -240,7 +257,7 @@ export function ConnectAgent({ org, setup: kind, agentKind, agentInstance, agent
         }
     }, [wantsHome, org.id, agentId])
 
-    if (!homeReady) {
+    if (!homeReady || !signalReady) {
         return (
             <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
                 <Spinner size="sm" /> Preparing the {kind.label} setup…
@@ -248,7 +265,7 @@ export function ConnectAgent({ org, setup: kind, agentKind, agentInstance, agent
         )
     }
 
-    const routes = kind.setup({ orgUrl: org.baseUrl, agentKey, ...(agentKind ? { kind: agentKind } : {}), ...(agentInstance ? { instance: agentInstance } : {}), ...(home?.spaceId ? { homeChannel: home.spaceId } : {}) })
+    const routes = kind.setup({ orgUrl: org.baseUrl, agentKey, ...(agentKind ? { kind: agentKind } : {}), ...(agentInstance ? { instance: agentInstance } : {}), ...(home?.spaceId ? { homeChannel: home.spaceId } : {}), ...(signal?.url ? { signalUrl: signal.url } : {}) })
     const route = routes.find((r) => r.id === routeId) ?? routes[0]!
     return (
         <div className="flex min-w-0 flex-col gap-3">

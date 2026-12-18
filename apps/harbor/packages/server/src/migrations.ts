@@ -2104,6 +2104,25 @@ export const MIGRATIONS: Migration[] = [
     id: '086-change-sets-by-asset-version',
     statements: [`create index if not exists change_sets_asset_version on change_sets (space_id, asset_id, result_version)`],
   },
+  {
+    // An agent's signal (2026-12-17, Muse as an agent): the public address it
+    // checks for work. The token is kept as it is, unlike a key's hash: its
+    // owner copies the address again from the agent's page, and all it opens
+    // is whether work waits and since when. Replacing it is the remedy for a leak.
+    id: '087-agent-signals',
+    statements: [
+      `create table agent_signals (
+        org_id text not null,
+        agent_id text not null,
+        token text not null unique,
+        created_at text not null,
+        polled_at text,
+        tested_at text,
+        test_answered_at text,
+        primary key (org_id, agent_id)
+      )`,
+    ],
+  },
 ];
 
 /**

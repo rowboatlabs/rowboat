@@ -1,9 +1,9 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
-import { CREDENTIAL_LATER_CONNECTIONS, HARBOR_RUN_CONNECTIONS, INSTANCE_CONNECTIONS, PERSONAL_ONLY_CONNECTIONS, isAgentPair, isConnectionMember, isSpaceAgent, type AgentCredential, type AgentHook, type AgentKey, type AgentKeySecret, type AgentListing, type InvocationOptionValues, type Member, type PlatformInstance, type SuperAgent } from '@rowboat/spaces-protocol';
+import { CREDENTIAL_LATER_CONNECTIONS, HARBOR_RUN_CONNECTIONS, INSTANCE_CONNECTIONS, NO_CREDENTIAL_CONNECTIONS, WATCH_CONNECTION, type SignalEvent, type SignalNote, PERSONAL_ONLY_CONNECTIONS, isAgentPair, isConnectionMember, isSpaceAgent, type AgentCredential, type AgentHook, type AgentKey, type AgentKeySecret, type AgentListing, type InvocationOptionValues, type Member, type PlatformInstance, type SuperAgent } from '@rowboat/spaces-protocol';
 import { hashAgentKey, mintAgentKeySecret } from '../agent-keys.js';
 import { HarborError } from '../errors.js';
 import { agentsManagedBy, canAddAgent, canClearAgentHook, canCreateAgentKey, canDeleteAgent, canRenameAgent, canRevokeAgentKey, canSetAgentHook, canSetAgentPersonal, canSetAgentProfile, canSetSuperAgent, enforce, canRemoveSpaceAgent } from '../policy.js';
-import type { StoredAgentKey } from '../store.js';
+import type { StoredAgentKey, StoredAgentSignal } from '../store.js';
 import type { Kernel, ActorCtx } from './kernel.js';
 import { oneLine, type Spaces } from './spaces.js';
 
@@ -49,6 +49,15 @@ export interface AgentConnectorHooks {
 
 /** The secret in a hook's address: like an agent key, random enough that a fast hash is safe to store. */
 const HOOK_TOKEN_PREFIX = 'rbh_';
+/** A signal's address token (2026-12-17): its own prefix, so one is never mistaken for a key. */
+const SIGNAL_TOKEN_PREFIX = 'rbs_';
+/** Muse checks every ten seconds: six reads a minute, twenty allowed, as Roma's (2026-12-17). Tests change it, as wakeTransport lets them reach a local server. */
+export const signalLimits = { readsPerMinute: 20 };
+const SIGNAL_WINDOW_MS = 60_000;
+/** A first read's cursor sits this far back, so work landing during it is handed out on the next. */
+const SIGNAL_FIRST_LOOKBACK_MS = 5_000;
+/** How often a check is written down: the page says when it last checked, to the half minute. */
+const SIGNAL_TOUCH_MS = 30_000;
 
 export class Agents {
   private hooks: AgentConnectorHooks | undefined;
@@ -110,7 +119,9 @@ export class Agents {
     }
     // A Grok Bot's wake URL comes after the agent (2026-12-09): its routine needs the agent's MCP address first.
     const later = CREDENTIAL_LATER_CONNECTIONS.includes(input.connection);
-    const platform = HARBOR_RUN_CONNECTIONS.includes(input.connection) && (input.credential !== undefined || !later);
+    // A Muse takes no credential at all (2026-12-17): Harbor never calls it.
+    const none = NO_CREDENTIAL_CONNECTIONS.includes(input.connection);
+    const platform = HARBOR_RUN_CONNECTIONS.includes(input.connection) && !none && (input.credential !== undefined || !later);
     if (platform && input.credential === undefined) throw new HarborError('invalid_request', `a ${input.connection} agent needs its ${input.connection} key`);
     if (!platform && input.credential !== undefined) throw new HarborError('invalid_request', 'only an agent Harbor reaches through a platform takes a credential');
     // An instance connection's agent is one instance on the platform (2026-10-05): named at Add, never after.
@@ -365,7 +376,96 @@ export class Agents {
     await this.spaces.deactivateAgent(agentId);
     await this.hooks?.stop(agentId);
     await this.k.store.deleteAgentHook(agentId);
+    await this.k.store.deleteAgentSignal(agentId);
     return (await this.k.store.getMember(agentId))!;
+  }
+
+  // --- an agent's signal (2026-12-17, Muse as an agent) ------------------------------
+  // Muse can't be called and keeps its key only in its connector's secure
+  // field, so it checks a public address of its agent's own every few seconds.
+  // The address says only whether work waits and since when: never what,
+  // where or whose, so a leaked one tells a stranger next to nothing, and its
+  // owner replaces it.
+
+  /** The signal of an agent its caller owns, made on first read. */
+  async signal(ctx: ActorCtx, agentId: string): Promise<StoredAgentSignal> {
+    const agent = await this.watcher(ctx, agentId);
+    const stored = await this.k.store.getAgentSignal(agent.id);
+    if (stored) return stored;
+    this.k.guardWrite();
+    return this.newSignal(agent.id);
+  }
+
+  /** A new address: the old one stops working at once. */
+  async replaceSignal(ctx: ActorCtx, agentId: string): Promise<StoredAgentSignal> {
+    const agent = await this.watcher(ctx, agentId);
+    this.k.guardWrite();
+    return this.newSignal(agent.id);
+  }
+
+  /** A test: the note says work waits until the agent next reads its work. */
+  async testSignal(ctx: ActorCtx, agentId: string): Promise<StoredAgentSignal> {
+    const signal = await this.signal(ctx, agentId);
+    this.k.guardWrite();
+    await this.k.store.testAgentSignal(signal.agentId, this.k.now());
+    return (await this.k.store.getAgentSignal(signal.agentId))!;
+  }
+
+  /** The agent read its work through the tools: a waiting test is answered. */
+  async signalAnswered(agentId: string): Promise<void> {
+    if (this.k.readOnly) return;
+    await this.k.store.answerAgentSignalTest(agentId, this.k.now());
+  }
+
+  /**
+   * The public address's events after `since` (2026-12-17, the shape of
+   * Roma's signal): waiting invocations and an unanswered test, each an
+   * opaque id, a type and a time. The cursor is the newest time handed out;
+   * without one, no events and a cursor a few seconds back, so work that
+   * lands while the first read runs is still handed out next time (a repeat
+   * does nothing: the agent reads its work from its tools). Unknown,
+   * replaced and deleted agents' tokens are all not_found; more than twenty
+   * reads a minute is rate_limited with Retry-After. A read is recorded at
+   * most once every half minute.
+   */
+  async readSignal(token: string, since?: string): Promise<SignalNote> {
+    const nowMs = Date.parse(this.k.now());
+    const window = this.signalReads.get(token);
+    if (window && nowMs - window.start < SIGNAL_WINDOW_MS && window.count >= signalLimits.readsPerMinute) {
+      const error = new HarborError('rate_limited', `read this address at most ${signalLimits.readsPerMinute} times a minute`);
+      error.retryAfter = Math.max(1, Math.ceil((window.start + SIGNAL_WINDOW_MS - nowMs) / 1000));
+      throw error;
+    }
+    const signal = await this.k.store.getAgentSignalByToken(token);
+    const agent = signal ? await this.k.store.getMember(signal.agentId) : undefined;
+    if (!signal || !agent || agent.deactivatedAt || agent.removedAt) throw new HarborError('not_found', 'no such signal');
+    if (!window || nowMs - window.start >= SIGNAL_WINDOW_MS) this.signalReads.set(token, { start: nowMs, count: 1 });
+    else window.count += 1;
+    if (this.signalReads.size > 10_000) this.signalReads.clear();
+    if (!this.k.readOnly) await this.k.store.touchAgentSignal(agent.id, new Date(nowMs).toISOString(), new Date(nowMs - SIGNAL_TOUCH_MS).toISOString());
+    const after = since && !Number.isNaN(Date.parse(since)) ? new Date(Date.parse(since)).toISOString() : undefined;
+    if (!after) return { events: [], cursor: new Date(nowMs - SIGNAL_FIRST_LOOKBACK_MS).toISOString() };
+    const events: SignalEvent[] = (await this.k.store.listInvocationsForAgent(agent.id, ['pending']))
+      .filter((i) => i.createdAt > after)
+      .map((i) => ({ id: i.id, type: 'work' as const, at: i.createdAt }));
+    if (signal.testedAt && !signal.testAnsweredAt && signal.testedAt > after) events.push({ id: `ping-${Date.parse(signal.testedAt)}`, type: 'ping', at: signal.testedAt });
+    events.sort((a, b) => a.at.localeCompare(b.at));
+    return { events, cursor: events.at(-1)?.at ?? after };
+  }
+
+  private readonly signalReads = new Map<string, { start: number; count: number }>();
+
+  private async watcher(ctx: ActorCtx, agentId: string): Promise<Member> {
+    const agent = await this.agent(agentId);
+    enforce(canCreateAgentKey(await this.actor(ctx), agent));
+    if (agent.agentConnection !== WATCH_CONNECTION) throw new HarborError('invalid_request', `${agent.displayName} has no signal: Harbor reaches it another way`);
+    return agent;
+  }
+
+  private async newSignal(agentId: string): Promise<StoredAgentSignal> {
+    const signal: StoredAgentSignal = { agentId, token: SIGNAL_TOKEN_PREFIX + randomBytes(24).toString('base64url'), createdAt: this.k.now() };
+    await this.k.store.putAgentSignal(signal);
+    return signal;
   }
 
   /** Revoke a key. Idempotent: a revoked key keeps its first revocation time. */
