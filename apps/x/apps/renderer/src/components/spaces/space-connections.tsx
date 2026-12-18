@@ -178,8 +178,7 @@ export function SpaceConnectionsPanel({ org, space, names, writable }: {
                     onConnected={(connection, url) => {
                         setConnecting(false)
                         made.current = connection.id
-                        // Only a pending connection has a page to open: the space's machine is active the moment it is made (2026-12-17).
-                        if (connection.status === 'pending') authorise(connection.id, url)
+                        authorise(connection.id, url)
                         // Its member has joined the space.
                         refreshMembers(org.id, space.id, { force: true })
                         void reload()
@@ -242,9 +241,8 @@ function ConnectionRow({ org, space, connection, creator, names, events, filterA
     )
     // A new address each time: the first one lapses, and an expired authorisation needs a new one anyway.
     const authorise = () => act(async () => {
-        const { connection: next, authorizeUrl } = await window.ipc.invoke('spaces:authorizeSpaceConnection', { orgId: org.id, spaceId: space.id, connectionId: connection.id })
-        if (next.status === 'pending') onAuthorise(authorizeUrl)
-        else await onChanged()
+        const { authorizeUrl } = await window.ipc.invoke('spaces:authorizeSpaceConnection', { orgId: org.id, spaceId: space.id, connectionId: connection.id })
+        onAuthorise(authorizeUrl)
     }, `Could not open ${app}’s authorisation page`)
 
     // The browser's live view (2026-12-07): asked for, not authorised again, so the connection stays active while someone signs in.
