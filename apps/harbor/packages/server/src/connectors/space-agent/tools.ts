@@ -8,6 +8,7 @@ import { HarborError } from '../../errors.js';
 import { runMcpTool, type McpActor } from '../../mcp.js';
 import type { ConnectorEnv } from '../platforms.js';
 import { DocumentError, DocumentTexts, MAX_DOCUMENT_BYTES, documentFormat, drain, extractDocument, tooLarge, type DocumentText } from './documents.js';
+import { WEB_SEARCH_CATEGORIES, type WebSearchRequest, type WebSearchResult } from './models.js';
 
 // What a space agent can do (spec §8 The space agent, 2026-12-02), as the
 // loop's tool registry:
@@ -61,6 +62,8 @@ export interface SpaceAgentToolsInput {
   turnRepo: ITurnRepo;
   /** The thread the turn is in; none on a wake-up (2026-12-05), which no thread asked for. */
   threadRootId?: string;
+  /** Web search on the agent's key, where the deployment has it (2026-12-17); no web_search tool without. */
+  search?(request: WebSearchRequest, signal: AbortSignal): Promise<WebSearchResult[]>;
   /** Called while a tool runs, for the invocation's activity line. */
   activity(line: string): void;
   /** For tests: how often wait_for_reply looks. */
@@ -227,6 +230,24 @@ export function spaceAgentTools(input: SpaceAgentToolsInput): { descriptors: Des
   // --- its own earlier tool results ----------------------------------------------------
   add(READ_TOOL_RESULT_TOOL_NAME, READ_TOOL_RESULT_DESCRIPTION, ReadToolResultInput,
     async (args: z.infer<typeof ReadToolResultInput>, c) => readToolResult(input.turnRepo, c.turnId, args));
+
+  // --- the web (2026-12-17) ------------------------------------------------------------
+  const search = input.search;
+  if (search) {
+    add('web_search',
+      'Search the web for news, articles, companies, people, papers or anything current. Returns titles, links, dates, highlights and some text of each page. ' +
+        'Use category only when the query is clearly of that kind; omit it for everyday questions. Each search is billed to the Rowboat account this agent bills to.',
+      z.object({
+        query: z.string().min(1).max(1_000),
+        numResults: z.number().int().min(1).max(20).optional().describe('How many results (default 5, at most 20)'),
+        category: z.enum(WEB_SEARCH_CATEGORIES).optional(),
+      }),
+      async (request: WebSearchRequest, c) => {
+        input.activity('searching the web');
+        const results = await search(request, c.signal);
+        return { output: { query: request.query, results, count: results.length } as unknown as JsonValue, isError: false };
+      });
+  }
 
   // --- other agents -----------------------------------------------------------------
   add('wait_for_reply',
