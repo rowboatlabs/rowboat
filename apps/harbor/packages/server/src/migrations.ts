@@ -2104,6 +2104,16 @@ export const MIGRATIONS: Migration[] = [
     id: '086-change-sets-by-asset-version',
     statements: [`create index if not exists change_sets_asset_version on change_sets (space_id, asset_id, result_version)`],
   },
+  {
+    // Guests (spec §4 Guests, built 2026-12-10): the flag on a member, and on
+    // the invite that makes one. An admin is never a guest and an agent is
+    // never one; the checks keep a stray write from making either.
+    id: '087-guests',
+    statements: [
+      `alter table members add column guest boolean not null default false`,
+      `alter table members add constraint members_guest_check check (not guest or (kind = 'human' and role = 'member'))`,
+      `alter table invites add column guest boolean not null default false`,
+    ],  },
 ];
 
 /**

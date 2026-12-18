@@ -85,8 +85,12 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
     const orgSpaceIds = useMemo(() => org.spaces.map((s) => s.id), [org.spaces])
     const profileRoster = useOrgRoster(org.id, orgSpaceIds)
     const peopleOnline = usePeopleOnline(org.id)
-    const selfIsAdmin = profileRoster.find((m) => m.id === org.memberId)?.role === 'admin'
-    const mayInvite = canInvite(useOrgSettings(org.id), selfIsAdmin)
+    const selfMember = profileRoster.find((m) => m.id === org.memberId)
+    const selfIsAdmin = selfMember?.role === 'admin'
+    // A guest is in the spaces they were invited to (harbor spec §4 Guests, 2026-12-10): Harbor
+    // refuses them browsing, a new space and an invite, so the rail offers none of the three.
+    const selfIsGuest = selfMember?.guest === true
+    const mayInvite = canInvite(useOrgSettings(org.id), selfIsAdmin) && !selfIsGuest
     // A dead OAuth session shows as a gentle "Sign in again" (org.authError, from core);
     // an unreachable org shows Retry.
     const needsSignIn = !!org.authError
@@ -338,10 +342,10 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
             </SidebarMenu>}
 
             <section aria-label="Spaces" className="spaces-sec mt-3.5">
-                {sectionHead('Spaces', onOpenBrowse ? { label: 'Browse spaces', text: 'Browse', onClick: () => onOpenBrowse(org.id), always: true } : undefined)}
+                {sectionHead('Spaces', onOpenBrowse && !selfIsGuest ? { label: 'Browse spaces', text: 'Browse', onClick: () => onOpenBrowse(org.id), always: true } : undefined)}
                 <SidebarMenu className="mt-0.5 gap-0.5">
                     {groups.map((space) => spaceRow(space))}
-                    {actionRow('New space', 'A space for a project or a team: name it, add people and agents, share its link', () => setCreating(true))}
+                    {!selfIsGuest && actionRow('New space', 'A space for a project or a team: name it, add people and agents, share its link', () => setCreating(true))}
                     {archivedSpaces.length > 0 && (
                         <SidebarMenuItem>
                             <SidebarMenuButton onClick={() => setArchivedOpen((open) => !open)} aria-expanded={archivedShown}
@@ -363,7 +367,7 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
                 {sectionHead('Agents')}
                 <SidebarMenu className="mt-0.5 gap-0.5">
                     {shownAgents.map(directRow)}
-                    {onOpenAgents
+                    {onOpenAgents && !selfIsGuest
                         ? actionRow('Add an agent', 'Claude Code, Codex, Hermes and more — yours to bring into spaces', () => onOpenAgents(org.id))
                         : agentChats.length === 0 && <li className="px-2 py-2 text-sm text-muted-foreground">No agents yet.</li>}
                     {onOpenAgents && (
@@ -421,7 +425,7 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
                 onCreated={(space) => { onChanged(); onOpenSpace(org.id, space.id) }} />
             {selfIsAdmin && <SlackImportDialog orgId={org.id} open={importing} onOpenChange={setImporting} onOpenSpace={onOpenSpace} />}
             <NewDirectDialog org={org} open={newDirectOpen} onOpenChange={setNewDirectOpen} onOpened={onOpenSpace} />
-            <InviteDialog org={org} open={inviteOpen} onOpenChange={setInviteOpen} />
+            <InviteDialog org={org} open={inviteOpen} onOpenChange={setInviteOpen} selfIsAdmin={selfIsAdmin} />
         </>
     )
 }

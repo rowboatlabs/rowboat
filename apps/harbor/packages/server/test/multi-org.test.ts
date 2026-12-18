@@ -400,6 +400,46 @@ describe('org removal and reactivation (spec §4 Roles, 2026-10-19)', () => {
   });
 });
 
+describe('guest invites (spec §4 Guests, 2026-12-10)', () => {
+  it('someone new comes in as a guest, in the listed spaces only; a member who accepts one stays a member', async () => {
+    const ram = await as.mint({ sub: 'sub-ram' });
+    const admin = http('acme.test', ram);
+    const spaceId = (await admin.post('/v1/spaces', { name: 'Agency' })).body.space.id;
+    const general = (await admin.post('/v1/spaces', { name: 'Everyone', visibility: 'open' })).body.space.id;
+    const invite = (await admin.post('/v1/invites', { spaceIds: [spaceId], guest: true })).body;
+
+    const visitor = http('acme.test', await as.mint({ sub: 'sub-visitor', email: 'v@agency.example', name: 'Visitor' }));
+    const joined = await visitor.post('/v1/invites/accept', { token: invite.token });
+    expect(joined.status).toBe(200);
+    expect(joined.body.spaces.map((s: any) => s.id)).toEqual([spaceId]);
+    const me = (await visitor.get('/v1/me')).body.member;
+    expect(me.guest).toBe(true);
+    expect((await visitor.get('/v1/spaces')).body.spaces.map((s: any) => s.id)).toEqual([spaceId]);
+    expect((await visitor.post(`/v1/spaces/${general}/join`, {})).status).toBe(403);
+
+    // An ordinary invite a guest accepts adds its listed space, and still none of the defaults.
+    const second = (await admin.post('/v1/spaces', { name: 'Agency 2' })).body.space.id;
+    const ordinary = (await admin.post('/v1/invites', { spaceId: second })).body;
+    const more = await visitor.post('/v1/invites/accept', { token: ordinary.token });
+    expect(more.body.spaces.map((s: any) => s.id)).toEqual([second]);
+    expect((await visitor.get('/v1/me')).body.member.guest).toBe(true);
+
+    // Removed, then invited back the ordinary way: the same row, a full member now.
+    await admin.post(`/v1/members/${me.id}/remove`, { actingMode: 'direct' });
+    const again = (await admin.post('/v1/invites', { spaceId })).body;
+    expect((await visitor.post('/v1/invites/accept', { token: again.token })).status).toBe(200);
+    const back = (await visitor.get('/v1/me')).body.member;
+    expect(back.id).toBe(me.id);
+    expect(back.guest).toBeUndefined();
+
+    // A member who accepts a guest invite joins its spaces and stays a member.
+    const third = (await admin.post('/v1/spaces', { name: 'Agency 3' })).body.space.id;
+    const forGuests = (await admin.post('/v1/invites', { spaceIds: [third], guest: true })).body;
+    expect((await visitor.post('/v1/invites/accept', { token: forGuests.token })).status).toBe(200);
+    expect((await visitor.get('/v1/me')).body.member.guest).toBeUndefined();
+  });
+});
+
 describe('apex face: account deletion (DELETE /v1/me, 2026-10-08)', () => {
   it('deactivates the caller in every org: out of shared spaces, name kept, refused at sign-in', async () => {
     const leaver = await as.mint({ sub: 'sub-leaver', email: 'leaver@rowboatlabs.com', name: 'Leaver' });

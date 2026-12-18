@@ -24,6 +24,14 @@ import {
   canSetSpaceVisibility,
   canSetOrgSettings,
   canInvite,
+  browsesOrg,
+  canSelfJoin,
+  canCreateSpace,
+  canAddMembers,
+  canAddToSpace,
+  canUseChart,
+  canInviteGuest,
+  canSetGuest,
   canAddAgent,
   canReachPersonalAgent,
   canFinishTask,
@@ -216,6 +224,47 @@ describe('policy', () => {
 
     expect(canSignIn({ ...member, removedAt: 'x' })).toMatchObject({ code: 'not_a_member' });
     expect(canReachMember({ ...member, removedAt: 'x' })).toMatchObject({ code: 'invalid_request' });
+  });
+
+  it('guests (spec §4 Guests, 2026-12-10): in their spaces and nowhere else', () => {
+    const admin: Member = { id: 'a', displayName: 'A', role: 'admin', kind: 'human' };
+    const member: Member = { id: 'm', displayName: 'M', role: 'member', kind: 'human' };
+    const guest: Member = { ...member, id: 'g', guest: true };
+    const agent: Member = { id: 'bot', displayName: 'Bot', role: 'member', kind: 'agent' };
+    const open: Space = { id: 's', name: 'S', createdAt: 'x', kind: 'shared', visibility: 'open', archived: false, graph: false, isDefault: false, autonomous: false };
+
+    expect(browsesOrg(member)).toBe(true);
+    expect(browsesOrg(guest)).toBe(false);
+    expect(browsesOrg({ ...member, removedAt: 'x' })).toBe(false);
+    expect(browsesOrg(undefined)).toBe(false);
+    // A guest reads an open space only as a member of it.
+    expect(canReadSpace(open, undefined, browsesOrg(guest))).toMatchObject({ code: 'forbidden' });
+    expect(canReadSpace(open, { spaceId: 's', memberId: 'g', joinedAt: 'x' }, browsesOrg(guest))).toBeNull();
+
+    for (const rule of [canSelfJoin, canCreateSpace, canAddMembers, canUseChart, canAddAgent]) {
+      expect(rule(member)).toBeNull();
+      expect(rule(guest)).toMatchObject({ code: 'forbidden' });
+    }
+    expect(canInvite(guest, 'members')).toMatchObject({ code: 'forbidden' });
+
+    // Slack's rule (2026-12-18): a member adds a guest to a private space, only an admin to an open one.
+    const closed: Space = { ...open, visibility: 'private' };
+    expect(canAddToSpace(member, closed, guest)).toBeNull();
+    expect(canAddToSpace(member, open, guest)).toMatchObject({ code: 'forbidden' });
+    expect(canAddToSpace(admin, open, guest)).toBeNull();
+    expect(canAddToSpace(member, open, member)).toBeNull();
+
+    expect(canInviteGuest(admin, 1)).toBeNull();
+    expect(canInviteGuest(member, 1)).toMatchObject({ code: 'forbidden' });
+    expect(canInviteGuest(admin, 0)).toMatchObject({ code: 'invalid_request' });
+
+    expect(canSetGuest(admin, member, true)).toBeNull();
+    expect(canSetGuest(admin, guest, false)).toBeNull();
+    expect(canSetGuest(member, guest, false)).toMatchObject({ code: 'forbidden' });
+    expect(canSetGuest(admin, admin, true)).toMatchObject({ code: 'invalid_request' });
+    expect(canSetGuest(admin, agent, true)).toMatchObject({ code: 'invalid_request' });
+    expect(canSetGuest(admin, { ...member, removedAt: 'x' }, true)).toMatchObject({ code: 'invalid_request' });
+    expect(canSetRole(admin, guest, 'admin')).toMatchObject({ code: 'invalid_request' });
   });
 
   it('canWrite: read-only orgs refuse writes with read_only_limit', () => {
