@@ -1,0 +1,76 @@
+// Undo for archive and delete in the email view (2026-12-18, Superhuman-style
+// triage: `z` undoes, an "Undo" toast offers the same). The mailbox change is
+// held for a short window and only sent when it expires, so undoing never has
+// to reverse a provider call: Gmail and Outlook both work, and Outlook's
+// archive (a folder move that renames message ids) needs no inverse.
+
+export type ThreadActionKind = 'archive' | 'trash'
+
+export interface PendingThreadAction {
+  threadId: string
+  kind: ThreadActionKind
+  /** The thread was open when acted on, so undo reopens it. */
+  wasOpen: boolean
+}
+
+export const UNDO_WINDOW_MS = 5000
+
+export interface PendingThreadActions {
+  /** Hold an action; it commits after the window unless undone. A second action on the same thread replaces the first. */
+  add(action: PendingThreadAction): void
+  /** Cancel the most recent held action and return it, or null when nothing is held. */
+  undoLast(): PendingThreadAction | null
+  /** Commit every held action now (the view is going away). */
+  flushAll(): void
+  has(threadId: string): boolean
+}
+
+export function createPendingThreadActions(
+  commit: (action: PendingThreadAction) => void,
+  windowMs: number = UNDO_WINDOW_MS,
+): PendingThreadActions {
+  // Insertion order is recency order: undoLast takes the newest.
+  const held = new Map<string, { action: PendingThreadAction; timer: ReturnType<typeof setTimeout> }>()
+
+  const take = (threadId: string) => {
+    const entry = held.get(threadId)
+    if (!entry) return null
+    clearTimeout(entry.timer)
+    held.delete(threadId)
+    return entry.action
+  }
+
+  return {
+    add(action) {
+      take(action.threadId)
+      const timer = setTimeout(() => {
+        held.delete(action.threadId)
+        commit(action)
+      }, windowMs)
+      held.set(action.threadId, { action, timer })
+    },
+    undoLast() {
+      const newest = [...held.keys()].pop()
+      return newest === undefined ? null : take(newest)
+    },
+    flushAll() {
+      for (const threadId of [...held.keys()]) {
+        const action = take(threadId)
+        if (action) commit(action)
+      }
+    },
+    has(threadId) {
+      return held.has(threadId)
+    },
+  }
+}
+
+/**
+ * The thread to open after the open one is archived or deleted: the next row,
+ * or the previous one when it was last, or null when it was the only one.
+ */
+export function neighbourAfterRemoval<T extends { threadId: string }>(list: readonly T[], threadId: string): T | null {
+  const index = list.findIndex((t) => t.threadId === threadId)
+  if (index < 0) return null
+  return list[index + 1] ?? list[index - 1] ?? null
+}

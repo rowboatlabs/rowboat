@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Archive, Bold, BookUser, CheckCheck, Forward, Italic, Link as LinkIcon, List, ListOrdered, Mail, Paperclip, Quote, Redo2, RefreshCw, Reply, ReplyAll, Send, SlidersHorizontal, Sparkles, SquarePen, Star, StarOff, Strikethrough, Trash2, Undo2, X } from 'lucide-react'
 import { useEditor, EditorContent, type Editor } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
@@ -7,6 +7,7 @@ import Placeholder from '@tiptap/extension-placeholder'
 import type { blocks } from '@x/shared'
 import { cn } from '@/lib/utils'
 import { toast } from '@/components/kit/toast'
+import { createPendingThreadActions, neighbourAfterRemoval, UNDO_WINDOW_MS, type PendingThreadAction, type ThreadActionKind } from '@/lib/email-undo'
 import * as analytics from '@/lib/analytics'
 import { prepareEmailHtml, splitPlainTextQuote, stripQuotedReplyText, QUOTED_CLASS } from '@/lib/email-quotes'
 import { BUILTIN_LABELS, labelNameFor, orderedCategoryIds, type EmailLabelInfo } from '@/lib/email-labels'
@@ -2596,6 +2597,7 @@ function ShortcutsHelpDialog({ open, onOpenChange }: { open: boolean; onOpenChan
             <ShortcutRow combo={['Esc']} label="Close thread / clear search" />
             <ShortcutRow combo={['E']} label="Archive" />
             <ShortcutRow combo={['#']} label="Move to trash" />
+            <ShortcutRow combo={['Z']} label="Undo archive / trash" />
             <ShortcutRow combo={['U']} label="Mark read / unread" />
             <ShortcutRow combo={['I']} label="Toggle important (teaches the classifier)" />
             <ShortcutRow combo={['C']} alt={['N']} label="New message" />
@@ -2624,6 +2626,8 @@ function ShortcutsHelpDialog({ open, onOpenChange }: { open: boolean; onOpenChan
 }
 
 const MAX_KEPT_OPEN = 5
+// One undo toast: each archive or delete replaces the last one's.
+const UNDO_TOAST_ID = 'email-undo'
 const PAGE_SIZE = 25
 // Duration of the row slide-out on archive/trash — matches gmail-row-leave.
 const ROW_LEAVE_MS = 160
@@ -2789,6 +2793,12 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
   const listModeRef = useRef<string | null>(null)
   // Timestamp of a pending "g" for the two-key g→i / g→d sequences.
   const gPendingRef = useRef(0)
+  // Archived or deleted rows still inside their undo window (lib/email-undo):
+  // kept in state, left out of every list.
+  const [pendingThreadIds, setPendingThreadIds] = useState<ReadonlySet<string>>(() => new Set())
+  // Read by the archive/delete callbacks at call time, so they stay stable.
+  const selectedThreadIdRef = useRef<string | null>(null)
+  const visibleListRef = useRef<GmailThread[]>([])
   // Rows currently animating out (archive/trash/draft-delete in flight).
   const [leavingThreadIds, setLeavingThreadIds] = useState<ReadonlySet<string>>(() => new Set())
   const markLeaving = useCallback((rowId: string, leaving: boolean) => {
@@ -2945,28 +2955,6 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
     }
   }, [updateThreadInState])
 
-  const archiveThreadAction = useCallback(async (threadId: string) => {
-    // Start the slide-out right away; the row is removed once both the IPC
-    // and the animation have finished. A failure clears the flag → snap back.
-    markLeaving(threadId, true)
-    try {
-      const [result] = await Promise.all([
-        window.ipc.invoke('gmail:archiveThread', { threadId }),
-        new Promise((resolve) => window.setTimeout(resolve, ROW_LEAVE_MS)),
-      ])
-      if (result.ok) {
-        analytics.emailArchived()
-        removeThreadFromState(threadId)
-      } else if (result.error) {
-        toast.error(`Archive failed: ${result.error}`)
-      }
-    } catch (err) {
-      toast.error(`Archive failed: ${err instanceof Error ? err.message : String(err)}`)
-    } finally {
-      markLeaving(threadId, false)
-    }
-  }, [removeThreadFromState, markLeaving])
-
   // User flips a thread's verdict: sticky on the thread + recorded as a
   // correction the importance classifier learns from. The row slides out of
   // its current section and lands on top of the other one.
@@ -3027,43 +3015,109 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
     }
   }, [updateThreadInState, important.threads, other.threads, emailLabels])
 
-  const trashThreadAction = useCallback(async (threadId: string) => {
-    markLeaving(threadId, true)
-    try {
-      const [result] = await Promise.all([
-        window.ipc.invoke('gmail:trashThread', { threadId }),
-        new Promise((resolve) => window.setTimeout(resolve, ROW_LEAVE_MS)),
-      ])
-      if (result.ok) {
-        analytics.emailTrashed()
-        removeThreadFromState(threadId)
-      } else if (result.error) {
-        toast.error(`Delete failed: ${result.error}`)
-      }
-    } catch (err) {
-      toast.error(`Delete failed: ${err instanceof Error ? err.message : String(err)}`)
-    } finally {
-      markLeaving(threadId, false)
-    }
-  }, [removeThreadFromState, markLeaving])
+  // Open a thread (never closes it): selects it, keeps its detail mounted and
+  // marks it read. Auto-advance and undo open threads this way.
+  const openThread = useCallback((thread: GmailThread) => {
+    setFocusedThreadId(thread.threadId)
+    setSelectedThreadId(thread.threadId)
+    analytics.emailThreadOpened()
+    setOpenedThreadIds((prev) => {
+      const without = prev.filter((id) => id !== thread.threadId)
+      return [...without, thread.threadId].slice(-MAX_KEPT_OPEN)
+    })
+    if (thread.unread) void markThreadReadAction(thread.threadId)
+  }, [markThreadReadAction])
 
   const toggleThread = useCallback((thread: GmailThread) => {
-    setFocusedThreadId(thread.threadId)
-    setSelectedThreadId((current) => {
-      const next = current === thread.threadId ? null : thread.threadId
-      if (next) {
-        analytics.emailThreadOpened()
-        setOpenedThreadIds((prev) => {
-          const without = prev.filter((id) => id !== next)
-          return [...without, next].slice(-MAX_KEPT_OPEN)
-        })
-        if (thread.unread) {
-          void markThreadReadAction(thread.threadId)
-        }
+    if (selectedThreadIdRef.current === thread.threadId) {
+      setFocusedThreadId(thread.threadId)
+      setSelectedThreadId(null)
+      return
+    }
+    openThread(thread)
+  }, [openThread])
+
+  // ── Archive / delete with undo (2026-12-18, Superhuman triage) ─────────────
+  // The row leaves at once and, if it was open, the next thread opens in its
+  // place; the mailbox change waits out UNDO_WINDOW_MS (lib/email-undo) so
+  // `z` or the toast's Undo can bring the row back. Held rows stay in state,
+  // hidden by pendingThreadIds, so undo restores them where they were.
+  const commitThreadAction = useCallback(async (action: PendingThreadAction) => {
+    const verb = action.kind === 'archive' ? 'Archive' : 'Delete'
+    try {
+      const result = await window.ipc.invoke(
+        action.kind === 'archive' ? 'gmail:archiveThread' : 'gmail:trashThread',
+        { threadId: action.threadId },
+      )
+      if (result.ok) {
+        if (action.kind === 'archive') analytics.emailArchived()
+        else analytics.emailTrashed()
+        removeThreadFromState(action.threadId)
+        // A flush on unmount lands after the state is gone; drop the thread
+        // from the persisted snapshot too, or it comes back on remount.
+        const drop = (state: SectionState | null) => state && ({ ...state, threads: state.threads.filter((t) => t.threadId !== action.threadId) })
+        persistedImportant = drop(persistedImportant)
+        persistedOther = drop(persistedOther)
+      } else {
+        toast.error(`${verb} failed: ${result.error ?? 'unknown error'}`)
       }
+    } catch (err) {
+      toast.error(`${verb} failed: ${err instanceof Error ? err.message : String(err)}`)
+    } finally {
+      setPendingThreadIds((prev) => {
+        if (!prev.has(action.threadId)) return prev
+        const next = new Set(prev)
+        next.delete(action.threadId)
+        return next
+      })
+    }
+  }, [removeThreadFromState])
+
+  const commitThreadActionRef = useRef(commitThreadAction)
+  useLayoutEffect(() => { commitThreadActionRef.current = commitThreadAction }, [commitThreadAction])
+  const [pendingActions] = useState(() => createPendingThreadActions((action) => { void commitThreadActionRef.current(action) }))
+  // Leaving the email view sends whatever is still held.
+  useEffect(() => () => pendingActions.flushAll(), [pendingActions])
+
+  const undoLastThreadAction = useCallback((): boolean => {
+    const action = pendingActions.undoLast()
+    if (!action) return false
+    toast.dismiss(UNDO_TOAST_ID)
+    setPendingThreadIds((prev) => {
+      const next = new Set(prev)
+      next.delete(action.threadId)
       return next
     })
-  }, [markThreadReadAction])
+    setFocusedThreadId(action.threadId)
+    if (action.wasOpen) {
+      setSelectedThreadId(action.threadId)
+      setOpenedThreadIds((prev) => [...prev.filter((id) => id !== action.threadId), action.threadId].slice(-MAX_KEPT_OPEN))
+    }
+    return true
+  }, [pendingActions])
+
+  const holdThreadAction = useCallback(async (threadId: string, kind: ThreadActionKind) => {
+    if (pendingActions.has(threadId)) return
+    const wasOpen = selectedThreadIdRef.current === threadId
+    const next = wasOpen ? neighbourAfterRemoval(visibleListRef.current, threadId) : null
+    markLeaving(threadId, true)
+    await new Promise((resolve) => window.setTimeout(resolve, ROW_LEAVE_MS))
+    setPendingThreadIds((prev) => new Set(prev).add(threadId))
+    markLeaving(threadId, false)
+    if (wasOpen && selectedThreadIdRef.current === threadId) {
+      if (next) openThread(next)
+      else setSelectedThreadId(null)
+    }
+    pendingActions.add({ threadId, kind, wasOpen })
+    toast(kind === 'archive' ? 'Archived' : 'Moved to trash', {
+      id: UNDO_TOAST_ID,
+      duration: UNDO_WINDOW_MS,
+      action: { label: 'Undo', onClick: () => { undoLastThreadAction() } },
+    })
+  }, [markLeaving, openThread, undoLastThreadAction, pendingActions])
+
+  const archiveThreadAction = useCallback((threadId: string) => holdThreadAction(threadId, 'archive'), [holdThreadAction])
+  const trashThreadAction = useCallback((threadId: string) => holdThreadAction(threadId, 'trash'), [holdThreadAction])
 
   const prefetchedRef = useRef<Set<string>>(new Set())
   const hoverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -3354,8 +3408,9 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
 
   const filterThreads = useCallback((threads: GmailThread[]) => {
     const normalized = query.trim().toLowerCase()
-    if (!normalized) return threads
-    return threads.filter((thread) => {
+    const shown = pendingThreadIds.size ? threads.filter((t) => !pendingThreadIds.has(t.threadId)) : threads
+    if (!normalized) return shown
+    return shown.filter((thread) => {
       const latest = latestMessage(thread)
       return [
         thread.subject,
@@ -3364,11 +3419,15 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
         latest?.body,
       ].some(value => (value || '').toLowerCase().includes(normalized))
     })
-  }, [query])
+  }, [query, pendingThreadIds])
 
   const visibleImportant = useMemo(() => filterThreads(important.threads), [important.threads, filterThreads])
   const visibleOther = useMemo(() => filterThreads(other.threads), [other.threads, filterThreads])
   const visibleDrafts = useMemo(() => filterThreads(drafts), [drafts, filterThreads])
+  const visibleSearchResults = useMemo(
+    () => (pendingThreadIds.size ? searchResults.filter((t) => !pendingThreadIds.has(t.threadId)) : searchResults),
+    [searchResults, pendingThreadIds],
+  )
 
   // Split "Important" into what still needs the user vs. what they've already
   // answered and are waiting on. Derived per render from the messages — thread
@@ -3419,13 +3478,18 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
   // or Important followed by Everything else (which only renders once
   // Important is exhausted).
   const visibleList = useMemo<GmailThread[]>(() => {
-    if (query.trim()) return searchResults
+    if (query.trim()) return visibleSearchResults
     if (view === 'drafts') return visibleDrafts
     if (inboxFilter === 'reply-ready') return visibleReplyReady
     const importantRows = inboxFilter === 'other' ? [] : [...visibleNeedsYou, ...visibleWaiting]
     const otherRows = inboxFilter === 'important' || other.threads.length === 0 ? [] : visibleOther
     return [...importantRows, ...otherRows]
-  }, [query, searchResults, view, inboxFilter, visibleDrafts, visibleReplyReady, visibleNeedsYou, visibleWaiting, visibleOther, other.threads.length])
+  }, [query, visibleSearchResults, view, inboxFilter, visibleDrafts, visibleReplyReady, visibleNeedsYou, visibleWaiting, visibleOther, other.threads.length])
+
+  useLayoutEffect(() => {
+    visibleListRef.current = visibleList
+    selectedThreadIdRef.current = selectedThreadId
+  }, [visibleList, selectedThreadId])
 
   // Narrowing to a different rail subset re-anchors the j/k cursor at the top
   // (same posture as switching between inbox / search / drafts). Skipped on
@@ -3639,6 +3703,9 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
           e.preventDefault()
           setHelpOpen(true)
           return
+        case 'z':
+          if (undoLastThreadAction()) e.preventDefault()
+          return
         case 'e':
         case '#':
         case 'u':
@@ -3666,6 +3733,7 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
     visibleList, focusedThreadId, selectedThreadId, query, listMode, anyModalOpen,
     activeThreadComposing, rowIdOf, toggleThread, markThreadReadAction,
     archiveThreadAction, trashThreadAction, setImportanceAction, important.threads,
+    undoLastThreadAction,
   ])
 
   const hasAny = important.threads.length > 0 || other.threads.length > 0
@@ -3796,16 +3864,16 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
         </div>
 
         {query.trim() ? (
-          searchError && searchResults.length === 0 ? (
+          searchError && visibleSearchResults.length === 0 ? (
             <div className="gmail-empty-state">Could not search: {searchError}</div>
-          ) : searchResults.length > 0 ? (
+          ) : visibleSearchResults.length > 0 ? (
             <div className="gmail-list" aria-label="Search results">
               <section className="gmail-section">
                 <div className="gmail-list-header">
                   <span>Search results</span>
-                  <span>{searchResults.length} thread{searchResults.length === 1 ? '' : 's'}</span>
+                  <span>{visibleSearchResults.length} thread{visibleSearchResults.length === 1 ? '' : 's'}</span>
                 </div>
-                {searchResults.map((t) => renderRow(t))}
+                {visibleSearchResults.map((t) => renderRow(t))}
               </section>
             </div>
           ) : (
