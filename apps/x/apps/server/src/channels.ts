@@ -131,6 +131,8 @@ export const RPC_CHANNELS = [
   'gmail:getSnippets',
   'gmail:saveSnippet',
   'gmail:deleteSnippet',
+  'gmail:getVips',
+  'gmail:setVip',
   'gmail:scheduleSend',
   'gmail:getScheduled',
   'gmail:cancelScheduled',

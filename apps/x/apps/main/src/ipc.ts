@@ -161,6 +161,7 @@ import { runLiveNoteAgent } from '@x/core/dist/knowledge/live-note/runner.js';
 import { listImportantThreads, listEverythingElseThreads, listSnoozedThreads, saveMessageBodyHeight, setThreadImportance, setThreadCategory } from '@x/core/dist/knowledge/email/store.js';
 import { snoozeThread, unsnoozeThread } from '@x/core/dist/knowledge/email/snooze.js';
 import { listSnippets, saveSnippet, deleteSnippet } from '@x/core/dist/knowledge/email/snippets.js';
+import { listVips, setVip } from '@x/core/dist/knowledge/email/vip.js';
 import { scheduleSend, listScheduledSends, cancelScheduledSend, retryScheduledSend } from '@x/core/dist/knowledge/email/scheduled.js';
 import { getActiveEmailProviderId } from '@x/core/dist/knowledge/email/active-provider.js';
 import { triggerEmailSync, sendThreadReply, saveThreadDraft, deleteThreadDraft, listDraftThreads, searchThreads, archiveThread, archiveCategoryThreads, trashThread, markThreadRead, downloadAttachment, getAccountEmail, getAccountName, getConnectionStatus as getEmailConnectionStatus, searchSentContacts, warmSentContacts } from '@x/core/dist/knowledge/email/dispatcher.js';
@@ -1405,6 +1406,12 @@ export function setupIpcHandlers() {
     },
     'gmail:deleteSnippet': async (_event, args) => {
       return deleteSnippet(args.id);
+    },
+    'gmail:getVips': async () => {
+      return { entries: listVips() };
+    },
+    'gmail:setVip': async (_event, args) => {
+      return setVip(args.entry, args.vip);
     },
     'gmail:scheduleSend': async (_event, args) => {
       const result = scheduleSend({ ...args, provider: await getActiveEmailProviderId() });

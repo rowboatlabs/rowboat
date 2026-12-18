@@ -21,6 +21,8 @@ import * as analytics from '@/lib/analytics'
 import { prepareEmailHtml, splitPlainTextQuote, stripQuotedReplyText, QUOTED_CLASS } from '@/lib/email-quotes'
 import { BUILTIN_LABELS, labelNameFor, orderedCategoryIds, type EmailLabelInfo } from '@/lib/email-labels'
 import { replyReadyThreads } from '@/lib/email-reply-ready'
+import { cycleInboxView, inboxViewRows, vipCandidate, type InboxFilter } from '@/lib/email-views'
+import { domainOf, isSharedDomain, threadVipEntry, vipEntryFor } from '@x/shared/src/email-vip.js'
 import { EmailRail, type EmailRailSelection } from '@/components/email-rail'
 import { EmailThreadContextMenu } from '@/components/email-thread-context-menu'
 import { useTheme } from '@/contexts/theme-context'
@@ -38,7 +40,7 @@ import {
 } from '@/components/kit/dropdown-menu'
 import { SearchField } from '@/components/kit/search-field'
 import { EmptyState, Spinner } from '@/components/kit/page'
-import { failed } from '@/lib/say-failed'
+import { failed, sayFailed } from '@/lib/say-failed'
 import { isMac, isShortcut } from '@/lib/shortcuts'
 import { Keys } from '@/components/keys'
 
@@ -2504,6 +2506,11 @@ const ThreadRow = memo(function ThreadRow({
   section,
   chip,
   chipWaiting,
+  isVip,
+  vipSenderOn,
+  vipDomain,
+  vipDomainOn,
+  onToggleVip,
   onSetCategory,
   labels,
   onToggle,
@@ -2529,6 +2536,14 @@ const ThreadRow = memo(function ThreadRow({
   /** Status pill after the subject — "Reply ready" or waiting age ("Waiting 3d"). The category chip renders automatically from thread.category. */
   chip?: string | null
   chipWaiting?: boolean
+  /** From a VIP sender (lib/email-views): a VIP chip, and the menu says remove. */
+  isVip: boolean
+  /** The sender's own address is a VIP entry (the menu label flips). */
+  vipSenderOn: boolean
+  /** The sender's domain, or '' for a shared one (gmail.com) the menu leaves out. */
+  vipDomain: string
+  vipDomainOn: boolean
+  onToggleVip: (threadId: string, scope: 'sender' | 'domain') => void
   onSetCategory?: (threadId: string, category: EmailCategory) => Promise<void>
   /** Label registry — stable reference from EmailView state (this row is memoized). */
   labels: EmailLabelInfo[]
@@ -2566,6 +2581,10 @@ const ThreadRow = memo(function ThreadRow({
         category={thread.category}
         section={section}
         labels={labels}
+        vipSenderOn={vipSenderOn}
+        vipDomain={vipDomain}
+        vipDomainOn={vipDomainOn}
+        onToggleVip={onToggleVip}
         onMarkRead={onMarkRead}
         onSetImportance={onSetImportance}
         onSetCategory={onSetCategory}
@@ -2589,6 +2608,7 @@ const ThreadRow = memo(function ThreadRow({
             <span className="gmail-row-content">
               <strong>{thread.summary || thread.subject || '(No subject)'}</strong>
               <span>{thread.summary ? thread.subject : snippet(thread.preview || latest?.body || thread.latest_email)}</span>
+              {isVip && <span className="gmail-row-chip gmail-row-chip-vip">VIP</span>}
               {categoryChip && <span className="gmail-row-chip">{categoryChip}</span>}
               {chip && <span className={cn('gmail-row-chip', chipWaiting ? 'gmail-row-chip-waiting' : 'gmail-row-chip-ready')}>{chip}</span>}
             </span>
@@ -2725,6 +2745,7 @@ function EmailInstructionsDialog({ open, onOpenChange, onSaved }: { open: boolea
 const MAX_KEPT_OPEN = 5
 // One undo toast: each archive or delete replaces the last one's.
 const UNDO_TOAST_ID = 'email-undo'
+const VIP_TOAST_ID = 'email-vip'
 const PAGE_SIZE = 25
 // Duration of the row slide-out on archive/trash — matches gmail-row-leave.
 const ROW_LEAVE_MS = 160
@@ -2823,7 +2844,22 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
   // (threads with a classifier-drafted reply, across both sections), or
   // Everything else only. Purely a render subset — both sections stay loaded
   // either way.
-  const [inboxFilter, setInboxFilter] = useState<'all' | 'important' | 'reply-ready' | 'other' | 'snoozed'>('all')
+  const [inboxFilter, setInboxFilter] = useState<InboxFilter>('all')
+  // VIP senders (2026-12-18, Split Inbox / VIP triage): addresses and @domains
+  // whose threads core always lists in Important. null until loaded, when the
+  // vip flag core stamped on each thread stands in.
+  const [vips, setVips] = useState<string[] | null>(null)
+  const [vipUnreadIds, setVipUnreadIds] = useState<string[]>([])
+  useEffect(() => {
+    let live = true
+    window.ipc.invoke('gmail:getVips', {})
+      .then((res) => { if (live) setVips(res.entries) })
+      .catch((err) => console.warn('[Gmail] VIP list failed to load:', err))
+    return () => { live = false }
+  }, [])
+  const isVipThread = useCallback((thread: GmailThread) => (
+    vips ? threadVipEntry([thread.from, ...thread.messages.map((m) => m.from)], vips) !== null : thread.vip === true
+  ), [vips])
   // Filter rail collapse, persisted like the Spaces rail.
   const [railOpen, setRailOpen] = useState(() => localStorage.getItem('email:railOpen') !== '0')
   const toggleRail = useCallback(() => {
@@ -3133,6 +3169,12 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
   // its current section and lands on top of the other one.
   const setImportanceAction = useCallback(async (threadId: string, importance: 'important' | 'other') => {
     const source = [...important.threads, ...other.threads].find((t) => t.threadId === threadId)
+    // A VIP's thread is Important whatever else says so; marking it not
+    // important would teach the classifier and change nothing on screen.
+    if (importance === 'other' && source && isVipThread(source)) {
+      toast('From a VIP, so always important. Press V to remove the sender.')
+      return
+    }
     markLeaving(threadId, true)
     try {
       const [result] = await Promise.all([
@@ -3158,7 +3200,7 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
     } finally {
       markLeaving(threadId, false)
     }
-  }, [important.threads, other.threads, markLeaving, setSection])
+  }, [important.threads, other.threads, markLeaving, setSection, isVipThread])
 
   // User corrects a thread's category: sticky on the thread + recorded as a
   // correction the classifier learns from (few-shot).
@@ -3367,6 +3409,10 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
     if (section === 'other' && result.categoryCounts) {
       setCategoryCounts(result.categoryCounts)
     }
+    // Likewise the VIP rail count, which spans all of Important. Only the
+    // first page's is current enough to replace it.
+    const vipUnread = section === 'important' && !cursor ? (result as { vipUnreadIds?: string[] }).vipUnreadIds : undefined
+    if (vipUnread) setVipUnreadIds(vipUnread)
     return result
   }, [])
 
@@ -3685,6 +3731,74 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
     [important.threads],
   )
 
+  // ── VIP (2026-12-18, Split Inbox / VIP triage) ─────────────────────────────
+  const visibleVip = useMemo(
+    () => inboxViewRows('vip', { needsYou: visibleNeedsYou, waiting: visibleWaiting, other: visibleOther, isVip: isVipThread }),
+    [visibleNeedsYou, visibleWaiting, visibleOther, isVipThread],
+  )
+  // The rail count: core's unread VIP ids for all of Important, less the ones
+  // read, archived or un-VIP'd here since, plus any made VIP here since.
+  const vipUnreadCount = useMemo(() => {
+    const loaded = new Map([...important.threads, ...other.threads].map((t) => [t.threadId, t]))
+    const ids = new Set(vipUnreadIds.filter((id) => {
+      const thread = loaded.get(id)
+      return !thread || (thread.unread === true && isVipThread(thread))
+    }))
+    for (const thread of loaded.values()) if (thread.unread && isVipThread(thread)) ids.add(thread.threadId)
+    for (const id of pendingThreadIds) ids.delete(id)
+    return ids.size
+  }, [vipUnreadIds, important.threads, other.threads, isVipThread, pendingThreadIds])
+
+  // v makes the sender a VIP (or not); Shift+V their whole domain. The lists
+  // reload so the thread moves to Important; Undo puts the entry back.
+  const toggleVipAction = useCallback(async (threadId: string, scope: 'sender' | 'domain') => {
+    const thread = [...important.threads, ...other.threads, ...searchResults, ...snoozed].find((t) => t.threadId === threadId)
+    const address = thread ? vipCandidate(thread, selfEmail) : ''
+    if (!address) {
+      toast.error('Could not tell who sent this thread.')
+      return
+    }
+    const list = vips ?? []
+    let entry = address
+    if (scope === 'domain') {
+      const domain = domainOf(address)
+      if (isSharedDomain(domain)) {
+        toast(`Everyone on @${domain} would be a VIP. Press V to make just ${address} one.`)
+        return
+      }
+      entry = `@${domain}`
+    } else if (!list.includes(address)) {
+      const via = vipEntryFor(address, list)
+      if (via) {
+        toast(`${address} is a VIP through ${via}. Press Shift+V to remove the domain.`)
+        return
+      }
+    }
+    const makeVip = !list.includes(entry)
+    const apply = async (vip: boolean): Promise<boolean> => {
+      try {
+        const res = await window.ipc.invoke('gmail:setVip', { entry, vip })
+        if (!res.ok) {
+          toast.error(`Could not update VIPs: ${res.error ?? 'unknown error'}`)
+          return false
+        }
+        setVips(res.entries ?? [])
+        void reloadFirstPage('important', { silent: true })
+        void reloadFirstPage('other', { silent: true })
+        return true
+      } catch (err) {
+        sayFailed('Could not update VIPs', err)
+        return false
+      }
+    }
+    if (!(await apply(makeVip))) return
+    toast(makeVip ? `${entry} is a VIP: always important` : `${entry} is no longer a VIP`, {
+      id: VIP_TOAST_ID,
+      duration: UNDO_WINDOW_MS,
+      action: { label: 'Undo', onClick: () => { void apply(!makeVip) } },
+    })
+  }, [important.threads, other.threads, searchResults, snoozed, selfEmail, vips, reloadFirstPage])
+
   // ── Keyboard shortcuts (Superhuman-style) ───────────────────────────────────
   // EmailView only mounts while the email tab is open, so these are naturally
   // scoped to that view. Single-letter keys stay inert while typing in any
@@ -3707,10 +3821,8 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
     if (view === 'drafts') return visibleDrafts
     if (inboxFilter === 'reply-ready') return visibleReplyReady
     if (inboxFilter === 'snoozed') return visibleSnoozed
-    const importantRows = inboxFilter === 'other' ? [] : [...visibleNeedsYou, ...visibleWaiting]
-    const otherRows = inboxFilter === 'important' || other.threads.length === 0 ? [] : visibleOther
-    return [...importantRows, ...otherRows]
-  }, [query, visibleSearchResults, view, inboxFilter, visibleDrafts, visibleReplyReady, visibleSnoozed, visibleNeedsYou, visibleWaiting, visibleOther, other.threads.length])
+    return inboxViewRows(inboxFilter, { needsYou: visibleNeedsYou, waiting: visibleWaiting, other: visibleOther, isVip: isVipThread })
+  }, [query, visibleSearchResults, view, inboxFilter, visibleDrafts, visibleReplyReady, visibleSnoozed, visibleNeedsYou, visibleWaiting, visibleOther, isVipThread])
 
   useLayoutEffect(() => {
     visibleListRef.current = visibleList
@@ -3897,16 +4009,29 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
         gPendingRef.current = 0
         // g s (2026-12-18) joins g i and g d. Each goes through the rail's
         // own selection, so g i also leaves a Snoozed or category filter.
-        if (e.key === 'i' || e.key === 'd' || e.key === 's') {
+        if (e.key === 'i' || e.key === 'd' || e.key === 's' || e.key === 'v') {
           e.preventDefault()
           setQuery('')
-          selectRail({ kind: e.key === 'i' ? 'all' : e.key === 'd' ? 'drafts' : 'snoozed' })
+          selectRail({ kind: e.key === 'i' ? 'all' : e.key === 'd' ? 'drafts' : e.key === 's' ? 'snoozed' : 'vip' })
           return
         }
         // Any other key cancels the sequence and is handled normally below.
       }
       if (e.key === 'g') {
         gPendingRef.current = Date.now()
+        return
+      }
+
+      // Tab / Shift+Tab walk the split inbox: VIP → Important → Everything
+      // else → All (lib/email-views). Only while focus is on the list (no
+      // field, nothing else focused), so Tab still moves focus everywhere else.
+      if (e.key === 'Tab') {
+        const target = e.target
+        const onList = target === document.body || (target instanceof Element && target.closest('.gmail-row-shell'))
+        if (!onList || listMode === 'search') return
+        e.preventDefault()
+        if (target instanceof HTMLElement && target !== document.body) target.blur()
+        selectRail({ kind: cycleInboxView(listMode === 'drafts' ? 'drafts' : inboxFilter, e.shiftKey ? -1 : 1) })
         return
       }
 
@@ -3965,6 +4090,16 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
           openSnoozePicker(target.threadId)
           return
         }
+        case 'v':
+        case 'V': {
+          if (listMode === 'drafts') return
+          const open = selectedThreadId ? visibleList.find((t) => t.threadId === selectedThreadId) : undefined
+          const target = open ?? (focusedIndex >= 0 ? visibleList[focusedIndex] : undefined)
+          if (!target) return
+          e.preventDefault()
+          void toggleVipAction(target.threadId, e.key === 'V' ? 'domain' : 'sender')
+          return
+        }
         case 'e':
         case '#':
         case 'u':
@@ -3992,7 +4127,7 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
     visibleList, focusedThreadId, selectedThreadId, query, listMode, anyModalOpen,
     activeThreadComposing, rowIdOf, toggleThread, markThreadReadAction,
     archiveThreadAction, trashThreadAction, setImportanceAction, important.threads,
-    undoLastThreadAction, openSnoozePicker, selectRail, openDraft,
+    undoLastThreadAction, openSnoozePicker, selectRail, openDraft, toggleVipAction, inboxFilter,
   ])
 
   // ── Command palette (Mod+K) ─────────────────────────────────────────────────
@@ -4021,6 +4156,8 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
         hasTarget: Boolean(target),
         targetImportant: Boolean(target && important.threads.some((t) => t.threadId === target.threadId)),
         targetUnread: target?.unread === true,
+        targetVip: Boolean(target && (vips ?? []).includes(vipCandidate(target, selfEmail))),
+        targetVipDomain: Boolean(target && (vips ?? []).includes(`@${domainOf(vipCandidate(target, selfEmail))}`)),
         threadOpen: Boolean(open),
         inComposer: activeThreadComposing || composeOpen || Boolean(editingDraft),
         inDrafts: listMode === 'drafts',
@@ -4032,6 +4169,7 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
   }, [
     paletteCommands, snoozeTarget, helpOpen, settingsOpen, instructionsOpen, selectedThreadId, focusedThreadId,
     visibleList, rowIdOf, important.threads, activeThreadComposing, composeOpen, editingDraft, listMode, pendingActions,
+    vips, selfEmail,
   ])
 
   const runCommand = useCallback((command: EmailCommand) => {
@@ -4089,6 +4227,14 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
     }
   }
 
+  // A stable handle for the memoized rows: toggleVipAction changes with every
+  // list reload, and passing it straight down would re-render every row.
+  const toggleVipActionRef = useRef(toggleVipAction)
+  useLayoutEffect(() => { toggleVipActionRef.current = toggleVipAction }, [toggleVipAction])
+  const toggleVipActionStable = useCallback((threadId: string, scope: 'sender' | 'domain') => {
+    void toggleVipActionRef.current(threadId, scope)
+  }, [])
+
   const renderRow = (
     thread: GmailThread,
     section: 'important' | 'other' | null = null,
@@ -4098,6 +4244,8 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
     const isMounted = openedThreadIds.includes(thread.threadId)
     // A thread back from snooze says so, unless the row has its own chip.
     const shownChip = chip ?? (thread.snoozeWokeAt ? 'Snoozed' : null)
+    const vipAddress = vipCandidate(thread, selfEmail)
+    const vipDomain = vipAddress && !isSharedDomain(domainOf(vipAddress)) ? domainOf(vipAddress) : ''
     return (
       <ThreadRow
         key={thread.threadId}
@@ -4110,6 +4258,11 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
         section={section}
         chip={shownChip}
         chipWaiting={chipWaiting || (chip === null && Boolean(thread.snoozeWokeAt))}
+        isVip={isVipThread(thread)}
+        vipSenderOn={Boolean(vipAddress && vips?.includes(vipAddress))}
+        vipDomain={vipDomain}
+        vipDomainOn={Boolean(vipDomain && vips?.includes(`@${vipDomain}`))}
+        onToggleVip={toggleVipActionStable}
         onSetCategory={section ? setCategoryAction : undefined}
         labels={emailLabels}
         onToggle={toggleThread}
@@ -4190,6 +4343,7 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
         labels={emailLabels}
         draftCount={drafts.length}
         replyReadyCount={replyReadyCount}
+        vipUnreadCount={vipUnreadCount}
         snoozedCount={snoozed.length}
         open={railOpen}
         onTogglePin={toggleRail}
@@ -4324,6 +4478,28 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
                 loaded the section never unmounts: silent live reloads reset
                 Important to page 1 (hasReachedEnd → false), and gating the
                 render on it made this whole section vanish on every sync. */}
+            {inboxFilter === 'vip' && (
+              <section className="gmail-section">
+                <div className="gmail-list-header">
+                  <span>VIP</span>
+                  <span>{visibleVip.length}{important.hasReachedEnd ? '' : '+'} thread{visibleVip.length === 1 ? '' : 's'}</span>
+                </div>
+                {visibleVip.length === 0 && !important.loadingPage && (
+                  <div className="gmail-caughtup">
+                    {(vips ?? []).length === 0 ? 'No VIPs yet. Press V on a thread to make its sender one.' : 'Nothing from your VIPs right now.'}
+                  </div>
+                )}
+                {withDateDividers(visibleVip, (t) => renderRow(t, importantThreadIds.has(t.threadId) ? 'important' : 'other'))}
+                {/* VIP threads live in Important; deeper pages may hold more. */}
+                {!important.hasReachedEnd && (
+                  <SectionSentinel
+                    disabled={important.loadingPage}
+                    onIntersect={() => loadNextPage('important')}
+                    loading={important.loadingPage}
+                  />
+                )}
+              </section>
+            )}
             {inboxFilter === 'reply-ready' && (
               <section className="gmail-section">
                 <div className="gmail-list-header">

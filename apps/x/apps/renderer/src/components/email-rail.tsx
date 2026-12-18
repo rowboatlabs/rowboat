@@ -1,5 +1,6 @@
 import { SecondaryRailToggle } from '@/components/secondary-rail-toggle'
-import { AlarmClock, Inbox, Mail, PenLine, Sparkles, Star, Tag } from 'lucide-react'
+import { AlarmClock, Crown, Inbox, Mail, PenLine, Sparkles, Star, Tag } from 'lucide-react'
+import type { InboxFilter } from '@/lib/email-views'
 import { cn } from '@/lib/utils'
 import { RowButton } from '@/components/kit/button'
 import { SecondaryRail, type SecondaryRailContext } from '@/components/secondary-rail'
@@ -8,13 +9,14 @@ import { PaneHeader } from '@/components/kit/page'
 
 // The email section's rail: quick subsetting of the inbox, on the same
 // SecondaryRail shell as the Spaces rail (docked + drag-resize, collapsed
-// sliver, hover peek drawer). Fixed views on top (All mail / Important /
+// sliver, hover peek drawer). Fixed views on top (All mail / VIP / Important /
 // Reply ready / Everything else / Drafts), then one row per category with
 // mail in it; a category click narrows Everything else the same way the
 // pills do (the two stay in sync — both read the same filter state).
 
 export type EmailRailSelection =
     | { kind: 'all' }
+    | { kind: 'vip' }
     | { kind: 'important' }
     | { kind: 'reply-ready' }
     | { kind: 'other'; category?: string | null }
@@ -22,10 +24,10 @@ export type EmailRailSelection =
     | { kind: 'drafts' }
 
 export function EmailRail({
-    view, inboxFilter, otherCategory, categoryCounts, labels, draftCount, replyReadyCount, snoozedCount = 0, open, onTogglePin, onSelect,
+    view, inboxFilter, otherCategory, categoryCounts, labels, draftCount, replyReadyCount, vipUnreadCount = 0, snoozedCount = 0, open, onTogglePin, onSelect,
 }: {
     view: 'inbox' | 'drafts'
-    inboxFilter: 'all' | 'important' | 'reply-ready' | 'other' | 'snoozed'
+    inboxFilter: InboxFilter
     otherCategory: string | null
     /** Whole-'other'-section counts from the last backend response (pre-filter). */
     categoryCounts: Record<string, number>
@@ -34,6 +36,8 @@ export function EmailRail({
     draftCount: number
     /** Threads with a classifier-drafted reply, across the loaded sections. */
     replyReadyCount: number
+    /** Unread threads from VIP senders (core email/vip.ts). */
+    vipUnreadCount?: number
     /** Threads snoozed right now. */
     snoozedCount?: number
     open: boolean
@@ -78,6 +82,12 @@ export function EmailRail({
                         <Mail className="size-3.5 shrink-0 text-muted-foreground" />,
                         'All mail', null,
                         () => onSelect({ kind: 'all' }),
+                    )}
+                    {viewRow(
+                        inInbox && inboxFilter === 'vip',
+                        <Crown className="size-3.5 shrink-0 text-muted-foreground" />,
+                        'VIP', vipUnreadCount,
+                        () => onSelect({ kind: 'vip' }),
                     )}
                     {viewRow(
                         inInbox && inboxFilter === 'important',

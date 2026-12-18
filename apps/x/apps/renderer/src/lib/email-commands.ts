@@ -31,6 +31,10 @@ export interface EmailCommandContext {
   targetImportant: boolean
   /** That target is unread (the label flips). */
   targetUnread: boolean
+  /** The target's sender is a VIP by their own address (the label flips). */
+  targetVip?: boolean
+  /** The target's sender's whole domain is VIP (the label flips). */
+  targetVipDomain?: boolean
   /** A thread is open, so reply and forward apply. */
   threadOpen: boolean
   /** Focus was in a composer, where only the composer's own commands apply. */
@@ -79,6 +83,14 @@ export function emailCommands(ctx: EmailCommandContext, isMac: boolean): EmailCo
         id: 'important', group: 'Triage', label: ctx.targetImportant ? 'Mark not important' : 'Mark important',
         keywords: ['star', 'unstar', 'flag', 'priority'], badge: ['I'], run: list(k('i')),
       },
+      {
+        id: 'vip', group: 'Triage', label: ctx.targetVip ? 'Remove sender from VIPs' : 'Make sender a VIP',
+        keywords: ['vip', 'important', 'always', 'boss'], badge: ['V'], run: list(k('v')),
+      },
+      {
+        id: 'vip-domain', group: 'Triage', label: ctx.targetVipDomain ? 'Remove sender’s domain from VIPs' : 'Make sender’s whole domain VIP',
+        keywords: ['vip', 'domain', 'company'], badge: ['Shift', 'V'], run: list(k('V', { shift: true })),
+      },
     )
   }
   if (ctx.canUndo) {
@@ -93,6 +105,9 @@ export function emailCommands(ctx: EmailCommandContext, isMac: boolean): EmailCo
   }
   out.push(
     { id: 'go-inbox', group: 'Go to', label: 'Go to inbox', keywords: ['all mail'], badge: ['G', 'I'], run: list(k('g'), k('i')) },
+    { id: 'go-vip', group: 'Go to', label: 'Go to VIP', keywords: ['vip', 'important people'], badge: ['G', 'V'], run: list(k('g'), k('v')) },
+    { id: 'next-view', group: 'Go to', label: 'Next view (VIP, Important, Everything else, All)', keywords: ['split', 'cycle', 'tab'], badge: ['Tab'], run: list(k('Tab')) },
+    { id: 'prev-view', group: 'Go to', label: 'Previous view', keywords: ['split', 'cycle', 'tab'], badge: ['Shift', 'Tab'], run: list(k('Tab', { shift: true })) },
     { id: 'go-snoozed', group: 'Go to', label: 'Go to snoozed', badge: ['G', 'S'], run: list(k('g'), k('s')) },
     { id: 'go-drafts', group: 'Go to', label: 'Go to drafts', badge: ['G', 'D'], run: list(k('g'), k('d')) },
     { id: 'compose', group: 'Compose', label: 'New message', keywords: ['compose', 'write'], badge: ['C'], run: list(k('c')) },

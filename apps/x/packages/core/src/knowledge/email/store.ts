@@ -7,6 +7,8 @@ import { recordImportanceCorrection } from '../email_importance_feedback.js';
 import { recordCategoryCorrection } from '../email_category_feedback.js';
 import { notifyIfEnabled } from '../../application/notification/notifier.js';
 import { readSnoozes, snoozeState } from './snooze.js';
+import { threadVipEntry } from '@x/shared/dist/email-vip.js';
+import { listVips } from './vip.js';
 
 // Provider-independent email store: the snapshot cache (inbox_lists/), the
 // search index (search_index/), the markdown mirror directory (gmail_sync/ —
@@ -83,6 +85,8 @@ export interface EmailThreadSnapshot {
     snoozedUntil?: string;
     /** ISO time a snooze ended, set on inbox entries it floated to the top. */
     snoozeWokeAt?: string;
+    /** Set on inbox entries from a VIP sender (vip.ts): always in Important. */
+    vip?: boolean;
     messages: Array<{
         id?: string;
         from?: string;
@@ -338,6 +342,12 @@ export interface InboxPageResult {
      * under 'unclassified'.
      */
     categoryCounts: Record<string, number>;
+    /**
+     * Unread VIP threads across the WHOLE Important section, newest first —
+     * the VIP rail counter. Ids rather than a number, so the renderer can drop
+     * the ones it has since read or archived without waiting for a reload.
+     */
+    vipUnreadIds?: string[];
 }
 
 interface IndexedEntry {
@@ -348,6 +358,17 @@ interface IndexedEntry {
 
 export function snapshotImportance(s: EmailThreadSnapshot): InboxSection {
     return s.importance === 'other' ? 'other' : 'important';
+}
+
+/** Every sender on the thread, for the VIP rule ("any message from a VIP"). */
+export function snapshotSenders(s: EmailThreadSnapshot): Array<string | undefined> {
+    return [s.from, ...s.messages.map((m) => m.from)];
+}
+
+/** The section a thread lists in: a VIP sender's thread is always Important. */
+function effectiveSection(s: EmailThreadSnapshot, section: InboxSection, vips: string[]): { section: InboxSection; vip: boolean } {
+    const vip = threadVipEntry(snapshotSenders(s), vips) !== null;
+    return { section: vip ? 'important' : section, vip };
 }
 
 export function snapshotDateMs(s: EmailThreadSnapshot): number {
@@ -417,6 +438,8 @@ export function listInboxPage(opts: InboxPageOptions): InboxPageResult {
     // Snoozed threads stay out of the inbox; woken ones sort by their wake
     // time so they come back on top (snooze.ts).
     const snoozes = readSnoozes();
+    const vips = listVips();
+    const vipUnread: Array<{ threadId: string; dateMs: number }> = [];
     const nowMs = Date.now();
     for (const name of names) {
         if (!name.endsWith('.json')) continue;
@@ -455,21 +478,26 @@ export function listInboxPage(opts: InboxPageOptions): InboxPageResult {
             }
         }
 
-        if (cached.section !== opts.section) continue;
+        // VIP is checked per call, not cached: the list changes without the
+        // thread's file changing.
+        const { section, vip } = effectiveSection(cached.snapshot, cached.section, vips);
+        if (section !== opts.section) continue;
         const snooze = snoozeState(snoozes[cached.snapshot.threadId], cached.dateMs, nowMs);
         if (snooze.kind === 'snoozed') continue;
+        const dateMs = snooze.kind === 'woken' ? Math.max(cached.dateMs, snooze.wokeMs) : cached.dateMs;
+        if (vip && cached.snapshot.unread) vipUnread.push({ threadId: cached.snapshot.threadId, dateMs });
         const cat = cached.snapshot.category ?? 'unclassified';
         categoryCounts[cat] = (categoryCounts[cat] ?? 0) + 1;
         if (opts.category && cat !== opts.category) continue;
-        entries.push(snooze.kind === 'woken' ? {
+        // A copy when stamping: listCache's snapshot is shared across calls.
+        const extra = {
+            ...(snooze.kind === 'woken' ? { snoozeWokeAt: new Date(snooze.wokeMs).toISOString() } : {}),
+            ...(vip ? { vip: true } : {}),
+        };
+        entries.push({
             threadId: cached.snapshot.threadId,
-            dateMs: Math.max(cached.dateMs, snooze.wokeMs),
-            // A copy: listCache's snapshot is shared across calls.
-            snapshot: { ...cached.snapshot, snoozeWokeAt: new Date(snooze.wokeMs).toISOString() },
-        } : {
-            threadId: cached.snapshot.threadId,
-            dateMs: cached.dateMs,
-            snapshot: cached.snapshot,
+            dateMs,
+            snapshot: Object.keys(extra).length ? { ...cached.snapshot, ...extra } : cached.snapshot,
         });
     }
 
@@ -502,6 +530,9 @@ export function listInboxPage(opts: InboxPageOptions): InboxPageResult {
         threads: slice.map((e) => e.snapshot),
         nextCursor: hasMore && last ? encodeCursor({ dateMs: last.dateMs, threadId: last.threadId }) : null,
         categoryCounts,
+        ...(opts.section === 'important'
+            ? { vipUnreadIds: vipUnread.sort((a, b) => b.dateMs - a.dateMs).slice(0, 500).map((e) => e.threadId) }
+            : {}),
     };
 }
 
@@ -521,6 +552,7 @@ export function listCategoryThreadIds(category: string): string[] {
     }
     const targets: string[] = [];
     const snoozes = readSnoozes();
+    const vips = listVips();
     const nowMs = Date.now();
     for (const name of names) {
         if (!name.endsWith('.json')) continue;
@@ -529,7 +561,8 @@ export function listCategoryThreadIds(category: string): string[] {
         if (!snapshot) continue;
         // A snoozed thread is out of sight, so a bulk archive leaves it be.
         if (snoozeState(snoozes[threadId], snapshotDateMs(snapshot), nowMs).kind === 'snoozed') continue;
-        if (snapshotImportance(snapshot) !== 'other') continue;
+        // A VIP's thread lists in Important, so the Everything-else pill never archives it.
+        if (effectiveSection(snapshot, snapshotImportance(snapshot), vips).section !== 'other') continue;
         if ((snapshot.category ?? 'unclassified') !== category) continue;
         targets.push(threadId);
     }
@@ -700,7 +733,8 @@ export function notifyNewEmailThreads(threadIds: string[]): void {
     const now = Date.now();
     for (const threadId of threadIds) {
         const snapshot = readCachedSnapshot(threadId)?.snapshot;
-        if (snapshot?.importance !== 'important') continue;
+        // A VIP's mail notifies like Important mail, whatever the classifier said.
+        if (!snapshot || (snapshot.importance !== 'important' && !threadVipEntry(snapshotSenders(snapshot), listVips()))) continue;
         if (snapshot && isEmailTooOldToNotify(snapshotDateMs(snapshot), now)) continue;
         const subject = snapshot?.subject?.trim() || '(no subject)';
         const from = snapshot?.from?.trim();

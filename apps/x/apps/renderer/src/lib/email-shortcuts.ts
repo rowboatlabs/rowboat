@@ -30,12 +30,17 @@ export function emailShortcuts(isMac: boolean): EmailShortcut[] {
     { id: 'undo', category: 'Triage', label: 'Undo archive, trash or snooze', keys: ['Z'], keywords: ['revert'] },
     { id: 'read', category: 'Triage', label: 'Mark read / unread', keys: ['U'], keywords: ['unread'] },
     { id: 'important', category: 'Triage', label: 'Toggle important (teaches the classifier)', keys: ['I'], keywords: ['star', 'flag', 'priority'] },
+    { id: 'vip', category: 'Triage', label: 'Toggle sender as VIP (always important)', keys: ['V'], keywords: ['boss', 'always'] },
+    { id: 'vip-domain', category: 'Triage', label: 'Toggle sender’s whole domain as VIP', keys: ['Shift', 'V'], keywords: ['company'] },
 
     { id: 'next', category: 'Navigation', label: 'Next thread', keys: ['J'], alt: ['↓'], keywords: ['down'] },
     { id: 'prev', category: 'Navigation', label: 'Previous thread', keys: ['K'], alt: ['↑'], keywords: ['up'] },
     { id: 'open', category: 'Navigation', label: 'Open / close thread', keys: ['Enter'], alt: ['O'] },
     { id: 'close', category: 'Navigation', label: 'Close thread / clear search', keys: ['Esc'], keywords: ['back'] },
     { id: 'go-inbox', category: 'Navigation', label: 'Go to inbox', keys: ['G', 'I'], keywords: ['all mail'] },
+    { id: 'go-vip', category: 'Navigation', label: 'Go to VIP', keys: ['G', 'V'] },
+    { id: 'next-view', category: 'Navigation', label: 'Next view: VIP → Important → Everything else → All', keys: ['Tab'], keywords: ['split', 'cycle'] },
+    { id: 'prev-view', category: 'Navigation', label: 'Previous view', keys: ['Shift', 'Tab'], keywords: ['split', 'cycle'] },
     { id: 'go-snoozed', category: 'Navigation', label: 'Go to snoozed', keys: ['G', 'S'] },
     { id: 'go-drafts', category: 'Navigation', label: 'Go to drafts', keys: ['G', 'D'] },
 
