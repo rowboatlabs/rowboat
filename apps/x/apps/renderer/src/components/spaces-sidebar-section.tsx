@@ -1,7 +1,7 @@
 import { SlackImportDialog } from './spaces/slack-import-preview'
 import { canInvite, useOrgSettings } from '@/hooks/use-org-settings'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Archive, Bell, ChevronDown, ChevronRight, CornerDownRight, Hash, LogIn, MessagesSquare, MoreHorizontal, Settings, Pencil, Plus, RotateCw, UserPlus, Lock } from 'lucide-react'
+import { Archive, Bell, CheckCheck, ChevronDown, ChevronRight, CornerDownRight, Hash, ListFilter, LogIn, MessagesSquare, MoreHorizontal, Settings, Pencil, Plus, RotateCw, UserPlus, Lock } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button, IconButton, RowButton, TextButton } from '@/components/kit/button'
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/kit/sidebar'
@@ -27,6 +27,7 @@ import { isSpaceExpanded, setSpaceExpanded, useSpaceExpansionVersion } from '@/l
 import type { RailSelection } from '@/lib/spaces-selection'
 import { toast } from '@/components/kit/toast'
 import { unreadThreadCount, useMyThreads } from '@/lib/spaces-my-threads'
+import { railRowShown, useRailUnreadOnly } from '@/lib/spaces-rail-filter'
 import { NewSpaceDialog } from '@/components/spaces/new-space-dialog'
 
 
@@ -160,12 +161,24 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
         const otherId = directAvatarId(space, org.memberId)
         return { space, otherId, agent: (org.directKinds?.[space.id] ?? profileRoster.find((m) => m.id === otherId)?.kind) === 'agent' }
     }).sort(byActivity)
+    // Unread only (2026-12-18, plans/spaces-rail-unread-filter.md): each section keeps
+    // what has something unread, by the row's own badge, and the open conversation.
+    const [unreadOnly, setUnreadOnly] = useRailUnreadOnly(org.id)
+    const isActive = (id: string) => activeSpace?.orgId === org.id && activeSpace.spaceId === id
+    const shown = (id: string) => railRowShown(unread.get(`${org.id}/${id}`) ?? NO_BADGE, isActive(id), unreadOnly)
+    const unreadPlaces = [...org.spaces.filter((space) => !space.archived), ...org.directs]
+        .filter((space) => (unread.get(`${org.id}/${space.id}`) ?? NO_BADGE).unread > 0).length
     const agentChats = directs.filter((row) => row.agent)
     // Five agents at most (2026-12-01), newest first; the rest are one "View all"
     // away. The open chat stays listed even when it is older than those five.
-    const shownAgents = agentChats.filter((row, i) => i < AGENTS_SHOWN || (activeSpace?.orgId === org.id && activeSpace.spaceId === row.space.id))
-    const peopleChats = directs.filter((row) => !row.agent)
-    const selfShown = !selfDm
+    // Filtered, every unread agent chat shows: one past the fifth would otherwise hide.
+    const shownAgents = unreadOnly
+        ? agentChats.filter((row) => shown(row.space.id))
+        : agentChats.filter((row, i) => i < AGENTS_SHOWN || isActive(row.space.id))
+    const peopleChats = directs.filter((row) => !row.agent && shown(row.space.id))
+    const shownSpaces = groups.filter((space) => shown(space.id))
+    const selfShown = !selfDm && !unreadOnly
+    const caughtUp = unreadOnly && shownSpaces.length === 0 && shownAgents.length === 0 && peopleChats.length === 0
 
     // Archived spaces (harbor #1186, 2026-10-14) leave the list for a
     // collapsed section at its foot — still readable, out of the way.
@@ -299,14 +312,13 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
             </SidebarMenuButton>
         </SidebarMenuItem>
     )
-    const navRows = !!(onOpenActivity || onOpenThreads || needsSignIn || org.error)
     return (
         <>
             {/* The rail starts with its navigation (2026-12-07, "clean up the sidebar" in
                 rowboat): the black New space button and its "…" (New chat) went, as both
                 repeat the New space and New message rows that end their sections. */}
             {/* Spaces redesign (2026-10-21): Activity is a nav row, all on one left edge. */}
-            {navRows && <SidebarMenu className="gap-0.5">
+            <SidebarMenu className="gap-0.5">
                 {/* A dead session or an unreachable server leads the rail, so it is seen. */}
                 {needsSignIn ? (
                     <SidebarMenuItem>
@@ -334,15 +346,32 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
                     </SidebarMenuItem>
                 )}
                 {onOpenThreads && <ThreadsRow orgId={org.id} active={threadsActive} onOpen={() => onOpenThreads(org.id)} />}
+                {/* Unread only (2026-12-18): a rail row like its neighbours, pressed while on. */}
+                <SidebarMenuItem>
+                    <SidebarMenuButton aria-pressed={unreadOnly} isActive={unreadOnly} onClick={() => setUnreadOnly(!unreadOnly)}
+                        title={unreadOnly ? 'Show every space and conversation' : 'Show only spaces and conversations with something unread'}
+                        className="spaces-rail-row">
+                        <ListFilter className="size-4 shrink-0 text-muted-foreground" />
+                        <span className="flex-1 truncate">Unread only</span>
+                        {unreadPlaces > 0 && <span className="text-sm tabular-nums text-muted-foreground">{unreadPlaces}</span>}
+                    </SidebarMenuButton>
+                </SidebarMenuItem>
                 {/* No My tasks or Org chart rows (2026-12-07, Arjun's ask): both views stay, reached from task and chart-proposal cards. */}
-            </SidebarMenu>}
+            </SidebarMenu>
+            {caughtUp && (
+                <div role="status" className="mt-3.5 flex flex-col items-start gap-1 px-2 text-sm text-muted-foreground">
+                    <span className="flex items-center gap-1.5 text-foreground"><CheckCheck className="size-4" aria-hidden />All caught up</span>
+                    <span>Nothing unread in any space or conversation.</span>
+                    <TextButton variant="link" onClick={() => setUnreadOnly(false)}>Show all</TextButton>
+                </div>
+            )}
 
-            <section aria-label="Spaces" className="spaces-sec mt-3.5">
+            {(!unreadOnly || shownSpaces.length > 0) && <section aria-label="Spaces" className="spaces-sec mt-3.5">
                 {sectionHead('Spaces', onOpenBrowse ? { label: 'Browse spaces', text: 'Browse', onClick: () => onOpenBrowse(org.id), always: true } : undefined)}
                 <SidebarMenu className="mt-0.5 gap-0.5">
-                    {groups.map((space) => spaceRow(space))}
-                    {actionRow('New space', 'A space for a project or a team: name it, add people and agents, share its link', () => setCreating(true))}
-                    {archivedSpaces.length > 0 && (
+                    {shownSpaces.map((space) => spaceRow(space))}
+                    {!unreadOnly && actionRow('New space', 'A space for a project or a team: name it, add people and agents, share its link', () => setCreating(true))}
+                    {!unreadOnly && archivedSpaces.length > 0 && (
                         <SidebarMenuItem>
                             <SidebarMenuButton onClick={() => setArchivedOpen((open) => !open)} aria-expanded={archivedShown}
                                 className="spaces-rail-row text-muted-foreground">
@@ -353,20 +382,20 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
                         </SidebarMenuItem>
                     )}
                 </SidebarMenu>
-                {archivedSpaces.length > 0 && <RailCollapse open={archivedShown}>
+                {!unreadOnly && archivedSpaces.length > 0 && <RailCollapse open={archivedShown}>
                     <SidebarMenu className="gap-0.5 pt-0.5">{archivedSpaces.map((space) => spaceRow(space))}</SidebarMenu>
                 </RailCollapse>}
-            </section>
+            </section>}
 
             {/* Agents follow Spaces (2026-12-01, sidebar order Spaces → Agents → People): your five newest agent chats, Add an agent, then View all agents last. */}
-            <section aria-label="Agents" className="spaces-sec mt-3.5">
+            {(!unreadOnly || shownAgents.length > 0) && <section aria-label="Agents" className="spaces-sec mt-3.5">
                 {sectionHead('Agents')}
                 <SidebarMenu className="mt-0.5 gap-0.5">
                     {shownAgents.map(directRow)}
-                    {onOpenAgents
+                    {unreadOnly ? null : onOpenAgents
                         ? actionRow('Add an agent', 'Claude Code, Codex, Hermes and more — yours to bring into spaces', () => onOpenAgents(org.id))
                         : agentChats.length === 0 && <li className="px-2 py-2 text-sm text-muted-foreground">No agents yet.</li>}
-                    {onOpenAgents && (
+                    {onOpenAgents && !unreadOnly && (
                         <SidebarMenuItem>
                             <SidebarMenuButton isActive={agentsActive} onClick={() => onOpenAgents(org.id)} aria-label="View all agents" title="View all agents"
                                 className="spaces-rail-row text-muted-foreground">
@@ -377,9 +406,9 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
                         </SidebarMenuItem>
                     )}
                 </SidebarMenu>
-            </section>
+            </section>}
 
-            <section aria-label="People" className="spaces-sec mt-3.5">
+            {(!unreadOnly || peopleChats.length > 0) && <section aria-label="People" className="spaces-sec mt-3.5">
                 {sectionHead('People')}
                 <SidebarMenu className="mt-0.5 gap-0.5">
                     {peopleChats.map(directRow)}
@@ -401,9 +430,9 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
                             </SidebarMenuButton>
                         </SidebarMenuItem>
                     )}
-                    {actionRow('New message', 'Someone you share a space with, or one of your agents', () => setNewDirectOpen(true))}
+                    {!unreadOnly && actionRow('New message', 'Someone you share a space with, or one of your agents', () => setNewDirectOpen(true))}
                 </SidebarMenu>
-            </section>
+            </section>}
             {/* Your personal link (spec §4 Invites, 2026-11-09): how someone outside your groups reaches you. A full row pinned to the rail's foot. */}
             {mayInvite && !needsSignIn && !org.error && (
                 <div className="sticky bottom-0 mt-auto bg-[var(--rowboat-floating-bg,var(--ground-soft))] pb-1 pt-3" title={`You are ${org.memberId}`}>

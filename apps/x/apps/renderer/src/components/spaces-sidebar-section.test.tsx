@@ -6,13 +6,16 @@ import { SidebarProvider } from '@/components/kit/sidebar'
 import { forgetOrg } from '@/lib/spaces-read-state'
 import { applyMemberPresence } from '@/hooks/use-space-members'
 import { resetChartStore } from '@/lib/spaces-chart'
+import { railRowShown, resetRailUnreadOnly } from '@/lib/spaces-rail-filter'
 import type { OrgWithSpaces } from '@/hooks/use-spaces'
 
 // The sidebar (spec §10, 2026-11-09, sections since the evening's design
 // pass): New space leads, Activity and Threads above, then Spaces, Agents
 // (highlighted, five at most then View all) and People (2026-12-01: Spaces first), each newest first with its own +; your link at the foot.
 
-const { org, other, topics, activity, permissions, stream } = vi.hoisted(() => ({
+const { org, other, topics, activity, permissions, stream, forced } = vi.hoisted(() => ({
+    // Badges a test sets outright, ahead of the read state (unread only, 2026-12-18).
+    forced: new Map<string, { unread: number; forYou: number }>(),
     stream: { messages: [] as unknown[], threadRoots: new Map<string, unknown>() },
     org: {
         id: 'server', name: 'Our server', memberId: 'me', directLabels: {},
@@ -40,9 +43,11 @@ vi.mock('@/hooks/use-space-chat', async () => {
             read.useReadStateVersion()
             const counts = new Map<string, ReturnType<typeof read.spaceBadge>>()
             for (const server of [org, other]) {
-                for (const space of server.spaces) counts.set(`${server.id}/${space.id}`, read.spaceBadge(server.id, space.id, false))
-                for (const dm of server.directs) counts.set(`${server.id}/${dm.id}`, read.spaceBadge(server.id, dm.id, true))
+                for (const space of server.spaces) counts.set(`${server.id}/${space.id}`, forced.get(space.id) ?? read.spaceBadge(server.id, space.id, false))
+                for (const dm of server.directs) counts.set(`${server.id}/${dm.id}`, forced.get(dm.id) ?? read.spaceBadge(server.id, dm.id, true))
             }
+            // A forced badge counts for a space the fixture org doesn't list (a test's own org).
+            for (const [id, badge] of forced) counts.set(`${org.id}/${id}`, badge)
             return counts
         },
     }
@@ -79,6 +84,8 @@ afterEach(() => {
     forgetOrg(other.id)
     vi.mocked(useSpacesOrgs).mockImplementation(() => ({ orgs: [org] as unknown as OrgWithSpaces[], loading: false, refresh: vi.fn() }))
     vi.unstubAllGlobals()
+    forced.clear()
+    resetRailUnreadOnly()
 })
 
 const nav = (props: Partial<Parameters<typeof ServerSpaceNavigation>[0]> = {}) =>
@@ -288,4 +295,61 @@ it('updates the People sidebar when live online status changes', () => {
         act(() => applyMemberPresence(org.id, 'p0', online))
         expect(screen.getByTestId('avatar-Person 0')).toHaveAttribute('data-online', String(online))
     }
+})
+
+// Unread only on the rail (2026-12-18, spaces-ux plans/spaces-rail-unread-filter.md).
+describe('unread only', () => {
+    const toggle = () => screen.getByRole('button', { name: /^Unread only/ })
+
+    it('shows a row with something unread, or the open one, and everything when off', () => {
+        expect(railRowShown({ unread: 0, forYou: 0 }, false, false)).toBe(true)
+        expect(railRowShown({ unread: 3, forYou: 0 }, false, true)).toBe(true)
+        expect(railRowShown({ unread: 1, forYou: 1 }, false, true)).toBe(true)
+        expect(railRowShown({ unread: 0, forYou: 0 }, true, true)).toBe(true)
+        expect(railRowShown({ unread: 0, forYou: 0 }, false, true)).toBe(false)
+    })
+
+    it('keeps only unread spaces and chats, and the open space, with the section actions out of the way', () => {
+        forced.set('founders', { unread: 2, forYou: 0 })
+        forced.set('dm1', { unread: 1, forYou: 1 })
+        nav({ onOpenAgents: vi.fn() })
+        expect(toggle()).toHaveAttribute('aria-pressed', 'false')
+        expect(toggle()).toHaveTextContent('Unread only2')
+        fireEvent.click(toggle())
+        expect(toggle()).toHaveAttribute('aria-pressed', 'true')
+        // A row's text ends with its badge's figure.
+        expect(names('Spaces')).toEqual(['founders2', 'main'])
+        expect(names('People')).toEqual(['Person 11'])
+        expect(screen.queryByRole('region', { name: 'Agents' })).toBeNull()
+        expect(localStorage.getItem(`spaces:railUnreadOnly:${org.id}`)).toBe('1')
+        fireEvent.click(toggle())
+        expect(names('Spaces')).toEqual(['founders2', 'main', 'New space'])
+    })
+
+    it('says all caught up when nothing but the open space is left out, and Show all turns it off', () => {
+        localStorage.setItem(`spaces:railUnreadOnly:${org.id}`, '1')
+        nav({ spaceId: 'nowhere' })
+        expect(screen.getByRole('status')).toHaveTextContent('All caught up')
+        fireEvent.click(screen.getByRole('button', { name: 'Show all' }))
+        expect(toggle()).toHaveAttribute('aria-pressed', 'false')
+        expect(names('Spaces')).toContain('main')
+    })
+
+    it('lists every unread agent chat, not just the newest five', () => {
+        const bots = Array.from({ length: 7 }, (_, i) => ({ id: `bot${i}`, name: `Bot ${i}`, createdAt: `2026-09-1${i}`, participants: ['me', `b${i}`] }))
+        const many = { ...org, directs: bots, directKinds: Object.fromEntries(bots.map((b) => [b.id, 'agent'])) }
+        vi.mocked(useSpacesOrgs).mockImplementation(() => ({ orgs: [many] as unknown as OrgWithSpaces[], loading: false, refresh: vi.fn() }))
+        localStorage.setItem(`spaces:railUnreadOnly:${org.id}`, '1')
+        render(<SidebarProvider><ServerSpaceNavigation org={many as unknown as OrgWithSpaces} spaceId="main" onOpenSpace={vi.fn()} onOpenAgents={vi.fn()} showDiscussions={false} /></SidebarProvider>)
+        // No unread agent chat: the section goes.
+        expect(screen.queryByRole('region', { name: 'Agents' })).toBeNull()
+        cleanup()
+        resetRailUnreadOnly()
+        localStorage.setItem(`spaces:railUnreadOnly:${org.id}`, '1')
+        // The oldest agent chat, past the newest five, gets a reply.
+        // (The mock reads `forced` per render, so set it before rendering.)
+        forced.set('bot0', { unread: 1, forYou: 1 })
+        render(<SidebarProvider><ServerSpaceNavigation org={many as unknown as OrgWithSpaces} spaceId="main" onOpenSpace={vi.fn()} onOpenAgents={vi.fn()} showDiscussions={false} /></SidebarProvider>)
+        expect(names('Agents')).toEqual(['Bot 01'])
+    })
 })
