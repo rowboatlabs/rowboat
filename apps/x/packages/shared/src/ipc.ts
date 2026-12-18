@@ -30,7 +30,7 @@ import { AppSummarySchema, RegistryRecordSchema, RowboatAppManifestSchema } from
 import { BrowserStateSchema, DisplayMediaRequestSchema, HttpAuthRequestSchema } from './browser-control.js';
 import { BillingInfoSchema } from './billing.js';
 import { CreditActivatedEventSchema, CreditsStateSchema, ReferralClaimResultSchema } from './credits.js';
-import { GmailThreadSchema } from './blocks.js';
+import { EmailSnippetSchema, GmailThreadSchema } from './blocks.js';
 import { PermissionDecision, ApprovalPolicy, CodingAgent, type CodeRunFeedEvent } from './code-mode.js';
 import { NotificationSettingsSchema } from './notification-settings.js';
 import { SidebarSectionIdSchema, SidebarSectionsSchema } from './sidebar-sections.js';
@@ -544,6 +544,20 @@ export const ipcSchemas = {
   'gmail:getSnoozed': {
     req: z.object({}),
     res: z.object({ threads: z.array(GmailThreadSchema) }),
+  },
+  // Snippets: the composer's quick templates, local to this machine (core
+  // knowledge/email/snippets.ts).
+  'gmail:getSnippets': {
+    req: z.object({}),
+    res: z.object({ snippets: z.array(EmailSnippetSchema) }),
+  },
+  'gmail:saveSnippet': {
+    req: z.object({ id: z.string().optional(), name: z.string(), body: z.string() }),
+    res: z.object({ ok: z.boolean(), snippet: EmailSnippetSchema.optional(), error: z.string().optional() }),
+  },
+  'gmail:deleteSnippet': {
+    req: z.object({ id: z.string().min(1) }),
+    res: z.object({ ok: z.boolean(), error: z.string().optional() }),
   },
   'gmail:markThreadRead': {
     req: z.object({ threadId: z.string().min(1), read: z.boolean().optional() }),

@@ -71,6 +71,7 @@ import { runTodoItem, stopTodoRun, commentOnTodoItem, startHomeChat, replyHomeCh
 import { triggerEmailSync, sendThreadReply, saveThreadDraft, deleteThreadDraft, listDraftThreads, searchThreads, archiveThread, archiveCategoryThreads, trashThread, markThreadRead, downloadAttachment, getAccountEmail, getAccountName, getConnectionStatus as getEmailConnectionStatus, searchSentContacts } from '@x/core/dist/knowledge/email/dispatcher.js';
 import { listImportantThreads, listEverythingElseThreads, listSnoozedThreads, saveMessageBodyHeight, setThreadImportance, setThreadCategory } from '@x/core/dist/knowledge/email/store.js';
 import { snoozeThread, unsnoozeThread } from '@x/core/dist/knowledge/email/snooze.js';
+import { listSnippets, saveSnippet, deleteSnippet } from '@x/core/dist/knowledge/email/snippets.js';
 import { loadEmailInstructions, saveEmailInstructions } from '@x/core/dist/knowledge/email_instructions.js';
 import { getEmailLabels, syncCustomLabelsFromInstructions } from '@x/core/dist/knowledge/email_labels.js';
 import { getChatGPTStatus } from '@x/core/dist/auth/chatgpt-auth.js';
@@ -688,6 +689,15 @@ export function createCoreRpcHandlers(opts?: { sessionsIndexReady?: Promise<void
     },
     'gmail:getSnoozed': async () => {
       return { threads: listSnoozedThreads() };
+    },
+    'gmail:getSnippets': async () => {
+      return { snippets: listSnippets() };
+    },
+    'gmail:saveSnippet': async (args) => {
+      return saveSnippet(args);
+    },
+    'gmail:deleteSnippet': async (args) => {
+      return deleteSnippet(args.id);
     },
     'gmail:markThreadRead': async (args) => {
       return markThreadRead(args.threadId, args.read);

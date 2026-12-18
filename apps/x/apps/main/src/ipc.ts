@@ -160,6 +160,7 @@ import { getRowboatConfig } from '@x/core/dist/config/rowboat.js';
 import { runLiveNoteAgent } from '@x/core/dist/knowledge/live-note/runner.js';
 import { listImportantThreads, listEverythingElseThreads, listSnoozedThreads, saveMessageBodyHeight, setThreadImportance, setThreadCategory } from '@x/core/dist/knowledge/email/store.js';
 import { snoozeThread, unsnoozeThread } from '@x/core/dist/knowledge/email/snooze.js';
+import { listSnippets, saveSnippet, deleteSnippet } from '@x/core/dist/knowledge/email/snippets.js';
 import { triggerEmailSync, sendThreadReply, saveThreadDraft, deleteThreadDraft, listDraftThreads, searchThreads, archiveThread, archiveCategoryThreads, trashThread, markThreadRead, downloadAttachment, getAccountEmail, getAccountName, getConnectionStatus as getEmailConnectionStatus, searchSentContacts, warmSentContacts } from '@x/core/dist/knowledge/email/dispatcher.js';
 import { loadEmailInstructions, saveEmailInstructions } from '@x/core/dist/knowledge/email_instructions.js';
 import { getEmailLabels, syncCustomLabelsFromInstructions } from '@x/core/dist/knowledge/email_labels.js';
@@ -1393,6 +1394,15 @@ export function setupIpcHandlers() {
     },
     'gmail:getSnoozed': async () => {
       return { threads: listSnoozedThreads() };
+    },
+    'gmail:getSnippets': async () => {
+      return { snippets: listSnippets() };
+    },
+    'gmail:saveSnippet': async (_event, args) => {
+      return saveSnippet(args);
+    },
+    'gmail:deleteSnippet': async (_event, args) => {
+      return deleteSnippet(args.id);
     },
     'gmail:markThreadRead': async (_event, args) => {
       return markThreadRead(args.threadId, args.read);

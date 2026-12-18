@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Archive, Bold, BookUser, CheckCheck, Forward, Italic, Link as LinkIcon, List, ListOrdered, Mail, Paperclip, Quote, Redo2, RefreshCw, Reply, ReplyAll, Send, SlidersHorizontal, Sparkles, SquarePen, Star, StarOff, Strikethrough, Trash2, Undo2, X } from 'lucide-react'
+import { Archive, Bold, BookUser, CheckCheck, FileText, Forward, Italic, Link as LinkIcon, List, ListOrdered, Mail, Paperclip, Quote, Redo2, RefreshCw, Reply, ReplyAll, Send, SlidersHorizontal, Sparkles, SquarePen, Star, StarOff, Strikethrough, Trash2, Undo2, X } from 'lucide-react'
 import { useEditor, EditorContent, type Editor } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import Link from '@tiptap/extension-link'
@@ -8,6 +8,8 @@ import type { blocks } from '@x/shared'
 import { cn } from '@/lib/utils'
 import { toast } from '@/components/kit/toast'
 import { formatSnoozeTime } from '@/lib/email-snooze'
+import { expandSnippet, firstNameOf, semicolonOpensSnippets, snippetHtml } from '@/lib/email-snippets'
+import { SnippetPalette } from '@/components/email-snippet-palette'
 import { SnoozePicker } from '@/components/email-snooze-picker'
 import { createPendingThreadActions, neighbourAfterRemoval, UNDO_WINDOW_MS, type PendingThreadAction, type ThreadActionKind } from '@/lib/email-undo'
 import * as analytics from '@/lib/analytics'
@@ -1239,6 +1241,16 @@ const ComposeBox = memo(function ComposeBox({
   // always calls the latest send closure; assigned below sendInGmail.
   const sendRef = useRef<() => void>(() => {})
 
+  // Snippets (2026-12-18): `;` at the start of a word, Mod+; anywhere in the
+  // composer, or the toolbar button opens the palette. A `;` that opened it
+  // and picked nothing is typed after all, so a leading semicolon still works.
+  const [snippetsOpen, setSnippetsOpen] = useState(false)
+  const snippetTriggerRef = useRef<'semicolon' | 'other'>('other')
+  const openSnippets = useCallback((trigger: 'semicolon' | 'other') => {
+    snippetTriggerRef.current = trigger
+    setSnippetsOpen(true)
+  }, [])
+
   // True once Write-with-AI produced a draft in this composer; sent with email_sent.
   const aiUsedRef = useRef(false)
 
@@ -1256,10 +1268,17 @@ const ComposeBox = memo(function ComposeBox({
     ],
     editorProps: {
       attributes: { class: 'compose-content' },
-      handleKeyDown: (_view, event) => {
+      handleKeyDown: (view, event) => {
         if ((event.metaKey || event.ctrlKey) && event.key === 'Enter' && !event.shiftKey) {
           sendRef.current()
           return true
+        }
+        if (event.key === ';' && !event.metaKey && !event.ctrlKey && !event.altKey && !event.isComposing) {
+          const { $from, empty } = view.state.selection
+          if (empty && semicolonOpensSnippets($from.parent.textBetween(0, $from.parentOffset, undefined, '\ufffc'))) {
+            openSnippets('semicolon')
+            return true
+          }
         }
         return false
       },
@@ -1731,6 +1750,21 @@ const ComposeBox = memo(function ComposeBox({
   }
   sendRef.current = () => { void sendInGmail() }
 
+  const insertSnippet = (snippet: blocks.EmailSnippet) => {
+    setSnippetsOpen(false)
+    if (!editor) return
+    const text = expandSnippet(snippet.body, { firstName: firstNameOf(toList[0]) })
+    editor.chain().focus().insertContent(snippetHtml(text)).run()
+    analytics.emailSnippetInserted()
+  }
+  const closeSnippets = (open: boolean) => {
+    if (open) return
+    setSnippetsOpen(false)
+    if (!editor) return
+    if (snippetTriggerRef.current === 'semicolon') editor.chain().focus().insertContent(';').run()
+    else editor.commands.focus()
+  }
+
   // Composer-level shortcuts, on the wrapper so they work from any field.
   // Inner handlers (recipient menu, link bar, AI Enter) preventDefault first
   // and keep priority via the defaultPrevented check.
@@ -1743,6 +1777,12 @@ const ComposeBox = memo(function ComposeBox({
       // Deferred one tick: a recipient field may have just committed a
       // half-typed address, and send must read the re-rendered list.
       window.setTimeout(() => sendRef.current(), 0)
+      return
+    }
+    if (mod && !e.shiftKey && e.key === ';') {
+      e.preventDefault()
+      e.stopPropagation()
+      openSnippets('other')
       return
     }
     if (mod && e.shiftKey && e.key.toLowerCase() === 'c') {
@@ -1975,6 +2015,18 @@ const ComposeBox = memo(function ComposeBox({
             <Paperclip className="size-4" />
             Attach
           </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => openSnippets('other')}
+            disabled={sending}
+            tooltip={`Insert a snippet (; or ${isMac ? '⌘' : 'Ctrl'}+;)`}
+          >
+            <FileText className="size-4" />
+            Snippets
+          </Button>
+          <SnippetPalette open={snippetsOpen} onOpenChange={closeSnippets} onInsert={insertSnippet} />
           {thread && (
             <Button
               type="button"
@@ -2623,6 +2675,7 @@ function ShortcutsHelpDialog({ open, onOpenChange }: { open: boolean; onOpenChan
               <ShortcutRow combo={[mod, 'Enter']} label="Send" />
               <ShortcutRow combo={[mod, 'Shift', 'C']} label="Add Cc" />
               <ShortcutRow combo={[mod, 'Shift', 'B']} label="Add Bcc" />
+              <ShortcutRow combo={[';']} alt={[mod, ';']} label="Insert a snippet" />
               <ShortcutRow combo={['Esc']} label="Close (saves draft)" />
             </ShortcutSection>
           </div>
