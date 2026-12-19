@@ -182,7 +182,7 @@ function PodBox({ pod, menuFor, onAddAgent, hot, onHot, offline, canOpen, onOpen
             {onAddAgent && !space.archived && (
                 // A quiet row, so every box can take an agent without a button shouting in each (2026-12-19).
                 <div className="border-t border-border px-1.5 py-1">
-                    <RowButton onClick={() => onAddAgent(space)} aria-label={`Add an agent to ${space.name}`} className="flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-sm text-muted-foreground">
+                    <RowButton onClick={() => onAddAgent(space)} aria-label={`Add an agent to ${space.name}`} className="flex w-full items-center gap-2 px-1.5 py-1 text-sm text-muted-foreground">
                         <Plus className="size-3.5" aria-hidden /> Add an agent
                     </RowButton>
                 </div>
