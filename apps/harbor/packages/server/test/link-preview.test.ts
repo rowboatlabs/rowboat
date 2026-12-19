@@ -37,6 +37,14 @@ describe('a page becomes a card', () => {
     expect(readLinkPreview('<html><body>nothing</body></html>', 'https://a.example/')).toBeNull();
   });
 
+  it('decodes an escaped entity once, so a page about entities keeps its text', () => {
+    const html = '<head><meta property="og:title" content="Why &amp;lt;div&amp;gt; and &amp;quot;&amp;amp;&amp;quot;"><meta property="og:description" content="&#38;nbsp; is &amp;#160;"></head>';
+    expect(readLinkPreview(html, 'https://a.example/')).toMatchObject({
+      title: 'Why &lt;div&gt; and &quot;&amp;&quot;',
+      description: '&nbsp; is &#160;',
+    });
+  });
+
   it('knows a link to a post on X, and reads its oEmbed answer', () => {
     expect(tweetOembedUrl('https://x.com/jack/status/20?s=46')).toBe(
       'https://publish.twitter.com/oembed?omit_script=1&dnt=1&url=' + encodeURIComponent('https://x.com/jack/status/20'),
