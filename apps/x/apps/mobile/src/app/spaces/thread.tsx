@@ -74,36 +74,17 @@ export default function SpaceThreadScreen() {
   return <SpaceThread org={params.org} space={params.space} root={params.root} me={params.me} title={params.title} onRoot={(id) => router.setParams({ root: id })} />;
 }
 
-/**
- * A thread drawn under its task (2026-12-01, "pods, org charts and tasks"):
- * the task screen is this thread with the task above it. A reply is then
- * addressed to the task and Harbor finds its thread, the task's own card is
- * left out, since the task is what is above it, and the header is the task's.
- */
-export interface ThreadTask {
-  id: string;
-  /** The task itself, drawn above the thread and scrolling with it. */
-  details: ReactNode;
-  /** Opens the task's ⋯ menu, which takes the place of the thread's options. Absent for a reader who cannot change the task. */
-  onMenu?: () => void;
-}
-
 // One flat thread: root pinned on top, replies below, composer posts with
 // threadRoot. Live folds replies + reactions addressed to this thread.
-// Exported from the route's own file (2026-12-01) so the task screen can draw
-// the same thread under a task without a second copy of it.
-export function SpaceThread({ org, space, root, me, title: titleParam, focus, onRoot, task }: {
+export function SpaceThread({ org, space, root, me, title: titleParam, onRoot }: {
   org: string;
   space: string;
   root: string;
   me: string;
   /** The space's name, when whoever opened the thread knew it. */
   title?: string;
-  /** Under a task, 'latest' lands like any thread; otherwise a task's thread opens on the task above it. */
-  focus?: 'latest';
   /** A message link may name a reply: called with the root Harbor answered, to load again under it. */
   onRoot?: (rootMessageId: string) => void;
-  task?: ThreadTask;
 }) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
@@ -200,7 +181,7 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
   // thread on open, and on a long one every page it added moved the end it
   // was holding: the list jumped for seconds and drew blank frames.
   // null = where the reader scrolled; 'bottom' = the newest reply; a number = that reply's offset, at the top.
-  const landing = useRef<'bottom' | number | null>(task && focus !== 'latest' ? null : 'bottom');
+  const landing = useRef<'bottom' | number | null>('bottom');
   const [revealed, setRevealed] = useState(landing.current === null);
   const rowsRef = useRef<ReplyRow[]>([]);
   const land = useCallback(() => {
@@ -449,7 +430,7 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
         if (event.type === 'approval') {
           patchApproval(event.approval);
         } else if (event.type === 'task') {
-          // A task's card, and the task above this thread, follow the task as it stands (2026-12-01).
+          // A task's card follows the task as it stands (2026-12-01).
           noteTasks(org, [event.task]);
         } else if (event.type === 'change') {
           setChangeSets((prev) => [...prev, event.changeSet]);
@@ -467,8 +448,7 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
             if (!prev || prev.some((m) => m.id === event.message.id)) return prev;
             // Your own echo may take its pending copy's place (2026-11-13).
             const next = foldLive(prev, event.message);
-            // Only while you are at the newest reply: scrolled up, or under a
-            // task you are looking at, the screen stays where it is (2026-12-01).
+            // Only while you are at the newest reply: scrolled up, the screen stays where it is (2026-12-01).
             if (next.length > prev.length && landing.current === 'bottom') scrollToNewest();
             return next;
           });
@@ -588,8 +568,7 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
       const { message, invocations: started } = await postMessageReliably(
         client,
         space,
-        // Harbor takes one address: the task, or the thread's root.
-        { body, ...(task ? { taskId: task.id } : { threadRoot: root }), ...(toPeople ? { peopleOnly: true } : {}), ...(agentOptions ? { agentOptions } : {}), ...secretsPayload(extras.secrets ?? []) },
+        { body, threadRoot: root, ...(toPeople ? { peopleOnly: true } : {}), ...(agentOptions ? { agentOptions } : {}), ...secretsPayload(extras.secrets ?? []) },
         me,
         root,
       );
@@ -899,9 +878,8 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
           // under it (2026-11-13): a title line above the root message repeated the
           // root's own text, since a session is usually named after it.
           headerTitle: () => {
-            // Under a task the header is the task's; its title is the first thing on the screen.
-            const kind = task ? 'Task' : topic ? 'Discussion' : rootMessage?.session ? sessionKind(rootMessage.session) : 'Thread';
-            const named = task ? undefined : topic?.title ?? rootMessage?.session?.title;
+            const kind = topic ? 'Discussion' : rootMessage?.session ? sessionKind(rootMessage.session) : 'Thread';
+            const named = topic?.title ?? rootMessage?.session?.title;
             // A plain thread is "Thread · #space" on one line (2026-12-11, desktop #1635,
             // issue #1636): a second line under the bare word made the header taller than its news.
             if (!named && kind === 'Thread' && spaceName) {
@@ -931,13 +909,7 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
                   <Image source={followIcon(followState)} style={{ width: 20, height: 20 }} contentFit="contain" tintColor={followState === 'unfollowed' ? colors.tertiaryLabel : colors.label} />
                 </Pressable>
               )}
-              {task ? (
-                task.onMenu ? (
-                  <Pressable hitSlop={10} accessibilityLabel="Task options" onPress={task.onMenu}>
-                    <Image source="sf:ellipsis.circle" style={{ width: 21, height: 21 }} contentFit="contain" tintColor={colors.label} />
-                  </Pressable>
-                ) : null
-              ) : topic === undefined || !rootMessage || rootMessage.deletedAt ? null : (
+              {topic === undefined || !rootMessage || rootMessage.deletedAt ? null : (
                 <Pressable hitSlop={10} accessibilityLabel="Thread options" onPress={() => setOptionsOpen(true)}>
                   <Image source="sf:ellipsis.circle" style={{ width: 21, height: 21 }} contentFit="contain" tintColor={colors.label} />
                 </Pressable>
@@ -946,7 +918,7 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
           ),
         }}
       />
-      {rootMessage === null && !error && !task ? (
+      {rootMessage === null && !error ? (
         <SkeletonMessages count={4} style={{ flex: 1 }} />
       ) : (
         <FlatList
@@ -983,7 +955,6 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
           }
           ListHeaderComponent={
             <>
-              {task?.details}
               <StatusBanner error={error} offlineText={replies ? "You're offline. Showing saved replies." : "You're offline. Replies will load when you're back online."} />
               {rootMessage ? (
                 <ThreadHeading
@@ -993,7 +964,7 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
                   onOpenFile={(assetId) => router.push({ pathname: '/spaces/file', params: { org, space, assetId, path: '', title: 'File', mime: '' } })}
                 />
               ) : null}
-              {task && rootMessage?.task?.id === task.id ? null : rootMessage?.deletedAt ? (
+              {rootMessage?.deletedAt ? (
                 <MessageRow message={rootMessage} org={org} me={me} onToggleReaction={toggleReaction} onLongPress={() => {}} />
               ) : rootMessage ? (
                 <RootMessage
@@ -1025,7 +996,7 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
                   <Pressable
                     onPress={() => composerRef.current?.focus()}
                     style={{
-                      flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: task ? 0 : 8, marginBottom: 4,
+                      flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8, marginBottom: 4,
                       paddingHorizontal: 16, paddingVertical: 12,
                       borderTopWidth: 0.5, borderBottomWidth: 0.5, borderColor: colors.separator,
                     }}
@@ -1041,7 +1012,7 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
                   // another message.
                   <View
                     accessibilityRole="header"
-                    style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 28, marginTop: task ? 0 : 8, paddingLeft: 18, paddingRight: 16, paddingTop: 8, paddingBottom: 4 }}
+                    style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 28, marginTop: 8, paddingLeft: 18, paddingRight: 16, paddingTop: 8, paddingBottom: 4 }}
                   >
                     <Text style={{ fontSize: 12, fontWeight: '600', color: colors.secondaryLabel }}>
                       {replyTotal} {replyTotal === 1 ? 'reply' : 'replies'}

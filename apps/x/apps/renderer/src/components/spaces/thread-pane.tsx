@@ -51,7 +51,7 @@ import { refreshMyThreads, sessionsOf, useMyThreads } from '@/lib/spaces-my-thre
 import { consumeJump, jumpFailureMessage, resolveJumpOffset, scrollToMessage, subscribeJump, type JumpAnchor } from '@/lib/spaces-jump'
 import { PollDialogHost } from '@/components/spaces/poll-dialog'
 import { postPoll } from '@/lib/spaces-poll'
-import { attributionLabel, formatFeedTime, resolveMentions, shortId } from '@/lib/spaces-presentation'
+import { attributionLabel, formatFeedTime, shortId } from '@/lib/spaces-presentation'
 import { formatScheduleTime, parseRemindArgs } from '@/lib/spaces-schedule'
 import { getThreadFollowState, getThreadReadState, markThreadRead, noteThread, noteThreadFollowState, useReadStateVersion, type ThreadFollowState } from '@/lib/spaces-read-state'
 import { maybeInvokeRowboat } from '@/lib/spaces-rowboat'
@@ -86,7 +86,7 @@ const EXPAND_LONG_KEY = 'spaces.thread.expandLong'
 
 export function ThreadPane({
     org, space, rootMessageId, rootFromStream, topicFromStream, changeSets, entries, presence, memberNames,
-    showBack, onBack, expanded = false, onToggleExpanded, onShowInChannel, onCloseColumn, onOpenFile, onOpenSession, onOpenThread, onOpenThreadIn, onOpenFiles, onFolding, visible = true, taskId,
+    showBack, onBack, expanded = false, onToggleExpanded, onShowInChannel, onCloseColumn, onOpenFile, onOpenSession, onOpenThread, onOpenThreadIn, onOpenFiles, onFolding, visible = true,
 }: {
     org: OrgWithSpaces
     space: spaces.Space
@@ -125,13 +125,6 @@ export function ThreadPane({
     onFolding?: (busy: boolean) => void
     /** False while kept mounted but off screen (read mode, hidden Spaces view) — no presence, no read marks. */
     visible?: boolean
-    /**
-     * The task whose thread this is, when it is drawn under the task
-     * (2026-12-01, "pods, org charts and tasks"): a reply is addressed to the
-     * task and Harbor finds its thread, and the task's own card is left out,
-     * since the task is what is above it.
-     */
-    taskId?: string
 }) {
     const { confirm, dialog: confirmDialog } = useConfirm()
     const { member, writable } = useSpaceAccess()
@@ -865,8 +858,7 @@ export function ThreadPane({
         }
         const pending = buildPendingMessage(space.id, org.memberId, body, rootMessageId)
         setMessages((prev) => [...prev, pending])
-        // Harbor takes one address: the task, or the thread's root.
-        void invokeSpace('spaces:postMessage', { orgId: org.id, spaceId: space.id, ...(taskId ? { taskId } : { threadRoot: rootMessageId }), body, ...agentOptionsPayload(agent), ...(toPeople ? { peopleOnly: true } : {}) })
+        void invokeSpace('spaces:postMessage', { orgId: org.id, spaceId: space.id, threadRoot: rootMessageId, body, ...agentOptionsPayload(agent), ...(toPeople ? { peopleOnly: true } : {}) })
             .then((result) => {
                 noteInvocations(org.id, space.id, result.invocations)
                 setMessages((prev) => {
@@ -1174,10 +1166,9 @@ export function ThreadPane({
     // The header's title and its kind (2026-12-07): a plain thread is named by its first line.
     // A plain thread is "Thread" (2026-12-11, "calm session view" in rowboat): its
     // first line as the title (2026-12-07) repeated the message right below it.
-    // Under a task the root is hidden, so there its first line still names it.
-    const plainThread = !topic && !session && !taskId
-    const paneTitle = topic ? topic.title : session ? session.title : root && taskId ? resolveMentions(threadLabelOf(root.body), memberNames, spaceNames) : 'Thread'
-    const kindLabel = topic ? 'Discussion' : session ? 'Session' : taskId ? 'Task' : null
+    const plainThread = !topic && !session
+    const paneTitle = topic ? topic.title : session ? session.title : 'Thread'
+    const kindLabel = topic ? 'Discussion' : session ? 'Session' : null
 
     return (
         // Spaces redesign (2026-10-21): spaces-thread-pane slides the pane in from the right on mount.
@@ -1367,8 +1358,7 @@ export function ThreadPane({
                                 )}
                             </>
                         )}
-                        {/* Under a task there is nothing to close: the thread is part of the task's view (2026-12-01). */}
-                        {!showBack && !taskId && (
+                        {!showBack && (
                             <>
                                 <DropdownMenuSeparator />
                                 <DropdownMenuItem onClick={onBack}><X className="size-3.5 mr-2" /> Close</DropdownMenuItem>
@@ -1387,7 +1377,7 @@ export function ThreadPane({
                         {expanded ? <Minimize2 /> : <Maximize2 />}
                     </IconButton>
                 )}
-                {!showBack && !taskId && (
+                {!showBack && (
                     <IconButton onClick={onBack} label="Close thread">
                         <X />
                     </IconButton>
@@ -1464,7 +1454,7 @@ export function ThreadPane({
                 )}
                 {/* The thread's opening message is a MessageRow (2026-12-12, "structure" in rowboat): it was drawn
                     by hand here, so it had no hover bar and could not be reacted to, edited or deleted in its thread. */}
-                {root && !(taskId && root.task?.id === taskId) && (
+                {root && (
                     <MessageRow orgId={org.id} visible={visible} message={root} memberNames={memberNames} spaceNames={spaceNames}
                         continuation={false} selfMemberId={org.memberId} onOpenResponseChat={onOpenSession ? openResponse : undefined}
                         expandLong={expandLong} {...actions.rowProps(root)} />

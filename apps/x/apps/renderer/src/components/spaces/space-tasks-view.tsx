@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronDown, ListTodo, Plus } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { Button, Pressable } from '@/components/kit/button'
@@ -82,7 +82,7 @@ function GroupBand({ label, count, open, onToggle }: { label: string; count: num
     )
 }
 
-export function SpaceTasksView({ orgId, space, spaceLabel, members, selfMemberId, selfIsAdmin = false, writable, taskId, onOpenTask, onOpenTaskIn, renderThread }: {
+export function SpaceTasksView({ orgId, space, spaceLabel, members, selfMemberId, selfIsAdmin = false, writable, taskId, onOpenTask, onOpenTaskIn, onOpenThread, threadRootMessage }: {
     orgId: string
     space: spaces.Space
     /** "#launch", or the other person's name in a DM. */
@@ -98,8 +98,10 @@ export function SpaceTasksView({ orgId, space, spaceLabel, members, selfMemberId
     onOpenTask: (taskId?: string) => void
     /** Opens a task in any space: the one a task is part of may be elsewhere. */
     onOpenTaskIn: (ref: spaces.TaskRef) => void
-    /** The task's thread, drawn by the pane, which holds what a thread needs. */
-    renderThread: (rootMessageId: string, taskId: string) => ReactNode
+    /** Opens a task's thread in the pane's thread view (2026-12-17: the task links to its thread rather than drawing it). */
+    onOpenThread: (rootMessageId: string) => void
+    /** A thread's root as the stream holds it, for the task's preview of its thread. */
+    threadRootMessage?: (rootMessageId: string) => spaces.Message | undefined
 }) {
     const tasks = useSpaceTasks(orgId, space.id)
     const refs = useTaskRefs(orgId)
@@ -308,7 +310,8 @@ export function SpaceTasksView({ orgId, space, spaceLabel, members, selfMemberId
                     className="space-task-sheet absolute top-3 right-3 bottom-3 z-20 flex w-[min(540px,calc(100%-1.5rem))] flex-col overflow-hidden">
                     <TaskView orgId={orgId} space={space} spaceLabel={spaceLabel} members={members} selfMemberId={selfMemberId} selfIsAdmin={selfIsAdmin} writable={writable}
                         taskId={taskId} tasks={tasks} placement="sheet" onBack={() => onOpenTask()}
-                        onOpenTask={(ref) => (ref.spaceId === space.id ? onOpenTask(ref.taskId) : onOpenTaskIn(ref))} renderThread={renderThread} />
+                        onOpenTask={(ref) => (ref.spaceId === space.id ? onOpenTask(ref.taskId) : onOpenTaskIn(ref))}
+                        onOpenThread={onOpenThread} {...(threadRootMessage ? { threadRootMessage } : {})} />
                 </aside>
             )}
         </div>

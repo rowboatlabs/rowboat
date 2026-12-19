@@ -8,7 +8,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { isConnectionMember, taskIsLive, type Member, type Space, type Task, type TaskRef, type TaskRefInfo, type TaskStatus } from '@rowboat/spaces-protocol';
 import { SpacesLive } from '@x/spaces-client';
 
-import { SpaceThread } from '@/app/spaces/thread';
 import { ChatMarkdown } from '@/components/markdown';
 import { Image } from '@/components/sf-image';
 import { SpaceComposer } from '@/components/space-composer';
@@ -46,16 +45,19 @@ import { SkeletonDetail } from '@/components/skeleton';
 // One task (2026-12-01, "pods, org charts and tasks"; harbor spec §7 Tasks;
 // the desktop's task-view.tsx): what is wanted, who has it, who checks it,
 // what it is part of and waits on, what it produced, and what came of it,
-// with the task's one thread under it. Any member changes any field, as
+// and a link to the task's one thread. Any member changes any field, as
 // Harbor allows; the buttons are the moves Harbor has rules for, each shown
 // only to a member it will accept from, and each that needs words opens a
 // sheet. When Harbor refuses anyway (two members acting at once), what it
 // said is shown as it came back.
 //
-// The thread is the thread screen's own (SpaceThread), with the task drawn
-// above it. A reply typed there is addressed to the task, so a task with no
-// thread yet shows the message box alone and the first message starts the
-// thread, with the task's card.
+// The thread is a link to the thread screen, not a copy under the task
+// (2026-12-17, Arjun: "it seems to replicate the thread in the task … make it
+// point to the thread"; the desktop's task view did the same). A task's thread
+// is often the conversation it came out of, so drawing it here repeated that
+// conversation inside the task. The task's status notes are posted there. A
+// task with no thread yet shows the message box, and the first message,
+// addressed to the task, starts the thread with the task's card.
 
 const OFFLINE = "You're offline. Try again when you're back online.";
 const day = (iso: string): string => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
@@ -81,8 +83,6 @@ export default function SpaceTaskScreen() {
   const [prompt, setPrompt] = useState<TaskPrompt | null>(null);
   const [sheet, setSheet] = useState<'status' | 'menu' | 'edit' | 'output' | 'assignee' | 'reviewer' | null>(null);
   const [sending, setSending] = useState(false);
-  // The thread was started from this screen, by the message just sent: it opens on that message, not on the task above it.
-  const [startedThread, setStartedThread] = useState(false);
 
   const [roster, setRoster] = useState<Member[] | null>(() => peekRoster(org, space) ?? null);
   const members = useMemo(() => new Map((roster ?? []).map((m) => [m.id, m])), [roster]);
@@ -208,10 +208,7 @@ export default function SpaceTaskScreen() {
     try {
       const { message } = await postMessageReliably(client, space, { body, taskId: task.id }, me);
       // The `task` event brings the thread too; this draws it without waiting.
-      if (message.threadRoot) {
-        setStartedThread(true);
-        noteTasks(org, [{ ...task, threadRoot: message.threadRoot }]);
-      }
+      if (message.threadRoot) noteTasks(org, [{ ...task, threadRoot: message.threadRoot }]);
       return true;
     } catch (err) {
       // The composer brings the text back as "Not sent"; anything but offline is Harbor's words.
@@ -291,24 +288,8 @@ export default function SpaceTaskScreen() {
     </>
   );
 
-  if (task.threadRoot) {
-    return (
-      <>
-        {/* Keyed by its root: a thread is loaded once for the root it is given. */}
-        <SpaceThread
-          key={task.threadRoot}
-          org={org}
-          space={space}
-          root={task.threadRoot}
-          me={me}
-          {...(spaceName ? { title: spaceName } : {})}
-          {...(startedThread ? { focus: 'latest' as const } : {})}
-          task={{ id: task.id, details, ...(writable ? { onMenu: () => setSheet('menu') } : {}) }}
-        />
-        {sheets}
-      </>
-    );
-  }
+  const threadRoot = task.threadRoot;
+  const openThread = (root: string) => router.push({ pathname: '/spaces/thread', params: { org, space, root, me, ...(spaceName ? { title: spaceName } : {}) } });
 
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.background }} behavior="padding" keyboardVerticalOffset={0}>
@@ -333,11 +314,15 @@ export default function SpaceTaskScreen() {
         scrollIndicatorInsets={{ top: headerHeight }}
       >
         {details}
-        <Text style={{ ...type.caption, lineHeight: 18, color: colors.tertiaryLabel, paddingHorizontal: 16, paddingTop: 12 }}>
-          {writable ? 'No thread yet. The first message about this task starts it, with the task’s card.' : 'No thread yet.'}
-        </Text>
+        {threadRoot ? (
+          <ThreadLink onOpen={() => openThread(threadRoot)} />
+        ) : (
+          <Text style={{ ...type.caption, lineHeight: 18, color: colors.tertiaryLabel, paddingHorizontal: 16, paddingTop: 12 }}>
+            {writable ? 'No thread yet. The first message about this task starts it, with the task’s card.' : 'No thread yet.'}
+          </Text>
+        )}
       </ScrollView>
-      {writable ? (
+      {writable && !threadRoot ? (
         <View style={{ paddingTop: 8, paddingBottom: keyboardVisible ? 16 : insets.bottom + 10 }}>
           <SpaceComposer
             placeholder="Write about this task…"
@@ -371,6 +356,32 @@ function ActionButton({ label, primary, disabled, onPress }: { label: string; pr
       })}
     >
       <Text style={{ fontSize: 14, fontWeight: '600', color: primary ? colors.background : colors.label }}>{label}</Text>
+    </Pressable>
+  );
+}
+
+/** The task's thread, as a row that opens the thread screen (2026-12-17): replies and the task's status notes are there. */
+function ThreadLink({ onOpen }: { onOpen: () => void }) {
+  const colors = useColors();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Open thread"
+      onPress={() => {
+        if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
+        onOpen();
+      }}
+      style={({ pressed }) => ({
+        flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 16, marginTop: 16, paddingHorizontal: 12, paddingVertical: 12,
+        borderRadius: 12, borderWidth: 0.5, borderColor: colors.separator, backgroundColor: pressed ? colors.separator : 'transparent',
+      })}
+    >
+      <Image source="sf:bubble.left.and.bubble.right" style={{ width: 20, height: 20 }} contentFit="contain" tintColor={colors.secondaryLabel} />
+      <View style={{ flex: 1 }}>
+        <Text style={{ fontSize: 15, fontWeight: '600', color: colors.label }}>Open thread</Text>
+        <Text style={{ ...type.caption, color: colors.secondaryLabel }}>The conversation about this task and its updates</Text>
+      </View>
+      <Image source="sf:chevron.right" style={{ width: 7, height: 12 }} tintColor={colors.tertiaryLabel} />
     </Pressable>
   );
 }
