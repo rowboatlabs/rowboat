@@ -222,10 +222,11 @@ export function wakeMessage(input: { entry: CalendarEntry; names: ReadonlyMap<st
     'Nobody asked for this just now, and you are not in a thread. You start with no memory of earlier wake-ups: before you work, ' +
       'look at what you posted and wrote the last times (search_space, read_stream, your files), so you carry on from it and don’t repeat it. ' +
       'Post only if there is something worth saying. With nothing to say, end without posting.',
-    // 2026-12-19, "new session per calendar" in rowboat (Arjun: "let it all be instructions"): each run
-    // is its own session in the main stream, ended when the run is done, so runs are not buried in one thread.
-    `When you do post, make this run its own session: your first post_message, without threadRoot, passes session {title: ${JSON.stringify(entry.title)}} and starts it in the space. ` +
-      'Post everything else this run says as replies in that session’s thread. When the work is done, end the session with archive_thread on its root. ' +
+    // 2026-12-19, "new session per calendar" in rowboat (Arjun: "let it all be instructions"; "the agent
+    // should post whatever it wants ... All I care about is that it starts a session"): each run is its
+    // own session, ended when done, so runs are not buried in one thread. What it says and the title are its own.
+    'When you post, start this run as a session: your first post_message, without threadRoot, passes session with a title of your choosing. ' +
+      'Keep the rest of this run in that session’s thread, and end it with archive_thread on its root when the work is done. ' +
       'This wake-up is the ask to start and end that session.',
     `The time is ${input.now}.`,
   ].join('\n\n');
