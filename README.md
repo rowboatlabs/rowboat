@@ -290,6 +290,8 @@ To enable voice output (optional), add an ElevenLabs API key in `~/.rowboat/conf
 
 To use Exa research search (optional), add the Exa API key in `~/.rowboat/config/exa-search.json`
 
+To use Keenable search instead (optional), create `~/.rowboat/config/keenable-search.json` containing `{ "enabled": true }`. No key is needed, but without one Keenable logs each query along with your IP address. To use a Keenable key, add `"apiKey"` to the same file. When enabled, Keenable takes priority over Exa and over the signed-in search service.
+
 #### External tools
 
 To enable external tools (optional), you can add any MCP server or use Composio tools by adding an API key in `~/.rowboat/config/composio.json`
