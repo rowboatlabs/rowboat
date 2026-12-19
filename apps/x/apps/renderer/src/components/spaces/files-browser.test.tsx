@@ -47,3 +47,20 @@ describe('the Files list', () => {
         expect(spaceFileKind({ path: 'pricing.pdf', blob: { hash: 'h', size: 1, mime: 'application/pdf' } })).toBe('file')
     })
 })
+
+// Browse mode (2026-12-17, spaces-ux plans/files-view-two-modes.md).
+describe('Browse mode', () => {
+    const by = (memberId: string) => ({ memberId, actingMode: 'direct' as const })
+    it('names who edited the newest file inside a folder as the folder\'s editor', () => {
+        const items = folderItems([
+            entry('qa/a.md', '2026-12-10T00:00:00Z', { lastEditedBy: by('arjun') }),
+            entry('qa/deep/b.md', '2026-12-16T00:00:00Z', { lastEditedBy: by('gagan') }),
+            entry('qa/c.md', '2026-12-12T00:00:00Z', { lastEditedBy: by('harsh') }),
+        ], [], '')
+        expect(items[0]).toMatchObject({ kind: 'folder', title: 'qa', fileCount: 3, editor: by('gagan') })
+    })
+
+    it('leaves a folder with no known editor without one', () => {
+        expect(folderItems([entry('qa/a.md', '2026-12-10T00:00:00Z')], [], '')[0]!.editor).toBeUndefined()
+    })
+})

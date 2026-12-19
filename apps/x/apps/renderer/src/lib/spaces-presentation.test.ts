@@ -1,40 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { spaces } from '@x/shared'
-import {
-    assetWireUrl,
-    blobAppUrl,
-    blobWireUrl,
-    buildFileTree,
-    decorateMentions,
-    encodeSpaceLinkTarget,
-    formatBytes,
-    imageDimsFromUrl,
-    formatFeedTime,
-    initials,
-    isUnreadChange,
-    joinImageEmbeds,
-    splitImageEmbeds,
-    orgMonogram,
-    parseAssetWireUrl,
-    parseMemberWireUrl,
-    parseMessageWireUrl,
-    parseBlobAppUrl,
-    parseSpaceFileAppUrl,
-    parseSpaceMemberAppUrl,
-    parseSpaceRefAppUrl,
-    parseSpaceWireUrl,
-    rewriteMentionLinks,
-    resolveMentions,
-    resolveSpaceLink,
-    rewriteBlobLinks,
-    rewriteFileLinks,
-    rewriteRelativeImages,
-    separateImageParagraphs,
-    spaceFileAppUrl,
-    spacePathAppUrl,
-    parseSpacePathAppUrl,
-    toggleTaskAt,
-} from './spaces-presentation'
+import { assetWireUrl, blobAppUrl, blobWireUrl, buildFileTree, decorateMentions, encodeSpaceLinkTarget, formatBytes, imageDimsFromUrl, formatFeedTime, initials, isUnreadChange, joinImageEmbeds, splitImageEmbeds, orgMonogram, parseAssetWireUrl, parseMemberWireUrl, parseMessageWireUrl, parseBlobAppUrl, parseSpaceFileAppUrl, parseSpaceMemberAppUrl, parseSpaceRefAppUrl, parseSpaceWireUrl, rewriteMentionLinks, resolveMentions, resolveSpaceLink, rewriteBlobLinks, rewriteFileLinks, rewriteRelativeImages, separateImageParagraphs, spaceFileAppUrl, spacePathAppUrl, parseSpacePathAppUrl, toggleTaskAt, ancestorsOf, collapsedExcept } from './spaces-presentation'
 
 function cs(over: Partial<spaces.ChangeSet> & { id: string; committedAt: string }): spaces.ChangeSet {
     return {
@@ -450,5 +416,25 @@ describe('blob links on the deployment apex', () => {
             const body = `![x](https://${host}/s/01HXSPACE00000000000000000/b/${hash})`
             expect(rewriteBlobLinks(body, refs)).toBe(body)
         }
+    })
+})
+
+// File mode's tree (2026-12-17, spaces-ux plans/files-view-two-modes.md): only the open file's folders open.
+describe('the tree beside an open file', () => {
+    const tree = buildFileTree([
+        { id: '1', path: 'qa/code-block-copy/report.md', version: 1, updatedAt: '' },
+        { id: '2', path: 'qa/scroll/report.md', version: 1, updatedAt: '' },
+        { id: '3', path: 'plans/launch.md', version: 1, updatedAt: '' },
+    ] as Parameters<typeof buildFileTree>[0])
+
+    it('names a file\'s folders, outermost first', () => {
+        expect(ancestorsOf('qa/code-block-copy/report.md')).toEqual(['qa', 'qa/code-block-copy'])
+        expect(ancestorsOf('README.md')).toEqual([])
+        expect(ancestorsOf(undefined)).toEqual([])
+    })
+
+    it('folds every folder except the open file\'s path', () => {
+        expect([...collapsedExcept(tree, 'qa/code-block-copy/report.md')].sort()).toEqual(['plans', 'qa/scroll'])
+        expect([...collapsedExcept(tree, undefined)].sort()).toEqual(['plans', 'qa', 'qa/code-block-copy', 'qa/scroll'])
     })
 })
