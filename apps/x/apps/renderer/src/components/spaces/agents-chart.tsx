@@ -64,7 +64,7 @@ export function AgentsChart({ org, roster, rosters, isAdmin, onOpenAgent, onOpen
         const home = spaces.isSpaceAgent(agent) ? org.spaces.find((s) => s.agentId === agent.id) ?? null : undefined
         const all: AgentMenuActions = { ...actions, ...(onOpenSpace ? { onOpenSpace } : {}), onOpenSettings: onOpenAgent }
         if (!agentMenuHasItems(agent, org.memberId, home, canOpen(agent), all)) return undefined
-        return <AgentMenuItems agent={agent} selfId={org.memberId} home={home} canOpen={canOpen(agent)} yours={agent.ownerId === org.memberId} actions={all} />
+        return <AgentMenuItems agent={agent} selfId={org.memberId} home={home} canOpen={canOpen(agent)} actions={all} />
     }
     const box = (pod: Pod) => (
         <PodBox pod={pod} menuFor={menuFor} {...(onAddAgent ? { onAddAgent } : {})} hot={hot} onHot={setHot} offline={(m) => isAgentOffline(m, online)} canOpen={canOpen} onOpenAgent={onOpenAgent}

@@ -8,8 +8,6 @@ export interface AgentMenuActions {
     onMessage?: (agentId: string) => void
     onOpenSpace?: (spaceId: string) => void
     onOpenSettings?: (agentId: string) => void
-    /** Start an autonomous space with this agent as its DRI. */
-    onStartSpace?: (agentId: string) => void
     onDelete?: (agent: spaces.Member) => void
 }
 
@@ -24,5 +22,5 @@ export function agentReach(agent: spaces.Member, selfId: string | undefined, hom
 export function agentMenuHasItems(agent: spaces.Member, selfId: string | undefined, home: spaces.Space | null | undefined, canOpen: boolean, actions: AgentMenuActions): boolean {
     const reach = agentReach(agent, selfId, home)
     return (reach === 'message' && !!actions.onMessage) || (reach === 'space' && !!actions.onOpenSpace) || reach === 'personal'
-        || (agent.personal !== true && !spaces.isSpaceAgent(agent) && !!actions.onStartSpace) || (canOpen && !!actions.onOpenSettings)
+        || (canOpen && !!actions.onOpenSettings)
 }

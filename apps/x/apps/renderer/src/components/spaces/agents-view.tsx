@@ -14,7 +14,6 @@ import { AgentMenuItems } from '@/components/spaces/agent-menu'
 import type { AgentMenuActions } from '@/lib/spaces-agent-menu'
 import { AddMembersDialog } from '@/components/spaces/add-members-dialog'
 import { NewSpaceDialog } from '@/components/spaces/new-space-dialog'
-import { Button } from '@/components/kit/button'
 import { MemberAvatar } from '@/components/spaces/atoms'
 import { OrbFace } from '@/components/spaces/huddle-orb'
 import { isAgentOffline, refreshOrgRoster, useAgentsOnline, useOrgRoster, useSpaceRosters } from '@/hooks/use-space-members'
@@ -68,8 +67,8 @@ export function AgentsView({ org, onOpenSpace, onOpenSpaceSettings, onMessageAge
         setLayoutState(next)
         try { window.localStorage.setItem(LAYOUT_KEY, next) } catch { /* the choice lasts the visit */ }
     }
-    // A new autonomous space, optionally with an agent already picked to run it; an agent being put into a space; an agent being deleted.
-    const [newSpace, setNewSpace] = useState<{ dri?: string } | null>(null)
+    // A new autonomous space being made; an agent being put into a space; an agent being deleted.
+    const [newSpace, setNewSpace] = useState(false)
     const [addingTo, setAddingTo] = useState<spaces.Space | null>(null)
     const [deleting, setDeleting] = useState<spaces.Member | null>(null)
     const [dialog, setDialog] = useState<AgentsDialogStart | null>(null)
@@ -119,7 +118,6 @@ export function AgentsView({ org, onOpenSpace, onOpenSpaceSettings, onMessageAge
     const actions: AgentMenuActions = {
         ...(onMessageAgent ? { onMessage: onMessageAgent } : {}),
         ...(onOpenSpace ? { onOpenSpace } : {}),
-        onStartSpace: (agentId) => setNewSpace({ dri: agentId }),
         onDelete: setDeleting,
     }
     const card = (agent: spaces.Member) => (
@@ -146,9 +144,16 @@ export function AgentsView({ org, onOpenSpace, onOpenSpaceSettings, onMessageAge
             description={`Every agent in ${org.name}, what it runs on, and who added it.`}
             actions={
                 <div className="flex flex-wrap items-center justify-end gap-2">
-                    {/* 2026-12-19: the chart had no way to add an agent, and a box on it is a space. The list keeps its New agent card, so the button is the chart's. */}
-                    <Button variant="outline" size="sm" onClick={() => setNewSpace({})}><Sparkles /> New autonomous space</Button>
-                    {layout === 'chart' && <Button size="sm" onClick={() => setDialog({ name: 'choose' })}><Plus /> {creates ? 'Create agent' : 'New agent'}</Button>}
+                    {/* One "+" for what the page can make (Arjun, 2026-12-19: "just add a plus sign … to reduce clutter"): the chart had no way to add an agent, and a box on it is a space. */}
+                    <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                            <IconButton variant="outline" label="New" tooltip="New agent or space"><Plus /></IconButton>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-56">
+                            <DropdownMenuItem onSelect={() => setDialog({ name: 'choose' })}><Bot className="size-3.5" /> {creates ? 'Create agent' : 'New agent'}</DropdownMenuItem>
+                            <DropdownMenuItem onSelect={() => setNewSpace(true)}><Sparkles className="size-3.5" /> New autonomous space</DropdownMenuItem>
+                        </DropdownMenuContent>
+                    </DropdownMenu>
                     {layout === 'list' && (
                         <Segmented
                             label="Show"
@@ -185,10 +190,8 @@ export function AgentsView({ org, onOpenSpace, onOpenSpaceSettings, onMessageAge
                 </>
             )}
 
-            <NewSpaceDialog orgId={org.id} open={newSpace !== null} onOpenChange={(open) => { if (!open) setNewSpace(null) }} roster={roster} selfIsAdmin={isAdmin}
-                // Remounted for each opening, so the agent picked to run it is the form's starting point.
-                key={newSpace?.dri ?? 'none'} initial={{ kind: 'autonomous', ...(newSpace?.dri ? { dri: newSpace.dri } : {}) }}
-                onCreated={(space) => { setNewSpace(null); void refreshSpacesOrgs(); onOpenSpace?.(space.id) }} />
+            <NewSpaceDialog orgId={org.id} open={newSpace} onOpenChange={setNewSpace} roster={roster} selfIsAdmin={isAdmin} initial={{ kind: 'autonomous' }}
+                onCreated={(space) => { setNewSpace(false); void refreshSpacesOrgs(); onOpenSpace?.(space.id) }} />
             {addingTo && <AddMembersDialog kind="agents" org={org} space={addingTo} members={rosters.get(addingTo.id) ?? []} open onOpenChange={(open) => { if (!open) setAddingTo(null) }} />}
             {deleting && <DeleteAgentDialog orgId={org.id} agent={deleting} open onOpenChange={(open) => { if (!open) setDeleting(null) }} />}
             <AgentsDialog
@@ -324,7 +327,7 @@ function AgentCard({ orgId, selfId, home, actions, agent, owner, spaceNames, unf
                                     </DropdownMenuItem>
                                 )}
                                 {/* The chart's rows carry the same items (agent-menu.tsx). */}
-                                <AgentMenuItems agent={agent} selfId={selfId} home={home} canOpen={canOpen} yours={yours} actions={{ ...actions, onOpenSettings }} />
+                                <AgentMenuItems agent={agent} selfId={selfId} home={home} canOpen={canOpen} actions={{ ...actions, onOpenSettings }} />
                             </DropdownMenuContent>
                         </DropdownMenu>
                     )}

@@ -151,7 +151,7 @@ describe('AgentsView', () => {
         openMenu('Scout')
         expect(await screen.findByRole('menuitem', { name: 'Message' })).toBeInTheDocument()
         expect(screen.queryByRole('menuitem', { name: 'Delete agent' })).toBeNull()
-        expect(screen.queryByRole('menuitem', { name: /Keys/ })).toBeNull()
+        expect(screen.queryByRole('menuitem', { name: 'Settings' })).toBeNull()
         expect(screen.queryByRole('button', { name: 'Open Scout' })).toBeNull()
         cleanup()
 
@@ -277,10 +277,17 @@ describe('AgentsView', () => {
             expect(within(own).getAllByRole('button', { name: /^Open / })).toHaveLength(10)
         })
 
-        it('opens on the chart, keeps the view picked last, and offers New agent and a new autonomous space', async () => {
+        it('opens on the chart, keeps the view picked last, and offers a new agent or autonomous space behind one button', async () => {
             await chart()
-            expect(screen.getByRole('button', { name: /New agent/ })).toBeInTheDocument()
-            expect(screen.getByRole('button', { name: /New autonomous space/ })).toBeInTheDocument()
+            // One "+" holds both, and an agent's menu has Settings and no way to start a space.
+            fireEvent.keyDown(screen.getByRole('button', { name: 'New' }), { key: 'Enter' })
+            expect(await screen.findByRole('menuitem', { name: 'New agent' })).toBeInTheDocument()
+            expect(screen.getByRole('menuitem', { name: 'New autonomous space' })).toBeInTheDocument()
+            fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
+            fireEvent.keyDown((await screen.findAllByRole('button', { name: 'Herald options' }))[0]!, { key: 'Enter' })
+            expect(await screen.findByRole('menuitem', { name: 'Settings' })).toBeInTheDocument()
+            expect(screen.queryByRole('menuitem', { name: /Start a space/ })).toBeNull()
+            fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
             fireEvent.click(screen.getByRole('button', { name: 'List' }))
             expect(window.localStorage.getItem('spaces.agents.layout')).toBe('list')
             cleanup()
