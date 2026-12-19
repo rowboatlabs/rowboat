@@ -4,7 +4,7 @@ import '@/App.css'
 import '@/styles/huddle.css'
 import { AnimatePresence } from 'motion/react'
 import { AudioLines, ChevronDown } from 'lucide-react'
-import { sameTask, transcriptText, type HuddleExtract, type HuddleLine, type HuddleLiveTask, type HuddleWindowPayload } from '@x/shared/dist/huddle.js'
+import { transcriptText, type HuddleLine, type HuddleWindowPayload } from '@x/shared/dist/huddle.js'
 import { Button, RowButton } from '@/components/kit/button'
 import { Segmented } from '@/components/kit/segmented'
 import { Toaster } from '@/components/kit/toast'
@@ -13,28 +13,26 @@ import { HuddleCall } from '@/components/spaces/huddle-call'
 import { HuddleLiveCall } from '@/components/spaces/huddle-live-call'
 import { HuddleOrb, OrbFace } from '@/components/spaces/huddle-orb'
 import { HuddleStep, HuddleTitleBar } from '@/components/spaces/huddle-parts'
-import { HuddleReview, type HuddleDraft } from '@/components/spaces/huddle-review'
 import { useHuddleWide } from '@/hooks/use-huddle-wide'
 import { useVoiceInputAvailable } from '@/hooks/use-voice-available'
 import { postHuddle } from '@/lib/huddle-post'
 import { huddleAccent } from '@/lib/huddle-orb'
-import { humanizeModelError } from '@/lib/billing-error'
-import { toast } from '@/components/kit/toast'
 import { cn } from '@/lib/utils'
 import { dropPrestarted, liveKey, prestartLive } from '@/lib/huddle-live-connection'
 import { liveInstructions } from '@x/spaces-client/dist/huddle-live.js'
+import { emptyRecap } from '@x/spaces-client/dist/huddle-talker.js'
 
 // The huddle window (2026-11-25, the user: "i want huddle to be a separate
 // window, … clean, minimal animations … professional"): the whole huddle in
 // a window of its own (main's huddle-window.ts). Start: pick the agent, then
-// call. The call: phase 2's voice call. Then the
-// extractor reads it and the review approves the tasks; posting opens the
-// Huddle thread in the main window and closes this one. Closing the window
-// mid-call hangs up instead, so a long standup is never lost to a stray click.
+// call. The call: phase 2's voice call. Hanging up ends it: the extractor
+// writes the recap, it is posted in the Space, and the window closes. Until
+// 2026-12-19 a review came first, where the call's tasks were approved (Arjun:
+// "It should just be a huddle"); what is asked for is now done during the
+// call. Closing the window mid-call hangs up instead, so a call is never lost
+// to a stray click.
 
-const EMPTY_SUMMARY: HuddleExtract['summary'] = { done: [], broken: [], asked: [] }
-
-type Step = 'start' | 'call' | 'extracting' | 'review' | 'posting'
+type Step = 'start' | 'call' | 'ending'
 
 // Which voice a huddle uses (2026-12-02, exp/huddles-gpt-live): GPT-Live wherever
 // it is offered (Rowboat's gateway serves it, or config/openai-live.json has a
@@ -102,14 +100,6 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
     const warm = !('owner' in agent && agent.owner)
     const team = agent.id === MANAGER_ID ? manager?.team : undefined
     const [step, setStep] = useState<Step>('start')
-    // Kept for a read that has to be tried again, with the list agreed in the call and what was taken off it.
-    const transcriptRef = useRef('')
-    const [summary, setSummary] = useState<HuddleExtract['summary'] | null>(null)
-    // The review opens on the call's list while the standup is still being read (2026-11-30).
-    const [reading, setReading] = useState<'reading' | 'failed' | null>(null)
-    const liveTasksRef = useRef<HuddleLiveTask[]>([])
-    const droppedRef = useRef<string[]>([])
-    const [drafts, setDrafts] = useState<HuddleDraft[]>([])
     const voice = useVoiceInputAvailable()
     // null until known, so a quick Start doesn't begin on the classic voice where GPT-Live is offered.
     const [liveOffered, setLiveOffered] = useState<boolean | null>(null)
@@ -154,11 +144,9 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
         }
     }, [])
     const wide = useHuddleWide()
-    const callAtRef = useRef(0)
-    const [minutes, setMinutes] = useState(0)
     const endCallRef = useRef<(() => void) | null>(null)
 
-    const layout = step === 'call' ? 'call' : step === 'review' || step === 'posting' ? 'review' : 'lobby'
+    const layout = step === 'call' ? 'call' : 'lobby'
     useEffect(() => { void window.ipc.invoke('huddle:setLayout', { layout }).catch(() => { /* Best effort: the window keeps its layout */ }) }, [layout])
 
     // Closing the window mid-call hangs up rather than throwing the call away.
@@ -174,67 +162,28 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
         return () => window.removeEventListener('beforeunload', onBeforeUnload)
     }, [step])
 
-    const read = (text: string) => window.ipc.invoke('spaces:extractHuddle', { agentName: agent.name, transcript: text, ...(liveTasksRef.current.length > 0 ? { tasks: liveTasksRef.current } : {}) })
-        // Taken off the list in the call: not suggested again.
-        .then((out) => ({ ...out, tasks: out.tasks.filter((t) => !droppedRef.current.some((title) => sameTask(title, t.title))) }))
-
     /**
-     * Reads the standup. With a list from the call the review is open already,
-     * and what this adds is a suggestion (2026-11-30); with none, what is
-     * picked out is the list. One that fails leaves the review to try again from.
+     * The call is over. What was said is written up and posted as the huddle's
+     * record, with nothing to approve: it is what the next huddle looks up as
+     * "last time". A recap that can't be written or posted is not worth keeping
+     * the person for; what they asked for was done in the call.
      */
-    const pickOut = async () => {
-        const agreed = liveTasksRef.current.length > 0
-        setReading('reading')
-        try {
-            const out = await read(transcriptRef.current)
-            setSummary(out.summary)
-            setDrafts((drafts) => {
-                const from = drafts.reduce((max, d) => Math.max(max, d.key), -1) + 1
-                const found = out.tasks.filter((t) => !drafts.some((d) => sameTask(d.title, t.title)))
-                // With the manager, a suggestion goes to your first agent on the team until you change it.
-                const doer = team ? (team.find((m) => m.mine) ?? team[0])?.id : undefined
-                return [...drafts, ...found.map((t, i) => ({ ...t, ...(doer ? { agentId: doer } : {}), key: from + i, approved: !agreed || t.asked, ...(agreed ? { suggested: true } : {}) }))]
-            })
-            setReading(null)
-        } catch (err) {
-            // The gateway refuses with a bare 403 when credits run out (2026-11-25); say so.
-            toast.error(err instanceof Error ? humanizeModelError(err.message) : 'Couldn’t read the standup')
-            setReading('failed')
-        }
-        setStep('review')
-    }
-
-    const hungUp = (lines: HuddleLine[], tasks: HuddleLiveTask[], dropped: string[]) => {
+    const hungUp = (lines: HuddleLine[]) => {
         endCallRef.current = null
-        setMinutes(Math.max(1, Math.round((Date.now() - callAtRef.current) / 60_000)))
-        liveTasksRef.current = tasks
-        droppedRef.current = dropped
-        const spoke = lines.some((l) => l.who === 'you')
-        if (!spoke && tasks.length === 0) {
+        if (!lines.some((l) => l.who === 'you')) {
             setStep('start')
             return
         }
-        transcriptRef.current = transcriptText(agent.name, lines)
-        setSummary(EMPTY_SUMMARY)
-        setDrafts(tasks.map(({ kind, title, detail, quote, asked, agentId }, key) => ({ kind, title, detail, quote, asked, ...(agentId ? { agentId } : {}), key, approved: true })))
-        setStep(tasks.length > 0 ? 'review' : 'extracting')
-        if (spoke) void pickOut()
-    }
-
-    const post = async (withTasks: boolean) => {
-        if (!summary) return
-        setStep('posting')
-        try {
-            const tasks = withTasks
-                ? drafts.filter((d) => d.approved && d.title.trim()).map((d) => ({ kind: d.kind, title: d.title.trim(), detail: d.detail.trim(), quote: d.quote, asked: d.asked, ...(d.agentId ? { agentId: d.agentId } : {}) }))
-                : []
-            const rootMessageId = await postHuddle({ orgId, spaceId, agent: { id: agent.id, name: agent.name }, summary, tasks, ...(team ? { team } : {}) })
-            await window.ipc.invoke('huddle:posted', { orgId, spaceId, rootMessageId })
-        } catch (err) {
-            toast.error(err instanceof Error ? err.message : 'Couldn’t post the huddle')
-            setStep('review')
-        }
+        setStep('ending')
+        void (async () => {
+            try {
+                const summary = await window.ipc.invoke('spaces:extractHuddle', { agentName: agent.name, transcript: transcriptText(agent.name, lines) })
+                if (!emptyRecap(summary)) await postHuddle({ orgId, spaceId, agent: { id: agent.id, name: agent.name }, summary })
+            } catch (err) {
+                console.warn('[huddle] no recap posted:', err instanceof Error ? err.message : err)
+            }
+            window.close()
+        })()
     }
 
     return (
@@ -250,7 +199,7 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
                             {/* Exception (kit/page): a huddle's hero title, whose 30–60px size follows the window and is the design. */}
                             <h1 className={cn('font-semibold', wide ? 'mt-1 text-6xl leading-[50px] tracking-[-0.035em]' : '-mt-3 text-3xl leading-8 tracking-[-0.025em]')}>Huddle with {agent.name}</h1>
                             <p className={cn('text-muted-foreground', wide ? 'mt-3 text-lg leading-[25px]' : 'mt-2 max-w-[260px] text-base leading-5')}>
-                                Talk through your day. Nothing starts until you approve it.
+                                Talk through your day. Ask for a thread or a task and it’s started in {spaceName}.
                             </p>
                             {mine.length > 0 && shared.length > 0 && (
                                 <Segmented className={wide ? 'mt-9' : 'mt-6'} label="Whose agents" value={tab} onChange={pickTab}
@@ -303,10 +252,7 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
                                 </label>
                             </div>
                         )}
-                        <Button size="xl" pill className={wide ? 'w-[300px]' : 'w-full max-w-[344px]'} onClick={() => {
-                            callAtRef.current = Date.now()
-                            setStep('call')
-                        }} disabled={!canStart}>
+                        <Button size="xl" pill className={wide ? 'w-[300px]' : 'w-full max-w-[344px]'} onClick={() => setStep('call')} disabled={!canStart}>
                             Start huddle
                         </Button>
                         {!canStart && liveOffered !== null && <p className="text-sm text-muted-foreground">Voice needs a Rowboat sign-in or a Deepgram key.</p>}
@@ -322,32 +268,13 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
                 </HuddleStep>
             )}
 
-            {step === 'extracting' && (
-                <HuddleStep id="extracting">
+            {step === 'ending' && (
+                <HuddleStep id="ending">
                     <HuddleTitleBar />
                     <div className="flex flex-1 flex-col items-center justify-center px-8 pb-12 text-center" role="status">
                         <HuddleOrb id={agent.id} name={agent.name} mode="thinking" className={wide ? 'w-[min(440px,48vh)]' : 'w-[min(304px,42vh)]'} />
-                        <Shimmer className="text-xl font-semibold tracking-[-0.02em]" duration={1.6}>Picking out tasks…</Shimmer>
+                        <Shimmer className="text-xl font-semibold tracking-[-0.02em]" duration={1.6}>Wrapping up…</Shimmer>
                     </div>
-                </HuddleStep>
-            )}
-
-            {(step === 'review' || step === 'posting') && summary && (
-                <HuddleStep id="review">
-                    <HuddleReview
-                        agentName={agent.name}
-                        {...(team ? { team } : {})}
-                        spaceName={spaceName}
-                        minutes={minutes}
-                        summary={summary}
-                        drafts={drafts}
-                        reading={reading}
-                        onRetry={() => void pickOut()}
-                        posting={step === 'posting'}
-                        onChange={setDrafts}
-                        onPost={(withTasks) => void post(withTasks)}
-                        onDiscard={() => window.close()}
-                    />
                 </HuddleStep>
             )}
         </AnimatePresence>

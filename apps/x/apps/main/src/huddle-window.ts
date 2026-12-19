@@ -8,22 +8,20 @@ import { endAllLiveSessions } from "@x/core/dist/voice/live.js";
 
 /**
  * The huddle window (2026-11-25, the user: "i want huddle to be a separate
- * window"): the whole huddle — pick the agent, the call, the review — in a
- * small window of its own, so the call stays in view while the person works
- * in the main window or elsewhere. One at a time: opening it again brings the
- * open one forward. During the call it floats above other windows; on the
- * review it grows and stops floating. Posting opens the thread in the main
- * window and closes this one.
+ * window"): the whole huddle, picking the agent and the call, in a small
+ * window of its own, so the call stays in view while the person works in the
+ * main window or elsewhere. One at a time: opening it again brings the open
+ * one forward. During the call it floats above other windows. It closes
+ * itself when the call ends (2026-12-19: no review after it).
  */
 
-type Layout = "lobby" | "call" | "review";
+type Layout = "lobby" | "call";
 
 const SIZES: Record<Layout, { width: number; height: number; minWidth: number; minHeight: number }> = {
     // The start is the call's size, so starting moves nothing (2026-12-01).
     lobby: { width: 400, height: 720, minWidth: 360, minHeight: 560 },
     // Tall enough for the panel under the face (2026-11-30).
     call: { width: 400, height: 720, minWidth: 360, minHeight: 560 },
-    review: { width: 600, height: 760, minWidth: 480, minHeight: 560 },
 };
 
 let huddleWin: BrowserWindow | null = null;
@@ -87,7 +85,7 @@ export function openHuddleWindow(payload: HuddleWindowPayload): void {
 
 let currentLayout: Layout = "lobby";
 
-/** Fits the window to a step: floating during the call, larger for the review. */
+/** Fits the window to a step: floating during the call. */
 export function setHuddleLayout(layout: Layout): void {
     currentLayout = layout;
     const win = huddleWin;
@@ -120,13 +118,6 @@ function fit(win: BrowserWindow, layout: Layout): void {
 export function openHuddleThread(args: { orgId: string; spaceId: string; rootMessageId: string }): void {
     const target = new URLSearchParams({ type: "spaces", orgId: args.orgId, spaceId: args.spaceId, threadRootId: args.rootMessageId });
     dispatchUrl(`rowboat://open?${target.toString()}`);
-}
-
-/** The huddle was posted: open its thread in the main window, then close this one. */
-export function huddlePosted(args: { orgId: string; spaceId: string; rootMessageId: string }): void {
-    openHuddleThread(args);
-    const win = huddleWin;
-    if (win && !win.isDestroyed()) win.destroy();
 }
 
 /**

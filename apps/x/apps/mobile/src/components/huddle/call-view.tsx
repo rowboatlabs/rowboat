@@ -3,9 +3,7 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { BottomSheet } from '@/components/bottom-sheet';
 import { HuddleOrb } from '@/components/huddle/orb';
-import { HuddleTaskList } from '@/components/huddle/task-list';
 import { Image } from '@/components/sf-image';
 import type { useHuddleCall } from '@/lib/huddle/use-huddle-call';
 import { useColors } from '@/theme/colors';
@@ -15,8 +13,10 @@ import { RoutePickerView, currentAudioRoute, onAudioRouteChange, type AudioRoute
 
 // A huddle's call on the phone (2026-12-12): the desktop's huddle-stage. The
 // orb in the middle, what is being said now large under it with what came
-// before fading above, what the agent is checking, and the controls a phone
-// call has: mute, where the sound goes, hang up. The task list opens over it.
+// before fading above, what the agent is checking or did in the Space, and
+// the controls a phone call has: mute, where the sound goes, hang up.
+// 2026-12-19: the task list that opened over it went (docs/huddles.md); what
+// is asked for is done in the Space during the call and shows as a note.
 
 type Call = ReturnType<typeof useHuddleCall>;
 
@@ -33,7 +33,6 @@ const ROUTE_ICON: Record<AudioRoute['kind'], string> = {
 export function HuddleCallView({ call, agentId, agentName }: { call: Call; agentId: string; agentName: string }) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
-  const [tasksOpen, setTasksOpen] = useState(false);
   const [route, setRoute] = useState<AudioRoute>(() => currentAudioRoute());
   useEffect(() => onAudioRouteChange(setRoute), []);
 
@@ -117,17 +116,6 @@ export function HuddleCallView({ call, agentId, agentName }: { call: Call; agent
         </View>
       ) : null}
 
-      <View style={{ alignItems: 'center', marginBottom: 14 }}>
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => setTasksOpen(true)}
-          style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 7, borderRadius: 999, backgroundColor: colors.secondaryBackground }}
-        >
-          <Image source="sf:checklist" style={{ width: 15, height: 15 }} tintColor={colors.label} />
-          <Text style={{ ...type.caption, fontWeight: '600', color: colors.label }}>{call.tasks.length === 0 ? 'No tasks yet' : call.tasks.length === 1 ? '1 task' : `${call.tasks.length} tasks`}</Text>
-        </Pressable>
-      </View>
-
       <View style={{ flexDirection: 'row', justifyContent: 'space-evenly', alignItems: 'flex-start', paddingHorizontal: 16 }}>
         <Control label={call.muted ? 'Unmute' : 'Mute'} icon={call.muted ? 'mic.slash.fill' : 'mic.fill'} on={call.muted} onPress={call.toggleMute} />
         <View style={{ alignItems: 'center', gap: 8 }}>
@@ -143,16 +131,6 @@ export function HuddleCallView({ call, agentId, agentName }: { call: Call; agent
         }} />
       </View>
 
-      <BottomSheet visible={tasksOpen} onClose={() => setTasksOpen(false)} style={{ marginHorizontal: 10, marginBottom: insets.bottom + 10, padding: 14, borderRadius: 26, borderCurve: 'continuous', backgroundColor: colors.groupedBackground }}>
-        <Text style={{ ...type.title, color: colors.label, marginBottom: 4, marginLeft: 4 }}>Tasks</Text>
-        <Text style={{ ...type.caption, color: colors.secondaryLabel, marginBottom: 12, marginLeft: 4 }}>{agentName} keeps this list as you talk. You approve it when you hang up.</Text>
-        <HuddleTaskList
-          items={call.tasks.map((t) => ({ key: t.id, title: t.title, kind: t.kind, ...(t.quote ? { quote: t.quote } : {}) }))}
-          onChange={(key, patch) => call.taskActions.edit(key, { ...(patch.title !== undefined ? { title: patch.title } : {}), ...(patch.kind ? { kind: patch.kind } : {}) })}
-          onRemove={call.taskActions.remove}
-          onAdd={call.taskActions.add}
-        />
-      </BottomSheet>
     </View>
   );
 }

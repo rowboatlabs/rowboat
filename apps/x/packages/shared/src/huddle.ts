@@ -1,21 +1,9 @@
 import { z } from 'zod';
 
-// Huddles (docs/huddles.md, phase 1, 2026-11-24): what the extractor reads
-// out of a standup transcript — a summary in three parts, and the tasks the
-// agent could do, each with the words it came from so the person can judge it.
-
-export const HuddleTask = z.object({
-    kind: z.enum(['pr', 'issue']),
-    title: z.string(),
-    detail: z.string(),
-    /** The words in the transcript the task came from. */
-    quote: z.string(),
-    /** The person asked for it outright, rather than it coming out of the talk. */
-    asked: z.boolean(),
-    /** Who does it, in a call with the manager (exp/huddle-manager, 2026-12-10); absent, the call's agent. */
-    agentId: z.string().optional(),
-});
-export type HuddleTask = z.infer<typeof HuddleTask>;
+// Huddles (docs/huddles.md): what is read out of a call's transcript when it
+// ends: a recap in three parts, posted in the Space as the huddle's record.
+// Until 2026-12-19 it also returned tasks for the person to approve (Arjun:
+// "It should just be a huddle"); the call now does what is asked as it is asked.
 
 /**
  * An agent the manager can ask and hand work to (exp/huddle-manager, 2026-12-10):
@@ -33,12 +21,6 @@ export const HuddleSummary = z.object({
 });
 export type HuddleSummary = z.infer<typeof HuddleSummary>;
 
-export const HuddleExtract = z.object({
-    summary: HuddleSummary,
-    tasks: z.array(HuddleTask),
-});
-export type HuddleExtract = z.infer<typeof HuddleExtract>;
-
 // Huddles phase 2 (2026-11-24): the call. A line of the transcript, and one
 // turn of the talker: everything said so far in, its reply out (empty when it
 // stays quiet). The model keeps nothing between turns; the app sends it all.
@@ -52,21 +34,16 @@ export const HuddleLine = z.object({
 export type HuddleLine = z.infer<typeof HuddleLine>;
 
 // Huddle tools (2026-11-30, docs/huddles.md): what the talker can do during a
-// call — look things up, keep the task list, and ask the agent. None of them
-// starts work or posts in the Space.
-
-/** A task on the list while the call is going; the person sees it as it is added. */
-export const HuddleLiveTask = HuddleTask.extend({ id: z.string() });
-export type HuddleLiveTask = z.infer<typeof HuddleLiveTask>;
+// call: look things up, ask the agent, and since 2026-12-19 post, start threads
+// and make tasks in the Space when the person asks.
 
 /** What the talker did in a turn, for the call to show and keep. `id` is once per event, so one that arrives twice counts once. */
 export const HuddleToolEvent = z.discriminatedUnion('type', [
-    z.object({ id: z.string(), type: z.literal('task_added'), task: HuddleLiveTask }),
-    z.object({ id: z.string(), type: z.literal('task_edited'), taskId: z.string(), patch: HuddleTask.pick({ kind: true, title: true, detail: true, agentId: true }).partial() }),
-    z.object({ id: z.string(), type: z.literal('task_removed'), taskId: z.string() }),
     z.object({ id: z.string(), type: z.literal('asked'), question: z.string(), agentId: z.string().optional() }),
     z.object({ id: z.string(), type: z.literal('cancelled'), questionId: z.string() }),
     z.object({ id: z.string(), type: z.literal('lookup'), label: z.string() }),
+    // Something changed in the Space because the person asked (2026-12-19): `quote` is their words for it.
+    z.object({ id: z.string(), type: z.literal('did'), tool: z.string(), label: z.string(), quote: z.string() }),
     // The person said yes to ending the call (2026-12-10): the call says goodbye and hangs up.
     z.object({ id: z.string(), type: z.literal('end_call') }),
 ]);
@@ -83,12 +60,13 @@ export const HuddleTurnRequest = z.object({
     expect: z.enum(['reply', 'waiting']).optional(),
     /** Where the huddle is, for looking things up; without it the talker has no lookups. */
     where: z.object({ orgId: z.string(), spaceId: z.string(), agentId: z.string() }).optional(),
-    /** The task list as it stands. */
-    tasks: z.array(HuddleLiveTask).optional(),
     /** Questions still out with the agent. */
     checks: z.array(z.object({ id: z.string(), question: z.string(), seconds: z.number(), doing: z.string().optional(), agent: z.string().optional() })).optional(),
-    /** Tasks taken off the list, by hand or by voice; `said`: how many times the person had spoken by then, so only asking again brings one back. */
-    dropped: z.array(z.object({ title: z.string(), said: z.number() })).optional(),
+    /**
+     * What the call has changed in the Space so far (2026-12-19). GPT-Live can hand the same request
+     * over twice, and the second turn must not post the thread again.
+     */
+    done: z.array(z.object({ tool: z.string(), label: z.string(), quote: z.string() })).optional(),
     /** Questions the person stopped. */
     stopped: z.array(z.string()).optional(),
     /**
@@ -102,7 +80,7 @@ export const HuddleTurnRequest = z.object({
 });
 export type HuddleTurnRequest = z.infer<typeof HuddleTurnRequest>;
 
-/** The transcript as plain text, for the extractor at hang-up. */
+/** The transcript as plain text, for the recap at hang-up. */
 export function transcriptText(agentName: string, lines: readonly HuddleLine[]): string {
     const who = (l: HuddleLine) => (l.who === 'you' ? 'You' : l.who === 'agent' ? agentName : `${agentName} (checked the code)`);
     return lines.map((l) => `${who(l)}: ${l.text}`).join('\n');
@@ -134,15 +112,6 @@ export const HuddleWindowPayload = z.object({
 export type HuddleWindowPayload = z.infer<typeof HuddleWindowPayload>;
 
 const bagOf = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}\s']/gu, ' ').split(/\s+/).filter(Boolean);
-const STOPWORDS = new Set(['the', 'a', 'an', 'to', 'in', 'on', 'of', 'for', 'and', 'is', 'it', 'that', 'this', 'with', 'so', 'be', 'are']);
-
-/** True when two titles name the same piece of work. */
-export function sameTask(a: string, b: string): boolean {
-    const [x, y] = [a, b].map((t) => new Set(bagOf(t).filter((w) => !STOPWORDS.has(w))));
-    if (x!.size === 0 || y!.size === 0) return a.trim().toLowerCase() === b.trim().toLowerCase();
-    const both = [...x!].filter((w) => y!.has(w)).length;
-    return both / Math.min(x!.size, y!.size) >= 0.75 && both / Math.max(x!.size, y!.size) >= 0.5;
-}
 
 /** How much of `quote` a line holds, 0 to 1. */
 function holds(line: string, quote: readonly string[]): number {
@@ -151,9 +120,9 @@ function holds(line: string, quote: readonly string[]): number {
 }
 
 /**
- * True when a quote is the person's words rather than the agent's (2026-11-30,
- * the user: told the issues were resolved, the huddle still listed them as
- * tasks, quoting the agent's own recap). Null when the quote is empty.
+ * True when a quote is the person's words rather than the agent's (2026-11-30):
+ * what the call changes in the Space needs the person to have asked for it.
+ * Null when the quote is empty.
  */
 export function quoteIsTheirs(quote: string, yours: readonly string[], agents: readonly string[]): boolean | null {
     const words = bagOf(quote);

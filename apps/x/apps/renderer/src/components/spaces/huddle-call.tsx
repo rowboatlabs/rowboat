@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react'
-import type { HuddleLine, HuddleLiveTask, HuddleTeamMember } from '@x/shared/dist/huddle.js'
+import type { HuddleLine, HuddleTeamMember } from '@x/shared/dist/huddle.js'
 import { HuddleStage, type HuddleStatusName } from '@/components/spaces/huddle-stage'
 import { useHuddleListener } from '@/hooks/use-huddle-listener'
 import { useHuddleClips } from '@/hooks/use-huddle-clips'
-import { answerLine, named, useHuddleWork } from '@/hooks/use-huddle-work'
+import { answerLine, useHuddleWork } from '@/hooks/use-huddle-work'
 import { useVoiceTTS } from '@/hooks/useVoiceTTS'
 import { ACK_MS, NUDGE_QUIET_MS, SLOW_MS, dueNudge, wantsReply, type QuickKind } from '@x/spaces-client/dist/huddle-quick.js'
 import { HUDDLE_MAX_MS, hearsEcho, isBackchannel, isBargeIn, sentences, spokenUpTo } from '@x/spaces-client/dist/huddle-voice.js'
@@ -17,8 +17,8 @@ import { humanizeModelError } from '@/lib/billing-error'
 // person speaks, a second of quiet ends it, the talker (a fast model speaking
 // as the agent) replies or stays quiet, and its reply is spoken sentence by
 // sentence. Talking over it stops it, and the transcript keeps only what it
-// got out. Hanging up hands the transcript to phase 1's review step. Only
-// the person ends the call; it ends itself at 30 minutes.
+// got out. Hanging up hands the transcript over for the recap. Only the
+// person ends the call; it ends itself at 30 minutes.
 //
 // Phase 3 (2026-11-24): when the talker needs the code to answer, it says so
 // and hands back a question; the agent checks it in the background (in the
@@ -30,16 +30,17 @@ import { humanizeModelError } from '@/lib/billing-error'
 // first ("Okay, let me see", lib/huddle-quick.ts), then "still looking" while
 // a check runs. Quick lines are never in the transcript.
 //
-// Tools (2026-11-30): the talker looks things up, keeps the task list, and
-// asks the agent (core's huddle-tools.ts). What it does arrives as events,
-// as it does it; the call keeps the list and shows each one in the captions.
+// Tools (2026-11-30): the talker looks things up, asks the agent, and since
+// 2026-12-19 does what the person asks in the Space (spaces-client's
+// huddle-tools.ts). What it does arrives as events, as it does it, and the
+// call shows each one in the captions.
 //
-// By hand (2026-11-30): the person can stop a question and change the list;
-// the talker is told what was dropped or stopped, so it doesn't bring it
-// back. What it all looks like is huddle-stage.tsx.
+// By hand (2026-11-30): the person can stop a question; the talker is told
+// what was stopped, so it doesn't bring it back. What it all looks like is
+// huddle-stage.tsx.
 //
-// The list and the questions are hooks/use-huddle-work.ts since 2026-12-02,
-// shared with the GPT-Live call (huddle-live-call.tsx).
+// The questions are hooks/use-huddle-work.ts since 2026-12-02, shared with
+// the GPT-Live call (huddle-live-call.tsx).
 
 // Quiet this long, with nobody speaking, counts as a pause to tell an answer in.
 const PAUSE_MS = 1500
@@ -75,8 +76,7 @@ export function HuddleCall({ orgId, spaceId, agentId, agentName, briefing, keyte
     warm?: boolean
     /** Names for speech-to-text to spell. */
     keyterms?: readonly string[]
-    /** `dropped`: titles taken off the list, so they aren't suggested again. */
-    onHangUp: (lines: HuddleLine[], tasks: HuddleLiveTask[], dropped: string[]) => void
+    onHangUp: (lines: HuddleLine[]) => void
     /** Set to this call's hang-up, for the window to end the call when it closes. */
     endRef?: MutableRefObject<(() => void) | null>
 }) {
@@ -124,7 +124,7 @@ export function HuddleCall({ orgId, spaceId, agentId, agentName, briefing, keyte
         })()
     }, [])
     const work = useHuddleWork({ orgId, agentId, agentName, ...(team ? { team } : {}), ...(warm === false ? { warm } : {}), linesRef, endedRef, onAnswer: (a) => { answersRef.current.push(answerLine(a)) }, onEndCall })
-    const { setNotes, checksRef, tasksRef, droppedRef, turnState, stopAll } = work
+    const { setNotes, checksRef, turnState, stopAll } = work
     // Silence to first sound, measured the same way for both voices (lib/huddle-latency.ts).
     const meterRef = useRef(new LatencyMeter())
 
@@ -308,9 +308,9 @@ export function HuddleCall({ orgId, spaceId, agentId, agentName, briefing, keyte
         stopAll()
         logTimings(timingsRef.current, listener.timing?.(), meterRef.current.report())
         // Answers that came back but weren't told yet still belong in the transcript.
-        onHangUp([...linesRef.current, ...(last ? [{ who: 'you' as const, text: last }] : []), ...answersRef.current], named(tasksRef.current), droppedRef.current.map((d) => d.title))
+        onHangUp([...linesRef.current, ...(last ? [{ who: 'you' as const, text: last }] : []), ...answersRef.current])
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [onHangUp, stopTurn, tts, stopAll, tasksRef, droppedRef])
+    }, [onHangUp, stopTurn, tts, stopAll])
 
     const listener = useHuddleListener({
         onInterim: (text) => {
@@ -360,7 +360,7 @@ export function HuddleCall({ orgId, spaceId, agentId, agentName, briefing, keyte
             if (result === 'ok') { setStarted(true); return }
             toast.error(result === 'mic-denied' ? 'Allow the microphone to start a huddle' : 'Voice needs a Rowboat sign-in or a Deepgram key')
             endedRef.current = true
-            onHangUp([], [], [])
+            onHangUp([])
         })
         return () => { cancelled = true }
         // Start once, when the call opens.
@@ -474,9 +474,6 @@ export function HuddleCall({ orgId, spaceId, agentId, agentName, briefing, keyte
             saying={saying}
             checks={work.checks}
             answered={work.answered}
-            tasks={work.tasks}
-            dropped={work.dropped}
-            taskActions={work.taskActions}
             level={level}
             onStop={work.stopCheck}
             onOpenThread={work.openThread}

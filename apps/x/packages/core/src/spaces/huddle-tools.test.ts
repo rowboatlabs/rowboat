@@ -1,21 +1,20 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { HuddleLine, HuddleLiveTask, HuddleTeamMember } from '@x/shared/dist/huddle.js';
+import type { HuddleLine, HuddleTeamMember, HuddleTurnRequest } from '@x/shared/dist/huddle.js';
 import { callState, huddleTools, teamMember } from './huddle-tools.js';
 
 // The talker's tools (2026-11-30), with the org stubbed.
 
 const NOW = Date.parse('2026-11-30T12:00:00Z');
-const task = (id: string, title: string): HuddleLiveTask => ({ id, kind: 'pr', title, detail: '', quote: 'do it', asked: true });
 const msg = (id: string, offset: number, author: string, body: string, extra: object = {}) => ({ id, offset, author: { memberId: author }, body, postedAt: '2026-11-30T11:30:00Z', ...extra });
 
-function setup(opts: { lines?: HuddleLine[]; tasks?: HuddleLiveTask[]; checks?: Array<{ id: string; question: string; seconds: number }>; dropped?: Array<{ title: string; said: number }>; client?: Record<string, unknown>; team?: HuddleTeamMember[] } = {}) {
+function setup(opts: { lines?: HuddleLine[]; checks?: Array<{ id: string; question: string; seconds: number }>; done?: HuddleTurnRequest['done']; client?: Record<string, unknown>; team?: HuddleTeamMember[] } = {}) {
   const events: Array<Record<string, unknown>> = [];
   const lines = opts.lines ?? [
     { who: 'agent', text: 'Last time Arjun flagged that people are not showing up in DMs.' },
     { who: 'you', text: 'That is resolved. Can you make the settings page scroll, and yes, look at the icons.' },
   ];
   const tools = huddleTools({
-    input: { agentName: 'Atlas', briefing: '', lines, where: { orgId: 'O', spaceId: 'S', agentId: 'A' }, tasks: opts.tasks, checks: opts.checks, dropped: opts.dropped, ...(opts.team ? { team: opts.team } : {}) },
+    input: { agentName: 'Atlas', briefing: '', lines, where: { orgId: 'O', spaceId: 'S', agentId: 'A' }, checks: opts.checks, ...(opts.done ? { done: opts.done } : {}), ...(opts.team ? { team: opts.team } : {}) },
     lines,
     client: opts.client === undefined ? undefined : { listMembers: async () => [{ id: 'M', displayName: 'Arjun' }], ...opts.client } as never,
     emit: (e) => events.push(e),
@@ -25,55 +24,25 @@ function setup(opts: { lines?: HuddleLine[]; tasks?: HuddleLiveTask[]; checks?: 
   return { run, events, tools };
 }
 
-describe('the task list', () => {
-  it('adds what the person asked for, in their words', async () => {
-    const { run, events } = setup({ tasks: [task('t4', 'Old one entirely')] });
-    expect(await run('add_task', { kind: 'pr', title: ' Scroll the settings page ', quote: 'can you make the settings page scroll' })).toMatch(/Added as t5/);
-    expect(events).toEqual([{ type: 'task_added', task: { id: 't5', kind: 'pr', title: 'Scroll the settings page', detail: '', quote: 'can you make the settings page scroll', asked: true } }]);
+// 2026-12-19: the call keeps no task list of its own (add_task, edit_task and remove_task went with
+// the review after the call). What the person asks for is done in the Space, by the space tools below.
+describe('no list of its own', () => {
+  it('has no tools that hold work for after the call', () => {
+    const { tools } = setup({ client: {} });
+    for (const gone of ['add_task', 'edit_task', 'remove_task']) expect(tools[gone]).toBeUndefined();
+    expect(tools['post_message']).toBeDefined();
+    expect(tools['create_task']).toBeDefined();
   });
 
-  it('refuses what only the agent said, what nobody said, and a missing quote', async () => {
-    const { run, events } = setup();
-    expect(await run('add_task', { kind: 'pr', title: 'Fix DMs', quote: 'people are not showing up in DMs' })).toMatch(/Not added/);
-    expect(await run('add_task', { kind: 'pr', title: 'Rewrite billing', quote: 'rewrite billing in rust' })).toMatch(/Not added/);
-    expect(await run('add_task', { kind: 'pr', title: 'Anything', quote: '' })).toMatch(/Not added/);
-    expect(events).toEqual([]);
-  });
-
-  it('takes the same work once, even twice in one turn', async () => {
-    const { run, events } = setup();
-    await run('add_task', { kind: 'pr', title: 'Scroll the settings page', quote: 'make the settings page scroll' });
-    expect(await run('add_task', { kind: 'pr', title: 'Make settings page scroll', quote: 'make the settings page scroll' })).toMatch(/Already on the list as t1/);
-    expect(events).toHaveLength(1);
-  });
-
-  it('keeps off the list what was taken off it, until the person asks again (2026-11-30)', async () => {
-    const lines: HuddleLine[] = [{ who: 'you', text: 'Make the settings page scroll.' }, { who: 'agent', text: 'Added.' }];
-    const add = { kind: 'pr', title: 'Scroll the settings page', quote: 'make the settings page scroll' };
-    const dropped = [{ title: 'Make settings page scroll', said: 1 }];
-    const before = setup({ lines, dropped });
-    expect(await before.run('add_task', add)).toMatch(/took this off the list/);
-    expect(before.events).toEqual([]);
-    const on = setup({ lines: [...lines, { who: 'you', text: 'Next, the icons are a bit off.' }], dropped });
-    expect(await on.run('add_task', add)).toMatch(/took this off the list/);
-    const after = setup({ lines: [...lines, { who: 'you', text: 'Actually, put the settings scroll back.' }], dropped });
-    expect(await after.run('add_task', { ...add, quote: 'put the settings scroll back' })).toMatch(/Added/);
-  });
-
-  it('tells the talker what was taken off and stopped', () => {
-    const said = callState({ dropped: [{ title: 'Android icons', said: 2 }], stopped: ['Why does it flicker?'] });
-    expect(said).toContain('Taken off the list: Android icons.');
+  it('tells the talker what the call did, what is out and what was stopped', () => {
+    const said = callState({ done: [{ tool: 'post_message', label: 'Posted a message: Fix the login bug', quote: 'start a thread' }], stopped: ['Why does it flicker?'] });
+    expect(said).toContain("Done in this call already: Posted a message: Fix the login bug. Don't do these again unless they ask for another.");
     expect(said).toContain('Questions they stopped: "Why does it flicker?"');
     expect(callState({})).toBe('');
   });
 
-  it('edits and removes by id, and says which ids there are', async () => {
-    const { run, events } = setup({ tasks: [task('t1', 'Fix the flicker')] });
-    expect(await run('edit_task', { id: 't1', kind: 'issue' })).toBe('Changed.');
-    expect(await run('edit_task', { id: 't9', title: 'x' })).toMatch(/no task t9.*t1/);
-    expect(await run('remove_task', { id: 't1' })).toBe('Removed.');
-    expect(await run('remove_task', { id: 't1' })).toMatch(/no task t1.*nothing/);
-    expect(events).toEqual([{ type: 'task_edited', taskId: 't1', patch: { kind: 'issue' } }, { type: 'task_removed', taskId: 't1' }]);
+  it('says a question is private, and never how a thread is started', () => {
+    expect(setup().tools['ask_agent']!.description).toMatch(/asked in a private DM[\s\S]*Never for a thread, a message or work they asked for/);
   });
 });
 
@@ -110,7 +79,7 @@ describe('end_call', () => {
   });
 });
 
-// The manager (exp/huddle-manager, 2026-12-10): questions and tasks each name an agent on the team.
+// The manager (exp/huddle-manager, 2026-12-10): each question names an agent on the team.
 describe('with the manager', () => {
   const team: HuddleTeamMember[] = [
     { id: 'A1', name: 'sparta-cloud', about: 'the Rowboat repo', mine: true },
@@ -132,16 +101,9 @@ describe('with the manager', () => {
     expect(events).toEqual([{ type: 'asked', question: 'Is the build green?', agentId: 'A2' }]);
   });
 
-  it('adds each task for an agent, hands one to another, and says so in the call state', async () => {
-    const { run, events } = setup({ team });
-    expect(await run('add_task', { kind: 'pr', title: 'Make the settings page scroll', quote: 'make the settings page scroll', agent: 'sparta-cloud' })).toMatch(/for sparta-cloud/);
-    expect(await run('edit_task', { id: 't1', agent: 'QA Agent' })).toBe('Changed.');
-    expect(events).toEqual([
-      { type: 'task_added', task: expect.objectContaining({ id: 't1', agentId: 'A1' }) },
-      { type: 'task_edited', taskId: 't1', patch: { agentId: 'A2' } },
-    ]);
-    expect(callState({ team, tasks: [{ ...task('t1', 'Scroll'), agentId: 'A2' }], checks: [{ id: 'q1', question: 'Green?', seconds: 3, agent: 'QA Agent' }] }))
-      .toBe('Task list now: t1 (PR, for QA Agent) Scroll. Questions out: q1 to QA Agent "Green?" (3s). Don\'t ask these again.');
+  it('says who each question out is with, in the call state', () => {
+    expect(callState({ team, checks: [{ id: 'q1', question: 'Green?', seconds: 3, agent: 'QA Agent' }] }))
+      .toBe('Questions out: q1 to QA Agent "Green?" (3s). Don\'t ask these again.');
   });
 
   it('checks what the named agent is working on', async () => {
@@ -212,7 +174,8 @@ describe('lookups', () => {
     const out = await run('last_huddle', { thread_id: 'h1' });
     expect(listThread).toHaveBeenCalledWith('S', 'h1', { limit: 50 });
     expect(out).toContain('older summary');
-    expect(out).toContain('No tasks were approved.');
+    // A huddle since 2026-12-19 has only its recap: no tasks are named, and none are said to be missing.
+    expect(out).not.toMatch(/tasks/i);
   });
 
   // Start afresh, fetch what it needs (2026-12-05, Gagan): the briefing carries no messages.
@@ -267,13 +230,14 @@ describe('lookups', () => {
     expect(await run('read_file', { path: 'gone.md' })).toMatch(/No file gone.md here/);
   });
 
-  it('says who is here, and which one is the agent itself', async () => {
+  // With each one's mention token (2026-12-19): a thread is handed to an agent by mentioning it.
+  it('says who is here, which one is the agent itself, and how to mention each', async () => {
     const { run } = setup({ client: { listMembers: async () => [
       { id: 'M', displayName: 'Arjun', kind: 'human', title: 'Founder' },
       { id: 'A', displayName: 'Atlas', kind: 'agent' },
       { id: 'X', displayName: 'Gone', kind: 'human', removedAt: '2026-11-01' },
     ] } });
-    expect(await run('members')).toBe('- Arjun, person, Founder\n- Atlas (you), agent');
+    expect(await run('members')).toBe('- Arjun, person, Founder; mention as [@Arjun](#member:M)\n- Atlas (you), agent; mention as [@Atlas](#member:A)');
   });
 
   it('answers in words when the org fails, is slow, or has nothing', async () => {
@@ -329,11 +293,48 @@ describe("the space agent's tools (2026-12-10)", () => {
 
   it('changes the Space only on the person’s own words', async () => {
     const callTool = vi.fn(async () => ({ text: '{"messageId":"m1"}', isError: false }));
-    const { run } = setup({ client: { callTool } });
+    const { run, events } = setup({ client: { callTool } });
     expect(await run('post_message', { body: 'Scroll fix is next', quote: 'people are not showing up in DMs' })).toMatch(/Not done/);
     expect(callTool).not.toHaveBeenCalled();
     expect(await run('post_message', { body: 'Scroll fix is next', quote: 'can you make the settings page scroll' })).toBe('{"messageId":"m1"}');
     expect(callTool).toHaveBeenCalledWith('post_message', { body: 'Scroll fix is next', spaceId: 'S' }, { agentName: 'Huddle' });
+    // Shown in the call as what it did, once it went through.
+    expect(events).toEqual([{ type: 'did', tool: 'post_message', label: 'Posted a message: Scroll fix is next', quote: 'can you make the settings page scroll' }]);
+  });
+
+  // 2026-12-19 (Arjun: "if I ask it to create a thread, it should probably create a thread in that
+  // channel"): a thread is a new message in the call's Space that mentions the agent, who is then
+  // invoked as by any mention. It is not a question in the DM.
+  it('starts a thread in the call’s Space, for the agent it mentions', async () => {
+    const callTool = vi.fn(async () => ({ text: '{"messageId":"m1"}', isError: false }));
+    const { run, events } = setup({ client: { callTool } });
+    await run('post_message', { body: '[@Atlas](#member:A) Make the settings page scroll.', quote: 'can you make the settings page scroll' });
+    expect(callTool).toHaveBeenCalledWith('post_message', { body: '[@Atlas](#member:A) Make the settings page scroll.', spaceId: 'S' }, { agentName: 'Huddle' });
+    expect(events).toEqual([expect.objectContaining({ type: 'did', label: 'Posted a message: @Atlas Make the settings page scroll.' })]);
+    expect(events.some((e) => e.type === 'asked')).toBe(false);
+  });
+
+  // GPT-Live can hand the same request over twice; the call's list used to catch the second.
+  it('does the same thing on the same words once, in a turn and across turns', async () => {
+    const callTool = vi.fn(async () => ({ text: '{"messageId":"m1"}', isError: false }));
+    const first = setup({ client: { callTool } });
+    const post = { body: 'Make the settings page scroll.', quote: 'Can you make the settings page scroll' };
+    await first.run('post_message', post);
+    expect(await first.run('post_message', { ...post, body: 'Scroll the settings page.' })).toMatch(/Already done in this call \(Posted a message: Make the settings page scroll\.\)/);
+    const next = setup({ client: { callTool }, done: [{ tool: 'post_message', label: 'Posted a message: Make the settings page scroll.', quote: 'can you make the settings page scroll' }] });
+    expect(await next.run('post_message', post)).toMatch(/Already done in this call/);
+    expect(callTool).toHaveBeenCalledTimes(1);
+    // Another tool on those words, or the same tool on new ones, still runs.
+    await next.run('create_task', { title: 'Scroll the settings page', quote: 'can you make the settings page scroll' });
+    await next.run('post_message', { body: 'Icons next.', quote: 'look at the icons' });
+    expect(callTool).toHaveBeenCalledTimes(3);
+    expect(next.events.map((e) => e.label)).toEqual(['Made a task: Scroll the settings page', 'Posted a message: Icons next.']);
+  });
+
+  it('shows nothing as done when the change failed', async () => {
+    const { run, events } = setup({ client: { callTool: async () => ({ text: '{"code":"forbidden"}', isError: true }) } });
+    expect(await run('post_message', { body: 'x', quote: 'look at the icons' })).toMatch(/It failed/);
+    expect(events).toEqual([]);
   });
 
   it("says a tool's failure in words", async () => {

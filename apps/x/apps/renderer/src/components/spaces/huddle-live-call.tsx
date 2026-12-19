@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
-import type { HuddleLine, HuddleLiveTask, HuddleTeamMember } from '@x/shared/dist/huddle.js'
+import type { HuddleLine, HuddleTeamMember } from '@x/shared/dist/huddle.js'
 import { liveHistory, liveInstructions, liveOpener, withNames } from '@x/spaces-client/dist/huddle-live.js'
 import { callState } from '@x/spaces-client/dist/huddle-tools.js'
 import { HuddleStage, type HuddleStatusName } from '@/components/spaces/huddle-stage'
 import { useHuddleLive, type LiveServerEvent } from '@/hooks/use-huddle-live'
-import { answerLine, named, useHuddleWork, type HuddleAnswer, type HuddleCheck } from '@/hooks/use-huddle-work'
+import { answerLine, useHuddleWork, type HuddleAnswer, type HuddleCheck } from '@/hooks/use-huddle-work'
 import { dueNudge, NUDGE_QUIET_MS } from '@x/spaces-client/dist/huddle-quick.js'
 import { HUDDLE_MAX_MS } from '@x/spaces-client/dist/huddle-voice.js'
 import { LatencyMeter, latencyText } from '@/lib/huddle-latency'
@@ -21,7 +21,7 @@ import { waitUntil } from '@/lib/wait-until'
 // When it needs something done it hands it over with no words attached; the
 // backend turn (core's huddleTurn with `backend`) reads the transcript, does
 // it with the same tools, and its result goes back for GPT-Live to say. The
-// task list and the questions to the agent are the classic call's own
+// questions to the agent are the classic call's own
 // (hooks/use-huddle-work.ts). Answers from the agent are told at a pause, as
 // in the classic call.
 
@@ -71,8 +71,7 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, k
     team?: readonly HuddleTeamMember[]
     /** False for someone else's agent: it isn't woken when the call starts. */
     warm?: boolean
-    /** `dropped`: titles taken off the list, so they aren't suggested again. */
-    onHangUp: (lines: HuddleLine[], tasks: HuddleLiveTask[], dropped: string[]) => void
+    onHangUp: (lines: HuddleLine[]) => void
     /** Set to this call's hang-up, for the window to end the call when it closes. */
     endRef?: MutableRefObject<(() => void) | null>
 }) {
@@ -106,7 +105,7 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, k
     // Each GPT-Live call counts its own seconds; a dropped one's are added here.
     const billedBeforeRef = useRef(0)
     // Handovers run one at a time: GPT-Live can hand the same request over twice (seen 2026-12-02),
-    // and the second then sees the first's task on the list instead of adding it again.
+    // and the second is then told what the first did (`done` in the turn), so nothing is posted twice.
     const queueRef = useRef<Promise<void>>(Promise.resolve())
     // A dropped connection is a new GPT-Live call with the conversation so far (2026-12-02):
     // which call this is, where its timeline starts on ours, and what waits to be told once it is up.
@@ -169,7 +168,7 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, k
         })()
     }, [])
     const work = useHuddleWork({ orgId, agentId, agentName, ...(team ? { team } : {}), ...(warm === false ? { warm } : {}), linesRef, endedRef, onAnswer: (a) => answerArrivedRef.current(a), onDoing, onEndCall })
-    const { turnState, onEvent: onToolEvent, stopAll, tasksRef, droppedRef, checksRef } = work
+    const { turnState, onEvent: onToolEvent, stopAll, checksRef } = work
 
     /** A handover: work out what was asked, do it, and send back what to say. */
     const handOver = useCallback(async (id: string, offsetMs: number) => {
@@ -359,8 +358,8 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, k
             reconnects: reconnectsRef.current,
         }))
         // Answers are in the transcript from the moment they came back, told or not.
-        onHangUp(transcriptRef.current.final(), named(tasksRef.current), droppedRef.current.map((d) => d.title))
-    }, [stopLive, onHangUp, stopAll, tasksRef, droppedRef])
+        onHangUp(transcriptRef.current.final())
+    }, [stopLive, onHangUp, stopAll])
     useEffect(() => {
         hangUpRef.current = hangUp
         if (endRef) endRef.current = hangUp
@@ -374,7 +373,7 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, k
             if (cancelled || r.result === 'stopped' || r.result === 'ok') return
             toast.error(r.result === 'failed' ? r.error : 'Allow the microphone to start a huddle')
             endedRef.current = true
-            onHangUp([], [], [])
+            onHangUp([])
         })
         return () => { cancelled = true }
         // Start once, when the call opens.
@@ -439,18 +438,18 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, k
         return () => clearInterval(timer)
     }, [started, tell, checksRef, team])
 
-    // The list and what is out, as they stand, so it can answer "what's on the list?" without a handover.
+    // What was done and what is out, as they stand, so it can answer about them without a handover.
     const stateTold = useRef('')
     useEffect(() => {
         if (!started) return
         const timer = setTimeout(() => {
-            const state = callState(turnState(Date.now())) || 'The task list is empty and no questions are out.'
+            const state = callState(turnState(Date.now())) || 'No questions are out.'
             if (state === stateTold.current) return
             stateTold.current = state
             tell('thinking', `Call state now: ${state}`)
         }, STATE_SETTLE_MS)
         return () => clearTimeout(timer)
-    }, [started, work.tasks, work.dropped, work.checks, turnState, tell])
+    }, [started, work.checks, work.notes, turnState, tell])
 
     useEffect(() => {
         if (!started) return
@@ -495,9 +494,6 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, k
             saying=""
             checks={work.checks}
             answered={work.answered}
-            tasks={work.tasks}
-            dropped={work.dropped}
-            taskActions={work.taskActions}
             level={level}
             onStop={work.stopCheck}
             onOpenThread={work.openThread}

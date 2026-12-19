@@ -622,14 +622,14 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
             loadSpaceConnections(org.id, space.id).catch(() => null),
             new Promise<null>((resolve) => setTimeout(() => resolve(null), 1500)),
         ])
-        const agents = huddleWindowAgents({ members, selfMemberId: org.memberId, roots: stream.messages, label: memberLabel, departed: isDeparted, spaceApps: huddleSpaceApps(listed?.connections) })
+        const agents = huddleWindowAgents({ members, selfMemberId: org.memberId, roots: stream.messages, spaceName: spaceTitle, label: memberLabel, departed: isDeparted, spaceApps: huddleSpaceApps(listed?.connections) })
         if (agents.length === 0) {
             toast('Add an agent to this space to huddle with it')
             return
         }
         // The manager (exp/huddle-manager): offered when there is a team of cloud agents to manage.
         const team = huddleTeam({ members, selfMemberId: org.memberId, label: memberLabel, departed: isDeparted })
-        const manager = team.length > 0 ? { name: MANAGER_NAME, team, briefing: buildManagerBriefing({ team, roots: stream.messages, spaceApps: huddleSpaceApps(listed?.connections) }) } : undefined
+        const manager = team.length > 0 ? { name: MANAGER_NAME, team, briefing: buildManagerBriefing({ team, roots: stream.messages, spaceName: spaceTitle, spaceApps: huddleSpaceApps(listed?.connections) }) } : undefined
         void window.ipc.invoke('huddle:open', { orgId: org.id, selfMemberId: org.memberId, spaceId: space.id, spaceName: spaceTitle, agents, ...(manager ? { manager } : {}), keyterms: cleanKeyterms(huddleKeyterms({ agents: [...agents, ...team, { name: MANAGER_NAME }], members, roots: stream.messages, spaceName: spaceTitle, departed: isDeparted })) })
             .catch(() => toast.error('Couldn’t open the huddle'))
     }

@@ -5,7 +5,7 @@ import { DeckOutline, DeckOutlineSlide, EditSlideRequest, GenerateDeckOutlineReq
 import { RelPath, Encoding, Stat, DirEntry, ReaddirOptions, ReadFileResult, WorkspaceChangeEvent, WriteFileOptions, WriteFileResult, RemoveOptions } from './workspace.js';
 import { ListToolsResponse } from './mcp.js';
 import { LlmProvider, ModelRef, ModelSelection, ReasoningEffort } from './models.js';
-import { HuddleExtract, HuddleLiveTask, HuddleToolEvent, HuddleTurnRequest, HuddleTurnResult, HuddleWindowPayload } from './huddle.js';
+import { HuddleSummary, HuddleToolEvent, HuddleTurnRequest, HuddleTurnResult, HuddleWindowPayload } from './huddle.js';
 import { AgentScheduleConfig, AgentScheduleEntry } from './agent-schedule.js';
 import { AgentScheduleState } from './agent-schedule-state.js';
 import { ServiceEvent } from './service-events.js';
@@ -4488,12 +4488,11 @@ export const ipcSchemas = {
     req: z.object({ orgId: z.string(), agentId: z.string(), personal: z.boolean() }),
     res: z.object({ agent: z.custom<SpacesTypes.Member>() }),
   },
-  // Huddles phase 1 (2026-11-24, docs/huddles.md): a standup transcript → summary + tasks, on GPT 5.6 Terra
-  // through Rowboat's gateway. Desktop only: it runs in core, on the app's own models.
+  // A huddle's recap (docs/huddles.md): the call's transcript → what was done, is broken and was asked for,
+  // on GPT 5.6 Terra through Rowboat's gateway. The recap alone since 2026-12-19; it used to return tasks to approve.
   'spaces:extractHuddle': {
-    // `tasks`: the list agreed in the call (2026-11-30); what comes back is only what it missed.
-    req: z.object({ agentName: z.string(), transcript: z.string(), tasks: z.array(HuddleLiveTask).optional() }),
-    res: HuddleExtract,
+    req: z.object({ agentName: z.string(), transcript: z.string() }),
+    res: HuddleSummary,
   },
   // Huddles phase 2 (2026-11-24): one turn of the talker in a voice huddle, on the newest Gemini Flash
   // through Rowboat's gateway. Empty reply = it stays quiet. Desktop only.
@@ -4583,16 +4582,12 @@ export const ipcSchemas = {
     res: z.object({ payload: HuddleWindowPayload.nullable() }),
   },
   'huddle:setLayout': {
-    req: z.object({ layout: z.enum(['lobby', 'call', 'review']) }),
+    req: z.object({ layout: z.enum(['lobby', 'call']) }),
     res: z.object({}),
   },
   // Full view (2026-11-25): maximize the huddle window, or back to the floating call.
   'huddle:setExpanded': {
     req: z.object({ expanded: z.boolean() }),
-    res: z.object({}),
-  },
-  'huddle:posted': {
-    req: z.object({ orgId: z.string(), spaceId: z.string(), rootMessageId: z.string() }),
     res: z.object({}),
   },
   // A thread opened from the call (2026-11-30): in the main window, with the huddle left as it is.
