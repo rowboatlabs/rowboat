@@ -113,3 +113,13 @@ describe('EmailRail snoozed row', () => {
     expect(onSelect).toHaveBeenLastCalledWith({ kind: 'snoozed' })
   })
 })
+
+describe('EmailRail reminders row', () => {
+  it('shows the waiting reminders and selects the Reminders view', () => {
+    const { onSelect } = renderRail({ reminderCount: 2 })
+    const row = screen.getByRole('button', { name: /Reminders/ })
+    expect(row.textContent).toContain('2')
+    fireEvent.click(row)
+    expect(onSelect).toHaveBeenLastCalledWith({ kind: 'reminders' })
+  })
+})

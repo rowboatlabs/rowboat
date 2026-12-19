@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Archive, Bold, BookUser, CheckCheck, Clock, FileText, Forward, Italic, Link as LinkIcon, List, ListOrdered, Mail, Paperclip, Quote, Redo2, RefreshCw, Reply, ReplyAll, Send, SlidersHorizontal, Sparkles, SquarePen, Star, StarOff, Strikethrough, Trash2, Undo2, X } from 'lucide-react'
+import { Archive, Bell, BellOff, BellRing, Bold, BookUser, CheckCheck, Clock, FileText, Forward, Italic, Link as LinkIcon, List, ListOrdered, Mail, Paperclip, Quote, Redo2, RefreshCw, Reply, ReplyAll, Send, SlidersHorizontal, Sparkles, SquarePen, Star, StarOff, Strikethrough, Trash2, Undo2, X } from 'lucide-react'
 import { useEditor, EditorContent, type Editor } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import Link from '@tiptap/extension-link'
@@ -9,13 +9,14 @@ import { cn } from '@/lib/utils'
 import { toast } from '@/components/kit/toast'
 import { formatSnoozeTime } from '@/lib/email-snooze'
 import { scheduleOptions } from '@/lib/email-schedule'
+import { choiceFromPick, reminderChipLabel, reminderOptions, reminderTime, type ReminderChoice, type ReminderTrigger } from '@/lib/email-reminders'
 import { emailCommands, keyEvents, type EmailCommand } from '@/lib/email-commands'
 import { EmailCommandPalette } from '@/components/email-command-palette'
 import { EmailShortcutsDialog } from '@/components/email-shortcuts-dialog'
 import { instantSearch, mergeSearchResults } from '@/lib/email-instant-search'
 import { expandSnippet, firstNameOf, semicolonOpensSnippets, snippetHtml } from '@/lib/email-snippets'
 import { SnippetPalette } from '@/components/email-snippet-palette'
-import { SnoozePicker } from '@/components/email-snooze-picker'
+import { ReminderTriggerToggle, SnoozePicker } from '@/components/email-snooze-picker'
 import { createPendingThreadActions, neighbourAfterRemoval, UNDO_WINDOW_MS, type PendingThreadAction, type ThreadActionKind } from '@/lib/email-undo'
 import * as analytics from '@/lib/analytics'
 import { initialExpanded, quoteTarget, readingActionFor, stepMessage } from '@/lib/email-reading'
@@ -157,8 +158,8 @@ function withDateDividers(threads: GmailThread[], renderThread: (thread: GmailTh
   const out: ReactNode[] = []
   let prev: DateBucket | null = null
   threads.forEach((thread, index) => {
-    // A thread back from snooze sits where it woke, so it is dated by that.
-    const bucket = dateBucketOf(thread.snoozeWokeAt || latestMessage(thread)?.date || thread.date)
+    // A thread back from snooze or a reminder sits where it came back, so it is dated by that.
+    const bucket = dateBucketOf(thread.reminderDueAt || thread.snoozeWokeAt || latestMessage(thread)?.date || thread.date)
     if (bucket !== prev) {
       prev = bucket
       // Keyed by position too: threads arrive newest-first, but a stray
@@ -1207,6 +1208,12 @@ const ComposeBox = memo(function ComposeBox({
   // the picker; the Tiptap key handler reaches it through this ref.
   const [scheduleOpen, setScheduleOpen] = useState(false)
   const scheduleRef = useRef<() => void>(() => {})
+  // "Remind me if no reply" (2026-12-19): chosen here, set once the message
+  // has gone and its thread id is known (core knowledge/email/reminders.ts).
+  // Mod+Shift+R or the Remind button opens the picker.
+  const [reminder, setReminder] = useState<ReminderChoice | null>(null)
+  const [reminderTrigger, setReminderTrigger] = useState<ReminderTrigger>('no_reply')
+  const [reminderOpen, setReminderOpen] = useState(false)
 
   // Snippets (2026-12-18): `;` at the start of a word, Mod+; anywhere in the
   // composer, or the toolbar button opens the palette. A `;` that opened it
@@ -1728,6 +1735,7 @@ const ComposeBox = memo(function ComposeBox({
         return
       }
       analytics.emailSent({ mode, hasAttachments: attachments.length > 0, aiAssisted: aiUsedRef.current })
+      const reminderNote = await afterSend(result.threadId ?? threadId, new Date())
       // Gmail only auto-cleans drafts on a threaded send; remove any draft we
       // autosaved for a brand-new message so it doesn't linger after sending.
       const leftover = draftIdRef.current
@@ -1735,7 +1743,7 @@ const ComposeBox = memo(function ComposeBox({
         draftIdRef.current = undefined
         void window.ipc.invoke('gmail:deleteDraft', { draftId: leftover }).catch(() => { /* Best effort: the message is sent; a leftover draft stays in Drafts */ })
       }
-      toast.success('Sent.')
+      toast.success(reminderNote ? `Sent. ${reminderNote}` : 'Sent.')
       closedRef.current = true
       onClose()
     } catch (err) {
@@ -1744,6 +1752,33 @@ const ComposeBox = memo(function ComposeBox({
       toast.error(`Send failed: ${err instanceof Error ? err.message : String(err)}`)
     } finally {
       setSending(false)
+    }
+  }
+  // After a send: set the chosen reminder, or, when this was the follow-up a
+  // due reminder asked for, settle it. Returns what the toast should add.
+  const afterSend = async (sentThreadId: string | undefined, sentAt: Date): Promise<string | null> => {
+    const isReply = mode === 'reply' || mode === 'replyAll'
+    if (!reminder) {
+      if (isReply && thread?.reminderDueAt) {
+        await window.ipc.invoke('gmail:clearReminder', { threadId: thread.threadId }).catch(() => { /* Best effort: it shows again, and can be dismissed */ })
+      }
+      return null
+    }
+    if (!sentThreadId) return 'The reminder could not be set: the thread is not known yet.'
+    const remindAt = reminderTime(reminder, sentAt)
+    try {
+      const res = await window.ipc.invoke('gmail:setReminder', {
+        threadId: sentThreadId,
+        remindAt: remindAt.toISOString(),
+        trigger: reminderTrigger,
+        thread: isReply && thread ? thread : undefined,
+        sent: { to: toList.join(', '), cc: ccList.length ? ccList.join(', ') : undefined, subject: subject.trim() || (thread ? composeSubject(mode, thread.subject) : '(No subject)'), bodyText: editor?.getText().trim() ?? '' },
+      })
+      if (!res.ok) return `The reminder could not be set: ${res.error ?? 'unknown error'}`
+      analytics.emailReminderSet('composer')
+      return `Reminder ${formatSnoozeTime(remindAt, sentAt)}${reminderTrigger === 'no_reply' ? ' if no reply' : ''}.`
+    } catch (err) {
+      return `The reminder could not be set: ${err instanceof Error ? err.message : String(err)}`
     }
   }
   sendRef.current = () => { void sendInGmail() }
@@ -1757,6 +1792,9 @@ const ComposeBox = memo(function ComposeBox({
     const text = editor.getText().trim()
     if (!text) { toast.error(isNew ? 'Message is empty.' : 'Draft is empty.'); return }
     if (toList.length === 0) { toast.error('Add at least one recipient.'); return }
+    // A reminder counts from when the message actually goes.
+    const reminderAfterMs = reminder ? reminderTime(reminder, sendAt).getTime() - sendAt.getTime() : 0
+    if (reminder && reminderAfterMs <= 0) { toast.error('The reminder is before the send time. Pick a later one.'); return }
     sentRef.current = true
     if (autosaveTimer.current) window.clearTimeout(autosaveTimer.current)
     setSending(true)
@@ -1782,12 +1820,16 @@ const ComposeBox = memo(function ComposeBox({
         },
         sendAt: sendAt.toISOString(),
         draftId: saved.draftId,
+        reminder: reminder ? { afterMs: Math.round(reminderAfterMs), trigger: reminderTrigger } : undefined,
       })
       if (!result.ok || !result.id) throw new Error(result.error ?? 'Could not schedule it.')
       analytics.emailScheduled()
+      if (reminder) analytics.emailReminderSet('scheduled')
       const id = result.id
       toast(`Scheduled for ${formatSnoozeTime(sendAt, new Date())}`, {
-        description: 'It waits in Drafts until then.',
+        description: reminder
+          ? `It waits in Drafts until then. Reminder ${formatSnoozeTime(reminderTime(reminder, sendAt), new Date())}${reminderTrigger === 'no_reply' ? ' if no reply' : ''}.`
+          : 'It waits in Drafts until then.',
         action: {
           label: 'Cancel',
           onClick: () => {
@@ -1851,6 +1893,12 @@ const ComposeBox = memo(function ComposeBox({
       e.preventDefault()
       e.stopPropagation()
       openSnippets('other')
+      return
+    }
+    if (mod && e.shiftKey && e.key.toLowerCase() === 'r') {
+      e.preventDefault()
+      e.stopPropagation()
+      if (!sending) setReminderOpen(true)
       return
     }
     if (mod && e.shiftKey && e.key.toLowerCase() === 'c') {
@@ -2096,6 +2144,33 @@ const ComposeBox = memo(function ComposeBox({
           />
           <Button
             type="button"
+            variant={reminder ? 'secondary' : 'outline'}
+            size="sm"
+            onClick={() => setReminderOpen(true)}
+            disabled={sending}
+            aria-pressed={reminder !== null}
+            tooltip={`Remind me if no reply (${isMac ? '⌘⇧R' : 'Ctrl+Shift+R'})`}
+          >
+            <Bell className="size-4" />
+            {reminderChipLabel(reminder, new Date())}
+          </Button>
+          {reminder && (
+            <IconButton size="xs" label="No reminder" tooltip="No reminder" onClick={() => setReminder(null)} disabled={sending}>
+              <X />
+            </IconButton>
+          )}
+          <SnoozePicker
+            open={reminderOpen}
+            onOpenChange={(open) => { if (!open) { setReminderOpen(false); editor?.commands.focus() } }}
+            title="Remind me…"
+            optionsFor={reminderOptions}
+            submitLabel="Remind"
+            onPick={(when) => { setReminder(choiceFromPick(when, new Date())); setReminderOpen(false); editor?.commands.focus() }}
+          >
+            <ReminderTriggerToggle trigger={reminderTrigger} onChange={setReminderTrigger} />
+          </SnoozePicker>
+          <Button
+            type="button"
             variant="outline"
             size="sm"
             onClick={() => fileInputRef.current?.click()}
@@ -2209,6 +2284,35 @@ const ComposeBox = memo(function ComposeBox({
   )
 })
 
+// Over a thread with a reminder (2026-12-19): a due one says nobody has
+// replied and offers the three ways on, Superhuman's follow up, remind
+// again and dismiss; a waiting one says when it comes back.
+function ReminderBanner({ thread, onFollowUp, onEdit, onDismiss }: {
+  thread: GmailThread
+  onFollowUp: () => void
+  onEdit: () => void
+  onDismiss: () => void
+}) {
+  const now = new Date()
+  const due = Boolean(thread.reminderDueAt)
+  const lastDate = latestMessage(thread)?.date || thread.date
+  return (
+    <div className={cn('gmail-reminder-banner', due && 'gmail-reminder-banner-due')} role="status">
+      {due ? <BellRing className="size-4 shrink-0" /> : <Bell className="size-4 shrink-0" />}
+      <span className="min-w-0 flex-1 truncate">
+        {due
+          ? `No reply${lastDate ? ` since ${formatInboxTime(lastDate)}` : ''}. Time to follow up?`
+          : `Reminder set for ${formatSnoozeTime(new Date(thread.reminderAt!), now)}`}
+      </span>
+      {due && <Button type="button" size="xs" onClick={onFollowUp}><Reply className="size-3.5" />Follow up</Button>}
+      <Button type="button" variant="outline" size="xs" onClick={onEdit}>{due ? 'Remind again' : 'Change'}</Button>
+      <Button type="button" variant="ghost" size="xs" onClick={onDismiss}>
+        <BellOff className="size-3.5" />{due ? 'Dismiss' : 'Remove'}
+      </Button>
+    </div>
+  )
+}
+
 export function ThreadDetail({
   thread,
   onClose,
@@ -2218,10 +2322,13 @@ export function ThreadDetail({
   onSetCategory,
   labels = BUILTIN_LABELS,
   onOpenNote,
+  onReminder,
 }: {
   thread: GmailThread
   onClose: () => void
   hidden?: boolean
+  /** Follow-up reminders: edit (the picker) or dismiss the thread's reminder. */
+  onReminder?: (thread: GmailThread, action: 'edit' | 'dismiss') => void
   /** True while a dialog is open above the inbox; suspends the reply keys. */
   keysDisabled?: boolean
   /** Reports whether the inline composer is open, so list shortcuts pause. */
@@ -2467,6 +2574,14 @@ export function ThreadDetail({
       </div>
 
       <div className="gmail-thread-body">
+        {onReminder && (thread.reminderDueAt || thread.reminderAt) && (
+          <ReminderBanner
+            thread={thread}
+            onFollowUp={() => setComposeMode('reply')}
+            onEdit={() => onReminder(thread, 'edit')}
+            onDismiss={() => onReminder(thread, 'dismiss')}
+          />
+        )}
         {thread.summary && (
           <div className="gmail-thread-summary">
             <span className="gmail-thread-summary-label">Summary</span>
@@ -2621,6 +2736,7 @@ const ThreadRow = memo(function ThreadRow({
   onCloseThread,
   onComposingChange,
   onOpenNote,
+  onReminder,
 }: {
   thread: GmailThread
   isSelected: boolean
@@ -2656,6 +2772,8 @@ const ThreadRow = memo(function ThreadRow({
   onComposingChange: (composing: boolean) => void
   /** Opens a knowledge note — forwarded to ThreadDetail's people strip. */
   onOpenNote?: (path: string) => void
+  /** Follow-up reminders, forwarded to ThreadDetail's banner. */
+  onReminder?: (thread: GmailThread, action: 'edit' | 'dismiss') => void
 }) {
   const latest = latestMessage(thread)
   const isUnread = thread.unread === true
@@ -2764,6 +2882,7 @@ const ThreadRow = memo(function ThreadRow({
           onSetCategory={onSetCategory}
           labels={labels}
           onOpenNote={onOpenNote}
+          onReminder={onReminder}
         />
       )}
     </div>
@@ -3045,6 +3164,21 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
       setSnoozed(res.threads ?? [])
     } catch (err) {
       console.warn('[Email] snoozed list failed:', err)
+    }
+  }, [])
+  // Follow-up reminders (2026-12-19, core knowledge/email/reminders.ts): the
+  // ones still waiting, soonest first, for the Reminders view and the timer
+  // that brings a due one back. A due one comes back in Important itself.
+  const [reminders, setReminders] = useState<GmailThread[]>([])
+  // The thread the Mod+Shift+R picker is open for.
+  const [reminderTarget, setReminderTarget] = useState<{ thread: GmailThread; reminderAt?: string } | null>(null)
+  const [reminderTrigger, setReminderTrigger] = useState<ReminderTrigger>('no_reply')
+  const loadReminders = useCallback(async () => {
+    try {
+      const res = await window.ipc.invoke('gmail:getReminders', {})
+      setReminders(res.threads ?? [])
+    } catch (err) {
+      console.warn('[Email] reminders list failed:', err)
     }
   }, [])
   // Archived or deleted rows still inside their undo window (lib/email-undo):
@@ -3375,6 +3509,9 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
         else analytics.emailTrashed()
         removeThreadFromState(action.threadId)
         if (action.kind === 'snooze') void loadSnoozed()
+        // Archive or delete is "done" with a reminder that came due; a waiting
+        // one stays, as archiving right after sending is the usual way.
+        else void window.ipc.invoke('gmail:clearReminder', { threadId: action.threadId, onlyIfDue: true }).catch(() => { /* Best effort: it can be dismissed by hand */ })
         // A flush on unmount lands after the state is gone; drop the thread
         // from the persisted snapshot too, or it comes back on remount.
         const drop = (state: SectionState | null) => state && ({ ...state, threads: state.threads.filter((t) => t.threadId !== action.threadId) })
@@ -3469,6 +3606,63 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
       toast.error(`Unsnooze failed: ${err instanceof Error ? err.message : String(err)}`)
     }
   }, [snoozeTarget])
+
+  // Mod+Shift+R on the open thread or the cursor row, or the banner's
+  // Change / Remind again: set, move or remove the thread's reminder.
+  const openReminderPicker = useCallback((thread: GmailThread) => {
+    const waiting = reminders.find((t) => t.threadId === thread.threadId)
+    setReminderTrigger('no_reply')
+    setReminderTarget({ thread, reminderAt: thread.reminderAt ?? waiting?.reminderAt })
+  }, [reminders])
+  const pickReminder = useCallback(async (until: Date) => {
+    const target = reminderTarget
+    setReminderTarget(null)
+    if (!target) return
+    try {
+      const res = await window.ipc.invoke('gmail:setReminder', {
+        threadId: target.thread.threadId,
+        remindAt: until.toISOString(),
+        trigger: reminderTrigger,
+        thread: target.thread,
+      })
+      if (!res.ok) {
+        toast.error(`Reminder not set: ${res.error ?? 'unknown error'}`)
+        return
+      }
+      analytics.emailReminderSet('thread')
+      toast(`Reminder set for ${formatSnoozeTime(until, new Date())}${reminderTrigger === 'no_reply' ? ' if no reply' : ''}`)
+      void loadReminders()
+      reloadInboxRef.current()
+    } catch (err) {
+      toast.error(`Reminder not set: ${err instanceof Error ? err.message : String(err)}`)
+    }
+  }, [reminderTarget, reminderTrigger, loadReminders])
+  const clearReminderFor = useCallback(async (threadId: string, reason: 'dismissed' | 'removed') => {
+    try {
+      const res = await window.ipc.invoke('gmail:clearReminder', { threadId })
+      if (!res.ok) {
+        toast.error(`Could not remove the reminder: ${res.error ?? 'unknown error'}`)
+        return
+      }
+      analytics.emailReminderCleared(reason)
+      setReminders((prev) => prev.filter((t) => t.threadId !== threadId))
+      toast(reason === 'dismissed' ? 'Reminder dismissed' : 'Reminder removed')
+      reloadInboxRef.current()
+    } catch (err) {
+      toast.error(`Could not remove the reminder: ${err instanceof Error ? err.message : String(err)}`)
+    }
+  }, [])
+  const reminderActionRef = useRef<(thread: GmailThread, action: 'edit' | 'dismiss') => void>(() => {})
+  useLayoutEffect(() => {
+    reminderActionRef.current = (thread, action) => {
+      if (action === 'edit') openReminderPicker(thread)
+      else void clearReminderFor(thread.threadId, thread.reminderDueAt ? 'dismissed' : 'removed')
+    }
+  }, [openReminderPicker, clearReminderFor])
+  // Stable for the memoized rows.
+  const onReminderStable = useCallback((thread: GmailThread, action: 'edit' | 'dismiss') => {
+    reminderActionRef.current(thread, action)
+  }, [])
 
   const prefetchedRef = useRef<Set<string>>(new Set())
   const hoverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -3706,7 +3900,9 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
       // email_snoozes.json decides which cached threads the inbox shows.
       // The send loop rewrites email_scheduled.json as it sends.
       if (event.type !== 'moved' && event.type !== 'bulkChanged' && event.path === 'email_scheduled.json') void loadScheduled()
-      const matches = (p: string) => p.startsWith('inbox_lists/') || p === 'email_snoozes.json'
+      // email_reminders.json changes when a send sets one or a reply settles one.
+      if (event.type !== 'moved' && event.type !== 'bulkChanged' && event.path === 'email_reminders.json') void loadReminders()
+      const matches = (p: string) => p.startsWith('inbox_lists/') || p === 'email_snoozes.json' || p === 'email_reminders.json'
       switch (event.type) {
         case 'created':
         case 'changed':
@@ -3725,7 +3921,7 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
       cleanup()
       if (reloadDebounceRef.current) clearTimeout(reloadDebounceRef.current)
     }
-  }, [triggerLiveReload, loadScheduled])
+  }, [triggerLiveReload, loadScheduled, loadReminders])
 
   // When the user closes the open thread or the compose-new modal, if updates
   // arrived while it was open, flush them now.
@@ -3790,6 +3986,7 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
   const visibleOther = useMemo(() => filterThreads(other.threads), [other.threads, filterThreads])
   const visibleDrafts = useMemo(() => filterThreads(drafts), [drafts, filterThreads])
   const visibleSnoozed = useMemo(() => filterThreads(snoozed), [snoozed, filterThreads])
+  const visibleReminders = useMemo(() => filterThreads(reminders), [reminders, filterThreads])
   // Instant search (2026-12-18): the loaded inbox, ranked on every keystroke
   // (lib/email-instant-search), with the full-mailbox results for the same
   // query added after them when they arrive.
@@ -3807,14 +4004,14 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
   // answered and are waiting on. Derived per render from the messages — thread
   // state, unlike a label, can't be allowed to go stale.
   const selfEmail = emailConnection?.email ?? null
-  const visibleNeedsYou = useMemo(
-    () => visibleImportant.filter((t) => !isAwaitingThem(t, selfEmail)),
-    [visibleImportant, selfEmail],
+  // A due follow-up reminder (2026-12-19) is waiting on them by its messages,
+  // but it is now asking the user to act, so it leads Needs you.
+  const needsYou = useCallback(
+    (t: GmailThread) => Boolean(t.reminderDueAt) || !isAwaitingThem(t, selfEmail),
+    [selfEmail],
   )
-  const visibleWaiting = useMemo(
-    () => visibleImportant.filter((t) => isAwaitingThem(t, selfEmail)),
-    [visibleImportant, selfEmail],
-  )
+  const visibleNeedsYou = useMemo(() => visibleImportant.filter(needsYou), [visibleImportant, needsYou])
+  const visibleWaiting = useMemo(() => visibleImportant.filter((t) => !needsYou(t)), [visibleImportant, needsYou])
 
   // "Reply ready" spans both loaded sections. The rail count ignores the
   // search box (like the drafts count); the visible list respects it. Both
@@ -3908,7 +4105,7 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
   // field, while a dialog is up, or while the inline reply composer is open.
 
   const listMode: 'search' | 'drafts' | 'inbox' = query.trim() ? 'search' : view === 'drafts' ? 'drafts' : 'inbox'
-  const anyModalOpen = composeOpen || settingsOpen || Boolean(editingDraft) || helpOpen || instructionsOpen || snoozeTarget !== null
+  const anyModalOpen = composeOpen || settingsOpen || Boolean(editingDraft) || helpOpen || instructionsOpen || snoozeTarget !== null || reminderTarget !== null
 
   // Row identity for the focus cursor — must match each row's data-thread-id.
   const rowIdOf = useCallback((thread: GmailThread) => (
@@ -3924,8 +4121,9 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
     if (view === 'drafts') return visibleDrafts
     if (inboxFilter === 'reply-ready') return visibleReplyReady
     if (inboxFilter === 'snoozed') return visibleSnoozed
+    if (inboxFilter === 'reminders') return visibleReminders
     return inboxViewRows(inboxFilter, { needsYou: visibleNeedsYou, waiting: visibleWaiting, other: visibleOther, isVip: isVipThread })
-  }, [query, visibleSearchResults, view, inboxFilter, visibleDrafts, visibleReplyReady, visibleSnoozed, visibleNeedsYou, visibleWaiting, visibleOther, isVipThread])
+  }, [query, visibleSearchResults, view, inboxFilter, visibleDrafts, visibleReplyReady, visibleSnoozed, visibleReminders, visibleNeedsYou, visibleWaiting, visibleOther, isVipThread])
 
   useLayoutEffect(() => {
     visibleListRef.current = visibleList
@@ -3938,20 +4136,27 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
   // up on top without waiting for the next sync.
   useEffect(() => { void loadSnoozed() }, [loadSnoozed])
   useEffect(() => { if (inboxFilter === 'snoozed') void loadSnoozed() }, [inboxFilter, loadSnoozed])
+  // Reminders the same way: a due one comes back on top when its time comes.
+  useEffect(() => { void loadReminders() }, [loadReminders])
+  useEffect(() => { if (inboxFilter === 'reminders') void loadReminders() }, [inboxFilter, loadReminders])
   const nextWakeMs = useMemo(() => {
-    const times = snoozed.map((t) => Date.parse(t.snoozedUntil ?? '')).filter(Number.isFinite)
+    const times = [
+      ...snoozed.map((t) => Date.parse(t.snoozedUntil ?? '')),
+      ...reminders.map((t) => Date.parse(t.reminderAt ?? '')),
+    ].filter(Number.isFinite)
     return times.length ? Math.min(...times) : null
-  }, [snoozed])
+  }, [snoozed, reminders])
   useEffect(() => {
     if (nextWakeMs === null) return
     // setTimeout overflows past ~24.8 days; check back at most daily.
     const delay = Math.min(Math.max(0, nextWakeMs - Date.now()) + 500, 24 * 60 * 60 * 1000)
     const timer = window.setTimeout(() => {
       void loadSnoozed()
+      void loadReminders()
       triggerLiveReload()
     }, delay)
     return () => window.clearTimeout(timer)
-  }, [nextWakeMs, loadSnoozed, triggerLiveReload])
+  }, [nextWakeMs, loadSnoozed, loadReminders, triggerLiveReload])
 
   // Narrowing to a different rail subset re-anchors the j/k cursor at the top
   // (same posture as switching between inbox / search / drafts). Skipped on
@@ -4084,10 +4289,22 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.isComposing || e.defaultPrevented) return
-      // All list keys are unmodified. Shift is allowed through because "#" and
+      const inEditable = isEditableTarget(e.target)
+      // Mod+Shift+R (2026-12-19): remind me about the open thread or the
+      // cursor row. Composers take it first for their own Remind button.
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'r') {
+        if (inEditable || anyModalOpen || activeThreadComposing || listMode === 'drafts') return
+        const open = selectedThreadId ? visibleList.find((t) => t.threadId === selectedThreadId) : undefined
+        const focused = focusedThreadId ? visibleList.find((t) => rowIdOf(t) === focusedThreadId) : undefined
+        const target = open ?? focused
+        if (!target) return
+        e.preventDefault()
+        openReminderPicker(target)
+        return
+      }
+      // All other list keys are unmodified. Shift is allowed through because "#" and
       // "?" need it; shifted letters produce uppercase e.key and match nothing.
       if (e.ctrlKey || e.metaKey || e.altKey) return
-      const inEditable = isEditableTarget(e.target)
 
       if (e.key === 'Escape') {
         // The search input, recipient fields, and composers own their Escape;
@@ -4112,10 +4329,11 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
         gPendingRef.current = 0
         // g s (2026-12-18) joins g i and g d. Each goes through the rail's
         // own selection, so g i also leaves a Snoozed or category filter.
-        if (e.key === 'i' || e.key === 'd' || e.key === 's' || e.key === 'v') {
+        const goTo = { i: 'all', d: 'drafts', s: 'snoozed', v: 'vip', r: 'reminders' } as const
+        if (e.key in goTo) {
           e.preventDefault()
           setQuery('')
-          selectRail({ kind: e.key === 'i' ? 'all' : e.key === 'd' ? 'drafts' : e.key === 's' ? 'snoozed' : 'vip' })
+          selectRail({ kind: goTo[e.key as keyof typeof goTo] })
           return
         }
         // Any other key cancels the sequence and is handled normally below.
@@ -4231,7 +4449,7 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
     visibleList, focusedThreadId, selectedThreadId, query, listMode, anyModalOpen,
     activeThreadComposing, rowIdOf, toggleThread, markThreadReadAction,
     archiveThreadAction, trashThreadAction, setImportanceAction, important.threads,
-    undoLastThreadAction, openSnoozePicker, selectRail, openDraft, toggleVipAction, inboxFilter,
+    undoLastThreadAction, openSnoozePicker, selectRail, openDraft, toggleVipAction, inboxFilter, openReminderPicker,
   ])
 
   // ── Command palette (Mod+K) ─────────────────────────────────────────────────
@@ -4245,7 +4463,7 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!isShortcut(e, 'search')) return
-      if (snoozeTarget || helpOpen || settingsOpen || instructionsOpen) return
+      if (snoozeTarget || reminderTarget || helpOpen || settingsOpen || instructionsOpen) return
       e.preventDefault()
       e.stopPropagation()
       if (paletteCommands) {
@@ -4268,14 +4486,16 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
         inComposer: activeThreadComposing || composeOpen || Boolean(editingDraft),
         inDrafts: listMode === 'drafts',
         canUndo: pendingActions.size > 0,
+        targetReminder: !target ? 'none' : target.reminderDueAt ? 'due'
+          : (target.reminderAt || reminders.some((t) => t.threadId === target.threadId)) ? 'waiting' : 'none',
       }, isMac))
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
   }, [
-    paletteCommands, snoozeTarget, helpOpen, settingsOpen, instructionsOpen, selectedThreadId, focusedThreadId,
+    paletteCommands, snoozeTarget, reminderTarget, helpOpen, settingsOpen, instructionsOpen, selectedThreadId, focusedThreadId,
     visibleList, rowIdOf, important.threads, activeThreadComposing, composeOpen, editingDraft, listMode, pendingActions,
-    vips, selfEmail,
+    vips, selfEmail, reminders,
   ])
 
   const runCommand = useCallback((command: EmailCommand) => {
@@ -4348,8 +4568,8 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
     chipWaiting: boolean = false,
   ) => {
     const isMounted = openedThreadIds.includes(thread.threadId)
-    // A thread back from snooze says so, unless the row has its own chip.
-    const shownChip = chip ?? (thread.snoozeWokeAt ? 'Snoozed' : null)
+    // A thread back from snooze or a due reminder says so, unless the row has its own chip.
+    const shownChip = chip ?? (thread.reminderDueAt ? 'Follow up' : thread.snoozeWokeAt ? 'Snoozed' : null)
     const vipAddress = vipCandidate(thread, selfEmail)
     const vipDomain = vipAddress && !isSharedDomain(domainOf(vipAddress)) ? domainOf(vipAddress) : ''
     return (
@@ -4363,7 +4583,7 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
         keysDisabled={isMounted && anyModalOpen}
         section={section}
         chip={shownChip}
-        chipWaiting={chipWaiting || (chip === null && Boolean(thread.snoozeWokeAt))}
+        chipWaiting={chipWaiting || (chip === null && Boolean(thread.snoozeWokeAt || thread.reminderDueAt))}
         isVip={isVipThread(thread)}
         vipSenderOn={Boolean(vipAddress && vips?.includes(vipAddress))}
         vipDomain={vipDomain}
@@ -4382,6 +4602,7 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
         onCloseThread={closeThread}
         onComposingChange={setActiveThreadComposing}
         onOpenNote={onOpenNote}
+        onReminder={onReminderStable}
       />
     )
   }
@@ -4451,6 +4672,7 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
         replyReadyCount={replyReadyCount}
         vipUnreadCount={vipUnreadCount}
         snoozedCount={snoozed.length}
+        reminderCount={reminders.length}
         open={railOpen}
         onTogglePin={toggleRail}
         onSelect={selectRail}
@@ -4541,6 +4763,19 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
                 <div className="gmail-caughtup">Nothing snoozed. Press H on a thread to snooze it.</div>
               )}
               {visibleSnoozed.map((t) => renderRow(t, null, t.snoozedUntil ? formatSnoozeTime(new Date(t.snoozedUntil), new Date()) : null, true))}
+            </section>
+          </div>
+        ) : inboxFilter === 'reminders' ? (
+          <div className="gmail-list" aria-label="Reminders">
+            <section className="gmail-section">
+              <div className="gmail-list-header">
+                <span>Reminders</span>
+                <span>{visibleReminders.length} thread{visibleReminders.length === 1 ? '' : 's'}</span>
+              </div>
+              {visibleReminders.length === 0 && (
+                <div className="gmail-caughtup">No reminders waiting. Press {isMac ? '⌘⇧R' : 'Ctrl+Shift+R'} on a thread, or Remind in the composer.</div>
+              )}
+              {visibleReminders.map((t) => renderRow(t, null, t.reminderAt ? formatSnoozeTime(new Date(t.reminderAt), new Date()) : null, true))}
             </section>
           </div>
         ) : error && !hasAny ? (
@@ -4728,6 +4963,24 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
         onPick={pickSnooze}
         onUnsnooze={snoozeTarget?.snoozedUntil ? () => { void unsnoozeTarget() } : undefined}
       />
+      <SnoozePicker
+        open={reminderTarget !== null}
+        snoozedUntil={reminderTarget?.reminderAt}
+        onOpenChange={(open) => { if (!open) setReminderTarget(null) }}
+        title={reminderTarget?.thread.reminderDueAt ? 'Remind me again…' : 'Remind me…'}
+        optionsFor={reminderOptions}
+        submitLabel="Remind"
+        currentPrefix="Reminder set for"
+        clearLabel="Remove reminder"
+        onPick={(until) => { void pickReminder(until) }}
+        onUnsnooze={reminderTarget?.reminderAt ? () => {
+          const id = reminderTarget.thread.threadId
+          setReminderTarget(null)
+          void clearReminderFor(id, 'removed')
+        } : undefined}
+      >
+        <ReminderTriggerToggle trigger={reminderTrigger} onChange={setReminderTrigger} />
+      </SnoozePicker>
       <EmailInstructionsDialog open={instructionsOpen} onOpenChange={setInstructionsOpen} onSaved={() => void refreshLabels()} />
     </div>
   )

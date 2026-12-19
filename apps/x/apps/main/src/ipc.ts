@@ -158,8 +158,9 @@ import { summarizeMeeting } from '@x/core/dist/knowledge/summarize_meeting.js';
 import { getAccessToken } from '@x/core/dist/auth/tokens.js';
 import { getRowboatConfig } from '@x/core/dist/config/rowboat.js';
 import { runLiveNoteAgent } from '@x/core/dist/knowledge/live-note/runner.js';
-import { listImportantThreads, listEverythingElseThreads, listSnoozedThreads, saveMessageBodyHeight, setThreadImportance, setThreadCategory } from '@x/core/dist/knowledge/email/store.js';
+import { listImportantThreads, listEverythingElseThreads, listSnoozedThreads, listReminderThreads, saveMessageBodyHeight, setThreadImportance, setThreadCategory } from '@x/core/dist/knowledge/email/store.js';
 import { snoozeThread, unsnoozeThread } from '@x/core/dist/knowledge/email/snooze.js';
+import { remindOnThread, clearReminder } from '@x/core/dist/knowledge/email/reminders.js';
 import { listSnippets, saveSnippet, deleteSnippet } from '@x/core/dist/knowledge/email/snippets.js';
 import { listVips, setVip } from '@x/core/dist/knowledge/email/vip.js';
 import { scheduleSend, listScheduledSends, cancelScheduledSend, retryScheduledSend } from '@x/core/dist/knowledge/email/scheduled.js';
@@ -1432,6 +1433,15 @@ export function setupIpcHandlers() {
     },
     'gmail:getSnoozed': async () => {
       return { threads: listSnoozedThreads() };
+    },
+    'gmail:setReminder': async (_event, args) => {
+      return remindOnThread(args.threadId, { remindAt: args.remindAt, trigger: args.trigger, thread: args.thread, sent: args.sent });
+    },
+    'gmail:clearReminder': async (_event, args) => {
+      return clearReminder(args.threadId, { onlyIfDue: args.onlyIfDue });
+    },
+    'gmail:getReminders': async () => {
+      return { threads: listReminderThreads() };
     },
     'gmail:getSnippets': async () => {
       return { snippets: listSnippets() };

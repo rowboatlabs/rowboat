@@ -1,5 +1,5 @@
 import { SecondaryRailToggle } from '@/components/secondary-rail-toggle'
-import { AlarmClock, Crown, Inbox, Mail, PenLine, Sparkles, Star, Tag } from 'lucide-react'
+import { AlarmClock, BellRing, Crown, Inbox, Mail, PenLine, Sparkles, Star, Tag } from 'lucide-react'
 import type { InboxFilter } from '@/lib/email-views'
 import { cn } from '@/lib/utils'
 import { RowButton } from '@/components/kit/button'
@@ -21,10 +21,11 @@ export type EmailRailSelection =
     | { kind: 'reply-ready' }
     | { kind: 'other'; category?: string | null }
     | { kind: 'snoozed' }
+    | { kind: 'reminders' }
     | { kind: 'drafts' }
 
 export function EmailRail({
-    view, inboxFilter, otherCategory, categoryCounts, labels, draftCount, replyReadyCount, vipUnreadCount = 0, snoozedCount = 0, open, onTogglePin, onSelect,
+    view, inboxFilter, otherCategory, categoryCounts, labels, draftCount, replyReadyCount, vipUnreadCount = 0, snoozedCount = 0, reminderCount = 0, open, onTogglePin, onSelect,
 }: {
     view: 'inbox' | 'drafts'
     inboxFilter: InboxFilter
@@ -40,6 +41,8 @@ export function EmailRail({
     vipUnreadCount?: number
     /** Threads snoozed right now. */
     snoozedCount?: number
+    /** Follow-up reminders still waiting (core email/reminders.ts). */
+    reminderCount?: number
     open: boolean
     onTogglePin: () => void
     onSelect: (selection: EmailRailSelection) => void
@@ -112,6 +115,12 @@ export function EmailRail({
                         <AlarmClock className="size-3.5 shrink-0 text-muted-foreground" />,
                         'Snoozed', snoozedCount,
                         () => onSelect({ kind: 'snoozed' }),
+                    )}
+                    {viewRow(
+                        inInbox && inboxFilter === 'reminders',
+                        <BellRing className="size-3.5 shrink-0 text-muted-foreground" />,
+                        'Reminders', reminderCount,
+                        () => onSelect({ kind: 'reminders' }),
                     )}
                     {viewRow(
                         view === 'drafts',

@@ -1840,7 +1840,7 @@ export async function sendThreadReply(opts: SendReplyOptions): Promise<SendReply
         // Wake the sync loop so the cache picks up the new message.
         triggerSync();
 
-        return { messageId: res.data.id || undefined };
+        return { messageId: res.data.id || undefined, threadId: res.data.threadId || opts.threadId || undefined };
     } catch (err) {
         return { error: err instanceof Error ? err.message : String(err) };
     }

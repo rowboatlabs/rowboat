@@ -34,6 +34,8 @@ export interface SendReplyOptions {
 
 export interface SendReplyResult {
     messageId?: string;
+    /** The thread the message went into, new or not (follow-up reminders key on it). */
+    threadId?: string;
     error?: string;
 }
 

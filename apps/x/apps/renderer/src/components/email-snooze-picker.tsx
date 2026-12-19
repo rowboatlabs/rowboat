@@ -5,6 +5,7 @@ import { Command, CommandItem, CommandList } from '@/components/kit/command'
 import { Input } from '@/components/kit/input'
 import { Dialog, DialogContent, DialogTitle } from '@/components/kit/dialog'
 import { Keys } from '@/components/keys'
+import { Switch } from '@/components/kit/switch'
 import { formatSnoozeTime, parseCustomSnooze, snoozeOptions, toDateTimeLocal, type SnoozeOption } from '@/lib/email-snooze'
 
 // The `h` picker (2026-12-18, Superhuman-style snooze): quick picks, chosen
@@ -17,6 +18,11 @@ type PickerProps = {
   title?: string
   optionsFor?: (now: Date) => SnoozeOption[]
   submitLabel?: string
+  /** Follow-up reminders (2026-12-19) reuse it: the title over a set time, and the row that clears it. */
+  currentPrefix?: string
+  clearLabel?: string
+  /** Extra controls under the custom time (the reminder's "only if no reply"). */
+  children?: React.ReactNode
   onPick: (until: Date) => void
   onUnsnooze?: () => void
 }
@@ -41,7 +47,10 @@ export function SnoozePicker({ open, onOpenChange, ...props }: PickerProps & {
   )
 }
 
-function PickerBody({ snoozedUntil, title = 'Snooze until…', optionsFor = snoozeOptions, submitLabel = 'Snooze', onPick, onUnsnooze }: PickerProps) {
+function PickerBody({
+  snoozedUntil, title = 'Snooze until…', optionsFor = snoozeOptions, submitLabel = 'Snooze',
+  currentPrefix = 'Snoozed until', clearLabel = 'Unsnooze now', children, onPick, onUnsnooze,
+}: PickerProps) {
   // "Now" is fixed for as long as the picker is open, so the list holds still.
   const [now] = useState(() => new Date())
   const [custom, setCustom] = useState(() => toDateTimeLocal(new Date(now.getTime() + 60 * 60 * 1000)))
@@ -67,14 +76,14 @@ function PickerBody({ snoozedUntil, title = 'Snooze until…', optionsFor = snoo
   return (
     <div className="flex flex-col gap-3">
       <DialogTitle className="text-lg font-semibold">
-        {snoozedUntil ? `Snoozed until ${formatSnoozeTime(new Date(snoozedUntil), now)}` : title}
+        {snoozedUntil ? `${currentPrefix} ${formatSnoozeTime(new Date(snoozedUntil), now)}` : title}
       </DialogTitle>
       {/* Focusable, so the dialog focuses it on open (the first thing it can) and
           the arrows and number keys work at once; no autoFocus, so the dialog
           still knows what had focus before and gives it back on close. */}
       <Command
         tabIndex={0}
-        label="Snooze until"
+        label={title.replace(/…$/, '')}
         onKeyDown={onKeyDown}
         className="h-auto bg-transparent outline-none"
       >
@@ -90,7 +99,7 @@ function PickerBody({ snoozedUntil, title = 'Snooze until…', optionsFor = snoo
           {onUnsnooze && (
             <CommandItem value="unsnooze" onSelect={() => choose(options.length)} className="h-9 gap-3 text-sm">
               <AlarmClockOff className="size-4 shrink-0 text-muted-foreground" />
-              <span className="flex-1 truncate">Unsnooze now</span>
+              <span className="flex-1 truncate">{clearLabel}</span>
               <Keys keys={[String(options.length + 1)]} />
             </CommandItem>
           )}
@@ -113,6 +122,32 @@ function PickerBody({ snoozedUntil, title = 'Snooze until…', optionsFor = snoo
         />
         <Button type="submit" size="sm" disabled={!customDate}>{submitLabel}</Button>
       </form>
+      {children}
     </div>
+  )
+}
+
+/**
+ * Under the reminder picker (2026-12-19): on, the reminder only comes if
+ * nobody else writes first (Superhuman's "if no reply"); off, it always does.
+ */
+export function ReminderTriggerToggle({ trigger, onChange }: {
+  trigger: 'no_reply' | 'always'
+  onChange: (trigger: 'no_reply' | 'always') => void
+}) {
+  return (
+    <label className="flex items-center justify-between gap-3 text-sm">
+      <span>
+        Only if no one replies
+        <span className="block text-xs text-muted-foreground">
+          {trigger === 'no_reply' ? 'A reply from anyone else cancels it.' : 'It comes back whatever happens.'}
+        </span>
+      </span>
+      <Switch
+        aria-label="Only if no one replies"
+        checked={trigger === 'no_reply'}
+        onCheckedChange={(on) => onChange(on ? 'no_reply' : 'always')}
+      />
+    </label>
   )
 }

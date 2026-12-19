@@ -69,8 +69,9 @@ import {
 import { todoBus } from '@x/core/dist/todo/bus.js';
 import { runTodoItem, stopTodoRun, commentOnTodoItem, startHomeChat, replyHomeChat } from '@x/core/dist/todo/runner.js';
 import { triggerEmailSync, sendThreadReply, saveThreadDraft, deleteThreadDraft, listDraftThreads, searchThreads, archiveThread, archiveCategoryThreads, trashThread, markThreadRead, downloadAttachment, getAccountEmail, getAccountName, getConnectionStatus as getEmailConnectionStatus, searchSentContacts } from '@x/core/dist/knowledge/email/dispatcher.js';
-import { listImportantThreads, listEverythingElseThreads, listSnoozedThreads, saveMessageBodyHeight, setThreadImportance, setThreadCategory } from '@x/core/dist/knowledge/email/store.js';
+import { listImportantThreads, listEverythingElseThreads, listSnoozedThreads, listReminderThreads, saveMessageBodyHeight, setThreadImportance, setThreadCategory } from '@x/core/dist/knowledge/email/store.js';
 import { snoozeThread, unsnoozeThread } from '@x/core/dist/knowledge/email/snooze.js';
+import { remindOnThread, clearReminder } from '@x/core/dist/knowledge/email/reminders.js';
 import { listSnippets, saveSnippet, deleteSnippet } from '@x/core/dist/knowledge/email/snippets.js';
 import { listVips, setVip } from '@x/core/dist/knowledge/email/vip.js';
 import { scheduleSend, listScheduledSends, cancelScheduledSend, retryScheduledSend } from '@x/core/dist/knowledge/email/scheduled.js';
@@ -692,6 +693,15 @@ export function createCoreRpcHandlers(opts?: { sessionsIndexReady?: Promise<void
     },
     'gmail:getSnoozed': async () => {
       return { threads: listSnoozedThreads() };
+    },
+    'gmail:setReminder': async (args) => {
+      return remindOnThread(args.threadId, { remindAt: args.remindAt, trigger: args.trigger, thread: args.thread, sent: args.sent });
+    },
+    'gmail:clearReminder': async (args) => {
+      return clearReminder(args.threadId, { onlyIfDue: args.onlyIfDue });
+    },
+    'gmail:getReminders': async () => {
+      return { threads: listReminderThreads() };
     },
     'gmail:getSnippets': async () => {
       return { snippets: listSnippets() };
