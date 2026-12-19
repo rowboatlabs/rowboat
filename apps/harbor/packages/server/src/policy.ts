@@ -340,32 +340,10 @@ export function canInvite(actor: Member, policy: InvitePolicy): Decision {
  * listed — its membership is fixed.
  */
 export function canListOnInvite(space: Space, membership: Membership | undefined): Decision {
-  // A visitor brings no one into the space it visits (2026-12-18).
-  return canChangeMembership(space, 'invite') ?? canAccessSpace(space, membership) ?? canWorkInSpace(membership);
+  return canChangeMembership(space, 'invite') ?? canAccessSpace(space, membership);
 }
 
 // --- spaces that report to spaces (spec §5 Spaces that report to spaces, 2026-12-18) ---
-
-/**
- * What a visitor may not do (2026-12-18, "channel agents joining other
- * channels" in rowboat, Arjun: "it shouldn't assume that it should do work
- * in this parent channel as well"). A space's own agent is in the space its
- * own reports to, to read it and to talk there: it posts, reacts and edits its own messages. Its work, the
- * files, tasks, calendar and connected apps, is at home. Asked by the space
- * lock for every member's act (kernel.ts lockedAs), so a write path added
- * later is refused until it says a visitor may; the refusal tells the agent
- * where to go instead.
- */
-export function canWorkInSpace(membership: Membership | undefined): Decision {
-  if (membership?.visitingFrom === undefined) return null;
-  return { code: 'forbidden', message: 'you are a visitor in this space, the agent of another: here you read and post messages. Do this in your own space instead' };
-}
-
-/** A task is work, so it is not given to a visitor: it is asked by mention, and opens the task in its own space. */
-export function canBeGivenTask(member: Member | undefined, membership: Membership | undefined): Decision {
-  if (membership?.visitingFrom === undefined) return null;
-  return { code: 'invalid_request', message: `${member?.displayName ?? 'that agent'} is a visitor in this space, the agent of another: mention it with what you need, and it opens the task in its own space` };
-}
 
 /**
  * Who says which space a space reports to: a person who is an org admin and
@@ -397,7 +375,7 @@ export function canSetReportsTo(
  * "optionally an agent within the channel to report to"): a member of the
  * space reported to that anyone there can ask. Not a personal agent, which
  * answers only its owner; not a connection, which takes no requests; not a
- * visitor, which is there to read; and not the reporting space's own agent.
+ * visitor, which is there to report; and not the reporting space's own agent.
  */
 export function canBeReportedTo(agent: Member | undefined, agentId: string, membership: Membership | undefined, reporting: Pick<Space, 'agentId'>): Decision {
   if (!agent || agent.removedAt || agent.deactivatedAt) return { code: 'invalid_request', message: `no member ${agentId} in this org` };

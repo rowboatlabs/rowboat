@@ -14,8 +14,6 @@ import {
   canSetSpaceGraph,
   canSetSpaceAgent,
   canRemoveSpaceAgent,
-  canWorkInSpace,
-  canBeGivenTask,
   canSetReportsTo,
   canBeReportedTo,
   canManageConnections,
@@ -127,7 +125,7 @@ describe('policy', () => {
     expect(canReachMember(spaceAgent)).toMatchObject({ code: 'invalid_request' });
   });
 
-  it('spaces that report to spaces: an admin in both sets it, and a visitor reads and talks (2026-12-18)', () => {
+  it('spaces that report to spaces: an admin in both sets it, and the setting alone ends a visit (2026-12-18)', () => {
     const adminRow: Member = { id: 'a', displayName: 'A', role: 'admin', kind: 'human' };
     const other = { ...shared, id: 'other', name: 'Engineering' };
     const here = { spaceId: 'other', memberId: 'a', joinedAt: '2026-12-18T00:00:00.000Z' };
@@ -144,12 +142,7 @@ describe('policy', () => {
     expect(canSetReportsTo(adminRow, shared, { space: { ...other, archived: true }, membership: here })).toMatchObject({ code: 'invalid_request' });
 
     const visiting = { ...here, memberId: 's', visitingFrom: shared.id };
-    expect(canWorkInSpace(here)).toBeNull();
-    expect(canWorkInSpace(undefined)).toBeNull();
-    expect(canWorkInSpace(visiting)).toMatchObject({ code: 'forbidden' });
     const spaceAgent: Member = { id: 's', displayName: 'Socials agent', role: 'member', kind: 'agent', ownerId: 'a', agentKind: 'rowboat', agentConnection: 'builtin' };
-    expect(canBeGivenTask(spaceAgent, here)).toBeNull();
-    expect(canBeGivenTask(spaceAgent, visiting)).toMatchObject({ code: 'invalid_request' });
     expect(canRemoveSpaceAgent(spaceAgent, visiting)?.message).toContain('visiting from another space');
 
     const ada: Member = { id: 'ada', displayName: 'Ada', role: 'member', kind: 'agent', ownerId: 'a' };

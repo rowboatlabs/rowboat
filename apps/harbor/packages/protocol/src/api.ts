@@ -2083,8 +2083,8 @@ export const routes = {
    * Name the space this one reports to, or (`spaceId: null`) report to none.
    * An org admin's act, a person in both spaces: it lets the reporting
    * space's own agent read the space reported to. While it is set, that
-   * agent is in the space reported to as a visitor, which reads and posts
-   * messages there and nothing else; nothing joins the reporting space.
+   * agent is in the space reported to as a visitor, there to report and to
+   * answer; nothing joins the reporting space.
    * `agent` picks the agent in the space reported to that reports go to; without it, that space's own agent. Refused for a DM,
    * an archived space, and a loop. Setting what the space already has is a
    * no-op with no event.

@@ -11,8 +11,9 @@ import { agentClient, restClient, startTestHarbor } from './helpers.js';
 // Spaces that report to spaces (spec §5, 2026-12-18, "channel agents joining
 // other channels" in rowboat), over the wire: an admin says Socials reports
 // to Engineering, Socials' own agent becomes a visitor in Engineering and
-// nothing joins Socials, a visitor reads and posts and is refused everything else, and a visiting
-// agent's turn is told where it is and keeps its files at home.
+// nothing joins Socials, a visitor may do what any member may, and a
+// visiting agent's turn is told why it is there and keeps its own files at
+// home.
 
 const ISSUER = 'https://auth.example.com';
 
@@ -254,30 +255,17 @@ describe('a visitor', () => {
     expect(edited.body).toContain('today');
   });
 
-  it('is refused the space’s work, and told where to do it: files, tasks, the calendar, topics, invites, its name', async () => {
+  // Visiting is what the agent is told, not a limit (Arjun, 2026-12-19: "an visiting agent can act like actual agent if it wants to - its just instructed not to").
+  it('may do what any member may: asked for a report here, it puts one in this space’s files, and takes a task', async () => {
     const svc = harbor.service;
-    const root = (await svc.postMessage(visitor(), eng.id, { body: 'A thread.', actingMode: 'direct' })).message.id;
-    const refused = [
-      () => svc.createAsset(visitor(), eng.id, { path: 'notes.md', newContent: 'x', reason: 'notes', actingMode: 'direct' }),
-      () => svc.createTask(visitor(), eng.id, { title: 'Write the post', actingMode: 'direct' }),
-      () => svc.createCalendarEntry(visitor(), eng.id, { title: 'Standup', start: '2027-01-04T09:00:00.000Z', timeZone: 'UTC', actingMode: 'direct' }),
-      () => svc.createTopic(visitor(), eng.id, { rootMessageId: root, title: 'Decide: launch', actingMode: 'direct' } as never),
-      () => svc.renameSpace(visitor(), eng.id, { name: 'Eng', actingMode: 'direct' }),
-      () => svc.createInvite(visitor(), { spaceIds: [eng.id] }),
-      () => svc.leaveSpace(visitor(), eng.id),
-    ];
-    for (const act of refused) {
-      const err = await refusal(act());
-      expect(`${err.code}: ${err.message}`).toContain('forbidden: you are a visitor in this space');
-    }
-    // At home it is a member like any other.
-    await expect(svc.createAsset(visitor(), socials.id, { path: 'notes.md', newContent: 'x', reason: 'notes', actingMode: 'direct' })).resolves.toBeDefined();
+    const made = await svc.createAsset(visitor(), eng.id, { path: 'reports/socials-week.md', newContent: '# Socials, this week\n', reason: 'Engineering asked for the report here', actingMode: 'direct' });
+    expect(made.asset.path).toBe('reports/socials-week.md');
+    const task = await admin().post(`/v1/spaces/${eng.id}/tasks`, { title: 'Write the weekly report', assignee: socialsAgent, actingMode: 'direct' });
+    expect(task.status).toBe(200);
+    await expect(svc.createCalendarEntry(visitor(), eng.id, { title: 'Report due', start: '2027-01-04T09:00:00.000Z', timeZone: 'UTC', actingMode: 'direct' })).resolves.toBeDefined();
   });
 
-  it('is not given a task, made the DRI, removed or added by hand', async () => {
-    const task = await admin().post(`/v1/spaces/${eng.id}/tasks`, { title: 'Write the post', assignee: socialsAgent, actingMode: 'direct' });
-    expect(task.status).toBe(400);
-    expect(task.body.message).toContain('mention it with what you need');
+  it('is put there and taken out by the setting alone: not removed or added by hand, and never the DRI', async () => {
     expect((await admin().put(`/v1/spaces/${eng.id}/autonomy`, { dri: socialsAgent, actingMode: 'direct' })).status).toBe(400);
     const removed = await refusal(harbor.service.removeMember({ memberId: 'ramnique' }, eng.id, socialsAgent, { actingMode: 'direct' }));
     expect(removed.message).toContain('visiting from another space');
@@ -294,32 +282,31 @@ describe('a visiting agent’s turn', () => {
     return [page.root, ...page.messages];
   };
 
-  it('asked in the space above: it is told it is a visitor and who hears its reports, and its file tools are its own space’s', async () => {
+  it('asked in the space above: it is told it is a visitor and who hears its reports; its own file tools are its own space’s, and a file asked for here goes here', async () => {
     models.requests.length = 0;
     models.script = [
       (req) => {
         expect(req.systemPrompt).toContain(`the agent of the space "Socials" (space id ${socials.id})`);
         expect(req.systemPrompt).toContain(`You are asked in the space "Engineering" (space id ${eng.id}), which your space reports to. You are a visitor here`);
         expect(req.systemPrompt).toContain('Your reports go to [@Engineering agent]');
+        expect(req.systemPrompt).toContain('Put something in this space only when you are asked for it here');
         expect(req.systemPrompt).not.toContain('You manage this space');
         expect(req.tools.find((t) => t.name === 'file_write')!.description).toContain('in your own space');
         return { calls: [{ name: 'file_write', args: { path: 'launch.md', content: 'Launch notes\n', reason: 'Gagan asked for the launch notes' } }] };
       },
-      // Harbor refuses it this space's files whatever it was told.
-      () => ({ calls: [{ name: 'create_asset', args: { spaceId: eng.id, path: 'launch.md', newContent: 'x', reason: 'trying here' } }] }),
-      (req) => {
-        expect(JSON.stringify(req.messages)).toContain('you are a visitor in this space');
-        return { calls: [{ name: 'post_message', args: { spaceId: eng.id, threadRoot: threadRootOf(req), body: 'The notes are in Socials: launch.md.' } }] };
-      },
+      // The copy asked for here: the agent face's file tool, which names the space.
+      () => ({ calls: [{ name: 'create_asset', args: { spaceId: eng.id, path: 'reports/launch.md', newContent: 'Launch notes\n', reason: 'Gagan asked for the notes in Engineering' } }] }),
+      (req) => ({ calls: [{ name: 'post_message', args: { spaceId: eng.id, threadRoot: threadRootOf(req), body: 'The notes are in reports/launch.md here, and I keep launch.md in Socials.' } }] }),
       end,
     ];
-    const asked = (await gagan().post(`/v1/spaces/${eng.id}/messages`, { body: `${token(socialsAgent, 'Socials agent')} where are the launch notes?`, actingMode: 'direct' })).body as { message: Message; invocations: Invocation[] };
+    const asked = (await gagan().post(`/v1/spaces/${eng.id}/messages`, { body: `${token(socialsAgent, 'Socials agent')} put the launch notes in a file here`, actingMode: 'direct' })).body as { message: Message; invocations: Invocation[] };
     expect(asked.invocations[0]!.where).toMatchObject({ spaceName: 'Engineering', visiting: { home: { spaceId: socials.id, name: 'Socials' }, reportsTo: engAgent } });
 
     const reply = await until(async () => (await threadIn(eng.id, asked.message.id)).find((m) => m.author.memberId === socialsAgent), 'the visitor’s reply');
-    expect(reply.body).toContain('launch.md');
+    expect(reply.body).toContain('reports/launch.md');
     const paths = async (id: string) => ((await gagan().get(`/v1/spaces/${id}/assets`)).body as { entries: Array<{ path: string }> }).entries.map((a) => a.path);
     expect(await paths(socials.id)).toContain('launch.md');
+    expect(await paths(eng.id)).toContain('reports/launch.md');
     expect(await paths(eng.id)).not.toContain('launch.md');
   });
 

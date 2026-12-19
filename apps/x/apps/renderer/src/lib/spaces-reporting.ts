@@ -3,7 +3,7 @@ import { spaces } from '@x/shared'
 // Spaces that report to spaces (harbor spec §5, 2026-12-18, "channel agents
 // joining other channels" in rowboat): what a space's settings show and
 // offer. A space names one other it reports to; while it does, its own agent
-// is in that space as a visitor, which reads and posts there and works at
+// is in that space as a visitor, there to report and to answer, and works at
 // home. The visit goes up only: nothing joins the reporting space. Harbor decides every one of these (policy.ts
 // canSetReportsTo, canBeReportedTo); these only keep the settings from
 // offering what it would refuse.

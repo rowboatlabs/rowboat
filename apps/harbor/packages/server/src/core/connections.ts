@@ -29,7 +29,7 @@ import type { UpdateWriter } from '../connections/writer.js';
 import { HarborError } from '../errors.js';
 import { TOPIC_MIN } from '../graph/questions.js';
 import type { JevApi } from '../jev.js';
-import { canManageConnections, canOpenConnectionBrowser, canUseConnectionTool, canWorkInSpace, enforce } from '../policy.js';
+import { canManageConnections, canOpenConnectionBrowser, canUseConnectionTool, enforce } from '../policy.js';
 import type { StoredConnection, StoredConnectionCall, StoredConnectionEvent, StoredConnectionTrigger } from '../store.js';
 import { approvalCardBody } from './approval-card.js';
 import type { Feed } from './feed.js';
@@ -818,8 +818,6 @@ export class Connections {
   /** The gate every use shares: a member of the space, a connection of it, on a server that connects apps. */
   private async usable(ctx: ActorCtx, spaceId: string, connectionId: string): Promise<{ connection: StoredConnection; deps: ConnectionsDeps }> {
     await this.k.requireMember(ctx, spaceId);
-    // A connected app is the space's own to work with: a visitor uses its own space's (2026-12-18).
-    enforce(canWorkInSpace(await this.k.store.getMembership(spaceId, ctx.memberId)));
     const connection = await this.k.store.getConnection(connectionId);
     if (!connection || connection.spaceId !== spaceId) throw new HarborError('not_found', 'no such connection in this space');
     return { connection, deps: this.requireDeps() };

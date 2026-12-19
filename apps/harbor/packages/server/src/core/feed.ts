@@ -428,7 +428,7 @@ export class Feed {
     this.k.guardWrite();
     if (input.session && input.threadRoot) throw new HarborError('invalid_request', 'a reply cannot start a session: mark its thread with setSession');
     const batch = this.newBatch();
-    const result = await this.k.lockedAs(ctx, spaceId, () => this.postWithin(ctx, space, input, opts, batch), { visitor: 'allow' });
+    const result = await this.k.lockedAs(ctx, spaceId, () => this.postWithin(ctx, space, input, opts, batch));
     this.settle(space, batch);
     return result;
   }
@@ -873,7 +873,7 @@ export class Feed {
       // A poll is content: redacted with the body (the store already dropped it). A tombstone addresses nobody.
       const { poll: _poll, approval: _approval, calendarEntry: _calendarEntry, task: _task, chartProposal: _chartProposal, browserLogin: _browserLogin, summary: _summary, ...rest } = message;
       return this.foldLive(spaceId, { ...rest, body: '', deletedAt: at, mentions: [], mentionsHere: false, mentionsRowboat: false });
-    }, { visitor: 'allow' });
+    });
   }
 
   /**
@@ -918,7 +918,7 @@ export class Feed {
       // A newly mentioned member follows the thread from the edit on.
       await this.followMentioned(spaceId, message.threadRoot ?? message.id, stamps, ctx.memberId, at);
       return this.foldLive(spaceId, edited);
-    }, { visitor: 'allow' });
+    });
   }
 
   /**
@@ -960,7 +960,7 @@ export class Feed {
       }
 
       return this.foldLive(spaceId, message);
-    }, { visitor: 'allow' });
+    });
   }
 
   /**
@@ -1021,7 +1021,7 @@ export class Feed {
       }
 
       return this.foldLive(spaceId, message);
-    }, { visitor: 'allow' });
+    });
   }
 
   /**
@@ -1052,7 +1052,7 @@ export class Feed {
         end: { spaceId, ...threadRootOf(message), messageId, by, at },
       });
       return this.foldLive(spaceId, { ...message, poll: { ...poll, endedAt: at } });
-    }, { visitor: 'allow' });
+    });
   }
 
   /**

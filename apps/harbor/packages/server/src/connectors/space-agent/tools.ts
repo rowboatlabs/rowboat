@@ -106,7 +106,8 @@ export function spaceAgentTools(input: SpaceAgentToolsInput): { descriptors: Des
 
   // --- the space's files, as a file system --------------------------------------------
   // Its own space's, wherever the turn is (2026-12-18): asked as a visitor in another space, it still keeps its
-  // notes and reports at home, and Harbor refuses it a write to the files of the space it visits.
+  // notes and reports at home. A file it is asked to put in the space it visits goes through the agent face's
+  // file tools, which name the space.
   const files = input.filesSpaceId ?? spaceId;
   const where = files === spaceId ? 'this space' : 'your own space';
   const live = async (): Promise<Asset[]> => (await env.service.listAssets(ctx, files)).filter((a) => a.state !== 'deleted');

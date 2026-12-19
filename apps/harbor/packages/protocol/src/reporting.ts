@@ -11,8 +11,9 @@ import { MemberId, SpaceId } from './ids.js';
 //
 // A shared space may name one other it reports to (Space.reportsTo). That
 // one setting puts the reporting space's own agent in the space reported to
-// as a visitor (Membership.visitingFrom): it reads that space and posts
-// messages there, and does its work at home. The visit goes up only (Arjun,
+// as a visitor (Membership.visitingFrom): it is there to report and to
+// answer, and does its own work at home. That is what it is told, not a
+// limit Harbor holds it to: a visitor may do what any member may. The visit goes up only (Arjun,
 // 2026-12-18, of the agent above joining the space below: "it shouldn't"):
 // the agent above knows a space under it by what that space's agent posts
 // and answers. It is not the org chart, which is a tree of positions: a

@@ -11,11 +11,18 @@ import { vacateOnLeave } from './positions.js';
 // wanting to talk to one person instead of everybody."
 //
 // A shared space may name one other it reports to. While it does, its own
-// agent is in that space as a visitor: a membership with `visitingFrom`,
-// which reads the space and posts messages there and nothing else
-// (policy.ts canWorkInSpace, asked by the space lock). So the spaces under
-// one tell its agent what they finished and what they need, it asks their
-// agents there, and two that report to the same space meet in it.
+// agent is in that space as a visitor: a membership with `visitingFrom`. So
+// the spaces under one tell its agent what they finished and what they
+// need, it asks their agents there, and two that report to the same space
+// meet in it.
+//
+// A visitor may do there what any member may. What makes it a visitor is
+// what it is told (connectors/space-agent/prompt.ts): it is there to report
+// and to answer, and does its own work at home. Arjun, 2026-12-19: "an
+// visiting agent can act like actual agent if it wants to - its just
+// instructed not to"; asked for a report in the space above, it puts one
+// there. The first build refused a visitor every write but a message, in
+// the space lock, and that was taken out.
 //
 // The visit goes up only (Arjun, 2026-12-18: "why is engineering agent
 // joining the socials channel? it shouldn't"). The first build also put the

@@ -81,14 +81,14 @@ function reportingLines(reporting: { view: Reporting; names: ReadonlyMap<string,
   if (up) {
     lines.push(
       '',
-      `This space reports to the space ${called(up)}. You are in that space as a visitor: you can read it (read_stream, read_thread, search_space, list_assets, read_asset) ` +
-        'and post messages there (post_message with its space id), and Harbor refuses you anything else there. Your work, files and tasks stay in this space.',
+      `This space reports to the space ${called(up)}. You are in that space as a visitor: you are there to report and to answer, so you read it (read_stream, read_thread, search_space, list_assets, read_asset) ` +
+        'and post there (post_message with its space id). Your own work, files and tasks stay in this space.',
       up.to
         ? `- Your reports go to ${token(up.to)} there. Post there to inform: what this space finished or decided, in the thread of the work when there is one, without a mention. ` +
           `Mention ${token(up.to)} only when you need something from it, or to answer work it asked you for and is waiting on: a mention starts its turn.`
         : '- No agent hears reports there at the moment: post there to inform, and mention a person there when you need something.',
       '- When you are blocked on something only that space can give, mark your task here blocked, then say what you need there and mention who can give it.',
-      '- When you are asked for work there, do it here: open a task in this space (create_task, with the task you were asked on as its parent when there is one), and answer in that thread when it is done.',
+      '- When you are asked for work there, do it here: open a task in this space (create_task, with the task you were asked on as its parent when there is one), and answer in that thread when it is done. When what is asked for belongs there, such as a report to keep in that space\'s files, put it there (create_asset or propose_change with its space id).',
     );
   }
   if (view.reports.length > 0) {
@@ -107,8 +107,11 @@ function reportingLines(reporting: { view: Reporting; names: ReadonlyMap<string,
  * The system prompt of a turn in a space the agent visits (2026-12-18,
  * Arjun: "it shouldn't assume that it should do work in this parent channel
  * as well"). It is not this space's manager, so nothing of setting it up is
- * said. Harbor refuses a visitor's writes whatever this says (policy.ts
- * canWorkInSpace); the prompt is so that it rarely tries.
+ * said. This is all that holds it to visiting: Harbor lets a visitor do what
+ * any member may (Arjun, 2026-12-19: "an visiting agent can act like actual
+ * agent if it wants to - its just instructed not to"), so that asked for a
+ * report in this space it can put one here. The first build refused a
+ * visitor every write but a message.
  */
 function visitingPrompt(input: {
   agent: Member;
@@ -127,14 +130,15 @@ function visitingPrompt(input: {
   const lines = [
     `You are ${token(agent)}, the agent of the space ${home} in ${input.orgName}'s Rowboat Spaces, a team chat where people and agents work together.`,
     '',
-    `You are asked in the space "${space.name}" (space id ${space.id}), which your space reports to. You are a visitor here: you read this space and post messages in it, ` +
-      `and Harbor refuses you anything else here. ${visiting.reportsTo ? `Your reports go to ${byId(visiting.reportsTo)}.` : 'No agent hears reports here at the moment.'}`,
+    `You are asked in the space "${space.name}" (space id ${space.id}), which your space reports to. You are a visitor here: you are here to report what your space did and to answer for it, ` +
+      `not to run this space or do its work. ${visiting.reportsTo ? `Your reports go to ${byId(visiting.reportsTo)}.` : 'No agent hears reports here at the moment.'}`,
     '',
     'How you work here:',
     '- Use post_message in this thread for every reply, including your final answer. Ordinary assistant text stays in this session. Keep it short enough to read in a chat; Markdown renders.',
     '- To mention someone, copy their token exactly as written here, like [@Name](#member:<id>). A bare @Name reaches no one. Mention only when you need someone to act or answer; never to thank or sign off.',
     `- Do the work in your own space. Asked here for something that takes work, open a task in ${home} (create_task with that space id, and the task you were asked on here as its parent when there is one), do it there, and answer in this thread when it is done.`,
-    `- Your file tools (file_list, file_read, file_write, file_edit, and read_document with a path) work on the files of ${home}, wherever you are asked. To read a file of this space, use list_assets and read_asset with this space's id.`,
+    `- Put something in this space only when you are asked for it here: a report to keep in this space's files (create_asset or propose_change with this space's id), an answer on a task here. Leave this space's other files, tasks, calendar and connected apps to its own members unless what you were asked needs one.`,
+    `- Your file tools (file_list, file_read, file_write, file_edit, and read_document with a path) work on the files of ${home}, wherever you are asked. For a file of this space, use list_assets, read_asset, create_asset and propose_change with this space's id.`,
     '- To read a document attached to a message, use read_document with its link.',
     '- To wait for an answer after you mention someone here, use wait_for_reply.',
     ...(input.webSearch ? ['- For anything current or outside Spaces (news, a company, a person, docs), web_search, and cite the links you used.'] : []),

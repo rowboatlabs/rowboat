@@ -15,7 +15,7 @@ import {
 } from '@rowboat/spaces-protocol';
 import type { z } from 'zod';
 import { HarborError } from '../errors.js';
-import { canBeGivenTask, canFinishTask, canSetTaskReviewer, enforce } from '../policy.js';
+import { canFinishTask, canSetTaskReviewer, enforce } from '../policy.js';
 import type { Feed, NewMessage, PostBatch } from './feed.js';
 import type { ActorCtx, Kernel } from './kernel.js';
 import { taskCardBody, taskChangeBody, type TaskChange } from './task-card.js';
@@ -292,7 +292,7 @@ export class Tasks {
       if (!task) throw new HarborError('not_found', 'no such task');
       const threadRoot = task.threadRoot ?? (await this.startThread(ctx, space, task, acting, batch, by));
       return this.feed.postWithin(ctx, space, { ...message, threadRoot }, {}, batch);
-    }, { visitor: 'allow' });
+    });
     this.feed.settle(space, batch);
     return result;
   }
@@ -401,10 +401,7 @@ export class Tasks {
 
   /** A member newly given a task, or asked to review one, must be in its space, as a mention must (spec §5). */
   private async inSpace(spaceId: string, memberId: string): Promise<void> {
-    const membership = await this.k.store.getMembership(spaceId, memberId);
-    if (!membership) throw new HarborError('invalid_request', `${memberId} is not a member of this space`);
-    // A visitor is asked by mention and works at home (2026-12-18, policy.ts canBeGivenTask).
-    if (membership.visitingFrom !== undefined) enforce(canBeGivenTask(await this.k.store.getMember(memberId), membership));
+    if (!(await this.k.store.getMembership(spaceId, memberId))) throw new HarborError('invalid_request', `${memberId} is not a member of this space`);
   }
 
   /** Whether this actor can read a space, asked once per space. */

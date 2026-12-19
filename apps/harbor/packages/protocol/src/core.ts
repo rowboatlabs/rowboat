@@ -765,9 +765,11 @@ export const Membership = z.object({
   joinedAt: z.iso.datetime(),
   /**
    * Set on a visitor (2026-12-18, reporting.ts): a space's own agent, in
-   * the space its own reports to, and the space it is the agent of. A visitor reads the space and posts messages in it,
-   * and nothing else. Harbor makes and ends a visit; nobody adds or removes
-   * a visitor by hand. Absent on every other membership.
+   * the space its own reports to, and the space it is the agent of. It marks
+   * why the agent is there, to report and to answer, which is what the agent
+   * is told; a visitor may do what any member may. Harbor makes and ends a
+   * visit; nobody adds or removes a visitor by hand. Absent on every other
+   * membership.
    */
   visitingFrom: SpaceId.optional(),
 });

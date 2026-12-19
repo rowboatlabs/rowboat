@@ -982,7 +982,7 @@ export const setReportsTo = tool({
   description:
     'Name the shared space a space reports to (`reportsTo`), or pass reportsTo: null for it to report to none. Only ' +
     'a person who is an org admin and a member of both spaces may. While it is set, the reporting space\'s own ' +
-    'agent is in the space reported to as a visitor: it reads that space and posts messages there, and nothing else. Pass ' +
+    'agent is in the space reported to as a visitor: it reports there and answers for its space, and does its own work at home. Pass ' +
     '`agent` to pick the agent in the space reported to that reports go to (a team agent that is a member of it); ' +
     'without it, that space\'s own agent.',
   input: z.object({ spaceId: SpaceId, reportsTo: SpaceId.nullable(), agent: MemberId.optional() }),
