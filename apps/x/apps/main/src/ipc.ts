@@ -1269,7 +1269,7 @@ export function setupIpcHandlers() {
       // resolve inside the workspace boundary, and this throws if it does not.
       const sourcePath = workspace.resolveWorkspacePath(args.path);
       const win = BrowserWindow.fromWebContents(event.sender);
-      const options = { defaultPath: path.basename(sourcePath) };
+      const options = { defaultPath: args.name ? path.basename(args.name) : path.basename(sourcePath) };
       // Electron rejects an explicit null window, so use the modeless overload
       // when the sender has none rather than passing one through.
       const result = win
@@ -1286,6 +1286,41 @@ export function setupIpcHandlers() {
         const message = err instanceof Error ? err.message : 'Failed to export a copy';
         return { saved: false, error: message };
       }
+    },
+    'workspace:exportCopies': async (event, args) => {
+      // Resolve every source first, so one outside the workspace fails the
+      // whole request before a folder is even asked for.
+      const sources = args.files.map((f) => ({ src: workspace.resolveWorkspacePath(f.path), name: path.basename(f.name) }));
+      const win = BrowserWindow.fromWebContents(event.sender);
+      const options: Electron.OpenDialogOptions = {
+        title: args.title ?? 'Save to folder',
+        defaultPath: app.getPath('downloads'),
+        buttonLabel: 'Save here',
+        properties: ['openDirectory', 'createDirectory'],
+      };
+      const result = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
+      const dir = result.filePaths[0];
+      if (result.canceled || !dir) return { saved: 0, errors: [] };
+      let saved = 0;
+      const errors: string[] = [];
+      const taken = new Set<string>();
+      for (const { src, name } of sources) {
+        // A folder picker confirms no overwrite, so a taken name gets " (n)".
+        const ext = path.extname(name);
+        const stem = name.slice(0, name.length - ext.length) || name;
+        let candidate = name;
+        for (let n = 2; taken.has(candidate) || await fs.access(path.join(dir, candidate)).then(() => true, () => false); n++) {
+          candidate = `${stem} (${n})${ext}`;
+        }
+        taken.add(candidate);
+        try {
+          await fs.copyFile(src, path.join(dir, candidate));
+          saved++;
+        } catch (err) {
+          errors.push(`${name}: ${err instanceof Error ? err.message : String(err)}`);
+        }
+      }
+      return { saved, dest: dir, errors };
     },
     'deck:generateOutline': async (_event, args) => {
       try {

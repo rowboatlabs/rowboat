@@ -395,6 +395,15 @@
 /* Two chips on one row (category + status): only the first takes the auto
    margin; the second sits right next to it, so the pair clusters at the
    right edge instead of spreading across the free space. */
+/* The first file's name on a row with attachments (2026-12-19). */
+.gmail-row-chip-attachment {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 12rem;
+  overflow: hidden;
+}
+
 .gmail-row-chip + .gmail-row-chip {
   margin-left: 6px;
 }
@@ -698,17 +707,93 @@
   max-width: 820px;
 }
 
+/* An attachment card (2026-12-19): the kind's icon, the name over its type and
+   size; Save and Open appear on hover or keyboard focus. */
+.gmail-attachment-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 15rem;
+  max-width: 100%;
+  border: 1px solid var(--gm-border);
+  border-radius: var(--radius-lg);
+  background: var(--background);
+  transition: border-color 120ms, background-color 120ms;
+}
+
+.gmail-attachment-card:hover,
+.gmail-attachment-card:focus-within {
+  border-color: var(--ring);
+  background: var(--accent);
+}
+
+.gmail-attachment-main {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: inherit;
+  text-align: left;
+}
+
+.gmail-attachment-icon {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-md);
+  background: var(--muted);
+  color: var(--muted-foreground);
+}
+
+/* The common kinds read at a glance, in the theme's own roles. */
+.gmail-attachment-icon[data-kind='pdf'] { color: var(--destructive); }
+.gmail-attachment-icon[data-kind='sheet'] { color: var(--success); }
+.gmail-attachment-icon[data-kind='slides'] { color: var(--warning); }
+.gmail-attachment-icon[data-kind='doc'],
+.gmail-attachment-icon[data-kind='image'] { color: var(--link); }
+
+.gmail-attachment-actions {
+  display: flex;
+  gap: 2px;
+  padding-right: 6px;
+  opacity: 0;
+  transition: opacity 120ms;
+}
+
+.gmail-attachment-card:hover .gmail-attachment-actions,
+.gmail-attachment-card:focus-within .gmail-attachment-actions {
+  opacity: 1;
+}
+
 .gmail-attachment-name {
+  max-width: 100%;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+  font-size: var(--text-sm);
   font-weight: 500;
+  color: var(--foreground);
 }
 
 .gmail-attachment-size {
   flex-shrink: 0;
   color: var(--gm-text-muted);
   font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.gmail-message-snippet-clip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-right: 6px;
+  vertical-align: -2px;
+  color: var(--gm-text-faint);
   font-variant-numeric: tabular-nums;
 }
 

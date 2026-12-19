@@ -10,7 +10,7 @@ describe('emailShortcuts', () => {
     const listed = new Set(sheet.flatMap((s) => [s.keys, s.alt].filter(Boolean).map((k) => k!.join(' '))))
     // Every context the palette knows, so no conditional command slips past.
     const contexts: EmailCommandContext[] = [false, true].flatMap((inComposer) => [{
-      hasTarget: true, targetImportant: false, targetUnread: true, targetVip: false, targetVipDomain: false, threadOpen: true, threadMessages: 3, inComposer, inDrafts: false, canUndo: true,
+      hasTarget: true, targetImportant: false, targetUnread: true, targetVip: false, targetVipDomain: false, threadOpen: true, threadMessages: 3, threadAttachments: 2, inComposer, inDrafts: false, canUndo: true,
     }])
     for (const ctx of contexts) {
       for (const command of emailCommands(ctx, isMac)) {

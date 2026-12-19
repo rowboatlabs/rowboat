@@ -50,6 +50,8 @@ export function emailShortcuts(isMac: boolean): EmailShortcut[] {
     { id: 'expand-all', category: 'Reading', label: 'Expand all messages', keys: [';'], keywords: ['unfold', 'open'] },
     { id: 'collapse-all', category: 'Reading', label: 'Collapse all messages', keys: [':'], keywords: ['fold', 'close'] },
     { id: 'toggle-quotes', category: 'Reading', label: 'Show / hide quoted text', keys: [mod, "'"], keywords: ['quote', 'history', 'trimmed', 'wrote'] },
+    { id: 'preview-attachments', category: 'Reading', label: 'Preview attachments (← / → between files)', keys: ['Shift', 'A'], keywords: ['attachment', 'files', 'pdf', 'image', 'open'] },
+    { id: 'save-attachments', category: 'Reading', label: 'Download all attachments', keys: [mod, 'Shift', 'S'], keywords: ['attachment', 'files', 'save', 'export'] },
 
     { id: 'reply', category: 'Reply & compose', label: 'Reply', keys: ['R'] },
     { id: 'reply-all', category: 'Reply & compose', label: 'Reply all', keys: ['A'] },
