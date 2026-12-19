@@ -170,7 +170,8 @@ export function MessageBody({ body, org, fileNames, rules, onLinkPress }: {
 export function chipMentions(body: string, memberNames: ReadonlyMap<string, string>): string {
   return spaces.mapMentionTokens(body, (ref) => {
     if (ref.kind === 'space') return `**#${ref.label}**`;
-    if (ref.kind === 'member') return `[@${(memberNames.get(ref.id) ?? ref.label).replace(/[[\]\n]/g, ' ').trim() || ref.id}](#member:${ref.id})`;
+    // A tag keeps its ?tag (2026-12-17) so its chip reads as named, not asked.
+    if (ref.kind === 'member') return `[@${(memberNames.get(ref.id) ?? ref.label).replace(/[[\]\n]/g, ' ').trim() || ref.id}](#member:${ref.id}${ref.tag ? '?tag' : ''})`;
     // The author's own Rowboat on their computer, named as the desktop names it (2026-12-12, desktop #1614).
     if (ref.kind === 'rowboat') return `[@${spaces.LOCAL_AGENT_HANDLE}](#rowboat)`;
     return `[@${ref.kind}](#${ref.kind})`;
@@ -180,16 +181,21 @@ export function chipMentions(body: string, memberNames: ReadonlyMap<string, stri
 const orgLink = remember(spaces.parseOrgUrl);
 const MENTION_HREF_RE = /^#(member:|here$|rowboat$)/;
 export const MEMBER_HREF = '#member:';
+/** The member id behind a chip's `#member:<id>` href, a tag's `?tag` aside (2026-12-17). */
+export const memberOfHref = (href: string) => href.slice(MEMBER_HREF.length).replace(/\?tag$/, '');
 // The link blue the reply chips already use, and a faint wash of it behind mentions.
 const LINK_BLUE = '#0a84ff';
 
 type LinkNode = { key: string; attributes: { href?: string }; content?: string; children?: LinkNode[] };
 const nodeText = (node: LinkNode): string => node.content || (node.children ?? []).map(nodeText).join('');
 
-/** A mention chip: blue on a faint blue wash, small rounded corners (an inline view, so the corners round). */
-function MentionChip({ label, onPress }: { label: string; onPress?: () => void }) {
+/**
+ * A mention chip: blue on a faint blue wash, small rounded corners (an inline view, so the corners round).
+ * A tag (2026-12-17) names a member without asking them to act: blue without the wash.
+ */
+function MentionChip({ label, tag, onPress }: { label: string; tag?: boolean; onPress?: () => void }) {
   return (
-    <View style={{ backgroundColor: 'rgba(10,132,255,0.13)', borderRadius: 4, borderCurve: 'continuous', paddingHorizontal: 3, transform: [{ translateY: 4 }] }}>
+    <View style={{ backgroundColor: tag ? 'transparent' : 'rgba(10,132,255,0.13)', borderRadius: 4, borderCurve: 'continuous', paddingHorizontal: 3, transform: [{ translateY: 4 }] }}>
       <Text onPress={onPress} style={{ fontSize: 16, lineHeight: 20, color: LINK_BLUE }}>{label}</Text>
     </View>
   );
@@ -204,7 +210,7 @@ function MentionChip({ label, onPress }: { label: string; onPress?: () => void }
 export function fileLinkRule(labelColor: string, memberNames?: ReadonlyMap<string, string>) {
   return (node: LinkNode, children: ReactNode, _parent: unknown, styles: { link?: object }, onLinkPress?: (url: string) => boolean) => {
     const href = String(node.attributes.href ?? '');
-    if (MENTION_HREF_RE.test(href)) return <MentionChip key={node.key} label={nodeText(node)} onPress={href.startsWith(MEMBER_HREF) ? () => onLinkPress?.(href) : undefined} />;
+    if (MENTION_HREF_RE.test(href)) return <MentionChip key={node.key} label={nodeText(node)} tag={href.endsWith('?tag')} onPress={href.startsWith(MEMBER_HREF) ? () => onLinkPress?.(href) : undefined} />;
     if (orgLink(href)?.kind === 'message') return <MessageLinkChip key={node.key} url={href} label={nodeText(node)} memberNames={memberNames} />;
     const file = parseAssetLink(href) !== null;
     return (
@@ -512,7 +518,7 @@ export const MessageRow = memo(function MessageRow({
   const onLinkPress = useCallback(
     (url: string) => {
       if (url.startsWith(MEMBER_HREF)) {
-        if (!pending) onOpenMember?.(url.slice(MEMBER_HREF.length));
+        if (!pending) onOpenMember?.(memberOfHref(url));
         return false;
       }
       const blob = parseBlobLink(url);

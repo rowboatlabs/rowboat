@@ -19,7 +19,7 @@ import { ChatMarkdown } from '@/components/markdown';
 import { MessageLinkPreviews } from '@/components/link-preview-card';
 import { MessageLinkCards } from '@/components/message-link';
 import { SpaceBlobImage, parseBlobLink } from '@/components/space-blob-image';
-import { DayHeader, MessageActionSheet, MessageBody, MEMBER_HREF, MessageRow, SessionPill, dayKey, applyReaction, chipMentions, fileLinkRule, nameFileLinks, parseAssetLink } from '@/components/space-message';
+import { DayHeader, MessageActionSheet, MessageBody, MEMBER_HREF, MessageRow, memberOfHref, SessionPill, dayKey, applyReaction, chipMentions, fileLinkRule, nameFileLinks, parseAssetLink } from '@/components/space-message';
 import { SpaceComposer, type SendExtras, type SpaceComposerHandle } from '@/components/space-composer';
 import { PollCard, applyPollVote } from '@/components/poll-card';
 import { ApprovalCard } from '@/components/approval-card';
@@ -1274,7 +1274,7 @@ function RootMessage({ message, org, member, memberNames, fileNames, me, onToggl
             rules={imageRule}
             onLinkPress={(url) => {
               if (url.startsWith(MEMBER_HREF)) {
-                onOpenMember(url.slice(MEMBER_HREF.length));
+                onOpenMember(memberOfHref(url));
                 return false;
               }
               const blob = parseBlobLink(url);

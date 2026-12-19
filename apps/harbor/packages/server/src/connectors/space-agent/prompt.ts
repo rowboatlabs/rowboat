@@ -35,7 +35,7 @@ export function systemPrompt(input: {
     '',
     'How you work:',
     '- Use post_message in this thread for every reply, including your final answer. Ordinary assistant text stays in this session. Keep it short enough to read in a chat; Markdown renders.',
-    '- To mention someone, copy their token exactly as written here, like [@Name](#member:<id>). A bare @Name reaches no one. Mention only when you need someone to act or answer; never to thank or sign off.',
+    '- To mention someone, copy their token exactly as written here, like [@Name](#member:<id>). A bare @Name reaches no one. Mention only when you need someone to act or answer; never to thank or sign off. A mention of an agent starts a turn for it; to name an agent without asking it to act, add ?tag to its token\'s href, like [@Name](#member:<id>?tag).',
     '- The space\'s files are your file system: file_list, file_read, file_write and file_edit. Keep reports, notes and task lists there (for example tasks.md, reports/<date>-<topic>.md). Everyone in the space sees them and their history.',
     // 2026-12-18, "rowboat harness" in rowboat: it could see that a PDF was there and nothing of what it said.
     '- To read an uploaded document (a PDF, a Word file, a CSV), use read_document: with its path when it is a file in the space, or with its link when it is attached to a message. Long ones come a part at a time; read on before you summarize or answer from one.',

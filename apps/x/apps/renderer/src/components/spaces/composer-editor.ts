@@ -150,7 +150,8 @@ const ChatStarterKit = StarterKit.extend({
 })
 
 function refOf(attrs: MentionAttrs): MentionRef {
-    if (attrs.kind === 'member' || attrs.kind === 'space') return { kind: attrs.kind, id: attrs.id ?? '', label: attrs.label }
+    if (attrs.kind === 'member') return { kind: 'member', id: attrs.id ?? '', label: attrs.label, ...(attrs.tag ? { tag: true } : {}) }
+    if (attrs.kind === 'space') return { kind: attrs.kind, id: attrs.id ?? '', label: attrs.label }
     return { kind: attrs.kind }
 }
 
@@ -172,7 +173,7 @@ export const MentionNode = Node.create({
     // and the link mark must not claim it first.
     priority: 1001,
     addAttributes() {
-        return { kind: { default: 'member' }, id: { default: null }, label: { default: '' } }
+        return { kind: { default: 'member' }, id: { default: null }, label: { default: '' }, tag: { default: false } }
     },
     parseHTML() {
         return [
@@ -184,8 +185,11 @@ export const MentionNode = Node.create({
                 priority: 1001,
                 getAttrs: (el) => {
                     const a = el as HTMLAnchorElement
-                    const id = decodeURIComponent((a.getAttribute('href') ?? '').slice('#member:'.length))
-                    return id ? { kind: 'member', id, label: (a.textContent ?? '').replace(/^@/, '') } : false
+                    // A tag's href ends in `?tag` (protocol mentions.ts, 2026-12-17); the id stops before it.
+                    const rest = (a.getAttribute('href') ?? '').slice('#member:'.length)
+                    const tag = rest.endsWith('?tag')
+                    const id = decodeURIComponent(tag ? rest.slice(0, -'?tag'.length) : rest)
+                    return id ? { kind: 'member', id, label: (a.textContent ?? '').replace(/^@/, ''), tag } : false
                 },
             },
             {
@@ -206,6 +210,7 @@ export const MentionNode = Node.create({
                     kind: el.getAttribute('data-mention'),
                     id: el.getAttribute('data-id') || null,
                     label: el.getAttribute('data-label') ?? '',
+                    tag: el.hasAttribute('data-tag'),
                 }),
             },
         ]
@@ -218,6 +223,7 @@ export const MentionNode = Node.create({
                 'data-mention': attrs.kind,
                 'data-id': attrs.id ?? '',
                 'data-label': pillText(attrs).slice(1),
+                ...(attrs.tag ? { 'data-tag': '' } : {}),
                 class: 'composer-mention',
             }),
             pillText(attrs),

@@ -32,7 +32,7 @@ import { AgentPicksContext, type AgentOptionValues, type AgentPicks } from '@/co
 import { InvocationsContext } from '@/hooks/use-message-invocations'
 import { AddSecretDialog, DraftSecretChips, type DraftSecret } from '@/components/spaces/message-secrets'
 import { useMemberNames } from '@/components/spaces/member-text'
-import { mentionsAnyone } from '@x/shared/dist/spaces.js'
+import { mentionsAnyone, taggedOnly } from '@x/shared/dist/spaces.js'
 import type { AutoRouteMode } from '@/lib/spaces-auto-route'
 import { draftStorageKey, readComposerPicks, writeComposerPicks } from '@/lib/spaces-thread-draft'
 import { schedulePresets } from '@/lib/spaces-schedule'
@@ -540,7 +540,9 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
      * it, plus the options picked for any agent member the text mentions.
      */
     const agentOptionsFor = (text: string): AgentOptions | undefined => {
-        const mentionedIds = new Set(mentionedMemberIds(text))
+        // A tagged agent starts no turn (2026-12-17), so no options go for it.
+        const tagged = new Set(taggedOnly(text))
+        const mentionedIds = new Set(mentionedMemberIds(text).filter((id) => !tagged.has(id)))
         // A follow-up reaches its agent without a mention: its picks go with it.
         if (followUpAgentId && !mentionsAnyone(text)) mentionedIds.add(followUpAgentId)
         const members = Object.fromEntries(Object.entries(memberOptions).filter(([id]) => mentionedIds.has(id)))

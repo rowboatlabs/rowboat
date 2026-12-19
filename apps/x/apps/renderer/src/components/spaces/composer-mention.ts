@@ -12,6 +12,8 @@ export interface MentionAttrs {
     kind: MentionKind
     id: string | null
     label: string
+    /** A tag (2026-12-17): the member is named, not asked; serialized with `?tag` and starts no agent turn. */
+    tag?: boolean
 }
 
 /** The pill's text: `#Name` for a space reference, `@Name` for a person, `@here` / `@rowboat-local` for the fixed addresses. */

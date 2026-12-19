@@ -367,6 +367,23 @@ describe('Space chips', () => {
         fireEvent.click(await screen.findByRole('button', { name: '@Outside Person' }))
         expect(await screen.findByRole('dialog')).toHaveTextContent('Outside Person')
     })
+
+    it('a tag (2026-12-17) is the same chip, marked as named rather than asked', async () => {
+        const bot = { id: '01HBOT', displayName: 'Hermes', role: 'member', kind: 'agent' } as unknown as spaces.Member
+        render(
+            <SpaceMembersProvider members={new Map([[bot.id, bot.displayName]])}>
+                <SpaceProfilesProvider members={[bot]} here={new Set()} selfId="me">
+                    <SpaceRefsProvider refs={refs}>
+                        <SpaceMarkdown body={`thanks [@H](#member:${bot.id}?tag) and [@H](#member:${bot.id})`} />
+                    </SpaceRefsProvider>
+                </SpaceProfilesProvider>
+            </SpaceMembersProvider>,
+        )
+        const [tagged, asked] = await screen.findAllByRole('button', { name: '@Hermes' })
+        expect(tagged).toHaveAttribute('data-tag')
+        expect(tagged).toHaveAttribute('title', 'Tagged: named, not asked to act')
+        expect(asked).not.toHaveAttribute('data-tag')
+    })
 })
 
 // Person and message links (2026-09-14): the contract's https://<org>/u/<memberId>
