@@ -747,6 +747,26 @@ export const Space = z.object({
    * space has none, as every space before it and every DM.
    */
   agentId: MemberId.optional(),
+  /**
+   * Who may ask the space's own agent for something in a space that is not
+   * its own (2026-12-19, Arjun: "only the owner or members of the home
+   * channel can invoke it if that flag is set"). True: its owner, the
+   * members of this space, and the agent it reports to; anyone else's
+   * mention of it there is refused. Absent or false: anyone in a space it is
+   * in, as any agent. It bills to whoever turned it on, so this keeps its
+   * use to the people it was turned on for. An org admin sets it, with the
+   * agent's switch.
+   */
+  agentHomeOnly: z.boolean().optional(),
+  /**
+   * The space this one reports to (2026-12-18, "channel agents joining other
+   * channels" in rowboat; reporting.ts): a shared space an admin names, and
+   * optionally the agent in it this space's agent reports to. While it is
+   * set, this space's own agent is in that space as a visitor
+   * (Membership.visitingFrom); nothing joins this one. Absent: the space reports to none, as every
+   * space before it. A reader who is not in that space is told its id alone.
+   */
+  reportsTo: z.object({ spaceId: SpaceId, agent: MemberId.optional() }).optional(),
 });
 export type Space = z.infer<typeof Space>;
 
@@ -754,6 +774,14 @@ export const Membership = z.object({
   spaceId: SpaceId,
   memberId: MemberId,
   joinedAt: z.iso.datetime(),
+  /**
+   * Set on the membership a space's own agent has in any space but its own
+   * (2026-12-18, reporting.ts): the space it is the agent of. It is there
+   * because its space reports to this one, or because a member added it
+   * (2026-12-19), and in both it may do what any member may. Absent on every
+   * other membership.
+   */
+  visitingFrom: SpaceId.optional(),
 });
 export type Membership = z.infer<typeof Membership>;
 

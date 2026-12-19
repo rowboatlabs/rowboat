@@ -2114,6 +2114,26 @@ export const MIGRATIONS: Migration[] = [
       `alter table members add constraint members_guest_check check (not guest or (kind = 'human' and role = 'member'))`,
       `alter table invites add column guest boolean not null default false`,
     ],  },
+  {
+    // Spaces that report to spaces (2026-12-18, "channel agents joining other
+    // channels" in rowboat): the space a space reports to, the agent in it
+    // picked to hear its reports, and on a membership the space a visitor is
+    // the agent of. Harbor clears a report and ends its visits before the
+    // space reported to is deleted (core/reporting.ts), so each space's log
+    // says so; the foreign keys are what holds if a delete ever skips that.
+    id: '088-reports-to',
+    statements: [
+      `alter table spaces add column reports_to text references spaces(id) on delete set null`,
+      `alter table spaces add column reports_to_agent text`,
+      `create index spaces_reports_to on spaces (org_id, reports_to) where reports_to is not null`,
+      `alter table memberships add column visiting_from text references spaces(id) on delete cascade`,
+    ],
+  },
+  {
+    // Who may ask a space's own agent in a space that is not its own (2026-12-19, Space.agentHomeOnly).
+    id: '089-space-agent-home-only',
+    statements: [`alter table spaces add column agent_home_only boolean not null default false`],
+  },
 ];
 
 /**

@@ -4083,7 +4083,8 @@ export const ipcSchemas = {
   // The space's own agent (2026-12-02, harbor spec §8 The space agent): an org
   // admin turns it on or off; Harbor runs it.
   'spaces:setSpaceAgent': {
-    req: z.object({ orgId: z.string(), spaceId: z.string(), enabled: z.boolean(), name: z.string().optional() }),
+    // `homeOnly` (2026-12-19): who may ask the agent outside its own space (harbor Space.agentHomeOnly).
+    req: z.object({ orgId: z.string(), spaceId: z.string(), enabled: z.boolean(), name: z.string().optional(), homeOnly: z.boolean().optional() }),
     res: z.object({ space: z.custom<SpacesTypes.Space>() }),
   },
   // The space graph (2026-11-12, harbor spec §8 Space graph): an admin turns
@@ -4970,6 +4971,13 @@ export const ipcSchemas = {
   },
   'spaces:setAutonomy': {
     req: z.object({ orgId: z.string(), spaceId: z.string(), dri: z.string().nullable(), charter: z.string().optional() }),
+    res: z.object({ space: z.custom<SpacesTypes.Space>() }),
+  },
+  // Spaces that report to spaces (harbor spec §5, 2026-12-18): name the space
+  // a space reports to and the agent there its reports go to, or (`null`)
+  // report to none.
+  'spaces:setReportsTo': {
+    req: z.object({ orgId: z.string(), spaceId: z.string(), reportsTo: z.string().nullable(), agent: z.string().optional() }),
     res: z.object({ space: z.custom<SpacesTypes.Space>() }),
   },
   // Agent invocations (Harbor spec §8, 2026-09-30): a space's, newest first,

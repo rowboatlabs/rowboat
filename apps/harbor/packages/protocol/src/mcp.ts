@@ -5,6 +5,7 @@ import { ActivityKind, NewPoll, ThreadListing } from './api.js';
 import { CalendarEntryPatch, CalendarOccurrence, NewCalendarEntry } from './calendar.js';
 import { NewTask, TaskPatch, TaskRefInfo } from './task.js';
 import { CHARTER_MAX, ChartTemplateId } from './chart.js';
+import { Reporting } from './reporting.js';
 import {
   Asset,
   ChangeSet,
@@ -252,8 +253,10 @@ export const setSpaceAgent = tool({
     'Turn a shared space\'s own agent on or off (org admins only; DMs refuse). While on, the space has an agent ' +
     'Rowboat runs for it, which anyone in the space can mention; it belongs to, and its model calls bill to, ' +
     'whoever turned it on. `name` names it when turning it on (default: the space\'s name plus "agent"). ' +
-    'Turning it off deletes that agent. Only when your person asked for it.',
-  input: z.object({ spaceId: SpaceId, enabled: z.boolean(), name: z.string().max(128).optional() }),
+    'Turning it off deletes that agent. `homeOnly`, with enabled true, says who may ask it in a space that is not its ' +
+    'own: true for only its owner, this space\'s members and the agent it reports to; false for anyone there. ' +
+    'Only when your person asked for it.',
+  input: z.object({ spaceId: SpaceId, enabled: z.boolean(), name: z.string().max(128).optional(), homeOnly: z.boolean().optional() }),
   output: z.object({ space: Space }),
 });
 
@@ -977,6 +980,30 @@ export const setAutonomy = tool({
   output: z.object({ space: Space }),
 });
 
+// --- spaces that report to spaces (2026-12-18, "channel agents joining other channels") ---
+
+export const setReportsTo = tool({
+  name: 'set_reports_to',
+  description:
+    'Name the shared space a space reports to (`reportsTo`), or pass reportsTo: null for it to report to none. Only ' +
+    'a person who is an org admin and a member of both spaces may. While it is set, the reporting space\'s own ' +
+    'agent is in the space reported to as a visitor: it reports there and answers for its space, and does its own work at home. Pass ' +
+    '`agent` to pick the agent in the space reported to that reports go to (a team agent that is a member of it); ' +
+    'without it, that space\'s own agent.',
+  input: z.object({ spaceId: SpaceId, reportsTo: SpaceId.nullable(), agent: MemberId.optional() }),
+  output: z.object({ space: Space }),
+});
+
+export const readReporting = tool({
+  name: 'read_reporting',
+  description:
+    'Who a space reports to and who reports to it. `reportsTo` is the space it reports to, with `to`, the agent ' +
+    'reports go to there as it stands now. `reports` are the spaces that report to it, each with its own `agent`. ' +
+    'A space reported to that you cannot read is given by its id alone. For any member of the space.',
+  input: z.object({ spaceId: SpaceId }),
+  output: Reporting,
+});
+
 export const readChart = tool({
   name: 'read_chart',
   description:
@@ -1484,6 +1511,8 @@ export const mcpTools = [
   updateTask,
   takeTask,
   setAutonomy,
+  setReportsTo,
+  readReporting,
   readChart,
   proposeChart,
   listTopics,
@@ -1541,6 +1570,8 @@ export const spaceWorkWithheldToolNames: ReadonlySet<string> = new Set([
   setSpaceAgent.name, updateProfile.name, createSpace.name, deleteSpace.name, renameSpace.name, archiveSpace.name, unarchiveSpace.name,
   setSpaceVisibility.name, setDefaultSpace.name, joinSpace.name, browseSpaces.name, leaveSpace.name, openDirect.name,
   removeOrgMember.name, setMemberRole.name, setMemberGuest.name, getOrgSettings.name, setInvitePolicy.name,
+  // Naming who a space reports to is a person's, an org admin's (2026-12-18).
+  setReportsTo.name,
   setSpaceGraph.name, createConnection.name, authorizeConnection.name, updateConnection.name, deleteConnection.name, markAllRead.name,
 ]);
 
@@ -1572,6 +1603,7 @@ export const readOnlyMcpToolNames: ReadonlySet<string> = new Set([
   listMyTasks.name,
   readTask.name,
   readChart.name,
+  readReporting.name,
   readAsset.name,
   assetHistory.name,
   diff.name,

@@ -21,6 +21,7 @@ import { Feed } from './core/feed.js';
 import { Calendar, type CalendarWrite, type DeleteCalendarEntryInput } from './core/calendar.js';
 import { Tasks, type TakeTaskInput, type TaskWrite } from './core/tasks.js';
 import { Autonomy, checkDri } from './core/autonomy.js';
+import { Reporting } from './core/reporting.js';
 import { OrgChart, type ApplyChartResult, type DismissChartProposalInput } from './core/chart.js';
 import { HarborError } from './errors.js';
 import { canSetSpaceAgent, enforce } from './policy.js';
@@ -51,6 +52,8 @@ import type {
   ChartProposal,
   ProposeChart,
   SetAutonomy,
+  SetReportsTo,
+  Reporting as ReportingView,
   NewTask,
   Task,
   TaskPatch,
@@ -124,6 +127,7 @@ export class HarborService {
   private readonly calendar: Calendar;
   private readonly tasks: Tasks;
   private readonly autonomy: Autonomy;
+  private readonly reporting: Reporting;
   private readonly chart: OrgChart;
   private readonly readState: ReadState;
   private readonly agents: Agents;
@@ -157,6 +161,7 @@ export class HarborService {
     this.calendar = new Calendar(this.k, this.feed);
     this.tasks = new Tasks(this.k, this.feed);
     this.autonomy = new Autonomy(this.k, this.assets);
+    this.reporting = new Reporting(this.k);
     this.chart = new OrgChart(this.k, this.feed, this.assets);
     this.readState = new ReadState(this.k, this.spaces, this.feed);
     this.agents = new Agents(this.k, this.spaces);
@@ -167,7 +172,7 @@ export class HarborService {
     this.superAgents = new SuperAgents(this.k, this.hosting, this.spaces, this.feed, this.invocations, this.agents);
     this.graph = new Graph(this.k);
     this.connections = new Connections(this.k, this.spaces, this.feed, this.invocations);
-    this.spaceAgents = new SpaceAgents(this.k, this.spaces, this.feed);
+    this.spaceAgents = new SpaceAgents(this.k, this.spaces, this.feed, this.reporting);
   }
 
   /** The kernel's clock, for code outside the core that stamps rows (connectors/host.ts). */
@@ -917,6 +922,13 @@ export class HarborService {
   // --- autonomous spaces and the chart (2026-12-02, "autonomous channels") ---
   setAutonomy(ctx: ActorCtx, spaceId: string, input: SetAutonomy): Promise<Space> {
     return this.autonomy.setAutonomy(ctx, spaceId, input);
+  }
+  // --- spaces that report to spaces (2026-12-18, "channel agents joining other channels") ---
+  setReportsTo(ctx: ActorCtx, spaceId: string, input: SetReportsTo): Promise<Space> {
+    return this.reporting.set(ctx, spaceId, input);
+  }
+  getReporting(ctx: ActorCtx, spaceId: string): Promise<ReportingView> {
+    return this.reporting.read(ctx, spaceId);
   }
   // --- the org chart (2026-12-01, "pods, org charts and tasks" in rowboat) ---
   getChart(ctx: ActorCtx): Promise<Chart> {

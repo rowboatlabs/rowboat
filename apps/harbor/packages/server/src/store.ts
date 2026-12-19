@@ -540,12 +540,16 @@ export interface Store {
   listDefaultSpaces(): Promise<Space[]>;
   /** How many spaces of each kind the org holds — what makes it a group chat (policy.ts isGroupChat). */
   countSpacesByKind(): Promise<{ shared: number; direct: number }>;
+  /** The space a space's own agent is the agent of (Space.agentId), if it is one. */
+  getSpaceOfAgent(agentId: string): Promise<Space | undefined>;
   /** The DM whose participants encode to `directKey` (directKeyFor), if it exists. */
   getDirectSpace(directKey: string): Promise<Space | undefined>;
 
   // membership
   getMembership(spaceId: string, memberId: string): Promise<Membership | undefined>;
   listMemberships(spaceId: string): Promise<Membership[]>;
+  /** The spaces that report to this one (Space.reportsTo, 2026-12-18), oldest first. */
+  listSpacesReportingTo(spaceId: string): Promise<Space[]>;
   putMembership(membership: Membership): Promise<void>;
   /** Delete the space row; every space-keyed table cascades from it (migration 039). */
   deleteSpace(spaceId: string): Promise<void>;

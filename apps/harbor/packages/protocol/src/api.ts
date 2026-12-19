@@ -16,6 +16,7 @@ import {
 import { CalendarEntryPatch, CalendarOccurrence, NewCalendarEntry } from './calendar.js';
 import { NewTask, TaskPatch, TaskRefInfo } from './task.js';
 import { ApplyChart, ProposeChart, SetAutonomy } from './chart.js';
+import { Reporting, SetReportsTo } from './reporting.js';
 import { ActingMode, CalendarEntry, CalendarEntryId, Chart, ChartProposal, PositionId, TeamId, Task, TaskId, TaskStatus, AgentCredential, AgentHook, AgentKey, AgentKeySecret, AgentListing, Attribution, InvitePolicy, Member, MemberRole, Membership, Message, OrgSettings, SecretName, SessionMark, ReactionEmoji, Space, SpaceKind, SpaceVisibility, SuperAgent, PlatformInstance, Topic, UpdateAgentProfile, UpdateProfile,
   AgentHosting,
   HostingEnvVar,
@@ -583,13 +584,15 @@ export const routes = {
    * agent is deleted like any managed agent; its messages keep their author.
    * An unchanged value is a no-op with no event; a change is
    * `space_agent_changed`. `name` names the agent when turning it on
-   * (default: the space's name plus "agent"); ignored otherwise.
+   * (default: the space's name plus "agent"); ignored otherwise. `homeOnly`
+   * (2026-12-19), with `enabled: true`, sets or clears `Space.agentHomeOnly`
+   * on an agent that is on or being turned on; left out, it is left as it is.
    */
   setSpaceAgent: {
     method: 'POST',
     path: '/v1/spaces/:spaceId/agent',
     params: z.object({ spaceId: SpaceId }),
-    request: z.object({ enabled: z.boolean(), name: z.string().max(128).optional(), actingMode: ActingMode, agentName: z.string().max(64).optional() }),
+    request: z.object({ enabled: z.boolean(), name: z.string().max(128).optional(), homeOnly: z.boolean().optional(), actingMode: ActingMode, agentName: z.string().max(64).optional() }),
     response: z.object({ space: Space }),
   },
   /**
@@ -2100,6 +2103,34 @@ export const routes = {
     params: z.object({ spaceId: SpaceId }),
     request: SetAutonomy,
     response: z.object({ space: Space }),
+  },
+  // --- spaces that report to spaces (2026-12-18, "channel agents joining other channels") ---
+  /**
+   * Name the space this one reports to, or (`spaceId: null`) report to none.
+   * An org admin's act, a person in both spaces: it lets the reporting
+   * space's own agent read the space reported to. While it is set, that
+   * agent is in the space reported to as a visitor, there to report and to
+   * answer; nothing joins the reporting space.
+   * `agent` picks the agent in the space reported to that reports go to; without it, that space's own agent. Refused for a DM,
+   * an archived space, and a loop. Setting what the space already has is a
+   * no-op with no event.
+   */
+  setReportsTo: {
+    method: 'PUT',
+    path: '/v1/spaces/:spaceId/reports-to',
+    params: z.object({ spaceId: SpaceId }),
+    request: SetReportsTo,
+    response: z.object({ space: Space }),
+  },
+  /**
+   * Who a space reports to and who reports to it, for any member of it. A
+   * space reported to that the reader cannot read is told by its id alone.
+   */
+  getReporting: {
+    method: 'GET',
+    path: '/v1/spaces/:spaceId/reporting',
+    params: z.object({ spaceId: SpaceId }),
+    response: Reporting,
   },
   // --- the org chart (2026-12-01, "pods, org charts and tasks" in rowboat; positions and teams 2026-12-02) ---
   /**
