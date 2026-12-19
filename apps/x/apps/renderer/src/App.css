@@ -545,7 +545,7 @@
   margin-bottom: 16px;
   padding: 8px 10px;
   border: 1px solid var(--gm-border);
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   color: var(--gm-text-muted);
   font-size: var(--text-sm);
 }

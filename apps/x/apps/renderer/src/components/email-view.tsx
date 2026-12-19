@@ -1778,6 +1778,7 @@ const ComposeBox = memo(function ComposeBox({
       analytics.emailReminderSet('composer')
       return `Reminder ${formatSnoozeTime(remindAt, sentAt)}${reminderTrigger === 'no_reply' ? ' if no reply' : ''}.`
     } catch (err) {
+      // The caller's "Sent." toast carries this.
       return `The reminder could not be set: ${err instanceof Error ? err.message : String(err)}`
     }
   }
