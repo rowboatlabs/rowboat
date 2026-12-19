@@ -535,6 +535,27 @@
   background: transparent;
 }
 
+/* Follow-up reminder over a thread (2026-12-19): quiet while it waits, in
+   the accent once it has come due with no reply. */
+.gmail-reminder-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 16px;
+  padding: 8px 10px;
+  border: 1px solid var(--gm-border);
+  border-radius: var(--radius-md);
+  color: var(--gm-text-muted);
+  font-size: var(--text-sm);
+}
+
+.gmail-reminder-banner-due {
+  border-color: var(--gm-accent-glow);
+  background: color-mix(in oklab, var(--gm-accent) 8%, transparent);
+  color: var(--gm-text);
+}
+
 .gmail-thread-summary {
   margin-bottom: 20px;
   padding-bottom: 16px;

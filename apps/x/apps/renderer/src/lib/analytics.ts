@@ -182,6 +182,14 @@ export function emailSnoozed() {
   posthog.capture('email_snoozed')
 }
 
+export function emailReminderSet(source: 'composer' | 'thread' | 'scheduled') {
+  posthog.capture('email_reminder_set', { source })
+}
+
+export function emailReminderCleared(reason: 'dismissed' | 'removed') {
+  posthog.capture('email_reminder_cleared', { reason })
+}
+
 export function emailTrashed() {
   posthog.capture('email_trashed')
 }

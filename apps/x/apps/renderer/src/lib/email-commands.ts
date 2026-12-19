@@ -47,6 +47,8 @@ export interface EmailCommandContext {
   inDrafts: boolean
   /** An archive, delete or snooze is still undoable. */
   canUndo: boolean
+  /** The target's follow-up reminder (2026-12-19): the label says set, change or again. */
+  targetReminder?: 'none' | 'waiting' | 'due'
 }
 
 const k = (key: string, extra: Omit<KeyStroke, 'key'> = {}): KeyStroke => ({ key, ...extra })
@@ -64,6 +66,10 @@ export function emailCommands(ctx: EmailCommandContext, isMac: boolean): EmailCo
     return [
       { id: 'snippet', group: 'Compose', label: 'Insert snippet', keywords: ['template', 'canned'], badge: [mod, ';'], run: { keys: [k(';', { mod: true })], in: 'composer' } },
       {
+        id: 'remind', group: 'Compose', label: 'Remind me if no reply…', keywords: ['follow up', 'reminder', 'nudge', 'bump'],
+        badge: [mod, 'Shift', 'R'], run: { keys: [k('R', { mod: true, shift: true })], in: 'composer' },
+      },
+      {
         id: 'schedule', group: 'Compose', label: 'Send later…', keywords: ['schedule', 'delay', 'tomorrow'],
         badge: [mod, 'Shift', 'Enter'], run: { keys: [k('Enter', { mod: true, shift: true })], in: 'composer' },
       },
@@ -78,6 +84,11 @@ export function emailCommands(ctx: EmailCommandContext, isMac: boolean): EmailCo
     out.push(
       { id: 'archive', group: 'Triage', label: 'Archive', keywords: ['done'], badge: ['E'], run: list(k('e')) },
       { id: 'snooze', group: 'Triage', label: 'Snooze…', keywords: ['later', 'postpone'], badge: ['H'], run: list(k('h')) },
+      {
+        id: 'remind', group: 'Triage',
+        label: ctx.targetReminder === 'due' ? 'Remind me again…' : ctx.targetReminder === 'waiting' ? 'Change reminder…' : 'Remind me if no reply…',
+        keywords: ['follow up', 'reminder', 'nudge', 'bump'], badge: [mod, 'Shift', 'R'], run: list(k('R', { mod: true, shift: true })),
+      },
       { id: 'trash', group: 'Triage', label: 'Move to trash', keywords: ['delete'], badge: ['#'], run: list(k('#', { shift: true })) },
       {
         id: 'read', group: 'Triage', label: ctx.targetUnread ? 'Mark as read' : 'Mark as unread', keywords: ['unread', 'read'],
@@ -143,6 +154,7 @@ export function emailCommands(ctx: EmailCommandContext, isMac: boolean): EmailCo
     { id: 'next-view', group: 'Go to', label: 'Next view (VIP, Important, Everything else, All)', keywords: ['split', 'cycle', 'tab'], badge: ['Tab'], run: list(k('Tab')) },
     { id: 'prev-view', group: 'Go to', label: 'Previous view', keywords: ['split', 'cycle', 'tab'], badge: ['Shift', 'Tab'], run: list(k('Tab', { shift: true })) },
     { id: 'go-snoozed', group: 'Go to', label: 'Go to snoozed', badge: ['G', 'S'], run: list(k('g'), k('s')) },
+    { id: 'go-reminders', group: 'Go to', label: 'Go to reminders', keywords: ['follow up', 'waiting'], badge: ['G', 'R'], run: list(k('g'), k('r')) },
     { id: 'go-drafts', group: 'Go to', label: 'Go to drafts', badge: ['G', 'D'], run: list(k('g'), k('d')) },
     { id: 'compose', group: 'Compose', label: 'New message', keywords: ['compose', 'write'], badge: ['C'], run: list(k('c')) },
     { id: 'search', group: 'Search', label: 'Search email', keywords: ['find'], badge: ['/'], run: list(k('/')) },

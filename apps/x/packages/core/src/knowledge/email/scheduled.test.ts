@@ -47,6 +47,15 @@ describe("scheduleSend", () => {
 });
 
 describe("runDueSends", () => {
+    it("sets the reminder a send carried, counted from when it went", async () => {
+        scheduleSend({ payload: payload("ask"), sendAt: later(1), provider: "google", reminder: { afterMs: 2 * 86_400_000, trigger: "no_reply" } }, NOW);
+        scheduleSend({ payload: payload("plain"), sendAt: later(1), provider: "google" }, NOW);
+        const remind = vi.fn(async () => ({ ok: true }));
+        const sentAt = new Date(NOW.getTime() + 10 * 60_000);
+        await runDueSends(deps({ send: vi.fn(async () => ({ messageId: "m1", threadId: "th1" })), remind }), sentAt);
+        expect(remind).toHaveBeenCalledTimes(1);
+        expect(remind).toHaveBeenCalledWith(expect.objectContaining({ reminder: { afterMs: 2 * 86_400_000, trigger: "no_reply" } }), "th1", new Date(sentAt.getTime() + 2 * 86_400_000));
+    });
     it("sends only what is due, deletes its draft, and is quiet when on time", async () => {
         scheduleSend({ payload: payload("due"), sendAt: later(1), draftId: "d1", provider: "google" }, NOW);
         scheduleSend({ payload: payload("not yet"), sendAt: later(60), provider: "google" }, NOW);

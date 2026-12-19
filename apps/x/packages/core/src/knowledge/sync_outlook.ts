@@ -1479,6 +1479,8 @@ export async function sendThreadReply(opts: SendReplyOptions): Promise<SendReply
         // One code path for replies and new mail: create a draft, PATCH the
         // content, attach files (upload sessions above 3 MB), then send.
         let draftId: string | null = null;
+        // The conversation it goes into: a new message's starts with its draft.
+        let conversationId = opts.threadId;
         if (opts.threadId) {
             draftId = await findExistingConversationDraftId(opts.threadId)
                 ?? await createConversationDraft(opts.threadId);
@@ -1490,6 +1492,7 @@ export async function sendThreadReply(opts: SendReplyOptions): Promise<SendReply
             });
             draftId = created?.id ?? null;
             if (!draftId) return { error: 'Failed to create outgoing message.' };
+            conversationId = conversationId ?? created?.conversationId;
         } else {
             await OutlookClientFactory.graphFetch(`/me/messages/${encodeURIComponent(draftId)}`, {
                 method: 'PATCH',
@@ -1513,7 +1516,7 @@ export async function sendThreadReply(opts: SendReplyOptions): Promise<SendReply
 
         // /send returns 202 with no body; the draft id is the best stable
         // reference we have (callers only check truthiness).
-        return { messageId: draftId };
+        return { messageId: draftId, threadId: conversationId };
     } catch (err) {
         return { error: err instanceof Error ? err.message : String(err) };
     }

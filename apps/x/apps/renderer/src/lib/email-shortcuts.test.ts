@@ -45,6 +45,8 @@ describe('filterEmailShortcuts', () => {
     expect(ids(filterEmailShortcuts(sheet, 'g s'))).toEqual(['go-snoozed'])
     expect(ids(filterEmailShortcuts(sheet, 'gd'))).toEqual(['go-drafts'])
     expect(ids(filterEmailShortcuts(sheet, 'g v'))).toEqual(['go-vip'])
+    expect(ids(filterEmailShortcuts(sheet, 'gr'))).toEqual(['go-reminders'])
+    expect(ids(filterEmailShortcuts(sheet, 'cmd shift r'))).toEqual(['remind'])
     expect(ids(filterEmailShortcuts(sheet, 'shift tab'))).toEqual(['prev-view'])
   })
 
@@ -56,7 +58,8 @@ describe('filterEmailShortcuts', () => {
   it('matches labels, keywords and categories', () => {
     expect(ids(filterEmailShortcuts(sheet, 'snooz'))).toEqual(['snooze', 'undo', 'go-snoozed'])
     expect(ids(filterEmailShortcuts(sheet, 'delete'))).toEqual(['trash'])
-    expect(ids(filterEmailShortcuts(sheet, 'triage'))).toHaveLength(8)
+    expect(ids(filterEmailShortcuts(sheet, 'follow up'))).toEqual(['remind', 'go-reminders'])
+    expect(ids(filterEmailShortcuts(sheet, 'triage'))).toHaveLength(9)
     expect(ids(filterEmailShortcuts(sheet, 'vip'))).toEqual(['vip', 'vip-domain', 'go-vip', 'next-view'])
   })
 })

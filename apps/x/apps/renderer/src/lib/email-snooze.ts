@@ -3,6 +3,8 @@
 // agree on what "tomorrow" means.
 
 export type SnoozeOptionId = 'later-today' | 'tomorrow' | 'weekend' | 'next-week'
+  // Follow-up reminders' picks (lib/email-reminders) share the picker.
+  | 'in-2-days' | 'in-3-days' | 'in-1-week'
 
 export interface SnoozeOption {
   id: SnoozeOptionId

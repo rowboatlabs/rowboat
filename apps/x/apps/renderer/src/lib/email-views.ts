@@ -5,7 +5,7 @@ import { senderAddress } from '@x/shared/src/email-vip.js'
 // Tab cycling and auto-advance (which opens the next row of the same list,
 // lib/email-undo neighbourAfterRemoval) can be tested as one rule.
 
-export type InboxFilter = 'all' | 'vip' | 'important' | 'reply-ready' | 'other' | 'snoozed'
+export type InboxFilter = 'all' | 'vip' | 'important' | 'reply-ready' | 'other' | 'snoozed' | 'reminders'
 
 /** The split inbox Tab walks, in order; Shift+Tab walks it backwards. */
 export const CYCLED_VIEWS = ['vip', 'important', 'other', 'all'] as const
@@ -17,7 +17,7 @@ export const CYCLED_VIEW_NAMES: Record<CycledView, string> = {
 
 /**
  * The view Tab (dir 1) or Shift+Tab (dir -1) goes to. From a view outside the
- * cycle (Reply ready, Snoozed, Drafts) Tab starts at the first and Shift+Tab
+ * cycle (Reply ready, Snoozed, Reminders, Drafts) Tab starts at the first and Shift+Tab
  * at the last.
  */
 export function cycleInboxView(current: InboxFilter | 'drafts', dir: 1 | -1): CycledView {
@@ -31,7 +31,7 @@ export function cycleInboxView(current: InboxFilter | 'drafts', dir: 1 | -1): Cy
  * list auto-advance walks. VIP spans both sections so a thread shows there the
  * moment its sender is made VIP, before the reload moves it to Important.
  */
-export function inboxViewRows<T>(filter: Exclude<InboxFilter, 'reply-ready' | 'snoozed'>, rows: {
+export function inboxViewRows<T>(filter: Exclude<InboxFilter, 'reply-ready' | 'snoozed' | 'reminders'>, rows: {
   needsYou: T[]
   waiting: T[]
   other: T[]

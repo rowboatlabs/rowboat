@@ -8,12 +8,12 @@ const ids = (ctx: Partial<EmailCommandContext>) => emailCommands({ ...base, ...c
 
 describe('emailCommands', () => {
   it('offers navigation, compose and search with no thread', () => {
-    expect(ids({})).toEqual(['go-inbox', 'go-vip', 'next-view', 'prev-view', 'go-snoozed', 'go-drafts', 'compose', 'search', 'app-search', 'help'])
+    expect(ids({})).toEqual(['go-inbox', 'go-vip', 'next-view', 'prev-view', 'go-snoozed', 'go-reminders', 'go-drafts', 'compose', 'search', 'app-search', 'help'])
   })
 
   it('adds triage for a target and reply for an open thread', () => {
     const list = ids({ hasTarget: true, threadOpen: true, canUndo: true })
-    expect(list.slice(0, 11)).toEqual(['archive', 'snooze', 'trash', 'read', 'important', 'vip', 'vip-domain', 'undo', 'reply', 'reply-all', 'forward'])
+    expect(list.slice(0, 12)).toEqual(['archive', 'snooze', 'remind', 'trash', 'read', 'important', 'vip', 'vip-domain', 'undo', 'reply', 'reply-all', 'forward'])
   })
 
   it('adds the reading commands for an open thread, stepping only with two messages', () => {
@@ -48,7 +48,18 @@ describe('emailCommands', () => {
   })
 
   it('offers only the composer’s commands while typing', () => {
-    expect(ids({ inComposer: true, hasTarget: true, threadOpen: true })).toEqual(['snippet', 'schedule', 'app-search'])
+    expect(ids({ inComposer: true, hasTarget: true, threadOpen: true })).toEqual(['snippet', 'remind', 'schedule', 'app-search'])
+  })
+
+  it('offers a follow-up reminder by Mod+Shift+R, labelled for the target’s reminder', () => {
+    const label = (targetReminder?: EmailCommandContext['targetReminder']) =>
+      emailCommands({ ...base, hasTarget: true, targetReminder }, true).find((c) => c.id === 'remind')
+    expect(label()?.label).toBe('Remind me if no reply…')
+    expect(label('waiting')?.label).toBe('Change reminder…')
+    expect(label('due')?.label).toBe('Remind me again…')
+    expect(label()?.badge).toEqual(['⌘', 'Shift', 'R'])
+    expect(label()?.run).toEqual({ keys: [{ key: 'R', mod: true, shift: true }], in: 'list' })
+    expect(ids({ hasTarget: true, inDrafts: true })).not.toContain('remind')
   })
 
   it('flips labels to the target’s state, and finds important by "star"', () => {

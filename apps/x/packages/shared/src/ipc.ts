@@ -181,6 +181,9 @@ const UpdaterStatusSchema = z.object({
   lastCheckedAt: z.number().optional(),
 });
 
+// Follow-up reminders: `no_reply` only if nobody else writes first.
+const ReminderTrigger = z.enum(['no_reply', 'always']);
+
 // One email to send: gmail:sendReply's request, and what gmail:scheduleSend
 // queues to send later.
 const SendReplyRequest = z.object({
@@ -411,6 +414,8 @@ export const ipcSchemas = {
     req: SendReplyRequest,
     res: z.object({
       messageId: z.string().optional(),
+      // The thread it went into, new or not: a follow-up reminder keys on it.
+      threadId: z.string().optional(),
       error: z.string().optional(),
     }),
   },
@@ -595,7 +600,13 @@ export const ipcSchemas = {
   // Schedule send: a local queue that this machine sends from (core
   // knowledge/email/scheduled.ts). `payload` is what gmail:sendReply takes.
   'gmail:scheduleSend': {
-    req: z.object({ payload: SendReplyRequest, sendAt: z.string().min(1), draftId: z.string().optional() }),
+    req: z.object({
+      payload: SendReplyRequest,
+      sendAt: z.string().min(1),
+      draftId: z.string().optional(),
+      // "Remind me if no reply", counted from when it actually sends.
+      reminder: z.object({ afterMs: z.number().int().positive(), trigger: ReminderTrigger }).optional(),
+    }),
     res: z.object({ ok: z.boolean(), id: z.string().optional(), error: z.string().optional() }),
   },
   'gmail:getScheduled': {
@@ -619,6 +630,28 @@ export const ipcSchemas = {
   'gmail:retryScheduled': {
     req: z.object({ id: z.string().min(1) }),
     res: z.object({ ok: z.boolean(), error: z.string().optional() }),
+  },
+  // Follow-up reminders, local to this machine (core knowledge/email/
+  // reminders.ts): the thread comes back on top of Important at `remindAt`
+  // unless someone else writes first. `thread` and `sent` give the kept copy
+  // for a thread the inbox cache does not hold.
+  'gmail:setReminder': {
+    req: z.object({
+      threadId: z.string().min(1),
+      remindAt: z.string().min(1),
+      trigger: ReminderTrigger,
+      thread: GmailThreadSchema.optional(),
+      sent: z.object({ to: z.string(), cc: z.string().optional(), subject: z.string(), bodyText: z.string() }).optional(),
+    }),
+    res: z.object({ ok: z.boolean(), error: z.string().optional() }),
+  },
+  'gmail:clearReminder': {
+    req: z.object({ threadId: z.string().min(1), onlyIfDue: z.boolean().optional() }),
+    res: z.object({ ok: z.boolean(), error: z.string().optional() }),
+  },
+  'gmail:getReminders': {
+    req: z.object({}),
+    res: z.object({ threads: z.array(GmailThreadSchema) }),
   },
   'gmail:markThreadRead': {
     req: z.object({ threadId: z.string().min(1), read: z.boolean().optional() }),

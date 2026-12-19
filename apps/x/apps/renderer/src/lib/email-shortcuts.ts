@@ -26,6 +26,7 @@ export function emailShortcuts(isMac: boolean): EmailShortcut[] {
   return [
     { id: 'archive', category: 'Triage', label: 'Archive', keys: ['E'], keywords: ['done'] },
     { id: 'snooze', category: 'Triage', label: 'Snooze', keys: ['H'], keywords: ['later', 'postpone', 'remind'] },
+    { id: 'remind', category: 'Triage', label: 'Remind me if no reply (also in the composer)', keys: [mod, 'Shift', 'R'], keywords: ['follow up', 'reminder', 'nudge'] },
     { id: 'trash', category: 'Triage', label: 'Move to trash', keys: ['#'], keywords: ['delete'] },
     { id: 'undo', category: 'Triage', label: 'Undo archive, trash or snooze', keys: ['Z'], keywords: ['revert'] },
     { id: 'read', category: 'Triage', label: 'Mark read / unread', keys: ['U'], keywords: ['unread'] },
@@ -42,6 +43,7 @@ export function emailShortcuts(isMac: boolean): EmailShortcut[] {
     { id: 'next-view', category: 'Navigation', label: 'Next view: VIP → Important → Everything else → All', keys: ['Tab'], keywords: ['split', 'cycle'] },
     { id: 'prev-view', category: 'Navigation', label: 'Previous view', keys: ['Shift', 'Tab'], keywords: ['split', 'cycle'] },
     { id: 'go-snoozed', category: 'Navigation', label: 'Go to snoozed', keys: ['G', 'S'] },
+    { id: 'go-reminders', category: 'Navigation', label: 'Go to reminders', keys: ['G', 'R'], keywords: ['follow up'] },
     { id: 'go-drafts', category: 'Navigation', label: 'Go to drafts', keys: ['G', 'D'] },
 
     { id: 'next-message', category: 'Reading', label: 'Next message in the thread', keys: ['N'], keywords: ['down', 'conversation'] },

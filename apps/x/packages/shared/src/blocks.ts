@@ -168,6 +168,10 @@ export const GmailThreadSchema = EmailBlockSchema.extend({
   snoozedUntil: z.string().optional(),
   // ISO time a snooze ended, on inbox threads it brought back to the top.
   snoozeWokeAt: z.string().optional(),
+  // Follow-up reminders (2026-12-19): ISO time one waits for, or came due at
+  // with no reply (the thread is back on top of Important).
+  reminderAt: z.string().optional(),
+  reminderDueAt: z.string().optional(),
   // From a VIP sender, so listed in Important (core email/vip.ts).
   vip: z.boolean().optional(),
   messages: z.array(GmailThreadMessageSchema),

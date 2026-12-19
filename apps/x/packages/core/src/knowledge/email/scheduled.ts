@@ -3,6 +3,7 @@ import path from 'path';
 import { randomUUID } from 'crypto';
 import { WorkDir } from '../../config/config.js';
 import type { EmailProviderId, SendReplyOptions, SendReplyResult } from './provider.js';
+import type { ReminderTrigger } from './reminders.js';
 
 // Schedule send (2026-12-18, Superhuman-style "send later" in the local email
 // view). Neither provider path here can hand a send to the mailbox to do
@@ -34,6 +35,16 @@ export interface ScheduledSend {
     payload: SendReplyOptions;
     status: 'scheduled' | 'sending' | 'failed';
     error?: string;
+    /**
+     * "Remind me if no reply" chosen in the composer (2026-12-19): the
+     * reminder starts when the message actually goes, `afterMs` later.
+     */
+    reminder?: ScheduledReminder;
+}
+
+export interface ScheduledReminder {
+    afterMs: number;
+    trigger: ReminderTrigger;
 }
 
 export function listScheduledSends(): ScheduledSend[] {
@@ -66,7 +77,7 @@ function update(id: string, change: (s: ScheduledSend) => ScheduledSend | null):
 }
 
 export function scheduleSend(
-    input: { payload: SendReplyOptions; sendAt: string; draftId?: string; provider: EmailProviderId | null },
+    input: { payload: SendReplyOptions; sendAt: string; draftId?: string; provider: EmailProviderId | null; reminder?: ScheduledReminder },
     now: Date = new Date(),
 ): { ok: true; send: ScheduledSend } | { ok: false; error: string } {
     const sendAtMs = Date.parse(input.sendAt);
@@ -85,6 +96,7 @@ export function scheduleSend(
             draftId: input.draftId,
             payload: input.payload,
             status: 'scheduled',
+            ...(input.reminder && input.reminder.afterMs > 0 ? { reminder: input.reminder } : {}),
         };
         writeScheduledSends([...others, send]);
         return { ok: true, send };
@@ -118,6 +130,8 @@ export interface SendDeps {
     send: (payload: SendReplyOptions) => Promise<SendReplyResult>;
     deleteDraft: (draftId: string) => Promise<unknown>;
     notify: (title: string, message: string) => void;
+    /** Set the follow-up reminder a send carried, once it has gone. */
+    remind?: (s: ScheduledSend, threadId: string, remindAt: Date) => Promise<unknown>;
 }
 
 /** Sends left 'sending' by an app that stopped mid-send: failed, for the user to check. */
@@ -160,6 +174,10 @@ export async function runDueSends(deps: SendDeps, now: Date = new Date()): Promi
         }
         update(s.id, () => null);
         sent.push(s.id);
+        if (s.reminder && result.threadId && deps.remind) {
+            await deps.remind(s, result.threadId, new Date(now.getTime() + s.reminder.afterMs))
+                .catch((err) => console.warn('[Scheduled send] reminder not set:', err));
+        }
         if (s.draftId) await deps.deleteDraft(s.draftId).catch(() => { /* Best effort: the message is sent; a stale draft can be deleted by hand */ });
         const lateMs = now.getTime() - Date.parse(s.sendAt);
         if (lateMs > LATE_AFTER_MS) {
@@ -180,6 +198,11 @@ export function init(): void {
         activeProvider: async () => (await import('./active-provider.js')).getActiveEmailProviderId(),
         send: async (payload) => (await import('./dispatcher.js')).sendThreadReply(payload),
         deleteDraft: async (draftId) => (await import('./dispatcher.js')).deleteThreadDraft(draftId),
+        remind: async (s, threadId, remindAt) => (await import('./reminders.js')).remindOnThread(threadId, {
+            remindAt: remindAt.toISOString(),
+            trigger: s.reminder?.trigger ?? 'no_reply',
+            sent: { to: s.payload.to, cc: s.payload.cc, subject: s.payload.subject, bodyText: s.payload.bodyText },
+        }),
         notify: (title, message) => {
             // Email notices share the email toggle in Settings › Notifications.
             void import('../../application/notification/notifier.js').then(({ notifyIfEnabled }) =>
