@@ -52,6 +52,14 @@ describe('the agents chart', () => {
         expect(chart.alone[0]!.agents.map((a) => [a.member.id, a.role, a.from?.name])).toEqual([['finn', 'dri', undefined], ['socials-agent', undefined, 'Socials']])
     })
 
+    it('says which other spaces the same agent is in', () => {
+        const chart = agentsChart(all, rosters, roster)
+        const finnIn = (pod: { agents: Array<{ member: spaces.Member; alsoIn: string[] }> }) => pod.agents.find((a) => a.member.id === 'finn')!.alsoIn
+        expect(finnIn(chart.alone[0]!)).toEqual(['Socials'])
+        expect(finnIn(chart.trees[0]!.children[1]!)).toEqual(['Ops'])
+        expect(chart.trees[0]!.agents.find((a) => a.member.id === 'ada')!.alsoIn).toEqual([])
+    })
+
     it('keeps every listed agent on the page: one in none of these spaces is elsewhere', () => {
         expect(agentsChart(all, rosters, roster).elsewhere.map((m) => m.id)).toEqual(['lost'])
     })

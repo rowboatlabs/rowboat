@@ -228,7 +228,7 @@ describe('AgentsView', () => {
             const boxes = lines.querySelectorAll('[data-slot="agents-chart-box"]')
             expect(boxes).toHaveLength(2)
             // Engineering on top: its own agent runs it and hears Socials; Socials' agent is not a row of it, it is the box below.
-            expect(boxes[0]).toHaveTextContent(/^Engineering.*Engineering agentSpace agentRuns this spaceHears Socials.*HeraldHermes/)
+            expect(boxes[0]).toHaveTextContent(/^Engineering.*Engineering agentSpace agentRuns this spaceHears Socials.*HeraldHermes.*Also in general/)
             expect(boxes[0]).not.toHaveTextContent('Socials agent')
             expect(boxes[1]).toHaveTextContent(/^Reports to Engineering agentSocials.*Socials agentSpace agentRuns this space$/)
             expect(boxes[0]!.closest('li')!.contains(boxes[1]!)).toBe(true)
@@ -243,6 +243,31 @@ describe('AgentsView', () => {
             expect(onOpenSpace).toHaveBeenCalledWith('S')
             fireEvent.click(within(lines).getByRole('button', { name: 'Open Socials agent' }))
             expect(await screen.findByRole('dialog')).toBeInTheDocument()
+        })
+
+        it('one agent in several spaces says so on each row, and pointing at one marks the others', async () => {
+            await chart()
+            const rows = await screen.findAllByRole('button', { name: 'Open Herald' })
+            expect(rows).toHaveLength(2)
+            expect(rows[0]).toHaveTextContent('Also in general')
+            expect(rows[1]).toHaveTextContent('Also in Engineering')
+            fireEvent.mouseEnter(rows[0]!)
+            expect(rows[1]).toHaveAttribute('data-same', 'true')
+            expect(screen.getByRole('button', { name: 'Open Engineering agent' })).toHaveAttribute('data-dim', 'true')
+            fireEvent.mouseLeave(rows[0]!)
+            expect(rows[1]).not.toHaveAttribute('data-same')
+        })
+
+        it('a box shows a few agents until it is opened', async () => {
+            const many = Array.from({ length: 9 }, (_, i) => agent(`a${i}`, `Agent ${i}`, 'me', 'hermes', 'plugin'))
+            roster = [...roster, ...many]
+            spaceMembers = { ...spaceMembers, G: [hermes, ...many] }
+            await chart()
+            const own = screen.getByRole('region', { name: 'Spaces on their own' })
+            await waitFor(() => expect(within(own).getByRole('button', { name: 'Show all 10' })).toBeInTheDocument())
+            expect(within(own).getAllByRole('button', { name: /^Open / })).toHaveLength(6)
+            fireEvent.click(within(own).getByRole('button', { name: 'Show all 10' }))
+            expect(within(own).getAllByRole('button', { name: /^Open / })).toHaveLength(10)
         })
 
         it('says so when no space reports to another', async () => {

@@ -31,6 +31,8 @@ export interface PodAgent {
     from?: Space | null
     /** The spaces whose reports this agent hears here, by name. */
     hears: string[]
+    /** The other spaces of this member's that the same agent is in, by name: one agent is a row in each of its spaces (2026-12-19). */
+    alsoIn: string[]
 }
 
 /** A space with agents, or one in a line of reports. */
@@ -60,16 +62,25 @@ export function agentsChart(all: readonly Space[], rosters: ReadonlyMap<string, 
     const byId = new Map(live.map((s) => [s.id, s]))
     const shown = new Set<string>()
 
+    // Where each agent is, so a row can say the same agent is in other boxes too.
+    const spacesOf = new Map<string, string[]>()
+    for (const space of live) {
+        for (const member of (rosters.get(space.id) ?? []).filter(listed)) spacesOf.set(member.id, [...(spacesOf.get(member.id) ?? []), space.name])
+    }
+    const elsewhereOf = (memberId: string, here: string): string[] => (spacesOf.get(memberId) ?? []).filter((name) => name !== here).sort((a, b) => a.localeCompare(b))
+
     const pods = new Map<string, Pod>()
     for (const space of live) {
         const members = rosters.get(space.id) ?? []
         const agents: PodAgent[] = []
+        // Its own agent is in the space it reports to because it reports there, which the box already says.
+        const above = space.reportsTo ? byId.get(space.reportsTo.spaceId) : undefined
         for (const member of members.filter(listed)) {
             const from = visitingFrom(member, space, live)
             // A space's agent that is here because its space reports here is that space's box below this one, not a row in it.
             if (from && from.reportsTo?.spaceId === space.id) continue
             const role = member.id === space.agentId ? 'own' as const : member.id === space.dri ? 'dri' as const : undefined
-            agents.push({ member, ...(role ? { role } : {}), ...(from !== undefined ? { from } : {}), hears: [] })
+            agents.push({ member, ...(role ? { role } : {}), ...(from !== undefined ? { from } : {}), hears: [], alsoIn: elsewhereOf(member.id, space.name).filter((name) => !(role === 'own' && name === above?.name)) })
         }
         agents.sort((a, b) => rank(a) - rank(b) || byName(a.member, b.member))
         pods.set(space.id, { space, agents, children: [] })
@@ -112,6 +123,8 @@ export function agentsChart(all: readonly Space[], rosters: ReadonlyMap<string, 
         if (pod.children.length > 0) { place(pod); trees.push(pod) }
         else if (pod.agents.length > 0 || pod.reportsTo) { place(pod); alone.push(pod) }
     }
+    // The fullest first, then by name: a box shows a few agents until it is opened (agents-chart.tsx), so none crowds the rest out.
+    alone.sort((a, b) => b.agents.length - a.agents.length || a.space.name.localeCompare(b.space.name))
     // Most reports first, so the page opens on the largest line.
     trees.sort((a, b) => size(b) - size(a) || a.space.name.localeCompare(b.space.name))
 

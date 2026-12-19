@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { ArrowUp, Hash, Lock, Settings } from 'lucide-react'
 import { spaces } from '@x/shared'
 import { Badge } from '@/components/kit/badge'
@@ -24,6 +24,12 @@ import '@/styles/spaces-chart.css'
 // in none of this member's spaces. It is read only: who reports to whom is
 // each space's setting, which every box opens.
 //
+// One agent can be in several spaces, and is a row in each: the row says
+// which others ("Also in …"), and pointing at it marks its other rows and
+// dims the rest. Rejected: one node per agent with a line to each of its
+// spaces, whose lines would bury the lines of reports the chart is for.
+// A box shows a few agents until it is opened, since one space here held 28.
+//
 // The tree is the org chart's (spaces-chart.css): nested lists whose borders
 // are the lines, so it lays itself out. It scrolls sideways where it is
 // wider than the page; it has no canvas to pan, since a line of reports is a
@@ -41,10 +47,12 @@ export function AgentsChart({ org, roster, rosters, isAdmin, onOpenAgent, onOpen
 }) {
     const chart = useMemo(() => agentsChart(org.spaces, rosters, roster), [org.spaces, rosters, roster])
     const online = useAgentsOnline(org.id)
+    // The agent pointed at, when it is in more than one place: its other rows stand out.
+    const [hot, setHot] = useState<string | null>(null)
     // Its owner opens an agent, or an admin (to revoke its keys): the List's rule. A space's own agent has settings too; Ro has none.
     const canOpen = (agent: spaces.Member) => (agent.ownerId === org.memberId || isAdmin) && (agent.agentConnection !== BUILT_IN_CONNECTION || spaces.isSpaceAgent(agent))
     const box = (pod: Pod) => (
-        <PodBox pod={pod} offline={(m) => isAgentOffline(m, online)} canOpen={canOpen} onOpenAgent={onOpenAgent}
+        <PodBox pod={pod} hot={hot} onHot={setHot} offline={(m) => isAgentOffline(m, online)} canOpen={canOpen} onOpenAgent={onOpenAgent}
             {...(onOpenSpace ? { onOpenSpace } : {})} {...(isAdmin && onOpenSpaceSettings ? { onOpenSpaceSettings } : {})} />
     )
     const node = (pod: Pod) => (
@@ -88,7 +96,7 @@ export function AgentsChart({ org, roster, rosters, isAdmin, onOpenAgent, onOpen
                     <p className="mb-3 text-sm text-muted-foreground">These agents are in no space you are in, so where they work and report isn’t yours to see.</p>
                     <ul className="grid grid-cols-[repeat(auto-fill,minmax(264px,1fr))] gap-1">
                         {chart.elsewhere.map((member) => (
-                            <li key={member.id}><AgentRow agent={{ member, hears: [] }} offline={isAgentOffline(member, online)} {...(canOpen(member) ? { onOpen: () => onOpenAgent(member.id) } : {})} /></li>
+                            <li key={member.id}><AgentRow agent={{ member, hears: [], alsoIn: [] }} hot={hot} onHot={setHot} offline={isAgentOffline(member, online)} {...(canOpen(member) ? { onOpen: () => onOpenAgent(member.id) } : {})} /></li>
                         ))}
                     </ul>
                 </section>
@@ -98,8 +106,13 @@ export function AgentsChart({ org, roster, rosters, isAdmin, onOpenAgent, onOpen
 }
 
 /** A space's box: who its reports go to, its name, and its agents. */
-function PodBox({ pod, offline, canOpen, onOpenAgent, onOpenSpace, onOpenSpaceSettings }: {
+/** How many agents a box shows until it is opened; one more than this is shown rather than hidden behind a button. */
+const BOX_ROWS = 6
+
+function PodBox({ pod, hot, onHot, offline, canOpen, onOpenAgent, onOpenSpace, onOpenSpaceSettings }: {
     pod: Pod
+    hot: string | null
+    onHot: (agentId: string | null) => void
     offline: (agent: spaces.Member) => boolean
     canOpen: (agent: spaces.Member) => boolean
     onOpenAgent: (agentId: string) => void
@@ -110,6 +123,10 @@ function PodBox({ pod, offline, canOpen, onOpenAgent, onOpenSpace, onOpenSpaceSe
     const Mark = space.visibility === 'open' ? Hash : Lock
     // One agent runs a space: its DRI when it is autonomous and has one, else its own agent (harbor spec §5 Autonomous spaces).
     const runner = space.autonomous && space.dri ? space.dri : space.agentId
+    const [all, setAll] = useState(false)
+    // The agents that run the space sort first (lib/spaces-agents-chart.ts), so they are always among the ones shown.
+    const shown = all || pod.agents.length <= BOX_ROWS + 1 ? pod.agents : pod.agents.slice(0, BOX_ROWS)
+    const hidden = pod.agents.length - shown.length
     return (
         <div data-slot="agents-chart-box" className="w-[264px] overflow-hidden rounded-lg border border-border bg-background text-left">
             {reportsTo && (
@@ -130,9 +147,17 @@ function PodBox({ pod, offline, canOpen, onOpenAgent, onOpenSpace, onOpenSpaceSe
             </div>
             {pod.agents.length > 0 ? (
                 <ul className="px-1.5 pb-1.5">
-                    {pod.agents.map((agent) => (
-                        <li key={agent.member.id}><AgentRow agent={agent} runs={agent.member.id === runner} offline={offline(agent.member)} {...(canOpen(agent.member) ? { onOpen: () => onOpenAgent(agent.member.id) } : {})} /></li>
+                    {shown.map((agent) => (
+                        <li key={agent.member.id}><AgentRow agent={agent} runs={agent.member.id === runner} hot={hot} onHot={onHot} offline={offline(agent.member)} {...(canOpen(agent.member) ? { onOpen: () => onOpenAgent(agent.member.id) } : {})} /></li>
                     ))}
+                    {(hidden > 0 || all) && (
+                        <li className="px-1.5 pt-1">
+                            {/* The agent pointed at may be one of those not shown: the button says it is in here. */}
+                            <TextButton onClick={() => setAll(!all)} aria-expanded={all} className={cn('text-sm', !all && hot !== null && pod.agents.slice(BOX_ROWS).some((a) => a.member.id === hot) && 'font-semibold')}>
+                                {all ? 'Show fewer' : `Show all ${pod.agents.length}`}
+                            </TextButton>
+                        </li>
+                    )}
                 </ul>
             ) : (
                 <p className="px-3 pb-3 text-sm text-muted-foreground">No agents here.</p>
@@ -142,8 +167,11 @@ function PodBox({ pod, offline, canOpen, onOpenAgent, onOpenSpace, onOpenSpaceSe
 }
 
 /** One agent: its face, its name, what it is here, and whose reports it hears. */
-function AgentRow({ agent, runs = false, offline, onOpen }: { agent: PodAgent; runs?: boolean; offline: boolean; onOpen?: () => void }) {
-    const { member, role, from, hears } = agent
+function AgentRow({ agent, runs = false, hot, onHot, offline, onOpen }: { agent: PodAgent; runs?: boolean; hot: string | null; onHot: (agentId: string | null) => void; offline: boolean; onOpen?: () => void }) {
+    const { member, role, from, hears, alsoIn } = agent
+    // Only an agent in several spaces has other rows to find.
+    const point = alsoIn.length > 0 ? { onMouseEnter: () => onHot(member.id), onMouseLeave: () => onHot(null), onFocus: () => onHot(member.id), onBlur: () => onHot(null) } : {}
+    const same = hot === member.id
     const what = [
         // Where it is from says more than what it runs on, for another space's agent; and a space's own agent runs on Rowboat, which its tag already says.
         from !== undefined ? `From ${from?.name ?? 'another space'}`
@@ -162,11 +190,14 @@ function AgentRow({ agent, runs = false, offline, onOpen }: { agent: PodAgent; r
                 </span>
                 <span className="block truncate text-sm text-muted-foreground">{what}</span>
                 {hears.length > 0 && <span className="block truncate text-sm text-foreground">Hears {hears.join(', ')}</span>}
+                {/* Two names fit a row; the rest are counted, and all of them are in the tooltip. */}
+                {alsoIn.length > 0 && <span className="block truncate text-sm text-muted-foreground" title={`Also in ${alsoIn.join(', ')}`}>Also in {alsoIn.slice(0, 2).join(', ')}{alsoIn.length > 2 ? ` +${alsoIn.length - 2}` : ''}</span>}
             </span>
         </>
     )
-    const layout = 'flex w-full items-center gap-2.5 rounded-md px-1.5 py-1.5 text-left'
+    const layout = cn('flex w-full items-center gap-2.5 rounded-md px-1.5 py-1.5 text-left transition-opacity', same && 'bg-link/10 ring-1 ring-link/40')
+    const marks = { 'data-dim': hot !== null && !same ? 'true' : undefined, 'data-same': same ? 'true' : undefined }
     return onOpen
-        ? <RowButton onClick={onOpen} aria-label={`Open ${member.displayName}`} className={layout}>{body}</RowButton>
-        : <div className={layout}>{body}</div>
+        ? <RowButton onClick={onOpen} aria-label={`Open ${member.displayName}`} className={layout} {...marks} {...point}>{body}</RowButton>
+        : <div className={layout} {...marks} {...point}>{body}</div>
 }
