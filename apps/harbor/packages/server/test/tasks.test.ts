@@ -379,6 +379,31 @@ describe('reading tasks', () => {
     expect(ids).not.toContain(notYet.task.id);
   });
 
+  it('everyone’s tasks are the live ones in every space I am in, whoever has them', async () => {
+    const hers = await create({ title: 'Priya has this one' });
+    await update(hers.task.id, { assignee: 'priya' });
+    const noOnes = await create({ title: 'No one has this' });
+    const finished = await create({ title: 'Finished by Tushar', assignee: 'tushar' });
+    await update(finished.task.id, { status: 'done', result: 'ok' }, tushar());
+    const elsewhere = (await arjun().post('/v1/spaces', { name: 'Arjun alone', visibility: 'private' })).body.space.id as string;
+    const hidden = await create({ title: 'Where Tushar is not' }, arjun(), elsewhere);
+
+    const all = routes.allTasks.response.parse((await tushar().get('/v1/tasks/all')).body).tasks.map((t) => t.id);
+    expect(all).toEqual(expect.arrayContaining([hers.task.id, noOnes.task.id]));
+    expect(all).not.toContain(finished.task.id);
+    expect(all).not.toContain(hidden.task.id);
+    expect(routes.allTasks.response.parse((await arjun().get('/v1/tasks/all')).body).tasks.map((t) => t.id)).toContain(hidden.task.id);
+
+    // An archived space's tasks are left off.
+    expect((await arjun().post(`/v1/spaces/${elsewhere}/archive`, { actingMode: 'direct' })).status).toBe(200);
+    expect(routes.allTasks.response.parse((await arjun().get('/v1/tasks/all')).body).tasks.map((t) => t.id)).not.toContain(hidden.task.id);
+
+    // The agent face reads the same list by leaving the space out.
+    const agents = await call<{ tasks: Task[] }>(scoutTools, 'list_tasks', {});
+    expect(agents.tasks.map((t) => t.id)).toEqual(expect.arrayContaining([hers.task.id, noOnes.task.id]));
+    expect(agents.tasks.map((t) => t.id)).not.toContain(finished.task.id);
+  });
+
   it('is for who can read the space, and writing is for members', async () => {
     const outsider = as('dev-outsider');
     const { task } = await create({ title: 'Members only' });

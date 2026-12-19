@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Archive, Bell, CheckCheck, ListFilter, RefreshCw } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { messageUrl } from '@x/shared/dist/spaces.js'
@@ -49,6 +49,11 @@ import { List } from '@/components/kit/list'
 // page's kind, space and people filters are the Filter menu. The pills are
 // All, Unread, Needs you, Agent updates and Archived: FYI went (in a list of
 // everything it was nearly everything), and "Unread only" was a switch.
+//
+// The Messages tab since 2026-12-19 (Arjun in rowboat, "common cal and
+// tasks"): the page gained a calendar and a task list across every space, as
+// tabs (activity-tabs.tsx), and this list is the first. The pills, the Filter
+// menu and Mark all read are this tab's alone.
 
 type Tab = ActivityTab
 const EMPTY_TAB: Record<Exclude<Tab, 'all'>, { title: string; body: string }> = {
@@ -164,10 +169,12 @@ function useActivityPage(orgId: string, key: 'all' | 'unread', wanted: boolean, 
     return { page, loading, more, error, load, loadMore }
 }
 
-export function ActivityView({ org, active = true, onOpenMessage }: {
+export function ActivityView({ org, active = true, tabs: sectionTabs, onOpenMessage }: {
     org: OrgWithSpaces
     /** False while kept mounted but hidden — no marking seen, no reloads. */
     active?: boolean
+    /** The Activity page's tabs (ActivityTabs, 2026-12-19): this list is its Messages tab. */
+    tabs?: ReactNode
     onOpenMessage: (target: ActivityTarget) => void
 }) {
     const cache = activityFor(org.id)
@@ -350,6 +357,7 @@ export function ActivityView({ org, active = true, onOpenMessage }: {
         <Page
             label="Activity"
             title="Activity"
+            tabs={sectionTabs}
             description="Every conversation you’re in, newest first."
             actions={<>
                 <IconButton variant="ghost" size="lg" onClick={() => void Promise.all([current.load(), refreshMyThreads(org.id), loadArchived()])} tooltip="Refresh" label="Refresh">

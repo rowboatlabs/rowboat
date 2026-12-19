@@ -9,7 +9,7 @@ const feeds = vi.hoisted(() => ({ listeners: [] as Array<(event: unknown) => voi
 vi.mock('@/lib/spaces-feed', () => ({ subscribeSpacesFeed: (listener: (event: unknown) => void) => { feeds.listeners.push(listener); return () => {} } }))
 vi.mock('@/lib/spaces-access', () => ({ canActInSpace: () => true, isSpaceArchived: () => false }))
 
-import { resetMyTasks, tasksBySpace, useMyTasks } from './spaces-my-tasks'
+import { resetMyTasks, tasksBySpace, useAllTasks, useMyTasks } from './spaces-my-tasks'
 import { resetTaskStore, useKnownTask, useTaskRefs } from './spaces-tasks'
 
 const task = (id: string, spaceId = 'S1', patch: Partial<spaces.Task> = {}): spaces.Task => ({
@@ -53,6 +53,24 @@ describe('useMyTasks', () => {
         await act(async () => { await vi.advanceTimersByTimeAsync(600) })
         await waitFor(() => expect(result.current.tasks.map((t) => t.id)).toEqual(['two', 'one']))
         expect(invoke).toHaveBeenCalledTimes(2)
+    })
+
+    it('everyone’s tasks are a list of their own, asked of their own channel and again when a task moves', async () => {
+        answer = { tasks: [task('mine')], refs: [] }
+        const mine = renderHook(() => useMyTasks('org-a'))
+        await waitFor(() => expect(mine.result.current.loaded).toBe(true))
+        answer = { tasks: [task('mine'), task('theirs', 'S2', { assignee: 'gagan' })], refs: [] }
+        const all = renderHook(() => useAllTasks('org-a'))
+        await waitFor(() => expect(all.result.current.tasks.map((t) => t.id)).toEqual(['mine', 'theirs']))
+        expect(invoke).toHaveBeenCalledWith('spaces:allTasks', { orgId: 'org-a' })
+        expect(mine.result.current.tasks.map((t) => t.id)).toEqual(['mine'])
+        // Not asked for until it is looked at.
+        expect(renderHook(() => useAllTasks(null)).result.current).toEqual({ tasks: [], loaded: false })
+
+        invoke.mockClear()
+        act(() => emit({ kind: 'event', spaceId: 'S2', event: { type: 'task', task: task('theirs', 'S2'), action: 'updated', by: { memberId: 'gagan', actingMode: 'direct' } } }))
+        await act(async () => { await vi.advanceTimersByTimeAsync(600) })
+        expect((invoke.mock.calls as unknown as string[][]).map((call) => call[0]).sort()).toEqual(['spaces:allTasks', 'spaces:myTasks'])
     })
 
     it('is an empty list, never an error, against a Harbor with no such route', async () => {

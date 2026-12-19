@@ -19,7 +19,7 @@ import { spaces } from '@x/shared'
 import { SpacesNavGroup } from '@/components/spaces/nav-history'
 import { Button, IconButton, TextButton } from '@/components/kit/button'
 import { openServerDialog } from '@/lib/server-dialog'
-import { type OrgView } from '@/lib/spaces-navigation'
+import { activitySectionOf, type ActivitySection, type OrgView } from '@/lib/spaces-navigation'
 import { AgentsView } from '@/components/spaces/agents-view'
 import { FileColumn, FileTree, TrashDialog, UploadFilesDialog } from '@/components/spaces/files-tab'
 import { setFilesFolder } from '@/lib/spaces-files-browse'
@@ -36,7 +36,9 @@ import { SpaceInvocationsProvider } from '@/components/spaces/invocation-lines'
 import { useSpaceInvocations } from '@/hooks/use-space-invocations'
 import { SelectionCopy } from '@/components/spaces/selection-copy'
 import { ActivityView, type ActivityTarget } from '@/components/spaces/activity-view'
-import { MyTasksView } from '@/components/spaces/my-tasks-view'
+import { ActivityTasks } from '@/components/spaces/activity-tasks'
+import { ActivityCalendar } from '@/components/spaces/activity-calendar'
+import { ActivityTabs } from '@/components/spaces/activity-tabs'
 import { ChartView } from '@/components/spaces/chart-view'
 import { SpaceTasksView } from '@/components/spaces/space-tasks-view'
 import { SpaceRail } from '@/components/spaces/space-rail'
@@ -163,7 +165,8 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
     /** Your threads across the org, sessions among them (2026-11-05); absent = no row. */
     /** The org chart (2026-12-01), opened from a chart proposal's card; no longer a sidebar row (2026-12-07). */
     onOpenChart?: (orgId: string) => void
-    onOpenActivity?: (orgId: string) => void
+    /** The Activity page, on one of its tabs (2026-12-19, "common cal and tasks"): Messages unless named. */
+    onOpenActivity?: (orgId: string, section?: ActivitySection) => void
     /**
      * False while the view is kept mounted but hidden (the app shows another
      * section). Gates presence and read marks — a hidden pane must not report
@@ -225,6 +228,11 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
     // with no selection, and a new account has nothing to land on (found the same
     // evening: a wall that said "start a chat from the sidebar" with no sidebar).
     const selectedOrg = selection ? (orgs.find((o) => o.id === selection.orgId) ?? null) : (orgs[0] ?? null)
+    // The Activity page's tabs (2026-12-19, "common cal and tasks"): each of its three pages draws this row.
+    const activitySection = activitySectionOf(selection?.view)
+    const activityTabs = selectedOrg && activitySection && onOpenActivity
+        ? <ActivityTabs value={activitySection} onChange={(next) => onOpenActivity(selectedOrg.id, next)} />
+        : undefined
     const joinedSpace = selection && selectedOrg ? findSpace(selectedOrg, selection.spaceId) : undefined
     const directory = useSpaceDirectory(selectedOrg?.id ?? null, active && !!selection?.spaceId && !joinedSpace)
     const discovered = directory.entries.find(e => e.space.id === selection?.spaceId)
@@ -350,7 +358,7 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
                 }}
                 selectedThreadId={selectedSpace && railSelection.kind === 'thread' && railSelection.focus ? railSelection.rootMessageId : undefined}
                 onOpenAgents={onOpenAgents} agentsActive={selection?.view === 'agents'}
-                onOpenActivity={onOpenActivity} activityActive={selection?.view === 'activity' || selection?.view === 'threads'}
+                onOpenActivity={onOpenActivity} activityActive={activitySectionOf(selection?.view) !== null}
                 open={railPinned}
                 onTogglePin={toggleRailPin}
                 peekRef={railPeekRef}
@@ -397,16 +405,21 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
             ) : selection?.view === 'agents' ? (
                 <AgentsView key={selectedOrg.id} org={selectedOrg} />
             ) : selection?.view === 'tasks' ? (
-                <MyTasksView key={selectedOrg.id} org={selectedOrg} active={active}
+                // The Activity page's Tasks tab (2026-12-19); it was the My tasks page, and its links land here.
+                <ActivityTasks key={selectedOrg.id} org={selectedOrg} active={active} tabs={activityTabs}
                     onOpenTask={(spaceId, taskId) => onSwitchSpace(selectedOrg.id, spaceId, { kind: 'tasks', taskId })}
                     onOpenSpaceTasks={(spaceId) => onSwitchSpace(selectedOrg.id, spaceId, { kind: 'tasks' })} />
+            ) : selection?.view === 'calendar' ? (
+                <ActivityCalendar key={selectedOrg.id} org={selectedOrg} active={active} tabs={activityTabs}
+                    onOpenEntry={(spaceId, entryId) => onSwitchSpace(selectedOrg.id, spaceId, { kind: 'calendar', entryId })}
+                    onOpenThread={(spaceId, rootMessageId) => onSwitchSpace(selectedOrg.id, spaceId, { kind: 'thread', rootMessageId, focus: true })} />
             ) : selection?.view === 'chart' ? (
                 <ChartView key={selectedOrg.id} org={selectedOrg} active={active}
                     onOpenSpace={(spaceId, rail) => onSwitchSpace(selectedOrg.id, spaceId, rail)}
                     onOpenAgents={onOpenAgents ? () => onOpenAgents(selectedOrg.id) : undefined} />
             ) : (selection?.view === 'activity' || selection?.view === 'threads') && onOpenMessage ? (
                 // `threads` was the Threads page (2026-11-05); its threads are rows of Activity since 2026-12-18, and old links land here.
-                <ActivityView org={selectedOrg} active={active} onOpenMessage={onOpenMessage} />
+                <ActivityView org={selectedOrg} active={active} tabs={activityTabs} onOpenMessage={onOpenMessage} />
             ) : (
                 <div className="flex flex-1 items-center justify-center p-8 text-base text-muted-foreground">
                     {selectedOrg.error ? 'This server is unreachable. Retry or sign in from the server options.' : <Button variant="outline" onClick={() => onOpenBrowse?.(selectedOrg.id)}>Browse spaces</Button>}

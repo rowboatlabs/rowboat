@@ -2848,6 +2848,18 @@ export class PgStore implements Store {
     return rows.map((r) => r.data);
   }
 
+  async listCalendarEntriesIn(spaceIds: string[], onOrAfter: string, before: string): Promise<CalendarEntry[]> {
+    if (spaceIds.length === 0) return [];
+    const rows = await this.sql.query<{ data: CalendarEntry }>(
+      `select data from calendar_entries
+       where space_id = any($1::text[]) and not deleted and starts < $3
+         and case when repeats then repeats_until is null or repeats_until >= $2 else ends >= $2 end
+       order by starts, id`,
+      [spaceIds, onOrAfter, before],
+    );
+    return rows.map((r) => r.data);
+  }
+
   async listCalendarEntriesByIds(spaceId: string, ids: string[]): Promise<CalendarEntry[]> {
     if (ids.length === 0) return [];
     const rows = await this.sql.query<{ data: CalendarEntry }>('select data from calendar_entries where space_id = $1 and id = any($2::text[])', [spaceId, ids]);
@@ -2907,6 +2919,15 @@ export class PgStore implements Store {
          and ((assignee = $1 and status not in ('done', 'cancelled')) or (reviewer = $1 and status = 'in_review'))
        order by id desc limit $3`,
       [memberId, spaceIds, limit],
+    );
+    return rows.map((r) => r.data);
+  }
+
+  async listLiveTasks(spaceIds: string[], limit: number): Promise<Task[]> {
+    if (spaceIds.length === 0) return [];
+    const rows = await this.sql.query<{ data: Task }>(
+      `select data from tasks where space_id = any($1::text[]) and status not in ('done', 'cancelled') order by id desc limit $2`,
+      [spaceIds, limit],
     );
     return rows.map((r) => r.data);
   }

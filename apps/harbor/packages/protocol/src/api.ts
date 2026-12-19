@@ -1934,6 +1934,19 @@ export const routes = {
     response: z.object({ entries: z.array(CalendarEntry), occurrences: z.array(CalendarOccurrence) }),
   },
   /**
+   * One calendar of every space the member is in (2026-12-19, "common cal and
+   * tasks" in rowboat, Arjun: "calendar and tasks across all channels"):
+   * `listCalendarEntries` over all of them at once, each entry naming its
+   * space. Spaces they are in, direct messages included, and not archived
+   * ones: an open space they have not joined is not on it.
+   */
+  allCalendarEntries: {
+    method: 'GET',
+    path: '/v1/calendar',
+    query: z.object({ from: z.iso.datetime({ offset: true }), to: z.iso.datetime({ offset: true }) }),
+    response: z.object({ entries: z.array(CalendarEntry), occurrences: z.array(CalendarOccurrence) }),
+  },
+  /**
    * Put an entry on the space's calendar. Any member may, and may tag any
    * members of the space. Tagging someone other than yourself tells them:
    * Harbor posts the entry's card as you, mentioning them, as a new root, or
@@ -2058,6 +2071,17 @@ export const routes = {
   myTasks: {
     method: 'GET',
     path: '/v1/tasks',
+    response: z.object({ tasks: z.array(Task), refs: z.array(TaskRefInfo) }),
+  },
+  /**
+   * Everyone's tasks that are still to be done (not done or cancelled), in
+   * every space the member is in, newest first, at most TASK_LIST_MAX
+   * (2026-12-19, "common cal and tasks" in rowboat): `myTasks` without the
+   * "mine". The same spaces as `allCalendarEntries`.
+   */
+  allTasks: {
+    method: 'GET',
+    path: '/v1/tasks/all',
     response: z.object({ tasks: z.array(Task), refs: z.array(TaskRefInfo) }),
   },
   // --- autonomous spaces and the chart (2026-12-02, "autonomous channels") --------

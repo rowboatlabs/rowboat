@@ -12,7 +12,9 @@ import { cn } from '@/lib/utils'
 // className carries layout only; kit.test.ts enforces it.
 //
 //   Page          a whole page: the header in the page's column, a filter row, the
-//                 body (2026-12-10); PageColumn lines a row up with that column
+//                 body (2026-12-10); PageColumn lines a row up with that column.
+//                 `tabs` is a row of the kit's Tabs between the two, for a page
+//                 that is several (2026-12-19: Activity's Messages, Calendar, Tasks)
 //   PageHeader    a page's title (text-3xl), its count, one line on what the page
 //                 is, and the buttons at its right; only Page draws it
 //   PaneHeader    the bar at the top of a pane, at one of two heights
@@ -74,7 +76,7 @@ export function PageColumn({ width, className, ...props }: ComponentProps<'div'>
  * in the column (`fill`: a board, a calendar, which scroll themselves), or fills
  * it edge to edge (`bleed`: a canvas, a graph).
  */
-export function Page({ label, title, count, description, actions, toolbar, width, body = 'scroll', scrollRef, onScroll, className, children, ...props }: Omit<ComponentProps<'section'>, 'title' | 'onScroll'> & {
+export function Page({ label, title, count, description, actions, tabs, toolbar, width, body = 'scroll', scrollRef, onScroll, className, children, ...props }: Omit<ComponentProps<'section'>, 'title' | 'onScroll'> & {
     /** The page's name for a screen reader; the title, when that is text. */
     label?: string
     title: ReactNode
@@ -82,6 +84,8 @@ export function Page({ label, title, count, description, actions, toolbar, width
     description?: ReactNode
     /** Buttons at the title's right. */
     actions?: ReactNode
+    /** The page's own tabs, under the title and above the filter row. */
+    tabs?: ReactNode
     /** The filter row under the title. */
     toolbar?: ReactNode
     width?: 'list' | 'narrow'
@@ -97,7 +101,8 @@ export function Page({ label, title, count, description, actions, toolbar, width
             className={cn('flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background', className)}>
             <div className={cn(pageColumn({ width }), 'shrink-0 pt-8 sm:pt-10')}>
                 <PageHeader title={title} count={count} description={description} actions={actions} />
-                {toolbar && <div className="mt-6 flex flex-wrap items-center gap-3">{toolbar}</div>}
+                {tabs && <div className="mt-4">{tabs}</div>}
+                {toolbar && <div className={cn('flex flex-wrap items-center gap-3', tabs ? 'mt-4' : 'mt-6')}>{toolbar}</div>}
             </div>
             {body === 'scroll' ? (
                 <div ref={scrollRef} onScroll={onScroll} data-slot="page-body" className="mt-4 min-h-0 flex-1 overflow-y-auto">

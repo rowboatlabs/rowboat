@@ -4824,6 +4824,11 @@ export const ipcSchemas = {
     req: z.object({ orgId: z.string(), spaceId: z.string(), from: z.string(), to: z.string() }),
     res: z.object({ entries: z.array(z.custom<SpacesTypes.CalendarEntry>()), occurrences: z.array(z.custom<SpacesTypes.CalendarOccurrence>()) }),
   },
+  // One calendar of every space the member is in (harbor allCalendarEntries, 2026-12-19, "common cal and tasks").
+  'spaces:allCalendar': {
+    req: z.object({ orgId: z.string(), from: z.string(), to: z.string() }),
+    res: z.object({ entries: z.array(z.custom<SpacesTypes.CalendarEntry>()), occurrences: z.array(z.custom<SpacesTypes.CalendarOccurrence>()) }),
+  },
   'spaces:createCalendarEntry': {
     req: z.object({
       orgId: z.string(),
@@ -4918,6 +4923,11 @@ export const ipcSchemas = {
     res: z.custom<SpacesTaskWrite & { taken: boolean }>(),
   },
   'spaces:myTasks': {
+    req: z.object({ orgId: z.string() }),
+    res: z.custom<SpacesTaskList>(),
+  },
+  // Everyone's tasks still to be done, in every space the member is in (harbor allTasks, 2026-12-19, "common cal and tasks").
+  'spaces:allTasks': {
     req: z.object({ orgId: z.string() }),
     res: z.custom<SpacesTaskList>(),
   },

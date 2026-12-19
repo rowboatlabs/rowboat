@@ -1248,6 +1248,12 @@ export class SpacesClient {
 
   // --- the space calendar (api.ts, 2026-11-28) ---
 
+  /** One calendar of every space the member is in (api.ts allCalendarEntries, 2026-12-19). */
+  async allCalendarEntries(from: string, to: string): Promise<{ entries: CalendarEntry[]; occurrences: CalendarOccurrence[] }> {
+    const qs = new URLSearchParams({ from, to });
+    return this.request('GET', `${routes.allCalendarEntries.path}?${qs.toString()}`, routes.allCalendarEntries.response);
+  }
+
   /** The entries that happen in [from, to) and each time they do (api.ts listCalendarEntries). */
   async listCalendarEntries(spaceId: string, from: string, to: string): Promise<{ entries: CalendarEntry[]; occurrences: CalendarOccurrence[] }> {
     const qs = new URLSearchParams({ from, to });
@@ -1297,6 +1303,11 @@ export class SpacesClient {
   /** Take a task no one has (api.ts takeTask): `taken` false means another member has it, which is an outcome and not an error. */
   async takeTask(spaceId: string, taskId: string): Promise<TaskTakeResult> {
     return this.request('POST', this.space(spaceId, `/tasks/${encodeURIComponent(taskId)}/take`), routes.takeTask.response, { actingMode: 'direct' });
+  }
+
+  /** Everyone's tasks still to be done, in every space the member is in (api.ts allTasks, 2026-12-19). */
+  async allTasks(): Promise<{ tasks: Task[]; refs: TaskRefInfo[] }> {
+    return this.request('GET', routes.allTasks.path, routes.allTasks.response);
   }
 
   /** The member's own live tasks, and the ones waiting for their review, in every space they are in (api.ts myTasks). */
