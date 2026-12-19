@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Bot, Hash, MoreHorizontal, Pencil, Plus, Sparkles } from 'lucide-react'
+import { Bot, Hash, MoreHorizontal, Pencil, Plus } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { Input } from '@/components/kit/input'
 import { Segmented } from '@/components/kit/segmented'
@@ -151,7 +151,7 @@ export function AgentsView({ org, onOpenSpace, onOpenSpaceSettings, onMessageAge
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end" className="w-56">
                             <DropdownMenuItem onSelect={() => setDialog({ name: 'choose' })}><Bot className="size-3.5" /> {creates ? 'Create agent' : 'New agent'}</DropdownMenuItem>
-                            <DropdownMenuItem onSelect={() => setNewSpace(true)}><Sparkles className="size-3.5" /> New autonomous space</DropdownMenuItem>
+                            <DropdownMenuItem onSelect={() => setNewSpace(true)}><Hash className="size-3.5" /> New autonomous space</DropdownMenuItem>
                         </DropdownMenuContent>
                     </DropdownMenu>
                     {layout === 'list' && (
