@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useMemo, useState } from 'react'
 import { FolderOpen, X } from 'lucide-react'
 import { DocumentFileViewer } from './document-file-viewer'
 import { FileViewerSourceContext } from './file-viewer-source'
@@ -24,23 +24,21 @@ export function LocalFilePreview({ path, onClose }: { path: string; onClose: () 
 /**
  * The viewer alone, for a caller with its own chrome: the email reader's
  * attachment preview (2026-12-19) steps through a thread's files in one.
+ * Key it by path: it loads once per mount.
  */
 export function LocalFilePreviewBody({ path, onLoaded }: { path: string; onLoaded?: (file: Preview) => void }) {
   const [file, setFile] = useState<Preview | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const onLoadedRef = useRef(onLoaded)
-  onLoadedRef.current = onLoaded
+  const loaded = useEffectEvent((file: Preview) => onLoaded?.(file))
   useEffect(() => {
     let cancelled = false
     let url: string | undefined
-    setFile(null)
-    setError(null)
     const release = (url: string) => { void window.ipc.invoke('shell:releaseFilePreview', { url }).catch(() => {}) }
     void window.ipc.invoke('shell:previewFile', { path }).then((file) => {
       if (cancelled) { release(file.url); return }
       url = file.url
       setFile(file)
-      onLoadedRef.current?.(file)
+      loaded(file)
     }).catch((error) => { if (!cancelled) setError(error instanceof Error ? error.message : 'Could not open file') })
     return () => { cancelled = true; if (url) release(url) }
   }, [path])
