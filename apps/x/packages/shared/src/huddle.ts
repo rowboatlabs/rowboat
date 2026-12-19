@@ -99,6 +99,12 @@ export const HuddleTurnRequest = z.object({
     backend: z.boolean().optional(),
     /** Set in a call with the manager (exp/huddle-manager): the agents it asks and hands work to. */
     team: z.array(HuddleTeamMember).optional(),
+    /**
+     * A group huddle (2026-12-17, Arjun: "huddle with multiple agents at once … manually focussing on an
+     * agent when talking"): the team is the agents the person picked, with no manager, and this is the one
+     * they are talking to now. A question or task that names no agent goes to it.
+     */
+    focus: z.string().optional(),
 });
 export type HuddleTurnRequest = z.infer<typeof HuddleTurnRequest>;
 

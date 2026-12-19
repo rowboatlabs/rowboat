@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
 import type { HuddleLine, HuddleLiveTask, HuddleTeamMember } from '@x/shared/dist/huddle.js'
 import { liveHistory, liveInstructions, liveOpener, withNames } from '@x/spaces-client/dist/huddle-live.js'
-import { callState } from '@x/spaces-client/dist/huddle-tools.js'
+import { addressedMember, callState } from '@x/spaces-client/dist/huddle-tools.js'
 import { HuddleStage, type HuddleStatusName } from '@/components/spaces/huddle-stage'
 import { useHuddleLive, type LiveServerEvent } from '@/hooks/use-huddle-live'
 import { answerLine, named, useHuddleWork, type HuddleAnswer, type HuddleCheck } from '@/hooks/use-huddle-work'
@@ -56,7 +56,7 @@ const median = (xs: readonly number[]) => {
     return s.length > 0 ? `${s[Math.floor(s.length / 2)]}ms` : '–'
 }
 
-export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, keyterms, voice, team, warm, onHangUp, endRef }: {
+export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, keyterms, voice, team, group, warm, onHangUp, endRef }: {
     orgId: string
     /** Where lookups look; absent, the backend has none. */
     spaceId?: string
@@ -69,6 +69,8 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, k
     voice?: string
     /** A call with the manager (exp/huddle-manager): the agents it asks and hands work to. */
     team?: readonly HuddleTeamMember[]
+    /** A group huddle (2026-12-17): `team` is the agents the person picked, one in focus at a time, and no manager. */
+    group?: boolean
     /** False for someone else's agent: it isn't woken when the call starts. */
     warm?: boolean
     /** `dropped`: titles taken off the list, so they aren't suggested again. */
@@ -120,7 +122,11 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, k
     // Handovers being worked on, by turn: which handover, when it came, and whether a quick result was told (phase 2).
     const activeRef = useRef(new Map<string, { handover: { id: string; gen: number }; at: number; told: boolean }>())
     // Told once, at the start: GPT-Live's instructions can't change during a call.
-    const instructions = useMemo(() => liveInstructions(agentName, briefing, keyterms, !!team?.length), [agentName, briefing, keyterms, team])
+    const instructions = useMemo(() => liveInstructions(agentName, briefing, keyterms, group ? 'group' : !!team?.length), [agentName, briefing, keyterms, team, group])
+    // Who they are talking to on a group huddle: the first agent picked, until they tap or call on another.
+    const [focus, setFocus] = useState(group ? team?.[0]?.id : undefined)
+    const focusRef = useRef(focus)
+    const focused = group ? team?.find((m) => m.id === focus) : undefined
     const backendBriefing = useMemo(() => withNames(briefing, keyterms), [briefing, keyterms])
 
     const syncLines = useCallback(() => {
@@ -168,7 +174,7 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, k
             hangUpRef.current()
         })()
     }, [])
-    const work = useHuddleWork({ orgId, agentId, agentName, ...(team ? { team } : {}), ...(warm === false ? { warm } : {}), linesRef, endedRef, onAnswer: (a) => answerArrivedRef.current(a), onDoing, onEndCall })
+    const work = useHuddleWork({ orgId, agentId, agentName, ...(team ? { team } : {}), ...(focus ? { focus } : {}), ...(warm === false ? { warm } : {}), linesRef, endedRef, onAnswer: (a) => answerArrivedRef.current(a), onDoing, onEndCall })
     const { turnState, onEvent: onToolEvent, stopAll, tasksRef, droppedRef, checksRef } = work
 
     /** A handover: work out what was asked, do it, and send back what to say. */
@@ -244,6 +250,8 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, k
                 // The first call opens the standup (2026-12-03); one after a dropped connection goes on where it was.
                 if (!openedRef.current) {
                     openedRef.current = true
+                    const first = team?.find((m) => m.id === focusRef.current)
+                    if (group && first) liveRef.current?.send({ type: 'session.thinking.append', delegation_id: null, content: focusNote(first.name, 'start') })
                     liveRef.current?.send({ type: 'session.commentary.append', delegation_id: null, content: liveOpener() })
                 }
                 setStarted(true)
@@ -283,7 +291,34 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, k
                 return
             }
         }
-    }, [syncLines])
+    }, [syncLines, group, team])
+
+    /**
+     * Moves a group huddle's focus to another agent (2026-12-17): by a tap, when the new agent says a short
+     * hello as itself; or by name, when what they said is already on its way to it.
+     */
+    const moveFocus = useCallback((id: string, how: 'tap' | 'voice') => {
+        const to = team?.find((m) => m.id === id)
+        if (!group || !to || id === focusRef.current || endedRef.current) return
+        focusRef.current = id
+        setFocus(id)
+        tell(how === 'tap' ? 'commentary' : 'thinking', focusNote(to.name, how))
+    }, [group, team, tell])
+    // Calling on an agent by name moves the focus to it: checked on each line of theirs until its opening words settle.
+    const addressCheckedRef = useRef(-1)
+    useEffect(() => {
+        if (!group || !team) return
+        const i = lines.findLastIndex((l) => l.who === 'you')
+        if (i < 0 || i === addressCheckedRef.current) return
+        const text = lines[i]!.text
+        const to = addressedMember(team, text)
+        if (to) {
+            addressCheckedRef.current = i
+            moveFocus(to.id, 'voice')
+        } else if (text.trim().split(/\s+/).length >= 8) {
+            addressCheckedRef.current = i
+        }
+    }, [lines, group, team, moveFocus])
 
     // Read once: the voice is the one picked before the call, whatever changes after.
     const [voiceForCall] = useState(voice)
@@ -481,8 +516,9 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, k
 
     return (
         <HuddleStage
-            agentId={agentId}
-            agentName={agentName}
+            agentId={focused?.id ?? agentId}
+            agentName={focused?.name ?? agentName}
+            {...(group && team && focused ? { group: { members: team, focus: focused.id, onFocus: (id: string) => moveFocus(id, 'tap') } } : {})}
             status={status}
             reconnecting={reconnecting}
             step={live.step}
@@ -505,6 +541,13 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, k
             onHangUp={hangUp}
         />
     )
+}
+
+/** What the voice is told when a group huddle's focus is set or moves. */
+function focusNote(name: string, how: 'start' | 'tap' | 'voice'): string {
+    if (how === 'start') return `Focus: they are talking to ${name} first. Speak as ${name} until a note says focus moved.`
+    const by = how === 'tap' ? 'They tapped' : 'They called on'
+    return `Focus moved: ${by} ${name}. From now on you are ${name}: speak as ${name}, in the first person, and what they ask or agree to is for ${name} unless they name another.${how === 'tap' ? ` Say a short hello as ${name}, a few words, unless you're mid-answer; then carry on as ${name}.` : ' Answer what they just said as ' + name + '.'}`
 }
 
 /** The call's delays and cost, for measuring against the classic voice: numbers only, never what was said. */

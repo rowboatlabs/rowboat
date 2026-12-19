@@ -214,3 +214,34 @@ export function cleanKeyterms(terms: readonly string[]): string[] {
     }
     return out
 }
+
+// A group huddle (2026-12-17, Arjun: "huddle with multiple agents at once, in a single huddle"): the
+// agents the person picked, each with its own briefing, on one call with one voice that speaks for the
+// agent in focus. No manager: the team is just them.
+const MAX_GROUP_BRIEFING_CHARS = 36_000
+
+/** The call's name for a group: "Atlas and Nova", "Atlas, Nova and Sparta". */
+export function huddleGroupName(agents: ReadonlyArray<{ name: string }>): string {
+    const names = agents.map((a) => a.name)
+    return names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
+}
+
+/** The picked agents as a team, with what each is for from its briefing's first line. */
+export function huddleGroupTeam(agents: ReadonlyArray<{ id: string; name: string; briefing: string; owner?: string }>): HuddleTeamMember[] {
+    return agents.map((a) => {
+        const who = /^Who you are: (.+)$/m.exec(a.briefing)?.[1]?.trim()
+        return { id: a.id, name: a.name, about: (who ?? 'one of their agents').slice(0, 200), ...(a.owner ? {} : { mine: true }) }
+    })
+}
+
+/** One briefing for the whole group: each agent's own, said about it rather than to it, cut to share the room. */
+export function buildGroupBriefing(agents: ReadonlyArray<{ name: string; briefing: string; owner?: string }>): string {
+    const each = Math.floor(MAX_GROUP_BRIEFING_CHARS / Math.max(1, agents.length))
+    const about = (briefing: string) => briefing.trim()
+        .replace(/^Who you are:/m, 'Who it is:')
+        .replace(/^What you can reach:/m, 'What it can reach:')
+        .replace(/\bYour instructions:/, 'Its instructions:')
+        .slice(0, each)
+    const head = `On this call: ${huddleGroupName(agents)}, the person's agents, together. One is in focus at a time; you speak as that one. Each one's own briefing follows.`
+    return [head, ...agents.map((a) => `## ${a.name}${a.owner ? ` (${a.owner}'s)` : ''}\n${about(a.briefing)}`)].join('\n\n')
+}
