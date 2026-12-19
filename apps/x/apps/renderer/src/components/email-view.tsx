@@ -18,6 +18,7 @@ import { SnippetPalette } from '@/components/email-snippet-palette'
 import { SnoozePicker } from '@/components/email-snooze-picker'
 import { createPendingThreadActions, neighbourAfterRemoval, UNDO_WINDOW_MS, type PendingThreadAction, type ThreadActionKind } from '@/lib/email-undo'
 import * as analytics from '@/lib/analytics'
+import { initialExpanded, quoteTarget, readingActionFor, stepMessage } from '@/lib/email-reading'
 import { prepareEmailHtml, splitPlainTextQuote, stripQuotedReplyText, QUOTED_CLASS } from '@/lib/email-quotes'
 import { BUILTIN_LABELS, labelNameFor, orderedCategoryIds, type EmailLabelInfo } from '@/lib/email-labels'
 import { replyReadyThreads } from '@/lib/email-reply-ready'
@@ -498,17 +499,35 @@ function buildEmailDocument(
 </head><body>${html}</body></html>`
 }
 
-function MessageBody({ message, threadId }: { message: GmailThreadMessage; threadId: string }) {
-  const isPlainText = !(message.bodyHtml && message.bodyHtml.trim())
-  return isPlainText
-    ? <PlainTextBody message={message} />
-    : <HtmlMessageBody message={message} threadId={threadId} />
+// The iframe's stylesheet shows .rb-quoted nodes under this attribute.
+function setIframeShowQuotes(iframe: HTMLIFrameElement | null, show: boolean): void {
+  const root = iframe?.contentDocument?.documentElement
+  if (root) root.dataset.showQuotes = show ? 'true' : ''
 }
 
-function PlainTextBody({ message }: { message: GmailThreadMessage }) {
+const QUOTES_KEY_LABEL = isMac ? "⌘'" : "Ctrl+'"
+
+// Whether quoted history shows is the thread's to hold (2026-12-19), so
+// Mod+' can flip it for the message under the cursor and folding a message
+// does not forget it.
+interface MessageBodyProps {
+  message: GmailThreadMessage
+  threadId: string
+  showQuotes: boolean
+  onToggleQuotes: () => void
+}
+
+function MessageBody(props: MessageBodyProps) {
+  const { message } = props
+  const isPlainText = !(message.bodyHtml && message.bodyHtml.trim())
+  return isPlainText
+    ? <PlainTextBody message={message} showQuote={props.showQuotes} onToggleQuote={props.onToggleQuotes} />
+    : <HtmlMessageBody {...props} />
+}
+
+function PlainTextBody({ message, showQuote, onToggleQuote }: { message: GmailThreadMessage; showQuote: boolean; onToggleQuote: () => void }) {
   const text = (message.body || '(No message body)').trim()
   const { visible, quoted } = splitPlainTextQuote(text)
-  const [showQuote, setShowQuote] = useState(false)
   return (
     <>
       <div className="gmail-message-plain">
@@ -520,7 +539,8 @@ function PlainTextBody({ message }: { message: GmailThreadMessage }) {
           variant="outline"
           size="xs"
           className="mt-2"
-          onClick={() => setShowQuote((v) => !v)}
+          onClick={onToggleQuote}
+          tooltip={`${showQuote ? 'Hide' : 'Show'} quoted text (${QUOTES_KEY_LABEL})`}
           aria-label={showQuote ? 'Hide quoted text' : 'Show quoted text'}
           aria-expanded={showQuote}
         >
@@ -534,14 +554,13 @@ function PlainTextBody({ message }: { message: GmailThreadMessage }) {
   )
 }
 
-function HtmlMessageBody({ message, threadId }: { message: GmailThreadMessage; threadId: string }) {
+function HtmlMessageBody({ message, threadId, showQuotes, onToggleQuotes }: MessageBodyProps) {
   const { resolvedTheme } = useTheme()
   const iframeRef = useRef<HTMLIFrameElement>(null)
   const observerRef = useRef<ResizeObserver | null>(null)
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const lastSavedHeightRef = useRef<number>(message.bodyHeight ?? 0)
   const [height, setHeight] = useState(message.bodyHeight ?? 80)
-  const [showQuotes, setShowQuotes] = useState(false)
   // Read by handleLoad so a reload (theme switch rebuilds srcDoc) restores the
   // expanded-quotes state on the fresh document.
   const showQuotesRef = useRef(showQuotes)
@@ -598,14 +617,7 @@ function HtmlMessageBody({ message, threadId }: { message: GmailThreadMessage; t
     }
   }, [message.id, threadId])
 
-  const toggleQuotes = useCallback(() => {
-    setShowQuotes((prev) => {
-      const next = !prev
-      const doc = iframeRef.current?.contentDocument
-      if (doc) doc.documentElement.dataset.showQuotes = next ? 'true' : ''
-      return next
-    })
-  }, [])
+  useEffect(() => { setIframeShowQuotes(iframeRef.current, showQuotes) }, [showQuotes])
 
   useEffect(() => () => {
     observerRef.current?.disconnect()
@@ -628,7 +640,8 @@ function HtmlMessageBody({ message, threadId }: { message: GmailThreadMessage; t
           variant="outline"
           size="xs"
           className="mt-2"
-          onClick={toggleQuotes}
+          onClick={onToggleQuotes}
+          tooltip={`${showQuotes ? 'Hide' : 'Show'} quoted text (${QUOTES_KEY_LABEL})`}
           aria-label={showQuotes ? 'Hide quoted text' : 'Show quoted text'}
           aria-expanded={showQuotes}
         >
@@ -2228,7 +2241,7 @@ const ComposeBox = memo(function ComposeBox({
   )
 })
 
-function ThreadDetail({
+export function ThreadDetail({
   thread,
   onClose,
   hidden,
@@ -2258,9 +2271,13 @@ function ThreadDetail({
   // user's own note never flashes in as a chip.
   const [selfEmailLoaded, setSelfEmailLoaded] = useState(false)
   const [peopleNotes, setPeopleNotes] = useState<ThreadPersonNote[]>([])
-  const [expandedIndices, setExpandedIndices] = useState<Set<number>>(
-    () => new Set(thread.messages.length > 0 ? [thread.messages.length - 1] : [])
-  )
+  // Unread messages open with the latest; older read ones fold to a header.
+  const [expandedIndices, setExpandedIndices] = useState<Set<number>>(() => initialExpanded(thread.messages))
+  // The n / p cursor. Null until the reader first presses one of them, so
+  // o / Enter keep closing the thread for someone who never does.
+  const [focusedMessage, setFocusedMessage] = useState<number | null>(null)
+  const [quotesShown, setQuotesShown] = useState<Set<number>>(() => new Set())
+  const messageRefs = useRef<Array<HTMLDivElement | null>>([])
 
   // The connected Gmail address, so reply-all can exclude "me".
   useEffect(() => {
@@ -2327,6 +2344,71 @@ function ThreadDetail({
       return next
     })
   }, [])
+
+  const toggleQuotes = useCallback((index: number) => {
+    setQuotesShown((prev) => {
+      const next = new Set(prev)
+      if (next.has(index)) next.delete(index)
+      else next.add(index)
+      return next
+    })
+  }, [])
+
+  // n / p glide the cursor's message into view. Only on a cursor move, so
+  // folding the message under it doesn't jerk the thread around.
+  useEffect(() => {
+    if (focusedMessage === null) return
+    messageRefs.current[focusedMessage]?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' })
+  }, [focusedMessage])
+
+  // The reading keys (lib/email-reading). Capture phase, so they're seen
+  // before EmailView's list keys, which give o / Enter to the thread itself.
+  const messageCount = thread.messages.length
+  useEffect(() => {
+    if (hidden || keysDisabled || composeMode !== null) return
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.isComposing || e.defaultPrevented || isEditableTarget(e.target)) return
+      const action = readingActionFor(e, isMac, focusedMessage !== null)
+      if (!action) return
+      // Enter on a focused button or link is that control's own click.
+      if (e.key === 'Enter' && e.target instanceof Element && e.target.closest('button, a, [role="button"]')) return
+      e.preventDefault()
+      e.stopPropagation()
+      switch (action.kind) {
+        case 'step':
+          // A header clicked earlier keeps DOM focus, and Enter would click it
+          // rather than fold the message the cursor moved to.
+          if (document.activeElement instanceof HTMLElement && document.activeElement.closest('.gmail-message-stack')) {
+            document.activeElement.blur()
+          }
+          setFocusedMessage((current) => stepMessage(current, action.delta, messageCount))
+          return
+        case 'toggle-focused':
+          if (focusedMessage !== null) toggleExpand(focusedMessage)
+          return
+        case 'expand-all':
+          setExpandedIndices(new Set(thread.messages.map((_, i) => i)))
+          return
+        case 'collapse-all':
+          setExpandedIndices(new Set())
+          return
+        case 'toggle-quotes': {
+          const target = quoteTarget(focusedMessage, messageCount)
+          if (target === null) return
+          // Quotes live in the body, so a folded message unfolds to show them.
+          if (!expandedIndices.has(target)) {
+            setExpandedIndices((prev) => new Set(prev).add(target))
+            setQuotesShown((prev) => new Set(prev).add(target))
+          } else {
+            toggleQuotes(target)
+          }
+          return
+        }
+      }
+    }
+    document.addEventListener('keydown', handleKeyDown, true)
+    return () => document.removeEventListener('keydown', handleKeyDown, true)
+  }, [hidden, keysDisabled, composeMode, focusedMessage, messageCount, expandedIndices, thread.messages, toggleExpand, toggleQuotes])
 
   // Let EmailView pause its list shortcuts while our composer is open. The
   // cleanup resets on hide/unmount so a hidden-but-mounted detail (up to 5 are
@@ -2430,14 +2512,19 @@ function ThreadDetail({
           {thread.messages.map((message, index) => {
             const isExpanded = expandedIndices.has(index)
             return (
-              <div key={message.id || index} className={cn('gmail-message', isExpanded && 'gmail-message-expanded')}>
+              <div
+                key={message.id || index}
+                ref={(el) => { messageRefs.current[index] = el }}
+                className={cn('gmail-message', isExpanded && 'gmail-message-expanded', focusedMessage === index && 'gmail-message-focused')}
+                data-message-index={index}
+              >
                 <div className="gmail-message-avatar" style={{ backgroundColor: avatarColor(message.from) }}>
                   {getInitial(message.from)}
                 </div>
                 <div className="gmail-message-main">
                   <RowButton
                     className="block"
-                    onClick={() => toggleExpand(index)}
+                    onClick={() => { setFocusedMessage(index); toggleExpand(index) }}
                     aria-expanded={isExpanded}
                   >
                     <div className="gmail-message-meta">
@@ -2459,7 +2546,12 @@ function ThreadDetail({
                     )}
                   </RowButton>
                   {isExpanded && (
-                    <MessageBody message={message} threadId={thread.threadId} />
+                    <MessageBody
+                      message={message}
+                      threadId={thread.threadId}
+                      showQuotes={quotesShown.has(index)}
+                      onToggleQuotes={() => toggleQuotes(index)}
+                    />
                   )}
                 </div>
               </div>
@@ -4064,8 +4156,9 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
           else toggleThread(focused)
           return
         }
+        // n was a second key for this until 2026-12-19; inside a thread it now
+        // steps to the next message (lib/email-reading), as in Superhuman.
         case 'c':
-        case 'n':
           e.preventDefault()
           setComposeOpen(true)
           return
@@ -4159,6 +4252,7 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
         targetVip: Boolean(target && (vips ?? []).includes(vipCandidate(target, selfEmail))),
         targetVipDomain: Boolean(target && (vips ?? []).includes(`@${domainOf(vipCandidate(target, selfEmail))}`)),
         threadOpen: Boolean(open),
+        threadMessages: open?.messages.length ?? 0,
         inComposer: activeThreadComposing || composeOpen || Boolean(editingDraft),
         inDrafts: listMode === 'drafts',
         canUndo: pendingActions.size > 0,

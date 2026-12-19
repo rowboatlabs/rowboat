@@ -10,7 +10,7 @@ describe('emailShortcuts', () => {
     const listed = new Set(sheet.flatMap((s) => [s.keys, s.alt].filter(Boolean).map((k) => k!.join(' '))))
     // Every context the palette knows, so no conditional command slips past.
     const contexts: EmailCommandContext[] = [false, true].flatMap((inComposer) => [{
-      hasTarget: true, targetImportant: false, targetUnread: true, targetVip: false, targetVipDomain: false, threadOpen: true, inComposer, inDrafts: false, canUndo: true,
+      hasTarget: true, targetImportant: false, targetUnread: true, targetVip: false, targetVipDomain: false, threadOpen: true, threadMessages: 3, inComposer, inDrafts: false, canUndo: true,
     }])
     for (const ctx of contexts) {
       for (const command of emailCommands(ctx, isMac)) {
@@ -38,7 +38,7 @@ describe('filterEmailShortcuts', () => {
     expect(ids(filterEmailShortcuts(sheet, 'h'))).toEqual(['snooze'])
     expect(ids(filterEmailShortcuts(sheet, '#'))).toEqual(['trash'])
     expect(ids(filterEmailShortcuts(sheet, 'v'))).toEqual(['vip'])
-    expect(ids(filterEmailShortcuts(sheet, 'O'))).toEqual(['open'])
+    expect(ids(filterEmailShortcuts(sheet, 'O'))).toEqual(['open', 'toggle-message'])
   })
 
   it('matches sequences with or without the space', () => {

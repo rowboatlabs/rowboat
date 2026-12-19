@@ -10,7 +10,7 @@ export interface KeyStroke {
   shift?: boolean
 }
 
-export type EmailCommandGroup = 'Triage' | 'Reply' | 'Go to' | 'Compose' | 'Search' | 'Help'
+export type EmailCommandGroup = 'Triage' | 'Reply' | 'Read' | 'Go to' | 'Compose' | 'Search' | 'Help'
 
 export interface EmailCommand {
   id: string
@@ -37,6 +37,8 @@ export interface EmailCommandContext {
   targetVipDomain?: boolean
   /** A thread is open, so reply and forward apply. */
   threadOpen: boolean
+  /** How many messages the open thread has: stepping and folding need two. */
+  threadMessages?: number
   /** Focus was in a composer, where only the composer's own commands apply. */
   inComposer: boolean
   /** The Drafts list, which has no archive, snooze or read state. */
@@ -102,6 +104,22 @@ export function emailCommands(ctx: EmailCommandContext, isMac: boolean): EmailCo
       { id: 'reply-all', group: 'Reply', label: 'Reply all', badge: ['A'], run: list(k('a')) },
       { id: 'forward', group: 'Reply', label: 'Forward', badge: ['F'], run: list(k('f')) },
     )
+  }
+  // The reading keys (lib/email-reading). o / Enter is left out, as it folds the message n / p chose
+  // and a command has no cursor to act on.
+  if (ctx.threadOpen && (ctx.threadMessages ?? 0) > 1) {
+    out.push(
+      { id: 'next-message', group: 'Read', label: 'Next message', keywords: ['conversation', 'down'], badge: ['N'], run: list(k('n')) },
+      { id: 'prev-message', group: 'Read', label: 'Previous message', keywords: ['conversation', 'up'], badge: ['P'], run: list(k('p')) },
+      { id: 'expand-all', group: 'Read', label: 'Expand all messages', keywords: ['unfold', 'open'], badge: [';'], run: list(k(';')) },
+      { id: 'collapse-all', group: 'Read', label: 'Collapse all messages', keywords: ['fold', 'close'], badge: [':'], run: list(k(':', { shift: true })) },
+    )
+  }
+  if (ctx.threadOpen) {
+    out.push({
+      id: 'toggle-quotes', group: 'Read', label: 'Show / hide quoted text', keywords: ['quote', 'history', 'trimmed', 'wrote'],
+      badge: [mod, "'"], run: list(k("'", { mod: true })),
+    })
   }
   out.push(
     { id: 'go-inbox', group: 'Go to', label: 'Go to inbox', keywords: ['all mail'], badge: ['G', 'I'], run: list(k('g'), k('i')) },

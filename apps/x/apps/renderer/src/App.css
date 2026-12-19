@@ -576,6 +576,14 @@
   padding-top: 4px;
 }
 
+/* The n / p message cursor (2026-12-19): the list's j/k ring, drawn as a
+   left rule so it doesn't box in the email body. */
+.gmail-message-focused {
+  box-shadow: inset 2px 0 0 var(--gm-accent);
+  margin-left: -10px;
+  padding-left: 10px;
+}
+
 .gmail-message-snippet {
   margin-top: 2px;
   color: var(--gm-text-muted);

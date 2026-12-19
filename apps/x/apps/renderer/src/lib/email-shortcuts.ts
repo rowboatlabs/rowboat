@@ -3,9 +3,9 @@
 // handlers. One list here lets the sheet filter, and lets a test hold it to the
 // Mod+K palette (lib/email-commands), whose commands replay these same keys.
 
-export type EmailShortcutCategory = 'Triage' | 'Navigation' | 'Reply & compose' | 'Command & search'
+export type EmailShortcutCategory = 'Triage' | 'Navigation' | 'Reading' | 'Reply & compose' | 'Command & search'
 
-export const SHORTCUT_CATEGORIES: EmailShortcutCategory[] = ['Triage', 'Navigation', 'Reply & compose', 'Command & search']
+export const SHORTCUT_CATEGORIES: EmailShortcutCategory[] = ['Triage', 'Navigation', 'Reading', 'Reply & compose', 'Command & search']
 
 export interface EmailShortcut {
   id: string
@@ -44,10 +44,17 @@ export function emailShortcuts(isMac: boolean): EmailShortcut[] {
     { id: 'go-snoozed', category: 'Navigation', label: 'Go to snoozed', keys: ['G', 'S'] },
     { id: 'go-drafts', category: 'Navigation', label: 'Go to drafts', keys: ['G', 'D'] },
 
+    { id: 'next-message', category: 'Reading', label: 'Next message in the thread', keys: ['N'], keywords: ['down', 'conversation'] },
+    { id: 'prev-message', category: 'Reading', label: 'Previous message in the thread', keys: ['P'], keywords: ['up', 'conversation'] },
+    { id: 'toggle-message', category: 'Reading', label: 'Expand / collapse that message', keys: ['O'], alt: ['Enter'], keywords: ['fold', 'unfold'] },
+    { id: 'expand-all', category: 'Reading', label: 'Expand all messages', keys: [';'], keywords: ['unfold', 'open'] },
+    { id: 'collapse-all', category: 'Reading', label: 'Collapse all messages', keys: [':'], keywords: ['fold', 'close'] },
+    { id: 'toggle-quotes', category: 'Reading', label: 'Show / hide quoted text', keys: [mod, "'"], keywords: ['quote', 'history', 'trimmed', 'wrote'] },
+
     { id: 'reply', category: 'Reply & compose', label: 'Reply', keys: ['R'] },
     { id: 'reply-all', category: 'Reply & compose', label: 'Reply all', keys: ['A'] },
     { id: 'forward', category: 'Reply & compose', label: 'Forward', keys: ['F'] },
-    { id: 'compose', category: 'Reply & compose', label: 'New message', keys: ['C'], alt: ['N'], keywords: ['write'] },
+    { id: 'compose', category: 'Reply & compose', label: 'New message', keys: ['C'], keywords: ['write'] },
     { id: 'send', category: 'Reply & compose', label: 'Send', keys: [mod, 'Enter'], inComposer: true },
     { id: 'schedule', category: 'Reply & compose', label: 'Send later', keys: [mod, 'Shift', 'Enter'], keywords: ['schedule', 'delay'], inComposer: true },
     { id: 'snippet', category: 'Reply & compose', label: 'Insert a snippet', keys: [';'], alt: [mod, ';'], keywords: ['template', 'canned'], inComposer: true },

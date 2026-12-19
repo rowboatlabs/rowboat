@@ -16,6 +16,21 @@ describe('emailCommands', () => {
     expect(list.slice(0, 11)).toEqual(['archive', 'snooze', 'trash', 'read', 'important', 'vip', 'vip-domain', 'undo', 'reply', 'reply-all', 'forward'])
   })
 
+  it('adds the reading commands for an open thread, stepping only with two messages', () => {
+    const long = ids({ hasTarget: true, threadOpen: true, threadMessages: 3 })
+    expect(long).toEqual(expect.arrayContaining(['next-message', 'prev-message', 'expand-all', 'collapse-all', 'toggle-quotes']))
+    const single = ids({ hasTarget: true, threadOpen: true, threadMessages: 1 })
+    expect(single).toContain('toggle-quotes')
+    expect(single).not.toContain('next-message')
+    expect(ids({ hasTarget: true })).not.toContain('toggle-quotes')
+  })
+
+  it('replays Mod+\' for quoted text and Shift+; for collapse all', () => {
+    const cmds = emailCommands({ ...base, hasTarget: true, threadOpen: true, threadMessages: 2 }, false)
+    expect(cmds.find((c) => c.id === 'toggle-quotes')?.run).toEqual({ keys: [{ key: "'", mod: true }], in: 'list' })
+    expect(cmds.find((c) => c.id === 'collapse-all')?.run).toEqual({ keys: [{ key: ':', shift: true }], in: 'list' })
+  })
+
   it('keeps triage and reply out of Drafts', () => {
     expect(ids({ hasTarget: true, threadOpen: true, inDrafts: true })).not.toContain('archive')
     expect(ids({ hasTarget: true, threadOpen: true, inDrafts: true })).not.toContain('reply')

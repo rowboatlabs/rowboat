@@ -9,7 +9,7 @@ const filter = () => screen.getByLabelText('Filter shortcuts') as HTMLInputEleme
 describe('EmailShortcutsDialog', () => {
   it('shows every category and focuses the filter', () => {
     render(<EmailShortcutsDialog open onOpenChange={() => {}} />)
-    for (const name of ['Triage', 'Navigation', 'Reply & compose', 'Command & search']) {
+    for (const name of ['Triage', 'Navigation', 'Reading', 'Reply & compose', 'Command & search']) {
       expect(screen.getByRole('region', { name })).toBeTruthy()
     }
     expect(document.activeElement).toBe(filter())
