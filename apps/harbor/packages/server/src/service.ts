@@ -884,6 +884,9 @@ export class HarborService {
   listCalendarEntries(ctx: ActorCtx, spaceId: string, range: { from: string; to: string }): Promise<{ entries: CalendarEntry[]; occurrences: CalendarOccurrence[] }> {
     return this.calendar.list(ctx, spaceId, range);
   }
+  allCalendarEntries(ctx: ActorCtx, range: { from: string; to: string }): Promise<{ entries: CalendarEntry[]; occurrences: CalendarOccurrence[] }> {
+    return this.calendar.everywhere(ctx, range);
+  }
   createCalendarEntry(ctx: ActorCtx, spaceId: string, input: NewCalendarEntry): Promise<CalendarWrite> {
     return this.calendar.create(ctx, spaceId, input);
   }
@@ -903,6 +906,9 @@ export class HarborService {
   }
   myTasks(ctx: ActorCtx): Promise<{ tasks: Task[]; refs: TaskRefInfo[] }> {
     return this.tasks.mine(ctx);
+  }
+  allTasks(ctx: ActorCtx): Promise<{ tasks: Task[]; refs: TaskRefInfo[] }> {
+    return this.tasks.everywhere(ctx);
   }
   createTask(ctx: ActorCtx, spaceId: string, input: NewTask): Promise<TaskWrite> {
     return this.tasks.create(ctx, spaceId, input);

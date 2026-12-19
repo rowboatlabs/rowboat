@@ -597,11 +597,11 @@ async function dispatch(
     }
     // --- the space calendar (2026-11-28, "channel calendar" in rowboat) ----------
     case 'list_calendar_entries': {
-      const a = args as { spaceId: string; from?: string; to?: string };
+      const a = args as { spaceId?: string; from?: string; to?: string };
       // With no range, the next thirty days: what an agent asking "what is planned" means.
       const from = a.from ?? service.now();
       const to = a.to ?? new Date(Date.parse(from) + 30 * 86_400_000).toISOString();
-      return service.listCalendarEntries(ctx, a.spaceId, { from, to });
+      return a.spaceId ? service.listCalendarEntries(ctx, a.spaceId, { from, to }) : service.allCalendarEntries(ctx, { from, to });
     }
     case 'create_calendar_entry': {
       const { spaceId, ...entry } = args as Omit<NewCalendarEntry, 'actingMode' | 'agentName'> & { spaceId: string };
@@ -617,7 +617,8 @@ async function dispatch(
     }
     // --- tasks (2026-12-01, "pods, org charts and tasks" in rowboat) --------------
     case 'list_tasks': {
-      const a = args as { spaceId: string; status?: TaskStatus[]; assignee?: string };
+      const a = args as { spaceId?: string; status?: TaskStatus[]; assignee?: string };
+      if (!a.spaceId) return service.allTasks(ctx);
       return service.listTasks(ctx, a.spaceId, { ...(a.status ? { status: a.status } : {}), ...(a.assignee ? { assignee: a.assignee } : {}) });
     }
     case 'list_my_tasks':

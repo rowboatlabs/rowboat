@@ -29,8 +29,8 @@ export type HarborChannel =
   | 'spaces:createAgentKey' | 'spaces:revokeAgentKey' | 'spaces:renameAgent' | 'spaces:setAgentPersonal' | 'spaces:setAgentSuper' | 'spaces:setupInstances' | 'spaces:createSetupInstance' | 'spaces:setAgentProfile'
   | 'spaces:managedAgentKinds' | 'spaces:createManagedAgent' | 'spaces:deleteManagedAgent' | 'spaces:setHostingLlm'
   | 'spaces:setSpaceGraph' | 'spaces:getSpaceGraph' | 'spaces:getSpaceTeam' | 'spaces:setSpaceAgent'
-  | 'spaces:listCalendar' | 'spaces:createCalendarEntry' | 'spaces:updateCalendarEntry' | 'spaces:deleteCalendarEntry'
-  | 'spaces:listTasks' | 'spaces:getTask' | 'spaces:createTask' | 'spaces:updateTask' | 'spaces:takeTask' | 'spaces:myTasks'
+  | 'spaces:listCalendar' | 'spaces:allCalendar' | 'spaces:createCalendarEntry' | 'spaces:updateCalendarEntry' | 'spaces:deleteCalendarEntry'
+  | 'spaces:listTasks' | 'spaces:getTask' | 'spaces:createTask' | 'spaces:updateTask' | 'spaces:takeTask' | 'spaces:myTasks' | 'spaces:allTasks'
   | 'spaces:getChart' | 'spaces:applyChart' | 'spaces:proposeChart' | 'spaces:dismissChartProposal' | 'spaces:setAutonomy' | 'spaces:setReportsTo'
   | 'spaces:listConnectionApps' | 'spaces:listConnectionTriggers' | 'spaces:listSpaceConnections' | 'spaces:createSpaceConnection'
   | 'spaces:authorizeSpaceConnection' | 'spaces:openConnectionBrowser' | 'spaces:updateSpaceConnection' | 'spaces:deleteSpaceConnection' | 'spaces:listConnectionEvents'
@@ -450,6 +450,8 @@ export function harborChannelHandlers({ getClient, getLive, subscriptions, emit,
 
     'spaces:listCalendar': async (args) => getClient(args.orgId).listCalendarEntries(args.spaceId, args.from, args.to),
 
+    'spaces:allCalendar': async (args) => getClient(args.orgId).allCalendarEntries(args.from, args.to),
+
     'spaces:createCalendarEntry': async ({ orgId, spaceId, ...entry }) => getClient(orgId).createCalendarEntry(spaceId, entry),
 
     'spaces:updateCalendarEntry': async ({ orgId, spaceId, entryId, ...patch }) => getClient(orgId).updateCalendarEntry(spaceId, entryId, patch),
@@ -471,6 +473,8 @@ export function harborChannelHandlers({ getClient, getLive, subscriptions, emit,
     'spaces:takeTask': async (args) => getClient(args.orgId).takeTask(args.spaceId, args.taskId),
 
     'spaces:myTasks': async (args) => getClient(args.orgId).myTasks(),
+
+    'spaces:allTasks': async (args) => getClient(args.orgId).allTasks(),
 
     'spaces:getChart': async (args) => getClient(args.orgId).getChart(),
 

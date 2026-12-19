@@ -820,9 +820,10 @@ export const listCalendarEntries = tool({
     "A space's calendar: the entries that happen between `from` and `to` (default: the next 30 days from now), " +
     'and `occurrences`, each time they happen in that range with repeats already worked out. An entry is ' +
     'what a member, person or agent, said they plan to do and when; nothing enforces it. `threadRoot` on an ' +
-    'entry is the one thread about it (read_thread).',
+    'entry is the one thread about it (read_thread). Leave `spaceId` out for one calendar of every space you ' +
+    'are in; each entry names its space (`spaceId`).',
   input: z.object({
-    spaceId: SpaceId,
+    spaceId: SpaceId.optional(),
     /** ISO 8601 instants, e.g. 2026-12-01T00:00:00Z. At most 400 days apart. */
     from: z.iso.datetime({ offset: true }).optional(),
     to: z.iso.datetime({ offset: true }).optional(),
@@ -895,8 +896,10 @@ export const listTasks = tool({
     '`assignee` (a member id). A task with no assignee is open for any member to take (take_task). `refs` ' +
     'says what you may know of the tasks these name as `parent` or `waitsOn`: a title and status, or just ' +
     'the ids when the task is in a space you cannot read. A task waits while any task it waits on is not ' +
-    'done or cancelled. `threadRoot` on a task is the one thread about it (read_thread).',
-  input: z.object({ spaceId: SpaceId, status: z.array(TaskStatus).max(6).optional(), assignee: MemberId.optional() }),
+    'done or cancelled. `threadRoot` on a task is the one thread about it (read_thread). Leave `spaceId` out ' +
+    "for everyone's tasks that are not done or cancelled in every space you are in; `status` and `assignee` " +
+    'narrow one space only.',
+  input: z.object({ spaceId: SpaceId.optional(), status: z.array(TaskStatus).max(6).optional(), assignee: MemberId.optional() }),
   output: z.object({ tasks: z.array(Task), refs: z.array(TaskRefInfo) }),
 });
 

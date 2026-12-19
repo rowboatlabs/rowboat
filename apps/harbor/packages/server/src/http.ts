@@ -1317,6 +1317,7 @@ export function buildHttpApp(deps: {
   // --- tasks (2026-12-01, "pods, org charts and tasks" in rowboat) ----------------
 
   app.get(routes.myTasks.path, async (c) => reply(c, routes.myTasks.response, await service.myTasks(actor(c))));
+  app.get(routes.allTasks.path, async (c) => reply(c, routes.allTasks.response, await service.allTasks(actor(c))));
 
   app.get('/v1/spaces/:spaceId/tasks', async (c) => {
     const { spaceId } = parseWith(routes.listTasks.params, c.req.param());
@@ -1388,6 +1389,11 @@ export function buildHttpApp(deps: {
   });
 
   // --- the space calendar (2026-11-28, "channel calendar" in rowboat) -----------
+
+  app.get(routes.allCalendarEntries.path, async (c) => {
+    const range = parseWith(routes.allCalendarEntries.query, c.req.query());
+    return reply(c, routes.allCalendarEntries.response, await service.allCalendarEntries(actor(c), range));
+  });
 
   app.get('/v1/spaces/:spaceId/calendar', async (c) => {
     const { spaceId } = parseWith(routes.listCalendarEntries.params, c.req.param());
