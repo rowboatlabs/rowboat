@@ -9,14 +9,18 @@ import { webChannelHandlers } from './handlers'
 import { installBrowserHost } from './host'
 import { HUDDLE_PATH } from './huddle-window'
 import { captureOpenLink, forgetJoinClick } from './links'
+import { installStaleBuildReload } from './stale-build'
 
 // The web app's entry (2026-10-09). The flags go in first (flags.ts), the host
 // before the app, which is a dynamic import. A sign-in callback is finished
 // before the first render, so the page never paints signed out on the way in,
 // and a shared link (/open, links.ts) is put aside after it, since a sign-in
-// can return there.
+// can return there. A chunk a deploy left behind reloads the page once, and a
+// render that throws shows an error, not an empty page (2026-12-11,
+// stale-build.ts, app-error-boundary.tsx).
 
 async function start() {
+    installStaleBuildReload()
     const host = installBrowserHost()
     const spaces = webChannelHandlers((event) => host.emit('spaces:events', event))
     host.serve(spaces as Parameters<typeof host.serve>[0])
@@ -39,15 +43,18 @@ async function start() {
     }
     captureOpenLink()
 
-    const [{ createRoot }, { ThemeProvider }, { WebApp }] = await Promise.all([
+    const [{ createRoot }, { ThemeProvider }, { WebApp }, { AppErrorBoundary }] = await Promise.all([
         import('react-dom/client'),
         import('@/contexts/theme-context'),
         import('./app'),
+        import('./app-error-boundary'),
     ])
     createRoot(document.getElementById('root')!).render(
         <StrictMode>
             <ThemeProvider defaultTheme="system">
-                <WebApp signInError={signInError} />
+                <AppErrorBoundary>
+                    <WebApp signInError={signInError} />
+                </AppErrorBoundary>
             </ThemeProvider>
         </StrictMode>,
     )
