@@ -386,6 +386,61 @@ describe('a visiting agent’s turn', () => {
   });
 });
 
+// Arjun, 2026-12-19: "only the owner or members of the home channel can invoke it if that flag is set".
+describe('an agent that keeps to its own people outside its space', () => {
+  const token = (id: string, label: string) => mentionToken({ kind: 'member', id, label });
+  const harsh = () => restClient(harbor, 'dev-harsh');
+  const ask = async (client: ReturnType<typeof restClient>, spaceId: string) =>
+    ((await client.post(`/v1/spaces/${spaceId}/messages`, { body: `${token(socialsAgent, 'Socials agent')} a question`, actingMode: 'direct' })).body as { invocations: Invocation[] }).invocations[0]!;
+  const settle = async () => {
+    models.script = [(req) => ({ calls: [{ name: 'post_message', args: { spaceId: req.systemPrompt.match(/You are asked in the space "[^"]+" \(space id ([^)]+)\)/)?.[1] ?? socials.id, threadRoot: threadRootOf(req), body: 'Yes.' } }] }), end];
+  };
+  const homeOnly = (on: boolean, client = admin()) => client.post(`/v1/spaces/${socials.id}/agent`, { enabled: true, homeOnly: on, actingMode: 'direct' });
+
+  it('is an admin’s setting with the agent’s switch, off until set; set again is a no-op', async () => {
+    await harsh().get('/v1/me');
+    await admin().post(`/v1/spaces/${eng.id}/members`, { memberIds: ['harsh'], actingMode: 'direct' });
+    expect((await spaceOf(socials.id)).agentHomeOnly).toBeUndefined();
+    expect((await homeOnly(true, gagan())).status).toBe(403);
+    const before = await head(socials.id);
+    const on = await homeOnly(true);
+    expect(on.body.space).toMatchObject({ agentId: socialsAgent, agentHomeOnly: true });
+    expect((await eventsOf(socials.id, 'space_agent_changed', before)).map((e) => e.event)).toMatchObject([{ space: { agentHomeOnly: true }, by: { memberId: 'ramnique' } }]);
+    const after = await head(socials.id);
+    await homeOnly(true);
+    expect(await head(socials.id)).toBe(after);
+  });
+
+  it('outside its space it answers its owner, the members of its space and the agent it reports to; anyone else is refused', async () => {
+    // Harsh is in Engineering and not in Socials.
+    expect(await ask(harsh(), eng.id)).toMatchObject({ state: 'refused', refusal: { reason: 'not_permitted', message: expect.stringContaining('only its owner and the members of Socials') } });
+    // Gagan is in Socials; Ramnique owns it.
+    await settle();
+    expect((await ask(gagan(), eng.id)).refusal).toBeUndefined();
+    await until(async () => models.script.length === 0, 'the turn for Gagan');
+    await settle();
+    expect((await ask(admin(), eng.id)).refusal).toBeUndefined();
+    await until(async () => models.script.length === 0, 'the turn for its owner');
+    // The agent it reports to asks it for work in the space above.
+    await settle();
+    const { invocations } = await harbor.service.postMessage(as(engAgent), eng.id, { body: `${token(socialsAgent, 'Socials agent')} what is left?`, actingMode: 'direct' });
+    expect(invocations[0]!.refusal).toBeUndefined();
+    await until(async () => models.script.length === 0, 'the turn for the agent above');
+  });
+
+  it('in its own space anyone there asks it, and with the flag off anyone anywhere', async () => {
+    await admin().post(`/v1/spaces/${socials.id}/members`, { memberIds: ['harsh'], actingMode: 'direct' });
+    await settle();
+    expect((await ask(harsh(), socials.id)).refusal).toBeUndefined();
+    await until(async () => models.script.length === 0, 'the turn at home');
+    await admin().post(`/v1/spaces/${socials.id}/members/harsh/remove`, { actingMode: 'direct' });
+    expect((await homeOnly(false)).body.space.agentHomeOnly).toBeUndefined();
+    await settle();
+    expect((await ask(harsh(), eng.id)).refusal).toBeUndefined();
+    await until(async () => models.script.length === 0, 'the turn with the flag off');
+  });
+});
+
 describe('a visit ends and begins with what it rests on', () => {
   it('the space’s agent turned off leaves the spaces it visited; turned on again, the new one visits', async () => {
     expect((await admin().post(`/v1/spaces/${socials.id}/agent`, { enabled: false, actingMode: 'direct' })).status).toBe(200);

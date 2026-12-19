@@ -118,7 +118,7 @@ export function harborChannelHandlers({ getClient, getLive, subscriptions, emit,
     }),
 
     'spaces:setSpaceAgent': async (args) => ({
-      space: await getClient(args.orgId).setSpaceAgent(args.spaceId, args.enabled, args.name),
+      space: await getClient(args.orgId).setSpaceAgent(args.spaceId, args.enabled, args.name, args.homeOnly),
     }),
 
     'spaces:setSpaceGraph': async (args) => ({

@@ -2129,6 +2129,11 @@ export const MIGRATIONS: Migration[] = [
       `alter table memberships add column visiting_from text references spaces(id) on delete cascade`,
     ],
   },
+  {
+    // Who may ask a space's own agent in a space that is not its own (2026-12-19, Space.agentHomeOnly).
+    id: '089-space-agent-home-only',
+    statements: [`alter table spaces add column agent_home_only boolean not null default false`],
+  },
 ];
 
 /**

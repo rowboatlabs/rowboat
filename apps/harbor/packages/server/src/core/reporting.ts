@@ -248,3 +248,22 @@ export async function visitOf(k: Kernel, space: Space, agentId: string): Promise
   const to = reports ? await reportsToIn(k, home.reportsTo!, space) : undefined;
   return { visiting: { home: { spaceId: home.id, name: home.name }, reports, ...(to ? { reportsTo: to } : {}) } };
 }
+
+/**
+ * Whether an agent keeps to its own people in this space, and this author is
+ * not one (2026-12-19, Space.agentHomeOnly; Arjun: "only the owner or
+ * members of the home channel can invoke it if that flag is set"): the name
+ * of its own space when so, for the refusal's words. Its people are its
+ * owner, the members of its own space, and the agent its reports go to here,
+ * which must be able to ask it for work.
+ */
+export async function homeOnlyFor(k: Kernel, space: Space, agent: { id: string; ownerId?: string | undefined }, authorId: string): Promise<string | undefined> {
+  if (space.kind !== 'shared' || space.agentId === agent.id) return undefined;
+  const home = await homeOf(k, agent.id);
+  if (!home?.agentHomeOnly || home.id === space.id) return undefined;
+  if (authorId === agent.ownerId) return undefined;
+  const there = await k.store.getMembership(home.id, authorId);
+  if (there && there.visitingFrom === undefined) return undefined;
+  if (home.reportsTo?.spaceId === space.id && (await reportsToIn(k, home.reportsTo, space)) === authorId) return undefined;
+  return home.name;
+}

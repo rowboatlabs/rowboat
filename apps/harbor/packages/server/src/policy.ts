@@ -763,7 +763,8 @@ export const AGENT_HOP_LIMIT = 20;
 export function invocationRefusal(
   sharesSharedSpace: boolean,
   depth: number,
-  invoked: { agent: Member; authorId: string },
+  /** `homeOnly`: the name of the agent's own space, when the agent answers only its people outside it and the author is not one (homeOnlyFor). */
+  invoked: { agent: Member; authorId: string; homeOnly?: string | undefined },
 ): InvocationRefusal | null {
   // A space connection's member only posts what its app sends (spec §8 Space connections, 2026-11-28): nothing answers a mention of it.
   if (isConnectionMember(invoked.agent)) {
@@ -771,6 +772,10 @@ export function invocationRefusal(
   }
   if (invoked.agent.personal === true && invoked.agent.ownerId !== invoked.authorId) {
     return { reason: 'not_permitted', message: `${invoked.agent.displayName} is a personal agent: only its owner can ask it for something.` };
+  }
+  // A space's own agent that keeps to its people outside its space (2026-12-19, Space.agentHomeOnly): it bills to whoever turned it on.
+  if (invoked.homeOnly !== undefined) {
+    return { reason: 'not_permitted', message: `${invoked.agent.displayName} is the agent of ${invoked.homeOnly}: here only its owner and the members of ${invoked.homeOnly} can ask it for something.` };
   }
   if (!sharesSharedSpace) {
     return { reason: 'not_permitted', message: 'You need to share a space with this agent to ask it for something.' };
