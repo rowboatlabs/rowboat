@@ -3,7 +3,7 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/kit/dialog'
 import { Keys } from '@/components/keys'
 import type { EmailCommand, EmailCommandGroup } from '@/lib/email-commands'
 
-const GROUP_ORDER: EmailCommandGroup[] = ['Triage', 'Reply', 'Read', 'Compose', 'Go to', 'Search', 'Help']
+const GROUP_ORDER: EmailCommandGroup[] = ['Triage', 'Reply', 'Read', 'Compose', 'Go to', 'Splits', 'Search', 'Help']
 
 // The email view's Mod+K palette (2026-12-18): every email action by name,
 // fuzzy-searched by the kit's Command, each with the keys that do it. Which

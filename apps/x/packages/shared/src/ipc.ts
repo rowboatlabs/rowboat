@@ -31,6 +31,7 @@ import { BrowserStateSchema, DisplayMediaRequestSchema, HttpAuthRequestSchema } 
 import { BillingInfoSchema } from './billing.js';
 import { CreditActivatedEventSchema, CreditsStateSchema, ReferralClaimResultSchema } from './credits.js';
 import { EmailSnippetSchema, GmailThreadSchema } from './blocks.js';
+import { EmailSplitSchema } from './email-splits.js';
 import { PermissionDecision, ApprovalPolicy, CodingAgent, type CodeRunFeedEvent } from './code-mode.js';
 import { NotificationSettingsSchema } from './notification-settings.js';
 import { SidebarSectionIdSchema, SidebarSectionsSchema } from './sidebar-sections.js';
@@ -408,6 +409,8 @@ export const ipcSchemas = {
       categoryCounts: z.record(z.string(), z.number()).optional(),
       // Unread VIP threads across the whole section (core email/vip.ts).
       vipUnreadIds: z.array(z.string()).optional(),
+      // Unread ids per custom split, across the whole inbox (core email/splits.ts).
+      splitUnreadIds: z.record(z.string(), z.array(z.string())).optional(),
     }),
   },
   'gmail:getEverythingElse': {
@@ -614,6 +617,30 @@ export const ipcSchemas = {
   'gmail:setVip': {
     req: z.object({ entry: z.string().min(1), vip: z.boolean() }),
     res: z.object({ ok: z.boolean(), entries: z.array(z.string()).optional(), error: z.string().optional() }),
+  },
+  // Custom split inboxes: saved filters shown as tabs after VIP, local to
+  // this machine (core knowledge/email/splits.ts, shared email-splits).
+  'gmail:getSplits': {
+    req: z.object({}),
+    res: z.object({ splits: z.array(EmailSplitSchema) }),
+  },
+  'gmail:saveSplit': {
+    req: EmailSplitSchema.partial().extend({ name: z.string() }),
+    res: z.object({ ok: z.boolean(), splits: z.array(EmailSplitSchema).optional(), error: z.string().optional() }),
+  },
+  'gmail:deleteSplit': {
+    req: z.object({ id: z.string().min(1) }),
+    res: z.object({ ok: z.boolean(), splits: z.array(EmailSplitSchema).optional(), error: z.string().optional() }),
+  },
+  // Replace the whole list: reorder, move a sender, and their undo.
+  'gmail:setSplits': {
+    req: z.object({ splits: z.array(EmailSplitSchema) }),
+    res: z.object({ ok: z.boolean(), splits: z.array(EmailSplitSchema).optional(), error: z.string().optional() }),
+  },
+  // Every inbox thread a split claims, for its Archive all (Shift+E).
+  'gmail:getSplitThreadIds': {
+    req: z.object({ id: z.string().min(1) }),
+    res: z.object({ threadIds: z.array(z.string()) }),
   },
   // Schedule send: a local queue that this machine sends from (core
   // knowledge/email/scheduled.ts). `payload` is what gmail:sendReply takes.
