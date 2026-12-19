@@ -34,6 +34,9 @@ export function emailShortcuts(isMac: boolean): EmailShortcut[] {
     { id: 'important', category: 'Triage', label: 'Toggle important (teaches the classifier)', keys: ['I'], keywords: ['star', 'flag', 'priority'] },
     { id: 'vip', category: 'Triage', label: 'Toggle sender as VIP (always important)', keys: ['V'], keywords: ['boss', 'always'] },
     { id: 'vip-domain', category: 'Triage', label: 'Toggle sender’s whole domain as VIP', keys: ['Shift', 'V'], keywords: ['company'] },
+    // Custom splits (2026-12-19, lib/email-views inboxTabs).
+    { id: 'move-to-split', category: 'Triage', label: 'Move sender to a split', keys: ['M'], keywords: ['split', 'route', 'sort'] },
+    { id: 'archive-split', category: 'Triage', label: 'Archive everything in this split', keys: ['Shift', 'E'], keywords: ['split', 'bulk', 'clear'] },
 
     // Multi-select (2026-12-19, lib/email-selection): with rows picked, the
     // triage keys above act on all of them. Shift+click and Mod+click on a row
@@ -50,7 +53,8 @@ export function emailShortcuts(isMac: boolean): EmailShortcut[] {
     { id: 'close', category: 'Navigation', label: 'Close thread / clear search', keys: ['Esc'], keywords: ['back'] },
     { id: 'go-inbox', category: 'Navigation', label: 'Go to inbox', keys: ['G', 'I'], keywords: ['all mail'] },
     { id: 'go-vip', category: 'Navigation', label: 'Go to VIP', keys: ['G', 'V'] },
-    { id: 'next-view', category: 'Navigation', label: 'Next view: VIP → Important → Everything else → All', keys: ['Tab'], keywords: ['split', 'cycle'] },
+    { id: 'next-view', category: 'Navigation', label: 'Next view: VIP → your splits → Important → Everything else → All', keys: ['Tab'], keywords: ['split', 'cycle'] },
+    { id: 'go-tab', category: 'Navigation', label: 'Go to a split tab by its place in the bar', keys: ['1–9'], keywords: ['split', 'tab', 'number'] },
     { id: 'prev-view', category: 'Navigation', label: 'Previous view', keys: ['Shift', 'Tab'], keywords: ['split', 'cycle'] },
     { id: 'go-snoozed', category: 'Navigation', label: 'Go to snoozed', keys: ['G', 'S'] },
     { id: 'go-reminders', category: 'Navigation', label: 'Go to reminders', keys: ['G', 'R'], keywords: ['follow up'] },

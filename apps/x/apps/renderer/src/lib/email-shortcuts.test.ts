@@ -12,11 +12,14 @@ describe('emailShortcuts', () => {
     const contexts: EmailCommandContext[] = [false, true].flatMap((inComposer) => [0, 3].map((picked) => ({
       hasTarget: true, targetImportant: false, targetUnread: true, targetVip: false, targetVipDomain: false, threadOpen: true, threadMessages: 3, threadAttachments: 2, inComposer, inDrafts: false, canUndo: true,
       picked, listRows: 5, outboxCount: 1,
+      tabs: ['VIP', 'Receipts', 'Important', 'Everything else', 'All mail'], activeSplit: 'Receipts', targetDomain: 'acme.com', searchQuery: 'invoice',
     })))
     for (const ctx of contexts) {
       for (const command of emailCommands(ctx, isMac)) {
         if (command.badge.length === 0) continue
-        expect(listed, `${command.id}: ${command.badge.join(' ')}`).toContain(command.badge.join(' '))
+        // The go-to-tab commands are one row on the sheet, 1–9.
+        const badge = /^[1-9]$/.test(command.badge.join(' ')) ? '1–9' : command.badge.join(' ')
+        expect(listed, `${command.id}: ${command.badge.join(' ')}`).toContain(badge)
       }
     }
   })
@@ -41,6 +44,7 @@ describe('filterEmailShortcuts', () => {
     expect(ids(filterEmailShortcuts(sheet, 'v'))).toEqual(['vip'])
     expect(ids(filterEmailShortcuts(sheet, 'O'))).toEqual(['open', 'toggle-message'])
     expect(ids(filterEmailShortcuts(sheet, 'x'))).toEqual(['select'])
+    expect(ids(filterEmailShortcuts(sheet, 'm'))).toEqual(['move-to-split'])
   })
 
   it('matches sequences with or without the space', () => {
@@ -61,7 +65,7 @@ describe('filterEmailShortcuts', () => {
     expect(ids(filterEmailShortcuts(sheet, 'snooz'))).toEqual(['snooze', 'undo', 'go-snoozed'])
     expect(ids(filterEmailShortcuts(sheet, 'delete'))).toEqual(['trash'])
     expect(ids(filterEmailShortcuts(sheet, 'follow up'))).toEqual(['remind', 'go-reminders'])
-    expect(ids(filterEmailShortcuts(sheet, 'triage'))).toHaveLength(10)
+    expect(ids(filterEmailShortcuts(sheet, 'triage'))).toHaveLength(12)
     expect(ids(filterEmailShortcuts(sheet, 'outbox'))).toEqual(['retry-outbox', 'go-outbox'])
     expect(ids(filterEmailShortcuts(sheet, 'vip'))).toEqual(['vip', 'vip-domain', 'go-vip', 'next-view'])
     expect(ids(filterEmailShortcuts(sheet, 'batch'))).toEqual(['select', 'select-down', 'select-up', 'select-all'])

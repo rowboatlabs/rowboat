@@ -24,6 +24,7 @@ export type EmailRailSelection =
     | { kind: 'reminders' }
     | { kind: 'outbox' }
     | { kind: 'drafts' }
+    | { kind: 'split'; id: string }
 
 export function EmailRail({
     view, inboxFilter, otherCategory, categoryCounts, labels, draftCount, replyReadyCount, vipUnreadCount = 0, snoozedCount = 0, reminderCount = 0, outboxCount = 0, open, onTogglePin, onSelect,

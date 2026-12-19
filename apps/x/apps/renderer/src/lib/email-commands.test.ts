@@ -8,12 +8,12 @@ const ids = (ctx: Partial<EmailCommandContext>) => emailCommands({ ...base, ...c
 
 describe('emailCommands', () => {
   it('offers navigation, compose and search with no thread', () => {
-    expect(ids({})).toEqual(['go-inbox', 'go-vip', 'next-view', 'prev-view', 'go-snoozed', 'go-reminders', 'go-outbox', 'go-drafts', 'compose', 'search', 'app-search', 'help'])
+    expect(ids({})).toEqual(['manage-splits', 'go-inbox', 'go-vip', 'next-view', 'prev-view', 'go-snoozed', 'go-reminders', 'go-outbox', 'go-drafts', 'compose', 'search', 'app-search', 'help'])
   })
 
   it('adds triage for a target and reply for an open thread', () => {
     const list = ids({ hasTarget: true, threadOpen: true, canUndo: true })
-    expect(list.slice(0, 12)).toEqual(['archive', 'snooze', 'remind', 'trash', 'read', 'important', 'vip', 'vip-domain', 'select', 'undo', 'reply', 'reply-all'])
+    expect(list.slice(0, 13)).toEqual(['archive', 'snooze', 'remind', 'trash', 'read', 'important', 'vip', 'vip-domain', 'move-to-split', 'select', 'undo', 'reply', 'reply-all'])
   })
 
   it('adds the reading commands for an open thread, stepping only with two messages', () => {
@@ -117,5 +117,26 @@ describe('emailCommands outbox (2026-12-19)', () => {
     expect(cmds.find((c) => c.id === 'go-outbox')?.run).toEqual({ keys: [{ key: 'g' }, { key: 'o' }], in: 'list' })
     // The composer owns its keys: no list commands there.
     expect(emailCommands({ ...base, outboxCount: 2, inComposer: true }, true).map((c) => c.id)).not.toContain('retry-outbox')
+  })
+
+  // Custom splits (2026-12-19).
+  it('offers the split commands where they apply', () => {
+    const cmds = emailCommands({ ...base, hasTarget: true, targetDomain: 'acme.com', activeSplit: 'Receipts', searchQuery: ' invoice ', tabs: ['VIP', 'Receipts', 'Important'] }, true)
+    const byId = new Map(cmds.map((c) => [c.id, c]))
+    expect(byId.get('move-to-split')?.run).toEqual({ keys: [{ key: 'm' }], in: 'list' })
+    expect(byId.get('new-split-domain')).toMatchObject({ label: 'Create split for @acme.com…', run: { splitAction: 'new-split-domain' } })
+    expect(byId.get('new-split-search')).toMatchObject({ label: 'Create split from search “invoice”', run: { splitAction: 'new-split-search' } })
+    expect(byId.get('archive-split')).toMatchObject({ label: 'Archive all in Receipts…', badge: ['Shift', 'E'], run: { keys: [{ key: 'E', shift: true }], in: 'list' } })
+    expect(byId.get('manage-splits')?.run).toEqual({ splitAction: 'manage-splits' })
+    expect(byId.get('go-tab-2')).toMatchObject({ label: 'Go to Receipts', badge: ['2'], run: { keys: [{ key: '2' }], in: 'list' } })
+    expect(byId.has('go-tab-4')).toBe(false)
+  })
+
+  it('leaves the split commands out where they do not apply', () => {
+    const list = ids({ hasTarget: true, targetDomain: '', inDrafts: true, activeSplit: 'Receipts' })
+    expect(list).not.toContain('new-split-domain')
+    expect(list).not.toContain('new-split-search')
+    expect(list).not.toContain('archive-split')
+    expect(list).not.toContain('move-to-split')
   })
 })

@@ -10,7 +10,13 @@ export interface KeyStroke {
   shift?: boolean
 }
 
-export type EmailCommandGroup = 'Triage' | 'Reply' | 'Read' | 'Go to' | 'Compose' | 'Search' | 'Help'
+export type EmailCommandGroup = 'Triage' | 'Reply' | 'Read' | 'Go to' | 'Splits' | 'Compose' | 'Search' | 'Help'
+
+/**
+ * What the split commands that have no key of their own do (2026-12-19):
+ * they open a dialog, so there is no key to replay and nothing to drift from.
+ */
+export type EmailSplitAction = 'new-split-domain' | 'new-split-search' | 'manage-splits'
 
 export interface EmailCommand {
   id: string
@@ -21,7 +27,7 @@ export interface EmailCommand {
   /** The badge: the keys as the user presses them. */
   badge: string[]
   /** What running it does: replay these keys, or open the app's own search. */
-  run: { keys: KeyStroke[]; in: 'list' | 'composer' } | { appSearch: true }
+  run: { keys: KeyStroke[]; in: 'list' | 'composer' } | { appSearch: true } | { splitAction: EmailSplitAction }
 }
 
 export interface EmailCommandContext {
@@ -57,6 +63,14 @@ export interface EmailCommandContext {
   targetPicked?: boolean
   /** Messages waiting in the outbox (2026-12-19): offers Retry queued sends. */
   outboxCount?: number
+  /** The tab bar, left to right, by name (2026-12-19, lib/email-views inboxTabs): 1–9 go to them. */
+  tabs?: string[]
+  /** The custom split on screen, by name: offers its Archive all. */
+  activeSplit?: string
+  /** The target sender's domain, '' for a shared one: offers a split for it. */
+  targetDomain?: string
+  /** The search on screen: offers a split from it. */
+  searchQuery?: string
 }
 
 const k = (key: string, extra: Omit<KeyStroke, 'key'> = {}): KeyStroke => ({ key, ...extra })
@@ -128,7 +142,17 @@ export function emailCommands(ctx: EmailCommandContext, isMac: boolean): EmailCo
         id: 'vip-domain', group: 'Triage', label: ctx.targetVipDomain ? 'Remove sender’s domain from VIPs' : 'Make sender’s whole domain VIP',
         keywords: ['vip', 'domain', 'company'], badge: ['Shift', 'V'], run: list(k('V', { shift: true })),
       },
+      {
+        id: 'move-to-split', group: 'Splits', label: 'Move sender to split…',
+        keywords: ['split', 'tab', 'filter', 'route', 'sort'], badge: ['M'], run: list(k('m')),
+      },
     )
+    if (ctx.targetDomain) {
+      out.push({
+        id: 'new-split-domain', group: 'Splits', label: `Create split for @${ctx.targetDomain}…`,
+        keywords: ['split', 'domain', 'company', 'new', 'tab'], badge: [], run: { splitAction: 'new-split-domain' },
+      })
+    }
   }
   if (ctx.hasTarget && !ctx.inDrafts) {
     out.push({
@@ -185,10 +209,28 @@ export function emailCommands(ctx: EmailCommandContext, isMac: boolean): EmailCo
       },
     )
   }
+  // Splits (2026-12-19): a split from the search on screen, Archive all in the
+  // split on screen, Manage, and one command per tab for its number key.
+  if (ctx.searchQuery?.trim()) {
+    out.push({
+      id: 'new-split-search', group: 'Splits', label: `Create split from search “${ctx.searchQuery.trim()}”`,
+      keywords: ['split', 'save', 'filter', 'tab', 'new'], badge: [], run: { splitAction: 'new-split-search' },
+    })
+  }
+  if (ctx.activeSplit && !ctx.inDrafts) {
+    out.push({
+      id: 'archive-split', group: 'Splits', label: `Archive all in ${ctx.activeSplit}…`,
+      keywords: ['split', 'bulk', 'clear', 'done', 'batch'], badge: ['Shift', 'E'], run: list(k('E', { shift: true })),
+    })
+  }
+  out.push({ id: 'manage-splits', group: 'Splits', label: 'Manage splits', keywords: ['split', 'new', 'create', 'edit', 'reorder', 'tab'], badge: [], run: { splitAction: 'manage-splits' } })
+  ;(ctx.tabs ?? []).slice(0, 9).forEach((name, i) => {
+    out.push({ id: `go-tab-${i + 1}`, group: 'Go to', label: `Go to ${name}`, keywords: ['split', 'tab'], badge: [String(i + 1)], run: list(k(String(i + 1))) })
+  })
   out.push(
     { id: 'go-inbox', group: 'Go to', label: 'Go to inbox', keywords: ['all mail'], badge: ['G', 'I'], run: list(k('g'), k('i')) },
     { id: 'go-vip', group: 'Go to', label: 'Go to VIP', keywords: ['vip', 'important people'], badge: ['G', 'V'], run: list(k('g'), k('v')) },
-    { id: 'next-view', group: 'Go to', label: 'Next view (VIP, Important, Everything else, All)', keywords: ['split', 'cycle', 'tab'], badge: ['Tab'], run: list(k('Tab')) },
+    { id: 'next-view', group: 'Go to', label: 'Next view (VIP, your splits, Important, Everything else, All)', keywords: ['split', 'cycle', 'tab'], badge: ['Tab'], run: list(k('Tab')) },
     { id: 'prev-view', group: 'Go to', label: 'Previous view', keywords: ['split', 'cycle', 'tab'], badge: ['Shift', 'Tab'], run: list(k('Tab', { shift: true })) },
     { id: 'go-snoozed', group: 'Go to', label: 'Go to snoozed', badge: ['G', 'S'], run: list(k('g'), k('s')) },
     { id: 'go-reminders', group: 'Go to', label: 'Go to reminders', keywords: ['follow up', 'waiting'], badge: ['G', 'R'], run: list(k('g'), k('r')) },

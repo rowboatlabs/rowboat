@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { AlarmClock, Archive, Building2, CheckCheck, Crown, Mail, Star, StarOff, Trash2 } from 'lucide-react'
+import { AlarmClock, Archive, Building2, CheckCheck, Crown, Mail, Rows3, Star, StarOff, Trash2 } from 'lucide-react'
 import type { EmailLabelInfo } from '@/lib/email-labels'
 import {
   ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuRadioGroup,
@@ -8,7 +8,7 @@ import {
 } from '@/components/kit/context-menu'
 
 export function EmailThreadContextMenu({
-  children, threadId, unread, category, section, labels, vipSenderOn, vipDomain, vipDomainOn, onToggleVip,
+  children, threadId, unread, category, section, labels, vipSenderOn, vipDomain, vipDomainOn, onToggleVip, onMoveToSplit,
   onMarkRead, onSetImportance, onSetCategory, onArchive, onTrash, onSnooze,
 }: {
   children: ReactNode
@@ -24,6 +24,8 @@ export function EmailThreadContextMenu({
   vipDomainOn?: boolean
   /** v / Shift+V: the sender, or their whole domain, as a VIP. */
   onToggleVip?: (threadId: string, scope: 'sender' | 'domain') => void
+  /** m (2026-12-19): move the sender to a custom split. */
+  onMoveToSplit?: (threadId: string) => void
   onMarkRead: (threadId: string, read?: boolean) => Promise<void>
   onSetImportance: (threadId: string, importance: 'important' | 'other') => Promise<void>
   onSetCategory?: (threadId: string, category: string) => Promise<void>
@@ -60,6 +62,12 @@ export function EmailThreadContextMenu({
               </ContextMenuItem>
             )}
           </>
+        )}
+        {onMoveToSplit && (
+          <ContextMenuItem onSelect={() => onMoveToSplit(threadId)}>
+            <Rows3 /> Move sender to split…
+            <ContextMenuShortcut>M</ContextMenuShortcut>
+          </ContextMenuItem>
         )}
         {onSetCategory && labels.length > 0 && (
           <ContextMenuSub>

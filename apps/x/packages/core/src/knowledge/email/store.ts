@@ -10,6 +10,8 @@ import { readSnoozes, snoozeState } from './snooze.js';
 import { readReminders, reminderState, settleReminders, type ReminderState } from './reminders.js';
 import { threadVipEntry } from '@x/shared/dist/email-vip.js';
 import { listVips } from './vip.js';
+import { threadSplitId } from '@x/shared/dist/email-splits.js';
+import { listSplits } from './splits.js';
 
 // Provider-independent email store: the snapshot cache (inbox_lists/), the
 // search index (search_index/), the markdown mirror directory (gmail_sync/ —
@@ -353,6 +355,12 @@ export interface InboxPageResult {
      * the ones it has since read or archived without waiting for a reload.
      */
     vipUnreadIds?: string[];
+    /**
+     * Unread thread ids of each custom split across the WHOLE inbox (both
+     * sections), on the Important call only: the split tabs' badges
+     * (splits.ts). Ids for the same reason as vipUnreadIds.
+     */
+    splitUnreadIds?: Record<string, string[]>;
 }
 
 interface IndexedEntry {
@@ -451,6 +459,10 @@ export function listInboxPage(opts: InboxPageOptions): InboxPageResult {
     const snoozes = readSnoozes();
     const vips = listVips();
     const vipUnread: Array<{ threadId: string; dateMs: number }> = [];
+    // Split badges span both sections, so only the Important call (one per
+    // reload) works them out.
+    const splits = opts.section === 'important' ? listSplits() : [];
+    const splitUnread: Record<string, Array<{ threadId: string; dateMs: number }>> = {};
     const nowMs = Date.now();
     // Follow-up reminders (reminders.ts): a due one puts its thread on top of
     // Important, from the cache or, when the thread is not in the inbox, from
@@ -504,9 +516,13 @@ export function listInboxPage(opts: InboxPageOptions): InboxPageResult {
         const effective = effectiveSection(cached.snapshot, cached.section, vips);
         const vip = effective.vip;
         const section = reminder.kind === 'due' ? 'important' : effective.section;
-        if (section !== opts.section) continue;
         const snooze = snoozeState(snoozes[threadId], cached.dateMs, nowMs);
         if (snooze.kind === 'snoozed') continue;
+        if (splits.length && cached.snapshot.unread) {
+            const splitId = threadSplitId(cached.snapshot, splits, vips);
+            if (splitId) (splitUnread[splitId] ??= []).push({ threadId, dateMs: cached.dateMs });
+        }
+        if (section !== opts.section) continue;
         let dateMs = snooze.kind === 'woken' ? Math.max(cached.dateMs, snooze.wokeMs) : cached.dateMs;
         if (reminder.kind === 'due') dateMs = Math.max(dateMs, reminder.remindMs);
         if (vip && cached.snapshot.unread) vipUnread.push({ threadId: cached.snapshot.threadId, dateMs });
@@ -578,9 +594,46 @@ export function listInboxPage(opts: InboxPageOptions): InboxPageResult {
         nextCursor: hasMore && last ? encodeCursor({ dateMs: last.dateMs, threadId: last.threadId }) : null,
         categoryCounts,
         ...(opts.section === 'important'
-            ? { vipUnreadIds: vipUnread.sort((a, b) => b.dateMs - a.dateMs).slice(0, 500).map((e) => e.threadId) }
+            ? {
+                vipUnreadIds: vipUnread.sort((a, b) => b.dateMs - a.dateMs).slice(0, 500).map((e) => e.threadId),
+                splitUnreadIds: Object.fromEntries(Object.entries(splitUnread).map(([id, list]) => [
+                    id, list.sort((a, b) => b.dateMs - a.dateMs).slice(0, 500).map((e) => e.threadId),
+                ])),
+            }
             : {}),
     };
+}
+
+/**
+ * Thread ids of every inbox thread a custom split claims (shared
+ * threadSplitId: VIP first, then splits in order), across both sections: the
+ * split's "Archive all" (Shift+E). Snoozed threads are out of sight, so left
+ * be. Walks the local cache only, like listCategoryThreadIds.
+ */
+export function listSplitThreadIds(splitId: string): string[] {
+    const splits = listSplits();
+    if (!splits.some((s) => s.id === splitId && s.enabled) || !fs.existsSync(CACHE_DIR)) return [];
+    let names: string[];
+    try {
+        names = fs.readdirSync(CACHE_DIR);
+    } catch {
+        return [];
+    }
+    const vips = listVips();
+    const snoozes = readSnoozes();
+    const nowMs = Date.now();
+    const out: Array<{ threadId: string; dateMs: number }> = [];
+    for (const name of names) {
+        if (!name.endsWith('.json')) continue;
+        const threadId = decodeURIComponent(name.replace(/\.json$/, ''));
+        const snapshot = readCachedSnapshot(threadId)?.snapshot;
+        if (!snapshot) continue;
+        const dateMs = snapshotDateMs(snapshot);
+        if (snoozeState(snoozes[threadId], dateMs, nowMs).kind === 'snoozed') continue;
+        if (threadSplitId(snapshot, splits, vips) !== splitId) continue;
+        out.push({ threadId: snapshot.threadId, dateMs });
+    }
+    return out.sort((a, b) => b.dateMs - a.dateMs).map((e) => e.threadId);
 }
 
 /**

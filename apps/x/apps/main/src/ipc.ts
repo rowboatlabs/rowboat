@@ -158,11 +158,12 @@ import { summarizeMeeting } from '@x/core/dist/knowledge/summarize_meeting.js';
 import { getAccessToken } from '@x/core/dist/auth/tokens.js';
 import { getRowboatConfig } from '@x/core/dist/config/rowboat.js';
 import { runLiveNoteAgent } from '@x/core/dist/knowledge/live-note/runner.js';
-import { listImportantThreads, listEverythingElseThreads, listSnoozedThreads, listReminderThreads, saveMessageBodyHeight, setThreadImportance, setThreadCategory } from '@x/core/dist/knowledge/email/store.js';
+import { listImportantThreads, listEverythingElseThreads, listSnoozedThreads, listSplitThreadIds, listReminderThreads, saveMessageBodyHeight, setThreadImportance, setThreadCategory } from '@x/core/dist/knowledge/email/store.js';
 import { snoozeThread, unsnoozeThread } from '@x/core/dist/knowledge/email/snooze.js';
 import { remindOnThread, clearReminder } from '@x/core/dist/knowledge/email/reminders.js';
 import { listSnippets, saveSnippet, deleteSnippet } from '@x/core/dist/knowledge/email/snippets.js';
 import { listVips, setVip } from '@x/core/dist/knowledge/email/vip.js';
+import { listSplits, saveSplit, deleteSplit, setSplits } from '@x/core/dist/knowledge/email/splits.js';
 import { sendOrQueueLive, listOutbox, outboxItemInfo, retryOutboxItem, cancelOutboxItem, editOutboxItem, drainOutboxNow } from '@x/core/dist/knowledge/email/outbox.js';
 import { scheduleSend, listScheduledSends, cancelScheduledSend, retryScheduledSend } from '@x/core/dist/knowledge/email/scheduled.js';
 import { getActiveEmailProviderId } from '@x/core/dist/knowledge/email/active-provider.js';
@@ -1458,6 +1459,21 @@ export function setupIpcHandlers() {
     },
     'gmail:setVip': async (_event, args) => {
       return setVip(args.entry, args.vip);
+    },
+    'gmail:getSplits': async () => {
+      return { splits: listSplits() };
+    },
+    'gmail:saveSplit': async (_event, args) => {
+      return saveSplit(args);
+    },
+    'gmail:deleteSplit': async (_event, args) => {
+      return deleteSplit(args.id);
+    },
+    'gmail:setSplits': async (_event, args) => {
+      return setSplits(args.splits);
+    },
+    'gmail:getSplitThreadIds': async (_event, args) => {
+      return { threadIds: listSplitThreadIds(args.id) };
     },
     'gmail:outboxSend': async (_event, args) => {
       return sendOrQueueLive(args);

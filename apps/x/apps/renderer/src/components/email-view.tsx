@@ -10,7 +10,7 @@ import { toast } from '@/components/kit/toast'
 import { formatSnoozeTime } from '@/lib/email-snooze'
 import { scheduleOptions } from '@/lib/email-schedule'
 import { choiceFromPick, reminderChipLabel, reminderOptions, reminderTime, type ReminderChoice, type ReminderTrigger } from '@/lib/email-reminders'
-import { emailCommands, keyEvents, type EmailCommand } from '@/lib/email-commands'
+import { emailCommands, keyEvents, type EmailCommand, type EmailSplitAction } from '@/lib/email-commands'
 import { EmailCommandPalette } from '@/components/email-command-palette'
 import { EmailShortcutsDialog } from '@/components/email-shortcuts-dialog'
 import { EmailBatchBar } from '@/components/email-batch-bar'
@@ -28,7 +28,10 @@ import { saveAllAttachments } from '@/lib/email-attachment-actions'
 import { prepareEmailHtml, splitPlainTextQuote, stripQuotedReplyText, QUOTED_CLASS } from '@/lib/email-quotes'
 import { BUILTIN_LABELS, labelNameFor, orderedCategoryIds, type EmailLabelInfo } from '@/lib/email-labels'
 import { replyReadyThreads } from '@/lib/email-reply-ready'
-import { cycleInboxView, inboxViewRows, vipCandidate, type InboxFilter } from '@/lib/email-views'
+import { CYCLED_VIEW_NAMES, cycleInboxView, inboxTabs, inboxViewRows, liveUnreadCount, splitIdOf, splitView, vipCandidate, type InboxFilter, type InboxTab } from '@/lib/email-views'
+import { activeSplits, moveSenderToSplit, splitNameFor, threadSplitId, type EmailSplit } from '@x/shared/src/email-splits.js'
+import { MoveToSplitPicker, SplitTabBar, SplitsDialog, type SplitDraft } from '@/components/email-splits'
+import { useConfirm } from '@/components/kit/use-confirm'
 import { domainOf, isSharedDomain, threadVipEntry, vipEntryFor } from '@x/shared/src/email-vip.js'
 import { EmailRail, type EmailRailSelection } from '@/components/email-rail'
 import { OutboxContext, OutboxList, OutboxMessageCard, useOnline, useOutbox, type OutboxActions } from '@/components/email-outbox'
@@ -2765,6 +2768,7 @@ const ThreadRow = memo(function ThreadRow({
   vipDomain,
   vipDomainOn,
   onToggleVip,
+  onMoveToSplit,
   onSetCategory,
   labels,
   onToggle,
@@ -2803,6 +2807,8 @@ const ThreadRow = memo(function ThreadRow({
   vipDomain: string
   vipDomainOn: boolean
   onToggleVip: (threadId: string, scope: 'sender' | 'domain') => void
+  /** m: move the sender to a split (2026-12-19). */
+  onMoveToSplit: (threadId: string) => void
   onSetCategory?: (threadId: string, category: EmailCategory) => Promise<void>
   /** Label registry — stable reference from EmailView state (this row is memoized). */
   labels: EmailLabelInfo[]
@@ -2847,6 +2853,7 @@ const ThreadRow = memo(function ThreadRow({
         vipDomain={vipDomain}
         vipDomainOn={vipDomainOn}
         onToggleVip={onToggleVip}
+        onMoveToSplit={onMoveToSplit}
         onMarkRead={onMarkRead}
         onSetImportance={onSetImportance}
         onSetCategory={onSetCategory}
@@ -3023,6 +3030,7 @@ const MAX_KEPT_OPEN = 5
 // One undo toast: each archive or delete replaces the last one's.
 const UNDO_TOAST_ID = 'email-undo'
 const VIP_TOAST_ID = 'email-vip'
+const SPLIT_TOAST_ID = 'email-split'
 const PAGE_SIZE = 25
 // Duration of the row slide-out on archive/trash — matches gmail-row-leave.
 const ROW_LEAVE_MS = 160
@@ -3137,6 +3145,25 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
   const isVipThread = useCallback((thread: GmailThread) => (
     vips ? threadVipEntry([thread.from, ...thread.messages.map((m) => m.from)], vips) !== null : thread.vip === true
   ), [vips])
+  // Custom splits (2026-12-19, Custom Split Inboxes): saved filters shown as
+  // tabs after VIP (core email/splits.ts). A thread lists in VIP first, then
+  // the first enabled split that matches (shared threadSplitId).
+  const [splits, setSplits] = useState<EmailSplit[]>([])
+  const [splitUnreadIds, setSplitUnreadIds] = useState<Record<string, string[]>>({})
+  useEffect(() => {
+    let live = true
+    window.ipc.invoke('gmail:getSplits', {})
+      .then((res) => { if (live) setSplits(res.splits) })
+      .catch((err) => console.warn('[Gmail] splits failed to load:', err))
+    return () => { live = false }
+  }, [])
+  const shownSplits = useMemo(() => activeSplits(splits), [splits])
+  const splitOfThread = useCallback(
+    // Before the VIP list loads, core's vip stamp stands in for it.
+    (thread: GmailThread) => (!vips && thread.vip ? null : threadSplitId(thread, shownSplits, vips ?? [])),
+    [shownSplits, vips],
+  )
+  const tabs = useMemo(() => inboxTabs(shownSplits.map((s) => s.id)), [shownSplits])
   // Filter rail collapse, persisted like the Spaces rail.
   const [railOpen, setRailOpen] = useState(() => localStorage.getItem('email:railOpen') !== '0')
   const toggleRail = useCallback(() => {
@@ -3162,6 +3189,11 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
     if (sel.kind === 'other') {
       setInboxFilter('other')
       setOtherCategory(sel.category ?? null)
+      return
+    }
+    if (sel.kind === 'split') {
+      setInboxFilter(splitView(sel.id))
+      setOtherCategory(null)
       return
     }
     setInboxFilter(sel.kind)
@@ -3919,6 +3951,8 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
     // first page's is current enough to replace it.
     const vipUnread = section === 'important' && !cursor ? (result as { vipUnreadIds?: string[] }).vipUnreadIds : undefined
     if (vipUnread) setVipUnreadIds(vipUnread)
+    const splitUnread = section === 'important' && !cursor ? (result as { splitUnreadIds?: Record<string, string[]> }).splitUnreadIds : undefined
+    if (splitUnread) setSplitUnreadIds(splitUnread)
     return result
   }, [])
 
@@ -4249,16 +4283,32 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
   )
   // The rail count: core's unread VIP ids for all of Important, less the ones
   // read, archived or un-VIP'd here since, plus any made VIP here since.
-  const vipUnreadCount = useMemo(() => {
-    const loaded = new Map([...important.threads, ...other.threads].map((t) => [t.threadId, t]))
-    const ids = new Set(vipUnreadIds.filter((id) => {
-      const thread = loaded.get(id)
-      return !thread || (thread.unread === true && isVipThread(thread))
-    }))
-    for (const thread of loaded.values()) if (thread.unread && isVipThread(thread)) ids.add(thread.threadId)
-    for (const id of pendingThreadIds) ids.delete(id)
-    return ids.size
-  }, [vipUnreadIds, important.threads, other.threads, isVipThread, pendingThreadIds])
+  const vipUnreadCount = useMemo(
+    () => liveUnreadCount(vipUnreadIds, [...important.threads, ...other.threads], isVipThread, pendingThreadIds),
+    [vipUnreadIds, important.threads, other.threads, isVipThread, pendingThreadIds],
+  )
+  // Each split tab's badge, the same way across the whole inbox (core splitUnreadIds).
+  const tabUnread = useMemo(() => {
+    const loaded = [...important.threads, ...other.threads]
+    const out: Partial<Record<InboxTab, number>> = { vip: vipUnreadCount }
+    for (const split of shownSplits) {
+      out[splitView(split.id)] = liveUnreadCount(splitUnreadIds[split.id] ?? [], loaded, (t) => splitOfThread(t) === split.id, pendingThreadIds)
+    }
+    return out
+  }, [important.threads, other.threads, vipUnreadCount, shownSplits, splitUnreadIds, splitOfThread, pendingThreadIds])
+  // A split turned off or deleted takes its tab with it: back to All.
+  useEffect(() => {
+    const id = splitIdOf(inboxFilter)
+    if (id && !shownSplits.some((s) => s.id === id)) setInboxFilter('all')
+  }, [inboxFilter, shownSplits])
+  const activeSplit = useMemo(() => {
+    const id = splitIdOf(inboxFilter)
+    return id ? shownSplits.find((s) => s.id === id) ?? null : null
+  }, [inboxFilter, shownSplits])
+  const visibleSplit = useMemo(
+    () => (activeSplit ? inboxViewRows(splitView(activeSplit.id), { needsYou: visibleNeedsYou, waiting: visibleWaiting, other: visibleOther, isVip: isVipThread, splitOf: splitOfThread }) : []),
+    [activeSplit, visibleNeedsYou, visibleWaiting, visibleOther, isVipThread, splitOfThread],
+  )
 
   // v makes the sender a VIP (or not); Shift+V their whole domain. The lists
   // reload so the thread moves to Important; Undo puts the entry back.
@@ -4383,6 +4433,137 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
     })
   }, [vips, selfEmail, reloadFirstPage])
 
+  // ── Custom splits (2026-12-19, Custom Split Inboxes) ──────────────────────
+  // undefined: closed; null: Manage splits; a draft: create or edit one.
+  const [splitsDialog, setSplitsDialog] = useState<SplitDraft | null | undefined>(undefined)
+  const [moveTarget, setMoveTarget] = useState<GmailThread | null>(null)
+  const [confirmingSplitArchive, setConfirmingSplitArchive] = useState(false)
+  const { confirm: confirmSplitArchive, dialog: splitArchiveDialog } = useConfirm()
+  // A split made from `m`'s "New split for…" takes the sender out of the others.
+  const newSplitEntryRef = useRef<string | null>(null)
+
+  const writeSplits = useCallback(async (next: EmailSplit[]): Promise<EmailSplit[] | null> => {
+    try {
+      const res = await window.ipc.invoke('gmail:setSplits', { splits: next })
+      if (!res.ok || !res.splits) {
+        toast.error(`Could not update splits: ${res.error ?? 'unknown error'}`)
+        return null
+      }
+      setSplits(res.splits)
+      return res.splits
+    } catch (err) {
+      sayFailed('Could not update splits', err)
+      return null
+    }
+  }, [])
+
+  const saveSplitAction = useCallback(async (draft: SplitDraft): Promise<boolean> => {
+    const before = splits
+    try {
+      const res = await window.ipc.invoke('gmail:saveSplit', draft)
+      if (!res.ok || !res.splits) {
+        toast.error(res.error ?? 'Could not save the split.')
+        return false
+      }
+      setSplits(res.splits)
+      const created = draft.id ? null : res.splits.find((s) => !before.some((b) => b.id === s.id))
+      const entry = newSplitEntryRef.current
+      newSplitEntryRef.current = null
+      if (created && entry) {
+        const moved = moveSenderToSplit(res.splits, entry, created.id)
+        if (moved.splits.some((s, i) => s.filter.senders.length !== res.splits![i].filter.senders.length)) await writeSplits(moved.splits)
+      }
+      if (created) {
+        setInboxFilter(splitView(created.id))
+        setView('inbox')
+        const place = inboxTabs(activeSplits(res.splits).map((s) => s.id)).indexOf(splitView(created.id)) + 1
+        toast(place >= 1 && place <= 9 ? `${created.name} is a split. Press ${place} to come back to it.` : `${created.name} is a split.`)
+      }
+      return true
+    } catch (err) {
+      sayFailed('Could not save the split', err)
+      return false
+    }
+  }, [splits, writeSplits])
+
+  const deleteSplitAction = useCallback(async (split: EmailSplit) => {
+    const before = splits
+    if (!(await writeSplits(splits.filter((s) => s.id !== split.id)))) return
+    toast(`Deleted the ${split.name} split`, {
+      id: SPLIT_TOAST_ID,
+      duration: UNDO_WINDOW_MS,
+      action: { label: 'Undo', onClick: () => { void writeSplits(before) } },
+    })
+  }, [splits, writeSplits])
+
+  const reorderSplitsAction = useCallback((ids: string[]) => {
+    const byId = new Map(splits.map((s) => [s.id, s]))
+    void writeSplits(ids.map((id, order) => ({ ...byId.get(id)!, order })))
+  }, [splits, writeSplits])
+
+  const toggleSplitAction = useCallback((split: EmailSplit, enabled: boolean) => {
+    void writeSplits(splits.map((s) => (s.id === split.id ? { ...s, enabled } : s)))
+  }, [splits, writeSplits])
+
+  // m: whose mail a move is about (the same sender v makes a VIP), and their
+  // domain unless it is one millions share.
+  const moveSender = useMemo(() => {
+    const address = moveTarget ? vipCandidate(moveTarget, selfEmail) : ''
+    const domain = address && !isSharedDomain(domainOf(address)) ? domainOf(address) : ''
+    return { address, domain }
+  }, [moveTarget, selfEmail])
+
+  const moveSenderAction = useCallback(async (splitId: string, scope: 'sender' | 'domain') => {
+    const entry = scope === 'domain' ? `@${moveSender.domain}` : moveSender.address
+    setMoveTarget(null)
+    if (!entry || entry === '@') return
+    const before = splits
+    const { splits: next, shadowedBy } = moveSenderToSplit(splits, entry, splitId)
+    if (!(await writeSplits(next))) return
+    const name = splits.find((s) => s.id === splitId)?.name ?? 'the split'
+    toast(shadowedBy
+      ? `${entry} added to ${name}, but ${shadowedBy.name} comes first and still matches their mail.`
+      : `${entry} now goes to ${name}`, {
+      id: SPLIT_TOAST_ID,
+      duration: UNDO_WINDOW_MS,
+      action: { label: 'Undo', onClick: () => { void writeSplits(before) } },
+    })
+  }, [moveSender, splits, writeSplits])
+
+  const newSplitForSender = useCallback((scope: 'sender' | 'domain', from?: GmailThread) => {
+    const address = from ? vipCandidate(from, selfEmail) : moveSender.address
+    const domain = from ? (address && !isSharedDomain(domainOf(address)) ? domainOf(address) : '') : moveSender.domain
+    const entry = scope === 'domain' && domain ? `@${domain}` : address
+    setMoveTarget(null)
+    if (!entry) return
+    newSplitEntryRef.current = entry
+    setSplitsDialog({ name: splitNameFor(entry), color: 'chart-1', filter: { senders: [entry], keywords: [], categories: [] } })
+  }, [moveSender, selfEmail])
+
+  // Shift+E in a split: archive every thread it claims, across the whole
+  // inbox (core works them out), after a confirm; z undoes it like any batch.
+  const archiveSplitAction = useCallback(async (split: EmailSplit) => {
+    let ids: string[]
+    try {
+      ids = (await window.ipc.invoke('gmail:getSplitThreadIds', { id: split.id })).threadIds
+    } catch (err) {
+      sayFailed('Could not list the split', err)
+      return
+    }
+    if (ids.length === 0) {
+      toast(`Nothing in ${split.name} to archive.`)
+      return
+    }
+    setConfirmingSplitArchive(true)
+    const yes = await confirmSplitArchive({
+      title: `Archive all ${conversations(ids.length)} in ${split.name}?`,
+      description: 'They leave the inbox. Press Z right after to undo.',
+      confirmLabel: 'Archive all',
+    })
+    setConfirmingSplitArchive(false)
+    if (yes) void holdBatchAction(ids, 'archive')
+  }, [confirmSplitArchive, holdBatchAction])
+
   // A row's Shift+click (range from the anchor) or Mod+click (toggle).
   const pickRow = useCallback((thread: GmailThread, mode: 'toggle' | 'range') => {
     const order = visibleListRef.current.map((t) => t.threadId)
@@ -4401,6 +4582,7 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
 
   const listMode: 'search' | 'drafts' | 'inbox' = query.trim() ? 'search' : view === 'drafts' ? 'drafts' : 'inbox'
   const anyModalOpen = composeOpen || settingsOpen || Boolean(editingDraft) || Boolean(editingOutbox) || helpOpen || instructionsOpen || snoozeTarget !== null || reminderTarget !== null
+    || splitsDialog !== undefined || moveTarget !== null || confirmingSplitArchive
 
   // Row identity for the focus cursor — must match each row's data-thread-id.
   const rowIdOf = useCallback((thread: GmailThread) => (
@@ -4419,8 +4601,9 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
     if (inboxFilter === 'reminders') return visibleReminders
     // Outbox rows are queued messages, not threads: nothing for j/k to walk.
     if (inboxFilter === 'outbox') return []
-    return inboxViewRows(inboxFilter, { needsYou: visibleNeedsYou, waiting: visibleWaiting, other: visibleOther, isVip: isVipThread })
-  }, [query, visibleSearchResults, view, inboxFilter, visibleDrafts, visibleReplyReady, visibleSnoozed, visibleReminders, visibleNeedsYou, visibleWaiting, visibleOther, isVipThread])
+    // A split view whose split was deleted or turned off shows nothing rather than everything.
+    return inboxViewRows(inboxFilter, { needsYou: visibleNeedsYou, waiting: visibleWaiting, other: visibleOther, isVip: isVipThread, splitOf: splitOfThread })
+  }, [query, visibleSearchResults, view, inboxFilter, visibleDrafts, visibleReplyReady, visibleSnoozed, visibleReminders, visibleNeedsYou, visibleWaiting, visibleOther, isVipThread, splitOfThread])
 
   // A pick only covers rows on screen: archived, filtered-out or other-view
   // rows drop out of it, and Drafts can't be picked.
@@ -4677,13 +4860,28 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
       // Tab / Shift+Tab walk the split inbox: VIP → Important → Everything
       // else → All (lib/email-views). Only while focus is on the list (no
       // field, nothing else focused), so Tab still moves focus everywhere else.
-      if (e.key === 'Tab') {
+      // Custom splits (2026-12-19) join the cycle after VIP (lib/email-views inboxTabs).
+      // 1–9 pick a tab by its place in the bar, under the same rule: only
+      // while focus is on the list, so digits typed anywhere else stay digits.
+      const isDigit = /^[1-9]$/.test(e.key)
+      if (e.key === 'Tab' || isDigit) {
         const target = e.target
         const onList = target === document.body || (target instanceof Element && target.closest('.gmail-row-shell'))
         if (!onList || listMode === 'search') return
+        const tab = isDigit ? tabs[Number(e.key) - 1] : cycleInboxView(listMode === 'drafts' ? 'drafts' : inboxFilter, e.shiftKey ? -1 : 1, tabs)
+        if (!tab) return
         e.preventDefault()
         if (target instanceof HTMLElement && target !== document.body) target.blur()
-        selectRail({ kind: cycleInboxView(listMode === 'drafts' ? 'drafts' : inboxFilter, e.shiftKey ? -1 : 1) })
+        const splitId = splitIdOf(tab)
+        selectRail(splitId ? { kind: 'split', id: splitId } : { kind: tab as Exclude<InboxTab, `split:${string}`> })
+        return
+      }
+
+      // Shift+E: archive everything in the split on screen, after a confirm.
+      if (e.key === 'E') {
+        if (!activeSplit || listMode !== 'inbox') return
+        e.preventDefault()
+        void archiveSplitAction(activeSplit)
         return
       }
 
@@ -4783,6 +4981,16 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
           openSnoozePicker(target.threadId)
           return
         }
+        case 'm': {
+          // Move the sender to a split (2026-12-19): the open thread, else the cursor.
+          if (listMode === 'drafts') return
+          const open = selectedThreadId ? visibleList.find((t) => t.threadId === selectedThreadId) : undefined
+          const target = open ?? (focusedIndex >= 0 ? visibleList[focusedIndex] : undefined)
+          if (!target || !vipCandidate(target, selfEmail)) return
+          e.preventDefault()
+          setMoveTarget(target)
+          return
+        }
         case 'v':
         case 'V': {
           if (listMode === 'drafts') return
@@ -4822,6 +5030,7 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
     archiveThreadAction, trashThreadAction, setImportanceAction, important.threads,
     undoLastThreadAction, openSnoozePicker, selectRail, openDraft, toggleVipAction, inboxFilter, openReminderPicker,
     pickedIds, pickedRows, holdBatchAction, batchMarkReadAction, batchImportanceAction, batchVipAction,
+    tabs, activeSplit, archiveSplitAction, selfEmail,
   ])
 
   // ── Command palette (Mod+K) ─────────────────────────────────────────────────
@@ -4864,6 +5073,16 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
         picked: pickedRows.length,
         listRows: visibleList.length,
         targetPicked: Boolean(target && pickedIds.has(target.threadId)),
+        tabs: tabs.map((tab) => {
+          const id = splitIdOf(tab)
+          return id ? shownSplits.find((s) => s.id === id)?.name ?? tab : CYCLED_VIEW_NAMES[tab as keyof typeof CYCLED_VIEW_NAMES]
+        }),
+        activeSplit: listMode === 'inbox' ? activeSplit?.name : undefined,
+        targetDomain: (() => {
+          const address = target ? vipCandidate(target, selfEmail) : ''
+          return address && !isSharedDomain(domainOf(address)) ? domainOf(address) : ''
+        })(),
+        searchQuery: query.trim() || undefined,
       }, isMac))
     }
     window.addEventListener('keydown', onKey, true)
@@ -4872,7 +5091,33 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
     paletteCommands, snoozeTarget, reminderTarget, helpOpen, settingsOpen, instructionsOpen, selectedThreadId, focusedThreadId,
     visibleList, rowIdOf, important.threads, activeThreadComposing, composeOpen, editingDraft, editingOutbox, listMode, pendingActions,
     vips, selfEmail, reminders, pickedRows, pickedIds, outbox.length, retryAllOutbox,
+    tabs, shownSplits, activeSplit, query,
   ])
+
+  // The split commands that open a dialog rather than replay a key (lib/email-commands).
+  const runSplitAction = useCallback((action: EmailSplitAction) => {
+    if (action === 'manage-splits') {
+      setSplitsDialog(null)
+      return
+    }
+    if (action === 'new-split-search') {
+      const q = query.trim()
+      if (!q) return
+      // A search for an address or @domain becomes a sender rule; anything else, words.
+      const asSender = /^@?[^\s@]+(@[^\s@]+)?\.[a-z]{2,}$/i.test(q) && (q.startsWith('@') || q.includes('@'))
+      setSplitsDialog({
+        name: q.slice(0, 40), color: 'chart-1',
+        filter: { senders: asSender ? [q.toLowerCase()] : [], keywords: asSender ? [] : [q], categories: [] },
+      })
+      return
+    }
+    const open = selectedThreadId ? visibleList.find((t) => t.threadId === selectedThreadId) : undefined
+    const focused = focusedThreadId ? visibleList.find((t) => rowIdOf(t) === focusedThreadId) : undefined
+    const target = open ?? focused
+    if (target) newSplitForSender('domain', target)
+  }, [query, selectedThreadId, focusedThreadId, visibleList, rowIdOf, newSplitForSender])
+  const runSplitActionRef = useRef(runSplitAction)
+  useLayoutEffect(() => { runSplitActionRef.current = runSplitAction }, [runSplitAction])
 
   const runCommand = useCallback((command: EmailCommand) => {
     setPaletteCommands(null)
@@ -4884,6 +5129,10 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
     window.setTimeout(() => {
       if ('appSearch' in command.run) {
         onOpenAppSearch?.()
+        return
+      }
+      if ('splitAction' in command.run) {
+        runSplitActionRef.current(command.run.splitAction)
         return
       }
       let target: EventTarget = document.body
@@ -4933,6 +5182,15 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
   // list reload, and passing it straight down would re-render every row.
   const toggleVipActionRef = useRef(toggleVipAction)
   useLayoutEffect(() => { toggleVipActionRef.current = toggleVipAction }, [toggleVipAction])
+  // m from the context menu: the row's thread, from whichever list holds it.
+  const openMoveToSplitRef = useRef<(threadId: string) => void>(() => {})
+  useLayoutEffect(() => {
+    openMoveToSplitRef.current = (threadId: string) => {
+      const thread = visibleList.find((t) => t.threadId === threadId)
+      if (thread && vipCandidate(thread, selfEmail)) setMoveTarget(thread)
+    }
+  }, [visibleList, selfEmail])
+  const moveToSplitStable = useCallback((threadId: string) => openMoveToSplitRef.current(threadId), [])
   const toggleVipActionStable = useCallback((threadId: string, scope: 'sender' | 'domain') => {
     void toggleVipActionRef.current(threadId, scope)
   }, [])
@@ -4967,6 +5225,7 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
         vipDomain={vipDomain}
         vipDomainOn={Boolean(vipDomain && vips?.includes(`@${vipDomain}`))}
         onToggleVip={toggleVipActionStable}
+        onMoveToSplit={moveToSplitStable}
         onSetCategory={section ? setCategoryAction : undefined}
         labels={emailLabels}
         onToggle={toggleThread}
@@ -5092,6 +5351,21 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
             </IconButton>
           </div>
         </div>
+
+        {/* The split tab bar (2026-12-19): Tab / Shift+Tab and 1–9 walk it. */}
+        {!query.trim() && view === 'inbox' && hasAny && (
+          <SplitTabBar
+            tabs={tabs}
+            active={inboxFilter}
+            splits={shownSplits}
+            unread={tabUnread}
+            onSelect={(tab) => {
+              const id = splitIdOf(tab)
+              selectRail(id ? { kind: 'split', id } : { kind: tab as Exclude<InboxTab, `split:${string}`> })
+            }}
+            onManage={() => setSplitsDialog(null)}
+          />
+        )}
 
         {query.trim() ? (
           searchError && visibleSearchResults.length === 0 ? (
@@ -5219,6 +5493,31 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
                     disabled={important.loadingPage}
                     onIntersect={() => loadNextPage('important')}
                     loading={important.loadingPage}
+                  />
+                )}
+              </section>
+            )}
+            {activeSplit && (
+              <section className="gmail-section" data-testid="email-split-section">
+                <div className="gmail-list-header">
+                  <span>{activeSplit.name}</span>
+                  <span>
+                    {visibleSplit.length}{important.hasReachedEnd && other.hasReachedEnd ? '' : '+'} thread{visibleSplit.length === 1 ? '' : 's'}
+                    {visibleSplit.length > 0 && (
+                      <TextButton className="ml-3" onClick={() => void archiveSplitAction(activeSplit)}>Archive all</TextButton>
+                    )}
+                  </span>
+                </div>
+                {visibleSplit.length === 0 && !important.loadingPage && !other.loadingPage && (
+                  <div className="gmail-caughtup">Nothing in {activeSplit.name} right now.</div>
+                )}
+                {withDateDividers(visibleSplit, (t) => renderRow(t, importantThreadIds.has(t.threadId) ? 'important' : 'other'))}
+                {/* A split spans both sections; deeper pages of either may hold more. */}
+                {(!important.hasReachedEnd || !other.hasReachedEnd) && (
+                  <SectionSentinel
+                    disabled={important.loadingPage || other.loadingPage}
+                    onIntersect={() => loadNextPage(important.hasReachedEnd ? 'other' : 'important')}
+                    loading={important.loadingPage || other.loadingPage}
                   />
                 )}
               </section>
@@ -5357,6 +5656,28 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
       )}
       <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} defaultTab="connections" />
       <EmailShortcutsDialog open={helpOpen} onOpenChange={setHelpOpen} />
+      <SplitsDialog
+        open={splitsDialog !== undefined}
+        onOpenChange={(open) => { if (!open) { setSplitsDialog(undefined); newSplitEntryRef.current = null } }}
+        draft={splitsDialog ?? null}
+        splits={splits}
+        labels={emailLabels}
+        onSave={saveSplitAction}
+        onDelete={(split) => void deleteSplitAction(split)}
+        onReorder={reorderSplitsAction}
+        onToggle={toggleSplitAction}
+      />
+      <MoveToSplitPicker
+        open={moveTarget !== null}
+        onOpenChange={(open) => { if (!open) setMoveTarget(null) }}
+        sender={moveSender.address}
+        domain={moveSender.domain}
+        splits={shownSplits}
+        currentSplitId={moveTarget ? splitOfThread(moveTarget) : null}
+        onMove={(id, scope) => void moveSenderAction(id, scope)}
+        onNew={(scope) => newSplitForSender(scope)}
+      />
+      {splitArchiveDialog}
       <EmailCommandPalette
         commands={paletteCommands}
         returnFocus={paletteReturnFocus}
