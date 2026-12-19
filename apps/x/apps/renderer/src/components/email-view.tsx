@@ -31,6 +31,8 @@ import { replyReadyThreads } from '@/lib/email-reply-ready'
 import { cycleInboxView, inboxViewRows, vipCandidate, type InboxFilter } from '@/lib/email-views'
 import { domainOf, isSharedDomain, threadVipEntry, vipEntryFor } from '@x/shared/src/email-vip.js'
 import { EmailRail, type EmailRailSelection } from '@/components/email-rail'
+import { OutboxContext, OutboxList, OutboxMessageCard, useOnline, useOutbox, type OutboxActions } from '@/components/email-outbox'
+import { outboxForThread, sentSince, type OutboxItemInfo } from '@/lib/email-outbox'
 import { EmailThreadContextMenu } from '@/components/email-thread-context-menu'
 import { useTheme } from '@/contexts/theme-context'
 import { SettingsDialog } from '@/components/settings-dialog'
@@ -1156,11 +1158,17 @@ const ComposeBox = memo(function ComposeBox({
   thread,
   selfEmail = '',
   onClose,
+  outboxQueueId,
+  initialAttachments,
 }: {
   mode: ComposeMode
   thread?: GmailThread
   selfEmail?: string
   onClose: () => void
+  /** Editing a queued message from the outbox: sending replaces that item. */
+  outboxQueueId?: string
+  /** The queued message's files, so editing it doesn't drop them. */
+  initialAttachments?: Array<{ filename: string; mimeType: string; contentBase64: string }>
 }) {
   const isNew = mode === 'new'
   // Drafts and new messages share the full-modal layout (subject line, AI bar).
@@ -1451,7 +1459,9 @@ const ComposeBox = memo(function ComposeBox({
   // read in the renderer; the main process wraps them into the MIME on send.
   const [attachments, setAttachments] = useState<
     Array<{ id: string; filename: string; mimeType: string; size: number; contentBase64: string }>
-  >([])
+  >(() => (initialAttachments ?? []).map((a, i) => ({
+    ...a, id: `outbox-${i}-${a.filename}`, size: Math.floor((a.contentBase64.replace(/=+$/, '').length * 3) / 4),
+  })))
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   // Gmail rejects messages over ~25MB; base64 inflates bytes by ~33%.
@@ -1716,28 +1726,51 @@ const ComposeBox = memo(function ComposeBox({
     setSending(true)
     await waitForSaveIdle()
     try {
-      const result = await window.ipc.invoke('gmail:sendReply', {
-        threadId,
-        to: toList.join(', '),
-        cc: ccList.length ? ccList.join(', ') : undefined,
-        bcc: bccList.length ? bccList.join(', ') : undefined,
-        subject: subject.trim() || (thread ? composeSubject(mode, thread.subject) : '(No subject)'),
-        bodyHtml: html,
-        bodyText: text,
-        inReplyTo,
-        references,
-        attachments: attachments.length
-          ? attachments.map(({ filename, mimeType, contentBase64 }) => ({ filename, mimeType, contentBase64 }))
-          : undefined,
+      // Through the outbox (2026-12-19): sent at once when it can be; offline
+      // or a temporary failure queues it on this machine (core
+      // knowledge/email/outbox.ts) and the composer closes, the words safe.
+      const sentAt = new Date()
+      const reminderAfterMs = reminder ? reminderTime(reminder, sentAt).getTime() - sentAt.getTime() : 0
+      const result = await window.ipc.invoke('gmail:outboxSend', {
+        payload: {
+          threadId,
+          to: toList.join(', '),
+          cc: ccList.length ? ccList.join(', ') : undefined,
+          bcc: bccList.length ? bccList.join(', ') : undefined,
+          subject: subject.trim() || (thread ? composeSubject(mode, thread.subject) : '(No subject)'),
+          bodyHtml: html,
+          bodyText: text,
+          inReplyTo,
+          references,
+          attachments: attachments.length
+            ? attachments.map(({ filename, mimeType, contentBase64 }) => ({ filename, mimeType, contentBase64 }))
+            : undefined,
+        },
+        draftId: draftIdRef.current,
+        reminder: reminder && reminderAfterMs > 0 ? { afterMs: reminderAfterMs, trigger: reminderTrigger } : undefined,
+        offline: typeof navigator !== 'undefined' && navigator.onLine === false,
+        replaces: outboxQueueId,
       })
-      if (result.error) {
+      if (result.status === 'failed' || (result.status !== 'queued' && result.error)) {
         sentRef.current = false // allow autosave to resume on a failed send
         analytics.emailSendFailed()
-        toast.error(`Send failed: ${result.error}`)
+        toast.error(`Send failed: ${result.error ?? 'unknown error'}`)
+        return
+      }
+      if (result.status === 'queued') {
+        // The mailbox draft stays until the queued copy goes; core deletes it then.
+        if (!reminder && (mode === 'reply' || mode === 'replyAll') && thread?.reminderDueAt) {
+          void window.ipc.invoke('gmail:clearReminder', { threadId: thread.threadId }).catch(() => { /* Best effort: it shows again, and can be dismissed */ })
+        }
+        toast(navigator.onLine === false
+          ? 'Queued. It sends when you’re back online.'
+          : 'Couldn’t reach the mail server. Queued, and retrying on its own.')
+        closedRef.current = true
+        onClose()
         return
       }
       analytics.emailSent({ mode, hasAttachments: attachments.length > 0, aiAssisted: aiUsedRef.current })
-      const reminderNote = await afterSend(result.threadId ?? threadId, new Date())
+      const reminderNote = await afterSend(result.threadId ?? threadId, sentAt)
       // Gmail only auto-cleans drafts on a threaded send; remove any draft we
       // autosaved for a brand-new message so it doesn't linger after sending.
       const leftover = draftIdRef.current
@@ -2358,6 +2391,9 @@ export function ThreadDetail({
   const messageRefs = useRef<Array<HTMLDivElement | null>>([])
   // Every file in the thread, in order, and the one the preview shows (null: closed).
   const attachmentList = useMemo(() => threadAttachments(thread.messages), [thread.messages])
+  // Replies queued in the outbox show under the thread's messages, as sent.
+  const outbox = useOutbox()
+  const queuedHere = useMemo(() => outboxForThread(outbox?.items ?? [], thread.threadId), [outbox?.items, thread.threadId])
   const [previewIndex, setPreviewIndex] = useState<number | null>(null)
   const previewOpen = previewIndex !== null
 
@@ -2673,6 +2709,7 @@ export function ThreadDetail({
               </div>
             )
           })}
+          {queuedHere.map((item) => <OutboxMessageCard key={item.queueId} item={item} />)}
         </div>
 
         <AttachmentPreviewDialog
@@ -3135,6 +3172,17 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
   const [draftsLoading, setDraftsLoading] = useState(false)
   const [draftsError, setDraftsError] = useState<string | null>(null)
   const [editingDraft, setEditingDraft] = useState<GmailThread | null>(null)
+  // Outbox (2026-12-19): sends queued on this machine (core knowledge/email/outbox.ts).
+  const [outbox, setOutbox] = useState<OutboxItemInfo[]>([])
+  const outboxRef = useRef<OutboxItemInfo[]>([])
+  // Items the user discarded, so their leaving isn't announced as "Sent".
+  const outboxDiscardedRef = useRef<Set<string>>(new Set())
+  const [editingOutbox, setEditingOutbox] = useState<{
+    queueId: string
+    thread: GmailThread
+    attachments?: Array<{ filename: string; mimeType: string; contentBase64: string }>
+  } | null>(null)
+  const online = useOnline()
   // Server-side search across the whole Gmail mailbox (results indexed locally).
   const [searchResults, setSearchResults] = useState<GmailThread[]>([])
   // The query searchResults answer, so a previous query's results never mix
@@ -3244,6 +3292,95 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
     () => new Map(scheduled.filter((s) => s.draftId).map((s) => [s.draftId!, s])),
     [scheduled],
   )
+
+  const loadOutbox = useCallback(async () => {
+    try {
+      const res = await window.ipc.invoke('gmail:getOutbox', {})
+      // The drain loop sends in the background: say so when one goes.
+      for (const gone of sentSince(outboxRef.current, res.items, outboxDiscardedRef.current)) {
+        toast.success(`Sent “${gone.subject || '(No subject)'}” from the outbox.`)
+      }
+      outboxRef.current = res.items
+      setOutbox(res.items)
+    } catch (err) {
+      console.warn('[Email] outbox list failed:', err)
+    }
+  }, [])
+  useEffect(() => { void loadOutbox() }, [loadOutbox])
+  // Back online: try what is queued now rather than waiting out the backoff.
+  useEffect(() => {
+    if (!online) return
+    void window.ipc.invoke('gmail:outboxDrain', { force: true }).catch(() => { /* Best effort: the core loop retries on its own */ })
+  }, [online])
+
+  const retryOutbox = useCallback(async (queueId: string) => {
+    const res = await window.ipc.invoke('gmail:outboxRetry', { queueId })
+    if (!res.ok) toast.error(`Could not retry: ${res.error ?? 'unknown error'}`)
+    void loadOutbox()
+  }, [loadOutbox])
+  const retryAllOutbox = useCallback(async () => {
+    for (const item of outboxRef.current) {
+      // Held-for-edit items wait for their own Retry: the edit may be half done.
+      if (item.status === 'queued' || item.status === 'failed') {
+        await window.ipc.invoke('gmail:outboxRetry', { queueId: item.queueId }).catch(failed('Could not retry'))
+      }
+    }
+    void window.ipc.invoke('gmail:outboxDrain', { force: true }).catch(() => { /* Best effort: the core loop retries on its own */ })
+    void loadOutbox()
+  }, [loadOutbox])
+  const discardOutbox = useCallback(async (queueId: string) => {
+    outboxDiscardedRef.current.add(queueId)
+    const res = await window.ipc.invoke('gmail:outboxCancel', { queueId })
+    if (!res.ok) {
+      outboxDiscardedRef.current.delete(queueId)
+      toast.error(`Could not discard: ${res.error ?? 'unknown error'}`)
+    } else {
+      toast('Discarded. It won’t be sent.')
+    }
+    void loadOutbox()
+  }, [loadOutbox])
+  // Edit draft: the queued message opens in the composer; sending it there
+  // replaces the queued copy, which stays in the outbox until then.
+  const editOutbox = useCallback(async (queueId: string) => {
+    const res = await window.ipc.invoke('gmail:outboxEdit', { queueId })
+    if (!res.ok || !res.item) {
+      toast.error(`Could not edit: ${res.error ?? 'unknown error'}`)
+      return
+    }
+    const p = res.item.payload
+    const now = new Date().toISOString()
+    setEditingOutbox({
+      queueId,
+      attachments: p.attachments,
+      thread: {
+        threadId: p.threadId ?? `outbox-${queueId}`,
+        subject: p.subject,
+        to: p.to,
+        date: now,
+        draftId: res.item.draftId,
+        messages: [{
+          id: `outbox-${queueId}`,
+          from: emailConnection?.email ?? '',
+          to: p.to,
+          cc: p.cc,
+          date: now,
+          subject: p.subject,
+          body: p.bodyText,
+          bodyHtml: p.bodyHtml,
+          inReplyToHeader: p.inReplyTo,
+          referencesHeader: p.references,
+        }],
+      } as GmailThread,
+    })
+    void loadOutbox()
+  }, [loadOutbox, emailConnection?.email])
+  const outboxActions = useMemo<OutboxActions>(() => ({
+    items: outbox,
+    online,
+    retry: (id) => { void retryOutbox(id) },
+    edit: (id) => { void editOutbox(id) },
+    discard: (id) => { void discardOutbox(id) },
+  }), [outbox, online, retryOutbox, editOutbox, discardOutbox])
 
   const loadDrafts = useCallback(async () => {
     setDraftsLoading(true)
@@ -3974,6 +4111,8 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
       if (event.type !== 'moved' && event.type !== 'bulkChanged' && event.path === 'email_scheduled.json') void loadScheduled()
       // email_reminders.json changes when a send sets one or a reply settles one.
       if (event.type !== 'moved' && event.type !== 'bulkChanged' && event.path === 'email_reminders.json') void loadReminders()
+      // email_outbox.json changes as the drain loop sends, retries or gives up.
+      if (event.type !== 'moved' && event.type !== 'bulkChanged' && event.path === 'email_outbox.json') void loadOutbox()
       const matches = (p: string) => p.startsWith('inbox_lists/') || p === 'email_snoozes.json' || p === 'email_reminders.json'
       switch (event.type) {
         case 'created':
@@ -3993,7 +4132,7 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
       cleanup()
       if (reloadDebounceRef.current) clearTimeout(reloadDebounceRef.current)
     }
-  }, [triggerLiveReload, loadScheduled, loadReminders])
+  }, [triggerLiveReload, loadScheduled, loadReminders, loadOutbox])
 
   // When the user closes the open thread or the compose-new modal, if updates
   // arrived while it was open, flush them now.
@@ -4261,7 +4400,7 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
   // field, while a dialog is up, or while the inline reply composer is open.
 
   const listMode: 'search' | 'drafts' | 'inbox' = query.trim() ? 'search' : view === 'drafts' ? 'drafts' : 'inbox'
-  const anyModalOpen = composeOpen || settingsOpen || Boolean(editingDraft) || helpOpen || instructionsOpen || snoozeTarget !== null || reminderTarget !== null
+  const anyModalOpen = composeOpen || settingsOpen || Boolean(editingDraft) || Boolean(editingOutbox) || helpOpen || instructionsOpen || snoozeTarget !== null || reminderTarget !== null
 
   // Row identity for the focus cursor — must match each row's data-thread-id.
   const rowIdOf = useCallback((thread: GmailThread) => (
@@ -4278,6 +4417,8 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
     if (inboxFilter === 'reply-ready') return visibleReplyReady
     if (inboxFilter === 'snoozed') return visibleSnoozed
     if (inboxFilter === 'reminders') return visibleReminders
+    // Outbox rows are queued messages, not threads: nothing for j/k to walk.
+    if (inboxFilter === 'outbox') return []
     return inboxViewRows(inboxFilter, { needsYou: visibleNeedsYou, waiting: visibleWaiting, other: visibleOther, isVip: isVipThread })
   }, [query, visibleSearchResults, view, inboxFilter, visibleDrafts, visibleReplyReady, visibleSnoozed, visibleReminders, visibleNeedsYou, visibleWaiting, visibleOther, isVipThread])
 
@@ -4510,7 +4651,7 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
         gPendingRef.current = 0
         // g s (2026-12-18) joins g i and g d. Each goes through the rail's
         // own selection, so g i also leaves a Snoozed or category filter.
-        const goTo = { i: 'all', d: 'drafts', s: 'snoozed', v: 'vip', r: 'reminders' } as const
+        const goTo = { i: 'all', d: 'drafts', s: 'snoozed', v: 'vip', r: 'reminders', o: 'outbox' } as const
         if (e.key in goTo) {
           e.preventDefault()
           setQuery('')
@@ -4521,6 +4662,15 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
       }
       if (e.key === 'g') {
         gPendingRef.current = Date.now()
+        return
+      }
+
+      // Shift+O (2026-12-19): retry every queued send now, from any view.
+      if (e.key === 'O') {
+        if (outboxRef.current.length === 0) return
+        e.preventDefault()
+        void retryAllOutbox()
+        toast('Retrying queued sends.')
         return
       }
 
@@ -4705,7 +4855,8 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
         threadOpen: Boolean(open),
         threadMessages: open?.messages.length ?? 0,
         threadAttachments: open ? threadAttachments(open.messages).length : 0,
-        inComposer: activeThreadComposing || composeOpen || Boolean(editingDraft),
+        inComposer: activeThreadComposing || composeOpen || Boolean(editingDraft) || Boolean(editingOutbox),
+        outboxCount: outbox.length,
         inDrafts: listMode === 'drafts',
         canUndo: pendingActions.size > 0,
         targetReminder: !target ? 'none' : target.reminderDueAt ? 'due'
@@ -4719,8 +4870,8 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
     return () => window.removeEventListener('keydown', onKey, true)
   }, [
     paletteCommands, snoozeTarget, reminderTarget, helpOpen, settingsOpen, instructionsOpen, selectedThreadId, focusedThreadId,
-    visibleList, rowIdOf, important.threads, activeThreadComposing, composeOpen, editingDraft, listMode, pendingActions,
-    vips, selfEmail, reminders, pickedRows, pickedIds,
+    visibleList, rowIdOf, important.threads, activeThreadComposing, composeOpen, editingDraft, editingOutbox, listMode, pendingActions,
+    vips, selfEmail, reminders, pickedRows, pickedIds, outbox.length, retryAllOutbox,
   ])
 
   const runCommand = useCallback((command: EmailCommand) => {
@@ -4888,6 +5039,7 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
   }
 
   return (
+    <OutboxContext.Provider value={outboxActions}>
     <div className="gmail-shell" ref={rootRef}>
       <EmailRail
         view={view}
@@ -4900,6 +5052,7 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
         vipUnreadCount={vipUnreadCount}
         snoozedCount={snoozed.length}
         reminderCount={reminders.length}
+        outboxCount={outbox.length}
         open={railOpen}
         onTogglePin={toggleRail}
         onSelect={selectRail}
@@ -4992,6 +5145,8 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
               {visibleSnoozed.map((t) => renderRow(t, null, t.snoozedUntil ? formatSnoozeTime(new Date(t.snoozedUntil), new Date()) : null, true))}
             </section>
           </div>
+        ) : inboxFilter === 'outbox' ? (
+          <OutboxList onRetryAll={() => { void retryAllOutbox() }} />
         ) : inboxFilter === 'reminders' ? (
           <div className="gmail-list" aria-label="Reminders">
             <section className="gmail-section">
@@ -5189,6 +5344,17 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
           onClose={closeDraftEditor}
         />
       )}
+      {editingOutbox && (
+        <ComposeBox
+          key={editingOutbox.queueId}
+          mode="draft"
+          thread={editingOutbox.thread}
+          selfEmail={emailConnection?.email ?? ''}
+          outboxQueueId={editingOutbox.queueId}
+          initialAttachments={editingOutbox.attachments}
+          onClose={() => { setEditingOutbox(null); void loadOutbox() }}
+        />
+      )}
       <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} defaultTab="connections" />
       <EmailShortcutsDialog open={helpOpen} onOpenChange={setHelpOpen} />
       <EmailCommandPalette
@@ -5224,6 +5390,7 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
       </SnoozePicker>
       <EmailInstructionsDialog open={instructionsOpen} onOpenChange={setInstructionsOpen} onSaved={() => void refreshLabels()} />
     </div>
+    </OutboxContext.Provider>
   )
 }
 

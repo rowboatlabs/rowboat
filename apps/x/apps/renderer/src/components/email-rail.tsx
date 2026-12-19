@@ -1,5 +1,5 @@
 import { SecondaryRailToggle } from '@/components/secondary-rail-toggle'
-import { AlarmClock, BellRing, Crown, Inbox, Mail, PenLine, Sparkles, Star, Tag } from 'lucide-react'
+import { AlarmClock, BellRing, Crown, Inbox, Mail, PenLine, Send, Sparkles, Star, Tag } from 'lucide-react'
 import type { InboxFilter } from '@/lib/email-views'
 import { cn } from '@/lib/utils'
 import { RowButton } from '@/components/kit/button'
@@ -22,10 +22,11 @@ export type EmailRailSelection =
     | { kind: 'other'; category?: string | null }
     | { kind: 'snoozed' }
     | { kind: 'reminders' }
+    | { kind: 'outbox' }
     | { kind: 'drafts' }
 
 export function EmailRail({
-    view, inboxFilter, otherCategory, categoryCounts, labels, draftCount, replyReadyCount, vipUnreadCount = 0, snoozedCount = 0, reminderCount = 0, open, onTogglePin, onSelect,
+    view, inboxFilter, otherCategory, categoryCounts, labels, draftCount, replyReadyCount, vipUnreadCount = 0, snoozedCount = 0, reminderCount = 0, outboxCount = 0, open, onTogglePin, onSelect,
 }: {
     view: 'inbox' | 'drafts'
     inboxFilter: InboxFilter
@@ -43,6 +44,8 @@ export function EmailRail({
     snoozedCount?: number
     /** Follow-up reminders still waiting (core email/reminders.ts). */
     reminderCount?: number
+    /** Messages queued to send (core email/outbox.ts). The row shows only while there are some, or the view is open. */
+    outboxCount?: number
     open: boolean
     onTogglePin: () => void
     onSelect: (selection: EmailRailSelection) => void
@@ -121,6 +124,12 @@ export function EmailRail({
                         <BellRing className="size-3.5 shrink-0 text-muted-foreground" />,
                         'Reminders', reminderCount,
                         () => onSelect({ kind: 'reminders' }),
+                    )}
+                    {(outboxCount > 0 || (inInbox && inboxFilter === 'outbox')) && viewRow(
+                        inInbox && inboxFilter === 'outbox',
+                        <Send className="size-3.5 shrink-0 text-muted-foreground" />,
+                        'Outbox', outboxCount,
+                        () => onSelect({ kind: 'outbox' }),
                     )}
                     {viewRow(
                         view === 'drafts',

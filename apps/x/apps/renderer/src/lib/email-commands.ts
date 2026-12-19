@@ -55,6 +55,8 @@ export interface EmailCommandContext {
   listRows?: number
   /** The cursor row is already picked (x deselects it). */
   targetPicked?: boolean
+  /** Messages waiting in the outbox (2026-12-19): offers Retry queued sends. */
+  outboxCount?: number
 }
 
 const k = (key: string, extra: Omit<KeyStroke, 'key'> = {}): KeyStroke => ({ key, ...extra })
@@ -137,6 +139,12 @@ export function emailCommands(ctx: EmailCommandContext, isMac: boolean): EmailCo
   if (!ctx.inDrafts && (ctx.listRows ?? 0) > 0) {
     out.push({ id: 'select-all', group: 'Triage', label: 'Select all conversations', keywords: ['multi', 'batch', 'all'], badge: [mod, 'A'], run: list(k('a', { mod: true })) })
   }
+  if ((ctx.outboxCount ?? 0) > 0) {
+    out.push({
+      id: 'retry-outbox', group: 'Triage', label: `Retry queued sends (${ctx.outboxCount})`,
+      keywords: ['outbox', 'offline', 'resend', 'queued', 'network'], badge: ['Shift', 'O'], run: list(k('O', { shift: true })),
+    })
+  }
   if (ctx.canUndo) {
     out.push({ id: 'undo', group: 'Triage', label: 'Undo last archive, delete or snooze', keywords: ['revert'], badge: ['Z'], run: list(k('z')) })
   }
@@ -184,6 +192,7 @@ export function emailCommands(ctx: EmailCommandContext, isMac: boolean): EmailCo
     { id: 'prev-view', group: 'Go to', label: 'Previous view', keywords: ['split', 'cycle', 'tab'], badge: ['Shift', 'Tab'], run: list(k('Tab', { shift: true })) },
     { id: 'go-snoozed', group: 'Go to', label: 'Go to snoozed', badge: ['G', 'S'], run: list(k('g'), k('s')) },
     { id: 'go-reminders', group: 'Go to', label: 'Go to reminders', keywords: ['follow up', 'waiting'], badge: ['G', 'R'], run: list(k('g'), k('r')) },
+    { id: 'go-outbox', group: 'Go to', label: 'Go to outbox', keywords: ['queued', 'offline', 'unsent', 'sending'], badge: ['G', 'O'], run: list(k('g'), k('o')) },
     { id: 'go-drafts', group: 'Go to', label: 'Go to drafts', badge: ['G', 'D'], run: list(k('g'), k('d')) },
     { id: 'compose', group: 'Compose', label: 'New message', keywords: ['compose', 'write'], badge: ['C'], run: list(k('c')) },
     { id: 'search', group: 'Search', label: 'Search email', keywords: ['find'], badge: ['/'], run: list(k('/')) },

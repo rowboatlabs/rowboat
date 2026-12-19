@@ -74,6 +74,7 @@ import { snoozeThread, unsnoozeThread } from '@x/core/dist/knowledge/email/snooz
 import { remindOnThread, clearReminder } from '@x/core/dist/knowledge/email/reminders.js';
 import { listSnippets, saveSnippet, deleteSnippet } from '@x/core/dist/knowledge/email/snippets.js';
 import { listVips, setVip } from '@x/core/dist/knowledge/email/vip.js';
+import { sendOrQueueLive, listOutbox, outboxItemInfo, retryOutboxItem, cancelOutboxItem, editOutboxItem, drainOutboxNow } from '@x/core/dist/knowledge/email/outbox.js';
 import { scheduleSend, listScheduledSends, cancelScheduledSend, retryScheduledSend } from '@x/core/dist/knowledge/email/scheduled.js';
 import { getActiveEmailProviderId } from '@x/core/dist/knowledge/email/active-provider.js';
 import { loadEmailInstructions, saveEmailInstructions } from '@x/core/dist/knowledge/email_instructions.js';
@@ -717,6 +718,27 @@ export function createCoreRpcHandlers(opts?: { sessionsIndexReady?: Promise<void
     },
     'gmail:setVip': async (args) => {
       return setVip(args.entry, args.vip);
+    },
+    'gmail:outboxSend': async (args) => {
+      return sendOrQueueLive(args);
+    },
+    'gmail:getOutbox': async () => {
+      return { items: listOutbox().map(outboxItemInfo) };
+    },
+    'gmail:outboxRetry': async (args) => {
+      const res = retryOutboxItem(args.queueId);
+      if (res.ok) void drainOutboxNow({ force: true });
+      return res;
+    },
+    'gmail:outboxCancel': async (args) => {
+      return cancelOutboxItem(args.queueId);
+    },
+    'gmail:outboxEdit': async (args) => {
+      const res = editOutboxItem(args.queueId);
+      return res.ok ? { ok: true, item: { queueId: res.item.queueId, payload: res.item.payload, draftId: res.item.draftId } } : res;
+    },
+    'gmail:outboxDrain': async (args) => {
+      return drainOutboxNow({ force: args.force });
     },
     'gmail:scheduleSend': async (args) => {
       const result = scheduleSend({ ...args, provider: await getActiveEmailProviderId() });

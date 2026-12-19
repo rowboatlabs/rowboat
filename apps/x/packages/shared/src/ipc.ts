@@ -207,6 +207,24 @@ const SendReplyRequest = z.object({
     .optional(),
 });
 
+// One queued send as the outbox view and the thread show it (no attachment bytes).
+const OutboxItemInfo = z.object({
+  queueId: z.string(),
+  threadId: z.string().optional(),
+  to: z.string(),
+  cc: z.string().optional(),
+  subject: z.string(),
+  bodyHtml: z.string(),
+  bodyText: z.string(),
+  attachmentCount: z.number(),
+  queuedAt: z.string(),
+  attempts: z.number(),
+  lastError: z.string().optional(),
+  lastErrorKind: z.enum(['offline', 'transient', 'ambiguous', 'permanent']).optional(),
+  status: z.enum(['queued', 'sending', 'failed', 'editing']),
+  nextAttemptAt: z.string(),
+});
+
 export const ipcSchemas = {
   'app:getVersions': {
     req: z.null(),
@@ -599,6 +617,53 @@ export const ipcSchemas = {
   },
   // Schedule send: a local queue that this machine sends from (core
   // knowledge/email/scheduled.ts). `payload` is what gmail:sendReply takes.
+  // Outbox (2026-12-19): the composer's send. Sent at once when it can be;
+  // offline or a temporary failure leaves it queued on this machine (core
+  // knowledge/email/outbox.ts, email_outbox.json) to go when the network is back.
+  'gmail:outboxSend': {
+    req: z.object({
+      payload: SendReplyRequest,
+      draftId: z.string().optional(),
+      reminder: z.object({ afterMs: z.number().int().positive(), trigger: ReminderTrigger }).optional(),
+      /** The renderer knows it is offline (navigator.onLine): queue without trying. */
+      offline: z.boolean().optional(),
+      /** The outbox item an edited copy replaces. */
+      replaces: z.string().optional(),
+    }),
+    res: z.object({
+      status: z.enum(['sent', 'queued', 'failed']),
+      messageId: z.string().optional(),
+      threadId: z.string().optional(),
+      queueId: z.string().optional(),
+      error: z.string().optional(),
+    }),
+  },
+  'gmail:getOutbox': {
+    req: z.object({}),
+    res: z.object({ items: z.array(OutboxItemInfo) }),
+  },
+  'gmail:outboxRetry': {
+    req: z.object({ queueId: z.string().min(1) }),
+    res: z.object({ ok: z.boolean(), error: z.string().optional() }),
+  },
+  'gmail:outboxCancel': {
+    req: z.object({ queueId: z.string().min(1) }),
+    res: z.object({ ok: z.boolean(), error: z.string().optional() }),
+  },
+  // Edit draft: holds the item and hands its message back for the composer.
+  'gmail:outboxEdit': {
+    req: z.object({ queueId: z.string().min(1) }),
+    res: z.object({
+      ok: z.boolean(),
+      error: z.string().optional(),
+      item: z.object({ queueId: z.string(), payload: SendReplyRequest, draftId: z.string().optional() }).optional(),
+    }),
+  },
+  // Try what is queued now: the network came back, or Retry all.
+  'gmail:outboxDrain': {
+    req: z.object({ force: z.boolean().optional() }),
+    res: z.object({ sent: z.number() }),
+  },
   'gmail:scheduleSend': {
     req: z.object({
       payload: SendReplyRequest,

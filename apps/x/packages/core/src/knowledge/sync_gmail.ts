@@ -50,6 +50,7 @@ import type {
     EmailConnectionStatus,
 } from './email/provider.js';
 import { searchSentContacts, warmSentContacts } from './gmail_sent_contacts.js';
+import { sendFailure } from './email/send-errors.js';
 
 // Back-compat re-exports: this module historically owned the whole email
 // store. The provider-independent pieces now live in email/store.ts; existing
@@ -1740,6 +1741,9 @@ function buildRawMimeMessage(
     headers.push(`Subject: ${encodeRfc2047(opts.subject)}`);
     if (safeInReplyTo) headers.push(`In-Reply-To: ${safeInReplyTo}`);
     if (safeReferences) headers.push(`References: ${safeReferences}`);
+    // The outbox's own Message-ID (2026-12-19): Gmail keeps a client's, so a
+    // retry after a timeout can look the first try up in Sent (findSentMessage).
+    if (opts.clientMessageId) headers.push(`Message-ID: ${requireSafeHeaderValue('Message-ID', opts.clientMessageId)}`);
     headers.push('MIME-Version: 1.0');
 
     // The text+html body as a self-contained multipart/alternative block.
@@ -1842,7 +1846,22 @@ export async function sendThreadReply(opts: SendReplyOptions): Promise<SendReply
 
         return { messageId: res.data.id || undefined, threadId: res.data.threadId || opts.threadId || undefined };
     } catch (err) {
-        return { error: err instanceof Error ? err.message : String(err) };
+        return sendFailure(err);
+    }
+}
+
+/** Whether a message with this Message-ID is in Sent; null when Gmail can't be asked. */
+export async function findSentMessage(clientMessageId: string): Promise<boolean | null> {
+    try {
+        const auth = await GoogleClientFactory.getClient();
+        if (!auth) return null;
+        const id = clientMessageId.replace(/^<|>$/g, '');
+        const res = await GoogleClientFactory.gmailClient(auth).users.messages.list({
+            userId: 'me', q: `in:sent rfc822msgid:${id}`, maxResults: 1,
+        });
+        return (res.data.messages?.length ?? 0) > 0;
+    } catch {
+        return null;
     }
 }
 
@@ -2164,6 +2183,7 @@ export const gmailEmailProvider: EmailProvider = {
     id: 'google',
     triggerSync,
     sendThreadReply,
+    findSentMessage,
     saveThreadDraft,
     deleteThreadDraft,
     listDraftThreads,

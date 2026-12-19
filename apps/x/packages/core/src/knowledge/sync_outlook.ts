@@ -1,4 +1,5 @@
 import fs from 'fs';
+import { sendFailure } from './email/send-errors.js';
 import path from 'path';
 import crypto from 'crypto';
 import { WorkDir } from '../config/config.js';
@@ -1518,7 +1519,8 @@ export async function sendThreadReply(opts: SendReplyOptions): Promise<SendReply
         // reference we have (callers only check truthiness).
         return { messageId: draftId, threadId: conversationId };
     } catch (err) {
-        return { error: err instanceof Error ? err.message : String(err) };
+        // GraphError carries the HTTP status the outbox sorts on (email/send-errors.ts).
+        return sendFailure(err);
     }
 }
 
