@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { Editor } from '@tiptap/core'
-import { caretContext, clearFormatting, closeFenceLine, composerExtensions, composerMarkdown, openFenceLine, quoteLineBackspace } from './composer-editor'
+import { caretContext, clearFormatting, closeFenceLine, composerExtensions, composerMarkdown, OPEN_LINK_EVENT, openFenceLine, quoteLineBackspace } from './composer-editor'
 
 // The composer's contract: what the editor holds serializes back to the
 // exact markdown the wire (and every downstream consumer: drafts, slash
@@ -614,5 +614,28 @@ describe('sending and multi-line keys (Slack parity)', () => {
         const k = keyed('ab')
         expect(press(k.editor, 'Tab')).toBe(true)
         expect(composerMarkdown(k.editor)).toBe('ab')
+    })
+})
+
+// ⌘⇧U asks the formatting bar for its link popover (2026-12-16, spaces-ux plans/composer-formatting-shortcuts.md).
+describe('⌘⇧U', () => {
+    const press = (editor: Editor) => {
+        const key = new KeyboardEvent('keydown', { key: 'U', code: 'KeyU', keyCode: 85, ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true })
+        editor.view.dom.dispatchEvent(key)
+        return key.defaultPrevented
+    }
+
+    it('asks the bar for the link popover, and takes the key when the bar answers', () => {
+        const editor = makeEditor('see the docs')
+        let asked = 0
+        editor.view.dom.addEventListener(OPEN_LINK_EVENT, (e) => { asked++; e.preventDefault() })
+        expect(press(editor)).toBe(true)
+        expect(asked).toBe(1)
+        expect(composerMarkdown(editor)).toBe('see the docs')
+    })
+
+    it('leaves the key alone when no bar is listening', () => {
+        const editor = makeEditor('see the docs')
+        expect(press(editor)).toBe(false)
     })
 })

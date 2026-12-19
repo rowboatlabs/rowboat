@@ -1,4 +1,4 @@
-import { useState, type RefObject } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 import { useEditorState, type Editor } from '@tiptap/react'
 import {
     BoldIcon, CodeIcon, CodeSquareIcon, ItalicIcon, LinkIcon, ListIcon, ListOrderedIcon, QuoteIcon, RemoveFormattingIcon, StrikethroughIcon,
@@ -9,7 +9,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/kit/popove
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/kit/tooltip'
 import { cn } from '@/lib/utils'
 import { isMac } from '@/lib/shortcuts'
-import { clearFormatting } from '@/components/spaces/composer-editor'
+import { clearFormatting, OPEN_LINK_EVENT } from '@/components/spaces/composer-editor'
 import { insertLink, toggleCodeBlock, toggleInline, toggleLinePrefix, type FormatResult } from '@/lib/spaces-format'
 
 // The conversation formatting bar over a markdown textarea (the space composer
@@ -196,6 +196,8 @@ interface RichToolDef {
     run: (editor: Editor) => void
 }
 
+const LINK_TITLE = `Link (${mod}⇧U)`
+
 const RICH_GROUPS: RichToolDef[][] = [
     [
         { key: 'bold', title: `Bold (${mod}B)`, icon: BoldIcon, run: (e) => e.chain().focus().toggleBold().run() },
@@ -241,14 +243,29 @@ export function RichFormattingToolbar({ editor, className }: { editor: Editor | 
                   }
                 : null,
     })
-    if (!editor) return null
-
-    const openLink = () => {
-        const { from, to } = editor.state.selection
-        setLinkText(editor.state.doc.textBetween(from, to, ' '))
-        setLinkUrl((editor.getAttributes('link').href as string | undefined) ?? '')
+    // The popover opens from the button or from ⌘⇧U in the editor (OPEN_LINK_EVENT).
+    // On a link with nothing selected it takes the whole link, so its text and
+    // address both show and Save re-addresses it, as clicking it would.
+    const openLink = (ed: Editor) => {
+        if (ed.state.selection.empty && ed.isActive('link')) ed.commands.extendMarkRange('link')
+        const { from, to } = ed.state.selection
+        setLinkText(ed.state.doc.textBetween(from, to, ' '))
+        setLinkUrl((ed.getAttributes('link').href as string | undefined) ?? '')
         setLinkOpen(true)
     }
+    const openLinkRef = useRef(openLink)
+    useEffect(() => { openLinkRef.current = openLink })
+    useEffect(() => {
+        if (!editor) return
+        const dom = editor.view.dom
+        const onAsk = (e: Event) => {
+            e.preventDefault()
+            openLinkRef.current(editor)
+        }
+        dom.addEventListener(OPEN_LINK_EVENT, onAsk)
+        return () => dom.removeEventListener(OPEN_LINK_EVENT, onAsk)
+    }, [editor])
+    if (!editor) return null
 
     const submitLink = () => {
         const url = linkUrl.trim()
@@ -303,18 +320,27 @@ export function RichFormattingToolbar({ editor, className }: { editor: Editor | 
             {RICH_GROUPS[0]!.map(button)}
             {separator}
             <Popover open={linkOpen} onOpenChange={setLinkOpen}>
-                <PopoverTrigger asChild>
-                    <IconButton
-                        type="button"
-                        label="Link"
-                        aria-pressed={active?.link ?? false}
-                        onMouseDown={(e) => e.preventDefault()}
-                        onClick={openLink}
-                    >
-                        <LinkIcon />
-                    </IconButton>
-                </PopoverTrigger>
-                <PopoverContent align="start" sideOffset={6} className="w-72 p-2.5">
+                {/* Its tooltip names the chord, as the other buttons' do (2026-12-16). */}
+                <Tooltip delayDuration={400}>
+                    <TooltipTrigger asChild>
+                        <PopoverTrigger asChild>
+                            <IconButton
+                                type="button"
+                                label={LINK_TITLE}
+                                aria-pressed={active?.link ?? false}
+                                onMouseDown={(e) => e.preventDefault()}
+                                onClick={() => openLink(editor)}
+                            >
+                                <LinkIcon />
+                            </IconButton>
+                        </PopoverTrigger>
+                    </TooltipTrigger>
+                    <TooltipContent side="top">{LINK_TITLE}</TooltipContent>
+                </Tooltip>
+                {/* Closing it, by Esc, Cancel or Add, puts the caret back in the editor where it was,
+                    not on the link button, so typing carries on (2026-12-16). */}
+                <PopoverContent align="start" sideOffset={6} className="w-72 p-2.5"
+                    onCloseAutoFocus={(e) => { e.preventDefault(); editor.commands.focus() }}>
                     <div className="flex flex-col gap-2">
                         <Input
                             placeholder="Text"

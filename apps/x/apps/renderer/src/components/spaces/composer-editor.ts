@@ -33,6 +33,15 @@ export function clearFormatting(editor: Editor): boolean {
 }
 
 /**
+ * ⌘⇧U asks the editor's formatting bar to open its link popover (2026-12-16,
+ * spaces-ux plans/composer-formatting-shortcuts.md). ⌘K is the app's search
+ * everywhere, claimed before the editor, so the link takes Slack's chord. The
+ * popover's state is the bar's, so the key is an event on the editor's DOM;
+ * the bar marks it handled, and with no bar listening the key is left alone.
+ */
+export const OPEN_LINK_EVENT = 'spaces:open-link'
+
+/**
  * the conversation formatting chords on top of TipTap's defaults (⌘B/⌘I bold/italic,
  * ⌘E code, ⌘⇧7/8 ordered/bullet come built in).
  */
@@ -40,6 +49,11 @@ const ChatFormatKeys = Extension.create({
     name: 'chatFormatKeys',
     addKeyboardShortcuts() {
         return {
+            'Mod-Shift-u': () => {
+                const asked = new CustomEvent(OPEN_LINK_EVENT, { cancelable: true })
+                this.editor.view.dom.dispatchEvent(asked)
+                return asked.defaultPrevented
+            },
             'Mod-Shift-x': () => this.editor.commands.toggleStrike(),
             'Mod-Shift-c': () => this.editor.commands.toggleCode(),
             'Mod-Shift-9': () => this.editor.commands.toggleBlockquote(),
