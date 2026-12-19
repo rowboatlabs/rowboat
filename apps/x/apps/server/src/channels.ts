@@ -373,6 +373,7 @@ export const RPC_CHANNELS = [
   'spaces:proposeChart',
   'spaces:dismissChartProposal',
   'spaces:setAutonomy',
+  'spaces:setReportsTo',
   'spaces:endPoll',
   'spaces:decideApproval',
   'spaces:invokeRowboat',

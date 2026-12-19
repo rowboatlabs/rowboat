@@ -31,8 +31,9 @@ describe('schema migrations', () => {
       // Written as rows: the store writes today's columns (members.guest, migration 087), which 081 lacks.
       await db.query(`insert into members (org_id, id, display_name, role, kind) values ('org-default', 'admin', 'Admin', 'admin', 'human'), ('org-default', 'person', 'Person', 'member', 'human')`);
       const createdAt = '2026-12-01T00:00:00Z';
-      await store.putSpace({ id: 'space', name: 'Space', kind: 'shared', visibility: 'private', archived: false, isDefault: false, graph: false, createdAt });
-      await store.putMembership({ spaceId: 'space', memberId: 'admin', joinedAt: createdAt });
+      // The space and its membership too, since 088 (spaces.reports_to, memberships.visiting_from).
+      await db.query(`insert into spaces (org_id, id, name, created_at, kind, visibility) values ('org-default', 'space', 'Space', $1, 'shared', 'private')`, [createdAt]);
+      await db.query(`insert into memberships (space_id, member_id, joined_at) values ('space', 'admin', $1)`, [createdAt]);
       await store.putSlackSource('admin', 'team.slack.com', 'C1', 'space');
       const seedJob = (id: string, status: string, memberIds: string[]) => db.query(
         'insert into slack_import_jobs (id,owner_id,dedupe_key,job) values ($1,$2,$1,$3::jsonb)',
