@@ -79,15 +79,28 @@ export function MessageEditBox({ initial, onChange, onSave, onCancel, children }
     // trigger, so the first keys typed went nowhere. One frame later every
     // opener has settled. `nearest` leaves a fully visible box where it is and
     // lifts one clipped under the composer just enough to show its Save row.
+    // It runs again when the focus first lands: the editor then scrolls its
+    // caret into view instantly, which cut a smooth scroll short and left the
+    // Save row of a long message below the fold (seen in QA).
     useEffect(() => {
         if (!editor || !box) return
+        const reveal = () => {
+            const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+            box.scrollIntoView?.({ block: 'nearest', behavior: still ? 'auto' : 'smooth' })
+        }
+        let again = 0
+        const onFocus = () => { again = requestAnimationFrame(reveal) }
+        box.addEventListener('focusin', onFocus, { once: true })
         const frame = requestAnimationFrame(() => {
             if (editor.isDestroyed) return
             if (!box.contains(document.activeElement)) editor.commands.focus('end')
-            const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-            box.scrollIntoView?.({ block: 'nearest', behavior: still ? 'auto' : 'smooth' })
+            reveal()
         })
-        return () => cancelAnimationFrame(frame)
+        return () => {
+            cancelAnimationFrame(frame)
+            cancelAnimationFrame(again)
+            box.removeEventListener('focusin', onFocus)
+        }
     }, [editor, box])
 
     return (
