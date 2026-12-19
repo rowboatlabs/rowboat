@@ -8,7 +8,7 @@ const ids = (ctx: Partial<EmailCommandContext>) => emailCommands({ ...base, ...c
 
 describe('emailCommands', () => {
   it('offers navigation, compose and search with no thread', () => {
-    expect(ids({})).toEqual(['go-inbox', 'go-vip', 'next-view', 'prev-view', 'go-snoozed', 'go-reminders', 'go-drafts', 'compose', 'search', 'app-search', 'help'])
+    expect(ids({})).toEqual(['go-inbox', 'go-vip', 'next-view', 'prev-view', 'go-snoozed', 'go-reminders', 'go-outbox', 'go-drafts', 'compose', 'search', 'app-search', 'help'])
   })
 
   it('adds triage for a target and reply for an open thread', () => {
@@ -104,5 +104,18 @@ describe('keyEvents', () => {
     const [other] = keyEvents([{ key: ';', mod: true }], false)
     expect([other.metaKey, other.ctrlKey]).toEqual([false, true])
     expect(keyEvents([{ key: 'g' }, { key: 'i' }], true).map((e) => e.key)).toEqual(['g', 'i'])
+  })
+})
+
+describe('emailCommands outbox (2026-12-19)', () => {
+  it('offers Retry queued sends only while the outbox has messages, by replaying Shift+O', () => {
+    expect(ids({})).not.toContain('retry-outbox')
+    const cmds = emailCommands({ ...base, outboxCount: 2 }, true)
+    const retry = cmds.find((c) => c.id === 'retry-outbox')
+    expect(retry?.label).toBe('Retry queued sends (2)')
+    expect(retry?.run).toEqual({ keys: [{ key: 'O', shift: true }], in: 'list' })
+    expect(cmds.find((c) => c.id === 'go-outbox')?.run).toEqual({ keys: [{ key: 'g' }, { key: 'o' }], in: 'list' })
+    // The composer owns its keys: no list commands there.
+    expect(emailCommands({ ...base, outboxCount: 2, inComposer: true }, true).map((c) => c.id)).not.toContain('retry-outbox')
   })
 })

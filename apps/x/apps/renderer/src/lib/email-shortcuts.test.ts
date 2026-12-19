@@ -11,7 +11,7 @@ describe('emailShortcuts', () => {
     // Every context the palette knows, so no conditional command slips past.
     const contexts: EmailCommandContext[] = [false, true].flatMap((inComposer) => [0, 3].map((picked) => ({
       hasTarget: true, targetImportant: false, targetUnread: true, targetVip: false, targetVipDomain: false, threadOpen: true, threadMessages: 3, threadAttachments: 2, inComposer, inDrafts: false, canUndo: true,
-      picked, listRows: 5,
+      picked, listRows: 5, outboxCount: 1,
     })))
     for (const ctx of contexts) {
       for (const command of emailCommands(ctx, isMac)) {
@@ -61,7 +61,8 @@ describe('filterEmailShortcuts', () => {
     expect(ids(filterEmailShortcuts(sheet, 'snooz'))).toEqual(['snooze', 'undo', 'go-snoozed'])
     expect(ids(filterEmailShortcuts(sheet, 'delete'))).toEqual(['trash'])
     expect(ids(filterEmailShortcuts(sheet, 'follow up'))).toEqual(['remind', 'go-reminders'])
-    expect(ids(filterEmailShortcuts(sheet, 'triage'))).toHaveLength(9)
+    expect(ids(filterEmailShortcuts(sheet, 'triage'))).toHaveLength(10)
+    expect(ids(filterEmailShortcuts(sheet, 'outbox'))).toEqual(['retry-outbox', 'go-outbox'])
     expect(ids(filterEmailShortcuts(sheet, 'vip'))).toEqual(['vip', 'vip-domain', 'go-vip', 'next-view'])
     expect(ids(filterEmailShortcuts(sheet, 'batch'))).toEqual(['select', 'select-down', 'select-up', 'select-all'])
   })

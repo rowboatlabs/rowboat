@@ -123,3 +123,21 @@ describe('EmailRail reminders row', () => {
     expect(onSelect).toHaveBeenLastCalledWith({ kind: 'reminders' })
   })
 })
+
+describe('EmailRail outbox row', () => {
+  it('shows only while messages are queued, with the count, and selects the Outbox view', () => {
+    renderRail()
+    expect(screen.queryByRole('button', { name: /Outbox/ })).toBeNull()
+    cleanup()
+    const { onSelect } = renderRail({ outboxCount: 3 })
+    const row = screen.getByRole('button', { name: /Outbox/ })
+    expect(row.textContent).toContain('3')
+    fireEvent.click(row)
+    expect(onSelect).toHaveBeenLastCalledWith({ kind: 'outbox' })
+  })
+
+  it('stays while the Outbox view is open, even when empty', () => {
+    renderRail({ inboxFilter: 'outbox' })
+    expect(screen.getByRole('button', { name: /Outbox/ })).toBeTruthy()
+  })
+})
