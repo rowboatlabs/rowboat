@@ -197,4 +197,57 @@ describe('AgentsView', () => {
         expect(screen.getByRole('heading', { name: /Agents/ })).toHaveTextContent('Agents2')
         expect(screen.queryByText('Ro')).toBeNull()
     })
+
+    // The chart (2026-12-19, agents-chart.tsx): the same agents by the spaces they work in, with a line where a space reports to another.
+    describe('as a chart', () => {
+        const engAgent = agent('eng-agent', 'Engineering agent', 'me', 'rowboat', 'builtin')
+        const socialsAgent = agent('socials-agent', 'Socials agent', 'me', 'rowboat', 'builtin')
+        const lost = agent('lost', 'Lost', 'harsh', 'hermes', 'plugin')
+        const onOpenSpace = vi.fn()
+        beforeEach(() => {
+            onOpenSpace.mockClear()
+            roster = [person('me', 'Ramnique', 'admin'), person('harsh', 'Harsh'), hermes, engAgent, socialsAgent, lost]
+            // Socials' agent is in Engineering because Socials reports there.
+            spaceMembers = { E: [person('me', 'Ramnique', 'admin'), engAgent, hermes, socialsAgent], S: [socialsAgent], G: [hermes] }
+            org = { ...orgWith(), spaces: [
+                { id: 'E', name: 'Engineering', kind: 'shared', visibility: 'private', agentId: 'eng-agent' },
+                { id: 'S', name: 'Socials', kind: 'shared', visibility: 'open', agentId: 'socials-agent', reportsTo: { spaceId: 'E' } },
+                { id: 'G', name: 'general', kind: 'shared', visibility: 'open' },
+            ] } as unknown as OrgWithSpaces
+        })
+        const chart = async () => {
+            render(<TooltipProvider><AgentsView org={org} onOpenSpace={onOpenSpace} /></TooltipProvider>)
+            await screen.findByText('Herald')
+            fireEvent.click(screen.getByRole('button', { name: 'Chart' }))
+            return screen.findByRole('region', { name: 'Reporting lines' })
+        }
+
+        it('draws a box per space with its agents, the reporting space under the one it reports to, naming who hears it', async () => {
+            const lines = await chart()
+            await waitFor(() => expect(within(lines).getByText('Socials')).toBeInTheDocument())
+            const boxes = lines.querySelectorAll('[data-slot="agents-chart-box"]')
+            expect(boxes).toHaveLength(2)
+            // Engineering on top: its own agent runs it and hears Socials; Socials' agent is not a row of it, it is the box below.
+            expect(boxes[0]).toHaveTextContent(/^Engineering.*Engineering agentSpace agentRuns this spaceHears Socials.*HeraldHermes/)
+            expect(boxes[0]).not.toHaveTextContent('Socials agent')
+            expect(boxes[1]).toHaveTextContent(/^Reports to Engineering agentSocials.*Socials agentSpace agentRuns this space$/)
+            expect(boxes[0]!.closest('li')!.contains(boxes[1]!)).toBe(true)
+            // A space with agents and no reporting stands on its own, and an agent in none of these spaces is still on the page.
+            expect(within(screen.getByRole('region', { name: 'Spaces on their own' })).getByText('general')).toBeInTheDocument()
+            expect(within(screen.getByRole('region', { name: 'In none of your spaces' })).getByText('Lost')).toBeInTheDocument()
+        })
+
+        it('a box opens its space, and a row its agent', async () => {
+            const lines = await chart()
+            fireEvent.click(await within(lines).findByRole('button', { name: 'Socials' }))
+            expect(onOpenSpace).toHaveBeenCalledWith('S')
+            fireEvent.click(within(lines).getByRole('button', { name: 'Open Socials agent' }))
+            expect(await screen.findByRole('dialog')).toBeInTheDocument()
+        })
+
+        it('says so when no space reports to another', async () => {
+            org = { ...org, spaces: org.spaces.map((s) => ({ ...s, reportsTo: undefined })) } as unknown as OrgWithSpaces
+            expect(await chart()).toHaveTextContent('No space reports to another yet')
+        })
+    })
 })

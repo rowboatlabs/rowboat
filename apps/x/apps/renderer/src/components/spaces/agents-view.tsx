@@ -9,6 +9,7 @@ import { DeleteAgentDialog } from '@/components/spaces/delete-agent-dialog'
 import { AccessBadge } from '@/components/spaces/agent-access'
 import { needsWakeUrl } from '@/lib/agent-wake'
 import { AgentsDialog, type AgentsDialogStart } from '@/components/spaces/agents-dialog'
+import { AgentsChart } from '@/components/spaces/agents-chart'
 import { MemberAvatar } from '@/components/spaces/atoms'
 import { OrbFace } from '@/components/spaces/huddle-orb'
 import { isAgentOffline, refreshOrgRoster, useAgentsOnline, useOrgRoster, useSpaceRosters } from '@/hooks/use-space-members'
@@ -32,17 +33,25 @@ import { Reveal } from '@/components/kit/reveal'
 // its keys reuse the Agents dialog's screens.
 
 type Filter = 'all' | 'mine'
+// The same agents two ways (2026-12-19): the cards, or the chart of the spaces they work in and who reports to whom (agents-chart.tsx).
+type Layout = 'list' | 'chart'
 
 // Light (2026-10-21): a white page with grey-filled cards, so the cards read
 // as objects, not outlines; since 2026-12-08 ("standardised components") they
 // are the kit's soft Card, and CARD_BG matches its fill.
 const CARD_BG = 'ring-fill-soft'
 
-export function AgentsView({ org }: { org: OrgWithSpaces }) {
+export function AgentsView({ org, onOpenSpace, onOpenSpaceSettings }: {
+    org: OrgWithSpaces
+    /** The chart's boxes open their spaces, and for an admin their settings, where "Reports to" is set. */
+    onOpenSpace?: (spaceId: string) => void
+    onOpenSpaceSettings?: (spaceId: string) => void
+}) {
     const spaceIds = useMemo(() => org.spaces.map((s) => s.id), [org.spaces])
     const roster = useOrgRoster(org.id, spaceIds)
     const rosters = useSpaceRosters(org.id, spaceIds)
     const [filter, setFilter] = useState<Filter>('all')
+    const [layout, setLayout] = useState<Layout>('list')
     const [dialog, setDialog] = useState<AgentsDialogStart | null>(null)
     // Rowboat runs it (2026-10-26): offered when the org's Harbor creates agents on Rowboat's own Maritime account; the card names it then.
     const [creates, setCreates] = useState(false)
@@ -106,23 +115,40 @@ export function AgentsView({ org }: { org: OrgWithSpaces }) {
             count={agents.length}
             description={`Every agent in ${org.name}, what it runs on, and who added it.`}
             actions={
-                <Segmented
-                    label="Show"
-                    value={filter}
-                    onChange={setFilter}
-                    options={[{ value: 'all', label: 'All' }, { value: 'mine', label: 'Mine' }]}
-                />
+                <div className="flex items-center gap-2">
+                    {layout === 'list' && (
+                        <Segmented
+                            label="Show"
+                            value={filter}
+                            onChange={setFilter}
+                            options={[{ value: 'all', label: 'All' }, { value: 'mine', label: 'Mine' }]}
+                        />
+                    )}
+                    <Segmented
+                        label="View as"
+                        value={layout}
+                        onChange={setLayout}
+                        options={[{ value: 'list', label: 'List' }, { value: 'chart', label: 'Chart' }]}
+                    />
+                </div>
             }
         >
-            <Group title="Yours" count={mine.length}>
-                {mine.map(card)}
-                <NewAgentCard creates={creates} onNew={() => setDialog({ name: 'choose' })} />
-            </Group>
+            {layout === 'chart' ? (
+                <AgentsChart org={org} roster={roster} rosters={rosters} isAdmin={isAdmin} onOpenAgent={(agentId) => setDialog({ name: 'agent', agentId })}
+                    {...(onOpenSpace ? { onOpenSpace } : {})} {...(onOpenSpaceSettings ? { onOpenSpaceSettings } : {})} />
+            ) : (
+                <>
+                    <Group title="Yours" count={mine.length}>
+                        {mine.map(card)}
+                        <NewAgentCard creates={creates} onNew={() => setDialog({ name: 'choose' })} />
+                    </Group>
 
-            {filter === 'all' && others.length > 0 && (
-                <Group title="Everyone else’s" count={others.length}>
-                    {others.map(card)}
-                </Group>
+                    {filter === 'all' && others.length > 0 && (
+                        <Group title="Everyone else’s" count={others.length}>
+                            {others.map(card)}
+                        </Group>
+                    )}
+                </>
             )}
 
             <AgentsDialog

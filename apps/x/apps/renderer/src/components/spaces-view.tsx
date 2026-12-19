@@ -395,7 +395,9 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
             ) : selection?.view === 'browse' ? (
                 <SpaceBrowser orgId={selectedOrg.id} active={active} onOpenSpace={onSwitchSpace} />
             ) : selection?.view === 'agents' ? (
-                <AgentsView key={selectedOrg.id} org={selectedOrg} />
+                <AgentsView key={selectedOrg.id} org={selectedOrg}
+                    onOpenSpace={(spaceId) => onSwitchSpace(selectedOrg.id, spaceId)}
+                    onOpenSpaceSettings={(spaceId) => onSwitchSpace(selectedOrg.id, spaceId, { kind: 'settings' })} />
             ) : selection?.view === 'tasks' ? (
                 <MyTasksView key={selectedOrg.id} org={selectedOrg} active={active}
                     onOpenTask={(spaceId, taskId) => onSwitchSpace(selectedOrg.id, spaceId, { kind: 'tasks', taskId })}
