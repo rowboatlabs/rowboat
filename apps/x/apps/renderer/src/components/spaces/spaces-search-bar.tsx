@@ -15,6 +15,8 @@ import { SHORTCUTS, chord, isShortcut } from '@/lib/shortcuts'
 import { searchText, threadName as nameOfThread, threadResultKind } from '@/lib/spaces-search-text'
 import type { RailSelection } from '@/lib/spaces-selection'
 import { spaceVisitedAt } from '@/lib/spaces-visits'
+import { hasUnread, useMyThreads } from '@/lib/spaces-my-threads'
+import { threadTitleOf } from '@/lib/spaces-conventions'
 import { highlight } from './highlight'
 import { MemberAvatar } from './atoms'
 import { ReplyFaces } from './message-row'
@@ -50,6 +52,13 @@ import { Keys } from '@/components/keys'
 // messages carry avatars and presence, spaces their unread badge; a match has
 // the wash the stream gives your mentions; and the empty panel lists your
 // recent searches and the spaces you opened last.
+//
+// The empty panel leads with your threads since 2026-12-19 (Arjun in rowboat,
+// "search activity": ⌘K should show recent threads and activity by default).
+// Opening ⌘K is mostly getting back to a conversation, and the recent
+// searches were mostly half-typed words. The threads are the rail's Threads
+// list (harbor myThreads, already loaded), not the Activity query: the panel
+// asks the org for nothing new.
 
 interface Props {
     org: OrgWithSpaces
@@ -103,7 +112,9 @@ const MORE_PAGE = 50
 const PLACES = 4
 const FILTER_KEY = /^(from|mentions|in|has):(.*)$/
 /** How many recent searches the empty panel lists, per org. */
-const RECENT_SEARCHES = 5
+const RECENT_SEARCHES = 3
+/** How many of your threads it leads with, newest activity first. */
+const RECENT_THREADS = 6
 /** How many recently opened spaces and DMs it lists. */
 const RECENT_PLACES = 5
 const NO_ONE_HERE: ReadonlySet<string> = new Set()
@@ -210,6 +221,7 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
     }, [org])
     const refs = useMemo(() => ({ orgId: org.id, orgAddress: org.address, spaceId: spaceId ?? '' }), [org.id, org.address, spaceId])
     const [recent, setRecent] = useState<string[]>(() => readRecent(org.id))
+    const { threads: myThreads } = useMyThreads(active ? org.id : null)
 
     const inputRef = useRef<HTMLInputElement>(null)
     const [query, setQuery] = useState('')
@@ -376,12 +388,66 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
         </>
     )
 
+    /** Where a hit lives, across the org: its space, or the DM it is in. */
+    const whereLabel = (id: string, author?: string) => {
+        if (scoped) return null
+        const place = placeOf.get(id)
+        if (!place) return null
+        // A DM says so, and names the other person unless they wrote it.
+        const label = !place.direct ? placeLabel(place)
+            : author && author === directWith.get(id) ? 'Direct message' : `Direct message with ${place.name}`
+        return <span className={cn(META, 'truncate')}>{label}</span>
+    }
+    const when = (iso: string) => (
+        <span className={cn(META, 'ml-auto pl-3 tabular-nums')} title={new Date(iso).toLocaleString()}>{hitDay(iso)}</span>
+    )
+
     const sections: Section[] = []
 
-    // The empty panel: your recent searches, then the spaces and DMs you
-    // opened last (the filters sit under them as chips). A half-typed filter
-    // offers its values.
+    // The empty panel: your threads, the spaces and DMs you opened last, then
+    // your recent searches (the filters sit under them as chips). A half-typed
+    // filter offers its values.
     if (query.trim() === '') {
+        // Your threads first, newest activity first; within a space's scope, that space's.
+        const threads = myThreads
+            .filter((t) => !scoped || t.spaceId === scoped.id)
+            .slice()
+            .sort((a, b) => (a.lastActivityAt < b.lastActivityAt ? 1 : a.lastActivityAt > b.lastActivityAt ? -1 : 0))
+            .slice(0, RECENT_THREADS)
+        if (threads.length > 0) {
+            sections.push({
+                label: 'Recent threads',
+                items: threads.map((t): Item => {
+                    const isUnread = hasUnread(org.id, t)
+                    const title = threadTitleOf(t.topic, { ...t.root, body: searchText(t.root.body, names, spaceNames) })
+                    return {
+                        key: `th:${t.spaceId}/${t.root.id}`,
+                        pick: () => go(t.spaceId, { kind: 'thread', rootMessageId: t.root.id }),
+                        row: (
+                            <>
+                                <Tile size="md" icon={MessagesSquare} />
+                                <span className={cn(LABEL, isUnread && 'font-semibold')}>{title}</span>
+                                {whereLabel(t.spaceId)}
+                                {isUnread && <span className="size-1.5 shrink-0 rounded-full bg-destructive" aria-label="unread" />}
+                                {when(t.lastActivityAt)}
+                            </>
+                        ),
+                    }
+                }),
+            })
+        }
+        const visited = places
+            .map((p) => ({ p, at: spaceVisitedAt(org.id, p.id) }))
+            .filter((v): v is { p: Place; at: number } => v.at !== null)
+            .sort((a, b) => b.at - a.at)
+            .slice(0, RECENT_PLACES)
+            .map((v) => v.p)
+        if (visited.length > 0) {
+            sections.push({
+                label: 'Recently opened',
+                items: visited.map((p) => ({ key: `v:${p.id}`, pick: () => go(p.id), row: placeRow(p, null) })),
+            })
+        }
         if (recent.length > 0) {
             sections.push({
                 label: 'Recent searches',
@@ -395,18 +461,6 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
                         </>
                     ),
                 })),
-            })
-        }
-        const visited = places
-            .map((p) => ({ p, at: spaceVisitedAt(org.id, p.id) }))
-            .filter((v): v is { p: Place; at: number } => v.at !== null)
-            .sort((a, b) => b.at - a.at)
-            .slice(0, RECENT_PLACES)
-            .map((v) => v.p)
-        if (visited.length > 0) {
-            sections.push({
-                label: 'Recently opened',
-                items: visited.map((p) => ({ key: `v:${p.id}`, pick: () => go(p.id), row: placeRow(p, null) })),
             })
         }
     } else if (pendingFilter && (pendingFilter[1] === 'from' || pendingFilter[1] === 'mentions')) {
@@ -557,20 +611,6 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
     }
     const cappedNote = (kind: spaces.SearchKind) =>
         shown.truncated[kind] && more === kind ? `newest ${MORE_PAGE} — add a word or filter to narrow` : undefined
-
-    /** Where a hit lives, across the org: its space, or the DM it is in. */
-    const whereLabel = (id: string, author?: string) => {
-        if (scoped) return null
-        const place = placeOf.get(id)
-        if (!place) return null
-        // A DM says so, and names the other person unless they wrote it.
-        const label = !place.direct ? placeLabel(place)
-            : author && author === directWith.get(id) ? 'Direct message' : `Direct message with ${place.name}`
-        return <span className={cn(META, 'truncate')}>{label}</span>
-    }
-    const when = (iso: string) => (
-        <span className={cn(META, 'ml-auto pl-3 tabular-nums')} title={new Date(iso).toLocaleString()}>{hitDay(iso)}</span>
-    )
 
     // Conversations (2026-12-11, "search" in rowboat): one result per thread.
     // Drawn as the Activity page draws a conversation since 2026-12-17 (Arjun
