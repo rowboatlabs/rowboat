@@ -349,7 +349,8 @@ export class Agents {
   async deletable(ctx: ActorCtx, agentId: string): Promise<Member> {
     const agent = await this.agent(agentId);
     enforce(canDeleteAgent(await this.actor(ctx), agent));
-    enforce(canRemoveSpaceAgent(agent));
+    // Deleting it would take it out of its own space, which only the space's switch does.
+    enforce(canRemoveSpaceAgent(agent, { agentId: agent.id }));
     return agent;
   }
 

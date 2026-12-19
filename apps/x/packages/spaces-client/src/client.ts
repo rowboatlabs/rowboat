@@ -439,8 +439,8 @@ export class SpacesClient {
   }
 
   /** Turn the space's own agent on or off (api.ts setSpaceAgent, 2026-12-02): an org admin's act. An unchanged value is a no-op. */
-  async setSpaceAgent(spaceId: string, enabled: boolean, name?: string): Promise<Space> {
-    return (await this.request('POST', this.space(spaceId, '/agent'), routes.setSpaceAgent.response, { enabled, ...(name ? { name } : {}), actingMode: 'direct' })).space;
+  async setSpaceAgent(spaceId: string, enabled: boolean, name?: string, homeOnly?: boolean): Promise<Space> {
+    return (await this.request('POST', this.space(spaceId, '/agent'), routes.setSpaceAgent.response, { enabled, ...(name ? { name } : {}), ...(homeOnly !== undefined ? { homeOnly } : {}), actingMode: 'direct' })).space;
   }
 
   /** Turn the space graph on or off (api.ts setSpaceGraph): an admin act. An unchanged value is a no-op. */
@@ -1336,6 +1336,13 @@ export class SpacesClient {
   /** Make a space autonomous with `dri` as its DRI, give it another, or (`null`) make it regular (api.ts setAutonomy). `charter` writes CHARTER.md when there is none. */
   async setAutonomy(spaceId: string, dri: string | null, charter?: string): Promise<Space> {
     return (await this.request('PUT', this.space(spaceId, '/autonomy'), routes.setAutonomy.response, { dri, ...(charter ? { charter } : {}), actingMode: 'direct' })).space;
+  }
+
+  // --- spaces that report to spaces (api.ts, 2026-12-18, "channel agents joining other channels") ---
+
+  /** Name the space this one reports to, with the agent there its reports go to, or (`null`) report to none (api.ts setReportsTo). */
+  async setReportsTo(spaceId: string, reportsTo: string | null, agent?: string): Promise<Space> {
+    return (await this.request('PUT', this.space(spaceId, '/reports-to'), routes.setReportsTo.response, { spaceId: reportsTo, ...(agent ? { agent } : {}), actingMode: 'direct' })).space;
   }
 
   async archiveThread(spaceId: string, rootMessageId: string, archived: boolean): Promise<Message> {

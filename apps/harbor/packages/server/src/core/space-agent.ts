@@ -5,6 +5,7 @@ import { HarborError } from '../errors.js';
 import { canGiveNewSpaceAgent, canSetSpaceAgent, enforce } from '../policy.js';
 import type { Feed } from './feed.js';
 import type { ActorCtx, Kernel } from './kernel.js';
+import type { Reporting } from './reporting.js';
 import type { Spaces } from './spaces.js';
 
 // The space agent's switch (spec §8 The space agent, 2026-12-02): an org admin
@@ -42,6 +43,7 @@ export class SpaceAgents {
     private readonly k: Kernel,
     private readonly spaces: Spaces,
     private readonly feed: Feed,
+    private readonly reporting: Reporting,
   ) {}
 
   attach(deps: SpaceAgentDeps): void {
@@ -59,7 +61,9 @@ export class SpaceAgents {
     enforce(canSetSpaceAgent(actor, space, input.enabled));
     this.k.guardWrite();
     const by = this.k.attributionOf(ctx, input);
-    return input.enabled ? this.turnOn(ctx, space, by, input) : this.turnOff(ctx, space, by);
+    if (!input.enabled) return this.turnOff(ctx, space, by);
+    const on = await this.turnOn(ctx, space, by, input);
+    return input.homeOnly === undefined ? on : this.setHomeOnly(ctx, on, input.homeOnly, by);
   }
 
   /**
@@ -71,6 +75,23 @@ export class SpaceAgents {
     enforce(canGiveNewSpaceAgent(await this.k.store.getMember(ctx.memberId), space));
     const input: SetSpaceAgentInput = { enabled: true, actingMode: 'direct' };
     return this.turnOn(ctx, space, this.k.attributionOf(ctx, input), input);
+  }
+
+  /**
+   * Who may ask the agent outside its own space (2026-12-19, Space.agentHomeOnly): the same admin's
+   * call as the switch, since the agent bills to whoever turned it on. Unchanged is a no-op with no event.
+   */
+  private async setHomeOnly(ctx: ActorCtx, space: Space, homeOnly: boolean, by: ReturnType<Kernel['attributionOf']>): Promise<Space> {
+    if (!space.agentId || (space.agentHomeOnly === true) === homeOnly) return space;
+    return this.k.lockedAs(ctx, space.id, async () => {
+      const current = (await this.k.store.getSpace(space.id)) ?? space;
+      if (!current.agentId || (current.agentHomeOnly === true) === homeOnly) return current;
+      const { agentHomeOnly: _was, ...rest } = current;
+      const next: Space = homeOnly ? { ...rest, agentHomeOnly: true } : rest;
+      await this.k.store.putSpace(next);
+      await this.k.appendNext(space.id, this.k.now(), { type: 'space_agent_changed', space: next, by });
+      return next;
+    });
   }
 
   private async turnOn(ctx: ActorCtx, space: Space, by: ReturnType<Kernel['attributionOf']>, input: SetSpaceAgentInput): Promise<Space> {
@@ -108,6 +129,8 @@ export class SpaceAgents {
         return (await this.k.store.getSpace(space.id)) ?? space;
       }
       deps.added(agent);
+      // A space that reports to another, or is reported to, sends its new agent to visit (2026-12-18, core/reporting.ts).
+      await this.reporting.agentTurnedOn(space.id, by).catch((err) => console.error(`[harbor] space agent ${agent.id} could not visit the spaces around its own:`, err));
       await this.welcome(updated, agent, ctx.memberId).catch((err) => console.error(`[harbor] space agent ${agent.id} could not say hello:`, err));
       return updated;
     } catch (err) {
@@ -145,7 +168,7 @@ export class SpaceAgents {
     const updated = await this.k.lockedAs(ctx, space.id, async () => {
       const current = (await this.k.store.getSpace(space.id)) ?? space;
       if (!current.agentId) return current;
-      const { agentId: _gone, ...rest } = current;
+      const { agentId: _gone, agentHomeOnly: _only, ...rest } = current;
       const next: Space = rest;
       await this.k.store.putSpace(next);
       await this.k.appendNext(space.id, this.k.now(), { type: 'space_agent_changed', space: next, by });

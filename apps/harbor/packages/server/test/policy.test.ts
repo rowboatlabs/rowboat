@@ -14,6 +14,8 @@ import {
   canSetSpaceGraph,
   canSetSpaceAgent,
   canRemoveSpaceAgent,
+  canSetReportsTo,
+  canBeReportedTo,
   canManageConnections,
   canUseConnectionTool,
   canRemoveConnectionMember,
@@ -118,9 +120,44 @@ describe('policy', () => {
     expect(canSetSpaceAgent(undefined, shared, true)).toMatchObject({ code: 'forbidden' });
     expect(canSetSpaceAgent(adminRow, direct, true)).toMatchObject({ code: 'invalid_request' });
     const spaceAgent: Member = { id: 's', displayName: 'Eng agent', role: 'member', kind: 'agent', ownerId: 'a', agentKind: 'rowboat', agentConnection: 'builtin' };
-    expect(canRemoveSpaceAgent(spaceAgent)).toMatchObject({ code: 'invalid_request' });
-    expect(canRemoveSpaceAgent({ ...spaceAgent, agentKind: 'hermes', agentConnection: 'plugin' })).toBeNull();
+    expect(canRemoveSpaceAgent(spaceAgent, { agentId: 's' })).toMatchObject({ code: 'invalid_request' });
+    // In a space that is not its own it is removed as any member is (2026-12-19).
+    expect(canRemoveSpaceAgent(spaceAgent, { agentId: 'other' })).toBeNull();
+    expect(canRemoveSpaceAgent(spaceAgent, {})).toBeNull();
+    expect(canRemoveSpaceAgent({ ...spaceAgent, agentKind: 'hermes', agentConnection: 'plugin' }, { agentId: 's' })).toBeNull();
+    // It takes no DM, and since 2026-12-19 can be added to another space.
     expect(canReachMember(spaceAgent)).toMatchObject({ code: 'invalid_request' });
+    expect(canReachMember(spaceAgent, 'add')).toBeNull();
+  });
+
+  it('spaces that report to spaces: an admin in both sets it, and reports go to a team agent there (2026-12-18)', () => {
+    const adminRow: Member = { id: 'a', displayName: 'A', role: 'admin', kind: 'human' };
+    const other = { ...shared, id: 'other', name: 'Engineering' };
+    const here = { spaceId: 'other', memberId: 'a', joinedAt: '2026-12-18T00:00:00.000Z' };
+    expect(canSetReportsTo(adminRow, shared, { space: other, membership: here })).toBeNull();
+    // Clearing asks nothing of the other space, and is allowed on an archived one.
+    expect(canSetReportsTo(adminRow, { ...shared, archived: true })).toBeNull();
+    expect(canSetReportsTo({ ...adminRow, role: 'member' }, shared, { space: other, membership: here })).toMatchObject({ code: 'forbidden' });
+    expect(canSetReportsTo({ ...adminRow, kind: 'agent' }, shared, { space: other, membership: here })).toMatchObject({ code: 'forbidden' });
+    expect(canSetReportsTo(adminRow, shared, { space: other, membership: undefined })).toMatchObject({ code: 'forbidden' });
+    expect(canSetReportsTo(adminRow, direct, { space: other, membership: here })).toMatchObject({ code: 'invalid_request' });
+    expect(canSetReportsTo(adminRow, shared, { space: { ...direct, id: 'dm' }, membership: here })).toMatchObject({ code: 'invalid_request' });
+    expect(canSetReportsTo(adminRow, shared, { space: shared, membership: here })).toMatchObject({ code: 'invalid_request' });
+    expect(canSetReportsTo(adminRow, { ...shared, archived: true }, { space: other, membership: here })).toMatchObject({ code: 'invalid_request' });
+    expect(canSetReportsTo(adminRow, shared, { space: { ...other, archived: true }, membership: here })).toMatchObject({ code: 'invalid_request' });
+
+    const spaceAgent: Member = { id: 's', displayName: 'Socials agent', role: 'member', kind: 'agent', ownerId: 'a', agentKind: 'rowboat', agentConnection: 'builtin' };
+
+    const ada: Member = { id: 'ada', displayName: 'Ada', role: 'member', kind: 'agent', ownerId: 'a' };
+    const adaThere = { ...here, memberId: 'ada' };
+    expect(canBeReportedTo(ada, 'ada', adaThere, { agentId: 's' })).toBeNull();
+    expect(canBeReportedTo(undefined, 'ada', adaThere, {})).toMatchObject({ code: 'invalid_request' });
+    expect(canBeReportedTo(adminRow, 'a', here, {})).toMatchObject({ code: 'invalid_request' });
+    expect(canBeReportedTo({ ...ada, personal: true }, 'ada', adaThere, {})).toMatchObject({ code: 'invalid_request' });
+    expect(canBeReportedTo({ ...ada, deactivatedAt: '2026-12-18' }, 'ada', adaThere, {})).toMatchObject({ code: 'invalid_request' });
+    expect(canBeReportedTo(ada, 'ada', undefined, {})).toMatchObject({ code: 'invalid_request' });
+    expect(canBeReportedTo(ada, 'ada', { ...adaThere, visitingFrom: 'x' }, {})).toMatchObject({ code: 'invalid_request' });
+    expect(canBeReportedTo(spaceAgent, 's', { ...here, memberId: 's' }, { agentId: 's' })).toMatchObject({ code: 'invalid_request' });
   });
 
   it('space connections: an org admin changes them, a DM has none, and a connection\'s member is nobody\'s to move or ask (2026-11-28)', () => {
