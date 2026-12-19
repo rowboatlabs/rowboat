@@ -34,8 +34,9 @@ export function reportsToAgentChoices<M extends Pick<Member, 'id' | 'kind' | 'pe
 }
 
 /**
- * The space a member of this one is visiting from, when it is a visitor: a
- * space's own agent that is not this space's. `null` when it is a visitor
+ * The space a member of this one is the own agent of, when it is another
+ * space's: there because that space reports to this one, or added by hand
+ * (2026-12-19). `null` when it is a visitor
  * from a space this reader is not in, and undefined when it is no visitor.
  */
 export function visitingFrom(member: Pick<Member, 'id' | 'kind' | 'agentKind' | 'agentConnection'>, space: Pick<Space, 'agentId'>, all: readonly Space[]): Space | null | undefined {

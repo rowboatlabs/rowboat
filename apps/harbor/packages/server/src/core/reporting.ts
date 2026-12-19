@@ -29,12 +29,14 @@ import { vacateOnLeave } from './positions.js';
 // agent above in each space below, to read it; a space under another keeps
 // its own room, and the agent above knows it by what is posted and answered.
 //
-// A visit is worked out, never set: `syncVisitors` reads who reports to
-// whom and which spaces have an agent, and makes the visiting memberships
-// match. It runs wherever either changes: here when the setting does,
-// from the space agent's switch when one is turned on (turning one off
-// removes it from every space it is in, visits included), and before a
-// space is deleted.
+// The setting is a shortcut for what a member can also do by hand (Arjun,
+// 2026-12-19: "you should be able to do both"). A space's own agent can be
+// added to any shared space and removed from it like any member
+// (core/spaces.ts), and anywhere but at home its membership is a visit. What
+// the setting adds is the visit to the space reported to, made here when the
+// setting is, or when the space's agent is turned on, and ended when the
+// setting is cleared; and the reporting itself, which an agent is told of
+// only in the space its own reports to (`visitOf`).
 //
 // It is the second write that spans spaces, after a chart change: it takes
 // the locks of the spaces it writes together, in one order (kernel.ts
@@ -88,7 +90,15 @@ export class Reporting {
       if (next.reportsTo?.spaceId === current.reportsTo?.spaceId && next.reportsTo?.agent === current.reportsTo?.agent) return { updated: current, visits: [] }; // idempotent, no event
       await this.k.store.putSpace(next);
       await this.k.appendNext(spaceId, at, { type: 'space_reports_to_changed', space: next, by });
-      return { updated: next, visits: await syncVisitors(this.k, locks, by, at) };
+      // The visit follows the setting: out of the space it reported to, into the one it reports to now.
+      const visits: VisitChange[] = [];
+      const was = current.reportsTo?.spaceId;
+      const now = next.reportsTo?.spaceId;
+      if (current.agentId && was !== now) {
+        if (was) visits.push(...(await endVisit(this.k, was, current.agentId, by, at)));
+        if (now) visits.push(...(await beginVisit(this.k, now, current.agentId, spaceId, by, at)));
+      }
+      return { updated: next, visits };
     });
     publishVisits(this.k, visits, ctx.memberId, at);
     return updated;
@@ -128,10 +138,11 @@ export class Reporting {
    */
   async agentTurnedOn(spaceId: string, by: Attribution): Promise<void> {
     const space = await this.k.store.getSpace(spaceId);
-    if (!space?.reportsTo) return;
+    if (!space?.reportsTo || !space.agentId) return;
     const above = space.reportsTo.spaceId;
+    const agentId = space.agentId;
     const at = this.k.now();
-    const visits = await this.k.locked([spaceId, above], () => syncVisitors(this.k, [above], by, at));
+    const visits = await this.k.locked([spaceId, above], () => beginVisit(this.k, above, agentId, spaceId, by, at));
     publishVisits(this.k, visits, by.memberId, at);
   }
 
@@ -148,44 +159,37 @@ export class Reporting {
   }
 }
 
-/**
- * Inside the locks of `spaceIds`: make each one's visitors what who reports
- * to whom says they are. A space's visitors are the own agents of the
- * spaces that report to it; the agent of the space it reports to is not one
- * (the visit goes up only). An agent that is in the space as a full member
- * already (the chart put it there) stays one.
- */
-export async function syncVisitors(k: Kernel, spaceIds: readonly string[], by: Attribution | undefined, at: string): Promise<VisitChange[]> {
-  const changes: VisitChange[] = [];
-  for (const spaceId of new Set(spaceIds)) {
-    const space = await k.store.getSpace(spaceId);
-    if (!space) continue;
-    /** agent → the space it is the agent of */
-    const wanted = new Map<string, string>();
-    for (const below of await k.store.listSpacesReportingTo(spaceId)) {
-      if (below.agentId) wanted.set(below.agentId, below.id);
-    }
-    const memberships = await k.store.listMemberships(spaceId);
-    for (const membership of memberships) {
-      if (membership.visitingFrom === undefined || wanted.get(membership.memberId) === membership.visitingFrom) continue;
-      await k.store.deleteMembership(spaceId, membership.memberId);
-      await k.store.deleteReadMarks(spaceId, membership.memberId);
-      await k.appendNext(spaceId, at, { type: 'membership', membership, action: 'removed', ...(by ? { by } : {}) });
-      // A visitor holds no position and runs no space; these keep that true if something ever gave it one.
-      const acted = by ?? { memberId: membership.memberId, actingMode: 'direct' as const };
-      await vacateOnLeave(k, spaceId, membership.memberId, acted, at);
-      await driLeft(k, spaceId, membership.memberId, by, at);
-      changes.push({ spaceId, memberId: membership.memberId, action: 'removed' });
-    }
-    for (const [memberId, visitingFrom] of wanted) {
-      if (memberships.some((m) => m.memberId === memberId && (m.visitingFrom === undefined || m.visitingFrom === visitingFrom))) continue;
-      const membership: Membership = { spaceId, memberId, joinedAt: at, visitingFrom };
-      await k.store.putMembership(membership);
-      await k.appendNext(spaceId, at, { type: 'membership', membership, action: 'joined', ...(by ? { by } : {}) });
-      changes.push({ spaceId, memberId, action: 'joined' });
-    }
-  }
-  return changes;
+/** The space a member is the own agent of, when it is one. */
+export async function homeOf(k: Kernel, memberId: string): Promise<Space | undefined> {
+  return k.store.getSpaceOfAgent(memberId);
+}
+
+/** Inside the space lock: a space's own agent joins a space that is not its own, as a visitor from `home`. */
+export async function joinAsVisitor(k: Kernel, spaceId: string, memberId: string, home: string, by: Attribution | undefined, at: string): Promise<Membership> {
+  const membership: Membership = { spaceId, memberId, joinedAt: at, visitingFrom: home };
+  await k.store.putMembership(membership);
+  await k.appendNext(spaceId, at, { type: 'membership', membership, action: 'joined', ...(by ? { by } : {}) });
+  return membership;
+}
+
+/** Inside the space lock: the agent visits the space, unless it is in it already (added by hand, or by the chart). */
+async function beginVisit(k: Kernel, spaceId: string, agentId: string, home: string, by: Attribution | undefined, at: string): Promise<VisitChange[]> {
+  if (!(await k.store.getSpace(spaceId)) || (await k.store.getMembership(spaceId, agentId))) return [];
+  await joinAsVisitor(k, spaceId, agentId, home, by, at);
+  return [{ spaceId, memberId: agentId, action: 'joined' }];
+}
+
+/** Inside the space lock: the agent's visit to the space ends. A membership that is no visit is left alone. */
+async function endVisit(k: Kernel, spaceId: string, agentId: string, by: Attribution | undefined, at: string): Promise<VisitChange[]> {
+  const membership = await k.store.getMembership(spaceId, agentId);
+  if (membership?.visitingFrom === undefined) return [];
+  await k.store.deleteMembership(spaceId, agentId);
+  await k.store.deleteReadMarks(spaceId, agentId);
+  await k.appendNext(spaceId, at, { type: 'membership', membership, action: 'removed', ...(by ? { by } : {}) });
+  // As for any member who leaves (core/spaces.ts): the positions it held there, and the space if it ran it.
+  await vacateOnLeave(k, spaceId, agentId, by ?? { memberId: agentId, actingMode: 'direct' }, at);
+  await driLeft(k, spaceId, agentId, by, at);
+  return [{ spaceId, memberId: agentId, action: 'removed' }];
 }
 
 /** After the commit: each agent whose visit began or ended hears it on its own connections, as any member added to or removed from a space does. */
@@ -197,25 +201,27 @@ export function publishVisits(k: Kernel, visits: readonly VisitChange[], by: str
 
 /**
  * Before a space is deleted (core/spaces.ts): the spaces that reported to it
- * report to none, each told on its own log, and every visit it was part of
- * ends, so no space keeps the agent of one that is gone. Harbor's act, with
- * no `by`.
+ * report to none, each told on its own log, and its own agent's visits end
+ * wherever it was, so no space keeps the agent of one that is gone. Harbor's
+ * act, with no `by`.
  */
 export async function detachReporting(k: Kernel, spaceId: string, at: string): Promise<VisitChange[]> {
   const space = await k.store.getSpace(spaceId);
   if (!space) return [];
   const below = await k.store.listSpacesReportingTo(spaceId);
-  if (!space.reportsTo && below.length === 0) return [];
-  const around = [...(space.reportsTo ? [space.reportsTo.spaceId] : []), ...below.map((s) => s.id)];
-  return k.locked([spaceId, ...around], async () => {
-    for (const id of [spaceId, ...below.map((s) => s.id)]) {
+  const visited = space.agentId ? (await k.store.listSpacesFor(space.agentId)).filter((s) => s.id !== spaceId).map((s) => s.id) : [];
+  if (below.length === 0 && visited.length === 0) return [];
+  return k.locked([spaceId, ...below.map((s) => s.id), ...visited], async () => {
+    for (const { id } of below) {
       const current = await k.store.getSpace(id);
-      if (!current?.reportsTo) continue;
+      if (current?.reportsTo?.spaceId !== spaceId) continue;
       const { reportsTo: _gone, ...next } = current;
       await k.store.putSpace(next);
       await k.appendNext(id, at, { type: 'space_reports_to_changed', space: next });
     }
-    return syncVisitors(k, [spaceId, ...around], undefined, at);
+    const changes: VisitChange[] = [];
+    for (const id of visited) changes.push(...(await endVisit(k, id, space.agentId!, undefined, at)));
+    return changes;
   });
 }
 
@@ -227,8 +233,10 @@ export async function reportsToIn(k: Kernel, reportsTo: NonNullable<Space['repor
 
 /**
  * What an invocation tells an agent that is a visitor in the space it was
- * asked in (Invocation.where.visiting): the space it is the agent of, and
- * the agent its reports go to here.
+ * asked in (Invocation.where.visiting): the space it is the agent of, and,
+ * only when that space reports to this one, that it reports here and the
+ * agent its reports go to (Arjun, 2026-12-19: "the reporting wording is
+ * added only if 'reporting' is set").
  */
 export async function visitOf(k: Kernel, space: Space, agentId: string): Promise<{ visiting?: NonNullable<Invocation['where']['visiting']> }> {
   if (space.kind !== 'shared') return {};
@@ -236,6 +244,7 @@ export async function visitOf(k: Kernel, space: Space, agentId: string): Promise
   if (membership?.visitingFrom === undefined) return {};
   const home = await k.store.getSpace(membership.visitingFrom);
   if (!home) return {};
-  const to = home.reportsTo?.spaceId === space.id ? await reportsToIn(k, home.reportsTo, space) : undefined;
-  return { visiting: { home: { spaceId: home.id, name: home.name }, ...(to ? { reportsTo: to } : {}) } };
+  const reports = home.reportsTo?.spaceId === space.id;
+  const to = reports ? await reportsToIn(k, home.reportsTo!, space) : undefined;
+  return { visiting: { home: { spaceId: home.id, name: home.name }, reports, ...(to ? { reportsTo: to } : {}) } };
 }

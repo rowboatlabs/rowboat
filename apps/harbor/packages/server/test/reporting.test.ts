@@ -265,13 +265,62 @@ describe('a visitor', () => {
     await expect(svc.createCalendarEntry(visitor(), eng.id, { title: 'Report due', start: '2027-01-04T09:00:00.000Z', timeZone: 'UTC', actingMode: 'direct' })).resolves.toBeDefined();
   });
 
-  it('is put there and taken out by the setting alone: not removed or added by hand, and never the DRI', async () => {
+  it('is never the DRI of a space that is not its own', async () => {
     expect((await admin().put(`/v1/spaces/${eng.id}/autonomy`, { dri: socialsAgent, actingMode: 'direct' })).status).toBe(400);
-    const removed = await refusal(harbor.service.removeMember({ memberId: 'ramnique' }, eng.id, socialsAgent, { actingMode: 'direct' }));
-    expect(removed.message).toContain('visiting from another space');
+  });
+});
+
+// Arjun, 2026-12-19: "you should be able to do both"; "the user is free to use a channel agent of
+// channel A as a regular member in channel B"; "the reporting wording is added only if 'reporting' is set".
+describe('a space’s agent added to another space by hand', () => {
+  const token = (id: string, label: string) => mentionToken({ kind: 'member', id, label });
+
+  it('joins as a member from its own space, works there as one, and is removed like one', async () => {
+    const before = await head(design.id);
     const added = await admin().post(`/v1/spaces/${design.id}/members`, { memberIds: [socialsAgent], actingMode: 'direct' });
-    expect(added.status).toBe(400);
-    expect(added.body.message).toContain('works only in its space');
+    expect(added.status).toBe(200);
+    expect(added.body.memberships).toMatchObject([{ memberId: socialsAgent, visitingFrom: socials.id }]);
+    expect((await eventsOf(design.id, 'membership', before)).map((e) => e.event)).toMatchObject([{ action: 'joined', membership: { visitingFrom: socials.id }, by: { memberId: 'ramnique' } }]);
+
+    // Asked there: nothing of reporting is said, and its file tools are that space's.
+    models.requests.length = 0;
+    models.script = [
+      (req) => ({ calls: [{ name: 'file_write', args: { path: 'brief.md', content: 'Brief\n', reason: 'asked for a brief' } }] }),
+      (req) => ({ calls: [{ name: 'post_message', args: { spaceId: design.id, threadRoot: threadRootOf(req), body: 'Wrote brief.md.' } }] }),
+      end,
+    ];
+    const asked = (await admin().post(`/v1/spaces/${design.id}/messages`, { body: `${token(socialsAgent, 'Socials agent')} write a brief`, actingMode: 'direct' })).body as { message: Message; invocations: Invocation[] };
+    expect(asked.invocations[0]!.where.visiting).toEqual({ home: { spaceId: socials.id, name: 'Socials' }, reports: false });
+    await until(async () => ((await admin().get(`/v1/spaces/${design.id}/threads/${asked.message.id}`)).body as { messages: Message[] }).messages.find((m) => m.author.memberId === socialsAgent), 'the reply in Design');
+    const prompt = models.requests[0]!.systemPrompt;
+    expect(prompt).toContain(`You are asked in the space "Design" (space id ${design.id}), which you were added to as a member`);
+    expect(prompt).not.toContain('report');
+    expect(prompt).not.toContain('You manage this space');
+    expect(models.requests[0]!.tools.find((t) => t.name === 'file_write')!.description).toContain('in this space');
+    const paths = ((await admin().get(`/v1/spaces/${design.id}/assets`)).body as { entries: Array<{ path: string }> }).entries.map((a) => a.path);
+    expect(paths).toContain('brief.md');
+
+    expect((await admin().post(`/v1/spaces/${design.id}/members/${socialsAgent}/remove`, { actingMode: 'direct' })).body).toMatchObject({ removed: true });
+    expect(await harbor.store.getMembership(design.id, socialsAgent)).toBeUndefined();
+    // It takes no DM, and nobody removes it from its own space.
+    expect((await admin().post('/v1/direct', { memberId: socialsAgent })).status).toBe(400);
+    expect((await admin().post(`/v1/spaces/${socials.id}/members/${socialsAgent}/remove`, { actingMode: 'direct' })).status).toBe(400);
+  });
+
+  it('removed by hand from the space it reports to, it stays out until it is added again; the setting stands', async () => {
+    expect((await admin().post(`/v1/spaces/${eng.id}/members/${socialsAgent}/remove`, { actingMode: 'direct' })).body).toMatchObject({ removed: true });
+    expect(await visitors(eng.id)).toEqual([]);
+    expect((await spaceOf(socials.id)).reportsTo).toEqual({ spaceId: eng.id });
+    expect((await admin().post(`/v1/spaces/${eng.id}/members`, { memberIds: [socialsAgent], actingMode: 'direct' })).status).toBe(200);
+    expect(await visitors(eng.id)).toMatchObject([{ memberId: socialsAgent, visitingFrom: socials.id }]);
+  });
+
+  it('a deleted space’s agent is in no other space', async () => {
+    const temp = ((await admin().post('/v1/spaces', { name: 'Temp' })).body as { space: Space }).space;
+    await admin().post(`/v1/spaces/${design.id}/members`, { memberIds: [temp.agentId!], actingMode: 'direct' });
+    expect((await visitors(design.id)).map((m) => m.memberId)).toEqual([temp.agentId]);
+    expect((await admin().delete(`/v1/spaces/${temp.id}`)).status).toBe(200);
+    expect(await visitors(design.id)).toEqual([]);
   });
 });
 
@@ -300,7 +349,7 @@ describe('a visiting agent’s turn', () => {
       end,
     ];
     const asked = (await gagan().post(`/v1/spaces/${eng.id}/messages`, { body: `${token(socialsAgent, 'Socials agent')} put the launch notes in a file here`, actingMode: 'direct' })).body as { message: Message; invocations: Invocation[] };
-    expect(asked.invocations[0]!.where).toMatchObject({ spaceName: 'Engineering', visiting: { home: { spaceId: socials.id, name: 'Socials' }, reportsTo: engAgent } });
+    expect(asked.invocations[0]!.where).toMatchObject({ spaceName: 'Engineering', visiting: { home: { spaceId: socials.id, name: 'Socials' }, reports: true, reportsTo: engAgent } });
 
     const reply = await until(async () => (await threadIn(eng.id, asked.message.id)).find((m) => m.author.memberId === socialsAgent), 'the visitor’s reply');
     expect(reply.body).toContain('reports/launch.md');

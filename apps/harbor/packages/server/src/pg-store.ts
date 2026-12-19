@@ -1047,6 +1047,14 @@ export class PgStore implements Store {
     return { shared: Number(rows[0]?.shared ?? 0), direct: Number(rows[0]?.direct ?? 0) };
   }
 
+  async getSpaceOfAgent(agentId: string): Promise<Space | undefined> {
+    const rows = await this.sql.query<SpaceRow>(
+      'select id, name, created_at, kind, visibility, direct_key, archived, graph, is_default, autonomous, dri, agent_id, reports_to, reports_to_agent from spaces where org_id = $1 and agent_id = $2',
+      [this.orgId, agentId],
+    );
+    return rows[0] ? rowToSpace(rows[0]) : undefined;
+  }
+
   async getDirectSpace(directKey: string): Promise<Space | undefined> {
     const rows = await this.sql.query<SpaceRow>(
       `select id, name, created_at, kind, visibility, direct_key, archived, graph, is_default, autonomous, dri, agent_id, reports_to, reports_to_agent from spaces

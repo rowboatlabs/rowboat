@@ -16,7 +16,7 @@ import { randomBytes } from 'node:crypto';
 import type { z } from 'zod';
 import type { BlobStore } from '../blobs.js';
 import { autonomousSpaceChanged, driLeft } from './autonomy.js';
-import { detachReporting, publishVisits } from './reporting.js';
+import { detachReporting, homeOf, joinAsVisitor, publishVisits } from './reporting.js';
 import { chartSpaceChanged, defaultSpaceChanged, vacateOnLeave } from './positions.js';
 import { HarborError } from '../errors.js';
 import { browsesOrg, canAddMembers, canAddToSpace, canCreateSpace, canInviteGuest, canSelfJoin, canSetGuest, canArchiveSpace, canBind, canRemoveConnectionMember, canRemoveSpaceAgent, canDeleteSpace, canChangeMembership, canEditProfile, canInvite, canJoinSpace, canListOnInvite, canReachMember, canReachPersonalAgent, canRemoveFromOrg, canRemoveFromSpace, canRenameSpace, canSetDefaultSpace, canSetOrgSettings, canSetRole, canSetSpaceVisibility, canSignIn, canWriteSpace, enforce } from '../policy.js';
@@ -480,7 +480,7 @@ export class Spaces {
     for (const id of ids) {
       const member = await this.k.store.getMember(id);
       if (!member) throw new HarborError('not_found', `no member ${id} in this org`);
-      enforce(canReachMember(member));
+      enforce(canReachMember(member, 'add'));
       enforce(canAddToSpace(actor, space, member));
     }
     const by = this.k.attributionOf(ctx, input);
@@ -490,7 +490,7 @@ export class Spaces {
       const current = (await this.k.store.getSpace(spaceId)) ?? space;
       for (const id of ids) {
         const member = (await this.k.store.getMember(id))!;
-        enforce(canReachMember(member));
+        enforce(canReachMember(member, 'add'));
         enforce(canAddToSpace(actor, current, member));
       }
       const existing = new Map<string, Membership>();
@@ -502,7 +502,10 @@ export class Spaces {
       if (existing.size < ids.length) this.k.guardWrite();
       for (const memberId of ids) {
         if (existing.has(memberId)) continue;
-        added.push(await this.k.addMembershipLocked(spaceId, memberId, at, by));
+        // A space's own agent, anywhere but at home, is a visitor (2026-12-19, core/reporting.ts): its membership says where it is from.
+        const home = await homeOf(this.k, memberId);
+        if (home && home.id !== spaceId) added.push(await joinAsVisitor(this.k, spaceId, memberId, home.id, by, at));
+        else added.push(await this.k.addMembershipLocked(spaceId, memberId, at, by));
       }
       const memberships = ids.map((id) => existing.get(id) ?? added.find((m) => m.memberId === id)!);
       return { memberships, added };
@@ -526,7 +529,7 @@ export class Spaces {
     enforce(canRemoveFromSpace(await this.me(ctx), space, memberId));
     const target = await this.k.store.getMember(memberId);
     enforce(canRemoveConnectionMember(target));
-    enforce(canRemoveSpaceAgent(target, await this.k.store.getMembership(spaceId, memberId)));
+    enforce(canRemoveSpaceAgent(target, space));
     const by = this.k.attributionOf(ctx, input);
     const at = this.k.now();
     const removed = await this.k.lockedAs(ctx, spaceId, () => this.removeMembershipLocked(spaceId, memberId, by, at), { archived: 'allow' });

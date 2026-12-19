@@ -540,6 +540,8 @@ export interface Store {
   listDefaultSpaces(): Promise<Space[]>;
   /** How many spaces of each kind the org holds — what makes it a group chat (policy.ts isGroupChat). */
   countSpacesByKind(): Promise<{ shared: number; direct: number }>;
+  /** The space a space's own agent is the agent of (Space.agentId), if it is one. */
+  getSpaceOfAgent(agentId: string): Promise<Space | undefined>;
   /** The DM whose participants encode to `directKey` (directKeyFor), if it exists. */
   getDirectSpace(directKey: string): Promise<Space | undefined>;
 

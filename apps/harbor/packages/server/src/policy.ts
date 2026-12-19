@@ -240,12 +240,11 @@ export function canRemoveConnectionMember(target: Member | undefined): Decision 
 /**
  * A space's own agent leaves its space only through the space's switch (spec
  * §8 The space agent, 2026-12-02): removed or deleted any other way, the
- * space would still name an agent that is gone.
+ * space would still name an agent that is gone. In any other space it is a
+ * visitor, removed as any member is (2026-12-19).
  */
-export function canRemoveSpaceAgent(target: Member | undefined, membership?: Membership): Decision {
-  if (!isSpaceAgent(target)) return null;
-  // A visitor is here because of who its space reports to (2026-12-18): that setting is the way out.
-  if (membership?.visitingFrom !== undefined) return { code: 'invalid_request', message: `${target!.displayName} is visiting from another space: change which space reports to which in that space’s settings` };
+export function canRemoveSpaceAgent(target: Member | undefined, space: Pick<Space, 'agentId'>): Decision {
+  if (!isSpaceAgent(target) || space.agentId !== target!.id) return null;
   return { code: 'invalid_request', message: `${target!.displayName} is this space’s own agent: turn it off in the space’s settings` };
 }
 
@@ -284,7 +283,8 @@ export function canSetSpaceVisibility(actor: Member, space: Space): Decision {
 export function canRemoveFromOrg(actor: Member, target: Member): Decision {
   if (actor.role !== 'admin') return { code: 'forbidden', message: 'only an admin can remove someone from the org' };
   if (target.id === actor.id) return { code: 'invalid_request', message: 'you can’t remove yourself from the org' };
-  if (isSpaceAgent(target)) return canRemoveSpaceAgent(target);
+  // Out of the org is out of its own space too, which only the space's switch does.
+  if (isSpaceAgent(target)) return canRemoveSpaceAgent(target, { agentId: target.id });
   if (target.agentConnection === BUILT_IN_CONNECTION) return { code: 'invalid_request', message: `${target.displayName} is built into the org and can’t be removed` };
   return canRemoveConnectionMember(target);
 }
@@ -443,14 +443,20 @@ export function canSignIn(member: Member): Decision {
   return null;
 }
 
-/** Nobody adds, or opens a DM with, a deactivated or removed member (2026-10-13, 2026-10-19). */
-export function canReachMember(member: Member): Decision {
+/**
+ * Nobody adds, or opens a DM with, a deactivated or removed member
+ * (2026-10-13, 2026-10-19). `how` says which: a space's own agent can be
+ * added to another shared space, where it is a visitor (2026-12-19), and
+ * still takes no DM.
+ */
+export function canReachMember(member: Member, how: 'add' | 'direct' = 'direct'): Decision {
   if (member.deactivatedAt !== undefined) return { code: 'invalid_request', message: `${member.displayName} has deleted their account` };
   if (member.removedAt !== undefined) return { code: 'invalid_request', message: `${member.displayName} is no longer in this org` };
   // A space connection's member posts in the one space its app was connected to (spec §8 Space connections, 2026-11-28).
   if (isConnectionMember(member)) return { code: 'invalid_request', message: `${member.displayName} is a connection: it only posts updates in its own space` };
-  // A space's own agent works in its space, on its context, billed for it (spec §8 The space agent, 2026-12-02): no DM, no other space.
-  if (isSpaceAgent(member)) return { code: 'invalid_request', message: `${member.displayName} is a space’s own agent: it works only in its space` };
+  // A space's own agent works on its space's context, billed for it (spec §8 The space agent, 2026-12-02): no DM. Since 2026-12-19 it may be
+  // added to another space (Arjun: "you should be able to do both"), where it is a visitor (spec §5 Spaces that report to spaces).
+  if (how === 'direct' && isSpaceAgent(member)) return { code: 'invalid_request', message: `${member.displayName} is a space’s own agent: mention it in a space it is in` };
   return null;
 }
 

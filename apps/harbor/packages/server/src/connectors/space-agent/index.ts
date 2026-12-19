@@ -211,9 +211,9 @@ class SpaceAgentConnector implements RunningConnector {
     const members = await env.service.listMembers(env.ctx, spaceId);
     const owner = env.agent.ownerId ? members.find((m) => m.id === env.agent.ownerId) : undefined;
     const agent = members.find((m) => m.id === env.agent.id) ?? env.agent;
-    // On a visit the space's connected apps are not its to use, and what it is told of the visit came with the invocation.
-    if (visiting) return { space, members, connections: [], owner, agent, visiting };
     const connections = await this.quietly(async () => (await env.service.listSpaceConnections(env.ctx, spaceId)).connections, []);
+    // In a space that is not its own, what it is told of being there came with the invocation.
+    if (visiting) return { space, members, connections, owner, agent, visiting };
     const reporting = await this.reporting(space, members);
     return { space, members, connections, owner, agent, ...(reporting ? { reporting } : {}) };
   }
@@ -245,7 +245,8 @@ class SpaceAgentConnector implements RunningConnector {
     const tools = spaceAgentTools({
       env,
       spaceId: space.id,
-      ...(visiting ? { filesSpaceId: visiting.home.spaceId } : {}),
+      // Reporting to this space, its file tools stay on its own space's files; added here as a member, they are this space's (2026-12-19).
+      ...(visiting?.reports ? { filesSpaceId: visiting.home.spaceId } : {}),
       turnRepo: repo,
       ...(search ? { search: (request: WebSearchRequest, signal: AbortSignal) => search(credential, request, signal) } : {}),
       ...(input.threadRootId ? { threadRootId: input.threadRootId } : {}),

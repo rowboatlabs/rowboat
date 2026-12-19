@@ -190,11 +190,14 @@ describe('the switch', () => {
 });
 
 describe('the agent stays in its space', () => {
-  it('can’t be removed, deleted, DMed, added elsewhere or made personal', async () => {
+  it('can’t be removed from it, deleted, DMed or made personal; it can be added to another space, and removed from that one (2026-12-19)', async () => {
     expect((await admin().post(`/v1/spaces/${spaceId}/members/${agent.id}/remove`, { actingMode: 'direct' })).body).toMatchObject({ code: 'invalid_request' });
     expect((await admin().delete(`/v1/agents/${agent.id}`)).body).toMatchObject({ code: 'invalid_request' });
     expect((await gagan().post('/v1/direct', { memberId: agent.id })).body).toMatchObject({ code: 'invalid_request' });
-    expect((await admin().post(`/v1/spaces/${otherSpaceId}/members`, { memberIds: [agent.id], actingMode: 'direct' })).body).toMatchObject({ code: 'invalid_request' });
+    // In another space it is a member from its own (test/reporting.test.ts), put there and taken out as any member is.
+    const added = await admin().post(`/v1/spaces/${otherSpaceId}/members`, { memberIds: [agent.id], actingMode: 'direct' });
+    expect(added.body).toMatchObject({ memberships: [{ spaceId: otherSpaceId, memberId: agent.id, visitingFrom: spaceId }] });
+    expect((await admin().post(`/v1/spaces/${otherSpaceId}/members/${agent.id}/remove`, { actingMode: 'direct' })).body).toMatchObject({ removed: true });
     expect((await admin().put(`/v1/agents/${agent.id}/personal`, { personal: true })).body).toMatchObject({ code: 'invalid_request' });
   });
 });

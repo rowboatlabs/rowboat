@@ -120,12 +120,17 @@ describe('policy', () => {
     expect(canSetSpaceAgent(undefined, shared, true)).toMatchObject({ code: 'forbidden' });
     expect(canSetSpaceAgent(adminRow, direct, true)).toMatchObject({ code: 'invalid_request' });
     const spaceAgent: Member = { id: 's', displayName: 'Eng agent', role: 'member', kind: 'agent', ownerId: 'a', agentKind: 'rowboat', agentConnection: 'builtin' };
-    expect(canRemoveSpaceAgent(spaceAgent)).toMatchObject({ code: 'invalid_request' });
-    expect(canRemoveSpaceAgent({ ...spaceAgent, agentKind: 'hermes', agentConnection: 'plugin' })).toBeNull();
+    expect(canRemoveSpaceAgent(spaceAgent, { agentId: 's' })).toMatchObject({ code: 'invalid_request' });
+    // In a space that is not its own it is removed as any member is (2026-12-19).
+    expect(canRemoveSpaceAgent(spaceAgent, { agentId: 'other' })).toBeNull();
+    expect(canRemoveSpaceAgent(spaceAgent, {})).toBeNull();
+    expect(canRemoveSpaceAgent({ ...spaceAgent, agentKind: 'hermes', agentConnection: 'plugin' }, { agentId: 's' })).toBeNull();
+    // It takes no DM, and since 2026-12-19 can be added to another space.
     expect(canReachMember(spaceAgent)).toMatchObject({ code: 'invalid_request' });
+    expect(canReachMember(spaceAgent, 'add')).toBeNull();
   });
 
-  it('spaces that report to spaces: an admin in both sets it, and the setting alone ends a visit (2026-12-18)', () => {
+  it('spaces that report to spaces: an admin in both sets it, and reports go to a team agent there (2026-12-18)', () => {
     const adminRow: Member = { id: 'a', displayName: 'A', role: 'admin', kind: 'human' };
     const other = { ...shared, id: 'other', name: 'Engineering' };
     const here = { spaceId: 'other', memberId: 'a', joinedAt: '2026-12-18T00:00:00.000Z' };
@@ -141,9 +146,7 @@ describe('policy', () => {
     expect(canSetReportsTo(adminRow, { ...shared, archived: true }, { space: other, membership: here })).toMatchObject({ code: 'invalid_request' });
     expect(canSetReportsTo(adminRow, shared, { space: { ...other, archived: true }, membership: here })).toMatchObject({ code: 'invalid_request' });
 
-    const visiting = { ...here, memberId: 's', visitingFrom: shared.id };
     const spaceAgent: Member = { id: 's', displayName: 'Socials agent', role: 'member', kind: 'agent', ownerId: 'a', agentKind: 'rowboat', agentConnection: 'builtin' };
-    expect(canRemoveSpaceAgent(spaceAgent, visiting)?.message).toContain('visiting from another space');
 
     const ada: Member = { id: 'ada', displayName: 'Ada', role: 'member', kind: 'agent', ownerId: 'a' };
     const adaThere = { ...here, memberId: 'ada' };

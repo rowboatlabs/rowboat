@@ -20,7 +20,7 @@ export function systemPrompt(input: {
   webSearch?: boolean;
   /** Who its space reports to and who reports to it (2026-12-18), with the names of the agents it names. */
   reporting?: { view: Reporting; names: ReadonlyMap<string, string> };
-  /** Set when the turn is in the space its own reports to, where it is a visitor (2026-12-18): `space` is then that one. */
+  /** Set when the turn is in a space that is not its own (2026-12-18): `space` is then that one. */
   visiting?: NonNullable<Invocation['where']['visiting']>;
 }): string {
   if (input.visiting) return visitingPrompt({ ...input, visiting: input.visiting });
@@ -104,20 +104,28 @@ function reportingLines(reporting: { view: Reporting; names: ReadonlyMap<string,
 }
 
 /**
- * The system prompt of a turn in a space the agent visits (2026-12-18,
- * Arjun: "it shouldn't assume that it should do work in this parent channel
- * as well"). It is not this space's manager, so nothing of setting it up is
- * said. This is all that holds it to visiting: Harbor lets a visitor do what
- * any member may (Arjun, 2026-12-19: "an visiting agent can act like actual
- * agent if it wants to - its just instructed not to"), so that asked for a
- * report in this space it can put one here. The first build refused a
- * visitor every write but a message.
+ * The system prompt of a turn in a space that is not the agent's own. Two
+ * cases, told apart by `visiting.reports`:
+ *
+ * - Its space reports to this one (2026-12-18): it is there to report and to
+ *   answer, and does its own work at home (Arjun: "it shouldn't assume that
+ *   it should do work in this parent channel as well").
+ * - It was added here by hand (2026-12-19, Arjun: "the user is free to use a
+ *   channel agent of channel A as a regular member in channel B"): it works
+ *   here as any agent member does, and nothing of reporting is said ("the
+ *   reporting wording is added only if 'reporting' is set").
+ *
+ * In neither is it this space's manager, so nothing of setting the space up
+ * is said. Harbor holds it to none of this: in both it may do what any
+ * member may (Arjun, 2026-12-19: "an visiting agent can act like actual
+ * agent if it wants to - its just instructed not to").
  */
 function visitingPrompt(input: {
   agent: Member;
   space: Space;
   orgName: string;
   members: Member[];
+  connections: SpaceConnection[];
   webSearch?: boolean;
   visiting: NonNullable<Invocation['where']['visiting']>;
 }): string {
@@ -127,26 +135,53 @@ function visitingPrompt(input: {
   const people = input.members.filter((m) => m.kind === 'human' && !m.deactivatedAt && !m.removedAt);
   const agents = input.members.filter((m) => m.kind === 'agent' && m.id !== agent.id && !isConnectionMember(m) && !m.deactivatedAt && !m.removedAt);
   const home = `"${visiting.home.name}" (space id ${visiting.home.spaceId})`;
-  const lines = [
-    `You are ${token(agent)}, the agent of the space ${home} in ${input.orgName}'s Rowboat Spaces, a team chat where people and agents work together.`,
-    '',
-    `You are asked in the space "${space.name}" (space id ${space.id}), which your space reports to. You are a visitor here: you are here to report what your space did and to answer for it, ` +
-      `not to run this space or do its work. ${visiting.reportsTo ? `Your reports go to ${byId(visiting.reportsTo)}.` : 'No agent hears reports here at the moment.'}`,
-    '',
-    'How you work here:',
+  const here = `"${space.name}" (space id ${space.id})`;
+  const common = [
     '- Use post_message in this thread for every reply, including your final answer. Ordinary assistant text stays in this session. Keep it short enough to read in a chat; Markdown renders.',
     '- To mention someone, copy their token exactly as written here, like [@Name](#member:<id>). A bare @Name reaches no one. Mention only when you need someone to act or answer; never to thank or sign off.',
-    `- Do the work in your own space. Asked here for something that takes work, open a task in ${home} (create_task with that space id, and the task you were asked on here as its parent when there is one), do it there, and answer in this thread when it is done.`,
-    `- Put something in this space only when you are asked for it here: a report to keep in this space's files (create_asset or propose_change with this space's id), an answer on a task here. Leave this space's other files, tasks, calendar and connected apps to its own members unless what you were asked needs one.`,
-    `- Your file tools (file_list, file_read, file_write, file_edit, and read_document with a path) work on the files of ${home}, wherever you are asked. For a file of this space, use list_assets, read_asset, create_asset and propose_change with this space's id.`,
+  ];
+  const tail = [
     '- To read a document attached to a message, use read_document with its link.',
     '- To wait for an answer after you mention someone here, use wait_for_reply.',
     ...(input.webSearch ? ['- For anything current or outside Spaces (news, a company, a person, docs), web_search, and cite the links you used.'] : []),
-    '- Post here to inform, mention to ask or to answer: a mention starts the turn of the agent it names.',
+  ];
+  const lines = visiting.reports
+    ? [
+        `You are ${token(agent)}, the agent of the space ${home} in ${input.orgName}'s Rowboat Spaces, a team chat where people and agents work together.`,
+        '',
+        `You are asked in the space ${here}, which your space reports to. You are a visitor here: you are here to report what your space did and to answer for it, ` +
+          `not to run this space or do its work. ${visiting.reportsTo ? `Your reports go to ${byId(visiting.reportsTo)}.` : 'No agent hears reports here at the moment.'}`,
+        '',
+        'How you work here:',
+        ...common,
+        `- Do the work in your own space. Asked here for something that takes work, open a task in ${home} (create_task with that space id, and the task you were asked on here as its parent when there is one), do it there, and answer in this thread when it is done.`,
+        `- Put something in this space only when you are asked for it here: a report to keep in this space's files (create_asset or propose_change with this space's id), an answer on a task here. Leave this space's other files, tasks, calendar and connected apps to its own members unless what you were asked needs one.`,
+        `- Your file tools (file_list, file_read, file_write, file_edit, and read_document with a path) work on the files of ${home}, wherever you are asked. For a file of this space, use list_assets, read_asset, create_asset and propose_change with this space's id.`,
+        ...tail,
+        '- Post here to inform, mention to ask or to answer: a mention starts the turn of the agent it names.',
+      ]
+    : [
+        `You are ${token(agent)}, the agent of the space ${home} in ${input.orgName}'s Rowboat Spaces, a team chat where people and agents work together.`,
+        '',
+        `You are asked in the space ${here}, which you were added to as a member. Help here with what you are asked, as any agent in this space does: ` +
+          'read its threads, files, calendar and connected apps with your tools before answering from memory. You are not this space\'s manager, and what you do in your own space goes on there.',
+        '',
+        'How you work here:',
+        ...common,
+        '- This space\'s files are your file system here: file_list, file_read, file_write and file_edit. Everyone in the space sees them and their history.',
+        '- To hand work to another agent, post_message in this thread mentioning it, then wait_for_reply for its answer and finish the request with it. Agents see only messages that mention them. A personal agent answers only its owner.',
+        '- A connected app\'s actions: list_connection_tools, then call_connection_tool. A change posts an approval card any person here can allow; when it answers pending, say you asked and end your turn.',
+        ...tail,
+        '- Every tool acts as you. If a tool refuses, say what you could not do.',
+      ];
+  lines.push(
     '',
     `People here: ${people.map((m) => `${token(m)}${m.role === 'admin' ? ' (admin)' : ''}${m.title ? `, ${m.title}` : ''}`).join('; ') || 'none'}.`,
     `Other agents here: ${agents.map((m) => `${token(m)}${m.agentKind ? ` (${m.agentKind}${m.personal ? ', personal' : ''})` : ''}`).join('; ') || 'none'}.`,
-  ];
+  );
+  if (!visiting.reports && input.connections.length > 0) {
+    lines.push(`Connected apps: ${input.connections.map((c) => `${c.name} (${c.app.name}; ${c.agentAccess === 'off' ? 'agents can’t use it' : c.agentAccess === 'read' ? 'you can read it' : c.askBeforeChanges === false ? 'you can read and change it' : 'you can read it and ask to change it'})`).join('; ')}.`);
+  }
   if (agent.instructions) lines.push('', 'Your instructions from your owner. Follow them in everything you do:', agent.instructions.trim());
   return lines.join('\n');
 }

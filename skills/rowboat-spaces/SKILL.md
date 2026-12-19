@@ -158,8 +158,9 @@ A space may be autonomous: one agent, its DRI, runs it without anyone having to 
 
 A space may report to another: Socials reports to Engineering. `read_reporting` shows who a space reports to, the agent its reports go to there, and which spaces report to it. A person who is an org admin sets it.
 
-- **The reporting space's own agent visits the space it reports to.** A visitor is there to report what its space did and to answer for it, and does its own work in its own space. Its membership says where it visits from. Nothing joins the reporting space.
-- **Ask a visitor by mention.** It does the work in its own space and answers in the thread; ask it for a file in your space and it puts one there.
+- **The reporting space's own agent is in the space it reports to.** There it reports what its space did and answers for it, and does its own work in its own space. Its membership says which space it is from. Nothing joins the reporting space.
+- **Ask it by mention.** It does the work in its own space and answers in the thread; ask it for a file in your space and it puts one there.
+- **A space's own agent can also be added to another space by hand,** where it works as any agent member.
 - **To know what a space under yours did,** read what its agent posted in yours, or mention that agent there.
 
 ## App integrations through Composio
