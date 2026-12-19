@@ -320,11 +320,28 @@ export const ipcSchemas = {
   'workspace:exportCopy': {
     req: z.object({
       path: RelPath,
+      // The name the save dialog suggests, when the file on disk carries a
+      // prefix the user never chose (email attachments, 2026-12-19).
+      name: z.string().optional(),
     }),
     res: z.object({
       saved: z.boolean(),
       dest: z.string().optional(),
       error: z.string().optional(),
+    }),
+  },
+  // Copy several workspace files OUT into one folder the user picks, each
+  // under its own name; a name already taken there gets " (2)" (the email
+  // reader's "Save all attachments", 2026-12-19).
+  'workspace:exportCopies': {
+    req: z.object({
+      files: z.array(z.object({ path: RelPath, name: z.string().min(1) })).min(1),
+      title: z.string().optional(),
+    }),
+    res: z.object({
+      saved: z.number(),
+      dest: z.string().optional(),
+      errors: z.array(z.string()),
     }),
   },
   'workspace:didChange': {

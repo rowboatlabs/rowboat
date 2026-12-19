@@ -39,6 +39,8 @@ export interface EmailCommandContext {
   threadOpen: boolean
   /** How many messages the open thread has: stepping and folding need two. */
   threadMessages?: number
+  /** How many files the open thread carries: the attachment commands need one. */
+  threadAttachments?: number
   /** Focus was in a composer, where only the composer's own commands apply. */
   inComposer: boolean
   /** The Drafts list, which has no archive, snooze or read state. */
@@ -120,6 +122,20 @@ export function emailCommands(ctx: EmailCommandContext, isMac: boolean): EmailCo
       id: 'toggle-quotes', group: 'Read', label: 'Show / hide quoted text', keywords: ['quote', 'history', 'trimmed', 'wrote'],
       badge: [mod, "'"], run: list(k("'", { mod: true })),
     })
+  }
+  // The attachment keys (lib/email-attachments, 2026-12-19).
+  if (ctx.threadOpen && (ctx.threadAttachments ?? 0) > 0) {
+    const many = (ctx.threadAttachments ?? 0) > 1
+    out.push(
+      {
+        id: 'preview-attachments', group: 'Read', label: many ? 'View attachments' : 'View attachment',
+        keywords: ['attachment', 'files', 'preview', 'open', 'pdf', 'image'], badge: ['Shift', 'A'], run: list(k('A', { shift: true })),
+      },
+      {
+        id: 'save-attachments', group: 'Read', label: many ? `Download all ${ctx.threadAttachments} attachments…` : 'Download attachment…',
+        keywords: ['attachment', 'files', 'save', 'download', 'export'], badge: [mod, 'Shift', 'S'], run: list(k('S', { mod: true, shift: true })),
+      },
+    )
   }
   out.push(
     { id: 'go-inbox', group: 'Go to', label: 'Go to inbox', keywords: ['all mail'], badge: ['G', 'I'], run: list(k('g'), k('i')) },

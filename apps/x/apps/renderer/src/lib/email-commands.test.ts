@@ -31,6 +31,17 @@ describe('emailCommands', () => {
     expect(cmds.find((c) => c.id === 'collapse-all')?.run).toEqual({ keys: [{ key: ':', shift: true }], in: 'list' })
   })
 
+  it('offers the attachment commands only for an open thread with files', () => {
+    expect(ids({ hasTarget: true, threadOpen: true })).not.toContain('preview-attachments')
+    const cmds = emailCommands({ ...base, hasTarget: true, threadOpen: true, threadAttachments: 3 }, false)
+    expect(cmds.find((c) => c.id === 'preview-attachments')?.run).toEqual({ keys: [{ key: 'A', shift: true }], in: 'list' })
+    const save = cmds.find((c) => c.id === 'save-attachments')
+    expect(save?.label).toBe('Download all 3 attachments…')
+    expect(save?.badge).toEqual(['Ctrl', 'Shift', 'S'])
+    expect(emailCommands({ ...base, threadOpen: true, threadAttachments: 1 }, true).find((c) => c.id === 'save-attachments')?.label)
+      .toBe('Download attachment…')
+  })
+
   it('keeps triage and reply out of Drafts', () => {
     expect(ids({ hasTarget: true, threadOpen: true, inDrafts: true })).not.toContain('archive')
     expect(ids({ hasTarget: true, threadOpen: true, inDrafts: true })).not.toContain('reply')

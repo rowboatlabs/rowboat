@@ -19,6 +19,8 @@ import { SnoozePicker } from '@/components/email-snooze-picker'
 import { createPendingThreadActions, neighbourAfterRemoval, UNDO_WINDOW_MS, type PendingThreadAction, type ThreadActionKind } from '@/lib/email-undo'
 import * as analytics from '@/lib/analytics'
 import { initialExpanded, quoteTarget, readingActionFor, stepMessage } from '@/lib/email-reading'
+import { attachmentActionFor, composerTotalLabel, formatAttachmentSize, MAX_ATTACHMENT_BYTES, previewStart, rowAttachmentLabel, threadAttachments } from '@/lib/email-attachments'
+import { AttachmentPreviewDialog, MessageAttachments, saveAllAttachments } from '@/components/email-attachments'
 import { prepareEmailHtml, splitPlainTextQuote, stripQuotedReplyText, QUOTED_CLASS } from '@/lib/email-quotes'
 import { BUILTIN_LABELS, labelNameFor, orderedCategoryIds, type EmailLabelInfo } from '@/lib/email-labels'
 import { replyReadyThreads } from '@/lib/email-reply-ready'
@@ -547,9 +549,6 @@ function PlainTextBody({ message, showQuote, onToggleQuote }: { message: GmailTh
           <span>•••</span>
         </Button>
       )}
-      {message.attachments && message.attachments.length > 0 && (
-        <MessageAttachments attachments={message.attachments} />
-      )}
     </>
   )
 }
@@ -648,69 +647,7 @@ function HtmlMessageBody({ message, threadId, showQuotes, onToggleQuotes }: Mess
           <span>•••</span>
         </Button>
       )}
-      {message.attachments && message.attachments.length > 0 && (
-        <MessageAttachments attachments={message.attachments} />
-      )}
     </>
-  )
-}
-
-function formatAttachmentSize(bytes?: number): string {
-  if (!bytes || bytes <= 0) return ''
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`
-}
-
-function MessageAttachments({ attachments }: { attachments: NonNullable<GmailThreadMessage['attachments']> }) {
-  const openAttachment = async (att: NonNullable<GmailThreadMessage['attachments']>[number]) => {
-    try {
-      // Ensure the file is on disk before handing off to the OS opener. Inbox
-      // attachments are saved during sync, but search-result attachments are
-      // only fetched on demand. gmail:downloadAttachment short-circuits when the
-      // file already exists, so calling it first is cheap and guarantees the
-      // file is present — we can't rely on shell:openPath reporting a missing
-      // file as an error (xdg-open on Linux reports success even when the path
-      // doesn't exist, so the old open-then-download fallback never fired).
-      if (att.messageId) {
-        const dl = await window.ipc.invoke('gmail:downloadAttachment', {
-          messageId: att.messageId,
-          savedPath: att.savedPath,
-          attachmentId: att.attachmentId,
-        })
-        if (!dl.ok) {
-          toast.error(`Could not download ${att.filename}: ${dl.error ?? 'unknown error'}`)
-          return
-        }
-      }
-      const result = await window.ipc.invoke('shell:openPath', { path: att.savedPath })
-      if (result?.error) toast.error(`Could not open ${att.filename}: ${result.error}`)
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err)
-      toast.error(`Could not open ${att.filename}: ${message}`)
-    }
-  }
-
-  return (
-    <div className="gmail-message-attachments">
-      {attachments.map((att) => {
-        const size = formatAttachmentSize(att.sizeBytes)
-        return (
-          <Button
-            key={att.savedPath}
-            variant="outline"
-            size="sm"
-            className="max-w-80"
-            onClick={() => void openAttachment(att)}
-            tooltip={`Open ${att.filename}`}
-          >
-            <Paperclip size={13} />
-            <span className="gmail-attachment-name">{att.filename}</span>
-            {size && <span className="gmail-attachment-size">{size}</span>}
-          </Button>
-        )
-      })}
-    </div>
   )
 }
 
@@ -1508,7 +1445,7 @@ const ComposeBox = memo(function ComposeBox({
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   // Gmail rejects messages over ~25MB; base64 inflates bytes by ~33%.
-  const MAX_TOTAL_BYTES = 25 * 1024 * 1024
+  const MAX_TOTAL_BYTES = MAX_ATTACHMENT_BYTES
 
   // Read a file's bytes as raw base64 (the part after the data: URL prefix).
   const readAsBase64 = (file: File) =>
@@ -1556,6 +1493,29 @@ const ComposeBox = memo(function ComposeBox({
   const removeAttachment = (id: string) => {
     setAttachments((prev) => prev.filter((a) => a.id !== id))
   }
+
+  // Drop files anywhere on the composer to attach them (2026-12-19). Capture
+  // phase, so the editor never inserts a dropped file itself. A counter, as
+  // dragenter / dragleave fire for every child the pointer crosses.
+  const [dragDepth, setDragDepth] = useState(0)
+  const hasFiles = (e: React.DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes('Files')
+  const dropProps = {
+    onDragEnterCapture: (e: React.DragEvent) => { if (hasFiles(e)) { e.preventDefault(); setDragDepth((d) => d + 1) } },
+    onDragLeaveCapture: (e: React.DragEvent) => { if (hasFiles(e)) setDragDepth((d) => Math.max(0, d - 1)) },
+    onDragOverCapture: (e: React.DragEvent) => { if (hasFiles(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy' } },
+    onDropCapture: (e: React.DragEvent) => {
+      if (!hasFiles(e)) return
+      e.preventDefault()
+      e.stopPropagation()
+      setDragDepth(0)
+      void addFiles(e.dataTransfer.files)
+    },
+  }
+  const dropOverlay = dragDepth > 0 && (
+    <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-lg border-2 border-dashed border-ring bg-background/85 text-base font-medium text-foreground">
+      <Paperclip className="mr-2 size-4" />Drop to attach
+    </div>
+  )
 
   // ── Draft autosave ─────────────────────────────────────────────────────────
   // Keep a real Gmail draft in sync with the composer while the user types
@@ -2049,7 +2009,7 @@ const ComposeBox = memo(function ComposeBox({
         }}
       />
       {attachments.length > 0 && (
-        <div className="flex flex-wrap gap-1.5 px-3 pt-2">
+        <div className="flex flex-wrap items-center gap-1.5 px-3 pt-2">
           {attachments.map((att) => (
             <Card
               key={att.id}
@@ -2068,6 +2028,9 @@ const ComposeBox = memo(function ComposeBox({
               ><X /></IconButton>
             </Card>
           ))}
+          <span className="text-sm text-muted-foreground tabular-nums">
+            {composerTotalLabel(attachments.map((a) => a.size))}
+          </span>
         </div>
       )}
       {linkOpen && (
@@ -2190,6 +2153,7 @@ const ComposeBox = memo(function ComposeBox({
           aria-describedby={undefined}
           className="flex h-[min(720px,calc(100vh-4rem))] flex-col gap-0 overflow-hidden p-0 font-sans"
           onKeyDown={onComposerKeyDown}
+          {...dropProps}
           onEscapeKeyDown={(event) => {
             // Radix's Escape runs document-capture, before the inner fields
             // can claim it — let the link bar and an open recipient-suggestion
@@ -2215,6 +2179,7 @@ const ComposeBox = memo(function ComposeBox({
             </IconButton>
           </div>
           {inner}
+          {dropOverlay}
         </DialogContent>
       </Dialog>
     )
@@ -2222,9 +2187,11 @@ const ComposeBox = memo(function ComposeBox({
 
   return (
     <div
-      className="gmail-compose-inline ml-10 max-w-[720px] overflow-hidden rounded-lg border border-border bg-background font-sans"
+      className="gmail-compose-inline relative ml-10 max-w-[720px] overflow-hidden rounded-lg border border-border bg-background font-sans"
       onKeyDown={onComposerKeyDown}
+      {...dropProps}
     >
+      {dropOverlay}
       <div className="flex h-8 items-center justify-between border-b border-border px-3">
         <span className="text-sm font-medium text-muted-foreground">{modeLabel}</span>
         <IconButton
@@ -2278,6 +2245,10 @@ export function ThreadDetail({
   const [focusedMessage, setFocusedMessage] = useState<number | null>(null)
   const [quotesShown, setQuotesShown] = useState<Set<number>>(() => new Set())
   const messageRefs = useRef<Array<HTMLDivElement | null>>([])
+  // Every file in the thread, in order, and the one the preview shows (null: closed).
+  const attachmentList = useMemo(() => threadAttachments(thread.messages), [thread.messages])
+  const [previewIndex, setPreviewIndex] = useState<number | null>(null)
+  const previewOpen = previewIndex !== null
 
   // The connected Gmail address, so reply-all can exclude "me".
   useEffect(() => {
@@ -2365,9 +2336,18 @@ export function ThreadDetail({
   // before EmailView's list keys, which give o / Enter to the thread itself.
   const messageCount = thread.messages.length
   useEffect(() => {
-    if (hidden || keysDisabled || composeMode !== null) return
+    if (hidden || keysDisabled || composeMode !== null || previewOpen) return
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.isComposing || e.defaultPrevented || isEditableTarget(e.target)) return
+      const attachmentAction = attachmentActionFor(e, isMac)
+      if (attachmentAction) {
+        if (attachmentList.length === 0) return
+        e.preventDefault()
+        e.stopPropagation()
+        if (attachmentAction === 'preview') setPreviewIndex(previewStart(attachmentList, focusedMessage))
+        else void saveAllAttachments(attachmentList.map((a) => a.attachment))
+        return
+      }
       const action = readingActionFor(e, isMac, focusedMessage !== null)
       if (!action) return
       // Enter on a focused button or link is that control's own click.
@@ -2408,22 +2388,23 @@ export function ThreadDetail({
     }
     document.addEventListener('keydown', handleKeyDown, true)
     return () => document.removeEventListener('keydown', handleKeyDown, true)
-  }, [hidden, keysDisabled, composeMode, focusedMessage, messageCount, expandedIndices, thread.messages, toggleExpand, toggleQuotes])
+  }, [hidden, keysDisabled, composeMode, previewOpen, attachmentList, focusedMessage, messageCount, expandedIndices, thread.messages, toggleExpand, toggleQuotes])
 
   // Let EmailView pause its list shortcuts while our composer is open. The
   // cleanup resets on hide/unmount so a hidden-but-mounted detail (up to 5 are
   // kept alive) can't block them.
   useEffect(() => {
     if (hidden) return
-    onComposingChange?.(composeMode !== null)
+    // The attachment preview pauses them too: it is a modal over the reader.
+    onComposingChange?.(composeMode !== null || previewOpen)
     return () => onComposingChange?.(false)
-  }, [hidden, composeMode, onComposingChange])
+  }, [hidden, composeMode, previewOpen, onComposingChange])
 
   // Superhuman-style reply keys for the visible thread. Scoped by `hidden` so
   // only the on-screen ThreadDetail listens. Escape closes the inline composer
   // first; with none open it falls through to EmailView's close-thread.
   useEffect(() => {
-    if (hidden || keysDisabled) return
+    if (hidden || keysDisabled || previewOpen) return
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.isComposing || e.defaultPrevented) return
       if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return
@@ -2448,7 +2429,7 @@ export function ThreadDetail({
     }
     document.addEventListener('keydown', handleKeyDown)
     return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [hidden, keysDisabled, composeMode, canReplyAll])
+  }, [hidden, keysDisabled, previewOpen, composeMode, canReplyAll])
 
   return (
     <div className={cn('gmail-detail gmail-detail-inline', hidden && 'gmail-detail-hidden')}>
@@ -2542,7 +2523,14 @@ export function ThreadDetail({
                         {message.cc && <div className="gmail-message-cc">cc {message.cc}</div>}
                       </>
                     ) : (
-                      <div className="gmail-message-snippet">{snippet(message.body)}</div>
+                      <div className="gmail-message-snippet">
+                        {(message.attachments?.length ?? 0) > 0 && (
+                          <span className="gmail-message-snippet-clip" aria-label={`${message.attachments!.length} attachments`}>
+                            <Paperclip size={12} />{message.attachments!.length > 1 && message.attachments!.length}
+                          </span>
+                        )}
+                        {snippet(message.body)}
+                      </div>
                     )}
                   </RowButton>
                   {isExpanded && (
@@ -2553,11 +2541,27 @@ export function ThreadDetail({
                       onToggleQuotes={() => toggleQuotes(index)}
                     />
                   )}
+                  {isExpanded && message.attachments && message.attachments.length > 0 && (
+                    <MessageAttachments
+                      attachments={message.attachments}
+                      onPreview={(att) => {
+                        const at = attachmentList.findIndex((a) => a.attachment.savedPath === att.savedPath)
+                        setPreviewIndex(at >= 0 ? at : 0)
+                      }}
+                    />
+                  )}
                 </div>
               </div>
             )
           })}
         </div>
+
+        <AttachmentPreviewDialog
+          items={attachmentList}
+          index={hidden ? null : previewIndex}
+          onIndexChange={setPreviewIndex}
+          onClose={() => setPreviewIndex(null)}
+        />
 
         <div className="gmail-thread-actions">
           {replyAllButton}
@@ -2654,6 +2658,7 @@ const ThreadRow = memo(function ThreadRow({
 }) {
   const latest = latestMessage(thread)
   const isUnread = thread.unread === true
+  const attachmentHint = useMemo(() => rowAttachmentLabel(threadAttachments(thread.messages)), [thread.messages])
   // Category chip on classified rows so the list itself answers "worth
   // opening?". Plain correspondence gets none — with granular labels
   // (Investor, Customer, …) available, "Direct" is the default case and
@@ -2700,6 +2705,11 @@ const ThreadRow = memo(function ThreadRow({
             <span className="gmail-row-content">
               <strong>{thread.summary || thread.subject || '(No subject)'}</strong>
               <span>{thread.summary ? thread.subject : snippet(thread.preview || latest?.body || thread.latest_email)}</span>
+              {attachmentHint && (
+                <span className="gmail-row-chip gmail-row-chip-attachment" title={attachmentHint}>
+                  <Paperclip size={11} aria-hidden /><span className="truncate">{attachmentHint}</span>
+                </span>
+              )}
               {isVip && <span className="gmail-row-chip gmail-row-chip-vip">VIP</span>}
               {categoryChip && <span className="gmail-row-chip">{categoryChip}</span>}
               {chip && <span className={cn('gmail-row-chip', chipWaiting ? 'gmail-row-chip-waiting' : 'gmail-row-chip-ready')}>{chip}</span>}
@@ -4253,6 +4263,7 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
         targetVipDomain: Boolean(target && (vips ?? []).includes(`@${domainOf(vipCandidate(target, selfEmail))}`)),
         threadOpen: Boolean(open),
         threadMessages: open?.messages.length ?? 0,
+        threadAttachments: open ? threadAttachments(open.messages).length : 0,
         inComposer: activeThreadComposing || composeOpen || Boolean(editingDraft),
         inDrafts: listMode === 'drafts',
         canUndo: pendingActions.size > 0,
