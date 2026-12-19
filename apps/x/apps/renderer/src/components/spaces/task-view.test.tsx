@@ -21,7 +21,7 @@ import { SpaceMembersProvider } from './member-text'
 import { later, members, names, space, task } from './task-fixtures.test-util'
 import { TaskView } from './task-view'
 
-// One task, opened from its card (2026-12-01): its fields, the actions Harbor has rules for, and its thread.
+// One task, opened from its card (2026-12-01): its fields, the actions Harbor has rules for, and a link to its thread (2026-12-17).
 
 let stored: spaces.Task
 let children: spaces.TaskRefInfo[]
@@ -50,7 +50,7 @@ const sent = (channel: string) => invoke.mock.calls.filter(([c]) => c === channe
 
 const onBack = vi.fn()
 const onOpenTask = vi.fn()
-const renderThread = vi.fn((rootMessageId: string, taskId: string) => <div data-testid="thread">{rootMessageId} for {taskId}</div>)
+const onOpenThread = vi.fn()
 function mount(of: spaces.Task, props: Partial<Parameters<typeof TaskView>[0]> = {}) {
     stored = of
     // The store holds the space's tasks, as it does once the tab has read them.
@@ -58,7 +58,7 @@ function mount(of: spaces.Task, props: Partial<Parameters<typeof TaskView>[0]> =
     return render(
         <SpaceMembersProvider members={names}>
             <TaskView orgId="org" space={space} spaceLabel="#launch" members={members} selfMemberId="arjun" writable taskId={of.id} tasks={[of, task({ id: 'T2', title: 'Draft the note' })]}
-                onBack={onBack} onOpenTask={onOpenTask} renderThread={renderThread} {...props} />
+                onBack={onBack} onOpenTask={onOpenTask} onOpenThread={onOpenThread} {...props} />
         </SpaceMembersProvider>,
     )
 }
@@ -74,7 +74,7 @@ beforeEach(() => {
     invoke.mockClear()
     onBack.mockClear()
     onOpenTask.mockClear()
-    renderThread.mockClear()
+    onOpenThread.mockClear()
     Object.defineProperty(window, 'ipc', { configurable: true, value: { invoke } })
 })
 
@@ -265,18 +265,37 @@ describe('the task view', () => {
         expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     })
 
-    it('draws the task’s one thread under it, handing the pane the task so replies are addressed to it', () => {
-        mount(task({ threadRoot: 'ROOT' }))
-        expect(screen.getByTestId('thread')).toHaveTextContent(`ROOT for ${task().id}`)
-        expect(screen.queryByText(/No thread yet/)).not.toBeInTheDocument()
+    it('links to the task’s thread instead of drawing it, and opens it in the thread view (2026-12-17)', () => {
+        const root = { id: 'ROOT', spaceId: 'S1', author: { memberId: 'gagan', actingMode: 'direct' }, body: 'Can someone ship the launch?\nDetails below', postedAt: later(1), offset: 1,
+            replyCount: 3, lastReplyAt: new Date().toISOString(), replyAuthors: [], reactions: [], mentions: [], mentionsHere: false, mentionsRowboat: false } as unknown as spaces.Message
+        mount(task({ threadRoot: 'ROOT' }), { threadRootMessage: (id) => (id === 'ROOT' ? root : undefined) })
+        const link = screen.getByRole('button', { name: /Open thread/ })
+        // A preview of the thread, not the thread: its opening line, its replies and when it last moved.
+        expect(link).toHaveTextContent('Can someone ship the launch?')
+        expect(link).not.toHaveTextContent('Details below')
+        expect(link).toHaveTextContent('3 replies · just now')
+        expect(screen.queryByLabelText('Write about this task…')).not.toBeInTheDocument()
+        fireEvent.click(link)
+        expect(onOpenThread).toHaveBeenCalledWith('ROOT')
     })
 
-    it('posts the first message about a task with no thread to the task, not to a thread root, and the thread appears', async () => {
+    it('still links to a thread the stream has not loaded, and names one started with the task', () => {
+        const { unmount } = mount(task({ threadRoot: 'ROOT' }))
+        expect(screen.getByRole('button', { name: /Open thread/ })).toHaveTextContent('The task’s thread')
+        unmount()
+        const card = { id: 'ROOT', spaceId: 'S1', author: { memberId: 'arjun', actingMode: 'direct' }, body: 'Ship the launch', postedAt: later(1), offset: 1, replyCount: 1,
+            task: task(), replyAuthors: [], reactions: [], mentions: [], mentionsHere: false, mentionsRowboat: false } as unknown as spaces.Message
+        mount(task({ threadRoot: 'ROOT', updatedAt: later(2) }), { threadRootMessage: () => card })
+        expect(screen.getByRole('button', { name: /Open thread/ })).toHaveTextContent(/Started with this task.*1 reply/)
+    })
+
+    it('posts the first message about a task with no thread to the task, not to a thread root, and the link to the thread appears', async () => {
         mount(task())
         expect(screen.getByText(/No thread yet/)).toBeInTheDocument()
         fireEvent.change(screen.getByLabelText('Write about this task…'), { target: { value: 'Kicking this off' } })
         fireEvent.click(screen.getByRole('button', { name: 'Send' }))
-        expect(await screen.findByTestId('thread')).toHaveTextContent('ROOT')
+        fireEvent.click(await screen.findByRole('button', { name: /Open thread/ }))
+        expect(onOpenThread).toHaveBeenCalledWith('ROOT')
         expect(sent('spaces:postMessage')).toEqual([{ orgId: 'org', spaceId: 'S1', taskId: task().id, body: 'Kicking this off' }])
     })
 
@@ -291,7 +310,7 @@ describe('the task view', () => {
     it('says so for a task that is not there, with the way back', async () => {
         stored = task()
         invoke.mockRejectedValueOnce(new Error('no such task'))
-        render(<TaskView orgId="org" space={space} spaceLabel="#launch" members={members} selfMemberId="arjun" writable taskId="GONE" tasks={[]} onBack={onBack} onOpenTask={onOpenTask} renderThread={renderThread} />)
+        render(<TaskView orgId="org" space={space} spaceLabel="#launch" members={members} selfMemberId="arjun" writable taskId="GONE" tasks={[]} onBack={onBack} onOpenTask={onOpenTask} onOpenThread={onOpenThread} />)
         expect(await screen.findByRole('alert')).toHaveTextContent('This task is not here, or you cannot read it')
         fireEvent.click(screen.getByRole('button', { name: 'All tasks' }))
         expect(onBack).toHaveBeenCalled()
