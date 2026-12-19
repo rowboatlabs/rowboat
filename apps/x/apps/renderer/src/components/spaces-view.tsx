@@ -404,6 +404,10 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
                 <SpaceBrowser orgId={selectedOrg.id} active={active} onOpenSpace={onSwitchSpace} />
             ) : selection?.view === 'agents' ? (
                 <AgentsView key={selectedOrg.id} org={selectedOrg}
+                    // The DM is made on first use, the listing learns it, then it opens (as a person's link does, below).
+                    onMessageAgent={(agentId) => void invokeSpace('spaces:openDirect', { orgId: selectedOrg.id, memberId: agentId })
+                        .then(async ({ space: dm }) => { await refreshSpacesOrgs(); onSwitchSpace(selectedOrg.id, dm.id) })
+                        .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not open the conversation'))}
                     onOpenSpace={(spaceId) => onSwitchSpace(selectedOrg.id, spaceId)}
                     onOpenSpaceSettings={(spaceId) => onSwitchSpace(selectedOrg.id, spaceId, { kind: 'settings' })} />
             ) : selection?.view === 'tasks' ? (

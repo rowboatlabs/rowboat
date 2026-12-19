@@ -64,7 +64,8 @@ beforeEach(() => {
     org = orgWith()
 })
 
-const show = () => render(<TooltipProvider><AgentsView org={org} /></TooltipProvider>)
+// The page opens on the chart since 2026-12-19; these are the list's tests, so they start from someone who picked it.
+const show = () => { window.localStorage.setItem('spaces.agents.layout', 'list'); return render(<TooltipProvider><AgentsView org={org} onMessageAgent={() => {}} /></TooltipProvider>) }
 const group = (name: string) => screen.getByRole('region', { name })
 const openMenu = (name: string) => fireEvent.keyDown(screen.getByRole('button', { name: `${name} options` }), { key: 'Enter' })
 
@@ -143,10 +144,14 @@ describe('AgentsView', () => {
         expect(await screen.findByText('Herald Prime')).toBeInTheDocument()
     })
 
-    it('offers no options on someone else’s agent, unless you are an admin', async () => {
+    it('on someone else’s agent the menu messages it and nothing more, unless you are an admin', async () => {
         show()
         await screen.findByText('Scout')
-        expect(screen.queryByRole('button', { name: 'Scout options' })).toBeNull()
+        // Since 2026-12-19 every card has the menu: it is how an agent is messaged.
+        openMenu('Scout')
+        expect(await screen.findByRole('menuitem', { name: 'Message' })).toBeInTheDocument()
+        expect(screen.queryByRole('menuitem', { name: 'Delete agent' })).toBeNull()
+        expect(screen.queryByRole('menuitem', { name: /Keys/ })).toBeNull()
         expect(screen.queryByRole('button', { name: 'Open Scout' })).toBeNull()
         cleanup()
 
@@ -204,8 +209,10 @@ describe('AgentsView', () => {
         const socialsAgent = agent('socials-agent', 'Socials agent', 'me', 'rowboat', 'builtin')
         const lost = agent('lost', 'Lost', 'harsh', 'hermes', 'plugin')
         const onOpenSpace = vi.fn()
+        const onMessageAgent = vi.fn()
         beforeEach(() => {
             onOpenSpace.mockClear()
+            onMessageAgent.mockClear()
             roster = [person('me', 'Ramnique', 'admin'), person('harsh', 'Harsh'), hermes, engAgent, socialsAgent, lost]
             // Socials' agent is in Engineering because Socials reports there.
             spaceMembers = { E: [person('me', 'Ramnique', 'admin'), engAgent, hermes, socialsAgent], S: [socialsAgent], G: [hermes] }
@@ -216,9 +223,9 @@ describe('AgentsView', () => {
             ] } as unknown as OrgWithSpaces
         })
         const chart = async () => {
-            render(<TooltipProvider><AgentsView org={org} onOpenSpace={onOpenSpace} /></TooltipProvider>)
-            await screen.findByText('Herald')
-            fireEvent.click(screen.getByRole('button', { name: 'Chart' }))
+            // The chart is where the page opens (2026-12-19).
+            render(<TooltipProvider><AgentsView org={org} onOpenSpace={onOpenSpace} onMessageAgent={onMessageAgent} /></TooltipProvider>)
+            await screen.findAllByText('Herald')
             return screen.findByRole('region', { name: 'Reporting lines' })
         }
 
@@ -230,11 +237,11 @@ describe('AgentsView', () => {
             // Engineering on top: its own agent runs it and hears Socials; Socials' agent is not a row of it, it is the box below.
             expect(boxes[0]).toHaveTextContent(/^Engineering.*Engineering agentSpace agentRuns this spaceHears Socials.*HeraldHermes.*Also in general/)
             expect(boxes[0]).not.toHaveTextContent('Socials agent')
-            expect(boxes[1]).toHaveTextContent(/^Reports to Engineering agentSocials.*Socials agentSpace agentRuns this space$/)
+            expect(boxes[1]).toHaveTextContent(/^Reports to Engineering agentSocials.*Socials agentSpace agentRuns this space ?Add an agent$/)
             expect(boxes[0]!.closest('li')!.contains(boxes[1]!)).toBe(true)
             // A space with agents and no reporting stands on its own, and an agent in none of these spaces is still on the page.
             expect(within(screen.getByRole('region', { name: 'Spaces on their own' })).getByText('general')).toBeInTheDocument()
-            expect(within(screen.getByRole('region', { name: 'In none of your spaces' })).getByText('Lost')).toBeInTheDocument()
+            expect(within(screen.getByRole('region', { name: 'Not in a space you’re in' })).getByText('Lost')).toBeInTheDocument()
         })
 
         it('a box opens its space, and a row its agent', async () => {
@@ -268,6 +275,34 @@ describe('AgentsView', () => {
             expect(within(own).getAllByRole('button', { name: /^Open / })).toHaveLength(6)
             fireEvent.click(within(own).getByRole('button', { name: 'Show all 10' }))
             expect(within(own).getAllByRole('button', { name: /^Open / })).toHaveLength(10)
+        })
+
+        it('opens on the chart, keeps the view picked last, and offers New agent and a new autonomous space', async () => {
+            await chart()
+            expect(screen.getByRole('button', { name: /New agent/ })).toBeInTheDocument()
+            expect(screen.getByRole('button', { name: /New autonomous space/ })).toBeInTheDocument()
+            fireEvent.click(screen.getByRole('button', { name: 'List' }))
+            expect(window.localStorage.getItem('spaces.agents.layout')).toBe('list')
+            cleanup()
+            render(<TooltipProvider><AgentsView org={org} /></TooltipProvider>)
+            expect(await screen.findByRole('region', { name: 'Yours' })).toBeInTheDocument()
+        })
+
+        it('a row’s menu messages a team agent, and sends you to its space for a space’s own agent', async () => {
+            await chart()
+            fireEvent.keyDown((await screen.findAllByRole('button', { name: 'Herald options' }))[0]!, { key: 'Enter' })
+            fireEvent.click(await screen.findByRole('menuitem', { name: 'Message' }))
+            expect(onMessageAgent).toHaveBeenCalledWith('hermes')
+            fireEvent.keyDown(screen.getByRole('button', { name: 'Socials agent options' }), { key: 'Enter' })
+            expect(screen.queryByRole('menuitem', { name: 'Message' })).toBeNull()
+            fireEvent.click(await screen.findByRole('menuitem', { name: 'Ask it in Socials' }))
+            expect(onOpenSpace).toHaveBeenCalledWith('S')
+        })
+
+        it('every box takes an agent: the row opens the picker for that space', async () => {
+            await chart()
+            fireEvent.click(await screen.findByRole('button', { name: 'Add an agent to Socials' }))
+            expect(await screen.findByRole('dialog')).toHaveTextContent(/Socials/)
         })
 
         it('says so when no space reports to another', async () => {

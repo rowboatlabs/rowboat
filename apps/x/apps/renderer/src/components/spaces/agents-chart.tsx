@@ -1,10 +1,14 @@
-import { useMemo, useState } from 'react'
-import { ArrowUp, Hash, Lock, Settings } from 'lucide-react'
+import { useMemo, useState, type ReactNode } from 'react'
+import { ArrowUp, Hash, Lock, MoreHorizontal, Plus, Settings } from 'lucide-react'
 import { spaces } from '@x/shared'
 import { Badge } from '@/components/kit/badge'
 import { IconButton, RowButton, TextButton } from '@/components/kit/button'
 import { EmptyState, SectionTitle } from '@/components/kit/page'
 import { MemberAvatar } from '@/components/spaces/atoms'
+import { AgentMenuItems } from '@/components/spaces/agent-menu'
+import { agentMenuHasItems, type AgentMenuActions } from '@/lib/spaces-agent-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/kit/dropdown-menu'
+import { Reveal } from '@/components/kit/reveal'
 import { isAgentOffline, useAgentsOnline } from '@/hooks/use-space-members'
 import type { OrgWithSpaces } from '@/hooks/use-spaces'
 import { BUILT_IN_CONNECTION, agentLabel } from '@/lib/agent-kinds'
@@ -35,12 +39,16 @@ import '@/styles/spaces-chart.css'
 // wider than the page; it has no canvas to pan, since a line of reports is a
 // few boxes, not an org.
 
-export function AgentsChart({ org, roster, rosters, isAdmin, onOpenAgent, onOpenSpace, onOpenSpaceSettings }: {
+export function AgentsChart({ org, roster, rosters, isAdmin, onOpenAgent, onOpenSpace, onOpenSpaceSettings, actions = {}, onAddAgent }: {
     org: OrgWithSpaces
     roster: readonly spaces.Member[]
     rosters: ReadonlyMap<string, readonly spaces.Member[]>
     isAdmin: boolean
     onOpenAgent: (agentId: string) => void
+    /** What a row's menu does (agent-menu.tsx): message it, start a space it runs, delete it. */
+    actions?: AgentMenuActions
+    /** Put an agent that exists into this space. Offered to whoever may add members: anyone but a guest. */
+    onAddAgent?: (space: spaces.Space) => void
     onOpenSpace?: (spaceId: string) => void
     /** Where "Reports to" is set. Offered to admins, who alone open a space's settings. */
     onOpenSpaceSettings?: (spaceId: string) => void
@@ -51,8 +59,15 @@ export function AgentsChart({ org, roster, rosters, isAdmin, onOpenAgent, onOpen
     const [hot, setHot] = useState<string | null>(null)
     // Its owner opens an agent, or an admin (to revoke its keys): the List's rule. A space's own agent has settings too; Ro has none.
     const canOpen = (agent: spaces.Member) => (agent.ownerId === org.memberId || isAdmin) && (agent.agentConnection !== BUILT_IN_CONNECTION || spaces.isSpaceAgent(agent))
+    // Each row's menu: how this member reaches the agent, and for its owner or an admin its settings.
+    const menuFor = (agent: spaces.Member) => {
+        const home = spaces.isSpaceAgent(agent) ? org.spaces.find((s) => s.agentId === agent.id) ?? null : undefined
+        const all: AgentMenuActions = { ...actions, ...(onOpenSpace ? { onOpenSpace } : {}), onOpenSettings: onOpenAgent }
+        if (!agentMenuHasItems(agent, org.memberId, home, canOpen(agent), all)) return undefined
+        return <AgentMenuItems agent={agent} selfId={org.memberId} home={home} canOpen={canOpen(agent)} yours={agent.ownerId === org.memberId} actions={all} />
+    }
     const box = (pod: Pod) => (
-        <PodBox pod={pod} hot={hot} onHot={setHot} offline={(m) => isAgentOffline(m, online)} canOpen={canOpen} onOpenAgent={onOpenAgent}
+        <PodBox pod={pod} menuFor={menuFor} {...(onAddAgent ? { onAddAgent } : {})} hot={hot} onHot={setHot} offline={(m) => isAgentOffline(m, online)} canOpen={canOpen} onOpenAgent={onOpenAgent}
             {...(onOpenSpace ? { onOpenSpace } : {})} {...(isAdmin && onOpenSpaceSettings ? { onOpenSpaceSettings } : {})} />
     )
     const node = (pod: Pod) => (
@@ -91,12 +106,12 @@ export function AgentsChart({ org, roster, rosters, isAdmin, onOpenAgent, onOpen
             )}
 
             {chart.elsewhere.length > 0 && (
-                <section aria-label="In none of your spaces" className="mt-10">
-                    <SectionTitle size="label" className="mb-1 flex items-baseline gap-2">In none of your spaces<span className="tabular-nums text-muted-foreground">{chart.elsewhere.length}</span></SectionTitle>
-                    <p className="mb-3 text-sm text-muted-foreground">These agents are in no space you are in, so where they work and report isn’t yours to see.</p>
+                <section aria-label="Not in a space you’re in" className="mt-10">
+                    <SectionTitle size="label" className="mb-1 flex items-baseline gap-2">Not in a space you’re in<span className="tabular-nums text-muted-foreground">{chart.elsewhere.length}</span></SectionTitle>
+                    <p className="mb-3 text-sm text-muted-foreground">These agents are in no space you are in, so where they work and report isn’t yours to see. Add one to a space from that space’s box.</p>
                     <ul className="grid grid-cols-[repeat(auto-fill,minmax(264px,1fr))] gap-1">
                         {chart.elsewhere.map((member) => (
-                            <li key={member.id}><AgentRow agent={{ member, hears: [], alsoIn: [] }} hot={hot} onHot={setHot} offline={isAgentOffline(member, online)} {...(canOpen(member) ? { onOpen: () => onOpenAgent(member.id) } : {})} /></li>
+                            <li key={member.id}><AgentRow agent={{ member, hears: [], alsoIn: [] }} menu={menuFor(member)} hot={hot} onHot={setHot} offline={isAgentOffline(member, online)} {...(canOpen(member) ? { onOpen: () => onOpenAgent(member.id) } : {})} /></li>
                         ))}
                     </ul>
                 </section>
@@ -109,8 +124,10 @@ export function AgentsChart({ org, roster, rosters, isAdmin, onOpenAgent, onOpen
 /** How many agents a box shows until it is opened; one more than this is shown rather than hidden behind a button. */
 const BOX_ROWS = 6
 
-function PodBox({ pod, hot, onHot, offline, canOpen, onOpenAgent, onOpenSpace, onOpenSpaceSettings }: {
+function PodBox({ pod, menuFor, onAddAgent, hot, onHot, offline, canOpen, onOpenAgent, onOpenSpace, onOpenSpaceSettings }: {
     pod: Pod
+    menuFor: (agent: spaces.Member) => ReactNode | undefined
+    onAddAgent?: (space: spaces.Space) => void
     hot: string | null
     onHot: (agentId: string | null) => void
     offline: (agent: spaces.Member) => boolean
@@ -148,7 +165,7 @@ function PodBox({ pod, hot, onHot, offline, canOpen, onOpenAgent, onOpenSpace, o
             {pod.agents.length > 0 ? (
                 <ul className="px-1.5 pb-1.5">
                     {shown.map((agent) => (
-                        <li key={agent.member.id}><AgentRow agent={agent} runs={agent.member.id === runner} hot={hot} onHot={onHot} offline={offline(agent.member)} {...(canOpen(agent.member) ? { onOpen: () => onOpenAgent(agent.member.id) } : {})} /></li>
+                        <li key={agent.member.id}><AgentRow agent={agent} runs={agent.member.id === runner} menu={menuFor(agent.member)} hot={hot} onHot={onHot} offline={offline(agent.member)} {...(canOpen(agent.member) ? { onOpen: () => onOpenAgent(agent.member.id) } : {})} /></li>
                     ))}
                     {(hidden > 0 || all) && (
                         <li className="px-1.5 pt-1">
@@ -160,14 +177,22 @@ function PodBox({ pod, hot, onHot, offline, canOpen, onOpenAgent, onOpenSpace, o
                     )}
                 </ul>
             ) : (
-                <p className="px-3 pb-3 text-sm text-muted-foreground">No agents here.</p>
+                <p className="px-3 pb-2 text-sm text-muted-foreground">No agents here.</p>
+            )}
+            {onAddAgent && !space.archived && (
+                // A quiet row, so every box can take an agent without a button shouting in each (2026-12-19).
+                <div className="border-t border-border px-1.5 py-1">
+                    <RowButton onClick={() => onAddAgent(space)} aria-label={`Add an agent to ${space.name}`} className="flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-sm text-muted-foreground">
+                        <Plus className="size-3.5" aria-hidden /> Add an agent
+                    </RowButton>
+                </div>
             )}
         </div>
     )
 }
 
 /** One agent: its face, its name, what it is here, and whose reports it hears. */
-function AgentRow({ agent, runs = false, hot, onHot, offline, onOpen }: { agent: PodAgent; runs?: boolean; hot: string | null; onHot: (agentId: string | null) => void; offline: boolean; onOpen?: () => void }) {
+function AgentRow({ agent, runs = false, menu, hot, onHot, offline, onOpen }: { agent: PodAgent; runs?: boolean; menu?: ReactNode | undefined; hot: string | null; onHot: (agentId: string | null) => void; offline: boolean; onOpen?: () => void }) {
     const { member, role, from, hears, alsoIn } = agent
     // Only an agent in several spaces has other rows to find.
     const point = alsoIn.length > 0 ? { onMouseEnter: () => onHot(member.id), onMouseLeave: () => onHot(null), onFocus: () => onHot(member.id), onBlur: () => onHot(null) } : {}
@@ -195,9 +220,24 @@ function AgentRow({ agent, runs = false, hot, onHot, offline, onOpen }: { agent:
             </span>
         </>
     )
-    const layout = cn('flex w-full items-center gap-2.5 rounded-md px-1.5 py-1.5 text-left transition-opacity', same && 'bg-link/10 ring-1 ring-link/40')
+    const layout = cn('flex w-full items-center gap-2.5 rounded-md px-1.5 py-1.5 text-left transition-opacity', menu && 'pr-8', same && 'bg-link/10 ring-1 ring-link/40')
     const marks = { 'data-dim': hot !== null && !same ? 'true' : undefined, 'data-same': same ? 'true' : undefined }
-    return onOpen
-        ? <RowButton onClick={onOpen} aria-label={`Open ${member.displayName}`} className={layout} {...marks} {...point}>{body}</RowButton>
-        : <div className={layout} {...marks} {...point}>{body}</div>
+    return (
+        // The menu sits beside the row, never inside it: a button in a button is no button.
+        <div data-reveal-host="" className="relative" {...point}>
+            {onOpen
+                ? <RowButton onClick={onOpen} aria-label={`Open ${member.displayName}`} className={layout} {...marks}>{body}</RowButton>
+                : <div className={layout} {...marks}>{body}</div>}
+            {menu && (
+                <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                        <Reveal asChild>
+                            <IconButton size="sm" label={`${member.displayName} options`} className="absolute top-1/2 right-1 -translate-y-1/2"><MoreHorizontal /></IconButton>
+                        </Reveal>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="w-56">{menu}</DropdownMenuContent>
+                </DropdownMenu>
+            )}
+        </div>
+    )
 }
