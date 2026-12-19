@@ -403,7 +403,9 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
             ) : selection?.view === 'browse' ? (
                 <SpaceBrowser orgId={selectedOrg.id} active={active} onOpenSpace={onSwitchSpace} />
             ) : selection?.view === 'agents' ? (
-                <AgentsView key={selectedOrg.id} org={selectedOrg} />
+                <AgentsView key={selectedOrg.id} org={selectedOrg}
+                    onOpenSpace={(spaceId) => onSwitchSpace(selectedOrg.id, spaceId)}
+                    onOpenSpaceSettings={(spaceId) => onSwitchSpace(selectedOrg.id, spaceId, { kind: 'settings' })} />
             ) : selection?.view === 'tasks' ? (
                 // The Activity page's Tasks tab (2026-12-19); it was the My tasks page, and its links land here.
                 <ActivityTasks key={selectedOrg.id} org={selectedOrg} active={active} tabs={activityTabs}
