@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Archive, Bell, BellOff, BellRing, Bold, BookUser, CheckCheck, Clock, FileText, Forward, Italic, Link as LinkIcon, List, ListOrdered, Mail, Paperclip, Quote, Redo2, RefreshCw, Reply, ReplyAll, Send, SlidersHorizontal, Sparkles, SquarePen, Star, StarOff, Strikethrough, Trash2, Undo2, X } from 'lucide-react'
+import { Archive, Bell, BellOff, BellRing, Bold, BookUser, Check, CheckCheck, Clock, FileText, Forward, Italic, Link as LinkIcon, List, ListOrdered, Mail, Paperclip, Quote, Redo2, RefreshCw, Reply, ReplyAll, Send, SlidersHorizontal, Sparkles, SquarePen, Star, StarOff, Strikethrough, Trash2, Undo2, X } from 'lucide-react'
 import { useEditor, EditorContent, type Editor } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import Link from '@tiptap/extension-link'
@@ -13,11 +13,13 @@ import { choiceFromPick, reminderChipLabel, reminderOptions, reminderTime, type 
 import { emailCommands, keyEvents, type EmailCommand } from '@/lib/email-commands'
 import { EmailCommandPalette } from '@/components/email-command-palette'
 import { EmailShortcutsDialog } from '@/components/email-shortcuts-dialog'
+import { EmailBatchBar } from '@/components/email-batch-bar'
 import { instantSearch, mergeSearchResults } from '@/lib/email-instant-search'
 import { expandSnippet, firstNameOf, semicolonOpensSnippets, snippetHtml } from '@/lib/email-snippets'
 import { SnippetPalette } from '@/components/email-snippet-palette'
 import { ReminderTriggerToggle, SnoozePicker } from '@/components/email-snooze-picker'
 import { createPendingThreadActions, neighbourAfterRemoval, UNDO_WINDOW_MS, type PendingThreadAction, type ThreadActionKind } from '@/lib/email-undo'
+import { batchTurnsOn, conversations, extendPick, neighbourAfterBatch, pickedInOrder, pickRange, prunePicked, togglePicked } from '@/lib/email-selection'
 import * as analytics from '@/lib/analytics'
 import { initialExpanded, quoteTarget, readingActionFor, stepMessage } from '@/lib/email-reading'
 import { attachmentActionFor, composerTotalLabel, formatAttachmentSize, MAX_ATTACHMENT_BYTES, previewStart, rowAttachmentLabel, threadAttachments } from '@/lib/email-attachments'
@@ -2713,6 +2715,8 @@ const ThreadRow = memo(function ThreadRow({
   thread,
   isSelected,
   isFocused,
+  isPicked,
+  onPick,
   isMounted,
   isLeaving,
   keysDisabled,
@@ -2742,6 +2746,10 @@ const ThreadRow = memo(function ThreadRow({
   thread: GmailThread
   isSelected: boolean
   isFocused: boolean
+  /** In the multi-select pick (lib/email-selection): a check in the dot's place and a tint. */
+  isPicked: boolean
+  /** Shift+click picks a range, Mod+click toggles the row; a plain click opens it. */
+  onPick: (thread: GmailThread, mode: 'toggle' | 'range') => void
   isMounted: boolean
   isLeaving: boolean
   keysDisabled: boolean
@@ -2817,10 +2825,19 @@ const ThreadRow = memo(function ThreadRow({
         >
           {/* Exception (kit/button): the inbox row, whose grid, unread dot, open-thread bar and j/k cursor ring are one design in App.css (.gmail-row). */}
           <Pressable
-            className={cn('gmail-row', isSelected && 'gmail-row-selected', isUnread && 'gmail-row-unread', isFocused && 'gmail-row-focused')}
-            onClick={() => onToggle(thread)}
+            className={cn('gmail-row', isSelected && 'gmail-row-selected', isUnread && 'gmail-row-unread', isFocused && 'gmail-row-focused', isPicked && 'gmail-row-picked')}
+            data-picked={isPicked ? '' : undefined}
+            // Shift+click would otherwise also select the text between rows.
+            onMouseDown={(e) => { if (e.shiftKey) e.preventDefault() }}
+            onClick={(e) => {
+              if (e.shiftKey) onPick(thread, 'range')
+              else if (isMac ? e.metaKey : e.ctrlKey) onPick(thread, 'toggle')
+              else onToggle(thread)
+            }}
           >
-            <span className="gmail-row-dot" aria-hidden />
+            {isPicked
+              ? <Check size={12} strokeWidth={3} className="gmail-row-check" aria-label="Selected" />
+              : <span className="gmail-row-dot" aria-hidden />}
             <span className="gmail-row-sender">{extractName(latest?.from || thread.from)}</span>
             <span className="gmail-row-content">
               <strong>{thread.summary || thread.subject || '(No subject)'}</strong>
@@ -3157,8 +3174,15 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
   // Threads snoozed right now (core knowledge/email/snooze.ts), soonest wake
   // first, for the Snoozed view and the wake timer.
   const [snoozed, setSnoozed] = useState<GmailThread[]>([])
-  // The thread the `h` picker is open for.
-  const [snoozeTarget, setSnoozeTarget] = useState<{ threadId: string; snoozedUntil?: string } | null>(null)
+  // The thread the `h` picker is open for, or every picked row for a batch.
+  const [snoozeTarget, setSnoozeTarget] = useState<{ threadId: string; snoozedUntil?: string; threadIds?: string[] } | null>(null)
+  // Multi-select (2026-12-19, lib/email-selection): rows picked with x,
+  // Shift+J/K, Mod+A or Shift/Mod+click. Separate from the open thread
+  // (selectedThreadId) and the j/k cursor (focusedThreadId); while any are
+  // picked, the triage keys act on all of them.
+  const [pickedIds, setPickedIds] = useState<ReadonlySet<string>>(() => new Set())
+  // The last row picked by hand, where a Shift+click range starts.
+  const pickAnchorRef = useRef<string | null>(null)
   const loadSnoozed = useCallback(async () => {
     try {
       const res = await window.ipc.invoke('gmail:getSnoozed', {})
@@ -3405,12 +3429,13 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
   // User flips a thread's verdict: sticky on the thread + recorded as a
   // correction the importance classifier learns from. The row slides out of
   // its current section and lands on top of the other one.
-  const setImportanceAction = useCallback(async (threadId: string, importance: 'important' | 'other') => {
+  // `quiet` (a batch, 2026-12-19): no toast of its own; the batch says it once.
+  const setImportanceAction = useCallback(async (threadId: string, importance: 'important' | 'other', options: { quiet?: boolean } = {}) => {
     const source = [...important.threads, ...other.threads].find((t) => t.threadId === threadId)
     // A VIP's thread is Important whatever else says so; marking it not
     // important would teach the classifier and change nothing on screen.
     if (importance === 'other' && source && isVipThread(source)) {
-      toast('From a VIP, so always important. Press V to remove the sender.')
+      if (!options.quiet) toast('From a VIP, so always important. Press V to remove the sender.')
       return
     }
     markLeaving(threadId, true)
@@ -3429,7 +3454,7 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
             threads: [source, ...prev.threads.filter((t) => t.threadId !== threadId)],
           }))
         }
-        toast.success(importance === 'important' ? 'Marked important — noted for future emails.' : 'Marked not important — noted for future emails.')
+        if (!options.quiet) toast.success(importance === 'important' ? 'Marked important — noted for future emails.' : 'Marked not important — noted for future emails.')
       } else if (result.error) {
         toast.error(`Could not update importance: ${result.error}`)
       }
@@ -3539,19 +3564,23 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
   // Leaving the email view sends whatever is still held.
   useEffect(() => () => pendingActions.flushAll(), [pendingActions])
 
+  // One `z` undoes a whole batch (its actions share a group), and the batch
+  // comes back picked, so a slip of `e` can become `h` without re-picking.
   const undoLastThreadAction = useCallback((): boolean => {
-    const action = pendingActions.undoLast()
-    if (!action) return false
+    const actions = pendingActions.undoLastGroup()
+    if (actions.length === 0) return false
     toast.dismiss(UNDO_TOAST_ID)
     setPendingThreadIds((prev) => {
       const next = new Set(prev)
-      next.delete(action.threadId)
+      for (const action of actions) next.delete(action.threadId)
       return next
     })
-    setFocusedThreadId(action.threadId)
-    if (action.wasOpen) {
-      setSelectedThreadId(action.threadId)
-      setOpenedThreadIds((prev) => [...prev.filter((id) => id !== action.threadId), action.threadId].slice(-MAX_KEPT_OPEN))
+    setFocusedThreadId(actions[0].threadId)
+    if (actions.length > 1) setPickedIds(new Set(actions.map((a) => a.threadId)))
+    const opened = actions.find((a) => a.wasOpen)
+    if (opened) {
+      setSelectedThreadId(opened.threadId)
+      setOpenedThreadIds((prev) => [...prev.filter((id) => id !== opened.threadId), opened.threadId].slice(-MAX_KEPT_OPEN))
     }
     return true
   }, [pendingActions])
@@ -3579,6 +3608,47 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
     })
   }, [markLeaving, openThread, undoLastThreadAction, pendingActions])
 
+  // A batch archive, delete or snooze: the rows leave together, one toast
+  // counts them, and one `z` brings them all back. If the open thread is in
+  // the batch, the next row outside it opens in its place.
+  const holdBatchAction = useCallback(async (threadIds: string[], kind: ThreadActionKind, until?: Date) => {
+    const ids = threadIds.filter((id) => !pendingActions.has(id))
+    if (ids.length === 0) return
+    if (ids.length === 1) {
+      setPickedIds(new Set())
+      await holdThreadAction(ids[0], kind, until)
+      return
+    }
+    const leaving = new Set(ids)
+    const openId = selectedThreadIdRef.current
+    const wasOpenId = openId && leaving.has(openId) ? openId : null
+    const next = wasOpenId ? neighbourAfterBatch(visibleListRef.current, wasOpenId, leaving) : null
+    setPickedIds(new Set())
+    for (const id of ids) markLeaving(id, true)
+    await new Promise((resolve) => window.setTimeout(resolve, ROW_LEAVE_MS))
+    setPendingThreadIds((prev) => {
+      const out = new Set(prev)
+      for (const id of ids) out.add(id)
+      return out
+    })
+    for (const id of ids) markLeaving(id, false)
+    if (wasOpenId && selectedThreadIdRef.current === wasOpenId) {
+      if (next) openThread(next)
+      else setSelectedThreadId(null)
+    }
+    const group = `batch-${Date.now()}-${ids[0]}`
+    for (const id of ids) pendingActions.add({ threadId: id, kind, wasOpen: id === wasOpenId, until: until?.toISOString(), group })
+    const what = conversations(ids.length)
+    const message = kind === 'archive' ? `Archived ${what}`
+      : kind === 'snooze' && until ? `Snoozed ${what} until ${formatSnoozeTime(until, new Date())}`
+      : `Moved ${what} to trash`
+    toast(message, {
+      id: UNDO_TOAST_ID,
+      duration: UNDO_WINDOW_MS,
+      action: { label: 'Undo', onClick: () => { undoLastThreadAction() } },
+    })
+  }, [markLeaving, openThread, undoLastThreadAction, pendingActions, holdThreadAction])
+
   const archiveThreadAction = useCallback((threadId: string) => holdThreadAction(threadId, 'archive'), [holdThreadAction])
   const trashThreadAction = useCallback((threadId: string) => holdThreadAction(threadId, 'trash'), [holdThreadAction])
   const openSnoozePicker = useCallback((threadId: string) => {
@@ -3588,8 +3658,9 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
   const pickSnooze = useCallback((until: Date) => {
     const target = snoozeTarget
     setSnoozeTarget(null)
-    if (target) void holdThreadAction(target.threadId, 'snooze', until)
-  }, [snoozeTarget, holdThreadAction])
+    if (target?.threadIds) void holdBatchAction(target.threadIds, 'snooze', until)
+    else if (target) void holdThreadAction(target.threadId, 'snooze', until)
+  }, [snoozeTarget, holdThreadAction, holdBatchAction])
   const unsnoozeTarget = useCallback(async () => {
     const target = snoozeTarget
     setSnoozeTarget(null)
@@ -4100,6 +4171,90 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
     })
   }, [important.threads, other.threads, searchResults, snoozed, selfEmail, vips, reloadFirstPage])
 
+  // ── Batch actions on a pick (2026-12-19, lib/email-selection) ──────────────
+  // A toggle key on a mixed pick turns the state on for all (batchTurnsOn),
+  // like a tri-state checkbox. The pick stays, so read-then-archive chains.
+  const batchMarkReadAction = useCallback((rows: GmailThread[]) => {
+    const read = batchTurnsOn(rows.map((t) => t.unread !== true))
+    const changing = rows.filter((t) => (t.unread !== true) !== read)
+    for (const t of changing) void markThreadReadAction(t.threadId, read)
+    toast(`Marked ${conversations(rows.length)} ${read ? 'read' : 'unread'}`)
+  }, [markThreadReadAction])
+
+  const batchImportanceAction = useCallback(async (rows: GmailThread[]) => {
+    const importantIds = new Set(important.threads.map((t) => t.threadId))
+    const makeImportant = batchTurnsOn(rows.map((t) => importantIds.has(t.threadId)))
+    const target = makeImportant ? 'important' as const : 'other' as const
+    // VIP threads are always important, so marking them not important skips them.
+    const changing = rows.filter((t) => importantIds.has(t.threadId) !== makeImportant && (makeImportant || !isVipThread(t)))
+    const skippedVip = makeImportant ? 0 : rows.filter((t) => isVipThread(t)).length
+    if (changing.length === 0) {
+      toast('From VIPs, so always important. Press V to remove the senders.')
+      return
+    }
+    await Promise.all(changing.map((t) => setImportanceAction(t.threadId, target, { quiet: true })))
+    const note = skippedVip > 0 ? ` (${skippedVip} from VIPs stay important)` : ''
+    toast.success(`Marked ${conversations(changing.length)} ${makeImportant ? 'important' : 'not important'} — noted for future emails.${note}`)
+  }, [important.threads, isVipThread, setImportanceAction])
+
+  // v on a pick: every distinct sender becomes a VIP, or, when all already
+  // are, each one listed by address stops being one. A sender who is VIP
+  // through their domain stays (Shift+V on one of their threads removes it).
+  const batchVipAction = useCallback(async (rows: GmailThread[]) => {
+    const list = vips ?? []
+    const senders = [...new Set(rows.map((t) => vipCandidate(t, selfEmail)).filter(Boolean))]
+    if (senders.length === 0) {
+      toast.error('Could not tell who sent these threads.')
+      return
+    }
+    const makeVip = batchTurnsOn(senders.map((a) => vipEntryFor(a, list) !== null))
+    const entries = makeVip
+      ? senders.filter((a) => vipEntryFor(a, list) === null)
+      : senders.filter((a) => list.includes(a))
+    if (entries.length === 0) {
+      toast('These senders are VIPs through their domain. Press Shift+V on one to remove it.')
+      return
+    }
+    const apply = async (vip: boolean): Promise<boolean> => {
+      try {
+        let latest: string[] | undefined
+        for (const entry of entries) {
+          const res = await window.ipc.invoke('gmail:setVip', { entry, vip })
+          if (!res.ok) {
+            toast.error(`Could not update VIPs: ${res.error ?? 'unknown error'}`)
+            return false
+          }
+          latest = res.entries ?? latest
+        }
+        if (latest) setVips(latest)
+        void reloadFirstPage('important', { silent: true })
+        void reloadFirstPage('other', { silent: true })
+        return true
+      } catch (err) {
+        sayFailed('Could not update VIPs', err)
+        return false
+      }
+    }
+    if (!(await apply(makeVip))) return
+    const who = entries.length === 1 ? entries[0] : `${entries.length} senders`
+    toast(makeVip ? `${who} ${entries.length === 1 ? 'is a VIP' : 'are VIPs'}: always important` : `${who} ${entries.length === 1 ? 'is' : 'are'} no longer ${entries.length === 1 ? 'a VIP' : 'VIPs'}`, {
+      id: VIP_TOAST_ID,
+      duration: UNDO_WINDOW_MS,
+      action: { label: 'Undo', onClick: () => { void apply(!makeVip) } },
+    })
+  }, [vips, selfEmail, reloadFirstPage])
+
+  // A row's Shift+click (range from the anchor) or Mod+click (toggle).
+  const pickRow = useCallback((thread: GmailThread, mode: 'toggle' | 'range') => {
+    const order = visibleListRef.current.map((t) => t.threadId)
+    setPickedIds((prev) => (mode === 'range'
+      ? pickRange(prev, order, pickAnchorRef.current, thread.threadId)
+      : togglePicked(prev, thread.threadId)))
+    if (mode === 'toggle' || pickAnchorRef.current === null) pickAnchorRef.current = thread.threadId
+    setFocusedThreadId(thread.threadId)
+  }, [])
+  const clearPicked = useCallback(() => setPickedIds(new Set()), [])
+
   // ── Keyboard shortcuts (Superhuman-style) ───────────────────────────────────
   // EmailView only mounts while the email tab is open, so these are naturally
   // scoped to that view. Single-letter keys stay inert while typing in any
@@ -4125,6 +4280,17 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
     if (inboxFilter === 'reminders') return visibleReminders
     return inboxViewRows(inboxFilter, { needsYou: visibleNeedsYou, waiting: visibleWaiting, other: visibleOther, isVip: isVipThread })
   }, [query, visibleSearchResults, view, inboxFilter, visibleDrafts, visibleReplyReady, visibleSnoozed, visibleReminders, visibleNeedsYou, visibleWaiting, visibleOther, isVipThread])
+
+  // A pick only covers rows on screen: archived, filtered-out or other-view
+  // rows drop out of it, and Drafts can't be picked.
+  useEffect(() => {
+    setPickedIds((prev) => prunePicked(prev, listMode === 'drafts' ? [] : visibleList.map((t) => t.threadId)))
+  }, [visibleList, listMode])
+  const pickedRows = useMemo(
+    () => (pickedIds.size === 0 ? [] : pickedInOrder(pickedIds, visibleList.map((t) => t.threadId))
+      .map((id) => visibleList.find((t) => t.threadId === id)!)),
+    [pickedIds, visibleList],
+  )
 
   useLayoutEffect(() => {
     visibleListRef.current = visibleList
@@ -4303,6 +4469,14 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
         openReminderPicker(target)
         return
       }
+      // Mod+A picks every row on screen (lib/email-selection); in a field it
+      // stays select-all text.
+      if ((isMac ? e.metaKey : e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'a') {
+        if (isEditableTarget(e.target) || anyModalOpen || activeThreadComposing || listMode === 'drafts' || visibleList.length === 0) return
+        e.preventDefault()
+        setPickedIds(new Set(visibleList.map((t) => t.threadId)))
+        return
+      }
       // All other list keys are unmodified. Shift is allowed through because "#" and
       // "?" need it; shifted letters produce uppercase e.key and match nothing.
       if (e.ctrlKey || e.metaKey || e.altKey) return
@@ -4311,6 +4485,12 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
         // The search input, recipient fields, and composers own their Escape;
         // this level only closes the open thread or clears the search.
         if (inEditable || anyModalOpen || activeThreadComposing) return
+        // A pick clears first, then the open thread closes, then the search.
+        if (pickedIds.size > 0) {
+          e.preventDefault()
+          setPickedIds(new Set())
+          return
+        }
         if (selectedThreadId) {
           e.preventDefault()
           setSelectedThreadId(null)
@@ -4366,6 +4546,46 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
         e.preventDefault() // stop arrow keys from also scrolling the list
         const next = visibleList[Math.min(Math.max(focusedIndex + delta, 0), visibleList.length - 1)]
         if (next) setFocusedThreadId(rowIdOf(next))
+      }
+
+      // ── Multi-select (2026-12-19) ──
+      if (listMode !== 'drafts') {
+        const order = visibleList.map((t) => t.threadId)
+        if (e.key === 'x') {
+          if (order.length === 0) return
+          e.preventDefault()
+          const id = focusedIndex >= 0 ? order[focusedIndex] : order[0]
+          setFocusedThreadId(id)
+          setPickedIds((prev) => togglePicked(prev, id))
+          pickAnchorRef.current = id
+          return
+        }
+        const extend = e.key === 'J' || (e.shiftKey && e.key === 'ArrowDown') ? 1
+          : e.key === 'K' || (e.shiftKey && e.key === 'ArrowUp') ? -1
+          : 0
+        if (extend !== 0) {
+          if (order.length === 0) return
+          e.preventDefault()
+          const cursor = focusedIndex >= 0 ? order[focusedIndex] : null
+          const result = extendPick(pickedIds, order, cursor, extend)
+          setPickedIds(result.picked)
+          if (result.cursor) setFocusedThreadId(result.cursor)
+          if (pickAnchorRef.current === null || !pickedIds.has(pickAnchorRef.current)) pickAnchorRef.current = cursor ?? result.cursor
+          return
+        }
+        // With rows picked, the triage keys act on all of them.
+        if (pickedRows.length > 0 && ['e', '#', 'h', 'u', 'i', 'v', 'V'].includes(e.key)) {
+          e.preventDefault()
+          const ids = pickedRows.map((t) => t.threadId)
+          if (e.key === 'e') void holdBatchAction(ids, 'archive')
+          else if (e.key === '#') void holdBatchAction(ids, 'trash')
+          else if (e.key === 'h') setSnoozeTarget({ threadId: ids[0], threadIds: ids })
+          else if (e.key === 'u') batchMarkReadAction(pickedRows)
+          else if (e.key === 'i') void batchImportanceAction(pickedRows)
+          else if (e.key === 'v') void batchVipAction(pickedRows)
+          else toast('Shift+V works on one sender’s domain at a time. Press Esc, then Shift+V on one thread.')
+          return
+        }
       }
 
       switch (e.key) {
@@ -4451,6 +4671,7 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
     activeThreadComposing, rowIdOf, toggleThread, markThreadReadAction,
     archiveThreadAction, trashThreadAction, setImportanceAction, important.threads,
     undoLastThreadAction, openSnoozePicker, selectRail, openDraft, toggleVipAction, inboxFilter, openReminderPicker,
+    pickedIds, pickedRows, holdBatchAction, batchMarkReadAction, batchImportanceAction, batchVipAction,
   ])
 
   // ── Command palette (Mod+K) ─────────────────────────────────────────────────
@@ -4489,6 +4710,9 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
         canUndo: pendingActions.size > 0,
         targetReminder: !target ? 'none' : target.reminderDueAt ? 'due'
           : (target.reminderAt || reminders.some((t) => t.threadId === target.threadId)) ? 'waiting' : 'none',
+        picked: pickedRows.length,
+        listRows: visibleList.length,
+        targetPicked: Boolean(target && pickedIds.has(target.threadId)),
       }, isMac))
     }
     window.addEventListener('keydown', onKey, true)
@@ -4496,7 +4720,7 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
   }, [
     paletteCommands, snoozeTarget, reminderTarget, helpOpen, settingsOpen, instructionsOpen, selectedThreadId, focusedThreadId,
     visibleList, rowIdOf, important.threads, activeThreadComposing, composeOpen, editingDraft, listMode, pendingActions,
-    vips, selfEmail, reminders,
+    vips, selfEmail, reminders, pickedRows, pickedIds,
   ])
 
   const runCommand = useCallback((command: EmailCommand) => {
@@ -4579,6 +4803,8 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
         thread={thread}
         isSelected={thread.threadId === selectedThreadId}
         isFocused={thread.threadId === focusedThreadId}
+        isPicked={pickedIds.has(thread.threadId)}
+        onPick={pickRow}
         isMounted={isMounted}
         isLeaving={leavingThreadIds.has(thread.threadId)}
         keysDisabled={isMounted && anyModalOpen}
@@ -4938,6 +5164,20 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
           initialLoading
             ? <div className="gmail-empty-state">Loading email threads…</div>
             : <div className="gmail-empty-state"><EmptyState align="center" icon={<Mail />} title="No email threads yet">Your inbox cache is empty.</EmptyState></div>
+        )}
+        {pickedRows.length > 0 && listMode !== 'drafts' && (
+          <EmailBatchBar
+            count={pickedRows.length}
+            anyUnread={pickedRows.some((t) => t.unread === true)}
+            anyNotImportant={pickedRows.some((t) => !important.threads.some((i) => i.threadId === t.threadId))}
+            onArchive={() => { void holdBatchAction(pickedRows.map((t) => t.threadId), 'archive') }}
+            onSnooze={() => setSnoozeTarget({ threadId: pickedRows[0].threadId, threadIds: pickedRows.map((t) => t.threadId) })}
+            onTrash={() => { void holdBatchAction(pickedRows.map((t) => t.threadId), 'trash') }}
+            onToggleRead={() => batchMarkReadAction(pickedRows)}
+            onToggleImportant={() => { void batchImportanceAction(pickedRows) }}
+            onToggleVip={() => { void batchVipAction(pickedRows) }}
+            onClear={clearPicked}
+          />
         )}
       </div>
       {composeOpen && <ComposeBox mode="new" onClose={closeCompose} />}

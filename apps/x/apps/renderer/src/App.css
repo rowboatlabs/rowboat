@@ -308,6 +308,54 @@
   color: var(--gm-text);
 }
 
+/* Multi-select (2026-12-19, lib/email-selection): a picked row is tinted in
+   the accent and shows a check where the unread dot sits. Declared after the
+   cursor rules so the tint survives hover; the cursor ring still draws. */
+.gmail-row-picked,
+.gmail-row-shell:hover .gmail-row-picked {
+  background: color-mix(in srgb, var(--gm-accent) 10%, transparent);
+}
+
+.gmail-row-shell:hover:has(.gmail-row-picked) {
+  --gm-row-actions-bg: color-mix(in srgb, var(--gm-accent) 10%, var(--gm-bg));
+}
+
+.gmail-row-check {
+  color: var(--gm-accent);
+}
+
+/* The batch bar floats over the list's foot while rows are picked. */
+.gmail-main {
+  position: relative;
+}
+
+.gmail-batch-bar {
+  position: absolute;
+  left: 50%;
+  bottom: 20px;
+  z-index: 5;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  max-width: calc(100% - 32px);
+  overflow-x: auto;
+  padding: 4px 6px 4px 14px;
+  border: 1px solid var(--gm-border);
+  border-radius: var(--radius-lg);
+  background: var(--gm-bg);
+  box-shadow: var(--shadow-lg);
+}
+
+.gmail-batch-count {
+  margin-right: 8px;
+  color: var(--gm-text);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 .gmail-row-dot {
   width: 6px;
   height: 6px;

@@ -3,9 +3,9 @@
 // handlers. One list here lets the sheet filter, and lets a test hold it to the
 // Mod+K palette (lib/email-commands), whose commands replay these same keys.
 
-export type EmailShortcutCategory = 'Triage' | 'Navigation' | 'Reading' | 'Reply & compose' | 'Command & search'
+export type EmailShortcutCategory = 'Triage' | 'Select' | 'Navigation' | 'Reading' | 'Reply & compose' | 'Command & search'
 
-export const SHORTCUT_CATEGORIES: EmailShortcutCategory[] = ['Triage', 'Navigation', 'Reading', 'Reply & compose', 'Command & search']
+export const SHORTCUT_CATEGORIES: EmailShortcutCategory[] = ['Triage', 'Select', 'Navigation', 'Reading', 'Reply & compose', 'Command & search']
 
 export interface EmailShortcut {
   id: string
@@ -33,6 +33,15 @@ export function emailShortcuts(isMac: boolean): EmailShortcut[] {
     { id: 'important', category: 'Triage', label: 'Toggle important (teaches the classifier)', keys: ['I'], keywords: ['star', 'flag', 'priority'] },
     { id: 'vip', category: 'Triage', label: 'Toggle sender as VIP (always important)', keys: ['V'], keywords: ['boss', 'always'] },
     { id: 'vip-domain', category: 'Triage', label: 'Toggle sender’s whole domain as VIP', keys: ['Shift', 'V'], keywords: ['company'] },
+
+    // Multi-select (2026-12-19, lib/email-selection): with rows picked, the
+    // triage keys above act on all of them. Shift+click and Mod+click on a row
+    // pick with the mouse.
+    { id: 'select', category: 'Select', label: 'Select / deselect conversation', keys: ['X'], keywords: ['multi', 'batch', 'check', 'pick'] },
+    { id: 'select-down', category: 'Select', label: 'Extend selection down', keys: ['Shift', 'J'], alt: ['Shift', '↓'], keywords: ['multi', 'batch', 'range'] },
+    { id: 'select-up', category: 'Select', label: 'Extend selection up', keys: ['Shift', 'K'], alt: ['Shift', '↑'], keywords: ['multi', 'batch', 'range'] },
+    { id: 'select-all', category: 'Select', label: 'Select every conversation in the list', keys: [mod, 'A'], keywords: ['multi', 'batch', 'all'] },
+    { id: 'select-clear', category: 'Select', label: 'Clear selection', keys: ['Esc'], keywords: ['deselect', 'none'] },
 
     { id: 'next', category: 'Navigation', label: 'Next thread', keys: ['J'], alt: ['↓'], keywords: ['down'] },
     { id: 'prev', category: 'Navigation', label: 'Previous thread', keys: ['K'], alt: ['↑'], keywords: ['up'] },

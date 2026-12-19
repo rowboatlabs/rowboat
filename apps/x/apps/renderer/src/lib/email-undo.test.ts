@@ -62,3 +62,30 @@ describe('neighbourAfterRemoval', () => {
     expect(neighbourAfterRemoval(list, 'z')).toBeNull()
   })
 })
+
+describe('undoLastGroup', () => {
+  beforeEach(() => { vi.useFakeTimers() })
+  afterEach(() => { vi.useRealTimers() })
+
+  it('undoes a whole batch with one call, and leaves earlier actions held', () => {
+    const commit = vi.fn()
+    const pending = createPendingThreadActions(commit, 1000)
+    pending.add(archive('solo'))
+    pending.add({ threadId: 'a', kind: 'archive', wasOpen: false, group: 'g1' })
+    pending.add({ threadId: 'b', kind: 'archive', wasOpen: true, group: 'g1' })
+    expect(pending.undoLastGroup().map((a) => a.threadId)).toEqual(['a', 'b'])
+    expect(pending.size).toBe(1)
+    vi.advanceTimersByTime(1000)
+    expect(commit).toHaveBeenCalledTimes(1)
+    expect(commit).toHaveBeenCalledWith(archive('solo'))
+  })
+
+  it('undoes a lone action alone, and returns nothing when nothing is held', () => {
+    const pending = createPendingThreadActions(vi.fn(), 1000)
+    pending.add({ threadId: 'a', kind: 'trash', wasOpen: false, group: 'g1' })
+    pending.add(archive('b'))
+    expect(pending.undoLastGroup()).toEqual([archive('b')])
+    expect(pending.undoLastGroup().map((a) => a.threadId)).toEqual(['a'])
+    expect(pending.undoLastGroup()).toEqual([])
+  })
+})

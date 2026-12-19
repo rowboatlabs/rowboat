@@ -49,6 +49,12 @@ export interface EmailCommandContext {
   canUndo: boolean
   /** The target's follow-up reminder (2026-12-19): the label says set, change or again. */
   targetReminder?: 'none' | 'waiting' | 'due'
+  /** Rows picked with x / Shift+J/K / Mod+A (lib/email-selection): triage acts on them, and says how many. */
+  picked?: number
+  /** Rows on screen to pick from (Mod+A applies). */
+  listRows?: number
+  /** The cursor row is already picked (x deselects it). */
+  targetPicked?: boolean
 }
 
 const k = (key: string, extra: Omit<KeyStroke, 'key'> = {}): KeyStroke => ({ key, ...extra })
@@ -80,7 +86,21 @@ export function emailCommands(ctx: EmailCommandContext, isMac: boolean): EmailCo
   const list = (...keys: KeyStroke[]) => ({ keys, in: 'list' as const })
   const out: EmailCommand[] = []
 
-  if (ctx.hasTarget && !ctx.inDrafts) {
+  const picked = ctx.inDrafts ? 0 : (ctx.picked ?? 0)
+  if (picked > 0) {
+    // A pick: the triage keys act on every picked row, so the labels say so.
+    // Shift+V (a whole domain) stays one sender at a time.
+    const n = ` ${picked} selected`
+    out.push(
+      { id: 'archive', group: 'Triage', label: `Archive${n}`, keywords: ['done', 'batch'], badge: ['E'], run: list(k('e')) },
+      { id: 'snooze', group: 'Triage', label: `Snooze${n}…`, keywords: ['later', 'postpone', 'batch'], badge: ['H'], run: list(k('h')) },
+      { id: 'trash', group: 'Triage', label: `Move${n} to trash`, keywords: ['delete', 'batch'], badge: ['#'], run: list(k('#', { shift: true })) },
+      { id: 'read', group: 'Triage', label: `Mark${n} read / unread`, keywords: ['unread', 'read', 'batch'], badge: ['U'], run: list(k('u')) },
+      { id: 'important', group: 'Triage', label: `Mark${n} important / not`, keywords: ['star', 'flag', 'priority', 'batch'], badge: ['I'], run: list(k('i')) },
+      { id: 'vip', group: 'Triage', label: `Toggle senders of${n} as VIPs`, keywords: ['vip', 'always', 'batch'], badge: ['V'], run: list(k('v')) },
+      { id: 'select-clear', group: 'Triage', label: 'Clear selection', keywords: ['deselect', 'none'], badge: ['Esc'], run: list(k('Escape')) },
+    )
+  } else if (ctx.hasTarget && !ctx.inDrafts) {
     out.push(
       { id: 'archive', group: 'Triage', label: 'Archive', keywords: ['done'], badge: ['E'], run: list(k('e')) },
       { id: 'snooze', group: 'Triage', label: 'Snooze…', keywords: ['later', 'postpone'], badge: ['H'], run: list(k('h')) },
@@ -107,6 +127,15 @@ export function emailCommands(ctx: EmailCommandContext, isMac: boolean): EmailCo
         keywords: ['vip', 'domain', 'company'], badge: ['Shift', 'V'], run: list(k('V', { shift: true })),
       },
     )
+  }
+  if (ctx.hasTarget && !ctx.inDrafts) {
+    out.push({
+      id: 'select', group: 'Triage', label: ctx.targetPicked ? 'Deselect conversation' : 'Select conversation',
+      keywords: ['multi', 'batch', 'check', 'pick'], badge: ['X'], run: list(k('x')),
+    })
+  }
+  if (!ctx.inDrafts && (ctx.listRows ?? 0) > 0) {
+    out.push({ id: 'select-all', group: 'Triage', label: 'Select all conversations', keywords: ['multi', 'batch', 'all'], badge: [mod, 'A'], run: list(k('a', { mod: true })) })
   }
   if (ctx.canUndo) {
     out.push({ id: 'undo', group: 'Triage', label: 'Undo last archive, delete or snooze', keywords: ['revert'], badge: ['Z'], run: list(k('z')) })
