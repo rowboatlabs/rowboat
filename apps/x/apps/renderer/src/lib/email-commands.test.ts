@@ -13,7 +13,7 @@ describe('emailCommands', () => {
 
   it('adds triage for a target and reply for an open thread', () => {
     const list = ids({ hasTarget: true, threadOpen: true, canUndo: true })
-    expect(list.slice(0, 12)).toEqual(['archive', 'snooze', 'remind', 'trash', 'read', 'important', 'vip', 'vip-domain', 'undo', 'reply', 'reply-all', 'forward'])
+    expect(list.slice(0, 12)).toEqual(['archive', 'snooze', 'remind', 'trash', 'read', 'important', 'vip', 'vip-domain', 'select', 'undo', 'reply', 'reply-all'])
   })
 
   it('adds the reading commands for an open thread, stepping only with two messages', () => {
@@ -40,6 +40,16 @@ describe('emailCommands', () => {
     expect(save?.badge).toEqual(['Ctrl', 'Shift', 'S'])
     expect(emailCommands({ ...base, threadOpen: true, threadAttachments: 1 }, true).find((c) => c.id === 'save-attachments')?.label)
       .toBe('Download attachment…')
+  })
+
+  it('acts on a pick, says how many, and offers select all and clear', () => {
+    const cmds = emailCommands({ ...base, hasTarget: true, picked: 3, listRows: 9, targetPicked: true }, true)
+    expect(cmds.slice(0, 9).map((c) => c.id)).toEqual(['archive', 'snooze', 'trash', 'read', 'important', 'vip', 'select-clear', 'select', 'select-all'])
+    expect(cmds.find((c) => c.id === 'archive')?.label).toBe('Archive 3 selected')
+    expect(cmds.find((c) => c.id === 'select')?.label).toBe('Deselect conversation')
+    expect(cmds.find((c) => c.id === 'select-all')?.run).toEqual({ keys: [{ key: 'a', mod: true }], in: 'list' })
+    // Drafts can't be picked.
+    expect(ids({ hasTarget: true, picked: 3, listRows: 9, inDrafts: true })).not.toContain('select-all')
   })
 
   it('keeps triage and reply out of Drafts', () => {

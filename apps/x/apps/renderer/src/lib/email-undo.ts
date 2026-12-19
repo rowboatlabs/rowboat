@@ -13,6 +13,8 @@ export interface PendingThreadAction {
   wasOpen: boolean
   /** ISO wake time, for a snooze. */
   until?: string
+  /** Actions taken together on a multi-select (lib/email-selection) share one, so one `z` undoes the batch. */
+  group?: string
 }
 
 export const UNDO_WINDOW_MS = 5000
@@ -22,6 +24,8 @@ export interface PendingThreadActions {
   add(action: PendingThreadAction): void
   /** Cancel the most recent held action and return it, or null when nothing is held. */
   undoLast(): PendingThreadAction | null
+  /** Cancel the most recent held action and every held action in its group (a batch); empty when nothing is held. */
+  undoLastGroup(): PendingThreadAction[]
   /** Commit every held action now (the view is going away). */
   flushAll(): void
   has(threadId: string): boolean
@@ -56,6 +60,14 @@ export function createPendingThreadActions(
     undoLast() {
       const newest = [...held.keys()].pop()
       return newest === undefined ? null : take(newest)
+    },
+    undoLastGroup() {
+      const newest = [...held.values()].pop()
+      if (!newest) return []
+      const group = newest.action.group
+      if (group === undefined) return [take(newest.action.threadId)!]
+      const ids = [...held.values()].filter((e) => e.action.group === group).map((e) => e.action.threadId)
+      return ids.map((id) => take(id)!)
     },
     flushAll() {
       for (const threadId of [...held.keys()]) {

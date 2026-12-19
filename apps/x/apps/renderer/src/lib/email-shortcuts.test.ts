@@ -9,9 +9,10 @@ describe('emailShortcuts', () => {
     const sheet = emailShortcuts(isMac)
     const listed = new Set(sheet.flatMap((s) => [s.keys, s.alt].filter(Boolean).map((k) => k!.join(' '))))
     // Every context the palette knows, so no conditional command slips past.
-    const contexts: EmailCommandContext[] = [false, true].flatMap((inComposer) => [{
+    const contexts: EmailCommandContext[] = [false, true].flatMap((inComposer) => [0, 3].map((picked) => ({
       hasTarget: true, targetImportant: false, targetUnread: true, targetVip: false, targetVipDomain: false, threadOpen: true, threadMessages: 3, threadAttachments: 2, inComposer, inDrafts: false, canUndo: true,
-    }])
+      picked, listRows: 5,
+    })))
     for (const ctx of contexts) {
       for (const command of emailCommands(ctx, isMac)) {
         if (command.badge.length === 0) continue
@@ -39,6 +40,7 @@ describe('filterEmailShortcuts', () => {
     expect(ids(filterEmailShortcuts(sheet, '#'))).toEqual(['trash'])
     expect(ids(filterEmailShortcuts(sheet, 'v'))).toEqual(['vip'])
     expect(ids(filterEmailShortcuts(sheet, 'O'))).toEqual(['open', 'toggle-message'])
+    expect(ids(filterEmailShortcuts(sheet, 'x'))).toEqual(['select'])
   })
 
   it('matches sequences with or without the space', () => {
@@ -61,5 +63,6 @@ describe('filterEmailShortcuts', () => {
     expect(ids(filterEmailShortcuts(sheet, 'follow up'))).toEqual(['remind', 'go-reminders'])
     expect(ids(filterEmailShortcuts(sheet, 'triage'))).toHaveLength(9)
     expect(ids(filterEmailShortcuts(sheet, 'vip'))).toEqual(['vip', 'vip-domain', 'go-vip', 'next-view'])
+    expect(ids(filterEmailShortcuts(sheet, 'batch'))).toEqual(['select', 'select-down', 'select-up', 'select-all'])
   })
 })
