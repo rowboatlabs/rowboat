@@ -76,6 +76,14 @@ describe('parseTodoList', () => {
         // The blank line before the next item is not the details'.
         expect(serializeTodoList(doc)).toBe('## A\n- [ ] Fix search\n  Repro: search `x`.\n\n  Acceptance:\n    - found\n\n- [ ] next\n')
     })
+
+    it('renders and round-trips very long details without RangeError', () => {
+        const content = `- [ ] long\n${'  a\n'.repeat(150_000)}`
+        const doc = parseTodoList(content)
+        const [item] = itemsOf(doc.sections[0]!)
+        expect(itemDetails(item!)).toBe('a\n'.repeat(149_999) + 'a')
+        expect(serializeTodoList(doc)).toBe(content)
+    })
 })
 
 describe('edits', () => {
