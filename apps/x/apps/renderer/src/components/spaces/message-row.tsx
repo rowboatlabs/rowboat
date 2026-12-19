@@ -8,7 +8,7 @@ import { useReactionReadMark } from '@/hooks/use-reaction-read-mark'
 import { MESSAGE_PROSE } from '@/components/spaces/message-prose'
 import { HuddleMessageCard } from '@/components/spaces/huddle-message'
 import { useHuddleCard } from '@/hooks/use-huddle-card'
-import { memo, useEffect, useState, type ReactNode, type RefObject } from 'react'
+import { memo, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { Bot, MessageSquareText, Square, X } from 'lucide-react'
 import { ArrowBendUpRight, BookmarkSimple, BookmarkSimpleFill, CaretRight, ChatCircleText, Copy, DotsThreeVertical, LinkSimple, PencilSimple, PushPin, PushPinSlash, Quotes, Robot, Smiley, Trash } from '@/lib/phosphor'
 import type { spaces } from '@x/shared'
@@ -29,6 +29,7 @@ import { useSpaceProfiles } from '@/components/spaces/member-text'
 import { AgentStatus, CancelRequestItems, InvocationLines } from '@/components/spaces/invocation-lines'
 import { useThreadAtWork } from '@/hooks/use-message-invocations'
 import { MessageEditBox } from '@/components/spaces/edit-box'
+import { paneComposer } from '@/lib/spaces-pane-composer'
 import { EmojiPickerPopover } from '@/components/spaces/emoji-picker'
 import { MessageLinkPreview } from '@/components/spaces/link-preview-card'
 import { MessageLinkCards } from '@/components/spaces/message-link'
@@ -309,14 +310,38 @@ function MessageRowImpl({
     // The edit box parses the stored markdown itself: mention tokens become
     // pills and serialize back to tokens, so nothing is rewritten on the way
     // in or out.
+    // Choosing Edit from a menu must not hand the focus back to the menu's
+    // trigger when it closes: the edit box has it (2026-12-19,
+    // plans/message-edit-focus.md). Read by both menus' onCloseAutoFocus.
+    const editPicked = useRef(false)
     const beginEdit = () => {
+        editPicked.current = true
         const { text, images } = splitImageEmbeds(message.body)
         setEdit({ initial: text, text, images, baseline: null })
+    }
+    const keepEditFocus = (e: Event) => {
+        if (!editPicked.current) return
+        editPicked.current = false
+        e.preventDefault()
+    }
+    // An edit that ends (Esc, Enter, Save, Cancel) takes its focused box with
+    // it, and the focus fell to <body>: the next keys went nowhere. It goes to
+    // the composer of this row's pane instead, the stream's or the thread's —
+    // the nearest one up the tree (2026-12-19). Focus the reader already put
+    // somewhere else stays there.
+    const rowRef = useRef<HTMLDivElement>(null)
+    const endEdit = () => {
+        setEdit(null)
+        requestAnimationFrame(() => {
+            const active = document.activeElement
+            if (active && active !== document.body) return
+            paneComposer(rowRef.current)?.focus()
+        })
     }
     const commitEdit = () => {
         if (!edit) return
         const body = joinImageEmbeds(edit.text, edit.images)
-        setEdit(null)
+        endEdit()
         if (!body || body === message.body) return
         // A no-change save must never rewrite the message, and the assembled
         // body alone can't tell: the editor normalizes markdown, legacy inline
@@ -363,6 +388,7 @@ function MessageRowImpl({
 
     const row = (
         <div
+            ref={rowRef}
             data-mid={message.id}
             tabIndex={showActions ? 0 : undefined}
             data-continuation={continuation || undefined}
@@ -421,7 +447,7 @@ function MessageRowImpl({
                             initial={edit.initial}
                             onChange={(text) => setEdit((e) => (e ? { ...e, text, baseline: e.baseline ?? text } : e))}
                             onSave={commitEdit}
-                            onCancel={() => setEdit(null)}
+                            onCancel={endEdit}
                         >
                             {edit.images.length > 0 && (
                                 <div className="flex flex-wrap items-center gap-1.5 px-2.5 pb-1 pt-1">
@@ -446,7 +472,7 @@ function MessageRowImpl({
                             )}
                             <div className="flex items-center gap-2 px-2 pb-2 pt-1 text-sm">
                                 <span className="text-muted-foreground">Enter to save · Esc to cancel</span>
-                                <Button variant="outline" size="sm" className="ml-auto" onClick={() => setEdit(null)}>Cancel</Button>
+                                <Button variant="outline" size="sm" className="ml-auto" onClick={endEdit}>Cancel</Button>
                                 <Button size="sm" disabled={!edit.text.trim() && edit.images.length === 0} onClick={commitEdit}>Save</Button>
                             </div>
                         </MessageEditBox>
@@ -663,7 +689,7 @@ function MessageRowImpl({
                                     <DotsThreeVertical />
                                 </IconButton>
                             </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end" className={MENU_HIGHLIGHT}>
+                            <DropdownMenuContent align="end" className={MENU_HIGHLIGHT} onCloseAutoFocus={keepEditFocus}>
                                 {canOpenResponseChat && (
                                     <DropdownMenuItem onClick={() => onOpenResponseChat!(message)}>
                                         <Robot className="size-4 mr-2" /> Open agent chat
@@ -718,7 +744,7 @@ function MessageRowImpl({
     return (
         <ContextMenu onOpenChange={(open) => { if (open) setSelectionText(window.getSelection()?.toString().trim() ?? '') }}>
             <ContextMenuTrigger asChild>{row}</ContextMenuTrigger>
-            <ContextMenuContent className={cn('w-56', MENU_HIGHLIGHT)}>
+            <ContextMenuContent className={cn('w-56', MENU_HIGHLIGHT)} onCloseAutoFocus={keepEditFocus}>
                 {selectionText && (
                     <ContextMenuItem onSelect={() => copyToClipboard(selectionText)}>
                         <Copy className="size-4 mr-2" /> Copy
