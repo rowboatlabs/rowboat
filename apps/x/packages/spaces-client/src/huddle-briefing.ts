@@ -216,8 +216,8 @@ export function cleanKeyterms(terms: readonly string[]): string[] {
 }
 
 // A group huddle (2026-12-17, Arjun: "huddle with multiple agents at once, in a single huddle"): the
-// agents the person picked, each with its own briefing, on one call with one voice that speaks for the
-// agent in focus. No manager: the team is just them.
+// agents the person picked, each with its own briefing, on one call where each has its own voice
+// (huddle-room.ts). No manager: the team is just them.
 const MAX_GROUP_BRIEFING_CHARS = 36_000
 
 /** The call's name for a group: "Atlas and Nova", "Atlas, Nova and Sparta". */
@@ -242,6 +242,6 @@ export function buildGroupBriefing(agents: ReadonlyArray<{ name: string; briefin
         .replace(/^What you can reach:/m, 'What it can reach:')
         .replace(/\bYour instructions:/, 'Its instructions:')
         .slice(0, each)
-    const head = `On this call: ${huddleGroupName(agents)}, the person's agents, together. One is in focus at a time; you speak as that one. Each one's own briefing follows.`
+    const head = `On this call: ${huddleGroupName(agents)}, the person's agents, together. Each one's own briefing follows; each knows its own, and what is said on the call.`
     return [head, ...agents.map((a) => `## ${a.name}${a.owner ? ` (${a.owner}'s)` : ''}\n${about(a.briefing)}`)].join('\n\n')
 }

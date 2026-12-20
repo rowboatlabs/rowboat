@@ -110,45 +110,6 @@ export function teamMember(team: readonly HuddleTeamMember[], said: string): Hud
 
 const teamNames = (team: readonly HuddleTeamMember[]) => team.map((m) => m.name).join(', ');
 
-// Words someone says before a name to call on it ("hey Atlas", "okay so Atlas"), and the asks that
-// move a group huddle to another agent ("let me talk to Atlas", "switch to Atlas", "over to Atlas").
-const LEAD_IN = new Set(['hey', 'hi', 'hello', 'ok', 'okay', 'so', 'and', 'now', 'alright', 'right', 'yo', 'um', 'uh', 'oh', 'well']);
-const MOVE_TO = /\b(?:talk(?:ing)? to|speak(?:ing)? (?:to|with)|switch(?:ing)? to|over to|go(?:ing)? to|turn(?:ing)? to|question for|back to)\s+(.+)$/i;
-
-/**
- * The agent a person calls on by name in a group huddle (2026-12-17, Arjun: a voice way to focus, as
- * well as tapping): at the start of what they say ("Atlas, can you…", "hey Atlas…"), or asked for
- * ("let me talk to Atlas"). Only a whole name, the way it is spelled or said (a name like sparta-cloud
- * heard as "Sparta cloud"), and only one agent; a name said in passing ("Atlas fixed it") doesn't count
- * unless it opens what they say with a pause after it.
- */
-export function addressedMember(team: readonly HuddleTeamMember[], said: string): HuddleTeamMember | null {
-    const norm = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
-    const isMark = (t: string | undefined) => t !== undefined && /^[,.!?;:—–]$/.test(t);
-    // The words that open `text`, if they are exactly one agent's name; `needPause`: and it is said to them, not about them.
-    const opening = (text: string, needPause: boolean): HuddleTeamMember | null => {
-        const tokens = [...text.matchAll(/[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*|[,.!?;:—–]/gu)].map((t) => t[0]);
-        let i = 0;
-        while (i < tokens.length && (LEAD_IN.has(tokens[i]!.toLowerCase()) || isMark(tokens[i]))) i++;
-        const ledIn = i > 0;
-        // A name may be heard as more words than it is spelled with ("sparta-cloud", "Sparta cloud").
-        for (let n = 1; n <= 3 && i + n <= tokens.length; n++) {
-            const words = tokens.slice(i, i + n);
-            if (words.some(isMark)) break;
-            const hits = team.filter((m) => norm(m.name) === norm(words.join('')));
-            if (hits.length !== 1) continue;
-            const next = tokens[i + n];
-            // "Atlas, …", "Atlas?", "hey Atlas …", or just their name: calling on them. "Atlas fixed it": talking about them.
-            if (!needPause || ledIn || next === undefined || isMark(next)) return hits[0]!;
-        }
-        return null;
-    };
-    const opened = opening(said, true);
-    if (opened) return opened;
-    const moved = MOVE_TO.exec(said.trim());
-    return moved ? opening(moved[1]!, false) : null;
-}
-
 export function huddleTools({ input, lines, client, emit, now = Date.now }: HuddleToolDeps): HuddleToolSet {
     const tasks = new Map<string, HuddleLiveTask>((input.tasks ?? []).map((t) => [t.id, t]));
     const yours = lines.filter((l) => l.who === 'you').map((l) => l.text);
@@ -156,7 +117,7 @@ export function huddleTools({ input, lines, client, emit, now = Date.now }: Hudd
     let asked = 0;
     // A call with the manager (exp/huddle-manager): questions and tasks each name an agent on the team.
     const team = input.team && input.team.length > 0 ? input.team : null;
-    // A group huddle: what names no agent is for the one in focus.
+    // A group huddle: what names no agent is for the one they last talked to.
     const focus = team?.find((m) => m.id === input.focus) ?? null;
     const who = (said: string | undefined): HuddleTeamMember | string => {
         if (!team) return '';
@@ -167,8 +128,8 @@ export function huddleTools({ input, lines, client, emit, now = Date.now }: Hudd
     const withAgent = <T extends z.ZodRawShape>(shape: T, describe = `Which agent, by name: one of ${team ? teamNames(team) : ''}`, required = true) => {
         type Typed = z.ZodObject<T & { agent: z.ZodOptional<z.ZodString> }>;
         if (!team) return z.object(shape) as unknown as Typed;
-        // In a group huddle it may be left out, for the agent in focus.
-        if (focus && required) return z.object({ ...shape, agent: z.string().optional().describe(`${describe}. Leave it out for ${focus.name}, who they are talking to`) }) as unknown as Typed;
+        // In a group huddle it may be left out, for the one they last talked to.
+        if (focus && required) return z.object({ ...shape, agent: z.string().optional().describe(`${describe}. Leave it out for ${focus.name}, who they were last talking to`) }) as unknown as Typed;
         return z.object({ ...shape, agent: required ? z.string().describe(describe) : z.string().optional().describe(describe) }) as unknown as Typed;
     };
 
@@ -531,7 +492,7 @@ function spaceTools(deps: { client: Client; spaceId: string; skip: HuddleToolSet
 export function callState(input: Pick<HuddleTurnRequest, 'tasks' | 'checks' | 'dropped' | 'stopped' | 'team' | 'focus'>): string {
     const parts: string[] = [];
     const focus = input.focus ? input.team?.find((m) => m.id === input.focus) : undefined;
-    if (focus) parts.push(`They are talking to ${focus.name}.`);
+    if (focus) parts.push(`They were last talking to ${focus.name}.`);
     const doer = (t: HuddleLiveTask) => { const m = t.agentId ? input.team?.find((a) => a.id === t.agentId) : undefined; return m ? `, for ${m.name}` : ''; };
     if (input.tasks && input.tasks.length > 0) parts.push(`Task list now: ${input.tasks.map((t) => `${t.id} (${t.kind === 'pr' ? 'PR' : 'issue'}${doer(t)}) ${t.title}`).join('; ')}.`);
     if (input.checks && input.checks.length > 0) parts.push(`Questions out${input.team ? '' : ' with the agent'}: ${input.checks.map((c) => `${c.id}${c.agent ? ` to ${c.agent}` : ''} "${clip(c.question, 120)}" (${c.seconds}s${c.doing ? `, now: ${clip(c.doing, 80)}` : ''})`).join('; ')}. Don't ask these again.`);

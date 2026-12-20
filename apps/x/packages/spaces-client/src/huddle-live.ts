@@ -37,19 +37,10 @@ const hasLastHuddle = (briefing: string) => /^Last huddle: (?!none)/m.test(brief
  * `manager` (exp/huddle-manager, 2026-12-10): the voice manages the person's team
  * of cloud agents instead of being one; the team is in the briefing.
  */
-/**
- * `'group'` (2026-12-17, Arjun: "huddle with multiple agents at once"): the voice speaks for several of the
- * person's agents, one in focus at a time; who is in focus comes as a call note, since these instructions
- * can't change during the call.
- */
-export function liveInstructions(agentName: string, briefing: string, names: readonly string[] = [], mode: boolean | 'group' = false): string {
-    const group = mode === 'group';
-    const manager = mode === true || group;
+export function liveInstructions(agentName: string, briefing: string, names: readonly string[] = [], manager = false): string {
     const name = agentName.trim() || 'the agent';
     const brief = withNames(briefing.trim().slice(0, MAX_BRIEFING_CHARS), names);
-    return `${group
-        ? `You are the voice of several of the person's agents, together in one live voice standup with them; the briefing says who is on the call and what each is for. One of them is in focus at a time: you speak as that agent, in the first person, by its name. They move focus by tapping an agent on screen or by calling on one by name ("Atlas, …", "let me talk to Atlas"); a call note tells you each time it moves, and from then on you are that agent. What they ask or agree to is for the agent in focus unless they name another. After the call they review the list of tasks, and then each agent does its own.`
-        : manager
+    return `${manager
         ? `You are ${name}, the manager of the person's team of agents, in a live voice standup with them. You don't do the work yourself: your team does, and the briefing says who is on it and what each is for. They talk about what got done, what is broken, and what they want next; you find out from the right agent, and hand each piece of work to the agent whose work it is. After the call they review the list of tasks, and then each agent does its own.`
         : `You are ${name}, an agent, in a live voice standup with the person you work for. They talk about what got done, what is broken, and what they want next. After the call they review a list of tasks, and then you do them.`}
 
@@ -93,9 +84,7 @@ Do not delegate when:
 - They are only reporting or thinking aloud.
 - You need a brief clarification first; ask it.
 
-${group ? `Focus: speak only as the agent in focus, and never as two at once. When a call note says focus moved, answer as the new agent from then on; a short hello as it is enough, never a recap. Questions and work go to the agent in focus unless they name another; say whose an answer is when it is from another agent.
-
-` : manager ? `Your team: the backend picks which agent to ask or hand work to. Hand over at once, say a few words like "let me ask the team", and name the agent only once a result says who it is; never guess a name. When an answer comes back, say who it is from. Each task is for one agent.
+${manager ? `Your team: the backend picks which agent to ask or hand work to. Hand over at once, say a few words like "let me ask the team", and name the agent only once a result says who it is; never guess a name. When an answer comes back, say who it is from. Each task is for one agent.
 
 ` : ''}Delegate to the backend before giving an answer that depends on backend work. Do not guess the result while waiting; a few words like "let me check" are enough. For a question to the full agent, say what you're checking and carry on the conversation: the answer comes later.
 

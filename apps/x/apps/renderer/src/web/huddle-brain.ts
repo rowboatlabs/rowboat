@@ -1,7 +1,7 @@
 import { createOpenRouter } from '@openrouter/ai-sdk-provider'
 import { generateObject, isStepCount, NoObjectGeneratedError, streamText, type LanguageModel, type ToolSet } from 'ai'
 import { HuddleExtract, type HuddleExtract as HuddleExtractT, type HuddleLiveTask, type HuddleToolEvent, type HuddleTurnRequest, type HuddleTurnResult } from '@x/shared/dist/huddle.js'
-import { EXTRACTOR_SYSTEM, MAX_STEPS, TALKER_MAX_TOKENS, TalkerStream, extracted, extractorPrompt, pickExtractor, pickFlash, talkerTurn } from '@x/spaces-client/dist/huddle-talker.js'
+import { EXTRACTOR_SYSTEM, MAX_STEPS, TalkerStream, extracted, extractorPrompt, pickExtractor, pickFlash, talkerTurn } from '@x/spaces-client/dist/huddle-talker.js'
 import { huddleTools } from '@x/spaces-client/dist/huddle-tools.js'
 import { getClient } from './orgs'
 import { ROWBOAT_API, apiError, isPage, rowboatFetch } from './rowboat-api'
@@ -78,7 +78,7 @@ export async function huddleTurn(
         messages: turn.messages,
         tools,
         stopWhen: isStepCount(MAX_STEPS),
-        maxOutputTokens: TALKER_MAX_TOKENS,
+        maxOutputTokens: turn.maxTokens,
         ...(opts.signal ? { abortSignal: opts.signal } : {}),
         providerOptions: LOW_EFFORT,
         // Errors are read off the stream below; the default prints them.

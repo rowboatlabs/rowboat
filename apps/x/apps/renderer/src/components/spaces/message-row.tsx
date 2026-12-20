@@ -7,6 +7,7 @@ import { SessionPill } from '@/components/spaces/session-status'
 import { useReactionReadMark } from '@/hooks/use-reaction-read-mark'
 import { MESSAGE_PROSE } from '@/components/spaces/message-prose'
 import { HuddleMessageCard } from '@/components/spaces/huddle-message'
+import { isHuddleQuiet } from '@/lib/huddle-message'
 import { useHuddleCard } from '@/hooks/use-huddle-card'
 import { memo, useEffect, useState, type ReactNode, type RefObject } from 'react'
 import { Bot, MessageSquareText, Square, X } from 'lucide-react'
@@ -546,7 +547,7 @@ function MessageRowImpl({
                         visible={visible}
                     />
                 )}
-                {thread && thread.replyCount > 0 && onOpenThread && (
+                {thread && thread.replyCount > 0 && onOpenThread && !isHuddleQuiet(message) && (
                     // An explicit reply summary preserves the message as a reading surface.
                     <RowButton
                         selected={threadOpen}

@@ -13,6 +13,17 @@ describe('a huddle’s message cards', () => {
         expect(screen.getByText('That.')).toBeInTheDocument()
     })
 
+    // Three at most, however many were on the call (2026-12-20).
+    it('shows the orb of each agent in a group, up to three', () => {
+        const group = (agentName: string) => <HuddleMessageCard memberNames={new Map([['A1', 'Atlas'], ['A2', 'Nova'], ['A3', 'Sparta'], ['A4', 'Scout']])} card={{ kind: 'recap', recap: { agentName, sections: [] } }} />
+        const orbs = (root: HTMLElement) => root.querySelectorAll('.ring-card').length
+        const two = render(group('Atlas and Nova'))
+        expect(orbs(two.container)).toBe(2)
+        two.unmount()
+        expect(orbs(render(group('Atlas, Nova, Sparta and Scout')).container)).toBe(3)
+        expect(screen.getByRole('heading', { name: 'Huddle with Atlas, Nova, Sparta and Scout' })).toBeInTheDocument()
+    })
+
     it('shows the question, and what was said before it when asked', () => {
         render(<HuddleMessageCard memberNames={names} card={{ kind: 'question', question: { agentId: 'A1', question: 'Is it throttled?', said: [{ who: 'agent', text: 'Always?' }] } }} />)
         expect(screen.getByText('Is it throttled?')).toBeInTheDocument()

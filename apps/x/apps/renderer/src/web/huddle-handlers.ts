@@ -118,11 +118,11 @@ export function huddleWindowHandlers(emit: (channel: string, payload: unknown) =
             liveCalls.delete(sessionId)
             return {}
         },
-        'voice:synthesize': async (args) => synthesize(args.text),
-        'voice:synthesizeStreamStart': async ({ requestId, text }) => {
+        'voice:synthesize': async (args) => synthesize(args.text, args.voiceId),
+        'voice:synthesizeStreamStart': async ({ requestId, text, voiceId }) => {
             const controller = new AbortController()
             streams.set(requestId, controller)
-            void synthesizeStream(text, (chunkBase64) => emit('voice:tts-chunk', { requestId, chunkBase64, done: false }), controller.signal)
+            void synthesizeStream(text, (chunkBase64) => emit('voice:tts-chunk', { requestId, chunkBase64, done: false }), controller.signal, voiceId)
                 .then(() => emit('voice:tts-chunk', { requestId, done: true }))
                 .catch((err: unknown) => {
                     if (!controller.signal.aborted) emit('voice:tts-chunk', { requestId, done: true, error: err instanceof Error ? err.message : String(err) })

@@ -3,14 +3,16 @@ import { AnimatePresence, motion } from 'motion/react'
 import { Check, ChevronUp, CircleAlert, ListPlus, ListX, Mic, MicOff, PencilLine, Phone, Search } from 'lucide-react'
 import type { HuddleLine, HuddleLiveTask } from '@x/shared/dist/huddle.js'
 import { Shimmer } from '@/components/ai-elements/shimmer'
-import { Button, RowButton, TextButton } from '@/components/kit/button'
+import { Button, Pressable, RowButton, TextButton } from '@/components/kit/button'
 import { SectionTitle } from '@/components/kit/page'
-import { HuddleOrb, OrbFace } from '@/components/spaces/huddle-orb'
+import { HuddleOrb } from '@/components/spaces/huddle-orb'
+import { MemberAvatar } from '@/components/spaces/atoms'
 import { HuddleStatus, HuddleTitleBar } from '@/components/spaces/huddle-parts'
 import { HuddleTaskList, type HuddleAnswered, type HuddleCheckView, type HuddleTaskActions } from '@/components/spaces/huddle-panel'
 import { useHuddleWide } from '@/hooks/use-huddle-wide'
+import { useProfileImage } from '@/hooks/use-profile-image'
 import type { HuddleQuestionThread } from '@/lib/huddle-ask'
-import type { OrbMode } from '@/lib/huddle-orb'
+import { huddleAccent, type OrbMode } from '@/lib/huddle-orb'
 import type { LiveStep } from '@/hooks/use-huddle-live'
 import { shortDoing, taskCount } from '@/lib/huddle-words'
 import { cn } from '@/lib/utils'
@@ -25,6 +27,9 @@ import { cn } from '@/lib/utils'
 export type HuddleNote = { id: string; at: number; kind: 'added' | 'edited' | 'removed' | 'lookup' | 'stopped'; text: string }
 
 export type HuddleStatusName = 'starting' | 'listening' | 'thinking' | 'speaking'
+
+/** The person on the call, as their tile shows them. */
+export type HuddleSelf = { id: string; name: string; avatarUrl?: string | undefined }
 
 export type HuddleStageProps = {
     agentId: string
@@ -56,11 +61,11 @@ export type HuddleStageProps = {
     onMute: () => void
     onHangUp: () => void
     /**
-     * A group huddle (2026-12-17, Arjun: "manually focussing on an agent when talking and moving focus to
-     * another agent when talking to it"): the agents on the call, one in focus. `agentId` and `agentName`
-     * are the one in focus, so the orb and the name move with it.
+     * A group huddle (2026-12-20, Gagan: "a Google Meet kind of UI … I want to see each agent speaking with
+     * each other"): everyone on the call as a tile. `talking`: whose voice is sounding; `focus`: who they
+     * were last talking to, or tapped, and who answers when it isn't plain who should.
      */
-    group?: { members: ReadonlyArray<{ id: string; name: string }>; focus: string; onFocus: (id: string) => void }
+    group?: { members: ReadonlyArray<{ id: string; name: string }>; focus?: string; talking: string | null; onFocus: (id: string) => void; orgId?: string; self?: HuddleSelf }
 }
 
 // Each connect step's words stay up at least this long, so a step that finishes at once (the mic, most
@@ -107,12 +112,21 @@ export function HuddleStage(props: HuddleStageProps) {
     const step = useSteady(status === 'starting' && !props.reconnecting ? props.step : undefined, STEP_MIN_MS)
     const state = status === 'starting' ? (props.reconnecting ? 'Reconnecting…' : step ? stepText(step, agentName) : 'Connecting…')
         : status === 'thinking' ? 'Thinking'
-        : status === 'speaking' ? 'Speaking'
+        : status === 'speaking' ? (props.group ? `${props.group.members.find((m) => m.id === props.group?.talking)?.name ?? 'Someone'} is speaking` : 'Speaking')
         : checks.length > 0 ? 'Looking into it'
-        : muted ? 'You’re muted' : 'Listening'
+        : muted ? 'You’re muted' : props.group ? 'Listening. Just talk, no names needed.' : 'Listening'
 
     const list = <HuddleTaskList tasks={tasks} dropped={dropped} {...props.taskActions} />
-    const stage = (
+    const stage = props.group ? (
+        <>
+            <Room {...props} group={props.group} wide={wide} compact={compact} />
+            <HuddleStatus id={state} className={cn('shrink-0 px-6 text-center text-sm', compact ? 'pt-1.5' : 'pt-3')}>
+                {status === 'thinking' || status === 'starting' ? <Shimmer as="span" duration={1.6}>{state}</Shimmer> : state}
+            </HuddleStatus>
+            <Words {...props} wide={wide} compact={compact} />
+            <Checks {...props} wide={wide} />
+        </>
+    ) : (
         <>
             <div
                 className="huddle-move relative shrink-0 transition-[height]"
@@ -129,7 +143,6 @@ export function HuddleStage(props: HuddleStageProps) {
                     {status === 'thinking' || status === 'starting' ? <Shimmer as="span" duration={1.6}>{state}</Shimmer> : state}
                 </HuddleStatus>
             </div>
-            {props.group && <FocusChips {...props.group} compact={compact} />}
             <Words {...props} wide={wide} compact={compact} />
             <Checks {...props} wide={wide} />
         </>
@@ -197,25 +210,87 @@ export function HuddleStage(props: HuddleStageProps) {
     )
 }
 
-/** Who is on a group huddle: tap one to talk to it; saying its name does the same. */
-function FocusChips({ members, focus, onFocus, compact }: NonNullable<HuddleStageProps['group']> & { compact: boolean }) {
+const silent = () => 0
+
+/** Moves with the person's voice, so they see they are heard before any words come back. Kept out of React, as the orb is. */
+function VoiceRing({ level }: { level: () => number }) {
+    const ref = useRef<HTMLSpanElement>(null)
+    useEffect(() => {
+        let raf = 0
+        let shown = 0
+        const step = () => {
+            raf = requestAnimationFrame(step)
+            shown += (level() - shown) * 0.25
+            if (!ref.current) return
+            ref.current.style.transform = `scale(${1 + Math.min(0.28, shown * 0.4)})`
+            ref.current.style.opacity = String(Math.min(0.3, shown * 1.5))
+        }
+        raf = requestAnimationFrame(step)
+        return () => cancelAnimationFrame(raf)
+    }, [level])
+    return <span ref={ref} aria-hidden="true" className="absolute inset-0 rounded-full bg-foreground opacity-0" />
+}
+
+/** Everyone on a group huddle, the person too: whoever is talking is lit. Tap an agent to talk to it next. */
+function Room({ group, status, muted, started, interim, level, checks, wide, compact }: HuddleStageProps & { group: NonNullable<HuddleStageProps['group']>; wide: boolean; compact: boolean }) {
+    const { members, focus, talking, onFocus, orgId, self } = group
+    const photo = useProfileImage(orgId, self?.avatarUrl)
+    const tiles = members.length + 1
+    const tile = cn(
+        'huddle-move relative flex min-w-0 flex-col items-center justify-center overflow-hidden rounded-2xl bg-card transition-[height,box-shadow]',
+        compact ? 'h-14' : wide ? (tiles > 3 ? 'h-[min(220px,23vh)]' : 'h-[min(320px,36vh)]') : tiles > 4 ? 'h-[min(112px,14vh)]' : 'h-[min(148px,18vh)]',
+    )
+    const orb = compact ? 'w-14' : wide ? (tiles > 3 ? 'w-[min(200px,21vh)]' : 'w-[min(280px,32vh)]') : tiles > 4 ? 'w-[min(104px,13vh)]' : 'w-[min(140px,17vh)]'
+    const label = cn('absolute flex max-w-[calc(100%-16px)] items-center gap-1.5 text-sm', compact ? 'bottom-1' : 'bottom-2 left-3')
+    // As big as an agent's sphere, which is two thirds of its orb's square.
+    const face = compact ? 'size-7' : wide ? (tiles > 3 ? 'size-[min(132px,14vh)]' : 'size-[min(186px,21vh)]') : tiles > 4 ? 'size-[min(68px,8.6vh)]' : 'size-[min(92px,11vh)]'
+    const youTalk = interim !== ''
     return (
-        <div className={cn('flex shrink-0 flex-wrap justify-center gap-1.5 px-6', compact ? 'pt-1.5' : 'pt-3')} role="radiogroup" aria-label="Talking to">
-            {members.map((m) => (
-                <RowButton
-                    key={m.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={m.id === focus}
-                    selected={m.id === focus}
-                    onClick={() => onFocus(m.id)}
-                    title={m.id === focus ? `Talking to ${m.name}` : `Talk to ${m.name}, or say “${m.name}, …”`}
-                    className={cn('flex h-8 w-auto items-center gap-1.5 pl-1 pr-3 text-sm', m.id === focus ? 'font-medium' : 'text-muted-foreground')}
-                >
-                    <OrbFace id={m.id} name={m.name} className="size-6" />
-                    {m.name}
-                </RowButton>
-            ))}
+        <div
+            role="group"
+            aria-label="On the call"
+            className={cn('mx-auto grid w-full shrink-0 gap-2', compact ? 'px-5' : wide ? 'max-w-[900px] px-10' : 'px-5 pt-1')}
+            // Exception: the columns follow how many are on the call.
+            style={{ gridTemplateColumns: `repeat(${compact ? tiles : wide ? (tiles > 4 ? 3 : tiles) : 2}, minmax(0, 1fr))` }}
+        >
+            {members.map((m) => {
+                const speaks = status === 'speaking' && talking === m.id
+                const looking = checks.some((c) => c.agentName === m.name)
+                const mode: OrbMode = status === 'starting' ? 'connecting' : speaks ? 'speaking' : looking || (status === 'thinking' && focus === m.id) ? 'thinking' : 'listening'
+                return (
+                    // Exception (kit/button): a tile on a call, the orb is its surface and the ring says who is talking.
+                    <Pressable
+                        key={m.id}
+                        type="button"
+                        onClick={() => onFocus(m.id)}
+                        disabled={!started}
+                        aria-pressed={focus === m.id}
+                        aria-label={`${m.name}${speaks ? ', speaking' : looking ? ', checking something' : ''}`}
+                        title={`Talk to ${m.name} next`}
+                        style={huddleAccent(m.id)}
+                        className={cn(tile, speaks && 'ring-2 ring-inset ring-[var(--huddle-accent)]')}
+                    >
+                        <HuddleOrb id={m.id} name={m.name} mode={mode} level={speaks ? level : silent} className={cn(orb, !compact && '-mt-3')} />
+                        <span className={label}>
+                            <span className={cn('truncate', speaks || focus === m.id ? 'font-semibold' : 'text-muted-foreground')}>{m.name}</span>
+                            {looking && !compact && <span className="shrink-0 text-muted-foreground">· checking</span>}
+                        </span>
+                    </Pressable>
+                )
+            })}
+            <div aria-label={`You${muted ? ', muted' : youTalk ? ', speaking' : ''}`} role="img" className={cn(tile, !wide && !compact && tiles % 2 === 1 && 'col-span-2', youTalk && 'ring-2 ring-inset ring-foreground')}>
+                {/* The tile takes its colour from their own photo, as a video call's does with the camera off. */}
+                {photo && <img src={photo} alt="" className="absolute inset-0 size-full scale-125 object-cover opacity-25 blur-2xl" />}
+                <span className={cn('relative mb-3 grid place-items-center', face)}>
+                    {!muted && started && status !== 'speaking' && <VoiceRing level={level} />}
+                    <MemberAvatar id={self?.id ?? 'you'} name={self?.name ?? 'You'} agent={false} {...(orgId ? { orgId } : {})} {...(self?.avatarUrl ? { avatarUrl: self.avatarUrl } : {})}
+                        className={cn('relative size-full rounded-full', compact ? 'text-2xs' : 'text-2xl', muted && 'opacity-60')} />
+                </span>
+                <span className={label}>
+                    {muted && <MicOff className="size-3.5 shrink-0" strokeWidth={2} />}
+                    <span className={youTalk ? 'font-semibold' : 'text-muted-foreground'}>You</span>
+                </span>
+            </div>
         </div>
     )
 }
@@ -304,10 +379,10 @@ function Since({ at }: { at: number }) {
     return <>{s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`}</>
 }
 
-type Item = { key: string; who: 'you' | 'agent'; text: string } | { key: string; who: 'answer'; question: string } | { key: string; who: 'notes'; notes: HuddleNote[] }
+type Item = { key: string; who: 'you' | 'agent'; text: string; name?: string } | { key: string; who: 'answer'; question: string } | { key: string; who: 'notes'; notes: HuddleNote[] }
 
 /** The words in order, what the talker did where it did it, and what is being said right now last. */
-function itemsOf({ lines, notes, interim, saying, status }: Pick<HuddleStageProps, 'lines' | 'notes' | 'interim' | 'saying' | 'status'>): Item[] {
+function itemsOf({ lines, notes, interim, saying, status }: Pick<HuddleStageProps, 'lines' | 'notes' | 'interim' | 'saying' | 'status'>, talker?: string): Item[] {
     const out: Item[] = []
     // What it did between two lines is one row of its own, apart from the words (2026-12-05).
     const notesAt = (from: number, to = from) => {
@@ -317,13 +392,13 @@ function itemsOf({ lines, notes, interim, saying, status }: Pick<HuddleStageProp
     lines.forEach((l, i) => {
         notesAt(i)
         if (l.who === 'answer') out.push({ key: `l${i}`, who: 'answer', question: l.text.split(' — ')[0] ?? l.text })
-        else out.push({ key: `l${i}`, who: l.who, text: l.text })
+        else out.push({ key: `l${i}`, who: l.who, text: l.text, ...(l.speaker ? { name: l.speaker.name } : {}) })
     })
     notesAt(lines.length, Infinity)
     const reply = [...lines].reverse().find((l) => l.who === 'agent')
     if (interim) out.push({ key: `l${lines.length}`, who: 'you', text: interim })
     // A quick line is heard but is not in the transcript, so it is only here while it sounds.
-    else if (status === 'speaking' && saying && !reply?.text.includes(saying)) out.push({ key: 'saying', who: 'agent', text: saying })
+    else if (status === 'speaking' && saying && !reply?.text.includes(saying)) out.push({ key: 'saying', who: 'agent', text: saying, ...(talker ? { name: talker } : {}) })
     return out
 }
 
@@ -331,8 +406,9 @@ const NOTE_ICONS = { added: ListPlus, edited: PencilLine, removed: ListX, lookup
 
 /** The conversation: what is being said now is large, the rest fades behind it and scrolls. */
 function Words(props: HuddleStageProps & { wide: boolean; compact: boolean }) {
-    const { agentName, lines, notes, interim, saying, status, answered, wide, compact, onOpenThread } = props
-    const all = useMemo(() => itemsOf({ lines, notes, interim, saying, status }), [lines, notes, interim, saying, status])
+    const { agentName, lines, notes, interim, saying, status, answered, group, wide, compact, onOpenThread } = props
+    const talker = group?.members.find((m) => m.id === group.talking)?.name
+    const all = useMemo(() => itemsOf({ lines, notes, interim, saying, status }, talker), [lines, notes, interim, saying, status, talker])
     const last = all.reduce((found, item, i) => (item.who === 'you' || item.who === 'agent' ? i : found), -1)
     // Over the open tasks there is room for what is being said now, and only that.
     const items = compact ? all.slice(last, last + 1) : all
@@ -395,7 +471,10 @@ function Words(props: HuddleStageProps & { wide: boolean; compact: boolean }) {
                                         : cn(wide ? 'text-xl leading-[27px]' : 'text-lg leading-[23px]', item.who === 'you' ? 'text-muted-foreground' : 'text-muted-foreground'),
                                 )}
                             >
-                                <span className="sr-only">{item.who === 'you' ? 'You: ' : `${agentName}: `}</span>
+                                {/* Several talk in a group huddle, so each line says whose it is. */}
+                                {group && !compact
+                                    ? <span className="block text-sm font-medium tracking-normal text-muted-foreground">{item.who === 'you' ? 'You' : item.name ?? agentName}</span>
+                                    : <span className="sr-only">{item.who === 'you' ? 'You: ' : `${item.name ?? agentName}: `}</span>}
                                 {item.text}
                             </p>
                         )

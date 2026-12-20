@@ -32,7 +32,7 @@ export function useHuddleWork({ orgId, agentId, agentName, team, focus, warm = t
     agentName: string
     /** A call with the manager (exp/huddle-manager): questions go to the agent each one names. */
     team?: readonly HuddleTeamMember[]
-    /** A group huddle (2026-12-17): the agent on the team they are talking to, who gets what names no one. */
+    /** A group huddle (2026-12-17): the agent on the team they last talked to, who gets what names no one. */
     focus?: string
     /** False for someone else's agent: not woken at the start, since a warm-up is a run on its owner's setup. */
     warm?: boolean
@@ -176,7 +176,7 @@ export function useHuddleWork({ orgId, agentId, agentName, team, focus, warm = t
     }, [writeTasks, linesRef])
 
     const editTask = (id: string, patch: Partial<HuddleLiveTask>) => writeTasks(tasksRef.current.map((t) => (t.id === id ? { ...t, ...patch } : t)))
-    // In a group huddle, one added by hand is for the agent in focus.
+    // In a group huddle, one added by hand is for the agent they last talked to.
     const forFocus = () => (focusRef.current ? { agentId: focusRef.current } : {})
     const addTask = (title: string) => writeTasks([...tasksRef.current, { id: `m${++byHandRef.current}`, kind: 'pr', title, detail: '', quote: '', asked: true, ...forFocus() }])
     const putBack = (id: string) => {

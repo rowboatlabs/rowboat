@@ -7,7 +7,7 @@ import { listGatewayModels } from '../models/gateway.js';
 import { directCallReasoningOptions } from '../models/reasoning.js';
 import { generateObjectSafe } from '../models/structured.js';
 import { captureLlmUsage } from '../analytics/usage.js';
-import { EXTRACTOR_SYSTEM, MAX_STEPS, TALKER_MAX_TOKENS, TalkerStream, extracted, extractorPrompt, pickExtractor, pickFlash, talkerTurn } from '@x/spaces-client/dist/huddle-talker.js';
+import { EXTRACTOR_SYSTEM, MAX_STEPS, TalkerStream, extracted, extractorPrompt, pickExtractor, pickFlash, talkerTurn } from '@x/spaces-client/dist/huddle-talker.js';
 import { huddleTools } from './huddle-tools.js';
 import { getClient } from './orgs.js';
 import { withUseCase } from '../analytics/use_case.js';
@@ -130,7 +130,7 @@ export async function huddleTurn(
             messages: turn.messages,
             tools,
             stopWhen: isStepCount(MAX_STEPS),
-            maxOutputTokens: TALKER_MAX_TOKENS,
+            maxOutputTokens: turn.maxTokens,
             ...(opts.signal ? { abortSignal: opts.signal } : {}),
             ...reasoning,
             // Errors are read off the stream below; the default prints them.

@@ -51,6 +51,7 @@ import {
 import { screenPointerService } from './screen-pointer.js';
 import { ServiceEvent } from '@x/shared/dist/service-events.js';
 import type { SessionBusEvent } from '@x/shared/dist/sessions.js';
+import { HUDDLE_ROOM_VOICE_MODEL } from '@x/shared/dist/huddle.js';
 import { isDurableTurnEvent } from '@x/shared/dist/turns.js';
 import type { ISessions, EmitterSessionBus } from '@x/core/dist/runtime/sessions/index.js';
 import type { ITurnEventBus } from '@x/core/dist/runtime/turns/event-hub.js';
@@ -2643,10 +2644,10 @@ export function setupIpcHandlers() {
       return voice.getVoiceConfig();
     },
     'voice:synthesize': async (_event, args) => {
-      return voice.synthesizeSpeech(args.text);
+      return voice.synthesizeSpeech(args.text, args.voiceId ? { voiceId: args.voiceId, modelId: HUDDLE_ROOM_VOICE_MODEL } : undefined);
     },
     'voice:synthesizeStreamStart': async (event, args) => {
-      const { requestId, text, live } = args;
+      const { requestId, text, live, voiceId } = args;
       const sender = event.sender;
       const controller = new AbortController();
       activeTtsStreams.set(requestId, controller);
@@ -2665,7 +2666,7 @@ export function setupIpcHandlers() {
             }
           },
           controller.signal,
-          { live },
+          { live, ...(voiceId ? { voiceId, modelId: HUDDLE_ROOM_VOICE_MODEL } : {}) },
         )
         .then(() => {
           if (!sender.isDestroyed()) {
