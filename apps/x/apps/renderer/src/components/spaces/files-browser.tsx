@@ -3,7 +3,7 @@ import { ArrowDown, ArrowUp, Check, ChevronRight, Copy, Download, Eye, FolderOpe
 import { spaces } from '@x/shared'
 import { Card } from '@/components/kit/card'
 import { EmptyState } from '@/components/kit/page'
-import { List, ListHeader, ListRow, ListRowActions, ListRowTarget } from '@/components/kit/list'
+import { List, ListRow, ListRowActions, ListRowTarget } from '@/components/kit/list'
 import { Segmented } from '@/components/kit/segmented'
 import { Button, IconButton, Pressable, TextButton } from '@/components/kit/button'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from '@/components/kit/context-menu'
@@ -318,13 +318,13 @@ export function FilesDisplayMenu({ sort, onSort }: { sort: FilesSort; onSort: (s
     )
 }
 
-/** A group's heading row: its name and how many, on a faint band, as Linear groups an issue list. */
+/** A group's heading: its name in bold and how many, no band (2026-12-20, Gagan in rowboat). */
 function GroupHeader({ label, count }: { label: string; count: number }) {
     return (
-        <ListHeader className="flex h-8 items-center gap-2 px-3 py-0 text-xs font-medium">
-            <span className="text-foreground">{label}</span>
-            <span className="tabular-nums">{count}</span>
-        </ListHeader>
+        <li aria-hidden="true" className="flex items-baseline gap-2 px-3 pb-2 pt-5 first:pt-1">
+            <span className="text-base font-semibold text-foreground">{label}</span>
+            <span className="text-sm tabular-nums text-muted-foreground">{count}</span>
+        </li>
     )
 }
 

@@ -169,7 +169,8 @@ export function SpaceFilesView({ orgId, orgAddress, spaceId, entries, draftFolde
             <Page label="Files" title="Files" count={liveFiles}
                 description="Docs, boards and uploads everyone in this space can open. Drop files anywhere here to upload."
                 toolbar={<>
-                    <FolderCrumbs folder={folder} onOpenFolder={openFolder} dropProps={drop.props} dropOver={drop.over} />
+                    {/* At the root the title already says Files: the crumb shows only inside a folder (2026-12-20). */}
+                    {folder && <FolderCrumbs folder={folder} onOpenFolder={openFolder} dropProps={drop.props} dropOver={drop.over} />}
                     <div className="ml-auto flex shrink-0 items-center gap-1.5">
                         <FilesLayoutSwitch value={layout} onChange={setLayout} />
                         {/* Kept in gallery too, so the row doesn't shift when the layout switches. */}
