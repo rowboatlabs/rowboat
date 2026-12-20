@@ -12,12 +12,23 @@ import { noteTaskRefs, noteTasks } from '@/lib/spaces-tasks'
 // task opened from the page is drawn before its space has been asked.
 //
 // Two lists since 2026-12-19 ("common cal and tasks" in rowboat): `mine`,
-// and `all` (harbor allTasks), everyone's tasks still to be done in the same
-// spaces, which the Activity page's Tasks tab shows under Everyone. One store,
-// keyed by which.
+// and `all` (harbor allTasks), everyone's tasks in the same spaces: the ones
+// still to be done, and since 2026-12-20 the ones finished in the last
+// FINISHED_DAYS. The Activity page's Tasks tab shows it under Everyone. One
+// store, keyed by which.
 
 export type TaskScope = 'mine' | 'all'
-const CHANNEL = { mine: 'spaces:myTasks', all: 'spaces:allTasks' } as const
+/**
+ * How far back Everyone's finished tasks are read (2026-12-20, Arjun: the
+ * tab should not be "filtering for just what is not done"): enough for its
+ * Done column and log to say what got done lately, without asking Harbor for
+ * every task ever closed. Older ones are in their own space's Tasks tab.
+ */
+export const FINISHED_DAYS = 30
+/** The start of the day FINISHED_DAYS ago, on this device's clock. */
+function finishedSince(now = new Date()): string {
+    return new Date(now.getFullYear(), now.getMonth(), now.getDate() - FINISHED_DAYS).toISOString()
+}
 const keyOf = (scope: TaskScope, orgId: string): string => `${scope}:${orgId}`
 const orgOf = (key: string): string => key.slice(key.indexOf(':') + 1)
 
@@ -40,7 +51,9 @@ function refresh(scope: TaskScope, orgId: string): Promise<void> {
     const key = keyOf(scope, orgId)
     const running = inFlight.get(key)
     if (running) return running
-    const run = window.ipc.invoke(CHANNEL[scope], { orgId })
+    const run = (scope === 'all'
+        ? window.ipc.invoke('spaces:allTasks', { orgId, finishedSince: finishedSince() })
+        : window.ipc.invoke('spaces:myTasks', { orgId }))
         .then(({ tasks, refs }) => {
             noteTasks(orgId, tasks)
             noteTaskRefs(orgId, refs)
@@ -109,20 +122,9 @@ export function useMyTasks(orgId: string | null | undefined): Entry {
     return useTaskList('mine', orgId)
 }
 
-/** Everyone's tasks still to be done, across the spaces you are in. Asked for only while `orgId` is given. */
+/** Everyone's tasks, across the spaces you are in: still to be done, or finished lately. Asked for only while `orgId` is given. */
 export function useAllTasks(orgId: string | null | undefined): Entry {
     return useTaskList('all', orgId)
-}
-
-/** Tasks by the space they are in, in the order the spaces are given; a space not named comes last. */
-export function tasksBySpace(tasks: readonly spaces.Task[], spaceOrder: readonly string[]): Array<{ spaceId: string; tasks: spaces.Task[] }> {
-    const groups = new Map<string, spaces.Task[]>()
-    for (const task of tasks) groups.set(task.spaceId, [...(groups.get(task.spaceId) ?? []), task])
-    const rank = (spaceId: string): number => {
-        const at = spaceOrder.indexOf(spaceId)
-        return at === -1 ? spaceOrder.length : at
-    }
-    return [...groups.entries()].sort(([a], [b]) => rank(a) - rank(b)).map(([spaceId, list]) => ({ spaceId, tasks: list }))
 }
 
 /** Forget everything: tests, and nothing else. */

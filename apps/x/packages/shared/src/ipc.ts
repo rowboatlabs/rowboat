@@ -4928,8 +4928,9 @@ export const ipcSchemas = {
     res: z.custom<SpacesTaskList>(),
   },
   // Everyone's tasks still to be done, in every space the member is in (harbor allTasks, 2026-12-19, "common cal and tasks").
+  // `finishedSince` (an ISO instant, 2026-12-20) adds the ones finished or cancelled since then.
   'spaces:allTasks': {
-    req: z.object({ orgId: z.string() }),
+    req: z.object({ orgId: z.string(), finishedSince: z.string().optional() }),
     res: z.custom<SpacesTaskList>(),
   },
   // The org chart (harbor spec §5 The org chart and teams, 2026-12-01): the

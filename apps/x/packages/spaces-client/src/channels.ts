@@ -474,7 +474,7 @@ export function harborChannelHandlers({ getClient, getLive, subscriptions, emit,
 
     'spaces:myTasks': async (args) => getClient(args.orgId).myTasks(),
 
-    'spaces:allTasks': async (args) => getClient(args.orgId).allTasks(),
+    'spaces:allTasks': async (args) => getClient(args.orgId).allTasks(args.finishedSince ? { finishedSince: args.finishedSince } : {}),
 
     'spaces:getChart': async (args) => getClient(args.orgId).getChart(),
 

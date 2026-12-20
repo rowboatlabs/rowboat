@@ -940,8 +940,13 @@ export interface Store {
   listTaskChildren(parentSpaceId: string, parentTaskId: string, limit: number): Promise<Task[]>;
   /** A member's own tasks in these spaces, newest first: live ones assigned to them, and ones in review they review. */
   listTasksForMember(memberId: string, spaceIds: string[], limit: number): Promise<Task[]>;
-  /** The tasks not done or cancelled in these spaces, whoever has them, newest first (2026-12-19, "common cal and tasks"). */
-  listLiveTasks(spaceIds: string[], limit: number): Promise<Task[]>;
+  /**
+   * The tasks not done or cancelled in these spaces, whoever has them, newest
+   * first (2026-12-19, "common cal and tasks"). With `finishedSince` (an ISO
+   * instant in UTC), also the ones that reached an end at or after it
+   * (2026-12-20).
+   */
+  listLiveTasks(spaceIds: string[], limit: number, finishedSince?: string): Promise<Task[]>;
   /** How many tasks in each of these spaces are not done or cancelled. */
   countLiveTasks(spaceIds: string[]): Promise<Map<string, number>>;
   /** The tasks in a space that follow any of these positions, whatever their status. */

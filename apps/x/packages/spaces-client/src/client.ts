@@ -1305,9 +1305,10 @@ export class SpacesClient {
     return this.request('POST', this.space(spaceId, `/tasks/${encodeURIComponent(taskId)}/take`), routes.takeTask.response, { actingMode: 'direct' });
   }
 
-  /** Everyone's tasks still to be done, in every space the member is in (api.ts allTasks, 2026-12-19). */
-  async allTasks(): Promise<{ tasks: Task[]; refs: TaskRefInfo[] }> {
-    return this.request('GET', routes.allTasks.path, routes.allTasks.response);
+  /** Everyone's tasks still to be done, in every space the member is in, and with `finishedSince` the ones finished since (api.ts allTasks, 2026-12-19; 2026-12-20). */
+  async allTasks(opts: { finishedSince?: string } = {}): Promise<{ tasks: Task[]; refs: TaskRefInfo[] }> {
+    const qs = opts.finishedSince ? `?${new URLSearchParams({ finishedSince: opts.finishedSince }).toString()}` : '';
+    return this.request('GET', `${routes.allTasks.path}${qs}`, routes.allTasks.response);
   }
 
   /** The member's own live tasks, and the ones waiting for their review, in every space they are in (api.ts myTasks). */

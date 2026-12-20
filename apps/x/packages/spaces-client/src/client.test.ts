@@ -311,6 +311,9 @@ describe('SpacesClient', () => {
 
     const done = await ramnique.updateTask(spaceId, given.task.id, { status: 'done', result: 'shipped' });
     expect(done.task).toMatchObject({ status: 'done', result: 'shipped' });
+    // Finished ones come only when asked for since a time (2026-12-20).
+    expect((await gagan.allTasks()).tasks.map((t) => t.id)).not.toContain(given.task.id);
+    expect((await gagan.allTasks({ finishedSince: '2020-01-01T00:00:00Z' })).tasks.map((t) => t.id)).toContain(given.task.id);
 
     const read = await gagan.getTask(spaceId, open.task.id);
     expect(read.task.id).toBe(open.task.id);

@@ -2956,11 +2956,17 @@ export class PgStore implements Store {
     return rows.map((r) => r.data);
   }
 
-  async listLiveTasks(spaceIds: string[], limit: number): Promise<Task[]> {
+  async listLiveTasks(spaceIds: string[], limit: number, finishedSince?: string): Promise<Task[]> {
     if (spaceIds.length === 0) return [];
+    // When a task ended is `finishedAt` in its JSON; one finished before Harbor recorded that falls back to its
+    // last change, as the app's Done log does. Every stamp is toISOString's, so text order is time order.
     const rows = await this.sql.query<{ data: Task }>(
-      `select data from tasks where space_id = any($1::text[]) and status not in ('done', 'cancelled') order by id desc limit $2`,
-      [spaceIds, limit],
+      `select data from tasks
+       where space_id = any($1::text[])
+         and (status not in ('done', 'cancelled')
+           or ($3::text is not null and coalesce(data->>'finishedAt', data->>'updatedAt', data->>'createdAt') >= $3))
+       order by id desc limit $2`,
+      [spaceIds, limit, finishedSince ?? null],
     );
     return rows.map((r) => r.data);
   }

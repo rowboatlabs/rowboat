@@ -898,8 +898,14 @@ export const listTasks = tool({
     'the ids when the task is in a space you cannot read. A task waits while any task it waits on is not ' +
     'done or cancelled. `threadRoot` on a task is the one thread about it (read_thread). Leave `spaceId` out ' +
     "for everyone's tasks that are not done or cancelled in every space you are in; `status` and `assignee` " +
-    'narrow one space only.',
-  input: z.object({ spaceId: SpaceId.optional(), status: z.array(TaskStatus).max(6).optional(), assignee: MemberId.optional() }),
+    'narrow one space only. Across spaces, `finishedSince` (an ISO 8601 instant) adds the tasks finished or ' +
+    'cancelled since then.',
+  input: z.object({
+    spaceId: SpaceId.optional(),
+    status: z.array(TaskStatus).max(6).optional(),
+    assignee: MemberId.optional(),
+    finishedSince: z.iso.datetime({ offset: true }).optional(),
+  }),
   output: z.object({ tasks: z.array(Task), refs: z.array(TaskRefInfo) }),
 });
 

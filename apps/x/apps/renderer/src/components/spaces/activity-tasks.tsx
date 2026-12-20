@@ -1,34 +1,48 @@
-import { useMemo, useState, type ReactNode } from 'react'
-import { ListTodo } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { ListTodo, MessageSquare } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import type { OrgWithSpaces } from '@/hooks/use-spaces'
 import { useSpaceNames } from '@/hooks/use-spaces'
-import { useOrgRoster } from '@/hooks/use-space-members'
+import { useOrgRoster, useSpaceRosters } from '@/hooks/use-space-members'
+import { Button } from '@/components/kit/button'
+import { EmptyState, LoadingState, Page } from '@/components/kit/page'
+import { Segmented } from '@/components/kit/segmented'
 import { SpaceMembersProvider, SpaceProfilesProvider } from '@/components/spaces/member-text'
 import { SpaceRefsProvider } from '@/components/spaces/space-nav'
-import { TaskRow } from '@/components/spaces/task-card'
-import { TextButton } from '@/components/kit/button'
-import { Badge } from '@/components/kit/badge'
+import { useTaskMoves } from '@/components/spaces/task-actions'
+import { useTakeTask } from '@/components/spaces/task-card'
+import { LAYOUTS, LAYOUT_KEY, store, storedLayout, type TasksLayout } from '@/components/spaces/task-layout'
+import { TaskView } from '@/components/spaces/task-view'
+import { TaskViews } from '@/components/spaces/task-views'
 import { memberLabel } from '@/lib/spaces-direct'
-import { tasksBySpace, useAllTasks, useMyTasks, type TaskScope } from '@/lib/spaces-my-tasks'
-import { useTaskRefs } from '@/lib/spaces-tasks'
-import { EmptyState, LoadingState, Page, SectionTitle } from '@/components/kit/page'
-import { Segmented } from '@/components/kit/segmented'
-import { List } from '@/components/kit/list'
+import { useAllTasks, useMyTasks, type TaskScope } from '@/lib/spaces-my-tasks'
+import { useLatestTasks, useTaskRefs } from '@/lib/spaces-tasks'
 
 /**
  * Tasks across the server: the Activity page's Tasks tab (2026-12-19, "common
- * cal and tasks" in rowboat), which was the My tasks page (2026-12-01, "pods,
- * org charts and tasks"; harbor myTasks). Mine is that page's list: the tasks
- * you have that are still to be done, and the ones waiting for your review,
- * in every space you are in. It is the same question an agent asks when it
- * wakes ("what do I have"), drawn for a person, and the one asked every day,
- * so the tab opens on it. Everyone (harbor allTasks) is every task still to
- * be done in those spaces, whoever has it: what you ask when checking on the
- * team. Harbor decides both lists. Grouped by space; a row opens the task in
- * its own space's Tasks tab, and nothing is changed from here.
+ * cal and tasks" in rowboat), which was the My tasks page (2026-12-01).
+ *
+ * The same page as a space's Tasks tab since 2026-12-20 (Arjun in rowboat:
+ * "shouldn't the tasks show the same set of things you can do in the task
+ * view in a channel? … at least the vertical view, and also not filtering
+ * for just what is not done"). It had been a flat list of open tasks grouped
+ * by space, which opened a task by leaving for its space. Now it is the
+ * Board, the List and the Done log (task-views.tsx, the views a space's tab
+ * draws), over every space you are in: a card is dragged between columns, a
+ * status changed or a task taken in place, and a task opens in the sheet
+ * beside the views. Each card says which space it is in.
+ *
+ * Mine | Everyone stays, opening on Mine: "what do I have" is the question
+ * asked every day. Mine is what is yours to do or to review, as a space's
+ * Mine is. Harbor decides both lists (myTasks, allTasks); finished tasks come
+ * for the last FINISHED_DAYS (lib/spaces-my-tasks.ts).
+ *
+ * Not here: New task, which needs a space picked first; it is one click away
+ * in the space's own tab. A task's thread is drawn by a space's pane, so the
+ * sheet links to it instead of holding it.
  */
 const NO_ONE_HERE: ReadonlySet<string> = new Set()
+const NO_MEMBERS: readonly spaces.Member[] = []
 /** Mine or Everyone, as last chosen on this device. */
 const SCOPE_KEY = 'rowboat:spaces:activity-tasks-scope'
 
@@ -41,73 +55,131 @@ function storedScope(): TaskScope {
 
 const EMPTY: Record<TaskScope, { title: string; body: string }> = {
     mine: { title: 'Nothing is waiting on you', body: 'Tasks given to you, or sent to you for review, show up here. Open a space’s Tasks tab to take one.' },
-    all: { title: 'No open tasks', body: 'Tasks that are still to be done, in any space you are in, show up here. Open a space’s Tasks tab to add one.' },
+    all: { title: 'No tasks yet', body: 'Tasks in any space you are in show up here. Open a space’s Tasks tab to add one.' },
 }
 
-export function ActivityTasks({ org, active = true, tabs, onOpenTask, onOpenSpaceTasks }: {
+export function ActivityTasks({ org, active = true, tabs, onOpenTask, onOpenThread }: {
     org: OrgWithSpaces
     active?: boolean
     /** The Activity page's tabs (ActivityTabs). */
     tabs?: ReactNode
+    /** A task this page does not hold (one a task here names, in a space's older history): opened in its own space's Tasks tab. */
     onOpenTask: (spaceId: string, taskId: string) => void
-    onOpenSpaceTasks: (spaceId: string) => void
+    /** A task's thread, in its space. */
+    onOpenThread: (spaceId: string, rootMessageId: string) => void
 }) {
     const [scope, setScope] = useState<TaskScope>(storedScope)
+    const [layout, setLayout] = useState<TasksLayout>(storedLayout)
+    const [open, setOpen] = useState<spaces.TaskRef | null>(null)
     const mine = useMyTasks(active ? org.id : null)
-    // Everyone's is asked for only once it is looked at.
-    const all = useAllTasks(active && scope === 'all' ? org.id : null)
-    const { tasks, loaded } = scope === 'all' ? all : mine
+    const all = useAllTasks(active ? org.id : null)
+    const refs = useTaskRefs(org.id)
+    const selfId = org.memberId
+
+    // What Harbor listed: everyone's, and yours, which may hold a task the first left out (it lists at most 500).
+    const listed = useMemo(() => {
+        const seen = new Set(all.tasks.map((t) => t.id))
+        return [...all.tasks, ...mine.tasks.filter((t) => !seen.has(t.id))]
+    }, [all.tasks, mine.tasks])
+    // Each as the store has it now, so a card moved here, or by anyone, moves at once.
+    const tasks = useLatestTasks(org.id, listed)
+    // Mine: what is yours to do or to check, as a space's Mine is.
+    const shown = useMemo(() => (scope === 'mine' ? tasks.filter((t) => t.assignee === selfId || t.reviewer === selfId) : tasks), [tasks, scope, selfId])
+    const loaded = all.loaded && mine.loaded
+
+    const rooms = useMemo(() => new Map([...org.spaces, ...org.directs].map((s) => [s.id, s])), [org.spaces, org.directs])
+    const directs = useMemo(() => new Set(org.directs.map((s) => s.id)), [org.directs])
+    const spaceNames = useSpaceNames(org.id)
+    const labelOf = useCallback((spaceId: string) => {
+        const name = spaceNames.get(spaceId) ?? 'A space'
+        return directs.has(spaceId) ? name : `#${name}`
+    }, [spaceNames, directs])
+    const roster = useOrgRoster(org.id, useMemo(() => org.spaces.map((s) => s.id), [org.spaces]))
+    const memberNames = useMemo(() => new Map(roster.map((m) => [m.id, memberLabel(m)])), [roster])
+    // Who a task can be given to is its own space's members: asked for the spaces that have tasks here.
+    const taskSpaces = useMemo(() => [...new Set(tasks.map((t) => t.spaceId))].sort(), [tasks])
+    const rosters = useSpaceRosters(org.id, taskSpaces)
+    const membersOf = useCallback((spaceId: string) => rosters.get(spaceId) ?? NO_MEMBERS, [rosters])
+    // A member of a space that is not archived writes; every space listed here is one you are in.
+    const mayWrite = useCallback((task: spaces.Task) => { const space = rooms.get(task.spaceId); return !!space && !space.archived }, [rooms])
+    const refsOf = useMemo(() => ({ orgId: org.id, orgAddress: org.address, spaceId: '' }), [org.id, org.address])
+
+    const { take, taking } = useTakeTask(org.id)
+    const moves = useTaskMoves({ orgId: org.id, members: (task) => membersOf(task.spaceId), selfMemberId: selfId })
+
     const chooseScope = (next: TaskScope) => {
         setScope(next)
         try { localStorage.setItem(SCOPE_KEY, next) } catch { /* storage is off: the choice lasts the session */ }
     }
-    const refs = useTaskRefs(org.id)
-    const spaceIds = useMemo(() => org.spaces.map((s) => s.id), [org.spaces])
-    const roster = useOrgRoster(org.id, spaceIds)
-    const memberNames = useMemo(() => new Map(roster.map((m) => [m.id, memberLabel(m)])), [roster])
-    const spaceNames = useSpaceNames(org.id)
-    // The rail's order: shared spaces, then direct messages.
-    const order = useMemo(() => [...org.spaces, ...org.directs].map((s) => s.id), [org.spaces, org.directs])
-    const directs = useMemo(() => new Set(org.directs.map((s) => s.id)), [org.directs])
-    const groups = tasksBySpace(tasks, order)
-    const refsOf = useMemo(() => ({ orgId: org.id, orgAddress: org.address, spaceId: '' }), [org.id, org.address])
+    // The space tabs' own key: someone who reads tasks as a list opens every page of them as a list.
+    const chooseLayout = (next: TasksLayout) => { setLayout(next); store(LAYOUT_KEY, next) }
+
+    // Escape closes the sheet, unless something on top of it (a dialog, a menu, a picker) is what Escape is for.
+    useEffect(() => {
+        if (!open) return
+        const onKey = (event: KeyboardEvent) => {
+            if (event.key !== 'Escape' || event.defaultPrevented) return
+            const target = event.target as HTMLElement | null
+            if (target?.closest('input, textarea, [contenteditable="true"]')) return
+            if (document.querySelector('[role="dialog"], [role="menu"], [role="listbox"]')) return
+            setOpen(null)
+        }
+        document.addEventListener('keydown', onKey)
+        return () => document.removeEventListener('keydown', onKey)
+    }, [open])
+
+    const openSpace = open ? rooms.get(open.spaceId) : undefined
+    const openTask = open ? tasks.find((t) => t.id === open.taskId) : undefined
+    const inOpenSpace = useMemo(() => (open ? tasks.filter((t) => t.spaceId === open.spaceId) : []), [tasks, open])
 
     return (
-        <Page label="Activity" title="Activity" tabs={tabs}
-            description={scope === 'all'
-                ? 'Every task still to be done, in every space you are in.'
-                : 'The tasks you have, and the ones waiting for your review, in every space you are in.'}
-            toolbar={<Segmented label="Whose tasks" value={scope} onChange={chooseScope} options={[
-                { value: 'mine', label: 'Mine', ...(mine.loaded ? { count: mine.tasks.length } : {}) },
-                { value: 'all', label: 'Everyone', ...(all.loaded ? { count: all.tasks.length } : {}) },
-            ]} />}>
-            {!loaded && <LoadingState />}
-            {loaded && tasks.length === 0 && <EmptyState icon={<ListTodo />} title={EMPTY[scope].title}>{EMPTY[scope].body}</EmptyState>}
-            <SpaceMembersProvider members={memberNames} spaceNames={spaceNames}>
-                <SpaceProfilesProvider members={roster} here={NO_ONE_HERE} selfId={org.memberId}>
-                    <SpaceRefsProvider refs={refsOf}>
-                        {groups.map((group) => {
-                            const name = spaceNames.get(group.spaceId) ?? 'A space'
-                            return (
-                                <section key={group.spaceId} aria-label={name} className="mb-6">
-                                    <SectionTitle size="sm" className="mx-1 mb-1.5 flex items-baseline gap-2">
-                                        <TextButton variant="inherit" onClick={() => onOpenSpaceTasks(group.spaceId)}>{directs.has(group.spaceId) ? name : `#${name}`}</TextButton>
-                                        <span className="font-normal tabular-nums text-muted-foreground">{group.tasks.length}</span>
-                                    </SectionTitle>
-                                    <List aria-label={`${name} tasks`}>
-                                        {group.tasks.map((task: spaces.Task) => (
-                                            <TaskRow key={task.id} task={task} refs={refs} onOpen={() => onOpenTask(task.spaceId, task.id)}
-                                                // Yours to check, not to do: the one kind of row here that is not assigned to you.
-                                                lead={task.status === 'in_review' && task.reviewer === org.memberId && task.assignee !== org.memberId
-                                                    ? <Badge variant="info" size="md">To review</Badge> : undefined} />
-                                        ))}
-                                    </List>
-                                </section>
-                            )
-                        })}
-                    </SpaceRefsProvider>
-                </SpaceProfilesProvider>
-            </SpaceMembersProvider>
-        </Page>
+        <SpaceMembersProvider members={memberNames} spaceNames={spaceNames}>
+            <SpaceProfilesProvider members={roster} here={NO_ONE_HERE} selfId={selfId}>
+                <SpaceRefsProvider refs={refsOf}>
+                    <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+                        <Page label="Activity" title="Activity" tabs={tabs} className="space-tasks"
+                            description={scope === 'all'
+                                ? 'Everyone’s tasks, in every space you are in.'
+                                : 'The tasks that are yours to do or to review, in every space you are in.'}
+                            toolbar={<>
+                                <Segmented label="Whose tasks" value={scope} onChange={chooseScope} options={[{ value: 'mine', label: 'Mine' }, { value: 'all', label: 'Everyone' }]} />
+                                <div className="min-w-0 flex-1" />
+                                <Segmented label="Layout" value={layout} options={LAYOUTS} onChange={chooseLayout} />
+                            </>}
+                            body={layout === 'board' && loaded && shown.length > 0 ? 'fill' : 'scroll'}>
+                            {!loaded && <LoadingState />}
+                            {loaded && shown.length === 0
+                                ? <EmptyState icon={<ListTodo />} title={EMPTY[scope].title}>{EMPTY[scope].body}</EmptyState>
+                                : loaded && (
+                                    // `mine` is for a space's own empty lines; here an empty page has said so already.
+                                    <TaskViews layout={layout} tasks={shown} refs={refs} mine={false} selectedId={open?.taskId} mayWrite={mayWrite}
+                                        onOpen={(task) => setOpen({ spaceId: task.spaceId, taskId: task.id })}
+                                        onTake={(task) => void take(task)} taking={taking} onMove={moves.moveTo}
+                                        where={(task) => labelOf(task.spaceId)} />
+                                )}
+                            {moves.dialog}
+                        </Page>
+
+                        {/* The task sheet, as beside a space's board (2026-12-13). */}
+                        {open && openSpace && (
+                            <aside key={open.taskId} aria-label={openTask?.title ?? 'Task'}
+                                className="space-task-sheet absolute top-3 right-3 bottom-3 z-20 flex w-[min(540px,calc(100%-1.5rem))] flex-col overflow-hidden">
+                                <TaskView orgId={org.id} space={openSpace} spaceLabel={labelOf(open.spaceId)} members={membersOf(open.spaceId)} selfMemberId={selfId}
+                                    selfIsAdmin={roster.find((m) => m.id === selfId)?.role === 'admin'} writable={!openSpace.archived}
+                                    taskId={open.taskId} tasks={inOpenSpace} placement="sheet" threadFills={false} onBack={() => setOpen(null)}
+                                    onOpenTask={(ref) => (tasks.some((t) => t.id === ref.taskId) ? setOpen(ref) : onOpenTask(ref.spaceId, ref.taskId))}
+                                    renderThread={(rootMessageId) => (
+                                        <div className="p-3">
+                                            <Button variant="outline" size="sm" className="w-full justify-center" onClick={() => onOpenThread(open.spaceId, rootMessageId)}>
+                                                <MessageSquare className="size-3.5" />Open thread in {labelOf(open.spaceId)}
+                                            </Button>
+                                        </div>
+                                    )} />
+                            </aside>
+                        )}
+                    </div>
+                </SpaceRefsProvider>
+            </SpaceProfilesProvider>
+        </SpaceMembersProvider>
     )
 }
