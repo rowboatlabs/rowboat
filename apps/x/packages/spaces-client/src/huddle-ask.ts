@@ -71,6 +71,20 @@ export function isHuddleWarm(body: string): boolean {
     return /^\[@[^\]]+\]\(#member:[^)]+\) ([^]+)$/.exec(body.trim())?.[1] === WARM_WORDS
 }
 
+/**
+ * Whether a reply is an agent's "Ready." to a huddle starting, which nobody needs telling about (2026-12-20,
+ * Gagan: "can you not show the notifs for it"). A "Ready." to anything else is news, so the thread's first
+ * message decides; when that can't be read, it counts as news.
+ */
+export async function isHuddleReadyReply(body: string, rootBody: () => Promise<string>): Promise<boolean> {
+    if (!isHuddleWarmReply(body)) return false
+    try {
+        return isHuddleWarm(await rootBody())
+    } catch {
+        return false
+    }
+}
+
 /** Where a huddle's questions go: one thread in the owner's DM with the agent. */
 export type HuddleQuestionThread = { spaceId: string; rootMessageId: string }
 
