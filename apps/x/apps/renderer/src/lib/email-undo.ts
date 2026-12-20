@@ -4,7 +4,8 @@
 // to reverse a provider call: Gmail and Outlook both work, and Outlook's
 // archive (a folder move that renames message ids) needs no inverse.
 
-export type ThreadActionKind = 'archive' | 'trash' | 'snooze'
+// 'mute' (2026-12-20, Shift+M) records the mute and archives, both held.
+export type ThreadActionKind = 'archive' | 'trash' | 'snooze' | 'mute'
 
 export interface PendingThreadAction {
   threadId: string

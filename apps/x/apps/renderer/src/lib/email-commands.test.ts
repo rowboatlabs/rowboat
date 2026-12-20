@@ -13,7 +13,7 @@ describe('emailCommands', () => {
 
   it('adds triage for a target and reply for an open thread', () => {
     const list = ids({ hasTarget: true, threadOpen: true, canUndo: true })
-    expect(list.slice(0, 13)).toEqual(['archive', 'snooze', 'remind', 'trash', 'read', 'important', 'vip', 'vip-domain', 'move-to-split', 'select', 'undo', 'reply', 'reply-all'])
+    expect(list.slice(0, 14)).toEqual(['archive', 'snooze', 'remind', 'trash', 'read', 'important', 'vip', 'vip-domain', 'mute', 'move-to-split', 'select', 'undo', 'reply', 'reply-all'])
   })
 
   it('adds the reading commands for an open thread, stepping only with two messages', () => {
@@ -44,7 +44,7 @@ describe('emailCommands', () => {
 
   it('acts on a pick, says how many, and offers select all and clear', () => {
     const cmds = emailCommands({ ...base, hasTarget: true, picked: 3, listRows: 9, targetPicked: true }, true)
-    expect(cmds.slice(0, 9).map((c) => c.id)).toEqual(['archive', 'snooze', 'trash', 'read', 'important', 'vip', 'select-clear', 'select', 'select-all'])
+    expect(cmds.slice(0, 10).map((c) => c.id)).toEqual(['archive', 'snooze', 'trash', 'read', 'important', 'vip', 'mute', 'select-clear', 'select', 'select-all'])
     expect(cmds.find((c) => c.id === 'archive')?.label).toBe('Archive 3 selected')
     expect(cmds.find((c) => c.id === 'select')?.label).toBe('Deselect conversation')
     expect(cmds.find((c) => c.id === 'select-all')?.run).toEqual({ keys: [{ key: 'a', mod: true }], in: 'list' })
@@ -88,6 +88,18 @@ describe('emailCommands', () => {
     expect(label({ targetVipDomain: true }, 'vip-domain')).toBe('Remove sender’s domain from VIPs')
     expect(emailCommands({ ...base, hasTarget: true }, true).find((c) => c.id === 'vip-domain')?.run)
       .toEqual({ keys: [{ key: 'V', shift: true }], in: 'list' })
+  })
+
+  it('offers mute (flipping to unmute) and, with a List-Unsubscribe, unsubscribe by Shift+U (2026-12-20)', () => {
+    const find = (ctx: Partial<EmailCommandContext>, id: string) =>
+      emailCommands({ ...base, hasTarget: true, ...ctx }, true).find((c) => c.id === id)
+    expect(find({}, 'mute')?.label).toBe('Mute thread')
+    expect(find({ targetMuted: true }, 'mute')?.label).toBe('Unmute thread')
+    expect(find({}, 'mute')?.run).toEqual({ keys: [{ key: 'M', shift: true }], in: 'list' })
+    expect(find({}, 'unsubscribe')).toBeUndefined()
+    expect(find({ targetUnsubscribe: true }, 'unsubscribe')?.run).toEqual({ keys: [{ key: 'U', shift: true }], in: 'list' })
+    expect(find({ picked: 3 }, 'mute')?.label).toBe('Mute 3 selected')
+    expect(find({ inDrafts: true, targetUnsubscribe: true }, 'unsubscribe')).toBeUndefined()
   })
 
   it('badges the keys as pressed', () => {

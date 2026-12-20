@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Archive, Bell, BellOff, BellRing, Bold, BookUser, Check, CheckCheck, Clock, FileText, Forward, Italic, Link as LinkIcon, List, ListOrdered, Mail, Paperclip, Quote, Redo2, RefreshCw, Reply, ReplyAll, Send, SlidersHorizontal, Sparkles, SquarePen, Star, StarOff, Strikethrough, Trash2, Undo2, X } from 'lucide-react'
+import { Archive, Bell, BellOff, BellRing, Bold, BookUser, Check, CheckCheck, Clock, FileText, Forward, Italic, Link as LinkIcon, List, ListOrdered, Mail, MailX, Paperclip, Quote, Redo2, RefreshCw, Reply, ReplyAll, Send, SlidersHorizontal, Sparkles, SquarePen, Star, StarOff, Strikethrough, Trash2, Undo2, X } from 'lucide-react'
 import { useEditor, EditorContent, type Editor } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import Link from '@tiptap/extension-link'
@@ -7,6 +7,7 @@ import Placeholder from '@tiptap/extension-placeholder'
 import type { blocks } from '@x/shared'
 import { cn } from '@/lib/utils'
 import { toast } from '@/components/kit/toast'
+import { threadUnsubscribeTarget } from '@x/shared/src/email-unsubscribe.js'
 import { formatSnoozeTime } from '@/lib/email-snooze'
 import { scheduleOptions } from '@/lib/email-schedule'
 import { choiceFromPick, reminderChipLabel, reminderOptions, reminderTime, type ReminderChoice, type ReminderTrigger } from '@/lib/email-reminders'
@@ -2362,6 +2363,9 @@ export function ThreadDetail({
   labels = BUILTIN_LABELS,
   onOpenNote,
   onReminder,
+  muted,
+  onUnsubscribe,
+  onToggleMute,
 }: {
   thread: GmailThread
   onClose: () => void
@@ -2378,6 +2382,11 @@ export function ThreadDetail({
   labels?: EmailLabelInfo[]
   /** Opens a knowledge note (workspace-relative path); enables the people strip. */
   onOpenNote?: (path: string) => void
+  /** Muted (2026-12-20): a banner says so, with Unmute. */
+  muted?: boolean
+  /** Shift+U's button, shown when the thread carries List-Unsubscribe. */
+  onUnsubscribe?: () => void
+  onToggleMute?: () => void
 }) {
   const [composeMode, setComposeMode] = useState<ComposeMode | null>(null)
   const [selfEmail, setSelfEmail] = useState<string>('')
@@ -2394,6 +2403,7 @@ export function ThreadDetail({
   const messageRefs = useRef<Array<HTMLDivElement | null>>([])
   // Every file in the thread, in order, and the one the preview shows (null: closed).
   const attachmentList = useMemo(() => threadAttachments(thread.messages), [thread.messages])
+  const hasUnsubscribe = useMemo(() => threadUnsubscribeTarget(thread.messages) !== null, [thread.messages])
   // Replies queued in the outbox show under the thread's messages, as sent.
   const outbox = useOutbox()
   const queuedHere = useMemo(() => outboxForThread(outbox?.items ?? [], thread.threadId), [outbox?.items, thread.threadId])
@@ -2616,6 +2626,20 @@ export function ThreadDetail({
       </div>
 
       <div className="gmail-thread-body">
+        {muted && onToggleMute && (
+          <div className="gmail-reminder-banner" role="status">
+            <BellOff className="size-4 shrink-0" />
+            <span className="min-w-0 flex-1 truncate">This conversation is muted. New replies skip the inbox.</span>
+            <Button type="button" variant="outline" size="xs" onClick={onToggleMute} tooltip="Shift+M">Unmute</Button>
+          </div>
+        )}
+        {!muted && onUnsubscribe && hasUnsubscribe && (
+          <div className="gmail-reminder-banner" role="note">
+            <MailX className="size-4 shrink-0" />
+            <span className="min-w-0 flex-1 truncate">From a mailing list.</span>
+            <Button type="button" variant="outline" size="xs" onClick={onUnsubscribe} tooltip="Shift+U">Unsubscribe</Button>
+          </div>
+        )}
         {onReminder && (thread.reminderDueAt || thread.reminderAt) && (
           <ReminderBanner
             thread={thread}
@@ -2783,6 +2807,9 @@ const ThreadRow = memo(function ThreadRow({
   onComposingChange,
   onOpenNote,
   onReminder,
+  muted,
+  onUnsubscribe,
+  onToggleMute,
 }: {
   thread: GmailThread
   isSelected: boolean
@@ -2826,6 +2853,10 @@ const ThreadRow = memo(function ThreadRow({
   onOpenNote?: (path: string) => void
   /** Follow-up reminders, forwarded to ThreadDetail's banner. */
   onReminder?: (thread: GmailThread, action: 'edit' | 'dismiss') => void
+  /** Unsubscribe and mute (2026-12-20), forwarded to ThreadDetail's banners. */
+  muted?: boolean
+  onUnsubscribe?: (thread: GmailThread) => void
+  onToggleMute?: (threadId: string) => void
 }) {
   const latest = latestMessage(thread)
   const isUnread = thread.unread === true
@@ -2945,6 +2976,9 @@ const ThreadRow = memo(function ThreadRow({
           labels={labels}
           onOpenNote={onOpenNote}
           onReminder={onReminder}
+          muted={muted}
+          onUnsubscribe={onUnsubscribe ? () => onUnsubscribe(thread) : undefined}
+          onToggleMute={onToggleMute ? () => onToggleMute(thread.threadId) : undefined}
         />
       )}
     </div>
@@ -3263,6 +3297,18 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
   const [pickedIds, setPickedIds] = useState<ReadonlySet<string>>(() => new Set())
   // The last row picked by hand, where a Shift+click range starts.
   const pickAnchorRef = useRef<string | null>(null)
+  // Muted threads (2026-12-20, core email/mute.ts): their ids, for the
+  // banner and the Shift+M toggle on a thread opened from search or All mail.
+  const [mutedIds, setMutedIds] = useState<ReadonlySet<string>>(() => new Set())
+  const mutedIdsRef = useRef(mutedIds)
+  useLayoutEffect(() => { mutedIdsRef.current = mutedIds }, [mutedIds])
+  useEffect(() => {
+    let cancelled = false
+    window.ipc.invoke('gmail:getMutedIds', {})
+      .then((res) => { if (!cancelled) setMutedIds(new Set(res.threadIds ?? [])) })
+      .catch((err) => console.warn('[Email] muted list failed:', err))
+    return () => { cancelled = true }
+  }, [])
   const loadSnoozed = useCallback(async () => {
     try {
       const res = await window.ipc.invoke('gmail:getSnoozed', {})
@@ -3690,10 +3736,17 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
   // `z` or the toast's Undo can bring the row back. Held rows stay in state,
   // hidden by pendingThreadIds, so undo restores them where they were.
   const commitThreadAction = useCallback(async (action: PendingThreadAction) => {
-    const verb = action.kind === 'archive' ? 'Archive' : action.kind === 'snooze' ? 'Snooze' : 'Delete'
+    const verb = action.kind === 'archive' ? 'Archive' : action.kind === 'snooze' ? 'Snooze' : action.kind === 'mute' ? 'Mute' : 'Delete'
     try {
       const result = action.kind === 'snooze'
         ? await window.ipc.invoke('gmail:snoozeThread', { threadId: action.threadId, until: action.until ?? '' })
+        // Mute is recorded first, so a failed archive still keeps it out of the inbox.
+        : action.kind === 'mute'
+        ? await window.ipc.invoke('gmail:muteThread', { threadId: action.threadId }).then((muted) => {
+          if (!muted.ok) return muted
+          setMutedIds((prev) => new Set(prev).add(action.threadId))
+          return window.ipc.invoke('gmail:archiveThread', { threadId: action.threadId })
+        })
         : await window.ipc.invoke(
           action.kind === 'archive' ? 'gmail:archiveThread' : 'gmail:trashThread',
           { threadId: action.threadId },
@@ -3754,7 +3807,7 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
     return true
   }, [pendingActions])
 
-  const holdThreadAction = useCallback(async (threadId: string, kind: ThreadActionKind, until?: Date) => {
+  const holdThreadAction = useCallback(async (threadId: string, kind: ThreadActionKind, until?: Date, notice?: string) => {
     if (pendingActions.has(threadId)) return
     const wasOpen = selectedThreadIdRef.current === threadId
     const next = wasOpen ? neighbourAfterRemoval(visibleListRef.current, threadId) : null
@@ -3767,9 +3820,10 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
       else setSelectedThreadId(null)
     }
     pendingActions.add({ threadId, kind, wasOpen, until: until?.toISOString() })
-    const message = kind === 'archive' ? 'Archived'
+    const message = notice ?? (kind === 'archive' ? 'Archived'
       : kind === 'snooze' && until ? `Snoozed until ${formatSnoozeTime(until, new Date())}`
-      : 'Moved to trash'
+      : kind === 'mute' ? 'Muted. Replies will skip the inbox'
+      : 'Moved to trash')
     toast(message, {
       id: UNDO_TOAST_ID,
       duration: UNDO_WINDOW_MS,
@@ -3810,6 +3864,7 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
     const what = conversations(ids.length)
     const message = kind === 'archive' ? `Archived ${what}`
       : kind === 'snooze' && until ? `Snoozed ${what} until ${formatSnoozeTime(until, new Date())}`
+      : kind === 'mute' ? `Muted ${what}`
       : `Moved ${what} to trash`
     toast(message, {
       id: UNDO_TOAST_ID,
@@ -3820,6 +3875,54 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
 
   const archiveThreadAction = useCallback((threadId: string) => holdThreadAction(threadId, 'archive'), [holdThreadAction])
   const trashThreadAction = useCallback((threadId: string) => holdThreadAction(threadId, 'trash'), [holdThreadAction])
+
+  // Shift+M (2026-12-20): mute archives with undo like `e`; on a muted thread
+  // it unmutes at once, and the thread comes back with its next reply.
+  const toggleMuteAction = useCallback(async (threadId: string) => {
+    if (!mutedIdsRef.current.has(threadId)) {
+      await holdThreadAction(threadId, 'mute')
+      return
+    }
+    try {
+      const res = await window.ipc.invoke('gmail:unmuteThread', { threadId })
+      if (!res.ok) throw new Error(res.error ?? 'unknown error')
+      setMutedIds((prev) => {
+        const next = new Set(prev)
+        next.delete(threadId)
+        return next
+      })
+      toast('Unmuted. New replies will come to the inbox.')
+    } catch (err) {
+      toast.error(`Unmute failed: ${err instanceof Error ? err.message : String(err)}`)
+    }
+  }, [holdThreadAction])
+
+  // Shift+U (2026-12-20): core unsubscribes (one-click POST, else a mail to
+  // the list, else the sender's page, opened here), then the thread archives
+  // with undo. Undo brings the thread back; the unsubscribe has already gone.
+  const unsubscribeAction = useCallback(async (thread: GmailThread) => {
+    if (!threadUnsubscribeTarget(thread.messages)) {
+      toast('This conversation has no unsubscribe link.')
+      return
+    }
+    const loadingId = toast.loading('Unsubscribing…')
+    try {
+      const res = await window.ipc.invoke('gmail:unsubscribe', { threadId: thread.threadId })
+      toast.dismiss(loadingId)
+      if (!res.ok) {
+        toast.error(`Unsubscribe failed: ${res.error ?? 'unknown error'}`)
+        return
+      }
+      if (res.method === 'browser' && res.url) window.open(res.url, '_blank', 'noopener')
+      const notice = res.method === 'one-click' ? 'Unsubscribed and archived'
+        : res.method === 'mailto' ? 'Unsubscribe email sent. Archived'
+        : 'Finish unsubscribing in your browser. Archived'
+      await holdThreadAction(thread.threadId, 'archive', undefined, notice)
+    } catch (err) {
+      toast.dismiss(loadingId)
+      toast.error(`Unsubscribe failed: ${err instanceof Error ? err.message : String(err)}`)
+    }
+  }, [holdThreadAction])
   const openSnoozePicker = useCallback((threadId: string) => {
     const already = snoozedRef.current.find((t) => t.threadId === threadId)
     setSnoozeTarget({ threadId, snoozedUntil: already?.snoozedUntil })
@@ -4922,7 +5025,7 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
           return
         }
         // With rows picked, the triage keys act on all of them.
-        if (pickedRows.length > 0 && ['e', '#', 'h', 'u', 'i', 'v', 'V'].includes(e.key)) {
+        if (pickedRows.length > 0 && ['e', '#', 'h', 'u', 'i', 'v', 'V', 'M', 'U'].includes(e.key)) {
           e.preventDefault()
           const ids = pickedRows.map((t) => t.threadId)
           if (e.key === 'e') void holdBatchAction(ids, 'archive')
@@ -4931,6 +5034,8 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
           else if (e.key === 'u') batchMarkReadAction(pickedRows)
           else if (e.key === 'i') void batchImportanceAction(pickedRows)
           else if (e.key === 'v') void batchVipAction(pickedRows)
+          else if (e.key === 'M') void holdBatchAction(ids, 'mute')
+          else if (e.key === 'U') toast('Shift+U unsubscribes one conversation at a time. Press Esc, then Shift+U on one thread.')
           else toast('Shift+V works on one sender’s domain at a time. Press Esc, then Shift+V on one thread.')
           return
         }
@@ -4991,6 +5096,18 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
           setMoveTarget(target)
           return
         }
+        case 'U':
+        case 'M': {
+          // Unsubscribe / mute (2026-12-20): the open thread, else the cursor.
+          if (listMode === 'drafts') return
+          const open = selectedThreadId ? visibleList.find((t) => t.threadId === selectedThreadId) : undefined
+          const target = open ?? (focusedIndex >= 0 ? visibleList[focusedIndex] : undefined)
+          if (!target) return
+          e.preventDefault()
+          if (e.key === 'U') void unsubscribeAction(target)
+          else void toggleMuteAction(target.threadId)
+          return
+        }
         case 'v':
         case 'V': {
           if (listMode === 'drafts') return
@@ -5030,7 +5147,7 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
     archiveThreadAction, trashThreadAction, setImportanceAction, important.threads,
     undoLastThreadAction, openSnoozePicker, selectRail, openDraft, toggleVipAction, inboxFilter, openReminderPicker,
     pickedIds, pickedRows, holdBatchAction, batchMarkReadAction, batchImportanceAction, batchVipAction,
-    tabs, activeSplit, archiveSplitAction, selfEmail,
+    tabs, activeSplit, archiveSplitAction, selfEmail, unsubscribeAction, toggleMuteAction,
   ])
 
   // ── Command palette (Mod+K) ─────────────────────────────────────────────────
@@ -5061,6 +5178,8 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
         targetUnread: target?.unread === true,
         targetVip: Boolean(target && (vips ?? []).includes(vipCandidate(target, selfEmail))),
         targetVipDomain: Boolean(target && (vips ?? []).includes(`@${domainOf(vipCandidate(target, selfEmail))}`)),
+        targetUnsubscribe: Boolean(target && threadUnsubscribeTarget(target.messages)),
+        targetMuted: Boolean(target && mutedIds.has(target.threadId)),
         threadOpen: Boolean(open),
         threadMessages: open?.messages.length ?? 0,
         threadAttachments: open ? threadAttachments(open.messages).length : 0,
@@ -5091,7 +5210,7 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
     paletteCommands, snoozeTarget, reminderTarget, helpOpen, settingsOpen, instructionsOpen, selectedThreadId, focusedThreadId,
     visibleList, rowIdOf, important.threads, activeThreadComposing, composeOpen, editingDraft, editingOutbox, listMode, pendingActions,
     vips, selfEmail, reminders, pickedRows, pickedIds, outbox.length, retryAllOutbox,
-    tabs, shownSplits, activeSplit, query,
+    tabs, shownSplits, activeSplit, query, mutedIds,
   ])
 
   // The split commands that open a dialog rather than replay a key (lib/email-commands).
@@ -5194,6 +5313,14 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
   const toggleVipActionStable = useCallback((threadId: string, scope: 'sender' | 'domain') => {
     void toggleVipActionRef.current(threadId, scope)
   }, [])
+  const unsubscribeActionRef = useRef(unsubscribeAction)
+  const toggleMuteActionRef = useRef(toggleMuteAction)
+  useLayoutEffect(() => {
+    unsubscribeActionRef.current = unsubscribeAction
+    toggleMuteActionRef.current = toggleMuteAction
+  }, [unsubscribeAction, toggleMuteAction])
+  const unsubscribeStable = useCallback((thread: GmailThread) => { void unsubscribeActionRef.current(thread) }, [])
+  const toggleMuteStable = useCallback((threadId: string) => { void toggleMuteActionRef.current(threadId) }, [])
 
   const renderRow = (
     thread: GmailThread,
@@ -5240,6 +5367,9 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
         onComposingChange={setActiveThreadComposing}
         onOpenNote={onOpenNote}
         onReminder={onReminderStable}
+        muted={mutedIds.has(thread.threadId)}
+        onUnsubscribe={unsubscribeStable}
+        onToggleMute={toggleMuteStable}
       />
     )
   }

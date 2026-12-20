@@ -160,6 +160,8 @@ import { getRowboatConfig } from '@x/core/dist/config/rowboat.js';
 import { runLiveNoteAgent } from '@x/core/dist/knowledge/live-note/runner.js';
 import { listImportantThreads, listEverythingElseThreads, listSnoozedThreads, listSplitThreadIds, listReminderThreads, saveMessageBodyHeight, setThreadImportance, setThreadCategory } from '@x/core/dist/knowledge/email/store.js';
 import { snoozeThread, unsnoozeThread } from '@x/core/dist/knowledge/email/snooze.js';
+import { muteThread, unmuteThread, listMutedThreadIds } from '@x/core/dist/knowledge/email/mute.js';
+import { unsubscribeFromThread } from '@x/core/dist/knowledge/email/unsubscribe.js';
 import { remindOnThread, clearReminder } from '@x/core/dist/knowledge/email/reminders.js';
 import { listSnippets, saveSnippet, deleteSnippet } from '@x/core/dist/knowledge/email/snippets.js';
 import { listVips, setVip } from '@x/core/dist/knowledge/email/vip.js';
@@ -1431,6 +1433,18 @@ export function setupIpcHandlers() {
     },
     'gmail:getSnoozed': async () => {
       return { threads: listSnoozedThreads() };
+    },
+    'gmail:muteThread': async (_event, args) => {
+      return muteThread(args.threadId);
+    },
+    'gmail:unmuteThread': async (_event, args) => {
+      return unmuteThread(args.threadId);
+    },
+    'gmail:getMutedIds': async () => {
+      return { threadIds: listMutedThreadIds() };
+    },
+    'gmail:unsubscribe': async (_event, args) => {
+      return unsubscribeFromThread(args.threadId, { send: sendThreadReply });
     },
     'gmail:setReminder': async (_event, args) => {
       return remindOnThread(args.threadId, { remindAt: args.remindAt, trigger: args.trigger, thread: args.thread, sent: args.sent });

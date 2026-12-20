@@ -51,6 +51,7 @@ import type {
 } from './email/provider.js';
 import { searchSentContacts, warmSentContacts } from './gmail_sent_contacts.js';
 import { sendFailure } from './email/send-errors.js';
+import { rearchiveMutedThreads } from './email/mute.js';
 
 // Back-compat re-exports: this module historically owned the whole email
 // store. The provider-independent pieces now live in email/store.ts; existing
@@ -145,6 +146,8 @@ function notifyNewEmails(threads: SyncedThread[]): void {
 }
 
 async function publishGmailSyncEvent(threads: SyncedThread[]): Promise<void> {
+    // A reply puts a muted thread back in INBOX; take it out again (mute.ts).
+    await rearchiveMutedThreads(threads.map((t) => t.threadId), archiveThread);
     await publishEmailSyncEvent(threads);
 }
 
@@ -491,6 +494,8 @@ async function parseThreadSnapshot(
             unread: msg.labelIds?.includes('UNREAD') ?? false,
             bodyHeight: msg.id ? heightCarryover.get(msg.id) : undefined,
             messageIdHeader: headerValue(headers, 'Message-ID') || headerValue(headers, 'Message-Id') || undefined,
+            listUnsubscribe: headerValue(headers, 'List-Unsubscribe') || undefined,
+            listUnsubscribePost: headerValue(headers, 'List-Unsubscribe-Post') || undefined,
             attachments: attachments.length > 0 ? attachments : undefined,
             isDraft,
         };
