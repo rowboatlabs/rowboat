@@ -7,7 +7,7 @@ import path from "path";
 process.env.ROWBOAT_WORKDIR = fs.mkdtempSync(path.join(os.tmpdir(), "x-email-mute-test-"));
 // Enter through sync_gmail to resolve the store import cycle (see snooze.test).
 await import("../sync_gmail.js");
-const { muteThread, unmuteThread, readMutes, isThreadMuted, listMutedThreadIds, rearchiveMutedThreads, MUTE_FILE } = await import("./mute.js");
+const { muteThread, unmuteThread, readMutes, isThreadMuted, listMutedThreadIds, rearchiveMutedThreads, listMutedThreads, unmuteDirectlyAddressed, directlyAddressed, headerAddresses, MUTE_FILE } = await import("./mute.js");
 const { CACHE_DIR, listInboxPage, listCategoryThreadIds, writeCachedSnapshot } = await import("./store.js");
 const { unsubscribeFromThread } = await import("./unsubscribe.js");
 
@@ -58,10 +58,60 @@ describe("mute store", () => {
     it("archives again only the muted threads a sync brought back", async () => {
         muteThread("m");
         const archive = vi.fn(async (id: string) => (id === "m" ? { ok: true } : { ok: false, error: "no" }));
-        expect(await rearchiveMutedThreads(["m", "n"], archive)).toEqual(["m"]);
+        const noSelf = { accountEmail: async () => null, cached: () => undefined };
+        expect(await rearchiveMutedThreads(["m", "n"], archive, noSelf)).toEqual(["m"]);
         expect(archive).toHaveBeenCalledTimes(1);
         const failing = vi.fn(async () => { throw new Error("offline"); });
-        expect(await rearchiveMutedThreads(["m"], failing)).toEqual([]);
+        expect(await rearchiveMutedThreads(["m"], failing, noSelf)).toEqual([]);
+    });
+});
+
+describe("Muted view and direct-address unmute (2026-12-20, g m)", () => {
+    const mutedAt = "2026-12-20T05:00:00.000Z";
+    const later = "2026-12-20T06:00:00.000Z";
+    const self = "me@acme.com";
+    const snap = (messages: Array<Record<string, unknown>>) => ({ threadId: "t", threadUrl: "https://x/t", subject: "s", messages } as never);
+
+    it("keeps a copy on mute and lists muted threads newest-muted first, after the cache is gone", () => {
+        writeThread("old");
+        writeThread("new");
+        muteThread("old", Date.parse("2026-12-20T04:00:00Z"));
+        muteThread("new", Date.parse("2026-12-20T05:00:00Z"));
+        muteThread("nocopy", Date.parse("2026-12-20T05:30:00Z"));
+        expect(readMutes().old?.snapshot?.threadId).toBe("old");
+        fs.rmSync(CACHE_DIR, { recursive: true, force: true });
+        const listed = listMutedThreads();
+        expect(listed.map((t) => t.threadId)).toEqual(["new", "old"]);
+        expect(listed.every((t) => t.muted)).toBe(true);
+    });
+
+    it("reads addresses out of To headers", () => {
+        expect(headerAddresses('"Ana, B" <Ana@x.com>, bob@y.com; <c@z.io>')).toEqual(["ana@x.com", "bob@y.com", "c@z.io"]);
+        expect(headerAddresses(undefined)).toEqual([]);
+    });
+
+    it("counts only later mail from someone else with the user in To:", () => {
+        const to = (extra: Record<string, unknown>) => snap([{ from: "ana@x.com", to: "Me <ME@acme.com>", date: later, ...extra }]);
+        expect(directlyAddressed(to({}), mutedAt, self)).toBe(true);
+        expect(directlyAddressed(to({ date: "2026-12-20T04:00:00Z" }), mutedAt, self)).toBe(false);
+        expect(directlyAddressed(to({ to: "list@x.com", cc: self }), mutedAt, self)).toBe(false);
+        expect(directlyAddressed(to({ from: self }), mutedAt, self)).toBe(false);
+        expect(directlyAddressed(to({ isDraft: true }), mutedAt, self)).toBe(false);
+        expect(directlyAddressed(to({}), mutedAt, null)).toBe(false);
+    });
+
+    it("unmutes a thread mailed To: the user, and the re-archive leaves it in the inbox", async () => {
+        muteThread("direct", Date.parse(mutedAt));
+        muteThread("cc", Date.parse(mutedAt));
+        const cached = (id: string) => snap(id === "direct"
+            ? [{ from: "ana@x.com", to: self, date: later }]
+            : [{ from: "ana@x.com", to: "list@x.com", cc: self, date: later }]);
+        const deps = { accountEmail: async () => self, cached };
+        const archive = vi.fn(async () => ({ ok: true }));
+        expect(await rearchiveMutedThreads(["direct", "cc"], archive, deps)).toEqual(["cc"]);
+        expect(isThreadMuted("direct")).toBe(false);
+        expect(isThreadMuted("cc")).toBe(true);
+        expect(await unmuteDirectlyAddressed(["cc"], deps)).toEqual([]);
     });
 });
 

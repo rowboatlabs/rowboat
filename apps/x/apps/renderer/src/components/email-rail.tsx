@@ -1,5 +1,5 @@
 import { SecondaryRailToggle } from '@/components/secondary-rail-toggle'
-import { AlarmClock, BellRing, Crown, Inbox, Mail, PenLine, Send, Sparkles, Star, Tag } from 'lucide-react'
+import { AlarmClock, BellOff, BellRing, Crown, Inbox, Mail, PenLine, Send, Sparkles, Star, Tag } from 'lucide-react'
 import type { InboxFilter } from '@/lib/email-views'
 import { cn } from '@/lib/utils'
 import { RowButton } from '@/components/kit/button'
@@ -23,11 +23,12 @@ export type EmailRailSelection =
     | { kind: 'snoozed' }
     | { kind: 'reminders' }
     | { kind: 'outbox' }
+    | { kind: 'muted' }
     | { kind: 'drafts' }
     | { kind: 'split'; id: string }
 
 export function EmailRail({
-    view, inboxFilter, otherCategory, categoryCounts, labels, draftCount, replyReadyCount, vipUnreadCount = 0, snoozedCount = 0, reminderCount = 0, outboxCount = 0, open, onTogglePin, onSelect,
+    view, inboxFilter, otherCategory, categoryCounts, labels, draftCount, replyReadyCount, vipUnreadCount = 0, snoozedCount = 0, reminderCount = 0, outboxCount = 0, mutedCount = 0, open, onTogglePin, onSelect,
 }: {
     view: 'inbox' | 'drafts'
     inboxFilter: InboxFilter
@@ -47,6 +48,8 @@ export function EmailRail({
     reminderCount?: number
     /** Messages queued to send (core email/outbox.ts). The row shows only while there are some, or the view is open. */
     outboxCount?: number
+    /** Muted threads (core email/mute.ts, 2026-12-20): the Muted view, `g m`. */
+    mutedCount?: number
     open: boolean
     onTogglePin: () => void
     onSelect: (selection: EmailRailSelection) => void
@@ -131,6 +134,12 @@ export function EmailRail({
                         <Send className="size-3.5 shrink-0 text-muted-foreground" />,
                         'Outbox', outboxCount,
                         () => onSelect({ kind: 'outbox' }),
+                    )}
+                    {viewRow(
+                        inInbox && inboxFilter === 'muted',
+                        <BellOff className="size-3.5 shrink-0 text-muted-foreground" />,
+                        'Muted', mutedCount,
+                        () => onSelect({ kind: 'muted' }),
                     )}
                     {viewRow(
                         view === 'drafts',

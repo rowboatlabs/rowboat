@@ -131,6 +131,7 @@ export const RPC_CHANNELS = [
   'gmail:muteThread',
   'gmail:unmuteThread',
   'gmail:getMutedIds',
+  'gmail:getMuted',
   'gmail:unsubscribe',
   'gmail:setReminder',
   'gmail:clearReminder',

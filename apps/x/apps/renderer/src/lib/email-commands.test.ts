@@ -8,7 +8,7 @@ const ids = (ctx: Partial<EmailCommandContext>) => emailCommands({ ...base, ...c
 
 describe('emailCommands', () => {
   it('offers navigation, compose and search with no thread', () => {
-    expect(ids({})).toEqual(['manage-splits', 'go-inbox', 'go-vip', 'next-view', 'prev-view', 'go-snoozed', 'go-reminders', 'go-outbox', 'go-drafts', 'compose', 'search', 'app-search', 'help'])
+    expect(ids({})).toEqual(['manage-splits', 'go-inbox', 'go-vip', 'next-view', 'prev-view', 'go-snoozed', 'go-reminders', 'go-muted', 'go-outbox', 'go-drafts', 'compose', 'search', 'app-search', 'help'])
   })
 
   it('adds triage for a target and reply for an open thread', () => {

@@ -1,6 +1,6 @@
 import fs from 'fs';
 import { sendFailure } from './email/send-errors.js';
-import { rearchiveMutedThreads } from './email/mute.js';
+import { rearchiveMutedThreads, unmuteDirectlyAddressed } from './email/mute.js';
 import path from 'path';
 import crypto from 'crypto';
 import { WorkDir } from '../config/config.js';
@@ -920,6 +920,8 @@ async function deltaSync(deltaLink: string): Promise<void> {
         }
         // Notify for the delta-derived threads only — the older backfilled
         // threads merged below stay silent.
+        // Mail to the user directly unmutes a muted thread first, so it notifies (email/mute.ts).
+        await unmuteDirectlyAddressed(synced.map((t) => t.threadId));
         notifyNewEmailThreads(synced.map((t) => t.threadId));
         const backfilled = await backfillMissingRecentConversations(2);
         synced.push(...backfilled);

@@ -72,7 +72,7 @@ function prune(map: ReminderMap, nowMs: number): ReminderMap {
 
 // The listing's own stamps and the draft text, which are not the thread's.
 const DROPPED_FIELDS = [
-    'snoozedUntil', 'snoozeWokeAt', 'vip', 'reminderAt', 'reminderDueAt',
+    'snoozedUntil', 'snoozeWokeAt', 'vip', 'muted', 'reminderAt', 'reminderDueAt',
     'draft_response', 'gmail_draft', 'draftId', 'past_summary',
 ] as const;
 

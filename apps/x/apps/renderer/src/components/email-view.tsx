@@ -3302,13 +3302,23 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
   const [mutedIds, setMutedIds] = useState<ReadonlySet<string>>(() => new Set())
   const mutedIdsRef = useRef(mutedIds)
   useLayoutEffect(() => { mutedIdsRef.current = mutedIds }, [mutedIds])
-  useEffect(() => {
-    let cancelled = false
-    window.ipc.invoke('gmail:getMutedIds', {})
-      .then((res) => { if (!cancelled) setMutedIds(new Set(res.threadIds ?? [])) })
-      .catch((err) => console.warn('[Email] muted list failed:', err))
-    return () => { cancelled = true }
+  // The Muted view's rows (2026-12-20, `g m`), from each mute's kept copy.
+  // Reloaded with the ids whenever email_muted.json changes, which is also
+  // how a thread the sync unmuted (mail To: the user) leaves the view.
+  const [muted, setMuted] = useState<GmailThread[]>([])
+  const loadMuted = useCallback(async () => {
+    try {
+      const [ids, list] = await Promise.all([
+        window.ipc.invoke('gmail:getMutedIds', {}),
+        window.ipc.invoke('gmail:getMuted', {}),
+      ])
+      setMutedIds(new Set(ids.threadIds ?? []))
+      setMuted(list.threads ?? [])
+    } catch (err) {
+      console.warn('[Email] muted list failed:', err)
+    }
   }, [])
+  useEffect(() => { void loadMuted() }, [loadMuted])
   const loadSnoozed = useCallback(async () => {
     try {
       const res = await window.ipc.invoke('gmail:getSnoozed', {})
@@ -3757,6 +3767,7 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
         else analytics.emailTrashed()
         removeThreadFromState(action.threadId)
         if (action.kind === 'snooze') void loadSnoozed()
+        if (action.kind === 'mute') void loadMuted()
         // Archive or delete is "done" with a reminder that came due; a waiting
         // one stays, as archiving right after sending is the usual way.
         else void window.ipc.invoke('gmail:clearReminder', { threadId: action.threadId, onlyIfDue: true }).catch(() => { /* Best effort: it can be dismissed by hand */ })
@@ -3778,7 +3789,7 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
         return next
       })
     }
-  }, [removeThreadFromState, loadSnoozed])
+  }, [removeThreadFromState, loadSnoozed, loadMuted])
 
   const commitThreadActionRef = useRef(commitThreadAction)
   useLayoutEffect(() => { commitThreadActionRef.current = commitThreadAction }, [commitThreadAction])
@@ -3878,24 +3889,40 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
 
   // Shift+M (2026-12-20): mute archives with undo like `e`; on a muted thread
   // it unmutes at once, and the thread comes back with its next reply.
+  // Unmute (one, or every picked row in the Muted view): no undo, as muting
+  // again is one key away. The rows leave the Muted view at once.
+  const unmuteThreadsAction = useCallback(async (threadIds: string[]) => {
+    const failed: string[] = []
+    for (const threadId of threadIds) {
+      try {
+        const res = await window.ipc.invoke('gmail:unmuteThread', { threadId })
+        if (!res.ok) throw new Error(res.error ?? 'unknown error')
+      } catch (err) {
+        console.warn('[Email] unmute failed:', err)
+        failed.push(threadId)
+      }
+    }
+    const done = threadIds.filter((id) => !failed.includes(id))
+    setMutedIds((prev) => {
+      const next = new Set(prev)
+      for (const id of done) next.delete(id)
+      return next
+    })
+    setMuted((prev) => prev.filter((t) => !done.includes(t.threadId)))
+    setPickedIds(new Set())
+    if (failed.length > 0) toast.error(`Unmute failed for ${conversations(failed.length)}.`)
+    else if (done.length === 1) toast('Unmuted. New replies will come to the inbox.')
+    else toast(`Unmuted ${conversations(done.length)}. New replies will come to the inbox.`)
+    void loadMuted()
+  }, [loadMuted])
+
   const toggleMuteAction = useCallback(async (threadId: string) => {
     if (!mutedIdsRef.current.has(threadId)) {
       await holdThreadAction(threadId, 'mute')
       return
     }
-    try {
-      const res = await window.ipc.invoke('gmail:unmuteThread', { threadId })
-      if (!res.ok) throw new Error(res.error ?? 'unknown error')
-      setMutedIds((prev) => {
-        const next = new Set(prev)
-        next.delete(threadId)
-        return next
-      })
-      toast('Unmuted. New replies will come to the inbox.')
-    } catch (err) {
-      toast.error(`Unmute failed: ${err instanceof Error ? err.message : String(err)}`)
-    }
-  }, [holdThreadAction])
+    await unmuteThreadsAction([threadId])
+  }, [holdThreadAction, unmuteThreadsAction])
 
   // Shift+U (2026-12-20): core unsubscribes (one-click POST, else a mail to
   // the list, else the sender's page, opened here), then the thread archives
@@ -4250,7 +4277,9 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
       if (event.type !== 'moved' && event.type !== 'bulkChanged' && event.path === 'email_reminders.json') void loadReminders()
       // email_outbox.json changes as the drain loop sends, retries or gives up.
       if (event.type !== 'moved' && event.type !== 'bulkChanged' && event.path === 'email_outbox.json') void loadOutbox()
-      const matches = (p: string) => p.startsWith('inbox_lists/') || p === 'email_snoozes.json' || p === 'email_reminders.json'
+      // email_muted.json: a mute, an unmute, or the sync unmuting mail sent To: the user.
+      if (event.type !== 'moved' && event.type !== 'bulkChanged' && event.path === 'email_muted.json') void loadMuted()
+      const matches = (p: string) => p.startsWith('inbox_lists/') || p === 'email_snoozes.json' || p === 'email_reminders.json' || p === 'email_muted.json'
       switch (event.type) {
         case 'created':
         case 'changed':
@@ -4269,7 +4298,7 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
       cleanup()
       if (reloadDebounceRef.current) clearTimeout(reloadDebounceRef.current)
     }
-  }, [triggerLiveReload, loadScheduled, loadReminders, loadOutbox])
+  }, [triggerLiveReload, loadScheduled, loadReminders, loadOutbox, loadMuted])
 
   // When the user closes the open thread or the compose-new modal, if updates
   // arrived while it was open, flush them now.
@@ -4334,6 +4363,7 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
   const visibleOther = useMemo(() => filterThreads(other.threads), [other.threads, filterThreads])
   const visibleDrafts = useMemo(() => filterThreads(drafts), [drafts, filterThreads])
   const visibleSnoozed = useMemo(() => filterThreads(snoozed), [snoozed, filterThreads])
+  const visibleMuted = useMemo(() => filterThreads(muted), [muted, filterThreads])
   const visibleReminders = useMemo(() => filterThreads(reminders), [reminders, filterThreads])
   // Instant search (2026-12-18): the loaded inbox, ranked on every keystroke
   // (lib/email-instant-search), with the full-mailbox results for the same
@@ -4702,11 +4732,12 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
     if (inboxFilter === 'reply-ready') return visibleReplyReady
     if (inboxFilter === 'snoozed') return visibleSnoozed
     if (inboxFilter === 'reminders') return visibleReminders
+    if (inboxFilter === 'muted') return visibleMuted
     // Outbox rows are queued messages, not threads: nothing for j/k to walk.
     if (inboxFilter === 'outbox') return []
     // A split view whose split was deleted or turned off shows nothing rather than everything.
     return inboxViewRows(inboxFilter, { needsYou: visibleNeedsYou, waiting: visibleWaiting, other: visibleOther, isVip: isVipThread, splitOf: splitOfThread })
-  }, [query, visibleSearchResults, view, inboxFilter, visibleDrafts, visibleReplyReady, visibleSnoozed, visibleReminders, visibleNeedsYou, visibleWaiting, visibleOther, isVipThread, splitOfThread])
+  }, [query, visibleSearchResults, view, inboxFilter, visibleDrafts, visibleReplyReady, visibleSnoozed, visibleReminders, visibleMuted, visibleNeedsYou, visibleWaiting, visibleOther, isVipThread, splitOfThread])
 
   // A pick only covers rows on screen: archived, filtered-out or other-view
   // rows drop out of it, and Drafts can't be picked.
@@ -4733,6 +4764,7 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
   // Reminders the same way: a due one comes back on top when its time comes.
   useEffect(() => { void loadReminders() }, [loadReminders])
   useEffect(() => { if (inboxFilter === 'reminders') void loadReminders() }, [inboxFilter, loadReminders])
+  useEffect(() => { if (inboxFilter === 'muted') void loadMuted() }, [inboxFilter, loadMuted])
   const nextWakeMs = useMemo(() => {
     const times = [
       ...snoozed.map((t) => Date.parse(t.snoozedUntil ?? '')),
@@ -4937,7 +4969,7 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
         gPendingRef.current = 0
         // g s (2026-12-18) joins g i and g d. Each goes through the rail's
         // own selection, so g i also leaves a Snoozed or category filter.
-        const goTo = { i: 'all', d: 'drafts', s: 'snoozed', v: 'vip', r: 'reminders', o: 'outbox' } as const
+        const goTo = { i: 'all', d: 'drafts', s: 'snoozed', v: 'vip', r: 'reminders', o: 'outbox', m: 'muted' } as const
         if (e.key in goTo) {
           e.preventDefault()
           setQuery('')
@@ -5034,7 +5066,8 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
           else if (e.key === 'u') batchMarkReadAction(pickedRows)
           else if (e.key === 'i') void batchImportanceAction(pickedRows)
           else if (e.key === 'v') void batchVipAction(pickedRows)
-          else if (e.key === 'M') void holdBatchAction(ids, 'mute')
+          // All picked rows muted (the Muted view): Shift+M unmutes them all.
+          else if (e.key === 'M') void (ids.every((id) => mutedIdsRef.current.has(id)) ? unmuteThreadsAction(ids) : holdBatchAction(ids, 'mute'))
           else if (e.key === 'U') toast('Shift+U unsubscribes one conversation at a time. Press Esc, then Shift+U on one thread.')
           else toast('Shift+V works on one sender’s domain at a time. Press Esc, then Shift+V on one thread.')
           return
@@ -5147,7 +5180,7 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
     archiveThreadAction, trashThreadAction, setImportanceAction, important.threads,
     undoLastThreadAction, openSnoozePicker, selectRail, openDraft, toggleVipAction, inboxFilter, openReminderPicker,
     pickedIds, pickedRows, holdBatchAction, batchMarkReadAction, batchImportanceAction, batchVipAction,
-    tabs, activeSplit, archiveSplitAction, selfEmail, unsubscribeAction, toggleMuteAction,
+    tabs, activeSplit, archiveSplitAction, selfEmail, unsubscribeAction, toggleMuteAction, unmuteThreadsAction,
   ])
 
   // ── Command palette (Mod+K) ─────────────────────────────────────────────────
@@ -5441,6 +5474,7 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
         vipUnreadCount={vipUnreadCount}
         snoozedCount={snoozed.length}
         reminderCount={reminders.length}
+        mutedCount={muted.length}
         outboxCount={outbox.length}
         open={railOpen}
         onTogglePin={toggleRail}
@@ -5551,6 +5585,21 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
           </div>
         ) : inboxFilter === 'outbox' ? (
           <OutboxList onRetryAll={() => { void retryAllOutbox() }} />
+        ) : inboxFilter === 'muted' ? (
+          <div className="gmail-list" aria-label="Muted">
+            <section className="gmail-section">
+              <div className="gmail-list-header">
+                <span>Muted</span>
+                <span>{visibleMuted.length} thread{visibleMuted.length === 1 ? '' : 's'}</span>
+              </div>
+              {visibleMuted.length === 0 ? (
+                <div className="gmail-caughtup">Nothing muted. Press Shift+M on a thread to keep its replies out of the inbox.</div>
+              ) : (
+                <div className="gmail-caughtup">Replies stay out of the inbox. Mail sent To: you unmutes a thread. Shift+M unmutes; pick rows with x to unmute several.</div>
+              )}
+              {visibleMuted.map((t) => renderRow(t, null, 'Muted', true))}
+            </section>
+          </div>
         ) : inboxFilter === 'reminders' ? (
           <div className="gmail-list" aria-label="Reminders">
             <section className="gmail-section">
