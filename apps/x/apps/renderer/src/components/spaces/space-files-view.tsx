@@ -1,5 +1,5 @@
 import { useSpaceAccess } from '@/lib/spaces-access'
-import { PaneHeader } from '@/components/kit/page'
+import { Page } from '@/components/kit/page'
 import { useMemo, useRef, useState } from 'react'
 import { FileText, FolderPlus, ListTodo, MoreHorizontal, PenTool, Plus, Trash2, Upload, X } from 'lucide-react'
 import { spaces } from '@x/shared'
@@ -71,6 +71,7 @@ export function SpaceFilesView({ orgId, orgAddress, spaceId, entries, draftFolde
         while (f && !exists(f)) f = f.includes('/') ? f.slice(0, f.lastIndexOf('/')) : ''
         return f
     }, [asked, entries, draftFolders])
+    const liveFiles = entries.filter((e) => !e.state).length
     const items = useMemo(() => sortFolderItems(folderItems(entries, draftFolders, folder), sort), [entries, draftFolders, folder, sort])
 
     const openFolder = (next: string) => onSelect(next ? { kind: 'files', folder: next } : { kind: 'files' })
@@ -162,18 +163,23 @@ export function SpaceFilesView({ orgId, orgAddress, spaceId, entries, draftFolde
                 if (files.length > 0) onUploadFiles(files, folder)
             }}
         >
-            {/* The Files redesign (2026-12-20, Gagan in rowboat, "Linear inspired"): a slim bar
-                with the crumb at its left and the view's controls at its right, then the list
-                edge to edge, grouped into folders and files, in place of a page title over a card. */}
-            <PaneHeader size="split" className="gap-2 sm:px-6">
-                <FolderCrumbs folder={folder} onOpenFolder={openFolder} dropProps={drop.props} dropOver={drop.over} />
-                <div className="ml-auto flex shrink-0 items-center gap-1.5">
-                    <FilesLayoutSwitch value={layout} onChange={setLayout} />
-                    {/* Kept in gallery too, so the bar doesn't shift when the layout switches. */}
-                    <FilesDisplayMenu sort={sort} onSort={setSort} />
+            {/* The page's header stays as it was; under it the files redesign (2026-12-20, Gagan in
+                rowboat, "Linear inspired"): the crumb with the view's controls in one row, then a
+                list grouped into folders and files, in place of the tree beside a card table. */}
+            <Page label="Files" title="Files" count={liveFiles}
+                description="Docs, boards and uploads everyone in this space can open. Drop files anywhere here to upload."
+                toolbar={<>
+                    <FolderCrumbs folder={folder} onOpenFolder={openFolder} dropProps={drop.props} dropOver={drop.over} />
+                    <div className="ml-auto flex shrink-0 items-center gap-1.5">
+                        <FilesLayoutSwitch value={layout} onChange={setLayout} />
+                        {/* Kept in gallery too, so the row doesn't shift when the layout switches. */}
+                        <FilesDisplayMenu sort={sort} onSort={setSort} />
+                    </div>
+                </>}
+                actions={<>
                     <DropdownMenu>
                         <DropdownMenuTrigger asChild disabled={!writable}>
-                            <IconButton size="md" label="Files options">
+                            <IconButton size="lg" label="Files options">
                                 <MoreHorizontal />
                             </IconButton>
                         </DropdownMenuTrigger>
@@ -185,8 +191,8 @@ export function SpaceFilesView({ orgId, orgAddress, spaceId, entries, draftFolde
                     </DropdownMenu>
                     <DropdownMenu>
                         <DropdownMenuTrigger asChild disabled={!writable}>
-                            <Button size="xs" aria-label="Add to files" tooltip="New file, folder, board, todo list, or upload">
-                                <Plus /> New
+                            <Button size="sm" aria-label="Add to files" tooltip="New file, folder, board, todo list, or upload">
+                                <Plus className="size-4" /> New
                             </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
@@ -207,49 +213,47 @@ export function SpaceFilesView({ orgId, orgAddress, spaceId, entries, draftFolde
                             </DropdownMenuItem>
                         </DropdownMenuContent>
                     </DropdownMenu>
-                </div>
-            </PaneHeader>
-            <FileListContextMenu actions={writable ? [
-                { label: 'New file', onSelect: () => startCreate('file') },
-                { label: 'New folder', onSelect: () => startCreate('folder') },
-                { label: 'New board', onSelect: () => startCreate('board') },
-                { label: 'New todo list', onSelect: () => startCreate('todo') },
-                { label: 'Upload files…', onSelect: () => uploadInputRef.current?.click() },
-            ] : []}>
-                <section aria-label="Files" className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto">
-                    {creating && (
-                        <div className="flex shrink-0 items-center gap-2.5 border-b border-border px-4 py-1.5 sm:px-6">
-                            <CreateIcon className="size-4 shrink-0 text-muted-foreground" />
-                            <Input
-                                autoFocus
-                                variant="inline"
-                                key={`${creating.kind}:${creating.folder}`}
-                                placeholder={createPlaceholder}
-                                className="min-w-0 flex-1"
-                                onKeyDown={(e) => {
-                                    if (e.key === 'Enter') commitCreate(e.currentTarget.value)
-                                    else if (e.key === 'Escape') setCreating(null)
-                                }}
-                                onBlur={(e) => (e.currentTarget.value.trim() ? commitCreate(e.currentTarget.value) : setCreating(null))}
-                            />
-                            {where && <span className="shrink-0 text-xs text-muted-foreground">{where}</span>}
-                            <IconButton label="Cancel" size="sm" onMouseDown={(e) => e.preventDefault()} onClick={() => setCreating(null)}>
-                                <X />
-                            </IconButton>
-                        </div>
-                    )}
-                    {items.length === 0 ? <div className="px-4 py-10 sm:px-6"><EmptyFolder folder={folder} /></div>
-                        : layout === 'gallery' ? (
-                            <div className="p-4 sm:p-6">
+                </>}>
+                <FileListContextMenu actions={writable ? [
+                    { label: 'New file', onSelect: () => startCreate('file') },
+                    { label: 'New folder', onSelect: () => startCreate('folder') },
+                    { label: 'New board', onSelect: () => startCreate('board') },
+                    { label: 'New todo list', onSelect: () => startCreate('todo') },
+                    { label: 'Upload files…', onSelect: () => uploadInputRef.current?.click() },
+                ] : []}>
+                    <div className="flex min-w-0 flex-1 flex-col">
+                        {creating && (
+                            <div className="flex shrink-0 items-center gap-2.5 border-b border-border py-1.5">
+                                <CreateIcon className="size-4 shrink-0 text-muted-foreground" />
+                                <Input
+                                    autoFocus
+                                    variant="inline"
+                                    key={`${creating.kind}:${creating.folder}`}
+                                    placeholder={createPlaceholder}
+                                    className="min-w-0 flex-1"
+                                    onKeyDown={(e) => {
+                                        if (e.key === 'Enter') commitCreate(e.currentTarget.value)
+                                        else if (e.key === 'Escape') setCreating(null)
+                                    }}
+                                    onBlur={(e) => (e.currentTarget.value.trim() ? commitCreate(e.currentTarget.value) : setCreating(null))}
+                                />
+                                {where && <span className="shrink-0 text-xs text-muted-foreground">{where}</span>}
+                                <IconButton label="Cancel" size="sm" onMouseDown={(e) => e.preventDefault()} onClick={() => setCreating(null)}>
+                                    <X />
+                                </IconButton>
+                            </div>
+                        )}
+                        {items.length === 0 ? <EmptyFolder folder={folder} />
+                            : layout === 'gallery' ? (
                                 <FilesGallery items={items} entries={entries} memberNames={memberNames}
                                     unreadAssetIds={unreadAssetIds} actions={actions} />
-                            </div>
-                        ) : (
-                            <FilesList items={items} entries={entries} memberNames={memberNames}
-                                unreadAssetIds={unreadAssetIds} actions={actions} />
-                        )}
-                </section>
-            </FileListContextMenu>
+                            ) : (
+                                <FilesList items={items} entries={entries} memberNames={memberNames}
+                                    unreadAssetIds={unreadAssetIds} actions={actions} />
+                            )}
+                    </div>
+                </FileListContextMenu>
+            </Page>
         </div>
     </>
 }

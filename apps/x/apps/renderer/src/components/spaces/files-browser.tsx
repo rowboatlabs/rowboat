@@ -284,8 +284,9 @@ function Editor({ attribution, memberNames, compact = false }: {
 }
 
 // A Linear-style row (2026-12-20, Files redesign in rowboat): the name takes the
-// width; who and when sit small at the right; the menu last.
-const COLUMNS = 'grid h-10 grid-cols-[minmax(0,1fr)_auto_4.5rem_1.75rem] gap-x-4 py-0 text-sm sm:px-6'
+// width; who and when sit small at the right; the menu last. px-3 with the list's
+// -mx-3 keeps the names on the page's edge while the hover reaches past it.
+const COLUMNS = 'grid h-10 grid-cols-[minmax(0,1fr)_auto_4.5rem_1.75rem] gap-x-4 px-3 py-0 text-sm'
 
 const countLabel = (n: number | undefined) => (n === 1 ? '1 file' : `${n ?? 0} files`)
 
@@ -320,7 +321,7 @@ export function FilesDisplayMenu({ sort, onSort }: { sort: FilesSort; onSort: (s
 /** A group's heading row: its name and how many, on a faint band, as Linear groups an issue list. */
 function GroupHeader({ label, count }: { label: string; count: number }) {
     return (
-        <ListHeader className="flex h-8 items-center gap-2 py-0 text-xs font-medium sm:px-6">
+        <ListHeader className="flex h-8 items-center gap-2 px-3 py-0 text-xs font-medium">
             <span className="text-foreground">{label}</span>
             <span className="tabular-nums">{count}</span>
         </ListHeader>
@@ -367,7 +368,7 @@ export function FilesList({ items, entries, memberNames, unreadAssetIds, actions
         )
     }
     return (
-        <List variant="flush" aria-label="Files">
+        <List variant="flush" aria-label="Files" className="-mx-3">
             {/* Groups only when there are two: a folder of files alone needs no heading. */}
             {folders.length > 0 && files.length > 0 && <GroupHeader label="Folders" count={folders.length} />}
             {folders.map(row)}
