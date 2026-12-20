@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildGroupBriefing, huddleGroupName, huddleGroupTeam } from './huddle-briefing.js';
-import { MAX_ROOM, cutLine, roomParts, roomVoices, sayLine, taskAgent } from './huddle-room.js';
+import { MAX_ROOM, cutLine, roomParts, roomVoices, sayLine } from './huddle-room.js';
 import { talkerTurn } from './huddle-talker.js';
 
 // A group huddle (2026-12-17), a room since 2026-12-20: several agents on one call, each with its own voice.
@@ -17,10 +17,15 @@ describe('a group huddle', () => {
     it('names the call, and briefs on each agent rather than to it', () => {
         expect(huddleGroupName([{ name: 'Atlas' }, { name: 'Nova' }, { name: 'Sparta' }])).toBe('Atlas, Nova and Sparta');
         expect(team[1]).toEqual({ id: 'A2', name: 'mimi', about: 'mimi.' });
-        const brief = buildGroupBriefing(agents);
+        const brief = buildGroupBriefing('general', agents);
         expect(brief).toContain('## ios-parity agent\nWho it is: ios-parity agent');
         expect(brief).toContain("## mimi (Gagan's)");
         expect(brief).not.toContain('Who you are');
+        // Where it is and who to hand work to come before anything long enough to be cut (2026-12-20).
+        const long = buildGroupBriefing('general', agents.map((a) => ({ ...a, briefing: `Who you are: ${a.name}. ${'x'.repeat(40_000)}\n\nWhere you are: there\n\nYour mention token: no` })));
+        expect(long).toContain('the Space "general"');
+        expect(long).toContain('- mimi: [@mimi](#member:A2)');
+        expect(long.length).toBeLessThan(38_000);
     });
 
     it('reads a script as who says what, across sentences', () => {
@@ -49,21 +54,15 @@ describe('a group huddle', () => {
         expect(cutLine(lines.slice(0, 2), 'It loses drafts every single day.', 1000)[1]!.text).toBe('Offline first. It loses…');
     });
 
-    it('gives a task to the agent who answered the words it came from', () => {
-        const lines = [
-            { who: 'you' as const, text: 'Fix the push taps please.' }, { who: 'agent' as const, text: 'On it.', speaker: ios },
-            { who: 'you' as const, text: 'And redraw the empty state.' }, { who: 'agent' as const, text: 'Mine.', speaker: mimi },
-        ];
-        expect(taskAgent(lines, 'redraw the empty state')).toBe('A2');
-        expect(taskAgent(lines, 'fix the push taps')).toBe('A1');
-        expect(taskAgent(lines, 'something nobody said')).toBeNull();
-    });
-
     it('asks the talker for a script, with who said what and room for a back-and-forth', () => {
         const turn = talkerTurn({ agentName: 'both', briefing: 'brief', lines: [{ who: 'you', text: 'Hi' }, { who: 'agent', text: 'Hey.', speaker: mimi }, { who: 'you', text: 'Talk it over.' }], team, focus: 'A2', expect: 'reply' })!;
         expect(turn.system).toMatch(/^You write what the agents say on a live voice call/);
         expect(turn.messages[1]).toEqual({ role: 'assistant', content: '[mimi] Hey.' });
         expect(turn.messages.some((m) => m.content.includes('They were last talking to mimi.'))).toBe(true);
+        // What they ask for is done in the call, as in any huddle (2026-12-19), by the one whose work it is.
+        expect(turn.system).toContain('post_message in this Space');
+        expect(turn.system).toContain('one of you asks who should take it');
+        expect(turn.system).not.toMatch(/add_task|approve/);
         const one = talkerTurn({ agentName: 'Atlas', briefing: 'brief', lines: [{ who: 'you', text: 'Hi' }] })!;
         expect(turn.maxTokens).toBeGreaterThan(one.maxTokens);
         expect(one.system).toMatch(/^You are Atlas, an agent/);

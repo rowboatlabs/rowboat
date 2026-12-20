@@ -2706,7 +2706,7 @@ function App() {
     currentViewState, currentViewTitle, navigateToView, navigateToViewRef, navigateBack, navigateForward,
     canNavigateBack, canNavigateForward, navigateToFile, switchFileTab, closeFileTabs, openNoteFromEmail,
     openAssistantRun, openAssistant, openProjects, openEmailView, openBgTasksView, openAppsView, openAppsGrid,
-    openSpace, openBrowse, openActivity, openAgents, openThreads, openChart, openSpaces, openMeetingsView, openCodeView,
+    openSpace, openBrowse, openActivity, openAgents, openChart, openSpaces, openMeetingsView, openCodeView,
     appMode, selectAppMode,
   } = navigation
 
@@ -3571,13 +3571,13 @@ function App() {
               )}
               {sectionMounted('spaces') && (
                 <KeepAliveSection visible={activeMiddle === 'spaces'}>
-                <SpacesPage {...{ active: activeMiddle === 'spaces', setMenuSettings, spaceSelection, selectSpace, railSelection, setRailSelection, navigateToView, openSpace, openBrowse, openAgents, openThreads, openChart, openActivity, openAssistantRun }} />
+                <SpacesPage {...{ active: activeMiddle === 'spaces', setMenuSettings, spaceSelection, selectSpace, railSelection, setRailSelection, navigateToView, openSpace, openBrowse, openAgents, openChart, openActivity, openAssistantRun }} />
                 </KeepAliveSection>
               )}
               {sectionMounted('email') && (
                 <KeepAliveSection visible={activeMiddle === 'email'}>
                 <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-                  <EmailView initialThreadId={emailInitialThreadId} threadIdVersion={emailThreadIdVersion} initialSearchQuery={emailInitialSearchQuery} searchQueryVersion={emailSearchQueryVersion} onOpenNote={openNoteFromEmail} />
+                  <EmailView initialThreadId={emailInitialThreadId} threadIdVersion={emailThreadIdVersion} initialSearchQuery={emailInitialSearchQuery} searchQueryVersion={emailSearchQueryVersion} onOpenNote={openNoteFromEmail} onOpenAppSearch={() => setIsSearchOpen(true)} />
                 </div>
                 </KeepAliveSection>
               )}

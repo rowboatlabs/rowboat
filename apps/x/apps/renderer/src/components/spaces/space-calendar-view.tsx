@@ -1,11 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import FullCalendar from '@fullcalendar/react'
 import type { CalendarRef, DateClickInfo, DayCellInfo, DateSelectInfo, DatesSetInfo, EventApi, EventClickInfo, EventDisplayInfo, EventDropInfo, EventResizeDoneInfo } from '@fullcalendar/react'
-import dayGridPlugin from '@fullcalendar/react/daygrid'
-import interactionPlugin from '@fullcalendar/react/interaction'
-import classicThemePlugin from '@fullcalendar/react/themes/classic'
-import timeGridPlugin from '@fullcalendar/react/timegrid'
 import './space-calendar-view.css'
+import { NO_END_MINUTES, PLUGINS, SIDE_BY_SIDE_MAX, VIEWS, VIEW_KEY, beside, storedView, type GridView } from '@/components/spaces/calendar-grid'
 import { ChevronLeft, ChevronRight, MessageSquare, Pencil, Plus, Send } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { Button, IconButton } from '@/components/kit/button'
@@ -35,38 +32,6 @@ import { Page, SectionTitle, Spinner } from '@/components/kit/page'
 // change made anywhere, by anyone, shows without asking Harbor again.
 
 type Entry = spaces.CalendarEntry
-type GridView = 'dayGridMonth' | 'timeGridWeek' | 'timeGridDay'
-
-const VIEWS: Array<{ value: GridView; label: string }> = [
-    { value: 'dayGridMonth', label: 'Month' },
-    { value: 'timeGridWeek', label: 'Week' },
-    { value: 'timeGridDay', label: 'Day' },
-]
-/** The view a person last chose, kept on the device: someone who plans by week opens every space's calendar by week. */
-const VIEW_KEY = 'rowboat:spaces:calendar-view'
-const PLUGINS = [classicThemePlugin, dayGridPlugin, timeGridPlugin, interactionPlugin]
-
-function storedView(): GridView {
-    try {
-        const stored = localStorage.getItem(VIEW_KEY)
-        if (VIEWS.some((v) => v.value === stored)) return stored as GridView
-    } catch { /* storage is off: the default view */ }
-    return 'dayGridMonth'
-}
-
-/**
- * How tall an event with no end is drawn in the week and day views, in
- * minutes (2026-11-30): one slot, enough for a line of text and a click.
- * Drawing only. Harbor keeps no end for it.
- */
-const NO_END_MINUTES = 30
-/**
- * How many events share a column side by side before the rest fold into
- * "+N more" (2026-11-30). Five agents starting at nine each got a fifth of a
- * day's column, which is an avatar and nothing else; two still read.
- */
-const SIDE_BY_SIDE_MAX = 2
-
 /** The entry behind a block on the grid. */
 const entryOf = (event: EventApi): Entry => (event.extendedProps as { entry: Entry }).entry
 
@@ -81,7 +46,7 @@ function endOf(event: EventApi): Date {
 const compactTime = (date: Date) => shortTime(date).replace(/\s?([AP]M)$/i, (_, half: string) => half.toLowerCase())
 
 /** What a block shows: whose it is, when it starts, and its title. */
-function EventBlock({ info }: { info: EventDisplayInfo }) {
+export function EventBlock({ info }: { info: EventDisplayInfo }) {
     const names = useMemberNames()
     const entry = (info.event.extendedProps as { entry?: Entry }).entry
     // The stretch being selected is drawn as a block too, with no entry behind it yet: only its times.
@@ -119,16 +84,6 @@ function EventBlock({ info }: { info: EventDisplayInfo }) {
 }
 
 interface Details { entry: Entry; occurrence?: spaces.CalendarOccurrence; rect: DOMRect }
-
-/**
- * Where an event's popover hangs: beside the click, at the block's height.
- * A block in the day view is as wide as the grid, and a popover anchored to
- * the whole of it has nowhere to go but over the sidebar.
- */
-function beside(block: DOMRect, clickX?: number): DOMRect {
-    const x = clickX && clickX >= block.left && clickX <= block.right ? clickX : block.left + Math.min(block.width, 180)
-    return new DOMRect(x, block.top, 0, block.height)
-}
 
 export function SpaceCalendarView({ orgId, space, spaceLabel, members, selfMemberId, writable, entryId, onOpenThread, onShown }: {
     orgId: string

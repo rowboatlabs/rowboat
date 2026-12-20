@@ -4,7 +4,7 @@ import type { spaces } from '@x/shared'
 import { Pressable } from '@/components/kit/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/kit/dropdown-menu'
 import { UnreadBadge } from '@/components/spaces/unread-badge'
-import { needsYouIn, useMyThreads } from '@/lib/spaces-my-threads'
+import { unreadThreadsIn, useMyThreads } from '@/lib/spaces-my-threads'
 import { streamBadge, useReadStateVersion, type SpaceBadge } from '@/lib/spaces-read-state'
 import type { RailSelection } from '@/lib/spaces-selection'
 import { ALWAYS_SHOWN, HUDDLE_COMPACT_WIDTH, SEARCH_COMPACT_WIDTH, SEARCH_FULL_WIDTH, fitHeader, minimumWidth, type HeaderFit } from '@/lib/spaces-header-fit'
@@ -57,10 +57,10 @@ export function SpaceContentTabs({ orgId, spaceId, direct, entries, unreadAssetI
     centered?: boolean
 }) {
     useReadStateVersion()
-    // Threads counts threads that need you, not replies (2026-12-10): the rail's
-    // Threads row narrowed to this space, so the two always agree.
-    const needsYou = needsYouIn(useMyThreads(orgId).threads, spaceId)
-    const discussionBadge = { unread: needsYou, forYou: needsYou }
+    // Threads counts threads, not replies (2026-12-10), and only unread ones
+    // (2026-12-16): the rail's Threads row narrowed to this space, so the two always agree.
+    const unreadThreads = unreadThreadsIn(orgId, useMyThreads(orgId).threads, spaceId)
+    const discussionBadge = { unread: unreadThreads, forYou: unreadThreads }
     const filesBadge = { unread: entries.filter((entry) => !entry.state && unreadAssetIds.has(entry.id)).length, forYou: 0 }
     // A thread opened from the stream or the rail belongs to Messages (2026-12-07): Threads is the list, lit only while it shows.
     const current: Tab = selection.kind === 'discussions' ? 'discussions'

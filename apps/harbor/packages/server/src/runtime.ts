@@ -12,6 +12,7 @@ import type { BlobStore } from './blobs.js';
 import { HostedConnectors, orgUrl } from './connectors/host.js';
 import { PLATFORMS } from './connectors/platforms.js';
 import { ReplicasWorkspaceIdentity } from './connectors/replicas/identity.js';
+import { openRouterApi, type OpenRouterApi } from './openrouter.js';
 import { spaceAgentModelsFromEnv, type SpaceAgentModels } from './connectors/space-agent/models.js';
 import { WakeUps, wakeUpFailedBody } from './connectors/space-agent/wake-ups.js';
 import { maritimeProvisioner } from './connectors/maritime/provisioning.js';
@@ -75,13 +76,15 @@ export interface OrgRuntimeInput {
    * billing in tests; absent = the gateway on a deployment that bills, else
    * HARBOR_SPACE_AGENT_MODEL_URL and _KEY, else none.
    */
+  /** OpenRouter, for an org's own model key (2026-12-20): a stand-in in tests; absent = openrouter.ai. */
+  openRouter?: OpenRouterApi;
   spaceAgent?: { models: SpaceAgentModels; billing?: Pick<BillingAccounts, 'accountFor' | 'mintGatewayKey' | 'revokeGatewayKey'>; pollMs?: number; wakeMs?: number; wakeRetryMs?: number };
 }
 
 /** What space agents run on in production: the gateway on each agent's key where the deployment bills, else the deployment's own model, else nothing. */
 function spaceAgentFromEnv(): OrgRuntimeInput['spaceAgent'] {
   const billing = billingFromEnv();
-  const models = spaceAgentModelsFromEnv(billing?.gatewayUrl);
+  const models = spaceAgentModelsFromEnv(billing);
   if (!models) return undefined;
   return { models, ...(billing ? { billing } : {}) };
 }
@@ -169,6 +172,8 @@ export async function buildOrgRuntime(input: OrgRuntimeInput): Promise<OrgRuntim
       },
     );
   }
+  // An org's own model key (2026-12-20, core/model-key.ts): held wherever Harbor can seal one, used by its space agents' turns.
+  service.attachOrgModelKeys({ orgId: input.orgId, openRouter: input.openRouter ?? openRouterApi() });
   if (spaceAgent) {
     service.attachSpaceAgents({
       ...(spaceAgent.billing ? { billing: spaceAgent.billing } : {}),

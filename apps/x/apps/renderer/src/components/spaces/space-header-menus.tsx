@@ -152,7 +152,9 @@ export function SpaceTitleMenu({ org, space, spaceTitle, isDirect, isSelf, direc
     </>
 }
 
-export function SpacePeopleMenu({ org, space, members, hereSet, facepile, isDirect, writable, mayInvite, onAddMembers, onCopyInvite }: {
+export function SpacePeopleMenu({ org, space, members, hereSet, facepile, isDirect, writable, mayInvite, mayAdd = true, onAddMembers, onCopyInvite }: {
+    /** False for a guest, who adds nobody (harbor spec §4 Guests, 2026-12-10). */
+    mayAdd?: boolean
     org: { id: string; name: string; memberId: string }
     space: spaces.Space
     members: readonly spaces.Member[]
@@ -201,7 +203,7 @@ export function SpacePeopleMenu({ org, space, members, hereSet, facepile, isDire
                             <span className="text-base font-semibold">Members</span>
                             <span className="text-sm text-muted-foreground">{members.length}{hereSet.size > 0 && ` · ${hereSet.size} online`}</span>
                         </div>
-                        {writable && !isDirect && (
+                        {writable && !isDirect && mayAdd && (
                             <div className="flex flex-col gap-0.5 px-1 pb-1">
                                 {mayInvite && (
                                     <Button data-row size="sm" className="mb-1 w-full" onClick={() => setPeopleView('invite')}>
@@ -218,7 +220,7 @@ export function SpacePeopleMenu({ org, space, members, hereSet, facepile, isDire
                                 )}
                             </div>
                         )}
-                        {writable && !isDirect && <div className="spaces-menu-sep" />}
+                        {writable && !isDirect && mayAdd && <div className="spaces-menu-sep" />}
                         <MemberDirectory members={members} here={hereSet} selfId={org.memberId} />
                     </>}
                 </PopoverContent>

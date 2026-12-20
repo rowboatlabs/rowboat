@@ -171,7 +171,7 @@ afterEach(() => {
     vi.unstubAllGlobals()
 })
 
-function mount(visible = true, extra: { taskId?: string; showBack?: boolean; rootFromStream?: spaces.Message } = {}) {
+function mount(visible = true, extra: { taskId?: string; showBack?: boolean; rootFromStream?: spaces.Message; onShowInChannel?: () => void } = {}) {
     const props = {
         org, space, rootMessageId: 'root', rootFromStream: root, topicFromStream: undefined, changeSets: [], entries: [], presence,
         members: [], memberNames: new Map([['alex', 'Alex']]), showBack: true, onBack: vi.fn(), onOpenFile: vi.fn(),
@@ -224,6 +224,23 @@ it('wires a copy action for each reply that links to the reply, not its thread r
         if (previous) Object.defineProperty(navigator, 'clipboard', previous)
         else Reflect.deleteProperty(navigator, 'clipboard')
     }
+})
+
+it('offers "Show in channel" only when the parent can show it (2026-12-17)', async () => {
+    const onShowInChannel = vi.fn()
+    const openMenu = async () => {
+        const trigger = await screen.findByRole('button', { name: 'Thread options' })
+        fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false, pointerType: 'mouse' })
+        await screen.findByRole('menuitem', { name: /Copy link/ })
+    }
+    mount(true, { onShowInChannel })
+    await openMenu()
+    fireEvent.click(screen.getByRole('menuitem', { name: /Show in channel/ }))
+    expect(onShowInChannel).toHaveBeenCalledTimes(1)
+    cleanup()
+    mount()
+    await openMenu()
+    expect(screen.queryByRole('menuitem', { name: /Show in channel/ })).toBeNull()
 })
 
 // One conversation (2026-12-12, "structure" in rowboat): the thread's opening message is a MessageRow
@@ -575,5 +592,20 @@ describe('ThreadPane opens on the first unread reply', () => {
         await act(async () => {})
         expect(scrollIntoView).not.toHaveBeenCalled()
         expect(org.calls('spaces:listThread')).toHaveLength(1)
+    })
+})
+
+// Standing alone (2026-12-17, Arjun in rowboat): a titled thread says it is a thread, so
+// the full view is not mistaken for the channel. Beside Messages it needs no prefix.
+describe('the header names a standing-alone thread as a thread', () => {
+    it('prefixes "Thread" to a titled thread opened on its own', async () => {
+        mount(true, { taskId: 'task-1', showBack: true })
+        const header = (await screen.findByRole('button', { name: /Back to/ })).parentElement!
+        expect(header.textContent).toMatch(/^Thread/)
+    })
+    it('leaves the prefix off beside Messages', async () => {
+        mount(true, { taskId: 'task-1', showBack: false })
+        await waitFor(() => expect(document.querySelector('.spaces-message-list')).toBeInTheDocument())
+        expect(screen.queryByText('Thread', { selector: 'span.text-muted-foreground' })).toBeNull()
     })
 })

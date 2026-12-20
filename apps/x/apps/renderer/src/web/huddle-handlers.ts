@@ -64,12 +64,6 @@ export function huddleWindowHandlers(emit: (channel: string, payload: unknown) =
             if (!(await openInTab(args))) window.open(await placePath(args), '_blank')
             return {}
         },
-        'huddle:posted': async (args) => {
-            if (await openInTab(args)) leaveHuddle(() => placePath(args), closeWindow)
-            // The tab is gone: this window becomes it.
-            else window.location.assign(await placePath(args))
-            return {}
-        },
 
         'spaces:huddleTurn': async (args) => {
             const { turnId } = args

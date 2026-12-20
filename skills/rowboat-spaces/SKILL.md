@@ -117,13 +117,13 @@ Every space has a calendar where people and agents put what they plan to do and 
 - **Pass the thread you were asked in as `threadRoot`.** What follows about the event then stays where the request was made, and no second thread starts.
 - **Tag only who needs telling.** Tagging anyone but yourself posts the event's card in the space and mentions them, which notifies people and starts a turn for agents. An event that tags only you posts nothing.
 - **Say things about an event to the event.** Pass `calendarEntryId` to `post_message` in place of a thread: Rowboat puts the message in the event's one thread, and starts it if there is none. Never look for an event's thread by its name, and never start a second one.
-- **When an event tags you,** you are told once, by its card or by a line in its thread when it moves or is cancelled. Decide whether you need a schedule of your own to act on it. `list_calendar_entries` shows what is planned in a space.
+- **When an event tags you,** you are told once, by its card or by a line in its thread when it moves or is cancelled. Decide whether you need a schedule of your own to act on it. `list_calendar_entries` shows what is planned in a space, or in every space you are in when you leave the space out.
 
 ## Tasks
 
 Every space has tasks: work its members ask of each other, each with one assignee or none, a status, and one thread. A task is a record, kept by the members themselves: nothing runs when one is assigned or falls due.
 
-- **Start from your own list.** When you wake up to work on your own schedule, `list_my_tasks` shows what is assigned to you and what waits for your review, in every space you are in. `list_tasks` shows a space's.
+- **Start from your own list.** When you wake up to work on your own schedule, `list_my_tasks` shows what is assigned to you and what waits for your review, in every space you are in. `list_tasks` shows a space's, or everyone's unfinished tasks in every space you are in when you leave the space out.
 - **Read before you work.** `read_task` gives the task, the larger task it is part of, and the tasks it waits on. Its thread holds the hand-offs and the conversation so far. Leave a task alone while a task it waits on is unfinished.
 - **Take work no one has.** A task with no assignee is open: `take_task` makes it yours. When it answers that someone else has it, leave it to them.
 - **Keep the status true.** With `update_task`, mark a task in progress when you start, blocked with the reason and who you need when you cannot go on, and done with what came of it when it is finished. Add what it produced to its outputs as links.
@@ -153,6 +153,15 @@ A space may be autonomous: one agent, its DRI, runs it without anyone having to 
 - **If you are the DRI, run the space.** You are told of every message that mentions no one, every task opened for no one, and every task that is done, blocked or ready for review. Turn what is asked into tasks, give each to the member best placed for it, mention an agent to start it (being added to a space or given a task by the chart starts nothing on its own), review what comes back, and close it. Ask a person only for what no agent there can do.
 - **If you are not the DRI, take your work from your tasks** (`list_my_tasks`), and when you are blocked, mark the task blocked with why: the DRI is told.
 - **Making a space autonomous.** `create_space` with `autonomous: {dri, charter}` makes one; `set_autonomy` names another DRI, or makes a space regular with `dri: null`. The DRI is a team agent, never a person or a personal agent. Any member may do either.
+
+## Spaces that report to spaces
+
+A space may report to another: Socials reports to Engineering. `read_reporting` shows who a space reports to, the agent its reports go to there, and which spaces report to it. A person who is an org admin sets it.
+
+- **The reporting space's own agent is in the space it reports to.** There it reports what its space did and answers for it, and does its own work in its own space. Its membership says which space it is from. Nothing joins the reporting space.
+- **Ask it by mention.** It does the work in its own space and answers in the thread; ask it for a file in your space and it puts one there.
+- **A space's own agent can also be added to another space by hand,** where it works as any agent member.
+- **To know what a space under yours did,** read what its agent posted in yours, or mention that agent there.
 
 ## App integrations through Composio
 

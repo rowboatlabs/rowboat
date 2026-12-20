@@ -1,16 +1,18 @@
 import { TurnRuntime } from '@rowboat/agent-runtime/dist/runtime/runtime.js';
+import { DEFAULT_ELISION_POLICY, ElidingContextResolver, OPENCODE_TOOL_RESULT_WINDOW } from '@rowboat/agent-runtime/dist/runtime/context-elision.js';
 import { TurnRepoContextResolver } from '@rowboat/agent-runtime/dist/runtime/context-resolver.js';
+import { turnContextStats } from '@rowboat/agent-runtime/dist/runtime/context-stats.js';
 import { EmitterTurnLifecycleBus } from '@rowboat/agent-runtime/dist/runtime/bus.js';
 import { TurnEventHub } from '@rowboat/agent-runtime/dist/runtime/event-hub.js';
 import { NoopUsageReporter } from '@rowboat/agent-runtime/dist/runtime/usage-reporter.js';
 import { SystemClock } from '@rowboat/agent-runtime/dist/runtime/clock.js';
-import { MODEL_CALL_LIMIT_ERROR_CODE } from '@rowboat/agent-runtime/dist/turns.js';
-import type { CalendarEntry, ConnectorCapabilities, Invocation, Member, Message, ServerFrame, Space, SpaceConnection } from '@rowboat/spaces-protocol';
+import { MODEL_CALL_LIMIT_ERROR_CODE, reduceTurn } from '@rowboat/agent-runtime/dist/turns.js';
+import type { CalendarEntry, ConnectorCapabilities, Invocation, Member, Message, Reporting, ServerFrame, Space, SpaceConnection } from '@rowboat/spaces-protocol';
 import { monotonicFactory } from 'ulid';
 import { HarborError } from '../../errors.js';
 import type { Store } from '../../store.js';
 import type { ConnectorEnv, ConnectorPlatform, RunningConnector } from '../platforms.js';
-import type { SpaceAgentModels } from './models.js';
+import { ownKeyModels, type SpaceAgentModels, type WebSearchRequest } from './models.js';
 import type { WakeUpOutcome } from './wake-ups.js';
 import { requestMessage, systemPrompt, wakeMessage } from './prompt.js';
 import { spaceAgentTools } from './tools.js';
@@ -29,6 +31,12 @@ import { StoreTurnRepo } from './turn-store.js';
 // MAX_CHAINED_TURNS: the agent rereads the thread with its tools rather than
 // carrying an ever longer transcript.
 //
+// What a turn carries of its tool results is bounded (2026-12-17, "rowboat
+// harness" in rowboat): a long result is sent as its head and tail, and
+// large results from turns well back in the chain as short previews (which
+// ones is opencode's rule, ELISION below). Both notes point at
+// read_tool_result (tools.ts), which reads the rest from the turn's record.
+//
 // Wake-ups (2026-12-05, "space agent schedule" in rowboat): the agent is
 // also started by its space's calendar. The org's worker (wake-ups.ts)
 // decides when a run is due and calls `wakeUp` here, which runs one turn
@@ -43,6 +51,10 @@ const LIST_EVERY_MS = 60_000;
 const MAX_CHAINED_TURNS = 20;
 const MAX_MODEL_CALLS = 50;
 const ACTIVITY_EVERY_MS = 5_000;
+// Which earlier tool results are trimmed is opencode's rule (2026-12-18, Arjun: "why not just match
+// hermes (or opencode)?"): the last two turns' stay whole, then the newest 40,000 tokens of output,
+// and older ones go in batches. A trimmed one's note points at read_tool_result, which this agent always has.
+const ELISION = { ...DEFAULT_ELISION_POLICY, toolResultsReadable: true, toolResultWindow: OPENCODE_TOOL_RESULT_WINDOW };
 
 interface ThreadRecord {
   lastTurnId?: string;
@@ -59,6 +71,10 @@ interface Scene {
   owner: Member | undefined;
   /** The agent as it is now: its owner may have renamed it or changed its instructions since its connector started. */
   agent: Member;
+  /** The turn is in a space the agent visits (2026-12-18): what the invocation said of the visit. */
+  visiting?: NonNullable<Invocation['where']['visiting']>;
+  /** At home: who its space reports to and who reports to it, with the names of the agents that names. */
+  reporting?: { view: Reporting; names: ReadonlyMap<string, string> };
 }
 
 export function spaceAgentPlatform(store: Store, models: SpaceAgentModels, options: { pollMs?: number } = {}): ConnectorPlatform {
@@ -149,7 +165,7 @@ class SpaceAgentConnector implements RunningConnector {
     await this.report(invocation, 'reading the thread');
 
     const record = ((await env.thread.get(spaceId, threadRootId)) ?? {}) as ThreadRecord;
-    const scene = await this.scene(spaceId);
+    const scene = await this.scene(spaceId, invocation.where.visiting);
     if (!scene) return this.fail(invocation, 'I am not in this space any more.');
     const names = new Map(scene.members.map((m) => [m.id, m.displayName]));
 
@@ -158,7 +174,7 @@ class SpaceAgentConnector implements RunningConnector {
 
     let lastActivity = 0;
     const chained = record.lastTurnId && (record.chained ?? 0) < MAX_CHAINED_TURNS;
-    const { turnId, outcome } = await this.turn(scene, {
+    const { turnId, outcome, ownKey } = await this.turn(scene, {
       threadRootId,
       input: requestMessage({ invocation, agentId: scene.agent.id, context, names, now: new Date().toISOString() }),
       ...(chained ? { previousTurnId: record.lastTurnId! } : {}),
@@ -183,37 +199,64 @@ class SpaceAgentConnector implements RunningConnector {
       await this.quietly(() => env.service.updateInvocation(env.ctx, invocation.id, { state: 'cancelled' }), undefined);
       return;
     }
-    if (outcome.status === 'failed') return this.fail(invocation, failureLine(outcome.error, outcome.code));
+    if (outcome.status === 'failed') return this.fail(invocation, failureLine(outcome.error, outcome.code, ownKey));
     // Suspended: no tool of this agent waits on a person inside the loop, so this is not expected.
     return this.fail(invocation, 'I stopped waiting on something I cannot ask for here. Mention me again.');
   }
 
-  private async scene(spaceId: string): Promise<Scene | undefined> {
+  private async scene(spaceId: string, visiting?: NonNullable<Invocation['where']['visiting']>): Promise<Scene | undefined> {
     const { env } = this;
     const space = (await env.service.listSpaces(env.ctx)).find((s) => s.id === spaceId);
     if (!space) return undefined;
     const members = await env.service.listMembers(env.ctx, spaceId);
-    const connections = await this.quietly(async () => (await env.service.listSpaceConnections(env.ctx, spaceId)).connections, []);
     const owner = env.agent.ownerId ? members.find((m) => m.id === env.agent.ownerId) : undefined;
-    return { space, members, connections, owner, agent: members.find((m) => m.id === env.agent.id) ?? env.agent };
+    const agent = members.find((m) => m.id === env.agent.id) ?? env.agent;
+    const connections = await this.quietly(async () => (await env.service.listSpaceConnections(env.ctx, spaceId)).connections, []);
+    // In a space that is not its own, what it is told of being there came with the invocation.
+    if (visiting) return { space, members, connections, owner, agent, visiting };
+    const reporting = await this.reporting(space, members);
+    return { space, members, connections, owner, agent, ...(reporting ? { reporting } : {}) };
+  }
+
+  /** Who the agent's own space reports to and who reports to it (2026-12-18), when it does either, with a name for each agent that names. */
+  private async reporting(space: Space, members: Member[]): Promise<Scene['reporting']> {
+    const { env } = this;
+    const view = await this.quietly(() => env.service.getReporting(env.ctx, space.id), undefined);
+    if (!view || (!view.reportsTo && view.reports.length === 0)) return undefined;
+    const names = new Map(members.map((m) => [m.id, m.displayName]));
+    // The agent its reports go to is a member of the space reported to, which this agent visits and so may list.
+    const to = view.reportsTo?.to;
+    if (to && !names.has(to)) {
+      for (const m of await this.quietly(() => env.service.listMembers(env.ctx, view.reportsTo!.spaceId), [])) names.set(m.id, m.displayName);
+    }
+    return { view, names };
   }
 
   /** One turn of the loop, run to its end: a mention's in its thread, or a wake-up's in none. */
   private async turn(
     scene: Scene,
     input: { threadRootId?: string; input: string; previousTurnId?: string; activity(line: string): void; signal: AbortSignal },
-  ): Promise<{ turnId: string; outcome: Awaited<ReturnType<TurnRuntime['advanceTurn']>['outcome']> }> {
+  ): Promise<{ turnId: string; outcome: Awaited<ReturnType<TurnRuntime['advanceTurn']>['outcome']>; ownKey: boolean }> {
     const { env } = this;
-    const { space, members, connections, owner, agent } = scene;
+    const { space, members, connections, owner, agent, visiting, reporting } = scene;
+    const repo = new StoreTurnRepo(this.store, space.id);
+    const credential = await env.credential().catch(() => undefined);
+    // The org's own key (2026-12-20, core/model-key.ts), read as the turn starts: with one, the model calls are
+    // OpenRouter's on it, and the gateway is asked for nothing but web search, which stays on the agent's own key.
+    const orgModel = await env.service.orgModelForTurn();
+    const own = orgModel ? ownKeyModels({ baseUrl: orgModel.baseUrl, apiKey: orgModel.key, model: orgModel.model }) : undefined;
+    const search = this.models.search?.bind(this.models);
     const tools = spaceAgentTools({
       env,
       spaceId: space.id,
+      // Reporting to this space, its file tools stay on its own space's files; added here as a member, they are this space's (2026-12-19).
+      ...(visiting?.reports ? { filesSpaceId: visiting.home.spaceId } : {}),
+      turnRepo: repo,
+      ...(search ? { search: (request: WebSearchRequest, signal: AbortSignal) => search(credential, request, signal) } : {}),
       ...(input.threadRootId ? { threadRootId: input.threadRootId } : {}),
       ...(this.options.pollMs !== undefined ? { pollMs: this.options.pollMs } : {}),
       activity: input.activity,
     });
-    const repo = new StoreTurnRepo(this.store, space.id);
-    const credential = await env.credential().catch(() => undefined);
     const runtime = new TurnRuntime({
       turnRepo: repo,
       idGenerator: { next: async () => this.ids() },
@@ -221,15 +264,16 @@ class SpaceAgentConnector implements RunningConnector {
       agentResolver: {
         resolve: async () => ({
           agentId: agent.id,
-          systemPrompt: systemPrompt({ agent, space, orgName: env.service.org.name, members, connections, ...(owner ? { owner } : {}) }),
-          model: this.models.descriptor,
+          systemPrompt: systemPrompt({ agent, space, orgName: env.service.org.name, members, connections, ...(owner ? { owner } : {}), webSearch: search !== undefined, ...(visiting ? { visiting } : {}), ...(reporting ? { reporting } : {}) }),
+          model: own?.descriptor ?? this.models.descriptor,
           tools: tools.descriptors,
         }),
       },
-      modelRegistry: this.models.registry(credential),
+      modelRegistry: own?.registry ?? this.models.registry(credential),
       toolRegistry: tools.registry,
       // Harbor keeps no compacted context: the chain is cut instead (MAX_CHAINED_TURNS).
-      contextResolver: new TurnRepoContextResolver({ turnRepo: repo }),
+      // Older turns' large tool results are trimmed on the way in (2026-12-17; by opencode's rule since 2026-12-18).
+      contextResolver: new ElidingContextResolver({ inner: new TurnRepoContextResolver({ turnRepo: repo }), loadPolicy: () => ELISION }),
       // Every tool already answers to Harbor's policy as this agent, and a change to the world
       // outside (a connected app, a new agent) raises its own card for a person: nothing more to ask.
       permissionChecker: { check: async () => ({ required: false }) },
@@ -249,7 +293,16 @@ class SpaceAgentConnector implements RunningConnector {
     const execution = runtime.advanceTurn(turnId, undefined, { signal: input.signal });
     // Drained so the loop never waits on a reader; what it is doing is reported by the tools themselves.
     for await (const _event of execution.events) { /* drain */ }
-    return { turnId, outcome: await execution.outcome };
+    const outcome = await execution.outcome;
+    // What the turn cost in context, one line in the instance's log (2026-12-17, "rowboat harness"
+    // in rowboat): model calls, the fullest call's input tokens, how much was read from the
+    // provider's cache, the largest tool result. The turn's record keeps it all; this is to see
+    // it without a query. scripts/space-agent-context.ts reads the same over stored turns.
+    await this.quietly(async () => {
+      const { error, ...stats } = turnContextStats(reduceTurn(await repo.read(turnId)));
+      env.log('turn', { spaceId: space.id, turnId, ...stats, ...(error ? { error: error.slice(0, 200) } : {}) });
+    }, undefined);
+    return { turnId, outcome, ownKey: own !== undefined };
   }
 
   /**
@@ -269,7 +322,7 @@ class SpaceAgentConnector implements RunningConnector {
       const scene = await this.scene(entry.spaceId);
       if (!scene) return { status: 'cancelled' };
       const names = new Map(scene.members.map((m) => [m.id, m.displayName]));
-      const { turnId, outcome } = await this.turn(scene, {
+      const { turnId, outcome, ownKey } = await this.turn(scene, {
         input: wakeMessage({ entry, names, now: new Date().toISOString() }),
         activity: () => {},
         signal: abort.signal,
@@ -277,7 +330,7 @@ class SpaceAgentConnector implements RunningConnector {
       if (outcome.status === 'completed') return { status: 'completed', turnId };
       // Stopped by the run's timeout, not by Harbor closing: that is a failure, tried again.
       if (outcome.status === 'cancelled') return signal.aborted ? { status: 'failed', turnId, error: 'I stopped: this took longer than a wake-up may.' } : { status: 'cancelled', turnId };
-      if (outcome.status === 'failed') return { status: 'failed', turnId, error: failureLine(outcome.error, outcome.code) };
+      if (outcome.status === 'failed') return { status: 'failed', turnId, error: failureLine(outcome.error, outcome.code, ownKey) };
       return { status: 'failed', turnId, error: 'I stopped waiting on something I cannot ask for on a wake-up.' };
     } finally {
       signal.removeEventListener('abort', stop);
@@ -316,9 +369,15 @@ class SpaceAgentConnector implements RunningConnector {
   }
 }
 
-/** A failure in words for the thread: the gateway's refusal for credits says so. */
-function failureLine(error: string, code: string | undefined): string {
-  if (/402|credit|insufficient/i.test(error)) return 'I could not run: the Rowboat account this agent bills to is out of credits.';
+/**
+ * A failure in words for the thread: the gateway's refusal for credits says so. On the org's own key
+ * (2026-12-20) the same refusals are OpenRouter's, about the org's account, and say who can put them right.
+ */
+function failureLine(error: string, code: string | undefined, ownKey = false): string {
+  if (ownKey && /401|403|unauthorized|user not found|invalid.*key|no auth/i.test(error)) return 'I could not run: OpenRouter refused this org’s key. An admin can replace it in the org’s settings.';
+  if (/402|credit|insufficient/i.test(error)) {
+    return ownKey ? 'I could not run: this org’s OpenRouter account is out of credits.' : 'I could not run: the Rowboat account this agent bills to is out of credits.';
+  }
   if (code === MODEL_CALL_LIMIT_ERROR_CODE) return 'I stopped: this took more steps than I am allowed in one turn. Ask me to carry on.';
   return `I could not finish: ${error}`.slice(0, 1000);
 }

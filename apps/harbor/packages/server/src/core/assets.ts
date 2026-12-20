@@ -61,6 +61,7 @@ export class Assets {
       updatedAt: a.updatedAt,
       ...(a.blob ? { blob: a.blob } : {}),
       ...(a.state === 'deleted' ? { state: 'deleted' as const } : {}),
+      ...(a.lastEditedBy ? { lastEditedBy: a.lastEditedBy } : {}),
     };
   }
 

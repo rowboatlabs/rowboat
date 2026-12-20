@@ -15,8 +15,10 @@ import type { OrgWithSpaces } from '@/hooks/use-spaces'
  * choice. The link is minted on Create, never on every tick of a box: a new
  * choice puts the button back.
  */
-export function InviteDialog({ org, open, onOpenChange }: {
+export function InviteDialog({ org, open, onOpenChange, selfIsAdmin = false }: {
     org: OrgWithSpaces
+    /** Only an admin invites a guest (harbor spec §4 Guests, 2026-12-10), so only an admin is offered it. */
+    selfIsAdmin?: boolean
     open: boolean
     onOpenChange: (open: boolean) => void
 }) {
@@ -28,7 +30,9 @@ export function InviteDialog({ org, open, onOpenChange }: {
         for (const { space } of directory.entries) if (space.isDefault && !space.archived) byId.set(space.id, space.name)
         return byId
     }, [org.spaces, directory.entries])
-    const listable = org.spaces.filter((space) => space.kind !== 'direct' && !space.archived && !defaults.has(space.id))
+    const [guest, setGuest] = useState(false)
+    // A guest joins no default space, so for a guest the defaults are a choice like any other.
+    const listable = org.spaces.filter((space) => space.kind !== 'direct' && !space.archived && (guest || !defaults.has(space.id)))
     const [chosen, setChosen] = useState<string[]>([])
     const [minted, setMinted] = useState<number | null>(null)
 
@@ -41,6 +45,7 @@ export function InviteDialog({ org, open, onOpenChange }: {
         if (!next) {
             setChosen([])
             setMinted(null)
+            setGuest(false)
         }
     }
 
@@ -50,12 +55,21 @@ export function InviteDialog({ org, open, onOpenChange }: {
                 <DialogHeader>
                     <DialogTitle>Invite people to {org.name}</DialogTitle>
                     <DialogDescription>
-                        {defaults.size > 0
+                        {guest
+                            ? 'A guest joins only the spaces you pick. They can’t browse other spaces, and see only the people in theirs.'
+                            : <>{defaults.size > 0
                             ? `Everyone you invite joins ${listNames([...defaults.values()].map((name) => `#${name}`))}.`
                             : 'Everyone you invite joins the server and can browse its open spaces.'}
-                        {listable.length > 0 && ' Add spaces to bring them straight there.'}
+                        {listable.length > 0 && ' Add spaces to bring them straight there.'}</>}
                     </DialogDescription>
                 </DialogHeader>
+                {selfIsAdmin && (
+                    <label className="flex cursor-pointer items-center gap-2 px-2 text-base">
+                        <Checkbox checked={guest} onChange={() => { setMinted(null); setChosen([]); setGuest((prev) => !prev) }} />
+                        <span>Invite as a guest</span>
+                        <span className="text-sm text-muted-foreground">for someone outside the team</span>
+                    </label>
+                )}
                 {listable.length > 0 && (
                     <fieldset className="flex max-h-60 flex-col gap-0.5 overflow-auto">
                         <legend className="sr-only">Spaces to add</legend>
@@ -72,10 +86,10 @@ export function InviteDialog({ org, open, onOpenChange }: {
                 )}
                 {minted === null ? (
                     <div className="flex justify-end">
-                        <Button onClick={() => setMinted(Date.now())}>Create invite link</Button>
+                        <Button disabled={guest && chosen.length === 0} tooltip={guest && chosen.length === 0 ? 'Pick at least one space for the guest' : undefined} onClick={() => setMinted(Date.now())}>Create invite link</Button>
                     </div>
                 ) : (
-                    <InviteLinkPanel key={minted} orgId={org.id} spaceIds={chosen} />
+                    <InviteLinkPanel key={minted} orgId={org.id} spaceIds={chosen} guest={guest} />
                 )}
             </DialogContent>
         </Dialog>

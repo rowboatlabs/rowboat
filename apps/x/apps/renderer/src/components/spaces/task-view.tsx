@@ -59,7 +59,7 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 
 const day = (iso: string): string => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
 
-export function TaskView({ orgId, space, spaceLabel, members, selfMemberId, selfIsAdmin = false, writable, taskId, tasks, placement = 'page', onBack, onOpenTask, renderThread }: {
+export function TaskView({ orgId, space, spaceLabel, members, selfMemberId, selfIsAdmin = false, writable, taskId, tasks, placement = 'page', threadFills = true, onBack, onOpenTask, renderThread }: {
     orgId: string
     space: spaces.Space
     spaceLabel: string
@@ -72,6 +72,8 @@ export function TaskView({ orgId, space, spaceLabel, members, selfMemberId, self
     tasks: readonly Task[]
     /** `page` fills the pane, with Tasks as the way back; `sheet` sits beside the board (2026-12-13), with a close button. */
     placement?: 'page' | 'sheet'
+    /** False where `renderThread` draws a link to the thread and not the thread (the Activity page's sheet, 2026-12-20): the task keeps the room. */
+    threadFills?: boolean
     /** Back to all the tasks: the way back from a page, the close of a sheet. */
     onBack: () => void
     /** Opens a task this one names, in this space or another. */
@@ -382,7 +384,7 @@ export function TaskView({ orgId, space, spaceLabel, members, selfMemberId, self
                     </div>
                 </div>
 
-                <section aria-label="Task thread" className={cn('flex min-h-0 flex-col border-t border-border @[940px]:w-[400px] @[940px]:flex-none @[940px]:border-l @[940px]:border-t-0 @[1200px]:w-[440px]', task.threadRoot ? 'flex-1' : 'shrink-0 @[940px]:justify-end')}>
+                <section aria-label="Task thread" className={cn('flex min-h-0 flex-col border-t border-border @[940px]:w-[400px] @[940px]:flex-none @[940px]:border-l @[940px]:border-t-0 @[1200px]:w-[440px]', task.threadRoot && threadFills ? 'flex-1' : 'shrink-0 @[940px]:justify-end')}>
                     {task.threadRoot ? renderThread(task.threadRoot, task.id) : writable ? (
                         <div>
                             <EmptyState align="center" title="No thread yet">The first message about this task starts it, with the task’s card.</EmptyState>

@@ -85,23 +85,3 @@ export function cutLine(lines: readonly HuddleLine[], sentence: string, elapsedM
     const text = `${line.text.slice(0, line.text.length - sentence.length)}${spokenSoFar(sentence, elapsedMs)}`
     return lines.map((l, i) => (i === at ? { ...l, text } : l))
 }
-
-/**
- * Who a task picked out after the call is for: the agent who answered the words it came from. The
- * extractor isn't asked, and every one used to go to the first agent on the team (2026-12-20).
- */
-export function taskAgent(lines: readonly HuddleLine[], quote: string): string | null {
-    const words = (t: string) => t.toLowerCase().split(/[^\p{L}\p{N}']+/u).filter(Boolean)
-    const asked = words(quote)
-    if (asked.length === 0) return null
-    let best = { at: -1, share: 0.6 }
-    lines.forEach((l, at) => {
-        if (l.who !== 'you') return
-        const said = new Set(words(l.text))
-        const share = asked.filter((w) => said.has(w)).length / asked.length
-        // The latest wins: what was said last is what stands.
-        if (share >= best.share) best = { at, share }
-    })
-    if (best.at < 0) return null
-    return lines.slice(best.at + 1).find((l) => l.who === 'agent' && l.speaker)?.speaker?.id ?? null
-}

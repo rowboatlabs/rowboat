@@ -446,7 +446,10 @@ Stripping is deterministic per message and happens at materialization only;
 durable turn files keep full fidelity, so switching back to the original
 model restores verbatim replay of its segments.
 
-The app wires the resolver through a decorator (`context-elision.ts`) that
+The app wires the resolver through a decorator (`context-elision.ts`; the
+transforms and the decorator live in `@rowboat/agent-runtime` since
+2026-12-17, so Harbor's space agent applies them too, and the desktop keeps
+the config file and its factory) that
 applies transmit-time elision to the materialized prefix: tool results from
 prior turns above a size threshold are replaced with a short placeholder
 telling the model to re-run the tool if it needs the output; inline image
@@ -455,7 +458,19 @@ replaced with a text part recording how many frames of each kind were
 dropped; and middle-pane note snapshots on prior-turn user messages keep
 their kind and path but have their content replaced with a placeholder
 pointing at the still-readable file. The durable log is untouched; only the
-transmitted bytes change.
+transmitted bytes change. For a host whose agents have `read_tool_result`
+(below; policy `toolResultsReadable`, set by Harbor's space agent), the tool
+result placeholder points at that tool instead of at re-running the tool,
+which is wrong for a tool that changes something or waits. Which earlier
+results are trimmed is also the policy's (`toolResultWindow`, 2026-12-18):
+absent, every one over the threshold, as soon as its turn ends (the
+desktop); set, opencode's rule (Harbor's space agent), under which the last
+two turns' results are untouched, the newest 40,000 tokens of older output
+stay whole, and the rest are cleared only when that frees more than 20,000.
+opencode marks what it clears; here the same marks are worked out by
+replaying its prune after each turn of the prefix, so the answer for a
+stretch of turns is a function of those turns alone and its bytes change
+once.
 Elision is a pure function of each message, so resolved prefixes stay
 byte-stable across calls (provider prefix caches keep working), and the
 current turn's own messages never pass through the resolver, so in-flight
@@ -1642,6 +1657,22 @@ The turn receives either inline messages or a reference to the previous turn
 - The loop appends current-turn assistant messages and ordered tool results.
 - No pruning or compaction occurs.
 - Context overflow is a model failure.
+- A tool result over 2,000 lines or 50 KiB is transmitted as its head and
+  tail, with a note between them saying what is left out (amended 2026-12-17, "rowboat harness" in
+  rowboat; `tool-results.ts`), to an agent whose tools include
+  `read_tool_result`, which pages the stored result by its `toolCallId` and
+  also reads a result elided from an earlier turn (section 6.6). An agent
+  without that tool is sent every result whole, as before: nothing is cut
+  with no way to read the rest. The limits and the shape are pi's and
+  opencode's; both ends are kept, as Codex's middle truncation keeps them,
+  because the loop's cap does not know the tool (pi keeps a read's head and
+  a command's tail, each tool cutting its own); where they save the
+  full output to a file, the turn log already holds it. The cap is applied
+  in `composeModelRequest`, as a pure function of each message and
+  constants, so every call of a turn transmits the same bytes for it and
+  the log keeps the result whole. Like elision's config, it makes the
+  composed payload a function of the log plus the code in effect: a turn
+  recorded before the cap recomposes with it.
 
 Every model call persists the current-turn portion of its request
 byte-for-byte, even when it duplicates earlier events in the same file

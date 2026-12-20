@@ -467,6 +467,11 @@ export function buildHttpApp(deps: {
     return reply(c, routes.removeOrgMember.response, { member: await service.removeOrgMember(actor(c), memberId, input) });
   });
 
+  app.post(routes.setMemberGuest.path, async (c) => {
+    const { memberId } = parseWith(routes.setMemberGuest.params, c.req.param());
+    const input = await body(c, routes.setMemberGuest.request);
+    return reply(c, routes.setMemberGuest.response, { member: await service.setMemberGuest(actor(c), memberId, input) });
+  });
   app.post(routes.setMemberRole.path, async (c) => {
     const { memberId } = parseWith(routes.setMemberRole.params, c.req.param());
     const input = await body(c, routes.setMemberRole.request);
@@ -485,6 +490,23 @@ export function buildHttpApp(deps: {
   app.patch(routes.updateOrgSettings.path, async (c) => {
     const input = await body(c, routes.updateOrgSettings.request);
     return reply(c, routes.updateOrgSettings.response, { settings: await service.updateOrgSettings(actor(c), input) });
+  });
+
+  // The org's own model key (2026-12-20): admins only, and never on the agent face, since a secret passes through no tool.
+  app.get(routes.getOrgModelKey.path, async (c) => {
+    const modelKey = await service.getOrgModelKey(actor(c));
+    return reply(c, routes.getOrgModelKey.response, modelKey ? { modelKey } : {});
+  });
+  app.put(routes.setOrgModelKey.path, async (c) => {
+    const input = await body(c, routes.setOrgModelKey.request);
+    return reply(c, routes.setOrgModelKey.response, { modelKey: await service.setOrgModelKey(actor(c), input) });
+  });
+  app.delete(routes.clearOrgModelKey.path, async (c) => {
+    await service.clearOrgModelKey(actor(c));
+    return reply(c, routes.clearOrgModelKey.response, {});
+  });
+  app.get(routes.listOrgModels.path, async (c) => {
+    return reply(c, routes.listOrgModels.response, { models: await service.listOrgModels(actor(c)) });
   });
 
   app.get(routes.listOrgMembers.path, async (c) => {
@@ -1312,6 +1334,10 @@ export function buildHttpApp(deps: {
   // --- tasks (2026-12-01, "pods, org charts and tasks" in rowboat) ----------------
 
   app.get(routes.myTasks.path, async (c) => reply(c, routes.myTasks.response, await service.myTasks(actor(c))));
+  app.get(routes.allTasks.path, async (c) => {
+    const { finishedSince } = parseWith(routes.allTasks.query, c.req.query());
+    return reply(c, routes.allTasks.response, await service.allTasks(actor(c), finishedSince ? { finishedSince } : {}));
+  });
 
   app.get('/v1/spaces/:spaceId/tasks', async (c) => {
     const { spaceId } = parseWith(routes.listTasks.params, c.req.param());
@@ -1371,7 +1397,23 @@ export function buildHttpApp(deps: {
     return reply(c, routes.setAutonomy.response, { space: await service.setAutonomy(actor(c), spaceId, input) });
   });
 
+  app.put(routes.setReportsTo.path, async (c) => {
+    const { spaceId } = parseWith(routes.setReportsTo.params, c.req.param());
+    const input = await body(c, routes.setReportsTo.request);
+    return reply(c, routes.setReportsTo.response, { space: await service.setReportsTo(actor(c), spaceId, input) });
+  });
+
+  app.get(routes.getReporting.path, async (c) => {
+    const { spaceId } = parseWith(routes.getReporting.params, c.req.param());
+    return reply(c, routes.getReporting.response, await service.getReporting(actor(c), spaceId));
+  });
+
   // --- the space calendar (2026-11-28, "channel calendar" in rowboat) -----------
+
+  app.get(routes.allCalendarEntries.path, async (c) => {
+    const range = parseWith(routes.allCalendarEntries.query, c.req.query());
+    return reply(c, routes.allCalendarEntries.response, await service.allCalendarEntries(actor(c), range));
+  });
 
   app.get('/v1/spaces/:spaceId/calendar', async (c) => {
     const { spaceId } = parseWith(routes.listCalendarEntries.params, c.req.param());

@@ -4,6 +4,7 @@ import { X, ExternalLink, Copy, Check, MessageSquare, ChevronDown } from 'lucide
 import { blocks } from '@x/shared'
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { useTheme } from '@/contexts/theme-context'
+import { extractName } from '@/lib/email-contact'
 import { Button, IconButton } from '@/components/kit/button'
 import { Textarea } from '@/components/kit/textarea'
 
@@ -31,13 +32,6 @@ function formatFullDate(dateStr: string): string {
   } catch {
     return dateStr
   }
-}
-
-function extractName(from: string): string {
-  const match = from.match(/^([^<]+)</)
-  if (match) return match[1].trim()
-  const username = from.replace(/@.*/, '').replace(/[._+]/g, ' ').trim()
-  return username.replace(/\b\w/g, c => c.toUpperCase())
 }
 
 function getInitial(from: string): string {

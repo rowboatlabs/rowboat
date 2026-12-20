@@ -15,7 +15,7 @@ export type ThreadEventAction = 'reply' | 'refetch' | null
 /** Events that never change a thread's messages, root or topic. */
 const UNRELATED = new Set<string>([
     'change', 'membership', 'role_changed', 'agent_access_changed', 'space_renamed', 'space_archived', 'space_unarchived',
-    'space_graph_changed', 'space_agent_changed', 'space_visibility_changed', 'space_default_changed', 'space_autonomy_changed',
+    'space_graph_changed', 'space_agent_changed', 'space_visibility_changed', 'space_default_changed', 'space_autonomy_changed', 'space_reports_to_changed',
 ])
 
 export function threadEventAction(event: SpaceEvent, rootMessageId: string, messages: readonly spaces.Message[]): ThreadEventAction {

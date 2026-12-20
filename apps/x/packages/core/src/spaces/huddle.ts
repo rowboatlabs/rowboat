@@ -1,4 +1,4 @@
-import { HuddleExtract, type HuddleExtract as HuddleExtractT, type HuddleLiveTask, type HuddleToolEvent, type HuddleTurnRequest, type HuddleTurnResult } from '@x/shared/dist/huddle.js';
+import { HuddleSummary, type HuddleSummary as HuddleSummaryT, type HuddleToolEvent, type HuddleTurnRequest, type HuddleTurnResult } from '@x/shared/dist/huddle.js';
 import { isStepCount, streamText } from 'ai';
 import { isSignedIn } from '../account/account.js';
 import { createLanguageModel } from '../models/models.js';
@@ -7,17 +7,17 @@ import { listGatewayModels } from '../models/gateway.js';
 import { directCallReasoningOptions } from '../models/reasoning.js';
 import { generateObjectSafe } from '../models/structured.js';
 import { captureLlmUsage } from '../analytics/usage.js';
-import { EXTRACTOR_SYSTEM, MAX_STEPS, TalkerStream, extracted, extractorPrompt, pickExtractor, pickFlash, talkerTurn } from '@x/spaces-client/dist/huddle-talker.js';
+import { EXTRACTOR_SYSTEM, MAX_STEPS, TalkerStream, extractorPrompt, recapOf, pickExtractor, pickFlash, talkerTurn } from '@x/spaces-client/dist/huddle-talker.js';
 import { huddleTools } from './huddle-tools.js';
 import { getClient } from './orgs.js';
 import { withUseCase } from '../analytics/use_case.js';
 
 // What the talker and the extractor are told, shared with the browser (2026-12-01).
-export { TalkerStream, fromThePerson, pickExtractor, pickFlash, pickSonnet, spoken } from '@x/spaces-client/dist/huddle-talker.js';
+export { TalkerStream, pickExtractor, pickFlash, pickSonnet, spoken } from '@x/spaces-client/dist/huddle-talker.js';
 
 // Huddles phase 1 (2026-11-24, docs/huddles.md): the extractor. One call
-// reads a standup transcript and returns the summary and the tasks the person
-// then reviews. GPT 5.6 Terra through Rowboat's gateway since 2026-11-25: the
+// reads a call's transcript and returns its recap (the recap alone since
+// 2026-12-19; it used to return tasks to approve). GPT 5.6 Terra through Rowboat's gateway since 2026-11-25: the
 // gateway sent Sonnet 5's structured-output calls to a broken Azure key
 // (error 1016), so the user moved it. Without Terra, the newest Sonnet the
 // gateway serves; without a Rowboat sign-in, the assistant model. It picks
@@ -49,7 +49,7 @@ async function gatewayModel(pick: (ids: readonly string[]) => string | null): Pr
 
 const huddleModel = () => gatewayModel(pickExtractor);
 
-export async function extractHuddle(input: { agentName: string; transcript: string; tasks?: readonly HuddleLiveTask[] }): Promise<HuddleExtractT> {
+export async function extractHuddle(input: { agentName: string; transcript: string }): Promise<HuddleSummaryT> {
     const asked = extractorPrompt(input);
     if (!asked) throw new Error('There is nothing to read.');
 
@@ -59,10 +59,10 @@ export async function extractHuddle(input: { agentName: string; transcript: stri
     const reasoning = await directCallReasoningOptions(providerConfig.flavor, modelId, effort ?? 'low');
 
     const result = await withUseCase({ useCase: 'copilot_chat', subUseCase: 'huddle_extract' }, () =>
-        generateObjectSafe({ model, system: EXTRACTOR_SYSTEM, prompt: asked.prompt, schema: HuddleExtract, retry: true, generateOptions: reasoning }),
+        generateObjectSafe({ model, system: EXTRACTOR_SYSTEM, prompt: asked.prompt, schema: HuddleSummary, retry: true, generateOptions: reasoning }),
     );
     captureLlmUsage({ useCase: 'copilot_chat', subUseCase: 'huddle_extract', model: modelId, provider: providerName, usage: result.usage });
-    return extracted(result.object, asked.transcript, input.tasks);
+    return recapOf(result.object);
 }
 
 const talkerModel = () => gatewayModel(pickFlash);

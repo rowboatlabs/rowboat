@@ -35,6 +35,9 @@ describe('web routes', () => {
     it('names org-level surfaces and the org alone', () => {
         expect(routePath('acme', { view: 'activity' })).toBe('/acme/activity')
         expect(parseRoute('/acme/browse')).toEqual({ orgKey: 'acme', view: 'browse', rail: { kind: 'general' } })
+        // The Activity page's Calendar tab (2026-12-19).
+        expect(routePath('acme', { view: 'calendar' })).toBe('/acme/calendar')
+        expect(parseRoute('/acme/calendar')).toEqual({ orgKey: 'acme', view: 'calendar', rail: { kind: 'general' } })
         // The org chart (2026-12-01).
         expect(routePath('acme', { view: 'chart' })).toBe('/acme/chart')
         expect(parseRoute('/acme/chart')).toEqual({ orgKey: 'acme', view: 'chart', rail: { kind: 'general' } })
