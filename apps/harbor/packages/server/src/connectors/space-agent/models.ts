@@ -56,29 +56,42 @@ export function gatewayModels(input: { baseUrl: string; apiKey?: string; model?:
     descriptor,
     ...(searchUrl ? { search: (key: string | undefined, request: WebSearchRequest, signal: AbortSignal) => exaSearch(searchUrl, key ?? input.apiKey, request, signal, input.fetch ?? fetch) } : {}),
     registry(key) {
-      const apiKey = key ?? input.apiKey;
+      return openAiFormatRegistry(input.baseUrl, key ?? input.apiKey);
+    },
+  };
+}
+
+/**
+ * An org's own OpenRouter key (2026-12-20, core/model-key.ts): the same call
+ * as the gateway's, which speaks OpenRouter's format, made to OpenRouter
+ * itself on the org's key and the model its admin chose. Rowboat's gateway is
+ * not called, so the turn bills to nobody's Rowboat account.
+ */
+export function ownKeyModels(input: { baseUrl: string; apiKey: string; model: string }): { descriptor: SpaceAgentModels['descriptor']; registry: IModelRegistry } {
+  return { descriptor: { provider: 'openrouter', model: input.model }, registry: openAiFormatRegistry(input.baseUrl, input.apiKey) };
+}
+
+function openAiFormatRegistry(baseUrl: string, apiKey: string | undefined): IModelRegistry {
+  return {
+    async resolve(requested) {
+      if (!apiKey) throw new Error('this space agent has no model key');
+      const provider = createOpenRouter({ baseURL: baseUrl.replace(/\/+$/, ''), apiKey });
+      const model = provider.languageModel(requested.model);
       return {
-        async resolve(requested) {
-          if (!apiKey) throw new Error('this space agent has no model key');
-          const provider = createOpenRouter({ baseURL: input.baseUrl.replace(/\/+$/, ''), apiKey });
-          const model = provider.languageModel(requested.model);
-          return {
-            descriptor: requested,
-            encodeMessages: (messages) => convertFromMessages(messages as Array<z.infer<typeof Message>>) as unknown as JsonValue[],
-            stream: (request: ModelStreamRequest) => {
-              const result = streamText({
-                model,
-                instructions: request.systemPrompt,
-                allowSystemInMessages: true,
-                messages: request.messages as unknown as ModelMessage[],
-                tools: declare(request.tools),
-                abortSignal: request.signal,
-                stopWhen: isStepCount(1),
-                ...(typeof request.parameters.maxOutputTokens === 'number' ? { maxOutputTokens: request.parameters.maxOutputTokens } : {}),
-              });
-              return normalizeStepStream(result.stream, request.signal);
-            },
-          };
+        descriptor: requested,
+        encodeMessages: (messages) => convertFromMessages(messages as Array<z.infer<typeof Message>>) as unknown as JsonValue[],
+        stream: (request: ModelStreamRequest) => {
+          const result = streamText({
+            model,
+            instructions: request.systemPrompt,
+            allowSystemInMessages: true,
+            messages: request.messages as unknown as ModelMessage[],
+            tools: declare(request.tools),
+            abortSignal: request.signal,
+            stopWhen: isStepCount(1),
+            ...(typeof request.parameters.maxOutputTokens === 'number' ? { maxOutputTokens: request.parameters.maxOutputTokens } : {}),
+          });
+          return normalizeStepStream(result.stream, request.signal);
         },
       };
     },

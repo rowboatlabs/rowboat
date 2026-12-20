@@ -492,6 +492,23 @@ export function buildHttpApp(deps: {
     return reply(c, routes.updateOrgSettings.response, { settings: await service.updateOrgSettings(actor(c), input) });
   });
 
+  // The org's own model key (2026-12-20): admins only, and never on the agent face, since a secret passes through no tool.
+  app.get(routes.getOrgModelKey.path, async (c) => {
+    const modelKey = await service.getOrgModelKey(actor(c));
+    return reply(c, routes.getOrgModelKey.response, modelKey ? { modelKey } : {});
+  });
+  app.put(routes.setOrgModelKey.path, async (c) => {
+    const input = await body(c, routes.setOrgModelKey.request);
+    return reply(c, routes.setOrgModelKey.response, { modelKey: await service.setOrgModelKey(actor(c), input) });
+  });
+  app.delete(routes.clearOrgModelKey.path, async (c) => {
+    await service.clearOrgModelKey(actor(c));
+    return reply(c, routes.clearOrgModelKey.response, {});
+  });
+  app.get(routes.listOrgModels.path, async (c) => {
+    return reply(c, routes.listOrgModels.response, { models: await service.listOrgModels(actor(c)) });
+  });
+
   app.get(routes.listOrgMembers.path, async (c) => {
     const members = await service.listOrgMembers(actor(c));
     return reply(c, routes.listOrgMembers.response, { members, online: service.onlineAgents(members), onlinePeople: service.onlinePeople(members) });

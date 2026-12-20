@@ -2134,6 +2134,21 @@ export const MIGRATIONS: Migration[] = [
     id: '089-space-agent-home-only',
     statements: [`alter table spaces add column agent_home_only boolean not null default false`],
   },
+  {
+    // The org's own OpenRouter key (2026-12-20, OrgModelKey): one row per org while a key is set, the key sealed (sealing.ts).
+    id: '090-org-model-key',
+    statements: [
+      `create table org_model_keys (
+        org_id text primary key,
+        provider text not null check (provider in ('openrouter')),
+        sealed text not null,
+        hint text not null,
+        model text not null,
+        set_by text not null,
+        set_at text not null
+      )`,
+    ],
+  },
 ];
 
 /**

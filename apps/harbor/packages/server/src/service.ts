@@ -31,6 +31,8 @@ import { Kernel, type ActorCtx, type BindIdentity, type OrgInfo } from './core/k
 import { ReadState } from './core/read-state.js';
 import { Spaces } from './core/spaces.js';
 import { SuperAgents, type CompleteSetupInput } from './core/super-agents.js';
+import { OrgModelKeys, type SetOrgModelKeyInput } from './core/model-key.js';
+import type { OpenRouterApi } from './openrouter.js';
 import type { AddMembersInput, ArchiveSpaceInput, CreateInviteInput, RemoveMemberInput, RenameSpaceInput, SetDefaultSpaceInput, SetMemberGuestInput, SetMemberRoleInput, SetSpaceVisibilityInput, UpdateOrgSettingsInput } from './core/spaces.js';
 import type { ArchiveThreadInput, SetSessionInput, CreateTopicInput, DeleteMessageInput, EditMessageInput, EndPollInput, ManageTopicAction, NewMessage, PageOpts, ReactInput, VotePollInput } from './core/feed.js';
 import type { MarkReadInput, UnreadSnapshot } from './core/read-state.js';
@@ -66,6 +68,8 @@ import type {
   CreateInviteResult,
   DeleteAssetResult,
   Member,
+  OrgModel,
+  OrgModelKey,
   OrgSettings,
   UpdateProfile,
   AgentKey,
@@ -139,6 +143,7 @@ export class HarborService {
   private readonly graph: Graph;
   private readonly connections: Connections;
   private readonly spaceAgents: SpaceAgents;
+  private readonly orgModelKeys: OrgModelKeys;
 
   constructor(
     store: Store,
@@ -173,6 +178,7 @@ export class HarborService {
     this.graph = new Graph(this.k);
     this.connections = new Connections(this.k, this.spaces, this.feed, this.invocations);
     this.spaceAgents = new SpaceAgents(this.k, this.spaces, this.feed, this.reporting);
+    this.orgModelKeys = new OrgModelKeys(this.k);
   }
 
   /** The kernel's clock, for code outside the core that stamps rows (connectors/host.ts). */
@@ -665,6 +671,26 @@ export class HarborService {
   }
   updateOrgSettings(ctx: ActorCtx, input: UpdateOrgSettingsInput): Promise<OrgSettings> {
     return this.spaces.updateOrgSettings(ctx, input);
+  }
+  /** The org's own model key (2026-12-20, core/model-key.ts): what holding one needs, from runtime.ts. */
+  attachOrgModelKeys(deps: { orgId: string; openRouter: OpenRouterApi }): void {
+    this.orgModelKeys.attach(deps);
+  }
+  getOrgModelKey(ctx: ActorCtx): Promise<OrgModelKey | undefined> {
+    return this.orgModelKeys.get(ctx);
+  }
+  setOrgModelKey(ctx: ActorCtx, input: SetOrgModelKeyInput): Promise<OrgModelKey> {
+    return this.orgModelKeys.set(ctx, input);
+  }
+  clearOrgModelKey(ctx: ActorCtx): Promise<void> {
+    return this.orgModelKeys.clear(ctx);
+  }
+  listOrgModels(ctx: ActorCtx): Promise<OrgModel[]> {
+    return this.orgModelKeys.models(ctx);
+  }
+  /** The org's key and model for a space agent's turn, unsealed for the connector alone; none while the org has no key. */
+  orgModelForTurn(): Promise<{ key: string; model: string; baseUrl: string } | undefined> {
+    return this.orgModelKeys.forTurn();
   }
   openDirect(ctx: ActorCtx, otherMemberId: string): Promise<{ space: Space; created: boolean }> {
     return this.spaces.openDirect(ctx, otherMemberId);

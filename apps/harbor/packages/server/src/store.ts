@@ -22,6 +22,7 @@ import type {
   InvitePolicy,
   Member,
   MemberRole,
+  OrgModelKey,
   OrgSettings,
   Membership,
   MentionStamps,
@@ -524,6 +525,11 @@ export interface Store {
   // org settings (2026-10-19): one row per org once an admin sets one; no row = the defaults.
   getOrgSettings(): Promise<OrgSettings>;
   setInvitePolicy(policy: InvitePolicy, by: string, at: string): Promise<void>;
+
+  // the org's own model key (2026-12-20, migration 090): one row while a key is set.
+  getOrgModelKey(): Promise<StoredOrgModelKey | undefined>;
+  putOrgModelKey(key: StoredOrgModelKey): Promise<void>;
+  deleteOrgModelKey(): Promise<void>;
   /** Ro on or off for the org (spec §8 Jev, 2026-10-30). */
 
   // spaces — `kind` (migration 014) rides the row; a direct space also
@@ -1024,4 +1030,9 @@ export interface Store {
 
   // atomicity
   withSpaceLock<T>(spaceId: string | string[], fn: () => Promise<T>): Promise<T>;
+}
+
+/** The org's model key as stored: what the wire shows of it, and the key sealed (sealing.ts). */
+export interface StoredOrgModelKey extends OrgModelKey {
+  sealed: string;
 }

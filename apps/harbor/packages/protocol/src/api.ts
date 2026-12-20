@@ -17,7 +17,7 @@ import { CalendarEntryPatch, CalendarOccurrence, NewCalendarEntry } from './cale
 import { NewTask, TaskPatch, TaskRefInfo } from './task.js';
 import { ApplyChart, ProposeChart, SetAutonomy } from './chart.js';
 import { Reporting, SetReportsTo } from './reporting.js';
-import { ActingMode, CalendarEntry, CalendarEntryId, Chart, ChartProposal, PositionId, TeamId, Task, TaskId, TaskStatus, AgentCredential, AgentHook, AgentKey, AgentKeySecret, AgentListing, Attribution, InvitePolicy, Member, MemberRole, Membership, Message, OrgSettings, SecretName, SessionMark, ReactionEmoji, Space, SpaceKind, SpaceVisibility, SuperAgent, PlatformInstance, Topic, UpdateAgentProfile, UpdateProfile,
+import { ActingMode, CalendarEntry, CalendarEntryId, Chart, ChartProposal, PositionId, TeamId, Task, TaskId, TaskStatus, AgentCredential, AgentHook, AgentKey, AgentKeySecret, AgentListing, Attribution, InvitePolicy, Member, MemberRole, Membership, Message, OrgModel, OrgModelKey, OrgSettings, SecretName, SessionMark, ReactionEmoji, Space, SpaceKind, SpaceVisibility, SuperAgent, PlatformInstance, Topic, UpdateAgentProfile, UpdateProfile,
   AgentHosting,
   HostingEnvVar,
   HostingConsole,
@@ -394,6 +394,41 @@ export const routes = {
     path: '/v1/org/settings',
     request: z.object({ invitePolicy: InvitePolicy.optional() }),
     response: z.object({ settings: OrgSettings }),
+  },
+  /**
+   * The org's own model key (2026-12-20), admins only: absent until one is
+   * set. Never the key, only its last characters.
+   */
+  getOrgModelKey: {
+    method: 'GET',
+    path: '/v1/org/model-key',
+    response: z.object({ modelKey: OrgModelKey.optional() }),
+  },
+  /**
+   * Set the org's OpenRouter key, or the model its space agents run on, or
+   * both; admins only. A `key` is checked with OpenRouter before it is kept.
+   * With no `model`, a new key gets one chosen from what it reaches. A
+   * `model` must be one the key reaches that can call tools. A secret, so
+   * render face only (CONTRACT.md, secrets).
+   */
+  setOrgModelKey: {
+    method: 'PUT',
+    path: '/v1/org/model-key',
+    request: z.object({ key: z.string().trim().min(1).max(512).optional(), model: z.string().trim().min(1).max(200).optional() })
+      .refine((v) => v.key !== undefined || v.model !== undefined, 'a key or a model is required'),
+    response: z.object({ modelKey: OrgModelKey }),
+  },
+  /** Forget the org's key, admins only: its space agents run on Rowboat's gateway again. Idempotent. */
+  clearOrgModelKey: {
+    method: 'DELETE',
+    path: '/v1/org/model-key',
+    response: z.object({}),
+  },
+  /** The models the org's key reaches that can call tools, read from OpenRouter now; admins only. */
+  listOrgModels: {
+    method: 'GET',
+    path: '/v1/org/model-key/models',
+    response: z.object({ models: z.array(OrgModel) }),
   },
   /**
    * An avatar's or logo's bytes: a stream or a 302 to a short-lived presigned

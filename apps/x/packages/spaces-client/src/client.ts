@@ -41,6 +41,8 @@ import {
   type SuperAgent,
   type PlatformInstance,
   type MemberRole,
+  type OrgModel,
+  type OrgModelKey,
   type OrgSettings,
   type Membership,
   type StreamEvent,
@@ -829,6 +831,26 @@ export class SpacesClient {
   /** The org's settings any member reads (api.ts getOrgSettings, 2026-10-19). */
   async getOrgSettings(): Promise<OrgSettings> {
     return (await this.request('GET', routes.getOrgSettings.path, routes.getOrgSettings.response)).settings;
+  }
+
+  /** The org's own OpenRouter key as an admin sees it (api.ts getOrgModelKey, 2026-12-20): its last characters and the model, or nothing. */
+  async getOrgModelKey(): Promise<OrgModelKey | undefined> {
+    return (await this.request('GET', routes.getOrgModelKey.path, routes.getOrgModelKey.response)).modelKey;
+  }
+
+  /** Set the org's OpenRouter key, the model its space agents run on, or both; admin only (api.ts setOrgModelKey). */
+  async setOrgModelKey(input: { key?: string; model?: string }): Promise<OrgModelKey> {
+    return (await this.request('PUT', routes.setOrgModelKey.path, routes.setOrgModelKey.response, input)).modelKey;
+  }
+
+  /** Forget the org's key: its space agents run on Rowboat's gateway again (api.ts clearOrgModelKey). */
+  async clearOrgModelKey(): Promise<void> {
+    await this.request('DELETE', routes.clearOrgModelKey.path, routes.clearOrgModelKey.response);
+  }
+
+  /** The models the org's key reaches that can call tools (api.ts listOrgModels). */
+  async listOrgModels(): Promise<OrgModel[]> {
+    return (await this.request('GET', routes.listOrgModels.path, routes.listOrgModels.response)).models;
   }
 
   /** A link's card, fetched by Harbor for a browser that can't (api.ts linkPreview, 2026-12-09). */
