@@ -49,7 +49,7 @@ import { toggleSaved, useSaved } from '@/lib/spaces/saved';
 import { sessionTitleOf } from '@/lib/spaces/session';
 import { noteTasks } from '@/lib/spaces/tasks';
 import { noteProposals } from '@/lib/spaces/chart';
-import { fetchLinkPreview, peekLinkPreview, previewUrls } from '@/lib/spaces/link-preview';
+import { fetchLinkPreview, peekCard, previewUrls } from '@/lib/spaces/link-preview';
 import { rowNodes, useRowNode } from '@/lib/spaces/row-nodes';
 
 /**
@@ -220,7 +220,7 @@ export default function SpaceChatScreen() {
       revealing.current = true;
       // Reveal once the last screenful's link cards are in (they'd grow rows
       // you're looking at), capped so a slow site can't hold the screen.
-      const urls = (messagesRef.current ?? []).slice(-TAIL_ROWS).flatMap((m) => previewUrls(m.body)).filter((u) => peekLinkPreview(u) === undefined);
+      const urls = (messagesRef.current ?? []).slice(-TAIL_ROWS).flatMap((m) => previewUrls(m.body)).filter((u) => peekCard(u) === undefined);
       const settled = urls.length ? Promise.race([Promise.allSettled(urls.map((u) => fetchLinkPreview(u))), new Promise((r) => setTimeout(r, TAIL_WAIT_MS))]) : Promise.resolve();
       void settled.then(() =>
         requestAnimationFrame(() => {

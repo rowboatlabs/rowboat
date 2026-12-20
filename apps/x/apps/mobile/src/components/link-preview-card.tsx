@@ -2,7 +2,7 @@ import { Image } from 'expo-image';
 import { memo, useEffect, useState } from 'react';
 import { Linking, Pressable, Text, View } from 'react-native';
 
-import { fetchLinkPreview, peekLinkPreview, previewUrls, type LinkPreview } from '@/lib/spaces/link-preview';
+import { fetchLinkPreview, noteImageShape, peekCard, peekImageShape, previewUrls, type ImageShape, type LinkPreview } from '@/lib/spaces/link-preview';
 import { cleanTitle, imageShape, siteOf } from '@/lib/spaces/unfurl';
 import { useColors, type Colors } from '@/theme/colors';
 
@@ -19,9 +19,6 @@ import { useColors, type Colors } from '@/theme/colors';
 /** iOS's link blue, as the composer's mention pills use it. */
 const LINK = { light: '#007aff', dark: '#0a84ff' };
 
-/** An image's shape, once known, per address: a recycled row places it at once instead of measuring again. */
-const shapes = new Map<string, 'wide' | 'thumb' | 'failed'>();
-
 export const MessageLinkPreviews = memo(function MessageLinkPreviews({ body }: { body: string }) {
   const urls = previewUrls(body);
   if (urls.length === 0) return null;
@@ -34,12 +31,12 @@ export const MessageLinkPreviews = memo(function MessageLinkPreviews({ body }: {
   );
 });
 
-/** The preview for `url`: the cache at once, then the fetch. */
+/** The preview for `url`: the cache at once when it is whole (peekCard), then the fetch. */
 export function useLinkPreview(url: string): LinkPreview | null {
-  const [preview, setPreview] = useState<LinkPreview | null>(() => peekLinkPreview(url) ?? null);
+  const [preview, setPreview] = useState<LinkPreview | null>(() => peekCard(url) ?? null);
   useEffect(() => {
     let cancelled = false;
-    setPreview(peekLinkPreview(url) ?? null);
+    setPreview(peekCard(url) ?? null);
     fetchLinkPreview(url).then((p) => !cancelled && p && setPreview(p));
     return () => {
       cancelled = true;
@@ -66,17 +63,19 @@ function LinkPreviewCard({ url }: { url: string }) {
   const colors = useColors();
   const preview = useLinkPreview(url);
   const src = preview?.imageUrl;
-  const [shape, setShape] = useState(() => (src ? shapes.get(src) : undefined));
-  useEffect(() => setShape(src ? shapes.get(src) : undefined), [src]);
+  // Read from the cache each draw, so it is there on the same frame as the preview; set here only when this card measured it.
+  const [measuredHere, setMeasuredHere] = useState<{ src: string; shape: ImageShape } | null>(null);
+  const shape = !src ? undefined : measuredHere?.src === src ? measuredHere.shape : peekImageShape(url);
 
   if (!preview) return null;
   const site = siteOf(preview);
   const title = preview.title ? cleanTitle(preview.title, site) : site;
   const linkColor = colors.isDark ? LINK.dark : LINK.light;
-  const measured = (next: 'wide' | 'thumb' | 'failed') => {
+  // Only when the fetch's own measure ran out of time.
+  const measured = (next: ImageShape) => {
     if (!src) return;
-    shapes.set(src, next);
-    setShape(next);
+    noteImageShape(url, next);
+    setMeasuredHere({ src, shape: next });
   };
   const image = src && shape !== 'failed' ? src : undefined;
 
