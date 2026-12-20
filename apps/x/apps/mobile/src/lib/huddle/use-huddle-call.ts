@@ -169,9 +169,11 @@ export function useHuddleCall(input: {
     if (!sent) heldRef.current.push({ kind, content: handover ? earlier : clip(content) });
   }, []);
 
-  const agentFor = useCallback((id?: string): Agent => {
+  const agentFor = useCallback((id?: string, name?: string): Agent => {
     const member = team?.find((m) => m.id === id) ?? team?.[0];
-    return member ? { id: member.id, name: member.name } : agent;
+    if (member) return { id: member.id, name: member.name };
+    // Another agent in the Space, named in a call with one agent (2026-12-20).
+    return id && name ? { id, name } : agent;
   }, [team, agent]);
 
   const showChecks = useCallback((next: Check[]) => {
@@ -190,9 +192,9 @@ export function useHuddleCall(input: {
     answersRef.current.push(a);
   }, [syncLines, tell]);
 
-  const ask = useCallback((question: string, askId?: string) => {
+  const ask = useCallback((question: string, askId?: string, askName?: string) => {
     if (endedRef.current) return;
-    const who = agentFor(askId);
+    const who = agentFor(askId, askName);
     // The talker can ask the same thing twice in a row; one check answers both (2026-11-25).
     if (checksRef.current.some((c) => c.agent.id === who.id && isEcho(question, c.question))) return;
     const check: Check = { id: `q${++checkIdRef.current}`, question, agent: who, askedAt: Date.now(), nudges: 0, stop: new AbortController() };
@@ -205,17 +207,18 @@ export function useHuddleCall(input: {
       setAnswered((all) => [...all, { id: check.id, question, state, text, ...(managed ? { agentName: who.name } : {}) }]);
     };
     const signal = check.stop.signal;
-    // One thread in the DM for the whole huddle, so one agent session (2026-11-25).
-    const prior = threadsRef.current.get(who.id) ?? null;
+    // One thread for the whole huddle, so one agent session (2026-11-25): in the call's Space, the same
+    // thread for every agent asked (2026-12-20).
+    const prior = threadsRef.current.get('') ?? null;
     const posted = (async () => {
       const thread = (await prior?.catch(() => undefined)) ?? undefined;
       if (signal.aborted) throw new Error('Stopped');
-      return postHuddleQuestion({ spaces, agent: who, question, lines: linesRef.current, ...(thread ? { thread } : {}) });
+      return postHuddleQuestion({ spaces, agent: who, question, lines: linesRef.current, spaceId, ...(thread ? { thread } : {}) });
     })();
     const mine = posted.then((p) => p.thread, (err: unknown) => prior ?? Promise.reject(err));
-    threadsRef.current.set(who.id, mine);
+    threadsRef.current.set('', mine);
     mine.catch(() => {
-      if (threadsRef.current.get(who.id) === mine) threadsRef.current.set(who.id, null);
+      if (threadsRef.current.get('') === mine) threadsRef.current.set('', null);
     });
     void posted
       .then((p) => {
@@ -235,7 +238,7 @@ export function useHuddleCall(input: {
       })
       .then((answer) => done('answered', answer))
       .catch((err: unknown) => done('failed', err instanceof Error ? err.message : 'no answer'));
-  }, [agentFor, showChecks, spaces, managed, onAnswer, tell]);
+  }, [agentFor, showChecks, spaces, spaceId, managed, onAnswer, tell]);
 
   const cancelCheck = useCallback((id: string): string | null => {
     const check = checksRef.current.find((c) => c.id === id);
@@ -266,7 +269,7 @@ export function useHuddleCall(input: {
     if (endedRef.current || seenEventsRef.current.has(event.id)) return;
     seenEventsRef.current.add(event.id);
     const note = (kind: HuddleNote['kind'], text: string) => setNotes((n) => [...n, { id: event.id, at: linesRef.current.length, kind, text }]);
-    if (event.type === 'asked') return ask(event.question, event.agentId);
+    if (event.type === 'asked') return ask(event.question, event.agentId, event.agentName);
     if (event.type === 'lookup') return note('lookup', event.label);
     if (event.type === 'did') {
       doneRef.current.push({ tool: event.tool, label: event.label, quote: event.quote });
@@ -530,14 +533,14 @@ export function useHuddleCall(input: {
   // The agent is woken when the call starts (2026-12-07), so its machine starts during the hellos.
   useEffect(() => {
     if (threadsRef.current.size > 0 || input.warm === false) return;
-    const woken = managed ? (team ?? []).filter((m) => m.mine).slice(0, MAX_WARM) : [agent];
-    for (const who of woken) {
-      const startedThread = warmHuddleAgent({ spaces, agent: { id: who.id, name: who.name } }).then((w) => w.thread);
-      threadsRef.current.set(who.id, startedThread);
-      startedThread.catch(() => {
-        if (threadsRef.current.get(who.id) === startedThread) threadsRef.current.set(who.id, null);
-      });
-    }
+    const woken = (managed ? (team ?? []).filter((m) => m.mine).slice(0, MAX_WARM) : [agent]).map((m) => ({ id: m.id, name: m.name }));
+    if (woken.length === 0) return;
+    // One warm-up wakes them all and starts the huddle's thread in the Space (2026-12-20).
+    const startedThread = warmHuddleAgent({ spaces, agents: woken, spaceId }).then((w) => w.thread);
+    threadsRef.current.set('', startedThread);
+    startedThread.catch(() => {
+      if (threadsRef.current.get('') === startedThread) threadsRef.current.set('', null);
+    });
     // Once per call.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

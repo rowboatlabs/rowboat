@@ -167,7 +167,7 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, k
             hangUpRef.current()
         })()
     }, [])
-    const work = useHuddleWork({ orgId, agentId, agentName, ...(team ? { team } : {}), ...(warm === false ? { warm } : {}), linesRef, endedRef, onAnswer: (a) => answerArrivedRef.current(a), onDoing, onEndCall })
+    const work = useHuddleWork({ orgId, ...(spaceId ? { spaceId } : {}), agentId, agentName, ...(team ? { team } : {}), ...(warm === false ? { warm } : {}), linesRef, endedRef, onAnswer: (a) => answerArrivedRef.current(a), onDoing, onEndCall })
     const { turnState, onEvent: onToolEvent, stopAll, checksRef } = work
 
     /** A handover: work out what was asked, do it, and send back what to say. */

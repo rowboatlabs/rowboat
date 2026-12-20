@@ -41,12 +41,25 @@ describe('no list of its own', () => {
     expect(callState({})).toBe('');
   });
 
-  it('says a question is private, and never how a thread is started', () => {
-    expect(setup().tools['ask_agent']!.description).toMatch(/asked in a private DM[\s\S]*Never for a thread, a message or work they asked for/);
+  it('says a question goes in the huddle’s thread, and never how a thread is started', () => {
+    expect(setup().tools['ask_agent']!.description).toMatch(/asked in this huddle's thread in the Space[\s\S]*Never for a thread, a message or work they asked for/);
   });
 });
 
 describe('questions', () => {
+  // 2026-12-20 ("huddle clarification" in rowboat): a call with one agent asks another agent in its Space by name.
+  it('asks another agent in the Space by name, and its own agent as itself', async () => {
+    const members = [
+      { id: 'A', displayName: 'Atlas', kind: 'agent' }, { id: 'CC', displayName: 'Claude Code', kind: 'agent' },
+      { id: 'M', displayName: 'Arjun', kind: 'person' }, { id: 'OLD', displayName: 'Claude Old', kind: 'agent', removedAt: '2026-12-01' },
+    ];
+    const { run, events } = setup({ client: { listMembers: async () => members } });
+    expect(await run('ask_agent', { question: 'Which PRs merged today?', agent: 'claude code' })).toMatch(/Being checked/);
+    expect(await run('ask_agent', { question: 'Why?', agent: 'Atlas' })).toMatch(/Being checked/);
+    expect(await run('ask_agent', { question: 'Who?', agent: 'Arjun' })).toMatch(/No agent "Arjun" in this Space. It has: Atlas, Claude Code/);
+    expect(events).toEqual([{ type: 'asked', question: 'Which PRs merged today?', agentId: 'CC', agentName: 'Claude Code' }, { type: 'asked', question: 'Why?' }]);
+  });
+
   it('asks at most twice a turn and stops only what is out', async () => {
     const { run, events } = setup({ checks: [{ id: 'q1', question: 'x', seconds: 5 }] });
     await run('ask_agent', { question: ' Why? ' });

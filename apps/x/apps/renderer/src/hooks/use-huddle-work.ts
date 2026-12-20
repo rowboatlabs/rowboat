@@ -24,8 +24,10 @@ const TOLD_BACK = 10
 // Shared with the phone since 2026-12-12 (spaces-client's huddle-live-tasks.ts).
 export { answerLine }
 
-export function useHuddleWork({ orgId, agentId, agentName, team, focus, warm = true, linesRef, endedRef, onAnswer, onDoing, onEndCall }: {
+export function useHuddleWork({ orgId, spaceId, agentId, agentName, team, focus, warm = true, linesRef, endedRef, onAnswer, onDoing, onEndCall }: {
     orgId: string
+    /** The Space the call was started from: its questions go in one thread there (2026-12-20). Absent, in a DM per agent. */
+    spaceId?: string
     agentId: string
     agentName: string
     /** A call with the manager (exp/huddle-manager): questions go to the agent each one names. */
@@ -62,16 +64,20 @@ export function useHuddleWork({ orgId, agentId, agentName, team, focus, warm = t
     const checkIdRef = useRef(0)
     const [notes, setNotes] = useState<HuddleNote[]>([])
     const seenEventsRef = useRef(new Set<string>())
-    // This huddle's thread in the DM with each agent asked, once its first question is posted.
+    // This huddle's thread, once its warm-up or first question is posted: one in the call's Space for
+    // every agent asked (2026-12-20), else one in the DM with each.
     const threadsRef = useRef(new Map<string, Promise<HuddleQuestionThread> | null>())
+    const threadKey = useCallback((agent: Agent) => (spaceId ? '' : agent.id), [spaceId])
     const teamRef = useRef(team)
     const focusRef = useRef(focus)
     useEffect(() => { focusRef.current = focus }, [focus])
     const managed = !!team && team.length > 0
     /** Who a question goes to: the agent it names, in a call with the manager; else the call's agent. */
-    const agentFor = useCallback((id?: string): Agent => {
+    const agentFor = useCallback((id?: string, name?: string): Agent => {
         const member = teamRef.current?.find((m) => m.id === id) ?? teamRef.current?.find((m) => m.id === focusRef.current) ?? teamRef.current?.[0]
-        return member ? { id: member.id, name: member.name } : { id: agentId, name: agentName }
+        if (member) return { id: member.id, name: member.name }
+        // Another agent in the Space, named in a call with one agent (2026-12-20).
+        return id && name ? { id, name } : { id: agentId, name: agentName }
     }, [agentId, agentName])
 
     // The agent is woken when the call starts (2026-12-07), so its machine and harness start
@@ -79,23 +85,26 @@ export function useHuddleWork({ orgId, agentId, agentName, team, focus, warm = t
     // With the manager, the person's own agents on the team, a few at most.
     useEffect(() => {
         if (threadsRef.current.size > 0 || endedRef.current || !warm) return
-        const woken = managed ? (teamRef.current ?? []).filter((m) => m.mine).slice(0, MAX_WARM) : [{ id: agentId, name: agentName }]
-        for (const agent of woken) {
-            const started = warmHuddleAgent({ orgId, agent: { id: agent.id, name: agent.name } }).then((w) => w.thread)
-            threadsRef.current.set(agent.id, started)
+        const woken = (managed ? (teamRef.current ?? []).filter((m) => m.mine).slice(0, MAX_WARM) : [{ id: agentId, name: agentName }]).map((m) => ({ id: m.id, name: m.name }))
+        // In the call's Space, one warm-up wakes them all and starts the one thread.
+        const warmUps = spaceId ? (woken.length > 0 ? [{ key: '', started: warmHuddleAgent({ orgId, agents: woken, spaceId }) }] : [])
+            : woken.map((agent) => ({ key: agent.id, started: warmHuddleAgent({ orgId, agent }) }))
+        for (const { key, started: warmed } of warmUps) {
+            const started = warmed.then((w) => w.thread)
+            threadsRef.current.set(key, started)
             // A warm-up that never got posted leaves no thread: the first question starts it, as before.
-            started.catch(() => { if (threadsRef.current.get(agent.id) === started) threadsRef.current.set(agent.id, null) })
+            started.catch(() => { if (threadsRef.current.get(key) === started) threadsRef.current.set(key, null) })
         }
-    }, [orgId, agentId, agentName, endedRef, managed, warm])
+    }, [orgId, spaceId, agentId, agentName, endedRef, managed, warm])
 
     const showChecks = useCallback((next: Check[]) => {
         checksRef.current = next
         setChecks(next.map((c) => ({ id: c.id, question: c.question, askedAt: c.askedAt, ...(managed ? { agentName: c.agent.name } : {}), ...(c.doing ? { doing: c.doing } : {}), ...(c.posted ? { thread: c.posted.thread } : {}) })))
     }, [managed])
 
-    const ask = useCallback((question: string, askId?: string) => {
+    const ask = useCallback((question: string, askId?: string, askName?: string) => {
         if (endedRef.current) return
-        const agent = agentFor(askId)
+        const agent = agentFor(askId, askName)
         // The talker can ask the same thing twice in a row; one check answers both (2026-11-25).
         if (checksRef.current.some((c) => c.agent.id === agent.id && isEcho(question, c.question))) return
         const check: Check = { id: `q${++checkIdRef.current}`, question, agent, askedAt: Date.now(), nudges: 0, stop: new AbortController() }
@@ -112,19 +121,20 @@ export function useHuddleWork({ orgId, agentId, agentName, team, focus, warm = t
         // One thread for the whole huddle, so one agent session: the warm-up or the first question
         // starts it, and the rest wait for it to exist before replying in it (2026-11-25). Not for the
         // warm-up's reply (2026-12-10): the agent takes a question up as soon as it can.
-        const prior = threadsRef.current.get(agent.id) ?? null
+        const key = threadKey(agent)
+        const prior = threadsRef.current.get(key) ?? null
         const lines = linesRef.current
         const posted = (async () => {
             const thread = (await prior?.catch(() => undefined)) ?? undefined
             // Stopped, or the call ended, while the thread was being started: never posted.
             if (signal.aborted) throw new Error('Stopped')
-            return postHuddleQuestion({ orgId, agent, question, lines, thread })
+            return postHuddleQuestion({ orgId, agent, question, lines, thread, ...(spaceId ? { spaceId } : {}) })
         })()
         // Each question passes the thread on, so one whose warm-up or first question failed starts it
         // for the rest (2026-12-07). One that never got posted passes on the thread before it, if any.
         const mine = posted.then((p) => p.thread, (err) => prior ?? Promise.reject(err))
-        threadsRef.current.set(agent.id, mine)
-        mine.catch(() => { if (threadsRef.current.get(agent.id) === mine) threadsRef.current.set(agent.id, null) })
+        threadsRef.current.set(key, mine)
+        mine.catch(() => { if (threadsRef.current.get(key) === mine) threadsRef.current.set(key, null) })
         void posted
             .then((p) => {
                 check.posted = { thread: p.thread, messageId: p.messageId }
@@ -137,7 +147,7 @@ export function useHuddleWork({ orgId, agentId, agentName, team, focus, warm = t
             })
             .then((answer) => done('answered', answer))
             .catch((err) => done('failed', err instanceof Error ? err.message : 'no answer'))
-    }, [orgId, agentFor, managed, showChecks, linesRef, endedRef])
+    }, [orgId, spaceId, agentFor, threadKey, managed, showChecks, linesRef, endedRef])
 
     const cancelCheck = useCallback((id: string): string | null => {
         const check = checksRef.current.find((c) => c.id === id)
@@ -164,7 +174,7 @@ export function useHuddleWork({ orgId, agentId, agentName, team, focus, warm = t
         if (endedRef.current || seenEventsRef.current.has(event.id)) return
         seenEventsRef.current.add(event.id)
         const note = (kind: HuddleNote['kind'], text: string) => setNotes((n) => [...n, { id: event.id, at: linesRef.current.length, kind, text }])
-        if (event.type === 'asked') return ask(event.question, event.agentId)
+        if (event.type === 'asked') return ask(event.question, event.agentId, event.agentName)
         if (event.type === 'lookup') return note('lookup', event.label)
         if (event.type === 'did') {
             doneRef.current.push({ tool: event.tool, label: event.label, quote: event.quote })

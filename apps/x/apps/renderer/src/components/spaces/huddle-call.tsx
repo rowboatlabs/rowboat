@@ -146,7 +146,7 @@ export function HuddleCall({ orgId, spaceId, agentId, agentName, briefing, keyte
             hangUpRef.current()
         })()
     }, [])
-    const work = useHuddleWork({ orgId, agentId, agentName, ...(team ? { team } : {}), ...(focus ? { focus } : {}), ...(warm === false ? { warm } : {}), linesRef, endedRef, onAnswer: (a) => { answersRef.current.push(answerLine(a)) }, onEndCall })
+    const work = useHuddleWork({ orgId, ...(spaceId ? { spaceId } : {}), agentId, agentName, ...(team ? { team } : {}), ...(focus ? { focus } : {}), ...(warm === false ? { warm } : {}), linesRef, endedRef, onAnswer: (a) => { answersRef.current.push(answerLine(a)) }, onEndCall })
     const { setNotes, checksRef, turnState, stopAll } = work
     // Silence to first sound, measured the same way for both voices (lib/huddle-latency.ts).
     const meterRef = useRef(new LatencyMeter())

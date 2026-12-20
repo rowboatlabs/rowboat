@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { WAITING_FOR_OK, huddleQuestionBody, huddleWarmBody, spokenDoing, stopHuddleQuestion, waitForHuddleAnswer, warmHuddleAgent } from './huddle-ask'
+import { isHuddleWarm } from '@x/spaces-client/dist/huddle-ask.js'
+import { WAITING_FOR_OK, postHuddleQuestion, huddleQuestionBody, huddleWarmBody, spokenDoing, stopHuddleQuestion, waitForHuddleAnswer, warmHuddleAgent } from './huddle-ask'
 
 // Questions with the last of the talk, what the agent is doing meanwhile, and stopping one (2026-11-30).
 
@@ -112,7 +113,7 @@ describe('waitForHuddleAnswer', () => {
         replies = [{ author: { memberId: 'A1' }, postedAt: '2026-12-10T10:00:05Z', offset: 2, body: 'Done.' }]
         await answer
         expect(doing).toEqual([WAITING_FOR_OK])
-        expect(spokenDoing(WAITING_FOR_OK)).toMatch(/your OK in the DM/)
+        expect(spokenDoing(WAITING_FOR_OK)).toMatch(/your OK in the huddle’s thread/)
     })
 
     it('ignores another question’s run, and a thread it couldn’t read', async () => {
@@ -163,5 +164,23 @@ describe('warmHuddleAgent', () => {
         expect(await warmHuddleAgent({ orgId: 'O', agent })).toEqual({ thread: { spaceId: 'DM1', rootMessageId: 'M1' } })
         expect(posted).toEqual([{ orgId: 'O', spaceId: 'DM1', body: huddleWarmBody(agent), agentOptions: { A1: { huddle: 'question' } } }])
         expect(huddleWarmBody(agent)).toMatch(/read-only/)
+    })
+
+    // 2026-12-20: a call started from a Space wakes its agents in one thread there; a space's own agent takes no DM.
+    it('starts the huddle’s one thread in the call’s Space, waking every agent in one message', async () => {
+        const posted: Array<Record<string, unknown>> = []
+        ;(window as unknown as { ipc: { invoke: unknown } }).ipc.invoke = vi.fn(async (channel: string, args: Record<string, unknown>) => {
+            if (channel === 'spaces:postMessage') { posted.push(args); return { message: { id: 'R1', offset: 4 } } }
+            throw new Error(channel)
+        })
+        const both = [agent, { id: 'B2', name: 'Bolt' }]
+        expect(await warmHuddleAgent({ orgId: 'O', agents: both, spaceId: 'S1' })).toEqual({ thread: { spaceId: 'S1', rootMessageId: 'R1' } })
+        expect(posted).toEqual([{ orgId: 'O', spaceId: 'S1', body: huddleWarmBody(both), agentOptions: { A1: { huddle: 'question' }, B2: { huddle: 'question' } } }])
+        expect(isHuddleWarm(huddleWarmBody(both))).toBe(true)
+        expect(isHuddleWarm(huddleWarmBody(agent))).toBe(true)
+        // A question to another agent replies in the same thread; without one it starts it in the Space.
+        await postHuddleQuestion({ orgId: 'O', agent: { id: 'CC', name: 'Claude Code' }, question: 'Why?', thread: { spaceId: 'S1', rootMessageId: 'R1' } })
+        await postHuddleQuestion({ orgId: 'O', agent, question: 'How?', spaceId: 'S1' })
+        expect(posted.slice(1).map((p) => [p.spaceId, p.threadRoot])).toEqual([['S1', 'R1'], ['S1', undefined]])
     })
 })
