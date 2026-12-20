@@ -251,6 +251,7 @@ export function emailCommands(ctx: EmailCommandContext, isMac: boolean): EmailCo
     { id: 'prev-view', group: 'Go to', label: 'Previous view', keywords: ['split', 'cycle', 'tab'], badge: ['Shift', 'Tab'], run: list(k('Tab', { shift: true })) },
     { id: 'go-snoozed', group: 'Go to', label: 'Go to snoozed', badge: ['G', 'S'], run: list(k('g'), k('s')) },
     { id: 'go-reminders', group: 'Go to', label: 'Go to reminders', keywords: ['follow up', 'waiting'], badge: ['G', 'R'], run: list(k('g'), k('r')) },
+    { id: 'go-muted', group: 'Go to', label: 'Go to muted', keywords: ['silenced', 'unmute', 'ignored'], badge: ['G', 'M'], run: list(k('g'), k('m')) },
     { id: 'go-outbox', group: 'Go to', label: 'Go to outbox', keywords: ['queued', 'offline', 'unsent', 'sending'], badge: ['G', 'O'], run: list(k('g'), k('o')) },
     { id: 'go-drafts', group: 'Go to', label: 'Go to drafts', badge: ['G', 'D'], run: list(k('g'), k('d')) },
     { id: 'compose', group: 'Compose', label: 'New message', keywords: ['compose', 'write'], badge: ['C'], run: list(k('c')) },

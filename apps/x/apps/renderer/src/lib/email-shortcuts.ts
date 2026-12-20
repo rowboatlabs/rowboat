@@ -61,6 +61,7 @@ export function emailShortcuts(isMac: boolean): EmailShortcut[] {
     { id: 'prev-view', category: 'Navigation', label: 'Previous view', keys: ['Shift', 'Tab'], keywords: ['split', 'cycle'] },
     { id: 'go-snoozed', category: 'Navigation', label: 'Go to snoozed', keys: ['G', 'S'] },
     { id: 'go-reminders', category: 'Navigation', label: 'Go to reminders', keys: ['G', 'R'], keywords: ['follow up'] },
+    { id: 'go-muted', category: 'Navigation', label: 'Go to muted (unmute one or many)', keys: ['G', 'M'], keywords: ['silenced', 'ignored'] },
     { id: 'go-outbox', category: 'Navigation', label: 'Go to outbox (messages waiting to send)', keys: ['G', 'O'], keywords: ['queued', 'offline', 'unsent'] },
     { id: 'go-drafts', category: 'Navigation', label: 'Go to drafts', keys: ['G', 'D'] },
 

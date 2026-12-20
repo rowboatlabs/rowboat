@@ -7,7 +7,7 @@ import { senderAddress } from '@x/shared/src/email-vip.js'
 
 /** `split:<id>` is a custom split (2026-12-19, shared email-splits). */
 export type SplitView = `split:${string}`
-export type InboxFilter = 'all' | 'vip' | 'important' | 'reply-ready' | 'other' | 'snoozed' | 'reminders' | 'outbox' | SplitView
+export type InboxFilter = 'all' | 'vip' | 'important' | 'reply-ready' | 'other' | 'snoozed' | 'reminders' | 'outbox' | 'muted' | SplitView
 
 export const splitView = (id: string): SplitView => `split:${id}`
 /** The split id of a split view, else null. */
@@ -38,7 +38,7 @@ export function inboxTabs(splitIds: readonly string[] = []): InboxTab[] {
 
 /**
  * The view Tab (dir 1) or Shift+Tab (dir -1) goes to. From a view outside the
- * cycle (Reply ready, Snoozed, Reminders, Outbox, Drafts) Tab starts at the first and Shift+Tab
+ * cycle (Reply ready, Snoozed, Reminders, Outbox, Muted, Drafts) Tab starts at the first and Shift+Tab
  * at the last.
  */
 export function cycleInboxView(current: InboxFilter | 'drafts', dir: 1 | -1, tabs: readonly InboxTab[] = CYCLED_VIEWS): InboxTab {
@@ -52,7 +52,7 @@ export function cycleInboxView(current: InboxFilter | 'drafts', dir: 1 | -1, tab
  * list auto-advance walks. VIP spans both sections so a thread shows there the
  * moment its sender is made VIP, before the reload moves it to Important.
  */
-export function inboxViewRows<T>(filter: Exclude<InboxFilter, 'reply-ready' | 'snoozed' | 'reminders' | 'outbox'>, rows: {
+export function inboxViewRows<T>(filter: Exclude<InboxFilter, 'reply-ready' | 'snoozed' | 'reminders' | 'outbox' | 'muted'>, rows: {
   needsYou: T[]
   waiting: T[]
   other: T[]

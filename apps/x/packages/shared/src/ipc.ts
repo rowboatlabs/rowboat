@@ -608,6 +608,12 @@ export const ipcSchemas = {
     req: z.object({}),
     res: z.object({ threadIds: z.array(z.string()) }),
   },
+  // The Muted view (2026-12-20, `g m`): muted threads with their kept copy,
+  // most recently muted first.
+  'gmail:getMuted': {
+    req: z.object({}),
+    res: z.object({ threads: z.array(GmailThreadSchema) }),
+  },
   // One-click unsubscribe (2026-12-20, core knowledge/email/unsubscribe.ts).
   // 'browser' hands back the page for the renderer to open.
   'gmail:unsubscribe': {

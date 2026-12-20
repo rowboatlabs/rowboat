@@ -71,7 +71,7 @@ import { runTodoItem, stopTodoRun, commentOnTodoItem, startHomeChat, replyHomeCh
 import { triggerEmailSync, sendThreadReply, saveThreadDraft, deleteThreadDraft, listDraftThreads, searchThreads, archiveThread, archiveCategoryThreads, trashThread, markThreadRead, downloadAttachment, getAccountEmail, getAccountName, getConnectionStatus as getEmailConnectionStatus, searchSentContacts } from '@x/core/dist/knowledge/email/dispatcher.js';
 import { listImportantThreads, listEverythingElseThreads, listSnoozedThreads, listSplitThreadIds, listReminderThreads, saveMessageBodyHeight, setThreadImportance, setThreadCategory } from '@x/core/dist/knowledge/email/store.js';
 import { snoozeThread, unsnoozeThread } from '@x/core/dist/knowledge/email/snooze.js';
-import { muteThread, unmuteThread, listMutedThreadIds } from '@x/core/dist/knowledge/email/mute.js';
+import { muteThread, unmuteThread, listMutedThreadIds, listMutedThreads } from '@x/core/dist/knowledge/email/mute.js';
 import { unsubscribeFromThread } from '@x/core/dist/knowledge/email/unsubscribe.js';
 import { remindOnThread, clearReminder } from '@x/core/dist/knowledge/email/reminders.js';
 import { listSnippets, saveSnippet, deleteSnippet } from '@x/core/dist/knowledge/email/snippets.js';
@@ -706,6 +706,9 @@ export function createCoreRpcHandlers(opts?: { sessionsIndexReady?: Promise<void
     },
     'gmail:getMutedIds': async () => {
       return { threadIds: listMutedThreadIds() };
+    },
+    'gmail:getMuted': async () => {
+      return { threads: listMutedThreads() };
     },
     'gmail:unsubscribe': async (args) => {
       return unsubscribeFromThread(args.threadId, { send: sendThreadReply });

@@ -51,7 +51,7 @@ import type {
 } from './email/provider.js';
 import { searchSentContacts, warmSentContacts } from './gmail_sent_contacts.js';
 import { sendFailure } from './email/send-errors.js';
-import { rearchiveMutedThreads } from './email/mute.js';
+import { rearchiveMutedThreads, unmuteDirectlyAddressed } from './email/mute.js';
 
 // Back-compat re-exports: this module historically owned the whole email
 // store. The provider-independent pieces now live in email/store.ts; existing
@@ -1201,6 +1201,8 @@ async function partialSync(auth: OAuth2Client, startHistoryId: string, syncDir: 
         // Notify for the history-derived new threads only — before the older
         // backfilled threads are merged in below, so backfill stays silent —
         // and only for threads with genuinely inbound mail (see inboundThreadIds).
+        // Mail to the user directly unmutes a muted thread first, so it notifies (email/mute.ts).
+        await unmuteDirectlyAddressed(synced.map((t) => t.threadId));
         notifyNewEmails(synced.filter((t) => inboundThreadIds.has(t.threadId)));
         const backfilled = await backfillMissingRecentThreads(auth, syncDir, attachmentsDir, stateFile, lookbackDays);
         synced.push(...backfilled);
