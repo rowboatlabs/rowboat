@@ -65,6 +65,12 @@ const ReactionPicker = EmojiPickerPopover
 const MENU_HIGHLIGHT =
     '[&_[role^=menuitem]:focus]:bg-muted [&_[role^=menuitem]:focus]:text-[var(--stream-link)] [&_[role^=menuitem]:focus_svg]:text-[var(--stream-link)]!'
 
+/** Whether a press landed on this message's chip for this emoji. */
+function ownChip(target: EventTarget | null, messageId: string, emoji: string): boolean {
+    const chip = target instanceof Element ? target.closest('[data-reaction-emoji]') : null
+    return !!chip && chip.getAttribute('data-reaction-emoji') === emoji && chip.closest('[data-mid]')?.getAttribute('data-mid') === messageId
+}
+
 /** How many reactor avatars the hover card shows before collapsing to +N. */
 const REACTOR_AVATAR_CAP = 8
 
@@ -98,6 +104,7 @@ function ReactionChips({ message, memberNames, selfMemberId, onReact, onPickerOp
                             {/* Keep the toggle state available to assistive technology. */}
                             {/* Exception (kit/button): a reaction, its emoji and count the content; disabled, it still opens who reacted on hover. */}
                             <Pressable
+                                data-reaction-emoji={group.emoji}
                                 disabled={!onReact} onClick={() => onReact?.(message, group.emoji)}
                                 aria-pressed={mine}
                                 aria-label={`${group.emoji}, ${group.memberIds.length} reactions, ${who}`}
@@ -110,7 +117,14 @@ function ReactionChips({ message, memberNames, selfMemberId, onReact, onPickerOp
                                 <span className={cn('text-sm font-medium leading-none tabular-nums', mine ? 'text-[var(--stream-link)]' : 'text-muted-foreground')}>{group.memberIds.length}</span>
                             </Pressable>
                         </HoverCardTrigger>
-                        <HoverCardContent side="top" className="w-auto max-w-60 p-3">
+                        <HoverCardContent
+                            side="top" className="w-auto max-w-60 p-3"
+                            // Pressing the chip toggles the reaction; to the card it was a
+                            // press outside, so it closed just as its names changed
+                            // (2026-12-20, QA of plans/message-reaction-tooltips.md). The
+                            // chip's own press keeps it open; anywhere else still closes it.
+                            onPointerDownOutside={(e) => { if (ownChip(e.target, message.id, group.emoji)) e.preventDefault() }}
+                        >
                             <div className="flex flex-col items-center gap-1.5 text-center">
                                 <span className="text-3xl leading-none">{group.emoji}</span>
                                 <div className="flex flex-wrap items-center justify-center -space-x-1">
