@@ -78,7 +78,7 @@ export function AgentsChart({ org, roster, rosters, isAdmin, onOpenAgent, onOpen
     )
 
     if (chart.trees.length === 0 && chart.alone.length === 0 && chart.elsewhere.length === 0) {
-        return <EmptyState title="No agents yet" className="mt-10">Add an agent from the List, and it shows here with the spaces it works in.</EmptyState>
+        return <EmptyState title="No agents yet" className="mt-10">Add one with the + above, and it shows here with the spaces it works in.</EmptyState>
     }
     return (
         <div className="space-chart">

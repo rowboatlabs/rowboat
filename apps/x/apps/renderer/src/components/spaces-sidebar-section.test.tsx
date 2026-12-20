@@ -137,7 +137,8 @@ describe('the chat list', () => {
         nav({ onOpenActivity: openActivity, onOpenAgents: openAgents })
         // Activity and Threads are one row (2026-12-18).
         expect(screen.queryByRole('button', { name: 'Threads' })).toBeNull()
-        const order = ['Activity', 'View all agents', 'Invite people'].map((name) => screen.getAllByRole('button', { name })[0])
+        // Agents sits right under Activity since 2026-12-20, and opens the Agents page.
+        const order = ['Activity', 'Agents', 'View all agents', 'Invite people'].map((name) => screen.getAllByRole('button', { name })[0])
         for (let i = 1; i < order.length; i++) expect(order[i - 1].compareDocumentPosition(order[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
         // New space and New message are their sections' last rows, once each; the button above and its "…" went.
         expect(screen.getAllByRole('button', { name: /New space/ })).toHaveLength(1)
@@ -149,6 +150,9 @@ describe('the chat list', () => {
         expect(openAgents).toHaveBeenCalledWith(org.id)
         fireEvent.click(screen.getByRole('button', { name: 'Add an agent' }))
         expect(openAgents).toHaveBeenCalledTimes(2)
+        // "View all" under the agent chats still opens it too.
+        fireEvent.click(order[2])
+        expect(openAgents).toHaveBeenCalledTimes(3)
     })
 
     it('puts Browse on the Spaces heading, always shown (2026-12-07)', () => {
