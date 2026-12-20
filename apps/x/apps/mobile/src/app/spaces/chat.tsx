@@ -73,7 +73,7 @@ import { SkeletonMessages } from '@/components/skeleton';
 
 type StreamRow = { message: Message; newDay: boolean };
 const rowKey = (row: StreamRow) => row.message.id;
-const OLDER = <SkeletonMessages count={2} />;
+const OLDER = <SkeletonMessages count={2} still />;
 /** Rows in the first frame: about a screenful, since the push animation waits for them. */
 const INITIAL_ROWS = 8;
 // The list's props are constants or kept: a new object or closure re-renders it, and every cell, on each screen render (2026-12-20, #1449).
