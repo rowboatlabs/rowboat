@@ -53,6 +53,10 @@ export interface EmailCommandContext {
   inDrafts: boolean
   /** An archive, delete or snooze is still undoable. */
   canUndo: boolean
+  /** The target's sender offers a way to unsubscribe (2026-12-20, List-Unsubscribe). */
+  targetUnsubscribe?: boolean
+  /** The target is muted (2026-12-20): the label says unmute. */
+  targetMuted?: boolean
   /** The target's follow-up reminder (2026-12-19): the label says set, change or again. */
   targetReminder?: 'none' | 'waiting' | 'due'
   /** Rows picked with x / Shift+J/K / Mod+A (lib/email-selection): triage acts on them, and says how many. */
@@ -114,6 +118,7 @@ export function emailCommands(ctx: EmailCommandContext, isMac: boolean): EmailCo
       { id: 'read', group: 'Triage', label: `Mark${n} read / unread`, keywords: ['unread', 'read', 'batch'], badge: ['U'], run: list(k('u')) },
       { id: 'important', group: 'Triage', label: `Mark${n} important / not`, keywords: ['star', 'flag', 'priority', 'batch'], badge: ['I'], run: list(k('i')) },
       { id: 'vip', group: 'Triage', label: `Toggle senders of${n} as VIPs`, keywords: ['vip', 'always', 'batch'], badge: ['V'], run: list(k('v')) },
+      { id: 'mute', group: 'Triage', label: `Mute${n}`, keywords: ['silence', 'ignore', 'quiet', 'batch'], badge: ['Shift', 'M'], run: list(k('M', { shift: true })) },
       { id: 'select-clear', group: 'Triage', label: 'Clear selection', keywords: ['deselect', 'none'], badge: ['Esc'], run: list(k('Escape')) },
     )
   } else if (ctx.hasTarget && !ctx.inDrafts) {
@@ -142,6 +147,18 @@ export function emailCommands(ctx: EmailCommandContext, isMac: boolean): EmailCo
         id: 'vip-domain', group: 'Triage', label: ctx.targetVipDomain ? 'Remove sender’s domain from VIPs' : 'Make sender’s whole domain VIP',
         keywords: ['vip', 'domain', 'company'], badge: ['Shift', 'V'], run: list(k('V', { shift: true })),
       },
+      {
+        id: 'mute', group: 'Triage', label: ctx.targetMuted ? 'Unmute thread' : 'Mute thread',
+        keywords: ['silence', 'ignore', 'quiet', 'unmute'], badge: ['Shift', 'M'], run: list(k('M', { shift: true })),
+      },
+    )
+    if (ctx.targetUnsubscribe) {
+      out.push({
+        id: 'unsubscribe', group: 'Triage', label: 'Unsubscribe from mailing list',
+        keywords: ['newsletter', 'list', 'stop', 'opt out'], badge: ['Shift', 'U'], run: list(k('U', { shift: true })),
+      })
+    }
+    out.push(
       {
         id: 'move-to-split', group: 'Splits', label: 'Move sender to split…',
         keywords: ['split', 'tab', 'filter', 'route', 'sort'], badge: ['M'], run: list(k('m')),

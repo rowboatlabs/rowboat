@@ -7,6 +7,7 @@ import { recordImportanceCorrection } from '../email_importance_feedback.js';
 import { recordCategoryCorrection } from '../email_category_feedback.js';
 import { notifyIfEnabled } from '../../application/notification/notifier.js';
 import { readSnoozes, snoozeState } from './snooze.js';
+import { isThreadMuted, readMutes } from './mute.js';
 import { readReminders, reminderState, settleReminders, type ReminderState } from './reminders.js';
 import { threadVipEntry } from '@x/shared/dist/email-vip.js';
 import { listVips } from './vip.js';
@@ -90,6 +91,8 @@ export interface EmailThreadSnapshot {
     snoozeWokeAt?: string;
     /** Set on inbox entries from a VIP sender (vip.ts): always in Important. */
     vip?: boolean;
+    /** Set on threads the user muted (mute.ts), wherever they are read from. */
+    muted?: boolean;
     /** ISO time a follow-up reminder is set for, while it waits (reminders.ts). */
     reminderAt?: string;
     /** ISO time a reminder came due with no reply: the thread is back on top of Important. */
@@ -114,6 +117,9 @@ export interface EmailThreadSnapshot {
             attachmentId?: string;
         }>;
         messageIdHeader?: string;
+        /** Raw List-Unsubscribe / List-Unsubscribe-Post (shared email-unsubscribe). */
+        listUnsubscribe?: string;
+        listUnsubscribePost?: string;
         isDraft?: boolean;
         /**
          * The draft's own stored In-Reply-To / References headers. Only set
@@ -457,6 +463,8 @@ export function listInboxPage(opts: InboxPageOptions): InboxPageResult {
     // Snoozed threads stay out of the inbox; woken ones sort by their wake
     // time so they come back on top (snooze.ts).
     const snoozes = readSnoozes();
+    // Muted threads (mute.ts) stay out whatever arrives on them.
+    const mutes = readMutes();
     const vips = listVips();
     const vipUnread: Array<{ threadId: string; dateMs: number }> = [];
     // Split badges span both sections, so only the Important call (one per
@@ -509,6 +517,7 @@ export function listInboxPage(opts: InboxPageOptions): InboxPageResult {
 
         const threadId = cached.snapshot.threadId;
         listedIds.add(threadId);
+        if (isThreadMuted(threadId, mutes)) continue;
         const reminder = reminderState(reminders[threadId], cached.snapshot, nowMs);
         if (reminder.kind === 'replied') replied.push(threadId);
         // VIP is checked per call, not cached: the list changes without the
@@ -552,6 +561,7 @@ export function listInboxPage(opts: InboxPageOptions): InboxPageResult {
     if (opts.section === 'important') {
         for (const [threadId, entry] of Object.entries(reminders)) {
             if (listedIds.has(threadId) || !entry?.snapshot) continue;
+            if (isThreadMuted(threadId, mutes)) continue;
             const reminder = reminderState(entry, undefined, nowMs);
             if (reminder.kind === 'replied') { replied.push(threadId); continue; }
             if (reminder.kind !== 'due') continue;
@@ -621,6 +631,7 @@ export function listSplitThreadIds(splitId: string): string[] {
     }
     const vips = listVips();
     const snoozes = readSnoozes();
+    const mutes = readMutes();
     const nowMs = Date.now();
     const out: Array<{ threadId: string; dateMs: number }> = [];
     for (const name of names) {
@@ -630,6 +641,7 @@ export function listSplitThreadIds(splitId: string): string[] {
         if (!snapshot) continue;
         const dateMs = snapshotDateMs(snapshot);
         if (snoozeState(snoozes[threadId], dateMs, nowMs).kind === 'snoozed') continue;
+        if (isThreadMuted(threadId, mutes)) continue;
         if (threadSplitId(snapshot, splits, vips) !== splitId) continue;
         out.push({ threadId: snapshot.threadId, dateMs });
     }
@@ -653,6 +665,7 @@ export function listCategoryThreadIds(category: string): string[] {
     const targets: string[] = [];
     const snoozes = readSnoozes();
     const reminders = readReminders();
+    const mutes = readMutes();
     const vips = listVips();
     const nowMs = Date.now();
     for (const name of names) {
@@ -662,6 +675,7 @@ export function listCategoryThreadIds(category: string): string[] {
         if (!snapshot) continue;
         // A snoozed thread is out of sight, so a bulk archive leaves it be.
         if (snoozeState(snoozes[threadId], snapshotDateMs(snapshot), nowMs).kind === 'snoozed') continue;
+        if (isThreadMuted(threadId, mutes)) continue;
         // A due reminder lists its thread in Important, as a VIP does.
         if (reminderState(reminders[threadId], snapshot, nowMs).kind === 'due') continue;
         // A VIP's thread lists in Important, so the Everything-else pill never archives it.
@@ -735,7 +749,7 @@ export function purgeEmailCaches(): void {
         }
     }
     // Snoozes and reminders are keyed by the provider's thread ids too.
-    for (const file of ['contacts_sent.json', 'outlook_contacts_sent.json', 'email_snoozes.json', 'email_reminders.json']) {
+    for (const file of ['contacts_sent.json', 'outlook_contacts_sent.json', 'email_snoozes.json', 'email_reminders.json', 'email_muted.json']) {
         try {
             fs.rmSync(path.join(WorkDir, file), { force: true });
         } catch (err) {
@@ -853,7 +867,10 @@ export function isEmailTooOldToNotify(dateMs: number, now: number = Date.now()):
  */
 export function notifyNewEmailThreads(threadIds: string[]): void {
     const now = Date.now();
+    const mutes = readMutes();
     for (const threadId of threadIds) {
+        // A muted thread is silent (mute.ts).
+        if (isThreadMuted(threadId, mutes)) continue;
         const snapshot = readCachedSnapshot(threadId)?.snapshot;
         // A VIP's mail notifies like Important mail, whatever the classifier said.
         if (!snapshot || (snapshot.importance !== 'important' && !threadVipEntry(snapshotSenders(snapshot), listVips()))) continue;

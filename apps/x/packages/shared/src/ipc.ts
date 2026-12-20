@@ -594,6 +594,31 @@ export const ipcSchemas = {
     req: z.object({}),
     res: z.object({ threads: z.array(GmailThreadSchema) }),
   },
+  // Mute (2026-12-20, core knowledge/email/mute.ts): local list of threads
+  // kept out of the inbox; the renderer archives on mute.
+  'gmail:muteThread': {
+    req: z.object({ threadId: z.string().min(1) }),
+    res: z.object({ ok: z.boolean(), error: z.string().optional() }),
+  },
+  'gmail:unmuteThread': {
+    req: z.object({ threadId: z.string().min(1) }),
+    res: z.object({ ok: z.boolean(), error: z.string().optional() }),
+  },
+  'gmail:getMutedIds': {
+    req: z.object({}),
+    res: z.object({ threadIds: z.array(z.string()) }),
+  },
+  // One-click unsubscribe (2026-12-20, core knowledge/email/unsubscribe.ts).
+  // 'browser' hands back the page for the renderer to open.
+  'gmail:unsubscribe': {
+    req: z.object({ threadId: z.string().min(1) }),
+    res: z.object({
+      ok: z.boolean(),
+      method: z.enum(['one-click', 'mailto', 'browser']).optional(),
+      url: z.string().optional(),
+      error: z.string().optional(),
+    }),
+  },
   // Snippets: the composer's quick templates, local to this machine (core
   // knowledge/email/snippets.ts).
   'gmail:getSnippets': {

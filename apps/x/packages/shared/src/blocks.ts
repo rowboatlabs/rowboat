@@ -135,6 +135,10 @@ export const GmailThreadMessageSchema = z.object({
   bodyHeight: z.number().int().positive().optional(),
   attachments: z.array(GmailAttachmentSchema).optional(),
   messageIdHeader: z.string().optional(),
+  // One-click unsubscribe (2026-12-20): the raw RFC 2369 List-Unsubscribe and
+  // RFC 8058 List-Unsubscribe-Post headers, read by shared email-unsubscribe.
+  listUnsubscribe: z.string().optional(),
+  listUnsubscribePost: z.string().optional(),
   // Set on the unsent draft message within a thread (used by the Drafts view).
   isDraft: z.boolean().optional(),
   // The draft's own stored In-Reply-To / References headers. Only set on
@@ -174,6 +178,8 @@ export const GmailThreadSchema = EmailBlockSchema.extend({
   reminderDueAt: z.string().optional(),
   // From a VIP sender, so listed in Important (core email/vip.ts).
   vip: z.boolean().optional(),
+  // Muted (2026-12-20, Shift+M, core email/mute.ts): kept out of the inbox.
+  muted: z.boolean().optional(),
   messages: z.array(GmailThreadMessageSchema),
 });
 

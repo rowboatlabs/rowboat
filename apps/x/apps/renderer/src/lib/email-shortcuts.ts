@@ -28,7 +28,7 @@ export function emailShortcuts(isMac: boolean): EmailShortcut[] {
     { id: 'snooze', category: 'Triage', label: 'Snooze', keys: ['H'], keywords: ['later', 'postpone', 'remind'] },
     { id: 'remind', category: 'Triage', label: 'Remind me if no reply (also in the composer)', keys: [mod, 'Shift', 'R'], keywords: ['follow up', 'reminder', 'nudge'] },
     { id: 'trash', category: 'Triage', label: 'Move to trash', keys: ['#'], keywords: ['delete'] },
-    { id: 'undo', category: 'Triage', label: 'Undo archive, trash or snooze', keys: ['Z'], keywords: ['revert'] },
+    { id: 'undo', category: 'Triage', label: 'Undo archive, trash, snooze or mute', keys: ['Z'], keywords: ['revert'] },
     { id: 'retry-outbox', category: 'Triage', label: 'Retry queued sends now', keys: ['Shift', 'O'], keywords: ['outbox', 'offline', 'resend'] },
     { id: 'read', category: 'Triage', label: 'Mark read / unread', keys: ['U'], keywords: ['unread'] },
     { id: 'important', category: 'Triage', label: 'Toggle important (teaches the classifier)', keys: ['I'], keywords: ['star', 'flag', 'priority'] },
@@ -37,6 +37,9 @@ export function emailShortcuts(isMac: boolean): EmailShortcut[] {
     // Custom splits (2026-12-19, lib/email-views inboxTabs).
     { id: 'move-to-split', category: 'Triage', label: 'Move sender to a split', keys: ['M'], keywords: ['split', 'route', 'sort'] },
     { id: 'archive-split', category: 'Triage', label: 'Archive everything in this split', keys: ['Shift', 'E'], keywords: ['split', 'bulk', 'clear'] },
+    // Unsubscribe and mute (2026-12-20, shared email-unsubscribe, core email/mute).
+    { id: 'unsubscribe', category: 'Triage', label: 'Unsubscribe from the mailing list and archive', keys: ['Shift', 'U'], keywords: ['newsletter', 'list', 'stop', 'opt out'] },
+    { id: 'mute', category: 'Triage', label: 'Mute / unmute thread (replies skip the inbox)', keys: ['Shift', 'M'], keywords: ['silence', 'ignore', 'quiet'] },
 
     // Multi-select (2026-12-19, lib/email-selection): with rows picked, the
     // triage keys above act on all of them. Shift+click and Mod+click on a row
