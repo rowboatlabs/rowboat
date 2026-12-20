@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Huddles phase 1 (2026-11-24): the model is stubbed; what is checked is which
-// model is picked, what it is asked, and what comes back to the review screen.
+// model is picked, what it is asked, and what comes back. The recap alone
+// since 2026-12-19: the extractor no longer returns tasks to approve.
 
 const h = vi.hoisted(() => ({
   calls: [] as Array<{ system?: string; prompt: string }>,
@@ -60,15 +61,9 @@ vi.mock('../models/reasoning.js', () => ({ directCallReasoningOptions: async () 
 vi.mock('../analytics/usage.js', () => ({ captureLlmUsage: () => {} }));
 vi.mock('../analytics/use_case.js', () => ({ withUseCase: (_: unknown, fn: () => unknown) => fn() }));
 
-import { extractHuddle, huddleTurn, fromThePerson, pickExtractor, pickFlash, pickSonnet, spoken, TalkerStream } from './huddle.js';
+import { extractHuddle, huddleTurn, pickExtractor, pickFlash, pickSonnet, spoken, TalkerStream } from './huddle.js';
 
-const reply = {
-  summary: { done: [' Shipped the refresh fix '], broken: ['Thread pane flickers', ''], asked: ['File the Android icon issue'] },
-  tasks: [
-    { kind: 'pr', title: ' Stop the flicker ', detail: 'Throttle the observer.', quote: 'it flickers', asked: false },
-    { kind: 'issue', title: '  ', detail: '', quote: '', asked: true },
-  ],
-};
+const reply = { done: [' Shipped the refresh fix '], broken: ['Thread pane flickers', ''], asked: ['File the Android icon issue'] };
 
 beforeEach(() => {
   h.calls.length = 0;
@@ -104,9 +99,10 @@ describe('extractHuddle', () => {
     const out = await extractHuddle({ agentName: 'Atlas', transcript: '  I shipped the fix. It flickers.  ' });
     expect(h.created).toEqual(['gpt-5.6-terra']);
     expect(h.calls[0]!.prompt).toBe('The agent is Atlas.\n\nTranscript:\nI shipped the fix. It flickers.');
-    expect(h.calls[0]!.system).toMatch(/standup/);
-    expect(out.summary).toEqual({ done: ['Shipped the refresh fix'], broken: ['Thread pane flickers'], asked: ['File the Android icon issue'] });
-    expect(out.tasks).toEqual([{ kind: 'pr', title: 'Stop the flicker', detail: 'Throttle the observer.', quote: 'it flickers', asked: false }]);
+    expect(h.calls[0]!.system).toMatch(/short recap/);
+    expect(h.calls[0]!.system).toContain("the person's latest word wins");
+    expect(h.calls[0]!.system).not.toMatch(/tasks:|approve/);
+    expect(out).toEqual({ done: ['Shipped the refresh fix'], broken: ['Thread pane flickers'], asked: ['File the Android icon issue'] });
   });
 
   it('falls back to the assistant model when not signed in to Rowboat', async () => {
@@ -117,52 +113,6 @@ describe('extractHuddle', () => {
 
   it('refuses an empty transcript', async () => {
     await expect(extractHuddle({ agentName: 'Atlas', transcript: '   ' })).rejects.toThrow(/nothing to read/);
-  });
-});
-
-describe('tasks are the person’s (2026-11-30)', () => {
-  const task = (title: string, quote: string, asked = false) => ({ kind: 'pr' as const, title, detail: '', quote, asked });
-  const call = [
-    'You: What was done in the last session?',
-    'sparta-ios: Last time, the goal was creating the Discord-inspired card mockup in the UI.',
-    'sparta-ios: Also, Arjun flagged that people aren\'t showing up in DMs and images aren\'t working on mobile.',
-    'You: Those issues have been resolved. A new update has been deployed.',
-    'sparta-ios: Should I look at the push notification sound next?',
-    'You: Yes, do that. And can you make the settings page scroll?',
-  ].join('\n');
-  const run = (...tasks: ReturnType<typeof task>[]) =>
-    fromThePerson({ summary: { done: [], broken: [], asked: [] }, tasks }, call).tasks.map((t) => t.title);
-
-  it('drops what the agent recalled, as in the reported huddle', () => {
-    expect(run(
-      task('Create the Discord-inspired card mockup', 'the goal was creating the Discord-inspired card mockup in the UI'),
-      task('Fix missing people in DMs', 'people aren\'t showing up in DMs'),
-      task('Fix mobile image loading', 'images aren\'t working on mobile'),
-    )).toEqual([]);
-  });
-
-  it('keeps what the person asked for, and what they said yes to', () => {
-    expect(run(
-      task('Scroll the settings page', 'can you make the settings page scroll', true),
-      task('Push notification sound', 'Yes, do that', true),
-      task('Deploy', 'issues have been resolved. A new update'),
-      task('Across two turns', 'a new update has been deployed yes do that'),
-    )).toEqual(['Scroll the settings page', 'Push notification sound', 'Deploy', 'Across two turns']);
-  });
-
-  it('drops words nobody said, and keeps a quoteless task only when it was asked for', () => {
-    expect(run(task('Invented', 'rewrite the billing service in rust'), task('No words', ''), task('Asked', '', true))).toEqual(['Asked']);
-  });
-
-  it('leaves a transcript alone that doesn’t say who spoke', () => {
-    const out = { summary: { done: [], broken: [], asked: [] }, tasks: [task('Stop the flicker', 'it flickers')] };
-    expect(fromThePerson(out, 'I shipped the fix.\nthe pane flickers now')).toBe(out);
-  });
-
-  it('is applied to what the extractor returns', async () => {
-    h.reply = { summary: { done: [], broken: [], asked: [] }, tasks: [task('Old', 'people aren\'t showing up in DMs'), task('New', 'make the settings page scroll', true)] };
-    expect((await extractHuddle({ agentName: 'sparta-ios', transcript: call })).tasks.map((t) => t.title)).toEqual(['New']);
-    expect(h.calls[0]!.system).toContain('the person\'s latest word wins');
   });
 });
 
@@ -313,10 +263,24 @@ describe('tools in a turn (2026-11-30)', () => {
   });
 
   it('can act without a word, and SILENT beside a tool is not spoken', async () => {
-    h.script = ['SILENT', { tool: 'add_task', args: { kind: 'pr', title: 'Scroll the settings page', quote: 'make the settings page scroll' } }, 'Added.'];
+    h.script = ['SILENT', { tool: 'ask_agent', args: { question: 'Why does the pane flicker?' } }, 'Checking.'];
     const out = await huddleTurn({ agentName: 'Atlas', briefing: '', lines });
-    expect(out.reply).toBe('Added.');
-    expect(out.events).toMatchObject([{ type: 'task_added', task: { id: 't1', asked: true } }]);
+    expect(out.reply).toBe('Checking.');
+    expect(out.events).toMatchObject([{ type: 'asked', question: 'Why does the pane flicker?' }]);
+  });
+
+  // 2026-12-19 (Arjun): asked for a thread, the huddle posts it in the Space the call is in, as the
+  // person, and the call is told so; it no longer waits on a list approved after the call.
+  it('starts a thread in the call’s Space when asked, and reports it as done', async () => {
+    const callTool = vi.fn(async () => ({ text: '{"messageId":"m1"}', isError: false }));
+    h.client = { callTool, listMembers: async () => [] };
+    h.script = ['On it.', { tool: 'post_message', args: { body: '[@Atlas](#member:A) Make the settings page scroll.', quote: 'make the settings page scroll' } }, 'Started a thread in the channel.'];
+    const out = await huddleTurn({ agentName: 'Atlas', briefing: '', lines, where: { orgId: 'O', spaceId: 'S', agentId: 'A' }, turnId: 'T' });
+    expect(callTool).toHaveBeenCalledWith('post_message', { body: '[@Atlas](#member:A) Make the settings page scroll.', spaceId: 'S' }, { agentName: 'Huddle' });
+    expect(out.events).toEqual([{ id: 'T:0', type: 'did', tool: 'post_message', label: 'Posted a message: @Atlas Make the settings page scroll.', quote: 'make the settings page scroll' }]);
+    expect(h.talks[0]!.system).toContain('post_message in this Space with no threadRoot, which starts a new thread');
+    expect(h.talks[0]!.system).toContain('ask_agent never starts a thread or work');
+    expect(h.talks[0]!.system).not.toMatch(/Never start work during the call|approve/);
   });
 
   it('does nothing more once the person has talked over it', async () => {
@@ -326,15 +290,15 @@ describe('tools in a turn (2026-11-30)', () => {
     expect(out.events).toBeUndefined();
   });
 
-  it('tells the talker the list and the questions out, after the transcript', async () => {
+  it('tells the talker what it did and the questions out, after the transcript', async () => {
     h.talkReply = 'Okay.';
     await huddleTurn({
       agentName: 'Atlas', briefing: '', lines, expect: 'reply',
-      tasks: [{ id: 't1', kind: 'pr', title: 'Fix the flicker', detail: '', quote: 'fix it', asked: true }],
+      done: [{ tool: 'create_task', label: 'Made a task: Fix the flicker', quote: 'fix it' }],
       checks: [{ id: 'q1', question: 'Where is the pane?', seconds: 12, doing: 'Read pane.tsx' }],
     });
     const state = h.talks[0]!.messages[1]!.content;
-    expect(state).toContain('t1 (PR) Fix the flicker');
+    expect(state).toContain('Done in this call already: Made a task: Fix the flicker.');
     expect(state).toContain('q1 "Where is the pane?" (12s, now: Read pane.tsx)');
     expect(h.talks[0]!.messages[2]!.content).toMatch(/waiting/);
   });
@@ -348,25 +312,8 @@ describe('tools in a turn (2026-11-30)', () => {
     expect(Object.keys(h.tools!)).not.toContain('search_space');
     h.client = {};
     await huddleTurn({ agentName: 'Atlas', briefing: '', lines, where });
-    expect(Object.keys(h.tools!)).toEqual(expect.arrayContaining(['add_task', 'agent_status', 'ask_agent', 'calendar', 'cancel_question', 'edit_task', 'end_call', 'last_huddle', 'list_files', 'list_huddles', 'members', 'read_file', 'read_thread', 'recent_messages', 'remove_task', 'search_space', 'space_tasks']));
+    expect(Object.keys(h.tools!)).toEqual(expect.arrayContaining(['agent_status', 'ask_agent', 'calendar', 'cancel_question', 'end_call', 'last_huddle', 'list_files', 'list_huddles', 'members', 'read_file', 'read_thread', 'recent_messages', 'search_space', 'space_tasks']));
     // And the space agent's tools (2026-12-10); which ones is huddle-tools.test.ts.
     expect(Object.keys(h.tools!)).toEqual(expect.arrayContaining(['post_message', 'call_connection_tool']));
-  });
-});
-
-describe('extracting what the call missed (2026-11-30)', () => {
-  it('is told the agreed list and never returns it again', async () => {
-    h.reply = { summary: { done: [], broken: [], asked: [] }, tasks: [
-      { kind: 'pr', title: 'Make settings page scroll', detail: '', quote: 'make the settings page scroll', asked: true },
-      { kind: 'issue', title: 'File the icon bug', detail: '', quote: 'file the icon bug', asked: true },
-    ] };
-    const out = await extractHuddle({
-      agentName: 'Atlas',
-      transcript: 'You: make the settings page scroll and file the icon bug\nAtlas: Added.',
-      tasks: [{ id: 't1', kind: 'pr', title: 'Scroll the settings page', detail: '', quote: 'x', asked: true }],
-    });
-    expect(h.calls[0]!.prompt).toContain('Already on the task list');
-    expect(h.calls[0]!.prompt).toContain('- Scroll the settings page');
-    expect(out.tasks.map((t) => t.title)).toEqual(['File the icon bug']);
   });
 });

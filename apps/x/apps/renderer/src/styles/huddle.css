@@ -22,12 +22,6 @@
   --huddle-accent-ink: var(--on-color);
 }
 
-/* One curve for everything that moves in the window. */
-.huddle-move {
-  transition-duration: 420ms;
-  transition-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
-}
-
 /* Older words fade out under the orb. */
 .huddle-words {
   -webkit-mask-image: linear-gradient(to bottom, transparent 8px, black 60px);
@@ -44,7 +38,6 @@
 .huddle-seg { animation: huddle-seg 1600ms cubic-bezier(0.4, 0, 0.2, 1) infinite; }
 
 @media (prefers-reduced-motion: reduce) {
-  .huddle-move { transition-duration: 0s; }
   .huddle-seg { animation: none; }
 }
 } /* @layer components */

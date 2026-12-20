@@ -2,14 +2,14 @@ import { describe, expect, it } from 'vitest'
 import { asksSomething, quickResult } from './huddle-live-results.js'
 
 describe('quickResult', () => {
-    it('says what a tool did to the list, or which question went out', () => {
-        expect(quickResult({ id: '1', type: 'task_added', task: { id: 't1', kind: 'issue', title: 'Flaky CI', detail: '', quote: 'file the flaky CI', asked: true } }))
-            .toBe('Added "Flaky CI" to the list as an issue.')
-        expect(quickResult({ id: '2', type: 'task_edited', taskId: 't1', patch: { title: 'Fix flaky CI' } })).toBe('Changed it on the list: now "Fix flaky CI".')
-        expect(quickResult({ id: '3', type: 'task_edited', taskId: 't1', patch: { kind: 'pr' } })).toBe('Changed it on the list to a PR.')
-        expect(quickResult({ id: '4', type: 'task_removed', taskId: 't1' })).toBe('Took it off the list.')
+    it('says which question went out, or that one was stopped', () => {
         expect(quickResult({ id: '5', type: 'asked', question: 'Is CI green?' })).toMatch(/^Sent the coding agent the question "Is CI green\?"/)
         expect(quickResult({ id: '6', type: 'cancelled', questionId: 'q1' })).toBe('Stopped that check.')
+    })
+
+    // 2026-12-19: what was posted or made is the turn's to say, with where it went.
+    it('leaves what the call did in the Space to the turn', () => {
+        expect(quickResult({ id: '8', type: 'did', tool: 'post_message', label: 'Posted a message: Fix the login bug', quote: 'start a thread for the login bug' })).toBeNull()
     })
 
     it('leaves a lookup to the turn, whose words carry what it found', () => {

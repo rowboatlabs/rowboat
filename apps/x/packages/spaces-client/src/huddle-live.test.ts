@@ -34,10 +34,10 @@ describe('liveHistory', () => {
             { who: 'you', text: 'Is CI green?' },
             { who: 'agent', text: 'Let me check.' },
             { who: 'answer', text: 'Is CI green? — Yes.' },
-        ], 'Task list now: t1 (PR) Fix login.');
+        ], 'Done in this call already: Posted a message: Fix login.');
         expect(items.map((i) => i.role)).toEqual(['user', 'assistant', 'developer', 'developer']);
         expect(items[2]!.text).toBe('Answer from the full agent, already told: Is CI green? — Yes.');
-        expect(items[3]!.text).toMatch(/same call going on[\s\S]*Call state now: Task list now: t1/);
+        expect(items[3]!.text).toMatch(/same call going on[\s\S]*Call state now: Done in this call already: Posted a message/);
     });
 
     it('keeps the newest of a long call, within what GPT-Live takes', () => {
@@ -55,7 +55,7 @@ describe('liveHistory', () => {
         expect(text).toContain('"check my Gmail"');
         expect(text).toContain('hand over even for an app the briefing doesn\'t list');
         expect(text).not.toContain("say plainly it isn't connected to you");
-        expect(text).toContain("it doesn't send, book or change anything during the call");
+        expect(text).toContain('A question to the full agent is read-only and private');
         expect(text).not.toContain('coding agent');
     });
     // Start afresh, fetch what it needs (2026-12-05, Gagan): the voice knows every lookup the backend has.
@@ -72,6 +72,21 @@ describe('liveHistory', () => {
         expect(liveInstructions('Atlas', 'Who you are: Atlas.\n\nLast huddle: 3 days ago (2026-12-02), with 4 new messages here since.')).toContain('Your last huddle: once the hellos are done, after a turn or two of chat, hand over to look up what came of it');
         expect(liveInstructions('Atlas', 'Who you are: Atlas.\n\nLast huddle: none in the recent messages here.')).not.toContain('once the hellos are done');
         expect(liveInstructions('Atlas', 'Who you are: Atlas.')).not.toContain('once the hellos are done');
+    });
+
+    // 2026-12-19 (Arjun: "if I ask it to create a thread, it should probably create a thread in that
+    // channel"): what is asked for is handed over and done in the Space, with no list to approve after.
+    it('hands over to start a thread or make a task in the Space, and no longer holds work for after the call', () => {
+        for (const manager of [false, true]) {
+            const text = liveInstructions('Atlas', '', [], manager);
+            expect(text).toContain('started from a Space');
+            expect(text).toContain('start or create a thread, post or reply, make a task');
+            expect(text).toContain('it is done in the Space the call was started from unless they name another place');
+            expect(text).toContain('there is no list to approve after the call');
+            expect(text).toContain('It is never how a thread or a piece of work is started');
+            expect(text).not.toContain('Never start work during the call');
+            expect(text).not.toMatch(/task list|on the list|review/i);
+        }
     });
 
     // "see this convo is so dead" (2026-12-03): small talk gets a real answer, never a word or two.

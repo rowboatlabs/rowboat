@@ -30,6 +30,9 @@ describe('huddleSetup', () => {
     expect(setup.mine[0]!.team?.map((m) => m.id)).toEqual(['atlas', 'chan']);
     expect(setup.mine[1]!.briefing).toContain('Who you are: Atlas, Reviews PRs.');
     expect(setup.mine[1]!.briefing).toContain('You are Claude Code.');
+    // The voice is told which space the call is in (2026-12-19), so what it starts goes there.
+    expect(setup.mine[1]!.briefing).toContain('the Space "general"');
+    expect(setup.mine[0]!.briefing).toContain('the Space "general"');
     expect(setup.keyterms).toEqual(expect.arrayContaining(['Atlas', 'Rowboat', 'general', 'Gagan']));
   });
 
