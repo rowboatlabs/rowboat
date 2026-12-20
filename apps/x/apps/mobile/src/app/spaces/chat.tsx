@@ -157,9 +157,21 @@ export default function SpaceChatScreen() {
   // The ScrollView's own scrollToEnd: FlatList's estimates the end from row
   // metrics and stops short of the content's bottom padding.
   // (Typed as an element in RN's .d.ts; it is the ScrollView.)
-  const scrollToEnd = useCallback((animated: boolean) => (listRef.current?.getScrollResponder() as unknown as ScrollView | undefined)?.scrollToEnd({ animated }), []);
   // Android's header is solid (spaces/_layout.tsx), so content already starts below it.
   const headerHeight = useHeaderHeight() * (process.env.EXPO_OS === 'android' ? 0 : 1);
+  // A stream shorter than the screen ends where it starts, below the header:
+  // iOS's scrollToEnd stops at offset 0, which put a short DM's messages under
+  // the see-through header (2026-12-20, #1449, seen on a simulator).
+  const contentHeight = useRef(0);
+  const viewportHeight = useRef(0);
+  const scrollToEnd = useCallback(
+    (animated: boolean) => {
+      const list = listRef.current?.getScrollResponder() as unknown as ScrollView | undefined;
+      if (contentHeight.current > 0 && contentHeight.current <= viewportHeight.current - headerHeight) list?.scrollTo({ y: -headerHeight, animated });
+      else list?.scrollToEnd({ animated });
+    },
+    [headerHeight],
+  );
   // Bottom-anchored by hand (so iOS's soft scroll edge can run under the
   // see-through header — an inverted list breaks it):
   //  - first paint is hidden until we've jumped to the newest message;
@@ -216,7 +228,8 @@ export default function SpaceChatScreen() {
   const toEnd = useCallback(() => {
     requestAnimationFrame(() => scrollToEnd(false));
   }, [scrollToEnd]);
-  const onContentSizeChange = useCallback(() => {
+  const onContentSizeChange = useCallback((_w: number, h: number) => {
+    contentHeight.current = h;
     if (!positioned) {
       toEnd();
       if (revealing.current) return;
@@ -240,7 +253,6 @@ export default function SpaceChatScreen() {
   }, [positioned, toEnd, scrollToEnd]);
   // The viewport changes size too — the composer and header settle after a
   // push transition, the keyboard comes and goes. Same rule: re-pin if following.
-  const viewportHeight = useRef(0);
   const onViewportLayout = useCallback(
     (e: LayoutChangeEvent) => {
       const h = e.nativeEvent.layout.height;
