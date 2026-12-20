@@ -10,13 +10,13 @@ import { useColors } from '@/theme/colors';
 // skeleton breathes them together. Reduced Motion holds them still.
 
 /** Breathes its children's opacity, all bones in step. Announced once as loading. */
-export function Pulse({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
+export function Pulse({ children, style, still = false }: { children: ReactNode; style?: StyleProp<ViewStyle>; still?: boolean }) {
   const reduced = useReducedMotion();
   const opacity = useSharedValue(1);
   useEffect(() => {
-    if (reduced) return;
+    if (reduced || still) return;
     opacity.value = withRepeat(withTiming(0.45, { duration: 800, easing: Easing.inOut(Easing.ease) }), -1, true);
-  }, [reduced, opacity]);
+  }, [reduced, still, opacity]);
   const animated = useAnimatedStyle(() => ({ opacity: opacity.value }));
   return (
     <Animated.View
@@ -79,9 +79,15 @@ export function SkeletonRows({ count = 5, leading = 'glyph', subtitle = false, c
 }
 
 /** A conversation loading: avatar, name, a line or two of message — a space, DM or thread. */
-export function SkeletonMessages({ count = 6, style }: { count?: number; style?: StyleProp<ViewStyle> }) {
+/**
+ * `still` for one that stays mounted off screen, as a list's "more above"
+ * header: a pulse runs a frame callback on the UI thread for as long as it is
+ * mounted, which was ~8% of the main thread while scrolling a channel
+ * (2026-12-20, #1449, sampled on a simulator).
+ */
+export function SkeletonMessages({ count = 6, style, still = false }: { count?: number; style?: StyleProp<ViewStyle>; still?: boolean }) {
   return (
-    <Pulse style={[{ paddingVertical: 8 }, style]}>
+    <Pulse still={still} style={[{ paddingVertical: 8 }, style]}>
       {Array.from({ length: count }, (_, i) => (
         <View key={i} style={{ flexDirection: 'row', gap: 10, paddingHorizontal: 16, paddingVertical: 8 }}>
           <Bone width={34} height={34} radius={9} />

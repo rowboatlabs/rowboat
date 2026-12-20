@@ -1,7 +1,8 @@
 import { Imports } from './core/imports.js';
 import { isManagedHermesPlugin } from '@rowboat/spaces-protocol';
 import type { LinkPreview } from '@rowboat/spaces-protocol';
-import { linkPreviews } from './link-previews.js';
+import { linkPreviews as sharedLinkPreviews, type LinkPreviews } from './link-previews.js';
+import { LinkCards } from './core/link-cards.js';
 import { Graph, type GraphOptions, type SetSpaceGraphInput } from './core/graph.js';
 import { SpaceAgents, type SetSpaceAgentInput, type SpaceAgentDeps } from './core/space-agent.js';
 import { Connections, type ConnectionsDeps, type ConnectionsOptions } from './core/connections.js';
@@ -128,6 +129,7 @@ export class HarborService {
   private readonly assets: Assets;
   private readonly images: Images;
   private readonly feed: Feed;
+  private readonly linkPreviews: LinkPreviews;
   private readonly calendar: Calendar;
   private readonly tasks: Tasks;
   private readonly autonomy: Autonomy;
@@ -154,7 +156,7 @@ export class HarborService {
     /** Absent = no notifications on this org (notify.ts: frames + push). */
     notifier?: Notifier,
     /** Test knob: how long an agent may be away before it is announced offline (default 15s). */
-    options: { presenceGraceMs?: number } = {},
+    options: { presenceGraceMs?: number; linkPreviews?: LinkPreviews } = {},
   ) {
     this.k = new Kernel(store, hub, org);
     this.imports = new Imports(this.k);
@@ -162,7 +164,9 @@ export class HarborService {
     this.assets = new Assets(this.k, blobs);
     this.images = new Images(this.k, blobs);
     this.invocations = new Invocations(this.k);
-    this.feed = new Feed(this.k, this.assets, notifier, this.invocations);
+    // Link cards (2026-12-20): the process-wide cache, or a stand-in fetcher in tests.
+    this.linkPreviews = options.linkPreviews ?? sharedLinkPreviews;
+    this.feed = new Feed(this.k, this.assets, notifier, this.invocations, new LinkCards(this.k, this.linkPreviews));
     this.calendar = new Calendar(this.k, this.feed);
     this.tasks = new Tasks(this.k, this.feed);
     this.autonomy = new Autonomy(this.k, this.assets);
@@ -666,7 +670,7 @@ export class HarborService {
   /** A link's card, for any member of the org (api.ts linkPreview, 2026-12-09); the fetch and its guard are link-previews.ts. */
   async linkPreview(ctx: ActorCtx, url: string): Promise<LinkPreview | null> {
     await this.k.requireOrgMember(ctx);
-    return linkPreviews.read(url);
+    return this.linkPreviews.read(url);
   }
   updateOrgSettings(ctx: ActorCtx, input: UpdateOrgSettingsInput): Promise<OrgSettings> {
     return this.spaces.updateOrgSettings(ctx, input);

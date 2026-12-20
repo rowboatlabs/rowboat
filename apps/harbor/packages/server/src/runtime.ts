@@ -1,4 +1,5 @@
 import type { GraphOptions } from './core/graph.js';
+import type { LinkPreviews } from './link-previews.js';
 import { jevFromEnv, type JevApi } from './jev.js';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { getRequestListener } from '@hono/node-server';
@@ -61,6 +62,8 @@ export interface OrgRuntimeInput {
   hosting?: { provider: HostingProvider; tickMs?: number; trialMs?: number; billing?: BillingAccounts; settleEveryMs?: number };
   /** Test knob: how long an agent may be away before it is announced offline (default 15s). */
   agentPresenceGraceMs?: number;
+  /** Link cards (2026-12-20): a stand-in fetcher in tests; absent = the process-wide cache over the network. */
+  linkPreviews?: LinkPreviews;
   /** Test knob: how often turns gone silent are looked for (default a minute). */
   silentCheckMs?: number;
   /** The space graph (spec §8 Space graph, 2026-11-12): a stand-in Jev and faster clocks in tests; absent = from HARBOR_JEV_OPENROUTER_KEY. */
@@ -129,7 +132,10 @@ export async function buildOrgRuntime(input: OrgRuntimeInput): Promise<OrgRuntim
     input.org,
     input.blobs,
     new Notifier(store, hub, input.pushSender ?? new PushSender(store, input.orgId)),
-    input.agentPresenceGraceMs !== undefined ? { presenceGraceMs: input.agentPresenceGraceMs } : {},
+    {
+      ...(input.agentPresenceGraceMs !== undefined ? { presenceGraceMs: input.agentPresenceGraceMs } : {}),
+      ...(input.linkPreviews ? { linkPreviews: input.linkPreviews } : {}),
+    },
   );
   // The mentions backfill (service.migrateMentions): idempotent, ledgered once per org, before the faces serve.
   await service.migrateMentions();

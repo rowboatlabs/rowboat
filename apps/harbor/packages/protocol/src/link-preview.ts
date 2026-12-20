@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { parseOrgUrl } from './ids.js';
 
 // Link cards in Spaces chat (2026-12-09): what a card shows, and how a page or
 // a tweet becomes one. Only the reading is here, shared by every host that
@@ -14,6 +15,14 @@ export const LinkPreview = z.object({
   siteName: z.string().optional(),
   /** Absolute https favicon address (falls back to /favicon.ico on the final origin). */
   favicon: z.string().optional(),
+  /**
+   * The image's size in pixels, both or neither (2026-12-20): the page's
+   * og:image:width/height, else read by Harbor from the image's first bytes.
+   * A client places the image (a wide banner or a thumbnail) before loading it,
+   * so a card lands at its final height.
+   */
+  imageWidth: z.number().int().positive().optional(),
+  imageHeight: z.number().int().positive().optional(),
 });
 export type LinkPreview = z.infer<typeof LinkPreview>;
 
@@ -82,14 +91,76 @@ export function readLinkPreview(html: string, url: string, base: string = url): 
   const description = metaContent(html, 'og:description') ?? metaContent(html, 'twitter:description') ?? metaContent(html, 'description');
   if (!title && !description) return null;
   const image = metaContent(html, 'og:image') ?? metaContent(html, 'twitter:image');
+  const imageUrl = image ? httpsUrl(image, base) : undefined;
+  const width = imageUrl ? pixels(metaContent(html, 'og:image:width')) : undefined;
+  const height = imageUrl ? pixels(metaContent(html, 'og:image:height')) : undefined;
   return {
     url,
     title: clip(title, 200),
     description: clip(description, 300),
-    imageUrl: image ? httpsUrl(image, base) : undefined,
+    imageUrl,
     siteName: clip(metaContent(html, 'og:site_name'), 100),
     favicon: faviconFor(html, base),
+    ...(width && height ? { imageWidth: width, imageHeight: height } : {}),
   };
+}
+
+/** A declared pixel size: a whole positive number, within reason. */
+function pixels(value: string | null): number | undefined {
+  if (!value || !/^\d{1,5}$/.test(value)) return undefined;
+  const n = Number(value);
+  return n > 0 ? n : undefined;
+}
+
+// Which links get a card (2026-12-20, moved here from the renderer's
+// spaces-unfurl.ts): Harbor fetches a message's cards when it is posted, so
+// it asks the same question the clients do. The phone keeps its mirror in
+// lib/spaces/unfurl.ts (its branches disagree on the renderer's file); a link
+// one side skips and the other doesn't only costs a client its own fetch.
+
+/** The message's links worth a card, at most this many. */
+export const MAX_UNFURLS = 3;
+
+/** A link straight to an image renders as the image, not a card. */
+export function isDirectImageUrl(url: string): boolean {
+  try {
+    const u = new URL(url);
+    return u.protocol === 'https:' && /\.(gif|png|jpe?g|webp|heic|svg)$/i.test(u.pathname);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The message's links worth a card, in order: skips code (fences and inline),
+ * image embeds, direct image links (those already render as images), org
+ * links (a space, file, message, or person renders as a chip, and the org's
+ * hand-off page would only ever unfurl as "Open in Rowboat"), a space's blob
+ * and change-set links (they open in the app), and links whose preview the
+ * author removed in the composer, written `[url](<url>)` (2026-12-14: the
+ * 12-12 marker was a bare `<url>`, but that is how the composer writes every
+ * pasted link, so pasted links lost their cards. An angle-bracketed
+ * destination is plain CommonMark that no editor writes.) `orgAddresses` are
+ * the orgs whose root page is a hand-off: every other homepage unfurls.
+ */
+export function previewUrls(body: string, orgAddresses: readonly string[] = []): string[] {
+  const stripped = body
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/`[^`\n]*`/g, ' ')
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ');
+  const removed = new Set([...stripped.matchAll(/\]\(<(https:\/\/[^\s<>]+)>\)/g)].map((m) => m[1]!));
+  const found: string[] = [];
+  for (const m of stripped.matchAll(/https:\/\/[^\s<>)"'\]]+/g)) {
+    const url = m[0]!.replace(/[.,;:!?]+$/, '');
+    if (removed.has(url)) continue;
+    if (isDirectImageUrl(url)) continue;
+    if (/^https:\/\/[^/]+\/s\/[^/]+\/[abcm]\//.test(url)) continue;
+    const link = parseOrgUrl(url);
+    if (link && (link.kind !== 'org' || orgAddresses.includes(link.orgAddress))) continue;
+    if (!found.includes(url)) found.push(url);
+    if (found.length >= MAX_UNFURLS) break;
+  }
+  return found;
 }
 
 // Tweets (2026-12-09): x.com serves its og tags only to some fetchers and some

@@ -9,6 +9,8 @@ describe('web routes', () => {
         { kind: 'discussions' },
         { kind: 'discussions', rootMessageId: 'thread/with spaces' },
         { kind: 'files' },
+        { kind: 'files', folder: 'plans' },
+        { kind: 'files', folder: 'plans/qa notes/v2' },
         { kind: 'graph' },
         { kind: 'calendar' },
         { kind: 'calendar', entryId: '01ARZ3NDEKTSV4RRFFQ69G5FAY' },
@@ -17,6 +19,7 @@ describe('web routes', () => {
         { kind: 'thread', rootMessageId: '01ARZ3NDEKTSV4RRFFQ69G5FAV' },
         { kind: 'thread', rootMessageId: '01ARZ3NDEKTSV4RRFFQ69G5FAV', focus: true },
         { kind: 'file', assetId: '01ARZ3NDEKTSV4RRFFQ69G5FAW' },
+        { kind: 'file', assetId: '01ARZ3NDEKTSV4RRFFQ69G5FAW', inFiles: true },
         { kind: 'whiteboard', assetId: '01ARZ3NDEKTSV4RRFFQ69G5FAX' },
     ]
 
@@ -25,6 +28,11 @@ describe('web routes', () => {
             const path = routePath('acme', { spaceId: 'S1', rail })
             expect(parseRoute(path)).toEqual({ orgKey: 'acme', spaceId: 'S1', rail })
         }
+    })
+
+    it('puts a Files folder in the path, one segment per level (2026-12-17)', () => {
+        expect(routePath('acme', { spaceId: 'S1', rail: { kind: 'files', folder: 'qa/code-block-copy' } })).toBe('/acme/s/S1/files/qa/code-block-copy')
+        expect(parseRoute('/acme/s/S1/files/qa/code%20block')).toEqual({ orgKey: 'acme', spaceId: 'S1', rail: { kind: 'files', folder: 'qa/code block' } })
     })
 
     it('uses the shapes of Harbor’s own links under the org', () => {
