@@ -24,12 +24,14 @@ const TOLD_BACK = 10
 // Shared with the phone since 2026-12-12 (spaces-client's huddle-live-tasks.ts).
 export { answerLine }
 
-export function useHuddleWork({ orgId, agentId, agentName, team, warm = true, linesRef, endedRef, onAnswer, onDoing, onEndCall }: {
+export function useHuddleWork({ orgId, agentId, agentName, team, focus, warm = true, linesRef, endedRef, onAnswer, onDoing, onEndCall }: {
     orgId: string
     agentId: string
     agentName: string
     /** A call with the manager (exp/huddle-manager): questions go to the agent each one names. */
     team?: readonly HuddleTeamMember[]
+    /** A group huddle (2026-12-17): the agent on the team they last talked to, who gets what names no one. */
+    focus?: string
     /** False for someone else's agent: not woken at the start, since a warm-up is a run on its owner's setup. */
     warm?: boolean
     linesRef: MutableRefObject<HuddleLine[]>
@@ -63,10 +65,12 @@ export function useHuddleWork({ orgId, agentId, agentName, team, warm = true, li
     // This huddle's thread in the DM with each agent asked, once its first question is posted.
     const threadsRef = useRef(new Map<string, Promise<HuddleQuestionThread> | null>())
     const teamRef = useRef(team)
+    const focusRef = useRef(focus)
+    useEffect(() => { focusRef.current = focus }, [focus])
     const managed = !!team && team.length > 0
     /** Who a question goes to: the agent it names, in a call with the manager; else the call's agent. */
     const agentFor = useCallback((id?: string): Agent => {
-        const member = teamRef.current?.find((m) => m.id === id) ?? teamRef.current?.[0]
+        const member = teamRef.current?.find((m) => m.id === id) ?? teamRef.current?.find((m) => m.id === focusRef.current) ?? teamRef.current?.[0]
         return member ? { id: member.id, name: member.name } : { id: agentId, name: agentName }
     }, [agentId, agentName])
 
@@ -177,9 +181,10 @@ export function useHuddleWork({ orgId, agentId, agentName, team, warm = true, li
     useEffect(() => window.ipc.on('huddle:tool', ({ event }) => onEventRef.current(event)), [])
 
     /** The questions out and those stopped, as a talker turn is told them. */
-    const turnState = useCallback((now: number): Pick<HuddleTurnRequest, 'done' | 'stopped' | 'checks' | 'team'> => ({
+    const turnState = useCallback((now: number): Pick<HuddleTurnRequest, 'done' | 'stopped' | 'checks' | 'team' | 'focus'> => ({
         ...(doneRef.current.length > 0 ? { done: doneRef.current.slice(-TOLD_BACK) } : {}),
         ...(teamRef.current && teamRef.current.length > 0 ? { team: [...teamRef.current] } : {}),
+        ...(focusRef.current && teamRef.current?.some((m) => m.id === focusRef.current) ? { focus: focusRef.current } : {}),
         ...(stoppedRef.current.length > 0 ? { stopped: stoppedRef.current.slice(-TOLD_BACK) } : {}),
         ...(checksRef.current.length > 0 ? { checks: checksRef.current.map((c) => ({ id: c.id, question: c.question, seconds: Math.round((now - c.askedAt) / 1000), ...(c.doing ? { doing: c.doing } : {}), ...(teamRef.current?.length ? { agent: c.agent.name } : {}) })) } : {}),
     }), [])

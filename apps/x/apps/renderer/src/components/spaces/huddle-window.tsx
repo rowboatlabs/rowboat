@@ -19,7 +19,9 @@ import { postHuddle } from '@/lib/huddle-post'
 import { huddleAccent } from '@/lib/huddle-orb'
 import { cn } from '@/lib/utils'
 import { dropPrestarted, liveKey, prestartLive } from '@/lib/huddle-live-connection'
+import { MAX_ROOM } from '@x/spaces-client/dist/huddle-room.js'
 import { liveInstructions } from '@x/spaces-client/dist/huddle-live.js'
+import { buildGroupBriefing, huddleGroupName, huddleGroupTeam } from '@x/spaces-client/dist/huddle-briefing.js'
 import { emptyRecap } from '@x/spaces-client/dist/huddle-talker.js'
 
 // The huddle window (2026-11-25, the user: "i want huddle to be a separate
@@ -80,46 +82,65 @@ export function HuddleWindow() {
 // The manager (exp/huddle-manager, 2026-12-10): offered first, before your agents, when the space
 // has cloud agents to manage. Picking an agent is the huddle as before.
 const MANAGER_ID = 'huddle-manager'
+// A group huddle (2026-12-17, Arjun: "huddle with multiple agents at once, in a single huddle"): the
+// agents picked on the start screen, all on one call, each with its own voice and tile (2026-12-20). The
+// id is the call's, for its colours; each agent keeps its own.
+const GROUP_ID = 'huddle-group'
 
 function Huddle({ payload }: { payload: HuddleWindowPayload }) {
     const { orgId, spaceId, spaceName, manager } = payload
     const agents = useMemo(() => (manager ? [{ id: MANAGER_ID, name: manager.name, briefing: manager.briefing }, ...payload.agents] : payload.agents), [manager, payload.agents])
     const [agentId, setAgentId] = useState((payload.agents.find((a) => !a.owner) ?? payload.agents[0]!).id)
-    const agent = agents.find((a) => a.id === agentId) ?? agents[0]!
+    const chosen = agents.find((a) => a.id === agentId) ?? agents[0]!
+    // Group or one agent; in a group, the agents picked, in the order picked.
+    const [grouped, setGrouped] = useState(false)
+    const [members, setMembers] = useState<string[]>([])
+    const groupAgents = useMemo(() => members.map((id) => payload.agents.find((a) => a.id === id)).filter((a): a is HuddleWindowPayload['agents'][number] => !!a), [members, payload.agents])
+    const groupCall = useMemo(() => (grouped && groupAgents.length >= 2
+        ? { agent: { id: GROUP_ID, name: huddleGroupName(groupAgents), briefing: buildGroupBriefing(spaceName, groupAgents) }, team: huddleGroupTeam(groupAgents) }
+        : null), [grouped, groupAgents, spaceName])
+    const toggleMember = (id: string) => setMembers((now) => (now.includes(id) ? now.filter((m) => m !== id) : now.length < MAX_ROOM ? [...now, id] : now))
+    // The call's agent: the one picked, or the group as one.
+    const agent = groupCall?.agent ?? chosen
     // Yours (and the manager) and the channel agents others own, as two tabs (2026-12-10, Gagan:
     // "maybe tab, like one is mine, and then a shared ... before you start the call").
     const mine = agents.filter((a) => !('owner' in a && a.owner))
     const shared = agents.filter((a) => 'owner' in a && a.owner)
-    const tab: 'mine' | 'shared' = shared.some((a) => a.id === agent.id) ? 'shared' : 'mine'
-    const shown = tab === 'shared' ? shared : mine
+    const [groupTab, setGroupTab] = useState<'mine' | 'shared'>('mine')
+    const tab: 'mine' | 'shared' = grouped ? groupTab : shared.some((a) => a.id === chosen.id) ? 'shared' : 'mine'
+    // The manager has its own team: it isn't one of a group's agents.
+    const shown = (tab === 'shared' ? shared : mine).filter((a) => !grouped || a.id !== MANAGER_ID)
     const pickTab = (next: 'mine' | 'shared') => {
+        if (grouped) return setGroupTab(next)
         const first = (next === 'shared' ? shared : mine)[0]
         if (first && next !== tab) setAgentId(first.id)
     }
     // Someone else's agent isn't woken at the start: each warm-up is a run on its owner's setup.
     const warm = !('owner' in agent && agent.owner)
-    const team = agent.id === MANAGER_ID ? manager?.team : undefined
+    const team = groupCall ? groupCall.team : agent.id === MANAGER_ID ? manager?.team : undefined
     const [step, setStep] = useState<Step>('start')
     const voice = useVoiceInputAvailable()
     // null until known, so a quick Start doesn't begin on the classic voice where GPT-Live is offered.
     const [liveOffered, setLiveOffered] = useState<boolean | null>(null)
     useEffect(() => { void window.ipc.invoke('huddle:liveAvailable', null).then((r) => setLiveOffered(r.available)).catch(() => setLiveOffered(false)) }, [])
     const liveReady = liveOffered === true
-    const engine: Voice = liveReady ? 'live' : 'classic'
-    const canStart = liveOffered !== null && (engine === 'live' || voice)
+    // A group is always on our own speech loop, where each agent has its voice and they take turns (huddle-room.ts).
+    const engine: Voice = liveReady && !grouped ? 'live' : 'classic'
+    const canGroup = voice && payload.agents.length >= 2
+    const canStart = liveOffered !== null && (engine === 'live' || voice) && (!grouped || !!groupCall)
     const [voiceList, setVoiceList] = useState<VoiceList | null>(null)
     useEffect(() => {
         if (!liveReady) return
         void window.ipc.invoke('huddle:liveVoices', { agents: agents.map(({ id, name }) => ({ id, name })) }).then(setVoiceList).catch(() => {})
     }, [liveReady, agents])
     const [picks, setPicks] = useState<Record<string, string>>(savedPicks)
-    const defaultVoice = voiceList?.defaults[agentId]
-    const picked = picks[agentId]
+    const defaultVoice = voiceList?.defaults[agent.id]
+    const picked = picks[agent.id]
     const liveVoice = picked && voiceList?.voices.some((v) => v.id === picked) ? picked : defaultVoice
     const pickVoice = (id: string) => {
         const next = { ...picks }
-        if (id === defaultVoice) delete next[agentId]
-        else next[agentId] = id
+        if (id === defaultVoice) delete next[agent.id]
+        else next[agent.id] = id
         setPicks(next)
         try { localStorage.setItem(PICKS_KEY, JSON.stringify(next)) } catch { /* private mode: not remembered */ }
     }
@@ -129,13 +150,15 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
     // agent or voice makes another; the window closing hangs it up.
     const liveInstructionsFor = liveReady && voiceList ? liveInstructions(agent.name, agent.briefing, payload.keyterms, !!team) : null
     useEffect(() => {
+        // A group takes no call made ahead: one made for a single agent is hung up.
+        if (grouped) return dropPrestarted()
         if (step !== 'start' || !liveInstructionsFor || !liveVoice) return
         // A quick run through the agents or voices makes only the one that is settled on.
         const timer = setTimeout(() => prestartLive(liveKey(agent.id, liveVoice, liveInstructionsFor), {
             instructions: liveInstructionsFor, agent: { id: agent.id, name: agent.name }, voice: liveVoice,
         }), 300)
         return () => clearTimeout(timer)
-    }, [step, liveInstructionsFor, liveVoice, agent.id, agent.name])
+    }, [step, liveInstructionsFor, liveVoice, agent.id, agent.name, grouped])
     useEffect(() => {
         window.addEventListener('pagehide', dropPrestarted)
         return () => {
@@ -195,42 +218,53 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
                     {/* Too short a window scrolls this, rather than letting it run into the controls under it (2026-12-02). */}
                     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-8">
                         <div className="my-auto flex flex-col items-center py-4 text-center">
-                            <HuddleOrb id={agent.id} name={agent.name} className={wide ? 'w-[min(440px,42vh)]' : 'w-[min(304px,38vh)]'} />
+                            {groupCall ? (
+                                <div className={cn('flex flex-wrap items-center justify-center', wide ? 'mb-6 gap-4' : 'mb-8 gap-2')} aria-hidden="true">
+                                    {groupAgents.map((a) => <OrbFace key={a.id} id={a.id} name={a.name} className={wide ? 'size-32' : groupAgents.length > 3 ? 'size-16' : 'size-24'} />)}
+                                </div>
+                            ) : <HuddleOrb id={agent.id} name={agent.name} className={wide ? 'w-[min(440px,42vh)]' : 'w-[min(304px,38vh)]'} />}
                             {/* Exception (kit/page): a huddle's hero title, whose 30–60px size follows the window and is the design. */}
-                            <h1 className={cn('font-semibold', wide ? 'mt-1 text-6xl leading-[50px] tracking-[-0.035em]' : '-mt-3 text-3xl leading-8 tracking-[-0.025em]')}>Huddle with {agent.name}</h1>
+                            <h1 className={cn('font-semibold', wide ? 'mt-1 text-6xl leading-[50px] tracking-[-0.035em]' : '-mt-3 text-3xl leading-8 tracking-[-0.025em]')}>{grouped ? 'Group huddle' : `Huddle with ${agent.name}`}</h1>
                             <p className={cn('text-muted-foreground', wide ? 'mt-3 text-lg leading-[25px]' : 'mt-2 max-w-[260px] text-base leading-5')}>
-                                Talk through your day. Ask for a thread or a task and it’s started in {spaceName}.
+                                {grouped ? `Pick two to ${MAX_ROOM}. Just talk and the right one answers, or ask them to talk it over.` : `Talk through your day. Ask for a thread or a task and it’s started in ${spaceName}.`}
                             </p>
+                            {canGroup && (
+                                <Segmented className={wide ? 'mt-9' : 'mt-6'} label="Who’s on the call" value={grouped ? 'group' : 'one'} onChange={(next) => setGrouped(next === 'group')}
+                                    options={[{ value: 'one', label: 'One agent' }, { value: 'group', label: 'Group' }]} />
+                            )}
                             {mine.length > 0 && shared.length > 0 && (
-                                <Segmented className={wide ? 'mt-9' : 'mt-6'} label="Whose agents" value={tab} onChange={pickTab}
+                                <Segmented className={canGroup ? 'mt-4' : wide ? 'mt-9' : 'mt-6'} label="Whose agents" value={tab} onChange={pickTab}
                                     options={[{ value: 'mine', label: 'Mine' }, { value: 'shared', label: `Shared · ${shared.length}` }]} />
                             )}
                             {(shown.length > 1 || shared.length > 0) && (
-                                <div className={cn('flex max-h-[30vh] flex-wrap justify-center gap-2 overflow-y-auto', mine.length > 0 && shared.length > 0 ? 'mt-4' : wide ? 'mt-9' : 'mt-6')} role="radiogroup" aria-label={tab === 'shared' ? 'Shared agents' : 'Your agent'}>
-                                    {shown.map((a) => (
+                                <div className={cn('flex max-h-[30vh] flex-wrap justify-center gap-2 overflow-y-auto', mine.length > 0 && shared.length > 0 || canGroup ? 'mt-4' : wide ? 'mt-9' : 'mt-6')} role={grouped ? 'group' : 'radiogroup'} aria-label={grouped ? 'Agents on the call' : tab === 'shared' ? 'Shared agents' : 'Your agent'}>
+                                    {shown.map((a) => {
+                                        const on = grouped ? members.includes(a.id) : a.id === chosen.id
+                                        return (
                                         <RowButton
                                             key={a.id}
                                             type="button"
-                                            role="radio"
-                                            aria-checked={a.id === agent.id}
-                                            onClick={() => setAgentId(a.id)}
-                                            selected={a.id === agent.id}
+                                            role={grouped ? 'checkbox' : 'radio'}
+                                            aria-checked={on}
+                                            onClick={() => (grouped ? toggleMember(a.id) : setAgentId(a.id))}
+                                            selected={on}
                                             className={cn(
                                                 'flex h-11 w-auto items-center gap-2 pl-2 pr-4 text-base',
-                                                a.id === agent.id ? 'font-medium' : 'text-muted-foreground',
+                                                on ? 'font-medium' : 'text-muted-foreground',
                                             )}
                                         >
                                             <OrbFace id={a.id} name={a.name} className="size-7" />
                                             {a.name}
                                             {'owner' in a && a.owner && <span className="text-sm font-normal text-muted-foreground">· {a.owner}’s</span>}
                                         </RowButton>
-                                    ))}
+                                        )
+                                    })}
                                 </div>
                             )}
                         </div>
                     </div>
                     <div className={cn('flex shrink-0 flex-col items-center gap-3 px-7 pt-2', wide ? 'pb-[8vh]' : 'pb-7')}>
-                        {liveReady && voiceList && voiceList.voices.length > 0 && liveVoice && (
+                        {engine === 'live' && voiceList && voiceList.voices.length > 0 && liveVoice && (
                             // Compact (2026-12-02, the user: "decrease the size of the voice section"): only the
                             // voice's name on the picker; its accent is in the list.
                             <div className="flex flex-wrap items-center justify-center gap-1.5 text-sm">
@@ -264,7 +298,7 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
                 <HuddleStep id="call">
                     {engine === 'live'
                         ? <HuddleLiveCall orgId={orgId} spaceId={spaceId} agentId={agent.id} agentName={agent.name} briefing={agent.briefing} keyterms={payload.keyterms} {...(team ? { team } : {})} warm={warm} {...(liveVoice ? { voice: liveVoice } : {})} onHangUp={hungUp} endRef={endCallRef} />
-                        : <HuddleCall orgId={orgId} spaceId={spaceId} agentId={agent.id} agentName={agent.name} briefing={agent.briefing} keyterms={payload.keyterms} {...(team ? { team } : {})} warm={warm} onHangUp={hungUp} endRef={endCallRef} />}
+                        : <HuddleCall orgId={orgId} spaceId={spaceId} agentId={agent.id} agentName={agent.name} briefing={agent.briefing} keyterms={payload.keyterms} {...(team ? { team } : {})} {...(groupCall ? { group: true, self: { id: payload.selfMemberId, name: payload.self?.name ?? 'You', avatarUrl: payload.self?.avatarUrl } } : {})} warm={warm} onHangUp={hungUp} endRef={endCallRef} />}
                 </HuddleStep>
             )}
 

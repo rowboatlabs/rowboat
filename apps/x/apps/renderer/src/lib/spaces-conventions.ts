@@ -1,4 +1,5 @@
 import type { spaces } from '@x/shared'
+import { isHuddleWarm } from '@x/spaces-client/dist/huddle-ask.js'
 
 // Chat conventions under the annotation model (spec §7, 2026-09-01): one
 // stream of root messages per space, flat threads behind reply chips
@@ -13,6 +14,7 @@ export function threadRootOf(message: spaces.Message): string {
 
 /** What to call a thread when no topic annotates it: the root's first line, trimmed. */
 export function threadLabelOf(rootBody: string, max = 80): string {
+    if (isHuddleWarm(rootBody)) return 'Huddle started'
     const firstLine = rootBody
         .split('\n')
         .map((l) => l.trim())

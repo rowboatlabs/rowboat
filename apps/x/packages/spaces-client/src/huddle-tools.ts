@@ -119,15 +119,19 @@ export function huddleTools({ input, lines, client, emit, now = Date.now }: Hudd
     let asked = 0;
     // A call with the manager (exp/huddle-manager): each question names an agent on the team.
     const team = input.team && input.team.length > 0 ? input.team : null;
+    // A group huddle: what names no agent is for the one they last talked to.
+    const focus = team?.find((m) => m.id === input.focus) ?? null;
     const who = (said: string | undefined): HuddleTeamMember | string => {
         if (!team) return '';
-        if (!said) return team.length === 1 ? team[0]! : `Say which agent: one of ${teamNames(team)}.`;
+        if (!said) return focus ?? (team.length === 1 ? team[0]! : `Say which agent: one of ${teamNames(team)}.`);
         return teamMember(team, said) ?? `No agent "${said}" on the team. It is one of: ${teamNames(team)}.`;
     };
     // The model sees `agent` only in a call with the manager; the type has it either way.
     const withAgent = <T extends z.ZodRawShape>(shape: T, describe = `Which agent, by name: one of ${team ? teamNames(team) : ''}`, required = true) => {
         type Typed = z.ZodObject<T & { agent: z.ZodOptional<z.ZodString> }>;
         if (!team) return z.object(shape) as unknown as Typed;
+        // In a group huddle it may be left out, for the one they last talked to.
+        if (focus && required) return z.object({ ...shape, agent: z.string().optional().describe(`${describe}. Leave it out for ${focus.name}, who they were last talking to`) }) as unknown as Typed;
         return z.object({ ...shape, agent: required ? z.string().describe(describe) : z.string().optional().describe(describe) }) as unknown as Typed;
     };
 
@@ -218,7 +222,7 @@ export function huddleTools({ input, lines, client, emit, now = Date.now }: Hudd
                 : 'What you (the coding agent) are working on in this Space right now, and what you finished or failed lately.',
             inputSchema: withAgent({}),
             execute: async ({ agent }) => {
-                const of = team ? (agent ? teamMember(team, agent) : null) : null;
+                const of = team ? (agent ? teamMember(team, agent) : focus) : null;
                 if (team && !of) return `Say which agent: one of ${teamNames(team)}.`;
                 emit({ type: 'lookup', label: of ? `Checked what ${of.name} is working on` : 'Checked what it’s working on' });
                 return lookup(async () => {
@@ -378,7 +382,7 @@ export function huddleTools({ input, lines, client, emit, now = Date.now }: Hudd
         }),
     };
     const memberName = async (id: string) => { await nameOf(id); return (await names)?.get(id); };
-    return { ...own, ...spaceTools({ client, spaceId: where.spaceId, skip: own, yours, agents, done: input.done ?? [], memberName, emit }) };
+    return { ...own, ...spaceTools({ client, spaceId: where.spaceId, skip: own, yours, agents, done: input.done ?? [], each: !!focus, memberName, emit }) };
 }
 
 /**
@@ -394,9 +398,9 @@ const MAX_TOOL_SEARCHES = 2;
 /** What the call shows for the changes people ask for most; the rest show their tool's name. */
 const DID: Record<string, string> = { post_message: 'Posted a message', create_task: 'Made a task', update_task: 'Changed a task', create_calendar_entry: 'Added to the calendar', create_topic: 'Titled a thread' };
 
-function spaceTools(deps: { client: Client; spaceId: string; skip: HuddleToolSet; yours: readonly string[]; agents: readonly string[]; done: NonNullable<HuddleTurnRequest['done']>; memberName: (id: string) => Promise<string | undefined>; emit: HuddleToolDeps['emit'] }): HuddleToolSet {
+function spaceTools(deps: { client: Client; spaceId: string; skip: HuddleToolSet; yours: readonly string[]; agents: readonly string[]; done: NonNullable<HuddleTurnRequest['done']>; each: boolean; memberName: (id: string) => Promise<string | undefined>; emit: HuddleToolDeps['emit'] }): HuddleToolSet {
     const { client, spaceId, skip, yours, agents, emit } = deps;
-    const done = [...deps.done];
+    const done: Array<(typeof deps.done)[number] & { now?: boolean }> = [...deps.done];
     const sameWords = (a: string, b: string) => a.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim() === b.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
     const out: HuddleToolSet = {};
     // An app's tools are searched at most twice a turn (2026-12-10): asked to "check Discord", whose
@@ -435,14 +439,16 @@ function spaceTools(deps: { client: Client; spaceId: string; skip: HuddleToolSet
                 // The same thing on the same words is done once (2026-12-19): GPT-Live can hand a request
                 // over twice, and the call's list, which used to catch the second, is gone.
                 const words = typeof quote === 'string' ? quote : '';
-                const twin = done.find((d) => d.tool === def.name && sameWords(d.quote, words));
+                const what = clip(flat(String(args['title'] ?? args['body'] ?? '')), 80);
+                const full = what ? `${label}: ${what}` : label;
+                // In a group, "a task for each of you" is several on the same words, in one turn (2026-12-20).
+                const twin = done.find((d) => d.tool === def.name && sameWords(d.quote, words) && !(deps.each && d.now && d.label !== full));
                 if (twin) return `Already done in this call (${twin.label}). Not done again; say it is done. Only if they ask for another, with new words.`;
                 try {
                     const result = await client.callTool(def.name, args, { agentName: HUDDLE_AGENT_NAME });
                     if (!result.isError) {
-                        const what = clip(flat(String(args['title'] ?? args['body'] ?? '')), 80);
-                        const did = { tool: def.name, label: what ? `${label}: ${what}` : label, quote: words };
-                        done.push(did);
+                        const did = { tool: def.name, label: full, quote: words };
+                        done.push({ ...did, now: true });
                         const item = await huddleItem(def.name, args, result.text, deps.memberName).catch(() => null);
                         emit({ type: 'did', ...did, ...(item ? { item } : {}) });
                     }
@@ -482,8 +488,10 @@ export async function huddleItem(tool: string, args: Record<string, unknown>, re
 }
 
 /** What the call has done, and the questions out, as the talker is told them each turn; empty when there are none. */
-export function callState(input: Pick<HuddleTurnRequest, 'checks' | 'stopped' | 'done' | 'team'>): string {
+export function callState(input: Pick<HuddleTurnRequest, 'checks' | 'stopped' | 'done' | 'team' | 'focus'>): string {
     const parts: string[] = [];
+    const focus = input.focus ? input.team?.find((m) => m.id === input.focus) : undefined;
+    if (focus) parts.push(`They were last talking to ${focus.name}.`);
     if (input.done && input.done.length > 0) parts.push(`Done in this call already: ${input.done.map((d) => clip(d.label, 120)).join('; ')}. Don't do these again unless they ask for another.`);
     if (input.checks && input.checks.length > 0) parts.push(`Questions out${input.team ? '' : ' with the agent'}: ${input.checks.map((c) => `${c.id}${c.agent ? ` to ${c.agent}` : ''} "${clip(c.question, 120)}" (${c.seconds}s${c.doing ? `, now: ${clip(c.doing, 80)}` : ''})`).join('; ')}. Don't ask these again.`);
     if (input.stopped && input.stopped.length > 0) parts.push(`Questions they stopped: ${input.stopped.map((q) => `"${clip(q, 120)}"`).join('; ')}. Don't ask these again unless they bring them up.`);

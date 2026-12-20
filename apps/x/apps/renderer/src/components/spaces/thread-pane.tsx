@@ -1,5 +1,6 @@
 import { invokeSpace } from '@/lib/spaces-invoke'
 import { HuddleDoneLine, HuddleMoreLine, HuddleTaskCard } from '@/components/spaces/huddle-task-card'
+import { isHuddleReady } from '@/lib/huddle-message'
 import { huddleDoneIn, parseHuddleMore, parseHuddleTasks, withHuddleMore, type HuddleTaskItem } from '@/lib/huddle-tasks'
 import { LOCAL_RUNTIME } from '@/lib/feature-flags'
 import { useSpaceAccess, JoinSpacePrompt } from '@/lib/spaces-access'
@@ -1112,7 +1113,9 @@ export function ThreadPane({
 
     // Replies with compaction and the New line. Deleted replies disappear
     // (nothing anchors to a reply, so no tombstone row is needed here).
-    const visibleReplies = replies.filter((m) => !m.deletedAt)
+    const standing = replies.filter((m) => !m.deletedAt)
+    const visibleReplies = standing.filter((m) => !isHuddleReady(root, m))
+    const readyCount = standing.length - visibleReplies.length
     // A huddle's tasks are their card, and the agent's replies that only say one is done are a line (2026-12-01).
     const huddleTasks = visibleReplies.reduce<{ message: spaces.Message; agentId: string; tasks: HuddleTaskItem[] } | null>((found, message) => {
         const parsed = found ? null : parseHuddleTasks(message.body)
@@ -1169,7 +1172,7 @@ export function ThreadPane({
     const typingNames = typingIds.map((id) => memberNames.get(id) ?? id)
     // Reply-to-activity-row provenance: the change-set this root answers.
     const anchorChange = root?.anchorChangeSetId ? changeSets.find((c) => c.id === root.anchorChangeSetId) ?? null : null
-    const replyCountLabel = Math.max(visibleReplies.length, root?.replyCount ?? 0)
+    const replyCountLabel = Math.max(visibleReplies.length, (root?.replyCount ?? 0) - readyCount)
     const earlierReplies = Math.max(replyCountLabel - visibleReplies.length, 0)
     // The header's title and its kind (2026-12-07): a plain thread is named by its first line.
     // A plain thread is "Thread" (2026-12-11, "calm session view" in rowboat): its

@@ -231,3 +231,39 @@ export function cleanKeyterms(terms: readonly string[]): string[] {
     }
     return out
 }
+
+// A group huddle (2026-12-17, Arjun: "huddle with multiple agents at once, in a single huddle"): the
+// agents the person picked, each with its own briefing, on one call where each has its own voice
+// (huddle-room.ts). No manager: the team is just them.
+const MAX_GROUP_BRIEFING_CHARS = 36_000
+
+/** The call's name for a group: "Atlas and Nova", "Atlas, Nova and Sparta". */
+export function huddleGroupName(agents: ReadonlyArray<{ name: string }>): string {
+    const names = agents.map((a) => a.name)
+    return names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
+}
+
+/** The picked agents as a team, with what each is for from its briefing's first line. */
+export function huddleGroupTeam(agents: ReadonlyArray<{ id: string; name: string; briefing: string; owner?: string }>): HuddleTeamMember[] {
+    return agents.map((a) => {
+        const who = /^Who you are: (.+)$/m.exec(a.briefing)?.[1]?.trim()
+        return { id: a.id, name: a.name, about: (who ?? 'one of their agents').slice(0, 200), ...(a.owner ? {} : { mine: true }) }
+    })
+}
+
+/**
+ * One briefing for the whole group: each agent's own, said about it rather than to it, cut to share the room.
+ * Where the call is and each one's mention token come first, once, so a long set of instructions can't cut them off.
+ */
+export function buildGroupBriefing(spaceName: string, agents: ReadonlyArray<{ id: string; name: string; briefing: string; owner?: string }>): string {
+    const each = Math.floor(MAX_GROUP_BRIEFING_CHARS / Math.max(1, agents.length))
+    const about = (briefing: string) => briefing.trim()
+        .replace(/^(?:Where you are|Your mention token).*\n*/gm, '')
+        .replace(/^Who you are:/m, 'Who it is:')
+        .replace(/^What you can reach:/m, 'What it can reach:')
+        .replace(/\bYour instructions:/, 'Its instructions:')
+        .slice(0, each)
+    const head = `On this call: ${huddleGroupName(agents)}, the person's agents, together. Each one's own briefing follows; each knows its own, and what is said on the call.`
+    const tokens = `A thread or a piece of work is handed to one of them by starting the message with its mention token:\n${agents.map((a) => `- ${a.name}: ${mentionToken({ kind: 'member', id: a.id, label: a.name })}`).join('\n')}`
+    return [head, whereLine(spaceName), tokens, ...agents.map((a) => `## ${a.name}${a.owner ? ` (${a.owner}'s)` : ''}\n${about(a.briefing)}`)].join('\n\n')
+}

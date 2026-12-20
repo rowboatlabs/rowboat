@@ -2929,6 +2929,8 @@ export const ipcSchemas = {
   'voice:synthesize': {
     req: z.object({
       text: z.string(),
+      /** Whose voice, in a group huddle (2026-12-20); absent, the one voice everything else uses. */
+      voiceId: z.string().regex(/^[A-Za-z0-9]{1,64}$/).optional(),
     }),
     res: z.object({
       audioBase64: z.string(),
@@ -2944,6 +2946,8 @@ export const ipcSchemas = {
       text: z.string(),
       // A live call (huddles, 2026-11-30): Rowboat's streaming voice route.
       live: z.boolean().optional(),
+      /** Whose voice, in a group huddle (2026-12-20); absent, the one voice everything else uses. */
+      voiceId: z.string().regex(/^[A-Za-z0-9]{1,64}$/).optional(),
     }),
     res: z.object({
       ok: z.boolean(),

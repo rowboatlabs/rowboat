@@ -6,9 +6,10 @@ import type { HuddleWindowPayload } from '@x/shared/dist/huddle.js'
 
 vi.mock('@/components/kit/toast', () => import('@/test/toast'))
 vi.mock('./huddle-call', () => ({
-    HuddleCall: (props: { spaceId: string; onHangUp: (lines: unknown[]) => void }) => {
+    HuddleCall: (props: { spaceId: string; group?: boolean; team?: Array<{ id: string }>; onHangUp: (lines: unknown[]) => void }) => {
         h.hangUp = props.onHangUp
         h.callSpace = props.spaceId
+        h.group = props.group ? (props.team ?? []).map((m) => m.id) : null
         return null
     },
 }))
@@ -29,7 +30,7 @@ vi.mock('@/hooks/use-space-invocations', () => ({ noteInvocations: vi.fn() }))
 vi.mock('@/lib/spaces-read-state', () => ({ noteThread: vi.fn() }))
 vi.mock('@/lib/spaces-my-threads', () => ({ refreshMyThreads: vi.fn(async () => {}) }))
 
-const h = vi.hoisted(() => ({ prestarts: [] as string[], drops: 0, live: false, liveCall: null as null | { voice?: string; agentId: string }, voice: true, callSpace: '', hangUp: null as null | ((lines: unknown[]) => void), extract: null as null | (() => Promise<unknown>) }))
+const h = vi.hoisted(() => ({ prestarts: [] as string[], drops: 0, live: false, liveCall: null as null | { voice?: string; agentId: string }, voice: true, callSpace: '', group: null as null | string[], hangUp: null as null | ((lines: unknown[]) => void), extract: null as null | (() => Promise<unknown>) }))
 
 import { HuddleWindow } from './huddle-window'
 import { huddleWindowAgents } from '@/lib/huddle-briefing'
@@ -80,6 +81,7 @@ beforeEach(() => {
     localStorage.clear()
     h.extract = null
     h.hangUp = null
+    h.group = null
     ;(window as unknown as { ipc: unknown }).ipc = { invoke, on: () => () => {} }
     closed.mockClear()
     window.close = closed
@@ -108,6 +110,25 @@ describe('HuddleWindow', () => {
         fireEvent.click(screen.getByRole('radio', { name: 'Scout' }))
         expect(screen.getByRole('heading', { name: 'Huddle with Scout' })).toBeInTheDocument()
         await waitFor(() => expect(screen.getByRole('button', { name: /Start huddle/ })).toBeEnabled())
+    })
+
+    // A group is on our own voices even where GPT-Live is offered (2026-12-20), and ends in one recap that names them all.
+    it('starts a group of the agents picked, and posts one recap for all of them', async () => {
+        h.live = true
+        render(<HuddleWindow />)
+        fireEvent.click(await screen.findByRole('button', { name: 'Group' }))
+        expect(screen.queryByRole('combobox')).toBeNull()
+        fireEvent.click(screen.getByRole('checkbox', { name: 'Atlas' }))
+        expect(screen.getByRole('button', { name: /Start huddle/ })).toBeDisabled()
+        fireEvent.click(screen.getByRole('checkbox', { name: 'Scout' }))
+        await startHuddle()
+        await waitFor(() => expect(h.group).toEqual(['AGENT1', 'AGENT3']))
+        expect(h.liveCall).toBeNull()
+        await act(async () => h.hangUp!([{ who: 'you', text: 'Morning. It flickers.' }, { who: 'agent', text: 'I have it.', speaker: { id: 'AGENT3', name: 'Scout' } }]))
+        await waitFor(() => expect(closed).toHaveBeenCalled())
+        expect(invoke).toHaveBeenCalledWith('spaces:extractHuddle', { agentName: 'Atlas and Scout', transcript: 'You: Morning. It flickers.\nScout: I have it.' })
+        expect(posts).toHaveLength(1)
+        expect(posts[0]!.body).toMatch(/^\*\*Huddle with Atlas and Scout\*\*/)
     })
 
     // GPT-Live's voice (2026-12-02): picked before the call, with a default, kept per agent.

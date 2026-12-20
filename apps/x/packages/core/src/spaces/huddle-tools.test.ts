@@ -7,14 +7,14 @@ import { callState, huddleTools, teamMember } from './huddle-tools.js';
 const NOW = Date.parse('2026-11-30T12:00:00Z');
 const msg = (id: string, offset: number, author: string, body: string, extra: object = {}) => ({ id, offset, author: { memberId: author }, body, postedAt: '2026-11-30T11:30:00Z', ...extra });
 
-function setup(opts: { lines?: HuddleLine[]; checks?: Array<{ id: string; question: string; seconds: number }>; done?: HuddleTurnRequest['done']; client?: Record<string, unknown>; team?: HuddleTeamMember[] } = {}) {
+function setup(opts: { lines?: HuddleLine[]; checks?: Array<{ id: string; question: string; seconds: number }>; done?: HuddleTurnRequest['done']; client?: Record<string, unknown>; team?: HuddleTeamMember[]; focus?: string } = {}) {
   const events: Array<Record<string, unknown>> = [];
   const lines = opts.lines ?? [
     { who: 'agent', text: 'Last time Arjun flagged that people are not showing up in DMs.' },
     { who: 'you', text: 'That is resolved. Can you make the settings page scroll, and yes, look at the icons.' },
   ];
   const tools = huddleTools({
-    input: { agentName: 'Atlas', briefing: '', lines, where: { orgId: 'O', spaceId: 'S', agentId: 'A' }, checks: opts.checks, ...(opts.done ? { done: opts.done } : {}), ...(opts.team ? { team: opts.team } : {}) },
+    input: { agentName: 'Atlas', briefing: '', lines, where: { orgId: 'O', spaceId: 'S', agentId: 'A' }, checks: opts.checks, ...(opts.done ? { done: opts.done } : {}), ...(opts.team ? { team: opts.team } : {}), ...(opts.focus ? { focus: opts.focus } : {}) },
     lines,
     client: opts.client === undefined ? undefined : { listMembers: async () => [{ id: 'M', displayName: 'Arjun' }], ...opts.client } as never,
     emit: (e) => events.push(e),
@@ -112,6 +112,45 @@ describe('with the manager', () => {
     expect(await run('agent_status', { agent: 'QA Agent' })).toMatch(/run the tests/);
     expect(await run('agent_status', { agent: 'QA Agent' })).not.toMatch(/not this/);
     expect(await run('agent_status', {})).toMatch(/Say which agent/);
+  });
+});
+
+// A group huddle (2026-12-17): the agents the person picked; what names no one is for the one they last talked to.
+describe('in a group huddle', () => {
+  const team: HuddleTeamMember[] = [
+    { id: 'A1', name: 'Atlas', about: 'the Rowboat repo', mine: true },
+    { id: 'A2', name: 'sparta-cloud', about: 'the cloud infra', mine: true },
+    { id: 'A3', name: 'QA Agent', about: 'tests the app' },
+  ];
+
+  it('asks the agent last talked to unless another is named', async () => {
+    const { run, events } = setup({ team, focus: 'A2' });
+    expect(await run('ask_agent', { question: 'Is the deploy green?' })).toMatch(/Being checked/);
+    expect(await run('ask_agent', { question: 'Do the tests pass?', agent: 'QA Agent' })).toMatch(/Being checked/);
+    expect(events).toEqual([
+      { type: 'asked', question: 'Is the deploy green?', agentId: 'A2' },
+      { type: 'asked', question: 'Do the tests pass?', agentId: 'A3' },
+    ]);
+  });
+
+  it('makes a task for each on the same words in one turn, and still not the same one twice', async () => {
+    const callTool = vi.fn(async (_n: string, args: Record<string, unknown>) => ({ text: JSON.stringify({ task: { title: args['title'], spaceId: 'S' } }), isError: false }));
+    const lines: HuddleLine[] = [{ who: 'you', text: 'Make a task for each of you.' }];
+    const quote = 'make a task for each of you';
+    const { run } = setup({ team, focus: 'A2', lines, client: { callTool } });
+    await run('create_task', { title: 'Fix the icons', assignee: 'A1', quote });
+    await run('create_task', { title: 'Scale the db', assignee: 'A2', quote });
+    expect(await run('create_task', { title: 'Scale the db', assignee: 'A2', quote })).toMatch(/Already done/);
+    expect(callTool).toHaveBeenCalledTimes(2);
+    const later = setup({ team, focus: 'A2', lines, client: { callTool }, done: [{ tool: 'create_task', label: 'Made a task: Fix the icons', quote }] });
+    expect(await later.run('create_task', { title: 'Fix icons', assignee: 'A1', quote })).toMatch(/Already done/);
+  });
+
+  it('checks the status of the agent last talked to, and says who it is in the call state', async () => {
+    const listInvocations = vi.fn(async () => [{ agentId: 'A2', state: 'working', updatedAt: '2026-11-30T11:55:00Z', conversation: { threadRootId: 'R' }, trigger: { body: 'scale the db' } }]);
+    const { run } = setup({ team, focus: 'A2', client: { listInvocations } });
+    expect(await run('agent_status', {})).toMatch(/scale the db/);
+    expect(callState({ team, focus: 'A2' })).toBe('They were last talking to sparta-cloud.');
   });
 });
 

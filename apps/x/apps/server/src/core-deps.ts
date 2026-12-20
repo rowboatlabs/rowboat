@@ -1,3 +1,4 @@
+import { HUDDLE_ROOM_VOICE_MODEL } from '@x/shared/dist/huddle.js';
 import { listProjects, createProjectChat } from '@x/core/dist/projects/projects.js';
 import container from '@x/core/dist/di/container.js';
 import { deliverLoopbackCallback } from './loopback-relay.js';
@@ -1363,7 +1364,7 @@ export function createCoreRpcHandlers(opts?: { sessionsIndexReady?: Promise<void
       return await processRowboatInstruction(args.instruction, args.noteContent, args.notePath);
     },
     'voice:synthesizeStreamStart': async (args) => {
-      const { requestId, text, live } = args;
+      const { requestId, text, live, voiceId } = args;
       const controller = new AbortController();
       activeTtsStreams.set(requestId, controller);
       void voice
@@ -1371,7 +1372,7 @@ export function createCoreRpcHandlers(opts?: { sessionsIndexReady?: Promise<void
           text,
           (chunk: Buffer) => publishTtsChunk({ requestId, chunkBase64: chunk.toString('base64'), done: false }),
           controller.signal,
-          { live },
+          { live, ...(voiceId ? { voiceId, modelId: HUDDLE_ROOM_VOICE_MODEL } : {}) },
         )
         .then(() => publishTtsChunk({ requestId, done: true }))
         .catch((err: unknown) => {
@@ -1386,7 +1387,7 @@ export function createCoreRpcHandlers(opts?: { sessionsIndexReady?: Promise<void
       return {};
     },
     'voice:synthesize': async (args) => {
-      return voice.synthesizeSpeech(args.text);
+      return voice.synthesizeSpeech(args.text, args.voiceId ? { voiceId: args.voiceId, modelId: HUDDLE_ROOM_VOICE_MODEL } : undefined);
     },
     'voice:formatDictation': async (args) => {
       return { text: await formatDictation(args.text) };

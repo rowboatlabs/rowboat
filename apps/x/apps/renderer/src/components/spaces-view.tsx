@@ -634,7 +634,9 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
         // The manager (exp/huddle-manager): offered when there is a team of cloud agents to manage.
         const team = huddleTeam({ members, selfMemberId: org.memberId, label: memberLabel, departed: isDeparted })
         const manager = team.length > 0 ? { name: MANAGER_NAME, team, briefing: buildManagerBriefing({ team, roots: stream.messages, spaceName: spaceTitle, spaceApps: huddleSpaceApps(listed?.connections) }) } : undefined
-        void window.ipc.invoke('huddle:open', { orgId: org.id, selfMemberId: org.memberId, spaceId: space.id, spaceName: spaceTitle, agents, ...(manager ? { manager } : {}), keyterms: cleanKeyterms(huddleKeyterms({ agents: [...agents, ...team, { name: MANAGER_NAME }], members, roots: stream.messages, spaceName: spaceTitle, departed: isDeparted })) })
+        const me = profiles.find((m) => m.id === org.memberId)
+        const self = me ? { name: memberLabel(me), ...(me.avatarUrl ? { avatarUrl: me.avatarUrl } : {}) } : undefined
+        void window.ipc.invoke('huddle:open', { orgId: org.id, selfMemberId: org.memberId, ...(self ? { self } : {}), spaceId: space.id, spaceName: spaceTitle, agents, ...(manager ? { manager } : {}), keyterms: cleanKeyterms(huddleKeyterms({ agents: [...agents, ...team, { name: MANAGER_NAME }], members, roots: stream.messages, spaceName: spaceTitle, departed: isDeparted })) })
             .catch(() => toast.error('Couldn’t open the huddle'))
     }
 

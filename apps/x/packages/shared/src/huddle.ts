@@ -30,6 +30,8 @@ export type HuddleSummary = z.infer<typeof HuddleSummary>;
 export const HuddleLine = z.object({
     who: z.enum(['you', 'agent', 'answer']),
     text: z.string(),
+    /** Which agent said it, in a group huddle (2026-12-20); absent, the call's agent. */
+    speaker: z.object({ id: z.string(), name: z.string() }).optional(),
 });
 export type HuddleLine = z.infer<typeof HuddleLine>;
 
@@ -85,12 +87,19 @@ export const HuddleTurnRequest = z.object({
     backend: z.boolean().optional(),
     /** Set in a call with the manager (exp/huddle-manager): the agents it asks and hands work to. */
     team: z.array(HuddleTeamMember).optional(),
+    /**
+     * A group huddle (2026-12-17, Arjun: "huddle with multiple agents at once"): the team is the agents the
+     * person picked, with no manager, and this is the one they last talked to, or tapped. The talker
+     * speaks for all of them (2026-12-20, spaces-client's huddle-room.ts); what is plainly nobody's in
+     * particular goes to this one.
+     */
+    focus: z.string().optional(),
 });
 export type HuddleTurnRequest = z.infer<typeof HuddleTurnRequest>;
 
 /** The transcript as plain text, for the recap at hang-up. */
 export function transcriptText(agentName: string, lines: readonly HuddleLine[]): string {
-    const who = (l: HuddleLine) => (l.who === 'you' ? 'You' : l.who === 'agent' ? agentName : `${agentName} (checked the code)`);
+    const who = (l: HuddleLine) => (l.who === 'you' ? 'You' : l.who === 'agent' ? l.speaker?.name ?? agentName : `${agentName} (checked the code)`);
     return lines.map((l) => `${who(l)}: ${l.text}`).join('\n');
 }
 
@@ -105,9 +114,17 @@ export type HuddleTurnResult = z.infer<typeof HuddleTurnResult>;
 // window"): the main window builds this when the person clicks the huddle
 // button, and the huddle window reads it back. Each agent carries its own
 // briefing, built from the space the main window has loaded.
+/**
+ * The voice model of a group huddle (2026-12-20, Gagan picked it by ear over Flash v2.5): ElevenLabs'
+ * expressive one for live calls, at the same price. Everything else keeps the faster one.
+ */
+export const HUDDLE_ROOM_VOICE_MODEL = 'eleven_v4_turbo';
+
 export const HuddleWindowPayload = z.object({
     orgId: z.string(),
     selfMemberId: z.string(),
+    /** The person's name and photo, for their tile in a group (2026-12-20). */
+    self: z.object({ name: z.string(), avatarUrl: z.string().optional() }).optional(),
     spaceId: z.string(),
     spaceName: z.string(),
     /** `owner`: whose it is, for a channel agent someone else owns (exp/huddle-manager, 2026-12-10); absent, yours. */

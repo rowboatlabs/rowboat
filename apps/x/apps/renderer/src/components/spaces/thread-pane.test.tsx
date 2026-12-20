@@ -106,6 +106,7 @@ vi.mock('@/lib/analytics', () => ({
     spacesTopicStarted: vi.fn(),
 }))
 
+import { huddleWarmBody } from '@/lib/huddle-ask'
 import { ThreadPane } from './thread-pane'
 import { requestJump } from '@/lib/spaces-jump'
 import { toast } from '@/components/kit/toast'
@@ -196,6 +197,19 @@ function grow(box: { scrollHeight: number }, by: number) {
         for (const cb of resizeCallbacks) cb()
     })
 }
+
+// An agent's "Ready." to a huddle starting is nothing to read, and isn't counted (2026-12-20).
+it('leaves out the reply to a huddle’s wake-up, and keeps the rest', async () => {
+    const woke = { ...root, body: huddleWarmBody({ id: 'A1', name: 'mimi' }), replyCount: 2 } as spaces.Message
+    const from = (m: spaces.Message) => ({ ...m, author: { memberId: 'A1', actingMode: 'direct' } }) as spaces.Message
+    const said = [from(message('ready', 'Ready.', 20, 'root')), from(message('answer', 'It is in pane.tsx.', 21, 'root'))]
+    ;(window as unknown as { ipc: { invoke: unknown } }).ipc.invoke = vi.fn(async (channel: string) =>
+        channel === 'spaces:listThread' ? { root: woke, topic: null, messages: said, hasMore: false, following: false, readOffset: null } : channel === 'spaces:topicSession' ? { sessionId: null } : {})
+    mount(true, { rootFromStream: woke })
+    expect(await screen.findByText(/It is in pane.tsx/)).toBeInTheDocument()
+    expect(screen.queryByText('Ready.')).toBeNull()
+    expect(screen.getByText('1 reply')).toBeInTheDocument()
+})
 
 it('wires a copy action for each reply that links to the reply, not its thread root', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined)

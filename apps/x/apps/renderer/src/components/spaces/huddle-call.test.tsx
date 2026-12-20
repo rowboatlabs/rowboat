@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MotionGlobalConfig } from 'motion/react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -10,6 +10,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 const h = vi.hoisted(() => ({
     handlers: null as null | { onInterim: (t: string) => void; onUtterance: (t: string) => void; onStolen: () => void },
     spoken: [] as string[],
+    voices: [] as Array<string | undefined>,
     cancels: 0,
     clips: [] as string[],
     stopped: [] as string[],
@@ -51,7 +52,7 @@ vi.mock('@/hooks/useVoiceTTS', () => ({
         h.onItemStart = options.onItemStart
         return {
             state: h.ttsState,
-            speak: (t: string) => { h.spoken.push(t) },
+            speak: (t: string, voice?: string) => { h.spoken.push(t); h.voices.push(voice) },
             cancel: () => { h.cancels++ },
             speakUrl: (_url: string, t: string) => { h.clips.push(t) },
             getLevel: () => 0,
@@ -80,6 +81,7 @@ const invoke = vi.fn(async (channel: string, args?: unknown) => {
 beforeEach(() => {
     invoke.mockClear()
     h.spoken = []
+    h.voices = []
     h.cancels = 0
     h.ttsState = 'idle'
     h.asked = []
@@ -756,5 +758,75 @@ describe('HuddleCall', () => {
                 vi.useRealTimers()
             }
         })
+    })
+})
+
+// A group huddle as a room (2026-12-20): one reply is a script, each part in its agent's voice.
+describe('HuddleCall with a group', () => {
+    const team = [{ id: 'A1', name: 'ios-parity agent', about: 'iOS', mine: true }, { id: 'A2', name: 'mimi', about: 'design' }]
+    const onHangUp = vi.fn()
+    const call = () => <HuddleCall orgId="org-1" agentId="huddle-group" agentName="ios-parity agent and mimi" briefing="b" team={team} group onHangUp={onHangUp} />
+    /** The next sentence begins to sound. */
+    const sound = (text: string, view: { rerender: (ui: ReturnType<typeof call>) => void }) => {
+        h.ttsState = 'speaking'
+        act(() => h.onItemStart!(text))
+        view.rerender(call())
+    }
+    const tile = (name: RegExp) => screen.getByRole('button', { name })
+    beforeEach(() => { onHangUp.mockClear(); reply = '[mimi] Offline first. [ios-parity agent] Push taps come first, mimi.' })
+
+    it('gives each agent its own voice, and writes a line only once it is heard', async () => {
+        const view = render(call())
+        await ready()
+        act(() => h.handlers!.onUtterance('Can you two talk over what to add?'))
+        await waitFor(() => expect(h.spoken).toEqual(['Offline first.', 'Push taps come first, mimi.']))
+        expect(new Set(h.voices).size).toBe(2)
+        expect(h.voices).not.toContain(undefined)
+        expect(screen.queryByText('Offline first.')).toBeNull()
+
+        sound('Offline first.', view)
+        expect(screen.getByText('Offline first.')).toBeInTheDocument()
+        expect(screen.queryByText('Push taps come first, mimi.')).toBeNull()
+        expect(tile(/^mimi, speaking/)).toBeInTheDocument()
+        sound('Push taps come first, mimi.', view)
+        expect(tile(/^ios-parity agent, speaking/)).toBeInTheDocument()
+
+        hangUp()
+        expect(onHangUp.mock.calls[0]![0]).toEqual([
+            { who: 'you', text: 'Can you two talk over what to add?' },
+            { who: 'agent', text: 'Offline first.', speaker: { id: 'A2', name: 'mimi' } },
+            { who: 'agent', text: 'Push taps come first, mimi.', speaker: { id: 'A1', name: 'ios-parity agent' } },
+        ])
+    })
+
+    it('stops the back-and-forth when the person cuts in, and keeps none of what was not said', async () => {
+        const view = render(call())
+        await ready()
+        act(() => h.handlers!.onUtterance('Talk it over.'))
+        await waitFor(() => expect(h.spoken).toHaveLength(2))
+        sound('Offline first.', view)
+        reply = ''
+        act(() => h.handlers!.onInterim('hold on the login bug'))
+        expect(h.cancels).toBe(1)
+        hangUp()
+        expect(JSON.stringify(onHangUp.mock.calls[0]![0])).not.toContain('Push taps')
+    })
+
+    it('shows the person as themselves, and says when they are muted', async () => {
+        render(<HuddleCall orgId="org-1" agentId="huddle-group" agentName="both" briefing="b" team={team} group self={{ id: 'ME', name: 'Gagan Patel' }} onHangUp={onHangUp} />)
+        await ready()
+        expect(within(screen.getByRole('img', { name: 'You' })).getByTitle('Gagan Patel')).toHaveTextContent('GP')
+        fireEvent.click(screen.getByRole('button', { name: /mute/i }))
+        expect(screen.getByRole('img', { name: 'You, muted' })).toBeInTheDocument()
+    })
+
+    it('sends who they were last talking to, and a tap on a tile changes it', async () => {
+        reply = ''
+        render(call())
+        await ready()
+        fireEvent.click(tile(/^mimi/))
+        act(() => h.handlers!.onUtterance('What are you on?'))
+        await waitFor(() => expect(turns()).toHaveLength(1))
+        expect(turns()[0]).toMatchObject({ focus: 'A2', team })
     })
 })
