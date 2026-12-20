@@ -3,8 +3,8 @@ import { formatWhen } from '@/lib/when';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { Image } from '@/components/sf-image';
 import * as Haptics from 'expo-haptics';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Alert, FlatList, Linking, Pressable, ScrollView, StyleSheet, Text, View, type ListRenderItem } from 'react-native';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Alert, FlatList, Linking, Pressable, ScrollView, StyleSheet, Text, View, type LayoutChangeEvent, type ListRenderItem } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useHeaderHeight } from 'expo-router/react-navigation';
@@ -17,7 +17,8 @@ import { spaces } from '@x/shared';
 
 import { ChatMarkdown } from '@/components/markdown';
 import { MessageLinkPreviews } from '@/components/link-preview-card';
-import { readPreviewsVia } from '@/lib/spaces/link-preview';
+import { fetchLinkPreview, peekCard, previewUrls, readPreviewsVia } from '@/lib/spaces/link-preview';
+import { keepRows, rowNodes, useRowNode } from '@/lib/spaces/row-nodes';
 import { MessageLinkCards } from '@/components/message-link';
 import { SpaceBlobImage, parseBlobLink } from '@/components/space-blob-image';
 import { DayHeader, MessageActionSheet, MessageBody, MEMBER_HREF, MessageRow, SessionPill, dayKey, applyReaction, chipMentions, fileLinkRule, nameFileLinks, parseAssetLink } from '@/components/space-message';
@@ -69,6 +70,20 @@ import { SkeletonMessages } from '@/components/skeleton';
 
 type ReplyRow = { message: Message; newDay: boolean };
 const replyKey = (row: ReplyRow) => row.message.id;
+/**
+ * Rows whose link cards must be in before a thread is revealed, and how long
+ * we'll wait, from when the replies are known: the space chat's rule
+ * (chat.tsx TAIL_ROWS, 2026-12-20, #1449), so a card doesn't grow a row under you.
+ */
+const TAIL_ROWS = 8;
+const TAIL_WAIT_MS = 450;
+// The list's props are constants or kept, as in chat.tsx: a new object or
+// closure re-rendered the list on each screen render (2026-12-20, #1449).
+const LIST_CONTENT = { paddingVertical: 12 } as const;
+const KEEP_POSITION = { minIndexForVisible: 0 } as const;
+const LIST_SHOWN = { flex: 1, opacity: 1 } as const;
+const LIST_HIDDEN = { flex: 1, opacity: 0 } as const;
+const NOOP = () => {};
 
 export default function SpaceThreadScreen() {
   const params = useLocalSearchParams<{ org: string; space: string; root: string; title: string; me: string }>();
@@ -114,8 +129,9 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
   const headerHeight = useHeaderHeight() * (process.env.EXPO_OS === 'android' ? 0 : 1);
   const account = useSpacesAccount();
   const client = useOrgClient(org);
-  // Link cards read through Harbor first (lib/spaces/link-preview.ts).
-  useEffect(() => readPreviewsVia(client), [client]);
+  // Link cards read through Harbor first (lib/spaces/link-preview.ts). A
+  // layout effect, before the tail's cards are asked for in one below.
+  useLayoutEffect(() => readPreviewsVia(client), [client]);
 
   // Paint from cache synchronously when we can (stream-seeded root, or a
   // thread opened earlier this session); the fetch below replaces it. The
@@ -183,7 +199,19 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
   const scrollRef = useRef<FlatList<ReplyRow>>(null);
   // The ScrollView's own scrollToEnd (typed as an element in RN's .d.ts): FlatList's
   // estimates the end from row metrics and stops short of the bottom padding.
-  const scrollToEnd = useCallback((animated: boolean) => (scrollRef.current?.getScrollResponder() as unknown as ScrollView | undefined)?.scrollToEnd({ animated }), []);
+  // A thread shorter than the screen ends where it starts, below the header:
+  // iOS's scrollToEnd stops at offset 0, under the see-through header
+  // (2026-12-20, #1449, as chat.tsx).
+  const contentHeight = useRef(0);
+  const viewportHeight = useRef(0);
+  const scrollToEnd = useCallback(
+    (animated: boolean) => {
+      const list = scrollRef.current?.getScrollResponder() as unknown as ScrollView | undefined;
+      if (contentHeight.current > 0 && contentHeight.current <= viewportHeight.current - headerHeight) list?.scrollTo({ y: -headerHeight, animated });
+      else list?.scrollToEnd({ animated });
+    },
+    [headerHeight],
+  );
   const composerRef = useRef<SpaceComposerHandle>(null);
   const lastOffset = useRef<number | undefined>(undefined);
   // The bell's answer: a line that says what tapping it just did.
@@ -216,13 +244,48 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
       else scrollToEnd(false);
     }
   }, [scrollToEnd]);
-  const onThreadContentSize = useCallback(() => {
-    if (landing.current === null) return;
-    requestAnimationFrame(() => {
-      land();
-      requestAnimationFrame(() => setRevealed(true));
-    });
-  }, [land]);
+  // The last screenful's link cards, asked for as soon as the replies are
+  // known (cached or read), so the reveal waits on fetches already under way
+  // (2026-12-20, #1449, as chat.tsx).
+  const tailCards = useRef<Promise<unknown> | null>(null);
+  const revealing = useRef(false);
+  const revealedRef = useRef(revealed);
+  useLayoutEffect(() => {
+    revealedRef.current = revealed;
+  }, [revealed]);
+  const onThreadContentSize = useCallback(
+    (_w: number, h: number) => {
+      contentHeight.current = h;
+      if (landing.current === null) return;
+      // Shown already: held now, not a frame later. The rows already grew on
+      // screen, and a late pin showed the list a step off before it caught up
+      // (2026-12-20, #1449, as chat.tsx). The frame after catches a late layout.
+      if (revealedRef.current) land();
+      requestAnimationFrame(() => land());
+      if (revealing.current) return;
+      revealing.current = true;
+      void (tailCards.current ?? Promise.resolve()).then(() =>
+        requestAnimationFrame(() => {
+          land();
+          requestAnimationFrame(() => setRevealed(true));
+        }),
+      );
+    },
+    [land],
+  );
+  // The viewport changes size too (the composer settling, the keyboard): re-held if following, as chat.tsx does.
+  const onViewportLayout = useCallback(
+    (e: LayoutChangeEvent) => {
+      const h = e.nativeEvent.layout.height;
+      if (h === viewportHeight.current) return;
+      viewportHeight.current = h;
+      if (landing.current === 'bottom') requestAnimationFrame(() => land());
+    },
+    [land],
+  );
+  const onDragBegin = useCallback(() => {
+    landing.current = null;
+  }, []);
   // Never hidden for long: a list whose size never changes still shows.
   useEffect(() => {
     if (revealed) return;
@@ -258,6 +321,13 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
   const repliesRef = useRef<Message[] | null>(null);
   useLayoutEffect(() => {
     repliesRef.current = replies;
+    if (replies && tailCards.current === null) {
+      // The root shows above a short thread, so its cards count among the last screenful's.
+      const tail = [...(rootMessage ? [rootMessage] : []), ...replies].slice(-TAIL_ROWS);
+      const urls = tail.flatMap((m) => previewUrls(m.body)).filter((u) => peekCard(u) === undefined);
+      tailCards.current = urls.length ? Promise.race([Promise.allSettled(urls.map((u) => fetchLinkPreview(u))), new Promise((r) => setTimeout(r, TAIL_WAIT_MS))]) : Promise.resolve();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the root is read once, with the first replies
   }, [replies]);
 
   // After render, not during it (2026-11-30, #1449).
@@ -412,15 +482,22 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
     [replies, blockedKey],
   );
   // A reply on a later day than the one before it (the root's, first) gets its day's header (2026-11-17).
-  const rows = useMemo(
-    () =>
+  // Unchanged rows keep their objects (keepRows, 2026-12-20, #1449): a new row
+  // for every reply on each live message, reaction or root edit drew every cell again.
+  const keptRows = useRef<ReplyRow[]>([]);
+  const rows = useMemo(() => {
+    const next =
       visibleReplies?.map((message, i): ReplyRow => {
         const before = i === 0 ? rootMessage : visibleReplies[i - 1];
         return { message, newDay: dayKey(before?.postedAt ?? message.postedAt) !== dayKey(message.postedAt) };
-      }) ?? [],
-    [visibleReplies, rootMessage],
-  );
-  rowsRef.current = rows;
+      }) ?? [];
+    return keepRows(keptRows.current, next);
+  }, [visibleReplies, rootMessage]);
+  // After render, not during it (2026-11-30, #1449).
+  useLayoutEffect(() => {
+    keptRows.current = rows;
+    rowsRef.current = rows;
+  }, [rows]);
   // A window doesn't hold the whole thread: the root counts its replies.
   const replyTotal = hasOlder || hasNewer ? Math.max(rootMessage?.replyCount ?? 0, rows.length) : rows.length;
 
@@ -520,7 +597,8 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
   // A tapped attachment: this org's videos play in the app; other files
   // download with the bearer and open in the share sheet (Quick Look, Save to
   // Files); other hosts go to the browser.
-  const [openingFile, setOpeningFile] = useState(false);
+  // A ref, not state: as state it renewed this callback, and every row, when a file opened (2026-12-20, #1449).
+  const openingFile = useRef(false);
   const openBlobLink = useCallback(
     (link: { host: string; spaceId: string; hash: string; url: string }) => {
       if (!onServer(link.host, org)) {
@@ -532,13 +610,15 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
         router.push({ pathname: '/spaces/video', params: { org, space: link.spaceId, hash: link.hash, name } });
         return;
       }
-      if (openingFile) return;
-      setOpeningFile(true);
+      if (openingFile.current) return;
+      openingFile.current = true;
       openBlobFile(client, link.spaceId, link.hash, name)
         .catch((err) => Alert.alert("Couldn't open the file", friendlyError(err, "You're offline. Try again when you're back online.")))
-        .finally(() => setOpeningFile(false));
+        .finally(() => {
+          openingFile.current = false;
+        });
     },
-    [client, org, openingFile],
+    [client, org],
   );
 
   // A file link in a message: this org's files open in the file screen (by
@@ -659,13 +739,18 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
     };
   };
   const foldInvocation = useCallback((updated: Invocation) => setInvocations((prev) => foldInvocations(prev, [updated])), []);
+  // Every invocation frame regroups the lists, so a row's lines are kept by the
+  // invocations in them, which keep their identity while unchanged
+  // (foldInvocations): a frame redraws only the rows it is about (2026-12-20,
+  // #1449, as chat.tsx). A new cache when what else the lines read changes.
+  const keptLines = useMemo(() => rowNodes<Message>(), [memberNames, me, isAdmin, canStop, client, foldInvocation]);
   const linesFor = useCallback(
     (message: Message) => {
       const list = linesByMessage.get(message.id);
       if (!list?.some((i) => UNDER_MESSAGE.includes(i.state))) return undefined;
-      return <InvocationLines invocations={list} memberNames={memberNames} me={me} isAdmin={isAdmin} canStop={canStop} client={client} onUpdated={foldInvocation} />;
+      return keptLines(message, list, () => <InvocationLines invocations={list} memberNames={memberNames} me={me} isAdmin={isAdmin} canStop={canStop} client={client} onUpdated={foldInvocation} />);
     },
-    [linesByMessage, memberNames, me, isAdmin, canStop, client, foldInvocation],
+    [keptLines, linesByMessage, memberNames, me, isAdmin, canStop, client, foldInvocation],
   );
   // An approval event carries the whole approval; keep whichever copy is newer.
   const patchApproval = useCallback((approval: Approval) => {
@@ -673,7 +758,8 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
     setRootMessage((prev) => (prev ? patch(prev) : prev));
     setReplies((prev) => prev?.map(patch) ?? null);
   }, []);
-  const cardFor = useCallback(
+  // The card slots are kept per message (lib/spaces/row-nodes.ts, 2026-12-20, #1449): a new element each render broke the rows' memo.
+  const cardFor = useRowNode(useCallback(
     (message: Message) =>
       message.approval ? (
         <ApprovalCard
@@ -690,7 +776,7 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
         <BrowserLoginCard card={message.browserLogin} message={message} client={client} memberNames={memberNames} />
       ) : undefined,
     [client, me, memberNames, members, patchApproval],
-  );
+  ));
   // A task's card (2026-12-01): the task as it stands, opening its own screen.
   const openTask = useCallback(
     (t: Task) => {
@@ -702,7 +788,7 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
   const { take: takeTask, taking: takingTask } = useTakeTask(client, org, profiles);
   const isMember = members.size === 0 || members.has(me);
   // A calendar event's card (2026-12-10, desktop #1437).
-  const calendarCardFor = useCallback(
+  const calendarCardFor = useRowNode(useCallback(
     (message: Message) =>
       message.calendarEntry ? (
         <CalendarCard
@@ -718,7 +804,7 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
         />
       ) : undefined,
     [org, profiles, me],
-  );
+  ));
   // A huddle's messages as cards (2026-12-10, desktop #1455): the recap at the
   // root, the tasks message with each task's state, and a reply that only says
   // tasks are done as one quiet line.
@@ -729,34 +815,41 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
       return list ? [{ message: m, ...list }] : [];
     });
   }, [replies]);
+  // The lists are read again on every reply and the progress on every
+  // invocation frame, in new objects, so a card is kept by what it shows,
+  // as text (2026-12-20, #1449): a frame redraws only a card it changed.
+  const keptHuddles = useMemo(() => rowNodes<Message>(), [memberNames]);
   const huddleCardFor = useCallback(
     (m: Message) => {
       if (m.deletedAt) return undefined;
       if (!m.threadRoot) {
-        const recap = parseHuddleRecap(m);
-        return recap ? <HuddleRecapCard recap={recap} memberNames={memberNames} /> : undefined;
+        return keptHuddles(m, [], () => {
+          const recap = parseHuddleRecap(m);
+          return recap ? <HuddleRecapCard recap={recap} memberNames={memberNames} /> : undefined;
+        });
       }
       const own = huddleLists.find((h) => h.message.id === m.id);
       if (own) {
         const progress = huddleProgress({ agentId: own.agentId, message: m, tasks: own.tasks, invocations });
-        return <HuddleTasksCard agentName={memberNames.get(own.agentId) ?? 'The agent'} tasks={own.tasks} progress={progress} />;
+        return keptHuddles(m, ['tasks', own.agentId, JSON.stringify(own.tasks), JSON.stringify(progress)], () => (
+          <HuddleTasksCard agentName={memberNames.get(own.agentId) ?? 'The agent'} tasks={own.tasks} progress={progress} />
+        ));
       }
       const theirs = huddleLists.find((h) => h.agentId === m.author.memberId && h.message.offset < m.offset);
       const done = theirs ? huddleDoneOnly(m, theirs.tasks) : null;
-      return done ? <HuddleDoneLine numbers={done} /> : undefined;
+      return keptHuddles(m, ['done', done?.join(',')], () => (done ? <HuddleDoneLine numbers={done} /> : undefined));
     },
-    [huddleLists, invocations, memberNames],
+    [keptHuddles, huddleLists, invocations, memberNames],
   );
-  const taskCardFor = useCallback(
+  const taskCardFor = useRowNode(useCallback(
     (message: Message) =>
       message.task ? <TaskCard client={client} org={org} task={message.task} members={profiles} onOpen={openTask} taking={takingTask === message.task.id} {...(isMember ? { onTake: takeTask } : {})} /> : undefined,
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- takeTask is recreated every render; takingTask stands for what it reads
-    [client, org, profiles, openTask, takingTask, isMember],
-  );
-  const chartCardFor = useCallback(
+    [client, org, profiles, openTask, takingTask, isMember, takeTask],
+  ));
+  const chartCardFor = useRowNode(useCallback(
     (message: Message) => (message.chartProposal ? <ChartProposalCard client={client} org={org} proposal={message.chartProposal} members={profiles} /> : undefined),
     [client, org, profiles],
-  );
+  ));
   const quote = useCallback((message: Message) => composerRef.current?.quote(spaces.resolveMentions(message.body, memberNames)), [memberNames]);
   const beginEdit = useCallback((message: Message) => composerRef.current?.beginEdit(message.id, message.body), []);
   const saveEdit = useCallback(
@@ -892,6 +985,42 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
     [org, profiles, memberNames, fileNames, me, toggleReaction, openActions, openAssetLink, openBlobLink, openProfile, copySecret, openReactions, vote, removeVote, endPoll, cardFor, taskCardFor, calendarCardFor, huddleCardFor, chartCardFor, linesFor],
   );
 
+  // The rest of the list's props, kept the same way (2026-12-20, #1449).
+  const onStartReached = useCallback(() => void loadOlder(), [loadOlder]);
+  const onEndReached = useCallback(() => void loadNewer(), [loadNewer]);
+  const onScrollToIndexFailed = useCallback(
+    ({ index, averageItemLength }: { index: number; averageItemLength: number }) => {
+      // Not measured yet: get close, then land once it is.
+      scrollRef.current?.scrollToOffset({ offset: index * averageItemLength, animated: false });
+      requestAnimationFrame(() => land());
+    },
+    [land],
+  );
+  const openThreadFile = useCallback(
+    (f: ThreadFile) => router.push({ pathname: '/spaces/file', params: { org, space, assetId: f.assetId, path: f.path, title: baseName(f.path), mime: '' } }),
+    [org, space],
+  );
+  const openTopicFile = useCallback(
+    (assetId: string) => router.push({ pathname: '/spaces/file', params: { org, space, assetId, path: '', title: 'File', mime: '' } }),
+    [org, space],
+  );
+  const footer = useMemo(
+    () =>
+      hasNewer ? <SkeletonMessages count={2} /> : <AgentActivity invocations={invocations} threadRootId={root} profiles={profiles} memberNames={memberNames} me={me} isAdmin={isAdmin} canStop={canStop} client={client} onUpdated={foldInvocation} />,
+    [hasNewer, invocations, root, profiles, memberNames, me, isAdmin, canStop, client, foldInvocation],
+  );
+  // The composer's roster, the same array while the roster is (it was a new one every render).
+  const composerMembers = useMemo(() => [...members.values()].filter((m) => !isDeparted(m) && !isOthersPersonalAgent(m, me) && !isConnectionMember(m)), [members, me]);
+  const onDraftChange = useCallback(
+    (draft: string) => {
+      setDraftMentions(spaces.mentionsAnyone(draft));
+      // The same agents keep the same array: a new one re-rendered the screen on every keystroke (2026-12-20, #1449).
+      const ids = mentionedIds(draft).filter((id) => members.get(id)?.kind === 'agent');
+      setDraftAgentIds((prev) => (prev.length === ids.length && prev.every((id, i) => id === ids[i]) ? prev : ids));
+    },
+    [members],
+  );
+
   const homeBack = useHomeBackButton();
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.background }} behavior="padding" keyboardVerticalOffset={0}>
@@ -962,28 +1091,23 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
           windowSize={11}
           maxToRenderPerBatch={10}
           onContentSizeChange={onThreadContentSize}
-          onScrollBeginDrag={() => { landing.current = null; }}
+          onLayout={onViewportLayout}
+          onScrollBeginDrag={onDragBegin}
           // Older replies come in above what you are reading without moving it.
-          maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
-          onStartReached={hasOlder ? () => void loadOlder() : undefined}
+          maintainVisibleContentPosition={KEEP_POSITION}
+          onStartReached={hasOlder ? onStartReached : undefined}
           onStartReachedThreshold={1}
-          onEndReached={hasNewer ? () => void loadNewer() : undefined}
+          onEndReached={hasNewer ? onEndReached : undefined}
           onEndReachedThreshold={1}
-          onScrollToIndexFailed={({ index, averageItemLength }) => {
-            // Not measured yet: get close, then land once it is.
-            scrollRef.current?.scrollToOffset({ offset: index * averageItemLength, animated: false });
-            requestAnimationFrame(() => land());
-          }}
+          onScrollToIndexFailed={onScrollToIndexFailed}
           contentInsetAdjustmentBehavior="automatic"
           keyboardDismissMode="interactive"
           keyboardShouldPersistTaps="handled"
           alwaysBounceVertical
-          style={{ flex: 1, opacity: revealed ? 1 : 0 }}
-          contentContainerStyle={{ paddingVertical: 12 }}
+          style={revealed ? LIST_SHOWN : LIST_HIDDEN}
+          contentContainerStyle={LIST_CONTENT}
           // The agents at work in the thread, at its end where the reply will land (2026-12-07, desktop #1518).
-          ListFooterComponent={
-            hasNewer ? <SkeletonMessages count={2} /> : <AgentActivity invocations={invocations} threadRootId={root} profiles={profiles} memberNames={memberNames} me={me} isAdmin={isAdmin} canStop={canStop} client={client} onUpdated={foldInvocation} />
-          }
+          ListFooterComponent={footer}
           ListHeaderComponent={
             <>
               {task?.details}
@@ -993,11 +1117,11 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
                   topic={topic ?? null}
                   root={rootMessage}
                   fileName={topic?.documentAssetId ? fileNames.get(topic.documentAssetId) : undefined}
-                  onOpenFile={(assetId) => router.push({ pathname: '/spaces/file', params: { org, space, assetId, path: '', title: 'File', mime: '' } })}
+                  onOpenFile={openTopicFile}
                 />
               ) : null}
               {task && rootMessage?.task?.id === task.id ? null : rootMessage?.deletedAt ? (
-                <MessageRow message={rootMessage} org={org} me={me} onToggleReaction={toggleReaction} onLongPress={() => {}} />
+                <MessageRow message={rootMessage} org={org} me={me} onToggleReaction={toggleReaction} onLongPress={NOOP} />
               ) : rootMessage ? (
                 <RootMessage
                   message={rootMessage}
@@ -1021,7 +1145,7 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
                 />
               ) : null}
               {threadFiles.length > 0 ? (
-                <ThreadFiles files={threadFiles} onOpen={(f) => router.push({ pathname: '/spaces/file', params: { org, space, assetId: f.assetId, path: f.path, title: baseName(f.path), mime: '' } })} />
+                <ThreadFiles files={threadFiles} onOpen={openThreadFile} />
               ) : null}
               {rootMessage && visibleReplies !== null ? (
                 visibleReplies.length === 0 ? (
@@ -1108,7 +1232,7 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
           ref={composerRef}
           placeholder="Add a reply"
           // Nor a space connection's member (2026-12-12, #1465): nothing answers a mention of it.
-          members={[...members.values()].filter((m) => !isDeparted(m) && !isOthersPersonalAgent(m, me) && !isConnectionMember(m))}
+          members={composerMembers}
           me={me}
           sending={sending}
           onSend={send}
@@ -1116,10 +1240,7 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
           {...(directWith ? { directWith } : {})}
           onPickMedia={uploadMedia}
           onEdit={saveEdit}
-          onDraftChange={(draft) => {
-            setDraftMentions(spaces.mentionsAnyone(draft));
-            setDraftAgentIds(mentionedIds(draft).filter((id) => members.get(id)?.kind === 'agent'));
-          }}
+          onDraftChange={onDraftChange}
           draftKey={`${org}:${space}:${root}`}
           onCreatePoll={() => router.push({ pathname: '/spaces/new-poll', params: { org, space, root, me } })}
         />
@@ -1176,7 +1297,10 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
 
 // The root, Slack-style: 40pt avatar, bold name with the timestamp UNDER it,
 // full-size body, then reaction pills + the always-on emoji+ pill.
-function RootMessage({ message, org, member, memberNames, fileNames, me, onToggleReaction, onLongPress, onAddReaction, onVote, onRemoveVote, onEndPoll, onOpenAsset, onOpenBlob, onOpenMember, approvalCard, taskCard, calendarCard, huddleCard, chartCard, invocationLines }: {
+// Memoized like MessageRow (2026-12-20, #1449): the list's header is drawn
+// again on every screen render, a keystroke or a live frame, and the root
+// drew again with it.
+const RootMessage = memo(function RootMessage({ message, org, member, memberNames, fileNames, me, onToggleReaction, onLongPress, onAddReaction, onVote, onRemoveVote, onEndPoll, onOpenAsset, onOpenBlob, onOpenMember, approvalCard, taskCard, calendarCard, huddleCard, chartCard, invocationLines }: {
   message: Message;
   /** As on MessageRow: the address of the org the thread is read in, which serves its attachments. */
   org: string;
@@ -1328,7 +1452,7 @@ function RootMessage({ message, org, member, memberNames, fileNames, me, onToggl
       </View>
     </Pressable>
   );
-}
+});
 
 // What this thread is (2026-11-13, the web pane's title line), minus the
 // title, which the header carries: whether it is archived or ended, and a
@@ -1370,7 +1494,7 @@ function ThreadHeading({ topic, root, fileName, onOpenFile }: {
 // The files this thread changed, under its opener (2026-12-12, issue #1636, as
 // desktop #1635): only once there is one, so a thread that touched no file
 // opens straight onto its conversation. A row opens the file.
-function ThreadFiles({ files, onOpen }: { files: ThreadFile[]; onOpen: (file: ThreadFile) => void }) {
+const ThreadFiles = memo(function ThreadFiles({ files, onOpen }: { files: ThreadFile[]; onOpen: (file: ThreadFile) => void }) {
   const colors = useColors();
   return (
     <View style={{ marginHorizontal: 16, marginTop: 10, gap: 6 }}>
@@ -1401,4 +1525,4 @@ function ThreadFiles({ files, onOpen }: { files: ThreadFile[]; onOpen: (file: Th
       </View>
     </View>
   );
-}
+});
