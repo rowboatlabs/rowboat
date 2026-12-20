@@ -32,3 +32,18 @@ export function useRowNode<M extends object>(build: (message: M) => ReactNode): 
     return (message: M) => kept(message, NONE, () => build(message));
   }, [build]);
 }
+
+/**
+ * `next` with each row `prev` already had (the same message object, the same
+ * day header) as `prev` had it, and `prev` itself when nothing changed: a list
+ * item that is a new object is drawn again even when its row is memoized
+ * (2026-12-20, #1449, the thread screen).
+ */
+export function keepRows<R extends { message: object; newDay: boolean }>(prev: readonly R[], next: readonly R[]): R[] {
+  const known = new Map(prev.map((row) => [row.message, row]));
+  const out = next.map((row) => {
+    const old = known.get(row.message);
+    return old && old.newDay === row.newDay ? old : row;
+  });
+  return out.length === prev.length && out.every((row, i) => row === prev[i]) ? (prev as R[]) : out;
+}
