@@ -25,7 +25,9 @@ import * as analytics from '@/lib/analytics'
 import { initialExpanded, quoteTarget, readingActionFor, stepMessage } from '@/lib/email-reading'
 import { attachmentActionFor, composerTotalLabel, formatAttachmentSize, MAX_ATTACHMENT_BYTES, previewStart, rowAttachmentLabel, threadAttachments } from '@/lib/email-attachments'
 import { AttachmentPreviewDialog, MessageAttachments } from '@/components/email-attachments'
-import { saveAllAttachments } from '@/lib/email-attachment-actions'
+import { openAttachmentExternally, saveAllAttachments } from '@/lib/email-attachment-actions'
+import { contactFiles, contactHistory, threadContacts, type ContactFile } from '@/lib/email-contact'
+import { ContactDrawer } from '@/components/email-contact-drawer'
 import { prepareEmailHtml, splitPlainTextQuote, stripQuotedReplyText, QUOTED_CLASS } from '@/lib/email-quotes'
 import { BUILTIN_LABELS, labelNameFor, orderedCategoryIds, type EmailLabelInfo } from '@/lib/email-labels'
 import { replyReadyThreads } from '@/lib/email-reply-ready'
@@ -1164,9 +1166,12 @@ const ComposeBox = memo(function ComposeBox({
   onClose,
   outboxQueueId,
   initialAttachments,
+  initialTo,
 }: {
   mode: ComposeMode
   thread?: GmailThread
+  /** A new message's To (2026-12-20): the contact drawer's Email button. */
+  initialTo?: string[]
   selfEmail?: string
   onClose: () => void
   /** Editing a queued message from the outbox: sending replaces that item. */
@@ -1178,7 +1183,9 @@ const ComposeBox = memo(function ComposeBox({
   // Drafts and new messages share the full-modal layout (subject line, AI bar).
   const isModal = isNew || mode === 'draft'
   const initialRecipients = useMemo(
-    () => (thread ? buildRecipients(mode, thread, selfEmail) : { to: [], cc: [] }),
+    () => (thread ? buildRecipients(mode, thread, selfEmail) : { to: initialTo ?? [], cc: [] }),
+    // initialTo is read once, like the rest of the opening recipients.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [mode, thread, selfEmail],
   )
 
@@ -3155,8 +3162,14 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
     if (q) setQuery(q)
   }, [initialSearchQuery, searchQueryVersion])
   const [composeOpen, setComposeOpen] = useState(false)
+  // Who a new message is to when the contact drawer's Email opened it.
+  const [composeTo, setComposeTo] = useState<string[] | undefined>(undefined)
   // Stable so the open composer isn't re-rendered on every inbox sync tick.
-  const closeCompose = useCallback(() => setComposeOpen(false), [])
+  const closeCompose = useCallback(() => { setComposeOpen(false); setComposeTo(undefined) }, [])
+  // The contact drawer (2026-12-20, Shift+I): open or not, and which person on
+  // the thread it shows (null: the one v acts on, lib/email-contact).
+  const [contactOpen, setContactOpen] = useState(false)
+  const [contactEmail, setContactEmail] = useState<string | null>(null)
   // Inbox vs Drafts. Drafts are fetched live (they're not in the inbox cache).
   const [view, setView] = useState<'inbox' | 'drafts'>('inbox')
   // Which inbox sections the rail shows: both, Important only, Reply ready
@@ -4445,9 +4458,10 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
 
   // v makes the sender a VIP (or not); Shift+V their whole domain. The lists
   // reload so the thread moves to Important; Undo puts the entry back.
-  const toggleVipAction = useCallback(async (threadId: string, scope: 'sender' | 'domain') => {
+  // `who` (2026-12-20): the contact drawer's person, who may be anyone on the thread.
+  const toggleVipAction = useCallback(async (threadId: string, scope: 'sender' | 'domain', who?: string) => {
     const thread = [...important.threads, ...other.threads, ...searchResults, ...snoozed].find((t) => t.threadId === threadId)
-    const address = thread ? vipCandidate(thread, selfEmail) : ''
+    const address = who ?? (thread ? vipCandidate(thread, selfEmail) : '')
     if (!address) {
       toast.error('Could not tell who sent this thread.')
       return
@@ -4570,6 +4584,9 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
   // undefined: closed; null: Manage splits; a draft: create or edit one.
   const [splitsDialog, setSplitsDialog] = useState<SplitDraft | null | undefined>(undefined)
   const [moveTarget, setMoveTarget] = useState<GmailThread | null>(null)
+  // The contact drawer's Move (2026-12-20) moves its person, not the thread's sender.
+  const [moveAddress, setMoveAddress] = useState<string | null>(null)
+  useEffect(() => { if (!moveTarget) setMoveAddress(null) }, [moveTarget])
   const [confirmingSplitArchive, setConfirmingSplitArchive] = useState(false)
   const { confirm: confirmSplitArchive, dialog: splitArchiveDialog } = useConfirm()
   // A split made from `m`'s "New split for…" takes the sender out of the others.
@@ -4641,10 +4658,10 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
   // m: whose mail a move is about (the same sender v makes a VIP), and their
   // domain unless it is one millions share.
   const moveSender = useMemo(() => {
-    const address = moveTarget ? vipCandidate(moveTarget, selfEmail) : ''
+    const address = moveTarget ? (moveAddress ?? vipCandidate(moveTarget, selfEmail)) : ''
     const domain = address && !isSharedDomain(domainOf(address)) ? domainOf(address) : ''
     return { address, domain }
-  }, [moveTarget, selfEmail])
+  }, [moveTarget, moveAddress, selfEmail])
 
   const moveSenderAction = useCallback(async (splitId: string, scope: 'sender' | 'domain') => {
     const entry = scope === 'domain' ? `@${moveSender.domain}` : moveSender.address
@@ -4749,6 +4766,98 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
       .map((id) => visibleList.find((t) => t.threadId === id)!)),
     [pickedIds, visibleList],
   )
+
+  // ── Contact drawer (2026-12-20, 14:00 IST email cycle, Shift+I) ──────────
+  // The people on the open thread (else the cursor row), and for the one shown
+  // the conversations and files you share: the loaded mail at once, then the
+  // full-mailbox search for their address (gmail:search) added when it lands.
+  const lastContactThreadRef = useRef<GmailThread | null>(null)
+  const contactThread = useMemo(() => {
+    if (!contactOpen) return null
+    const open = selectedThreadId ? visibleList.find((t) => t.threadId === selectedThreadId) : undefined
+    const focused = focusedThreadId ? visibleList.find((t) => rowIdOf(t) === focusedThreadId) : undefined
+    // A history row that opens through search leaves the list for a moment: keep the last one.
+    return open ?? focused ?? lastContactThreadRef.current
+  }, [contactOpen, selectedThreadId, focusedThreadId, visibleList, rowIdOf])
+  useEffect(() => { lastContactThreadRef.current = contactOpen ? contactThread : null }, [contactOpen, contactThread])
+  const contactPeople = useMemo(() => (contactThread ? threadContacts(contactThread, selfEmail) : []), [contactThread, selfEmail])
+  const contact = contactPeople.find((c) => c.email === contactEmail) ?? contactPeople[0] ?? null
+  const contactAddress = contact?.email ?? ''
+  // Searches by address, kept for the session so flipping the drawer is instant.
+  const contactSearchCache = useRef(new Map<string, GmailThread[]>())
+  const [contactRemote, setContactRemote] = useState<{ email: string; threads: GmailThread[] } | null>(null)
+  const [contactSearching, setContactSearching] = useState(false)
+  useEffect(() => {
+    if (!contactAddress) return
+    const cached = contactSearchCache.current.get(contactAddress)
+    if (cached) {
+      setContactRemote({ email: contactAddress, threads: cached })
+      setContactSearching(false)
+      return
+    }
+    let live = true
+    setContactSearching(true)
+    window.ipc.invoke('gmail:search', { query: contactAddress, limit: 100 })
+      .then((res) => {
+        if (!live) return
+        const threads = (res.threads ?? []) as GmailThread[]
+        if (!res.error) contactSearchCache.current.set(contactAddress, threads)
+        setContactRemote({ email: contactAddress, threads })
+      })
+      .catch((err) => console.warn('[Gmail] contact history search failed:', err))
+      .finally(() => { if (live) setContactSearching(false) })
+    return () => { live = false }
+  }, [contactAddress])
+  const contactThreads = useMemo(() => {
+    if (!contactAddress) return []
+    const remote = contactRemote?.email === contactAddress ? contactRemote.threads : []
+    // The loaded copies last: sync keeps them fresher than the search index.
+    const shown = contactHistory([...remote, ...snoozed, ...muted, ...important.threads, ...other.threads], contactAddress)
+    return pendingThreadIds.size ? shown.filter((t) => !pendingThreadIds.has(t.threadId)) : shown
+  }, [contactAddress, contactRemote, snoozed, muted, important.threads, other.threads, pendingThreadIds])
+  const contactSharedFiles = useMemo(() => contactFiles(contactThreads, contactAddress), [contactThreads, contactAddress])
+  // A conversation not on screen opens through a search for the person, primed
+  // with what the drawer already found so it shows at once.
+  const showContactMail = useCallback((thread?: GmailThread) => {
+    if (!contactAddress) return
+    if (thread && visibleListRef.current.some((t) => t.threadId === thread.threadId)) {
+      openThread(thread)
+      return
+    }
+    setView('inbox')
+    setQuery(contactAddress)
+    setSearchResults(contactThreads)
+    setSearchResultsQuery(contactAddress)
+    if (thread) openThread(thread)
+  }, [contactAddress, contactThreads, openThread])
+  const contactDrawer = contactOpen && contact && contactThread ? (
+    <ContactDrawer
+      contact={contact}
+      others={contactPeople.filter((c) => c.email !== contact.email)}
+      vipEntry={vipEntryFor(contact.email, vips ?? [])}
+      history={contactThreads}
+      searching={contactSearching}
+      files={contactSharedFiles}
+      currentThreadId={selectedThreadId}
+      avatarColor={avatarColor(contact.email)}
+      onSelectContact={setContactEmail}
+      onClose={() => setContactOpen(false)}
+      onCopy={() => {
+        navigator.clipboard.writeText(contact.email)
+          .then(() => toast(`Copied ${contact.email}`))
+          .catch((err) => sayFailed('Could not copy the address', err))
+      }}
+      onToggleVip={(scope) => void toggleVipAction(contactThread.threadId, scope, contact.email)}
+      onMove={() => { setMoveAddress(contact.email); setMoveTarget(contactThread) }}
+      onCompose={() => {
+        setComposeTo([contact.name && contact.name !== contact.email ? `${contact.name} <${contact.email}>` : contact.email])
+        setComposeOpen(true)
+      }}
+      onOpenThread={showContactMail}
+      onSearchAll={() => showContactMail()}
+      onOpenFile={(file: ContactFile) => { void openAttachmentExternally(file.attachment) }}
+    />
+  ) : null
 
   useLayoutEffect(() => {
     visibleListRef.current = visibleList
@@ -4950,6 +5059,11 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
           setPickedIds(new Set())
           return
         }
+        if (contactOpen) {
+          e.preventDefault()
+          setContactOpen(false)
+          return
+        }
         if (selectedThreadId) {
           e.preventDefault()
           setSelectedThreadId(null)
@@ -5141,6 +5255,18 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
           else void toggleMuteAction(target.threadId)
           return
         }
+        case 'I': {
+          // The contact drawer (2026-12-20): the open thread's people, else the cursor row's.
+          if (listMode === 'drafts') return
+          if (!contactOpen) {
+            const open = selectedThreadId ? visibleList.find((t) => t.threadId === selectedThreadId) : undefined
+            if (!open && focusedIndex < 0) return
+            setContactEmail(null)
+          }
+          e.preventDefault()
+          setContactOpen((v) => !v)
+          return
+        }
         case 'v':
         case 'V': {
           if (listMode === 'drafts') return
@@ -5181,6 +5307,7 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
     undoLastThreadAction, openSnoozePicker, selectRail, openDraft, toggleVipAction, inboxFilter, openReminderPicker,
     pickedIds, pickedRows, holdBatchAction, batchMarkReadAction, batchImportanceAction, batchVipAction,
     tabs, activeSplit, archiveSplitAction, selfEmail, unsubscribeAction, toggleMuteAction, unmuteThreadsAction,
+    contactOpen,
   ])
 
   // ── Command palette (Mod+K) ─────────────────────────────────────────────────
@@ -5235,6 +5362,7 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
           return address && !isSharedDomain(domainOf(address)) ? domainOf(address) : ''
         })(),
         searchQuery: query.trim() || undefined,
+        contactOpen,
       }, isMac))
     }
     window.addEventListener('keydown', onKey, true)
@@ -5243,7 +5371,7 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
     paletteCommands, snoozeTarget, reminderTarget, helpOpen, settingsOpen, instructionsOpen, selectedThreadId, focusedThreadId,
     visibleList, rowIdOf, important.threads, activeThreadComposing, composeOpen, editingDraft, editingOutbox, listMode, pendingActions,
     vips, selfEmail, reminders, pickedRows, pickedIds, outbox.length, retryAllOutbox,
-    tabs, shownSplits, activeSplit, query, mutedIds,
+    tabs, shownSplits, activeSplit, query, mutedIds, contactOpen,
   ])
 
   // The split commands that open a dialog rather than replay a key (lib/email-commands).
@@ -5813,7 +5941,8 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
           />
         )}
       </div>
-      {composeOpen && <ComposeBox mode="new" onClose={closeCompose} />}
+      {contactDrawer}
+      {composeOpen && <ComposeBox mode="new" initialTo={composeTo} onClose={closeCompose} />}
       {editingDraft && (
         <ComposeBox
           mode="draft"
