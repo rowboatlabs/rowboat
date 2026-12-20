@@ -206,7 +206,7 @@ describe('the chat list', () => {
         fireEvent.click(within(dialog).getByRole('radio', { name: /^Autonomous/ }))
         // No DRI is asked for: the space's own agent runs it, and it is changed later in the space's settings.
         expect(within(dialog).queryByRole('button', { name: 'DRI' })).toBeNull()
-        expect(dialog).toHaveTextContent('This space’s own agent runs it')
+        expect(dialog).toHaveTextContent('This will create growth agent as the manager for this autonomous space')
         expect(within(dialog).getByLabelText('Charter')).toBeInTheDocument()
         expect(within(dialog).getByRole('combobox', { name: 'Reports to' })).toHaveValue('')
         expect(within(dialog).getByRole('button', { name: 'Create autonomous space' })).toBeEnabled()

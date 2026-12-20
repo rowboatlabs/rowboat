@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 
 import type { spaces } from '@x/shared'
+import { defaultSpaceAgentName } from '@x/shared/dist/spaces.js'
 import { Button } from '@/components/kit/button'
 import { Card } from '@/components/kit/card'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/kit/dialog'
@@ -113,13 +114,13 @@ export function NewSpaceDialog({ orgId, open, onOpenChange, spaces: orgSpaces = 
                     </fieldset>
                     {autonomous && (
                         <Card variant="soft" size="sm" className="flex flex-col gap-3">
-                            <p className="text-sm text-muted-foreground">This space’s own agent runs it. It is yours and bills to your Rowboat account; you can have another agent run it later, under “Who runs it” in the space’s settings.</p>
+                            {/* One plain line for what happens (Arjun, 2026-12-20), with the name Harbor gives the agent (protocol defaultSpaceAgentName). */}
+                            <p className="text-sm text-muted-foreground">This will create <span className="font-medium text-foreground">{name.trim() ? defaultSpaceAgentName(name.trim()) : 'an agent'}</span> as the manager for this autonomous space. It can work with or create new agents in the space and make sure work gets done.</p>
                             <label className="flex flex-col gap-1">
                                 <span className="text-sm font-medium text-muted-foreground">Charter</span>
                                 <Textarea aria-label="Charter" value={charter} maxLength={20_000} rows={4} placeholder="What this space owns, how it works, and what done looks like. Saved as CHARTER.md, which every agent here reads first."
                                     onChange={(event) => setCharter(event.target.value)} />
                             </label>
-                            <p className="text-sm text-muted-foreground">Making the space starts no agent. The DRI starts when someone posts here without mentioning anyone, or opens a task for no one.</p>
                         </Card>
                     )}
                     {selfIsAdmin && above.length > 0 && (
