@@ -4,7 +4,7 @@ import { signalStatus } from './agent-signal'
 
 // Muse as an agent (2026-12-17): the picker offers it, and one message sets it
 // up: the key in its connector's secure field, never in a URL or the chat, and
-// its signal checked every ten seconds.
+// its signal checked every five seconds.
 describe('Muse', () => {
     const steps = (signalUrl?: string) => agentSetup('muse').setup({ orgUrl: 'https://acme.example', agentKey: 'rbk_secret', ...(signalUrl ? { signalUrl } : {}) })[0]!.steps
 
@@ -18,7 +18,7 @@ describe('Muse', () => {
         const message = steps('https://acme.example/v1/signals/rbs_x')[0]!.code!.text
         expect(message).toContain('https://acme.example/mcp')
         expect(message).toContain('https://acme.example/v1/signals/rbs_x')
-        expect(message).toContain('10-second interval')
+        expect(message).toContain('5-second interval')
         expect(message).toContain('?since=<cursor>')
         expect(message).toContain('Secure Credentials Store, never in this chat')
         expect(message).toMatch(/Start it disabled, run it dry once, then enable it/)

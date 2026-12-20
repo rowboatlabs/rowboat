@@ -71,7 +71,7 @@ export function MuseConnection({ orgId, agentId, lastSignedIn, mine }: {
         <div className="flex min-w-0 flex-col gap-2">
             <ScreenHeader
                 title="Connection"
-                note="Muse can’t be called, so it checks this agent’s address every 10 seconds. The address says only whether work waits, never what."
+                note="Muse can’t be called, so it checks this agent’s address every 5 seconds. The address says only whether work waits, never what."
             />
             {status.warning && <Card role="status" tone="warning" size="sm" className="text-sm">{status.warning}</Card>}
             {[status.talks, status.reaches].map((s) => (

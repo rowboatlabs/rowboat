@@ -7,7 +7,7 @@ import type { spaces } from '@x/shared'
 /** The connection whose agents check a signal (Harbor's WATCH_CONNECTION). */
 export const WATCH_CONNECTION = 'watch'
 
-/** Muse checks every ten seconds; two minutes without a check means it stopped. */
+/** Muse checks every five seconds; two minutes without a check means it stopped. */
 export const STOPPED_AFTER_MS = 2 * 60 * 1000
 
 export type SignalStatus = {

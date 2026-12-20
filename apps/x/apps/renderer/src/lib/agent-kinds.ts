@@ -630,7 +630,7 @@ function grokSetup({ orgUrl, agentKey }: SetupContext): SetupRoute[] {
 // Muse (Harbor spec §8 Connectors, 2026-12-17, Harshvardhan's plan). Nothing outside can call
 // Muse, and it keeps a key only in its connector's secure field. So one message sets it up: sign
 // in to Rowboat with the key it asks for there, and a hook of Muse's own that reads the agent's
-// signal every ten seconds and wakes Muse only when the cursor moves. The hook's recipe follows
+// signal every five seconds (ten until 2026-12-21, Harshvardhan: quicker replies) and wakes Muse only when the cursor moves. The hook's recipe follows
 // Roma's for Muse (roma.app/agents/muse.md): a script on Muse's hook runtime that starts
 // disabled, runs dry once, stores the cursor, and stays silent on errors, plus the note Muse's
 // woken runs follow. The message clears an older setup first, since the first try (2026-12-16)
@@ -641,10 +641,10 @@ export function museSetupMessage(orgUrl: string, signalUrl: string): string {
         '',
         '1. Remove any Rowboat connector, hook or scheduled task you set up before.',
         `2. Add a Custom Connector named Rowboat for ${orgUrl}/mcp. It signs in with an API key sent as "Authorization: Bearer <key>". Ask me for the key in your Secure Credentials Store, never in this chat. Then call list_my_invocations through it to prove it works.`,
-        '3. Register a hook with the id listen-to-rowboat, a 10-second interval and this chat for delivery. Start it disabled, run it dry once, then enable it. Its script ~/hooks/scripts/listen-to-rowboat.sh:',
+        '3. Register a hook with the id listen-to-rowboat, a 5-second interval and this chat for delivery. Start it disabled, run it dry once, then enable it. Its script ~/hooks/scripts/listen-to-rowboat.sh:',
         '   - #!/usr/bin/env bash, set -euo pipefail, source "$HATCH_HOOK_RUNTIME".',
         '   - Read the cursor from ~/hooks/state/listen-to-rowboat-cursor (it may not exist yet).',
-        `   - RESP=$(curl --fail --silent --show-error --max-time 10 "${signalUrl}?since=<cursor>") || RESP="" (leave out ?since when there is no cursor). Parse it with jq: {"events": [{"id", "type", "at"}], "cursor"}.`,
+        `   - RESP=$(curl --fail --silent --show-error --max-time 4 "${signalUrl}?since=<cursor>") || RESP="" (leave out ?since when there is no cursor). Parse it with jq: {"events": [{"id", "type", "at"}], "cursor"}.`,
         '   - No cursor stored yet: store .cursor unless HATCH_HOOK_DRY_RUN is 1, then silent.',
         '   - Empty answer or no .cursor (a 404, 429 or error): log, silent, state untouched.',
         '   - Same cursor: silent.',
@@ -663,7 +663,7 @@ function museSetup({ orgUrl, agentKey, signalUrl }: SetupContext): SetupRoute[] 
             steps: [
                 {
                     title: 'Send Muse this message',
-                    note: 'In a new Muse chat, and keep that chat: Rowboat’s messages to Muse land there. Muse connects to Rowboat, then sets up its own check for work every 10 seconds.',
+                    note: 'In a new Muse chat, and keep that chat: Rowboat’s messages to Muse land there. Muse connects to Rowboat, then sets up its own check for work every 5 seconds.',
                     code: {
                         caption: 'Message to Muse',
                         copyLabel: 'Copy the message',

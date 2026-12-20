@@ -51,7 +51,7 @@ export interface AgentConnectorHooks {
 const HOOK_TOKEN_PREFIX = 'rbh_';
 /** A signal's address token (2026-12-17): its own prefix, so one is never mistaken for a key. */
 const SIGNAL_TOKEN_PREFIX = 'rbs_';
-/** Muse checks every ten seconds: six reads a minute, twenty allowed, as Roma's (2026-12-17). Tests change it, as wakeTransport lets them reach a local server. */
+/** Muse checks every five seconds (2026-12-21; ten before): twelve reads a minute, twenty allowed, as Roma's (2026-12-17). Tests change it, as wakeTransport lets them reach a local server. */
 export const signalLimits = { readsPerMinute: 20 };
 const SIGNAL_WINDOW_MS = 60_000;
 /** A first read's cursor sits this far back, so work landing during it is handed out on the next. */
