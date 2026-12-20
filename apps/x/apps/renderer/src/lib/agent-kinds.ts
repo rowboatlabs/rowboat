@@ -10,6 +10,8 @@ import cursorLogo from '@/assets/agents/cursor/logo.png'
 import cursorLogoDark from '@/assets/agents/cursor/logo-dark.png'
 import grokLogo from '@/assets/agents/grok/logo.png'
 import grokLogoDark from '@/assets/agents/grok/logo-dark.png'
+import museLogo from '@/assets/agents/muse/logo.png'
+import museLogoDark from '@/assets/agents/muse/logo-dark.png'
 import hermesLogo from '@/assets/agents/hermes/logo.png'
 import hermesLogoDark from '@/assets/agents/hermes/logo-dark.png'
 import openclawLogo from '@/assets/agents/openclaw/logo.png'
@@ -59,8 +61,8 @@ export const KINDS: Record<string, { label: string; logo?: Logo; bot?: boolean }
     'muse-code': { label: 'Muse Code' },
     // Grok Bot (2026-12-09; its mark 2026-12-16, assets/agents/grok/SOURCE.md).
     grok: { label: 'Grok Bot', logo: { light: grokLogo, dark: grokLogoDark } },
-    // Muse, Meta's personal agent (2026-12-17): the generic mark until its own is added.
-    muse: { label: 'Muse' },
+    // Muse, Meta's personal agent (2026-12-17; its mark 2026-12-21, assets/agents/muse/SOURCE.md).
+    muse: { label: 'Muse', logo: { light: museLogo, dark: museLogoDark } },
     // Integrations (2026-10-03) show the generic mark until their official ones are added.
     posthog: { label: 'PostHog', bot: true },
     cal: { label: 'Cal.com', bot: true },
@@ -858,6 +860,7 @@ export const AGENT_SETUPS: readonly AgentSetup[] = [
         id: 'muse',
         label: 'Muse',
         description: 'Your Muse, checking for work every few seconds; it answers in the thread',
+        logo: { light: museLogo, dark: museLogoDark },
         connection: 'watch',
         kinds: ['muse'],
         defaultName: 'Muse',
