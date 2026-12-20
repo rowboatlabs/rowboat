@@ -515,7 +515,7 @@ function MessageRowImpl({
                             <span title={formatFullTimestamp(message.editedAt)} className="ml-1 text-xs text-muted-foreground">(edited)</span>
                         )}
                         {!collapsed && !message.author.slack && <MessageLinkCards body={message.body} messageId={message.id} />}
-                        {!collapsed && !message.author.slack && <MessageLinkPreview body={message.body} messageId={message.id} />}
+                        {!collapsed && !message.author.slack && <MessageLinkPreview body={message.body} messageId={message.id} previews={message.linkPreviews} />}
                     </div>
                 )}
                 {!deleted && <MessageSecretsCard orgId={orgId} message={message} memberNames={memberNames} selfMemberId={selfMemberId} />}

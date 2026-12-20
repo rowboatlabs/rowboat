@@ -2149,6 +2149,24 @@ export const MIGRATIONS: Migration[] = [
       )`,
     ],
   },
+  {
+    // Link cards on reads (2026-12-20): the cards Harbor fetched for a
+    // message's links once it was posted, one row per link that has one.
+    // Kept apart from the message so the log stays as written; persisted, not
+    // the process cache, so a message read after a deploy or a day later still
+    // carries its card. Cascades from its space like every space-keyed table.
+    id: '091-message-link-previews',
+    statements: [
+      `create table message_link_previews (
+        space_id text not null references spaces(id) on delete cascade,
+        message_id text not null,
+        url text not null,
+        preview jsonb not null,
+        fetched_at text not null,
+        primary key (space_id, message_id, url)
+      )`,
+    ],
+  },
 ];
 
 /**

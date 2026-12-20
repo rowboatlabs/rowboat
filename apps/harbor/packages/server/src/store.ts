@@ -1,4 +1,4 @@
-import type { ActivityKind } from '@rowboat/spaces-protocol';
+import type { ActivityKind, LinkPreview } from '@rowboat/spaces-protocol';
 import type {
   CalendarEntry,
   ChartProposal,
@@ -702,6 +702,12 @@ export interface Store {
   listReactionsByMessage(spaceId: string, messageId: string): Promise<StoredReaction[]>;
   /** All reactions on the given messages (one page's fold), oldest first. */
   listReactionsForMessages(spaceId: string, messageIds: string[]): Promise<StoredReaction[]>;
+
+  // link cards (2026-12-20, migration 091): what Harbor fetched for a message's links, beside the message, never in it
+  /** Upsert: a later fetch of the same link (after an edit) replaces the card. */
+  putLinkPreviews(spaceId: string, messageId: string, previews: LinkPreview[], at: string): Promise<void>;
+  /** Every stored card on the given messages; the caller orders them by the body. */
+  listLinkPreviewsForMessages(spaceId: string, messageIds: string[]): Promise<Array<{ messageId: string; preview: LinkPreview }>>;
 
   // poll votes — per-(member, answer) toggles, mirroring reactions
   getPollVote(spaceId: string, messageId: string, answerId: number, memberId: string): Promise<StoredPollVote | undefined>;

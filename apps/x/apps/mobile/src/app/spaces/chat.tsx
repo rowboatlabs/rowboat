@@ -49,7 +49,7 @@ import { toggleSaved, useSaved } from '@/lib/spaces/saved';
 import { sessionTitleOf } from '@/lib/spaces/session';
 import { noteTasks } from '@/lib/spaces/tasks';
 import { noteProposals } from '@/lib/spaces/chart';
-import { fetchLinkPreview, peekCard, previewUrls, readPreviewsVia } from '@/lib/spaces/link-preview';
+import { fetchLinkPreview, peekCard, previewUrls, primeLinkPreviews, readPreviewsVia } from '@/lib/spaces/link-preview';
 import { rowNodes, useRowNode } from '@/lib/spaces/row-nodes';
 
 /**
@@ -303,6 +303,8 @@ export default function SpaceChatScreen() {
   useLayoutEffect(() => {
     messagesRef.current = messages;
     if (messages && tailCards.current === null) {
+      // The cards the read carried (2026-12-20) are kept first, so only the rest are asked for.
+      primeLinkPreviews(messages.flatMap((m) => m.linkPreviews ?? []));
       const urls = messages.slice(-TAIL_ROWS).flatMap((m) => previewUrls(m.body)).filter((u) => peekCard(u) === undefined);
       tailCards.current = urls.length ? Promise.race([Promise.allSettled(urls.map((u) => fetchLinkPreview(u))), new Promise((r) => setTimeout(r, TAIL_WAIT_MS))]) : Promise.resolve();
     }
@@ -475,6 +477,12 @@ export default function SpaceChatScreen() {
         // State frames are never replayed: each (re)subscribe reads the snapshot.
         if (frame.kind === 'subscribed') {
           client.listInvocations(space).then((list) => setInvocations((prev) => foldInvocations(prev, list))).catch(() => {});
+          return;
+        }
+        // Cards Harbor fetched after the post (2026-12-20): the message takes them, so its row redraws whole.
+        if (frame.kind === 'link_previews') {
+          primeLinkPreviews(frame.previews);
+          setMessages((prev) => prev?.map((m) => (m.id === frame.messageId ? { ...m, linkPreviews: frame.previews } : m)) ?? null);
           return;
         }
         if (frame.kind !== 'event') return;

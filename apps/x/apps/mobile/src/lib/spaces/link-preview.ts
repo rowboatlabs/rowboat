@@ -81,6 +81,29 @@ export function peekImageShape(rawUrl: string): ImageShape | undefined {
   return href === null ? undefined : cache.get(href)?.shape;
 }
 
+/**
+ * Cards Harbor already has (2026-12-20): a message read with `linkPreviews`,
+ * or a `link_previews` frame once they landed after the post. Kept like a
+ * fetched card, its image's shape from the size Harbor read, so every row
+ * showing the link draws it at once and nothing asks for it again.
+ */
+export function primeLinkPreviews(previews: readonly LinkPreview[]): void {
+  for (const preview of previews) {
+    const href = hrefOf(preview.url);
+    if (href === null) continue;
+    const was = cache.get(href);
+    const shape = declaredShape(preview) ?? (was?.preview?.imageUrl === preview.imageUrl ? was?.shape : undefined);
+    cache.delete(href);
+    cache.set(href, { at: Date.now(), preview, ...(shape ? { shape } : {}) });
+  }
+  if (previews.length > 0) persistSoon();
+}
+
+/** The image's shape from the size the card carries (Harbor reads it, 2026-12-20), so it needs no measuring. */
+export function declaredShape(preview: LinkPreview): ImageShape | undefined {
+  return preview.imageUrl && preview.imageWidth && preview.imageHeight ? imageShape(preview.imageWidth, preview.imageHeight) : undefined;
+}
+
 /** A card that measured its own image (its preview came before the size did) keeps the answer. */
 export function noteImageShape(rawUrl: string, shape: ImageShape): void {
   const href = hrefOf(rawUrl);
@@ -171,7 +194,7 @@ async function readPreview(target: URL): Promise<LinkPreview | null> {
   const kept = preview ?? was?.preview ?? null;
   // The same image keeps the shape it had; a new one is measured.
   const src = kept?.imageUrl;
-  const shape = src && was?.preview?.imageUrl === src ? was.shape : undefined;
+  const shape = (kept && declaredShape(kept)) ?? (src && was?.preview?.imageUrl === src ? was.shape : undefined);
   cache.delete(target.href);
   cache.set(target.href, { at: Date.now(), preview: kept, ...(shape ? { shape } : {}) });
   if (src && !shape) await measureImage(target.href, src);
