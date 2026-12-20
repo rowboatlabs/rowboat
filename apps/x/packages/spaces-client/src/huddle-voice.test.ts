@@ -53,6 +53,7 @@ describe('buildHuddleBriefing', () => {
         const briefing = buildHuddleBriefing({
             kinds,
             agent: { id: 'A1', displayName: 'Atlas', instructions: 'You review PRs.' },
+            spaceName: 'engineering',
             now,
             roots: [
                 msg('m1', 1, 'Opened [#1402](https://x)', '2026-11-23T10:00:00Z'),
@@ -63,6 +64,10 @@ describe('buildHuddleBriefing', () => {
             ],
         })
         expect(briefing).toContain('Who you are: Atlas. Your instructions: You review PRs.')
+        // Where the call is, and how a thread is handed to this agent (2026-12-19).
+        expect(briefing).toContain('Where you are: the Space "engineering". The call was started from it')
+        expect(briefing).toContain('goes there unless they name another place')
+        expect(briefing).toContain('[@Atlas](#member:A1)')
         expect(briefing).toContain('Today: Saturday, December 5, 2026.')
         expect(briefing).toContain('Last huddle: 12 days ago (2026-11-23), with 2 new messages here since. Look it up when you need it.')
         expect(briefing).toContain('you look up when the talk needs them')
@@ -70,7 +75,7 @@ describe('buildHuddleBriefing', () => {
     })
 
     it('says when there is no huddle to point at', () => {
-        expect(buildHuddleBriefing({ kinds, agent: { id: 'A1', displayName: 'Atlas' }, now, roots: [msg('m1', 1, 'hi', '2026-12-01T10:00:00Z')] }))
+        expect(buildHuddleBriefing({ kinds, agent: { id: 'A1', displayName: 'Atlas' }, spaceName: 'general', now, roots: [msg('m1', 1, 'hi', '2026-12-01T10:00:00Z')] }))
             .toContain('Last huddle: none in the recent messages here.')
     })
 })

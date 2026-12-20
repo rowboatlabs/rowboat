@@ -444,6 +444,39 @@ describe('reading the calendar', () => {
     expect((await arjun().get(at())).status).toBe(400);
   });
 
+  it('one calendar of every space the member is in: not one they have not joined, not an archived one', async () => {
+    const range = '?from=2026-12-01T00:00:00Z&to=2026-12-08T00:00:00Z';
+    const space = async (name: string, visibility = 'private') => (await arjun().post('/v1/spaces', { name, visibility })).body.space.id as string;
+    const put = async (id: string, title: string, client = arjun()) =>
+      (await client.post(`/v1/spaces/${id}/calendar`, { ...DEC1, title, actingMode: 'direct' })).body.entry as CalendarEntry;
+    const [one, two, shelved, open] = [await space('Across one'), await space('Across two'), await space('Across shelved'), await space('Across open', 'open')];
+    const inOne = await put(one, 'In one');
+    const inTwo = await put(two, 'In two');
+    const inShelved = await put(shelved, 'In a shelved space');
+    const inOpen = await put(open, 'In an open space');
+    expect((await arjun().post(`/v1/spaces/${shelved}/archive`, { actingMode: 'direct' })).status).toBe(200);
+
+    const mine = routes.allCalendarEntries.response.parse((await arjun().get(`/v1/calendar${range}`)).body);
+    const ids = mine.entries.map((e) => e.id);
+    expect(ids).toEqual(expect.arrayContaining([inOne.id, inTwo.id, inOpen.id]));
+    expect(ids).not.toContain(inShelved.id);
+    expect(mine.entries.find((e) => e.id === inTwo.id)?.spaceId).toBe(two);
+    expect(mine.occurrences.filter((o) => o.entryId === inOne.id)).toEqual([{ entryId: inOne.id, start: '2026-12-01T17:00:00.000Z', end: '2026-12-01T17:30:00.000Z' }]);
+
+    // Tushar is in none of these: the open one he could read is still not on his calendar.
+    const his = routes.allCalendarEntries.response.parse((await tushar().get(`/v1/calendar${range}`)).body).entries.map((e) => e.id);
+    for (const id of [inOne.id, inTwo.id, inOpen.id]) expect(his).not.toContain(id);
+
+    // The agent face reads the same calendar by leaving the space out.
+    await arjun().post(`/v1/spaces/${one}/members`, { memberIds: [scout.id], actingMode: 'direct' });
+    const agents = await call<{ entries: CalendarEntry[] }>(scoutTools, 'list_calendar_entries', { from: '2026-12-01T00:00:00Z', to: '2026-12-08T00:00:00Z' });
+    expect(agents.entries.map((e) => e.id)).toContain(inOne.id);
+    expect(agents.entries.map((e) => e.id)).not.toContain(inTwo.id);
+
+    expect((await arjun().get('/v1/calendar')).status).toBe(400);
+    expect((await arjun().get('/v1/calendar?from=2026-01-01T00:00:00Z&to=2027-06-01T00:00:00Z')).status).toBe(400);
+  });
+
   it('is for members: a private space answers no one else, and no one else writes', async () => {
     const outsider = as('dev-outsider');
     expect((await outsider.get(`${calendar()}?from=2026-12-01T00:00:00Z&to=2026-12-08T00:00:00Z`)).status).toBe(403);

@@ -44,6 +44,41 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
 const clip = (text: string) => `data:audio/mpeg;base64,${btoa(text)}`
 
 describe('useVoiceTTS', () => {
+    // Short turns in a group huddle end before the next is made (2026-12-20).
+    it('makes as many ahead as asked, once each', async () => {
+        const made: string[] = []
+        const invoke = window.ipc.invoke
+        ;(window as unknown as { ipc: { invoke: unknown } }).ipc.invoke = async (channel: string, args: { text: string }) => {
+            if (channel === 'voice:synthesize') made.push(args.text)
+            return (invoke as (c: string, a: unknown) => Promise<unknown>)(channel, args)
+        }
+        const { result } = renderHook(() => useVoiceTTS({ ahead: 2 }))
+        act(() => { for (const t of ['One.', 'Two.', 'Three.', 'Four.']) result.current.speak(t) })
+        await tick()
+        expect(made).not.toContain('Four.')
+        act(() => playing[0]!.end())
+        await tick()
+        expect([...made].sort()).toEqual(['Four.', 'One.', 'Three.', 'Two.'])
+    })
+
+    // Two agents can say the same words (a group huddle, 2026-12-20).
+    it('makes each item in its own voice, even when the words are the same', async () => {
+        const voices: Array<string | undefined> = []
+        const invoke = window.ipc.invoke
+        ;(window as unknown as { ipc: { invoke: unknown } }).ipc.invoke = async (channel: string, args: { text: string; voiceId?: string }) => {
+            if (channel === 'voice:synthesize') voices.push(args.voiceId)
+            return (invoke as (c: string, a: unknown) => Promise<unknown>)(channel, args)
+        }
+        const { result } = renderHook(() => useVoiceTTS())
+        act(() => { result.current.speak('Agreed.', 'v1'); result.current.speak('Agreed.', 'v2') })
+        await tick()
+        act(() => playing[0]!.end())
+        await tick()
+        // The second is made while the first is on its way, so either can be asked for first.
+        expect([...voices].sort()).toEqual(['v1', 'v2'])
+        expect(playing).toHaveLength(2)
+    })
+
     it('plays sentences in order, making the next while one plays, each once', async () => {
         const starts: string[] = []
         const { result } = renderHook(() => useVoiceTTS({ onItemStart: (t) => starts.push(t) }))

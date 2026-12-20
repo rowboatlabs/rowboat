@@ -50,6 +50,8 @@ import type {
     EmailConnectionStatus,
 } from './email/provider.js';
 import { searchSentContacts, warmSentContacts } from './gmail_sent_contacts.js';
+import { sendFailure } from './email/send-errors.js';
+import { rearchiveMutedThreads, unmuteDirectlyAddressed } from './email/mute.js';
 
 // Back-compat re-exports: this module historically owned the whole email
 // store. The provider-independent pieces now live in email/store.ts; existing
@@ -144,6 +146,8 @@ function notifyNewEmails(threads: SyncedThread[]): void {
 }
 
 async function publishGmailSyncEvent(threads: SyncedThread[]): Promise<void> {
+    // A reply puts a muted thread back in INBOX; take it out again (mute.ts).
+    await rearchiveMutedThreads(threads.map((t) => t.threadId), archiveThread);
     await publishEmailSyncEvent(threads);
 }
 
@@ -490,6 +494,8 @@ async function parseThreadSnapshot(
             unread: msg.labelIds?.includes('UNREAD') ?? false,
             bodyHeight: msg.id ? heightCarryover.get(msg.id) : undefined,
             messageIdHeader: headerValue(headers, 'Message-ID') || headerValue(headers, 'Message-Id') || undefined,
+            listUnsubscribe: headerValue(headers, 'List-Unsubscribe') || undefined,
+            listUnsubscribePost: headerValue(headers, 'List-Unsubscribe-Post') || undefined,
             attachments: attachments.length > 0 ? attachments : undefined,
             isDraft,
         };
@@ -1195,6 +1201,8 @@ async function partialSync(auth: OAuth2Client, startHistoryId: string, syncDir: 
         // Notify for the history-derived new threads only — before the older
         // backfilled threads are merged in below, so backfill stays silent —
         // and only for threads with genuinely inbound mail (see inboundThreadIds).
+        // Mail to the user directly unmutes a muted thread first, so it notifies (email/mute.ts).
+        await unmuteDirectlyAddressed(synced.map((t) => t.threadId));
         notifyNewEmails(synced.filter((t) => inboundThreadIds.has(t.threadId)));
         const backfilled = await backfillMissingRecentThreads(auth, syncDir, attachmentsDir, stateFile, lookbackDays);
         synced.push(...backfilled);
@@ -1740,6 +1748,9 @@ function buildRawMimeMessage(
     headers.push(`Subject: ${encodeRfc2047(opts.subject)}`);
     if (safeInReplyTo) headers.push(`In-Reply-To: ${safeInReplyTo}`);
     if (safeReferences) headers.push(`References: ${safeReferences}`);
+    // The outbox's own Message-ID (2026-12-19): Gmail keeps a client's, so a
+    // retry after a timeout can look the first try up in Sent (findSentMessage).
+    if (opts.clientMessageId) headers.push(`Message-ID: ${requireSafeHeaderValue('Message-ID', opts.clientMessageId)}`);
     headers.push('MIME-Version: 1.0');
 
     // The text+html body as a self-contained multipart/alternative block.
@@ -1840,9 +1851,24 @@ export async function sendThreadReply(opts: SendReplyOptions): Promise<SendReply
         // Wake the sync loop so the cache picks up the new message.
         triggerSync();
 
-        return { messageId: res.data.id || undefined };
+        return { messageId: res.data.id || undefined, threadId: res.data.threadId || opts.threadId || undefined };
     } catch (err) {
-        return { error: err instanceof Error ? err.message : String(err) };
+        return sendFailure(err);
+    }
+}
+
+/** Whether a message with this Message-ID is in Sent; null when Gmail can't be asked. */
+export async function findSentMessage(clientMessageId: string): Promise<boolean | null> {
+    try {
+        const auth = await GoogleClientFactory.getClient();
+        if (!auth) return null;
+        const id = clientMessageId.replace(/^<|>$/g, '');
+        const res = await GoogleClientFactory.gmailClient(auth).users.messages.list({
+            userId: 'me', q: `in:sent rfc822msgid:${id}`, maxResults: 1,
+        });
+        return (res.data.messages?.length ?? 0) > 0;
+    } catch {
+        return null;
     }
 }
 
@@ -2164,6 +2190,7 @@ export const gmailEmailProvider: EmailProvider = {
     id: 'google',
     triggerSync,
     sendThreadReply,
+    findSentMessage,
     saveThreadDraft,
     deleteThreadDraft,
     listDraftThreads,

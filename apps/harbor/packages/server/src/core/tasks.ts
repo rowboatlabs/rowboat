@@ -93,6 +93,15 @@ export class Tasks {
     return { tasks, refs: await this.refsOf(ctx, tasks) };
   }
 
+  /** Everyone's tasks still to be done in every space the member is in (2026-12-19, "common cal and tasks"): the spaces of `Calendar.everywhere`. */
+  async everywhere(ctx: ActorCtx, opts: { finishedSince?: string } = {}): Promise<{ tasks: Task[]; refs: TaskRefInfo[] }> {
+    const spaces = (await this.k.store.listSpacesFor(ctx.memberId, { includeDirect: true })).filter((s) => !s.archived);
+    // Normalized to UTC: the store compares it as text with the stamps Harbor wrote.
+    const since = opts.finishedSince ? new Date(opts.finishedSince).toISOString() : undefined;
+    const tasks = await this.k.store.listLiveTasks(spaces.map((s) => s.id), TASK_LIST_MAX, since);
+    return { tasks, refs: await this.refsOf(ctx, tasks) };
+  }
+
   async create(ctx: ActorCtx, spaceId: string, input: NewTask): Promise<TaskWrite> {
     const space = await this.k.requireMember(ctx, spaceId);
     this.k.guardWrite();

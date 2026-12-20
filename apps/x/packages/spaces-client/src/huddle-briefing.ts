@@ -1,5 +1,6 @@
 import type { Member, Message, SpaceConnection } from '@rowboat/spaces-protocol'
 import type { HuddleTeamMember } from '@x/shared/dist/huddle.js'
+import { mentionToken } from '@x/shared/dist/spaces.js'
 
 // Huddles phase 2 (2026-11-24, docs/huddles.md): what the talker knows when
 // the call starts. Since 2026-12-05 only what can't go stale: who the agent
@@ -54,9 +55,19 @@ export function agentReach(kinds: AgentKinds, agent: Pick<Member, 'agentKind' | 
     return lines.join(' ')
 }
 
+/**
+ * Where the call is (2026-12-19, Arjun: "when I start the huddle, I'm starting it
+ * from a channel ... if I ask it to create a thread, it should probably create a
+ * thread in that channel unless I ask it otherwise"). The voice was never told
+ * the Space's name, nor that what it does belongs there.
+ */
+const whereLine = (spaceName: string) =>
+    `Where you are: the Space "${spaceName.trim() || 'this Space'}". The call was started from it, so "here", "the channel" and "this space" mean it, and what you post, start or make goes there unless they name another place.`
+
 export function buildHuddleBriefing(input: {
     kinds: AgentKinds
     agent: Pick<Member, 'id' | 'displayName' | 'title' | 'instructions' | 'agentKind' | 'agentConnection' | 'agentInstance'>
+    spaceName: string
     roots: readonly Message[]
     spaceApps?: readonly HuddleSpaceApp[]
     now?: Date
@@ -68,6 +79,9 @@ export function buildHuddleBriefing(input: {
     const who = [agent.title ? `${agent.displayName}, ${agent.title}.` : `${agent.displayName}.`]
     if (agent.instructions) who.push(`Your instructions: ${agent.instructions.trim()}`)
     parts.push(`Who you are: ${who.join(' ')}`)
+    parts.push(whereLine(input.spaceName))
+    // A thread is handed to an agent by mentioning it: this is the call's own agent's token.
+    parts.push(`Your mention token, to start a message with when a thread or a piece of work is for you: ${mentionToken({ kind: 'member', id: agent.id, label: agent.displayName })}`)
     parts.push(`What you can reach: ${agentReach(input.kinds, agent, input.spaceApps)}`)
     parts.push(`Today: ${now.toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}.`)
 
@@ -99,11 +113,12 @@ export function huddleWindowAgents(input: {
     members: readonly Member[]
     selfMemberId: string
     roots: readonly Message[]
+    spaceName: string
     label: (member: Member) => string
     departed: (member: Member) => boolean
     spaceApps?: readonly HuddleSpaceApp[]
 }): Array<{ id: string; name: string; briefing: string; owner?: string }> {
-    const briefed = (m: Member) => buildHuddleBriefing({ kinds: input.kinds, agent: m, roots: input.roots, ...(input.spaceApps ? { spaceApps: input.spaceApps } : {}) })
+    const briefed = (m: Member) => buildHuddleBriefing({ kinds: input.kinds, agent: m, roots: input.roots, spaceName: input.spaceName, ...(input.spaceApps ? { spaceApps: input.spaceApps } : {}) })
     const live = input.members.filter((m) => m.kind === 'agent' && !input.departed(m))
     const mine = live.filter((m) => m.ownerId !== undefined && m.ownerId === input.selfMemberId)
     const shared = live.filter((m) => m.ownerId !== input.selfMemberId && !m.personal
@@ -174,13 +189,15 @@ export function huddleTeam(input: {
 export function buildManagerBriefing(input: {
     team: readonly HuddleTeamMember[]
     roots: readonly Message[]
+    spaceName: string
     spaceApps?: readonly HuddleSpaceApp[]
     now?: Date
 }): string {
     const now = input.now ?? new Date()
     const parts: string[] = []
     parts.push(`Who you are: ${MANAGER_NAME}, the manager of this person's agents in this Space.`)
-    parts.push(`Your team (ask and hand work only to these, by name):\n${input.team.map((m) => `- ${m.name}${m.mine ? ' (theirs)' : ''}: ${m.about}`).join('\n')}`)
+    parts.push(whereLine(input.spaceName))
+    parts.push(`Your team (ask and hand work only to these, by name; a thread or a piece of work is handed to one by starting the message with its mention token):\n${input.team.map((m) => `- ${m.name}${m.mine ? ' (theirs)' : ''}: ${m.about}. Mention token: ${mentionToken({ kind: 'member', id: m.id, label: m.name })}`).join('\n')}`)
     if (input.spaceApps && input.spaceApps.length > 0) {
         parts.push(`Apps connected to this Space: ${input.spaceApps.map((a) => `${a.name} (${a.access === 'write' ? 'read and change' : 'read'})`).join(', ')}.`)
     }
@@ -213,4 +230,40 @@ export function cleanKeyterms(terms: readonly string[]): string[] {
         if (out.length === MAX_KEYTERMS) break
     }
     return out
+}
+
+// A group huddle (2026-12-17, Arjun: "huddle with multiple agents at once, in a single huddle"): the
+// agents the person picked, each with its own briefing, on one call where each has its own voice
+// (huddle-room.ts). No manager: the team is just them.
+const MAX_GROUP_BRIEFING_CHARS = 36_000
+
+/** The call's name for a group: "Atlas and Nova", "Atlas, Nova and Sparta". */
+export function huddleGroupName(agents: ReadonlyArray<{ name: string }>): string {
+    const names = agents.map((a) => a.name)
+    return names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
+}
+
+/** The picked agents as a team, with what each is for from its briefing's first line. */
+export function huddleGroupTeam(agents: ReadonlyArray<{ id: string; name: string; briefing: string; owner?: string }>): HuddleTeamMember[] {
+    return agents.map((a) => {
+        const who = /^Who you are: (.+)$/m.exec(a.briefing)?.[1]?.trim()
+        return { id: a.id, name: a.name, about: (who ?? 'one of their agents').slice(0, 200), ...(a.owner ? {} : { mine: true }) }
+    })
+}
+
+/**
+ * One briefing for the whole group: each agent's own, said about it rather than to it, cut to share the room.
+ * Where the call is and each one's mention token come first, once, so a long set of instructions can't cut them off.
+ */
+export function buildGroupBriefing(spaceName: string, agents: ReadonlyArray<{ id: string; name: string; briefing: string; owner?: string }>): string {
+    const each = Math.floor(MAX_GROUP_BRIEFING_CHARS / Math.max(1, agents.length))
+    const about = (briefing: string) => briefing.trim()
+        .replace(/^(?:Where you are|Your mention token).*\n*/gm, '')
+        .replace(/^Who you are:/m, 'Who it is:')
+        .replace(/^What you can reach:/m, 'What it can reach:')
+        .replace(/\bYour instructions:/, 'Its instructions:')
+        .slice(0, each)
+    const head = `On this call: ${huddleGroupName(agents)}, the person's agents, together. Each one's own briefing follows; each knows its own, and what is said on the call.`
+    const tokens = `A thread or a piece of work is handed to one of them by starting the message with its mention token:\n${agents.map((a) => `- ${a.name}: ${mentionToken({ kind: 'member', id: a.id, label: a.name })}`).join('\n')}`
+    return [head, whereLine(spaceName), tokens, ...agents.map((a) => `## ${a.name}${a.owner ? ` (${a.owner}'s)` : ''}\n${about(a.briefing)}`)].join('\n\n')
 }

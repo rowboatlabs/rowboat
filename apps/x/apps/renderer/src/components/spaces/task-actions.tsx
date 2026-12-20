@@ -131,7 +131,8 @@ export function TaskActionDialog({ orgId, prompt, members, selfMemberId, onClose
  */
 export function useTaskMoves({ orgId, members, selfMemberId, onRefused }: {
     orgId: string
-    members: readonly spaces.Member[]
+    /** Who a task can be handed to or reviewed by: its space's members. A function where the tasks are of several spaces (2026-12-20). */
+    members: readonly spaces.Member[] | ((task: Task) => readonly spaces.Member[])
     selfMemberId: string | undefined
     onRefused?: (message: string) => void
 }): { moveTo: (task: Task, status: spaces.TaskStatus) => void; ask: (kind: TaskPromptKind, task: Task) => void; write: (task: Task, change: TaskChange) => Promise<boolean>; dialog: ReactNode } {
@@ -160,7 +161,7 @@ export function useTaskMoves({ orgId, members, selfMemberId, onRefused }: {
     }
     return {
         moveTo, ask, write,
-        dialog: prompt ? <TaskActionDialog key={`${prompt.kind}/${prompt.task.id}`} orgId={orgId} prompt={prompt} members={members} selfMemberId={selfMemberId} onClose={() => setPrompt(null)} /> : null,
+        dialog: prompt ? <TaskActionDialog key={`${prompt.kind}/${prompt.task.id}`} orgId={orgId} prompt={prompt} members={typeof members === 'function' ? members(prompt.task) : members} selfMemberId={selfMemberId} onClose={() => setPrompt(null)} /> : null,
     }
 }
 

@@ -24,7 +24,7 @@ const DONE_GRACE_MS = 3000
 /** What a question's run says while it waits for a person's OK, told to the talker like any activity. */
 export const WAITING_FOR_OK = 'Waiting for your OK in the DM'
 // The warm-up's own reply (huddleWarmBody), which can land after a question now that questions don't wait for it.
-const isWarmReply = (body: string) => /^\W*ready\W*$/i.test(body.trim())
+export const isHuddleWarmReply = (body: string) => /^\W*ready\W*$/i.test(body.trim())
 
 export type HuddleAgentRef = { id: string; name: string }
 
@@ -34,7 +34,7 @@ const CONTEXT_CHARS = 1500
 
 export function huddleQuestionBody(agent: HuddleAgentRef, question: string, lines: readonly HuddleLine[] = []): string {
     const recent = lines.filter((l) => l.who !== 'answer').slice(-CONTEXT_LINES)
-        .map((l) => `${l.who === 'you' ? 'Me' : agent.name}: ${l.text}`).join('\n').slice(-CONTEXT_CHARS)
+        .map((l) => `${l.who === 'you' ? 'Me' : l.speaker?.name ?? agent.name}: ${l.text}`).join('\n').slice(-CONTEXT_CHARS)
     return [
         `${mentionToken({ kind: 'member', id: agent.id, label: agent.name })} a question from our huddle. Answer in a few plain sentences.`,
         'This is read-only: don’t change any files, open PRs or issues, or post anywhere else.',
@@ -55,10 +55,20 @@ const wait = (ms: number, signal?: AbortSignal) => new Promise<void>((resolve, r
  * the hellos and the first real question lands in a running session.
  */
 export function huddleWarmBody(agent: HuddleAgentRef): string {
-    return [
-        `${mentionToken({ kind: 'member', id: agent.id, label: agent.name })} a huddle with me just started, and I may ask you questions about our work here while we talk.`,
-        'Nothing to do yet: reply with just "Ready." This is read-only: don’t change any files, open PRs or issues, or post anywhere else.',
-    ].join('\n\n')
+    return `${mentionToken({ kind: 'member', id: agent.id, label: agent.name })} ${WARM_WORDS}`
+}
+
+const WARM_WORDS = [
+    'a huddle with me just started, and I may ask you questions about our work here while we talk.',
+    'Nothing to do yet: reply with just "Ready." This is read-only: don’t change any files, open PRs or issues, or post anywhere else.',
+].join('\n\n')
+
+/**
+ * Whether a message is the warm-up, word for word (2026-12-20, Gagan: is it needed? It is, for the agent, but
+ * nobody has to read it): the app shows "Huddle started" for it and leaves out the "Ready." it gets.
+ */
+export function isHuddleWarm(body: string): boolean {
+    return /^\[@[^\]]+\]\(#member:[^)]+\) ([^]+)$/.exec(body.trim())?.[1] === WARM_WORDS
 }
 
 /** Where a huddle's questions go: one thread in the owner's DM with the agent. */
@@ -125,7 +135,7 @@ export async function waitForHuddleAnswer(input: { spaces: HuddleSpaces; agent: 
         if (signal?.aborted) throw new Error('The huddle ended')
         const from = answersFrom(runs, run)
         const reply = from === null ? undefined : page?.messages.find((m) => m.author.memberId === agent.id && m.offset > input.after
-            && (from === 0 || Date.parse(m.postedAt) > from) && m.body.trim() && !isWarmReply(m.body))
+            && (from === 0 || Date.parse(m.postedAt) > from) && m.body.trim() && !isHuddleWarmReply(m.body))
         if (reply) return reply.body.trim().slice(0, MAX_ANSWER_CHARS)
         if (run && page && ['failed', 'cancelled', 'refused'].includes(run.state)) {
             throw new Error(run.error ?? run.refusal?.message ?? `${agent.name} stopped without answering`)

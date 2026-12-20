@@ -39,8 +39,11 @@ describe('agentReach', () => {
 
 describe('buildHuddleBriefing', () => {
     it('says what the agent can reach, after who it is', () => {
-        const briefing = buildHuddleBriefing({ agent: { id: 'A1', displayName: 'Hermes', agentKind: 'hermes', agentConnection: 'plugin', agentInstance: 'vm_1' } as never, roots: [] })
-        expect(briefing).toMatch(/^Who you are: Hermes\.\n\nWhat you can reach: You are Hermes, hosted by Rowboat\./)
+        const briefing = buildHuddleBriefing({ agent: { id: 'A1', displayName: 'Hermes', agentKind: 'hermes', agentConnection: 'plugin', agentInstance: 'vm_1' } as never, roots: [], spaceName: 'engineering' })
+        // Where the call is comes right after who it is (2026-12-19), with the token a thread for it starts with.
+        expect(briefing).toMatch(/^Who you are: Hermes\.\n\nWhere you are: the Space "engineering"\./)
+        expect(briefing).toContain('[@Hermes](#member:A1)')
+        expect(briefing).toContain('\n\nWhat you can reach: You are Hermes, hosted by Rowboat.')
     })
 })
 
@@ -61,7 +64,10 @@ describe('huddleTeam', () => {
         expect(team.map((m) => m.id)).toEqual(['mine-cloud', 'shared-qa'])
         expect(team[0]).toMatchObject({ mine: true })
         expect(team[1]!.about).toMatch(/^Tests the app \(/)
-        const briefing = buildManagerBriefing({ team, roots: [] })
+        const briefing = buildManagerBriefing({ team, roots: [], spaceName: 'engineering' })
         expect(briefing).toMatch(/Your team[^\n]*\n- mine-cloud \(theirs\): [\s\S]*- shared-qa: Tests the app/)
+        // Each agent's mention token, so a thread can be handed to it (2026-12-19).
+        expect(briefing).toContain('Where you are: the Space "engineering".')
+        expect(briefing).toContain('Mention token: [@shared-qa](#member:shared-qa)')
     })
 })

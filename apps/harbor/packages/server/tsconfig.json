@@ -9,6 +9,7 @@
         "src",
         "test",
         "scripts/split-orgs.ts",
-        "scripts/managed-hermes-smoke.ts"
+        "scripts/managed-hermes-smoke.ts",
+        "scripts/space-agent-context.ts"
     ]
 }

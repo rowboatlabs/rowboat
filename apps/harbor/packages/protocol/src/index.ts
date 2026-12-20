@@ -10,6 +10,7 @@ export * from './core.js';
 export * from './calendar.js';
 export * from './task.js';
 export * from './chart.js';
+export * from './reporting.js';
 export * from './availability.js';
 export * from './changeset.js';
 export * from './events.js';

@@ -1,18 +1,23 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Bot, Hash, KeyRound, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react'
+import { Bot, Hash, MoreHorizontal, Pencil, Plus } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { Input } from '@/components/kit/input'
 import { Segmented } from '@/components/kit/segmented'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/kit/tooltip'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/kit/dropdown-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/kit/dropdown-menu'
 import { DeleteAgentDialog } from '@/components/spaces/delete-agent-dialog'
 import { AccessBadge } from '@/components/spaces/agent-access'
 import { needsWakeUrl } from '@/lib/agent-wake'
 import { AgentsDialog, type AgentsDialogStart } from '@/components/spaces/agents-dialog'
+import { AgentsChart } from '@/components/spaces/agents-chart'
+import { AgentMenuItems } from '@/components/spaces/agent-menu'
+import type { AgentMenuActions } from '@/lib/spaces-agent-menu'
+import { AddMembersDialog } from '@/components/spaces/add-members-dialog'
+import { NewSpaceDialog } from '@/components/spaces/new-space-dialog'
 import { MemberAvatar } from '@/components/spaces/atoms'
 import { OrbFace } from '@/components/spaces/huddle-orb'
 import { isAgentOffline, refreshOrgRoster, useAgentsOnline, useOrgRoster, useSpaceRosters } from '@/hooks/use-space-members'
-import type { OrgWithSpaces } from '@/hooks/use-spaces'
+import { refreshSpacesOrgs, type OrgWithSpaces } from '@/hooks/use-spaces'
 import { BUILT_IN_CONNECTION, agentLabel, kindInfo } from '@/lib/agent-kinds'
 import { isRetiredAgent } from '@/lib/spaces-direct'
 import { isConnectionMember } from '@x/shared/dist/spaces.js'
@@ -32,17 +37,40 @@ import { Reveal } from '@/components/kit/reveal'
 // its keys reuse the Agents dialog's screens.
 
 type Filter = 'all' | 'mine'
+// The same agents two ways (2026-12-19): the cards, or the chart of the spaces they work in and who reports to whom (agents-chart.tsx).
+type Layout = 'list' | 'chart'
+// The chart is where the page opens (2026-12-19, Arjun: "make the chart view the default view"); whichever was picked last is kept, per device.
+const LAYOUT_KEY = 'spaces.agents.layout'
+const storedLayout = (): Layout => {
+    try { return window.localStorage.getItem(LAYOUT_KEY) === 'list' ? 'list' : 'chart' } catch { return 'chart' }
+}
 
 // Light (2026-10-21): a white page with grey-filled cards, so the cards read
 // as objects, not outlines; since 2026-12-08 ("standardised components") they
 // are the kit's soft Card, and CARD_BG matches its fill.
 const CARD_BG = 'ring-fill-soft'
 
-export function AgentsView({ org }: { org: OrgWithSpaces }) {
+export function AgentsView({ org, onOpenSpace, onOpenSpaceSettings, onMessageAgent }: {
+    org: OrgWithSpaces
+    /** Open this member's DM with an agent (2026-12-19). */
+    onMessageAgent?: (agentId: string) => void
+    /** The chart's boxes open their spaces, and for an admin their settings, where "Reports to" is set. */
+    onOpenSpace?: (spaceId: string) => void
+    onOpenSpaceSettings?: (spaceId: string) => void
+}) {
     const spaceIds = useMemo(() => org.spaces.map((s) => s.id), [org.spaces])
     const roster = useOrgRoster(org.id, spaceIds)
     const rosters = useSpaceRosters(org.id, spaceIds)
     const [filter, setFilter] = useState<Filter>('all')
+    const [layout, setLayoutState] = useState<Layout>(storedLayout)
+    const setLayout = (next: Layout) => {
+        setLayoutState(next)
+        try { window.localStorage.setItem(LAYOUT_KEY, next) } catch { /* the choice lasts the visit */ }
+    }
+    // A new autonomous space being made; an agent being put into a space; an agent being deleted.
+    const [newSpace, setNewSpace] = useState(false)
+    const [addingTo, setAddingTo] = useState<spaces.Space | null>(null)
+    const [deleting, setDeleting] = useState<spaces.Member | null>(null)
     const [dialog, setDialog] = useState<AgentsDialogStart | null>(null)
     // Rowboat runs it (2026-10-26): offered when the org's Harbor creates agents on Rowboat's own Maritime account; the card names it then.
     const [creates, setCreates] = useState(false)
@@ -86,10 +114,19 @@ export function AgentsView({ org }: { org: OrgWithSpaces }) {
         return out
     }, [org.spaces, rosters])
 
+    const self = roster.find((m) => m.id === org.memberId)
+    const actions: AgentMenuActions = {
+        ...(onMessageAgent ? { onMessage: onMessageAgent } : {}),
+        ...(onOpenSpace ? { onOpenSpace } : {}),
+        onDelete: setDeleting,
+    }
     const card = (agent: spaces.Member) => (
         <AgentCard
             key={agent.id}
             orgId={org.id}
+            selfId={org.memberId}
+            home={org.spaces.find((s) => s.agentId === agent.id) ?? null}
+            actions={actions}
             agent={agent}
             owner={agent.ownerId === org.memberId ? 'you' : agent.ownerId ? { id: agent.ownerId, name: names.get(agent.ownerId) ?? 'Someone' } : 'built-in'}
             spaceNames={spacesOf.get(agent.id) ?? []}
@@ -106,25 +143,57 @@ export function AgentsView({ org }: { org: OrgWithSpaces }) {
             count={agents.length}
             description={`Every agent in ${org.name}, what it runs on, and who added it.`}
             actions={
-                <Segmented
-                    label="Show"
-                    value={filter}
-                    onChange={setFilter}
-                    options={[{ value: 'all', label: 'All' }, { value: 'mine', label: 'Mine' }]}
-                />
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                    {/* One "+" for what the page can make (Arjun, 2026-12-19: "just add a plus sign … to reduce clutter"): the chart had no way to add an agent, and a box on it is a space. */}
+                    <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                            <IconButton variant="outline" label="New" tooltip="New agent or space"><Plus /></IconButton>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-56">
+                            <DropdownMenuItem onSelect={() => setDialog({ name: 'choose' })}><Bot className="size-3.5" /> {creates ? 'Create agent' : 'New agent'}</DropdownMenuItem>
+                            <DropdownMenuItem onSelect={() => setNewSpace(true)}><Hash className="size-3.5" /> New autonomous space</DropdownMenuItem>
+                        </DropdownMenuContent>
+                    </DropdownMenu>
+                    {layout === 'list' && (
+                        <Segmented
+                            label="Show"
+                            value={filter}
+                            onChange={setFilter}
+                            options={[{ value: 'all', label: 'All' }, { value: 'mine', label: 'Mine' }]}
+                        />
+                    )}
+                    <Segmented
+                        label="View as"
+                        value={layout}
+                        onChange={setLayout}
+                        options={[{ value: 'chart', label: 'Chart' }, { value: 'list', label: 'List' }]}
+                    />
+                </div>
             }
         >
-            <Group title="Yours" count={mine.length}>
-                {mine.map(card)}
-                <NewAgentCard creates={creates} onNew={() => setDialog({ name: 'choose' })} />
-            </Group>
+            {layout === 'chart' ? (
+                <AgentsChart org={org} roster={roster} rosters={rosters} isAdmin={isAdmin} onOpenAgent={(agentId) => setDialog({ name: 'agent', agentId })} actions={actions}
+                    {...(self && !self.guest ? { onAddAgent: setAddingTo } : {})}
+                    {...(onOpenSpace ? { onOpenSpace } : {})} {...(onOpenSpaceSettings ? { onOpenSpaceSettings } : {})} />
+            ) : (
+                <>
+                    <Group title="Yours" count={mine.length}>
+                        {mine.map(card)}
+                        <NewAgentCard creates={creates} onNew={() => setDialog({ name: 'choose' })} />
+                    </Group>
 
-            {filter === 'all' && others.length > 0 && (
-                <Group title="Everyone else’s" count={others.length}>
-                    {others.map(card)}
-                </Group>
+                    {filter === 'all' && others.length > 0 && (
+                        <Group title="Everyone else’s" count={others.length}>
+                            {others.map(card)}
+                        </Group>
+                    )}
+                </>
             )}
 
+            <NewSpaceDialog orgId={org.id} open={newSpace} onOpenChange={setNewSpace} spaces={org.spaces} selfIsAdmin={isAdmin} initial={{ kind: 'autonomous' }}
+                onCreated={(space) => { setNewSpace(false); void refreshSpacesOrgs(); onOpenSpace?.(space.id) }} />
+            {addingTo && <AddMembersDialog kind="agents" org={org} space={addingTo} members={rosters.get(addingTo.id) ?? []} open onOpenChange={(open) => { if (!open) setAddingTo(null) }} />}
+            {deleting && <DeleteAgentDialog orgId={org.id} agent={deleting} open onOpenChange={(open) => { if (!open) setDeleting(null) }} />}
             <AgentsDialog
                 org={org}
                 open={dialog !== null}
@@ -168,8 +237,12 @@ function AgentFace({ agent }: { agent: spaces.Member }) {
     )
 }
 
-function AgentCard({ orgId, agent, owner, spaceNames, unfinished = false, isAdmin, onOpenSettings }: {
+function AgentCard({ orgId, selfId, home, actions, agent, owner, spaceNames, unfinished = false, isAdmin, onOpenSettings }: {
     orgId: string
+    selfId: string | undefined
+    /** For a space's own agent, its space when this member is in it. */
+    home: spaces.Space | null
+    actions: AgentMenuActions
     agent: spaces.Member
     owner: 'you' | 'built-in' | { id: string; name: string }
     spaceNames: string[]
@@ -191,7 +264,6 @@ function AgentCard({ orgId, agent, owner, spaceNames, unfinished = false, isAdmi
         setRenamingState(on)
     }
     const [draft, setDraft] = useState('')
-    const [deleting, setDeleting] = useState(false)
     const [pendingName, setPendingName] = useState<string | null>(null)
 
     const startRename = () => {
@@ -233,7 +305,8 @@ function AgentCard({ orgId, agent, owner, spaceNames, unfinished = false, isAdmi
                     <div className="flex items-center gap-1">
                     {/* Channel or personal, on every agent with an owner (2026-10-27). */}
                     <AccessBadge agent={agent} {...(typeof owner === 'object' ? { ownerName: owner.name } : {})} />
-                    {canOpen && (
+                    {/* On every card since 2026-12-19: the menu is how an agent is messaged, which anyone may do. */}
+                    {(
                         <DropdownMenu>
                             <DropdownMenuTrigger asChild>
                                 <Reveal asChild>
@@ -253,25 +326,10 @@ function AgentCard({ orgId, agent, owner, spaceNames, unfinished = false, isAdmi
                                         <Pencil className="size-3.5" /> Rename
                                     </DropdownMenuItem>
                                 )}
-                                {canOpen && (
-                                    <DropdownMenuItem onSelect={onOpenSettings}>
-                                        <KeyRound className="size-3.5" /> {yours ? 'Keys and setup' : 'Keys'}
-                                    </DropdownMenuItem>
-                                )}
-                                {/* The one place an agent is deleted (2026-11-13). */}
-                                {canOpen && (
-                                    <>
-                                        <DropdownMenuSeparator />
-                                        <DropdownMenuItem variant="destructive" onSelect={() => setDeleting(true)}>
-                                            <Trash2 className="size-3.5" /> Delete agent
-                                        </DropdownMenuItem>
-                                    </>
-                                )}
+                                {/* The chart's rows carry the same items (agent-menu.tsx). */}
+                                <AgentMenuItems agent={agent} selfId={selfId} home={home} canOpen={canOpen} actions={{ ...actions, onOpenSettings }} />
                             </DropdownMenuContent>
                         </DropdownMenu>
-                    )}
-                    {canOpen && (
-                        <DeleteAgentDialog orgId={orgId} agent={agent} open={deleting} onOpenChange={setDeleting} />
                     )}
                     </div>
                 </div>

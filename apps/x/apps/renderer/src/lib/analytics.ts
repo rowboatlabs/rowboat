@@ -170,6 +170,30 @@ export function emailArchived() {
   posthog.capture('email_archived')
 }
 
+export function emailSnippetInserted() {
+  posthog.capture('email_snippet_inserted')
+}
+
+export function emailScheduled() {
+  posthog.capture('email_scheduled')
+}
+
+export function emailSnoozed() {
+  posthog.capture('email_snoozed')
+}
+
+export function emailReminderSet(source: 'composer' | 'thread' | 'scheduled') {
+  posthog.capture('email_reminder_set', { source })
+}
+
+export function emailReminderCleared(reason: 'dismissed' | 'removed') {
+  posthog.capture('email_reminder_cleared', { reason })
+}
+
+export function emailMuted() {
+  posthog.capture('email_muted')
+}
+
 export function emailTrashed() {
   posthog.capture('email_trashed')
 }

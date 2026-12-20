@@ -1,11 +1,12 @@
 import { invokeSpace } from '@/lib/spaces-invoke'
 import { HuddleDoneLine, HuddleMoreLine, HuddleTaskCard } from '@/components/spaces/huddle-task-card'
+import { isHuddleReady } from '@/lib/huddle-message'
 import { huddleDoneIn, parseHuddleMore, parseHuddleTasks, withHuddleMore, type HuddleTaskItem } from '@/lib/huddle-tasks'
 import { LOCAL_RUNTIME } from '@/lib/feature-flags'
 import { useSpaceAccess, JoinSpacePrompt } from '@/lib/spaces-access'
 import { startTransition, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
-import { Anchor, Archive, ArchiveRestore, ArrowLeft, CircleCheck, ArrowDown, ArrowUp, BellOff, ChevronsDownUp, ChevronsUpDown, BellRing, Check, Bot, FileText, Link as LinkIcon, MessageSquareOff, MoreHorizontal, Maximize2, Minimize2, Paperclip, Pencil, Plus, ShieldAlert, Square, Tag, Unlink, X } from 'lucide-react'
+import { Anchor, Archive, ArchiveRestore, ArrowLeft, CircleCheck, ArrowDown, ArrowUp, BellOff, ChevronsDownUp, ChevronsUpDown, BellRing, Check, Bot, FileText, Link as LinkIcon, LocateFixed, MessageSquareOff, MoreHorizontal, Maximize2, Minimize2, Paperclip, Pencil, Plus, ShieldAlert, Square, Tag, Unlink, X } from 'lucide-react'
 import { THREAD_KIND_ICON } from '@/lib/spaces-thread-kind'
 import type { spaces } from '@x/shared'
 import { mentionsAnyone, messageUrl, THREAD_PAGE_WEB, threadLanding } from '@x/shared/dist/spaces.js'
@@ -86,7 +87,7 @@ const EXPAND_LONG_KEY = 'spaces.thread.expandLong'
 
 export function ThreadPane({
     org, space, rootMessageId, rootFromStream, topicFromStream, changeSets, entries, presence, memberNames,
-    showBack, onBack, expanded = false, onToggleExpanded, onCloseColumn, onOpenFile, onOpenSession, onOpenThread, onOpenThreadIn, onOpenFiles, onFolding, visible = true, taskId,
+    showBack, onBack, expanded = false, onToggleExpanded, onShowInChannel, onCloseColumn, onOpenFile, onOpenSession, onOpenThread, onOpenThreadIn, onOpenFiles, onFolding, visible = true, taskId,
 }: {
     org: OrgWithSpaces
     space: spaces.Space
@@ -103,6 +104,12 @@ export function ThreadPane({
     onBack: () => void
     expanded?: boolean
     onToggleExpanded?: () => void
+    /**
+     * Set when the channel is not beside the thread (the Threads list, a thread
+     * opened on its own): shows the channel at the thread's root, the thread
+     * staying open beside it (2026-12-17, "opening thread" in rowboat).
+     */
+    onShowInChannel?: () => void
     /** Set while a doc column sits beside the chat: closes the chat column, the doc takes the width. */
     onCloseColumn?: () => void
     /** Opens a file of this space by asset id (beside the thread, with a crumb back). */
@@ -1106,7 +1113,9 @@ export function ThreadPane({
 
     // Replies with compaction and the New line. Deleted replies disappear
     // (nothing anchors to a reply, so no tombstone row is needed here).
-    const visibleReplies = replies.filter((m) => !m.deletedAt)
+    const standing = replies.filter((m) => !m.deletedAt)
+    const visibleReplies = standing.filter((m) => !isHuddleReady(root, m))
+    const readyCount = standing.length - visibleReplies.length
     // A huddle's tasks are their card, and the agent's replies that only say one is done are a line (2026-12-01).
     const huddleTasks = visibleReplies.reduce<{ message: spaces.Message; agentId: string; tasks: HuddleTaskItem[] } | null>((found, message) => {
         const parsed = found ? null : parseHuddleTasks(message.body)
@@ -1163,7 +1172,7 @@ export function ThreadPane({
     const typingNames = typingIds.map((id) => memberNames.get(id) ?? id)
     // Reply-to-activity-row provenance: the change-set this root answers.
     const anchorChange = root?.anchorChangeSetId ? changeSets.find((c) => c.id === root.anchorChangeSetId) ?? null : null
-    const replyCountLabel = Math.max(visibleReplies.length, root?.replyCount ?? 0)
+    const replyCountLabel = Math.max(visibleReplies.length, (root?.replyCount ?? 0) - readyCount)
     const earlierReplies = Math.max(replyCountLabel - visibleReplies.length, 0)
     // The header's title and its kind (2026-12-07): a plain thread is named by its first line.
     // A plain thread is "Thread" (2026-12-11, "calm session view" in rowboat): its
@@ -1210,9 +1219,17 @@ export function ThreadPane({
                             className={cn('w-72 min-w-0', showBack || expanded ? 'text-lg' : 'text-base')}
                         />
                     ) : (
+                        <>
+                        {/* Standing alone the pane fills the window where the channel
+                            was, so the title says it is a thread (2026-12-17, Arjun in
+                            rowboat). An untitled thread's title already is "Thread". */}
+                        {(showBack || expanded) && paneTitle !== 'Thread' && (
+                            <span className="shrink-0 text-lg text-muted-foreground">Thread</span>
+                        )}
                         <span className={cn('min-w-0 truncate font-semibold text-foreground', showBack || expanded ? 'text-lg' : 'text-base')} title={paneTitle}>
                             {topic ? <MemberText text={topic.title} /> : session ? <MemberText text={session.title} /> : paneTitle}
                         </span>
+                        </>
                     )}
                     {plainThread && space.kind !== 'direct' && <span className="min-w-0 truncate text-sm text-muted-foreground">#{space.name}</span>}
                     {kindLabel && <Badge size="md" pill className="shrink-0">{kindLabel}</Badge>}
@@ -1272,6 +1289,12 @@ export function ThreadPane({
                         <IconButton size="lg" label="Thread options" className="shrink-0"><MoreHorizontal /></IconButton>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
+                        {/* In the menu, not the header (2026-12-17, "opening thread" in rowboat): the header stays calm. */}
+                        {onShowInChannel && (
+                            <DropdownMenuItem onSelect={onShowInChannel}>
+                                <LocateFixed className="size-3.5 mr-2" /> Show in channel
+                            </DropdownMenuItem>
+                        )}
                         <DropdownMenuItem onSelect={() => void copySpacesLink(messageUrl(org.address, space.id, rootMessageId))}>
                             <LinkIcon className="size-3.5 mr-2" /> Copy link
                         </DropdownMenuItem>

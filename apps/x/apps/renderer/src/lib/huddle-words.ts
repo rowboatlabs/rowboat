@@ -1,6 +1,7 @@
 // Small words the huddle window shows (2026-12-01).
 
-export const taskCount = (n: number): string => (n === 0 ? 'No tasks yet' : n === 1 ? '1 task' : `${n} tasks`)
+/** How many tasks and threads the call has started, over its list (2026-12-20). */
+export const startedCount = (n: number): string => (n === 0 ? 'Nothing started yet' : `${n} started`)
 
 /** An activity without the folders: "Read apps/x/thread-pane.tsx" is "Read thread-pane.tsx". */
 export const shortDoing = (activity: string): string => activity.replace(/(^|[\s"'`(])(?:[\w.@~-]*\/)+([\w.@-]+)/g, '$1$2')
@@ -33,6 +34,3 @@ export function madeOf(tasks: ReadonlyArray<{ kind: 'pr' | 'issue' }>): string {
 }
 
 const COUNTS = ['Nothing', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten']
-
-/** The review's headline. */
-export const thingsToDo = (n: number): string => (n === 0 ? 'Nothing to do.' : `${COUNTS[n] ?? n} ${n === 1 ? 'thing' : 'things'} to do.`)

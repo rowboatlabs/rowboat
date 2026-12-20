@@ -20,6 +20,7 @@ import {
 } from '@/hooks/use-space-chat'
 import { useSpaceNames, type OrgWithSpaces } from '@/hooks/use-spaces'
 import { subscribeComposeInsert } from '@/lib/spaces-compose'
+import { isHuddleReady } from '@/lib/huddle-message'
 import { dayKey, formatDayLabel, isContinuation, threadLabelOf, threadTitleOf } from '@/lib/spaces-conventions'
 import { requestJump } from '@/lib/spaces-jump'
 import { cn } from '@/lib/utils'
@@ -827,7 +828,9 @@ export function GeneralStream({
     }
     const hiddenCount = detached ? 0 : Math.max(0, streamMessages.length - renderCap)
     const arrivingIds = useLiveArrivals(streamMessages, memoryKey, stream.ready, detached, org.memberId)
-    const visibleMessages = hiddenCount > 0 ? streamMessages.slice(hiddenCount) : streamMessages
+    const shownMessages = hiddenCount > 0 ? streamMessages.slice(hiddenCount) : streamMessages
+    // Inline, an agent's "Ready." to a huddle starting would be a row of its own (2026-12-20).
+    const visibleMessages = inline ? shownMessages.filter((m) => m.threadRoot === undefined || !isHuddleReady(streamMessages.find((r) => r.id === m.threadRoot), m)) : shownMessages
 
     // "Earlier" is one gesture with two gears: locally-hidden rows reveal
     // instantly (the render cap), and once local rows run out the page below
@@ -1233,7 +1236,7 @@ export function GeneralStream({
                 <div ref={contentRef}>
                 {(!stream.ready || snapping) && <StreamSkeleton />}
                 {stream.ready && !snapping && messageRows === 0 && space.kind === 'shared' && !space.archived && (
-                    <EmptySpaceStart orgId={org.id} space={space} onAddPeople={onAddPeople} onOpenFiles={onOpenFiles} />
+                    <EmptySpaceStart orgId={org.id} space={space} onAddPeople={onAddPeople} onOpenFiles={onOpenFiles} guest={roster.find((m) => m.id === org.memberId)?.guest === true} />
                 )}
                 {stream.ready && !snapping && messageRows === 0 && !(space.kind === 'shared' && !space.archived) && (
                     <div className="px-2 py-6 text-base text-muted-foreground">
