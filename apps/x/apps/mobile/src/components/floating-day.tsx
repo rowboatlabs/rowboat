@@ -20,10 +20,18 @@ export function useFloatingDay(rows: readonly Row[], topInset: number, getList: 
   const firstVisible = useRef<number | null>(null);
   const [label, setLabel] = useState<string | null>(null);
 
-  /** The ref for row `index`'s divider. */
-  const dividerRef = useCallback((index: number) => (node: View | null) => {
-    if (node) dividers.current.set(index, node);
-    else dividers.current.delete(index);
+  /** The ref for row `index`'s divider: the same callback per index, so a redrawn row doesn't detach and reattach it (2026-12-20, #1449). */
+  const refs = useRef(new Map<number, (node: View | null) => void>());
+  const dividerRef = useCallback((index: number) => {
+    let ref = refs.current.get(index);
+    if (!ref) {
+      ref = (node: View | null) => {
+        if (node) dividers.current.set(index, node);
+        else dividers.current.delete(index);
+      };
+      refs.current.set(index, ref);
+    }
+    return ref;
   }, []);
 
   const measure = useCallback(() => {

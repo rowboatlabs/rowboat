@@ -50,6 +50,7 @@ import { sessionTitleOf } from '@/lib/spaces/session';
 import { noteTasks } from '@/lib/spaces/tasks';
 import { noteProposals } from '@/lib/spaces/chart';
 import { fetchLinkPreview, peekLinkPreview, previewUrls } from '@/lib/spaces/link-preview';
+import { rowNodes, useRowNode } from '@/lib/spaces/row-nodes';
 
 /**
  * Rows whose link cards must be in before a channel is revealed, and how long
@@ -72,6 +73,11 @@ const rowKey = (row: StreamRow) => row.message.id;
 const OLDER = <SkeletonMessages count={2} />;
 /** Rows in the first frame: about a screenful, since the push animation waits for them. */
 const INITIAL_ROWS = 8;
+// The list's props are constants or kept: a new object or closure re-renders it, and every cell, on each screen render (2026-12-20, #1449).
+const LIST_CONTENT = { paddingVertical: 12 } as const;
+const KEEP_POSITION = { minIndexForVisible: 0 } as const;
+const LIST_SHOWN = { flex: 1, opacity: 1 } as const;
+const LIST_HIDDEN = { flex: 1, opacity: 0 } as const;
 
 // One space's stream (S2): root messages newest at the bottom, live over the
 // org WS, composer to post. Long-press a row for reactions / reply-in-thread;
@@ -193,6 +199,9 @@ export default function SpaceChatScreen() {
   // Our own scrolls end with a momentum-end event too; only a finger's
   // scroll may change whether we're following the bottom.
   const programmaticUntil = useRef(0);
+  const onDragBegin = useCallback(() => {
+    dragging.current = true;
+  }, []);
   const settle = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const byHand = dragging.current || Date.now() > programmaticUntil.current;
     dragging.current = false;
@@ -762,6 +771,7 @@ export default function SpaceChatScreen() {
   // Row props are kept stable by hand (2026-11-30, #1449): the React Compiler
   // skips this screen (it disables a hooks lint rule), so an inline closure
   // here re-rendered every row on every keystroke, toast or live event.
+  // The card slots are kept per message the same way (lib/spaces/row-nodes.ts).
   const openActions = useCallback((m: Message) => {
     setReactionsOnly(false);
     setActionMessage(m);
@@ -771,17 +781,24 @@ export default function SpaceChatScreen() {
     setActionMessage(m);
   }, []);
 
+  // Every invocation frame regroups the lists, so a row's lines are kept by the
+  // invocations in them, which keep their identity while unchanged (foldInvocations):
+  // a frame redraws only the rows whose agents it is about (2026-12-20, #1449).
+  // A new cache whenever what the lines read besides their invocations changes.
+  const keptLines = useMemo(() => rowNodes<Message>(), [openThread, memberNames, me, isAdmin, canStop, client, foldInvocation]);
   const linesFor = useCallback(
     (message: Message) => {
       // The thread's agents at work show as dots on its root; the rest is in the thread (2026-12-07, desktop #1518).
       const list = linesByMessage.get(message.id) ?? [];
       const working = message.threadRoot ? [] : atWork(invocations, message.id);
       if (working.length === 0 && !list.some((i) => UNDER_MESSAGE.includes(i.state))) return undefined;
-      return <InvocationLines compact onOpen={() => openThread(message)} invocations={list} working={working} memberNames={memberNames} me={me} isAdmin={isAdmin} canStop={canStop} client={client} onUpdated={foldInvocation} />;
+      return keptLines(message, [...list, null, ...working], () => (
+        <InvocationLines compact onOpen={() => openThread(message)} invocations={list} working={working} memberNames={memberNames} me={me} isAdmin={isAdmin} canStop={canStop} client={client} onUpdated={foldInvocation} />
+      ));
     },
-    [linesByMessage, invocations, openThread, memberNames, me, isAdmin, canStop, client, foldInvocation],
+    [keptLines, linesByMessage, invocations, openThread, memberNames, me, isAdmin, canStop, client, foldInvocation],
   );
-  const cardFor = useCallback(
+  const cardFor = useRowNode(useCallback(
     (message: Message) =>
       message.approval ? (
         <ApprovalCard approval={message.approval} client={client} me={me} memberNames={memberNames} ownerOf={(id) => members.get(id)?.ownerId} onDecided={patchApproval} />
@@ -790,7 +807,7 @@ export default function SpaceChatScreen() {
         <BrowserLoginCard card={message.browserLogin} message={message} client={client} memberNames={memberNames} />
       ) : undefined,
     [client, me, memberNames, members, patchApproval],
-  );
+  ));
   // A task's card (2026-12-01, "pods, org charts and tasks"): the message Harbor
   // posts when a task is given to someone. It opens the task's own screen.
   const openTask = useCallback(
@@ -804,7 +821,7 @@ export default function SpaceChatScreen() {
   const { take: takeTask, taking: takingTask } = useTakeTask(client, org, profiles);
   const isMember = members.size === 0 || members.has(me);
   // A calendar event's card (2026-12-10, desktop #1437).
-  const calendarCardFor = useCallback(
+  const calendarCardFor = useRowNode(useCallback(
     (message: Message) => (message.calendarEntry ? (
         <CalendarCard
           org={org}
@@ -814,23 +831,22 @@ export default function SpaceChatScreen() {
         />
       ) : undefined),
     [org, profiles, me, title, direct],
-  );
+  ));
   // A huddle's summary as its recap card (2026-12-10, desktop #1455); the task list is in its thread.
-  const huddleCardFor = useCallback((m: Message) => {
+  const huddleCardFor = useRowNode(useCallback((m: Message) => {
     const recap = !m.threadRoot && !m.deletedAt ? parseHuddleRecap(m) : null;
     return recap ? <HuddleRecapCard recap={recap} memberNames={memberNames} /> : undefined;
-  }, [memberNames]);
-  const taskCardFor = useCallback(
+  }, [memberNames]));
+  const taskCardFor = useRowNode(useCallback(
     (message: Message) =>
       message.task ? <TaskCard client={client} org={org} task={message.task} members={profiles} onOpen={openTask} taking={takingTask === message.task.id} {...(isMember ? { onTake: takeTask } : {})} /> : undefined,
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- takeTask is recreated every render; takingTask stands for what it reads
-    [client, org, profiles, openTask, takingTask, isMember],
-  );
+    [client, org, profiles, openTask, takingTask, isMember, takeTask],
+  ));
   // A chart proposal's card (2026-12-01): its changes in words, applied or dismissed from its own sheet.
-  const chartCardFor = useCallback(
+  const chartCardFor = useRowNode(useCallback(
     (message: Message) => (message.chartProposal ? <ChartProposalCard client={client} org={org} proposal={message.chartProposal} members={profiles} /> : undefined),
     [client, org, profiles],
-  );
+  ));
   // A secret handed to you (2026-12-12): Copy reads it on the tap, straight to the clipboard.
   const copySecret = useCallback((m: Message, name: string) => copyMessageSecret(client, m, name), [client]);
   const renderRow: ListRenderItem<StreamRow> = useCallback(
@@ -955,10 +971,10 @@ export default function SpaceChatScreen() {
           keyboardDismissMode="interactive"
           keyboardShouldPersistTaps="handled"
           alwaysBounceVertical
-          style={{ flex: 1, opacity: positioned ? 1 : 0 }}
-          contentContainerStyle={{ paddingVertical: 12 }}
-          maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
-          onScrollBeginDrag={() => { dragging.current = true; }}
+          style={positioned ? LIST_SHOWN : LIST_HIDDEN}
+          contentContainerStyle={LIST_CONTENT}
+          maintainVisibleContentPosition={KEEP_POSITION}
+          onScrollBeginDrag={onDragBegin}
           onScrollEndDrag={settle}
           onMomentumScrollEnd={settle}
           onContentSizeChange={onContentSizeChange}
@@ -1046,7 +1062,9 @@ export default function SpaceChatScreen() {
           ref={composerRef}
           onDraftChange={(draft) => {
             setDraftMentions(spaces.mentionsAnyone(draft));
-            setDraftAgentIds(mentionedIds(draft).filter((id) => members.get(id)?.kind === 'agent'));
+            // The same agents keep the same array: a new one re-rendered the screen on every keystroke (2026-12-20, #1449).
+            const ids = mentionedIds(draft).filter((id) => members.get(id)?.kind === 'agent');
+            setDraftAgentIds((prev) => (prev.length === ids.length && prev.every((id, i) => id === ids[i]) ? prev : ids));
           }}
           placeholder={`Message #${title ?? ''}`}
           // Nor a space connection's member (2026-12-12, #1465): nothing answers a mention of it.
