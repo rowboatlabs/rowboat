@@ -72,7 +72,6 @@ export function SpaceFilesView({ orgId, orgAddress, spaceId, entries, draftFolde
         return f
     }, [asked, entries, draftFolders])
     const items = useMemo(() => sortFolderItems(folderItems(entries, draftFolders, folder), sort), [entries, draftFolders, folder, sort])
-    const liveFiles = entries.filter((e) => !e.state).length
 
     const openFolder = (next: string) => onSelect(next ? { kind: 'files', folder: next } : { kind: 'files' })
     const openEntry = (assetId: string) => {
@@ -163,9 +162,13 @@ export function SpaceFilesView({ orgId, orgAddress, spaceId, entries, draftFolde
                 if (files.length > 0) onUploadFiles(files, folder)
             }}
         >
-            <Page label="All files" title="Files" count={liveFiles}
-                description="Docs, boards and uploads everyone in this space can open. Drop files anywhere here to upload."
+            {/* One row, as Linear's (2026-12-20, Files polish in rowboat): the crumb is the title,
+                and the layout switch sits with New. Dropping files to upload is the empty folder's hint. */}
+            <Page label="Files" title={<FolderCrumbs title folder={folder} onOpenFolder={openFolder} dropProps={drop.props} dropOver={drop.over} />}
+                // What the table shows (2026-12-20): the space's total read as this folder's.
+                count={items.length}
                 actions={<>
+                    <FilesLayoutSwitch value={layout} onChange={setLayout} />
                     <DropdownMenu>
                         <DropdownMenuTrigger asChild disabled={!writable}>
                             <IconButton size="lg" label="Files options">
@@ -211,10 +214,6 @@ export function SpaceFilesView({ orgId, orgAddress, spaceId, entries, draftFolde
                     { label: 'Upload files…', onSelect: () => uploadInputRef.current?.click() },
                 ] : []}>
                     <div className="flex min-w-0 flex-1 flex-col gap-4">
-                        <div className="flex flex-wrap items-center justify-between gap-3">
-                            <FolderCrumbs folder={folder} onOpenFolder={openFolder} dropProps={drop.props} dropOver={drop.over} />
-                            <FilesLayoutSwitch value={layout} onChange={setLayout} />
-                        </div>
                         {creating && (
                             <div className="flex items-center gap-2">
                                 <CreateIcon className="size-4 shrink-0 text-muted-foreground" />

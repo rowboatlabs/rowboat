@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useState, type ComponentType, type DragEvent, type ReactNode, type SVGProps } from 'react'
-import { ArrowDown, ArrowUp, Copy, Download, Eye, FolderOpen, LayoutGrid, Link as LinkIcon, List as ListIcon, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, ChevronRight, Copy, Download, Eye, FolderOpen, LayoutGrid, Link as LinkIcon, List as ListIcon, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react'
 import { spaces } from '@x/shared'
 import { Card } from '@/components/kit/card'
 import { EmptyState } from '@/components/kit/page'
@@ -227,37 +227,43 @@ const dragFile = (entry: spaces.SpacesAssetEntry | undefined, writable: boolean)
 } : {}
 
 /**
- * Files / qa / code-block-copy: each part opens that folder in browse mode, and
- * takes a file dropped on it. `trailing` is the crumb over an open file: every
- * part is a link, and a slash leads to the file's title after it.
+ * Files › qa › code-block-copy: each part opens that folder in browse mode, and
+ * takes a file dropped on it. `title` is browse mode's page title, at its size,
+ * the folder you are in the one part in ink (2026-12-20, Files polish in
+ * rowboat: the crumb is the title, so the page no longer says "Files" twice).
+ * `trailing` is the crumb over an open file: every part is a link, and a
+ * chevron leads to the file's title after it.
  */
-export function FolderCrumbs({ folder, onOpenFolder, trailing = false, dropProps, dropOver }: {
+export function FolderCrumbs({ folder, onOpenFolder, trailing = false, title = false, dropProps, dropOver }: {
     folder: string
     onOpenFolder: (folder: string) => void
     trailing?: boolean
+    title?: boolean
     dropProps?: (folder: string) => object
     dropOver?: string | null
 }) {
     const parts = folder ? folder.split('/') : []
     const crumbs = [{ path: '', label: 'Files' }, ...parts.map((part, i) => ({ path: parts.slice(0, i + 1).join('/'), label: part }))]
+    const chevron = <ChevronRight aria-hidden className={cn('shrink-0 text-muted-foreground/60', title ? 'size-5' : 'size-3.5')} />
     return (
-        <nav aria-label="Folder" className={cn('flex min-w-0 items-center gap-1.5 text-muted-foreground', trailing ? 'shrink' : 'text-base')}>
+        <nav aria-label="Folder" className={cn('flex min-w-0 items-center text-muted-foreground', title ? '-ml-1.5 gap-1' : 'gap-0.5', trailing && 'shrink')}>
             {crumbs.map((c, i) => {
                 const here = !trailing && i === crumbs.length - 1
+                // The crumb's pill padding would push "Files" off the table's edge; the nav's -ml-1.5 pulls it back.
                 return (
-                    <span key={c.path || '/'} className="flex min-w-0 items-center gap-1.5">
-                        {i > 0 && <span aria-hidden>/</span>}
-                        {here ? <span aria-current="page" className="truncate text-foreground">{c.label}</span> : (
+                    <span key={c.path || '/'} className={cn('flex min-w-0 items-center', title ? 'gap-1' : 'gap-0.5', i === 0 && 'shrink-0')}>
+                        {i > 0 && chevron}
+                        {here ? <span aria-current="page" className={cn('truncate text-foreground', title && 'px-1.5')}>{c.label}</span> : (
                             // The span takes a dropped file, lit while one is over it; the button stays the kit's.
                             <span {...(dropProps ? dropProps(c.path) : {})}
-                                className={cn('min-w-0 rounded-sm', dropOver === c.path && 'bg-selected text-foreground')}>
-                                <TextButton type="button" variant="inherit" className="truncate" onClick={() => onOpenFolder(c.path)}>{c.label}</TextButton>
+                                className={cn('min-w-0 rounded-md', dropOver === c.path && 'bg-selected text-foreground')}>
+                                <TextButton type="button" variant="crumb" className="block max-w-full truncate" onClick={() => onOpenFolder(c.path)}>{c.label}</TextButton>
                             </span>
                         )}
                     </span>
                 )
             })}
-            {trailing && <span aria-hidden>/</span>}
+            {trailing && chevron}
         </nav>
     )
 }

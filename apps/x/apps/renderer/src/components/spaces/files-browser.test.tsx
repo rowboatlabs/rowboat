@@ -75,7 +75,7 @@ describe('browse mode', () => {
     it('shows one folder, full width, with a breadcrumb that climbs back up', () => {
         const props = view('plans/qa')
         const crumbs = screen.getByRole('navigation', { name: 'Folder' })
-        expect(crumbs.textContent).toBe('Files/plans/qa')
+        expect(crumbs.textContent).toBe('Filesplansqa')
         expect(screen.queryByRole('button', { name: 'README' })).toBeNull()
         fireEvent.click(within(crumbs).getByRole('button', { name: 'plans' }))
         expect(props.onSelect).toHaveBeenCalledWith({ kind: 'files', folder: 'plans' })

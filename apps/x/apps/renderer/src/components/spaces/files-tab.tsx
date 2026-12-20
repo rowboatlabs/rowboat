@@ -760,9 +760,9 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
                 ) : (
                     // The file's title, not its path (2026-12-17): `.md` is no file type to a reader.
                     // Opened from Files, its folders lead back there.
-                    <span className="flex min-w-0 items-center gap-1.5" title={path}>
+                    <span className="flex min-w-0 items-center gap-0.5" title={path}>
                         {onOpenFolder && <FolderCrumbs folder={folderOf(path)} onOpenFolder={onOpenFolder} trailing />}
-                        <span className="truncate font-medium text-foreground">{spaceFileTitle(path)}</span>
+                        <span className={cn('truncate font-medium text-foreground', onOpenFolder && 'px-1.5')}>{spaceFileTitle(path)}</span>
                     </span>
                 )}
                 {blob && <span className="shrink-0">· {blob.mime} · {formatBytes(blob.size)}</span>}
