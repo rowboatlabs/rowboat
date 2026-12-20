@@ -1,5 +1,5 @@
 import * as Haptics from 'expo-haptics';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Alert, Linking, Pressable, Text, View } from 'react-native';
 import { taskIsLive, type Member, type Task, type TaskRefInfo, type TaskStatus } from '@rowboat/spaces-protocol';
 
@@ -166,7 +166,8 @@ function TakeButton({ onPress, busy }: { onPress: () => void; busy: boolean }) {
  */
 export function useTakeTask(client: SpacesClient, org: string, members: ReadonlyMap<string, Member>): { take: (task: Task) => void; taking: string | null } {
   const [taking, setTaking] = useState<string | null>(null);
-  const take = (task: Task) => {
+  // Stable while nothing it reads changes, so a chat's task cards stay memoized (2026-12-20, #1449).
+  const take = useCallback((task: Task) => {
     if (taking) return;
     setTaking(task.id);
     takeTask(client, org, task)
@@ -177,7 +178,7 @@ export function useTakeTask(client: SpacesClient, org: string, members: Readonly
       })
       .catch((err) => Alert.alert("Couldn't take the task", friendlyError(err, "You're offline. Try again when you're back online.")))
       .finally(() => setTaking(null));
-  };
+  }, [client, org, members, taking]);
   return { take, taking };
 }
 
