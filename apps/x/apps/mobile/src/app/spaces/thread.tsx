@@ -1006,7 +1006,8 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
   );
   const footer = useMemo(
     () =>
-      hasNewer ? <SkeletonMessages count={2} /> : <AgentActivity invocations={invocations} threadRootId={root} profiles={profiles} memberNames={memberNames} me={me} isAdmin={isAdmin} canStop={canStop} client={client} onUpdated={foldInvocation} />,
+      // Still (2026-12-20, 236de0c3d): it stays mounted below what you read, and a pulse runs a UI-thread frame loop the whole time.
+      hasNewer ? <SkeletonMessages count={2} still /> : <AgentActivity invocations={invocations} threadRootId={root} profiles={profiles} memberNames={memberNames} me={me} isAdmin={isAdmin} canStop={canStop} client={client} onUpdated={foldInvocation} />,
     [hasNewer, invocations, root, profiles, memberNames, me, isAdmin, canStop, client, foldInvocation],
   );
   // The composer's roster, the same array while the roster is (it was a new one every render).
@@ -1180,7 +1181,8 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
               {/* Root painted from the stream; replies still on their way. */}
               {rootMessage && replies === null && !error ? <SkeletonMessages count={3} /> : null}
               {/* Older replies, read as you scroll up to them. */}
-              {hasOlder ? <SkeletonMessages count={2} /> : null}
+              {/* Still, like the footer's: mounted off screen until you scroll up to it. */}
+              {hasOlder ? <SkeletonMessages count={2} still /> : null}
             </>
           }
         />
