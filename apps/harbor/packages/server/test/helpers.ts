@@ -43,7 +43,7 @@ export interface FakeAs {
   issuer: string;
   server: Server;
   privateKey: CryptoKey;
-  mint(claims: { sub?: string; iss?: string; exp?: string | number; email?: string; name?: string; clientId?: string }): Promise<string>;
+  mint(claims: { sub?: string; iss?: string; exp?: string | number; email?: string; name?: string }): Promise<string>;
 }
 
 export async function startFakeAs(): Promise<FakeAs> {
@@ -74,8 +74,6 @@ export async function startFakeAs(): Promise<FakeAs> {
         ...(claims.email ? { email: claims.email } : {}),
         // GoTrue's placement for social profile names.
         ...(claims.name ? { user_metadata: { full_name: claims.name } } : {}),
-        // An OAuth client's token (Supabase's OAuth server, 2026-12-20).
-        ...(claims.clientId ? { client_id: claims.clientId } : {}),
       })
         .setProtectedHeader({ alg: 'ES256', kid: KID })
         .setIssuer(claims.iss ?? issuer)

@@ -829,21 +829,11 @@ export function buildHttpApp(deps: {
   });
 
   // --- an agent's signal (2026-12-17, Muse as an agent) ---------------------------
-  const signalView = (c: Parameters<typeof publicOrigin>[0], s: { token: string; polledAt?: string; testedAt?: string; testAnsweredAt?: string; oauth?: { linkedAt: string; lastUsedAt?: string } }) => ({
+  const signalView = (c: Parameters<typeof publicOrigin>[0], s: { token: string; polledAt?: string; testedAt?: string; testAnsweredAt?: string }) => ({
     url: `${publicOrigin(c)}/v1/signals/${s.token}`,
     ...(s.polledAt ? { polledAt: s.polledAt } : {}),
     ...(s.testedAt ? { testedAt: s.testedAt } : {}),
     ...(s.testAnsweredAt ? { testAnsweredAt: s.testAnsweredAt } : {}),
-    ...(s.oauth ? { oauth: s.oauth } : {}),
-  });
-  app.put(routes.linkAgentOAuth.path, async (c) => {
-    const { agentId } = parseWith(routes.linkAgentOAuth.params, c.req.param());
-    const input = await body(c, routes.linkAgentOAuth.request);
-    return reply(c, routes.linkAgentOAuth.response, { signal: signalView(c, await service.linkAgentOAuth(actor(c), agentId, input.clientId)) });
-  });
-  app.delete(routes.unlinkAgentOAuth.path, async (c) => {
-    const { agentId } = parseWith(routes.unlinkAgentOAuth.params, c.req.param());
-    return reply(c, routes.unlinkAgentOAuth.response, { signal: signalView(c, await service.unlinkAgentOAuth(actor(c), agentId)) });
   });
   app.get(routes.getAgentSignal.path, async (c) => {
     const { agentId } = parseWith(routes.getAgentSignal.params, c.req.param());

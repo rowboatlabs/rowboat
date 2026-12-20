@@ -237,8 +237,6 @@ export const AgentSignal = z.object({
   polledAt: z.iso.datetime().optional(),
   testedAt: z.iso.datetime().optional(),
   testAnsweredAt: z.iso.datetime().optional(),
-  /** Its owner signed it in with OAuth (2026-12-20): when, and when a token of that sign-in was last used. */
-  oauth: z.object({ linkedAt: z.iso.datetime(), lastUsedAt: z.iso.datetime().optional() }).optional(),
 });
 export type AgentSignal = z.infer<typeof AgentSignal>;
 /**

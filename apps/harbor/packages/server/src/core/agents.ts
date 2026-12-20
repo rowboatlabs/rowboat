@@ -51,8 +51,6 @@ export interface AgentConnectorHooks {
 const HOOK_TOKEN_PREFIX = 'rbh_';
 /** A signal's address token (2026-12-17): its own prefix, so one is never mistaken for a key. */
 const SIGNAL_TOKEN_PREFIX = 'rbs_';
-/** What an agent's page shows of its OAuth sign-in (2026-12-20). */
-type OAuthSummary = { linkedAt: string; lastUsedAt?: string };
 /** Muse checks every ten seconds: six reads a minute, twenty allowed, as Roma's (2026-12-17). Tests change it, as wakeTransport lets them reach a local server. */
 export const signalLimits = { readsPerMinute: 20 };
 const SIGNAL_WINDOW_MS = 60_000;
@@ -379,7 +377,6 @@ export class Agents {
     await this.hooks?.stop(agentId);
     await this.k.store.deleteAgentHook(agentId);
     await this.k.store.deleteAgentSignal(agentId);
-    await this.k.store.deleteAgentOAuthLinks(agentId);
     return (await this.k.store.getMember(agentId))!;
   }
 
@@ -430,8 +427,14 @@ export class Agents {
    * replaced and deleted agents' tokens are all not_found; more than twenty
    * reads a minute is rate_limited with Retry-After. A read is recorded at
    * most once every half minute.
+   *
+   * Work handed out is claimed for the agent through `claim` (2026-12-21,
+   * Harshvardhan: "say what the others do"): the thread shows it working the
+   * moment Muse's check sees it, as a connector's acknowledge does, instead of
+   * after Muse wakes. A claimed invocation is still handed out after `since`,
+   * so a note lost on its way to Muse is read again on the next check.
    */
-  async readSignal(token: string, since?: string): Promise<SignalNote> {
+  async readSignal(token: string, since?: string, claim?: (agentId: string, invocationId: string) => Promise<unknown>): Promise<SignalNote> {
     const nowMs = Date.parse(this.k.now());
     const window = this.signalReads.get(token);
     if (window && nowMs - window.start < SIGNAL_WINDOW_MS && window.count >= signalLimits.readsPerMinute) {
@@ -448,46 +451,17 @@ export class Agents {
     if (!this.k.readOnly) await this.k.store.touchAgentSignal(agent.id, new Date(nowMs).toISOString(), new Date(nowMs - SIGNAL_TOUCH_MS).toISOString());
     const after = since && !Number.isNaN(Date.parse(since)) ? new Date(Date.parse(since)).toISOString() : undefined;
     if (!after) return { events: [], cursor: new Date(nowMs - SIGNAL_FIRST_LOOKBACK_MS).toISOString() };
-    const events: SignalEvent[] = (await this.k.store.listInvocationsForAgent(agent.id, ['pending']))
-      .filter((i) => i.createdAt > after)
-      .map((i) => ({ id: i.id, type: 'work' as const, at: i.createdAt }));
+    const handedOut = (await this.k.store.listInvocationsForAgent(agent.id, ['pending', 'working'])).filter((i) => i.createdAt > after);
+    if (claim && !this.k.readOnly) {
+      for (const i of handedOut) if (i.state === 'pending') await claim(agent.id, i.id).catch(() => undefined);
+    }
+    const events: SignalEvent[] = handedOut.map((i) => ({ id: i.id, type: 'work' as const, at: i.createdAt }));
     if (signal.testedAt && !signal.testAnsweredAt && signal.testedAt > after) events.push({ id: `ping-${Date.parse(signal.testedAt)}`, type: 'ping', at: signal.testedAt });
     events.sort((a, b) => a.at.localeCompare(b.at));
     return { events, cursor: events.at(-1)?.at ?? after };
   }
 
   private readonly signalReads = new Map<string, { start: number; count: number }>();
-
-  /**
-   * Sign the agent in with an OAuth client (2026-12-20, Muse): the consent
-   * page, as its owner, links the client to it. One link per (owner, client);
-   * linking again moves it to this agent.
-   */
-  async linkOAuth(ctx: ActorCtx, agentId: string, clientId: string): Promise<StoredAgentSignal & { oauth?: OAuthSummary }> {
-    if (ctx.agent) throw new HarborError('forbidden', 'only a person signs an agent in');
-    const agent = await this.watcher(ctx, agentId);
-    this.k.guardWrite();
-    await this.k.store.putAgentOAuthLink({ ownerId: ctx.memberId, clientId, agentId: agent.id, linkedAt: this.k.now() });
-    return this.signalWithOAuth(ctx, agent.id);
-  }
-
-  /** Sign the agent out of OAuth: its clients' tokens act as their owner again. Idempotent. */
-  async unlinkOAuth(ctx: ActorCtx, agentId: string): Promise<StoredAgentSignal & { oauth?: OAuthSummary }> {
-    const agent = await this.watcher(ctx, agentId);
-    this.k.guardWrite();
-    await this.k.store.deleteAgentOAuthLinks(agent.id);
-    return this.signalWithOAuth(ctx, agent.id);
-  }
-
-  /** The signal with how its agent signs in by OAuth, for the agent's page. */
-  async signalWithOAuth(ctx: ActorCtx, agentId: string): Promise<StoredAgentSignal & { oauth?: OAuthSummary }> {
-    const signal = await this.signal(ctx, agentId);
-    const links = await this.k.store.listAgentOAuthLinks(signal.agentId);
-    if (links.length === 0) return signal;
-    const linkedAt = links.map((l) => l.linkedAt).sort().at(-1)!;
-    const lastUsedAt = links.map((l) => l.lastUsedAt).filter((t): t is string => Boolean(t)).sort().at(-1);
-    return { ...signal, oauth: { linkedAt, ...(lastUsedAt ? { lastUsedAt } : {}) } };
-  }
 
   private async watcher(ctx: ActorCtx, agentId: string): Promise<Member> {
     const agent = await this.agent(agentId);

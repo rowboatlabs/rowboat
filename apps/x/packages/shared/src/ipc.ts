@@ -4204,11 +4204,6 @@ export const ipcSchemas = {
     req: z.object({ orgId: z.string(), agentId: z.string() }),
     res: z.object({ signal: z.custom<SpacesTypes.AgentSignal>() }),
   },
-  // Signing a Muse out of OAuth (2026-12-20): its app's tokens are its owner's again.
-  'spaces:unlinkAgentOAuth': {
-    req: z.object({ orgId: z.string(), agentId: z.string() }),
-    res: z.object({ signal: z.custom<SpacesTypes.AgentSignal>() }),
-  },
   'spaces:testAgentSignal': {
     req: z.object({ orgId: z.string(), agentId: z.string() }),
     res: z.object({ signal: z.custom<SpacesTypes.AgentSignal>() }),

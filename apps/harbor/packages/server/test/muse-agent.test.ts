@@ -98,6 +98,10 @@ describe('Muse, checking its signal', () => {
     const { body } = await note(url, cursor);
     expect(body).toEqual({ events: [{ id: invocationId, type: 'work', at: createdAt }], cursor: createdAt });
     expect(JSON.stringify(body)).not.toContain('launch plan');
+    // Claimed as the check sees it (2026-12-21): the thread shows Muse working, as any connector's acknowledge does.
+    expect((await invocation(invocationId))?.state).toBe('working');
+    // Still handed out after the old cursor, so a note lost on its way is read again.
+    expect((await note(url, cursor)).body.events).toEqual([{ id: invocationId, type: 'work', at: createdAt }]);
     cursor = body.cursor;
     expect((await note(url, cursor)).body).toEqual({ events: [], cursor });
   });
@@ -145,5 +149,20 @@ describe('Muse, checking its signal', () => {
     for (let i = 0; i < 100 && failures.length === 0; i++) await new Promise((r) => setTimeout(r, 20));
     await running.stop();
     expect(failures).toEqual([{ id: invocationId, error: WATCH_WORDS.unclaimed }]);
+  });
+
+  it('fails work a check claimed that Muse never reported on, and leaves work it reports on', async () => {
+    const claimed = { id: 'claimed', state: 'working', updatedAt: new Date(0).toISOString() } as Invocation;
+    const reporting = { ...claimed, id: 'reporting', activity: 'Reading the plan' } as Invocation;
+    const failed: Array<{ id: string; error?: string }> = [];
+    const running = watchPlatform({ pickupMs: 60_000, tickMs: 60_000 }).start({
+      agent: muse.agent,
+      service: { now: () => new Date(120_000).toISOString(), listAgentInvocations: async () => [claimed, reporting], updateInvocation: async (_ctx: unknown, id: string, u: { error?: string }) => failed.push({ id, error: u.error }) },
+      ctx: { memberId: muse.agent.id, agent: true },
+      log: () => {},
+    } as never);
+    for (let i = 0; i < 100 && failed.length === 0; i++) await new Promise((r) => setTimeout(r, 20));
+    await running.stop();
+    expect(failed).toEqual([{ id: 'claimed', error: WATCH_WORDS.unclaimed }]);
   });
 });

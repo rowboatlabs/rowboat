@@ -23,12 +23,6 @@ export interface AuthIdentity {
   /** IdP-verified profile claims, used to seed displayName at invite binding. */
   email?: string;
   name?: string;
-  /**
-   * The OAuth client the token was issued to (its `client_id` claim), when it
-   * came from the authorization server's OAuth flow rather than a sign-in of
-   * Rowboat's own (2026-12-20): an owner may have signed an agent in with it.
-   */
-  clientId?: string;
 }
 
 export interface AuthDriver {
@@ -98,11 +92,6 @@ export function bindAuth(driver: AuthDriver, store: Store, canWrite = () => true
       if (workspaces && identity.iss === workspaces.issuer) return workspaces.resolveMember(identity);
       const member = await driver.resolveMember(store, identity);
       enforce(canSignIn(member));
-      // An agent its owner signed in with this OAuth client (2026-12-20, Muse): the token acts as the agent.
-      if (identity.clientId) {
-        const agent = await resolveOAuthAgent(store, member, identity.clientId, canWrite());
-        if (agent) return agent;
-      }
       if (canWrite()) await rememberProfileEmail(store, member, identity);
       return member;
     },
@@ -128,23 +117,6 @@ async function resolveAgentKey(store: Store, keyId: string): Promise<Member> {
   if (!key || !agent || agent.kind !== 'agent' || agent.deactivatedAt || agent.removedAt) throw new HarborError('unauthorized', 'unknown or revoked agent key');
   const now = new Date();
   await store.touchAgentKey(key.id, now.toISOString(), new Date(now.getTime() - TOUCH_EVERY_MS).toISOString());
-  return agent;
-}
-
-/**
- * The agent an owner signed in with an OAuth client, re-checked on every use:
- * a deleted agent, or one that changed hands, is no longer reachable this way
- * and the token is the person's again.
- */
-async function resolveOAuthAgent(store: Store, owner: Member, clientId: string, canWrite: boolean): Promise<Member | undefined> {
-  const link = await store.getAgentOAuthLink(owner.id, clientId);
-  if (!link) return undefined;
-  const agent = await store.getMember(link.agentId);
-  if (!agent || agent.kind !== 'agent' || agent.ownerId !== owner.id || agent.deactivatedAt || agent.removedAt) return undefined;
-  if (canWrite) {
-    const now = new Date();
-    await store.touchAgentOAuthLink(owner.id, clientId, now.toISOString(), new Date(now.getTime() - TOUCH_EVERY_MS / 60).toISOString());
-  }
   return agent;
 }
 

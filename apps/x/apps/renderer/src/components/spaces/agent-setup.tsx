@@ -265,7 +265,7 @@ export function ConnectAgent({ org, setup: kind, agentKind, agentInstance, agent
         )
     }
 
-    const routes = kind.setup({ orgUrl: org.baseUrl, agentKey, ...(agentKind ? { kind: agentKind } : {}), ...(agentInstance ? { instance: agentInstance } : {}), ...(home?.spaceId ? { homeChannel: home.spaceId } : {}), ...(signal?.url ? { signalUrl: signal.url } : {}), agentName })
+    const routes = kind.setup({ orgUrl: org.baseUrl, agentKey, ...(agentKind ? { kind: agentKind } : {}), ...(agentInstance ? { instance: agentInstance } : {}), ...(home?.spaceId ? { homeChannel: home.spaceId } : {}), ...(signal?.url ? { signalUrl: signal.url } : {}) })
     const route = routes.find((r) => r.id === routeId) ?? routes[0]!
     return (
         <div className="flex min-w-0 flex-col gap-3">

@@ -10,13 +10,6 @@
 // login+consent (Keycloak, corporate IdP) never mounts this route. Sessions
 // ride sessionStorage only and are cleared after the decision.
 //
-// Signing an agent in (2026-12-20, Muse): when the person owns an agent that
-// signs in where it runs (a Muse), the page asks whether the app connects as
-// them or as that agent. Choosing the agent asks the apex (same origin, the
-// person's own session; listSignInAgents, linkSignInAgent) to link the app's
-// client to the agent before the approval, so the tokens the app gets act as the agent. Harbor learns only
-// the client's id, never a credential.
-//
 // Sign-in buttons are DERIVED, not configured: the page fetches the AS's
 // public /settings and renders exactly the social providers that project has
 // enabled (live-verified shape: external.{google,azure,github,…}: bool, with
@@ -76,9 +69,6 @@ export function consentPageHtml(opts: ConsentPageOptions): string {
   button.primary { background: #4a5568; border-color: #4a5568; color: #fff; }
   .err { font-size: 13px; color: light-dark(#b42318, #ff8a80); margin-top: 14px; white-space: pre-wrap; }
   .muted { font-size: 12.5px; opacity: .6; margin-top: 16px; }
-  .as { display: flex; flex-direction: column; gap: 6px; margin: 0 0 16px; font-size: 14px; }
-  .as label { display: flex; gap: 8px; align-items: center; padding: 8px 10px; border-radius: 8px;
-          border: 1px solid light-dark(#d4d4d0, #3a3a42); cursor: pointer; }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -89,7 +79,6 @@ export function consentPageHtml(opts: ConsentPageOptions): string {
   <div id="signin" hidden></div>
   <div id="consent" hidden>
     <p class="ask" id="ask"></p>
-    <div class="as" id="as" hidden></div>
     <button class="primary" id="approve">Approve</button>
     <button id="deny">Deny</button>
   </div>
@@ -154,35 +143,10 @@ export function consentPageHtml(opts: ConsentPageOptions): string {
     $('title').textContent = 'Authorize access';
     $('ask').innerHTML = '<b></b> wants access to your account' + (scope ? ' (scope: ' + escapeText(scope) + ')' : '') + '.';
     $('ask').querySelector('b').textContent = client;
-    const clientId = (details.client && (details.client.id || details.client.client_id)) || details.client_id || '';
-    const agents = clientId ? await signInAgents() : [];
-    if (agents.length) {
-      const pick = (value, label, checked) => {
-        const row = document.createElement('label');
-        const input = document.createElement('input');
-        input.type = 'radio'; input.name = 'as'; input.value = value; input.checked = checked;
-        row.appendChild(input); row.appendChild(document.createTextNode(label));
-        $('as').appendChild(row);
-      };
-      // An app named like an agent kind starts on that agent: Muse signing in is the usual reason to be here.
-      const likely = agents.find((a) => client.toLowerCase().includes(String(a.agentKind || '').toLowerCase()));
-      pick('', 'Connect as you', !likely);
-      const orgs = new Set(agents.map((a) => a.orgId)).size;
-      for (const a of agents) pick(a.orgId + '/' + a.agentId, 'Connect as ' + a.displayName + (orgs > 1 ? ' in ' + a.orgName : '') + ' (your agent)', a === likely);
-      $('as').hidden = false;
-    }
     $('signin').hidden = true; $('consent').hidden = false; $('status').hidden = true;
     const decide = (action) => async () => {
       $('approve').disabled = $('deny').disabled = true;
       try {
-        const chosen = document.querySelector('input[name=as]:checked');
-        if (action === 'approve' && chosen && chosen.value) {
-          const [orgId, agentId] = chosen.value.split('/');
-          const linked = await fetch('/v1/orgs/' + encodeURIComponent(orgId) + '/agents/' + encodeURIComponent(agentId) + '/oauth', {
-            method: 'PUT', headers: { authorization: 'Bearer ' + session(), 'content-type': 'application/json' }, body: JSON.stringify({ clientId }),
-          });
-          if (!linked.ok) throw new Error('Could not sign in as that agent: ' + ((await linked.json().catch(() => ({}))).message || linked.status));
-        }
         const out = await api('/oauth/authorizations/' + encodeURIComponent(authorizationId) + '/consent', {
           method: 'POST', body: JSON.stringify({ action }),
         });
@@ -194,14 +158,6 @@ export function consentPageHtml(opts: ConsentPageOptions): string {
     };
     $('approve').onclick = decide('approve');
     $('deny').onclick = decide('deny');
-  }
-
-  // The person's agents that sign in where they run, in every org they are in (the apex serves this page and answers).
-  async function signInAgents() {
-    try {
-      const res = await fetch('/v1/sign-in-agents', { headers: { authorization: 'Bearer ' + session() } });
-      return res.ok ? (await res.json()).agents : [];
-    } catch { return []; }
   }
 
   const escapeText = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');

@@ -2123,25 +2123,6 @@ export const MIGRATIONS: Migration[] = [
       )`,
     ],
   },
-  {
-    // Signing an agent in with OAuth (2026-12-20, Muse): its owner, on the
-    // consent page, links one OAuth client to it, and that client's tokens
-    // for the owner resolve to the agent. Keyed by the owner's member and the
-    // client, so the same app signed in by someone else is still them.
-    id: '088-agent-oauth-links',
-    statements: [
-      `create table agent_oauth_links (
-        org_id text not null,
-        owner_id text not null,
-        client_id text not null,
-        agent_id text not null,
-        linked_at text not null,
-        last_used_at text,
-        primary key (org_id, owner_id, client_id)
-      )`,
-      `create index agent_oauth_links_agent on agent_oauth_links (org_id, agent_id)`,
-    ],
-  },
 ];
 
 /**

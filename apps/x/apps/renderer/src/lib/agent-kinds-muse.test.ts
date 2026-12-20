@@ -21,18 +21,13 @@ describe('Muse', () => {
         expect(message).toContain('10-second interval')
         expect(message).toContain('?since=<cursor>')
         expect(message).toContain('Secure Credentials Store, never in this chat')
-        // OAuth first, as itself (2026-12-20); the key the backup.
-        expect(message).toContain('with OAuth sign-in')
-        expect(message).toContain('/.well-known/oauth-protected-resource')
-        expect(message).toContain('choose "Connect as Muse"')
-        expect(message).toContain('If OAuth sign-in fails, use an API key instead')
         expect(message).toMatch(/Start it disabled, run it dry once, then enable it/)
         expect(message).toMatch(/Remove any Rowboat connector/)
         expect(message).toMatch(/never share their private information, spend money, delete anything, or contact anyone outside Rowboat/)
         expect(message).not.toContain('rbk_secret')
         expect(message).not.toContain('/mcp/a/')
         // The key is its own step, pasted where Muse asks.
-        expect(steps()[2]!.values).toEqual([{ label: 'Key', text: 'rbk_secret', secret: true }])
+        expect(steps()[1]!.values).toEqual([{ label: 'Key', text: 'rbk_secret', secret: true }])
     })
 
     it('reads back from what Harbor stores', () => {
@@ -58,11 +53,6 @@ describe('Muse’s connection status', () => {
         expect(s.reaches.ok).toBe(true)
         expect(s.reaches.line).toMatch(/^Rowboat can reach Muse/)
         expect(s.warning).toBeUndefined()
-    })
-
-    it('says Muse talks to Rowboat when it signed in with OAuth and no key', () => {
-        const s = signalStatus({ url, polledAt: '2026-12-17T11:59:55Z', oauth: { linkedAt: '2026-12-17T11:00:00Z', lastUsedAt: '2026-12-17T11:59:00Z' } }, undefined, now)
-        expect(s.talks).toEqual({ ok: true, line: 'Muse can talk to Rowboat (signed in) · last connected 1 min ago' })
     })
 
     it('warns when Muse stopped checking', () => {

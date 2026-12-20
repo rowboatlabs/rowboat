@@ -4,7 +4,7 @@ import { Hono } from 'hono';
 import { protectedResourceMetadata, wwwAuthenticate, type AuthDriver } from './auth.js';
 import { consentPageHtml } from './consent.js';
 import { webCors } from './cors.js';
-import { WATCH_CONNECTION, routes } from '@rowboat/spaces-protocol';
+import { routes } from '@rowboat/spaces-protocol';
 import { clearedSessionCookie, sessionCookie, sessionToken, type SessionCookieConfig } from './session.js';
 import type { OrgConfig, OrgDirectory } from './directory.js';
 import { HarborError } from './errors.js';
@@ -194,36 +194,6 @@ export function buildApexApp(deps: ApexDeps): Hono {
   });
 
   /** The caller's orgs on this deployment — what the app lists after sign-in. */
-  // Signing an agent in on the consent page (2026-12-20, Muse): the page is
-  // served here, the apex, so it asks here for the person's agents in every
-  // org, and links through that org's own service as that person.
-  app.get(routes.listSignInAgents.path, async (c) => {
-    const identity = await identityOf(c);
-    const agents: Array<{ orgId: string; orgName: string; agentId: string; displayName: string; agentKind?: string }> = [];
-    for (const row of await deps.directory.listOrgsForIdentity(identity.iss, identity.sub)) {
-      const org = await deps.directory.getById(row.id);
-      if (!org) continue;
-      const service = await deps.serviceFor(org);
-      const listing = await service.listAgents({ memberId: row.memberId }).catch(() => []);
-      for (const { agent } of listing) {
-        if (agent.ownerId !== row.memberId || agent.agentConnection !== WATCH_CONNECTION || agent.deactivatedAt || agent.removedAt) continue;
-        agents.push({ orgId: org.id, orgName: org.name, agentId: agent.id, displayName: agent.displayName, ...(agent.agentKind ? { agentKind: agent.agentKind } : {}) });
-      }
-    }
-    return c.json(routes.listSignInAgents.response.parse({ agents }));
-  });
-  app.put(routes.linkSignInAgent.path, async (c) => {
-    const identity = await identityOf(c);
-    const { orgId, agentId } = routes.linkSignInAgent.params.parse(c.req.param());
-    const input = routes.linkSignInAgent.request.safeParse(await c.req.json().catch(() => ({})));
-    if (!input.success) throw new HarborError('invalid_request', 'clientId is required');
-    const row = (await deps.directory.listOrgsForIdentity(identity.iss, identity.sub)).find((r) => r.id === orgId);
-    const org = row ? await deps.directory.getById(orgId) : undefined;
-    if (!row || !org) throw new HarborError('not_found', 'no such org');
-    await (await deps.serviceFor(org)).linkAgentOAuth({ memberId: row.memberId }, agentId, input.data.clientId);
-    return c.json({ ok: true });
-  });
-
   app.get('/v1/orgs', async (c) => {
     const identity = await identityOf(c);
     // One statement over the identity table, whatever the number of orgs on the deployment (2026-09-22).

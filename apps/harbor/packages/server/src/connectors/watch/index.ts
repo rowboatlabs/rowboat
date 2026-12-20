@@ -5,7 +5,8 @@ import type { ConnectorEnv, ConnectorPlatform, RunningConnector } from '../platf
 // The watch connector (2026-12-17, Muse as an agent): Muse can't be called,
 // so it checks its agent's signal (core/agents.ts) and reads its work through
 // /mcp on its own key. Harbor calls no one. This connector only keeps threads
-// moving: work no check picks up fails after PICKUP_MS, and work whose run
+// moving: work no check picks up, or that a check claimed and Muse never
+// reported on, fails after PICKUP_MS, and work whose run
 // went quiet fails after QUIET_MS, each with a line that says why. It has no
 // presence: an agent Harbor runs a connector for shows neither online nor
 // offline, and the agent's page says when it last checked instead.
@@ -48,6 +49,9 @@ function startSweeping(env: ConnectorEnv, opts: { tickMs?: number; pickupMs?: nu
       if (stopped) return;
       if (invocation.state === 'pending' && now - Date.parse(invocation.createdAt) > pickupMs) {
         await env.service.failPendingInvocation(env.ctx, invocation.id, WATCH_WORDS.unclaimed).catch(() => undefined);
+      } else if (invocation.state === 'working' && !invocation.activity && now - Date.parse(invocation.updatedAt) > pickupMs) {
+        // Claimed when the check saw it (2026-12-21) and never reported on since: Muse never woke for it.
+        await env.service.updateInvocation(env.ctx, invocation.id, { state: 'failed', error: WATCH_WORDS.unclaimed }).catch(() => undefined);
       } else if (invocation.state === 'working' && now - Date.parse(invocation.updatedAt) > quietMs) {
         await env.service.updateInvocation(env.ctx, invocation.id, { state: 'failed', error: WATCH_WORDS.quiet }).catch(() => undefined);
       }
