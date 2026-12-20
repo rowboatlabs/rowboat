@@ -17,6 +17,7 @@ import { spaces } from '@x/shared';
 
 import { ChatMarkdown } from '@/components/markdown';
 import { MessageLinkPreviews } from '@/components/link-preview-card';
+import { readPreviewsVia } from '@/lib/spaces/link-preview';
 import { MessageLinkCards } from '@/components/message-link';
 import { SpaceBlobImage, parseBlobLink } from '@/components/space-blob-image';
 import { DayHeader, MessageActionSheet, MessageBody, MEMBER_HREF, MessageRow, SessionPill, dayKey, applyReaction, chipMentions, fileLinkRule, nameFileLinks, parseAssetLink } from '@/components/space-message';
@@ -113,6 +114,8 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
   const headerHeight = useHeaderHeight() * (process.env.EXPO_OS === 'android' ? 0 : 1);
   const account = useSpacesAccount();
   const client = useOrgClient(org);
+  // Link cards read through Harbor first (lib/spaces/link-preview.ts).
+  useEffect(() => readPreviewsVia(client), [client]);
 
   // Paint from cache synchronously when we can (stream-seeded root, or a
   // thread opened earlier this session); the fetch below replaces it. The
