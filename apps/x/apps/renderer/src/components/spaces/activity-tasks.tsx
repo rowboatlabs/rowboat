@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { ListTodo, MessageSquare } from 'lucide-react'
+import { ChevronLeft, ChevronRight, ListTodo, MessageSquare } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import type { OrgWithSpaces } from '@/hooks/use-spaces'
 import { useSpaceNames } from '@/hooks/use-spaces'
 import { useOrgRoster, useSpaceRosters } from '@/hooks/use-space-members'
-import { Button } from '@/components/kit/button'
-import { EmptyState, LoadingState, Page } from '@/components/kit/page'
+import { Button, IconButton } from '@/components/kit/button'
+import { EmptyState, LoadingState, Page, SectionTitle } from '@/components/kit/page'
 import { Segmented } from '@/components/kit/segmented'
 import { SpaceMembersProvider, SpaceProfilesProvider } from '@/components/spaces/member-text'
 import { SpaceRefsProvider } from '@/components/spaces/space-nav'
@@ -15,7 +15,8 @@ import { LAYOUTS, LAYOUT_KEY, store, storedLayout, type TasksLayout } from '@/co
 import { TaskView } from '@/components/spaces/task-view'
 import { TaskViews } from '@/components/spaces/task-views'
 import { memberLabel } from '@/lib/spaces-direct'
-import { useAllTasks, useMyTasks, type TaskScope } from '@/lib/spaces-my-tasks'
+import { readFinishedFrom, useAllTasks, useMyTasks, type TaskScope } from '@/lib/spaces-my-tasks'
+import { TASK_PERIODS, periodRange, periodTitle, shiftPeriod, taskInPeriod, type TaskPeriod } from '@/lib/spaces-task-period'
 import { useLatestTasks, useTaskRefs } from '@/lib/spaces-tasks'
 
 /**
@@ -38,6 +39,11 @@ import { useLatestTasks, useTaskRefs } from '@/lib/spaces-tasks'
  * Mine is what is yours to do or to review, as a space's Mine is. Harbor decides both lists (myTasks, allTasks); finished tasks come
  * for the last FINISHED_DAYS (lib/spaces-my-tasks.ts).
  *
+ * All | Month | Week | Day (2026-12-20, Arjun: "add week, month, day option
+ * just like calendar"), with the calendar's Today and arrows: a period shows
+ * what was finished in it and what stood open (lib/spaces-task-period.ts).
+ * All, every period at once, is where the tab opens.
+ *
  * Not here: New task, which needs a space picked first; it is one click away
  * in the space's own tab. A task's thread is drawn by a space's pane, so the
  * sheet links to it instead of holding it.
@@ -51,6 +57,17 @@ function storedScope(): TaskScope {
     try {
         return localStorage.getItem(SCOPE_KEY) === 'mine' ? 'mine' : 'all'
     } catch { /* storage is off: Everyone */ }
+    return 'all'
+}
+
+/** All, or the last period kind chosen, kept on the device. The period itself is not: the tab opens on today's. */
+const PERIOD_KEY = 'rowboat:spaces:activity-tasks-period'
+
+function storedPeriod(): TaskPeriod {
+    try {
+        const stored = localStorage.getItem(PERIOD_KEY)
+        if (TASK_PERIODS.some((p) => p.value === stored)) return stored as TaskPeriod
+    } catch { /* storage is off: All */ }
     return 'all'
 }
 
@@ -72,6 +89,10 @@ export function ActivityTasks({ org, active = true, tabs, onOpenTask, onOpenThre
     const [scope, setScope] = useState<TaskScope>(storedScope)
     const [layout, setLayout] = useState<TasksLayout>(storedLayout)
     const [open, setOpen] = useState<spaces.TaskRef | null>(null)
+    const [period, setPeriod] = useState<TaskPeriod>(storedPeriod)
+    /** A moment in the period shown. */
+    const [at, setAt] = useState(() => new Date())
+    const range = useMemo(() => periodRange(period, at), [period, at])
     const mine = useMyTasks(active ? org.id : null)
     const all = useAllTasks(active ? org.id : null)
     const refs = useTaskRefs(org.id)
@@ -85,7 +106,12 @@ export function ActivityTasks({ org, active = true, tabs, onOpenTask, onOpenThre
     // Each as the store has it now, so a card moved here, or by anyone, moves at once.
     const tasks = useLatestTasks(org.id, listed)
     // Mine: what is yours to do or to check, as a space's Mine is.
-    const shown = useMemo(() => (scope === 'mine' ? tasks.filter((t) => t.assignee === selfId || t.reviewer === selfId) : tasks), [tasks, scope, selfId])
+    const whose = useMemo(() => (scope === 'mine' ? tasks.filter((t) => t.assignee === selfId || t.reviewer === selfId) : tasks), [tasks, scope, selfId])
+    const shown = useMemo(() => (range ? whose.filter((t) => taskInPeriod(t, range)) : whose), [whose, range])
+    // A period before what the list holds of finished tasks: ask for them from its start.
+    useEffect(() => {
+        if (active && range) readFinishedFrom(org.id, range.start)
+    }, [active, org.id, range])
     const loaded = all.loaded && mine.loaded
 
     const rooms = useMemo(() => new Map([...org.spaces, ...org.directs].map((s) => [s.id, s])), [org.spaces, org.directs])
@@ -113,6 +139,10 @@ export function ActivityTasks({ org, active = true, tabs, onOpenTask, onOpenThre
         try { localStorage.setItem(SCOPE_KEY, next) } catch { /* storage is off: the choice lasts the session */ }
     }
     // The space tabs' own key: someone who reads tasks as a list opens every page of them as a list.
+    const choosePeriod = (next: TaskPeriod) => {
+        setPeriod(next)
+        try { localStorage.setItem(PERIOD_KEY, next) } catch { /* storage is off: the choice lasts the session */ }
+    }
     const chooseLayout = (next: TasksLayout) => { setLayout(next); store(LAYOUT_KEY, next) }
 
     // Escape closes the sheet, unless something on top of it (a dialog, a menu, a picker) is what Escape is for.
@@ -144,13 +174,25 @@ export function ActivityTasks({ org, active = true, tabs, onOpenTask, onOpenThre
                                 : 'The tasks that are yours to do or to review, in every space you are in.'}
                             toolbar={<>
                                 <Segmented label="Whose tasks" value={scope} onChange={chooseScope} options={[{ value: 'all', label: 'Everyone' }, { value: 'mine', label: 'Mine' }]} />
+                                {range && <>
+                                    <Button variant="outline" size="sm" onClick={() => setAt(new Date())}>Today</Button>
+                                    <div className="flex items-center">
+                                        <IconButton variant="ghost" size="lg" label="Previous" onClick={() => setAt((now) => shiftPeriod(period, now, -1))}><ChevronLeft className="size-[18px]" /></IconButton>
+                                        <IconButton variant="ghost" size="lg" label="Next" onClick={() => setAt((now) => shiftPeriod(period, now, 1))}><ChevronRight className="size-[18px]" /></IconButton>
+                                    </div>
+                                    <SectionTitle aria-live="polite" className="truncate">{periodTitle(period, range)}</SectionTitle>
+                                </>}
                                 <div className="min-w-0 flex-1" />
+                                <Segmented label="Period" value={period} options={TASK_PERIODS} onChange={choosePeriod} />
                                 <Segmented label="Layout" value={layout} options={LAYOUTS} onChange={chooseLayout} />
                             </>}
                             body={layout === 'board' && loaded && shown.length > 0 ? 'fill' : 'scroll'}>
                             {!loaded && <LoadingState />}
                             {loaded && shown.length === 0
-                                ? <EmptyState icon={<ListTodo />} title={EMPTY[scope].title}>{EMPTY[scope].body}</EmptyState>
+                                ? (range && whose.length > 0
+                                    // Something to show, but not in this period: say that, not that there are no tasks.
+                                    ? <EmptyState icon={<ListTodo />} title={`Nothing in ${periodTitle(period, range)}`}>No task was open or finished then. Try another period, or All.</EmptyState>
+                                    : <EmptyState icon={<ListTodo />} title={EMPTY[scope].title}>{EMPTY[scope].body}</EmptyState>)
                                 : loaded && (
                                     // `mine` is for a space's own empty lines; here an empty page has said so already.
                                     <TaskViews layout={layout} tasks={shown} refs={refs} mine={false} selectedId={open?.taskId} mayWrite={mayWrite}

@@ -9,7 +9,7 @@ const feeds = vi.hoisted(() => ({ listeners: [] as Array<(event: unknown) => voi
 vi.mock('@/lib/spaces-feed', () => ({ subscribeSpacesFeed: (listener: (event: unknown) => void) => { feeds.listeners.push(listener); return () => {} } }))
 vi.mock('@/lib/spaces-access', () => ({ canActInSpace: () => true, isSpaceArchived: () => false }))
 
-import { FINISHED_DAYS, resetMyTasks, useAllTasks, useMyTasks } from './spaces-my-tasks'
+import { FINISHED_DAYS, readFinishedFrom, resetMyTasks, useAllTasks, useMyTasks } from './spaces-my-tasks'
 import { noteTasks, resetTaskStore, useKnownTask, useLatestTasks, useTaskRefs } from './spaces-tasks'
 
 const task = (id: string, spaceId = 'S1', patch: Partial<spaces.Task> = {}): spaces.Task => ({
@@ -77,6 +77,24 @@ describe('useMyTasks', () => {
         act(() => emit({ kind: 'event', spaceId: 'S2', event: { type: 'task', task: task('theirs', 'S2'), action: 'updated', by: { memberId: 'gagan', actingMode: 'direct' } } }))
         await act(async () => { await vi.advanceTimersByTimeAsync(600) })
         expect((invoke.mock.calls as unknown as string[][]).map((call) => call[0]).sort()).toEqual(['spaces:allTasks', 'spaces:myTasks'])
+    })
+
+    it('going back to an older period asks for finished tasks from its start, and never narrows again', async () => {
+        answer = { tasks: [], refs: [] }
+        const { result } = renderHook(() => useAllTasks('org-a'))
+        await waitFor(() => expect(result.current.loaded).toBe(true))
+        const sinceOf = () => (invoke.mock.calls as unknown as Array<[string, { finishedSince?: string }]>).filter(([channel]) => channel === 'spaces:allTasks').pop()![1].finishedSince
+        invoke.mockClear()
+        // Within what is already held: nothing is asked.
+        act(() => readFinishedFrom('org-a', new Date()))
+        expect(invoke).not.toHaveBeenCalled()
+        const old = new Date(2025, 0, 1)
+        act(() => readFinishedFrom('org-a', old))
+        await waitFor(() => expect(invoke).toHaveBeenCalledTimes(1))
+        expect(sinceOf()).toBe(old.toISOString())
+        act(() => readFinishedFrom('org-a', new Date(2026, 0, 1)))
+        await act(async () => { await vi.advanceTimersByTimeAsync(10) })
+        expect(invoke).toHaveBeenCalledTimes(1)
     })
 
     it('is an empty list, never an error, against a Harbor with no such route', async () => {

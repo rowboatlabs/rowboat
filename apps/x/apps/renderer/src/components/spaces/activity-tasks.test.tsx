@@ -3,11 +3,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { spaces } from '@x/shared'
 import type { OrgWithSpaces } from '@/hooks/use-spaces'
 
+const readFinishedFrom = vi.hoisted(() => vi.fn())
 const lists = vi.hoisted(() => ({ mine: { tasks: [] as unknown[], loaded: true }, all: { tasks: [] as unknown[], loaded: true } }))
 vi.mock('@/components/kit/toast', () => import('@/test/toast'))
 vi.mock('@/lib/spaces-feed', () => ({ subscribeSpacesFeed: () => () => {} }))
 vi.mock('@/lib/spaces-access', () => ({ canActInSpace: () => true, isSpaceArchived: () => false }))
-vi.mock('@/lib/spaces-my-tasks', async (orig) => ({ ...(await orig<typeof import('@/lib/spaces-my-tasks')>()), useMyTasks: () => lists.mine, useAllTasks: () => lists.all }))
+vi.mock('@/lib/spaces-my-tasks', async (orig) => ({ ...(await orig<typeof import('@/lib/spaces-my-tasks')>()), useMyTasks: () => lists.mine, useAllTasks: () => lists.all, readFinishedFrom }))
 vi.mock('@/hooks/use-spaces', () => ({ useSpaceLive: () => {}, useSpaceNames: () => new Map([['S1', 'launch'], ['S2', 'docs'], ['D1', 'Gagan']]) }))
 const roster = vi.hoisted(() => [{ id: 'me', displayName: 'Arjun', kind: 'human', role: 'member' }, { id: 'gagan', displayName: 'Gagan', kind: 'human', role: 'member' }])
 vi.mock('@/hooks/use-space-members', () => ({
@@ -135,6 +136,50 @@ describe('Activity tasks', () => {
         expect(onOpenThread).toHaveBeenCalledWith('S2', 'ROOT')
         fireEvent.keyDown(document.body, { key: 'Escape' })
         expect(screen.queryByTestId('task-view')).toBeNull()
+    })
+
+    it('narrows to a day, a week or a month, with the calendar’s Today and arrows: what was finished then, and what stood open', () => {
+        vi.useFakeTimers({ toFake: ['Date'] })
+        vi.setSystemTime(new Date(2026, 11, 23, 12))
+        try {
+            const day = (d: number) => new Date(2026, 11, d, 12).toISOString()
+            const thisWeek = task('w', 'S1', { status: 'done', assignee: 'gagan', finishedAt: day(22) })
+            const lastWeek = task('l', 'S1', { status: 'done', assignee: 'gagan', finishedAt: day(15) })
+            const standing = task('o', 'S2', { status: 'open', assignee: undefined, createdAt: day(2) })
+            const newer = task('y', 'S2', { status: 'open', assignee: undefined, createdAt: day(21) })
+            lists.all = { loaded: true, tasks: [thisWeek, lastWeek, standing, newer] }
+            const { unmount } = mount()
+            // All: no arrows, everything.
+            expect(screen.getByRole('button', { name: 'All', pressed: true })).toBeInTheDocument()
+            expect(screen.queryByRole('button', { name: 'Today' })).toBeNull()
+            expect(titles(column('Done'))).toEqual(['Task w', 'Task l'])
+
+            fireEvent.click(screen.getByRole('button', { name: 'Week' }))
+            expect(screen.getByRole('heading', { name: 'Dec 20 – 26, 2026' })).toBeInTheDocument()
+            expect(titles(column('Done'))).toEqual(['Task w'])
+            expect(titles(column('Open'))).toEqual(['Task o', 'Task y'])
+
+            fireEvent.click(screen.getByRole('button', { name: 'Previous' }))
+            expect(screen.getByRole('heading', { name: 'Dec 13 – 19, 2026' })).toBeInTheDocument()
+            expect(titles(column('Done'))).toEqual(['Task l'])
+            // Asked for after that week: not there to do yet.
+            expect(titles(column('Open'))).toEqual(['Task o'])
+            // A period older than what the list holds of finished tasks is asked for from its start.
+            fireEvent.click(screen.getByRole('button', { name: 'Month' }))
+            fireEvent.click(screen.getByRole('button', { name: 'Previous' }))
+            expect(readFinishedFrom).toHaveBeenLastCalledWith('org', new Date(2026, 10, 1))
+            expect(screen.getByText('Nothing in November 2026')).toBeInTheDocument()
+
+            fireEvent.click(screen.getByRole('button', { name: 'Today' }))
+            expect(screen.getByRole('heading', { name: 'December 2026' })).toBeInTheDocument()
+            // The kind of period is kept on the device; the tab opens on today's.
+            unmount()
+            mount()
+            expect(screen.getByRole('button', { name: 'Month', pressed: true })).toBeInTheDocument()
+            expect(screen.getByRole('heading', { name: 'December 2026' })).toBeInTheDocument()
+        } finally {
+            vi.useRealTimers()
+        }
     })
 
     it('says so when nothing is waiting, and waits while it loads', () => {

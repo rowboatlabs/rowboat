@@ -25,9 +25,12 @@ export type TaskScope = 'mine' | 'all'
  * every task ever closed. Older ones are in their own space's Tasks tab.
  */
 export const FINISHED_DAYS = 30
-/** The start of the day FINISHED_DAYS ago, on this device's clock. */
-function finishedSince(now = new Date()): string {
-    return new Date(now.getFullYear(), now.getMonth(), now.getDate() - FINISHED_DAYS).toISOString()
+/** How much further back an org's finished tasks were asked for: the start of an older period the reader went to (`readFinishedFrom`). */
+const earlier = new Map<string, number>()
+/** The start of the day FINISHED_DAYS ago, on this device's clock, or the older moment the reader went back to. */
+function finishedSince(orgId: string, now = new Date()): string {
+    const usual = new Date(now.getFullYear(), now.getMonth(), now.getDate() - FINISHED_DAYS).getTime()
+    return new Date(Math.min(usual, earlier.get(orgId) ?? usual)).toISOString()
 }
 const keyOf = (scope: TaskScope, orgId: string): string => `${scope}:${orgId}`
 const orgOf = (key: string): string => key.slice(key.indexOf(':') + 1)
@@ -52,7 +55,7 @@ function refresh(scope: TaskScope, orgId: string): Promise<void> {
     const running = inFlight.get(key)
     if (running) return running
     const run = (scope === 'all'
-        ? window.ipc.invoke('spaces:allTasks', { orgId, finishedSince: finishedSince() })
+        ? window.ipc.invoke('spaces:allTasks', { orgId, finishedSince: finishedSince(orgId) })
         : window.ipc.invoke('spaces:myTasks', { orgId }))
         .then(({ tasks, refs }) => {
             noteTasks(orgId, tasks)
@@ -73,6 +76,20 @@ function refresh(scope: TaskScope, orgId: string): Promise<void> {
 }
 
 export const refreshMyTasks = (orgId: string): Promise<void> => refresh('mine', orgId)
+
+/**
+ * The reader went to a period that starts before what Everyone's list holds
+ * (2026-12-20, the Tasks tab's Day | Week | Month): ask again from there, so
+ * that period's Done is what was finished in it and not an empty column.
+ * Going back only ever widens the read; it stays wide for the session.
+ */
+export function readFinishedFrom(orgId: string, from: Date): void {
+    const usual = Date.parse(finishedSince(orgId))
+    if (from.getTime() >= usual) return
+    earlier.set(orgId, from.getTime())
+    // A read on its way was asked with the old start: ask again once it lands.
+    void (inFlight.get(keyOf('all', orgId)) ?? Promise.resolve()).then(() => refresh('all', orgId))
+}
 
 /** Every list of the org that has been asked for is asked again, once for a burst. */
 function refreshSoon(orgId: string): void {
@@ -130,6 +147,7 @@ export function useAllTasks(orgId: string | null | undefined): Entry {
 /** Forget everything: tests, and nothing else. */
 export function resetMyTasks(): void {
     entries.clear()
+    earlier.clear()
     inFlight.clear()
     for (const timer of pending.values()) clearTimeout(timer)
     pending.clear()
