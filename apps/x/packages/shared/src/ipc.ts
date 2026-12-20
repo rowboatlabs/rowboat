@@ -4241,6 +4241,24 @@ export const ipcSchemas = {
     req: z.object({ orgId: z.string(), invitePolicy: z.enum(['members', 'admins']) }),
     res: z.object({ settings: z.custom<SpacesTypes.OrgSettings>() }),
   },
+  // The org's own OpenRouter key (2026-12-20, harbor spec §8 The space agent): admin only.
+  // The key goes up once and never comes back: what is read is its last characters and the model.
+  'spaces:getOrgModelKey': {
+    req: z.object({ orgId: z.string() }),
+    res: z.object({ modelKey: z.custom<SpacesTypes.OrgModelKey>().optional() }),
+  },
+  'spaces:setOrgModelKey': {
+    req: z.object({ orgId: z.string(), key: z.string().optional(), model: z.string().optional() }),
+    res: z.object({ modelKey: z.custom<SpacesTypes.OrgModelKey>() }),
+  },
+  'spaces:clearOrgModelKey': {
+    req: z.object({ orgId: z.string() }),
+    res: z.object({}),
+  },
+  'spaces:listOrgModels': {
+    req: z.object({ orgId: z.string() }),
+    res: z.object({ models: z.array(z.custom<SpacesTypes.OrgModel>()) }),
+  },
   // Ro on or off for the org (2026-10-30, harbor spec §8 Jev): admin only.
   // Default spaces (2026-10-19, harbor setDefaultSpace): admin only, open
   // spaces only. Everyone an invite admits joins every default.

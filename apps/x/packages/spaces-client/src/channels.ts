@@ -24,6 +24,7 @@ export type HarborChannel =
   | 'spaces:listSpaces' | 'spaces:browseSpaces' | 'spaces:joinSpace' | 'spaces:createSpace' | 'spaces:renameSpace'
   | 'spaces:archiveSpace' | 'spaces:unarchiveSpace' | 'spaces:deleteSpace' | 'spaces:setSpaceVisibility' | 'spaces:setDefaultSpace'
   | 'spaces:removeMember' | 'spaces:removeOrgMember' | 'spaces:setMemberRole' | 'spaces:setMemberGuest' | 'spaces:getOrgSettings' | 'spaces:setInvitePolicy' | 'spaces:deleteAgent'
+  | 'spaces:getOrgModelKey' | 'spaces:setOrgModelKey' | 'spaces:clearOrgModelKey' | 'spaces:listOrgModels'
   | 'spaces:addMembers' | 'spaces:openDirect' | 'spaces:listMembers' | 'spaces:listOrgMembers'
   | 'spaces:listAgents' | 'spaces:addAgent' | 'spaces:setAgentCredential' | 'spaces:testAgentCredential' | 'spaces:setAgentHook' | 'spaces:clearAgentHook'
   | 'spaces:createAgentKey' | 'spaces:revokeAgentKey' | 'spaces:renameAgent' | 'spaces:setAgentPersonal' | 'spaces:setAgentSuper' | 'spaces:setupInstances' | 'spaces:createSetupInstance' | 'spaces:setAgentProfile'
@@ -213,6 +214,24 @@ export function harborChannelHandlers({ getClient, getLive, subscriptions, emit,
 
     'spaces:setInvitePolicy': async (args) => ({
       settings: await getClient(args.orgId).setInvitePolicy(args.invitePolicy),
+    }),
+
+    'spaces:getOrgModelKey': async (args) => {
+      const modelKey = await getClient(args.orgId).getOrgModelKey();
+      return modelKey ? { modelKey } : {};
+    },
+    'spaces:setOrgModelKey': async (args) => ({
+      modelKey: await getClient(args.orgId).setOrgModelKey({
+        ...(args.key !== undefined ? { key: args.key } : {}),
+        ...(args.model !== undefined ? { model: args.model } : {}),
+      }),
+    }),
+    'spaces:clearOrgModelKey': async (args) => {
+      await getClient(args.orgId).clearOrgModelKey();
+      return {};
+    },
+    'spaces:listOrgModels': async (args) => ({
+      models: await getClient(args.orgId).listOrgModels(),
     }),
 
 

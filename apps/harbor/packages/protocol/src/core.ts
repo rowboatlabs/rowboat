@@ -158,6 +158,26 @@ export const OrgSettings = z.object({
 export type OrgSettings = z.infer<typeof OrgSettings>;
 
 /**
+ * The org's own model key (spec §8 The space agent, 2026-12-20, Arjun: "each
+ * org can set its own OpenRouter key"): while one is set, the space agents'
+ * model calls go to OpenRouter on it, on `model`, and not to Rowboat's
+ * gateway. The key itself is never on the wire again: `keyHint` is its last
+ * four characters.
+ */
+export const OrgModelKey = z.object({
+  provider: z.literal('openrouter'),
+  keyHint: z.string(),
+  model: z.string(),
+  setBy: MemberId,
+  setAt: z.string(),
+});
+export type OrgModelKey = z.infer<typeof OrgModelKey>;
+
+/** A model the org's key reaches that can call tools, as OpenRouter names it. */
+export const OrgModel = z.object({ id: z.string(), name: z.string() });
+export type OrgModel = z.infer<typeof OrgModel>;
+
+/**
  * Edit your own profile (spec §4 Member profile; built 2026-10-19): a field
  * left out is left alone. Both are trimmed; a name must keep a character, and
  * an empty title clears it. The avatar has its own byte route.

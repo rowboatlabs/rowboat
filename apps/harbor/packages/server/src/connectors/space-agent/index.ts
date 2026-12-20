@@ -12,7 +12,7 @@ import { monotonicFactory } from 'ulid';
 import { HarborError } from '../../errors.js';
 import type { Store } from '../../store.js';
 import type { ConnectorEnv, ConnectorPlatform, RunningConnector } from '../platforms.js';
-import type { SpaceAgentModels, WebSearchRequest } from './models.js';
+import { ownKeyModels, type SpaceAgentModels, type WebSearchRequest } from './models.js';
 import type { WakeUpOutcome } from './wake-ups.js';
 import { requestMessage, systemPrompt, wakeMessage } from './prompt.js';
 import { spaceAgentTools } from './tools.js';
@@ -174,7 +174,7 @@ class SpaceAgentConnector implements RunningConnector {
 
     let lastActivity = 0;
     const chained = record.lastTurnId && (record.chained ?? 0) < MAX_CHAINED_TURNS;
-    const { turnId, outcome } = await this.turn(scene, {
+    const { turnId, outcome, ownKey } = await this.turn(scene, {
       threadRootId,
       input: requestMessage({ invocation, agentId: scene.agent.id, context, names, now: new Date().toISOString() }),
       ...(chained ? { previousTurnId: record.lastTurnId! } : {}),
@@ -199,7 +199,7 @@ class SpaceAgentConnector implements RunningConnector {
       await this.quietly(() => env.service.updateInvocation(env.ctx, invocation.id, { state: 'cancelled' }), undefined);
       return;
     }
-    if (outcome.status === 'failed') return this.fail(invocation, failureLine(outcome.error, outcome.code));
+    if (outcome.status === 'failed') return this.fail(invocation, failureLine(outcome.error, outcome.code, ownKey));
     // Suspended: no tool of this agent waits on a person inside the loop, so this is not expected.
     return this.fail(invocation, 'I stopped waiting on something I cannot ask for here. Mention me again.');
   }
@@ -236,11 +236,15 @@ class SpaceAgentConnector implements RunningConnector {
   private async turn(
     scene: Scene,
     input: { threadRootId?: string; input: string; previousTurnId?: string; activity(line: string): void; signal: AbortSignal },
-  ): Promise<{ turnId: string; outcome: Awaited<ReturnType<TurnRuntime['advanceTurn']>['outcome']> }> {
+  ): Promise<{ turnId: string; outcome: Awaited<ReturnType<TurnRuntime['advanceTurn']>['outcome']>; ownKey: boolean }> {
     const { env } = this;
     const { space, members, connections, owner, agent, visiting, reporting } = scene;
     const repo = new StoreTurnRepo(this.store, space.id);
     const credential = await env.credential().catch(() => undefined);
+    // The org's own key (2026-12-20, core/model-key.ts), read as the turn starts: with one, the model calls are
+    // OpenRouter's on it, and the gateway is asked for nothing but web search, which stays on the agent's own key.
+    const orgModel = await env.service.orgModelForTurn();
+    const own = orgModel ? ownKeyModels({ baseUrl: orgModel.baseUrl, apiKey: orgModel.key, model: orgModel.model }) : undefined;
     const search = this.models.search?.bind(this.models);
     const tools = spaceAgentTools({
       env,
@@ -261,11 +265,11 @@ class SpaceAgentConnector implements RunningConnector {
         resolve: async () => ({
           agentId: agent.id,
           systemPrompt: systemPrompt({ agent, space, orgName: env.service.org.name, members, connections, ...(owner ? { owner } : {}), webSearch: search !== undefined, ...(visiting ? { visiting } : {}), ...(reporting ? { reporting } : {}) }),
-          model: this.models.descriptor,
+          model: own?.descriptor ?? this.models.descriptor,
           tools: tools.descriptors,
         }),
       },
-      modelRegistry: this.models.registry(credential),
+      modelRegistry: own?.registry ?? this.models.registry(credential),
       toolRegistry: tools.registry,
       // Harbor keeps no compacted context: the chain is cut instead (MAX_CHAINED_TURNS).
       // Older turns' large tool results are trimmed on the way in (2026-12-17; by opencode's rule since 2026-12-18).
@@ -298,7 +302,7 @@ class SpaceAgentConnector implements RunningConnector {
       const { error, ...stats } = turnContextStats(reduceTurn(await repo.read(turnId)));
       env.log('turn', { spaceId: space.id, turnId, ...stats, ...(error ? { error: error.slice(0, 200) } : {}) });
     }, undefined);
-    return { turnId, outcome };
+    return { turnId, outcome, ownKey: own !== undefined };
   }
 
   /**
@@ -318,7 +322,7 @@ class SpaceAgentConnector implements RunningConnector {
       const scene = await this.scene(entry.spaceId);
       if (!scene) return { status: 'cancelled' };
       const names = new Map(scene.members.map((m) => [m.id, m.displayName]));
-      const { turnId, outcome } = await this.turn(scene, {
+      const { turnId, outcome, ownKey } = await this.turn(scene, {
         input: wakeMessage({ entry, names, now: new Date().toISOString() }),
         activity: () => {},
         signal: abort.signal,
@@ -326,7 +330,7 @@ class SpaceAgentConnector implements RunningConnector {
       if (outcome.status === 'completed') return { status: 'completed', turnId };
       // Stopped by the run's timeout, not by Harbor closing: that is a failure, tried again.
       if (outcome.status === 'cancelled') return signal.aborted ? { status: 'failed', turnId, error: 'I stopped: this took longer than a wake-up may.' } : { status: 'cancelled', turnId };
-      if (outcome.status === 'failed') return { status: 'failed', turnId, error: failureLine(outcome.error, outcome.code) };
+      if (outcome.status === 'failed') return { status: 'failed', turnId, error: failureLine(outcome.error, outcome.code, ownKey) };
       return { status: 'failed', turnId, error: 'I stopped waiting on something I cannot ask for on a wake-up.' };
     } finally {
       signal.removeEventListener('abort', stop);
@@ -365,9 +369,15 @@ class SpaceAgentConnector implements RunningConnector {
   }
 }
 
-/** A failure in words for the thread: the gateway's refusal for credits says so. */
-function failureLine(error: string, code: string | undefined): string {
-  if (/402|credit|insufficient/i.test(error)) return 'I could not run: the Rowboat account this agent bills to is out of credits.';
+/**
+ * A failure in words for the thread: the gateway's refusal for credits says so. On the org's own key
+ * (2026-12-20) the same refusals are OpenRouter's, about the org's account, and say who can put them right.
+ */
+function failureLine(error: string, code: string | undefined, ownKey = false): string {
+  if (ownKey && /401|403|unauthorized|user not found|invalid.*key|no auth/i.test(error)) return 'I could not run: OpenRouter refused this org’s key. An admin can replace it in the org’s settings.';
+  if (/402|credit|insufficient/i.test(error)) {
+    return ownKey ? 'I could not run: this org’s OpenRouter account is out of credits.' : 'I could not run: the Rowboat account this agent bills to is out of credits.';
+  }
   if (code === MODEL_CALL_LIMIT_ERROR_CODE) return 'I stopped: this took more steps than I am allowed in one turn. Ask me to carry on.';
   return `I could not finish: ${error}`.slice(0, 1000);
 }

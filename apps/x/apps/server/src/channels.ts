@@ -327,6 +327,10 @@ export const RPC_CHANNELS = [
   'spaces:setMemberGuest',
   'spaces:getOrgSettings',
   'spaces:setInvitePolicy',
+  'spaces:getOrgModelKey',
+  'spaces:setOrgModelKey',
+  'spaces:clearOrgModelKey',
+  'spaces:listOrgModels',
 
   'spaces:openDirect',
   'spaces:listMembers',

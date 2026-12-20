@@ -47,6 +47,7 @@ import {
   type ThreadSearchRow,
   type Store,
   type StoredAgentCredential,
+  type StoredOrgModelKey,
   StoredAgentHosting,
   type StoredAgentHook,
   type StoredAgentKey,
@@ -961,6 +962,28 @@ export class PgStore implements Store {
        on conflict (org_id) do update set invite_policy = excluded.invite_policy, set_by = excluded.set_by, set_at = excluded.set_at`,
       [this.orgId, policy, by, at],
     );
+  }
+
+  async getOrgModelKey(): Promise<StoredOrgModelKey | undefined> {
+    const rows = await this.sql.query<{ provider: 'openrouter'; sealed: string; hint: string; model: string; set_by: string; set_at: string }>(
+      'select provider, sealed, hint, model, set_by, set_at from org_model_keys where org_id = $1',
+      [this.orgId],
+    );
+    const r = rows[0];
+    return r ? { provider: r.provider, sealed: r.sealed, keyHint: r.hint, model: r.model, setBy: r.set_by, setAt: r.set_at } : undefined;
+  }
+
+  async putOrgModelKey(key: StoredOrgModelKey): Promise<void> {
+    await this.sql.query(
+      `insert into org_model_keys (org_id, provider, sealed, hint, model, set_by, set_at) values ($1, $2, $3, $4, $5, $6, $7)
+       on conflict (org_id) do update set provider = excluded.provider, sealed = excluded.sealed, hint = excluded.hint, model = excluded.model,
+         set_by = excluded.set_by, set_at = excluded.set_at`,
+      [this.orgId, key.provider, key.sealed, key.keyHint, key.model, key.setBy, key.setAt],
+    );
+  }
+
+  async deleteOrgModelKey(): Promise<void> {
+    await this.sql.query('delete from org_model_keys where org_id = $1', [this.orgId]);
   }
 
   // --- spaces ----------------------------------------------------------------
