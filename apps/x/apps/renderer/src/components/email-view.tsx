@@ -3792,10 +3792,18 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
       if (result.ok) {
         if (action.kind === 'archive') analytics.emailArchived()
         else if (action.kind === 'snooze') analytics.emailSnoozed()
+        // Mute was counted as a trash until 2026-12-20 (state-clash pass).
+        else if (action.kind === 'mute') analytics.emailMuted()
         else analytics.emailTrashed()
         removeThreadFromState(action.threadId)
         if (action.kind === 'snooze') void loadSnoozed()
-        if (action.kind === 'mute') void loadMuted()
+        // Core's muteThread also drops the thread's reminder and snooze
+        // (2026-12-20), so both lists reload and the wake timer forgets them.
+        if (action.kind === 'mute') {
+          void loadMuted()
+          void loadReminders()
+          void loadSnoozed()
+        }
         // Archive or delete is "done" with a reminder that came due; a waiting
         // one stays, as archiving right after sending is the usual way.
         else void window.ipc.invoke('gmail:clearReminder', { threadId: action.threadId, onlyIfDue: true }).catch(() => { /* Best effort: it can be dismissed by hand */ })
@@ -3817,7 +3825,7 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
         return next
       })
     }
-  }, [removeThreadFromState, loadSnoozed, loadMuted])
+  }, [removeThreadFromState, loadSnoozed, loadMuted, loadReminders])
 
   const commitThreadActionRef = useRef(commitThreadAction)
   useLayoutEffect(() => { commitThreadActionRef.current = commitThreadAction }, [commitThreadAction])
@@ -4888,11 +4896,12 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
     const present = new Set(visibleList.map((t) => t.threadId))
     setWarmThreadIds((prev) => pruneLru(prev, present))
     const timer = setTimeout(() => {
-      const targets = prefetchTargets(visibleList, focusedThreadId, selectedThreadId)
+      // Picked rows steer warming to where the batch lands (lib/email-prefetch).
+      const targets = prefetchTargets(visibleList, focusedThreadId, selectedThreadId, pickedIds)
       setWarmThreadIds((prev) => touchLru(prev, targets, MAX_WARM_THREADS))
     }, WARM_DEBOUNCE_MS)
     return () => clearTimeout(timer)
-  }, [visibleList, focusedThreadId, selectedThreadId, listMode])
+  }, [visibleList, focusedThreadId, selectedThreadId, listMode, pickedIds])
 
   // The Snoozed list loads on open and whenever the view is chosen. A timer
   // set for the soonest wake reloads the inbox then, so a woken thread shows

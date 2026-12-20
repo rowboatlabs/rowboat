@@ -190,6 +190,10 @@ export function emailReminderCleared(reason: 'dismissed' | 'removed') {
   posthog.capture('email_reminder_cleared', { reason })
 }
 
+export function emailMuted() {
+  posthog.capture('email_muted')
+}
+
 export function emailTrashed() {
   posthog.capture('email_trashed')
 }

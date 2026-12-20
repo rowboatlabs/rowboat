@@ -17,16 +17,25 @@ export const MAX_WARM_THREADS = 4
  * neighbours — the next row is where archive, snooze and trash auto-advance
  * to (neighbourAfterRemoval), the previous one when it is last. Nearest
  * first, no duplicates, never the open thread (it is mounted already).
+ *
+ * With rows picked (2026-12-20, multi-select warming): the picked rows are
+ * about to leave, so they are not worth a slot. What comes next is where a
+ * batch `e` / `#` / `h` lands instead: the row that opens when the open
+ * thread is in the pick (neighbourAfterBatch), and the row the cursor
+ * re-anchors on, which keeps its index in the list without the pick (the
+ * cursor effect in email-view). Those go first.
  */
 export function prefetchTargets<T extends { threadId: string }>(
   list: readonly T[],
   focusedId: string | null,
   selectedId: string | null,
+  picked: ReadonlySet<string> = EMPTY,
 ): string[] {
   const out: string[] = []
   const add = (id: string | undefined) => {
-    if (id && id !== selectedId && !out.includes(id)) out.push(id)
+    if (id && id !== selectedId && !picked.has(id) && !out.includes(id)) out.push(id)
   }
+  if (picked.size > 0) for (const id of batchLandingTargets(list, focusedId, selectedId, picked)) add(id)
   const around = (id: string | null) => {
     if (!id) return
     const index = list.findIndex((t) => t.threadId === id)
@@ -37,6 +46,40 @@ export function prefetchTargets<T extends { threadId: string }>(
   }
   around(selectedId)
   around(focusedId)
+  return out
+}
+
+const EMPTY: ReadonlySet<string> = new Set()
+
+/**
+ * Where a batch action on `picked` lands: the thread that opens after it (the
+ * first unpicked row after the open thread, else before, when the open thread
+ * is picked) and the row the cursor falls back to (same index in the list
+ * without the pick, clamped to its end). Open-thread target first.
+ */
+export function batchLandingTargets<T extends { threadId: string }>(
+  list: readonly T[],
+  focusedId: string | null,
+  selectedId: string | null,
+  picked: ReadonlySet<string>,
+): string[] {
+  const out: string[] = []
+  if (picked.size === 0) return out
+  if (selectedId && picked.has(selectedId)) {
+    const index = list.findIndex((t) => t.threadId === selectedId)
+    if (index >= 0) {
+      let next: string | undefined
+      for (let i = index + 1; i < list.length && !next; i++) if (!picked.has(list[i].threadId)) next = list[i].threadId
+      for (let i = index - 1; i >= 0 && !next; i--) if (!picked.has(list[i].threadId)) next = list[i].threadId
+      if (next) out.push(next)
+    }
+  }
+  const cursor = focusedId ? list.findIndex((t) => t.threadId === focusedId) : -1
+  if (cursor >= 0 && picked.has(focusedId!)) {
+    const remaining = list.filter((t) => !picked.has(t.threadId))
+    const landed = remaining[Math.min(cursor, remaining.length - 1)]?.threadId
+    if (landed && !out.includes(landed)) out.push(landed)
+  }
   return out
 }
 

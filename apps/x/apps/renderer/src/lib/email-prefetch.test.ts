@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MAX_WARM_THREADS, prefetchTargets, pruneLru, touchLru } from './email-prefetch'
+import { batchLandingTargets, MAX_WARM_THREADS, prefetchTargets, pruneLru, touchLru } from './email-prefetch'
 
 const list = ['a', 'b', 'c', 'd', 'e'].map((threadId) => ({ threadId }))
 
@@ -25,6 +25,34 @@ describe('prefetchTargets', () => {
   it('warms nothing for ids not in the list (a synced-away row) or an empty list', () => {
     expect(prefetchTargets(list, 'zz', null)).toEqual([])
     expect(prefetchTargets([], 'a', 'a')).toEqual([])
+  })
+})
+
+describe('prefetchTargets with rows picked (multi-select warming)', () => {
+  const picked = (...ids: string[]) => new Set(ids)
+
+  it('warms where the cursor lands after the batch, not the picked rows', () => {
+    // b and c picked, cursor on c (index 2): without them the list is a, d, e,
+    // and index 2 is e. d is c's unpicked neighbour.
+    expect(prefetchTargets(list, 'c', null, picked('b', 'c'))).toEqual(['e', 'd'])
+  })
+
+  it('warms the thread that opens after the batch when the open thread is picked', () => {
+    // b open and picked with c: auto-advance skips c and opens d.
+    expect(prefetchTargets(list, 'b', 'b', picked('b', 'c'))).toEqual(['d', 'a'])
+  })
+
+  it('falls back to the row before when the batch runs to the end', () => {
+    expect(batchLandingTargets(list, 'e', 'e', picked('d', 'e'))).toEqual(['c'])
+  })
+
+  it('is the plain targets when the pick is empty, and nothing when every row is picked', () => {
+    expect(prefetchTargets(list, 'c', null, picked())).toEqual(prefetchTargets(list, 'c', null))
+    expect(prefetchTargets(list, 'c', 'c', picked('a', 'b', 'c', 'd', 'e'))).toEqual([])
+  })
+
+  it('leaves the cursor target out when the cursor is not on a picked row (it does not move)', () => {
+    expect(batchLandingTargets(list, 'a', null, picked('c', 'd'))).toEqual([])
   })
 })
 
