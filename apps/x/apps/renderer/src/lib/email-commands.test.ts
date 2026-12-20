@@ -31,6 +31,17 @@ describe('emailCommands', () => {
     expect(cmds.find((c) => c.id === 'collapse-all')?.run).toEqual({ keys: [{ key: ':', shift: true }], in: 'list' })
   })
 
+  it('offers the contact drawer for a target, labelled by whether it is open, and not on a pick', () => {
+    const cmds = emailCommands({ ...base, hasTarget: true }, true)
+    const contact = cmds.find((c) => c.id === 'contact')
+    expect(contact?.label).toBe('Show contact details')
+    expect(contact?.run).toEqual({ keys: [{ key: 'I', shift: true }], in: 'list' })
+    expect(emailCommands({ ...base, hasTarget: true, contactOpen: true }, true).find((c) => c.id === 'contact')?.label).toBe('Hide contact details')
+    expect(ids({})).not.toContain('contact')
+    expect(ids({ hasTarget: true, picked: 2 })).not.toContain('contact')
+    expect(ids({ hasTarget: true, inDrafts: true })).not.toContain('contact')
+  })
+
   it('offers the attachment commands only for an open thread with files', () => {
     expect(ids({ hasTarget: true, threadOpen: true })).not.toContain('preview-attachments')
     const cmds = emailCommands({ ...base, hasTarget: true, threadOpen: true, threadAttachments: 3 }, false)

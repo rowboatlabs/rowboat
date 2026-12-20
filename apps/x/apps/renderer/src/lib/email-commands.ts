@@ -75,6 +75,8 @@ export interface EmailCommandContext {
   targetDomain?: string
   /** The search on screen: offers a split from it. */
   searchQuery?: string
+  /** The contact drawer (2026-12-20, Shift+I) is open: the label says hide. */
+  contactOpen?: boolean
 }
 
 const k = (key: string, extra: Omit<KeyStroke, 'key'> = {}): KeyStroke => ({ key, ...extra })
@@ -210,6 +212,14 @@ export function emailCommands(ctx: EmailCommandContext, isMac: boolean): EmailCo
     out.push({
       id: 'toggle-quotes', group: 'Read', label: 'Show / hide quoted text', keywords: ['quote', 'history', 'trimmed', 'wrote'],
       badge: [mod, "'"], run: list(k("'", { mod: true })),
+    })
+  }
+  // The contact drawer (2026-12-20, components/email-contact-drawer): the
+  // people on the open thread, or on the cursor row.
+  if (ctx.hasTarget && !ctx.inDrafts && picked === 0) {
+    out.push({
+      id: 'contact', group: 'Read', label: ctx.contactOpen ? 'Hide contact details' : 'Show contact details',
+      keywords: ['contact', 'person', 'people', 'sender', 'profile', 'history', 'info', 'who'], badge: ['Shift', 'I'], run: list(k('I', { shift: true })),
     })
   }
   // The attachment keys (lib/email-attachments, 2026-12-19).
