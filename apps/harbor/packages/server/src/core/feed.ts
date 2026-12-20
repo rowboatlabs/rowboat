@@ -206,7 +206,7 @@ export class Feed {
     const proposals = new Map<string, ChartProposal>();
     for (const p of await this.k.store.listChartProposalsByIds(spaceId, messages.flatMap((m) => (m.chartProposal ? [m.chartProposal.id] : [])))) proposals.set(p.id, p);
     // The link cards Harbor already has (2026-12-20), so a row lands at its final height.
-    const cards = (await this.cards?.forMessages(spaceId, messages)) ?? new Map<string, LinkPreview[]>();
+    const cards = (await this.cards?.forMessages(spaceId, messages, { backfill: true })) ?? new Map<string, LinkPreview[]>();
     return messages.map((m) => ({
       ...m,
       reactions: foldReactions(byMessage.get(m.id) ?? []),
