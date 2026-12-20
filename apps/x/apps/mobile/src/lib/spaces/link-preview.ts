@@ -1,5 +1,5 @@
-// OpenGraph unfurling for link cards (RN fetch has no CORS wall, so the phone
-// fetches pages directly). Reading a page or a post on X into a card is the
+// OpenGraph unfurling for link cards: from Harbor's cache when it has the card,
+// else the phone fetches the page itself (RN fetch has no CORS wall). Reading a page or a post on X into a card is the
 // protocol's (link-preview.ts, 2026-12-09), shared with the desktop and
 // Harbor. Failures are nulls, never errors: a card is decoration.
 
@@ -90,6 +90,17 @@ export function noteImageShape(rawUrl: string, shape: ImageShape): void {
   persistSoon();
 }
 
+// Harbor first (2026-12-20, #1449): it keeps the cards members asked for, so a
+// link someone already opened answers in ~100ms with ~600 bytes, where the
+// phone read up to 512KB of the page itself (~240KB for a pull request on
+// GitHub) over a cellular link. The page itself only when Harbor has no card.
+type Source = { linkPreview(url: string): Promise<LinkPreview | null> };
+let harbor: Source | undefined;
+/** The signed-in org whose Harbor reads cards for us; any org's will do. */
+export function readPreviewsVia(source: Source): void {
+  harbor = source;
+}
+
 // One request per link at a time (2026-12-20, #1449): the reveal and each card asked at once.
 const inFlight = new Map<string, Promise<LinkPreview | null>>();
 
@@ -121,21 +132,23 @@ async function readPreview(target: URL): Promise<LinkPreview | null> {
     return hit.preview;
   }
 
-  let preview: LinkPreview | null = null;
+  let preview: LinkPreview | null = harbor ? await harbor.linkPreview(target.href).catch(() => null) : null;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
-  try {
-    const res = await fetch(target.href, {
-      signal: controller.signal,
-      headers: { accept: 'text/html,application/xhtml+xml' },
-    });
-    const type = res.headers.get('content-type') ?? '';
-    if (res.ok && /text\/html|application\/xhtml/i.test(type)) {
-      const html = (await res.text()).slice(0, LINK_PREVIEW_MAX_HTML_BYTES);
-      preview = readLinkPreview(html, target.href, res.url || target.href);
+  if (!preview) {
+    try {
+      const res = await fetch(target.href, {
+        signal: controller.signal,
+        headers: { accept: 'text/html,application/xhtml+xml' },
+      });
+      const type = res.headers.get('content-type') ?? '';
+      if (res.ok && /text\/html|application\/xhtml/i.test(type)) {
+        const html = (await res.text()).slice(0, LINK_PREVIEW_MAX_HTML_BYTES);
+        preview = readLinkPreview(html, target.href, res.url || target.href);
+      }
+    } catch {
+      // timeouts, DNS, refused UA — no card from the page
     }
-  } catch {
-    // timeouts, DNS, refused UA — no card from the page
   }
   // A post on X whose page reads as nothing (2026-12-09): X's oEmbed instead.
   const oembed = preview ? null : tweetOembedUrl(target.href);

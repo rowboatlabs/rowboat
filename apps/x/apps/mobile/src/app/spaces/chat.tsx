@@ -49,16 +49,19 @@ import { toggleSaved, useSaved } from '@/lib/spaces/saved';
 import { sessionTitleOf } from '@/lib/spaces/session';
 import { noteTasks } from '@/lib/spaces/tasks';
 import { noteProposals } from '@/lib/spaces/chart';
-import { fetchLinkPreview, peekCard, previewUrls } from '@/lib/spaces/link-preview';
+import { fetchLinkPreview, peekCard, previewUrls, readPreviewsVia } from '@/lib/spaces/link-preview';
 import { rowNodes, useRowNode } from '@/lib/spaces/row-nodes';
 
 /**
  * Rows whose link cards must be in before a channel is revealed, and how long
  * we'll wait. Cards already on disk paint with their rows; this only waits on
  * new links, and 700ms held every first open of a busy space (2026-11-30, #1449).
+ * The wait runs from when the messages are known, not from the list's first
+ * layout: a card that landed after the reveal grew its row under you, and the
+ * list jumped to follow (2026-12-20, #1449, seen on a simulator).
  */
 const TAIL_ROWS = 8;
-const TAIL_WAIT_MS = 250;
+const TAIL_WAIT_MS = 450;
 import { PAGE_ROWS, olderWindow, windowStart, withLatest, withOlder, type StreamWindow } from '@/lib/spaces/stream-window';
 import { useOrgClient } from '@/lib/spaces/invites';
 import { keepList, keepMembers } from '@/lib/spaces/keep';
@@ -220,9 +223,7 @@ export default function SpaceChatScreen() {
       revealing.current = true;
       // Reveal once the last screenful's link cards are in (they'd grow rows
       // you're looking at), capped so a slow site can't hold the screen.
-      const urls = (messagesRef.current ?? []).slice(-TAIL_ROWS).flatMap((m) => previewUrls(m.body)).filter((u) => peekCard(u) === undefined);
-      const settled = urls.length ? Promise.race([Promise.allSettled(urls.map((u) => fetchLinkPreview(u))), new Promise((r) => setTimeout(r, TAIL_WAIT_MS))]) : Promise.resolve();
-      void settled.then(() =>
+      void (tailCards.current ?? Promise.resolve()).then(() =>
         requestAnimationFrame(() => {
           scrollToEnd(false);
           requestAnimationFrame(() => setPositioned(true));
@@ -230,7 +231,12 @@ export default function SpaceChatScreen() {
       );
       return;
     }
-    if (atBottom.current && !dragging.current) toEnd();
+    // Pinned now, not a frame later: the rows already grew on screen, and a
+    // late pin showed the list a screen up before it caught up (2026-12-20, #1449).
+    if (atBottom.current && !dragging.current) {
+      scrollToEnd(false);
+      toEnd();
+    }
   }, [positioned, toEnd, scrollToEnd]);
   // The viewport changes size too — the composer and header settle after a
   // push transition, the keyboard comes and goes. Same rule: re-pin if following.
@@ -277,8 +283,17 @@ export default function SpaceChatScreen() {
   // Refs are written after render, not during it (2026-11-30, #1449). Layout
   // effects run before the list reports its size and before the live socket
   // subscribes.
+  // The last screenful's link cards, asked for as soon as the messages are
+  // known (cached or read), so the reveal waits on fetches already under way.
+  const tailCards = useRef<Promise<unknown> | null>(null);
+  // Before the asks below, which run in a layout effect too.
+  useLayoutEffect(() => readPreviewsVia(client), [client]);
   useLayoutEffect(() => {
     messagesRef.current = messages;
+    if (messages && tailCards.current === null) {
+      const urls = messages.slice(-TAIL_ROWS).flatMap((m) => previewUrls(m.body)).filter((u) => peekCard(u) === undefined);
+      tailCards.current = urls.length ? Promise.race([Promise.allSettled(urls.map((u) => fetchLinkPreview(u))), new Promise((r) => setTimeout(r, TAIL_WAIT_MS))]) : Promise.resolve();
+    }
     if (lastOffset.current === undefined && messages?.length) lastOffset.current = lastConfirmedOffset(messages);
   }, [messages]);
 
@@ -1066,7 +1081,8 @@ export default function SpaceChatScreen() {
             const ids = mentionedIds(draft).filter((id) => members.get(id)?.kind === 'agent');
             setDraftAgentIds((prev) => (prev.length === ids.length && prev.every((id, i) => id === ids[i]) ? prev : ids));
           }}
-          placeholder={`Message #${title ?? ''}`}
+          // A DM is a person, not a channel: no # (2026-12-20).
+          placeholder={direct ? `Message ${title ?? ''}` : `Message #${title ?? ''}`}
           // Nor a space connection's member (2026-12-12, #1465): nothing answers a mention of it.
           members={[...members.values()].filter((m) => !isDeparted(m) && !isOthersPersonalAgent(m, me) && !isConnectionMember(m))}
           me={me}
