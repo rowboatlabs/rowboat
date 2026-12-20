@@ -17,7 +17,7 @@ import { spaces } from '@x/shared';
 
 import { ChatMarkdown } from '@/components/markdown';
 import { MessageLinkPreviews } from '@/components/link-preview-card';
-import { fetchLinkPreview, peekCard, previewUrls, readPreviewsVia } from '@/lib/spaces/link-preview';
+import { fetchLinkPreview, peekCard, previewUrls, primeLinkPreviews, readPreviewsVia } from '@/lib/spaces/link-preview';
 import { keepRows, rowNodes, useRowNode } from '@/lib/spaces/row-nodes';
 import { screenfulAt, waitLeft, type ThreadLandingSpot } from '@/lib/spaces/thread-reveal';
 import { MessageLinkCards } from '@/components/message-link';
@@ -279,6 +279,8 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
     if (repliesKnownAt.current === null || typeof at === 'object') return;
     revealing.current = true;
     const messages = [...(rootRef.current ? [rootRef.current] : []), ...rowsRef.current.map((r) => r.message)];
+    // The cards the read carried (2026-12-20) are kept first, so the reveal waits only on the rest.
+    primeLinkPreviews(messages.flatMap((m) => m.linkPreviews ?? []));
     const urls = screenfulAt(messages, at, TAIL_ROWS).flatMap((m) => previewUrls(m.body)).filter((u) => peekCard(u) === undefined);
     const wait = waitLeft(repliesKnownAt.current, Date.now(), TAIL_WAIT_MS);
     const cards = urls.length && wait > 0 ? Promise.race([Promise.allSettled(urls.map((u) => fetchLinkPreview(u))), new Promise((r) => setTimeout(r, wait))]) : Promise.resolve();
@@ -365,6 +367,7 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
       // known, so the reveal waits on fetches already under way (2026-12-20,
       // #1449, as chat.tsx); the root shows above a short thread, so it counts.
       const tail = [...(rootMessage ? [rootMessage] : []), ...replies].slice(-TAIL_ROWS);
+      primeLinkPreviews(tail.flatMap((m) => m.linkPreviews ?? []));
       for (const u of tail.flatMap((m) => previewUrls(m.body))) if (peekCard(u) === undefined) void fetchLinkPreview(u);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the root is read once, with the first replies
@@ -581,6 +584,14 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
         // State frames are never replayed: a resubscribe reads the snapshot again.
         if (frame.kind === 'subscribed') {
           client.listInvocations(space, root).then((list) => setInvocations((prev) => foldInvocations(prev, list))).catch(() => {});
+          return;
+        }
+        // Cards Harbor fetched after the post (2026-12-20): the message takes them, so its row redraws whole.
+        if (frame.kind === 'link_previews') {
+          primeLinkPreviews(frame.previews);
+          const patch = (m: Message) => (m.id === frame.messageId ? { ...m, linkPreviews: frame.previews } : m);
+          setRootMessage((prev) => (prev ? patch(prev) : prev));
+          setReplies((prev) => prev?.map(patch) ?? null);
           return;
         }
         if (frame.kind !== 'event') return;
@@ -1490,7 +1501,7 @@ const RootMessage = memo(function RootMessage({ message, org, member, memberName
             }}
           />}
           {!message.author.slack && <MessageLinkCards body={message.body} messageId={message.id} memberNames={memberNames} />}
-          {!message.author.slack && <MessageLinkPreviews body={message.body} />}
+          {!message.author.slack && <MessageLinkPreviews body={message.body} previews={message.linkPreviews} />}
         </>
       )}
       {invocationLines}

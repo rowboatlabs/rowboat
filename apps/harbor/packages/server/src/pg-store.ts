@@ -1,4 +1,4 @@
-import type { ActivityKind, Attribution } from '@rowboat/spaces-protocol';
+import type { ActivityKind, Attribution, LinkPreview } from '@rowboat/spaces-protocol';
 import type { ActivityQuery, ActivityRow } from './store.js';
 import type { GraphTopicCategory } from '@rowboat/spaces-protocol';
 import type { BrowserLoginCard, ConnectionAgentAccess, ConnectionCallStatus, ConnectionEventOutcome, ConnectionStatus } from '@rowboat/spaces-protocol';
@@ -2106,6 +2106,27 @@ export class PgStore implements Store {
       [spaceId, messageIds],
     );
     return rows.map(rowToReaction);
+  }
+
+  // --- link cards (migration 091) ----------------------------------------------
+
+  async putLinkPreviews(spaceId: string, messageId: string, previews: LinkPreview[], at: string): Promise<void> {
+    for (const preview of previews) {
+      await this.sql.query(
+        `insert into message_link_previews (space_id, message_id, url, preview, fetched_at) values ($1, $2, $3, $4::jsonb, $5)
+         on conflict (space_id, message_id, url) do update set preview = excluded.preview, fetched_at = excluded.fetched_at`,
+        [spaceId, messageId, preview.url, JSON.stringify(preview), at],
+      );
+    }
+  }
+
+  async listLinkPreviewsForMessages(spaceId: string, messageIds: string[]): Promise<Array<{ messageId: string; preview: LinkPreview }>> {
+    if (messageIds.length === 0) return [];
+    const rows = await this.sql.query<{ message_id: string; preview: LinkPreview }>(
+      `select message_id, preview from message_link_previews where space_id = $1 and message_id = any($2::text[])`,
+      [spaceId, messageIds],
+    );
+    return rows.map((r) => ({ messageId: r.message_id, preview: r.preview }));
   }
 
   // --- poll votes ------------------------------------------------------------

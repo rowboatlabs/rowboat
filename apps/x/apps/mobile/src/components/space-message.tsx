@@ -633,7 +633,7 @@ export const MessageRow = memo(function MessageRow({
           <>
             {message.author.slack ? <Text style={{ color: colors.label, fontSize: 15 }}>{message.body}{message.author.slack.reactions?.map(r => `\n:${r.name}: × ${r.count} (Slack)`).join('')}</Text> : <MessageBody body={body} org={org} fileNames={fileNames} rules={imageRule} onLinkPress={onLinkPress} />}
             {!message.author.slack && <MessageLinkCards body={message.body} messageId={message.id} memberNames={memberNames} />}
-            {!message.author.slack && <MessageLinkPreviews body={message.body} />}
+            {!message.author.slack && <MessageLinkPreviews body={message.body} previews={message.linkPreviews} />}
             <MessageSecretsCard message={message} names={memberNames} me={me} {...(onCopySecret && !pending ? { onCopy: (name: string) => onCopySecret(message, name) } : {})} />
           </>
         )}

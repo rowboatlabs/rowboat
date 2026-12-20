@@ -7,6 +7,9 @@
 // from desktop #1645 (2026-12-12). They are mirrored, not shared: #1645 is on
 // main and not on ios-release, so moving the renderer's copy into a package
 // from this branch would rewrite a file the two branches disagree on.
+// Harbor's twin, which picks the links it fetches cards for when a message is
+// posted, is the protocol's previewUrls (link-preview.ts, 2026-12-20). A link
+// one side skips and the other doesn't only costs the phone its own fetch.
 
 /** The message's links worth a card, at most this many. */
 export const MAX_UNFURLS = 3;

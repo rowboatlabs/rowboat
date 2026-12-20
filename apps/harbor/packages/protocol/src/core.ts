@@ -2,6 +2,7 @@ import { Availability } from './availability.js';
 import { z } from 'zod';
 import { Approval, type ApprovalAction } from './approval.js';
 import { BrowserLoginCard } from './connection.js';
+import { LinkPreview } from './link-preview.js';
 import { AssetId, AssetPath, ChangeSetId, MemberId, MessageId, SpaceId, StreamOffset, TopicId, Ulid } from './ids.js';
 
 // Core objects shared by both faces. Every act in a space belongs to a member
@@ -1456,5 +1457,13 @@ export const Message = z.object({
   mentions: z.array(MemberId).default([]),
   mentionsHere: z.boolean().default(false),
   mentionsRowboat: z.boolean().default(false),
+  /**
+   * The cards for the body's links that Harbor has fetched (2026-12-20), in
+   * the body's order (link-preview.ts previewUrls): folded in by every page
+   * read and a message by id, never stored on the message or in the log.
+   * Harbor fetches them once the post commits and says so with a
+   * `link_previews` frame; a link with no card here is the client's to fetch.
+   */
+  linkPreviews: z.array(LinkPreview).optional(),
 });
 export type Message = z.infer<typeof Message>;
