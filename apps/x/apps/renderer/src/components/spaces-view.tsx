@@ -22,7 +22,7 @@ import { openServerDialog } from '@/lib/server-dialog'
 import { activitySectionOf, type ActivitySection, type OrgView } from '@/lib/spaces-navigation'
 import { AgentsView } from '@/components/spaces/agents-view'
 import { FileColumn, FileTree, TrashDialog, UploadFilesDialog } from '@/components/spaces/files-tab'
-import { setFilesFolder } from '@/lib/spaces-files-browse'
+import { setFilesFolder, useFilesSidebarCollapsed } from '@/lib/spaces-files-browse'
 import { GeneralStream } from '@/components/spaces/general-stream'
 import { ScheduledDialog } from '@/components/spaces/scheduled-dialog'
 import { MANAGER_NAME, buildManagerBriefing, huddleKeyterms, huddleSpaceApps, huddleTeam, huddleWindowAgents } from '@/lib/huddle-briefing'
@@ -917,6 +917,8 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
         select({ kind: 'file', assetId })
     }
     const treeBesideFile = filesBeside && selection.kind === 'file' && !selection.fromThreadRootId
+    // File mode's tree folds away to a strip, remembered for the viewer (2026-12-17, plans/files-view-two-modes.md).
+    const [filesTreeCollapsed, setFilesTreeCollapsed] = useFilesSidebarCollapsed()
     if (filesBeside && selection.kind !== 'file' && selection.kind !== 'files') setFilesBeside(false)
     const openFilesFolder = (folder: string) => {
         setFilesFolder(space.id, folder)
@@ -1365,7 +1367,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                         </div>}
                         {!filesLoaded && <p className="px-5 py-2 text-sm text-muted-foreground">Loading files…</p>}
                         <SpaceFilesView orgId={org.id} orgAddress={org.address} spaceId={space.id} entries={entries} draftFolders={draftFolders}
-                            unreadAssetIds={unreadAssetIds} memberNames={memberNames} selection={selection}
+                            unreadAssetIds={unreadAssetIds} memberNames={memberNames}
                             onSelect={(next) => (next.kind === 'file' ? openFileFromFiles(next.assetId) : select(next))} onCreateFile={createNamedFile}
                             onCreateBoard={createBoard} onCreateTodoList={createTodoList} onUploadFiles={setUploadFiles} onOpenTrash={() => setTrashOpen(true)}
                             onAddFolder={addFolder} onRemoveFolder={removeFolder} />
@@ -1515,27 +1517,43 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                                 />
                             </Suspense>
                         ) : centerAssetId ? (<>
-                            {treeBesideFile && !split && (
-                                <nav aria-label="Files" className="w-60 shrink-0 overflow-y-auto border-r border-border px-2 py-3 max-md:hidden">
-                                    <FileTree
-                                        orgId={org.id}
-                                        orgAddress={org.address}
-                                        spaceId={space.id}
-                                        entries={entries}
-                                        draftFolders={draftFolders}
-                                        selectedAssetId={centerAssetId}
-                                        unreadAssetIds={unreadAssetIds}
-                                        onOpenFile={(assetId) => {
-                                            const entry = entryById.get(assetId)
-                                            if (entry && spaces.isWhiteboardPath(entry.path)) select({ kind: 'whiteboard', assetId })
-                                            else openFileFromFiles(assetId)
-                                        }}
-                                        creating={null}
-                                        onCreateFile={() => {}}
-                                        onCancelCreate={() => {}}
-                                    />
+                            {treeBesideFile && !split && (filesTreeCollapsed ? (
+                                <nav aria-label="Files" className="shrink-0 border-r border-border px-1.5 py-3 max-md:hidden">
+                                    <IconButton size="sm" label="Show files" tooltip="Show files" onClick={() => setFilesTreeCollapsed(false)}>
+                                        <PanelLeftOpen />
+                                    </IconButton>
                                 </nav>
-                            )}
+                            ) : (
+                                <nav aria-label="Files" className="flex w-60 shrink-0 flex-col border-r border-border max-md:hidden">
+                                    <div className="flex items-center justify-between gap-2 px-3 pt-3 pb-1">
+                                        <span className="text-sm font-medium text-muted-foreground">Files</span>
+                                        <IconButton size="sm" label="Hide files" tooltip="Hide files" onClick={() => setFilesTreeCollapsed(true)}>
+                                            <PanelLeftClose />
+                                        </IconButton>
+                                    </div>
+                                    <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
+                                        {/* Only the open file's folders start open (2026-12-17, plans/files-view-two-modes.md). */}
+                                        <FileTree
+                                            orgId={org.id}
+                                            orgAddress={org.address}
+                                            spaceId={space.id}
+                                            entries={entries}
+                                            draftFolders={draftFolders}
+                                            selectedAssetId={centerAssetId}
+                                            unreadAssetIds={unreadAssetIds}
+                                            focusSelected
+                                            onOpenFile={(assetId) => {
+                                                const entry = entryById.get(assetId)
+                                                if (entry && spaces.isWhiteboardPath(entry.path)) select({ kind: 'whiteboard', assetId })
+                                                else openFileFromFiles(assetId)
+                                            }}
+                                            creating={null}
+                                            onCreateFile={() => {}}
+                                            onCancelCreate={() => {}}
+                                        />
+                                    </div>
+                                </nav>
+                            ))}
                             <div
                                 className={cn('flex min-w-0 min-h-0 flex-1', !split && !getViewerType(entryById.get(centerAssetId)?.path ?? '') && !isTodoListPath(entryById.get(centerAssetId)?.path ?? '') && 'mx-auto max-w-[880px]')}
                                 // Beside the stream the markdown editor steps its headings

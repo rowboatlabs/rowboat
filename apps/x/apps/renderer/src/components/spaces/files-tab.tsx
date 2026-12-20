@@ -12,8 +12,8 @@ import { spaceFileIcon, spaceFileKind, spaceFileTitle } from '@/lib/spaces-file-
 import { folderOf } from '@/lib/spaces-files-browse'
 import { FolderCrumbs } from './files-browser'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ArrowLeft, Check, Clock, Copy, Download, Eye, FileText, Folder, FolderOpen, History, Image as ImageIcon, Link as LinkIcon, MoreHorizontal, Pencil, Plus, RotateCcw, Trash2, Upload, X } from 'lucide-react'
-import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from '@/components/kit/context-menu'
+import { ArrowLeft, Check, Clock, Copy, Download, FileText, Folder, FolderOpen, History, Image as ImageIcon, Link as LinkIcon, MoreHorizontal, Pencil, RotateCcw, Trash2, Upload, X } from 'lucide-react'
+import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/components/kit/context-menu'
 import { spaces } from '@x/shared'
 import { cn } from '@/lib/utils'
 import { Button, IconButton, RowButton, TextButton } from '@/components/kit/button'
@@ -27,12 +27,7 @@ import {
 import { RichMarkdownViewer } from '@/components/rich-markdown-viewer'
 import type { OrgWithSpaces } from '@/hooks/use-spaces'
 import { MemberText } from '@/components/spaces/member-text'
-import {
-    attributionLabel, blobAppUrl, blobWireUrl, buildFileTree, formatBytes, formatFeedTime, isImageMime,
-    isRestorableChangeSet, parseAssetWireUrl, parseBlobAppUrl, resolveSpaceLink, rewriteBlobLinks,
-    rewriteRelativeImages, toggleTaskAt,
-    type FileTreeNode,
-} from '@/lib/spaces-presentation'
+import { attributionLabel, blobAppUrl, blobWireUrl, buildFileTree, formatBytes, formatFeedTime, isImageMime, isRestorableChangeSet, parseAssetWireUrl, parseBlobAppUrl, resolveSpaceLink, rewriteBlobLinks, rewriteRelativeImages, toggleTaskAt, type FileTreeNode, ancestorsOf, collapsedExcept } from '@/lib/spaces-presentation'
 import { toast } from '@/components/kit/toast'
 import { copySpacesLink } from '@/lib/spaces-copy-link'
 import { copySpaceFile, downloadSpaceFile, spaceFileCopyLabel } from '@/lib/space-file-actions'
@@ -42,6 +37,8 @@ import { uploadInputFor } from '@/lib/spaces-upload'
 import { EmptyState, LoadingState, Spinner } from '@/components/kit/page'
 import { List, ListRow, ListRowActions, ListRowTarget } from '@/components/kit/list'
 import { Reveal } from '@/components/kit/reveal'
+import { FileMenuItems, FolderMenuItems } from '@/components/spaces/file-row-actions'
+import { ASSET_DRAG_MIME, dragHasAsset, dropAssetInto, moveSpaceAsset } from '@/lib/spaces-file-moves'
 
 // Files: the tree (README first) and the file column — rendered file
 // with one-tap checkboxes, Edit → draft→apply (merged / conflict handled),
@@ -54,10 +51,9 @@ import { Reveal } from '@/components/kit/reveal'
 // ---------------------------------------------------------------------------
 
 /** Internal drag type for moving a file between folders (never set by OS file drags); the payload is the asset id. */
-const ASSET_DRAG_MIME = 'application/x-rowboat-asset-id'
 
 /** The space's file tree (README first, folders collapsible) — rendered inside the space rail. Rows are files by id; paths are their labels. */
-export function FileTree({ orgId, orgAddress, spaceId, entries, draftFolders = [], selectedAssetId, unreadAssetIds, onOpenFile, creating, onCreateFile, onCancelCreate, onStartCreate, creatingFolder = false, onCreateFolder, onCancelCreateFolder, onRemoveFolder, selectedFolder, onSelectFolder }: {
+export function FileTree({ orgId, orgAddress, spaceId, entries, draftFolders = [], selectedAssetId, unreadAssetIds, onOpenFile, creating, onCreateFile, onCancelCreate, onStartCreate, creatingFolder = false, onCreateFolder, onCancelCreateFolder, onRemoveFolder, selectedFolder, onSelectFolder, focusSelected = false }: {
     orgId: string
     orgAddress: string
     spaceId: string
@@ -85,10 +81,23 @@ export function FileTree({ orgId, orgAddress, spaceId, entries, draftFolders = [
     selectedFolder?: string
     /** A folder row picks the folder the page shows; it opens it, and a second click on it folds it. */
     onSelectFolder?: (path: string) => void
+    /**
+     * Beside an open file (2026-12-17, plans/files-view-two-modes.md): only the
+     * open file's folders start open, every other folder folded, and opening
+     * another file opens its folders too, leaving the rest as the reader left them.
+     */
+    focusSelected?: boolean
 }) {
     const { writable } = useSpaceAccess()
     const tree = useMemo(() => buildFileTree(entries, draftFolders), [entries, draftFolders])
-    const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
+    const selectedPath = selectedAssetId ? entries.find((e) => e.id === selectedAssetId)?.path : undefined
+    const [collapsed, setCollapsed] = useState<Set<string>>(() => (focusSelected ? collapsedExcept(tree, selectedPath) : new Set()))
+    const [revealed, setRevealed] = useState(selectedPath)
+    if (focusSelected && selectedPath !== revealed) {
+        setRevealed(selectedPath)
+        const open = ancestorsOf(selectedPath)
+        if (open.some((dir) => collapsed.has(dir))) setCollapsed((prev) => new Set([...prev].filter((dir) => !open.includes(dir))))
+    }
     const [newPath, setNewPath] = useState('')
     const [newFolder, setNewFolder] = useState('')
     // Prefill the create input whenever a new create request arrives.
@@ -101,18 +110,12 @@ export function FileTree({ orgId, orgAddress, spaceId, entries, draftFolders = [
     // Drag a file onto a folder (or the tree's root) to move it there.
     const [dropTarget, setDropTarget] = useState<string | null>(null)
     const entryById = useMemo(() => new Map(entries.map((e) => [e.id, e])), [entries])
-    const dragHasAsset = (e: React.DragEvent) => Array.from(e.dataTransfer.types).includes(ASSET_DRAG_MIME)
     const dropInto = (e: React.DragEvent, dir: string) => {
         if (!writable) return
         e.preventDefault()
         e.stopPropagation()
         setDropTarget(null)
-        const assetId = e.dataTransfer.getData(ASSET_DRAG_MIME)
-        const entry = assetId ? entryById.get(assetId) : undefined
-        if (!entry) return
-        const name = entry.path.split('/').pop()!
-        const toPath = dir ? `${dir}/${name}` : name
-        if (toPath !== entry.path) void commitMove(entry, toPath)
+        dropAssetInto(e, dir, orgId, spaceId, entryById)
     }
     const dirDragProps = (dir: string) => ({
         onDragOver: (e: React.DragEvent) => {
@@ -134,16 +137,7 @@ export function FileTree({ orgId, orgAddress, spaceId, entries, draftFolders = [
     const [deleting, setDeleting] = useState<spaces.SpacesAssetEntry | null>(null)
     const commitMove = async (entry: spaces.SpacesAssetEntry, toPath: string) => {
         setRenaming(null)
-        if (!toPath || toPath === entry.path) return
-        try {
-            const res = await invokeSpace('spaces:moveAsset', {
-                orgId, spaceId, assetId: entry.id, toPath, baseVersion: entry.version,
-            })
-            if (res.outcome === 'conflict') toast.error(`${entry.path} changed meanwhile — try again`)
-            else toast.success(`Moved to ${toPath}`)
-        } catch (err) {
-            toast.error(err instanceof Error ? err.message : 'Could not move')
-        }
+        await moveSpaceAsset(orgId, spaceId, entry, toPath)
     }
 
     const toggle = (path: string) =>
@@ -183,17 +177,8 @@ export function FileTree({ orgId, orgAddress, spaceId, entries, draftFolders = [
                                 </RowButton>
                             </ContextMenuTrigger>
                             <ContextMenuContent>
-                                <ContextMenuItem disabled={!writable} onSelect={() => onStartCreate?.(`${node.path}/`)}>
-                                    <Plus className="size-3.5 mr-2" /> New file
-                                </ContextMenuItem>
-                                {empty && onRemoveFolder && (
-                                    <>
-                                        <ContextMenuSeparator />
-                                        <ContextMenuItem onSelect={() => onRemoveFolder(node.path)}>
-                                            <Trash2 className="size-3.5 mr-2" /> Remove folder
-                                        </ContextMenuItem>
-                                    </>
-                                )}
+                                <FolderMenuItems menu="context" writable={writable} onNewFile={onStartCreate ? () => onStartCreate(`${node.path}/`) : undefined}
+                                    {...(empty && onRemoveFolder ? { onRemove: () => onRemoveFolder(node.path) } : {})} />
                             </ContextMenuContent>
                         </ContextMenu>
                         <DropdownMenu>
@@ -210,17 +195,8 @@ export function FileTree({ orgId, orgAddress, spaceId, entries, draftFolders = [
                                 </Reveal>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end">
-                                <DropdownMenuItem disabled={!writable} onClick={() => onStartCreate?.(`${node.path}/`)}>
-                                    <Plus className="size-3.5 mr-2" /> New file
-                                </DropdownMenuItem>
-                                {empty && onRemoveFolder && (
-                                    <>
-                                        <DropdownMenuSeparator />
-                                        <DropdownMenuItem onClick={() => onRemoveFolder(node.path)}>
-                                            <Trash2 className="size-3.5 mr-2" /> Remove folder
-                                        </DropdownMenuItem>
-                                    </>
-                                )}
+                                <FolderMenuItems menu="dropdown" writable={writable} onNewFile={onStartCreate ? () => onStartCreate(`${node.path}/`) : undefined}
+                                    {...(empty && onRemoveFolder ? { onRemove: () => onRemoveFolder(node.path) } : {})} />
                             </DropdownMenuContent>
                         </DropdownMenu>
                     </div>
@@ -246,8 +222,6 @@ export function FileTree({ orgId, orgAddress, spaceId, entries, draftFolders = [
         const active = entry.id === selectedAssetId
         const unread = unreadAssetIds.has(entry.id)
         const blob = entry.blob
-        const fileRef = { orgId, spaceId, assetId: entry.id }
-        const copyLabel = spaceFileCopyLabel(entry)
         // A board is a file at whiteboards/<name>.excalidraw, in the same tree.
         const KindIcon = spaceFileIcon(spaceFileKind(entry))
         if (renaming?.assetId === entry.id) {
@@ -302,25 +276,8 @@ export function FileTree({ orgId, orgAddress, spaceId, entries, draftFolders = [
                         </RowButton>
                     </ContextMenuTrigger>
                     <ContextMenuContent>
-                        <ContextMenuItem onSelect={() => onOpenFile(entry.id)}>
-                            <Eye className="size-3.5 mr-2" /> Open
-                        </ContextMenuItem>
-                        <ContextMenuItem onSelect={() => void downloadSpaceFile(fileRef)}>
-                            <Download className="size-3.5 mr-2" /> Download
-                        </ContextMenuItem>
-                        {copyLabel && <ContextMenuItem onSelect={() => void copySpaceFile(fileRef)}>
-                            <Copy className="size-3.5 mr-2" /> {copyLabel}
-                        </ContextMenuItem>}
-                        <ContextMenuItem onSelect={() => void copySpacesLink(spaces.assetUrl(orgAddress, spaceId, entry.id))}>
-                            <LinkIcon className="size-3.5 mr-2" /> Copy link
-                        </ContextMenuItem>
-                        <ContextMenuItem disabled={!writable} onSelect={() => setRenaming({ assetId: entry.id, value: entry.path })}>
-                            <Pencil className="size-3.5 mr-2" /> Rename / move
-                        </ContextMenuItem>
-                        <ContextMenuSeparator />
-                        <ContextMenuItem disabled={!writable} onSelect={() => setDeleting(entry)}>
-                            <Trash2 className="size-3.5 mr-2" /> Delete…
-                        </ContextMenuItem>
+                        <FileMenuItems menu="context" entry={entry} orgId={orgId} orgAddress={orgAddress} spaceId={spaceId} writable={writable}
+                            onOpen={() => onOpenFile(entry.id)} onRename={() => setRenaming({ assetId: entry.id, value: entry.path })} onDelete={() => setDeleting(entry)} />
                     </ContextMenuContent>
                 </ContextMenu>
                 <DropdownMenu>
@@ -337,22 +294,8 @@ export function FileTree({ orgId, orgAddress, spaceId, entries, draftFolders = [
                         </Reveal>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
-                        <DropdownMenuItem onClick={() => void downloadSpaceFile(fileRef)}>
-                            <Download className="size-3.5 mr-2" /> Download
-                        </DropdownMenuItem>
-                        {copyLabel && <DropdownMenuItem onClick={() => void copySpaceFile(fileRef)}>
-                            <Copy className="size-3.5 mr-2" /> {copyLabel}
-                        </DropdownMenuItem>}
-                        <DropdownMenuItem onClick={() => void copySpacesLink(spaces.assetUrl(orgAddress, spaceId, entry.id))}>
-                            <LinkIcon className="size-3.5 mr-2" /> Copy link
-                        </DropdownMenuItem>
-                        <DropdownMenuItem disabled={!writable} onClick={() => setRenaming({ assetId: entry.id, value: entry.path })}>
-                            <Pencil className="size-3.5 mr-2" /> Rename / move
-                        </DropdownMenuItem>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem disabled={!writable} onClick={() => setDeleting(entry)}>
-                            <Trash2 className="size-3.5 mr-2" /> Delete…
-                        </DropdownMenuItem>
+                        <FileMenuItems menu="dropdown" entry={entry} orgId={orgId} orgAddress={orgAddress} spaceId={spaceId} writable={writable}
+                            onRename={() => setRenaming({ assetId: entry.id, value: entry.path })} onDelete={() => setDeleting(entry)} />
                     </DropdownMenuContent>
                 </DropdownMenu>
             </div>
