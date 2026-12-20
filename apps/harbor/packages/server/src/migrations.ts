@@ -2158,12 +2158,13 @@ export const MIGRATIONS: Migration[] = [
     id: '091-message-link-previews',
     statements: [
       `create table message_link_previews (
-        space_id text not null references spaces(id) on delete cascade,
+        space_id text not null,
         message_id text not null,
         url text not null,
         preview jsonb not null,
         fetched_at text not null,
-        primary key (space_id, message_id, url)
+        primary key (space_id, message_id, url),
+        constraint message_link_previews_space_fk foreign key (space_id) references spaces(id) on delete cascade
       )`,
     ],
   },
