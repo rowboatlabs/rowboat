@@ -14,7 +14,7 @@ type ByOrg<T> = Omit<T, 'spaces'> & { orgId: string }
 const on = <T extends { orgId: string }>({ orgId, ...rest }: T) => ({ ...rest, spaces: ipcHuddleSpaces(orgId) })
 
 export const postHuddleQuestion = (input: { orgId: string; agent: HuddleAgentRef; question: string; lines?: readonly HuddleLine[]; thread?: HuddleQuestionThread; spaceId?: string }) => shared.postHuddleQuestion(on(input))
-export const warmHuddleAgent = (input: { orgId: string; agent: HuddleAgentRef; spaceId?: string } | { orgId: string; agents: readonly HuddleAgentRef[]; spaceId: string }) => shared.warmHuddleAgent(on(input) as Parameters<typeof shared.warmHuddleAgent>[0])
+export const warmHuddleAgent = (input: { orgId: string; agent: HuddleAgentRef }) => shared.warmHuddleAgent(on(input))
 export const waitForHuddleAnswer = (input: ByOrg<Parameters<typeof shared.waitForHuddleAnswer>[0]>) => shared.waitForHuddleAnswer(on(input))
 export const stopHuddleQuestion = (input: ByOrg<Parameters<typeof shared.stopHuddleQuestion>[0]>) => shared.stopHuddleQuestion(on(input))
 export const askAgent = (input: ByOrg<Parameters<typeof shared.askAgent>[0]>) => shared.askAgent(on(input))

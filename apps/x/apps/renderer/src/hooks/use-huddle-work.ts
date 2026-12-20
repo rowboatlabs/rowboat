@@ -84,16 +84,14 @@ export function useHuddleWork({ orgId, spaceId, agentId, agentName, team, focus,
     // during the hellos, not on the first question. Once per call: StrictMode runs effects twice.
     // With the manager, the person's own agents on the team, a few at most.
     useEffect(() => {
-        if (threadsRef.current.size > 0 || endedRef.current || !warm) return
-        const woken = (managed ? (teamRef.current ?? []).filter((m) => m.mine).slice(0, MAX_WARM) : [{ id: agentId, name: agentName }]).map((m) => ({ id: m.id, name: m.name }))
-        // In the call's Space, one warm-up wakes them all and starts the one thread.
-        const warmUps = spaceId ? (woken.length > 0 ? [{ key: '', started: warmHuddleAgent({ orgId, agents: woken, spaceId }) }] : [])
-            : woken.map((agent) => ({ key: agent.id, started: warmHuddleAgent({ orgId, agent }) }))
-        for (const { key, started: warmed } of warmUps) {
-            const started = warmed.then((w) => w.thread)
-            threadsRef.current.set(key, started)
+        // Not in the call's Space (2026-12-20, Gagan: "no need to invoke it in the space"): nothing goes there until a question.
+        if (threadsRef.current.size > 0 || endedRef.current || !warm || spaceId) return
+        const woken = managed ? (teamRef.current ?? []).filter((m) => m.mine).slice(0, MAX_WARM) : [{ id: agentId, name: agentName }]
+        for (const agent of woken) {
+            const started = warmHuddleAgent({ orgId, agent: { id: agent.id, name: agent.name } }).then((w) => w.thread)
+            threadsRef.current.set(agent.id, started)
             // A warm-up that never got posted leaves no thread: the first question starts it, as before.
-            started.catch(() => { if (threadsRef.current.get(key) === started) threadsRef.current.set(key, null) })
+            started.catch(() => { if (threadsRef.current.get(agent.id) === started) threadsRef.current.set(agent.id, null) })
         }
     }, [orgId, spaceId, agentId, agentName, endedRef, managed, warm])
 

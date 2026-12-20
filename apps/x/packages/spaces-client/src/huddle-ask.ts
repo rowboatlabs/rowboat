@@ -15,7 +15,9 @@ import type { HuddleSpaces } from './huddle-spaces.js'
 // one thread in that Space, every agent asked in the same thread ("huddle
 // clarification" in rowboat, Arjun and Gagan): a space's own agent takes no DM
 // (Harbor spec §8), so a huddle with one could ask nothing, and a call can now
-// ask any agent there. The DM is kept for a call with no Space.
+// ask any agent there. Nothing is posted there until the first question (no
+// warm-up, Gagan: "no need to invoke it in the space"). The DM, and its
+// warm-up, are kept for a call with no Space.
 
 export const HUDDLE_QUESTION_OPTION = { huddle: 'question' } as const
 // 2026-12-07: 1 s, not 3. A warm agent answers in seconds, and up to 3 s of that went to noticing.
@@ -58,9 +60,8 @@ const wait = (ms: number, signal?: AbortSignal) => new Promise<void>((resolve, r
  * starting cold). Sent when the call starts, so that start-up happens during
  * the hellos and the first real question lands in a running session.
  */
-export function huddleWarmBody(agents: HuddleAgentRef | readonly HuddleAgentRef[]): string {
-    const all = Array.isArray(agents) ? agents : [agents as HuddleAgentRef]
-    return `${all.map((a) => mentionToken({ kind: 'member', id: a.id, label: a.name })).join(' ')} ${WARM_WORDS}`
+export function huddleWarmBody(agent: HuddleAgentRef): string {
+    return `${mentionToken({ kind: 'member', id: agent.id, label: agent.name })} ${WARM_WORDS}`
 }
 
 const WARM_WORDS = [
@@ -73,8 +74,7 @@ const WARM_WORDS = [
  * nobody has to read it): the app shows "Huddle started" for it and leaves out the "Ready." it gets.
  */
 export function isHuddleWarm(body: string): boolean {
-    // One mention, or several since 2026-12-20: a huddle's thread in its Space wakes each agent in one message.
-    return /^(?:\[@[^\]]+\]\(#member:[^)]+\) )+([^]+)$/.exec(body.trim())?.[1] === WARM_WORDS
+    return /^\[@[^\]]+\]\(#member:[^)]+\) ([^]+)$/.exec(body.trim())?.[1] === WARM_WORDS
 }
 
 /**
@@ -119,14 +119,12 @@ export async function postHuddleQuestion(input: { spaces: HuddleSpaces; agent: H
  * minutes): they go into the same thread at once, and the agent takes them up
  * as soon as it can. Its "Ready." is never taken for an answer.
  */
-export async function warmHuddleAgent(input: { spaces: HuddleSpaces; agent: HuddleAgentRef; spaceId?: string } | { spaces: HuddleSpaces; agents: readonly HuddleAgentRef[]; spaceId: string }): Promise<{ thread: HuddleQuestionThread }> {
-    const { spaces } = input
-    // Several only in the call's Space: a DM has one agent in it.
-    const agents = 'agents' in input ? input.agents : [input.agent]
-    const spaceId = input.spaceId ?? (await spaces.openDirect(agents[0]!.id)).space.id
+export async function warmHuddleAgent(input: { spaces: HuddleSpaces; agent: HuddleAgentRef }): Promise<{ thread: HuddleQuestionThread }> {
+    const { spaces, agent } = input
+    const spaceId = (await spaces.openDirect(agent.id)).space.id
     const { message } = await spaces.postMessage(spaceId, {
-        body: huddleWarmBody(agents),
-        agentOptions: Object.fromEntries(agents.map((a) => [a.id, { ...HUDDLE_QUESTION_OPTION }])),
+        body: huddleWarmBody(agent),
+        agentOptions: { [agent.id]: { ...HUDDLE_QUESTION_OPTION } },
     })
     return { thread: { spaceId, rootMessageId: message.id } }
 }

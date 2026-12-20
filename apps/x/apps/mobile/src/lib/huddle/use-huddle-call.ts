@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { HuddleLine, HuddleTeamMember, HuddleToolEvent, HuddleTurnRequest } from '@x/shared/dist/huddle.js';
-import { postHuddleQuestion, stopHuddleQuestion, waitForHuddleAnswer, warmHuddleAgent, type HuddleQuestionThread } from '@x/spaces-client/dist/huddle-ask.js';
+import { postHuddleQuestion, stopHuddleQuestion, waitForHuddleAnswer, type HuddleQuestionThread } from '@x/spaces-client/dist/huddle-ask.js';
 import { liveHistory, liveInstructions, liveOpener, withNames } from '@x/spaces-client/dist/huddle-live.js';
 import { DEFAULT_VOICE, gatewayErrorText, isBuiltInVoice } from '@x/spaces-client/dist/huddle-live-gateway.js';
 import { LiveTranscript } from '@x/spaces-client/dist/huddle-live-lines.js';
@@ -52,8 +52,6 @@ const RETRY_MS = 1000;
 const NEW_CALL_GAP_MS = 2000;
 // How often the levels are read for the orb and for who is talking.
 const LEVEL_MS = 100;
-// The manager warms up this many of the person's own agents at most: each warm-up is a run.
-const MAX_WARM = 3;
 // What the talker is told it must not bring back: the latest few.
 const TOLD_BACK = 10;
 
@@ -87,8 +85,6 @@ export function useHuddleCall(input: {
   voice?: string;
   /** A call with the manager: the agents it asks and hands work to. */
   team?: readonly HuddleTeamMember[];
-  /** False for someone else's agent: it isn't woken when the call starts. */
-  warm?: boolean;
   onEnded: (ended: HuddleEnded) => void;
   /** Something to tell the person in a line, such as the call reconnecting. */
   onNotice?: (text: string) => void;
@@ -530,20 +526,9 @@ export function useHuddleCall(input: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // The agent is woken when the call starts (2026-12-07), so its machine starts during the hellos.
-  useEffect(() => {
-    if (threadsRef.current.size > 0 || input.warm === false) return;
-    const woken = (managed ? (team ?? []).filter((m) => m.mine).slice(0, MAX_WARM) : [agent]).map((m) => ({ id: m.id, name: m.name }));
-    if (woken.length === 0) return;
-    // One warm-up wakes them all and starts the huddle's thread in the Space (2026-12-20).
-    const startedThread = warmHuddleAgent({ spaces, agents: woken, spaceId }).then((w) => w.thread);
-    threadsRef.current.set('', startedThread);
-    startedThread.catch(() => {
-      if (threadsRef.current.get('') === startedThread) threadsRef.current.set('', null);
-    });
-    // Once per call.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  // The agent was woken when the call started (2026-12-07), in the DM. Every phone call is in a Space, whose
+  // thread gets nothing until the first question (2026-12-20, Gagan: "no need to invoke it in the space"),
+  // so the phone wakes no one.
 
   // Who is talking, from WebRTC's levels, and the orb's level.
   useEffect(() => {

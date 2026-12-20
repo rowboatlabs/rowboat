@@ -206,8 +206,6 @@ function Call(props: { client: SpacesClient; orgId: string; getToken: (opts?: { 
     keyterms: props.keyterms,
     voice: props.voice,
     ...(agent.team ? { team: agent.team } : {}),
-    // Someone else's agent isn't woken: a warm-up is a run on its owner's setup.
-    warm: !agent.owner,
     onEnded: props.onEnded,
   });
   return <HuddleCallView call={call} agentId={agent.id} agentName={agent.name} />;
