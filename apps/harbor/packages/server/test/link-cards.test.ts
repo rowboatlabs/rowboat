@@ -176,6 +176,20 @@ describe('cards on post, on read and live', () => {
     expect((await stream()).messages.find((m) => m.id === message.id)?.linkPreviews).toBeUndefined();
   });
 
+  it('a message with no stored card gets it on its first read, which tells open clients; later reads ask no more', async () => {
+    const message = await post('older https://docs.example/b');
+    await live.until((f) => cardsOf(f, message.id).length === 1, 'card on post');
+    // As a message posted before cards were kept (migration 091, 2026-12-20): no row.
+    await (harbor.store as unknown as { sql: { query(q: string, p: unknown[]): Promise<unknown> } }).sql.query('delete from message_link_previews where message_id = $1', [message.id]);
+    expect((await stream()).messages.find((m) => m.id === message.id)?.linkPreviews).toBeUndefined();
+
+    await live.until((f) => cardsOf(f, message.id).length === 2, 'card from the read');
+    expect(cardsOf(live.frames, message.id)[1]!.previews.map((p) => p.title)).toEqual(['Docs B']);
+    expect((await stream()).messages.find((m) => m.id === message.id)?.linkPreviews?.map((p) => p.title)).toEqual(['Docs B']);
+    await stream();
+    expect(cardsOf(live.frames, message.id)).toHaveLength(2);
+  });
+
   it("an edit's links get their cards; a link the edit dropped loses its card; a deleted message has none", async () => {
     const message = await post('https://docs.example/a');
     await live.until((f) => cardsOf(f, message.id).length === 1, 'first card');

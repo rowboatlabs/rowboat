@@ -13,7 +13,15 @@ import type { Kernel } from './kernel.js';
 // chat (exactly when a jump shows) would usually find nothing. A row per
 // card is also the same answer on every instance once there is more than one.
 
+/** How many messages one read may start fetching cards for: the newest on the page, which are on screen first. */
+const BACKFILL_PER_READ = 12;
+/** A message read again within this long is not fetched for again, so a link with no card isn't asked for on every read. */
+const BACKFILL_RETRY_MS = 60 * 60 * 1000;
+
 export class LinkCards {
+  /** When a read last started fetching a message's missing cards, by message id. */
+  private readonly backfilled = new Map<string, number>();
+
   constructor(
     private readonly k: Kernel,
     private readonly previews: LinkPreviews,
@@ -29,7 +37,7 @@ export class LinkCards {
    * body's current links count, so an edit that drops a link drops its card,
    * and a deleted message (its body redacted) carries none.
    */
-  async forMessages(spaceId: string, messages: readonly Message[]): Promise<Map<string, LinkPreview[]>> {
+  async forMessages(spaceId: string, messages: readonly Message[], options: { backfill?: boolean } = {}): Promise<Map<string, LinkPreview[]>> {
     const linked = messages.map((m) => ({ id: m.id, urls: this.urlsOf(m) })).filter((m) => m.urls.length > 0);
     const out = new Map<string, LinkPreview[]>();
     if (linked.length === 0) return out;
@@ -43,7 +51,28 @@ export class LinkCards {
       const cards = urls.flatMap((url) => stored.get(id)?.get(url) ?? []);
       if (cards.length > 0) out.set(id, cards);
     }
+    // Messages posted before cards were kept (2026-12-20, the day #1803
+    // shipped), or whose fetch failed, have none: a read fetches them, and the
+    // `link_previews` frame brings them to whoever has the chat open. Without
+    // this every existing chat stayed on the client's late fetch. Page reads
+    // only: a write's own answer is read inside its transaction, and its
+    // message is fetched for after the commit anyway (Feed.settle).
+    if (!options.backfill) return out;
+    const missing = linked.filter(({ id, urls }) => urls.some((url) => !stored.get(id)?.has(url)));
+    this.backfill(messages.filter((m) => missing.some((x) => x.id === m.id)));
     return out;
+  }
+
+  private backfill(messages: readonly Message[]): void {
+    const now = Date.now();
+    const due = messages.filter((m) => now - (this.backfilled.get(m.id) ?? 0) > BACKFILL_RETRY_MS).slice(-BACKFILL_PER_READ);
+    if (due.length === 0) return;
+    for (const m of due) this.backfilled.set(m.id, now);
+    // Bounded: entries older than the retry window are dropped as new ones come.
+    if (this.backfilled.size > 10_000) {
+      for (const [id, at] of this.backfilled) if (now - at > BACKFILL_RETRY_MS) this.backfilled.delete(id);
+    }
+    this.warm(due);
   }
 
   /**
