@@ -277,7 +277,7 @@ describe('tools in a turn (2026-11-30)', () => {
     h.script = ['On it.', { tool: 'post_message', args: { body: '[@Atlas](#member:A) Make the settings page scroll.', quote: 'make the settings page scroll' } }, 'Started a thread in the channel.'];
     const out = await huddleTurn({ agentName: 'Atlas', briefing: '', lines, where: { orgId: 'O', spaceId: 'S', agentId: 'A' }, turnId: 'T' });
     expect(callTool).toHaveBeenCalledWith('post_message', { body: '[@Atlas](#member:A) Make the settings page scroll.', spaceId: 'S' }, { agentName: 'Huddle' });
-    expect(out.events).toEqual([{ id: 'T:0', type: 'did', tool: 'post_message', label: 'Posted a message: @Atlas Make the settings page scroll.', quote: 'make the settings page scroll' }]);
+    expect(out.events).toEqual([{ id: 'T:0', type: 'did', tool: 'post_message', label: 'Posted a message: @Atlas Make the settings page scroll.', quote: 'make the settings page scroll', item: { kind: 'thread', title: 'Make the settings page scroll.', to: 'Atlas', spaceId: 'S', rootMessageId: 'm1' } }]);
     expect(h.talks[0]!.system).toContain('post_message in this Space with no threadRoot, which starts a new thread');
     expect(h.talks[0]!.system).toContain('ask_agent never starts a thread or work');
     expect(h.talks[0]!.system).not.toMatch(/Never start work during the call|approve/);

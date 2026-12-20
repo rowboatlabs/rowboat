@@ -3,8 +3,11 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { BottomSheet } from '@/components/bottom-sheet';
 import { HuddleOrb } from '@/components/huddle/orb';
+import { HuddleStartedList } from '@/components/huddle/started-list';
 import { Image } from '@/components/sf-image';
+import { startedCount } from '@/lib/huddle/started';
 import type { useHuddleCall } from '@/lib/huddle/use-huddle-call';
 import { useColors } from '@/theme/colors';
 import { type } from '@/theme/type';
@@ -17,6 +20,9 @@ import { RoutePickerView, currentAudioRoute, onAudioRouteChange, type AudioRoute
 // the controls a phone call has: mute, where the sound goes, hang up.
 // 2026-12-19: the task list that opened over it went (docs/huddles.md); what
 // is asked for is done in the Space during the call and shows as a note.
+// 2026-12-20 (Gagan: "i still want whatever task was added to show within the
+// call just like we had before"): the pill and its sheet are back, listing the
+// tasks made and threads started in this call, read-only (started-list.tsx).
 
 type Call = ReturnType<typeof useHuddleCall>;
 
@@ -33,6 +39,7 @@ const ROUTE_ICON: Record<AudioRoute['kind'], string> = {
 export function HuddleCallView({ call, agentId, agentName }: { call: Call; agentId: string; agentName: string }) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
+  const [startedOpen, setStartedOpen] = useState(false);
   const [route, setRoute] = useState<AudioRoute>(() => currentAudioRoute());
   useEffect(() => onAudioRouteChange(setRoute), []);
 
@@ -116,6 +123,17 @@ export function HuddleCallView({ call, agentId, agentName }: { call: Call; agent
         </View>
       ) : null}
 
+      <View style={{ alignItems: 'center', marginBottom: 14 }}>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => setStartedOpen(true)}
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 7, borderRadius: 999, backgroundColor: colors.secondaryBackground }}
+        >
+          <Image source="sf:checklist" style={{ width: 15, height: 15 }} tintColor={colors.label} />
+          <Text style={{ ...type.caption, fontWeight: '600', color: colors.label }}>{startedCount(call.items.length)}</Text>
+        </Pressable>
+      </View>
+
       <View style={{ flexDirection: 'row', justifyContent: 'space-evenly', alignItems: 'flex-start', paddingHorizontal: 16 }}>
         <Control label={call.muted ? 'Unmute' : 'Mute'} icon={call.muted ? 'mic.slash.fill' : 'mic.fill'} on={call.muted} onPress={call.toggleMute} />
         <View style={{ alignItems: 'center', gap: 8 }}>
@@ -131,6 +149,12 @@ export function HuddleCallView({ call, agentId, agentName }: { call: Call; agent
         }} />
       </View>
 
+      <BottomSheet visible={startedOpen} onClose={() => setStartedOpen(false)} style={{ marginHorizontal: 10, marginBottom: insets.bottom + 10, padding: 14, borderRadius: 26, borderCurve: 'continuous', backgroundColor: colors.groupedBackground }}>
+        <Text style={{ ...type.title, color: colors.label, marginBottom: 12, marginLeft: 4 }}>Started in this call</Text>
+        <ScrollView style={{ flexGrow: 0, flexShrink: 1 }} showsVerticalScrollIndicator={false}>
+          <HuddleStartedList items={call.items} />
+        </ScrollView>
+      </BottomSheet>
     </View>
   );
 }

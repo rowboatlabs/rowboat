@@ -299,7 +299,7 @@ describe("the space agent's tools (2026-12-10)", () => {
     expect(await run('post_message', { body: 'Scroll fix is next', quote: 'can you make the settings page scroll' })).toBe('{"messageId":"m1"}');
     expect(callTool).toHaveBeenCalledWith('post_message', { body: 'Scroll fix is next', spaceId: 'S' }, { agentName: 'Huddle' });
     // Shown in the call as what it did, once it went through.
-    expect(events).toEqual([{ type: 'did', tool: 'post_message', label: 'Posted a message: Scroll fix is next', quote: 'can you make the settings page scroll' }]);
+    expect(events).toEqual([{ type: 'did', tool: 'post_message', label: 'Posted a message: Scroll fix is next', quote: 'can you make the settings page scroll', item: { kind: 'thread', title: 'Scroll fix is next', spaceId: 'S', rootMessageId: 'm1' } }]);
   });
 
   // 2026-12-19 (Arjun: "if I ask it to create a thread, it should probably create a thread in that
@@ -329,6 +329,27 @@ describe("the space agent's tools (2026-12-10)", () => {
     await next.run('post_message', { body: 'Icons next.', quote: 'look at the icons' });
     expect(callTool).toHaveBeenCalledTimes(3);
     expect(next.events.map((e) => e.label)).toEqual(['Made a task: Scroll the settings page', 'Posted a message: Icons next.']);
+  });
+
+  // 2026-12-20 (Gagan: "i still want whatever task was added to show within the call"): a task made
+  // or a thread started comes with what the call's list shows: its title, who it went to, its thread.
+  it('says what to list for a task made and a thread started, and nothing for a reply', async () => {
+    const task = setup({ client: { callTool: async () => ({ text: JSON.stringify({ task: { id: 'T1', spaceId: 'S', title: 'Scroll the settings page', assignee: 'M' }, messageId: 'card1' }), isError: false }) } });
+    await task.run('create_task', { title: 'Scroll the settings page', assignee: 'M', quote: 'can you make the settings page scroll' });
+    expect(task.events[0]).toMatchObject({ type: 'did', item: { kind: 'task', title: 'Scroll the settings page', to: 'Arjun', spaceId: 'S', rootMessageId: 'card1' } });
+
+    const open = setup({ client: { callTool: async () => ({ text: JSON.stringify({ task: { id: 'T2', spaceId: 'S', title: 'Icons' } }), isError: false }) } });
+    await open.run('create_task', { title: 'Icons', quote: 'look at the icons' });
+    expect(open.events[0]!.item).toEqual({ kind: 'task', title: 'Icons', spaceId: 'S' });
+
+    const thread = setup({ client: { callTool: async () => ({ text: '{"messageId":"m1"}', isError: false }) } });
+    await thread.run('post_message', { body: '[@Atlas](#member:A) Make the settings page scroll.', quote: 'can you make the settings page scroll' });
+    expect(thread.events[0]!.item).toEqual({ kind: 'thread', title: 'Make the settings page scroll.', to: 'Atlas', spaceId: 'S', rootMessageId: 'm1' });
+
+    const reply = setup({ client: { callTool: async () => ({ text: '{"messageId":"m2","threadRoot":"m1"}', isError: false }) } });
+    await reply.run('post_message', { body: 'Icons too.', threadRoot: 'm1', quote: 'look at the icons' });
+    expect(reply.events[0]).toMatchObject({ type: 'did', label: 'Posted a message: Icons too.' });
+    expect(reply.events[0]!.item).toBeUndefined();
   });
 
   it('shows nothing as done when the change failed', async () => {
