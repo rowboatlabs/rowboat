@@ -20,13 +20,14 @@ import { expandSnippet, firstNameOf, semicolonOpensSnippets, snippetHtml } from 
 import { SnippetPalette } from '@/components/email-snippet-palette'
 import { ReminderTriggerToggle, SnoozePicker } from '@/components/email-snooze-picker'
 import { createPendingThreadActions, neighbourAfterRemoval, UNDO_WINDOW_MS, type PendingThreadAction, type ThreadActionKind } from '@/lib/email-undo'
+import { MAX_WARM_THREADS, prefetchTargets, pruneLru, touchLru } from '@/lib/email-prefetch'
 import { batchTurnsOn, conversations, extendPick, neighbourAfterBatch, pickedInOrder, pickRange, prunePicked, togglePicked } from '@/lib/email-selection'
 import * as analytics from '@/lib/analytics'
 import { initialExpanded, quoteTarget, readingActionFor, stepMessage } from '@/lib/email-reading'
 import { attachmentActionFor, composerTotalLabel, formatAttachmentSize, MAX_ATTACHMENT_BYTES, previewStart, rowAttachmentLabel, threadAttachments } from '@/lib/email-attachments'
 import { AttachmentPreviewDialog, MessageAttachments } from '@/components/email-attachments'
 import { openAttachmentExternally, saveAllAttachments } from '@/lib/email-attachment-actions'
-import { contactFiles, contactHistory, threadContacts, type ContactFile } from '@/lib/email-contact'
+import { contactFiles, contactHistory, extractName, threadContacts, type ContactFile } from '@/lib/email-contact'
 import { ContactDrawer } from '@/components/email-contact-drawer'
 import { prepareEmailHtml, splitPlainTextQuote, stripQuotedReplyText, QUOTED_CLASS } from '@/lib/email-quotes'
 import { BUILTIN_LABELS, labelNameFor, orderedCategoryIds, type EmailLabelInfo } from '@/lib/email-labels'
@@ -99,14 +100,6 @@ function formatFullDate(value?: string): string {
     hour: 'numeric',
     minute: '2-digit',
   })
-}
-
-function extractName(from?: string): string {
-  if (!from) return 'Unknown'
-  const match = from.match(/^([^<]+)</)
-  if (match?.[1]) return match[1].replace(/^["']|["']$/g, '').trim()
-  const address = from.match(/<?([^<>\s]+@[^<>\s]+)>?/)?.[1] ?? from
-  return address.replace(/@.*/, '').replace(/[._+]/g, ' ').replace(/\b\w/g, c => c.toUpperCase())
 }
 
 function extractAddress(from?: string): string {
@@ -606,6 +599,9 @@ function HtmlMessageBody({ message, threadId, showQuotes, onToggleQuotes }: Mess
       // the quote) it never shrinks back when the body collapses. The body's
       // own padding-bottom + last-child margin reset (see buildEmailDocument)
       // already prevent under-reporting from collapsed bottom margins.
+      // A frame with no width isn't laid out (2026-12-20): its 0 would shrink
+      // the thread and overwrite the remembered height.
+      if (!iframe?.clientWidth) return
       const next = Math.max(40, doc.body.scrollHeight, doc.body.offsetHeight)
       setHeight((current) => (current === next ? current : next))
       if (!message.id) return
@@ -2403,6 +2399,21 @@ export function ThreadDetail({
   const [peopleNotes, setPeopleNotes] = useState<ThreadPersonNote[]>([])
   // Unread messages open with the latest; older read ones fold to a header.
   const [expandedIndices, setExpandedIndices] = useState<Set<number>>(() => initialExpanded(thread.messages))
+  // A message that syncs in while the detail is mounted (kept open, or warmed
+  // by prefetch before it was ever shown) opens like it would on a fresh
+  // mount (2026-12-20), so a warmed thread never shows its newest folded.
+  const seenMessageCountRef = useRef(thread.messages.length)
+  useEffect(() => {
+    const seen = seenMessageCountRef.current
+    seenMessageCountRef.current = thread.messages.length
+    if (thread.messages.length <= seen) return
+    const arrived = initialExpanded(thread.messages.slice(seen))
+    setExpandedIndices((current) => {
+      const next = new Set(current)
+      for (const i of arrived) next.add(seen + i)
+      return next
+    })
+  }, [thread.messages])
   // The n / p cursor. Null until the reader first presses one of them, so
   // o / Enter keep closing the thread for someone who never does.
   const [focusedMessage, setFocusedMessage] = useState<number | null>(null)
@@ -3068,6 +3079,7 @@ function EmailInstructionsDialog({ open, onOpenChange, onSaved }: { open: boolea
 }
 
 const MAX_KEPT_OPEN = 5
+const WARM_DEBOUNCE_MS = 90
 // One undo toast: each archive or delete replaces the last one's.
 const UNDO_TOAST_ID = 'email-undo'
 const VIP_TOAST_ID = 'email-vip'
@@ -3132,6 +3144,9 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
   const hadPersistedDataOnMount = useRef(persistedImportant !== null)
   const [selectedThreadId, setSelectedThreadId] = useState<string | null>(initialThreadId ?? null)
   const [openedThreadIds, setOpenedThreadIds] = useState<string[]>(initialThreadId ? [initialThreadId] : [])
+  // Warmed details (2026-12-20, next-thread prefetch): mounted hidden before
+  // they are opened, so j/k + Enter and auto-advance reveal a painted thread.
+  const [warmThreadIds, setWarmThreadIds] = useState<readonly string[]>([])
   // Guarded by the applied version, not effect identity: the view is kept
   // alive in an <Activity> while hidden, and effects re-run on every re-show —
   // the deep link must apply once per version bump, not once per re-show.
@@ -4865,6 +4880,20 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
     snoozedRef.current = snoozed
   }, [visibleList, selectedThreadId, snoozed])
 
+  // Warm the threads the reader is likely to open next (lib/email-prefetch).
+  // Debounced so holding j through the list mounts only where it stops; the
+  // set is pruned to the rows still listed, so sync and triage drop theirs.
+  useEffect(() => {
+    if (listMode === 'drafts') return
+    const present = new Set(visibleList.map((t) => t.threadId))
+    setWarmThreadIds((prev) => pruneLru(prev, present))
+    const timer = setTimeout(() => {
+      const targets = prefetchTargets(visibleList, focusedThreadId, selectedThreadId)
+      setWarmThreadIds((prev) => touchLru(prev, targets, MAX_WARM_THREADS))
+    }, WARM_DEBOUNCE_MS)
+    return () => clearTimeout(timer)
+  }, [visibleList, focusedThreadId, selectedThreadId, listMode])
+
   // The Snoozed list loads on open and whenever the view is chosen. A timer
   // set for the soonest wake reloads the inbox then, so a woken thread shows
   // up on top without waiting for the next sync.
@@ -5489,7 +5518,7 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
     chip: string | null = null,
     chipWaiting: boolean = false,
   ) => {
-    const isMounted = openedThreadIds.includes(thread.threadId)
+    const isMounted = openedThreadIds.includes(thread.threadId) || warmThreadIds.includes(thread.threadId)
     // A thread back from snooze or a due reminder says so, unless the row has its own chip.
     const shownChip = chip ?? (thread.reminderDueAt ? 'Follow up' : thread.snoozeWokeAt ? 'Snoozed' : null)
     const vipAddress = vipCandidate(thread, selfEmail)

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { contactFiles, contactHistory, contactInitials, displayNameOf, historyDate, nameFromAddress, splitAddressList, threadContacts, threadInvolves } from './email-contact'
+import { cleanDisplayName, contactFiles, contactHistory, contactInitials, displayNameOf, extractName, historyDate, nameFromAddress, splitAddressList, threadContacts, threadInvolves } from './email-contact'
 
 type T = Parameters<typeof threadContacts>[0]
 
@@ -91,5 +91,64 @@ describe('historyDate', () => {
     expect(historyDate('2026-03-04T09:05:00', now)).not.toMatch(/2026/)
     expect(historyDate('2024-03-04T09:05:00', now)).toMatch(/2024/)
     expect(historyDate(undefined, now)).toBe('')
+  })
+})
+
+describe('cleanDisplayName', () => {
+  it('drops stray and mismatched quotes at either end', () => {
+    expect(cleanDisplayName('Ada Lovelace"')).toBe('Ada Lovelace')
+    expect(cleanDisplayName('"Ada Lovelace')).toBe('Ada Lovelace')
+    expect(cleanDisplayName('"Ada Lovelace"')).toBe('Ada Lovelace')
+    expect(cleanDisplayName('""Ada Lovelace""')).toBe('Ada Lovelace')
+    expect(cleanDisplayName('“Ada Lovelace”')).toBe('Ada Lovelace')
+    expect(cleanDisplayName("'Ada Lovelace'")).toBe('Ada Lovelace')
+    expect(cleanDisplayName('"\'Ada\'"')).toBe('Ada')
+    expect(cleanDisplayName('Linus "Torvalds')).toBe('Linus Torvalds')
+    expect(cleanDisplayName('Ada "The Countess" Lovelace')).toBe('Ada "The Countess" Lovelace')
+  })
+
+  it('keeps apostrophes that belong to the name', () => {
+    expect(cleanDisplayName("Conan O'Brien")).toBe("Conan O'Brien")
+    expect(cleanDisplayName("'Brien")).toBe("'Brien")
+    expect(cleanDisplayName("Chris'")).toBe("Chris'")
+  })
+
+  it('undoes escapes and collapses whitespace', () => {
+    expect(cleanDisplayName('"Ada \\"The Countess\\" Lovelace"')).toBe('Ada "The Countess" Lovelace')
+    expect(cleanDisplayName('  Ada \t  Lovelace  ')).toBe('Ada Lovelace')
+  })
+
+  it('leaves nothing for a name that was only quotes', () => {
+    expect(cleanDisplayName('""')).toBe('')
+    expect(cleanDisplayName('"')).toBe('')
+  })
+})
+
+describe('extractName', () => {
+  it('reads the display name, without stray quotes', () => {
+    expect(extractName('"Ada Lovelace" <ada@acme.io>')).toBe('Ada Lovelace')
+    expect(extractName('Ada Lovelace" <ada@acme.io>')).toBe('Ada Lovelace')
+    expect(extractName('"Ada Lovelace <ada@acme.io>')).toBe('Ada Lovelace')
+    expect(extractName('Ada Lovelace <ada@acme.io>')).toBe('Ada Lovelace')
+    expect(extractName('"Babbage, Charles" <charles@acme.io>')).toBe('Babbage, Charles')
+    expect(extractName('Linus "Torvalds <linus@kernel.org>')).toBe('Linus Torvalds')
+  })
+
+  it('makes a name from the address when the header has none', () => {
+    expect(extractName('ada.lovelace@acme.io')).toBe('Ada Lovelace')
+    expect(extractName('<ada_lovelace@acme.io>')).toBe('Ada Lovelace')
+    expect(extractName('"ada@acme.io" <ada@acme.io>')).toBe('Ada')
+    expect(extractName('"" <ada@acme.io>')).toBe('Ada')
+  })
+
+  it('reads a bare quoted name with no address', () => {
+    expect(extractName('"Ada Lovelace"')).toBe('Ada Lovelace')
+  })
+
+  it('says Unknown when there is nothing to read', () => {
+    expect(extractName(undefined)).toBe('Unknown')
+    expect(extractName('')).toBe('Unknown')
+    expect(extractName('  ')).toBe('Unknown')
+    expect(extractName('""')).toBe('Unknown')
   })
 })
