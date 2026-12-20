@@ -138,19 +138,21 @@ describe('HuddleCall', () => {
         await waitFor(() => expect(screen.getByLabelText(/^29:5[0-8] left$/)).toBeInTheDocument(), { timeout: 3500 })
     })
 
-    // 2026-12-19: the call keeps no task list, so there is no tasks row under the words and no panel in full view.
-    it('goes to full view and back, with no task list in either', async () => {
+    // 2026-12-20: the call lists what it started, in a row under the words and a panel in full view.
+    it('gives the list a panel of its own in full view, and the button puts it away', async () => {
         render(<HuddleCall orgId="org-1" agentId="A1" agentName="Atlas" briefing="" onHangUp={vi.fn()} />)
         await ready()
-        expect(screen.queryByRole('region', { name: 'Tasks' })).toBeNull()
-        expect(screen.queryByText(/No tasks yet/)).toBeNull()
+        expect(screen.getByRole('button', { name: /Nothing started yet/, expanded: false })).toBeInTheDocument()
+        expect(screen.queryByRole('heading', { name: 'Started in this call' })).toBeNull()
         fireEvent.click(screen.getByRole('button', { name: 'Full view' }))
         expect(invoke).toHaveBeenCalledWith('huddle:setExpanded', { expanded: true })
 
         Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1440 })
         act(() => { window.dispatchEvent(new Event('resize')) })
-        expect(screen.queryByRole('heading', { name: 'Tasks' })).toBeNull()
-        expect(screen.getByRole('region', { name: 'Captions' })).toBeInTheDocument()
+        expect(screen.getByRole('heading', { name: 'Started in this call' })).toBeInTheDocument()
+        expect(screen.getByText(/it shows here as it is started/)).toBeInTheDocument()
+        fireEvent.click(screen.getByRole('button', { name: 'Nothing started yet' }))
+        await waitFor(() => expect(screen.queryByRole('heading', { name: 'Started in this call' })).toBeNull())
         fireEvent.click(screen.getByRole('button', { name: 'Exit full view' }))
         expect(invoke).toHaveBeenCalledWith('huddle:setExpanded', { expanded: false })
     })
@@ -565,6 +567,31 @@ describe('HuddleCall', () => {
             hangUp()
             expect(onHangUp).toHaveBeenCalledTimes(1)
             expect(onHangUp.mock.calls[0]).toHaveLength(1)
+        })
+
+        // 2026-12-20 (Gagan: "i still want whatever task was added to show within the call just like we
+        // had before"): each task made and thread started is listed with who it went to, and opens. They
+        // are real already, so the list has nothing to approve, edit or remove.
+        it('lists the tasks made and threads started, with who each went to, and opens one', async () => {
+            await begin()
+            reply = 'Made the task and assigned it to Atlas.'
+            events = [
+                { ...posted('e1', 'Scroll the settings page'), tool: 'create_task', item: { kind: 'task', title: 'Scroll the settings page', to: 'Atlas', spaceId: 'S1', rootMessageId: 'CARD1' } },
+                { ...posted('e2', 'Look at the icons'), item: { kind: 'thread', title: 'Look at the icons', to: 'Scout', spaceId: 'S1', rootMessageId: 'M2' } },
+                { ...posted('e3', 'Icons too.') },
+            ]
+            await say('Make a task for the settings scroll and start a thread for Scout on the icons.', 1)
+            // A reply in a thread is shown where it happened, but is not on the list.
+            const row = screen.getByRole('button', { name: /2 started/ })
+            expect(row).toHaveTextContent('Look at the icons')
+            fireEvent.click(row)
+            const rows = screen.getAllByTestId('huddle-started')
+            expect(rows.map((r) => r.textContent)).toEqual(['Scroll the settings pageTask · assigned to AtlasOpen', 'Look at the iconsThread · for ScoutOpen'])
+            fireEvent.click(screen.getByRole('button', { name: 'Open: Scroll the settings page' }))
+            expect(invoke).toHaveBeenCalledWith('huddle:openThread', { orgId: 'org-1', spaceId: 'S1', rootMessageId: 'CARD1' })
+            expect(screen.queryByRole('checkbox')).toBeNull()
+            expect(screen.queryByRole('textbox')).toBeNull()
+            expect(screen.queryByRole('button', { name: /Remove|Approve/ })).toBeNull()
         })
 
         it('counts something that arrives live and again with the result once, and keeps it if the turn is taken back', async () => {

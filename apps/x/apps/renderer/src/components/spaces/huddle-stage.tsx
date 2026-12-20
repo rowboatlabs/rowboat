@@ -1,24 +1,29 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import { Check, CircleAlert, ListX, Mic, MicOff, Phone, Search } from 'lucide-react'
-import type { HuddleLine } from '@x/shared/dist/huddle.js'
+import { Check, ChevronUp, CircleAlert, ListX, Mic, MicOff, Phone, Search } from 'lucide-react'
+import type { HuddleItem, HuddleLine } from '@x/shared/dist/huddle.js'
 import { Shimmer } from '@/components/ai-elements/shimmer'
-import { Button, TextButton } from '@/components/kit/button'
+import { Button, RowButton, TextButton } from '@/components/kit/button'
+import { SectionTitle } from '@/components/kit/page'
 import { HuddleOrb } from '@/components/spaces/huddle-orb'
 import { HuddleStatus, HuddleTitleBar } from '@/components/spaces/huddle-parts'
 import { useHuddleWide } from '@/hooks/use-huddle-wide'
 import type { HuddleQuestionThread } from '@/lib/huddle-ask'
 import type { OrbMode } from '@/lib/huddle-orb'
 import type { LiveStep } from '@/hooks/use-huddle-live'
-import { shortDoing } from '@/lib/huddle-words'
+import { shortDoing, startedCount } from '@/lib/huddle-words'
 import { cn } from '@/lib/utils'
 
 // What the call looks like (2026-12-01, direction A on the design canvas):
 // the orb, the words being said now in large type with the older ones fading
-// behind them, and what the agent is checking. The call's own task list, a
-// row under the words and a panel in full view, went on 2026-12-19: what is
-// asked for is done in the Space as it is asked. The call itself is
-// huddle-call.tsx.
+// behind them, what the agent is checking, and the list of what the call has
+// started in one row that opens where it is; full view gives it a panel of its
+// own. The call's task list went on 2026-12-19, when what is asked for began
+// to be done in the Space as it is asked, and came back the next day as this
+// list (Gagan: "i still want whatever task was added to show within the call
+// just like we had before"): the tasks made and threads started, which are
+// real already, so it shows them and opens them and changes nothing. The call
+// itself is huddle-call.tsx.
 
 /** Something the talker did, shown among the words where it did it: before line `at`. */
 export type HuddleNote = { id: string; at: number; kind: 'lookup' | 'did' | 'stopped'; text: string }
@@ -59,6 +64,8 @@ export type HuddleStageProps = {
     /** What is sounding now, a reply's sentence or a quick line. */
     saying: string
     checks: readonly HuddleCheckView[]
+    /** The tasks made and threads started in this call, oldest first. */
+    items: ReadonlyArray<HuddleItem & { id: string }>
     answered: readonly HuddleAnswered[]
     /** How loud it is now, 0 to 1. */
     level: () => number
@@ -101,8 +108,12 @@ function useSteady<T>(value: T, ms: number): T {
 }
 
 export function HuddleStage(props: HuddleStageProps) {
-    const { agentId, agentName, status, started, muted, clock, checks } = props
+    const { agentId, agentName, status, started, muted, clock, checks, items } = props
     const wide = useHuddleWide()
+    const [open, setOpen] = useState(false)
+    // The panel has room in full view, so there it starts open.
+    const [panel, setPanel] = useState(true)
+    const compact = open && !wide
 
     const orb: OrbMode = status === 'starting' ? 'connecting' : status
     const step = useSteady(status === 'starting' && !props.reconnecting ? props.step : undefined, STEP_MIN_MS)
@@ -112,26 +123,112 @@ export function HuddleStage(props: HuddleStageProps) {
         : checks.length > 0 ? 'Looking into it'
         : muted ? 'You’re muted' : 'Listening'
 
-    return (
-        <div className="flex min-h-0 flex-1 flex-col">
-            <HuddleTitleBar
-                {...(wide ? { className: 'h-[68px] pr-4' } : {})}
-                right={<span className="px-1 text-sm tabular-nums text-muted-foreground" title="Huddles end at 30 minutes." aria-label={`${clock} left`}>{clock}</span>}
-            />
-            <div className="relative shrink-0" style={{ height: wide ? 'min(340px, 38vh)' : 'min(240px, 33vh)' }}>
-                <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">
+    const list = <Started items={items} onOpenThread={props.onOpenThread} />
+    const stage = (
+        <>
+            <div className="huddle-move relative shrink-0 transition-[height]" style={{ height: wide ? 'min(340px, 38vh)' : compact ? '108px' : 'min(240px, 33vh)' }}>
+                <div className={cn('huddle-move absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 transition-transform', compact && 'scale-50')}>
                     <HuddleOrb id={agentId} name={agentName} mode={orb} muted={muted} level={props.level} className={wide ? 'w-[min(440px,49vh)]' : 'w-[min(304px,42vh)]'} />
                 </div>
             </div>
-            <div className="relative flex shrink-0 flex-col items-center justify-center px-6 text-center">
-                <div className={cn('font-semibold', wide ? 'text-3xl leading-8 tracking-[-0.025em]' : 'text-2xl leading-6 tracking-[-0.02em]')}>{agentName}</div>
-                <HuddleStatus id={state} className={wide ? 'mt-1 text-base' : 'mt-0.5 text-sm'}>
+            <div className={cn('relative flex shrink-0 justify-center px-6 text-center', compact ? 'items-baseline gap-1.5 pt-1 text-sm' : 'flex-col items-center')}>
+                <div className={cn('font-semibold', compact ? '' : wide ? 'text-3xl leading-8 tracking-[-0.025em]' : 'text-2xl leading-6 tracking-[-0.02em]')}>{agentName}</div>
+                {compact && <span className="text-muted-foreground" aria-hidden="true">·</span>}
+                <HuddleStatus id={state} className={compact ? '' : wide ? 'mt-1 text-base' : 'mt-0.5 text-sm'}>
                     {status === 'thinking' || status === 'starting' ? <Shimmer as="span" duration={1.6}>{state}</Shimmer> : state}
                 </HuddleStatus>
             </div>
-            <Words {...props} wide={wide} />
+            <Words {...props} wide={wide} compact={compact} />
             <Checks {...props} wide={wide} />
-            <Controls wide={wide} started={started} muted={muted} onMute={props.onMute} onHangUp={props.onHangUp} className={wide ? 'pb-9 pt-5' : 'py-6'} />
+        </>
+    )
+    const time = <span className="px-1 text-sm tabular-nums text-muted-foreground" title="Huddles end at 30 minutes." aria-label={`${clock} left`}>{clock}</span>
+
+    if (!wide) {
+        return (
+            <div className="flex min-h-0 flex-1 flex-col">
+                <HuddleTitleBar right={time} />
+                {stage}
+                <section
+                    aria-label="Started in this call"
+                    onKeyDown={(e) => { if (e.key === 'Escape') setOpen(false) }}
+                    className={cn('huddle-move mx-5 flex shrink-0 basis-[52px] flex-col overflow-hidden bg-card transition-[flex-grow,border-radius]', open ? 'min-h-0 grow-[1000] shrink rounded-3xl' : 'grow-0 rounded-2xl')}
+                >
+                    <RowButton type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex h-[52px] shrink-0 items-center gap-2.5 px-4">
+                        <span className="shrink-0 text-base font-semibold tracking-[-0.01em]">{startedCount(items.length)}</span>
+                        <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">{open ? '' : items[items.length - 1]?.title}</span>
+                        <ChevronUp className={cn('huddle-move size-4 shrink-0 text-muted-foreground transition-transform', open && 'rotate-180')} strokeWidth={2.2} />
+                    </RowButton>
+                    {open && (
+                        <motion.div className="flex min-h-0 flex-1 flex-col px-4" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.24, delay: 0.08 }}>
+                            {list}
+                        </motion.div>
+                    )}
+                </section>
+                <Controls started={started} muted={muted} onMute={props.onMute} onHangUp={props.onHangUp} className="py-6" />
+            </div>
+        )
+    }
+
+    return (
+        <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+            <HuddleTitleBar
+                className="h-[68px] pr-4"
+                right={<>
+                    {time}
+                    <Button type="button" variant="secondary" size="lg" pill onClick={() => setPanel(!panel)} aria-expanded={panel} className="mx-1">
+                        {startedCount(items.length)}
+                    </Button>
+                </>}
+            />
+            <div className={cn('huddle-move flex min-h-0 flex-1 flex-col transition-[padding]', panel ? 'pr-[400px]' : 'pr-0')}>
+                {stage}
+                <Controls wide started={started} muted={muted} onMute={props.onMute} onHangUp={props.onHangUp} className="pb-9 pt-5" />
+            </div>
+            <AnimatePresence initial={false}>
+                {panel && (
+                    <motion.section
+                        key="started"
+                        aria-label="Started in this call"
+                        className="absolute bottom-4 right-4 top-[68px] flex w-96 flex-col rounded-3xl bg-card px-5"
+                        initial={{ opacity: 0, x: 32 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        exit={{ opacity: 0, x: 32 }}
+                        transition={{ duration: 0.42, ease: [0.32, 0.72, 0, 1] }}
+                    >
+                        <SectionTitle className="mb-3.5 mt-5 shrink-0">Started in this call</SectionTitle>
+                        {list}
+                    </motion.section>
+                )}
+            </AnimatePresence>
+        </div>
+    )
+}
+
+/** What the call has started in the Space: each task and thread, who it went to, and a way to it. Nothing here changes one. */
+function Started({ items, onOpenThread }: Pick<HuddleStageProps, 'items' | 'onOpenThread'>) {
+    if (items.length === 0) {
+        return <p className="pb-3.5 pt-1 text-sm text-muted-foreground">Ask for a task or a thread, and it shows here as it is started.</p>
+    }
+    return (
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto pb-2">
+            {items.map((item) => {
+                const what = item.kind === 'task' ? (item.to ? `Task · assigned to ${item.to}` : 'Task · not assigned') : (item.to ? `Thread · for ${item.to}` : 'Thread')
+                const root = item.rootMessageId
+                return (
+                    <div key={item.id} data-testid="huddle-started" className="flex shrink-0 items-start gap-2 border-t py-3">
+                        <div className="min-w-0 flex-1">
+                            <p className="line-clamp-2 text-base font-medium leading-5">{item.title}</p>
+                            <p className="mt-0.5 truncate text-sm leading-[18px] text-muted-foreground">{what}</p>
+                        </div>
+                        {root && (
+                            <Button type="button" variant="ghost" size="sm" onClick={() => onOpenThread({ spaceId: item.spaceId, rootMessageId: root })} aria-label={`Open: ${item.title}`} tooltip="Opens in the main window; the call goes on" className="shrink-0">
+                                Open
+                            </Button>
+                        )}
+                    </div>
+                )
+            })}
         </div>
     )
 }
@@ -246,17 +343,20 @@ function itemsOf({ lines, notes, interim, saying, status }: Pick<HuddleStageProp
 const NOTE_ICONS = { lookup: Search, did: Check, stopped: ListX } as const
 
 /** The conversation: what is being said now is large, the rest fades behind it and scrolls. */
-function Words(props: HuddleStageProps & { wide: boolean }) {
-    const { agentName, lines, notes, interim, saying, status, answered, wide, onOpenThread } = props
-    const items = useMemo(() => itemsOf({ lines, notes, interim, saying, status }), [lines, notes, interim, saying, status])
-    const current = items.reduce((found, item, i) => (item.who === 'you' || item.who === 'agent' ? i : found), -1)
+function Words(props: HuddleStageProps & { wide: boolean; compact: boolean }) {
+    const { agentName, lines, notes, interim, saying, status, answered, wide, compact, onOpenThread } = props
+    const all = useMemo(() => itemsOf({ lines, notes, interim, saying, status }), [lines, notes, interim, saying, status])
+    const last = all.reduce((found, item, i) => (item.who === 'you' || item.who === 'agent' ? i : found), -1)
+    // Over the open list there is room for what is being said now, and only that.
+    const items = compact ? all.slice(last, last + 1) : all
+    const current = compact ? 0 : last
     const scrollRef = useRef<HTMLDivElement>(null)
     const pinnedRef = useRef(true)
     const sizeRef = useRef('')
     useLayoutEffect(() => {
         const el = scrollRef.current
         if (el && pinnedRef.current) el.scrollTop = el.scrollHeight
-    }, [items])
+    }, [items, compact])
     // The box is resized with the window; it stays on the newest words meanwhile.
     useEffect(() => {
         const el = scrollRef.current
@@ -267,7 +367,7 @@ function Words(props: HuddleStageProps & { wide: boolean }) {
     }, [])
 
     return (
-        <section aria-label="Captions" className="mt-2 flex min-h-0 grow basis-[76px] flex-col">
+        <section aria-label="Captions" className={cn('huddle-move flex min-h-0 flex-col transition-[flex-grow]', compact ? 'shrink-0 grow-0 basis-[76px]' : 'mt-2 grow basis-[76px]')}>
             <div
                 ref={scrollRef}
                 onScroll={(e) => {
@@ -282,9 +382,9 @@ function Words(props: HuddleStageProps & { wide: boolean }) {
                     }
                     pinnedRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48
                 }}
-                className={cn('huddle-words flex min-h-0 flex-1 flex-col overflow-y-auto', wide ? 'px-10' : 'px-8')}
+                className={cn('flex min-h-0 flex-1 flex-col overflow-y-auto', wide ? 'px-10' : 'px-8', compact ? 'items-center justify-center' : 'huddle-words')}
             >
-                <div className={cn('flex w-full flex-col', wide ? 'mx-auto mt-auto max-w-[700px] items-center gap-3.5 pb-3 pt-14 text-center' : 'mt-auto gap-2.5 pb-4 pt-12')}>
+                <div className={cn('flex w-full flex-col', wide ? 'mx-auto mt-auto max-w-[700px] items-center gap-3.5 pb-3 pt-14 text-center' : compact ? 'm-auto items-center py-2 text-center text-balance' : 'mt-auto gap-2.5 pb-4 pt-12')}>
                     {items.length === 0 && (
                         <p className={cn('w-full text-center leading-relaxed text-muted-foreground', wide ? 'text-lg' : 'text-base')}>
                             Start talking: what got done, what’s broken,<br />or what you want started in the channel.
@@ -304,7 +404,7 @@ function Words(props: HuddleStageProps & { wide: boolean }) {
                                 className={cn(
                                     'whitespace-pre-line break-words transition-colors duration-300',
                                     now
-                                        ? cn('font-semibold', sizeOf(item.text, wide), wide && 'text-balance')
+                                        ? cn('font-semibold', compact ? 'line-clamp-3 text-lg leading-[23px] tracking-[-0.015em]' : sizeOf(item.text, wide), wide && 'text-balance')
                                         : cn(wide ? 'text-xl leading-[27px]' : 'text-lg leading-[23px]', item.who === 'you' ? 'text-muted-foreground' : 'text-muted-foreground'),
                                 )}
                             >

@@ -473,6 +473,7 @@ export function HuddleCall({ orgId, spaceId, agentId, agentName, briefing, keyte
             interim={interim}
             saying={saying}
             checks={work.checks}
+            items={work.items}
             answered={work.answered}
             level={level}
             onStop={work.stopCheck}

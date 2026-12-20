@@ -1,6 +1,6 @@
 import { HUDDLE_TITLE_PREFIX, huddleTaskStatuses, parseHuddleTasks, withHuddleMore } from '@x/shared/dist/huddle-tasks.js';
 import { mentionToken } from '@x/shared/dist/spaces.js';
-import { quoteIsTheirs, type HuddleLine, type HuddleTeamMember, type HuddleToolEvent, type HuddleTurnRequest } from '@x/shared/dist/huddle.js';
+import { quoteIsTheirs, type HuddleItem, type HuddleLine, type HuddleTeamMember, type HuddleToolEvent, type HuddleTurnRequest } from '@x/shared/dist/huddle.js';
 import { z } from 'zod';
 import { agentOnlyMcpToolNames, mcpTools, readOnlyMcpToolNames, spaceWorkWithheldToolNames, type Message } from '@rowboat/spaces-protocol';
 import type { SpacesClient } from './client.js';
@@ -377,7 +377,8 @@ export function huddleTools({ input, lines, client, emit, now = Date.now }: Hudd
             },
         }),
     };
-    return { ...own, ...spaceTools({ client, spaceId: where.spaceId, skip: own, yours, agents, done: input.done ?? [], emit }) };
+    const memberName = async (id: string) => { await nameOf(id); return (await names)?.get(id); };
+    return { ...own, ...spaceTools({ client, spaceId: where.spaceId, skip: own, yours, agents, done: input.done ?? [], memberName, emit }) };
 }
 
 /**
@@ -393,7 +394,7 @@ const MAX_TOOL_SEARCHES = 2;
 /** What the call shows for the changes people ask for most; the rest show their tool's name. */
 const DID: Record<string, string> = { post_message: 'Posted a message', create_task: 'Made a task', update_task: 'Changed a task', create_calendar_entry: 'Added to the calendar', create_topic: 'Titled a thread' };
 
-function spaceTools(deps: { client: Client; spaceId: string; skip: HuddleToolSet; yours: readonly string[]; agents: readonly string[]; done: NonNullable<HuddleTurnRequest['done']>; emit: HuddleToolDeps['emit'] }): HuddleToolSet {
+function spaceTools(deps: { client: Client; spaceId: string; skip: HuddleToolSet; yours: readonly string[]; agents: readonly string[]; done: NonNullable<HuddleTurnRequest['done']>; memberName: (id: string) => Promise<string | undefined>; emit: HuddleToolDeps['emit'] }): HuddleToolSet {
     const { client, spaceId, skip, yours, agents, emit } = deps;
     const done = [...deps.done];
     const sameWords = (a: string, b: string) => a.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim() === b.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
@@ -442,7 +443,8 @@ function spaceTools(deps: { client: Client; spaceId: string; skip: HuddleToolSet
                         const what = clip(flat(String(args['title'] ?? args['body'] ?? '')), 80);
                         const did = { tool: def.name, label: what ? `${label}: ${what}` : label, quote: words };
                         done.push(did);
-                        emit({ type: 'did', ...did });
+                        const item = await huddleItem(def.name, args, result.text, deps.memberName).catch(() => null);
+                        emit({ type: 'did', ...did, ...(item ? { item } : {}) });
                     }
                     return clip(said(result), MAX_RESULT_CHARS);
                 } catch (err) {
@@ -452,6 +454,31 @@ function spaceTools(deps: { client: Client; spaceId: string; skip: HuddleToolSet
         };
     }
     return out;
+}
+
+const LEADING_MENTIONS = /^(?:\s*\[@([^\]]+)\]\(#member:[^)]*\)[,:]?)+\s*/;
+
+/**
+ * What the call lists for a change it made (2026-12-20): a task that was made, or a thread that was
+ * started. Read from what the tool was given and what it answered. Null for anything else (a reply
+ * in a thread, a calendar entry), which the call shows only where it happened.
+ */
+export async function huddleItem(tool: string, args: Record<string, unknown>, resultText: string, memberName: (id: string) => Promise<string | undefined>): Promise<HuddleItem | null> {
+    let result: { messageId?: string; task?: { title?: string; assignee?: string; spaceId?: string; threadRoot?: string } };
+    try { result = JSON.parse(resultText) as typeof result; } catch { return null; }
+    const spaceId = String(args['spaceId'] ?? '');
+    if (tool === 'create_task' && result.task?.title) {
+        const to = result.task.assignee ? await memberName(result.task.assignee) : undefined;
+        const root = result.task.threadRoot ?? result.messageId;
+        return { kind: 'task', title: result.task.title, ...(to ? { to } : {}), spaceId: result.task.spaceId ?? spaceId, ...(root ? { rootMessageId: root } : {}) };
+    }
+    if (tool === 'post_message' && result.messageId && !args['threadRoot'] && !args['taskId'] && !args['calendarEntryId']) {
+        const body = String(args['body'] ?? '');
+        const to = [...(LEADING_MENTIONS.exec(body)?.[0] ?? '').matchAll(/\[@([^\]]+)\]/g)].map((m) => m[1]).join(', ');
+        const title = clip(flat(body.replace(LEADING_MENTIONS, '')) || flat(body), 120);
+        return { kind: 'thread', title, ...(to ? { to } : {}), spaceId, rootMessageId: result.messageId };
+    }
+    return null;
 }
 
 /** What the call has done, and the questions out, as the talker is told them each turn; empty when there are none. */

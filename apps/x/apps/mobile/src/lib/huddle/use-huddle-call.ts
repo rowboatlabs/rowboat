@@ -15,6 +15,7 @@ import type { SpacesClient } from '@/lib/spaces/client';
 import { huddleTurn, warmBrain } from './brain';
 import { connectLive, getMic, liveKey, MicDeniedError, takePrestarted, type GatewayEndReason, type LiveConnection, type LiveServerEvent } from './live-connection';
 import type { TokenGetter } from './rowboat-api';
+import type { StartedItem } from './started';
 
 // A huddle's call on the phone (2026-12-12, docs/huddles.md "On the phone"):
 // the desktop's huddle-live-call.tsx, use-huddle-live.ts and use-huddle-work.ts
@@ -142,6 +143,8 @@ export function useHuddleCall(input: {
   // The work: what the call changed in the Space, and the questions out.
   // What was done is told back each turn, so a request handed over twice is done once (2026-12-19).
   const doneRef = useRef<NonNullable<HuddleTurnRequest['done']>>([]);
+  // 2026-12-20 (Gagan): the call lists what it started, read-only; the tasks and threads are real already.
+  const [items, setItems] = useState<StartedItem[]>([]);
   const [notes, setNotes] = useState<HuddleNote[]>([]);
   const seenEventsRef = useRef(new Set<string>());
   const [checks, setChecks] = useState<HuddleCheckView[]>([]);
@@ -267,6 +270,8 @@ export function useHuddleCall(input: {
     if (event.type === 'lookup') return note('lookup', event.label);
     if (event.type === 'did') {
       doneRef.current.push({ tool: event.tool, label: event.label, quote: event.quote });
+      const { item } = event;
+      if (item) setItems((all) => [...all, { ...item, id: event.id }]);
       return note('did', event.label);
     }
     if (event.type === 'end_call') return onEndCall();
@@ -633,7 +638,7 @@ export function useHuddleCall(input: {
 
   return {
     step, started, reconnecting, status, clock, muted,
-    lines, notes, checks, answered,
+    lines, notes, checks, answered, items,
     getLevel, toggleMute, hangUp: () => hangUp(), stopCheck,
   };
 }

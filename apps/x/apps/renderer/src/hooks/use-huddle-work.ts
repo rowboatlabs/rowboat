@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react'
-import type { HuddleLine, HuddleTeamMember, HuddleToolEvent, HuddleTurnRequest } from '@x/shared/dist/huddle.js'
+import type { HuddleItem, HuddleLine, HuddleTeamMember, HuddleToolEvent, HuddleTurnRequest } from '@x/shared/dist/huddle.js'
 import type { HuddleAnswered, HuddleCheckView, HuddleNote } from '@/components/spaces/huddle-stage'
 import { isEcho } from '@x/spaces-client/dist/huddle-voice.js'
 import { postHuddleQuestion, stopHuddleQuestion, waitForHuddleAnswer, warmHuddleAgent, type HuddleQuestionThread } from '@/lib/huddle-ask'
@@ -54,6 +54,8 @@ export function useHuddleWork({ orgId, agentId, agentName, team, warm = true, li
     const stoppedRef = useRef<string[]>([])
     // What the call changed in the Space, told back each turn so a request handed over twice is done once.
     const doneRef = useRef<NonNullable<HuddleTurnRequest['done']>>([])
+    // The tasks made and threads started in this call, for its list (2026-12-20): real already, so only shown.
+    const [items, setItems] = useState<Array<HuddleItem & { id: string }>>([])
     const checksRef = useRef<Check[]>([])
     const checkIdRef = useRef(0)
     const [notes, setNotes] = useState<HuddleNote[]>([])
@@ -162,6 +164,8 @@ export function useHuddleWork({ orgId, agentId, agentName, team, warm = true, li
         if (event.type === 'lookup') return note('lookup', event.label)
         if (event.type === 'did') {
             doneRef.current.push({ tool: event.tool, label: event.label, quote: event.quote })
+            const { item } = event
+            if (item) setItems((all) => [...all, { ...item, id: event.id }])
             return note('did', event.label)
         }
         if (event.type === 'end_call') return onEndCallRef.current?.()
@@ -186,7 +190,7 @@ export function useHuddleWork({ orgId, agentId, agentName, team, warm = true, li
     }, [])
 
     return {
-        checks, answered, notes, setNotes,
+        checks, answered, notes, setNotes, items,
         checksRef,
         onEvent, turnState, stopAll, stopCheck, openThread,
     }

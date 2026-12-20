@@ -37,13 +37,21 @@ export type HuddleLine = z.infer<typeof HuddleLine>;
 // call: look things up, ask the agent, and since 2026-12-19 post, start threads
 // and make tasks in the Space when the person asks.
 
+/**
+ * A task made or a thread started in the Space during the call, as the call lists it (2026-12-20,
+ * Gagan: "i still want whatever task was added to show within the call just like we had before").
+ * `to`: who it went to, by name. `rootMessageId`: its thread, to open; a task for no one has none.
+ */
+export const HuddleItem = z.object({ kind: z.enum(['task', 'thread']), title: z.string(), to: z.string().optional(), spaceId: z.string(), rootMessageId: z.string().optional() });
+export type HuddleItem = z.infer<typeof HuddleItem>;
+
 /** What the talker did in a turn, for the call to show and keep. `id` is once per event, so one that arrives twice counts once. */
 export const HuddleToolEvent = z.discriminatedUnion('type', [
     z.object({ id: z.string(), type: z.literal('asked'), question: z.string(), agentId: z.string().optional() }),
     z.object({ id: z.string(), type: z.literal('cancelled'), questionId: z.string() }),
     z.object({ id: z.string(), type: z.literal('lookup'), label: z.string() }),
     // Something changed in the Space because the person asked (2026-12-19): `quote` is their words for it.
-    z.object({ id: z.string(), type: z.literal('did'), tool: z.string(), label: z.string(), quote: z.string() }),
+    z.object({ id: z.string(), type: z.literal('did'), tool: z.string(), label: z.string(), quote: z.string(), item: HuddleItem.optional() }),
     // The person said yes to ending the call (2026-12-10): the call says goodbye and hangs up.
     z.object({ id: z.string(), type: z.literal('end_call') }),
 ]);

@@ -1,5 +1,8 @@
 // Small words the huddle window shows (2026-12-01).
 
+/** How many tasks and threads the call has started, over its list (2026-12-20). */
+export const startedCount = (n: number): string => (n === 0 ? 'Nothing started yet' : `${n} started`)
+
 /** An activity without the folders: "Read apps/x/thread-pane.tsx" is "Read thread-pane.tsx". */
 export const shortDoing = (activity: string): string => activity.replace(/(^|[\s"'`(])(?:[\w.@~-]*\/)+([\w.@-]+)/g, '$1$2')
 
