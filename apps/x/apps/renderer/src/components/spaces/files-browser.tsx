@@ -1,13 +1,13 @@
 import { Fragment, useEffect, useState, type ComponentType, type DragEvent, type ReactNode, type SVGProps } from 'react'
-import { ArrowDown, ArrowUp, ChevronRight, Copy, Download, Eye, FolderOpen, LayoutGrid, Link as LinkIcon, List as ListIcon, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, Check, ChevronRight, Copy, Download, Eye, FolderOpen, LayoutGrid, Link as LinkIcon, List as ListIcon, MoreHorizontal, Pencil, Plus, SlidersHorizontal, Trash2 } from 'lucide-react'
 import { spaces } from '@x/shared'
 import { Card } from '@/components/kit/card'
 import { EmptyState } from '@/components/kit/page'
 import { List, ListHeader, ListRow, ListRowActions, ListRowTarget } from '@/components/kit/list'
 import { Segmented } from '@/components/kit/segmented'
-import { IconButton, Pressable, TextButton } from '@/components/kit/button'
+import { Button, IconButton, Pressable, TextButton } from '@/components/kit/button'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from '@/components/kit/context-menu'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/kit/dropdown-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/kit/dropdown-menu'
 import { MemberAvatar } from '@/components/spaces/atoms'
 import { invokeSpace } from '@/lib/spaces-invoke'
 import { attributionLabel, blobAppUrl, formatFeedTime } from '@/lib/spaces-presentation'
@@ -92,7 +92,7 @@ export function sortFolderItems(items: FolderItem[], sort: FilesSort): FolderIte
 
 export function FilesLayoutSwitch({ value, onChange }: { value: FilesLayout; onChange: (layout: FilesLayout) => void }) {
     return (
-        <Segmented label="Show files as" value={value} onChange={onChange} options={[
+        <Segmented label="Show files as" size="sm" value={value} onChange={onChange} options={[
             { value: 'list', label: 'List', icon: ListIcon },
             { value: 'gallery', label: 'Gallery', icon: LayoutGrid },
         ]} />
@@ -228,32 +228,30 @@ const dragFile = (entry: spaces.SpacesAssetEntry | undefined, writable: boolean)
 
 /**
  * Files › qa › code-block-copy: each part opens that folder in browse mode, and
- * takes a file dropped on it. `title` is browse mode's page title, at its size,
- * the folder you are in the one part in ink (2026-12-20, Files polish in
- * rowboat: the crumb is the title, so the page no longer says "Files" twice).
+ * takes a file dropped on it; the folder you are in is in ink (2026-12-20, Files
+ * redesign in rowboat: chevrons and quiet pills, as Linear's crumbs).
  * `trailing` is the crumb over an open file: every part is a link, and a
  * chevron leads to the file's title after it.
  */
-export function FolderCrumbs({ folder, onOpenFolder, trailing = false, title = false, dropProps, dropOver }: {
+export function FolderCrumbs({ folder, onOpenFolder, trailing = false, dropProps, dropOver }: {
     folder: string
     onOpenFolder: (folder: string) => void
     trailing?: boolean
-    title?: boolean
     dropProps?: (folder: string) => object
     dropOver?: string | null
 }) {
     const parts = folder ? folder.split('/') : []
     const crumbs = [{ path: '', label: 'Files' }, ...parts.map((part, i) => ({ path: parts.slice(0, i + 1).join('/'), label: part }))]
-    const chevron = <ChevronRight aria-hidden className={cn('shrink-0 text-muted-foreground/60', title ? 'size-5' : 'size-3.5')} />
+    const chevron = <ChevronRight aria-hidden className="size-3.5 shrink-0 text-muted-foreground/60" />
     return (
-        <nav aria-label="Folder" className={cn('flex min-w-0 items-center text-muted-foreground', title ? '-ml-1.5 gap-1' : 'gap-0.5', trailing && 'shrink')}>
+        // -ml-1.5: the first pill's padding would push "Files" off the bar's edge.
+        <nav aria-label="Folder" className={cn('-ml-1.5 flex min-w-0 items-center gap-0.5 text-sm text-muted-foreground', trailing && 'shrink')}>
             {crumbs.map((c, i) => {
                 const here = !trailing && i === crumbs.length - 1
-                // The crumb's pill padding would push "Files" off the table's edge; the nav's -ml-1.5 pulls it back.
                 return (
-                    <span key={c.path || '/'} className={cn('flex min-w-0 items-center', title ? 'gap-1' : 'gap-0.5', i === 0 && 'shrink-0')}>
+                    <span key={c.path || '/'} className={cn('flex min-w-0 items-center gap-0.5', i === 0 && 'shrink-0')}>
                         {i > 0 && chevron}
-                        {here ? <span aria-current="page" className={cn('truncate text-foreground', title && 'px-1.5')}>{c.label}</span> : (
+                        {here ? <span aria-current="page" className="truncate px-1.5 font-medium text-foreground">{c.label}</span> : (
                             // The span takes a dropped file, lit while one is over it; the button stays the kit's.
                             <span {...(dropProps ? dropProps(c.path) : {})}
                                 className={cn('min-w-0 rounded-md', dropOver === c.path && 'bg-selected text-foreground')}>
@@ -285,76 +283,96 @@ function Editor({ attribution, memberNames, compact = false }: {
     )
 }
 
-const COLUMNS = 'grid grid-cols-[minmax(0,1fr)_auto_2rem] gap-x-6 md:grid-cols-[minmax(0,1fr)_minmax(0,14rem)_8rem_2rem]'
-
-function SortHeader({ label, column, sort, onSort, className }: {
-    label: string
-    column: FilesSort['key']
-    sort: FilesSort
-    onSort: (sort: FilesSort) => void
-    className?: string
-}) {
-    const on = sort.key === column
-    const Arrow = sort.dir === 'asc' ? ArrowUp : ArrowDown
-    return (
-        <TextButton type="button" variant="inherit" className={cn('flex items-center gap-1', className)}
-            aria-label={`Sort by ${label.toLowerCase()}`}
-            onClick={() => onSort(on ? { key: column, dir: sort.dir === 'asc' ? 'desc' : 'asc' } : { key: column, dir: column === 'name' ? 'asc' : 'desc' })}>
-            {label}{on && <Arrow className="size-3.5" />}
-        </TextButton>
-    )
-}
+// A Linear-style row (2026-12-20, Files redesign in rowboat): the name takes the
+// width; who and when sit small at the right; the menu last.
+const COLUMNS = 'grid h-10 grid-cols-[minmax(0,1fr)_auto_4.5rem_1.75rem] gap-x-4 py-0 text-sm sm:px-6'
 
 const countLabel = (n: number | undefined) => (n === 1 ? '1 file' : `${n ?? 0} files`)
 
-export function FilesList({ items, entries, sort, onSort, memberNames, unreadAssetIds, actions }: {
+/** How the list is ordered: the Display menu, as Linear's (2026-12-20); column titles are gone with the table. */
+export function FilesDisplayMenu({ sort, onSort }: { sort: FilesSort; onSort: (sort: FilesSort) => void }) {
+    const pick = (key: FilesSort['key']) => onSort(sort.key === key ? sort : { key, dir: key === 'name' ? 'asc' : 'desc' })
+    return (
+        <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="xs" aria-label="Display options">
+                    <SlidersHorizontal /> Display
+                </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-48">
+                <DropdownMenuLabel>Order by</DropdownMenuLabel>
+                <DropdownMenuItem onClick={() => pick('modified')}>
+                    <Check className={cn('mr-2 size-3.5', sort.key !== 'modified' && 'invisible')} /> Last modified
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => pick('name')}>
+                    <Check className={cn('mr-2 size-3.5', sort.key !== 'name' && 'invisible')} /> Name
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onClick={() => onSort({ ...sort, dir: sort.dir === 'asc' ? 'desc' : 'asc' })}>
+                    {sort.dir === 'asc' ? <ArrowUp className="mr-2 size-3.5" /> : <ArrowDown className="mr-2 size-3.5" />}
+                    {sort.key === 'name' ? (sort.dir === 'asc' ? 'A to Z' : 'Z to A') : (sort.dir === 'desc' ? 'Newest first' : 'Oldest first')}
+                </DropdownMenuItem>
+            </DropdownMenuContent>
+        </DropdownMenu>
+    )
+}
+
+/** A group's heading row: its name and how many, on a faint band, as Linear groups an issue list. */
+function GroupHeader({ label, count }: { label: string; count: number }) {
+    return (
+        <ListHeader className="flex h-8 items-center gap-2 py-0 text-xs font-medium sm:px-6">
+            <span className="text-foreground">{label}</span>
+            <span className="tabular-nums">{count}</span>
+        </ListHeader>
+    )
+}
+
+export function FilesList({ items, entries, memberNames, unreadAssetIds, actions }: {
     items: FolderItem[]
     /** The whole listing: what a drop names by id. */
     entries: spaces.SpacesAssetEntry[]
-    sort: FilesSort
-    onSort: (sort: FilesSort) => void
     memberNames: Map<string, string>
     unreadAssetIds: ReadonlySet<string>
     actions: FilesActions
 }) {
-    const anyEditor = items.some((item) => item.entry?.lastEditedBy ?? item.lastEditedBy)
     const drop = useFolderDrop(entries, actions)
+    const folders = items.filter((item) => !item.entry)
+    const files = items.filter((item) => item.entry)
+    const row = (item: FolderItem) => {
+        const Icon = spaceFileIcon(item.kind)
+        const unread = !!item.entry && unreadAssetIds.has(item.entry.id)
+        const folder = !item.entry
+        return (
+            <ItemContextMenu key={item.path} item={item} actions={actions}>
+                <ListRow className={COLUMNS} selected={folder && drop.over === item.path}
+                    {...dragFile(item.entry, actions.writable)}
+                    {...(folder ? drop.props(item.path) : {})}>
+                    <ListRowTarget className="flex min-w-0 items-center gap-2.5"
+                        onClick={() => (item.entry ? actions.onOpenFile(item.entry.id) : actions.onOpenFolder(item.path))}>
+                        <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+                        <span className="truncate text-foreground">{item.title}</span>
+                        {/* A folder's size sits by its name (Arjun, 2026-12-17). */}
+                        {folder && <span className="shrink-0 text-xs text-muted-foreground">{countLabel(item.fileCount)}</span>}
+                        {unread && <span className="size-1.5 shrink-0 rounded-full bg-primary" aria-label="updated since you last read" />}
+                    </ListRowTarget>
+                    <span className="flex min-w-0 justify-end">
+                        <Editor attribution={item.entry ? item.entry.lastEditedBy : item.lastEditedBy} memberNames={memberNames} compact />
+                    </span>
+                    <span className="justify-self-end whitespace-nowrap text-xs tabular-nums text-muted-foreground">{item.updatedAt ? formatFeedTime(item.updatedAt) : ''}</span>
+                    <ListRowActions reveal className="justify-self-end">
+                        <ItemMenuButton item={item} actions={actions} />
+                    </ListRowActions>
+                </ListRow>
+            </ItemContextMenu>
+        )
+    }
     return (
-        <List aria-label="Files">
-            <ListHeader sortable className={COLUMNS}>
-                <SortHeader label="Name" column="name" sort={sort} onSort={onSort} />
-                <span className="hidden md:block">{anyEditor ? 'Last edited by' : ''}</span>
-                <SortHeader label="Modified" column="modified" sort={sort} onSort={onSort} className="justify-self-end" />
-                <span />
-            </ListHeader>
-            {items.map((item) => {
-                const Icon = spaceFileIcon(item.kind)
-                const unread = !!item.entry && unreadAssetIds.has(item.entry.id)
-                const folder = !item.entry
-                return (
-                    <ItemContextMenu key={item.path} item={item} actions={actions}>
-                        <ListRow className={COLUMNS} selected={folder && drop.over === item.path}
-                            {...dragFile(item.entry, actions.writable)}
-                            {...(folder ? drop.props(item.path) : {})}>
-                            <ListRowTarget className="flex min-w-0 items-center gap-3"
-                                onClick={() => (item.entry ? actions.onOpenFile(item.entry.id) : actions.onOpenFolder(item.path))}>
-                                <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-                                <span className="truncate">{item.title}</span>
-                                {/* A folder's size sits by its name (Arjun, 2026-12-17); the editor column says who last changed something in it. */}
-                                {folder && <span className="shrink-0 text-sm text-muted-foreground">{countLabel(item.fileCount)}</span>}
-                                {unread && <span className="size-1.5 shrink-0 rounded-full bg-foreground" aria-label="updated since you last read" />}
-                            </ListRowTarget>
-                            <span className="hidden min-w-0 text-sm text-ink-secondary md:block">
-                                <Editor attribution={item.entry ? item.entry.lastEditedBy : item.lastEditedBy} memberNames={memberNames} />
-                            </span>
-                            <span className="justify-self-end whitespace-nowrap text-sm text-muted-foreground">{item.updatedAt ? formatFeedTime(item.updatedAt) : ''}</span>
-                            <ListRowActions reveal className="justify-self-end">
-                                <ItemMenuButton item={item} actions={actions} />
-                            </ListRowActions>
-                        </ListRow>
-                    </ItemContextMenu>
-                )
-            })}
+        <List variant="flush" aria-label="Files">
+            {/* Groups only when there are two: a folder of files alone needs no heading. */}
+            {folders.length > 0 && files.length > 0 && <GroupHeader label="Folders" count={folders.length} />}
+            {folders.map(row)}
+            {folders.length > 0 && files.length > 0 && <GroupHeader label="Files" count={files.length} />}
+            {files.map(row)}
         </List>
     )
 }
