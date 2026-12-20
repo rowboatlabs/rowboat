@@ -8,16 +8,19 @@ import type { ServerFrame } from '@rowboat/spaces-protocol';
 const mocks = vi.hoisted(() => ({
     notifyIfEnabled: vi.fn(),
     listeners: new Set<(orgId: string, frame: ServerFrame) => void>(),
+    listThread: vi.fn(),
 }));
 
 vi.mock('../application/notification/notifier.js', () => ({ notifyIfEnabled: mocks.notifyIfEnabled }));
 vi.mock('./orgs.js', () => ({
+    getClient: () => ({ listThread: mocks.listThread }),
     onMemberFrame: (listener: (orgId: string, frame: ServerFrame) => void) => {
         mocks.listeners.add(listener);
         return () => mocks.listeners.delete(listener);
     },
 }));
 
+import { huddleWarmBody } from '@x/spaces-client/dist/huddle-ask.js';
 import { startSpaceNotifications, stopSpaceNotifications } from './notify.js';
 
 const emit = (orgId: string, frame: ServerFrame) => {
@@ -61,6 +64,17 @@ describe('startSpaceNotifications', () => {
         expect(mocks.notifyIfEnabled.mock.calls[0]![1].link).toBe(
             'rowboat://open?type=spaces&orgId=org-1&spaceId=01HZZZZZZZZZZZZZZZZZZZZZZZ&threadRootId=01HXXXXXXXXXXXXXXXXXXXXXXX&messageId=01HYYYYYYYYYYYYYYYYYYYYYYY',
         );
+    });
+
+    it("says nothing for an agent's \"Ready.\" to a huddle starting; any other, or one it can't place, it shows (2026-12-20)", async () => {
+        startSpaceNotifications();
+        mocks.listThread.mockImplementation(async (_space: string, root: string) => {
+            if (root === 'GONE') throw new Error('offline');
+            return { root: { body: root === 'HUDDLE' ? huddleWarmBody({ id: 'A', name: 'mimi' }) : 'Tell me when the build is up.' } };
+        });
+        for (const threadRootId of ['HUDDLE', 'ASK', 'GONE']) emit('org-1', notify({ reason: 'dm', threadRootId, body: 'Ready.', title: threadRootId }));
+        await vi.waitFor(() => expect(mocks.notifyIfEnabled).toHaveBeenCalledTimes(2));
+        expect(mocks.notifyIfEnabled.mock.calls.map((c) => c[1].title)).toEqual(['ASK', 'GONE']);
     });
 
     it('other member frames are silent; registering twice listens once', () => {

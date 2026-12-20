@@ -6,8 +6,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 // The org's snapshot reports mentions per space WITH the threads folded in;
 // the store keeps the roots' share apart so the halves can be shown apart.
 
-vi.mock('@/lib/spaces-feed', () => ({ subscribeSpacesFeed: () => () => {} }))
+const feed = vi.hoisted(() => ({ deliver: (_event: unknown) => {} }))
+vi.mock('@/lib/spaces-feed', () => ({ subscribeSpacesFeed: (fn: (event: unknown) => void) => { feed.deliver = fn; return () => {} } }))
 
+import { huddleWarmBody } from '@/lib/huddle-ask'
 import { NO_BADGE, forgetOrg, getThreadFollowState, getUnfollowedThreads, loadUnread, markStreamRead, markThreadRead, noteThreadFollowState, spaceBadge, streamBadge, threadBadge } from '@/lib/spaces-read-state'
 
 const snapshot = {
@@ -99,5 +101,35 @@ describe('follow and notify (2026-12-07)', () => {
         expect(getUnfollowedThreads('org', 'road')).not.toBe(before)
         noteThreadFollowState('org', 'road', 'bot-thread', 'notify', null)
         expect(getThreadFollowState('org', 'road', 'bot-thread')).toBe('notify')
+    })
+})
+
+// A huddle starting wakes the agent, and its "Ready." is nothing to tell anyone about (2026-12-20).
+describe('an agent’s "Ready." to a huddle starting', () => {
+    const reply = (root: string, offset: number, body: string) => feed.deliver({ orgId: 'org', frame: { kind: 'event', spaceId: 'dm-mimi', offset, event: { type: 'message', message: { id: `r${offset}`, threadRoot: root, offset, body, author: { memberId: 'mimi', actingMode: 'direct' }, mentions: [], mentionsHere: false } } } })
+    const invoke = vi.fn()
+    beforeEach(() => {
+        vi.useRealTimers()
+        invoke.mockReset()
+        invoke.mockImplementation(async (channel: string, args: { rootMessageId?: string }) => {
+            if (channel === 'spaces:listThread') return { root: { body: args.rootMessageId === 'huddle' ? huddleWarmBody({ id: 'mimi', name: 'mimi' }) : 'Tell me when the build is up.' } }
+            return channel === 'spaces:getUnread' ? snapshot : { readOffset: 0 }
+        })
+        vi.stubGlobal('ipc', { invoke })
+        noteThreadFollowState('org', 'dm-mimi', 'ask', 'notify', 1)
+    })
+
+    it('is read as it lands, for every device, and an answer after it still counts', async () => {
+        reply('huddle', 5, 'Ready.')
+        await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:markRead', { orgId: 'org', spaceId: 'dm-mimi', threadRootId: 'huddle', offset: 5 }))
+        expect(spaceBadge('org', 'dm-mimi', true)).toBe(NO_BADGE)
+        reply('huddle', 8, 'It is in pane.tsx.')
+        expect(spaceBadge('org', 'dm-mimi', true)).toEqual({ unread: 1, forYou: 1 })
+    })
+
+    it('counts as ever in any other thread', async () => {
+        reply('ask', 6, 'Ready.')
+        await vi.waitFor(() => expect(spaceBadge('org', 'dm-mimi', true)).toEqual({ unread: 1, forYou: 1 }))
+        expect(invoke).not.toHaveBeenCalledWith('spaces:markRead', expect.anything())
     })
 })

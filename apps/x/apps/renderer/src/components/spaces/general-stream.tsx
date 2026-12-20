@@ -20,7 +20,7 @@ import {
 } from '@/hooks/use-space-chat'
 import { useSpaceNames, type OrgWithSpaces } from '@/hooks/use-spaces'
 import { subscribeComposeInsert } from '@/lib/spaces-compose'
-import { isHuddleReady } from '@/lib/huddle-message'
+import { isHuddleQuiet, isHuddleReady } from '@/lib/huddle-message'
 import { dayKey, formatDayLabel, isContinuation, threadLabelOf, threadTitleOf } from '@/lib/spaces-conventions'
 import { requestJump } from '@/lib/spaces-jump'
 import { cn } from '@/lib/utils'
@@ -30,7 +30,7 @@ import { PollDialogHost } from '@/components/spaces/poll-dialog'
 import { postPoll } from '@/lib/spaces-poll'
 import { resolveMentions } from '@/lib/spaces-presentation'
 import { formatScheduleTime, parseRemindArgs } from '@/lib/spaces-schedule'
-import { getSpaceReadState, getStreamReadOffset, getThreadReadState, isThreadUnread, markStreamRead, markThreadRead, noteThread, useUnfollowedThreads } from '@/lib/spaces-read-state'
+import { getSpaceReadState, getStreamReadOffset, getThreadReadState, isThreadUnread, markStreamRead, markThreadRead, noteThread, subscribeReadState, useUnfollowedThreads } from '@/lib/spaces-read-state'
 import { maybeInvokeRowboat } from '@/lib/spaces-rowboat'
 import { openResponseChat } from '@/lib/spaces-response-chat'
 import {
@@ -307,6 +307,22 @@ export function GeneralStream({
         if (newest > 0) markStreamRead(org.id, space.id, newest)
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [org.id, space.id, stream.ready, stream.messages.length, visible, member, inline])
+
+    // A huddle's "Ready." is hidden and its thread has nothing to open, so one that was counted (it came
+    // while the app was closed, or before 2026-12-20) could never be cleared: seeing the stream reads it.
+    useEffect(() => {
+        if (!member || !visible) return
+        const quiet = stream.messages.filter((m) => m.threadRoot === undefined && isHuddleQuiet(m))
+        if (quiet.length === 0) return
+        const clear = () => {
+            for (const m of quiet) {
+                if (isThreadUnread(org.id, space.id, m.id)) markThreadRead(org.id, space.id, m.id, getThreadReadState(org.id, space.id, m.id)!.lastReplyOffset)
+            }
+        }
+        clear()
+        // The org's numbers can come after the messages do.
+        return subscribeReadState(clear)
+    }, [org.id, space.id, stream.messages, visible, member])
 
     // First paint: start at the bottom — the newest messages, always. After
     // that: keep the tail in view when new messages land, unless the reader
