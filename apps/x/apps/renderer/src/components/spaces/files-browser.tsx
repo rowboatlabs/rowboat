@@ -242,7 +242,7 @@ export function FolderCrumbs({ folder, onOpenFolder, trailing = false, dropProps
 }) {
     const parts = folder ? folder.split('/') : []
     const crumbs = [{ path: '', label: 'Files' }, ...parts.map((part, i) => ({ path: parts.slice(0, i + 1).join('/'), label: part }))]
-    const chevron = <ChevronRight aria-hidden className="size-3.5 shrink-0 text-muted-foreground/60" />
+    const chevron = <ChevronRight aria-hidden className="size-3.5 shrink-0 text-ink-faint" />
     return (
         // -ml-1.5: the first pill's padding would push "Files" off the bar's edge.
         <nav aria-label="Folder" className={cn('-ml-1.5 flex min-w-0 items-center gap-0.5 text-sm text-muted-foreground', trailing && 'shrink')}>
