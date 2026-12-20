@@ -1317,7 +1317,10 @@ export function buildHttpApp(deps: {
   // --- tasks (2026-12-01, "pods, org charts and tasks" in rowboat) ----------------
 
   app.get(routes.myTasks.path, async (c) => reply(c, routes.myTasks.response, await service.myTasks(actor(c))));
-  app.get(routes.allTasks.path, async (c) => reply(c, routes.allTasks.response, await service.allTasks(actor(c))));
+  app.get(routes.allTasks.path, async (c) => {
+    const { finishedSince } = parseWith(routes.allTasks.query, c.req.query());
+    return reply(c, routes.allTasks.response, await service.allTasks(actor(c), finishedSince ? { finishedSince } : {}));
+  });
 
   app.get('/v1/spaces/:spaceId/tasks', async (c) => {
     const { spaceId } = parseWith(routes.listTasks.params, c.req.param());

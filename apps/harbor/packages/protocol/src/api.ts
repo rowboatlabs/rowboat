@@ -2080,11 +2080,16 @@ export const routes = {
    * Everyone's tasks that are still to be done (not done or cancelled), in
    * every space the member is in, newest first, at most TASK_LIST_MAX
    * (2026-12-19, "common cal and tasks" in rowboat): `myTasks` without the
-   * "mine". The same spaces as `allCalendarEntries`.
+   * "mine". The same spaces as `allCalendarEntries`. With `finishedSince`
+   * (2026-12-20, Arjun in rowboat: the common Tasks tab should show what a
+   * channel's does, "not filtering for just what is not done") the tasks
+   * marked done or cancelled at or after that instant come too, so a board
+   * across spaces has its Done column without reading every task ever closed.
    */
   allTasks: {
     method: 'GET',
     path: '/v1/tasks/all',
+    query: z.object({ finishedSince: z.iso.datetime({ offset: true }).optional() }),
     response: z.object({ tasks: z.array(Task), refs: z.array(TaskRefInfo) }),
   },
   // --- autonomous spaces and the chart (2026-12-02, "autonomous channels") --------

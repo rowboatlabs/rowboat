@@ -9,8 +9,8 @@ const feeds = vi.hoisted(() => ({ listeners: [] as Array<(event: unknown) => voi
 vi.mock('@/lib/spaces-feed', () => ({ subscribeSpacesFeed: (listener: (event: unknown) => void) => { feeds.listeners.push(listener); return () => {} } }))
 vi.mock('@/lib/spaces-access', () => ({ canActInSpace: () => true, isSpaceArchived: () => false }))
 
-import { resetMyTasks, tasksBySpace, useAllTasks, useMyTasks } from './spaces-my-tasks'
-import { resetTaskStore, useKnownTask, useTaskRefs } from './spaces-tasks'
+import { FINISHED_DAYS, readFinishedFrom, resetMyTasks, useAllTasks, useMyTasks } from './spaces-my-tasks'
+import { noteTasks, resetTaskStore, useKnownTask, useLatestTasks, useTaskRefs } from './spaces-tasks'
 
 const task = (id: string, spaceId = 'S1', patch: Partial<spaces.Task> = {}): spaces.Task => ({
     id, spaceId, title: id, status: 'in_progress', assignee: 'me', waitsOn: [], outputs: [],
@@ -62,7 +62,13 @@ describe('useMyTasks', () => {
         answer = { tasks: [task('mine'), task('theirs', 'S2', { assignee: 'gagan' })], refs: [] }
         const all = renderHook(() => useAllTasks('org-a'))
         await waitFor(() => expect(all.result.current.tasks.map((t) => t.id)).toEqual(['mine', 'theirs']))
-        expect(invoke).toHaveBeenCalledWith('spaces:allTasks', { orgId: 'org-a' })
+        // With what was finished lately (2026-12-20): since the start of the day FINISHED_DAYS ago.
+        const asked = (invoke.mock.calls as unknown as Array<[string, { orgId: string; finishedSince?: string }]>).find(([channel]) => channel === 'spaces:allTasks')![1]
+        expect(asked.orgId).toBe('org-a')
+        const since = new Date(asked.finishedSince!)
+        expect([since.getHours(), since.getMinutes()]).toEqual([0, 0])
+        expect(Math.round((Date.now() - since.getTime()) / 86_400_000)).toBeGreaterThanOrEqual(FINISHED_DAYS)
+        expect(Math.round((Date.now() - since.getTime()) / 86_400_000)).toBeLessThanOrEqual(FINISHED_DAYS + 1)
         expect(mine.result.current.tasks.map((t) => t.id)).toEqual(['mine'])
         // Not asked for until it is looked at.
         expect(renderHook(() => useAllTasks(null)).result.current).toEqual({ tasks: [], loaded: false })
@@ -73,6 +79,24 @@ describe('useMyTasks', () => {
         expect((invoke.mock.calls as unknown as string[][]).map((call) => call[0]).sort()).toEqual(['spaces:allTasks', 'spaces:myTasks'])
     })
 
+    it('going back to an older period asks for finished tasks from its start, and never narrows again', async () => {
+        answer = { tasks: [], refs: [] }
+        const { result } = renderHook(() => useAllTasks('org-a'))
+        await waitFor(() => expect(result.current.loaded).toBe(true))
+        const sinceOf = () => (invoke.mock.calls as unknown as Array<[string, { finishedSince?: string }]>).filter(([channel]) => channel === 'spaces:allTasks').pop()![1].finishedSince
+        invoke.mockClear()
+        // Within what is already held: nothing is asked.
+        act(() => readFinishedFrom('org-a', new Date()))
+        expect(invoke).not.toHaveBeenCalled()
+        const old = new Date(2025, 0, 1)
+        act(() => readFinishedFrom('org-a', old))
+        await waitFor(() => expect(invoke).toHaveBeenCalledTimes(1))
+        expect(sinceOf()).toBe(old.toISOString())
+        act(() => readFinishedFrom('org-a', new Date(2026, 0, 1)))
+        await act(async () => { await vi.advanceTimersByTimeAsync(10) })
+        expect(invoke).toHaveBeenCalledTimes(1)
+    })
+
     it('is an empty list, never an error, against a Harbor with no such route', async () => {
         invoke.mockRejectedValueOnce(new Error('not found'))
         const { result } = renderHook(() => useMyTasks('org-b'))
@@ -81,9 +105,14 @@ describe('useMyTasks', () => {
     })
 })
 
-describe('tasksBySpace', () => {
-    it('groups tasks by space in the order the spaces are given, with one not named last', () => {
-        const grouped = tasksBySpace([task('a', 'S2'), task('b', 'S1'), task('c', 'S9'), task('d', 'S2')], ['S1', 'S2'])
-        expect(grouped.map((g) => [g.spaceId, g.tasks.map((t) => t.id)])).toEqual([['S1', ['b']], ['S2', ['a', 'd']], ['S9', ['c']]])
+describe('useLatestTasks', () => {
+    it('gives each listed task as the store has it now, and only the listed ones', () => {
+        const listed = [task('one'), task('two', 'S2')]
+        const { result } = renderHook(() => useLatestTasks('org-a', listed))
+        expect(result.current.map((t) => t.status)).toEqual(['in_progress', 'in_progress'])
+        const before = result.current
+        act(() => noteTasks('org-a', [task('two', 'S2', { status: 'done', updatedAt: '2026-12-02T10:00:00.000Z' }), task('three', 'S2')]))
+        expect(result.current.map((t) => [t.id, t.status])).toEqual([['one', 'in_progress'], ['two', 'done']])
+        expect(result.current).not.toBe(before)
     })
 })

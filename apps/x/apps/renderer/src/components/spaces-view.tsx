@@ -414,7 +414,7 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
                 // The Activity page's Tasks tab (2026-12-19); it was the My tasks page, and its links land here.
                 <ActivityTasks key={selectedOrg.id} org={selectedOrg} active={active} tabs={activityTabs}
                     onOpenTask={(spaceId, taskId) => onSwitchSpace(selectedOrg.id, spaceId, { kind: 'tasks', taskId })}
-                    onOpenSpaceTasks={(spaceId) => onSwitchSpace(selectedOrg.id, spaceId, { kind: 'tasks' })} />
+                    onOpenThread={(spaceId, rootMessageId) => onSwitchSpace(selectedOrg.id, spaceId, { kind: 'thread', rootMessageId, focus: true })} />
             ) : selection?.view === 'calendar' ? (
                 <ActivityCalendar key={selectedOrg.id} org={selectedOrg} active={active} tabs={activityTabs}
                     onOpenEntry={(spaceId, entryId) => onSwitchSpace(selectedOrg.id, spaceId, { kind: 'calendar', entryId })}

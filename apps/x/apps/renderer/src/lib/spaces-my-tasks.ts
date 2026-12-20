@@ -12,12 +12,26 @@ import { noteTaskRefs, noteTasks } from '@/lib/spaces-tasks'
 // task opened from the page is drawn before its space has been asked.
 //
 // Two lists since 2026-12-19 ("common cal and tasks" in rowboat): `mine`,
-// and `all` (harbor allTasks), everyone's tasks still to be done in the same
-// spaces, which the Activity page's Tasks tab shows under Everyone. One store,
-// keyed by which.
+// and `all` (harbor allTasks), everyone's tasks in the same spaces: the ones
+// still to be done, and since 2026-12-20 the ones finished in the last
+// FINISHED_DAYS. The Activity page's Tasks tab shows it under Everyone. One
+// store, keyed by which.
 
 export type TaskScope = 'mine' | 'all'
-const CHANNEL = { mine: 'spaces:myTasks', all: 'spaces:allTasks' } as const
+/**
+ * How far back Everyone's finished tasks are read (2026-12-20, Arjun: the
+ * tab should not be "filtering for just what is not done"): enough for its
+ * Done column and log to say what got done lately, without asking Harbor for
+ * every task ever closed. Older ones are in their own space's Tasks tab.
+ */
+export const FINISHED_DAYS = 30
+/** How much further back an org's finished tasks were asked for: the start of an older period the reader went to (`readFinishedFrom`). */
+const earlier = new Map<string, number>()
+/** The start of the day FINISHED_DAYS ago, on this device's clock, or the older moment the reader went back to. */
+function finishedSince(orgId: string, now = new Date()): string {
+    const usual = new Date(now.getFullYear(), now.getMonth(), now.getDate() - FINISHED_DAYS).getTime()
+    return new Date(Math.min(usual, earlier.get(orgId) ?? usual)).toISOString()
+}
 const keyOf = (scope: TaskScope, orgId: string): string => `${scope}:${orgId}`
 const orgOf = (key: string): string => key.slice(key.indexOf(':') + 1)
 
@@ -40,7 +54,9 @@ function refresh(scope: TaskScope, orgId: string): Promise<void> {
     const key = keyOf(scope, orgId)
     const running = inFlight.get(key)
     if (running) return running
-    const run = window.ipc.invoke(CHANNEL[scope], { orgId })
+    const run = (scope === 'all'
+        ? window.ipc.invoke('spaces:allTasks', { orgId, finishedSince: finishedSince(orgId) })
+        : window.ipc.invoke('spaces:myTasks', { orgId }))
         .then(({ tasks, refs }) => {
             noteTasks(orgId, tasks)
             noteTaskRefs(orgId, refs)
@@ -60,6 +76,20 @@ function refresh(scope: TaskScope, orgId: string): Promise<void> {
 }
 
 export const refreshMyTasks = (orgId: string): Promise<void> => refresh('mine', orgId)
+
+/**
+ * The reader went to a period that starts before what Everyone's list holds
+ * (2026-12-20, the Tasks tab's Day | Week | Month): ask again from there, so
+ * that period's Done is what was finished in it and not an empty column.
+ * Going back only ever widens the read; it stays wide for the session.
+ */
+export function readFinishedFrom(orgId: string, from: Date): void {
+    const usual = Date.parse(finishedSince(orgId))
+    if (from.getTime() >= usual) return
+    earlier.set(orgId, from.getTime())
+    // A read on its way was asked with the old start: ask again once it lands.
+    void (inFlight.get(keyOf('all', orgId)) ?? Promise.resolve()).then(() => refresh('all', orgId))
+}
 
 /** Every list of the org that has been asked for is asked again, once for a burst. */
 function refreshSoon(orgId: string): void {
@@ -109,25 +139,15 @@ export function useMyTasks(orgId: string | null | undefined): Entry {
     return useTaskList('mine', orgId)
 }
 
-/** Everyone's tasks still to be done, across the spaces you are in. Asked for only while `orgId` is given. */
+/** Everyone's tasks, across the spaces you are in: still to be done, or finished lately. Asked for only while `orgId` is given. */
 export function useAllTasks(orgId: string | null | undefined): Entry {
     return useTaskList('all', orgId)
-}
-
-/** Tasks by the space they are in, in the order the spaces are given; a space not named comes last. */
-export function tasksBySpace(tasks: readonly spaces.Task[], spaceOrder: readonly string[]): Array<{ spaceId: string; tasks: spaces.Task[] }> {
-    const groups = new Map<string, spaces.Task[]>()
-    for (const task of tasks) groups.set(task.spaceId, [...(groups.get(task.spaceId) ?? []), task])
-    const rank = (spaceId: string): number => {
-        const at = spaceOrder.indexOf(spaceId)
-        return at === -1 ? spaceOrder.length : at
-    }
-    return [...groups.entries()].sort(([a], [b]) => rank(a) - rank(b)).map(([spaceId, list]) => ({ spaceId, tasks: list }))
 }
 
 /** Forget everything: tests, and nothing else. */
 export function resetMyTasks(): void {
     entries.clear()
+    earlier.clear()
     inFlight.clear()
     for (const timer of pending.values()) clearTimeout(timer)
     pending.clear()

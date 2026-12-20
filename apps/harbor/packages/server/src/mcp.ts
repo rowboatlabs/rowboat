@@ -617,8 +617,8 @@ async function dispatch(
     }
     // --- tasks (2026-12-01, "pods, org charts and tasks" in rowboat) --------------
     case 'list_tasks': {
-      const a = args as { spaceId?: string; status?: TaskStatus[]; assignee?: string };
-      if (!a.spaceId) return service.allTasks(ctx);
+      const a = args as { spaceId?: string; status?: TaskStatus[]; assignee?: string; finishedSince?: string };
+      if (!a.spaceId) return service.allTasks(ctx, a.finishedSince ? { finishedSince: a.finishedSince } : {});
       return service.listTasks(ctx, a.spaceId, { ...(a.status ? { status: a.status } : {}), ...(a.assignee ? { assignee: a.assignee } : {}) });
     }
     case 'list_my_tasks':

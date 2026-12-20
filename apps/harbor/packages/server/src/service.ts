@@ -906,8 +906,8 @@ export class HarborService {
   myTasks(ctx: ActorCtx): Promise<{ tasks: Task[]; refs: TaskRefInfo[] }> {
     return this.tasks.mine(ctx);
   }
-  allTasks(ctx: ActorCtx): Promise<{ tasks: Task[]; refs: TaskRefInfo[] }> {
-    return this.tasks.everywhere(ctx);
+  allTasks(ctx: ActorCtx, opts: { finishedSince?: string } = {}): Promise<{ tasks: Task[]; refs: TaskRefInfo[] }> {
+    return this.tasks.everywhere(ctx, opts);
   }
   createTask(ctx: ActorCtx, spaceId: string, input: NewTask): Promise<TaskWrite> {
     return this.tasks.create(ctx, spaceId, input);

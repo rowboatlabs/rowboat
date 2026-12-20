@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react'
+import { useMemo, useSyncExternalStore } from 'react'
 import { spaces } from '@x/shared'
 import { subscribeSpacesFeed } from '@/lib/spaces-feed'
 import { invokeSpace } from '@/lib/spaces-invoke'
@@ -56,7 +56,11 @@ export function newerTask(a: Task, b: Task): Task {
     return b.threadRoot && !a.threadRoot ? b : a
 }
 
+/** Counts every change to the store, for readers that follow tasks of several spaces (`useLatestTasks`). */
+let version = 0
+
 function changed(orgId: string, spaceKeys: Iterable<string>): void {
+    version++
     for (const key of spaceKeys) listSnapshots.delete(key)
     refSnapshots.delete(orgId)
     for (const listener of listeners) listener()
@@ -148,6 +152,23 @@ export function useKnownTask(orgId: string | undefined, spaceId: string, taskId:
 export function useTask(orgId: string | undefined, task: Task): Task {
     const known = useKnownTask(orgId, task.spaceId, task.id)
     return known ? newerTask(known, task) : task
+}
+
+/**
+ * A list of tasks read some time ago, each as the store has it now
+ * (2026-12-20, "common cal and tasks"): the Activity page's Tasks tab reads
+ * every space's tasks in one ask, and a task moved since, here or by anyone,
+ * must move on its board at once, not when the list is next read. The list
+ * says which tasks; the store says how each stands.
+ */
+export function useLatestTasks(orgId: string, tasks: readonly Task[]): Task[] {
+    const at = useSyncExternalStore(subscribe, () => version)
+    return useMemo(() => tasks.map((task) => {
+        const known = bySpace.get(keyOf(orgId, task.spaceId))?.get(task.id)
+        return known ? newerTask(known, task) : task
+        // `at` is the dependency that says the store changed.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }), [orgId, tasks, at])
 }
 
 /** What this reader knows of the tasks others name, across the org. */
