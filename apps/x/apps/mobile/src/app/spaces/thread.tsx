@@ -19,6 +19,7 @@ import { ChatMarkdown } from '@/components/markdown';
 import { MessageLinkPreviews } from '@/components/link-preview-card';
 import { fetchLinkPreview, peekCard, previewUrls, readPreviewsVia } from '@/lib/spaces/link-preview';
 import { keepRows, rowNodes, useRowNode } from '@/lib/spaces/row-nodes';
+import { screenfulAt, waitLeft, type ThreadLandingSpot } from '@/lib/spaces/thread-reveal';
 import { MessageLinkCards } from '@/components/message-link';
 import { SpaceBlobImage, parseBlobLink } from '@/components/space-blob-image';
 import { DayHeader, MessageActionSheet, MessageBody, MEMBER_HREF, MessageRow, SessionPill, dayKey, applyReaction, chipMentions, fileLinkRule, nameFileLinks, parseAssetLink } from '@/components/space-message';
@@ -86,8 +87,8 @@ const LIST_HIDDEN = { flex: 1, opacity: 0 } as const;
 const NOOP = () => {};
 
 export default function SpaceThreadScreen() {
-  const params = useLocalSearchParams<{ org: string; space: string; root: string; title: string; me: string }>();
-  return <SpaceThread org={params.org} space={params.space} root={params.root} me={params.me} title={params.title} onRoot={(id) => router.setParams({ root: id })} />;
+  const params = useLocalSearchParams<{ org: string; space: string; root: string; title: string; me: string; focus?: string }>();
+  return <SpaceThread org={params.org} space={params.space} root={params.root} me={params.me} title={params.title} {...(params.focus ? { focus: params.focus } : {})} onRoot={(id) => router.setParams({ root: id })} />;
 }
 
 /**
@@ -115,8 +116,12 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
   me: string;
   /** The space's name, when whoever opened the thread knew it. */
   title?: string;
-  /** Under a task, 'latest' lands like any thread; otherwise a task's thread opens on the task above it. */
-  focus?: 'latest';
+  /**
+   * Under a task, 'latest' lands like any thread; otherwise a task's thread
+   * opens on the task above it. Any other value is a reply's id (a search
+   * result passes it): the thread lands on that reply (2026-12-20, #1802).
+   */
+  focus?: string;
   /** A message link may name a reply: called with the root Harbor answered, to load again under it. */
   onRoot?: (rootMessageId: string) => void;
   task?: ThreadTask;
@@ -230,48 +235,76 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
   // (images, previews), until you scroll yourself. It used to read the whole
   // thread on open, and on a long one every page it added moved the end it
   // was holding: the list jumped for seconds and drew blank frames.
-  // null = where the reader scrolled; 'bottom' = the newest reply; a number = that reply's offset, at the top.
-  const landing = useRef<'bottom' | number | null>(task && focus !== 'latest' ? null : 'bottom');
+  // null = where the reader scrolled; 'bottom' = the newest reply; a number =
+  // that reply's offset, at the top; { id } = a reply named by `focus`, until
+  // the thread's first read finds its offset.
+  const focusReply = focus && focus !== 'latest' ? focus : undefined;
+  const landing = useRef<ThreadLandingSpot | null>(focusReply ? { id: focusReply } : task && focus !== 'latest' ? null : 'bottom');
+  // The replies stay hidden (the root and a skeleton show over them) until the
+  // list is placed and the screenful it lands on has its link cards, then show
+  // in one frame, as chat.tsx's reveal (2026-12-20, #1802, seen on a
+  // simulator: replies drew a message short of the bottom, and a card landing
+  // a beat later snapped the list down).
   const [revealed, setRevealed] = useState(landing.current === null);
   const rowsRef = useRef<ReplyRow[]>([]);
+  const rootRef = useRef<Message | null>(null);
   const land = useCallback(() => {
     const at = landing.current;
     if (at === null) return;
     if (at === 'bottom') scrollToEnd(false);
-    else {
+    else if (typeof at === 'object') {
+      // Placed once the first read finds it; until then, nowhere.
+      const index = rowsRef.current.findIndex((r) => r.message.id === at.id);
+      if (index >= 0) scrollRef.current?.scrollToIndex({ index, animated: false, viewPosition: 0, viewOffset: 8 });
+    } else {
       const index = rowsRef.current.findIndex((r) => r.message.offset >= at);
       if (index >= 0) scrollRef.current?.scrollToIndex({ index, animated: false, viewPosition: 0, viewOffset: 8 });
       else scrollToEnd(false);
     }
   }, [scrollToEnd]);
-  // The last screenful's link cards, asked for as soon as the replies are
-  // known (cached or read), so the reveal waits on fetches already under way
-  // (2026-12-20, #1449, as chat.tsx).
-  const tailCards = useRef<Promise<unknown> | null>(null);
+  /** When the replies were first known (cached or read): the cards' wait runs from here. */
+  const repliesKnownAt = useRef<number | null>(null);
   const revealing = useRef(false);
   const revealedRef = useRef(revealed);
-  useLayoutEffect(() => {
-    revealedRef.current = revealed;
-  }, [revealed]);
+  const reveal = useCallback(() => {
+    revealedRef.current = true;
+    setRevealed(true);
+  }, []);
+  // Once the replies are known and the spot is: wait on the cards of the
+  // screenful there (whatever of TAIL_WAIT_MS is left), place the list, show it.
+  const tryReveal = useCallback(() => {
+    if (revealedRef.current || revealing.current) return;
+    const at = landing.current;
+    if (at === null) return reveal();
+    if (repliesKnownAt.current === null || typeof at === 'object') return;
+    revealing.current = true;
+    const messages = [...(rootRef.current ? [rootRef.current] : []), ...rowsRef.current.map((r) => r.message)];
+    const urls = screenfulAt(messages, at, TAIL_ROWS).flatMap((m) => previewUrls(m.body)).filter((u) => peekCard(u) === undefined);
+    const wait = waitLeft(repliesKnownAt.current, Date.now(), TAIL_WAIT_MS);
+    const cards = urls.length && wait > 0 ? Promise.race([Promise.allSettled(urls.map((u) => fetchLinkPreview(u))), new Promise((r) => setTimeout(r, wait))]) : Promise.resolve();
+    void cards.then(() =>
+      requestAnimationFrame(() => {
+        land();
+        // A card that just landed grew its row this frame: placed again, then shown.
+        requestAnimationFrame(() => {
+          land();
+          reveal();
+        });
+      }),
+    );
+  }, [land, reveal]);
   const onThreadContentSize = useCallback(
     (_w: number, h: number) => {
       contentHeight.current = h;
       if (landing.current === null) return;
-      // Shown already: held now, not a frame later. The rows already grew on
-      // screen, and a late pin showed the list a step off before it caught up
-      // (2026-12-20, #1449, as chat.tsx). The frame after catches a late layout.
-      if (revealedRef.current) land();
+      // Held now, not a frame later, hidden or shown: a late pin showed the
+      // list a step off before it caught up (2026-12-20, #1449, as chat.tsx).
+      // The frame after catches a late layout.
+      land();
       requestAnimationFrame(() => land());
-      if (revealing.current) return;
-      revealing.current = true;
-      void (tailCards.current ?? Promise.resolve()).then(() =>
-        requestAnimationFrame(() => {
-          land();
-          requestAnimationFrame(() => setRevealed(true));
-        }),
-      );
+      tryReveal();
     },
-    [land],
+    [land, tryReveal],
   );
   // The viewport changes size too (the composer settling, the keyboard): re-held if following, as chat.tsx does.
   const onViewportLayout = useCallback(
@@ -286,12 +319,14 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
   const onDragBegin = useCallback(() => {
     landing.current = null;
   }, []);
-  // Never hidden for long: a list whose size never changes still shows.
+  // Never hidden for long once there is something to show: a list whose size
+  // never changes, or a focused reply whose read never answers, still shows.
+  const repliesKnown = replies !== null;
   useEffect(() => {
-    if (revealed) return;
-    const t = setTimeout(() => setRevealed(true), 600);
+    if (revealed || (!repliesKnown && !error)) return;
+    const t = setTimeout(reveal, TAIL_WAIT_MS + 750);
     return () => clearTimeout(t);
-  }, [revealed]);
+  }, [revealed, repliesKnown, error, reveal]);
   const scrollToNewest = useCallback(() => {
     landing.current = 'bottom';
     // After the new row is laid out — an earlier scroll aims at the old end.
@@ -320,12 +355,17 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
   const landedOnce = useRef(false);
   const repliesRef = useRef<Message[] | null>(null);
   useLayoutEffect(() => {
+    rootRef.current = rootMessage;
+  }, [rootMessage]);
+  useLayoutEffect(() => {
     repliesRef.current = replies;
-    if (replies && tailCards.current === null) {
-      // The root shows above a short thread, so its cards count among the last screenful's.
+    if (replies && repliesKnownAt.current === null) {
+      repliesKnownAt.current = Date.now();
+      // The last screenful's link cards, asked for as soon as the replies are
+      // known, so the reveal waits on fetches already under way (2026-12-20,
+      // #1449, as chat.tsx); the root shows above a short thread, so it counts.
       const tail = [...(rootMessage ? [rootMessage] : []), ...replies].slice(-TAIL_ROWS);
-      const urls = tail.flatMap((m) => previewUrls(m.body)).filter((u) => peekCard(u) === undefined);
-      tailCards.current = urls.length ? Promise.race([Promise.allSettled(urls.map((u) => fetchLinkPreview(u))), new Promise((r) => setTimeout(r, TAIL_WAIT_MS))]) : Promise.resolve();
+      for (const u of tail.flatMap((m) => previewUrls(m.body))) if (peekCard(u) === undefined) void fetchLinkPreview(u);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the root is read once, with the first replies
   }, [replies]);
@@ -390,7 +430,22 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
         if (gen !== windowGen.current || hasNewerRef.current) return;
         const first = !landedOnce.current;
         landedOnce.current = true;
-        const where = first && landing.current !== null ? spaces.threadLanding(thread, me) : null;
+        let where = first && landing.current !== null ? spaces.threadLanding(thread, me) : null;
+        // A reply named by `focus` (2026-12-20, #1802): on the newest page, or
+        // read once for its offset and the window around it.
+        let exact = false;
+        const named = landing.current;
+        if (first && named !== null && typeof named === 'object') {
+          const hit = thread.messages.find((m) => m.id === named.id);
+          const found = hit ?? (await client.getMessage(space, named.id).catch(() => null));
+          if (cancelled || gen !== windowGen.current) return;
+          if (found && found.threadRoot === root && !found.deletedAt) {
+            where = hit ? { kind: 'reply', offset: hit.offset } : { kind: 'around', offset: found.offset };
+            exact = true;
+          }
+          // Not found, or no longer this thread's: where any thread lands.
+          if (landing.current === named) landing.current = 'bottom';
+        }
         if (where?.kind === 'around') {
           const around = await client.listThread(space, root, { aroundOffset: where.offset, limit: spaces.THREAD_PAGE_MOBILE }).catch(() => null);
           if (cancelled || gen !== windowGen.current) return;
@@ -398,7 +453,7 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
           if (around && landing.current !== null) {
             windowGen.current += 1;
             const firstUnread = around.messages.find((m) => m.offset >= where.offset && !m.deletedAt && m.author.memberId !== me);
-            landing.current = firstUnread?.offset ?? 'bottom';
+            landing.current = exact ? where.offset : firstUnread?.offset ?? 'bottom';
             setReplies(around.messages);
             setHasOlder(around.hasMore);
             setHasNewer(around.hasMoreAfter ?? false);
@@ -414,8 +469,12 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
         const keptOlder = thread.messages.length > 0 && merged[0] !== undefined && merged[0].offset < thread.messages[0]!.offset;
         setReplies((current) => keepList(current, withLatest(current, thread.messages)));
         setHasOlder(keptOlder && !first ? hasOlderRef.current : thread.hasMore);
-        // A thread whose newest page lands nothing new keeps its size, so land here too.
-        requestAnimationFrame(() => land());
+        // A thread whose newest page lands nothing new keeps its size, so land
+        // (and maybe reveal: the spot may only be known now) here too.
+        requestAnimationFrame(() => {
+          land();
+          tryReveal();
+        });
       })
       .catch((err) => {
         if (cancelled) return;
@@ -1022,6 +1081,85 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
     [members],
   );
 
+  // The list's header: the root and what leads to its replies. Drawn over the
+  // hidden list too, so the push shows the root while the replies are placed.
+  const listHeader = (
+    <>
+      {task?.details}
+      <StatusBanner error={error} offlineText={replies ? "You're offline. Showing saved replies." : "You're offline. Replies will load when you're back online."} />
+      {rootMessage ? (
+        <ThreadHeading
+          topic={topic ?? null}
+          root={rootMessage}
+          fileName={topic?.documentAssetId ? fileNames.get(topic.documentAssetId) : undefined}
+          onOpenFile={openTopicFile}
+        />
+      ) : null}
+      {task && rootMessage?.task?.id === task.id ? null : rootMessage?.deletedAt ? (
+        <MessageRow message={rootMessage} org={org} me={me} onToggleReaction={toggleReaction} onLongPress={NOOP} />
+      ) : rootMessage ? (
+        <RootMessage
+          message={rootMessage}
+          org={org}
+          member={profiles.get(rootMessage.author.memberId)}
+          memberNames={memberNames} fileNames={fileNames}
+          me={me}
+          onToggleReaction={toggleReaction}
+          onLongPress={openActions}
+          onAddReaction={openReactions}
+          onVote={vote}
+          onRemoveVote={removeVote}
+          onEndPoll={endPoll}
+          onOpenAsset={openAssetLink} onOpenBlob={openBlobLink} onOpenMember={openProfile}
+          approvalCard={cardFor(rootMessage)}
+          taskCard={taskCardFor(rootMessage)}
+          calendarCard={calendarCardFor(rootMessage)}
+          huddleCard={huddleCardFor(rootMessage)}
+          chartCard={chartCardFor(rootMessage)}
+          invocationLines={linesFor(rootMessage)}
+        />
+      ) : null}
+      {threadFiles.length > 0 ? (
+        <ThreadFiles files={threadFiles} onOpen={openThreadFile} />
+      ) : null}
+      {rootMessage && visibleReplies !== null ? (
+        visibleReplies.length === 0 ? (
+          <Pressable
+            onPress={() => composerRef.current?.focus()}
+            style={{
+              flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: task ? 0 : 8, marginBottom: 4,
+              paddingHorizontal: 16, paddingVertical: 12,
+              borderTopWidth: 0.5, borderBottomWidth: 0.5, borderColor: colors.separator,
+            }}
+          >
+            <Image source="sf:bubble.left" style={{ width: 17, height: 17 }} tintColor={colors.secondaryLabel} />
+            <Text style={{ fontSize: 15, fontWeight: '600', color: colors.secondaryLabel }}>Reply in Thread</Text>
+          </Pressable>
+        ) : (
+          // Where the replies begin, quietly (2026-12-11 desktop #1635, firmer
+          // 2026-12-12 #1638; issue #1636): a small semibold count just inside
+          // the gutter and a solid hairline after it. The full-width bordered
+          // band read as a toolbar; without any mark the opener read as just
+          // another message.
+          <View
+            accessibilityRole="header"
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 28, marginTop: task ? 0 : 8, paddingLeft: 18, paddingRight: 16, paddingTop: 8, paddingBottom: 4 }}
+          >
+            <Text style={{ fontSize: 12, fontWeight: '600', color: colors.secondaryLabel }}>
+              {replyTotal} {replyTotal === 1 ? 'reply' : 'replies'}
+            </Text>
+            <View style={{ flex: 1, height: StyleSheet.hairlineWidth * 2, backgroundColor: colors.isDark ? 'rgba(242,239,233,0.22)' : 'rgba(28,27,25,0.22)' }} />
+          </View>
+        )
+      ) : null}
+      {/* Root painted from the stream; replies still on their way. */}
+      {rootMessage && replies === null && !error ? <SkeletonMessages count={3} /> : null}
+      {/* Older replies, read as you scroll up to them. */}
+      {/* Still, like the footer's: mounted off screen until you scroll up to it. */}
+      {hasOlder ? <SkeletonMessages count={2} still /> : null}
+    </>
+  );
+
   const homeBack = useHomeBackButton();
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.background }} behavior="padding" keyboardVerticalOffset={0}>
@@ -1082,110 +1220,44 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
       {rootMessage === null && !error && !task ? (
         <SkeletonMessages count={4} style={{ flex: 1 }} />
       ) : (
-        <FlatList
-          ref={scrollRef}
-          data={rows}
-          renderItem={renderRow}
-          keyExtractor={replyKey}
-          // A page mounts whole, so the spot it lands on is measured, not guessed.
-          initialNumToRender={spaces.THREAD_PAGE_MOBILE}
-          windowSize={11}
-          maxToRenderPerBatch={10}
-          onContentSizeChange={onThreadContentSize}
-          onLayout={onViewportLayout}
-          onScrollBeginDrag={onDragBegin}
-          // Older replies come in above what you are reading without moving it.
-          maintainVisibleContentPosition={KEEP_POSITION}
-          onStartReached={hasOlder ? onStartReached : undefined}
-          onStartReachedThreshold={1}
-          onEndReached={hasNewer ? onEndReached : undefined}
-          onEndReachedThreshold={1}
-          onScrollToIndexFailed={onScrollToIndexFailed}
-          contentInsetAdjustmentBehavior="automatic"
-          keyboardDismissMode="interactive"
-          keyboardShouldPersistTaps="handled"
-          alwaysBounceVertical
-          style={revealed ? LIST_SHOWN : LIST_HIDDEN}
-          contentContainerStyle={LIST_CONTENT}
-          // The agents at work in the thread, at its end where the reply will land (2026-12-07, desktop #1518).
-          ListFooterComponent={footer}
-          ListHeaderComponent={
-            <>
-              {task?.details}
-              <StatusBanner error={error} offlineText={replies ? "You're offline. Showing saved replies." : "You're offline. Replies will load when you're back online."} />
-              {rootMessage ? (
-                <ThreadHeading
-                  topic={topic ?? null}
-                  root={rootMessage}
-                  fileName={topic?.documentAssetId ? fileNames.get(topic.documentAssetId) : undefined}
-                  onOpenFile={openTopicFile}
-                />
-              ) : null}
-              {task && rootMessage?.task?.id === task.id ? null : rootMessage?.deletedAt ? (
-                <MessageRow message={rootMessage} org={org} me={me} onToggleReaction={toggleReaction} onLongPress={NOOP} />
-              ) : rootMessage ? (
-                <RootMessage
-                  message={rootMessage}
-                  org={org}
-                  member={profiles.get(rootMessage.author.memberId)}
-                  memberNames={memberNames} fileNames={fileNames}
-                  me={me}
-                  onToggleReaction={toggleReaction}
-                  onLongPress={openActions}
-                  onAddReaction={openReactions}
-                  onVote={vote}
-                  onRemoveVote={removeVote}
-                  onEndPoll={endPoll}
-                  onOpenAsset={openAssetLink} onOpenBlob={openBlobLink} onOpenMember={openProfile}
-                  approvalCard={cardFor(rootMessage)}
-                  taskCard={taskCardFor(rootMessage)}
-                  calendarCard={calendarCardFor(rootMessage)}
-                  huddleCard={huddleCardFor(rootMessage)}
-                  chartCard={chartCardFor(rootMessage)}
-                  invocationLines={linesFor(rootMessage)}
-                />
-              ) : null}
-              {threadFiles.length > 0 ? (
-                <ThreadFiles files={threadFiles} onOpen={openThreadFile} />
-              ) : null}
-              {rootMessage && visibleReplies !== null ? (
-                visibleReplies.length === 0 ? (
-                  <Pressable
-                    onPress={() => composerRef.current?.focus()}
-                    style={{
-                      flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: task ? 0 : 8, marginBottom: 4,
-                      paddingHorizontal: 16, paddingVertical: 12,
-                      borderTopWidth: 0.5, borderBottomWidth: 0.5, borderColor: colors.separator,
-                    }}
-                  >
-                    <Image source="sf:bubble.left" style={{ width: 17, height: 17 }} tintColor={colors.secondaryLabel} />
-                    <Text style={{ fontSize: 15, fontWeight: '600', color: colors.secondaryLabel }}>Reply in Thread</Text>
-                  </Pressable>
-                ) : (
-                  // Where the replies begin, quietly (2026-12-11 desktop #1635, firmer
-                  // 2026-12-12 #1638; issue #1636): a small semibold count just inside
-                  // the gutter and a solid hairline after it. The full-width bordered
-                  // band read as a toolbar; without any mark the opener read as just
-                  // another message.
-                  <View
-                    accessibilityRole="header"
-                    style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 28, marginTop: task ? 0 : 8, paddingLeft: 18, paddingRight: 16, paddingTop: 8, paddingBottom: 4 }}
-                  >
-                    <Text style={{ fontSize: 12, fontWeight: '600', color: colors.secondaryLabel }}>
-                      {replyTotal} {replyTotal === 1 ? 'reply' : 'replies'}
-                    </Text>
-                    <View style={{ flex: 1, height: StyleSheet.hairlineWidth * 2, backgroundColor: colors.isDark ? 'rgba(242,239,233,0.22)' : 'rgba(28,27,25,0.22)' }} />
-                  </View>
-                )
-              ) : null}
-              {/* Root painted from the stream; replies still on their way. */}
-              {rootMessage && replies === null && !error ? <SkeletonMessages count={3} /> : null}
-              {/* Older replies, read as you scroll up to them. */}
-              {/* Still, like the footer's: mounted off screen until you scroll up to it. */}
-              {hasOlder ? <SkeletonMessages count={2} still /> : null}
-            </>
-          }
-        />
+        <View style={{ flex: 1 }}>
+          <FlatList
+            ref={scrollRef}
+            data={rows}
+            renderItem={renderRow}
+            keyExtractor={replyKey}
+            // A page mounts whole, so the spot it lands on is measured, not guessed.
+            initialNumToRender={spaces.THREAD_PAGE_MOBILE}
+            windowSize={11}
+            maxToRenderPerBatch={10}
+            onContentSizeChange={onThreadContentSize}
+            onLayout={onViewportLayout}
+            onScrollBeginDrag={onDragBegin}
+            // Older replies come in above what you are reading without moving it.
+            maintainVisibleContentPosition={KEEP_POSITION}
+            onStartReached={hasOlder ? onStartReached : undefined}
+            onStartReachedThreshold={1}
+            onEndReached={hasNewer ? onEndReached : undefined}
+            onEndReachedThreshold={1}
+            onScrollToIndexFailed={onScrollToIndexFailed}
+            contentInsetAdjustmentBehavior="automatic"
+            keyboardDismissMode="interactive"
+            keyboardShouldPersistTaps="handled"
+            alwaysBounceVertical
+            style={revealed ? LIST_SHOWN : LIST_HIDDEN}
+            contentContainerStyle={LIST_CONTENT}
+            // The agents at work in the thread, at its end where the reply will land (2026-12-07, desktop #1518).
+            ListFooterComponent={footer}
+            ListHeaderComponent={listHeader}
+          />
+          {revealed ? null : (
+            // The root and a skeleton while the replies are placed under them, unseen (2026-12-20, #1802).
+            <View style={[StyleSheet.absoluteFill, { overflow: 'hidden', backgroundColor: colors.background, paddingTop: headerHeight + LIST_CONTENT.paddingVertical }]}>
+              {listHeader}
+              {replies !== null ? <SkeletonMessages count={3} /> : null}
+            </View>
+          )}
+        </View>
       )}
 
       {note ? (
