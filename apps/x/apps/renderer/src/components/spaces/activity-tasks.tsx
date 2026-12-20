@@ -32,9 +32,10 @@ import { useLatestTasks, useTaskRefs } from '@/lib/spaces-tasks'
  * status changed or a task taken in place, and a task opens in the sheet
  * beside the views. Each card says which space it is in.
  *
- * Mine | Everyone stays, opening on Mine: "what do I have" is the question
- * asked every day. Mine is what is yours to do or to review, as a space's
- * Mine is. Harbor decides both lists (myTasks, allTasks); finished tasks come
+ * Everyone | Mine, opening on Everyone (2026-12-20, Arjun: "make everyone
+ * the default view"): the page is for seeing the whole team's work at once,
+ * and a space's own tab opens on everyone's too. It had opened on Mine.
+ * Mine is what is yours to do or to review, as a space's Mine is. Harbor decides both lists (myTasks, allTasks); finished tasks come
  * for the last FINISHED_DAYS (lib/spaces-my-tasks.ts).
  *
  * Not here: New task, which needs a space picked first; it is one click away
@@ -48,9 +49,9 @@ const SCOPE_KEY = 'rowboat:spaces:activity-tasks-scope'
 
 function storedScope(): TaskScope {
     try {
-        return localStorage.getItem(SCOPE_KEY) === 'all' ? 'all' : 'mine'
-    } catch { /* storage is off: Mine */ }
-    return 'mine'
+        return localStorage.getItem(SCOPE_KEY) === 'mine' ? 'mine' : 'all'
+    } catch { /* storage is off: Everyone */ }
+    return 'all'
 }
 
 const EMPTY: Record<TaskScope, { title: string; body: string }> = {
@@ -142,7 +143,7 @@ export function ActivityTasks({ org, active = true, tabs, onOpenTask, onOpenThre
                                 ? 'Everyone’s tasks, in every space you are in.'
                                 : 'The tasks that are yours to do or to review, in every space you are in.'}
                             toolbar={<>
-                                <Segmented label="Whose tasks" value={scope} onChange={chooseScope} options={[{ value: 'mine', label: 'Mine' }, { value: 'all', label: 'Everyone' }]} />
+                                <Segmented label="Whose tasks" value={scope} onChange={chooseScope} options={[{ value: 'all', label: 'Everyone' }, { value: 'mine', label: 'Mine' }]} />
                                 <div className="min-w-0 flex-1" />
                                 <Segmented label="Layout" value={layout} options={LAYOUTS} onChange={chooseLayout} />
                             </>}

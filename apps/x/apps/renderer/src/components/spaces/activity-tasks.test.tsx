@@ -51,7 +51,7 @@ const [onOpenTask, onOpenThread] = [vi.fn(), vi.fn()]
 const mount = () => render(<ActivityTasks org={org} tabs={<nav>the tabs</nav>} onOpenTask={onOpenTask} onOpenThread={onOpenThread} />)
 const column = (name: string) => screen.getByRole('region', { name })
 const titles = (within_: HTMLElement) => within(within_).queryAllByRole('button').map((b) => b.textContent).filter((t) => t?.startsWith('Task '))
-const everyone = () => fireEvent.click(screen.getByRole('button', { name: 'Everyone' }))
+const onlyMine = () => fireEvent.click(screen.getByRole('button', { name: 'Mine' }))
 
 afterEach(cleanup)
 beforeEach(() => {
@@ -66,35 +66,34 @@ beforeEach(() => {
 })
 
 describe('Activity tasks', () => {
-    it('opens on Mine as a board, under the Activity page’s tabs: what is yours to do or to review, each card saying its space', () => {
+    it('opens on Everyone as a board, under the Activity page’s tabs: every space’s tasks, finished ones in Done, each card saying its space', () => {
         mount()
         expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Activity')
         expect(screen.getByText('the tabs')).toBeInTheDocument()
-        expect(screen.getByRole('button', { name: 'Mine', pressed: true })).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: 'Everyone', pressed: true })).toBeInTheDocument()
         expect(screen.getByRole('button', { name: 'Board', pressed: true })).toBeInTheDocument()
-        expect(titles(column('In progress'))).toEqual(['Task a'])
-        expect(titles(column('In review'))).toEqual(['Task r'])
+        expect(titles(column('Open'))).toEqual(['Task n'])
+        expect(titles(column('In progress'))).toEqual(['Task a', 'Task g', 'Task s'])
+        expect(titles(column('Done'))).toEqual(['Task d'])
         expect(column('In progress')).toHaveTextContent('#launch')
         // A direct message is named for the person, with no #.
         expect(column('In review')).toHaveTextContent('Gagan')
         expect(column('In review')).not.toHaveTextContent('#Gagan')
-        expect(screen.queryByRole('button', { name: 'Task g' })).toBeNull()
     })
 
-    it('Everyone is every space’s tasks on one board, finished ones in Done, and the choice is kept', () => {
+    it('Mine is what is yours to do or to review, and the choice is kept', () => {
         const { unmount } = mount()
-        everyone()
-        expect(titles(column('Open'))).toEqual(['Task n'])
-        expect(titles(column('In progress'))).toEqual(['Task a', 'Task g', 'Task s'])
-        expect(titles(column('Done'))).toEqual(['Task d'])
+        onlyMine()
+        expect(titles(column('In progress'))).toEqual(['Task a'])
+        expect(titles(column('In review'))).toEqual(['Task r'])
+        expect(screen.queryByRole('button', { name: 'Task g' })).toBeNull()
         unmount()
         mount()
-        expect(screen.getByRole('button', { name: 'Everyone', pressed: true })).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: 'Mine', pressed: true })).toBeInTheDocument()
     })
 
     it('has the List and the Done log of a space’s tab, and keeps the view with theirs', () => {
         mount()
-        everyone()
         fireEvent.click(screen.getByRole('button', { name: 'List' }))
         expect(window.localStorage.getItem('rowboat:spaces:tasks-view')).toBe('list')
         expect(within(screen.getByRole('region', { name: 'In progress' })).getAllByRole('listitem')).toHaveLength(3)
@@ -106,7 +105,6 @@ describe('Activity tasks', () => {
 
     it('takes a task and changes a status in place, each in the task’s own space, and the card moves at once', async () => {
         mount()
-        everyone()
         fireEvent.click(within(column('Open')).getByRole('button', { name: 'Take' }))
         await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:takeTask', expect.objectContaining({ orgId: 'org', spaceId: 'S2', taskId: 'n' })))
         await waitFor(() => expect(titles(column('In progress'))).toContain('Task n'))
@@ -122,7 +120,6 @@ describe('Activity tasks', () => {
 
     it('gives no way to change a task in an archived space', () => {
         mount()
-        everyone()
         const card = screen.getByRole('button', { name: 'Task s' }).closest('article')!
         expect(card).toHaveAttribute('draggable', 'false')
         expect(screen.getByRole('button', { name: 'Task g' }).closest('article')).toHaveAttribute('draggable', 'true')
@@ -130,7 +127,6 @@ describe('Activity tasks', () => {
 
     it('opens a task in a sheet beside the board, for its own space, with a link to its thread; Escape closes it', () => {
         mount()
-        everyone()
         fireEvent.click(screen.getByRole('button', { name: 'Task g' }))
         expect(screen.getByTestId('task-view')).toHaveTextContent('g in #docs writable')
         expect(titles(column('In progress'))).toContain('Task a')
@@ -145,8 +141,10 @@ describe('Activity tasks', () => {
         lists.mine = { loaded: true, tasks: [] }
         lists.all = { loaded: true, tasks: [g] }
         const { unmount } = mount()
+        onlyMine()
         expect(screen.getByText('Nothing is waiting on you')).toBeInTheDocument()
         unmount()
+        window.localStorage.clear()
         lists.all = { loaded: false, tasks: [] }
         mount()
         expect(screen.getByText(/Loading/)).toBeInTheDocument()
