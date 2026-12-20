@@ -65,8 +65,10 @@ The model keeps nothing between turns: every turn the desktop app sends the inst
 |---|---|
 | A thread, or a piece of work ("start a thread for the login bug", "ask Claude Code to fix it") | `post_message` in the call's Space with no `threadRoot`: a new thread. Its body is the request in full, starting with the mention token of the agent who should do it, so that agent is invoked as by any mention ([Harbor spec §8](../apps/harbor/SPEC.md)) and works in that thread. The call's own agent by default (its token is in the briefing); another when the person names one (`members` gives every token); with the manager, the agent whose work it is (the team list carries each token). A thread that is only a note for people carries no mention |
 | Something said in a thread that exists | The thread is found (`recent_messages`, `search_space`), then `post_message` with its id as `threadRoot` |
-| A task | `create_task` in the call's Space, for whoever is named |
+| A task | `create_task` in the call's Space, assigned to the one it goes to. Never left unassigned unless the person says it is for anyone to take: an unassigned task starts nothing |
 | Anything else a member can do | Its tool: `create_calendar_entry`, `create_asset`, `react` and the rest |
+
+**Who it goes to** (2026-12-20, Gagan: "it should know each agent, and whom to assign to, else it should ask … say a confirmation that i have assigned this to 'x' agent"). Whoever the person names. Else, in a call with one agent, that agent; with the manager, the agent whose work it plainly is, from what each is for in the team list. When the manager can't tell, it asks who should take it and does nothing until told: it no longer falls back on the person's own coding agent, as it still does for a question (`ask_agent`), where a wrong guess costs nothing. Once it is posted or made, the huddle says who it went to by name.
 
 It goes in the Space the call was started from unless the person names another place. The huddle says what it did and where, only once the tool has said it went through. When it isn't clear the person is asking rather than thinking aloud, it asks first. `ask_agent` is never used for any of this: it is a private question for an answer to hear in the call.
 
