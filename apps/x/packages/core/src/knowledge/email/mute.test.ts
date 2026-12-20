@@ -10,6 +10,9 @@ await import("../sync_gmail.js");
 const { muteThread, unmuteThread, readMutes, isThreadMuted, listMutedThreadIds, rearchiveMutedThreads, listMutedThreads, unmuteDirectlyAddressed, directlyAddressed, headerAddresses, MUTE_FILE } = await import("./mute.js");
 const { CACHE_DIR, listInboxPage, listCategoryThreadIds, writeCachedSnapshot } = await import("./store.js");
 const { unsubscribeFromThread } = await import("./unsubscribe.js");
+const { setReminder, readReminders, REMINDER_FILE } = await import("./reminders.js");
+const { snoozeThread, readSnoozes, SNOOZE_FILE } = await import("./snooze.js");
+const { listReminderThreads, listSnoozedThreads } = await import("./store.js");
 
 function writeThread(threadId: string, extra: Record<string, unknown> = {}, messageExtra: Record<string, unknown> = {}) {
     const date = new Date().toISOString();
@@ -24,6 +27,44 @@ const ids = (section: "important" | "other" = "important") => listInboxPage({ se
 beforeEach(() => {
     fs.rmSync(CACHE_DIR, { recursive: true, force: true });
     fs.rmSync(MUTE_FILE, { force: true });
+    fs.rmSync(REMINDER_FILE, { force: true });
+    fs.rmSync(SNOOZE_FILE, { force: true });
+});
+
+// 2026-12-20 state-clash pass: mute vs a reminder or snooze on the same thread.
+describe("mute alongside reminders and snoozes", () => {
+    const inADay = () => new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+
+    it("clears the thread's follow-up reminder and snooze, so unmuting brings back neither", () => {
+        writeThread("r");
+        writeThread("s");
+        writeThread("keep");
+        expect(setReminder("r", { remindAt: inADay(), trigger: "no_reply" }).ok).toBe(true);
+        expect(setReminder("keep", { remindAt: inADay(), trigger: "no_reply" }).ok).toBe(true);
+        expect(snoozeThread("s", inADay()).ok).toBe(true);
+        muteThread("r");
+        muteThread("s");
+        expect(Object.keys(readReminders())).toEqual(["keep"]);
+        expect(readSnoozes()).toEqual({});
+        unmuteThread("r");
+        expect(listReminderThreads().map((t) => t.threadId)).toEqual(["keep"]);
+    });
+
+    it("keeps muted threads out of the Reminders and Snoozed views even with entries left over", () => {
+        writeThread("r");
+        writeThread("s");
+        muteThread("r");
+        muteThread("s");
+        // Entries written after the mute (an older build, another window).
+        setReminder("r", { remindAt: inADay(), trigger: "no_reply" });
+        snoozeThread("s", inADay());
+        expect(listReminderThreads()).toEqual([]);
+        expect(listSnoozedThreads()).toEqual([]);
+        unmuteThread("r");
+        unmuteThread("s");
+        expect(listReminderThreads().map((t) => t.threadId)).toEqual(["r"]);
+        expect(listSnoozedThreads().map((t) => t.threadId)).toEqual(["s"]);
+    });
 });
 
 describe("mute store", () => {

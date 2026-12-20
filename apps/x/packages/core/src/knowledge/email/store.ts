@@ -693,7 +693,11 @@ export function listCategoryThreadIds(category: string): string[] {
  */
 export function listSnoozedThreads(nowMs: number = Date.now()): EmailThreadSnapshot[] {
     const out: Array<{ untilMs: number; snapshot: EmailThreadSnapshot }> = [];
+    // A muted thread is in the Muted view only (2026-12-20 state-clash pass):
+    // entries from before muteThread cleared them stay out of this one.
+    const mutes = readMutes();
     for (const [threadId, entry] of Object.entries(readSnoozes())) {
+        if (isThreadMuted(threadId, mutes)) continue;
         const snapshot = readCachedSnapshot(threadId)?.snapshot;
         if (!snapshot) continue;
         const state = snoozeState(entry, snapshotDateMs(snapshot), nowMs);
@@ -711,7 +715,10 @@ export function listSnoozedThreads(nowMs: number = Date.now()): EmailThreadSnaps
  */
 export function listReminderThreads(nowMs: number = Date.now()): EmailThreadSnapshot[] {
     const out: Array<{ remindMs: number; snapshot: EmailThreadSnapshot }> = [];
+    // Muted threads never resurface for a reminder, so they do not list here either.
+    const mutes = readMutes();
     for (const [threadId, entry] of Object.entries(readReminders())) {
+        if (isThreadMuted(threadId, mutes)) continue;
         const cached = readCachedSnapshot(threadId)?.snapshot;
         const snapshot = cached ?? entry?.snapshot;
         if (!snapshot) continue;

@@ -3,7 +3,8 @@ import path from 'path';
 import { WorkDir } from '../../config/config.js';
 import type { ThreadActionResult } from './provider.js';
 import { readCachedSnapshot, type EmailThreadSnapshot } from './store.js';
-import { compactSnapshot } from './reminders.js';
+import { clearReminder, compactSnapshot } from './reminders.js';
+import { unsnoozeThread } from './snooze.js';
 import { senderAddress } from '@x/shared/dist/email-vip.js';
 
 // Mute (2026-12-20, Day 3 10:00 IST email cycle, Shift+M): a muted thread is
@@ -87,6 +88,13 @@ export function muteThread(
         }
         map[threadId] = { mutedAt: new Date(nowMs).toISOString(), ...(snapshot ? { snapshot: compactSnapshot(snapshot) } : {}) };
         writeMutes(map);
+        // Muting says you are done with the thread (2026-12-20, Day 3 18:00 IST
+        // state-clash pass). A follow-up reminder or snooze left on it would
+        // list in Reminders / Snoozed, set the renderer's wake timer, and come
+        // back on top the moment it is unmuted. Best effort: the mute stands
+        // either way, and the lists skip muted threads regardless.
+        clearReminder(threadId);
+        unsnoozeThread(threadId);
         return { ok: true };
     } catch (err) {
         return { ok: false, error: err instanceof Error ? err.message : String(err) };
