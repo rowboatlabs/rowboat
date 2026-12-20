@@ -676,18 +676,29 @@ describe('off', () => {
 });
 
 describe('the space agent as an autonomous space’s DRI (2026-12-02)', () => {
-  it('is the DRI when an admin makes an autonomous space and names none; others name an agent', async () => {
+  it('is the DRI when a person makes an autonomous space and names none, admin or not (2026-12-20)', async () => {
     const made = await admin().post('/v1/spaces', { name: 'Growth', autonomous: { charter: 'More of the right customers.' } });
     expect(made.body).toMatchObject({ space: { name: 'Growth' } });
     const space = (made.body as { space: Space }).space;
     expect(space.agentId).toBeDefined();
     expect(space).toMatchObject({ autonomous: true, dri: space.agentId });
-    // A member who is no admin cannot turn a space's agent on, so names no DRI in vain: no space is made.
-    const before = ((await gagan().get('/v1/spaces')).body as { spaces: Space[] }).spaces.length;
-    const refused = await gagan().post('/v1/spaces', { name: 'Ops', autonomous: {} });
-    expect(refused.status).toBe(403);
-    expect(((await gagan().get('/v1/spaces')).body as { spaces: Space[] }).spaces.length).toBe(before);
+    // A member who is no admin has it too: the agent is theirs, and bills to them (Arjun: "let anyone create one run by its own agent").
+    const priya = restClient(harbor, 'dev-priya');
+    await priya.get('/v1/me');
+    await harbor.store.putIdentity(ISSUER, '9b2f4c1e-0000-4000-8000-000000000002', 'priya');
+    const theirs = (await priya.post('/v1/spaces', { name: 'Ops', autonomous: {} })).body as { space: Space };
+    expect(theirs.space).toMatchObject({ name: 'Ops', autonomous: true, dri: theirs.space.agentId });
+    expect((await harbor.store.getMember(theirs.space.agentId!))!.ownerId).toBe('priya');
+    // One Rowboat can't bill gets the space, regular, and is told why.
+    const nobody = restClient(harbor, 'dev-unbilled');
+    await nobody.get('/v1/me');
+    const unbilled = await nobody.post('/v1/spaces', { name: 'Unbilled', autonomous: {} });
+    expect(unbilled.status).toBe(400);
+    expect((unbilled.body as { message: string }).message).toContain('was made as a regular space');
+    const left = ((await nobody.get('/v1/spaces')).body as { spaces: Space[] }).spaces.find((sp) => sp.name === 'Unbilled')!;
+    expect(left.autonomous).toBeFalsy();
   });
+
 
   it('never runs another space: a space agent is the DRI of its own space only', async () => {
     const first = (await spaceOf()).agentId ?? ((await turn(true)).body as { space: Space }).space.agentId!;

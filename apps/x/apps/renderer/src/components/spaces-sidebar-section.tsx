@@ -410,7 +410,7 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
                     </SidebarMenu>
                 </div>
             )}
-            <NewSpaceDialog orgId={org.id} open={creating} onOpenChange={setCreating} roster={profileRoster} selfIsAdmin={selfIsAdmin} onImport={() => setImporting(true)}
+            <NewSpaceDialog orgId={org.id} open={creating} onOpenChange={setCreating} spaces={org.spaces} selfIsAdmin={selfIsAdmin} onImport={() => setImporting(true)}
                 onCreated={(space) => { onChanged(); onOpenSpace(org.id, space.id) }} />
             {selfIsAdmin && <SlackImportDialog orgId={org.id} open={importing} onOpenChange={setImporting} onOpenSpace={onOpenSpace} />}
             <NewDirectDialog org={org} open={newDirectOpen} onOpenChange={setNewDirectOpen} onOpened={onOpenSpace} />

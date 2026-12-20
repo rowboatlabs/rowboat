@@ -4,12 +4,10 @@ import type { spaces } from '@x/shared'
 import { Button } from '@/components/kit/button'
 import { Card } from '@/components/kit/card'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/kit/dialog'
-import { Input, Radio } from '@/components/kit/input'
+import { Input, NativeSelect, Radio } from '@/components/kit/input'
 import { Textarea } from '@/components/kit/textarea'
-import { MemberPicker } from '@/components/spaces/task-pickers'
 import { invalidateSpaceDirectory, useSpaceDirectory } from '@/hooks/use-space-directory'
 import * as analytics from '@/lib/analytics'
-import { driChoices } from '@/lib/spaces-chart'
 import { toast } from '@/components/kit/toast'
 import { Spinner } from '@/components/kit/page'
 
@@ -20,28 +18,29 @@ import { Spinner } from '@/components/kit/page'
 // and a charter, the file CHARTER.md, saying what it is for. Making it starts
 // no agent: the DRI starts when something is asked of the space.
 //
-// An admin's default DRI is the space's own agent (Arjun, 2026-12-02: "use
-// that as the default DRI ... the user can later change it"): Harbor turns it
-// on with the space, so an autonomous space needs no agent set up first. Only
-// an admin can turn a space's agent on, and it bills to them, so everyone
-// else picks a team agent. A server with no model for it says so, in its
-// own words, and the admin picks one instead.
+// The space's own agent runs an autonomous space made here, and the form
+// does not ask (Arjun, 2026-12-20: "remove the choice of 'this space's own
+// agent' from the first page and default to it. The user can later change it
+// in the space settings"). Harbor makes that agent with the space, as its
+// creator's, so anyone can. Until then the form had a DRI picker, since only
+// an admin could have the space's own agent run it.
+//
+// An org admin can also say which space the new one reports to (harbor spec
+// §5 Spaces that report to spaces): the same setting as in a space's
+// settings, set once the space exists.
 
 export type SpaceKindChoice = 'regular' | 'autonomous'
 
-/** The DRI choice that is the space's own agent, turned on with it. */
-const OWN_AGENT = '__space-agent__'
-
-export function NewSpaceDialog({ orgId, open, onOpenChange, roster, selfIsAdmin = false, initial, onCreated, onImport }: {
+export function NewSpaceDialog({ orgId, open, onOpenChange, spaces: orgSpaces = [], selfIsAdmin = false, initial, onCreated, onImport }: {
     orgId: string
     open: boolean
     onOpenChange: (open: boolean) => void
-    /** Everyone in the org: the DRI is picked from its team agents. */
-    roster: readonly spaces.Member[]
-    /** An org admin may have the space's own agent run it. */
+    /** The spaces this member is in: what an admin's new space can report to. */
+    spaces?: readonly spaces.Space[]
+    /** An org admin says which space the new one reports to, and may import from Slack. */
     selfIsAdmin?: boolean
-    /** What the form opens with: the chart opens it autonomous, with the agent dropped there as DRI. */
-    initial?: { kind?: SpaceKindChoice; dri?: string }
+    /** What the form opens with: the Agents page opens it autonomous. */
+    initial?: { kind?: SpaceKindChoice }
     onCreated: (space: spaces.Space) => void
     /** Offered to org admins only: Slack import is an admin tool (2026-12-04). */
     onImport?: () => void
@@ -50,30 +49,24 @@ export function NewSpaceDialog({ orgId, open, onOpenChange, roster, selfIsAdmin 
     const [name, setName] = useState('')
     const [visibility, setVisibility] = useState<'private' | 'open'>('private')
     const [kind, setKind] = useState<SpaceKindChoice>('regular')
-    const [dri, setDri] = useState<string | undefined>(undefined)
+    const [reportsTo, setReportsTo] = useState('')
     const [charter, setCharter] = useState('')
     const [submitting, setSubmitting] = useState(false)
-    const agents = useMemo(() => {
-        const teamAgents = driChoices(roster)
-        if (!selfIsAdmin) return teamAgents
-        // The space's own agent is listed first, as a choice: it is made with the space.
-        const own = { id: OWN_AGENT, displayName: 'This space’s own agent', kind: 'agent', role: 'member', agentKind: 'rowboat' } as spaces.Member
-        return [own, ...teamAgents]
-    }, [roster, selfIsAdmin])
-
     // Each opening starts clean, from what it was opened with.
     useEffect(() => {
         if (!open) return
         setName('')
         setVisibility('private')
         setKind(initial?.kind ?? 'regular')
-        setDri(initial?.dri ?? (selfIsAdmin ? OWN_AGENT : undefined))
+        setReportsTo('')
         setCharter('')
-    }, [open, initial?.kind, initial?.dri, selfIsAdmin])
+    }, [open, initial?.kind])
 
     const autonomous = kind === 'autonomous'
     const openBlocked = visibility === 'open' && (!directory.loaded || !directory.supported || !!directory.error)
-    const ready = name.trim().length > 0 && !submitting && !openBlocked && (!autonomous || dri !== undefined)
+    const ready = name.trim().length > 0 && !submitting && !openBlocked
+    // A new space reports to nothing yet, so every live shared space of theirs can be the one above it.
+    const above = useMemo(() => orgSpaces.filter((s) => s.kind !== 'direct' && !s.archived).sort((a, b) => a.name.localeCompare(b.name)), [orgSpaces])
 
     const create = async (): Promise<void> => {
         if (!ready) return
@@ -82,8 +75,14 @@ export function NewSpaceDialog({ orgId, open, onOpenChange, roster, selfIsAdmin 
             const words = charter.trim()
             const { space } = await window.ipc.invoke('spaces:createSpace', {
                 orgId, name: name.trim(), visibility,
-                ...(autonomous && dri ? { autonomous: { ...(dri === OWN_AGENT ? {} : { dri }), ...(words ? { charter: words } : {}) } } : {}),
+                // No DRI named: the space's own agent runs it.
+                ...(autonomous ? { autonomous: { ...(words ? { charter: words } : {}) } } : {}),
             })
+            // The space is made either way; a refusal here leaves it reporting to none, which its settings can put right.
+            if (selfIsAdmin && reportsTo) {
+                await window.ipc.invoke('spaces:setReportsTo', { orgId, spaceId: space.id, reportsTo })
+                    .catch((err) => toast.error(`${space.name} was created, but could not be set to report to ${above.find((s) => s.id === reportsTo)?.name ?? 'that space'}: ${err instanceof Error ? err.message : 'try again in its settings'}`))
+            }
             if (space.visibility !== visibility) toast('The server created this space as private. Update the server to create open spaces.')
             if (autonomous && !space.autonomous) toast('The server created a regular space. Update the server to make autonomous spaces.')
             invalidateSpaceDirectory(orgId)
@@ -114,12 +113,7 @@ export function NewSpaceDialog({ orgId, open, onOpenChange, roster, selfIsAdmin 
                     </fieldset>
                     {autonomous && (
                         <Card variant="soft" size="sm" className="flex flex-col gap-3">
-                            <div className="flex flex-col gap-1">
-                                <span className="text-sm font-medium text-muted-foreground">DRI</span>
-                                <MemberPicker orgId={orgId} members={agents} value={dri} onChange={setDri} label="DRI" placeholder="Pick an agent" clearLabel={null} searchLabel="Search agents" className="w-full" />
-                                {dri === OWN_AGENT && <p className="text-sm text-muted-foreground">Rowboat turns on an agent for this space and makes it the DRI. It bills to your Rowboat account; you can give the space another DRI later in its settings.</p>}
-                                {agents.length === 0 && <p className="text-sm text-muted-foreground">No team agents yet. Add one from Agents first, or ask an admin: an admin can have the space’s own agent run it.</p>}
-                            </div>
+                            <p className="text-sm text-muted-foreground">This space’s own agent runs it. It is yours and bills to your Rowboat account; you can have another agent run it later, under “Who runs it” in the space’s settings.</p>
                             <label className="flex flex-col gap-1">
                                 <span className="text-sm font-medium text-muted-foreground">Charter</span>
                                 <Textarea aria-label="Charter" value={charter} maxLength={20_000} rows={4} placeholder="What this space owns, how it works, and what done looks like. Saved as CHARTER.md, which every agent here reads first."
@@ -127,6 +121,18 @@ export function NewSpaceDialog({ orgId, open, onOpenChange, roster, selfIsAdmin 
                             </label>
                             <p className="text-sm text-muted-foreground">Making the space starts no agent. The DRI starts when someone posts here without mentioning anyone, or opens a task for no one.</p>
                         </Card>
+                    )}
+                    {selfIsAdmin && above.length > 0 && (
+                        <label className="flex flex-col gap-1 text-base">
+                            <span className="font-medium">Reports to <span className="font-normal text-muted-foreground">(optional)</span></span>
+                            <NativeSelect aria-label="Reports to" value={reportsTo} disabled={submitting} onChange={(event) => setReportsTo(event.target.value)}>
+                                <option value="">No space</option>
+                                {above.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                            </NativeSelect>
+                            <span className="text-sm text-muted-foreground">{reportsTo
+                                ? `This space’s agent joins ${above.find((s) => s.id === reportsTo)?.name} to post updates and ask its agent for what it needs. No agent from there joins this space.`
+                                : 'Pick a space, and this space’s agent posts its updates there. You can set it later in the space’s settings.'}</span>
+                        </label>
                     )}
                     <fieldset className="space-y-3" disabled={submitting}>
                         <legend className="mb-2 text-base font-medium">Visibility</legend>

@@ -29,6 +29,9 @@ const invoke = vi.fn(async (channel: string, args: Record<string, string>) => {
         case 'spaces:getAgentCapabilities': return { capabilities: { stop: false, options: [] }, defaults: {} }
         case 'spaces:managedAgentKinds': return { kinds: managedKinds }
         case 'spaces:getOrgSettings': return { settings: { invitePolicy: 'members', jevEnabled } }
+        case 'spaces:createSpace': return { space: { id: 'NEW', name: args.name, kind: 'shared', visibility: 'private', autonomous: true, agentId: 'new-agent', dri: 'new-agent' } }
+        case 'spaces:setReportsTo': return { space: { id: args.spaceId, reportsTo: { spaceId: args.reportsTo } } }
+        case 'spaces:listSpaces': return { spaces: [] }
         case 'spaces:renameAgent':
             roster = roster.map((m) => (m.id === args.agentId ? { ...m, displayName: args.displayName! } : m))
             return { agent: roster.find((m) => m.id === args.agentId) }
@@ -310,6 +313,22 @@ describe('AgentsView', () => {
             await chart()
             fireEvent.click(await screen.findByRole('button', { name: 'Add an agent to Socials' }))
             expect(await screen.findByRole('dialog')).toHaveTextContent(/Socials/)
+        })
+
+        it('a new autonomous space asks for no DRI, and an admin can have it report to a space from the start (2026-12-20)', async () => {
+            await chart()
+            fireEvent.keyDown(screen.getByRole('button', { name: 'New' }), { key: 'Enter' })
+            fireEvent.click(await screen.findByRole('menuitem', { name: 'New autonomous space' }))
+            const dialog = await screen.findByRole('dialog', { name: 'Create a space' })
+            expect(within(dialog).getByRole('radio', { name: /^Autonomous/ })).toBeChecked()
+            expect(within(dialog).queryByRole('button', { name: 'DRI' })).toBeNull()
+            fireEvent.change(within(dialog).getByPlaceholderText('Space name'), { target: { value: 'Releases' } })
+            fireEvent.change(within(dialog).getByRole('combobox', { name: 'Reports to' }), { target: { value: 'E' } })
+            fireEvent.click(within(dialog).getByRole('button', { name: 'Create autonomous space' }))
+            await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:setReportsTo', { orgId: org.id, spaceId: 'NEW', reportsTo: 'E' }))
+            // No DRI is sent: Harbor has the space's own agent run it.
+            expect(invoke).toHaveBeenCalledWith('spaces:createSpace', { orgId: org.id, name: 'Releases', visibility: 'private', autonomous: {} })
+            expect(onOpenSpace).toHaveBeenCalledWith('NEW')
         })
 
         it('says so when no space reports to another', async () => {

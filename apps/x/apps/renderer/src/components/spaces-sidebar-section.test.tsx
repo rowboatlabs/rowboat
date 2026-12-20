@@ -197,27 +197,29 @@ describe('the chat list', () => {
         expect(screen.queryByRole('button', { name: 'Org chart' })).toBeNull()
     })
 
-    it('makes a space regular or autonomous, and an autonomous one is not made without its DRI (2026-12-02)', () => {
+    it('makes a space regular or autonomous; its own agent runs an autonomous one, for anyone, and an admin can say what it reports to (2026-12-20)', () => {
         nav()
         fireEvent.click(screen.getAllByRole('button', { name: /^New space$/ })[0])
         const dialog = screen.getByRole('dialog', { name: 'Create a space' })
         expect(within(dialog).getByRole('radio', { name: /^Regular/ })).toBeChecked()
         fireEvent.change(within(dialog).getByPlaceholderText('Space name'), { target: { value: 'growth' } })
         fireEvent.click(within(dialog).getByRole('radio', { name: /^Autonomous/ }))
-        expect(within(dialog).getByRole('button', { name: 'DRI' })).toBeInTheDocument()
+        // No DRI is asked for: the space's own agent runs it, and it is changed later in the space's settings.
+        expect(within(dialog).queryByRole('button', { name: 'DRI' })).toBeNull()
+        expect(dialog).toHaveTextContent('This space’s own agent runs it')
         expect(within(dialog).getByLabelText('Charter')).toBeInTheDocument()
-        // An admin's default DRI is the space's own agent, turned on with the space (2026-12-02).
-        expect(within(dialog).getByRole('button', { name: 'DRI' })).toHaveTextContent('This space’s own agent')
+        expect(within(dialog).getByRole('combobox', { name: 'Reports to' })).toHaveValue('')
         expect(within(dialog).getByRole('button', { name: 'Create autonomous space' })).toBeEnabled()
         cleanup()
-        // Anyone else picks a team agent: nothing is picked for them.
+        // Anyone makes one; only an admin says what it reports to.
         permissions.role = 'member'
         nav()
         fireEvent.click(screen.getAllByRole('button', { name: /^New space$/ })[0])
         const theirs = screen.getByRole('dialog', { name: 'Create a space' })
         fireEvent.change(within(theirs).getByPlaceholderText('Space name'), { target: { value: 'growth' } })
         fireEvent.click(within(theirs).getByRole('radio', { name: /^Autonomous/ }))
-        expect(within(theirs).getByRole('button', { name: 'Create autonomous space' })).toBeDisabled()
+        expect(within(theirs).getByRole('button', { name: 'Create autonomous space' })).toBeEnabled()
+        expect(within(theirs).queryByRole('combobox', { name: 'Reports to' })).toBeNull()
     })
 
     it('opens the new-chat sheet on the screen the click meant: New space on the space form, New message on the picker', () => {

@@ -519,8 +519,8 @@ export const routes = {
        * An autonomous space (2026-12-02): its DRI, a team agent added as a
        * member, and the charter written to CHARTER.md. Left out, the space
        * is regular. Being made DRI starts no turn. With no `dri`, the
-       * space's own agent is turned on and is its DRI (Arjun, 2026-12-02):
-       * an org admin's act, as turning it on is (setSpaceAgent).
+       * space's own agent, made with it, is its DRI (Arjun, 2026-12-02): any
+       * person's act since 2026-12-20, as the new space's agent is theirs.
        */
       autonomous: z.object({ dri: MemberId.optional(), charter: z.string().trim().min(1).max(20_000).optional() }).optional(),
     }),
