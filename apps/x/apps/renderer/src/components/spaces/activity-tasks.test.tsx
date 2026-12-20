@@ -58,6 +58,8 @@ afterEach(cleanup)
 beforeEach(() => {
     resetTaskStore()
     window.localStorage.clear()
+    // Every period at once, so these tasks' dates do not matter; the periods have a test of their own.
+    window.localStorage.setItem('rowboat:spaces:activity-tasks-period', 'all')
     onOpenTask.mockClear()
     onOpenThread.mockClear()
     invoke.mockClear()
@@ -141,6 +143,7 @@ describe('Activity tasks', () => {
     it('narrows to a day, a week or a month, with the calendar’s Today and arrows: what was finished then, and what stood open', () => {
         vi.useFakeTimers({ toFake: ['Date'] })
         vi.setSystemTime(new Date(2026, 11, 23, 12))
+        window.localStorage.removeItem('rowboat:spaces:activity-tasks-period')
         try {
             const day = (d: number) => new Date(2026, 11, d, 12).toISOString()
             const thisWeek = task('w', 'S1', { status: 'done', assignee: 'gagan', finishedAt: day(22) })
@@ -149,18 +152,17 @@ describe('Activity tasks', () => {
             const newer = task('y', 'S2', { status: 'open', assignee: undefined, createdAt: day(21) })
             lists.all = { loaded: true, tasks: [thisWeek, lastWeek, standing, newer] }
             const { unmount } = mount()
-            // All: no arrows, everything.
-            expect(screen.getByRole('button', { name: 'All', pressed: true })).toBeInTheDocument()
-            expect(screen.queryByRole('button', { name: 'Today' })).toBeNull()
-            expect(titles(column('Done'))).toEqual(['Task w', 'Task l'])
-
-            fireEvent.click(screen.getByRole('button', { name: 'Week' }))
+            // It opens on this week, where there is nothing after to step to.
+            expect(screen.getByRole('button', { name: 'Week', pressed: true })).toBeInTheDocument()
             expect(screen.getByRole('heading', { name: 'Dec 20 – 26, 2026' })).toBeInTheDocument()
+            expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled()
             expect(titles(column('Done'))).toEqual(['Task w'])
             expect(titles(column('Open'))).toEqual(['Task o', 'Task y'])
 
             fireEvent.click(screen.getByRole('button', { name: 'Previous' }))
             expect(screen.getByRole('heading', { name: 'Dec 13 – 19, 2026' })).toBeInTheDocument()
+            // Back a week, Next works again, as far as this week.
+            expect(screen.getByRole('button', { name: 'Next' })).toBeEnabled()
             expect(titles(column('Done'))).toEqual(['Task l'])
             // Asked for after that week: not there to do yet.
             expect(titles(column('Open'))).toEqual(['Task o'])
@@ -170,8 +172,17 @@ describe('Activity tasks', () => {
             expect(readFinishedFrom).toHaveBeenLastCalledWith('org', new Date(2026, 10, 1))
             expect(screen.getByText('Nothing in November 2026')).toBeInTheDocument()
 
+            fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+            expect(screen.getByRole('heading', { name: 'December 2026' })).toBeInTheDocument()
+            expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled()
+            fireEvent.click(screen.getByRole('button', { name: 'Previous' }))
             fireEvent.click(screen.getByRole('button', { name: 'Today' }))
             expect(screen.getByRole('heading', { name: 'December 2026' })).toBeInTheDocument()
+            // All: no arrows, everything.
+            fireEvent.click(screen.getByRole('button', { name: 'All' }))
+            expect(screen.queryByRole('button', { name: 'Today' })).toBeNull()
+            expect(titles(column('Done'))).toEqual(['Task w', 'Task l'])
+            fireEvent.click(screen.getByRole('button', { name: 'Month' }))
             // The kind of period is kept on the device; the tab opens on today's.
             unmount()
             mount()

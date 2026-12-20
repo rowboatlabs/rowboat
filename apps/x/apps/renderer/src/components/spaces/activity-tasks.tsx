@@ -42,7 +42,10 @@ import { useLatestTasks, useTaskRefs } from '@/lib/spaces-tasks'
  * All | Month | Week | Day (2026-12-20, Arjun: "add week, month, day option
  * just like calendar"), with the calendar's Today and arrows: a period shows
  * what was finished in it and what stood open (lib/spaces-task-period.ts).
- * All, every period at once, is where the tab opens.
+ * The tab opens on this week (Arjun: "make the week, the default"). Next
+ * stops at today's period (Arjun: "disable the right arrow after the
+ * current month"): nothing is finished in a period to come, so one would
+ * show an empty Done beside the open tasks already on the page.
  *
  * Not here: New task, which needs a space picked first; it is one click away
  * in the space's own tab. A task's thread is drawn by a space's pane, so the
@@ -60,15 +63,15 @@ function storedScope(): TaskScope {
     return 'all'
 }
 
-/** All, or the last period kind chosen, kept on the device. The period itself is not: the tab opens on today's. */
+/** The kind of period last chosen, kept on the device; this week until one is (2026-12-20, Arjun: "make the week, the default"). The period itself is not kept: the tab opens on today's. */
 const PERIOD_KEY = 'rowboat:spaces:activity-tasks-period'
 
 function storedPeriod(): TaskPeriod {
     try {
         const stored = localStorage.getItem(PERIOD_KEY)
         if (TASK_PERIODS.some((p) => p.value === stored)) return stored as TaskPeriod
-    } catch { /* storage is off: All */ }
-    return 'all'
+    } catch { /* storage is off: Week */ }
+    return 'week'
 }
 
 const EMPTY: Record<TaskScope, { title: string; body: string }> = {
@@ -93,6 +96,9 @@ export function ActivityTasks({ org, active = true, tabs, onOpenTask, onOpenThre
     /** A moment in the period shown. */
     const [at, setAt] = useState(() => new Date())
     const range = useMemo(() => periodRange(period, at), [period, at])
+    // Today's period: there is nothing after it to step to. "Now" is when the tab opened or Today was last pressed.
+    const [now, setNow] = useState(() => new Date())
+    const atLatest = !range || range.end.getTime() > now.getTime()
     const mine = useMyTasks(active ? org.id : null)
     const all = useAllTasks(active ? org.id : null)
     const refs = useTaskRefs(org.id)
@@ -175,10 +181,10 @@ export function ActivityTasks({ org, active = true, tabs, onOpenTask, onOpenThre
                             toolbar={<>
                                 <Segmented label="Whose tasks" value={scope} onChange={chooseScope} options={[{ value: 'all', label: 'Everyone' }, { value: 'mine', label: 'Mine' }]} />
                                 {range && <>
-                                    <Button variant="outline" size="sm" onClick={() => setAt(new Date())}>Today</Button>
+                                    <Button variant="outline" size="sm" onClick={() => { const today = new Date(); setNow(today); setAt(today) }}>Today</Button>
                                     <div className="flex items-center">
-                                        <IconButton variant="ghost" size="lg" label="Previous" onClick={() => setAt((now) => shiftPeriod(period, now, -1))}><ChevronLeft className="size-[18px]" /></IconButton>
-                                        <IconButton variant="ghost" size="lg" label="Next" onClick={() => setAt((now) => shiftPeriod(period, now, 1))}><ChevronRight className="size-[18px]" /></IconButton>
+                                        <IconButton variant="ghost" size="lg" label="Previous" onClick={() => setAt((shown) => shiftPeriod(period, shown, -1))}><ChevronLeft className="size-[18px]" /></IconButton>
+                                        <IconButton variant="ghost" size="lg" label="Next" disabled={atLatest} onClick={() => setAt((shown) => shiftPeriod(period, shown, 1))}><ChevronRight className="size-[18px]" /></IconButton>
                                     </div>
                                     <SectionTitle aria-live="polite" className="truncate">{periodTitle(period, range)}</SectionTitle>
                                 </>}
