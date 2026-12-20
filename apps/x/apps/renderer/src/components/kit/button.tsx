@@ -143,6 +143,9 @@ const textButtonVariants = cva(
                 muted: 'text-muted-foreground hover:text-foreground',
                 destructive: 'text-destructive hover:underline underline-offset-4',
                 inherit: 'hover:underline underline-offset-4',
+                // A breadcrumb's part (2026-12-20, Files polish in rowboat): a quiet pill
+                // that lights on hover, as Linear's crumbs do, rather than an underline.
+                crumb: 'rounded-md px-1.5 py-0.5 text-muted-foreground hover:bg-muted hover:text-foreground',
             },
         },
         defaultVariants: { variant: 'link' },
