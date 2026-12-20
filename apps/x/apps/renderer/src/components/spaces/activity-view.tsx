@@ -1,20 +1,26 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
-import { Bell, CheckCheck, RefreshCw } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Archive, Bell, CheckCheck, ListFilter, RefreshCw } from 'lucide-react'
 import type { spaces } from '@x/shared'
-import { Button, IconButton } from '@/components/kit/button'
-import { Switch } from '@/components/kit/switch'
+import { messageUrl } from '@x/shared/dist/spaces.js'
+import { Button, IconButton, TextButton } from '@/components/kit/button'
+import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from '@/components/kit/dropdown-menu'
 import { Segmented } from '@/components/kit/segmented'
 import { useSpaceNames, type OrgWithSpaces } from '@/hooks/use-spaces'
 import { dayKey, formatDayLabel } from '@/lib/spaces-conventions'
 import { subscribeSpacesFeed } from '@/lib/spaces-feed'
 import { useOrgRoster } from '@/hooks/use-space-members'
+import { useThreadsPreference } from '@/hooks/use-threads-view-memory'
 import { activityFor, affectsActivity, type ActivityTab } from '@/lib/spaces-activity-cache'
-import { filingCounts, foldConversations, type Conversation } from '@/lib/spaces-activity-conversations'
-import { useMyThreads } from '@/lib/spaces-my-threads'
+import { conversationHeading, conversationPeople, foldConversations, withQuietThreads, type Conversation } from '@/lib/spaces-activity-conversations'
+import { hasUnread, refreshMyThreads, useMyThreads } from '@/lib/spaces-my-threads'
 import { getSpaceReadState, getThreadFollowState, loadUnread, markStreamRead, markThreadRead, useReadStateVersion } from '@/lib/spaces-read-state'
+import { copySpacesLink } from '@/lib/spaces-copy-link'
+import { invokeSpace } from '@/lib/spaces-invoke'
+import { isHuddleSession } from '@/lib/huddle-session'
 import { toast } from '@/components/kit/toast'
 import { targetOf, type ActivityTarget } from '@/lib/spaces-activity'
 import { ActivityConversationRow } from '@/components/spaces/activity-conversation-row'
+import { ThreadRowMenu, type ThreadItem } from '@/components/spaces/thread-list'
 export type { ActivityTarget } from '@/lib/spaces-activity'
 import { cn } from '@/lib/utils'
 import { EmptyState, ErrorState, Page, SectionTitle } from '@/components/kit/page'
@@ -32,59 +38,71 @@ import { List } from '@/components/kit/list'
 // view improvements": "not effective at communicating what i've missed. Its
 // hard to relate to actual conversations"). The query is still the org's and
 // still in events; the page folds them into the threads and DMs they belong
-// to (lib/spaces-activity-conversations.ts) and names each from the Threads
-// page's listing. The tabs were the kinds of event (Mentions, DMs, Replies,
-// Reactions) and are now what a conversation asks of you: a kind is a line
-// on its row. One page serves every tab, so a tab change asks the org nothing.
+// to (lib/spaces-activity-conversations.ts) and names each from the reader's
+// thread listing. A kind of event is a line on its row.
+//
+// One list since 2026-12-18 (Arjun in rowboat: "Activity and threads, just be
+// a single section"). The rail had a Threads row and page beside this one,
+// listing mostly the same conversations in another row. Now every thread of
+// yours that Activity holds nothing on is a row here too (withQuietThreads),
+// with the Threads page's menu; "what's new" is the Unread pill, and that
+// page's kind, space and people filters are the Filter menu. The pills are
+// All, Unread, Needs you, Agent updates and Archived: FYI went (in a list of
+// everything it was nearly everything), and "Unread only" was a switch.
+//
+// The Messages tab since 2026-12-19 (Arjun in rowboat, "common cal and
+// tasks"): the page gained a calendar and a task list across every space, as
+// tabs (activity-tabs.tsx), and this list is the first. The pills, the Filter
+// menu and Mark all read are this tab's alone.
 
 type Tab = ActivityTab
-const TAB_LABELS: Array<{ value: Tab; label: string }> = [
-    { value: 'all', label: 'All' },
-    { value: 'needs_you', label: 'Needs you' },
-    { value: 'agents', label: 'Agent updates' },
-    { value: 'fyi', label: 'FYI' },
-]
 const EMPTY_TAB: Record<Exclude<Tab, 'all'>, { title: string; body: string }> = {
+    unread: { title: 'You’re all caught up', body: 'Nothing unread for you.' },
     needs_you: { title: 'Nothing needs you', body: 'No one who mentioned or messaged you here is waiting on an answer.' },
     agents: { title: 'No agent updates', body: 'Nothing here is from an agent, and none is at work in these conversations.' },
-    fyi: { title: 'Nothing else', body: 'Everything here needs you or is an agent’s update.' },
+    archived: { title: 'Nothing archived', body: 'Threads you archive and sessions you end stay readable here. A new reply brings one back.' },
 }
-// The org's largest page: a row is a conversation now, so a page of events is far fewer rows than it was at 40.
+// The org's largest page: a row is a conversation, so a page of events is far fewer rows than it was at 40.
 const PAGE = 100
 const RELOAD_DEBOUNCE_MS = 1_000
 
 type Page = spaces.SpacesActivityPage
 
-export function ActivityView({ org, active = true, onOpenMessage }: {
-    org: OrgWithSpaces
-    /** False while kept mounted but hidden — no marking seen, no reloads. */
-    active?: boolean
-    onOpenMessage: (target: ActivityTarget) => void
-}) {
-    const cache = activityFor(org.id)
-    const [tab, setTabState] = useState<Tab>(cache.tab)
-    const [unreadOnly, setUnreadOnlyState] = useState(cache.unreadOnly)
-    const setTab = (next: Tab) => { cache.tab = next; setTabState(next) }
-    const setUnreadOnly = (next: boolean) => { cache.unreadOnly = next; setUnreadOnlyState(next) }
-    const cacheKey = unreadOnly ? 'unread' : 'all'
-    const [page, setPage] = useState<Page | null>(() => cache.pages.get(cacheKey) ?? null)
-    const [shownKey, setShownKey] = useState(cacheKey)
-    // A filter change paints that filter's cached page at once (or nothing,
-    // never the previous filter's rows) while it loads.
-    if (shownKey !== cacheKey) {
-        setShownKey(cacheKey)
-        setPage(cache.pages.get(cacheKey) ?? null)
-    }
+/** The Threads page's kinds (2026-11-05), now a choice in the Filter menu. */
+type Kind = 'all' | 'named' | 'sessions' | 'huddles' | 'mine'
+const KINDS: Array<{ value: Kind; label: string }> = [
+    { value: 'all', label: 'Any kind' },
+    { value: 'named', label: 'Discussions' },
+    { value: 'sessions', label: 'Sessions' },
+    { value: 'huddles', label: 'Huddles' },
+    { value: 'mine', label: 'Started by me' },
+]
+
+/** A kind is a thread's: a DM's stream and a lone message have none. */
+function ofKind(c: Conversation, kind: Kind, selfMemberId: string): boolean {
+    if (kind === 'all') return true
+    const root = c.listing?.root
+    if (!root) return false
+    if (kind === 'sessions') return !!root.session && !c.listing?.topic
+    if (kind === 'huddles') return isHuddleSession(root.session) && !c.listing?.topic
+    if (kind === 'named') return !!c.listing?.topic
+    return root.author.memberId === selfMemberId
+}
+
+const list = (raw: string | null) => raw?.split(',').filter(Boolean) ?? []
+
+/**
+ * One of the org's Activity pages, everything or only what is unread, kept
+ * across mounts (lib/spaces-activity-cache.ts) and reloaded quietly while it
+ * shows and a frame says it changed.
+ */
+function useActivityPage(orgId: string, key: 'all' | 'unread', wanted: boolean, active: boolean) {
+    const [page, setPage] = useState<Page | null>(() => activityFor(orgId).pages.get(key) ?? null)
     const [loading, setLoading] = useState(false)
     const [more, setMore] = useState(false)
     const [error, setError] = useState<string | null>(null)
     const generation = useRef(0)
-    const unreadId = useId()
-
-    const query = useMemo(
-        () => ({ orgId: org.id, ...(unreadOnly ? { unread: true } : {}), limit: PAGE }),
-        [org.id, unreadOnly],
-    )
+    const query = useMemo(() => ({ orgId, ...(key === 'unread' ? { unread: true } : {}), limit: PAGE }), [orgId, key])
 
     const load = useCallback(async () => {
         const gen = ++generation.current
@@ -93,8 +111,8 @@ export function ActivityView({ org, active = true, onOpenMessage }: {
         try {
             const next = await window.ipc.invoke('spaces:getActivity', query)
             const entry = activityFor(query.orgId)
-            entry.pages.set(cacheKey, next)
-            entry.stale.delete(cacheKey)
+            entry.pages.set(key, next)
+            entry.stale.delete(key)
             if (gen !== generation.current) return
             setPage(next)
         } catch (err) {
@@ -103,37 +121,92 @@ export function ActivityView({ org, active = true, onOpenMessage }: {
         } finally {
             if (gen === generation.current) setLoading(false)
         }
-    }, [query, cacheKey])
+    }, [query, key])
 
-    // Fetch only what the cache can't answer: a filter never loaded, or one a
+    // Fetch only what the cache can't answer: a page never loaded, or one a
     // feed event has made stale since.
     useEffect(() => {
-        const entry = activityFor(org.id)
-        if (entry.pages.has(cacheKey) && !entry.stale.has(cacheKey)) return
+        if (!wanted) return
+        const entry = activityFor(orgId)
+        if (entry.pages.has(key) && !entry.stale.has(key)) return
         void load()
-    }, [org.id, cacheKey, load])
+    }, [orgId, key, wanted, load])
 
     // Live while showing: the same events, coalesced into one quiet refetch
     // of the first page. The org's query is the truth, not a fold.
     useEffect(() => {
-        if (!active) return
+        if (!active || !wanted) return
         let timer: ReturnType<typeof setTimeout> | null = null
-        const schedule = () => {
-            if (timer) return
+        const off = subscribeSpacesFeed((event) => {
+            if (event.orgId !== orgId || !('frame' in event) || !affectsActivity(event.frame) || timer) return
             timer = setTimeout(() => {
                 timer = null
                 void load()
             }, RELOAD_DEBOUNCE_MS)
-        }
-        const off = subscribeSpacesFeed((event) => {
-            if (event.orgId !== org.id || !('frame' in event)) return
-            if (affectsActivity(event.frame)) schedule()
         })
         return () => {
             off()
             if (timer) clearTimeout(timer)
         }
-    }, [active, org.id, load])
+    }, [active, wanted, orgId, load])
+
+    const loadMore = async () => {
+        if (!page?.nextCursor || more) return
+        setMore(true)
+        try {
+            const next = await window.ipc.invoke('spaces:getActivity', { ...query, cursor: page.nextCursor })
+            setPage((prev) => {
+                const merged = prev ? { ...next, items: [...prev.items, ...next.items], names: { ...prev.names, ...next.names } } : next
+                activityFor(orgId).pages.set(key, merged)
+                return merged
+            })
+        } catch (err) {
+            setError(err instanceof Error ? err.message : 'Could not load more')
+        } finally {
+            setMore(false)
+        }
+    }
+    return { page, loading, more, error, load, loadMore }
+}
+
+export function ActivityView({ org, active = true, tabs: sectionTabs, onOpenMessage }: {
+    org: OrgWithSpaces
+    /** False while kept mounted but hidden — no marking seen, no reloads. */
+    active?: boolean
+    /** The Activity page's tabs (ActivityTabs, 2026-12-19): this list is its Messages tab. */
+    tabs?: ReactNode
+    onOpenMessage: (target: ActivityTarget) => void
+}) {
+    const cache = activityFor(org.id)
+    const [tab, setTabState] = useState<Tab>(cache.tab)
+    const setTab = (next: Tab) => { cache.tab = next; setTabState(next) }
+    // The Threads page's filters, under the keys it kept them in, so what you had chosen there still holds.
+    const [kind, setKind] = useThreadsPreference<Kind>(`spaces:my-threads-kind:${org.id}`, (raw) => raw === 'named' || raw === 'sessions' || raw === 'huddles' || raw === 'mine' ? raw : 'all')
+    const [savedPeople, setSavedPeople] = useThreadsPreference(`spaces:my-threads-participant:${org.id}`, (raw) => raw || null)
+    const [savedSpaces, setSavedSpaces] = useThreadsPreference(`spaces:my-threads-space:${org.id}`, (raw) => raw || null)
+    const people = useMemo(() => list(savedPeople), [savedPeople])
+    const chosenSpaces = useMemo(() => list(savedSpaces), [savedSpaces])
+    const filters = (kind === 'all' ? 0 : 1) + (people.length ? 1 : 0) + (chosenSpaces.length ? 1 : 0)
+    const clearFilters = () => { setKind('all'); setSavedPeople(null); setSavedSpaces(null) }
+
+    const everything = useActivityPage(org.id, 'all', true, active)
+    // What is unread reaches further back than a page of everything does, so its pill asks the org for it.
+    const unreadOnly = useActivityPage(org.id, 'unread', tab === 'unread', active)
+    const current = tab === 'unread' ? unreadOnly : everything
+    const { page } = everything
+
+    // The reader's archived threads: fetched on open (the pill carries their count) and after a change.
+    const [ended, setEnded] = useState<spaces.ThreadListing[] | null>(null)
+    const loadArchived = async () => {
+        try {
+            setEnded((await invokeSpace('spaces:myThreads', { orgId: org.id, archived: true })).threads)
+        } catch {
+            setEnded([])
+        }
+    }
+    useEffect(() => {
+        if (active) void loadArchived()
+    }, [active, org.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
     // "Mark all read" (2026-09-11): the org moves every mark at once — streams
     // to head, involved threads to their newest reply, reactions seen — then
@@ -146,7 +219,7 @@ export function ActivityView({ org, active = true, onOpenMessage }: {
         try {
             await window.ipc.invoke('spaces:readAll', { orgId: org.id })
             await loadUnread(org.id, org.memberId)
-            await load()
+            await Promise.all([current.load(), refreshMyThreads(org.id)])
         } catch (err) {
             toast.error(err instanceof Error ? err.message : 'Could not mark everything read')
         } finally {
@@ -154,53 +227,32 @@ export function ActivityView({ org, active = true, onOpenMessage }: {
         }
     }
 
-    const loadMore = async () => {
-        if (!page?.nextCursor || more) return
-        setMore(true)
-        try {
-            const next = await window.ipc.invoke('spaces:getActivity', { ...query, cursor: page.nextCursor })
-            setPage((prev) => {
-                const merged = prev ? { ...next, items: [...prev.items, ...next.items], names: { ...prev.names, ...next.names } } : next
-                activityFor(org.id).pages.set(cacheKey, merged)
-                return merged
-            })
-        } catch (err) {
-            setError(err instanceof Error ? err.message : 'Could not load more')
-        } finally {
-            setMore(false)
-        }
-    }
-
     // Names and kinds come from the org's roster, with the page's own names for
     // anyone the roster has not loaded yet.
     const spaceIds = useMemo(() => org.spaces.map((s) => s.id), [org.spaces])
     const roster = useOrgRoster(org.id, spaceIds)
-    const names = useMemo(() => new Map([...roster.map((m) => [m.id, m.displayName] as const), ...Object.entries(page?.names ?? {})]), [roster, page?.names])
+    const names = useMemo(() => new Map([...roster.map((m) => [m.id, m.displayName] as const), ...Object.entries(page?.names ?? {}), ...Object.entries(unreadOnly.page?.names ?? {})]), [roster, page?.names, unreadOnly.page?.names])
     const agents = useMemo(() => new Map(roster.filter((m) => m.kind === 'agent').map((m) => [m.id, m])), [roster])
     const spaceNames = useSpaceNames(org.id)
     const { threads } = useMyThreads(active ? org.id : null)
     const readVersion = useReadStateVersion()
-    const conversations = useMemo(
-        () => foldConversations(page?.items ?? [], {
+    const lists = useMemo(() => {
+        const opts = {
             listings: threads,
-            isAgent: (memberId) => agents.has(memberId),
-            isUnfollowed: (spaceId, rootMessageId) => getThreadFollowState(org.id, spaceId, rootMessageId) === 'unfollowed',
-        }),
-        // readVersion: a follow or an unfollow changes what "you replied" can know.
+            isAgent: (memberId: string) => agents.has(memberId),
+            isUnfollowed: (spaceId: string, rootMessageId: string) => getThreadFollowState(org.id, spaceId, rootMessageId) === 'unfollowed',
+        }
+        const unreadOf = (t: spaces.ThreadListing) => hasUnread(org.id, t)
+        return {
+            all: withQuietThreads(foldConversations(page?.items ?? [], opts), threads, unreadOf),
+            // Until the org's unread page arrives, what is unread among everything loaded.
+            unread: unreadOnly.page ? withQuietThreads(foldConversations(unreadOnly.page.items, opts), threads.filter(unreadOf), unreadOf) : null,
+            archived: withQuietThreads([], ended ?? [], () => false),
+        }
+        // readVersion: a mark, a follow or an unfollow changes what is unread and what "you replied" can know.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-        [page?.items, threads, agents, org.id, readVersion],
-    )
-    const counts = useMemo(() => filingCounts(conversations), [conversations])
-    const tabs = useMemo(() => TAB_LABELS.map((t) => ({ ...t, count: t.value === 'all' ? conversations.length : counts[t.value] })), [conversations.length, counts])
-    const shown = tab === 'all' ? conversations : conversations.filter((c) => c.filing === tab)
-    const groups = groupByDay(shown)
+    }, [page?.items, unreadOnly.page, threads, ended, agents, org.id, readVersion])
 
-    const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set())
-    const toggle = (key: string) => setOpened((prev) => {
-        const next = new Set(prev)
-        if (!next.delete(key)) next.add(key)
-        return next
-    })
     // "Mark read" on a row moves that conversation's mark, as reading it would,
     // and the row reads as read at once: the org's page catches up on its next
     // load. Kept by what was newest then, so a later message shows unread again.
@@ -214,14 +266,102 @@ export function ActivityView({ org, active = true, onOpenMessage }: {
         setMarked((prev) => new Map(prev).set(c.key, c.at))
     }
 
+    const narrowed = (conversations: Conversation[]) => conversations.filter((c) =>
+        ofKind(c, kind, org.memberId)
+        && (chosenSpaces.length === 0 || chosenSpaces.includes(c.spaceId))
+        && (people.length === 0 || people.every((id) => conversationPeople(c).includes(id))))
+    const all = narrowed(lists.all)
+    const byTab: Record<Tab, Conversation[]> = {
+        all,
+        unread: (lists.unread ? narrowed(lists.unread) : all).filter(isUnread),
+        needs_you: all.filter((c) => c.filing === 'needs_you'),
+        agents: all.filter((c) => c.filing === 'agents'),
+        archived: narrowed(lists.archived),
+    }
+    const tabs = [
+        { value: 'all' as const, label: 'All' },
+        { value: 'unread' as const, label: 'Unread', count: byTab.unread.length },
+        { value: 'needs_you' as const, label: 'Needs you', count: byTab.needs_you.length },
+        { value: 'agents' as const, label: 'Agent updates', count: byTab.agents.length },
+        { value: 'archived' as const, label: 'Archived', count: byTab.archived.length },
+    ]
+    const shown = byTab[tab]
+    const groups = groupByDay(shown)
+    const loaded = tab === 'archived' ? ended !== null : !!page
+    const error = tab === 'archived' ? null : current.error
+
+    // What the Filter menu offers: the spaces and people of what is listed, before those two filters narrow it.
+    const offered = (tab === 'archived' ? lists.archived : lists.all).filter((c) => ofKind(c, kind, org.memberId))
+    const whereOf = (c: Conversation) => c.spaceKind === 'direct' ? spaceNames.get(c.spaceId) ?? c.spaceName : `#${c.spaceName}`
+    const spaceLabel = new Map(offered.map((c) => [c.spaceId, whereOf(c)]))
+    const spaceOptions = [...new Set([...spaceLabel.keys(), ...chosenSpaces])].sort((a, b) => (spaceLabel.get(a) ?? '').localeCompare(spaceLabel.get(b) ?? ''))
+    const nameOf = (memberId: string) => names.get(memberId) ?? 'Unknown member'
+    const peopleOptions = [...new Set([...offered.flatMap(conversationPeople), ...people])].filter((id) => id !== org.memberId).sort((a, b) => nameOf(a).localeCompare(nameOf(b)))
+    const toggle = (chosen: string[], id: string, save: (raw: string | null) => void) => {
+        const next = chosen.includes(id) ? chosen.filter((c) => c !== id) : [...chosen, id]
+        save(next.length ? next.join(',') : null)
+    }
+
+    const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set())
+    const togglePeek = (key: string) => setOpened((prev) => {
+        const next = new Set(prev)
+        if (!next.delete(key)) next.add(key)
+        return next
+    })
+
+    // A thread's own menu (thread-list.tsx), as its Threads-page row had: one change, then the lists again.
+    const [pending, setPending] = useState<string | null>(null)
+    const [renaming, setRenaming] = useState<{ key: string; title: string } | null>(null)
+    const act = async (key: string, run: () => Promise<unknown>, failure: string) => {
+        setPending(key)
+        try {
+            await run()
+            await Promise.all([refreshMyThreads(org.id), loadArchived()])
+        } catch (err) {
+            toast.error(err instanceof Error ? err.message : failure)
+        } finally {
+            setPending(null)
+        }
+    }
+    const menuFor = (c: Conversation, title: string) => {
+        const t = c.listing
+        if (!t) return {}
+        const manage = (action: spaces.SpacesManageTopicAction) =>
+            act(c.key, () => invokeSpace('spaces:manageTopic', { orgId: org.id, spaceId: t.spaceId, topicId: t.topic!.id, action }), 'Could not update the discussion')
+        const item: ThreadItem = { spaceId: t.spaceId, rootMessageId: t.root.id, root: t.root, ...(t.topic ? { topic: t.topic } : {}), title, activityAt: t.lastActivityAt, people: [], badge: { unread: 0, forYou: 0 } }
+        const rename = async () => {
+            const next = renaming?.title.trim()
+            if (!next) return
+            await (t.topic
+                ? manage({ action: 'retitle', title: next })
+                : act(c.key, () => invokeSpace('spaces:setSession', { orgId: org.id, spaceId: t.spaceId, rootMessageId: t.root.id, session: { title: next } }), 'Could not rename the session'))
+            setRenaming(null)
+        }
+        return {
+            menu: <ThreadRowMenu item={item} writable pending={pending === c.key} onRename={() => setRenaming({ key: c.key, title })}
+                actions={{
+                    onCopyLink: () => void copySpacesLink(messageUrl(org.address, t.spaceId, t.root.id)),
+                    onArchive: (_, archive) => t.topic
+                        ? void manage({ action: archive ? 'archive' : 'unarchive' })
+                        : void act(c.key, () => invokeSpace('spaces:archiveThread', { orgId: org.id, spaceId: t.spaceId, rootMessageId: t.root.id, archived: archive }), 'Could not archive the thread'),
+                    onRemoveTopic: () => void manage({ action: 'remove' }),
+                }} />,
+            ...(renaming?.key === c.key ? { rename: {
+                title: renaming.title, label: t.topic ? 'Discussion title' : 'Session title', pending: pending === c.key,
+                onChange: (next: string) => setRenaming({ key: c.key, title: next }), onCommit: () => void rename(), onCancel: () => setRenaming(null),
+            } } : {}),
+        }
+    }
+
     return (
         <Page
             label="Activity"
             title="Activity"
-            description="Conversations with something new for you, newest first."
+            tabs={sectionTabs}
+            description="Every conversation you’re in, newest first."
             actions={<>
-                <IconButton variant="ghost" size="lg" onClick={() => void load()} tooltip="Refresh" label="Refresh">
-                    <RefreshCw className={cn('size-4', loading && 'animate-spin')} />
+                <IconButton variant="ghost" size="lg" onClick={() => void Promise.all([current.load(), refreshMyThreads(org.id), loadArchived()])} tooltip="Refresh" label="Refresh">
+                    <RefreshCw className={cn('size-4', current.loading && 'animate-spin')} />
                 </IconButton>
                 <Button variant="outline" size="sm" onClick={() => void markAllRead()} disabled={clearing} tooltip="Mark everything read — every space, thread and reaction">
                     <CheckCheck className="size-4" /> Mark all read
@@ -229,42 +369,77 @@ export function ActivityView({ org, active = true, onOpenMessage }: {
             </>}
             toolbar={<>
                 <Segmented label="Show" value={tab} options={tabs} onChange={setTab} />
-                <label htmlFor={unreadId} className="ml-auto flex cursor-pointer select-none items-center gap-2 text-sm text-muted-foreground">
-                    Unread only
-                    <Switch id={unreadId} checked={unreadOnly} onCheckedChange={setUnreadOnly} className="h-5 w-8 [&_[data-slot=switch-thumb]]:size-4" />
-                </label>
+                <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                        <Button type="button" size="sm" variant="ghost" aria-pressed={filters > 0} aria-label={filters ? `Filter, ${filters} on` : 'Filter'}>
+                            <ListFilter className="size-3.5" />Filter{filters > 0 && <span className="tabular-nums text-muted-foreground">{filters}</span>}
+                        </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="start" className="min-w-48">
+                        <DropdownMenuLabel>Kind</DropdownMenuLabel>
+                        <DropdownMenuRadioGroup value={kind} onValueChange={(next) => setKind(next as Kind)}>
+                            {KINDS.map((k) => <DropdownMenuRadioItem key={k.value} value={k.value}>{k.label}</DropdownMenuRadioItem>)}
+                        </DropdownMenuRadioGroup>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuSub>
+                            <DropdownMenuSubTrigger>{chosenSpaces.length ? `Spaces · ${chosenSpaces.length}` : 'Space'}</DropdownMenuSubTrigger>
+                            <DropdownMenuSubContent className="max-h-80 overflow-y-auto">
+                                {spaceOptions.length === 0 && <DropdownMenuItem disabled>No spaces yet</DropdownMenuItem>}
+                                {/* The menu stays open so several can be picked in one go. */}
+                                {spaceOptions.map((id) => <DropdownMenuCheckboxItem key={id} checked={chosenSpaces.includes(id)}
+                                    onCheckedChange={() => toggle(chosenSpaces, id, setSavedSpaces)} onSelect={(event) => event.preventDefault()}>
+                                    {spaceLabel.get(id) ?? spaceNames.get(id) ?? 'Unknown space'}
+                                </DropdownMenuCheckboxItem>)}
+                            </DropdownMenuSubContent>
+                        </DropdownMenuSub>
+                        <DropdownMenuSub>
+                            <DropdownMenuSubTrigger>{people.length ? `People · ${people.length}` : 'People'}</DropdownMenuSubTrigger>
+                            <DropdownMenuSubContent className="max-h-80 overflow-y-auto">
+                                {peopleOptions.length === 0 && <DropdownMenuItem disabled>No one yet</DropdownMenuItem>}
+                                {peopleOptions.map((id) => <DropdownMenuCheckboxItem key={id} checked={people.includes(id)}
+                                    onCheckedChange={() => toggle(people, id, setSavedPeople)} onSelect={(event) => event.preventDefault()}>
+                                    {nameOf(id)}
+                                </DropdownMenuCheckboxItem>)}
+                            </DropdownMenuSubContent>
+                        </DropdownMenuSub>
+                        {filters > 0 && <>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem onSelect={clearFilters}>Clear filters</DropdownMenuItem>
+                        </>}
+                    </DropdownMenuContent>
+                </DropdownMenu>
             </>}
         >
             {/* The kit's states (2026-12-10, "pages look the same"): an error says what failed and offers to try again. */}
-            {error && <ErrorState title="Could not load activity" onRetry={() => void load()}>{error}</ErrorState>}
-            {!error && page && page.items.length === 0 && !loading && (
-                <EmptyState icon={<Bell />} title={unreadOnly ? 'You’re all caught up' : 'Nothing here yet'}>
-                    {unreadOnly ? 'Nothing unread for you.' : 'Mentions, DMs, replies in threads you follow and reactions on your messages land here.'}
+            {error && <ErrorState title="Could not load activity" onRetry={() => void current.load()}>{error}</ErrorState>}
+            {!error && loaded && shown.length === 0 && (filters > 0
+                ? <EmptyState icon={<ListFilter />} title="Nothing matches">
+                    Try fewer filters. <TextButton type="button" variant="link" onClick={clearFilters}>Clear filters</TextButton>
                 </EmptyState>
-            )}
-            {/* A tab with nothing in it, on a page that has rows: say which. */}
-            {!error && page && page.items.length > 0 && shown.length === 0 && tab !== 'all' && (
-                <EmptyState icon={<Bell />} title={EMPTY_TAB[tab].title}>{EMPTY_TAB[tab].body}</EmptyState>
-            )}
-            {/* A filter not loaded yet paints the list's shape, not a spinner (2026-12-11, "skeleton in activity" in rowboat). */}
-            {!error && !page && <ActivitySkeleton />}
-            {groups.map((group) => (
+                : tab === 'all'
+                    ? <EmptyState icon={<Bell />} title="Nothing here yet">Threads you start or follow, mentions, DMs and reactions on your messages land here.</EmptyState>
+                    : <EmptyState icon={tab === 'archived' ? <Archive /> : <Bell />} title={EMPTY_TAB[tab].title}>{EMPTY_TAB[tab].body}</EmptyState>)}
+            {/* A list not loaded yet paints its shape, not a spinner (2026-12-11, "skeleton in activity" in rowboat). */}
+            {!error && !loaded && <ActivitySkeleton />}
+            {loaded && groups.map((group) => (
                 <section key={group.day} className="mb-4 pt-2">
                     <SectionTitle size="label" className="mx-3 mb-1.5">{formatDayLabel(group.conversations[0]!.at)}</SectionTitle>
                     <List variant="plain">
                         {group.conversations.map((c) => (
                             <ActivityConversationRow key={c.key} conversation={c} names={names} spaceNames={spaceNames} agents={agents}
-                                unread={isUnread(c)} open={opened.has(c.key)} onToggle={() => toggle(c.key)}
-                                onOpen={(item) => onOpenMessage(targetOf(org.id, item))}
-                                {...(c.kind === 'message' ? {} : { onMarkRead: () => markRead(c) })} />
+                                unread={isUnread(c)} open={opened.has(c.key)} onToggle={() => togglePeek(c.key)}
+                                onOpen={(item) => onOpenMessage(item ? targetOf(org.id, item)
+                                    : { orgId: org.id, spaceId: c.spaceId, rail: { kind: 'thread', rootMessageId: c.rootMessageId! }, messageId: c.rootMessageId! })}
+                                {...(c.kind === 'message' ? {} : { onMarkRead: () => markRead(c) })}
+                                {...menuFor(c, conversationHeading(c, names, spaceNames).title)} />
                         ))}
                     </List>
                 </section>
             ))}
-            {page?.nextCursor && (
+            {tab !== 'archived' && current.page?.nextCursor && (
                 <div className="flex justify-center py-3">
-                    <Button variant="outline" size="sm" onClick={() => void loadMore()} disabled={more}>
-                        {more ? 'Loading…' : 'Show older'}
+                    <Button variant="outline" size="sm" onClick={() => void current.loadMore()} disabled={current.more}>
+                        {current.more ? 'Loading…' : 'Show older'}
                     </Button>
                 </div>
             )}

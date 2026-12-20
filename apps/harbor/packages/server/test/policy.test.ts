@@ -14,6 +14,8 @@ import {
   canSetSpaceGraph,
   canSetSpaceAgent,
   canRemoveSpaceAgent,
+  canSetReportsTo,
+  canBeReportedTo,
   canManageConnections,
   canUseConnectionTool,
   canRemoveConnectionMember,
@@ -24,6 +26,14 @@ import {
   canSetSpaceVisibility,
   canSetOrgSettings,
   canInvite,
+  browsesOrg,
+  canSelfJoin,
+  canCreateSpace,
+  canAddMembers,
+  canAddToSpace,
+  canUseChart,
+  canInviteGuest,
+  canSetGuest,
   canAddAgent,
   canReachPersonalAgent,
   canFinishTask,
@@ -110,9 +120,44 @@ describe('policy', () => {
     expect(canSetSpaceAgent(undefined, shared, true)).toMatchObject({ code: 'forbidden' });
     expect(canSetSpaceAgent(adminRow, direct, true)).toMatchObject({ code: 'invalid_request' });
     const spaceAgent: Member = { id: 's', displayName: 'Eng agent', role: 'member', kind: 'agent', ownerId: 'a', agentKind: 'rowboat', agentConnection: 'builtin' };
-    expect(canRemoveSpaceAgent(spaceAgent)).toMatchObject({ code: 'invalid_request' });
-    expect(canRemoveSpaceAgent({ ...spaceAgent, agentKind: 'hermes', agentConnection: 'plugin' })).toBeNull();
+    expect(canRemoveSpaceAgent(spaceAgent, { agentId: 's' })).toMatchObject({ code: 'invalid_request' });
+    // In a space that is not its own it is removed as any member is (2026-12-19).
+    expect(canRemoveSpaceAgent(spaceAgent, { agentId: 'other' })).toBeNull();
+    expect(canRemoveSpaceAgent(spaceAgent, {})).toBeNull();
+    expect(canRemoveSpaceAgent({ ...spaceAgent, agentKind: 'hermes', agentConnection: 'plugin' }, { agentId: 's' })).toBeNull();
+    // It takes no DM, and since 2026-12-19 can be added to another space.
     expect(canReachMember(spaceAgent)).toMatchObject({ code: 'invalid_request' });
+    expect(canReachMember(spaceAgent, 'add')).toBeNull();
+  });
+
+  it('spaces that report to spaces: an admin in both sets it, and reports go to a team agent there (2026-12-18)', () => {
+    const adminRow: Member = { id: 'a', displayName: 'A', role: 'admin', kind: 'human' };
+    const other = { ...shared, id: 'other', name: 'Engineering' };
+    const here = { spaceId: 'other', memberId: 'a', joinedAt: '2026-12-18T00:00:00.000Z' };
+    expect(canSetReportsTo(adminRow, shared, { space: other, membership: here })).toBeNull();
+    // Clearing asks nothing of the other space, and is allowed on an archived one.
+    expect(canSetReportsTo(adminRow, { ...shared, archived: true })).toBeNull();
+    expect(canSetReportsTo({ ...adminRow, role: 'member' }, shared, { space: other, membership: here })).toMatchObject({ code: 'forbidden' });
+    expect(canSetReportsTo({ ...adminRow, kind: 'agent' }, shared, { space: other, membership: here })).toMatchObject({ code: 'forbidden' });
+    expect(canSetReportsTo(adminRow, shared, { space: other, membership: undefined })).toMatchObject({ code: 'forbidden' });
+    expect(canSetReportsTo(adminRow, direct, { space: other, membership: here })).toMatchObject({ code: 'invalid_request' });
+    expect(canSetReportsTo(adminRow, shared, { space: { ...direct, id: 'dm' }, membership: here })).toMatchObject({ code: 'invalid_request' });
+    expect(canSetReportsTo(adminRow, shared, { space: shared, membership: here })).toMatchObject({ code: 'invalid_request' });
+    expect(canSetReportsTo(adminRow, { ...shared, archived: true }, { space: other, membership: here })).toMatchObject({ code: 'invalid_request' });
+    expect(canSetReportsTo(adminRow, shared, { space: { ...other, archived: true }, membership: here })).toMatchObject({ code: 'invalid_request' });
+
+    const spaceAgent: Member = { id: 's', displayName: 'Socials agent', role: 'member', kind: 'agent', ownerId: 'a', agentKind: 'rowboat', agentConnection: 'builtin' };
+
+    const ada: Member = { id: 'ada', displayName: 'Ada', role: 'member', kind: 'agent', ownerId: 'a' };
+    const adaThere = { ...here, memberId: 'ada' };
+    expect(canBeReportedTo(ada, 'ada', adaThere, { agentId: 's' })).toBeNull();
+    expect(canBeReportedTo(undefined, 'ada', adaThere, {})).toMatchObject({ code: 'invalid_request' });
+    expect(canBeReportedTo(adminRow, 'a', here, {})).toMatchObject({ code: 'invalid_request' });
+    expect(canBeReportedTo({ ...ada, personal: true }, 'ada', adaThere, {})).toMatchObject({ code: 'invalid_request' });
+    expect(canBeReportedTo({ ...ada, deactivatedAt: '2026-12-18' }, 'ada', adaThere, {})).toMatchObject({ code: 'invalid_request' });
+    expect(canBeReportedTo(ada, 'ada', undefined, {})).toMatchObject({ code: 'invalid_request' });
+    expect(canBeReportedTo(ada, 'ada', { ...adaThere, visitingFrom: 'x' }, {})).toMatchObject({ code: 'invalid_request' });
+    expect(canBeReportedTo(spaceAgent, 's', { ...here, memberId: 's' }, { agentId: 's' })).toMatchObject({ code: 'invalid_request' });
   });
 
   it('space connections: an org admin changes them, a DM has none, and a connection\'s member is nobody\'s to move or ask (2026-11-28)', () => {
@@ -216,6 +261,47 @@ describe('policy', () => {
 
     expect(canSignIn({ ...member, removedAt: 'x' })).toMatchObject({ code: 'not_a_member' });
     expect(canReachMember({ ...member, removedAt: 'x' })).toMatchObject({ code: 'invalid_request' });
+  });
+
+  it('guests (spec §4 Guests, 2026-12-10): in their spaces and nowhere else', () => {
+    const admin: Member = { id: 'a', displayName: 'A', role: 'admin', kind: 'human' };
+    const member: Member = { id: 'm', displayName: 'M', role: 'member', kind: 'human' };
+    const guest: Member = { ...member, id: 'g', guest: true };
+    const agent: Member = { id: 'bot', displayName: 'Bot', role: 'member', kind: 'agent' };
+    const open: Space = { id: 's', name: 'S', createdAt: 'x', kind: 'shared', visibility: 'open', archived: false, graph: false, isDefault: false, autonomous: false };
+
+    expect(browsesOrg(member)).toBe(true);
+    expect(browsesOrg(guest)).toBe(false);
+    expect(browsesOrg({ ...member, removedAt: 'x' })).toBe(false);
+    expect(browsesOrg(undefined)).toBe(false);
+    // A guest reads an open space only as a member of it.
+    expect(canReadSpace(open, undefined, browsesOrg(guest))).toMatchObject({ code: 'forbidden' });
+    expect(canReadSpace(open, { spaceId: 's', memberId: 'g', joinedAt: 'x' }, browsesOrg(guest))).toBeNull();
+
+    for (const rule of [canSelfJoin, canCreateSpace, canAddMembers, canUseChart, canAddAgent]) {
+      expect(rule(member)).toBeNull();
+      expect(rule(guest)).toMatchObject({ code: 'forbidden' });
+    }
+    expect(canInvite(guest, 'members')).toMatchObject({ code: 'forbidden' });
+
+    // Slack's rule (2026-12-18): a member adds a guest to a private space, only an admin to an open one.
+    const closed: Space = { ...open, visibility: 'private' };
+    expect(canAddToSpace(member, closed, guest)).toBeNull();
+    expect(canAddToSpace(member, open, guest)).toMatchObject({ code: 'forbidden' });
+    expect(canAddToSpace(admin, open, guest)).toBeNull();
+    expect(canAddToSpace(member, open, member)).toBeNull();
+
+    expect(canInviteGuest(admin, 1)).toBeNull();
+    expect(canInviteGuest(member, 1)).toMatchObject({ code: 'forbidden' });
+    expect(canInviteGuest(admin, 0)).toMatchObject({ code: 'invalid_request' });
+
+    expect(canSetGuest(admin, member, true)).toBeNull();
+    expect(canSetGuest(admin, guest, false)).toBeNull();
+    expect(canSetGuest(member, guest, false)).toMatchObject({ code: 'forbidden' });
+    expect(canSetGuest(admin, admin, true)).toMatchObject({ code: 'invalid_request' });
+    expect(canSetGuest(admin, agent, true)).toMatchObject({ code: 'invalid_request' });
+    expect(canSetGuest(admin, { ...member, removedAt: 'x' }, true)).toMatchObject({ code: 'invalid_request' });
+    expect(canSetRole(admin, guest, 'admin')).toMatchObject({ code: 'invalid_request' });
   });
 
   it('canWrite: read-only orgs refuse writes with read_only_limit', () => {

@@ -22,7 +22,7 @@
   --huddle-accent-ink: var(--on-color);
 }
 
-/* One curve for everything that moves in the window. */
+/* One curve for what moves as the call's list opens. */
 .huddle-move {
   transition-duration: 420ms;
   transition-timing-function: cubic-bezier(0.32, 0.72, 0, 1);

@@ -1,6 +1,8 @@
 import { z } from 'zod';
-import { HuddleExtract, type HuddleLiveTask, type HuddleToolEvent, type HuddleTurnRequest, type HuddleTurnResult } from '@x/shared/dist/huddle.js';
-import { EXTRACTOR_SYSTEM, MAX_STEPS, TALKER_MAX_TOKENS, extracted, extractorPrompt, pickExtractor, pickFlash, talkerTurn } from '@x/spaces-client/dist/huddle-talker.js';
+import { HuddleSummary, transcriptText, type HuddleLine, type HuddleToolEvent, type HuddleTurnRequest, type HuddleTurnResult } from '@x/shared/dist/huddle.js';
+import { postHuddle } from '@x/spaces-client/dist/huddle-post.js';
+import type { HuddleSpaces } from '@x/spaces-client/dist/huddle-spaces.js';
+import { EXTRACTOR_SYSTEM, MAX_STEPS, TALKER_MAX_TOKENS, emptyRecap, extractorPrompt, pickExtractor, pickFlash, recapOf, talkerTurn } from '@x/spaces-client/dist/huddle-talker.js';
 import { huddleTools, type HuddleTool } from '@x/spaces-client/dist/huddle-tools.js';
 import type { SpacesClient } from '@/lib/spaces/client';
 
@@ -138,13 +140,16 @@ async function runTool(tool: HuddleTool | undefined, args: string): Promise<stri
 
 const JSON_ONLY = 'Return ONLY a single valid JSON value that matches the requested schema. No prose, no markdown fences, no explanations.';
 
-/** The summary and the tasks the call's own list missed. */
-export async function extractHuddle(getToken: TokenGetter, input: { agentName: string; transcript: string; tasks?: readonly HuddleLiveTask[] }): Promise<HuddleExtract> {
+/**
+ * The call's recap. 2026-12-19: it read out tasks the call's list missed too, for the review;
+ * both went (docs/huddles.md), and what is asked for is done in the Space during the call.
+ */
+export async function extractHuddle(getToken: TokenGetter, input: { agentName: string; transcript: string }): Promise<HuddleSummary> {
   const asked = extractorPrompt(input);
   if (!asked) throw new Error('There is nothing to read.');
   const model = await pick(getToken, pickExtractor);
-  const schema = z.toJSONSchema(HuddleExtract, { io: 'input' });
-  const read = async (system: string): Promise<HuddleExtract | null> => {
+  const schema = z.toJSONSchema(HuddleSummary, { io: 'input' });
+  const read = async (system: string): Promise<HuddleSummary | null> => {
     const message = await complete(getToken, 'huddle_extract', {
       model,
       messages: [{ role: 'system', content: system }, { role: 'user', content: asked.prompt }],
@@ -152,7 +157,7 @@ export async function extractHuddle(getToken: TokenGetter, input: { agentName: s
     });
     const raw = (message?.content ?? '').trim().replace(/^```(?:json)?\s*|\s*```$/g, '');
     try {
-      const out = HuddleExtract.safeParse(JSON.parse(raw));
+      const out = HuddleSummary.safeParse(JSON.parse(raw));
       return out.success ? out.data : null;
     } catch {
       return null;
@@ -161,5 +166,17 @@ export async function extractHuddle(getToken: TokenGetter, input: { agentName: s
   // Asked once more when what came back wasn't the JSON it was asked for, as on the desktop.
   const object = (await read(EXTRACTOR_SYSTEM)) ?? (await read(`${EXTRACTOR_SYSTEM}\n\n${JSON_ONLY}`));
   if (!object) throw new Error('The summary came back unreadable.');
-  return extracted(object, asked.transcript, input.tasks);
+  return recapOf(object);
+}
+
+/**
+ * What hanging up does (2026-12-19, the desktop's hungUp in huddle-window.tsx): the recap is
+ * written and posted as the huddle's record, with nothing to approve. One that says nothing is
+ * not posted. True when it was posted.
+ */
+export async function postRecap(getToken: TokenGetter, spaces: Pick<HuddleSpaces, 'postMessage'>, input: { spaceId: string; agent: { id: string; name: string }; lines: readonly HuddleLine[] }): Promise<boolean> {
+  const summary = await extractHuddle(getToken, { agentName: input.agent.name, transcript: transcriptText(input.agent.name, [...input.lines]) });
+  if (emptyRecap(summary)) return false;
+  await postHuddle(spaces, { spaceId: input.spaceId, agent: input.agent, summary });
+  return true;
 }

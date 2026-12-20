@@ -46,6 +46,11 @@ export function sendThreadReply(opts: SendReplyOptions): Promise<SendReplyResult
     return withProvider({ error: NOT_CONNECTED }, (provider) => provider.sendThreadReply(opts));
 }
 
+/** Whether the message is in Sent; null when the provider can't say (Outlook can't look it up yet). */
+export async function findSentMessage(clientMessageId: string): Promise<boolean | null> {
+    return withProvider<boolean | null>(null, (provider) => provider.findSentMessage?.(clientMessageId) ?? null);
+}
+
 export function saveThreadDraft(opts: SaveDraftOptions): Promise<SaveDraftResult> {
     return withProvider({ error: NOT_CONNECTED }, (provider) => provider.saveThreadDraft(opts));
 }

@@ -9,14 +9,12 @@ import { useSpacesUnreadCounts } from '@/hooks/use-space-chat'
 import type { OrgWithSpaces } from '@/hooks/use-spaces'
 
 /** Stable space/people navigation. Space contents live in the top strip. */
-export function SpaceRail({ org, spaceId, onOpenSpace, onOpenBrowse, onOpenSettings, onOpenThread, onOpenSpaceThreads, selectedThreadId, onOpenThreads, threadsActive = false, onOpenActivity, activityActive = false, onOpenAgents, agentsActive = false, open, onTogglePin, peekRef, edgeless = false, toggle = true, account }: {
+export function SpaceRail({ org, spaceId, onOpenSpace, onOpenBrowse, onOpenSettings, onOpenThread, onOpenSpaceThreads, selectedThreadId, onOpenActivity, activityActive = false, onOpenAgents, agentsActive = false, open, onTogglePin, peekRef, edgeless = false, toggle = true, account }: {
     org: OrgWithSpaces
     spaceId: string
     onOpenSpace: (orgId: string, spaceId: string) => void
     onOpenSettings?: (orgId: string, spaceId: string) => void
     /** Your threads across the org (2026-11-05); absent = no row. */
-    onOpenThreads?: (orgId: string) => void
-    threadsActive?: boolean
     onOpenBrowse?: (orgId: string) => void
     browseActive?: boolean
     /** The open space's threads, listed under it (2026-12-07): open one, or the space's Threads page. */
@@ -54,7 +52,7 @@ export function SpaceRail({ org, spaceId, onOpenSpace, onOpenBrowse, onOpenSetti
             <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-2">
                 {/* Browse is the Spaces heading's action (2026-12-07); its own row here repeated the heading. */}
                 <ServerSpaceNavigation onOpenActivity={onOpenActivity} activityActive={activityActive}
-                    onOpenAgents={onOpenAgents} agentsActive={agentsActive} org={org} spaceId={spaceId} onOpenSpace={onOpenSpace} onOpenSettings={onOpenSettings} onOpenBrowse={onOpenBrowse} onOpenThread={onOpenThread} onOpenSpaceThreads={onOpenSpaceThreads} selectedThreadId={selectedThreadId} onOpenThreads={onOpenThreads} threadsActive={threadsActive} showDiscussions={false} />
+                    onOpenAgents={onOpenAgents} agentsActive={agentsActive} org={org} spaceId={spaceId} onOpenSpace={onOpenSpace} onOpenSettings={onOpenSettings} onOpenBrowse={onOpenBrowse} onOpenThread={onOpenThread} onOpenSpaceThreads={onOpenSpaceThreads} selectedThreadId={selectedThreadId} showDiscussions={false} />
             </div>
             {account && <div className="shrink-0 border-t border-border px-2 pb-2 pt-1.5">{account}</div>}
         </SpaceRailSections>}

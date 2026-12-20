@@ -23,15 +23,16 @@ export type HarborChannel =
   | 'spaces:getOrgLogo' | 'spaces:setOrgLogo' | 'spaces:clearOrgLogo'
   | 'spaces:listSpaces' | 'spaces:browseSpaces' | 'spaces:joinSpace' | 'spaces:createSpace' | 'spaces:renameSpace'
   | 'spaces:archiveSpace' | 'spaces:unarchiveSpace' | 'spaces:deleteSpace' | 'spaces:setSpaceVisibility' | 'spaces:setDefaultSpace'
-  | 'spaces:removeMember' | 'spaces:removeOrgMember' | 'spaces:setMemberRole' | 'spaces:getOrgSettings' | 'spaces:setInvitePolicy' | 'spaces:deleteAgent'
+  | 'spaces:removeMember' | 'spaces:removeOrgMember' | 'spaces:setMemberRole' | 'spaces:setMemberGuest' | 'spaces:getOrgSettings' | 'spaces:setInvitePolicy' | 'spaces:deleteAgent'
+  | 'spaces:getOrgModelKey' | 'spaces:setOrgModelKey' | 'spaces:clearOrgModelKey' | 'spaces:listOrgModels'
   | 'spaces:addMembers' | 'spaces:openDirect' | 'spaces:listMembers' | 'spaces:listOrgMembers'
   | 'spaces:listAgents' | 'spaces:addAgent' | 'spaces:setAgentCredential' | 'spaces:testAgentCredential' | 'spaces:getAgentSignal' | 'spaces:replaceAgentSignal' | 'spaces:testAgentSignal' | 'spaces:setAgentHook' | 'spaces:clearAgentHook'
   | 'spaces:createAgentKey' | 'spaces:revokeAgentKey' | 'spaces:renameAgent' | 'spaces:setAgentPersonal' | 'spaces:setAgentSuper' | 'spaces:setupInstances' | 'spaces:createSetupInstance' | 'spaces:setAgentProfile'
   | 'spaces:managedAgentKinds' | 'spaces:createManagedAgent' | 'spaces:deleteManagedAgent' | 'spaces:setHostingLlm'
   | 'spaces:setSpaceGraph' | 'spaces:getSpaceGraph' | 'spaces:getSpaceTeam' | 'spaces:setSpaceAgent'
-  | 'spaces:listCalendar' | 'spaces:createCalendarEntry' | 'spaces:updateCalendarEntry' | 'spaces:deleteCalendarEntry'
-  | 'spaces:listTasks' | 'spaces:getTask' | 'spaces:createTask' | 'spaces:updateTask' | 'spaces:takeTask' | 'spaces:myTasks'
-  | 'spaces:getChart' | 'spaces:applyChart' | 'spaces:proposeChart' | 'spaces:dismissChartProposal' | 'spaces:setAutonomy'
+  | 'spaces:listCalendar' | 'spaces:allCalendar' | 'spaces:createCalendarEntry' | 'spaces:updateCalendarEntry' | 'spaces:deleteCalendarEntry'
+  | 'spaces:listTasks' | 'spaces:getTask' | 'spaces:createTask' | 'spaces:updateTask' | 'spaces:takeTask' | 'spaces:myTasks' | 'spaces:allTasks'
+  | 'spaces:getChart' | 'spaces:applyChart' | 'spaces:proposeChart' | 'spaces:dismissChartProposal' | 'spaces:setAutonomy' | 'spaces:setReportsTo'
   | 'spaces:listConnectionApps' | 'spaces:listConnectionTriggers' | 'spaces:listSpaceConnections' | 'spaces:createSpaceConnection'
   | 'spaces:authorizeSpaceConnection' | 'spaces:openConnectionBrowser' | 'spaces:updateSpaceConnection' | 'spaces:deleteSpaceConnection' | 'spaces:listConnectionEvents'
   | 'spaces:listConnectionTools' | 'spaces:listConnectionCalls'
@@ -118,7 +119,7 @@ export function harborChannelHandlers({ getClient, getLive, subscriptions, emit,
     }),
 
     'spaces:setSpaceAgent': async (args) => ({
-      space: await getClient(args.orgId).setSpaceAgent(args.spaceId, args.enabled, args.name),
+      space: await getClient(args.orgId).setSpaceAgent(args.spaceId, args.enabled, args.name, args.homeOnly),
     }),
 
     'spaces:setSpaceGraph': async (args) => ({
@@ -203,12 +204,34 @@ export function harborChannelHandlers({ getClient, getLive, subscriptions, emit,
       member: await getClient(args.orgId).setMemberRole(args.memberId, args.role),
     }),
 
+    'spaces:setMemberGuest': async (args) => ({
+      member: await getClient(args.orgId).setMemberGuest(args.memberId, args.guest),
+    }),
+
     'spaces:getOrgSettings': async (args) => ({
       settings: await getClient(args.orgId).getOrgSettings(),
     }),
 
     'spaces:setInvitePolicy': async (args) => ({
       settings: await getClient(args.orgId).setInvitePolicy(args.invitePolicy),
+    }),
+
+    'spaces:getOrgModelKey': async (args) => {
+      const modelKey = await getClient(args.orgId).getOrgModelKey();
+      return modelKey ? { modelKey } : {};
+    },
+    'spaces:setOrgModelKey': async (args) => ({
+      modelKey: await getClient(args.orgId).setOrgModelKey({
+        ...(args.key !== undefined ? { key: args.key } : {}),
+        ...(args.model !== undefined ? { model: args.model } : {}),
+      }),
+    }),
+    'spaces:clearOrgModelKey': async (args) => {
+      await getClient(args.orgId).clearOrgModelKey();
+      return {};
+    },
+    'spaces:listOrgModels': async (args) => ({
+      models: await getClient(args.orgId).listOrgModels(),
     }),
 
 
@@ -291,6 +314,7 @@ export function harborChannelHandlers({ getClient, getLive, subscriptions, emit,
 
     'spaces:createInvite': async (args) => getClient(args.orgId).createInvite({
       ...(args.spaceIds ? { spaceIds: args.spaceIds } : {}),
+      ...(args.guest ? { guest: true } : {}),
       ...(args.expiresInHours !== undefined ? { expiresInHours: args.expiresInHours } : {}),
     }),
 
@@ -448,6 +472,8 @@ export function harborChannelHandlers({ getClient, getLive, subscriptions, emit,
 
     'spaces:listCalendar': async (args) => getClient(args.orgId).listCalendarEntries(args.spaceId, args.from, args.to),
 
+    'spaces:allCalendar': async (args) => getClient(args.orgId).allCalendarEntries(args.from, args.to),
+
     'spaces:createCalendarEntry': async ({ orgId, spaceId, ...entry }) => getClient(orgId).createCalendarEntry(spaceId, entry),
 
     'spaces:updateCalendarEntry': async ({ orgId, spaceId, entryId, ...patch }) => getClient(orgId).updateCalendarEntry(spaceId, entryId, patch),
@@ -470,6 +496,8 @@ export function harborChannelHandlers({ getClient, getLive, subscriptions, emit,
 
     'spaces:myTasks': async (args) => getClient(args.orgId).myTasks(),
 
+    'spaces:allTasks': async (args) => getClient(args.orgId).allTasks(args.finishedSince ? { finishedSince: args.finishedSince } : {}),
+
     'spaces:getChart': async (args) => getClient(args.orgId).getChart(),
 
     'spaces:applyChart': async (args) => getClient(args.orgId).applyChart(args.ops, args.proposal),
@@ -479,6 +507,8 @@ export function harborChannelHandlers({ getClient, getLive, subscriptions, emit,
     'spaces:dismissChartProposal': async (args) => ({ proposal: await getClient(args.orgId).dismissChartProposal(args.spaceId, args.proposalId) }),
 
     'spaces:setAutonomy': async (args) => ({ space: await getClient(args.orgId).setAutonomy(args.spaceId, args.dri, args.charter) }),
+
+    'spaces:setReportsTo': async (args) => ({ space: await getClient(args.orgId).setReportsTo(args.spaceId, args.reportsTo, args.agent) }),
 
     'spaces:reactToMessage': async (args) => ({
       message: await getClient(args.orgId).reactToMessage(args.spaceId, args.messageId, {

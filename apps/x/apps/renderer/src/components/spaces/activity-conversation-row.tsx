@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { ArrowUpRight, ChevronDown, ChevronRight } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { Badge } from '@/components/kit/badge'
 import { Button, IconButton, TextButton } from '@/components/kit/button'
+import { Input } from '@/components/kit/input'
 import { ListRow, ListRowActions, ListRowTarget } from '@/components/kit/list'
 import { MemberAvatar } from '@/components/spaces/atoms'
 import { ThreadStatusDot } from '@/components/spaces/session-status'
@@ -24,7 +25,7 @@ type Names = ReadonlyMap<string, string>
 // message that mentions it, and a plain text field cannot write a mention, so
 // a quick "yes, merge it" typed here would reach no one. Replying is one
 // click away in the thread, with the real composer.
-export function ActivityConversationRow({ conversation: c, names, spaceNames, agents, unread, open, onToggle, onOpen, onMarkRead }: {
+export function ActivityConversationRow({ conversation: c, names, spaceNames, agents, unread, open, onToggle, onOpen, onMarkRead, menu, rename }: {
     conversation: Conversation
     names: Names
     spaceNames: Names
@@ -34,7 +35,12 @@ export function ActivityConversationRow({ conversation: c, names, spaceNames, ag
     unread: boolean
     open: boolean
     onToggle: () => void
-    onOpen: (item: Item) => void
+    /** With no item, a thread Activity holds nothing of: it opens at its root. */
+    onOpen: (item?: Item) => void
+    /** A thread's "…" menu (thread-list.tsx), on a thread of yours (2026-12-18: the Threads page's rows are these rows now). */
+    menu?: ReactNode
+    /** Set while the thread is being renamed from that menu: the title is a field. */
+    rename?: { title: string; label: string; pending: boolean; onChange: (title: string) => void; onCommit: () => void; onCancel: () => void }
     /** Absent where one mark cannot say "this conversation": a lone message in a space's stream. */
     onMarkRead?: () => void
 }) {
@@ -61,13 +67,18 @@ export function ActivityConversationRow({ conversation: c, names, spaceNames, ag
                 })}
             </span>
             <div className="min-w-0 flex-1">
-                <div className="flex items-baseline gap-2.5">
+                {rename ? <form className="relative z-10 flex items-center gap-2" onSubmit={(event) => { event.preventDefault(); rename.onCommit() }}>
+                    <Input autoFocus aria-label={rename.label} className="min-w-0 flex-1" value={rename.title}
+                        onChange={(event) => rename.onChange(event.target.value)} onKeyDown={(event) => { if (event.key === 'Escape') rename.onCancel() }} />
+                    <Button type="submit" size="sm" disabled={rename.pending || !rename.title.trim()}>Save</Button>
+                    <Button type="button" size="sm" variant="outline" onClick={rename.onCancel}>Cancel</Button>
+                </form> : <div className="flex items-baseline gap-2.5">
                     {/* The title is the row's button; its target covers the whole row, so a click anywhere opens it. */}
                     <ListRowTarget onClick={() => onOpen(target)} className={cn('truncate text-base text-foreground', unread ? 'font-semibold' : 'font-medium')}>{heading.title}</ListRowTarget>
                     {heading.kind && <Badge variant="outline" size="md" pill className="self-center">{heading.kind}</Badge>}
                     {heading.where && <span className="shrink-0 text-sm text-muted-foreground">{heading.where}</span>}
                     <span className="ml-auto shrink-0 text-sm tabular-nums text-muted-foreground">{formatFeedTime(c.at)}</span>
-                </div>
+                </div>}
                 <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
                     {c.filing === 'needs_you' && <Badge variant="warning" size="md" pill>Needs you</Badge>}
                     {c.working && <Badge variant="outline" size="md" pill><ThreadStatusDot status="working" className="size-1.5" />Working</Badge>}
@@ -84,7 +95,7 @@ export function ActivityConversationRow({ conversation: c, names, spaceNames, ag
                         </span>
                     ))}
                 </div>
-                {!open && (
+                {!open && excerpt && (
                     <p className={cn('mt-1 line-clamp-2 text-base leading-relaxed', unread ? 'text-foreground' : 'text-muted-foreground')}>
                         {excerpt.who && <span className="text-muted-foreground">{excerpt.who}: </span>}
                         {excerpt.text || <span className="italic text-muted-foreground">(no text)</span>}
@@ -92,6 +103,7 @@ export function ActivityConversationRow({ conversation: c, names, spaceNames, ag
                 )}
             </div>
             <ListRowActions className="self-start">
+                {menu}
                 {peekable
                     ? <IconButton variant="ghost" size="sm" aria-expanded={open} onClick={onToggle}
                         label={open ? 'Hide the messages' : 'Show the messages here'} tooltip={open ? 'Hide' : 'Read here'}>

@@ -82,9 +82,17 @@ describe('web notifications', () => {
         expect(open).toHaveBeenCalledWith('org-1', frame)
         expect(shown[0]!.instance.close).toHaveBeenCalled()
 
+        // An agent's "Ready." to a huddle starting shows nothing (2026-12-20).
+        const { huddleWarmBody } = await import('@/lib/huddle-ask')
+        vi.stubGlobal('ipc', { invoke: vi.fn(async (_c: string, { rootMessageId }: { rootMessageId: string }) => ({ root: { body: rootMessageId === 'H' ? huddleWarmBody({ id: 'A', name: 'mimi' }) : 'Is it up?' } })) })
+        deliver('org-1', { ...frame, threadRootId: 'H', messageId: 'M1', body: 'Ready.' })
+        deliver('org-1', { ...frame, threadRootId: 'Q', messageId: 'M2', body: 'Ready.' })
+        await vi.waitFor(() => expect(shown).toHaveLength(2))
+        expect(shown[1]!.options.tag).toBe('org-1/M2')
+
         n.turnOffNotifications()
         deliver('org-1', frame)
-        expect(shown).toHaveLength(1)
+        expect(shown).toHaveLength(2)
         stop()
     })
 })

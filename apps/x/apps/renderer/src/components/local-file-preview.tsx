@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useEffectEvent, useMemo, useState } from 'react'
 import { FolderOpen, X } from 'lucide-react'
 import { DocumentFileViewer } from './document-file-viewer'
 import { FileViewerSourceContext } from './file-viewer-source'
@@ -10,8 +10,26 @@ import { EmptyState, ErrorState, LoadingState, PaneHeader } from '@/components/k
 
 /** Same document column and format viewers as Spaces attachments. */
 export function LocalFilePreview({ path, onClose }: { path: string; onClose: () => void }) {
+  const [name, setName] = useState<string | null>(null)
+  return <section aria-label="File preview" className="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-background">
+    <PaneHeader className="gap-2 px-3 text-sm text-muted-foreground">
+      <span className="min-w-0 flex-1 truncate font-mono text-ink-secondary" title={path}>{name ?? path.split(/[\\/]/).pop()}</span>
+      <IconButton type="button" label="Open in Finder" size="sm" onClick={() => { void window.ipc.invoke('shell:showItemInFolder', { path }).catch((e) => toast.error(String(e))) }}><FolderOpen /></IconButton>
+      <IconButton type="button" label="Close file preview" size="sm" onClick={onClose}><X /></IconButton>
+    </PaneHeader>
+    <LocalFilePreviewBody path={path} onLoaded={(file) => setName(file.name)} />
+  </section>
+}
+
+/**
+ * The viewer alone, for a caller with its own chrome: the email reader's
+ * attachment preview (2026-12-19) steps through a thread's files in one.
+ * Key it by path: it loads once per mount.
+ */
+export function LocalFilePreviewBody({ path, onLoaded }: { path: string; onLoaded?: (file: Preview) => void }) {
   const [file, setFile] = useState<Preview | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const loaded = useEffectEvent((file: Preview) => onLoaded?.(file))
   useEffect(() => {
     let cancelled = false
     let url: string | undefined
@@ -20,24 +38,18 @@ export function LocalFilePreview({ path, onClose }: { path: string; onClose: () 
       if (cancelled) { release(file.url); return }
       url = file.url
       setFile(file)
+      loaded(file)
     }).catch((error) => { if (!cancelled) setError(error instanceof Error ? error.message : 'Could not open file') })
     return () => { cancelled = true; if (url) release(url) }
   }, [path])
   const source = useMemo(() => file ? createLocalFileSource(file) : null, [file])
-  return <section aria-label="File preview" className="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-background">
-    <PaneHeader className="gap-2 px-3 text-sm text-muted-foreground">
-      <span className="min-w-0 flex-1 truncate font-mono text-ink-secondary" title={path}>{file?.name ?? path.split(/[\\/]/).pop()}</span>
-      <IconButton type="button" label="Open in Finder" size="sm" onClick={() => { void window.ipc.invoke('shell:showItemInFolder', { path }).catch((e) => toast.error(String(e))) }}><FolderOpen /></IconButton>
-      <IconButton type="button" label="Close file preview" size="sm" onClick={onClose}><X /></IconButton>
-    </PaneHeader>
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto">
-      {error ? <ErrorState align="center" title="Could not open this file">{error}</ErrorState> : source && file ?
-        <FileViewerSourceContext.Provider value={source}>{getViewerType(file.name)
-          ? <DocumentFileViewer path={file.name} />
-          : <LocalTextPreview file={file} />}</FileViewerSourceContext.Provider>
-        : <LoadingState align="center" label="Loading preview…" />}
-    </div>
-  </section>
+  return <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto">
+    {error ? <ErrorState align="center" title="Could not open this file">{error}</ErrorState> : source && file ?
+      <FileViewerSourceContext.Provider value={source}>{getViewerType(file.name)
+        ? <DocumentFileViewer path={file.name} />
+        : <LocalTextPreview file={file} />}</FileViewerSourceContext.Provider>
+      : <LoadingState align="center" label="Loading preview…" />}
+  </div>
 }
 function LocalTextPreview({ file }: { file: Preview }) {
   const [text, setText] = useState<string | null>(null)

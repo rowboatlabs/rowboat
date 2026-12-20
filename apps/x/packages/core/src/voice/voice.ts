@@ -6,6 +6,7 @@ import { getAccessToken } from '../auth/tokens.js';
 import { WorkDir } from '../config/config.js';
 import { API_URL } from '../config/env.js';
 import { getRemoteConfig } from '../config/remote-config.js';
+import { HUDDLE_ROOM_VOICE_MODEL } from '@x/shared/dist/huddle.js';
 
 export interface VoiceConfig {
     deepgram: { apiKey: string } | null;
@@ -37,8 +38,9 @@ export async function getVoiceConfig(): Promise<VoiceConfig> {
 }
 
 // Rowboat's streaming voice route, for huddles (2026-11-30). A backend that
-// doesn't have it yet answers 404 once; the rest of this run uses the old one.
-let liveRouteMissing = false;
+// doesn't have it yet answers 404 once, and 400 to a model it doesn't take yet (2026-12-20);
+// the rest of this run uses the old one for the models kept here.
+const liveRefuses = new Set<string>();
 
 async function resolveTtsEndpoint(streaming: boolean, voiceIdOverride?: string, live = false): Promise<{ url: string; headers: Record<string, string> }> {
     const config = await getVoiceConfig();
@@ -51,7 +53,7 @@ async function resolveTtsEndpoint(streaming: boolean, voiceIdOverride?: string, 
         // progressively; if the proxy buffers, streaming degrades to the
         // full-body latency, never worse.
         return {
-            url: `${API_URL}/v1/voice/text-to-speech/${voiceId}${live && streaming && !liveRouteMissing ? '/stream' : ''}`,
+            url: `${API_URL}/v1/voice/text-to-speech/${voiceId}${live && streaming ? '/stream' : ''}`,
             headers: {
                 'Authorization': `Bearer ${accessToken}`,
                 'Content-Type': 'application/json',
@@ -72,13 +74,15 @@ async function resolveTtsEndpoint(streaming: boolean, voiceIdOverride?: string, 
     };
 }
 
+const DEFAULT_MODEL = 'eleven_flash_v2_5';
+
 // Default stays flash: the streaming path feeds live voice mode where
 // latency wins. Produced audio (the text-to-speech tool, app voice API)
 // passes eleven_turbo_v2_5 for noticeably better quality.
 function ttsRequestBody(text: string, modelId?: string): string {
     return JSON.stringify({
         text,
-        model_id: modelId || 'eleven_flash_v2_5',
+        model_id: modelId || DEFAULT_MODEL,
         voice_settings: {
             stability: 0.5,
             similarity_boost: 0.75,
@@ -86,15 +90,30 @@ function ttsRequestBody(text: string, modelId?: string): string {
     });
 }
 
-export async function synthesizeSpeech(text: string, opts?: { voiceId?: string; modelId?: string }): Promise<{ audioBase64: string; mimeType: string }> {
-    const { url, headers } = await resolveTtsEndpoint(false, opts?.voiceId);
-    console.log('[voice] synthesizing speech, text length:', text.length);
+const refused = (response: Response) => !response.ok && ![401, 402, 403, 429].includes(response.status);
 
-    const response = await fetch(url, {
-        method: 'POST',
-        headers,
-        body: ttsRequestBody(text, opts?.modelId),
-    });
+/**
+ * A group huddle's agent in its voice and model, then what is left when that can't be used (2026-12-20):
+ * its voice on the usual model, so the agents still sound apart, then the usual voice, so it is heard at all.
+ * Signed out, out of credits or too many at once is the same whichever asks. Any other caller gets the refusal.
+ */
+async function askWithFallback(ask: (voiceId?: string, modelId?: string) => Promise<Response>, voiceId?: string, modelId?: string): Promise<Response> {
+    const first = await ask(voiceId, modelId);
+    if (modelId !== HUDDLE_ROOM_VOICE_MODEL || !refused(first)) return first;
+    console.warn(`[huddle] voice ${voiceId} on ${modelId} couldn't be used (${first.status})`);
+    await first.body?.cancel().catch(() => {});
+    const second = await ask(voiceId);
+    if (!refused(second)) return second;
+    await second.body?.cancel().catch(() => {});
+    return ask();
+}
+
+export async function synthesizeSpeech(text: string, opts?: { voiceId?: string; modelId?: string }): Promise<{ audioBase64: string; mimeType: string }> {
+    console.log('[voice] synthesizing speech, text length:', text.length);
+    const response = await askWithFallback(async (voiceId, modelId) => {
+        const { url, headers } = await resolveTtsEndpoint(false, voiceId);
+        return fetch(url, { method: 'POST', headers, body: ttsRequestBody(text, modelId) });
+    }, opts?.voiceId, opts?.modelId);
 
     if (!response.ok) {
         const errText = await response.text().catch(() => 'Unknown error');
@@ -141,21 +160,28 @@ export async function synthesizeSpeechStream(
     text: string,
     onChunk: (chunk: Buffer) => void,
     signal?: AbortSignal,
-    opts?: { live?: boolean },
+    opts?: { live?: boolean; voiceId?: string; modelId?: string },
 ): Promise<void> {
-    const request = async () => {
-        const { url, headers } = await resolveTtsEndpoint(true, undefined, opts?.live);
-        return fetch(url, { method: 'POST', headers, body: ttsRequestBody(text), signal: signal ?? null });
+    const request = async (live: boolean, voiceId?: string, modelId?: string) => {
+        const { url, headers } = await resolveTtsEndpoint(true, voiceId, live);
+        return fetch(url, { method: 'POST', headers, body: ttsRequestBody(text, modelId), signal: signal ?? null });
     };
     console.log('[voice] streaming speech synthesis, text length:', text.length);
 
     const asked = Date.now();
-    let response = await request();
-    if (response.status === 404 && opts?.live && !liveRouteMissing) {
-        liveRouteMissing = true;
-        await response.body?.cancel().catch(() => {});
-        response = await request();
-    }
+    const response = await askWithFallback(async (voiceId, modelId) => {
+        const model = modelId ?? DEFAULT_MODEL;
+        if (!opts?.live || liveRefuses.has(model)) return request(false, voiceId, modelId);
+        const first = await request(true, voiceId, modelId);
+        // 404: no live route. 400: it doesn't take this model yet. 502: ElevenLabs refused it there.
+        const known = first.status === 404 || first.status === 400;
+        if (!known && !(first.status === 502 && voiceId)) return first;
+        await first.body?.cancel().catch(() => {});
+        const second = await request(false, voiceId, modelId);
+        // Only when the other route did better: else it was the voice, not the route.
+        if (known && second.ok) liveRefuses.add(model);
+        return second;
+    }, opts?.voiceId, opts?.modelId);
 
     if (!response.ok) {
         const errText = await response.text().catch(() => 'Unknown error');

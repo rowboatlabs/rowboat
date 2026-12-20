@@ -1,6 +1,8 @@
 import { canActInSpace } from '@/lib/spaces-access'
 import { useSyncExternalStore } from 'react'
 import type { spaces } from '@x/shared'
+import { isHuddleWarmReply } from '@x/spaces-client/dist/huddle-ask.js'
+import { isReadyToHuddle } from '@/lib/huddle-ready'
 import { subscribeSpacesFeed } from '@/lib/spaces-feed'
 
 // Read state, org-owned (2026-09-09). The org keeps per-member cursors in
@@ -397,6 +399,49 @@ export function noteThread(
 
 // --- the live fold ----------------------------------------------------------
 
+/** A reply's share of the numbers. */
+function foldReply(orgId: string, s: SpaceReadState, rootMessageId: string, m: Pick<spaces.Message, 'offset'>, { mine, direct, addressesMe }: { mine: boolean; direct: boolean; addressesMe: boolean }): void {
+    const t = s.threads.get(rootMessageId)
+    if (t) {
+        if (m.offset > t.lastReplyOffset) t.lastReplyOffset = m.offset
+        if (mine) {
+            if (direct) {
+                // Replying brings back a thread I unfollowed, with the bell (the org's rule, 2026-12-07).
+                withUnfollowed(s, rootMessageId, false)
+                t.following = true
+                if (m.offset > t.readOffset) t.readOffset = m.offset
+                threadCaughtUp(t)
+            }
+        } else if (t.following && m.offset > t.readOffset) {
+            t.unreadReplies = (t.unreadReplies ?? 0) + 1
+            if (addressesMe) t.unreadMentions += 1
+        }
+    } else if (mine && direct) {
+        // Replying follows (the org's rule); our mark rides the reply.
+        withUnfollowed(s, rootMessageId, false)
+        s.threads.set(rootMessageId, { following: true, readOffset: m.offset, lastReplyOffset: m.offset, unreadReplies: 0, unreadMentions: 0 })
+    } else if (!mine) {
+        // A reply in a thread we hold nothing on: we may follow it
+        // (a root of ours at its first reply, a mention of us) — the org knows.
+        scheduleReload(orgId)
+    }
+}
+
+/**
+ * A huddle's "Ready." is read for the person, here and at the org, so every device and Activity agree. Sent at
+ * once rather than debounced: a snapshot taken meanwhile would count it.
+ */
+function readReady(orgId: string, spaceId: string, rootMessageId: string, offset: number): void {
+    if (!canActInSpace(orgId, spaceId)) return
+    const s = space(orgId, spaceId, true)
+    // The org follows its author into a thread at its first reply, so the next reply, an answer, still counts.
+    if (!s.threads.has(rootMessageId)) s.threads.set(rootMessageId, { following: !s.unfollowed.has(rootMessageId), readOffset: 0, lastReplyOffset: offset, unreadReplies: 0, unreadMentions: 0 })
+    markThreadRead(orgId, spaceId, rootMessageId, offset, { sync: false })
+    void window.ipc.invoke('spaces:markRead', { orgId, spaceId, threadRootId: rootMessageId, offset }).catch(() => {
+        // Best effort, as any mark is: opening the DM clears it (general-stream.tsx).
+    })
+}
+
 function applyFrame(orgId: string, frame: spaces.ServerFrame): void {
     if ('spaceId' in frame && frame.spaceId && !canActInSpace(orgId, frame.spaceId)) return
     switch (frame.kind) {
@@ -449,31 +494,16 @@ function applyFrame(orgId: string, frame: spaces.ServerFrame): void {
                         s.unreadRoots += 1
                         if (addressesMe) s.unreadRootMentions += 1
                     }
+                } else if (!mine && isHuddleWarmReply(m.body)) {
+                    // Maybe an agent's "Ready." to a huddle starting (2026-12-20): read as it lands, never counted.
+                    const rootId = m.threadRoot
+                    void isReadyToHuddle(orgId, frame.spaceId, rootId, m.body).then((ready) => {
+                        if (ready) readReady(orgId, frame.spaceId, rootId, m.offset)
+                        else foldReply(orgId, space(orgId, frame.spaceId, true), rootId, m, { mine, direct, addressesMe })
+                        emit()
+                    })
                 } else {
-                    const t = s.threads.get(m.threadRoot)
-                    if (t) {
-                        if (m.offset > t.lastReplyOffset) t.lastReplyOffset = m.offset
-                        if (mine) {
-                            if (direct) {
-                                // Replying brings back a thread I unfollowed, with the bell (the org's rule, 2026-12-07).
-                                withUnfollowed(s, m.threadRoot, false)
-                                t.following = true
-                                if (m.offset > t.readOffset) t.readOffset = m.offset
-                                threadCaughtUp(t)
-                            }
-                        } else if (t.following && m.offset > t.readOffset) {
-                            t.unreadReplies = (t.unreadReplies ?? 0) + 1
-                            if (addressesMe) t.unreadMentions += 1
-                        }
-                    } else if (mine && direct) {
-                        // Replying follows (the org's rule); our mark rides the reply.
-                        withUnfollowed(s, m.threadRoot, false)
-                        s.threads.set(m.threadRoot, { following: true, readOffset: m.offset, lastReplyOffset: m.offset, unreadReplies: 0, unreadMentions: 0 })
-                    } else if (!mine) {
-                        // A reply in a thread we hold nothing on: we may follow it
-                        // (a root of ours at its first reply, a mention of us) — the org knows.
-                        scheduleReload(orgId)
-                    }
+                    foldReply(orgId, s, m.threadRoot, m, { mine, direct, addressesMe })
                 }
                 emit()
                 return

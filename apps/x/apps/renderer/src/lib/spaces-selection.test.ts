@@ -8,6 +8,17 @@ describe('space collection navigation', () => {
         expect(railKey(restored)).toBe(kind)
         expect(railKey(restored)).not.toBe(railKey({ kind: 'general' }))
     })
+    it('keeps the Files folder in history, one entry per folder (2026-12-17)', () => {
+        const inQa = { kind: 'files', folder: 'plans/qa' } as const
+        expect(readRailSelection(JSON.parse(JSON.stringify(inQa)))).toEqual(inQa)
+        expect(railKey(inQa)).not.toBe(railKey({ kind: 'files', folder: 'plans' }))
+        expect(railKey(inQa)).not.toBe(railKey({ kind: 'files' }))
+        expect(readRailSelection({ kind: 'files', folder: 7 })).toEqual({ kind: 'files' })
+        // A file opened from Files stays in file mode through history and a reload.
+        const inFiles = { kind: 'file', assetId: 'a1', inFiles: true } as const
+        expect(readRailSelection(JSON.parse(JSON.stringify(inFiles)))).toEqual(inFiles)
+        expect(railKey(inFiles)).not.toBe(railKey({ kind: 'file', assetId: 'a1' }))
+    })
     it('preserves the list and its selected thread in history', () => {
         const selected = { kind: 'discussions', rootMessageId: 'root-1' } as const
         expect(readRailSelection(JSON.parse(JSON.stringify(selected)))).toEqual(selected)

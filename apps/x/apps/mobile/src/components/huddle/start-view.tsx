@@ -17,7 +17,8 @@ import { Bone, Pulse } from '@/components/skeleton';
 
 const title = (v: string) => v.charAt(0).toUpperCase() + v.slice(1);
 
-export function HuddleStartView({ mine, shared, agentId, onPick, voice, defaultVoice, onVoice, available, onStart }: {
+export function HuddleStartView({ spaceName, mine, shared, agentId, onPick, voice, defaultVoice, onVoice, available, onStart }: {
+  spaceName: string;
   mine: HuddlePick[];
   shared: HuddlePick[];
   agentId: string;
@@ -53,7 +54,8 @@ export function HuddleStartView({ mine, shared, agentId, onPick, voice, defaultV
         Huddle with {agent?.name ?? 'your agent'}
       </Text>
       <Text style={{ ...type.body, marginTop: 8, maxWidth: 280, lineHeight: 22, color: colors.secondaryLabel, textAlign: 'center' }}>
-        Talk through your day. Nothing starts until you approve it.
+        {/* 2026-12-19: nothing waits for approval any more (docs/huddles.md); the desktop's line. */}
+        Talk through your day. Ask for a thread or a task and it’s started in {spaceName}.
       </Text>
       {agent?.owner ? <Text style={{ ...type.caption, marginTop: 6, color: colors.tertiaryLabel }}>{agent.owner}’s agent</Text> : null}
 

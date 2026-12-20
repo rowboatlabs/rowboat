@@ -40,8 +40,10 @@ export function AddMembersDialog({ org, space, members, open, onOpenChange, kind
         // A deleted account, or someone else's personal agent, is never offered
         // (2026-10-13, 2026-10-26): Harbor refuses the add. Nor is Ro while it is off (2026-10-30).
         // Nor a space connection's member (harbor spec §8 Space connections, 2026-11-28): it belongs to the one space its app was connected to.
-        return roster.filter((m) => (!kind || (m.kind === 'agent') === (kind === 'agents')) && !inSpace.has(m.id) && !isDeparted(m) && !isRetiredAgent(m) && !isConnectionMember(m) && (!q || m.displayName.toLowerCase().includes(q)))
-    }, [roster, inSpace, query, kind])
+        // Nor a guest in an open space, unless you are an admin (harbor spec §4 Guests, 2026-12-18, Slack's rule): Harbor refuses the whole add.
+        const guestsOffered = space.visibility !== 'open' || roster.find((m) => m.id === org.memberId)?.role === 'admin'
+        return roster.filter((m) => (guestsOffered || !m.guest) && (!kind || (m.kind === 'agent') === (kind === 'agents')) && !inSpace.has(m.id) && !isDeparted(m) && !isRetiredAgent(m) && !isConnectionMember(m) && (!q || m.displayName.toLowerCase().includes(q)))
+    }, [roster, inSpace, query, kind, space.visibility, org.memberId])
 
     useEffect(() => {
         if (!open) return

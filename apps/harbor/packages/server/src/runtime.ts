@@ -1,4 +1,5 @@
 import type { GraphOptions } from './core/graph.js';
+import type { LinkPreviews } from './link-previews.js';
 import { jevFromEnv, type JevApi } from './jev.js';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { getRequestListener } from '@hono/node-server';
@@ -12,6 +13,7 @@ import type { BlobStore } from './blobs.js';
 import { HostedConnectors, orgUrl } from './connectors/host.js';
 import { PLATFORMS } from './connectors/platforms.js';
 import { ReplicasWorkspaceIdentity } from './connectors/replicas/identity.js';
+import { openRouterApi, type OpenRouterApi } from './openrouter.js';
 import { spaceAgentModelsFromEnv, type SpaceAgentModels } from './connectors/space-agent/models.js';
 import { WakeUps, wakeUpFailedBody } from './connectors/space-agent/wake-ups.js';
 import { maritimeProvisioner } from './connectors/maritime/provisioning.js';
@@ -60,6 +62,8 @@ export interface OrgRuntimeInput {
   hosting?: { provider: HostingProvider; tickMs?: number; trialMs?: number; billing?: BillingAccounts; settleEveryMs?: number };
   /** Test knob: how long an agent may be away before it is announced offline (default 15s). */
   agentPresenceGraceMs?: number;
+  /** Link cards (2026-12-20): a stand-in fetcher in tests; absent = the process-wide cache over the network. */
+  linkPreviews?: LinkPreviews;
   /** Test knob: how often turns gone silent are looked for (default a minute). */
   silentCheckMs?: number;
   /** The space graph (spec §8 Space graph, 2026-11-12): a stand-in Jev and faster clocks in tests; absent = from HARBOR_JEV_OPENROUTER_KEY. */
@@ -75,13 +79,15 @@ export interface OrgRuntimeInput {
    * billing in tests; absent = the gateway on a deployment that bills, else
    * HARBOR_SPACE_AGENT_MODEL_URL and _KEY, else none.
    */
+  /** OpenRouter, for an org's own model key (2026-12-20): a stand-in in tests; absent = openrouter.ai. */
+  openRouter?: OpenRouterApi;
   spaceAgent?: { models: SpaceAgentModels; billing?: Pick<BillingAccounts, 'accountFor' | 'mintGatewayKey' | 'revokeGatewayKey'>; pollMs?: number; wakeMs?: number; wakeRetryMs?: number };
 }
 
 /** What space agents run on in production: the gateway on each agent's key where the deployment bills, else the deployment's own model, else nothing. */
 function spaceAgentFromEnv(): OrgRuntimeInput['spaceAgent'] {
   const billing = billingFromEnv();
-  const models = spaceAgentModelsFromEnv(billing?.gatewayUrl);
+  const models = spaceAgentModelsFromEnv(billing);
   if (!models) return undefined;
   return { models, ...(billing ? { billing } : {}) };
 }
@@ -126,7 +132,10 @@ export async function buildOrgRuntime(input: OrgRuntimeInput): Promise<OrgRuntim
     input.org,
     input.blobs,
     new Notifier(store, hub, input.pushSender ?? new PushSender(store, input.orgId)),
-    input.agentPresenceGraceMs !== undefined ? { presenceGraceMs: input.agentPresenceGraceMs } : {},
+    {
+      ...(input.agentPresenceGraceMs !== undefined ? { presenceGraceMs: input.agentPresenceGraceMs } : {}),
+      ...(input.linkPreviews ? { linkPreviews: input.linkPreviews } : {}),
+    },
   );
   // The mentions backfill (service.migrateMentions): idempotent, ledgered once per org, before the faces serve.
   await service.migrateMentions();
@@ -169,6 +178,8 @@ export async function buildOrgRuntime(input: OrgRuntimeInput): Promise<OrgRuntim
       },
     );
   }
+  // An org's own model key (2026-12-20, core/model-key.ts): held wherever Harbor can seal one, used by its space agents' turns.
+  service.attachOrgModelKeys({ orgId: input.orgId, openRouter: input.openRouter ?? openRouterApi() });
   if (spaceAgent) {
     service.attachSpaceAgents({
       ...(spaceAgent.billing ? { billing: spaceAgent.billing } : {}),

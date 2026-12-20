@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { sameTask, type HuddleLine, type HuddleLiveTask, type HuddleTeamMember, type HuddleToolEvent, type HuddleTurnRequest } from '@x/shared/dist/huddle.js';
+import type { HuddleLine, HuddleTeamMember, HuddleToolEvent, HuddleTurnRequest } from '@x/shared/dist/huddle.js';
 import { postHuddleQuestion, stopHuddleQuestion, waitForHuddleAnswer, warmHuddleAgent, type HuddleQuestionThread } from '@x/spaces-client/dist/huddle-ask.js';
 import { liveHistory, liveInstructions, liveOpener, withNames } from '@x/spaces-client/dist/huddle-live.js';
 import { DEFAULT_VOICE, gatewayErrorText, isBuiltInVoice } from '@x/spaces-client/dist/huddle-live-gateway.js';
 import { LiveTranscript } from '@x/spaces-client/dist/huddle-live-lines.js';
 import { asksSomething, quickResult } from '@x/spaces-client/dist/huddle-live-results.js';
-import { answerLine, applyTaskEvent, named, type HuddleAnswer } from '@x/spaces-client/dist/huddle-live-tasks.js';
+import { answerLine, type HuddleAnswer } from '@x/spaces-client/dist/huddle-live-tasks.js';
 import { dueNudge, NUDGE_QUIET_MS } from '@x/spaces-client/dist/huddle-quick.js';
 import { huddleSpacesOf } from '@x/spaces-client/dist/huddle-spaces.js';
 import { callState } from '@x/spaces-client/dist/huddle-tools.js';
@@ -15,14 +15,17 @@ import type { SpacesClient } from '@/lib/spaces/client';
 import { huddleTurn, warmBrain } from './brain';
 import { connectLive, getMic, liveKey, MicDeniedError, takePrestarted, type GatewayEndReason, type LiveConnection, type LiveServerEvent } from './live-connection';
 import type { TokenGetter } from './rowboat-api';
+import type { StartedItem } from './started';
 
 // A huddle's call on the phone (2026-12-12, docs/huddles.md "On the phone"):
 // the desktop's huddle-live-call.tsx, use-huddle-live.ts and use-huddle-work.ts
 // in one hook, with the screens apart. GPT-Live is the voice and does the
 // turn-taking; when it hands work over, the backend turn (brain.ts) does it
-// with the shared tools and its result is told back. The task list, the
-// questions out with the agent and what was said are kept here; the rules for
-// each are spaces-client's, the same as the desktop's.
+// with the shared tools and its result is told back. The questions out with
+// the agent, what the call did in the Space and what was said are kept here;
+// the rules for each are spaces-client's, the same as the desktop's.
+// 2026-12-19: the call's task list went (docs/huddles.md); what is asked for
+// is done in the Space during the call.
 
 // GPT-Live takes at most 500 tokens per message; this many characters stays under that.
 const MAX_SEND_CHARS = 1800;
@@ -34,7 +37,7 @@ const PAUSE_MS = 1200;
 const VOICE_GAP_MS = 500;
 // WebRTC's audioLevel (0–1) is quieter than the desktop's RMS: speech sits around 0.05–0.3.
 const VOICE_LOUD = 0.02;
-// The list and the questions out are told to it this long after they settle.
+// What was done and the questions out are told to it this long after they settle.
 const STATE_SETTLE_MS = 1500;
 // What the agent is doing on a question is told at most this often.
 const DOING_EVERY_MS = 8000;
@@ -63,12 +66,11 @@ const waitUntil = (ok: () => boolean, ms: number) => new Promise<void>((resolve)
 
 export type HuddleStep = 'mic' | 'calling' | 'joining' | 'starting';
 export type HuddleStatus = 'starting' | 'listening' | 'thinking' | 'speaking';
-export type HuddleNote = { id: string; at: number; kind: 'added' | 'edited' | 'removed' | 'lookup' | 'stopped'; text: string };
+export type HuddleNote = { id: string; at: number; kind: 'lookup' | 'did' | 'stopped'; text: string };
 export type HuddleCheckView = { id: string; question: string; askedAt: number; doing?: string; agentName?: string };
 export type HuddleAnswered = { id: string; question: string; state: 'answered' | 'failed' | 'stopped'; text: string; agentName?: string };
-export type HuddleDropped = HuddleLiveTask & { said: number };
 /** How the call ended, for the screen: `error` says why when it ended on its own. */
-export type HuddleEnded = { lines: HuddleLine[]; tasks: HuddleLiveTask[]; dropped: string[]; error?: string };
+export type HuddleEnded = { lines: HuddleLine[]; error?: string };
 
 type Agent = { id: string; name: string };
 type Check = { id: string; question: string; agent: Agent; askedAt: number; nudges: number; doing?: string; stop: AbortController; posted?: { thread: HuddleQuestionThread; messageId: string } };
@@ -138,12 +140,11 @@ export function useHuddleCall(input: {
   const doingSentRef = useRef(new Map<string, number>());
   const failedRef = useRef(false);
 
-  // The work: the task list, what came off it, and the questions out.
-  const [tasks, setTasks] = useState<HuddleLiveTask[]>([]);
-  const tasksRef = useRef<HuddleLiveTask[]>([]);
-  const [dropped, setDropped] = useState<HuddleDropped[]>([]);
-  const droppedRef = useRef<HuddleDropped[]>([]);
-  const byHandRef = useRef(0);
+  // The work: what the call changed in the Space, and the questions out.
+  // What was done is told back each turn, so a request handed over twice is done once (2026-12-19).
+  const doneRef = useRef<NonNullable<HuddleTurnRequest['done']>>([]);
+  // 2026-12-20 (Gagan): the call lists what it started, read-only; the tasks and threads are real already.
+  const [items, setItems] = useState<StartedItem[]>([]);
   const [notes, setNotes] = useState<HuddleNote[]>([]);
   const seenEventsRef = useRef(new Set<string>());
   const [checks, setChecks] = useState<HuddleCheckView[]>([]);
@@ -247,25 +248,6 @@ export function useHuddleCall(input: {
     return check.question;
   }, [showChecks, spaces, managed]);
 
-  const writeTasks = useCallback((next: HuddleLiveTask[]) => {
-    tasksRef.current = next;
-    setTasks(next);
-    // One asked for again is no longer dropped.
-    const off = droppedRef.current.filter((d) => !next.some((t) => sameTask(t.title, d.title)));
-    if (off.length === droppedRef.current.length) return;
-    droppedRef.current = off;
-    setDropped(off);
-  }, []);
-
-  const dropTask = useCallback((id: string) => {
-    const task = tasksRef.current.find((t) => t.id === id);
-    if (!task) return;
-    writeTasks(tasksRef.current.filter((t) => t !== task));
-    if (!task.title.trim()) return;
-    droppedRef.current = [...droppedRef.current, { ...task, id: `d${++byHandRef.current}`, said: linesRef.current.filter((l) => l.who === 'you').length }];
-    setDropped(droppedRef.current);
-  }, [writeTasks]);
-
   const goodbyeRef = useRef(false);
   const hangUpRef = useRef<(error?: string) => void>(() => {});
   const onEndCall = useCallback(() => {
@@ -286,30 +268,20 @@ export function useHuddleCall(input: {
     const note = (kind: HuddleNote['kind'], text: string) => setNotes((n) => [...n, { id: event.id, at: linesRef.current.length, kind, text }]);
     if (event.type === 'asked') return ask(event.question, event.agentId);
     if (event.type === 'lookup') return note('lookup', event.label);
+    if (event.type === 'did') {
+      doneRef.current.push({ tool: event.tool, label: event.label, quote: event.quote });
+      const { item } = event;
+      if (item) setItems((all) => [...all, { ...item, id: event.id }]);
+      return note('did', event.label);
+    }
     if (event.type === 'end_call') return onEndCall();
-    if (event.type === 'cancelled') {
-      const question = cancelCheck(event.questionId);
-      if (question) note('stopped', `Stopped checking: ${question}`);
-      return;
-    }
-    const before = tasksRef.current;
-    const next = applyTaskEvent(before, event);
-    if (event.type === 'task_removed') dropTask(event.taskId);
-    else writeTasks(next);
-    if (event.type === 'task_added') {
-      if (next.length > before.length) note('added', `Added: ${event.task.title}`);
-    } else {
-      const task = before.find((t) => t.id === event.taskId);
-      if (!task) return;
-      if (event.type === 'task_removed') note('removed', `Removed: ${task.title}`);
-      else note('edited', `Changed: ${next.find((t) => t.id === event.taskId)?.title ?? task.title}`);
-    }
-  }, [ask, cancelCheck, dropTask, writeTasks, onEndCall]);
+    const question = cancelCheck(event.questionId);
+    if (question) note('stopped', `Stopped checking: ${question}`);
+  }, [ask, cancelCheck, onEndCall]);
 
-  const turnState = useCallback((now: number): Pick<HuddleTurnRequest, 'tasks' | 'dropped' | 'stopped' | 'checks' | 'team'> => ({
+  const turnState = useCallback((now: number): Pick<HuddleTurnRequest, 'done' | 'stopped' | 'checks' | 'team'> => ({
+    ...(doneRef.current.length > 0 ? { done: doneRef.current.slice(-TOLD_BACK) } : {}),
     ...(team && team.length > 0 ? { team: [...team] } : {}),
-    ...(named(tasksRef.current).length > 0 ? { tasks: named(tasksRef.current) } : {}),
-    ...(droppedRef.current.length > 0 ? { dropped: droppedRef.current.slice(-TOLD_BACK).map(({ title, said }) => ({ title, said })) } : {}),
     ...(stoppedRef.current.length > 0 ? { stopped: stoppedRef.current.slice(-TOLD_BACK) } : {}),
     ...(checksRef.current.length > 0 ? { checks: checksRef.current.map((c) => ({ id: c.id, question: c.question, seconds: Math.round((now - c.askedAt) / 1000), ...(c.doing ? { doing: c.doing } : {}), ...(team?.length ? { agent: c.agent.name } : {}) })) } : {}),
   }), [team]);
@@ -529,7 +501,7 @@ export function useHuddleCall(input: {
     connRef.current?.close();
     connRef.current = null;
     setConnected(false);
-    onEndedRef.current({ lines: transcriptRef.current.final(), tasks: named(tasksRef.current), dropped: droppedRef.current.map((d) => d.title), ...(error ? { error } : {}) });
+    onEndedRef.current({ lines: transcriptRef.current.final(), ...(error ? { error } : {}) });
   }, []);
   useEffect(() => {
     hangUpRef.current = hangUp;
@@ -542,7 +514,7 @@ export function useHuddleCall(input: {
       if (endedRef.current) return;
       endedRef.current = true;
       const why = err instanceof MicDeniedError ? err.message : err instanceof Error && /voice|credits|Rowboat/.test(err.message) ? err.message : gatewayErrorText(undefined);
-      onEndedRef.current({ lines: [], tasks: [], dropped: [], error: why });
+      onEndedRef.current({ lines: [], error: why });
     });
     return () => {
       if (!endedRef.current) {
@@ -618,18 +590,18 @@ export function useHuddleCall(input: {
     return () => clearInterval(timer);
   }, [started, tell, managed]);
 
-  // The list and what is out, as they stand, so it can answer "what's on the list?" without a handover.
+  // What was done and what is out, as they stand, so it can answer about them without a handover.
   const stateTold = useRef('');
   useEffect(() => {
     if (!started) return;
     const timer = setTimeout(() => {
-      const state = callState(turnState(Date.now())) || 'The task list is empty and no questions are out.';
+      const state = callState(turnState(Date.now())) || 'No questions are out.';
       if (state === stateTold.current) return;
       stateTold.current = state;
       tell('thinking', `Call state now: ${state}`);
     }, STATE_SETTLE_MS);
     return () => clearTimeout(timer);
-  }, [started, tasks, dropped, checks, turnState, tell]);
+  }, [started, checks, notes, turnState, tell]);
 
   // The 30-minute cap, counted down on screen.
   useEffect(() => {
@@ -659,12 +631,6 @@ export function useHuddleCall(input: {
     if (question) setNotes((n) => [...n, { id: `stop-${id}`, at: linesRef.current.length, kind: 'stopped', text: `You stopped: ${question}` }]);
   }, [cancelCheck]);
 
-  const taskActions = useMemo(() => ({
-    edit: (id: string, patch: Partial<HuddleLiveTask>) => writeTasks(tasksRef.current.map((t) => (t.id === id ? { ...t, ...patch } : t))),
-    remove: dropTask,
-    add: (title: string) => writeTasks([...tasksRef.current, { id: `m${++byHandRef.current}`, kind: 'pr', title, detail: '', quote: '', asked: true }]),
-  }), [writeTasks, dropTask]);
-
   const status: HuddleStatus = !started || !connected ? 'starting' : speaking ? 'speaking' : working > 0 ? 'thinking' : 'listening';
   const left = Math.max(0, HUDDLE_MAX_MS - elapsed);
   const clock = `${String(Math.floor(left / 60000)).padStart(2, '0')}:${String(Math.floor(left / 1000) % 60).padStart(2, '0')}`;
@@ -672,7 +638,7 @@ export function useHuddleCall(input: {
 
   return {
     step, started, reconnecting, status, clock, muted,
-    lines, notes, tasks, dropped, checks, answered,
-    getLevel, toggleMute, hangUp: () => hangUp(), stopCheck, taskActions,
+    lines, notes, checks, answered, items,
+    getLevel, toggleMute, hangUp: () => hangUp(), stopCheck,
   };
 }

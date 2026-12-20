@@ -16,6 +16,7 @@ const custom = vi.fn()
 const dismiss = vi.fn()
 vi.mock('@/components/kit/toast', () => ({ toast: { custom: (...args: unknown[]) => custom(...args), dismiss: (...args: unknown[]) => dismiss(...args) } }))
 
+const { huddleWarmBody } = await import('@/lib/huddle-ask')
 const { NotifyCard } = await import('./notify-toast')
 const { useNotifyToasts } = await import('@/hooks/use-notify-toasts')
 const { isViewing, senderName, shouldToast, targetOfFrame } = await import('@/lib/spaces-notify-toast')
@@ -92,6 +93,17 @@ describe('useNotifyToasts', () => {
         fireEvent.click(screen.getByRole('button', { name: /Open$/ }))
         expect(dismiss).toHaveBeenCalledWith('t1')
         expect(onOpen).toHaveBeenCalledWith(targetOfFrame('O', reply))
+    })
+
+    it('shows no card for an agent’s "Ready." to a huddle starting, only to anything else (2026-12-20)', async () => {
+        const invoke = vi.fn(async (_c: string, { rootMessageId }: { rootMessageId: string }) => ({ root: { body: rootMessageId === 'HUDDLE' ? huddleWarmBody({ id: 'A', name: 'mimi' }) : 'Tell me when the build is up.' } }))
+        vi.stubGlobal('ipc', { invoke })
+        renderHook(() => useNotifyToasts({ place: null, rosters: new Map(), onOpen: vi.fn() }))
+        act(() => deliver({ orgId: 'O', frame: { ...reply, threadRootId: 'HUDDLE', messageId: 'M1', body: 'Ready.' } }))
+        act(() => deliver({ orgId: 'O', frame: { ...reply, threadRootId: 'ASK', messageId: 'M2', body: 'Ready.' } }))
+        await vi.waitFor(() => expect(custom).toHaveBeenCalled())
+        expect(custom.mock.calls.map((c) => (c[1] as { id: string }).id)).toEqual(['notify:O/M2'])
+        vi.unstubAllGlobals()
     })
 
     it('stays quiet in the open thread, in the background, and for other frames', () => {

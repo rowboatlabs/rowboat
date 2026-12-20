@@ -35,7 +35,7 @@ import {
 } from '@/lib/spaces-presentation'
 import { toast } from '@/components/kit/toast'
 import { copySpacesLink } from '@/lib/spaces-copy-link'
-import { copySpaceFile, downloadSpaceFile, spaceFileCopyLabel } from '@/lib/space-file-actions'
+import { ASSET_DRAG_MIME, copySpaceFile, downloadSpaceFile, moveSpaceFile, spaceFileCopyLabel } from '@/lib/space-file-actions'
 import { readSpaceDraft, writeSpaceDraft, type SpaceDraft } from '@/lib/space-drafts'
 import { ClippedText, MemberAvatar } from '@/components/spaces/atoms'
 import { uploadInputFor } from '@/lib/spaces-upload'
@@ -53,11 +53,8 @@ import { Reveal } from '@/components/kit/reveal'
 // Files rail — the space's tree, README first, unread dots on moved files
 // ---------------------------------------------------------------------------
 
-/** Internal drag type for moving a file between folders (never set by OS file drags); the payload is the asset id. */
-const ASSET_DRAG_MIME = 'application/x-rowboat-asset-id'
-
 /** The space's file tree (README first, folders collapsible) — rendered inside the space rail. Rows are files by id; paths are their labels. */
-export function FileTree({ orgId, orgAddress, spaceId, entries, draftFolders = [], selectedAssetId, unreadAssetIds, onOpenFile, creating, onCreateFile, onCancelCreate, onStartCreate, creatingFolder = false, onCreateFolder, onCancelCreateFolder, onRemoveFolder, selectedFolder, onSelectFolder }: {
+export function FileTree({ orgId, orgAddress, spaceId, entries, draftFolders = [], selectedAssetId, unreadAssetIds, onOpenFile, creating, onCreateFile, onCancelCreate, onStartCreate, creatingFolder = false, onCreateFolder, onCancelCreateFolder, onRemoveFolder, revealPath }: {
     orgId: string
     orgAddress: string
     spaceId: string
@@ -81,14 +78,31 @@ export function FileTree({ orgId, orgAddress, spaceId, entries, draftFolders = [
     onCancelCreateFolder?: () => void
     /** Remove an empty (draft) folder. */
     onRemoveFolder?: (path: string) => void
-    /** The folder the Files page is showing, lit in the tree (2026-12-17). */
-    selectedFolder?: string
-    /** A folder row picks the folder the page shows; it opens it, and a second click on it folds it. */
-    onSelectFolder?: (path: string) => void
+    /**
+     * The tree beside an open file (2026-12-17, Arjun's spec): every folder
+     * starts folded except the ones on the way to this path, and opening
+     * another file unfolds the way to it. Absent = every folder open.
+     */
+    revealPath?: string
 }) {
     const { writable } = useSpaceAccess()
     const tree = useMemo(() => buildFileTree(entries, draftFolders), [entries, draftFolders])
-    const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
+    const ancestors = (path: string) => path.split('/').slice(0, -1).map((_, i, parts) => parts.slice(0, i + 1).join('/'))
+    const [collapsed, setCollapsed] = useState<Set<string>>(() => {
+        if (revealPath === undefined) return new Set()
+        const open = new Set(ancestors(revealPath))
+        const folders = new Set<string>()
+        for (const p of [...entries.filter((e) => !e.state).map((e) => e.path), ...draftFolders.map((d) => `${d}/`)]) ancestors(p).forEach((a) => folders.add(a))
+        return new Set([...folders].filter((f) => !open.has(f)))
+    })
+    const [revealed, setRevealed] = useState(revealPath)
+    if (revealPath !== revealed) {
+        setRevealed(revealPath)
+        if (revealPath) {
+            const way = ancestors(revealPath)
+            if (way.some((a) => collapsed.has(a))) setCollapsed((prev) => new Set([...prev].filter((c) => !way.includes(c))))
+        }
+    }
     const [newPath, setNewPath] = useState('')
     const [newFolder, setNewFolder] = useState('')
     // Prefill the create input whenever a new create request arrives.
@@ -134,16 +148,7 @@ export function FileTree({ orgId, orgAddress, spaceId, entries, draftFolders = [
     const [deleting, setDeleting] = useState<spaces.SpacesAssetEntry | null>(null)
     const commitMove = async (entry: spaces.SpacesAssetEntry, toPath: string) => {
         setRenaming(null)
-        if (!toPath || toPath === entry.path) return
-        try {
-            const res = await invokeSpace('spaces:moveAsset', {
-                orgId, spaceId, assetId: entry.id, toPath, baseVersion: entry.version,
-            })
-            if (res.outcome === 'conflict') toast.error(`${entry.path} changed meanwhile — try again`)
-            else toast.success(`Moved to ${toPath}`)
-        } catch (err) {
-            toast.error(err instanceof Error ? err.message : 'Could not move')
-        }
+        await moveSpaceFile({ orgId, spaceId }, entry, toPath)
     }
 
     const toggle = (path: string) =>
@@ -168,12 +173,8 @@ export function FileTree({ orgId, orgAddress, spaceId, entries, draftFolders = [
                                 <RowButton
                                     type="button"
                                     style={pad}
-                                    onClick={() => {
-                                        if (!onSelectFolder || selectedFolder === node.path) { toggle(node.path); return }
-                                        onSelectFolder(node.path)
-                                        if (!open) toggle(node.path)
-                                    }}
-                                    selected={dropTarget === node.path || (!!onSelectFolder && selectedFolder === node.path)}
+                                    onClick={() => toggle(node.path)}
+                                    selected={dropTarget === node.path}
                                     className="flex h-9 items-center gap-2 pr-9 text-base text-foreground"
                                 >
                                     {open
@@ -759,9 +760,9 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
                 ) : (
                     // The file's title, not its path (2026-12-17): `.md` is no file type to a reader.
                     // Opened from Files, its folders lead back there.
-                    <span className="flex min-w-0 items-center gap-1.5" title={path}>
+                    <span className="flex min-w-0 items-center gap-0.5" title={path}>
                         {onOpenFolder && <FolderCrumbs folder={folderOf(path)} onOpenFolder={onOpenFolder} trailing />}
-                        <span className="truncate font-medium text-foreground">{spaceFileTitle(path)}</span>
+                        <span className={cn('truncate font-medium text-foreground', onOpenFolder && 'px-1.5')}>{spaceFileTitle(path)}</span>
                     </span>
                 )}
                 {blob && <span className="shrink-0">· {blob.mime} · {formatBytes(blob.size)}</span>}

@@ -308,6 +308,54 @@
   color: var(--gm-text);
 }
 
+/* Multi-select (2026-12-19, lib/email-selection): a picked row is tinted in
+   the accent and shows a check where the unread dot sits. Declared after the
+   cursor rules so the tint survives hover; the cursor ring still draws. */
+.gmail-row-picked,
+.gmail-row-shell:hover .gmail-row-picked {
+  background: color-mix(in srgb, var(--gm-accent) 10%, transparent);
+}
+
+.gmail-row-shell:hover:has(.gmail-row-picked) {
+  --gm-row-actions-bg: color-mix(in srgb, var(--gm-accent) 10%, var(--gm-bg));
+}
+
+.gmail-row-check {
+  color: var(--gm-accent);
+}
+
+/* The batch bar floats over the list's foot while rows are picked. */
+.gmail-main {
+  position: relative;
+}
+
+.gmail-batch-bar {
+  position: absolute;
+  left: 50%;
+  bottom: 20px;
+  z-index: 5;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  max-width: calc(100% - 32px);
+  overflow-x: auto;
+  padding: 4px 6px 4px 14px;
+  border: 1px solid var(--gm-border);
+  border-radius: var(--radius-lg);
+  background: var(--gm-bg);
+  box-shadow: var(--shadow-lg);
+}
+
+.gmail-batch-count {
+  margin-right: 8px;
+  color: var(--gm-text);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 .gmail-row-dot {
   width: 6px;
   height: 6px;
@@ -395,6 +443,15 @@
 /* Two chips on one row (category + status): only the first takes the auto
    margin; the second sits right next to it, so the pair clusters at the
    right edge instead of spreading across the free space. */
+/* The first file's name on a row with attachments (2026-12-19). */
+.gmail-row-chip-attachment {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 12rem;
+  overflow: hidden;
+}
+
 .gmail-row-chip + .gmail-row-chip {
   margin-left: 6px;
 }
@@ -410,6 +467,14 @@
   border-color: transparent;
   background: var(--gm-bg-row-selected);
   color: var(--gm-accent);
+}
+
+/* VIP sender (2026-12-18, Split Inbox / VIP triage): first chip on the row, in
+   the accent's outline so it reads apart from the filled Reply-ready chip. */
+.gmail-row-chip-vip {
+  border-color: var(--gm-accent);
+  color: var(--gm-accent);
+  font-weight: 600;
 }
 
 /* Shown in place of the "Needs you" section when it's empty. */
@@ -451,8 +516,20 @@
   animation: gmail-detail-open 140ms ease-out;
 }
 
+/* Hidden details (kept open or warmed for prefetch) stay laid out but take no
+   space and paint nothing (2026-12-20, next-thread prefetch). With display:
+   none their iframes measured 0 and re-measured on reveal, so the thread
+   jumped; laid out, they already have their height when shown. Block, not
+   flex, so the zero height can't shrink the children being measured. */
 .gmail-detail-hidden {
-  display: none;
+  display: block;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  pointer-events: none;
+  border: 0;
+  box-shadow: none;
+  animation: none;
 }
 
 @keyframes gmail-detail-open {
@@ -518,6 +595,124 @@
   background: transparent;
 }
 
+/* Follow-up reminder over a thread (2026-12-19): quiet while it waits, in
+   the accent once it has come due with no reply. */
+.gmail-reminder-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 16px;
+  padding: 8px 10px;
+  border: 1px solid var(--gm-border);
+  border-radius: var(--radius-md);
+  color: var(--gm-text-muted);
+  font-size: var(--text-sm);
+}
+
+.gmail-reminder-banner-due {
+  border-color: var(--gm-accent-glow);
+  background: color-mix(in oklab, var(--gm-accent) 8%, transparent);
+  color: var(--gm-text);
+}
+
+/* Outbox (2026-12-19): a queued message in its thread, and the Outbox view's rows. */
+.gmail-outbox-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--gm-border);
+  border-radius: var(--radius-md);
+  color: var(--gm-text-muted);
+  font-size: var(--text-sm);
+}
+
+.gmail-outbox-banner-stopped {
+  border-color: color-mix(in oklab, var(--destructive) 45%, transparent);
+  background: color-mix(in oklab, var(--destructive) 6%, transparent);
+  color: var(--gm-text);
+}
+
+.gmail-outbox-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  padding: 1px 8px;
+  border-radius: var(--radius-full);
+  background: color-mix(in oklab, var(--gm-text-muted) 12%, transparent);
+  color: var(--gm-text-muted);
+  font-size: var(--text-xs);
+  font-weight: 500;
+}
+
+.gmail-outbox-chip-waiting {
+  background: color-mix(in oklab, var(--warning) 18%, transparent);
+  color: var(--gm-text);
+}
+
+.gmail-outbox-chip-stopped {
+  background: color-mix(in oklab, var(--destructive) 14%, transparent);
+  color: var(--destructive);
+}
+
+.gmail-message-outbox {
+  opacity: 0.92;
+}
+
+.gmail-message-avatar-self {
+  background: var(--gm-accent);
+}
+
+.gmail-outbox-body {
+  margin-top: 8px;
+  color: var(--gm-text);
+  font-size: var(--text-sm);
+  white-space: pre-wrap;
+}
+
+.gmail-outbox-attachments {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 6px;
+  color: var(--gm-text-muted);
+  font-size: var(--text-xs);
+}
+
+.gmail-outbox-row {
+  padding: 12px 24px;
+  border-bottom: 1px solid var(--gm-border);
+}
+
+.gmail-outbox-row-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--gm-text);
+  font-size: var(--text-sm);
+}
+
+.gmail-outbox-row-to {
+  margin-top: 2px;
+  color: var(--gm-text-muted);
+  font-size: var(--text-xs);
+}
+
+.gmail-outbox-row-snippet {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin-top: 4px;
+  color: var(--gm-text-faint);
+  font-size: var(--text-sm);
+}
+
 .gmail-thread-summary {
   margin-bottom: 20px;
   padding-bottom: 16px;
@@ -539,6 +734,134 @@
   color: var(--gm-text);
   font-size: var(--text-sm);
   line-height: 1.55;
+}
+
+/* The contact drawer (2026-12-20, Shift+I, components/email-contact-drawer):
+   a column beside the list, as Superhuman's person pane is. */
+.gmail-contact-drawer {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  width: 300px;
+  flex-shrink: 0;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px;
+  border-left: 1px solid var(--gm-border);
+  background: var(--gm-bg);
+}
+
+.gmail-contact-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.gmail-contact-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  border-radius: var(--radius-full);
+  color: var(--on-color);
+  font-size: var(--text-base);
+  font-weight: 600;
+}
+
+.gmail-contact-email,
+.gmail-contact-meta {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: var(--text-sm);
+  color: var(--gm-text-muted);
+}
+
+.gmail-contact-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.gmail-contact-vip {
+  padding: 0 6px;
+  border-radius: var(--radius-full);
+  background: var(--selected);
+  color: var(--foreground);
+  font-size: var(--text-xs);
+  font-weight: 500;
+}
+
+.gmail-contact-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.gmail-contact-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.gmail-contact-others {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.gmail-contact-history {
+  display: flex;
+  flex-direction: column;
+  margin: 0 -8px;
+  padding: 0;
+  list-style: none;
+}
+
+.gmail-contact-history-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: var(--radius-md);
+  text-align: left;
+}
+
+.gmail-contact-unread {
+  width: 6px;
+  height: 6px;
+  flex-shrink: 0;
+  border-radius: var(--radius-full);
+  background: var(--gm-accent);
+}
+
+.gmail-contact-subject {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: var(--text-sm);
+  color: var(--gm-text);
+}
+
+.gmail-contact-subject[data-unread] {
+  font-weight: 600;
+}
+
+.gmail-contact-date {
+  flex-shrink: 0;
+  font-size: var(--text-xs);
+  color: var(--gm-text-muted);
+}
+
+.gmail-contact-empty {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--gm-text-muted);
 }
 
 /* People on the thread who have a knowledge note — one click to open it. */
@@ -566,6 +889,14 @@
 .gmail-message:first-child {
   border-top: 0;
   padding-top: 4px;
+}
+
+/* The n / p message cursor (2026-12-19): the list's j/k ring, drawn as a
+   left rule so it doesn't box in the email body. */
+.gmail-message-focused {
+  box-shadow: inset 2px 0 0 var(--gm-accent);
+  margin-left: -10px;
+  padding-left: 10px;
 }
 
 .gmail-message-snippet {
@@ -682,17 +1013,93 @@
   max-width: 820px;
 }
 
+/* An attachment card (2026-12-19): the kind's icon, the name over its type and
+   size; Save and Open appear on hover or keyboard focus. */
+.gmail-attachment-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 15rem;
+  max-width: 100%;
+  border: 1px solid var(--gm-border);
+  border-radius: var(--radius-lg);
+  background: var(--background);
+  transition: border-color 120ms, background-color 120ms;
+}
+
+.gmail-attachment-card:hover,
+.gmail-attachment-card:focus-within {
+  border-color: var(--ring);
+  background: var(--accent);
+}
+
+.gmail-attachment-main {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: inherit;
+  text-align: left;
+}
+
+.gmail-attachment-icon {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-md);
+  background: var(--muted);
+  color: var(--muted-foreground);
+}
+
+/* The common kinds read at a glance, in the theme's own roles. */
+.gmail-attachment-icon[data-kind='pdf'] { color: var(--destructive); }
+.gmail-attachment-icon[data-kind='sheet'] { color: var(--success); }
+.gmail-attachment-icon[data-kind='slides'] { color: var(--warning); }
+.gmail-attachment-icon[data-kind='doc'],
+.gmail-attachment-icon[data-kind='image'] { color: var(--link); }
+
+.gmail-attachment-actions {
+  display: flex;
+  gap: 2px;
+  padding-right: 6px;
+  opacity: 0;
+  transition: opacity 120ms;
+}
+
+.gmail-attachment-card:hover .gmail-attachment-actions,
+.gmail-attachment-card:focus-within .gmail-attachment-actions {
+  opacity: 1;
+}
+
 .gmail-attachment-name {
+  max-width: 100%;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+  font-size: var(--text-sm);
   font-weight: 500;
+  color: var(--foreground);
 }
 
 .gmail-attachment-size {
   flex-shrink: 0;
   color: var(--gm-text-muted);
   font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.gmail-message-snippet-clip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-right: 6px;
+  vertical-align: -2px;
+  color: var(--gm-text-faint);
   font-variant-numeric: tabular-nums;
 }
 

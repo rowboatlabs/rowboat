@@ -49,15 +49,19 @@ import { toggleSaved, useSaved } from '@/lib/spaces/saved';
 import { sessionTitleOf } from '@/lib/spaces/session';
 import { noteTasks } from '@/lib/spaces/tasks';
 import { noteProposals } from '@/lib/spaces/chart';
-import { fetchLinkPreview, peekLinkPreview, previewUrls } from '@/lib/spaces/link-preview';
+import { fetchLinkPreview, peekCard, previewUrls, primeLinkPreviews, readPreviewsVia } from '@/lib/spaces/link-preview';
+import { rowNodes, useRowNode } from '@/lib/spaces/row-nodes';
 
 /**
  * Rows whose link cards must be in before a channel is revealed, and how long
  * we'll wait. Cards already on disk paint with their rows; this only waits on
  * new links, and 700ms held every first open of a busy space (2026-11-30, #1449).
+ * The wait runs from when the messages are known, not from the list's first
+ * layout: a card that landed after the reveal grew its row under you, and the
+ * list jumped to follow (2026-12-20, #1449, seen on a simulator).
  */
 const TAIL_ROWS = 8;
-const TAIL_WAIT_MS = 250;
+const TAIL_WAIT_MS = 450;
 import { PAGE_ROWS, olderWindow, windowStart, withLatest, withOlder, type StreamWindow } from '@/lib/spaces/stream-window';
 import { useOrgClient } from '@/lib/spaces/invites';
 import { keepList, keepMembers } from '@/lib/spaces/keep';
@@ -69,9 +73,14 @@ import { SkeletonMessages } from '@/components/skeleton';
 
 type StreamRow = { message: Message; newDay: boolean };
 const rowKey = (row: StreamRow) => row.message.id;
-const OLDER = <SkeletonMessages count={2} />;
+const OLDER = <SkeletonMessages count={2} still />;
 /** Rows in the first frame: about a screenful, since the push animation waits for them. */
 const INITIAL_ROWS = 8;
+// The list's props are constants or kept: a new object or closure re-renders it, and every cell, on each screen render (2026-12-20, #1449).
+const LIST_CONTENT = { paddingVertical: 12 } as const;
+const KEEP_POSITION = { minIndexForVisible: 0 } as const;
+const LIST_SHOWN = { flex: 1, opacity: 1 } as const;
+const LIST_HIDDEN = { flex: 1, opacity: 0 } as const;
 
 // One space's stream (S2): root messages newest at the bottom, live over the
 // org WS, composer to post. Long-press a row for reactions / reply-in-thread;
@@ -148,9 +157,21 @@ export default function SpaceChatScreen() {
   // The ScrollView's own scrollToEnd: FlatList's estimates the end from row
   // metrics and stops short of the content's bottom padding.
   // (Typed as an element in RN's .d.ts; it is the ScrollView.)
-  const scrollToEnd = useCallback((animated: boolean) => (listRef.current?.getScrollResponder() as unknown as ScrollView | undefined)?.scrollToEnd({ animated }), []);
   // Android's header is solid (spaces/_layout.tsx), so content already starts below it.
   const headerHeight = useHeaderHeight() * (process.env.EXPO_OS === 'android' ? 0 : 1);
+  // A stream shorter than the screen ends where it starts, below the header:
+  // iOS's scrollToEnd stops at offset 0, which put a short DM's messages under
+  // the see-through header (2026-12-20, #1449, seen on a simulator).
+  const contentHeight = useRef(0);
+  const viewportHeight = useRef(0);
+  const scrollToEnd = useCallback(
+    (animated: boolean) => {
+      const list = listRef.current?.getScrollResponder() as unknown as ScrollView | undefined;
+      if (contentHeight.current > 0 && contentHeight.current <= viewportHeight.current - headerHeight) list?.scrollTo({ y: -headerHeight, animated });
+      else list?.scrollToEnd({ animated });
+    },
+    [headerHeight],
+  );
   // Bottom-anchored by hand (so iOS's soft scroll edge can run under the
   // see-through header — an inverted list breaks it):
   //  - first paint is hidden until we've jumped to the newest message;
@@ -193,6 +214,9 @@ export default function SpaceChatScreen() {
   // Our own scrolls end with a momentum-end event too; only a finger's
   // scroll may change whether we're following the bottom.
   const programmaticUntil = useRef(0);
+  const onDragBegin = useCallback(() => {
+    dragging.current = true;
+  }, []);
   const settle = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const byHand = dragging.current || Date.now() > programmaticUntil.current;
     dragging.current = false;
@@ -204,16 +228,15 @@ export default function SpaceChatScreen() {
   const toEnd = useCallback(() => {
     requestAnimationFrame(() => scrollToEnd(false));
   }, [scrollToEnd]);
-  const onContentSizeChange = useCallback(() => {
+  const onContentSizeChange = useCallback((_w: number, h: number) => {
+    contentHeight.current = h;
     if (!positioned) {
       toEnd();
       if (revealing.current) return;
       revealing.current = true;
       // Reveal once the last screenful's link cards are in (they'd grow rows
       // you're looking at), capped so a slow site can't hold the screen.
-      const urls = (messagesRef.current ?? []).slice(-TAIL_ROWS).flatMap((m) => previewUrls(m.body)).filter((u) => peekLinkPreview(u) === undefined);
-      const settled = urls.length ? Promise.race([Promise.allSettled(urls.map((u) => fetchLinkPreview(u))), new Promise((r) => setTimeout(r, TAIL_WAIT_MS))]) : Promise.resolve();
-      void settled.then(() =>
+      void (tailCards.current ?? Promise.resolve()).then(() =>
         requestAnimationFrame(() => {
           scrollToEnd(false);
           requestAnimationFrame(() => setPositioned(true));
@@ -221,11 +244,15 @@ export default function SpaceChatScreen() {
       );
       return;
     }
-    if (atBottom.current && !dragging.current) toEnd();
+    // Pinned now, not a frame later: the rows already grew on screen, and a
+    // late pin showed the list a screen up before it caught up (2026-12-20, #1449).
+    if (atBottom.current && !dragging.current) {
+      scrollToEnd(false);
+      toEnd();
+    }
   }, [positioned, toEnd, scrollToEnd]);
   // The viewport changes size too — the composer and header settle after a
   // push transition, the keyboard comes and goes. Same rule: re-pin if following.
-  const viewportHeight = useRef(0);
   const onViewportLayout = useCallback(
     (e: LayoutChangeEvent) => {
       const h = e.nativeEvent.layout.height;
@@ -268,8 +295,19 @@ export default function SpaceChatScreen() {
   // Refs are written after render, not during it (2026-11-30, #1449). Layout
   // effects run before the list reports its size and before the live socket
   // subscribes.
+  // The last screenful's link cards, asked for as soon as the messages are
+  // known (cached or read), so the reveal waits on fetches already under way.
+  const tailCards = useRef<Promise<unknown> | null>(null);
+  // Before the asks below, which run in a layout effect too.
+  useLayoutEffect(() => readPreviewsVia(client), [client]);
   useLayoutEffect(() => {
     messagesRef.current = messages;
+    if (messages && tailCards.current === null) {
+      // The cards the read carried (2026-12-20) are kept first, so only the rest are asked for.
+      primeLinkPreviews(messages.flatMap((m) => m.linkPreviews ?? []));
+      const urls = messages.slice(-TAIL_ROWS).flatMap((m) => previewUrls(m.body)).filter((u) => peekCard(u) === undefined);
+      tailCards.current = urls.length ? Promise.race([Promise.allSettled(urls.map((u) => fetchLinkPreview(u))), new Promise((r) => setTimeout(r, TAIL_WAIT_MS))]) : Promise.resolve();
+    }
     if (lastOffset.current === undefined && messages?.length) lastOffset.current = lastConfirmedOffset(messages);
   }, [messages]);
 
@@ -439,6 +477,12 @@ export default function SpaceChatScreen() {
         // State frames are never replayed: each (re)subscribe reads the snapshot.
         if (frame.kind === 'subscribed') {
           client.listInvocations(space).then((list) => setInvocations((prev) => foldInvocations(prev, list))).catch(() => {});
+          return;
+        }
+        // Cards Harbor fetched after the post (2026-12-20): the message takes them, so its row redraws whole.
+        if (frame.kind === 'link_previews') {
+          primeLinkPreviews(frame.previews);
+          setMessages((prev) => prev?.map((m) => (m.id === frame.messageId ? { ...m, linkPreviews: frame.previews } : m)) ?? null);
           return;
         }
         if (frame.kind !== 'event') return;
@@ -762,6 +806,7 @@ export default function SpaceChatScreen() {
   // Row props are kept stable by hand (2026-11-30, #1449): the React Compiler
   // skips this screen (it disables a hooks lint rule), so an inline closure
   // here re-rendered every row on every keystroke, toast or live event.
+  // The card slots are kept per message the same way (lib/spaces/row-nodes.ts).
   const openActions = useCallback((m: Message) => {
     setReactionsOnly(false);
     setActionMessage(m);
@@ -771,17 +816,24 @@ export default function SpaceChatScreen() {
     setActionMessage(m);
   }, []);
 
+  // Every invocation frame regroups the lists, so a row's lines are kept by the
+  // invocations in them, which keep their identity while unchanged (foldInvocations):
+  // a frame redraws only the rows whose agents it is about (2026-12-20, #1449).
+  // A new cache whenever what the lines read besides their invocations changes.
+  const keptLines = useMemo(() => rowNodes<Message>(), [openThread, memberNames, me, isAdmin, canStop, client, foldInvocation]);
   const linesFor = useCallback(
     (message: Message) => {
       // The thread's agents at work show as dots on its root; the rest is in the thread (2026-12-07, desktop #1518).
       const list = linesByMessage.get(message.id) ?? [];
       const working = message.threadRoot ? [] : atWork(invocations, message.id);
       if (working.length === 0 && !list.some((i) => UNDER_MESSAGE.includes(i.state))) return undefined;
-      return <InvocationLines compact onOpen={() => openThread(message)} invocations={list} working={working} memberNames={memberNames} me={me} isAdmin={isAdmin} canStop={canStop} client={client} onUpdated={foldInvocation} />;
+      return keptLines(message, [...list, null, ...working], () => (
+        <InvocationLines compact onOpen={() => openThread(message)} invocations={list} working={working} memberNames={memberNames} me={me} isAdmin={isAdmin} canStop={canStop} client={client} onUpdated={foldInvocation} />
+      ));
     },
-    [linesByMessage, invocations, openThread, memberNames, me, isAdmin, canStop, client, foldInvocation],
+    [keptLines, linesByMessage, invocations, openThread, memberNames, me, isAdmin, canStop, client, foldInvocation],
   );
-  const cardFor = useCallback(
+  const cardFor = useRowNode(useCallback(
     (message: Message) =>
       message.approval ? (
         <ApprovalCard approval={message.approval} client={client} me={me} memberNames={memberNames} ownerOf={(id) => members.get(id)?.ownerId} onDecided={patchApproval} />
@@ -790,7 +842,7 @@ export default function SpaceChatScreen() {
         <BrowserLoginCard card={message.browserLogin} message={message} client={client} memberNames={memberNames} />
       ) : undefined,
     [client, me, memberNames, members, patchApproval],
-  );
+  ));
   // A task's card (2026-12-01, "pods, org charts and tasks"): the message Harbor
   // posts when a task is given to someone. It opens the task's own screen.
   const openTask = useCallback(
@@ -804,7 +856,7 @@ export default function SpaceChatScreen() {
   const { take: takeTask, taking: takingTask } = useTakeTask(client, org, profiles);
   const isMember = members.size === 0 || members.has(me);
   // A calendar event's card (2026-12-10, desktop #1437).
-  const calendarCardFor = useCallback(
+  const calendarCardFor = useRowNode(useCallback(
     (message: Message) => (message.calendarEntry ? (
         <CalendarCard
           org={org}
@@ -814,23 +866,22 @@ export default function SpaceChatScreen() {
         />
       ) : undefined),
     [org, profiles, me, title, direct],
-  );
+  ));
   // A huddle's summary as its recap card (2026-12-10, desktop #1455); the task list is in its thread.
-  const huddleCardFor = useCallback((m: Message) => {
+  const huddleCardFor = useRowNode(useCallback((m: Message) => {
     const recap = !m.threadRoot && !m.deletedAt ? parseHuddleRecap(m) : null;
     return recap ? <HuddleRecapCard recap={recap} memberNames={memberNames} /> : undefined;
-  }, [memberNames]);
-  const taskCardFor = useCallback(
+  }, [memberNames]));
+  const taskCardFor = useRowNode(useCallback(
     (message: Message) =>
       message.task ? <TaskCard client={client} org={org} task={message.task} members={profiles} onOpen={openTask} taking={takingTask === message.task.id} {...(isMember ? { onTake: takeTask } : {})} /> : undefined,
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- takeTask is recreated every render; takingTask stands for what it reads
-    [client, org, profiles, openTask, takingTask, isMember],
-  );
+    [client, org, profiles, openTask, takingTask, isMember, takeTask],
+  ));
   // A chart proposal's card (2026-12-01): its changes in words, applied or dismissed from its own sheet.
-  const chartCardFor = useCallback(
+  const chartCardFor = useRowNode(useCallback(
     (message: Message) => (message.chartProposal ? <ChartProposalCard client={client} org={org} proposal={message.chartProposal} members={profiles} /> : undefined),
     [client, org, profiles],
-  );
+  ));
   // A secret handed to you (2026-12-12): Copy reads it on the tap, straight to the clipboard.
   const copySecret = useCallback((m: Message, name: string) => copyMessageSecret(client, m, name), [client]);
   const renderRow: ListRenderItem<StreamRow> = useCallback(
@@ -955,10 +1006,10 @@ export default function SpaceChatScreen() {
           keyboardDismissMode="interactive"
           keyboardShouldPersistTaps="handled"
           alwaysBounceVertical
-          style={{ flex: 1, opacity: positioned ? 1 : 0 }}
-          contentContainerStyle={{ paddingVertical: 12 }}
-          maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
-          onScrollBeginDrag={() => { dragging.current = true; }}
+          style={positioned ? LIST_SHOWN : LIST_HIDDEN}
+          contentContainerStyle={LIST_CONTENT}
+          maintainVisibleContentPosition={KEEP_POSITION}
+          onScrollBeginDrag={onDragBegin}
           onScrollEndDrag={settle}
           onMomentumScrollEnd={settle}
           onContentSizeChange={onContentSizeChange}
@@ -1046,9 +1097,12 @@ export default function SpaceChatScreen() {
           ref={composerRef}
           onDraftChange={(draft) => {
             setDraftMentions(spaces.mentionsAnyone(draft));
-            setDraftAgentIds(mentionedIds(draft).filter((id) => members.get(id)?.kind === 'agent'));
+            // The same agents keep the same array: a new one re-rendered the screen on every keystroke (2026-12-20, #1449).
+            const ids = mentionedIds(draft).filter((id) => members.get(id)?.kind === 'agent');
+            setDraftAgentIds((prev) => (prev.length === ids.length && prev.every((id, i) => id === ids[i]) ? prev : ids));
           }}
-          placeholder={`Message #${title ?? ''}`}
+          // A DM is a person, not a channel: no # (2026-12-20).
+          placeholder={direct ? `Message ${title ?? ''}` : `Message #${title ?? ''}`}
           // Nor a space connection's member (2026-12-12, #1465): nothing answers a mention of it.
           members={[...members.values()].filter((m) => !isDeparted(m) && !isOthersPersonalAgent(m, me) && !isConnectionMember(m))}
           me={me}

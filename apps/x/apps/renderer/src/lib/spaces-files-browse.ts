@@ -1,14 +1,14 @@
 import { useCallback, useSyncExternalStore } from 'react'
 
-// Where the Files page is looking, per space (2026-12-17, the Files view's
-// list and gallery). The folder lives in memory, so the tree beside an open
-// file and the page's breadcrumb agree, and Back lands where you were. The
-// layout (List or Gallery) is a per-viewer preference kept in browser storage.
+// How the Files tab is shown, per viewer, kept in browser storage: the
+// layout of browse mode (List or Gallery, per space) and whether the tree
+// beside an open file is folded away (2026-12-17). Which folder is open is
+// not here: it is the address (…/files/<folder>), so a reload and Back keep it.
 
 export type FilesLayout = 'list' | 'gallery'
 
-const folders = new Map<string, string>()
 const layouts = new Map<string, FilesLayout>()
+let sidebarFolded: boolean | null = null
 const listeners = new Set<() => void>()
 const emit = () => listeners.forEach((l) => l())
 const subscribe = (l: () => void) => {
@@ -16,37 +16,46 @@ const subscribe = (l: () => void) => {
     return () => listeners.delete(l)
 }
 
+function read(key: string): string | null {
+    try { return window.localStorage.getItem(key) } catch { return null }
+}
+function write(key: string, value: string): void {
+    try { window.localStorage.setItem(key, value) } catch { /* the choice lasts this session */ }
+}
+
 const layoutKey = (spaceId: string) => `spaces:filesLayout:${spaceId}`
+const SIDEBAR_KEY = 'spaces:filesSidebarFolded'
 
 function readLayout(spaceId: string): FilesLayout {
     const known = layouts.get(spaceId)
     if (known) return known
-    let stored: string | null = null
-    try { stored = window.localStorage.getItem(layoutKey(spaceId)) } catch { /* storage blocked: the default */ }
-    const layout: FilesLayout = stored === 'gallery' ? 'gallery' : 'list'
+    const layout: FilesLayout = read(layoutKey(spaceId)) === 'gallery' ? 'gallery' : 'list'
     layouts.set(spaceId, layout)
     return layout
-}
-
-export function setFilesFolder(spaceId: string, folder: string): void {
-    if ((folders.get(spaceId) ?? '') === folder) return
-    folders.set(spaceId, folder)
-    emit()
-}
-
-export function useFilesFolder(spaceId: string): [string, (folder: string) => void] {
-    const folder = useSyncExternalStore(subscribe, () => folders.get(spaceId) ?? '')
-    return [folder, useCallback((next: string) => setFilesFolder(spaceId, next), [spaceId])]
 }
 
 export function useFilesLayout(spaceId: string): [FilesLayout, (layout: FilesLayout) => void] {
     const layout = useSyncExternalStore(subscribe, () => readLayout(spaceId))
     const set = useCallback((next: FilesLayout) => {
         layouts.set(spaceId, next)
-        try { window.localStorage.setItem(layoutKey(spaceId), next) } catch { /* the choice lasts this session */ }
+        write(layoutKey(spaceId), next)
         emit()
     }, [spaceId])
     return [layout, set]
+}
+
+/** Whether the tree beside an open file is folded away; one choice for every space. */
+export function useFilesSidebarFolded(): [boolean, (folded: boolean) => void] {
+    const folded = useSyncExternalStore(subscribe, () => {
+        if (sidebarFolded === null) sidebarFolded = read(SIDEBAR_KEY) === '1'
+        return sidebarFolded
+    })
+    const set = useCallback((next: boolean) => {
+        sidebarFolded = next
+        write(SIDEBAR_KEY, next ? '1' : '0')
+        emit()
+    }, [])
+    return [folded, set]
 }
 
 /** The folder a file sits in: "plans/launch.md" → "plans"; a root file → "". */

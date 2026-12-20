@@ -2105,11 +2105,75 @@ export const MIGRATIONS: Migration[] = [
     statements: [`create index if not exists change_sets_asset_version on change_sets (space_id, asset_id, result_version)`],
   },
   {
+    // Guests (spec §4 Guests, built 2026-12-10): the flag on a member, and on
+    // the invite that makes one. An admin is never a guest and an agent is
+    // never one; the checks keep a stray write from making either.
+    id: '087-guests',
+    statements: [
+      `alter table members add column guest boolean not null default false`,
+      `alter table members add constraint members_guest_check check (not guest or (kind = 'human' and role = 'member'))`,
+      `alter table invites add column guest boolean not null default false`,
+    ],  },
+  {
+    // Spaces that report to spaces (2026-12-18, "channel agents joining other
+    // channels" in rowboat): the space a space reports to, the agent in it
+    // picked to hear its reports, and on a membership the space a visitor is
+    // the agent of. Harbor clears a report and ends its visits before the
+    // space reported to is deleted (core/reporting.ts), so each space's log
+    // says so; the foreign keys are what holds if a delete ever skips that.
+    id: '088-reports-to',
+    statements: [
+      `alter table spaces add column reports_to text references spaces(id) on delete set null`,
+      `alter table spaces add column reports_to_agent text`,
+      `create index spaces_reports_to on spaces (org_id, reports_to) where reports_to is not null`,
+      `alter table memberships add column visiting_from text references spaces(id) on delete cascade`,
+    ],
+  },
+  {
+    // Who may ask a space's own agent in a space that is not its own (2026-12-19, Space.agentHomeOnly).
+    id: '089-space-agent-home-only',
+    statements: [`alter table spaces add column agent_home_only boolean not null default false`],
+  },
+  {
+    // The org's own OpenRouter key (2026-12-20, OrgModelKey): one row per org while a key is set, the key sealed (sealing.ts).
+    id: '090-org-model-key',
+    statements: [
+      `create table org_model_keys (
+        org_id text primary key,
+        provider text not null check (provider in ('openrouter')),
+        sealed text not null,
+        hint text not null,
+        model text not null,
+        set_by text not null,
+        set_at text not null
+      )`,
+    ],
+  },
+  {
+    // Link cards on reads (2026-12-20): the cards Harbor fetched for a
+    // message's links once it was posted, one row per link that has one.
+    // Kept apart from the message so the log stays as written; persisted, not
+    // the process cache, so a message read after a deploy or a day later still
+    // carries its card. Cascades from its space like every space-keyed table.
+    id: '091-message-link-previews',
+    statements: [
+      `create table message_link_previews (
+        space_id text not null,
+        message_id text not null,
+        url text not null,
+        preview jsonb not null,
+        fetched_at text not null,
+        primary key (space_id, message_id, url),
+        constraint message_link_previews_space_fk foreign key (space_id) references spaces(id) on delete cascade
+      )`,
+    ],
+  },
+  {
     // An agent's signal (2026-12-17, Muse as an agent): the public address it
     // checks for work. The token is kept as it is, unlike a key's hash: its
     // owner copies the address again from the agent's page, and all it opens
     // is whether work waits and since when. Replacing it is the remedy for a leak.
-    id: '087-agent-signals',
+    id: '092-agent-signals',
     statements: [
       `create table agent_signals (
         org_id text not null,

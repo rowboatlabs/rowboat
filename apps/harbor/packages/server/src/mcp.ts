@@ -271,8 +271,8 @@ async function dispatch(
       return { space: await service.renameSpace(ctx, a.spaceId, { name: a.name, ...attribution }) };
     }
     case 'set_space_agent': {
-      const a = args as { spaceId: string; enabled: boolean; name?: string };
-      return { space: await service.setSpaceAgent(ctx, a.spaceId, { enabled: a.enabled, ...(a.name !== undefined ? { name: a.name } : {}), ...attribution }) };
+      const a = args as { spaceId: string; enabled: boolean; name?: string; homeOnly?: boolean };
+      return { space: await service.setSpaceAgent(ctx, a.spaceId, { enabled: a.enabled, ...(a.name !== undefined ? { name: a.name } : {}), ...(a.homeOnly !== undefined ? { homeOnly: a.homeOnly } : {}), ...attribution }) };
     }
     case 'set_space_graph': {
       const a = args as { spaceId: string; enabled: boolean };
@@ -346,6 +346,10 @@ async function dispatch(
     case 'set_member_role': {
       const a = args as { memberId: string; role: 'admin' | 'member' };
       return { member: await service.setMemberRole(ctx, a.memberId, { role: a.role, ...attribution }) };
+    }
+    case 'set_member_guest': {
+      const a = args as { memberId: string; guest: boolean };
+      return { member: await service.setMemberGuest(ctx, a.memberId, { guest: a.guest, ...attribution }) };
     }
     case 'get_org_settings':
       return { settings: await service.getOrgSettings(ctx) };
@@ -618,11 +622,11 @@ async function dispatch(
     }
     // --- the space calendar (2026-11-28, "channel calendar" in rowboat) ----------
     case 'list_calendar_entries': {
-      const a = args as { spaceId: string; from?: string; to?: string };
+      const a = args as { spaceId?: string; from?: string; to?: string };
       // With no range, the next thirty days: what an agent asking "what is planned" means.
       const from = a.from ?? service.now();
       const to = a.to ?? new Date(Date.parse(from) + 30 * 86_400_000).toISOString();
-      return service.listCalendarEntries(ctx, a.spaceId, { from, to });
+      return a.spaceId ? service.listCalendarEntries(ctx, a.spaceId, { from, to }) : service.allCalendarEntries(ctx, { from, to });
     }
     case 'create_calendar_entry': {
       const { spaceId, ...entry } = args as Omit<NewCalendarEntry, 'actingMode' | 'agentName'> & { spaceId: string };
@@ -638,7 +642,8 @@ async function dispatch(
     }
     // --- tasks (2026-12-01, "pods, org charts and tasks" in rowboat) --------------
     case 'list_tasks': {
-      const a = args as { spaceId: string; status?: TaskStatus[]; assignee?: string };
+      const a = args as { spaceId?: string; status?: TaskStatus[]; assignee?: string; finishedSince?: string };
+      if (!a.spaceId) return service.allTasks(ctx, a.finishedSince ? { finishedSince: a.finishedSince } : {});
       return service.listTasks(ctx, a.spaceId, { ...(a.status ? { status: a.status } : {}), ...(a.assignee ? { assignee: a.assignee } : {}) });
     }
     case 'list_my_tasks':
@@ -665,6 +670,12 @@ async function dispatch(
       const a = args as { spaceId: string; dri: string | null; charter?: string };
       return { space: await service.setAutonomy(ctx, a.spaceId, { dri: a.dri, ...(a.charter ? { charter: a.charter } : {}), ...attribution }) };
     }
+    case 'set_reports_to': {
+      const a = args as { spaceId: string; reportsTo: string | null; agent?: string };
+      return { space: await service.setReportsTo(ctx, a.spaceId, { spaceId: a.reportsTo, ...(a.agent ? { agent: a.agent } : {}), ...attribution }) };
+    }
+    case 'read_reporting':
+      return service.getReporting(ctx, (args as { spaceId: string }).spaceId);
     case 'read_chart':
       return service.getChart(ctx);
     case 'propose_chart': {

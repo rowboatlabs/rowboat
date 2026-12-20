@@ -224,7 +224,7 @@ export function TaskStatusMenu({ status, onChange }: { status: spaces.TaskStatus
  * stretched over the tile; Take sits above that, shown on hover, so a tile
  * holds two actions without one button inside another.
  */
-export function TaskTile({ task, refs, onOpen, onTake, taking = false, selected = false, drag }: {
+export function TaskTile({ task, refs, onOpen, onTake, taking = false, selected = false, drag, where }: {
     task: Task
     refs: readonly spaces.TaskRefInfo[]
     onOpen: () => void
@@ -234,6 +234,8 @@ export function TaskTile({ task, refs, onOpen, onTake, taking = false, selected 
     /** The task open in the sheet beside the board. */
     selected?: boolean
     drag?: { onDragStart: (event: DragEvent<HTMLElement>) => void; onDragEnd: () => void }
+    /** The space it is in, on a board of several spaces' tasks (2026-12-20): "#launch". */
+    where?: ReactNode
 }) {
     const over = !spaces.taskIsLive(task.status)
     const why = taskWhy(task, refs)
@@ -254,6 +256,7 @@ export function TaskTile({ task, refs, onOpen, onTake, taking = false, selected 
                             <Button type="button" variant="ghost" size="xs" className="relative z-10" disabled={taking} onClick={onTake}>Take</Button>
                         </Reveal>
                     )}
+                    {where && <span data-task-where className="min-w-0 truncate">{where}</span>}
                     <span className="flex-1" />
                     <TaskDue task={task} />
                 </div>
@@ -268,7 +271,7 @@ export function TaskTile({ task, refs, onOpen, onTake, taking = false, selected 
  * due date, and the face at the end. `lead` is what the row says before the
  * title (My tasks: "To review").
  */
-export function TaskRow({ task, refs, onOpen, onTake, onStatus, taking = false, selected = false, lead }: {
+export function TaskRow({ task, refs, onOpen, onTake, onStatus, taking = false, selected = false, lead, where }: {
     task: Task
     refs: readonly spaces.TaskRefInfo[]
     onOpen: () => void
@@ -278,6 +281,8 @@ export function TaskRow({ task, refs, onOpen, onTake, onStatus, taking = false, 
     taking?: boolean
     selected?: boolean
     lead?: ReactNode
+    /** The space it is in, on a list of several spaces' tasks (2026-12-20). */
+    where?: ReactNode
 }) {
     const over = !spaces.taskIsLive(task.status)
     const why = taskWhy(task, refs)
@@ -295,6 +300,7 @@ export function TaskRow({ task, refs, onOpen, onTake, onStatus, taking = false, 
                         className={cn('block truncate font-medium', over ? 'text-muted-foreground' : 'text-ink-secondary group-hover/row:text-foreground', task.status === 'cancelled' && 'line-through')}>
                         {task.title}
                     </ListRowTarget>
+                    {where && <span data-task-where className="shrink-0 text-xs text-muted-foreground">{where}</span>}
                 </div>
                 {why && <p data-task-why className="truncate text-xs text-muted-foreground">{why}</p>}
             </div>
@@ -327,7 +333,7 @@ export function finishedDay(iso: string, now = new Date()): string {
  * `finishedBy`), so a later edit does not move it or rename who finished it.
  * Under 768px of list the chips and the face go under the title.
  */
-export function TaskDoneEntry({ task, onOpen }: { task: Task; onOpen: () => void }) {
+export function TaskDoneEntry({ task, onOpen, where }: { task: Task; onOpen: () => void; where?: ReactNode }) {
     const names = useMemberNames()
     const cancelled = task.status === 'cancelled'
     const at = new Date(finishedStamp(task))
@@ -342,6 +348,7 @@ export function TaskDoneEntry({ task, onOpen }: { task: Task; onOpen: () => void
             <span className="mt-0.5"><TaskStatusGlyph status={task.status} /></span>
             <div className="min-w-0">
                 <ListRowTarget onClick={onOpen} className={cn('font-medium [overflow-wrap:anywhere]', cancelled ? 'text-muted-foreground line-through' : 'text-ink-secondary group-hover/row:text-foreground')}>{task.title}</ListRowTarget>
+                {where && <span data-task-where className="ml-2 text-xs text-muted-foreground">{where}</span>}
                 {task.result
                     ? <TaskExcerpt body={task.result} lines={2} className="mt-0.5 text-muted-foreground" />
                     : cancelled && <p className="mt-0.5 text-muted-foreground">Cancelled</p>}
