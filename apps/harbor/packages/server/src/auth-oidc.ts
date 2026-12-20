@@ -72,6 +72,8 @@ export class OidcAuthDriver implements AuthDriver {
       sub: payload.sub,
       ...(typeof payload.email === 'string' ? { email: payload.email } : {}),
       ...(name ? { name } : {}),
+      // Supabase's OAuth server names the client a token was issued to (2026-12-20).
+      ...(typeof payload.client_id === 'string' && payload.client_id ? { clientId: payload.client_id } : {}),
     };
   }
 

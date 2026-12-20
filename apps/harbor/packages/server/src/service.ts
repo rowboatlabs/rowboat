@@ -543,14 +543,23 @@ export class HarborService {
     return true;
   }
   // An agent's signal (2026-12-17, Muse as an agent): the public address it checks for work.
-  agentSignal(ctx: ActorCtx, agentId: string): Promise<StoredAgentSignal> {
-    return this.agents.signal(ctx, agentId);
+  agentSignal(ctx: ActorCtx, agentId: string) {
+    return this.agents.signalWithOAuth(ctx, agentId);
   }
-  replaceAgentSignal(ctx: ActorCtx, agentId: string): Promise<StoredAgentSignal> {
-    return this.agents.replaceSignal(ctx, agentId);
+  /** Sign an agent in with an OAuth client, or out (2026-12-20, Muse): the consent page, as its owner. */
+  linkAgentOAuth(ctx: ActorCtx, agentId: string, clientId: string) {
+    return this.agents.linkOAuth(ctx, agentId, clientId);
   }
-  testAgentSignal(ctx: ActorCtx, agentId: string): Promise<StoredAgentSignal> {
-    return this.agents.testSignal(ctx, agentId);
+  unlinkAgentOAuth(ctx: ActorCtx, agentId: string) {
+    return this.agents.unlinkOAuth(ctx, agentId);
+  }
+  async replaceAgentSignal(ctx: ActorCtx, agentId: string) {
+    await this.agents.replaceSignal(ctx, agentId);
+    return this.agents.signalWithOAuth(ctx, agentId);
+  }
+  async testAgentSignal(ctx: ActorCtx, agentId: string) {
+    await this.agents.testSignal(ctx, agentId);
+    return this.agents.signalWithOAuth(ctx, agentId);
   }
   readSignal(token: string, since?: string): Promise<SignalNote> {
     return this.agents.readSignal(token, since);

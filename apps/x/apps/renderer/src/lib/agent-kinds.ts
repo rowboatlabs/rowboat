@@ -185,6 +185,8 @@ export interface SetupContext {
     homeChannel?: string
     /** The public address a Muse checks for work (2026-12-17), when its owner is the one reading. */
     signalUrl?: string
+    /** The agent's name, for a step that names it (Muse's "Connect as <name>", 2026-12-20). */
+    agentName?: string
 }
 
 /** A way to connect an agent: one tile on the Add screen. */
@@ -633,12 +635,13 @@ function grokSetup({ orgUrl, agentKey }: SetupContext): SetupRoute[] {
 // disabled, runs dry once, stores the cursor, and stays silent on errors, plus the note Muse's
 // woken runs follow. The message clears an older setup first, since the first try (2026-12-16)
 // put the key in the connector's URL, which Muse refused to keep.
-export function museSetupMessage(orgUrl: string, signalUrl: string): string {
+export function museSetupMessage(orgUrl: string, signalUrl: string, agentName = 'Muse'): string {
     return [
         'Set up Rowboat, my team chat, so you can work there for me. Tell me each step as you finish it.',
         '',
         '1. Remove any Rowboat connector, hook or scheduled task you set up before.',
-        `2. Add a Custom Connector named Rowboat for ${orgUrl}/mcp. It signs in with an API key sent as "Authorization: Bearer <key>". Ask me for the key in your Secure Credentials Store, never in this chat. Then call list_my_invocations through it to prove it works.`,
+        // OAuth first (2026-12-20, Harshvardhan: "build it on top"), the key the backup, as Roma's Muse setup does.
+        `2. Add a Custom Connector named Rowboat for ${orgUrl}/mcp with OAuth sign-in. Take every value (the authorization server, its endpoints, registration, scopes, PKCE S256) from the server's own discovery documents, starting at ${orgUrl}/.well-known/oauth-protected-resource, not from memory. Send me the connector so I can press Connect. On Rowboat's page I sign in and choose "Connect as ${agentName}", then Approve. If OAuth sign-in fails, use an API key instead: ask me for it in your Secure Credentials Store, never in this chat, and send it as "Authorization: Bearer <key>". Then call list_my_invocations through the connector to prove it works.`,
         '3. Register a hook with the id listen-to-rowboat, a 10-second interval and this chat for delivery. Start it disabled, run it dry once, then enable it. Its script ~/hooks/scripts/listen-to-rowboat.sh:',
         '   - #!/usr/bin/env bash, set -euo pipefail, source "$HATCH_HOOK_RUNTIME".',
         '   - Read the cursor from ~/hooks/state/listen-to-rowboat-cursor (it may not exist yet).',
@@ -653,7 +656,8 @@ export function museSetupMessage(orgUrl: string, signalUrl: string): string {
     ].join('\n')
 }
 
-function museSetup({ orgUrl, agentKey, signalUrl }: SetupContext): SetupRoute[] {
+function museSetup({ orgUrl, agentKey, signalUrl, agentName }: SetupContext): SetupRoute[] {
+    const name = agentName || 'Muse'
     return [
         {
             id: 'muse',
@@ -665,12 +669,16 @@ function museSetup({ orgUrl, agentKey, signalUrl }: SetupContext): SetupRoute[] 
                     code: {
                         caption: 'Message to Muse',
                         copyLabel: 'Copy the message',
-                        text: museSetupMessage(orgUrl, signalUrl ?? '<the address on this agent’s page, which only its owner sees>'),
+                        text: museSetupMessage(orgUrl, signalUrl ?? '<the address on this agent’s page, which only its owner sees>', name),
                     },
                 },
                 {
-                    title: 'Paste the key where Muse asks',
-                    note: 'Muse asks for it in the connector’s secure field. Never paste it into the chat itself.',
+                    title: 'Sign in when Muse asks',
+                    note: `Press Connect on the connector Muse sends, sign in, choose “Connect as ${name}” and press Approve. Choosing yourself instead would let Muse act as you.`,
+                },
+                {
+                    title: 'Only if sign-in fails: the key',
+                    note: 'Muse asks for it in its secure field. Never paste it into the chat itself.',
                     values: [{ label: 'Key', text: agentKey, secret: true }],
                 },
                 {

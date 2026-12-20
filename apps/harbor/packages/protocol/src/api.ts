@@ -1436,6 +1436,45 @@ export const routes = {
     response: z.object({ signal: AgentSignal }),
   },
   /**
+   * Sign an agent in with OAuth (2026-12-20, Muse): the consent page, as the
+   * agent's owner, links one OAuth client to the agent, so that client's
+   * tokens for this owner act as the agent rather than as them. One link per
+   * (owner, client); setting it again moves it. Owner only, and only for an
+   * agent that signs in where it runs (WATCH_CONNECTION).
+   */
+  linkAgentOAuth: {
+    method: 'PUT',
+    path: '/v1/agents/:agentId/oauth',
+    params: z.object({ agentId: MemberId }),
+    request: z.object({ clientId: z.string().min(1).max(256) }),
+    response: z.object({ signal: AgentSignal }),
+  },
+  /**
+   * The consent page's two calls, on the apex where it is served (2026-12-20):
+   * the agents the signed-in person owns, in every org they are in, that sign
+   * in where they run; and linking one of them to the OAuth client being
+   * approved, which is linkAgentOAuth in that org, as that person.
+   */
+  listSignInAgents: {
+    method: 'GET',
+    path: '/v1/sign-in-agents',
+    response: z.object({ agents: z.array(z.object({ orgId: z.string(), orgName: z.string(), agentId: MemberId, displayName: z.string(), agentKind: z.string().optional() })) }),
+  },
+  linkSignInAgent: {
+    method: 'PUT',
+    path: '/v1/orgs/:orgId/agents/:agentId/oauth',
+    params: z.object({ orgId: z.string().min(1), agentId: MemberId }),
+    request: z.object({ clientId: z.string().min(1).max(256) }),
+    response: z.object({ ok: z.literal(true) }),
+  },
+  /** Sign the agent out of OAuth: its linked clients' tokens act as their owner again. Owner only. Idempotent. */
+  unlinkAgentOAuth: {
+    method: 'DELETE',
+    path: '/v1/agents/:agentId/oauth',
+    params: z.object({ agentId: MemberId }),
+    response: z.object({ signal: AgentSignal }),
+  },
+  /**
    * The signal's public address (2026-12-17). Pre-auth: the token is the
    * address. `since` is the cursor the last read gave; without it, no events
    * and the current cursor. An unknown token is not_found; more than twenty

@@ -51,6 +51,8 @@ export interface AgentConnectorHooks {
 const HOOK_TOKEN_PREFIX = 'rbh_';
 /** A signal's address token (2026-12-17): its own prefix, so one is never mistaken for a key. */
 const SIGNAL_TOKEN_PREFIX = 'rbs_';
+/** What an agent's page shows of its OAuth sign-in (2026-12-20). */
+type OAuthSummary = { linkedAt: string; lastUsedAt?: string };
 /** Muse checks every ten seconds: six reads a minute, twenty allowed, as Roma's (2026-12-17). Tests change it, as wakeTransport lets them reach a local server. */
 export const signalLimits = { readsPerMinute: 20 };
 const SIGNAL_WINDOW_MS = 60_000;
@@ -377,6 +379,7 @@ export class Agents {
     await this.hooks?.stop(agentId);
     await this.k.store.deleteAgentHook(agentId);
     await this.k.store.deleteAgentSignal(agentId);
+    await this.k.store.deleteAgentOAuthLinks(agentId);
     return (await this.k.store.getMember(agentId))!;
   }
 
@@ -454,6 +457,37 @@ export class Agents {
   }
 
   private readonly signalReads = new Map<string, { start: number; count: number }>();
+
+  /**
+   * Sign the agent in with an OAuth client (2026-12-20, Muse): the consent
+   * page, as its owner, links the client to it. One link per (owner, client);
+   * linking again moves it to this agent.
+   */
+  async linkOAuth(ctx: ActorCtx, agentId: string, clientId: string): Promise<StoredAgentSignal & { oauth?: OAuthSummary }> {
+    if (ctx.agent) throw new HarborError('forbidden', 'only a person signs an agent in');
+    const agent = await this.watcher(ctx, agentId);
+    this.k.guardWrite();
+    await this.k.store.putAgentOAuthLink({ ownerId: ctx.memberId, clientId, agentId: agent.id, linkedAt: this.k.now() });
+    return this.signalWithOAuth(ctx, agent.id);
+  }
+
+  /** Sign the agent out of OAuth: its clients' tokens act as their owner again. Idempotent. */
+  async unlinkOAuth(ctx: ActorCtx, agentId: string): Promise<StoredAgentSignal & { oauth?: OAuthSummary }> {
+    const agent = await this.watcher(ctx, agentId);
+    this.k.guardWrite();
+    await this.k.store.deleteAgentOAuthLinks(agent.id);
+    return this.signalWithOAuth(ctx, agent.id);
+  }
+
+  /** The signal with how its agent signs in by OAuth, for the agent's page. */
+  async signalWithOAuth(ctx: ActorCtx, agentId: string): Promise<StoredAgentSignal & { oauth?: OAuthSummary }> {
+    const signal = await this.signal(ctx, agentId);
+    const links = await this.k.store.listAgentOAuthLinks(signal.agentId);
+    if (links.length === 0) return signal;
+    const linkedAt = links.map((l) => l.linkedAt).sort().at(-1)!;
+    const lastUsedAt = links.map((l) => l.lastUsedAt).filter((t): t is string => Boolean(t)).sort().at(-1);
+    return { ...signal, oauth: { linkedAt, ...(lastUsedAt ? { lastUsedAt } : {}) } };
+  }
 
   private async watcher(ctx: ActorCtx, agentId: string): Promise<Member> {
     const agent = await this.agent(agentId);

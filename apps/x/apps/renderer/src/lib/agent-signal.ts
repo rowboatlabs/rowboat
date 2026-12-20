@@ -30,9 +30,14 @@ export function ago(iso: string, now: number): string {
 }
 
 export function signalStatus(signal: spaces.AgentSignal | undefined, lastSignedIn: string | undefined, now: number): SignalStatus {
-    const talks = lastSignedIn
-        ? { ok: true, line: `Muse can talk to Rowboat · last connected ${ago(lastSignedIn, now)}` }
-        : { ok: false, line: 'Muse hasn’t signed in to Rowboat yet' }
+    // Signed in with OAuth or with its key (2026-12-20): whichever was used last.
+    const lastUsed = [lastSignedIn, signal?.oauth?.lastUsedAt].filter((t): t is string => Boolean(t)).sort().at(-1)
+    const how = signal?.oauth ? 'signed in' : 'with its key'
+    const talks = lastUsed
+        ? { ok: true, line: `Muse can talk to Rowboat (${how}) · last connected ${ago(lastUsed, now)}` }
+        : signal?.oauth
+          ? { ok: false, line: `Muse signed in ${ago(signal.oauth.linkedAt, now)} and hasn’t connected yet` }
+          : { ok: false, line: 'Muse hasn’t signed in to Rowboat yet' }
     const checked = signal?.polledAt ? ` · last checked in ${ago(signal.polledAt, now)}` : ''
     const answered = signal?.testedAt && signal.testAnsweredAt && signal.testAnsweredAt >= signal.testedAt
     const reaches = answered

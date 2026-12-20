@@ -761,6 +761,11 @@ export class SpacesClient {
     return (await this.request('POST', `/v1/agents/${encodeURIComponent(agentId)}/signal/replace`, routes.replaceAgentSignal.response)).signal;
   }
 
+  /** Sign the agent out of OAuth (2026-12-20): its app's tokens act as its owner again. */
+  async unlinkAgentOAuth(agentId: string): Promise<AgentSignal> {
+    return (await this.request('DELETE', `/v1/agents/${encodeURIComponent(agentId)}/oauth`, routes.unlinkAgentOAuth.response)).signal;
+  }
+
   /** Test the signal: it says work waits until the agent next reads its work. */
   async testAgentSignal(agentId: string): Promise<AgentSignal> {
     return (await this.request('POST', `/v1/agents/${encodeURIComponent(agentId)}/signal/test`, routes.testAgentSignal.response)).signal;

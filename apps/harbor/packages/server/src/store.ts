@@ -269,6 +269,15 @@ export interface StoredAgentSignal {
   testAnsweredAt?: string;
 }
 
+/** An OAuth client its owner signed an agent in with (2026-12-20). */
+export interface StoredAgentOAuthLink {
+  ownerId: string;
+  clientId: string;
+  agentId: string;
+  linkedAt: string;
+  lastUsedAt?: string;
+}
+
 export interface StoredAgentHook extends AgentHook {
   agentId: string;
   tokenHash: string;
@@ -834,6 +843,13 @@ export interface Store {
   testAgentSignal(agentId: string, at: string): Promise<void>;
   answerAgentSignalTest(agentId: string, at: string): Promise<void>;
   deleteAgentSignal(agentId: string): Promise<void>;
+  /** OAuth links (2026-12-20): the agent an owner's client signs in as, an agent's links, and their upkeep. */
+  getAgentOAuthLink(ownerId: string, clientId: string): Promise<StoredAgentOAuthLink | undefined>;
+  listAgentOAuthLinks(agentId: string): Promise<StoredAgentOAuthLink[]>;
+  putAgentOAuthLink(link: StoredAgentOAuthLink): Promise<void>;
+  deleteAgentOAuthLinks(agentId: string): Promise<void>;
+  /** Recorded only when the last record is older than `before`. */
+  touchAgentOAuthLink(ownerId: string, clientId: string, at: string, before: string): Promise<void>;
   /** A connector's own record for one thread (its shape is the connector's). */
   getConnectionThread(agentId: string, spaceId: string, threadRootId: string): Promise<unknown | undefined>;
   putConnectionThread(agentId: string, spaceId: string, threadRootId: string, data: unknown, at: string): Promise<void>;

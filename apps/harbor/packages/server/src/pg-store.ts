@@ -50,6 +50,7 @@ import {
   StoredAgentHosting,
   type StoredAgentHook,
   type StoredAgentSignal,
+  type StoredAgentOAuthLink,
   type StoredAgentKey,
   type StoredEvent,
   type StoredInvite,
@@ -3152,6 +3153,39 @@ export class PgStore implements Store {
   }
   async deleteAgentSignal(agentId: string): Promise<void> {
     await this.sql.query('delete from agent_signals where org_id = $1 and agent_id = $2', [this.orgId, agentId]);
+  }
+  private oauthLinks(rows: Array<{ owner_id: string; client_id: string; agent_id: string; linked_at: string; last_used_at: string | null }>): StoredAgentOAuthLink[] {
+    return rows.map((r) => ({ ownerId: r.owner_id, clientId: r.client_id, agentId: r.agent_id, linkedAt: r.linked_at, ...(r.last_used_at !== null ? { lastUsedAt: r.last_used_at } : {}) }));
+  }
+  async getAgentOAuthLink(ownerId: string, clientId: string): Promise<StoredAgentOAuthLink | undefined> {
+    const rows = await this.sql.query<{ owner_id: string; client_id: string; agent_id: string; linked_at: string; last_used_at: string | null }>(
+      'select owner_id, client_id, agent_id, linked_at, last_used_at from agent_oauth_links where org_id = $1 and owner_id = $2 and client_id = $3',
+      [this.orgId, ownerId, clientId],
+    );
+    return this.oauthLinks(rows)[0];
+  }
+  async listAgentOAuthLinks(agentId: string): Promise<StoredAgentOAuthLink[]> {
+    const rows = await this.sql.query<{ owner_id: string; client_id: string; agent_id: string; linked_at: string; last_used_at: string | null }>(
+      'select owner_id, client_id, agent_id, linked_at, last_used_at from agent_oauth_links where org_id = $1 and agent_id = $2 order by linked_at',
+      [this.orgId, agentId],
+    );
+    return this.oauthLinks(rows);
+  }
+  async putAgentOAuthLink(link: StoredAgentOAuthLink): Promise<void> {
+    await this.sql.query(
+      `insert into agent_oauth_links (org_id, owner_id, client_id, agent_id, linked_at, last_used_at) values ($1, $2, $3, $4, $5, null)
+       on conflict (org_id, owner_id, client_id) do update set agent_id = excluded.agent_id, linked_at = excluded.linked_at, last_used_at = null`,
+      [this.orgId, link.ownerId, link.clientId, link.agentId, link.linkedAt],
+    );
+  }
+  async deleteAgentOAuthLinks(agentId: string): Promise<void> {
+    await this.sql.query('delete from agent_oauth_links where org_id = $1 and agent_id = $2', [this.orgId, agentId]);
+  }
+  async touchAgentOAuthLink(ownerId: string, clientId: string, at: string, before: string): Promise<void> {
+    await this.sql.query(
+      'update agent_oauth_links set last_used_at = $4 where org_id = $1 and owner_id = $2 and client_id = $3 and (last_used_at is null or last_used_at < $5)',
+      [this.orgId, ownerId, clientId, at, before],
+    );
   }
   async putAgentCredential(credential: StoredAgentCredential): Promise<void> {
     await this.sql.query(

@@ -8,7 +8,8 @@ import { toast } from '@/components/kit/toast'
 import { ConfirmButton, ScreenHeader } from '@/components/spaces/agent-tabs'
 import { signalStatus } from '@/lib/agent-signal'
 
-// A Muse's connection on its page (2026-12-17, Harshvardhan's plan): whether
+// A Muse's connection on its page (2026-12-17, Harshvardhan's plan; Sign out
+// for its OAuth sign-in, 2026-12-20): whether
 // Muse can talk to Rowboat (it signed in with its key) and whether Rowboat can
 // reach Muse (it answered a test and keeps checking), with Test, and Copy and
 // Replace for the address it checks. Read again every ten seconds while open,
@@ -24,7 +25,7 @@ export function MuseConnection({ orgId, agentId, lastSignedIn, mine }: {
     mine: boolean
 }) {
     const [signal, setSignal] = useState<spaces.AgentSignal | undefined>(undefined)
-    const [busy, setBusy] = useState<'test' | 'replace' | null>(null)
+    const [busy, setBusy] = useState<'test' | 'replace' | 'signout' | null>(null)
     const [now, setNow] = useState(() => Date.now())
 
     const load = useCallback(async () => {
@@ -45,14 +46,14 @@ export function MuseConnection({ orgId, agentId, lastSignedIn, mine }: {
 
     if (!mine) return null
 
-    const act = async (what: 'test' | 'replace') => {
+    const act = async (what: 'test' | 'replace' | 'signout') => {
         if (busy) return
         setBusy(what)
         try {
-            const channel = what === 'test' ? 'spaces:testAgentSignal' : 'spaces:replaceAgentSignal'
+            const channel = what === 'test' ? 'spaces:testAgentSignal' : what === 'replace' ? 'spaces:replaceAgentSignal' : 'spaces:unlinkAgentOAuth'
             setSignal((await window.ipc.invoke(channel, { orgId, agentId })).signal)
             setNow(Date.now())
-            toast.success(what === 'test' ? 'Test sent. Muse answers at its next check.' : 'New address made. Send Muse the setup message again.')
+            toast.success(what === 'test' ? 'Test sent. Muse answers at its next check.' : what === 'replace' ? 'New address made. Send Muse the setup message again.' : 'Muse is signed out. Its key, if it has one, still works.')
         } catch (err) {
             toast.error(err instanceof Error ? err.message : 'That didn’t go through')
         } finally {
@@ -94,6 +95,16 @@ export function MuseConnection({ orgId, agentId, lastSignedIn, mine }: {
                         busy={busy !== null}
                         onConfirm={() => void act('replace')}
                     />
+                    {signal.oauth && (
+                        <ConfirmButton
+                            look="text"
+                            label="Sign out"
+                            question="Sign Muse out?"
+                            description="Muse’s sign-in stops acting as this agent at once. A key it holds still works; revoke it under Keys to cut that off too."
+                            busy={busy !== null}
+                            onConfirm={() => void act('signout')}
+                        />
+                    )}
                 </div>
             ) : (
                 <p className="flex items-center gap-1.5 text-sm text-muted-foreground"><CircleAlert className="size-3.5" /> Loading…</p>
