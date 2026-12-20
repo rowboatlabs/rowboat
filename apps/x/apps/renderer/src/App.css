@@ -516,8 +516,20 @@
   animation: gmail-detail-open 140ms ease-out;
 }
 
+/* Hidden details (kept open or warmed for prefetch) stay laid out but take no
+   space and paint nothing (2026-12-20, next-thread prefetch). With display:
+   none their iframes measured 0 and re-measured on reveal, so the thread
+   jumped; laid out, they already have their height when shown. Block, not
+   flex, so the zero height can't shrink the children being measured. */
 .gmail-detail-hidden {
-  display: none;
+  display: block;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  pointer-events: none;
+  border: 0;
+  box-shadow: none;
+  animation: none;
 }
 
 @keyframes gmail-detail-open {

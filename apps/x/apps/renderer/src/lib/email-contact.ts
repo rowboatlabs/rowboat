@@ -42,11 +42,41 @@ export function splitAddressList(raw?: string): string[] {
   return out
 }
 
+/**
+ * A display name as people should read it (2026-12-20, extractName quote
+ * polish): no stray or mismatched quotes at the ends (`Ada Lovelace"`,
+ * `""Ada""`, curly quotes), RFC 5322 escapes undone (`\"`), whitespace
+ * collapsed, an unpaired quote inside dropped. Single quotes go only as a
+ * pair, so O'Brien and Chris' keep theirs.
+ */
+export function cleanDisplayName(raw: string): string {
+  let name = raw.replace(/\\(.)/g, '$1').replace(/\s+/g, ' ')
+  name = name.replace(/^[\s"“”„`]+|[\s"“”„`]+$/g, '')
+  while (/^['‘’].*['‘’]$/.test(name) && name.length > 1) name = name.slice(1, -1).trim()
+  // An odd one left inside (`Linus "Torvalds`) closes nothing: drop them all.
+  if ((name.match(/"/g)?.length ?? 0) % 2 === 1) name = name.replace(/"/g, '').replace(/\s+/g, ' ').trim()
+  return name
+}
+
 /** "Ada Lovelace" from `"Ada Lovelace" <ada@x.io>`, '' when the token is a bare address. */
 export function displayNameOf(token: string): string {
-  const named = token.match(/^\s*"?([^"<]+?)"?\s*<[^>]+>\s*$/)
-  const name = named?.[1]?.trim() ?? ''
+  const named = token.match(/^\s*([^<]+?)\s*<[^>]+>\s*$/)
+  const name = cleanDisplayName(named?.[1] ?? '')
   return name.includes('@') ? '' : name
+}
+
+/**
+ * Who a From header names, for rows and avatars: its display name, else a
+ * name made from the address, else 'Unknown'. A bare quoted name with no
+ * address (`"Ada Lovelace"`) reads as the name.
+ */
+export function extractName(from?: string): string {
+  if (!from?.trim()) return 'Unknown'
+  const named = displayNameOf(from)
+  if (named) return named
+  const address = from.match(/<([^<>\s]+@[^<>\s]+)>/)?.[1] ?? from.match(/([^<>\s"']+@[^<>\s"']+)/)?.[1]
+  if (address) return address.replace(/@.*/, '').replace(/[._+]/g, ' ').trim().replace(/\b\w/g, (c) => c.toUpperCase())
+  return cleanDisplayName(from.replace(/<[^>]*>/g, '')) || 'Unknown'
 }
 
 /** A name made from the address when the headers carry none: ada.lovelace@ → Ada Lovelace. */
