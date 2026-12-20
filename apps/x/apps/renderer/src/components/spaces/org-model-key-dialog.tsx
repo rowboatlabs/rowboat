@@ -3,6 +3,7 @@ import type { spaces } from '@x/shared'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/kit/dialog'
 import { Button } from '@/components/kit/button'
 import { Input, NativeSelect } from '@/components/kit/input'
+import { LoadingState } from '@/components/kit/page'
 
 // The org's own OpenRouter key, for its admins (2026-12-20, Arjun: "each org
 // can set its own OpenRouter key, and then they would skip the Rowboat
@@ -77,7 +78,7 @@ export function OrgModelKeyDialog({ org, onClose }: { org: { id: string; name: s
                 </DialogDescription>
             </DialogHeader>
             {error && <p role="alert" className="text-base text-destructive">{error}</p>}
-            {current === undefined ? <p className="text-base text-muted-foreground">Loading…</p> : <fieldset disabled={busy} className="space-y-4 disabled:opacity-60">
+            {current === undefined ? <LoadingState size="sm" /> : <fieldset disabled={busy} className="space-y-4 disabled:opacity-60">
                 {current && <>
                     <p className="text-base">Key ending <span className="font-mono">{current.keyHint}</span></p>
                     <label className="block space-y-1 text-base font-medium">Model
