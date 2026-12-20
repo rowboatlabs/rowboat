@@ -96,3 +96,13 @@ describe('liveHistory', () => {
         expect(text).toContain('Never reply with just a word or two');
     });
 });
+
+// 2026-12-20 (Gagan: "it should know each agent, and whom to assign to, else it should ask ... say a
+// confirmation that i have assigned this to 'x' agent").
+describe('who a thread or a task goes to', () => {
+    it('has the voice ask when the backend can’t tell, and say who it was assigned to', () => {
+        const manager = liveInstructions('Rowboat', '', [], true);
+        expect(manager).toContain('ask them who should take it, then hand over again with their answer');
+        for (const text of [manager, liveInstructions('Atlas', '')]) expect(text).toContain('say where it went and who it was assigned to, by name');
+    });
+});
