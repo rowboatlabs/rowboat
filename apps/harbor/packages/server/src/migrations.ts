@@ -2187,6 +2187,13 @@ export const MIGRATIONS: Migration[] = [
       )`,
     ],
   },
+  {
+    // Pinned files (2026-12-21, the Files redesign): a property of the file
+    // like its path, so it rides on the asset row and a delete and restore
+    // keep it. Who pinned it is an attribution, as everywhere.
+    id: '093-asset-pins',
+    statements: [`alter table assets add column pinned_at text, add column pinned_by jsonb`],
+  },
 ];
 
 /**

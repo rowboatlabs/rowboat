@@ -1313,6 +1313,20 @@ export const restoreAsset = tool({
   output: RestoreAssetResult,
 });
 
+export const pinAsset = tool({
+  name: 'pin_asset',
+  description:
+    "Pin a file to the top of the space's Files, or unpin it (pinned: false). Pins are shared: " +
+    'everyone in the space sees the same pinned files first. Pin the few files people return to ' +
+    '(the plan, the README, the checklist); a file is not changed by pinning it.',
+  input: z.object({
+    spaceId: SpaceId,
+    assetId: AssetId,
+    pinned: z.boolean(),
+  }),
+  output: z.object({ assetId: AssetId, pinned: z.boolean() }),
+});
+
 export const assetHistory = tool({
   name: 'asset_history',
   description:
@@ -1538,6 +1552,7 @@ export const mcpTools = [
   moveAsset,
   deleteAsset,
   restoreAsset,
+  pinAsset,
   assetHistory,
   diff,
   setSpaceGraph,

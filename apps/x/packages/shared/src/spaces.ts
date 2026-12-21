@@ -253,6 +253,8 @@ export interface SpacesAssetEntry {
   state?: 'deleted';
   /** Who made the head version (2026-12-17, Files view's "Last edited by"); absent from an older org. */
   lastEditedBy?: ChangeSet['attribution'];
+  /** Pinned to the top of the space's Files (2026-12-21): who pinned it, and when. */
+  pinned?: { by: ChangeSet['attribution']; at: string };
 }
 
 /** A stream page: roots (and every reply, in the inline view), plus the topic rows annotating this page's threads. */

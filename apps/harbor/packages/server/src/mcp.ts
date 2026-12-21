@@ -702,6 +702,10 @@ async function dispatch(
         ...attribution,
       });
     }
+    case 'pin_asset': {
+      const a = args as { spaceId: string; assetId: string; pinned: boolean };
+      return service.pinAsset(ctx, a.spaceId, { assetId: a.assetId, pinned: a.pinned, ...attribution });
+    }
     case 'asset_history': {
       const a = args as { spaceId: string; assetId?: string; beforeOffset?: number; limit?: number };
       const changeSets = await service.assetHistory(ctx, a.spaceId, {

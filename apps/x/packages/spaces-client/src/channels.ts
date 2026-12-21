@@ -42,7 +42,7 @@ export type HarborChannel =
   | 'spaces:listHostingSkills' | 'spaces:installHostingSkill' | 'spaces:removeHostingSkill'
   | 'spaces:listHostingTriggers' | 'spaces:createHostingTrigger' | 'spaces:updateHostingTrigger' | 'spaces:deleteHostingTrigger'
   | 'spaces:createInvite' | 'spaces:resolveInvite' | 'spaces:acceptInvite'
-  | 'spaces:listAssets' | 'spaces:createAsset' | 'spaces:moveAsset' | 'spaces:deleteAsset' | 'spaces:restoreAsset'
+  | 'spaces:listAssets' | 'spaces:createAsset' | 'spaces:moveAsset' | 'spaces:deleteAsset' | 'spaces:restoreAsset' | 'spaces:pinAsset'
   | 'spaces:readAsset' | 'spaces:proposeChange' | 'spaces:assetHistory' | 'spaces:diff'
   | 'spaces:listTopics' | 'spaces:createTopic' | 'spaces:manageTopic' | 'spaces:archiveThread' | 'spaces:listArchivedThreads' | 'spaces:setSession' | 'spaces:myThreads' | 'spaces:search' | 'spaces:searchOrg'
   | 'spaces:listStream' | 'spaces:getMessage' | 'spaces:readMessageSecret' | 'spaces:listThread' | 'spaces:postMessage'
@@ -360,6 +360,9 @@ export function harborChannelHandlers({ getClient, getLive, subscriptions, emit,
     'spaces:restoreAsset': async (args) =>
       getClient(args.orgId).restoreAsset(args.spaceId, { assetId: args.assetId, actingMode: 'direct' }),
 
+    'spaces:pinAsset': async (args) =>
+      getClient(args.orgId).pinAsset(args.spaceId, { assetId: args.assetId, pinned: args.pinned, actingMode: 'direct' }),
+
     'spaces:readAsset': async (args) => getClient(args.orgId).readAsset(args.spaceId, args.assetId, args.version),
 
     'spaces:proposeChange': async (args) =>
@@ -575,7 +578,7 @@ export function harborChannelHandlers({ getClient, getLive, subscriptions, emit,
       return { success: true };
     },
     'spaces:presence': async (args) => {
-      getLive(args.orgId).presence(args.spaceId, args.state, args.threadRootId);
+      getLive(args.orgId).presence(args.spaceId, args.state, args.threadRootId, args.assetId);
       return { success: true };
     },
 

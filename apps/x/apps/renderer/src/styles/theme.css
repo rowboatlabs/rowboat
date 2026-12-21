@@ -154,6 +154,28 @@
   --file-archive: oklch(76.9% 0.188 70.08);
   --file-audio: oklch(66.7% 0.295 322.15);
   --file-video: oklch(60.6% 0.25 292.717);
+  /* A file's icon in Files (2026-12-21, components/spaces/file-glyph.tsx): the
+     sheet it is drawn on, the folder's blue, and each kind's mark. */
+  --file-doc: #2f6fe4;
+  --file-slides: #f06a1d;
+  --file-page: #5b5bd6;
+  --file-todo: #30a46c;
+  --file-note: #fcd34d;
+  --file-note-edge: #d99a00;
+  --file-note-alt: #93c5fd;
+  --file-note-alt-edge: #3b82f6;
+  --file-board: #f5a623;
+  --file-image: #d6409f;
+  --file-generic: #737373;
+  --file-mark: #ffffff;
+  --glyph-paper-top: #ffffff;
+  --glyph-paper-bottom: #f3f3f2;
+  --glyph-edge: rgba(0, 0, 0, 0.16);
+  --glyph-ear: #e9e9e7;
+  --glyph-folder-back: #6fa6ec;
+  --glyph-folder-top: #a9cdf8;
+  --glyph-folder-bottom: #82b5f2;
+  --glyph-folder-shine: rgba(255, 255, 255, 0.55);
 
   /* Elevation, lowest first: a hairline lift, a small lift, a soft card or
      the composer (md), what floats over the page, menus and popovers (lg), and
@@ -247,6 +269,26 @@
   --file-archive: oklch(76.9% 0.188 70.08);
   --file-audio: oklch(66.7% 0.295 322.15);
   --file-video: oklch(60.6% 0.25 292.717);
+  --file-doc: #2f6fe4;
+  --file-slides: #f06a1d;
+  --file-page: #7b7be8;
+  --file-todo: #3dbb7f;
+  --file-note: #fcd34d;
+  --file-note-edge: #d99a00;
+  --file-note-alt: #93c5fd;
+  --file-note-alt-edge: #3b82f6;
+  --file-board: #f5a623;
+  --file-image: #e05aae;
+  --file-generic: #8f8f8f;
+  --file-mark: #ffffff;
+  --glyph-paper-top: #3d3d3d;
+  --glyph-paper-bottom: #333333;
+  --glyph-edge: rgba(255, 255, 255, 0.16);
+  --glyph-ear: #4b4b4b;
+  --glyph-folder-back: #3f78bf;
+  --glyph-folder-top: #6da3e3;
+  --glyph-folder-bottom: #568ed4;
+  --glyph-folder-shine: rgba(255, 255, 255, 0.4);
 
   --shadow-color: #000000;
   /* In the dark a lift needs a deeper shadow, and a light hairline to read. */

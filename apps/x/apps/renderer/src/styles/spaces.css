@@ -610,3 +610,4 @@ button.space-task-ghost:hover { border-color: color-mix(in srgb, var(--foregroun
   box-shadow: 0 6px 18px color-mix(in srgb, var(--shadow-color) 22%, transparent), 0 1px 2px color-mix(in srgb, var(--shadow-color) 10%, transparent);
 }
 }
+

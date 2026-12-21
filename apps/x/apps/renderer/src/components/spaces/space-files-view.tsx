@@ -1,15 +1,25 @@
 import { useSpaceAccess } from '@/lib/spaces-access'
 import { Page } from '@/components/kit/page'
-import { useMemo, useRef, useState } from 'react'
-import { FileText, FolderPlus, ListTodo, MoreHorizontal, PenTool, Plus, Trash2, Upload, X } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Clock, FileText, FolderPlus, LayoutGrid, List as ListIcon, ListTodo, MoreHorizontal, PenTool, Pin, Plus, Sparkles, Trash2, Upload, X } from 'lucide-react'
 import { spaces } from '@x/shared'
 import { FileListContextMenu } from '@/components/file-list-context-menu'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/kit/dropdown-menu'
 import { Button, IconButton } from '@/components/kit/button'
 import { Input } from '@/components/kit/input'
+import { Badge } from '@/components/kit/badge'
+import { SearchField } from '@/components/kit/search-field'
+import { KeyHints, Keys } from '@/components/keys'
+import { toast } from '@/components/kit/toast'
+import { invokeSpace } from '@/lib/spaces-invoke'
+import { useShortcut } from '@/hooks/use-shortcut'
+import { SHORTCUTS } from '@/lib/shortcuts'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/kit/dialog'
 import { DeleteAssetDialog } from '@/components/spaces/files-tab'
-import { EmptyFolder, FilesDisplayMenu, FilesGallery, FilesLayoutSwitch, FilesList, FolderCrumbs, folderItems, sortFolderItems, useFolderDrop, type FilesActions, type FilesSort } from '@/components/spaces/files-browser'
+import { EmptyFolder, FilesGallery, FilesGroupSwitch, FilesList, FolderCrumbs, folderItems, useFolderDrop, type FilesActions, type FilesGroup, type FilesSort } from '@/components/spaces/files-browser'
+import { KIND_FILTERS, matchingFiles, recencySections, SMART_FILTERS, type FilesFilter } from '@/lib/spaces-files-search'
+import { Segmented } from '@/components/kit/segmented'
+import { useSpaceProfiles } from '@/components/spaces/member-text'
 import type { RailSelection } from '@/lib/spaces-selection'
 import { todoListPathForName } from '@/lib/todo-list'
 import { useFilesLayout } from '@/lib/spaces-files-browse'
@@ -72,7 +82,39 @@ export function SpaceFilesView({ orgId, orgAddress, spaceId, entries, draftFolde
         return f
     }, [asked, entries, draftFolders])
     const liveFiles = entries.filter((e) => !e.state).length
-    const items = useMemo(() => sortFolderItems(folderItems(entries, draftFolders, folder), sort), [entries, draftFolders, folder, sort])
+    const items = useMemo(() => folderItems(entries, draftFolders, folder), [entries, draftFolders, folder])
+    // The folders open in the list's tree, for as long as the page is (2026-12-21, the Files redesign).
+    const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set())
+    const toggleFolder = (path: string) => setExpanded((open) => {
+        const next = new Set(open)
+        if (next.has(path)) next.delete(path)
+        else next.add(path)
+        return next
+    })
+    const [group, setGroup] = useState<FilesGroup>('folder')
+
+    // A query or a filter lists the whole space, newest first, in groups by when (2026-12-21, the
+    // Files redesign). Clearing both goes back to the folder you were browsing.
+    const [query, setQuery] = useState('')
+    const [filter, setFilter] = useState<FilesFilter>('all')
+    const searchRef = useRef<HTMLInputElement | null>(null)
+    const { byId: profiles } = useSpaceProfiles()
+    const searching = query.trim() !== '' || filter !== 'all'
+    /** Flat by when: a search, a filter, or the list grouped by Recent. */
+    const flat = searching || (layout === 'list' && group === 'recent')
+    // "Today" and "the last week" are counted from when the page opened: a page left open overnight
+    // keeps its groups until it is opened again, rather than re-sorting under the reader.
+    const [now] = useState(() => Date.now())
+    const unreadCount = useMemo(() => entries.filter((e) => !e.state && unreadAssetIds.has(e.id)).length, [entries, unreadAssetIds])
+    const matches = useMemo(() => flat
+        ? matchingFiles(entries.filter((e) => !folder || e.path.startsWith(`${folder}/`)), { text: query, filter }, { unread: unreadAssetIds, isAgent: (id) => profiles.get(id)?.kind === 'agent', now })
+        : [], [flat, entries, folder, query, filter, unreadAssetIds, profiles, now])
+    const sections = useMemo(() => (flat ? recencySections(matches, now) : undefined), [flat, matches, now])
+    // ⌘F finds a file in this space; ⌘K stays the search over everything (2026-12-21).
+    useShortcut('findInPage', () => {
+        searchRef.current?.focus()
+        searchRef.current?.select()
+    })
 
     const openFolder = (next: string) => onSelect(next ? { kind: 'files', folder: next } : { kind: 'files' })
     const openEntry = (assetId: string) => {
@@ -91,8 +133,75 @@ export function SpaceFilesView({ orgId, orgAddress, spaceId, entries, draftFolde
         },
         onNewFileIn: (into) => setCreating({ kind: 'file', folder: into }),
         onRemoveFolder,
+        onPin: (entry, pinned) => {
+            invokeSpace('spaces:pinAsset', { orgId, spaceId, assetId: entry.id, pinned }).catch((err) => {
+                toast.error(err instanceof Error ? err.message : pinned ? 'Could not pin' : 'Could not unpin')
+            })
+        },
     }
     const drop = useFolderDrop(entries, actions)
+
+    // The keys (2026-12-21, the Files redesign's footer): the arrows move between files, through the
+    // list's rows or the gallery's grid, opening and closing a folder in the list; Enter opens what
+    // has focus (it is a button); V switches between the list and the gallery.
+    const bodyRef = useRef<HTMLDivElement | null>(null)
+    const pageRef = useRef<HTMLElement | null>(null)
+    useEffect(() => {
+        const onKey = (e: KeyboardEvent) => {
+            if (e.metaKey || e.ctrlKey || e.altKey) return
+            const target = e.target as HTMLElement | null
+            if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) return
+            if (target?.closest('[role="dialog"], [role="menu"]')) return
+            const body = bodyRef.current
+            const page = pageRef.current
+            // Focus anywhere on the page counts, the header's toggle too; elsewhere (the sidebar, a chat) it does not.
+            if (!body || !page || (target && target !== document.body && !page.contains(target))) return
+            if (e.key === 'v' || e.key === 'V') {
+                e.preventDefault()
+                setLayout(layout === 'list' ? 'gallery' : 'list')
+                return
+            }
+            if (!e.key.startsWith('Arrow')) return
+            const items = Array.from(body.querySelectorAll<HTMLElement>('[data-files-nav]'))
+            if (items.length === 0) return
+            const at = items.indexOf(document.activeElement as HTMLElement)
+            const go = (el: HTMLElement | undefined) => {
+                e.preventDefault()
+                if (!el) return
+                el.focus()
+                el.scrollIntoView({ block: 'nearest' })
+            }
+            if (at < 0) {
+                if (e.key === 'ArrowDown' || e.key === 'ArrowRight') go(items[0])
+                return
+            }
+            const here = items[at]!
+            if (layout === 'list') {
+                const folderPath = here.dataset.filesNav
+                if (e.key === 'ArrowDown') go(items[at + 1])
+                else if (e.key === 'ArrowUp') go(items[at - 1])
+                else if (folderPath && (e.key === 'ArrowRight') !== expanded.has(folderPath)) {
+                    e.preventDefault()
+                    toggleFolder(folderPath)
+                }
+                return
+            }
+            if (e.key === 'ArrowRight') return go(items[at + 1])
+            if (e.key === 'ArrowLeft') return go(items[at - 1])
+            // Up and down: the card in the row above or below whose middle is nearest this one's.
+            const box = here.getBoundingClientRect()
+            const middle = box.left + box.width / 2
+            const down = e.key === 'ArrowDown'
+            const rows = items.map((el) => ({ el, box: el.getBoundingClientRect() }))
+                .filter(({ box: b }) => (down ? b.top >= box.bottom - 1 : b.bottom <= box.top + 1))
+            if (rows.length === 0) return go(undefined)
+            const edge = down ? Math.min(...rows.map((r) => r.box.top)) : Math.max(...rows.map((r) => r.box.top))
+            const row = rows.filter((r) => Math.abs(r.box.top - edge) < 2)
+            go(row.reduce((best, r) => (Math.abs(r.box.left + r.box.width / 2 - middle) < Math.abs(best.box.left + best.box.width / 2 - middle) ? r : best)).el)
+        }
+        window.addEventListener('keydown', onKey)
+        return () => window.removeEventListener('keydown', onKey)
+    })
 
     const commitCreate = (value: string) => {
         const what = creating
@@ -166,18 +275,22 @@ export function SpaceFilesView({ orgId, orgAddress, spaceId, entries, draftFolde
             {/* The page's header stays as it was; under it the files redesign (2026-12-20, Gagan in
                 rowboat, "Linear inspired"): the crumb with the view's controls in one row, then a
                 list grouped into folders and files, in place of the tree beside a card table. */}
-            <Page label="Files" title="Files" count={liveFiles}
-                description="Docs, boards and uploads everyone in this space can open. Drop files anywhere here to upload."
-                toolbar={<>
-                    {/* At the root the title already says Files: the crumb shows only inside a folder (2026-12-20). */}
-                    {folder && <FolderCrumbs folder={folder} onOpenFolder={openFolder} dropProps={drop.props} dropOver={drop.over} />}
-                    <div className="ml-auto flex shrink-0 items-center gap-1.5">
-                        <FilesLayoutSwitch value={layout} onChange={setLayout} />
-                        {/* Kept in gallery too, so the row doesn't shift when the layout switches. */}
-                        <FilesDisplayMenu sort={sort} onSort={setSort} />
-                    </div>
-                </>}
+            {/* The prototype Gagan picked (2026-12-21): the title with the search, the view and what you
+                can add in one row; the filters under it as chips, the smart ones, a rule, then the kinds. */}
+            <Page ref={pageRef} label="Files" title="Files" count={liveFiles}
                 actions={<>
+                    <SearchField ref={searchRef} value={query} placeholder="Search files and folders" className="w-72"
+                        onChange={(e) => setQuery(e.target.value)} onClear={() => setQuery('')}
+                        trailing={!query && <Keys keys={SHORTCUTS.findInPage} />}
+                        onKeyDown={(e) => {
+                            if (e.key !== 'Enter' || !matches[0]?.entry) return
+                            e.preventDefault()
+                            openEntry(matches[0].entry.id)
+                        }} />
+                    <Segmented label="Show files as" iconOnly value={layout} onChange={setLayout} options={[
+                        { value: 'gallery', label: 'Gallery', icon: LayoutGrid },
+                        { value: 'list', label: 'List', icon: ListIcon },
+                    ]} />
                     <DropdownMenu>
                         <DropdownMenuTrigger asChild disabled={!writable}>
                             <IconButton size="lg" label="Files options">
@@ -190,16 +303,16 @@ export function SpaceFilesView({ orgId, orgAddress, spaceId, entries, draftFolde
                             </DropdownMenuItem>
                         </DropdownMenuContent>
                     </DropdownMenu>
+                    <Button variant="outline" size="sm" disabled={!writable} onClick={() => uploadInputRef.current?.click()}>
+                        <Upload /> Upload
+                    </Button>
                     <DropdownMenu>
                         <DropdownMenuTrigger asChild disabled={!writable}>
-                            <Button size="sm" aria-label="Add to files" tooltip="New file, folder, board, todo list, or upload">
-                                <Plus className="size-4" /> New
+                            <Button size="sm" aria-label="Add to files" tooltip="New file, folder, board or todo list">
+                                <Plus /> New
                             </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
-                            <DropdownMenuItem onClick={() => uploadInputRef.current?.click()}>
-                                <Upload className="size-3.5 mr-2" /> Upload files…
-                            </DropdownMenuItem>
                             <DropdownMenuItem onClick={() => startCreate('file')}>
                                 <FileText className="size-3.5 mr-2" /> New file
                             </DropdownMenuItem>
@@ -214,6 +327,42 @@ export function SpaceFilesView({ orgId, orgAddress, spaceId, entries, draftFolde
                             </DropdownMenuItem>
                         </DropdownMenuContent>
                     </DropdownMenu>
+                </>}
+                toolbar={<>
+                    {/* One filter at a time; a second click on it goes back to All. */}
+                    <div role="group" aria-label="Filter files" className="flex flex-wrap items-center gap-2">
+                        {SMART_FILTERS.map((f) => {
+                            const Icon = f.value === 'recent' ? Clock : f.value === 'agents' ? Sparkles : f.value === 'pinned' ? Pin : null
+                            return (
+                                <Button key={f.value} pill size="sm" variant={filter === f.value ? 'default' : 'outline'} aria-pressed={filter === f.value}
+                                    onClick={() => setFilter(filter === f.value || f.value === 'all' ? 'all' : f.value)}>
+                                    {Icon && <Icon />}
+                                    {f.label}
+                                    {f.value === 'unread' && unreadCount > 0 && <Badge variant="info" size="sm" pill>{unreadCount}</Badge>}
+                                </Button>
+                            )
+                        })}
+                        <span aria-hidden className="mx-1 h-5 w-px bg-border" />
+                        {KIND_FILTERS.map((f) => (
+                            <Button key={f.value} pill size="sm" variant={filter === f.value ? 'default' : 'secondary'} aria-pressed={filter === f.value}
+                                onClick={() => setFilter(filter === f.value ? 'all' : f.value)}>
+                                {f.label}
+                            </Button>
+                        ))}
+                    </div>
+                    {layout === 'list' && !searching && (
+                        <div className="ml-auto shrink-0"><FilesGroupSwitch value={group} onChange={setGroup} /></div>
+                    )}
+                </>}
+                footer={<>
+                    <KeyHints hints={[
+                        { keys: layout === 'gallery' ? ['Left', 'Right', 'Up', 'Down'] : ['Up', 'Down'], label: 'Navigate' },
+                        ...(layout === 'list' ? [{ keys: ['Left', 'Right'], label: 'Fold' }] : []),
+                        { keys: ['Enter'], label: 'Open' },
+                        { keys: SHORTCUTS.findInPage, label: 'Search' },
+                        { keys: ['V'], label: layout === 'gallery' ? 'List view' : 'Gallery view' },
+                    ]} />
+                    <span className="ml-auto shrink-0 tabular-nums">{flat && searching ? `${matches.length} of ${liveFiles} files` : liveFiles === 1 ? '1 file' : `${liveFiles} files`}</span>
                 </>}>
                 <FileListContextMenu actions={writable ? [
                     { label: 'New file', onSelect: () => startCreate('file') },
@@ -222,7 +371,7 @@ export function SpaceFilesView({ orgId, orgAddress, spaceId, entries, draftFolde
                     { label: 'New todo list', onSelect: () => startCreate('todo') },
                     { label: 'Upload files…', onSelect: () => uploadInputRef.current?.click() },
                 ] : []}>
-                    <div className="flex min-w-0 flex-1 flex-col">
+                    <div ref={bodyRef} className="flex min-w-0 flex-1 flex-col">
                         {creating && (
                             <div className="flex shrink-0 items-center gap-2.5 border-b border-border py-1.5">
                                 <CreateIcon className="size-4 shrink-0 text-muted-foreground" />
@@ -244,13 +393,21 @@ export function SpaceFilesView({ orgId, orgAddress, spaceId, entries, draftFolde
                                 </IconButton>
                             </div>
                         )}
-                        {items.length === 0 ? <EmptyFolder folder={folder} />
+                        {/* At the root the title already says Files: the crumb shows only inside a folder (2026-12-20). */}
+                        {folder && (
+                            <div className="flex shrink-0 items-center pb-3">
+                                <FolderCrumbs folder={folder} onOpenFolder={openFolder} dropProps={drop.props} dropOver={drop.over} />
+                            </div>
+                        )}
+                        {(flat ? matches.length === 0 : items.length === 0) ? <EmptyFolder folder={folder} filtered={searching} />
                             : layout === 'gallery' ? (
-                                <FilesGallery items={items} entries={entries} memberNames={memberNames}
+                                <FilesGallery folder={folder} sections={sections} entries={entries} draftFolders={draftFolders} memberNames={memberNames}
                                     unreadAssetIds={unreadAssetIds} actions={actions} />
                             ) : (
-                                <FilesList items={items} entries={entries} memberNames={memberNames}
-                                    unreadAssetIds={unreadAssetIds} actions={actions} />
+                                <FilesList folder={folder} sections={sections} entries={entries} draftFolders={draftFolders}
+                                    sort={sort} onSort={setSort} expanded={expanded} onToggle={toggleFolder}
+                                    memberNames={memberNames} unreadAssetIds={unreadAssetIds} actions={actions} now={now}
+                                    onUpload={() => uploadInputRef.current?.click()} />
                             )}
                     </div>
                 </FileListContextMenu>

@@ -161,10 +161,15 @@ export class SpacesLive {
     else this.ensureConnected();
   }
 
-  presence(spaceId: string, state: PresenceState, threadRootId?: string): void {
+  presence(spaceId: string, state: PresenceState, threadRootId?: string, assetId?: string): void {
     if (this.ws?.readyState === this.WebSocketImpl.OPEN) {
       this.ws.send(
-        JSON.stringify({ kind: 'presence', spaceId, state, ...(threadRootId !== undefined ? { threadRootId } : {}) }),
+        JSON.stringify({
+          kind: 'presence', spaceId, state,
+          ...(threadRootId !== undefined ? { threadRootId } : {}),
+          // The file open in front of the member (2026-12-21, "viewing" in a file's bar).
+          ...(assetId !== undefined ? { assetId } : {}),
+        }),
       );
     } else {
       // The frame itself is droppable (senders renew), but wanting to send is

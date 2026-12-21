@@ -294,6 +294,7 @@ const HISTORICAL_KEY_ORDER = [
     "move_asset",
     "delete_asset",
     "restore_asset",
+    "pin_asset",
     "asset_history",
     "diff",
     "set_space_graph",
@@ -475,6 +476,8 @@ describe("BuiltinTools permission audit", () => {
             move_asset: "prompt",
             delete_asset: "prompt",
             restore_asset: "prompt",
+            // Pinning changes what the whole space sees at the top of Files (2026-12-21).
+            pin_asset: "prompt",
             "spaces-upload-blob": "prompt",
             // Local: a scheduled send still lands in front of the team.
             schedule_message: "prompt",

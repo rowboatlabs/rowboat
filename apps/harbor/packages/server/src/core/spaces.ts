@@ -907,6 +907,7 @@ export class Spaces {
     spaceId: string,
     state: PresenceState,
     threadRootId?: string,
+    assetId?: string,
   ): Promise<void> {
     await this.k.requireMember(ctx, spaceId);
     this.k.hub.publish(spaceId, {
@@ -915,6 +916,7 @@ export class Spaces {
       memberId: ctx.memberId,
       state,
       ...(threadRootId !== undefined ? { threadRootId } : {}),
+      ...(assetId !== undefined ? { assetId } : {}),
       at: this.k.now(),
     });
   }
