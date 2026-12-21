@@ -3363,18 +3363,35 @@ export const ipcSchemas = {
       suggestions: z.array(z.string()),
     }),
   },
-  // Full-model save from the renderer. Core re-normalizes keys and merges
-  // against disk so receipts that landed after the renderer's last read
-  // survive stale saves.
-  'todo:save': {
+  // Targeted edits by item id (2026-12-21, sprint T2). They replaced
+  // todo:save, which sent the whole list on every edit.
+  'todo:update': {
     req: z.object({
-      list: TodoListSchema,
+      key: z.string(),
+      // Line text; its trailing tokens set due/snooze/priority and a
+      // missing token clears that field.
+      text: z.string().optional(),
+      due: z.string().nullable().optional(),
+      snoozeUntil: z.string().nullable().optional(),
+      priority: z.union([z.literal(1), z.literal(2), z.literal(3)]).nullable().optional(),
     }),
     res: z.object({
       success: z.boolean(),
-      list: TodoListSchema.optional(),
+      item: TodoItemSchema.optional(),
       error: z.string().optional(),
     }),
+  },
+  'todo:toggle': {
+    req: z.object({ key: z.string(), checked: z.boolean() }),
+    res: z.object({ success: z.boolean(), error: z.string().optional() }),
+  },
+  'todo:remove': {
+    req: z.object({ key: z.string() }),
+    res: z.object({ success: z.boolean(), error: z.string().optional() }),
+  },
+  'todo:move': {
+    req: z.object({ key: z.string(), targetKey: z.string(), position: z.enum(['before', 'after']) }),
+    res: z.object({ success: z.boolean(), error: z.string().optional() }),
   },
   'todo:addItem': {
     req: z.object({

@@ -341,8 +341,21 @@ async function readRaw(): Promise<string> {
     }
 }
 
+/** What this process last wrote to todo.md, newest last — so the file
+ * watcher can tell its own writes from a hand edit (2026-12-21, sprint T2). */
+const recentWrites: string[] = [];
+
+/** True when `markdown` is one of the last few things core wrote. */
+export function isOwnTodoWrite(markdown: string): boolean {
+    return recentWrites.includes(markdown);
+}
+
+export const TODO_FILE_PATH = TODO_PATH;
+
 async function writeRaw(markdown: string): Promise<void> {
     ensureDirs();
+    recentWrites.push(markdown);
+    if (recentWrites.length > 8) recentWrites.shift();
     await fs.writeFile(TODO_PATH, markdown, 'utf-8');
 }
 
@@ -392,55 +405,6 @@ export async function readTodo(): Promise<TodoList> {
 
 const receiptId = (r: TodoReceipt) => serializeReceipt(r, '');
 
-/**
- * Full-model save from the renderer. Merges against disk so a receipt that
- * landed after the renderer's last read is never lost: receipts are unioned
- * per item (top-level and sub), and an item the agent just checked stays
- * checked if the incoming copy predates its receipts. Items are matched by
- * id, so an edited line keeps its receipts and thread.
- */
-export async function saveTodo(incoming: TodoList): Promise<TodoList> {
-    return withTodoLock(async () => {
-        for (const { item } of walkItems(incoming)) liftTokens(item);
-        const migrated = ensureIds(incoming);
-        const disk = await readListLocked();
-        const diskByKey = new Map<string, TodoItem>();
-        for (const { item } of walkItems(disk)) {
-            if (!diskByKey.has(item.key)) diskByKey.set(item.key, item);
-        }
-        for (const { item } of walkItems(incoming)) {
-            const onDisk = diskByKey.get(item.key);
-            if (!onDisk) continue;
-            const have = new Set(item.receipts.map(receiptId));
-            const missing = onDisk.receipts.filter(r => !have.has(receiptId(r)));
-            if (missing.length > 0) {
-                item.receipts = [...item.receipts, ...missing];
-                // The incoming copy predates these receipts — the agent's
-                // completion check-off wins over the stale unchecked box.
-                if (onDisk.checked && !item.checked) item.checked = true;
-            }
-        }
-        await writeRaw(serializeTodoFile(incoming));
-        await migrateSessions(migrated);
-        return incoming;
-    });
-}
-
-/**
- * Tokens typed at the end of an item's text become its fields. An inline
- * edit sends the tokens in the text and the fields cleared, so a token the
- * user deleted clears its field. A typed id comment or planner marker is
- * dropped from the text; neither is set by typing.
- */
-function liftTokens(item: TodoItem): void {
-    const meta = parseLineMeta(item.text);
-    if (meta.text === item.text.trim() && !meta.due && !meta.snoozeUntil && !meta.priority) return;
-    item.text = meta.text;
-    if (meta.due) item.due = meta.due;
-    if (meta.snoozeUntil) item.snoozeUntil = meta.snoozeUntil;
-    if (meta.priority) item.priority = meta.priority;
-}
-
 /** A new item from typed text; trailing tokens become its fields. */
 function itemFromText(text: string): TodoItem {
     const meta = parseLineMeta(text.replace(/\s+/g, ' ').trim());
@@ -449,9 +413,11 @@ function itemFromText(text: string): TodoItem {
     return item;
 }
 
-/** Append one task line to the end of the list. */
-export async function addItem(text: string, opts?: { proposed?: boolean }): Promise<TodoItem> {
+/** Append one task line to the end of the list. `links` (attachments) go
+ * after the sentence, before the tokens, so a typed `due:` still counts. */
+export async function addItem(text: string, opts?: { proposed?: boolean; links?: TodoLink[] }): Promise<TodoItem> {
     const item = itemFromText(text);
+    if (opts?.links && opts.links.length > 0) item.text = `${item.text} ${linksToText(opts.links)}`;
     if (opts?.proposed) item.proposed = true;
     await withTodoLock(async () => {
         const list = await readListLocked();
@@ -532,6 +498,126 @@ export async function setChecked(key: string, checked: boolean): Promise<boolean
             found.item.checked = checked;
             await writeRaw(serializeTodoFile(list));
         }
+        return true;
+    });
+}
+
+// ---------------------------------------------------------------------------
+// Targeted edits from the renderer, one item at a time by id (2026-12-21,
+// sprint T2). They replaced saveTodo, which took the whole list on every
+// committed edit: each reads, changes one item and writes under
+// the lock, so a receipt the agent lands meanwhile is never overwritten.
+// ---------------------------------------------------------------------------
+
+export type TodoPatch = {
+    /** New line text. Tokens at its end set due/snooze/priority, and a
+     * token missing from it clears that field — the inline edit sends
+     * the tokens as text. */
+    text?: string;
+    due?: string | null;
+    snoozeUntil?: string | null;
+    priority?: TodoPriority | null;
+};
+
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Change one item's text and/or metadata. Returns the item, or null when
+ * it no longer exists. Throws on a malformed date. */
+export async function updateItem(key: string, patch: TodoPatch): Promise<TodoItem | null> {
+    for (const field of ['due', 'snoozeUntil'] as const) {
+        const v = patch[field];
+        if (typeof v === 'string' && !DAY_RE.test(v)) throw new Error(`${field} must be YYYY-MM-DD`);
+    }
+    return withTodoLock(async () => {
+        const list = await readListLocked();
+        const found = resolveLocked(list, key);
+        if (!found) return null;
+        const { item } = found;
+        if (patch.text !== undefined) {
+            const meta = parseLineMeta(patch.text.replace(/\s+/g, ' ').trim());
+            if (!meta.text) throw new Error('text is empty — remove the item instead');
+            item.text = meta.text;
+            item.delegated = isDelegated(meta.text);
+            item.due = meta.due;
+            item.snoozeUntil = meta.snoozeUntil;
+            item.priority = meta.priority;
+        }
+        if (patch.due !== undefined) item.due = patch.due ?? undefined;
+        if (patch.snoozeUntil !== undefined) item.snoozeUntil = patch.snoozeUntil ?? undefined;
+        if (patch.priority !== undefined) item.priority = patch.priority ?? undefined;
+        for (const field of ['due', 'snoozeUntil', 'priority'] as const) {
+            if (item[field] === undefined) delete item[field];
+        }
+        await writeRaw(serializeTodoFile(list));
+        return item;
+    });
+}
+
+/** Check or uncheck an item. A top-level item carries its steps both ways,
+ * as the list's checkbox always has. (setChecked, for the agent, touches
+ * only the one line.) */
+export async function toggleItem(key: string, checked: boolean): Promise<TodoItem | null> {
+    return withTodoLock(async () => {
+        const list = await readListLocked();
+        const found = resolveLocked(list, key);
+        if (!found) return null;
+        found.item.checked = checked;
+        if (!found.parent) for (const child of found.item.children) child.checked = checked;
+        await writeRaw(serializeTodoFile(list));
+        return found.item;
+    });
+}
+
+/** Delete one line outright (clearing its text in the list). Dismiss is
+ * the archive-first way out; this mirrors the old save, which dropped the
+ * line. A parent goes with its steps. */
+export async function removeItem(key: string): Promise<boolean> {
+    return withTodoLock(async () => {
+        const list = await readListLocked();
+        const found = resolveLocked(list, key);
+        if (!found) return false;
+        if (found.parent) {
+            found.parent.children = found.parent.children.filter(c => c !== found.item);
+        } else {
+            list.blocks = list.blocks.filter(b => !(b.kind === 'item' && b.item === found.item));
+        }
+        await writeRaw(serializeTodoFile(list));
+        return true;
+    });
+}
+
+/**
+ * Move an item next to another: `before` or `after` `targetKey`. Top-level
+ * items move among top-level items, keeping the raw lines (headings,
+ * notes) where they are. A step moves among steps, into another parent
+ * when the target is there, or out to the top level when the target is a
+ * top-level item. A parent never becomes a step (steps are one level).
+ */
+export async function moveItem(key: string, targetKey: string, position: 'before' | 'after'): Promise<boolean> {
+    return withTodoLock(async () => {
+        const list = await readListLocked();
+        const found = resolveLocked(list, key);
+        const target = resolveLocked(list, targetKey);
+        if (!found || !target || found.item === target.item) return false;
+        if (!found.parent && target.parent) return false;
+        if (target.parent === found.item) return false;
+
+        // Take the item out.
+        if (found.parent) {
+            found.parent.children = found.parent.children.filter(c => c !== found.item);
+        } else {
+            list.blocks = list.blocks.filter(b => !(b.kind === 'item' && b.item === found.item));
+        }
+        // Put it back beside the target.
+        if (target.parent) {
+            const siblings = target.parent.children;
+            const at = siblings.indexOf(target.item);
+            siblings.splice(position === 'before' ? at : at + 1, 0, found.item);
+        } else {
+            const at = list.blocks.findIndex(b => b.kind === 'item' && b.item === target.item);
+            list.blocks.splice(position === 'before' ? at : at + 1, 0, { kind: 'item', item: found.item });
+        }
+        await writeRaw(serializeTodoFile(list));
         return true;
     });
 }

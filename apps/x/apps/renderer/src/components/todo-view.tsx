@@ -1079,8 +1079,12 @@ export function TodoView({ onOpenNote, onOpenInChat, onFocusComposer, composer, 
   }, [])
 
   const blocksRef = useRef<TodoBlock[] | null>(null)
-  const dirtyRef = useRef(false)
-  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // Edits go to core one item at a time, in order (2026-12-21, sprint T2:
+  // they replaced a debounced save of the whole list). The screen changes
+  // at once; each op follows on the queue.
+  const opQueueRef = useRef<Promise<void>>(Promise.resolve())
+  const pendingOpsRef = useRef(0)
+  const refetchWantedRef = useRef(false)
 
   const adopt = (list: TodoList) => {
     blocksRef.current = list.blocks
@@ -1088,8 +1092,12 @@ export function TodoView({ onOpenNote, onOpenInChat, onFocusComposer, composer, 
   }
 
   const refetch = useCallback(async () => {
-    // Local edits win — the save round-trip merges and re-adopts.
-    if (dirtyRef.current) return
+    // Local edits win: while an edit is on its way to disk, the list on
+    // disk is older than the screen. Catch up once the queue drains.
+    if (pendingOpsRef.current > 0) {
+      refetchWantedRef.current = true
+      return
+    }
     const res = await window.ipc.invoke('todo:get', null)
     adopt(res.list)
     setRunning(new Set(res.running))
@@ -1115,28 +1123,38 @@ export function TodoView({ onOpenNote, onOpenInChat, onFocusComposer, composer, 
     setConversations(Object.fromEntries(fetched))
   }, [])
 
-  const saveNow = useCallback(async () => {
-    if (!dirtyRef.current || !blocksRef.current) return
-    dirtyRef.current = false
-    try {
-      const res = await window.ipc.invoke('todo:save', { list: { blocks: blocksRef.current } })
-      if (res.success && res.list && !dirtyRef.current) adopt(res.list)
-    } catch (err) {
-      // Still dirty: the next edit tries again.
-      dirtyRef.current = true
-      sayFailed('Could not save your to-dos', err)
-    }
-  }, [])
-  const saveNowRef = useRef(saveNow)
-  useEffect(() => { saveNowRef.current = saveNow }, [saveNow])
+  const refetchRef = useRef(refetch)
+  useEffect(() => { refetchRef.current = refetch }, [refetch])
 
-  const mutate = useCallback((next: TodoBlock[]) => {
-    blocksRef.current = next
-    setBlocks(next)
-    dirtyRef.current = true
-    if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
-    saveTimerRef.current = setTimeout(() => void saveNowRef.current(), 600)
+  /** Show `next` now and send `op` after the ops before it. A failed op
+   * says so and reloads the list from disk. */
+  const enqueueOp = useCallback((next: TodoBlock[] | null, op: () => Promise<{ success: boolean; error?: string }>): Promise<void> => {
+    if (next) {
+      blocksRef.current = next
+      setBlocks(next)
+    }
+    pendingOpsRef.current += 1
+    const run = opQueueRef.current.then(async () => {
+      try {
+        const res = await op()
+        if (!res.success) throw new Error(res.error ?? 'Unknown error')
+      } catch (err) {
+        sayFailed('Could not save your to-do', err)
+        refetchWantedRef.current = true
+      } finally {
+        pendingOpsRef.current -= 1
+        if (pendingOpsRef.current === 0 && refetchWantedRef.current) {
+          refetchWantedRef.current = false
+          void refetchRef.current()
+        }
+      }
+    })
+    opQueueRef.current = run
+    return run
   }, [])
+
+  /** Resolves once every edit sent so far has reached disk. */
+  const settleOps = useCallback(() => opQueueRef.current, [])
 
   useEffect(() => {
     void refetch()
@@ -1230,12 +1248,6 @@ export function TodoView({ onOpenNote, onOpenInChat, onFocusComposer, composer, 
     }
     window.addEventListener('blur', markSeen)
     return () => window.removeEventListener('blur', markSeen)
-  }, [])
-
-  // Flush pending edits when the view unmounts
-  useEffect(() => () => {
-    if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
-    if (dirtyRef.current) void saveNowRef.current()
   }, [])
 
   // Home's quick keys, inert while typing: N lands in the add-row, C in the
@@ -1361,20 +1373,20 @@ export function TodoView({ onOpenNote, onOpenInChat, onFocusComposer, composer, 
 
   const addItem = useCallback(async (text: string) => {
     // Flush edits first so the appended line lands on the saved file.
-    if (dirtyRef.current) await saveNowRef.current()
+    await settleOps()
     await window.ipc.invoke('todo:addItem', { text, run: mentionsRowboat(text) })
     await refetch()
-  }, [refetch])
+  }, [refetch, settleOps])
 
   const clearCompleted = useCallback(async () => {
-    if (dirtyRef.current) await saveNowRef.current()
+    await settleOps()
     await window.ipc.invoke('todo:clearCompleted', null)
     await refetch()
-  }, [refetch])
+  }, [refetch, settleOps])
 
   const dismissKey = useCallback(async (key: string) => {
     // Flush edits so the archived copy matches the screen.
-    if (dirtyRef.current) await saveNowRef.current()
+    await settleOps()
     const itemText = (() => {
       for (const b of blocksRef.current ?? []) {
         if (b.kind !== 'item') continue
@@ -1400,28 +1412,36 @@ export function TodoView({ onOpenNote, onOpenInChat, onFocusComposer, composer, 
         },
       })
     }
-  }, [refetch])
+  }, [refetch, settleOps])
 
   const addSub = useCallback(async (parentKey: string, text: string) => {
     // The composer stays open — Enter lands this step with the cursor
     // already on the next one (bullet-list muscle memory); Escape ends it.
-    if (dirtyRef.current) await saveNowRef.current()
+    await settleOps()
     await window.ipc.invoke('todo:addSubItem', { parentKey, text, run: mentionsRowboat(text) })
     await refetch()
-  }, [refetch])
+  }, [refetch, settleOps])
 
-  // Apply a change to one sub-item (null = remove the row).
-  const updateChild = useCallback((index: number, ci: number, updater: (c: TodoItem) => TodoItem | null) => {
+  // The screen after a change to one sub-item (null = remove the row).
+  const withChild = useCallback((index: number, ci: number, updater: (c: TodoItem) => TodoItem | null): TodoBlock[] | null => {
     const next = [...blocksRef.current!]
     const blk = next[index]
-    if (blk.kind !== 'item') return
+    if (blk.kind !== 'item') return null
     const children = [...blk.item.children]
     const updated = updater(children[ci])
     if (updated === null) children.splice(ci, 1)
     else children[ci] = updated
     next[index] = { kind: 'item', item: { ...blk.item, children } }
-    mutate(next)
-  }, [mutate])
+    return next
+  }, [])
+
+  /** Rename an item; the text's trailing tokens set its fields. Typing
+   * @rowboat into a line is the go signal, once the text is on disk. */
+  const commitText = useCallback((next: TodoBlock[] | null, item: TodoItem, text: string) => {
+    const startsRun = !item.delegated && mentionsRowboat(text) && !item.checked
+    const sent = enqueueOp(next, () => window.ipc.invoke('todo:update', { key: item.key, text }))
+    if (startsRun) void sent.then(() => runItem(item.key))
+  }, [enqueueOp, runItem])
 
   const itemBlocks = (blocks ?? []).map((b, i) => ({ block: b, index: i }))
   const hasCompleted = itemBlocks.some(({ block }) => block.kind === 'item' && block.item.checked)
@@ -1591,31 +1611,26 @@ export function TodoView({ onOpenNote, onOpenInChat, onFocusComposer, composer, 
                     onToggle={(checked) => {
                       const next = [...blocksRef.current!]
                       // The parent carries its steps, both ways: checking it
-                      // completes them, unchecking reopens them.
+                      // completes them, unchecking reopens them (core does
+                      // the same in toggleItem).
                       next[index] = {
                         kind: 'item',
                         item: { ...item, checked, children: item.children.map((c) => (c.checked === checked ? c : { ...c, checked })) },
                       }
-                      mutate(next)
+                      void enqueueOp(next, () => window.ipc.invoke('todo:toggle', { key: item.key, checked }))
                     }}
                     onCommitText={(text) => {
                       const next = [...blocksRef.current!]
                       if (text === '') {
                         next.splice(index, 1)
-                        mutate(next)
+                        void enqueueOp(next, () => window.ipc.invoke('todo:remove', { key: item.key }))
                         return
                       }
-                      const wasDelegated = item.delegated
                       // The key is the item's id: an edit keeps its thread
                       // (2026-12-21, sprint T1). The draft carries the
                       // tokens, so core sets the fields back from the text.
-                      const updated: TodoItem = { ...withoutTokens(item), text, delegated: mentionsRowboat(text) }
-                      next[index] = { kind: 'item', item: updated }
-                      mutate(next)
-                      // Typing @rowboat into a line is the go signal.
-                      if (!wasDelegated && updated.delegated && !updated.checked) {
-                        void saveNowRef.current().then(() => runItem(updated.key))
-                      }
+                      next[index] = { kind: 'item', item: { ...withoutTokens(item), text, delegated: mentionsRowboat(text) } }
+                      commitText(next, item, text)
                     }}
                     onDismiss={() => void dismissKey(item.key)}
                     onRun={() => runItem(item.key)}
@@ -1652,17 +1667,16 @@ export function TodoView({ onOpenNote, onOpenInChat, onFocusComposer, composer, 
                             }}
                             isRunning={running.has(child.key)}
                             needsApproval={needsApproval[child.key] ?? null}
-                            onToggle={(checked) => updateChild(index, ci, (c) => ({ ...c, checked }))}
+                            onToggle={(checked) => void enqueueOp(
+                              withChild(index, ci, (c) => ({ ...c, checked })),
+                              () => window.ipc.invoke('todo:toggle', { key: child.key, checked }),
+                            )}
                             onCommitText={(text) => {
                               if (text === '') {
-                                updateChild(index, ci, () => null)
+                                void enqueueOp(withChild(index, ci, () => null), () => window.ipc.invoke('todo:remove', { key: child.key }))
                                 return
                               }
-                              const wasDelegated = child.delegated
-                              updateChild(index, ci, (c) => ({ ...withoutTokens(c), text, delegated: mentionsRowboat(text) }))
-                              if (!wasDelegated && mentionsRowboat(text) && !child.checked) {
-                                void saveNowRef.current().then(() => runItem(child.key))
-                              }
+                              commitText(withChild(index, ci, (c) => ({ ...withoutTokens(c), text, delegated: mentionsRowboat(text) })), child, text)
                             }}
                             onDismiss={() => void dismissKey(child.key)}
                             onRun={() => runItem(child.key)}
@@ -1775,7 +1789,7 @@ export function TodoView({ onOpenNote, onOpenInChat, onFocusComposer, composer, 
               onOpenNote={onOpenNote}
               onRestore={(entry) => {
                 void (async () => {
-                  if (dirtyRef.current) await saveNowRef.current()
+                  await settleOps()
                   await window.ipc.invoke('todo:restore', { month: entry.month, blockIndex: entry.blockIndex, key: entry.item.key })
                   await refetch()
                 })()

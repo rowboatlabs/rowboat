@@ -198,7 +198,10 @@ import { findItem as findTodoItem } from '@x/core/dist/todo/fileops.js';
 import { todoBus } from '@x/core/dist/todo/bus.js';
 import {
   readTodo,
-  saveTodo,
+  updateItem as updateTodoItem,
+  toggleItem as toggleTodoItem,
+  removeItem as removeTodoItem,
+  moveItem as moveTodoItem,
   addItem as addTodoItem,
   addSubItem as addTodoSubItem,
   clearCompleted as clearTodoCompleted,
@@ -3055,10 +3058,43 @@ export function setupIpcHandlers() {
     'todo:setPlanner': async (_event, args) => {
       return setPlannerConfig(args);
     },
-    'todo:save': async (_event, args) => {
+    'todo:update': async (_event, args) => {
       try {
-        const list = await saveTodo(args.list);
-        return { success: true, list };
+        const { key, ...patch } = args;
+        const item = await updateTodoItem(key, patch);
+        if (!item) return { success: false, error: 'Item not found' };
+        todoBus.publish({ type: 'list_changed' });
+        return { success: true, item };
+      } catch (err) {
+        return { success: false, error: err instanceof Error ? err.message : String(err) };
+      }
+    },
+    'todo:toggle': async (_event, args) => {
+      try {
+        const item = await toggleTodoItem(args.key, args.checked);
+        if (!item) return { success: false, error: 'Item not found' };
+        todoBus.publish({ type: 'list_changed' });
+        return { success: true };
+      } catch (err) {
+        return { success: false, error: err instanceof Error ? err.message : String(err) };
+      }
+    },
+    'todo:remove': async (_event, args) => {
+      try {
+        const ok = await removeTodoItem(args.key);
+        if (!ok) return { success: false, error: 'Item not found' };
+        todoBus.publish({ type: 'list_changed' });
+        return { success: true };
+      } catch (err) {
+        return { success: false, error: err instanceof Error ? err.message : String(err) };
+      }
+    },
+    'todo:move': async (_event, args) => {
+      try {
+        const ok = await moveTodoItem(args.key, args.targetKey, args.position);
+        if (!ok) return { success: false, error: 'Cannot move there' };
+        todoBus.publish({ type: 'list_changed' });
+        return { success: true };
       } catch (err) {
         return { success: false, error: err instanceof Error ? err.message : String(err) };
       }
@@ -3066,8 +3102,8 @@ export function setupIpcHandlers() {
     'todo:addItem': async (_event, args) => {
       try {
         const links = await importTodoAttachments(args.attachments ?? []);
-        const text = links.length > 0 ? `${args.text} ${todoLinksToText(links)}` : args.text;
-        const item = await addTodoItem(text);
+        // Links go before the text's trailing tokens (sprint T2).
+        const item = await addTodoItem(args.text, { links });
         if (args.run || item.delegated) {
           void runTodoItem(item.key, undefined, { model: args.model, autoPermission: args.permissionMode !== 'manual', code: args.code }).catch(() => {});
         }
