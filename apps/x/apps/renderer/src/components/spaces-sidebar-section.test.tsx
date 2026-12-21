@@ -206,24 +206,28 @@ describe('the chat list', () => {
         nav()
         fireEvent.click(screen.getAllByRole('button', { name: /^New space$/ })[0])
         const dialog = screen.getByRole('dialog', { name: 'Create a space' })
+        // Step 1 is the name alone (2026-12-21, Slack's steps); kind and visibility follow.
+        fireEvent.change(within(dialog).getByRole('textbox', { name: 'Name' }), { target: { value: 'growth' } })
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Next' }))
         expect(within(dialog).getByRole('radio', { name: /^Regular/ })).toBeChecked()
-        fireEvent.change(within(dialog).getByPlaceholderText('Space name'), { target: { value: 'growth' } })
         fireEvent.click(within(dialog).getByRole('radio', { name: /^Autonomous/ }))
         // No DRI is asked for: the space's own agent runs it, and it is changed later in the space's settings.
         expect(within(dialog).queryByRole('button', { name: 'DRI' })).toBeNull()
         expect(dialog).toHaveTextContent('This will create growth agent as the manager for this autonomous space')
         expect(within(dialog).getByLabelText('Charter')).toBeInTheDocument()
         expect(within(dialog).getByRole('combobox', { name: 'Reports to' })).toHaveValue('')
-        expect(within(dialog).getByRole('button', { name: 'Create autonomous space' })).toBeEnabled()
+        expect(within(dialog).getByRole('button', { name: 'Create' })).toBeEnabled()
         cleanup()
         // Anyone makes one; only an admin says what it reports to.
         permissions.role = 'member'
         nav()
         fireEvent.click(screen.getAllByRole('button', { name: /^New space$/ })[0])
         const theirs = screen.getByRole('dialog', { name: 'Create a space' })
-        fireEvent.change(within(theirs).getByPlaceholderText('Space name'), { target: { value: 'growth' } })
+        // Step 1 is the name alone (2026-12-21, Slack's steps); kind and visibility follow.
+        fireEvent.change(within(theirs).getByRole('textbox', { name: 'Name' }), { target: { value: 'growth' } })
+        fireEvent.click(within(theirs).getByRole('button', { name: 'Next' }))
         fireEvent.click(within(theirs).getByRole('radio', { name: /^Autonomous/ }))
-        expect(within(theirs).getByRole('button', { name: 'Create autonomous space' })).toBeEnabled()
+        expect(within(theirs).getByRole('button', { name: 'Create' })).toBeEnabled()
         expect(within(theirs).queryByRole('combobox', { name: 'Reports to' })).toBeNull()
     })
 

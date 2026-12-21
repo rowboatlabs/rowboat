@@ -6,7 +6,7 @@ import { defaultSpaceAgentName } from '@x/shared/dist/spaces.js'
 import { Button, IconButton, TextButton } from '@/components/kit/button'
 import { Card } from '@/components/kit/card'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/kit/dialog'
-import { NativeSelect, Radio } from '@/components/kit/input'
+import { Input, NativeSelect, Radio } from '@/components/kit/input'
 import { SearchField } from '@/components/kit/search-field'
 import { AgentBadge, MemberAvatar } from '@/components/spaces/atoms'
 import { refreshMembers, useOrgRoster } from '@/hooks/use-space-members'
@@ -158,11 +158,12 @@ export function NewSpaceDialog({ org, open, onOpenChange, selfIsAdmin = false, i
                             {step === 'name' ? (
                                 <div className="flex flex-col gap-1.5">
                                     <label htmlFor="new-space-name" className="text-base font-medium">Name</label>
-                                    {/* Slack's field: the # the space will carry, and what is left of the name's length. */}
+                                    {/* Exception: Slack's field, the # the space will carry and what is left of the name's length,
+                                        drawn as the kit's field (bg-field, a hairline on hover); the kit has no field with a prefix. */}
                                     <div className="flex h-9 items-center gap-2 rounded-md border border-transparent bg-field px-3 text-base transition-colors hover:border-input focus-within:border-ring focus-within:bg-background">
                                         <Hash aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-                                        <input id="new-space-name" autoFocus maxLength={NAME_MAX} value={name} onChange={(event) => setName(event.target.value)}
-                                            placeholder="e.g. launch-plan" className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted-foreground" />
+                                        <Input variant="bare" id="new-space-name" autoFocus maxLength={NAME_MAX} value={name} onChange={(event) => setName(event.target.value)}
+                                            placeholder="e.g. launch-plan" className="min-w-0 flex-1" />
                                         <span aria-live="polite" className="shrink-0 tabular-nums text-sm text-muted-foreground">{NAME_MAX - name.length}</span>
                                     </div>
                                     <p className="text-sm text-muted-foreground">Spaces are where people and agents work around a topic. Use a name that is easy to find and understand.</p>
@@ -301,7 +302,7 @@ function AddPeopleStep({ org, space, selfIsAdmin, onDone }: {
                         ) : shown.map((m) => {
                             const on = picked.has(m.id)
                             return (
-                                <li key={m.id} className="flex items-center gap-2 rounded-md px-1 py-1 hover:bg-accent/50">
+                                <li key={m.id} className="flex items-center gap-2 rounded-md px-1 py-1 hover:bg-accent">
                                     <MemberAvatar orgId={org.id} avatarUrl={m.avatarUrl} id={m.id} name={m.displayName} size="md" agent={m.kind === 'agent'} agentKind={m.agentKind} />
                                     <span className="min-w-0 truncate text-base">{m.displayName}</span>
                                     {m.kind === 'agent' && <AgentBadge agentKind={m.agentKind} agentConnection={m.agentConnection} />}
