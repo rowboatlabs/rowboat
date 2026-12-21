@@ -2194,6 +2194,11 @@ export const MIGRATIONS: Migration[] = [
     id: '093-asset-pins',
     statements: [`alter table assets add column pinned_at text, add column pinned_by jsonb`],
   },
+  {
+    // A Mail connection's address (2026-12-10, spec §8 The space's email address).
+    id: '094-connection-address',
+    statements: [`alter table space_connections add column address text`],
+  },
 ];
 
 /**
