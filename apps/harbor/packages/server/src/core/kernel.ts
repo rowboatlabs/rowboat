@@ -1,4 +1,4 @@
-import type { ActingMode, Attribution, Member, Membership, ServerFrame, Space, SpaceEvent } from '@rowboat/spaces-protocol';
+import type { ActingMode, Attribution, Member, Membership, OrgSettings, ServerFrame, Space, SpaceEvent } from '@rowboat/spaces-protocol';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { monotonicFactory } from 'ulid';
 import { HarborError } from '../errors.js';
@@ -81,6 +81,15 @@ export class Kernel {
   async isActiveOrgMember(ctx: ActorCtx): Promise<boolean> {
     const member = await this.store.getMember(ctx.memberId);
     return !!member && member.deactivatedAt === undefined && member.removedAt === undefined;
+  }
+
+  /**
+   * The org's settings as they hold now (2026-12-21): the stored row, and the
+   * email domains the org was provisioned with until an admin sets its own.
+   */
+  async orgSettings(): Promise<OrgSettings> {
+    const { allowedEmailDomains, ...rest } = await this.store.getOrgSettings();
+    return { ...rest, allowedEmailDomains: allowedEmailDomains ?? this.org.allowedEmailDomains ?? [] };
   }
 
   async requireOrgMember(ctx: ActorCtx): Promise<void> {

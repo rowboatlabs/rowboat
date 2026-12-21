@@ -227,6 +227,8 @@ One org-level role: a member is an **admin** or not. The first admin is named at
 
 The protocol has no org log. Role and removal changes reach clients as `profile_updated`, and invite policy changes as `invite_policy_changed`, telling them to refetch. Wire semantics: CONTRACT.md.
 
+*Amended 2026-12-21 (Arjun in rowboat, "a setting page for the org with all this"):* the org's settings are every org-wide choice an admin makes, on one page: who may invite, who may create spaces and who may add agents (any member, or admins only; never a guest), whether guests may be invited at all, whether a new space starts with its own agent (§8 The space agent), the email domains an invite admits (the domain rule, which an admin now changes after provisioning), the org's model key (§8) and its logo. Each defaults to what the org did before it was a choice. What a managed agent's trial may spend and how long its VM idles stay the deployment's: they are Rowboat's spend, not the org's.
+
 ### Agent members — **Decided** *(added 2026-09-29)*
 
 An agent can be a member in its own right: a team's shared coding agent, or a Hermes or OpenClaw bot someone runs. It is not a member's own agent (§8), which acts *as* its person ("Ramnique (via Rowboat)"). An agent member acts as itself, and its acts are attributed to its own id.

@@ -141,22 +141,55 @@ export function isManagedHermesPlugin(member: Member | undefined): member is Mem
 
 /**
  * Who may create invites (spec §4 Invites and Roles, built 2026-10-19): any
- * member, Slack's default, or admins only. An admin sets it.
+ * member, Slack's default, or admins only. An admin sets it. Since
+ * 2026-12-21 the same choice says who may create spaces and add agents.
  */
 export const InvitePolicy = z.enum(['members', 'admins']);
 export type InvitePolicy = z.infer<typeof InvitePolicy>;
 
-/** The org's settings any member may read and an admin sets (2026-10-19). */
+/** An org-wide "who may": anyone who isn't a guest, or admins only (2026-12-21, the org settings page). */
+export const MembersOrAdmins = InvitePolicy;
+export type MembersOrAdmins = InvitePolicy;
+
+/** An email domain an org admits, as an IdP reports it: `acme.com`, lowercase, no `@`. */
+export const EmailDomain = z.string().trim().toLowerCase().min(3).max(253)
+  .regex(/^[a-z0-9-]+(\.[a-z0-9-]+)+$/, 'a domain such as acme.com, without the @');
+
+/**
+ * The org's settings any member may read and an admin sets (2026-10-19).
+ * Since 2026-12-21 (Arjun in rowboat, "a setting page for the org with all
+ * this") they are every org-wide choice an admin makes; each has the default
+ * the org had before it was a setting, so an org nobody touched is unchanged.
+ */
 export const OrgSettings = z.object({
   invitePolicy: InvitePolicy.default('members'),
   /**
-   * Whether Ro, the built-in Jev agent, is on (spec §8 Jev, 2026-10-30): off,
-   * it tags no one and clients leave it out of their agent lists and pickers.
-   * It keeps its spaces, so on again it carries on there. Off until an admin
-   * turns it on (2026-11-03, Arjun's call).
+   * Who may join, by the email their sign-in reports, checked when an invite
+   * is accepted (spec §4, 2026-08-19). Empty = anyone with an invite. Set at
+   * provisioning; an admin changes it here since 2026-12-21.
    */
+  allowedEmailDomains: z.array(EmailDomain).max(50).default([]),
+  /** Whether a new shared space starts with its own agent (spec §8 The space agent; always, until 2026-12-21). */
+  newSpaceAgent: z.boolean().default(true),
+  /** Whether an admin may invite guests or make a person one (spec §4 Guests). Off leaves existing guests as they are. */
+  guestsAllowed: z.boolean().default(true),
+  /** Who may create spaces. A guest never may. */
+  spaceCreation: MembersOrAdmins.default('members'),
+  /** Who may add agents. A guest never may. */
+  agentCreation: MembersOrAdmins.default('members'),
 });
 export type OrgSettings = z.infer<typeof OrgSettings>;
+
+/** An admin's change to the org's settings: fields left out stay as they are (2026-12-21). */
+export const UpdateOrgSettings = z.object({
+  invitePolicy: InvitePolicy.optional(),
+  allowedEmailDomains: z.array(EmailDomain).max(50).optional(),
+  newSpaceAgent: z.boolean().optional(),
+  guestsAllowed: z.boolean().optional(),
+  spaceCreation: MembersOrAdmins.optional(),
+  agentCreation: MembersOrAdmins.optional(),
+});
+export type UpdateOrgSettings = z.infer<typeof UpdateOrgSettings>;
 
 /**
  * The org's own model key (spec §8 The space agent, 2026-12-20, Arjun: "each

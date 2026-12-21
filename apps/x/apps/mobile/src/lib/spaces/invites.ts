@@ -29,7 +29,10 @@ export function listNames(names: string[]): string {
   return names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 }
 
-const DEFAULT_SETTINGS: OrgSettings = { invitePolicy: 'members' };
+// What an org that predates a setting does (harbor OrgSettings' defaults; every field since 2026-12-21).
+const DEFAULT_SETTINGS: OrgSettings = {
+  invitePolicy: 'members', allowedEmailDomains: [], newSpaceAgent: true, guestsAllowed: true, spaceCreation: 'members', agentCreation: 'members',
+};
 
 /**
  * The org's settings, last-known first. An org that predates the route has

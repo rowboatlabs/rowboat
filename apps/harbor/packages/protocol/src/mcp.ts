@@ -16,7 +16,7 @@ import {
   ReadAssetResult,
   RestoreAssetResult,
 } from './changeset.js';
-import { Attribution, CalendarEntry, CalendarEntryId, CHART_OPS_MAX, Chart, ChartOp, ChartProposal, Task, TaskId, TaskStatus, InvitePolicy, Member, SecretName, SuperAgentResult, MemberRole, Membership, Message, OrgSettings, SessionMark, ReactionEmoji, Space, SpaceKind, SpaceVisibility, Topic, UpdateProfile } from './core.js';
+import { Attribution, CalendarEntry, CalendarEntryId, CHART_OPS_MAX, Chart, ChartOp, ChartProposal, Task, TaskId, TaskStatus, InvitePolicy, Member, SecretName, SuperAgentResult, MemberRole, Membership, Message, OrgSettings, UpdateOrgSettings, SessionMark, ReactionEmoji, Space, SpaceKind, SpaceVisibility, Topic, UpdateProfile } from './core.js';
 import { AssetId, AssetPath, BlobHash, MemberId, MessageId, SpaceId, TopicId } from './ids.js';
 import { CreateInviteResult, MAX_INVITE_SPACES } from './invite.js';
 import { Invocation, InvocationId, InvocationOptionValues, InvocationRefusal, InvocationState } from './invocation.js';
@@ -487,7 +487,10 @@ export const setMemberGuest = tool({
 
 export const getOrgSettings = tool({
   name: 'get_org_settings',
-  description: "The org's settings: invitePolicy says who may create invite links (members, or admins only).",
+  description:
+    "The org's settings: invitePolicy, spaceCreation and agentCreation say who may create invite links, spaces and " +
+    'agents (members, or admins only); allowedEmailDomains, whose sign-ins an invite admits (empty = anyone); ' +
+    'newSpaceAgent, whether a new space starts with its own agent; guestsAllowed, whether guests may be invited.',
   input: z.object({}),
   output: z.object({ settings: OrgSettings }),
 });
@@ -501,6 +504,14 @@ export const setInvitePolicy = tool({
   output: z.object({ settings: OrgSettings }),
 });
 
+export const updateOrgSettings = tool({
+  name: 'update_org_settings',
+  description:
+    "Change the org's settings (admins only): any of the fields get_org_settings returns. Fields left out stay as " +
+    'they are; unchanged values are a no-op. Only when your person asked for it.',
+  input: UpdateOrgSettings,
+  output: z.object({ settings: OrgSettings }),
+});
 
 export const leaveSpace = tool({
   name: 'leave_space',
@@ -1509,6 +1520,7 @@ export const mcpTools = [
   setMemberRole,
   getOrgSettings,
   setInvitePolicy,
+  updateOrgSettings,
   setMemberGuest,
   createInvite,
   readStream,
@@ -1594,7 +1606,7 @@ export const agentOnlyMcpToolNames: ReadonlySet<string> = new Set([createAgent.n
 export const spaceWorkWithheldToolNames: ReadonlySet<string> = new Set([
   setSpaceAgent.name, updateProfile.name, createSpace.name, deleteSpace.name, renameSpace.name, archiveSpace.name, unarchiveSpace.name,
   setSpaceVisibility.name, setDefaultSpace.name, joinSpace.name, browseSpaces.name, leaveSpace.name, openDirect.name,
-  removeOrgMember.name, setMemberRole.name, setMemberGuest.name, getOrgSettings.name, setInvitePolicy.name,
+  removeOrgMember.name, setMemberRole.name, setMemberGuest.name, getOrgSettings.name, setInvitePolicy.name, updateOrgSettings.name,
   // Naming who a space reports to is a person's, an org admin's (2026-12-18).
   setReportsTo.name,
   setSpaceGraph.name, createConnection.name, authorizeConnection.name, updateConnection.name, deleteConnection.name, markAllRead.name,

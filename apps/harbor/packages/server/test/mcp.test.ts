@@ -137,6 +137,7 @@ describe('agent face (MCP)', () => {
       'unarchive_space',
       'update_calendar_entry',
       'update_connection',
+      'update_org_settings',
       'update_profile',
       'update_task',
       'vote_poll',

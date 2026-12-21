@@ -1,5 +1,5 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
-import { CREDENTIAL_LATER_CONNECTIONS, HARBOR_RUN_CONNECTIONS, INSTANCE_CONNECTIONS, NO_CREDENTIAL_CONNECTIONS, WATCH_CONNECTION, type SignalEvent, type SignalNote, PERSONAL_ONLY_CONNECTIONS, isAgentPair, isConnectionMember, isSpaceAgent, type AgentCredential, type AgentHook, type AgentKey, type AgentKeySecret, type AgentListing, type InvocationOptionValues, type Member, type PlatformInstance, type SuperAgent } from '@rowboat/spaces-protocol';
+import { CREDENTIAL_LATER_CONNECTIONS, HARBOR_RUN_CONNECTIONS, INSTANCE_CONNECTIONS, NO_CREDENTIAL_CONNECTIONS, WATCH_CONNECTION, type SignalEvent, type SignalNote, PERSONAL_ONLY_CONNECTIONS, isAgentPair, isConnectionMember, isSpaceAgent, type AgentCredential, type AgentHook, type AgentKey, type AgentKeySecret, type AgentListing, type InvocationOptionValues, type Member, type PlatformInstance, type SuperAgent, type InvitePolicy } from '@rowboat/spaces-protocol';
 import { hashAgentKey, mintAgentKeySecret } from '../agent-keys.js';
 import { HarborError } from '../errors.js';
 import { agentsManagedBy, canAddAgent, canClearAgentHook, canCreateAgentKey, canDeleteAgent, canRenameAgent, canRevokeAgentKey, canSetAgentHook, canSetAgentPersonal, canSetAgentProfile, canSetSuperAgent, enforce, canRemoveSpaceAgent } from '../policy.js';
@@ -113,7 +113,7 @@ export class Agents {
     ctx: ActorCtx,
     input: { displayName: string; kind: string; connection: string; credential?: string; instance?: string; personal?: boolean },
   ): Promise<{ agent: Member; key: AgentKeySecret }> {
-    enforce(canAddAgent(await this.actor(ctx)));
+    enforce(canAddAgent(await this.actor(ctx), (await this.k.orgSettings()).agentCreation));
     if (!isAgentPair(input.kind, input.connection)) {
       throw new HarborError('invalid_request', `${input.kind} through ${input.connection} is not a kind of agent this Harbor knows`);
     }
@@ -237,12 +237,12 @@ export class Agents {
    * used for the call and kept nowhere.
    */
   async listSetupInstances(ctx: ActorCtx, connection: string, key: string): Promise<PlatformInstance[]> {
-    const setup = this.setupFor(await this.actor(ctx), connection);
+    const setup = this.setupFor(await this.actor(ctx), connection, (await this.k.orgSettings()).agentCreation);
     return this.onPlatform(() => setup.list(key));
   }
 
   async createSetupInstance(ctx: ActorCtx, connection: string, input: { key: string; kind: string; name: string; monthlyBudgetUsd: number; autoSleep: boolean }): Promise<PlatformInstance> {
-    const setup = this.setupFor(await this.actor(ctx), connection);
+    const setup = this.setupFor(await this.actor(ctx), connection, (await this.k.orgSettings()).agentCreation);
     if (!setup.create) throw new HarborError('invalid_request', `Rowboat can’t create one on ${connection}; pick an existing one`);
     const { key, ...rest } = input;
     return this.onPlatform(() => setup.create!(key, rest));
@@ -257,8 +257,8 @@ export class Agents {
     return this.hooks?.orgUrl();
   }
 
-  private setupFor(actor: Member, connection: string) {
-    enforce(canAddAgent(actor));
+  private setupFor(actor: Member, connection: string, policy: InvitePolicy) {
+    enforce(canAddAgent(actor, policy));
     const setup = this.hooks?.setup(connection);
     if (!setup) throw new HarborError('invalid_request', `${connection} has nothing to set up here`);
     return setup;

@@ -45,6 +45,7 @@ import {
   type OrgModel,
   type OrgModelKey,
   type OrgSettings,
+  type UpdateOrgSettings,
   type Membership,
   type StreamEvent,
   type Message,
@@ -878,6 +879,11 @@ export class SpacesClient {
   /** Set who may invite, admin only (api.ts updateOrgSettings, 2026-10-19). */
   async setInvitePolicy(invitePolicy: InvitePolicy): Promise<OrgSettings> {
     return (await this.request('PATCH', routes.updateOrgSettings.path, routes.updateOrgSettings.response, { invitePolicy })).settings;
+  }
+
+  /** Change any of the org's settings; admin only (api.ts updateOrgSettings, every org-wide choice since 2026-12-21). */
+  async updateOrgSettings(input: UpdateOrgSettings): Promise<OrgSettings> {
+    return (await this.request('PATCH', routes.updateOrgSettings.path, routes.updateOrgSettings.response, input)).settings;
   }
 
 

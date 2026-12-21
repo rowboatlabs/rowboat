@@ -57,10 +57,14 @@ export function canSelfJoin(actor: Member): Decision {
   return { code: 'forbidden', message: 'a guest joins a space by invitation: ask someone in it to add you' };
 }
 
-/** Making a space grows the org, and bills its creator for the space's agent. */
-export function canCreateSpace(actor: Member | undefined): Decision {
-  if (!actor?.guest) return null;
-  return { code: 'forbidden', message: 'a guest can’t create spaces' };
+/**
+ * Making a space grows the org, and bills its creator for the space's agent.
+ * An admin may keep it to admins (OrgSettings.spaceCreation, 2026-12-21).
+ */
+export function canCreateSpace(actor: Member | undefined, policy: InvitePolicy = 'members'): Decision {
+  if (actor?.guest) return { code: 'forbidden', message: 'a guest can’t create spaces' };
+  if (policy === 'admins' && actor?.role !== 'admin') return { code: 'forbidden', message: 'only an admin can create spaces in this org' };
+  return null;
 }
 
 /** Who is in a space is its members' to decide, not a guest's: a guest can leave, and add nobody. */
@@ -87,8 +91,10 @@ export function canUseChart(actor: Member | undefined): Decision {
 }
 
 /** Inviting a guest is an admin's act (spec §4 Invites, 2026-09-22), and names the spaces: a guest has no others. */
-export function canInviteGuest(actor: Member, spaces: number): Decision {
+export function canInviteGuest(actor: Member, spaces: number, guestsAllowed = true): Decision {
   if (actor.role !== 'admin') return { code: 'forbidden', message: 'only an admin can invite a guest' };
+  // An admin may turn guests off for the org (OrgSettings.guestsAllowed, 2026-12-21).
+  if (!guestsAllowed) return { code: 'forbidden', message: 'this org doesn’t allow guests: turn them on in the org settings' };
   if (spaces === 0) return { code: 'invalid_request', message: 'a guest invite lists at least one space: a guest is only in the spaces they are invited to' };
   return null;
 }
@@ -98,12 +104,14 @@ export function canInviteGuest(actor: Member, spaces: number): Decision {
  * person. An admin is demoted first, deliberately, so the org never has a
  * guest who administers it; an agent is its owner's and never a guest.
  */
-export function canSetGuest(actor: Member, target: Member, guest: boolean): Decision {
+export function canSetGuest(actor: Member, target: Member, guest: boolean, guestsAllowed = true): Decision {
   if (actor.role !== 'admin') return { code: 'forbidden', message: 'only an admin can change who is a guest' };
   if (target.removedAt !== undefined || target.deactivatedAt !== undefined) {
     return { code: 'invalid_request', message: `${target.displayName} is no longer in the org` };
   }
   if (!guest) return null;
+  // Guests off (2026-12-21) refuses making one; making a guest a full member always passes.
+  if (!guestsAllowed) return { code: 'forbidden', message: 'this org doesn’t allow guests: turn them on in the org settings' };
   if (target.kind === 'agent') return { code: 'invalid_request', message: 'an agent can’t be a guest' };
   if (target.role === 'admin') return { code: 'invalid_request', message: `${target.displayName} is an admin: make them a member first` };
   return null;
@@ -479,11 +487,13 @@ export function canEditProfile(actor: Member): Decision {
 // --- agent members and their keys (spec §4 Agent members, 2026-09-29) --------
 
 /** Any person may add an agent and becomes its owner. An agent may not: one agent minting others escapes every owner. */
-export function canAddAgent(actor: Member): Decision {
+export function canAddAgent(actor: Member, policy: InvitePolicy = 'members'): Decision {
   // An agent is an org member anyone can reach; a guest adds none (spec §4 Guests, 2026-12-10).
   if (actor.guest) return { code: 'forbidden', message: 'a guest can’t add agents' };
-  if (actor.kind === 'human') return null;
-  return { code: 'forbidden', message: 'only a person can add an agent' };
+  if (actor.kind !== 'human') return { code: 'forbidden', message: 'only a person can add an agent' };
+  // An admin may keep it to admins (OrgSettings.agentCreation, 2026-12-21).
+  if (policy === 'admins' && actor.role !== 'admin') return { code: 'forbidden', message: 'only an admin can add agents in this org' };
+  return null;
 }
 
 /**

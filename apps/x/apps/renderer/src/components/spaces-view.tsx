@@ -40,6 +40,7 @@ import { ActivityTasks } from '@/components/spaces/activity-tasks'
 import { ActivityCalendar } from '@/components/spaces/activity-calendar'
 import { ActivityTabs } from '@/components/spaces/activity-tabs'
 import { ChartView } from '@/components/spaces/chart-view'
+import { OrgSettingsView } from '@/components/spaces/org-settings-view'
 import { SpaceTasksView } from '@/components/spaces/space-tasks-view'
 import { SpaceRail } from '@/components/spaces/space-rail'
 import { SpaceContentTabs } from '@/components/spaces/space-content-tabs'
@@ -147,7 +148,7 @@ const SpaceCalendarView = lazy(() => import('@/components/spaces/space-calendar-
 // Root view: the selected space (the org/space list lives in the app sidebar)
 // ---------------------------------------------------------------------------
 
-export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, onRailSelect, onOpenSession, onOpenMessage, onOpenActivity, onOpenBrowse, onOpenAgents, onOpenChart, active = true, accountMenu, searchAtTop = false, navigation }: {
+export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, onRailSelect, onOpenSession, onOpenMessage, onOpenActivity, onOpenBrowse, onOpenAgents, onOpenChart, onOpenOrgSettings, active = true, accountMenu, searchAtTop = false, navigation }: {
     selection: SpaceSelection
     onSelect: (selection: SpaceSelection) => void
     /** Navigate to the destination and its rail together, without using the current space's selection. */
@@ -165,6 +166,8 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
     /** Your threads across the org, sessions among them (2026-11-05); absent = no row. */
     /** The org chart (2026-12-01), opened from a chart proposal's card; no longer a sidebar row (2026-12-07). */
     onOpenChart?: (orgId: string) => void
+    /** The org's settings page, for its admins (2026-12-21). */
+    onOpenOrgSettings?: (orgId: string) => void
     /** The Activity page, on one of its tabs (2026-12-19, "common cal and tasks"): Messages unless named. */
     onOpenActivity?: (orgId: string, section?: ActivitySection) => void
     /**
@@ -358,6 +361,7 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
                 }}
                 selectedThreadId={selectedSpace && railSelection.kind === 'thread' && railSelection.focus ? railSelection.rootMessageId : undefined}
                 onOpenAgents={onOpenAgents} agentsActive={selection?.view === 'agents'}
+                onOpenOrgSettings={onOpenOrgSettings}
                 onOpenActivity={onOpenActivity} activityActive={activitySectionOf(selection?.view) !== null}
                 open={railPinned}
                 onTogglePin={toggleRailPin}
@@ -419,6 +423,8 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
                 <ActivityCalendar key={selectedOrg.id} org={selectedOrg} active={active} tabs={activityTabs}
                     onOpenEntry={(spaceId, entryId) => onSwitchSpace(selectedOrg.id, spaceId, { kind: 'calendar', entryId })}
                     onOpenThread={(spaceId, rootMessageId) => onSwitchSpace(selectedOrg.id, spaceId, { kind: 'thread', rootMessageId, focus: true })} />
+            ) : selection?.view === 'settings' ? (
+                <OrgSettingsView key={selectedOrg.id} org={selectedOrg} />
             ) : selection?.view === 'chart' ? (
                 <ChartView key={selectedOrg.id} org={selectedOrg} active={active}
                     onOpenSpace={(spaceId, rail) => onSwitchSpace(selectedOrg.id, spaceId, rail)}

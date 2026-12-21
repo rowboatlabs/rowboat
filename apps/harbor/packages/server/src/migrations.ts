@@ -2194,6 +2194,22 @@ export const MIGRATIONS: Migration[] = [
     id: '093-asset-pins',
     statements: [`alter table assets add column pinned_at text, add column pinned_by jsonb`],
   },
+  {
+    // The org settings page (2026-12-21, Arjun in rowboat): every org-wide
+    // choice an admin makes is a column of the org's one settings row, each
+    // defaulting to what the org did before it was a choice. The email
+    // domains stay null until an admin sets them; till then the domains the
+    // org was provisioned with (orgs.allowed_email_domains) still hold.
+    id: '094-org-settings-page',
+    statements: [
+      `alter table org_settings
+         add column allowed_email_domains jsonb,
+         add column new_space_agent boolean not null default true,
+         add column guests_allowed boolean not null default true,
+         add column space_creation text not null default 'members' check (space_creation in ('members', 'admins')),
+         add column agent_creation text not null default 'members' check (agent_creation in ('members', 'admins'))`,
+    ],
+  },
 ];
 
 /**
