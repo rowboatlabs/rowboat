@@ -13,17 +13,20 @@ type Member = { id: string; name: string }
 /** A room fits this many agents: each is a tile, and a voice that has to be told from the others. */
 export const MAX_ROOM = 5
 
-// ElevenLabs' own voices, told apart by ear: no two neighbours share an accent and a register. Its
-// Infinity voices (2026-12-20): the Default ones these stand in for stop working on 2026-12-31.
+// ElevenLabs' own Infinity voices, all American (2026-12-21, Arjun asked for top American-accent
+// voices): the most-used ones in its library verified on HUDDLE_ROOM_VOICE_MODEL, then Vasco and
+// Elise for Finn and Bella, too expressive for a working agent, and Derek for Adam, by Arjun's ear.
+// Women and men in turn so the next voice along, taken when one is in use, sounds unlike it. Several
+// of the last set weren't verified on that model. The Default voices stop working on 2026-12-31.
 const ROOM_VOICES = [
-    'AaOhDHYJ1XLZk74lXhdE', // Caleb, trusted guide
-    'g7LVvkPWALzPxOQbF6OE', // Jade, upbeat and natural
-    '6WwXjDDEMyNmFG95zycZ', // Eldrin, British baritone
-    'QtY3JBOUKEB5xzrRfOKc', // Maisie, friendly and casual
-    'jSuBIjxMKhqIfb0wCK1F', // Baxter, Australian, dry and calm
-    'BFd5oBc2DDna33pSi4Gf', // Alicia, polished anchor
-    'l7kNoIfnJKPg7779LI2t', // Eddie, natural and helpful
-    'WQP7cQUF5aAS6Axh5yaa', // Elara, crisp narrator
+    '56AoDkrOh6qfVPDXZ7Pt', // Cassidy, crisp, direct and clear
+    'pjqwOzrEUZ3n3m4rMWWL', // Vasco, grounded and natural
+    'aMSt68OGf4xUZAnLpTU8', // Juniper, grounded and professional
+    'XA2bIQ92TabjGbpO2xRr', // Jerry, calm and expressive
+    'eLDc7xhWxG2FElT3kUTj', // Janet, professional and neutral
+    'gs0tAILXbY5DNrJrsM6F', // Jeff, classy and resonant
+    'Ng8oJ3Hj1kURqJwllJll', // Elise, gentle and professional
+    'E5vwBa1swCEXshQFkLEu', // Derek, helpful and patient
 ] as const
 
 /** A voice each, no two alike: picked from the agent's id, so it sounds the same in every huddle unless another on the call has it. */
