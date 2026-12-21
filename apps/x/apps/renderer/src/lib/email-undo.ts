@@ -27,19 +27,56 @@ export interface PendingThreadActions {
   undoLast(): PendingThreadAction | null
   /** Cancel the most recent held action and every held action in its group (a batch); empty when nothing is held. */
   undoLastGroup(): PendingThreadAction[]
-  /** Commit every held action now (the view is going away). */
-  flushAll(): void
+  /**
+   * Commit every held action now (the view or the app is going away). The
+   * promise settles once those commits, and any already running, have
+   * finished, so a quit can wait for them (2026-12-21, flush on quit).
+   */
+  flushAll(): Promise<void>
   has(threadId: string): boolean
   /** Anything held, so `z` has something to undo. */
   readonly size: number
+  /** Held plus still committing: what a quit has to wait for. */
+  readonly busy: number
+}
+
+export interface PendingThreadActionsOptions {
+  /** Called whenever `busy` changes, so the main process knows whether a quit must wait. */
+  onBusyChange?: (busy: number) => void
 }
 
 export function createPendingThreadActions(
-  commit: (action: PendingThreadAction) => void,
+  commit: (action: PendingThreadAction) => void | Promise<unknown>,
   windowMs: number = UNDO_WINDOW_MS,
+  options: PendingThreadActionsOptions = {},
 ): PendingThreadActions {
   // Insertion order is recency order: undoLast takes the newest.
   const held = new Map<string, { action: PendingThreadAction; timer: ReturnType<typeof setTimeout> }>()
+  // Commits still running. A mute is two calls in a row, so a quit has to
+  // wait for the commit itself, not just for the first call to leave.
+  const committing = new Set<Promise<unknown>>()
+
+  let lastBusy = 0
+  const notify = () => {
+    const busy = held.size + committing.size
+    if (busy === lastBusy) return
+    lastBusy = busy
+    options.onBusyChange?.(busy)
+  }
+
+  const run = (action: PendingThreadAction) => {
+    let done: Promise<unknown>
+    try {
+      done = Promise.resolve(commit(action))
+    } catch (err) {
+      done = Promise.reject(err)
+    }
+    const tracked = done.catch(() => { /* commit reports its own failures */ }).finally(() => {
+      committing.delete(tracked)
+      notify()
+    })
+    committing.add(tracked)
+  }
 
   const take = (threadId: string) => {
     const entry = held.get(threadId)
@@ -54,33 +91,48 @@ export function createPendingThreadActions(
       take(action.threadId)
       const timer = setTimeout(() => {
         held.delete(action.threadId)
-        commit(action)
+        run(action)
+        notify()
       }, windowMs)
       held.set(action.threadId, { action, timer })
+      notify()
     },
     undoLast() {
       const newest = [...held.keys()].pop()
-      return newest === undefined ? null : take(newest)
+      const action = newest === undefined ? null : take(newest)
+      notify()
+      return action
     },
     undoLastGroup() {
       const newest = [...held.values()].pop()
       if (!newest) return []
       const group = newest.action.group
-      if (group === undefined) return [take(newest.action.threadId)!]
+      if (group === undefined) {
+        const action = take(newest.action.threadId)!
+        notify()
+        return [action]
+      }
       const ids = [...held.values()].filter((e) => e.action.group === group).map((e) => e.action.threadId)
-      return ids.map((id) => take(id)!)
+      const actions = ids.map((id) => take(id)!)
+      notify()
+      return actions
     },
-    flushAll() {
+    async flushAll() {
       for (const threadId of [...held.keys()]) {
         const action = take(threadId)
-        if (action) commit(action)
+        if (action) run(action)
       }
+      notify()
+      await Promise.all([...committing])
     },
     has(threadId) {
       return held.has(threadId)
     },
     get size() {
       return held.size
+    },
+    get busy() {
+      return held.size + committing.size
     },
   }
 }

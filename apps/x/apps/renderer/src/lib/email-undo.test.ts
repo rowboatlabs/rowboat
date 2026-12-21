@@ -7,6 +7,46 @@ describe('createPendingThreadActions', () => {
   beforeEach(() => { vi.useFakeTimers() })
   afterEach(() => { vi.useRealTimers() })
 
+  // Flush on quit (2026-12-21).
+  it('flushAll sends what is held and settles only once those commits and running ones finish', async () => {
+    const finish: Array<() => void> = []
+    const commit = vi.fn(() => new Promise<void>((resolve) => { finish.push(resolve) }))
+    const pending = createPendingThreadActions(commit, 1000)
+    pending.add(archive('a'))
+    vi.advanceTimersByTime(1000) // 'a' is now committing
+    pending.add(archive('b'))
+    let settled = false
+    void pending.flushAll().then(() => { settled = true })
+    expect(commit).toHaveBeenCalledTimes(2)
+    expect(pending.size).toBe(0)
+    expect(pending.busy).toBe(2)
+    finish[0]()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(settled).toBe(false)
+    finish[1]()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(settled).toBe(true)
+    expect(pending.busy).toBe(0)
+  })
+
+  it('a failed commit still settles flushAll', async () => {
+    const pending = createPendingThreadActions(() => Promise.reject(new Error('offline')), 1000)
+    pending.add(archive('a'))
+    await expect(pending.flushAll()).resolves.toBeUndefined()
+    expect(pending.busy).toBe(0)
+  })
+
+  it('reports busy as actions are held, undone and committed', async () => {
+    const onBusyChange = vi.fn()
+    const pending = createPendingThreadActions(() => Promise.resolve(), 1000, { onBusyChange })
+    pending.add(archive('a'))
+    pending.add(archive('b'))
+    pending.undoLast()
+    vi.advanceTimersByTime(1000)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(onBusyChange.mock.calls.map(([n]) => n)).toEqual([1, 2, 1, 0])
+  })
+
   it('commits an action once the window passes', () => {
     const commit = vi.fn()
     const pending = createPendingThreadActions(commit, 1000)

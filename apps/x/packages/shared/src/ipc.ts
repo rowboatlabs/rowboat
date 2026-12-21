@@ -600,6 +600,23 @@ export const ipcSchemas = {
     req: z.object({ threadId: z.string().min(1) }),
     res: z.object({ ok: z.boolean(), error: z.string().optional() }),
   },
+  // Flush on quit (2026-12-21): undo holds archive/trash/snooze/mute in the
+  // renderer for a few seconds, so a quit inside that window would drop them.
+  // The email view reports how much it is holding or still sending; while
+  // that is non-zero, before-quit asks it to send everything now (main →
+  // renderer flushPending) and waits for its pendingFlushed reply.
+  'email:heldCount': {
+    req: z.object({ count: z.number().int().nonnegative() }),
+    res: z.object({}),
+  },
+  'email:flushPending': {
+    req: z.object({ requestId: z.string() }),
+    res: z.null(),
+  },
+  'email:pendingFlushed': {
+    req: z.object({ requestId: z.string() }),
+    res: z.object({}),
+  },
   'gmail:unmuteThread': {
     req: z.object({ threadId: z.string().min(1) }),
     res: z.object({ ok: z.boolean(), error: z.string().optional() }),

@@ -172,7 +172,15 @@ export function checkForUpdates(): UpdaterStatus {
   return status;
 }
 
+let installingUpdate = false;
+
+/** before-quit leaves an update's quit alone (2026-12-21, flush on quit). */
+export function isInstallingUpdate(): boolean {
+  return installingUpdate;
+}
+
 export function quitAndInstallUpdate(): void {
   capture("update_restarted", { from: status.version, to: status.newVersion });
+  installingUpdate = true;
   autoUpdater.quitAndInstall();
 }
