@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { agentReach, buildHuddleBriefing, buildManagerBriefing, huddleSpaceApps, huddleTeam } from './huddle-briefing'
+import { agentReach, buildHuddleBriefing, buildManagerBriefing, huddleSpaceApps, huddleTeam, huddleWindowAgents } from './huddle-briefing'
 
 // What the agent can reach (2026-12-03): no record says which apps an agent
 // connected, so the voice is told what kind it is, whether it can have apps at
@@ -69,5 +69,20 @@ describe('huddleTeam', () => {
         // Each agent's mention token, so a thread can be handed to it (2026-12-19).
         expect(briefing).toContain('Where you are: the Space "engineering".')
         expect(briefing).toContain('Mention token: [@shared-qa](#member:shared-qa)')
+    })
+})
+
+describe('huddleWindowAgents', () => {
+    const agent = (id: string, extra: object) => ({ id, displayName: id, kind: 'agent', ...extra }) as never
+    it('leaves out apps connected to the space, even the ones you connected (2026-12-21)', () => {
+        const members = [
+            agent('mine-cloud', { agentConnection: 'replicas', agentKind: 'claude-code', ownerId: 'ME' }),
+            agent('my-browser', { agentConnection: 'composio', agentKind: 'connection', ownerId: 'ME' }),
+            agent('their-linear', { agentConnection: 'composio', agentKind: 'connection', ownerId: 'P2' }),
+            agent('shared-qa', { agentConnection: 'maritime', agentKind: 'hermes', ownerId: 'P2' }),
+            { id: 'P2', displayName: 'Arjun', kind: 'human' } as never,
+        ]
+        const agents = huddleWindowAgents({ members, selfMemberId: 'ME', roots: [], spaceName: 'engineering', label: (m) => m.displayName, departed: () => false })
+        expect(agents.map((a) => a.id)).toEqual(['mine-cloud', 'shared-qa'])
     })
 })
