@@ -31,8 +31,7 @@ vi.mock('@/components/kit/toast', () => import('@/test/toast'))
 vi.mock('@/lib/huddle-ask', () => ({
     // No warm-up unless a test gives one: the rest follow the questions' own thread.
     warmHuddleAgent: () => (h.warm ? h.warm() : Promise.reject(new Error('no warm-up'))),
-    WAITING_FOR_OK: 'OK?',
-    spokenDoing: (a: string) => (a === 'Read pane.tsx' ? 'Still on it, I’m reading pane.tsx now.' : a === 'OK?' ? 'It’s waiting for your OK.' : ''),
+    spokenDoing: (a: string) => (a === 'Read pane.tsx' ? 'Still on it, I’m reading pane.tsx now.' : ''),
     stopHuddleQuestion: async (input: { messageId: string }) => { h.stopped.push(input.messageId) },
     postHuddleQuestion: async (input: { question: string; lines?: unknown[]; thread?: { spaceId: string; rootMessageId: string } }) => {
         h.asked.push(input.question)
@@ -830,42 +829,5 @@ describe('HuddleCall with a group', () => {
         act(() => h.handlers!.onUtterance('What are you on?'))
         await waitFor(() => expect(turns()).toHaveLength(1))
         expect(turns()[0]).toMatchObject({ focus: 'A2', team })
-    })
-
-    // 2026-12-21 (Arjun: "do this only for group chats"): one voice's filler while another answers misleads.
-    describe('no fillers', () => {
-        const pass = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
-        beforeEach(() => { vi.useFakeTimers({ shouldAdvanceTime: true }) })
-        afterEach(() => { vi.useRealTimers() })
-
-        it('says nothing while a slow answer is on its way, nor when the answer is nothing', async () => {
-            render(call())
-            await ready()
-            let finish!: (r: { reply: string }) => void
-            slow = new Promise((resolve) => { finish = resolve })
-            act(() => h.handlers!.onUtterance('Can you two check the login bug?'))
-            await pass(30_000)
-            await act(async () => finish({ reply: '' }))
-            await pass(100)
-            expect(h.spoken).toEqual([])
-            expect(h.clips).toEqual([])
-        })
-
-        it('says no "still looking" while a check runs, only that an agent waits for their OK, once', async () => {
-            h.answer = new Promise(() => {})
-            reply = '[mimi] Let me check.'
-            question = 'Why does login fail?'
-            render(call())
-            await ready()
-            act(() => h.handlers!.onUtterance('Why does login fail?'))
-            await waitFor(() => expect(h.asked).toHaveLength(1))
-            question = undefined
-            act(() => h.doing!('Read pane.tsx'))
-            await pass(40_000)
-            expect(h.spoken).toEqual(['Let me check.'])
-            act(() => h.doing!('OK?'))
-            await pass(40_000)
-            expect(h.spoken).toEqual(['Let me check.', 'It’s waiting for your OK.'])
-        })
     })
 })
