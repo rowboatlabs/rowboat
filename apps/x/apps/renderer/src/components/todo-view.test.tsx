@@ -5,7 +5,8 @@ import { TodoView } from './todo-view'
 
 // Deleting a dismissed to-do can't be undone, so it asks first (2026-12-10).
 const item = { raw: '- [x] Ship the theme', done: true, checked: true, text: 'Ship the theme', key: 'k1', assignee: null, details: [], receipts: [] }
-const invoke = vi.fn(async (channel: string) => {
+// Typed wide so each describe can swap in its own fixtures (2026-12-21, #1814).
+const invoke = vi.fn(async (channel: string, _args?: unknown): Promise<unknown> => {
     if (channel === 'todo:get') return { list: { blocks: [] }, running: [], sessions: {}, suggestions: [] }
     if (channel === 'todo:listArchived') return { items: [{ month: '2026-12', blockIndex: 0, date: null, item }] }
     if (channel === 'sessions:list') return { sessions: [] }
@@ -41,7 +42,7 @@ describe('a dismissed to-do', () => {
 describe('an item with metadata', () => {
     const sam = { key: 'tabc12345', text: 'call Sam', due: '2099-01-02', priority: 1, checked: false, delegated: false, receipts: [], children: [] }
     beforeEach(() => {
-        invoke.mockImplementation(async (channel: string) => {
+        invoke.mockImplementation(async (channel: string): Promise<unknown> => {
             if (channel === 'todo:get') return { list: { blocks: [{ kind: 'item', item: sam }] }, running: [], sessions: {}, suggestions: [] }
             if (channel === 'todo:listArchived') return { items: [] }
             if (channel === 'sessions:list') return { sessions: [] }
