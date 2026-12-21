@@ -951,7 +951,7 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                         }}
                     >
                         <Header
-                            title={addingBot ? 'Add a bot' : picked ? `${setup.id === 'custom' ? 'Custom agent' : kindInfo(chosenKind ?? kind).label} on ${setup.local ? 'this computer' : setup.id === 'hermes' ? 'your own server' : setup.id === 'custom' ? 'the agent contract' : setup.label}` : addingLocal ? 'Run an agent on this computer' : 'Connect an agent you run'}
+                            title={addingBot ? 'Add a bot' : picked ? setup.id === 'muse' ? 'Your Muse' : `${setup.id === 'custom' ? 'Custom agent' : kindInfo(chosenKind ?? kind).label} on ${setup.local ? 'this computer' : setup.id === 'hermes' ? 'your own server' : setup.id === 'custom' ? 'the agent contract' : setup.label}` : addingLocal ? 'Run an agent on this computer' : 'Connect an agent you run'}
                             description={
                                 addingBot
                                     ? 'Choose the service. It answers commands with your key for it.'

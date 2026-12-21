@@ -15,6 +15,7 @@ const KIND_LABELS: Record<string, string> = {
   opencode: 'OpenCode',
   pi: 'Pi',
   'muse-code': 'Muse Code',
+  muse: 'Muse',
   posthog: 'PostHog',
   cal: 'Cal.com',
   attio: 'Attio',
