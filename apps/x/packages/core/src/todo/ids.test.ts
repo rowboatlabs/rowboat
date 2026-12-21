@@ -6,6 +6,11 @@ import type { TodoItem, TodoList } from '@x/shared/dist/todo.js';
 import { ensureIds, isItemId, parseLineMeta, parseTodoFile, serializeTodoFile } from './fileops.js';
 
 // Stable ids and trailing metadata tokens (2026-12-21, sprint T1).
+//
+// WorkDir is mocked before fileops loads: the real config module starts
+// async work (git init of knowledge/) that would otherwise land in a
+// test's temp dir while it is being removed.
+vi.mock('../config/config.js', () => ({ WorkDir: path.join(os.tmpdir(), 'rowboat-todo-ids-unused') }));
 
 function items(list: TodoList): TodoItem[] {
     return list.blocks.flatMap(b => (b.kind === 'item' ? [b.item] : []));
