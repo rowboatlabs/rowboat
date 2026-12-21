@@ -315,19 +315,22 @@ describe('AgentsView', () => {
             expect(await screen.findByRole('dialog')).toHaveTextContent(/Socials/)
         })
 
-        it('a new autonomous space asks for no DRI, and an admin can have it report to a space from the start (2026-12-20)', async () => {
+        it('a new autonomous space asks nothing about its agent, and says who runs it (2026-12-21)', async () => {
             await chart()
             fireEvent.keyDown(screen.getByRole('button', { name: 'New' }), { key: 'Enter' })
             fireEvent.click(await screen.findByRole('menuitem', { name: 'New autonomous space' }))
             const dialog = await screen.findByRole('dialog', { name: 'Create a space' })
-            expect(within(dialog).getByRole('radio', { name: /^Autonomous/ })).toBeChecked()
-            expect(within(dialog).queryByRole('button', { name: 'DRI' })).toBeNull()
-            fireEvent.change(within(dialog).getByPlaceholderText('Space name'), { target: { value: 'Releases' } })
-            fireEvent.change(within(dialog).getByRole('combobox', { name: 'Reports to' }), { target: { value: 'E' } })
-            fireEvent.click(within(dialog).getByRole('button', { name: 'Create autonomous space' }))
-            await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:setReportsTo', { orgId: org.id, spaceId: 'NEW', reportsTo: 'E' }))
+            // Step 1 is the name alone (2026-12-21, Slack's steps).
+            fireEvent.change(within(dialog).getByRole('textbox', { name: 'Name' }), { target: { value: 'Releases' } })
+            fireEvent.click(within(dialog).getByRole('button', { name: 'Next' }))
+            // Nothing is asked about the agent (2026-12-21): one line says who runs it.
+            expect(within(dialog).queryByRole('radio', { name: /^Autonomous/ })).toBeNull()
+            expect(dialog).toHaveTextContent('will run this space')
+            fireEvent.click(within(dialog).getByRole('button', { name: 'Create' }))
             // No DRI is sent: Harbor has the space's own agent run it.
-            expect(invoke).toHaveBeenCalledWith('spaces:createSpace', { orgId: org.id, name: 'Releases', visibility: 'private', autonomous: {} })
+            await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:createSpace', { orgId: org.id, name: 'Releases', visibility: 'private', autonomous: {} }))
+            // Then who to add, which can wait; the space opens when the flow ends.
+            fireEvent.click(await screen.findByRole('button', { name: 'Skip for now' }))
             expect(onOpenSpace).toHaveBeenCalledWith('NEW')
         })
 

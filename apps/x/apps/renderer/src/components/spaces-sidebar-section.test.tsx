@@ -202,29 +202,19 @@ describe('the chat list', () => {
         expect(screen.queryByRole('button', { name: 'Org chart' })).toBeNull()
     })
 
-    it('makes a space regular or autonomous; its own agent runs an autonomous one, for anyone, and an admin can say what it reports to (2026-12-20)', () => {
+    it('asks only a name and who sees it: nothing about agents, which are the space\'s settings (2026-12-21)', () => {
         nav()
         fireEvent.click(screen.getAllByRole('button', { name: /^New space$/ })[0])
         const dialog = screen.getByRole('dialog', { name: 'Create a space' })
-        expect(within(dialog).getByRole('radio', { name: /^Regular/ })).toBeChecked()
-        fireEvent.change(within(dialog).getByPlaceholderText('Space name'), { target: { value: 'growth' } })
-        fireEvent.click(within(dialog).getByRole('radio', { name: /^Autonomous/ }))
-        // No DRI is asked for: the space's own agent runs it, and it is changed later in the space's settings.
-        expect(within(dialog).queryByRole('button', { name: 'DRI' })).toBeNull()
-        expect(dialog).toHaveTextContent('This will create growth agent as the manager for this autonomous space')
-        expect(within(dialog).getByLabelText('Charter')).toBeInTheDocument()
-        expect(within(dialog).getByRole('combobox', { name: 'Reports to' })).toHaveValue('')
-        expect(within(dialog).getByRole('button', { name: 'Create autonomous space' })).toBeEnabled()
-        cleanup()
-        // Anyone makes one; only an admin says what it reports to.
-        permissions.role = 'member'
-        nav()
-        fireEvent.click(screen.getAllByRole('button', { name: /^New space$/ })[0])
-        const theirs = screen.getByRole('dialog', { name: 'Create a space' })
-        fireEvent.change(within(theirs).getByPlaceholderText('Space name'), { target: { value: 'growth' } })
-        fireEvent.click(within(theirs).getByRole('radio', { name: /^Autonomous/ }))
-        expect(within(theirs).getByRole('button', { name: 'Create autonomous space' })).toBeEnabled()
-        expect(within(theirs).queryByRole('combobox', { name: 'Reports to' })).toBeNull()
+        // Step 1 is the name alone (2026-12-21, Slack's steps); visibility follows.
+        fireEvent.change(within(dialog).getByRole('textbox', { name: 'Name' }), { target: { value: 'growth' } })
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Next' }))
+        expect(within(dialog).getByRole('radio', { name: /^Private/ })).toBeChecked()
+        expect(within(dialog).getByRole('radio', { name: /^Open/ })).toBeInTheDocument()
+        expect(within(dialog).queryByRole('radio', { name: /^Autonomous/ })).toBeNull()
+        expect(within(dialog).queryByLabelText('Charter')).toBeNull()
+        expect(within(dialog).queryByRole('combobox', { name: 'Reports to' })).toBeNull()
+        expect(within(dialog).getByRole('button', { name: 'Create' })).toBeEnabled()
     })
 
     it('opens the new-chat sheet on the screen the click meant: New space on the space form, New message on the picker', () => {
