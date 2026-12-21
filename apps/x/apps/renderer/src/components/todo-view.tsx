@@ -7,12 +7,13 @@ import { Checkbox, Input, Radio } from '@/components/kit/input'
 import { Badge } from '@/components/kit/badge'
 import { Card } from '@/components/kit/card'
 import { ConfirmDialog } from '@/components/kit/confirm-dialog'
-import type { TodoBlock, TodoChatBubble, TodoEventType, TodoItem, TodoLink, TodoList } from '@x/shared/dist/todo.js'
+import { todoTokenSuffix, type TodoBlock, type TodoChatBubble, type TodoEventType, type TodoItem, type TodoLink, type TodoList } from '@x/shared/dist/todo.js'
 import type { HomeThread } from '@x/shared/dist/home-threads.js'
 import { LoadingState, Page, PageColumn, Spinner } from '@/components/kit/page'
 import { sayFailed } from '@/lib/say-failed'
 import { Reveal } from '@/components/kit/reveal'
 import { Keys } from '@/components/keys'
+import { dayLabel, localDay, withoutTokens } from '@/lib/todo-meta'
 
 // ---------------------------------------------------------------------------
 // The home to-do list — one rolling ~/.rowboat/todo.md shared with @rowboat.
@@ -77,12 +78,6 @@ function isEditableTarget(target: EventTarget | null): boolean {
   )
 }
 
-// Mirrors core fileops key derivation — the renderer computes keys locally
-// only for optimistic UI; core re-keys authoritatively on save.
-function normKey(text: string): string {
-  return text.replace(/\s+/g, ' ').trim().toLowerCase()
-}
-
 // ---------------------------------------------------------------------------
 // @rowboat autocomplete — shared by every composer (main, reply, sub-task).
 // A trailing "@" or partial "@row…" offers the completion; Tab or click
@@ -124,8 +119,31 @@ function MentionPopup({ onPick }: { onPick: () => void }) {
   )
 }
 
-function childKey(parentText: string, subText: string): string {
-  return `${normKey(parentText)} :: ${normKey(subText)}`
+/** Due, snooze and priority, read from the line's tokens. */
+function ItemMetaChips({ item }: { item: TodoItem }) {
+  const today = localDay(new Date())
+  return (
+    <>
+      {item.priority && (
+        <span className={`${CHIP} ml-2 ${item.priority === 1 ? 'text-destructive' : item.priority === 2 ? 'text-warning' : 'text-muted-foreground'}`} title={`Priority ${item.priority}`}>
+          !{item.priority}
+        </span>
+      )}
+      {item.due && (
+        <span
+          className={`${CHIP} ml-2 ${!item.checked && item.due < today ? 'text-destructive' : 'text-muted-foreground'}`}
+          title={`Due ${item.due}`}
+        >
+          {!item.checked && item.due < today ? 'Overdue · ' : ''}{dayLabel(item.due)}
+        </span>
+      )}
+      {item.snoozeUntil && item.snoozeUntil > today && (
+        <span className={`${CHIP} ml-2 text-muted-foreground`} title={`Snoozed until ${item.snoozeUntil}`}>
+          Snoozed · {dayLabel(item.snoozeUntil)}
+        </span>
+      )}
+    </>
+  )
 }
 
 function openLink(link: TodoLink, onOpenNote: (path: string) => void) {
@@ -506,7 +524,7 @@ function ItemRow({ item, isRunning, needsApproval = null, commentOpen, sessionId
   onEnterNext?: () => void
 }) {
   const [editing, setEditing] = useState(false)
-  const [draft, setDraft] = useState(item.text)
+  const [draft, setDraft] = useState(item.text + todoTokenSuffix(item))
   const mention = useMention(draft, setDraft)
   // The live exchange renders as bubbles; a checked item collapses back to
   // its compact receipt lines so the list stays a list.
@@ -516,8 +534,8 @@ function ItemRow({ item, isRunning, needsApproval = null, commentOpen, sessionId
 
   const commit = () => {
     setEditing(false)
-    const text = draft.trim()
-    if (text === item.text) return
+    const text = draft.trim().replace(/\s+/g, ' ')
+    if (text === (item.text + todoTokenSuffix(item)).trim()) return
     onCommitText(text)
   }
 
@@ -579,19 +597,19 @@ function ItemRow({ item, isRunning, needsApproval = null, commentOpen, sessionId
                   commit()
                   if (draft.trim() && onEnterNext) onEnterNext()
                 }
-                if (e.key === 'Escape') { setDraft(item.text); setEditing(false) }
+                if (e.key === 'Escape') { setDraft(item.text + todoTokenSuffix(item)); setEditing(false) }
               }}
               className="-mx-1.5 text-base"
             />
           </div>
         ) : (
           <div
-            onClick={() => { if (!item.checked) { setDraft(item.text); setEditing(true) } }}
+            onClick={() => { if (!item.checked) { setDraft(item.text + todoTokenSuffix(item)); setEditing(true) } }}
             onKeyDown={(e) => {
               if (e.target !== e.currentTarget) return
               if ((e.key === 'Enter' || e.key === ' ') && !item.checked) {
                 e.preventDefault()
-                setDraft(item.text)
+                setDraft(item.text + todoTokenSuffix(item))
                 setEditing(true)
               }
             }}
@@ -601,6 +619,7 @@ function ItemRow({ item, isRunning, needsApproval = null, commentOpen, sessionId
             className={`cursor-text rounded-xs text-base focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring ${item.checked ? 'text-muted-foreground line-through' : changed ? 'font-semibold' : ''}`}
           >
             <TextWithMentions text={item.text} onOpenLink={(l) => openLink(l, onOpenNote)} />
+            <ItemMetaChips item={item} />
             {item.proposed && (
               <Badge pill className="ml-2 align-middle">via rowboat</Badge>
             )}
@@ -1587,7 +1606,10 @@ export function TodoView({ onOpenNote, onOpenInChat, onFocusComposer, composer, 
                         return
                       }
                       const wasDelegated = item.delegated
-                      const updated: TodoItem = { ...item, text, key: normKey(text), delegated: mentionsRowboat(text) }
+                      // The key is the item's id: an edit keeps its thread
+                      // (2026-12-21, sprint T1). The draft carries the
+                      // tokens, so core sets the fields back from the text.
+                      const updated: TodoItem = { ...withoutTokens(item), text, delegated: mentionsRowboat(text) }
                       next[index] = { kind: 'item', item: updated }
                       mutate(next)
                       // Typing @rowboat into a line is the go signal.
@@ -1637,10 +1659,9 @@ export function TodoView({ onOpenNote, onOpenInChat, onFocusComposer, composer, 
                                 return
                               }
                               const wasDelegated = child.delegated
-                              const newKey = childKey(item.text, text)
-                              updateChild(index, ci, (c) => ({ ...c, text, key: newKey, delegated: mentionsRowboat(text) }))
+                              updateChild(index, ci, (c) => ({ ...withoutTokens(c), text, delegated: mentionsRowboat(text) }))
                               if (!wasDelegated && mentionsRowboat(text) && !child.checked) {
-                                void saveNowRef.current().then(() => runItem(newKey))
+                                void saveNowRef.current().then(() => runItem(child.key))
                               }
                             }}
                             onDismiss={() => void dismissKey(child.key)}
