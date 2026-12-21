@@ -190,7 +190,7 @@ export function AgentsView({ org, onOpenSpace, onOpenSpaceSettings, onMessageAge
                 </>
             )}
 
-            <NewSpaceDialog orgId={org.id} open={newSpace} onOpenChange={setNewSpace} spaces={org.spaces} selfIsAdmin={isAdmin} initial={{ kind: 'autonomous' }}
+            <NewSpaceDialog org={org} open={newSpace} onOpenChange={setNewSpace} selfIsAdmin={isAdmin} initial={{ kind: 'autonomous' }}
                 onCreated={(space) => { setNewSpace(false); void refreshSpacesOrgs(); onOpenSpace?.(space.id) }} />
             {addingTo && <AddMembersDialog kind="agents" org={org} space={addingTo} members={rosters.get(addingTo.id) ?? []} open onOpenChange={(open) => { if (!open) setAddingTo(null) }} />}
             {deleting && <DeleteAgentDialog orgId={org.id} agent={deleting} open onOpenChange={(open) => { if (!open) setDeleting(null) }} />}
