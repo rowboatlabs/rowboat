@@ -11,7 +11,7 @@ import { offscreenUnreads, type Offscreen, type RailRow, type RailUnreadKind } f
  * and any change to the list, and a pill click scrolls the nearest one in.
  */
 export function OffscreenUnreads({ scrollerRef }: { scrollerRef: RefObject<HTMLElement | null> }) {
-    const [state, setState] = useState<Offscreen>({ above: null, below: null })
+    const [state, setState] = useState<Offscreen & { foot: number }>({ above: null, below: null, foot: 0 })
     useEffect(() => {
         const scroller = scrollerRef.current
         if (!scroller) return
@@ -28,7 +28,10 @@ export function OffscreenUnreads({ scrollerRef }: { scrollerRef: RefObject<HTMLE
                 const top = rect.top - box.top + scroller.scrollTop
                 rows.push({ top, bottom: top + rect.height, kind: el.dataset.railUnread as RailUnreadKind })
             }
-            const next = offscreenUnreads(rows, scroller.scrollTop, scroller.scrollTop + scroller.clientHeight)
+            // The pinned foot (Invite people) covers the bottom of the view: a row under it
+            // is out of sight, and the bottom pill sits above it rather than on it.
+            const foot = scroller.querySelector<HTMLElement>('[data-rail-foot]')?.offsetHeight ?? 0
+            const next = { ...offscreenUnreads(rows, scroller.scrollTop, scroller.scrollTop + scroller.clientHeight - foot), foot }
             setState((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next))
         }
         const schedule = () => { if (!frame) frame = requestAnimationFrame(measure) }
@@ -48,15 +51,16 @@ export function OffscreenUnreads({ scrollerRef }: { scrollerRef: RefObject<HTMLE
     const scrollTo = (top: number) => scrollerRef.current?.scrollTo({ top, behavior: 'smooth' })
     return <>
         {state.above && <Pill edge="top" mention={state.above.mention} onClick={() => scrollTo(state.above!.target)} />}
-        {state.below && <Pill edge="bottom" mention={state.below.mention} onClick={() => scrollTo(state.below!.target)} />}
+        {state.below && <Pill edge="bottom" offset={state.foot} mention={state.below.mention} onClick={() => scrollTo(state.below!.target)} />}
     </>
 }
 
-function Pill({ edge, mention, onClick }: { edge: 'top' | 'bottom'; mention: boolean; onClick: () => void }) {
+function Pill({ edge, offset = 0, mention, onClick }: { edge: 'top' | 'bottom'; offset?: number; mention: boolean; onClick: () => void }) {
     const Arrow = edge === 'top' ? ArrowUp : ArrowDown
     // The kit's floating pill (overlay, as "jump to latest"); red when one is for you.
     return <Button size="xs" pill variant={mention ? 'destructive' : 'overlay'} onClick={onClick}
-        className={cn('absolute left-1/2 z-10 -translate-x-1/2', edge === 'top' ? 'top-1.5' : 'bottom-1.5')}>
+        style={edge === 'bottom' ? { bottom: offset + 6 } : undefined}
+        className={cn('absolute left-1/2 z-10 -translate-x-1/2', edge === 'top' && 'top-1.5')}>
         <Arrow />
         {mention ? 'Unread mentions' : 'More unreads'}
     </Button>
