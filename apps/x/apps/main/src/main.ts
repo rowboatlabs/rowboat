@@ -1,3 +1,4 @@
+import { drainEmailBeforeQuit, emailQuitDrain } from './email-quit-drain.js';
 import "./node-guard.js";
 import { resolveFilePreview } from './file-previews.js';
 import { app, BrowserWindow, desktopCapturer, dialog, powerMonitor, protocol, net, shell, session, safeStorage, type Session } from "electron";
@@ -28,7 +29,7 @@ import { rangedResponse } from "@x/core/dist/spaces/byte-range.js";
 import * as spaceBlobCache from "./spaces/blob-cache.js";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { dirname } from "node:path";
-import { initUpdater } from "./updater.js";
+import { initUpdater, isInstallingUpdate } from "./updater.js";
 import { DEV_SERVER_URL } from "./dev-server.js";
 import { stopSkillsWatcher } from "@x/core/dist/runtime/assembly/skills/watcher.js";
 import { shutdown as shutdownAppsServer } from "@x/core/dist/apps/server.js";
@@ -951,7 +952,26 @@ app.on("window-all-closed", () => {
   }
 });
 
-app.on("before-quit", () => {
+// Flush on quit (2026-12-21): undo holds triage actions in the email view for
+// a few seconds, so a quit right after one would drop it. Hold the quit until
+// the view has sent them and the mailbox calls are done (bounded by the
+// drain's timeout), then quit for real and run the teardown below once.
+let emailDrainDone = false;
+
+app.on("before-quit", (event) => {
+  // An update install closes the windows before this fires (their pagehide
+  // already sent what they held), and holding its quit can break the install.
+  if (!emailDrainDone && !isInstallingUpdate() && emailQuitDrain.needsDrain()) {
+    emailDrainDone = true;
+    event.preventDefault();
+    void drainEmailBeforeQuit()
+      .then((outcome) => {
+        if (outcome === 'timeout') console.warn('[Email] Quit went ahead before held actions finished sending');
+      })
+      .finally(() => app.quit());
+    return;
+  }
+  emailDrainDone = true;
   // Clean up watcher on app quit
   stopWorkspaceWatcher();
   stopServicesWatcher();

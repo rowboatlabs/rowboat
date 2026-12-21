@@ -3773,12 +3773,21 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
   // place; the mailbox change waits out UNDO_WINDOW_MS (lib/email-undo) so
   // `z` or the toast's Undo can bring the row back. Held rows stay in state,
   // hidden by pendingThreadIds, so undo restores them where they were.
+  // Set on pagehide: the page will not see answers to calls it starts now.
+  const unloadingRef = useRef(false)
   const commitThreadAction = useCallback(async (action: PendingThreadAction) => {
     const verb = action.kind === 'archive' ? 'Archive' : action.kind === 'snooze' ? 'Snooze' : action.kind === 'mute' ? 'Mute' : 'Delete'
     try {
       const result = action.kind === 'snooze'
         ? await window.ipc.invoke('gmail:snoozeThread', { threadId: action.threadId, until: action.until ?? '' })
         // Mute is recorded first, so a failed archive still keeps it out of the inbox.
+        // The page is going away (reload, window close): it will not live to
+        // see the mute's answer, so send the archive alongside it (2026-12-21).
+        : action.kind === 'mute' && unloadingRef.current
+        ? await Promise.all([
+          window.ipc.invoke('gmail:muteThread', { threadId: action.threadId }),
+          window.ipc.invoke('gmail:archiveThread', { threadId: action.threadId }),
+        ]).then(([muted, archived]) => (muted.ok ? archived : muted))
         : action.kind === 'mute'
         ? await window.ipc.invoke('gmail:muteThread', { threadId: action.threadId }).then((muted) => {
           if (!muted.ok) return muted
@@ -3829,9 +3838,35 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
 
   const commitThreadActionRef = useRef(commitThreadAction)
   useLayoutEffect(() => { commitThreadActionRef.current = commitThreadAction }, [commitThreadAction])
-  const [pendingActions] = useState(() => createPendingThreadActions((action) => { void commitThreadActionRef.current(action) }))
+  const [pendingActions] = useState(() => createPendingThreadActions(
+    (action) => commitThreadActionRef.current(action),
+    undefined,
+    // Main holds a quit while this is non-zero (2026-12-21, flush on quit).
+    { onBusyChange: (count) => { void window.ipc.invoke('email:heldCount', { count }).catch(() => {}) } },
+  ))
   // Leaving the email view sends whatever is still held.
-  useEffect(() => () => pendingActions.flushAll(), [pendingActions])
+  useEffect(() => () => { void pendingActions.flushAll() }, [pendingActions])
+  // Quitting: main asks for everything held and waits for our answer, which
+  // comes once the mailbox calls have finished (mute's two included).
+  useEffect(() => window.ipc.on('email:flushPending', ({ requestId }) => {
+    void pendingActions.flushAll().finally(() => {
+      void window.ipc.invoke('email:pendingFlushed', { requestId }).catch(() => {})
+    })
+  }), [pendingActions])
+  // Reload or window close: no unmount runs, and nothing can be awaited, so
+  // send what is held now. Main tracks those calls, so tell it this page
+  // holds nothing any more. pagehide, not beforeunload: another handler can
+  // cancel beforeunload, and the page would then live on in unloading mode.
+  useEffect(() => {
+    const onPageHide = () => {
+      if (pendingActions.busy === 0) return
+      unloadingRef.current = true
+      void pendingActions.flushAll()
+      void window.ipc.invoke('email:heldCount', { count: 0 }).catch(() => {})
+    }
+    window.addEventListener('pagehide', onPageHide)
+    return () => window.removeEventListener('pagehide', onPageHide)
+  }, [pendingActions])
 
   // One `z` undoes a whole batch (its actions share a group), and the batch
   // comes back picked, so a slip of `e` can become `h` without re-picking.

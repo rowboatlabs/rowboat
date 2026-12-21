@@ -1,3 +1,5 @@
+import { DRAIN_ON_QUIT_CHANNELS } from '@x/shared/dist/email-quit-drain.js';
+import { emailQuitDrain, flushAcknowledged, reportHeld } from './email-quit-drain.js';
 import { createFilePreview, releaseFilePreview, releaseFilePreviews } from './file-previews.js';
 import { listProjects } from '@x/core/dist/projects/projects.js';
 import { ipcMain, BrowserWindow, shell, dialog, systemPreferences, desktopCapturer, app, powerSaveBlocker } from 'electron';
@@ -417,7 +419,9 @@ export function registerIpcHandlers(handlers: InvokeHandlers) {
       const args = ipc.validateRequest(channel, rawArgs);
 
       // Call handler (or the migrated channel's HTTP twin)
-      const result = forwarded ? await forwardRpc(channel, args) : await handler(event, args);
+      const call = forwarded ? forwardRpc(channel, args) : Promise.resolve(handler(event, args));
+      // A quit waits for held triage actions to reach the mailbox (2026-12-21, flush on quit).
+      const result = await (DRAIN_ON_QUIT_CHANNELS.has(channel) ? emailQuitDrain.track(call) : call);
 
       // Validate response payload
       return ipc.validateResponse(channel, result);
@@ -1437,6 +1441,14 @@ export function setupIpcHandlers() {
     },
     'gmail:muteThread': async (_event, args) => {
       return muteThread(args.threadId);
+    },
+    'email:heldCount': async (event, args) => {
+      reportHeld(event.sender, args.count);
+      return {};
+    },
+    'email:pendingFlushed': async (_event, args) => {
+      flushAcknowledged(args.requestId);
+      return {};
     },
     'gmail:unmuteThread': async (_event, args) => {
       return unmuteThread(args.threadId);

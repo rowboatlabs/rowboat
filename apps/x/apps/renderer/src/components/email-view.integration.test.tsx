@@ -46,6 +46,10 @@ let mailbox: blocks.GmailThread[]
 let calls: Call[]
 let reminders: string[]
 let muted: string[]
+// Main → renderer messages (email:flushPending on quit), by channel.
+let listeners: Map<string, Set<(payload: unknown) => void>>
+// Set to hold muteThread's answer, as a slow provider would.
+let muteGate: Promise<void> | null
 
 function fakeIpc() {
   return {
@@ -70,6 +74,7 @@ function fakeIpc() {
         case 'gmail:getReminders':
           return { threads: mailbox.filter((t) => reminders.includes(t.threadId)).map((t) => ({ ...t, reminderAt: new Date(NOW + 86_400_000).toISOString() })) }
         case 'gmail:muteThread':
+          if (muteGate) await muteGate
           // Core's muteThread drops the thread's reminder too (mute.ts).
           muted.push(id!)
           reminders = reminders.filter((r) => r !== id)
@@ -96,10 +101,20 @@ function fakeIpc() {
           return { ok: true }
       }
     },
-    on: () => () => {},
+    on: (channel: string, handler: (payload: unknown) => void) => {
+      if (!listeners.has(channel)) listeners.set(channel, new Set())
+      listeners.get(channel)!.add(handler)
+      return () => { listeners.get(channel)?.delete(handler) }
+    },
     send: () => {},
   }
 }
+
+const emit = (channel: string, payload: unknown) => {
+  act(() => { for (const handler of listeners.get(channel) ?? []) handler(payload) })
+}
+const heldCounts = () => calls.filter((c) => c.channel === 'email:heldCount').map((c) => c.args.count)
+const channels = () => calls.map((c) => c.channel)
 
 const key = (k: string, init: KeyboardEventInit = {}) => {
   act(() => { fireEvent.keyDown(document.body, { key: k, ...init }) })
@@ -117,6 +132,8 @@ beforeEach(() => {
   calls = []
   reminders = ['t5']
   muted = []
+  listeners = new Map()
+  muteGate = null
   ;(window as unknown as { ipc: unknown }).ipc = fakeIpc()
 })
 
@@ -276,5 +293,82 @@ describe('EmailView end to end', () => {
     key('Tab', { shiftKey: true })
     await advance(50)
     expect(rowIds()).toEqual([])
+  })
+})
+
+// Flush on quit (2026-12-21): a quit or reload inside the undo window used to
+// drop the held action, since neither unmounts the view.
+describe('EmailView held actions on quit and reload', () => {
+  it('tells main while it holds something, so a quit knows to wait', async () => {
+    await mount()
+    key('j')
+    key('e')
+    await advance(300)
+    expect(heldCounts()).toEqual([1])
+    await advance(UNDO_WINDOW_MS + 500)
+    expect(sent('gmail:archiveThread')).toEqual(['t1'])
+    // Still 1 while the archive is being sent, then 0 once it is done.
+    expect(heldCounts()).toEqual([1, 0])
+  })
+
+  it('on quit, sends held actions at once and answers main only after they finish', async () => {
+    await mount()
+    key('j')
+    key('e')
+    await advance(300)
+    key('#')
+    await advance(300)
+    expect(sent('gmail:archiveThread')).toEqual([])
+    emit('email:flushPending', { requestId: 'q1' })
+    await advance(50)
+    expect(sent('gmail:archiveThread')).toEqual(['t1'])
+    expect(sent('gmail:trashThread')).toEqual(['t2'])
+    const answer = calls.findIndex((c) => c.channel === 'email:pendingFlushed')
+    expect(calls[answer].args).toEqual({ requestId: 'q1' })
+    expect(answer).toBeGreaterThan(channels().indexOf('gmail:archiveThread'))
+    expect(answer).toBeGreaterThan(channels().indexOf('gmail:trashThread'))
+    // Nothing is sent twice when the window would have expired.
+    await advance(UNDO_WINDOW_MS + 500)
+    expect(sent('gmail:archiveThread')).toEqual(['t1'])
+  })
+
+  it('on quit, waits for a mute’s archive too, not just its first call', async () => {
+    let openGate!: () => void
+    muteGate = new Promise((resolve) => { openGate = resolve })
+    await mount()
+    for (let i = 0; i < 5; i++) key('j')
+    key('M')
+    await advance(300)
+    emit('email:flushPending', { requestId: 'q2' })
+    await advance(50)
+    expect(sent('gmail:muteThread')).toEqual(['t5'])
+    expect(channels()).not.toContain('email:pendingFlushed')
+    openGate()
+    await advance(50)
+    expect(sent('gmail:archiveThread')).toEqual(['t5'])
+    expect(channels().indexOf('email:pendingFlushed')).toBeGreaterThan(channels().indexOf('gmail:archiveThread'))
+  })
+
+  it('on reload or window close (pagehide), sends held actions at once, a mute’s archive alongside it', async () => {
+    muteGate = new Promise(() => {}) // the page will never see mute's answer
+    await mount()
+    key('j')
+    key('e')
+    await advance(300)
+    for (let i = 0; i < 3; i++) key('j')
+    key('M')
+    await advance(300)
+    act(() => { window.dispatchEvent(new Event('pagehide')) })
+    expect(sent('gmail:archiveThread').sort()).toEqual(['t1', 't5'])
+    expect(sent('gmail:muteThread')).toEqual(['t5'])
+    // Main tracks those calls itself; this page holds nothing any more.
+    expect(heldCounts().at(-1)).toBe(0)
+  })
+
+  it('does nothing on pagehide when nothing is held', async () => {
+    await mount()
+    act(() => { window.dispatchEvent(new Event('pagehide')) })
+    expect(channels()).not.toContain('gmail:archiveThread')
+    expect(channels()).not.toContain('email:heldCount')
   })
 })
