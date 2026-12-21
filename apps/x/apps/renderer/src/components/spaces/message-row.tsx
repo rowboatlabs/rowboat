@@ -9,7 +9,7 @@ import { MESSAGE_PROSE } from '@/components/spaces/message-prose'
 import { HuddleMessageCard } from '@/components/spaces/huddle-message'
 import { isHuddleQuiet } from '@/lib/huddle-message'
 import { useHuddleCard } from '@/hooks/use-huddle-card'
-import { memo, useEffect, useState, type ReactNode, type RefObject } from 'react'
+import { memo, useEffect, useState, type MouseEvent, type ReactNode, type RefObject } from 'react'
 import { Bot, MessageSquareText, Square, X } from 'lucide-react'
 import { ArrowBendUpRight, BookmarkSimple, BookmarkSimpleFill, CaretRight, ChatCircleText, Copy, DotsThreeVertical, LinkSimple, PencilSimple, PushPin, PushPinSlash, Quotes, Robot, Smiley, Trash } from '@/lib/phosphor'
 import type { spaces } from '@x/shared'
@@ -44,6 +44,7 @@ import { SpaceMarkdown, useSpaceRefs } from '@/components/spaces/space-markdown'
 import { isLongBody } from '@/lib/spaces-conventions'
 import { frequentEmoji, noteEmojiUsed } from '@/lib/emoji-data'
 import { PIN_EMOJI } from '@/lib/spaces-corpus'
+import { opensEdit } from '@/lib/spaces-edit-gesture'
 import {
     blobAppUrl, formatClock, formatFeedTime, formatFullTimestamp, joinImageEmbeds,
     parseBlobAppUrl, resolveMentions, rewriteBlobLinks, splitImageEmbeds, type ImageEmbed,
@@ -314,6 +315,16 @@ function MessageRowImpl({
         const { text, images } = splitImageEmbeds(message.body)
         setEdit({ initial: text, text, images, baseline: null })
     }
+    // Double-click blank space in your own message to edit it (2026-12-21,
+    // plans/double-click-to-edit.md); a double-click on a word still selects it.
+    const editOnDoubleClick = (e: MouseEvent) => {
+        if (!canEdit || edit !== null) return
+        const selection = window.getSelection()
+        if (!opensEdit(e.target, selection?.toString() ?? '')) return
+        // The browser selected the whitespace under the pointer; it isn't the reader's.
+        selection?.removeAllRanges()
+        beginEdit()
+    }
     const commitEdit = () => {
         if (!edit) return
         const body = joinImageEmbeds(edit.text, edit.images)
@@ -365,6 +376,7 @@ function MessageRowImpl({
     const row = (
         <div
             data-mid={message.id}
+            onDoubleClick={canEdit ? editOnDoubleClick : undefined}
             tabIndex={showActions ? 0 : undefined}
             data-continuation={continuation || undefined}
             data-dense={dense || undefined}
