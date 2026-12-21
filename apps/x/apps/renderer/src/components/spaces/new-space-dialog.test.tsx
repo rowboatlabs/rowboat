@@ -14,7 +14,7 @@ const harsh = { id: 'harsh', displayName: 'Harsh', role: 'member', kind: 'human'
 const ram = { id: 'ram', displayName: 'Ramnique', role: 'member', kind: 'human' } as spaces.Member
 const guest = { id: 'visitor', displayName: 'Visitor', role: 'member', kind: 'human', guest: true } as spaces.Member
 const replicas = { id: 'replicas', displayName: 'Replicas', role: 'member', kind: 'agent' } as spaces.Member
-const made = { id: 'NEW', name: 'launch', kind: 'shared', visibility: 'private', createdAt: '' } as spaces.Space
+let made = { id: 'NEW', name: 'launch', kind: 'shared', visibility: 'private', createdAt: '' } as spaces.Space
 
 const invoke = vi.fn(async (channel: string, args: { memberIds?: string[] }) => {
     if (channel === 'spaces:listOrgMembers') return { members: [me, harsh, ram, guest, replicas] }
@@ -74,5 +74,24 @@ describe('NewSpaceDialog', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Skip for now' }))
         expect(skipped.onCreated).toHaveBeenCalledWith(made)
         expect(invoke).not.toHaveBeenCalledWith('spaces:addMembers', expect.anything())
+    })
+
+    // The channel agent (2026-12-21): Harbor made it with the space, so it is shown as already here, never offered.
+    it('shows the channel agent as already here, and does not offer it', async () => {
+        const plain = made
+        made = { ...made, agentId: 'launch-agent' }
+        try {
+            await toPeopleStep()
+            const here = screen.getByLabelText('Already here')
+            expect(here).toHaveTextContent('launch agent')
+            expect(here).toHaveTextContent('Channel agent · answers when mentioned')
+            fireEvent.click(screen.getByRole('radio', { name: /Add specific people or agents/ }))
+            expect(screen.queryByRole('button', { name: 'Add launch agent' })).toBeNull()
+        } finally { made = plain }
+    })
+
+    it('shows no channel agent when Harbor made none', async () => {
+        await toPeopleStep()
+        expect(screen.queryByLabelText('Already here')).toBeNull()
     })
 })

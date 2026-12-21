@@ -204,7 +204,11 @@ function AddPeopleStep({ org, space, selfIsAdmin, onDone }: {
     const [adding, setAdding] = useState(false)
 
     const guestsOffered = space.visibility !== 'open' || selfIsAdmin
-    const offered = useMemo(() => roster.filter((m) => m.id !== org.memberId && mayAdd(m, guestsOffered)), [roster, org.memberId, guestsOffered])
+    const offered = useMemo(() => roster.filter((m) => m.id !== org.memberId && m.id !== space.agentId && mayAdd(m, guestsOffered)), [roster, org.memberId, space.agentId, guestsOffered])
+    // The channel's own agent (Arjun, 2026-12-21: "should we already show the channel agent as one of the agents?"): Harbor makes it
+    // with the space and it is already a member, so it is shown as here, not offered. Only when it exists: Harbor skips it without a model.
+    // The roster may not have it yet in the first frame, so its name falls back to the one Harbor gives it.
+    const channelAgent = space.agentId ? (roster.find((m) => m.id === space.agentId) ?? { id: space.agentId, displayName: defaultSpaceAgentName(space.name), kind: 'agent' as const, agentKind: undefined, avatarUrl: undefined }) : undefined
     // Everyone is the team's people: guests join a space only by name (harbor spec §4 Guests).
     const everyone = useMemo(() => offered.filter((m) => m.kind !== 'agent' && !m.guest), [offered])
     const allPossible = everyone.length > 0 && everyone.length <= ADD_MAX
@@ -242,6 +246,17 @@ function AddPeopleStep({ org, space, selfIsAdmin, onDone }: {
                 <DialogTitle className="flex min-w-0 items-center gap-1 pr-8"><span className="shrink-0">Add people or agents to</span><Hash aria-hidden className="size-4 shrink-0" /><span className="truncate">{space.name}</span></DialogTitle>
                 <DialogDescription>They’ll see #{space.name} in their sidebar. You can add more later.</DialogDescription>
             </DialogHeader>
+            {channelAgent && (
+                <div aria-label="Already here" className="flex items-center gap-2 rounded-md bg-field px-2 py-1.5">
+                    <MemberAvatar orgId={org.id} avatarUrl={channelAgent.avatarUrl} id={channelAgent.id} name={channelAgent.displayName} size="md" agent agentKind={channelAgent.agentKind} />
+                    <span className="flex min-w-0 flex-col">
+                        <span className="truncate text-base">{channelAgent.displayName}</span>
+                        <span className="text-sm text-muted-foreground">Channel agent · {space.autonomous && space.dri === space.agentId ? 'proactive' : 'answers when mentioned'}</span>
+                    </span>
+                    <span className="flex-1" />
+                    <span className="flex shrink-0 items-center gap-1 text-sm text-muted-foreground"><Check aria-hidden className="size-3.5" />Already here</span>
+                </div>
+            )}
             <fieldset className="space-y-3" disabled={adding}>
                 <legend className="sr-only">Who to add</legend>
                 {allPossible && (
