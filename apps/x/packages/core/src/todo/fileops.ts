@@ -1,7 +1,8 @@
 import fs from 'fs/promises';
 import fsSync from 'fs';
 import path from 'path';
-import type { TodoBlock, TodoItem, TodoLink, TodoList, TodoReceipt } from '@x/shared/dist/todo.js';
+import { todoTokenSuffix, type TodoBlock, type TodoItem, type TodoLink, type TodoList, type TodoPriority, type TodoReceipt } from '@x/shared/dist/todo.js';
+import { randomBytes } from 'crypto';
 import { WorkDir } from '../config/config.js';
 import { withFileLock } from '../knowledge/file-lock.js';
 import { PrefixLogger } from '@x/shared/dist/prefix-logger.js';
@@ -14,6 +15,11 @@ const log = new PrefixLogger('Todo:Fileops');
 // sub-items (one level only). Receipts (agent outcomes) are indented
 // "- → …" lines under their line. Completed/dismissed items get archived to
 // todo/archive/<YYYY-MM>.md.
+//
+// A task line ends with metadata tokens, the planner marker, then its id:
+//   - [ ] call Sam due:2026-12-22 snooze:2026-12-21 !1 (via rowboat) <!-- id:t8k2m4q9z -->
+// Tokens are read only from the end of the line, so "!1" or "due:" inside
+// the sentence stays text (2026-12-21, sprint T1).
 // ---------------------------------------------------------------------------
 
 const TODO_PATH = path.join(WorkDir, 'todo.md');
@@ -31,6 +37,23 @@ const LINK_RE = /\[([^\]]+)\]\(([^)]+)\)/g;
 const FROM_RE = /^from: (.+)$/;
 /** Planner provenance marker — visible in the file, badge in the UI. */
 const PROPOSED_RE = /\s*\(via rowboat\)\s*$/i;
+const ID_COMMENT_RE = /\s*<!--\s*id:([0-9a-z]+)\s*-->\s*$/i;
+const ID_RE = /^t[0-9a-z]{8}$/;
+const DUE_RE = /\s+due:(\d{4}-\d{2}-\d{2})$/i;
+const SNOOZE_RE = /\s+snooze:(\d{4}-\d{2}-\d{2})$/i;
+const PRIORITY_RE = /\s+!([123])$/;
+
+/** A fresh item id: `t` + 8 base-36 chars (~2.8e12 values). */
+export function newItemId(): string {
+    const bytes = randomBytes(8);
+    let id = 't';
+    for (const b of bytes) id += (b % 36).toString(36);
+    return id;
+}
+
+export function isItemId(key: string): boolean {
+    return ID_RE.test(key);
+}
 
 export function normalizeKey(text: string): string {
     return text.replace(/\s+/g, ' ').trim().toLowerCase();
@@ -85,21 +108,62 @@ function serializeReceipt(r: TodoReceipt, indent: string): string {
     return `${indent}- → ${prefix}${text}`;
 }
 
-function newItem(text: string, checked: boolean, key: string): TodoItem {
-    return {
-        key,
-        text: text.trim(),
+type LineMeta = {
+    text: string;
+    id?: string;
+    proposed: boolean;
+    due?: string;
+    snoozeUntil?: string;
+    priority?: TodoPriority;
+};
+
+/** Split a raw line's text into its sentence and trailing metadata: the id
+ * comment, then any order of the planner marker and `due:` / `snooze:` /
+ * `!N` tokens. A line that is nothing but tokens stays plain text. */
+export function parseLineMeta(raw: string): LineMeta {
+    let rest = raw;
+    const meta: LineMeta = { text: raw.trim(), proposed: false };
+    const id = ID_COMMENT_RE.exec(rest);
+    if (id) {
+        rest = rest.slice(0, id.index);
+        if (ID_RE.test(id[1].toLowerCase())) meta.id = id[1].toLowerCase();
+    }
+    rest = ' ' + rest.trimEnd();
+    for (;;) {
+        let m: RegExpExecArray | null;
+        if (PROPOSED_RE.test(rest)) {
+            rest = rest.replace(PROPOSED_RE, '');
+            meta.proposed = true;
+        } else if ((m = DUE_RE.exec(rest)) && meta.due === undefined) {
+            meta.due = m[1];
+            rest = rest.slice(0, m.index);
+        } else if ((m = SNOOZE_RE.exec(rest)) && meta.snoozeUntil === undefined) {
+            meta.snoozeUntil = m[1];
+            rest = rest.slice(0, m.index);
+        } else if ((m = PRIORITY_RE.exec(rest)) && meta.priority === undefined) {
+            meta.priority = Number(m[1]) as TodoPriority;
+            rest = rest.slice(0, m.index);
+        } else break;
+    }
+    const text = rest.trim();
+    if (!text) return { text: raw.replace(ID_COMMENT_RE, '').trim() || raw.trim(), id: meta.id, proposed: false };
+    return { ...meta, text };
+}
+
+function newItem(meta: LineMeta, checked: boolean, legacyKey: string): TodoItem {
+    const item: TodoItem = {
+        key: meta.id ?? legacyKey,
+        text: meta.text,
         checked,
-        delegated: isDelegated(text),
+        delegated: isDelegated(meta.text),
         receipts: [],
         children: [],
     };
-}
-
-/** Split the provenance marker out of a raw line's text. */
-function parseProposed(raw: string): { text: string; proposed: boolean } {
-    if (!PROPOSED_RE.test(raw)) return { text: raw, proposed: false };
-    return { text: raw.replace(PROPOSED_RE, '').trim(), proposed: true };
+    if (meta.proposed) item.proposed = true;
+    if (meta.due) item.due = meta.due;
+    if (meta.snoozeUntil) item.snoozeUntil = meta.snoozeUntil;
+    if (meta.priority) item.priority = meta.priority;
+    return item;
 }
 
 export function parseTodoFile(markdown: string): TodoList {
@@ -117,9 +181,8 @@ export function parseTodoFile(markdown: string): TodoList {
         }
         const task = TASK_LINE_RE.exec(line);
         if (task) {
-            const parsed = parseProposed(task[2]);
-            const item = newItem(parsed.text, task[1].toLowerCase() === 'x', normalizeKey(parsed.text));
-            if (parsed.proposed) item.proposed = true;
+            const meta = parseLineMeta(task[2]);
+            const item = newItem(meta, task[1].toLowerCase() === 'x', normalizeKey(meta.text));
             blocks.push({ kind: 'item', item });
             parent = item;
             current = item;
@@ -127,9 +190,8 @@ export function parseTodoFile(markdown: string): TodoList {
         }
         const sub = SUB_TASK_LINE_RE.exec(line);
         if (sub && parent) {
-            const parsed = parseProposed(sub[2]);
-            const child = newItem(parsed.text, sub[1].toLowerCase() === 'x', subKey(parent.text, parsed.text));
-            if (parsed.proposed) child.proposed = true;
+            const meta = parseLineMeta(sub[2]);
+            const child = newItem(meta, sub[1].toLowerCase() === 'x', subKey(parent.text, meta.text));
             parent.children.push(child);
             current = child;
             continue;
@@ -150,8 +212,16 @@ export function parseTodoFile(markdown: string): TodoList {
     return { blocks };
 }
 
+/** Everything after the sentence: tokens, planner marker, id comment. */
+function lineSuffix(i: TodoItem): string {
+    let s = todoTokenSuffix(i);
+    if (i.proposed) s += ' (via rowboat)';
+    if (ID_RE.test(i.key)) s += ` <!-- id:${i.key} -->`;
+    return s;
+}
+
 function serializeItem(item: TodoItem): string[] {
-    const mark = (i: TodoItem) => (i.proposed ? ' (via rowboat)' : '');
+    const mark = lineSuffix;
     const out = [
         `- [${item.checked ? 'x' : ' '}] ${item.text.trim()}${mark(item)}`,
         ...item.receipts.map(r => serializeReceipt(r, '  ')),
@@ -190,30 +260,56 @@ function* walkItems(list: TodoList): Generator<FoundItem> {
     }
 }
 
-/** Re-derive every key from current text (authoritative on save). */
-function rekey(list: TodoList): void {
-    for (const block of list.blocks) {
-        if (block.kind !== 'item') continue;
-        const item = block.item;
-        item.key = normalizeKey(item.text);
+/** The key an item had before ids: its normalized (scoped) text. */
+function textKey(found: FoundItem): string {
+    return found.parent ? subKey(found.parent.text, found.item.text) : normalizeKey(found.item.text);
+}
+
+/** An item whose text key was replaced by a fresh id — the session index
+ * moves its thread over (session-index.ts migrateSessionKeys). */
+export type KeyMigration = { from: string; to: string };
+
+/**
+ * Give every item without an id (or with a duplicate one, from a copied
+ * line) a fresh id, and refresh derived fields. Returns the text keys that
+ * were replaced. Archive files never go through this: their pre-id items
+ * keep their text keys, which restore and delete guard on.
+ */
+export function ensureIds(list: TodoList): KeyMigration[] {
+    const seen = new Set<string>();
+    const migrated: KeyMigration[] = [];
+    for (const found of walkItems(list)) {
+        const { item } = found;
         item.delegated = isDelegated(item.text);
-        for (const child of item.children) {
-            child.key = subKey(item.text, child.text);
-            child.delegated = isDelegated(child.text);
-            child.children = [];
+        if (found.parent) item.children = [];
+        if (ID_RE.test(item.key) && !seen.has(item.key)) {
+            seen.add(item.key);
+            continue;
         }
+        const from = ID_RE.test(item.key) ? textKey(found) : item.key;
+        let id = newItemId();
+        while (seen.has(id)) id = newItemId();
+        seen.add(id);
+        item.key = id;
+        migrated.push({ from, to: id });
     }
+    return migrated;
 }
 
 /**
- * Find by key. Scoped keys match exactly; a bare key that misses at the top
- * level falls back to a unique sub-item text match — so an agent reporting
+ * Find by key. An id matches exactly. A text key — what the item agent's
+ * todo-report tool sends, and every key from before ids — matches the
+ * item's normalized (scoped) text; a bare text that misses at the top
+ * level falls back to a unique sub-item text match, so an agent reporting
  * without parent context still lands when unambiguous.
  */
 function resolveLocked(list: TodoList, key: string): FoundItem | null {
     const norm = normalizeKey(key);
     for (const found of walkItems(list)) {
         if (found.item.key === norm) return found;
+    }
+    for (const found of walkItems(list)) {
+        if (textKey(found) === norm) return found;
     }
     if (!norm.includes(' :: ')) {
         const matches = [...walkItems(list)].filter(
@@ -254,6 +350,31 @@ function withTodoLock<T>(fn: () => Promise<T>): Promise<T> {
     return withFileLock(TODO_PATH, fn);
 }
 
+/**
+ * Parse todo.md with every item holding an id. When any line was missing
+ * one, the ids are written to disk at once — an id that exists only in
+ * memory would change on the next read — and the session index follows.
+ * Call under the todo lock.
+ */
+async function readListLocked(): Promise<TodoList> {
+    const list = parseTodoFile(await readRaw());
+    const migrated = ensureIds(list);
+    if (migrated.length > 0) {
+        await writeRaw(serializeTodoFile(list));
+        await migrateSessions(migrated);
+    }
+    return list;
+}
+
+async function migrateSessions(migrated: KeyMigration[]): Promise<void> {
+    if (migrated.length === 0) return;
+    // Lazy import: session-index imports normalizeKey from this module.
+    const { migrateSessionKeys } = await import('./session-index.js');
+    await migrateSessionKeys(migrated).catch((err: unknown) => {
+        log.log(`session index migration failed: ${err instanceof Error ? err.message : String(err)}`);
+    });
+}
+
 // ---------------------------------------------------------------------------
 // Reads & writes (all mutations run under the file lock)
 // ---------------------------------------------------------------------------
@@ -265,7 +386,7 @@ export async function readTodo(): Promise<TodoList> {
             log.log('first run — seeding todo.md');
             await writeRaw(SEED);
         }
-        return parseTodoFile(await readRaw());
+        return readListLocked();
     });
 }
 
@@ -275,12 +396,14 @@ const receiptId = (r: TodoReceipt) => serializeReceipt(r, '');
  * Full-model save from the renderer. Merges against disk so a receipt that
  * landed after the renderer's last read is never lost: receipts are unioned
  * per item (top-level and sub), and an item the agent just checked stays
- * checked if the incoming copy predates its receipts.
+ * checked if the incoming copy predates its receipts. Items are matched by
+ * id, so an edited line keeps its receipts and thread.
  */
 export async function saveTodo(incoming: TodoList): Promise<TodoList> {
     return withTodoLock(async () => {
-        rekey(incoming);
-        const disk = parseTodoFile(await readRaw());
+        for (const { item } of walkItems(incoming)) liftTokens(item);
+        const migrated = ensureIds(incoming);
+        const disk = await readListLocked();
         const diskByKey = new Map<string, TodoItem>();
         for (const { item } of walkItems(disk)) {
             if (!diskByKey.has(item.key)) diskByKey.set(item.key, item);
@@ -298,17 +421,40 @@ export async function saveTodo(incoming: TodoList): Promise<TodoList> {
             }
         }
         await writeRaw(serializeTodoFile(incoming));
+        await migrateSessions(migrated);
         return incoming;
     });
 }
 
+/**
+ * Tokens typed at the end of an item's text become its fields. An inline
+ * edit sends the tokens in the text and the fields cleared, so a token the
+ * user deleted clears its field. A typed id comment or planner marker is
+ * dropped from the text; neither is set by typing.
+ */
+function liftTokens(item: TodoItem): void {
+    const meta = parseLineMeta(item.text);
+    if (meta.text === item.text.trim() && !meta.due && !meta.snoozeUntil && !meta.priority) return;
+    item.text = meta.text;
+    if (meta.due) item.due = meta.due;
+    if (meta.snoozeUntil) item.snoozeUntil = meta.snoozeUntil;
+    if (meta.priority) item.priority = meta.priority;
+}
+
+/** A new item from typed text; trailing tokens become its fields. */
+function itemFromText(text: string): TodoItem {
+    const meta = parseLineMeta(text.replace(/\s+/g, ' ').trim());
+    const item = newItem({ ...meta, id: undefined }, false, '');
+    item.key = newItemId();
+    return item;
+}
+
 /** Append one task line to the end of the list. */
 export async function addItem(text: string, opts?: { proposed?: boolean }): Promise<TodoItem> {
-    const clean = text.replace(PROPOSED_RE, '').replace(/\s+/g, ' ').trim();
-    const item = newItem(clean, false, normalizeKey(clean));
+    const item = itemFromText(text);
     if (opts?.proposed) item.proposed = true;
     await withTodoLock(async () => {
-        const list = parseTodoFile(await readRaw());
+        const list = await readListLocked();
         list.blocks.push({ kind: 'item', item });
         await writeRaw(serializeTodoFile(list));
     });
@@ -319,11 +465,12 @@ export async function addItem(text: string, opts?: { proposed?: boolean }): Prom
 export async function addSubItem(parentKey: string, text: string): Promise<TodoItem | null> {
     const norm = normalizeKey(parentKey);
     return withTodoLock(async () => {
-        const list = parseTodoFile(await readRaw());
+        const list = await readListLocked();
+        // An id, or (from the todo-add tool) the parent's line text.
+        const found = resolveLocked(list, norm);
         for (const block of list.blocks) {
-            if (block.kind !== 'item' || block.item.key !== norm) continue;
-            const clean = text.replace(/\s+/g, ' ').trim();
-            const child = newItem(clean, false, subKey(block.item.text, clean));
+            if (block.kind !== 'item' || block.item !== found?.item) continue;
+            const child = itemFromText(text);
             block.item.children.push(child);
             await writeRaw(serializeTodoFile(list));
             return child;
@@ -353,7 +500,7 @@ export async function attachReceipt(
     opts?: { check?: boolean },
 ): Promise<boolean> {
     return withTodoLock(async () => {
-        const list = parseTodoFile(await readRaw());
+        const list = await readListLocked();
         const found = resolveLocked(list, key);
         if (!found) {
             log.log(`receipt dropped — item vanished: "${normalizeKey(key)}"`);
@@ -378,7 +525,7 @@ export async function attachReceipt(
  * exists. */
 export async function setChecked(key: string, checked: boolean): Promise<boolean> {
     return withTodoLock(async () => {
-        const list = parseTodoFile(await readRaw());
+        const list = await readListLocked();
         const found = resolveLocked(list, key);
         if (!found) return false;
         if (found.item.checked !== checked) {
@@ -455,7 +602,7 @@ async function appendToArchive(items: TodoItem[], now: Date): Promise<void> {
  * parent's progress record until the parent itself clears. */
 export async function clearCompleted(now: Date = new Date()): Promise<number> {
     return withTodoLock(async () => {
-        const list = parseTodoFile(await readRaw());
+        const list = await readListLocked();
         const kept: TodoBlock[] = [];
         const archived: TodoItem[] = [];
         for (const block of list.blocks) {
@@ -480,7 +627,7 @@ export async function clearCompleted(now: Date = new Date()): Promise<number> {
 export async function dismissItem(key: string, now: Date = new Date()): Promise<boolean> {
     const norm = normalizeKey(key);
     return withTodoLock(async () => {
-        const list = parseTodoFile(await readRaw());
+        const list = await readListLocked();
         const found = resolveLocked(list, norm);
         if (!found) return false;
 
@@ -488,7 +635,6 @@ export async function dismissItem(key: string, now: Date = new Date()): Promise<
             found.parent.children = found.parent.children.filter(c => c !== found.item);
             const standalone: TodoItem = {
                 ...found.item,
-                key: normalizeKey(found.item.text),
                 receipts: [...found.item.receipts, { kind: 'result', text: `from: ${found.parent.text}`, links: [] }],
                 children: [],
             };
@@ -590,7 +736,7 @@ export async function restoreItem(month: string, blockIndex: number, key: string
         if (!block || block.kind !== 'item' || block.item.key !== norm) return false;
         blocks.splice(blockIndex, 1);
 
-        const list = parseTodoFile(await readRaw());
+        const list = await readListLocked();
         const fromIdx = block.item.receipts.findIndex(r => FROM_RE.test(r.text));
         const parentText = fromIdx >= 0 ? FROM_RE.exec(block.item.receipts[fromIdx].text)![1] : null;
         const restored: TodoItem = { ...block.item, checked: false };
@@ -599,20 +745,26 @@ export async function restoreItem(month: string, blockIndex: number, key: string
         const parent = parentText
             ? list.blocks.find(
                   (b): b is Extract<TodoBlock, { kind: 'item' }> =>
-                      b.kind === 'item' && b.item.key === normalizeKey(parentText),
+                      b.kind === 'item' && normalizeKey(b.item.text) === normalizeKey(parentText),
               )
             : undefined;
+        // A pre-id archive item takes its old text key back, so ensureIds
+        // below moves its thread onto the id it gets.
+        if (!isItemId(restored.key)) {
+            restored.key = parent ? subKey(parent.item.text, restored.text) : normalizeKey(restored.text);
+        }
         if (parent) {
-            restored.key = subKey(parent.item.text, restored.text);
             restored.children = [];
             parent.item.children.push(restored);
         } else {
-            restored.key = normalizeKey(restored.text);
             list.blocks.push({ kind: 'item', item: restored });
         }
+        // A pre-id archive item gets its id here, and keeps its thread.
+        const migrated = ensureIds(list);
         // 2026-11-13: preserve the archive until the active copy is saved.
         // A cleanup failure can leave a duplicate; it must not lose the item.
         await writeRaw(serializeTodoFile(list));
+        await migrateSessions(migrated);
         await fs.writeFile(target, serializeTodoFile({ blocks }), 'utf-8');
         log.log(`restored "${norm}" from ${month}`);
         return true;
