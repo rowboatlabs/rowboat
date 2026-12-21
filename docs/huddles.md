@@ -101,7 +101,7 @@ A lookup gets six seconds and answers in words when it fails, so the call goes o
 | It said it would see, and had nothing to add | "Okay, go on." |
 | A question it couldn't answer | "Sorry, I couldn't answer that just now." |
 
-They are never said while you are only reporting, over you, or when the reply came first, and a "looking" line only while a check really is running. They are not in the transcript, so the recap never reads one as something said. Each is made once per voice and kept in the work directory's `cache/huddle-clips`, so it plays with no server call; one that isn't ready is not said.
+A group huddle says only the last one (2026-12-21). They are never said while you are only reporting, over you, or when the reply came first, and a "looking" line only while a check really is running. They are not in the transcript, so the recap never reads one as something said. Each is made once per voice and kept in the work directory's `cache/huddle-clips`, so it plays with no server call; one that isn't ready is not said.
 
 Each call logs its median delays to the huddle window's console at hang-up (words behind the audio; first sentence, first sound and quick line after you stop), and never what was said.
 
