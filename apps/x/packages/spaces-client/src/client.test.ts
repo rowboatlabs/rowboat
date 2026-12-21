@@ -619,7 +619,9 @@ describe('SpacesLive liveness', () => {
     } finally {
       await silent.close();
     }
-  });
+    // Its own Harbor, a bounce and two waits of up to 5s each don't fit vitest's 5s default:
+    // the test timed out on CI with nothing wrong (2026-12-21, PR #1825).
+  }, 20_000);
 });
 
 async function waitFor(pred: () => boolean, label: string, timeoutMs = 3000): Promise<void> {
