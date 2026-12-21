@@ -1,6 +1,7 @@
 import { useEffect, useState, type RefObject } from 'react'
 import { ArrowDown, ArrowUp } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { Button } from '@/components/kit/button'
 import { offscreenUnreads, type Offscreen, type RailRow, type RailUnreadKind } from '@/lib/spaces-rail-offscreen'
 
 /**
@@ -53,11 +54,10 @@ export function OffscreenUnreads({ scrollerRef }: { scrollerRef: RefObject<HTMLE
 
 function Pill({ edge, mention, onClick }: { edge: 'top' | 'bottom'; mention: boolean; onClick: () => void }) {
     const Arrow = edge === 'top' ? ArrowUp : ArrowDown
-    return <button type="button" onClick={onClick}
-        className={cn('absolute left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium shadow-md transition-colors',
-            edge === 'top' ? 'top-1.5' : 'bottom-1.5',
-            mention ? 'bg-destructive text-on-color hover:bg-destructive/90' : 'bg-foreground text-background hover:bg-foreground/90')}>
-        <Arrow className="size-3" />
+    // The kit's floating pill (overlay, as "jump to latest"); red when one is for you.
+    return <Button size="xs" pill variant={mention ? 'destructive' : 'overlay'} onClick={onClick}
+        className={cn('absolute left-1/2 z-10 -translate-x-1/2', edge === 'top' ? 'top-1.5' : 'bottom-1.5')}>
+        <Arrow />
         {mention ? 'Unread mentions' : 'More unreads'}
-    </button>
+    </Button>
 }
