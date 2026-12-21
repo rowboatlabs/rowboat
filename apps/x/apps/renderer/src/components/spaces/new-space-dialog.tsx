@@ -4,16 +4,14 @@ import { Check, Hash, Plus } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { defaultSpaceAgentName } from '@x/shared/dist/spaces.js'
 import { Button, IconButton, TextButton } from '@/components/kit/button'
-import { Card } from '@/components/kit/card'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/kit/dialog'
-import { Input, NativeSelect, Radio } from '@/components/kit/input'
+import { Input, Radio } from '@/components/kit/input'
 import { SearchField } from '@/components/kit/search-field'
 import { AgentBadge, MemberAvatar } from '@/components/spaces/atoms'
 import { refreshMembers, useOrgRoster } from '@/hooks/use-space-members'
 import type { OrgWithSpaces } from '@/hooks/use-spaces'
 import { invokeSpace } from '@/lib/spaces-invoke'
 import { mayAdd } from '@/lib/spaces-direct'
-import { Textarea } from '@/components/kit/textarea'
 import { invalidateSpaceDirectory, useSpaceDirectory } from '@/hooks/use-space-directory'
 import * as analytics from '@/lib/analytics'
 import { toast } from '@/components/kit/toast'
@@ -33,13 +31,14 @@ import { Spinner } from '@/components/kit/page'
 // creator's, so anyone can. Until then the form had a DRI picker, since only
 // an admin could have the space's own agent run it.
 //
-// An org admin can also say which space the new one reports to (harbor spec
-// §5 Spaces that report to spaces): the same setting as in a space's
-// settings, set once the space exists.
+// The form asks nothing about agents (Arjun, 2026-12-21: "don't even ask
+// about autonomous"): kind, charter and Reports to are a space's settings
+// (Who runs it), set once it exists. Only the Agents page's New autonomous
+// space still makes one autonomous, and says so in a line.
 //
 // The form is Slack's three steps (Arjun, 2026-12-21: "take inspiration from
 // slack on redesigning the 'new channel' ui"): the name alone, with what a
-// space is for; then what kind of space and who sees it; and once it exists,
+// space is for; then who sees it; and once it exists,
 // who to add, everyone in the org or specific people, which can be skipped.
 // The space is made at step two, so closing the last step keeps it, and
 // onCreated runs when the flow ends however it ends.
@@ -53,11 +52,11 @@ const ADD_MAX = 100
 type Step = 'name' | 'details' | 'people'
 
 export function NewSpaceDialog({ org, open, onOpenChange, selfIsAdmin = false, initial, onCreated, onImport }: {
-    /** The org the space is made in; its spaces are what an admin's new space can report to. */
+    /** The org the space is made in. */
     org: OrgWithSpaces
     open: boolean
     onOpenChange: (open: boolean) => void
-    /** An org admin says which space the new one reports to, and may import from Slack. */
+    /** An org admin may import from Slack. */
     selfIsAdmin?: boolean
     /** What the form opens with: the Agents page opens it autonomous. */
     initial?: { kind?: SpaceKindChoice }
@@ -70,9 +69,6 @@ export function NewSpaceDialog({ org, open, onOpenChange, selfIsAdmin = false, i
     const [step, setStep] = useState<Step>('name')
     const [name, setName] = useState('')
     const [visibility, setVisibility] = useState<'private' | 'open'>('private')
-    const [kind, setKind] = useState<SpaceKindChoice>('regular')
-    const [reportsTo, setReportsTo] = useState('')
-    const [charter, setCharter] = useState('')
     const [submitting, setSubmitting] = useState(false)
     const [created, setCreated] = useState<spaces.Space | null>(null)
     // Each opening starts clean, from what it was opened with.
@@ -81,18 +77,13 @@ export function NewSpaceDialog({ org, open, onOpenChange, selfIsAdmin = false, i
         setStep('name')
         setName('')
         setVisibility('private')
-        setKind(initial?.kind ?? 'regular')
-        setReportsTo('')
-        setCharter('')
         setCreated(null)
-    }, [open, initial?.kind])
+    }, [open])
 
-    const autonomous = kind === 'autonomous'
+    const autonomous = initial?.kind === 'autonomous'
     const openBlocked = visibility === 'open' && (!directory.loaded || !directory.supported || !!directory.error)
     const named = name.trim().length > 0
     const ready = named && !submitting && !openBlocked
-    // A new space reports to nothing yet, so every live shared space of theirs can be the one above it.
-    const above = useMemo(() => org.spaces.filter((s) => s.kind !== 'direct' && !s.archived).sort((a, b) => a.name.localeCompare(b.name)), [org.spaces])
 
     // The flow ends, by Add, Skip or closing: hand the new space on.
     const finish = (space: spaces.Space): void => {
@@ -104,17 +95,11 @@ export function NewSpaceDialog({ org, open, onOpenChange, selfIsAdmin = false, i
         if (!ready) return
         setSubmitting(true)
         try {
-            const words = charter.trim()
             const { space } = await window.ipc.invoke('spaces:createSpace', {
                 orgId, name: name.trim(), visibility,
                 // No DRI named: the space's own agent runs it.
-                ...(autonomous ? { autonomous: { ...(words ? { charter: words } : {}) } } : {}),
+                ...(autonomous ? { autonomous: {} } : {}),
             })
-            // The space is made either way; a refusal here leaves it reporting to none, which its settings can put right.
-            if (selfIsAdmin && reportsTo) {
-                await window.ipc.invoke('spaces:setReportsTo', { orgId, spaceId: space.id, reportsTo })
-                    .catch((err) => toast.error(`${space.name} was created, but could not be set to report to ${above.find((s) => s.id === reportsTo)?.name ?? 'that space'}: ${err instanceof Error ? err.message : 'try again in its settings'}`))
-            }
             if (space.visibility !== visibility) toast('The server created this space as private. Update the server to create open spaces.')
             if (autonomous && !space.autonomous) toast('The server created a regular space. Update the server to make autonomous spaces.')
             invalidateSpaceDirectory(orgId)
@@ -145,7 +130,7 @@ export function NewSpaceDialog({ org, open, onOpenChange, selfIsAdmin = false, i
                             <DialogTitle>Create a space</DialogTitle>
                             {step === 'details'
                                 ? <DialogDescription className="flex items-center gap-0.5 truncate"><Hash aria-hidden className="size-3.5 shrink-0" />{name.trim()}</DialogDescription>
-                                : <DialogDescription className="sr-only">Name the space, then choose its kind and who can see it.</DialogDescription>}
+                                : <DialogDescription className="sr-only">Name the space, then choose who can see it.</DialogDescription>}
                         </DialogHeader>
                         <form
                             className="flex flex-col gap-5"
@@ -172,42 +157,14 @@ export function NewSpaceDialog({ org, open, onOpenChange, selfIsAdmin = false, i
                                     )}
                                 </div>
                             ) : (
-                                <fieldset className="flex flex-col gap-5" disabled={submitting}>
-                                    <fieldset className="space-y-3">
-                                        <legend className="mb-2 text-base font-medium">Kind</legend>
-                                        <label className="flex items-start gap-2 text-base"><Radio name="space-kind" checked={kind === 'regular'} onChange={() => setKind('regular')} /><span>Regular<span className="block text-sm text-muted-foreground">People and agents talk here, and agents work when they are asked.</span></span></label>
-                                        <label className="flex items-start gap-2 text-base"><Radio name="space-kind" checked={kind === 'autonomous'} onChange={() => setKind('autonomous')} /><span>Autonomous<span className="block text-sm text-muted-foreground">An agent, its DRI, runs it: it hears whatever is asked of no one, splits it into tasks for the members, and follows them through. You can step in, and never have to.</span></span></label>
-                                    </fieldset>
-                                    {autonomous && (
-                                        <Card variant="soft" size="sm" className="flex flex-col gap-3">
-                                            {/* One plain line for what happens (Arjun, 2026-12-20), with the name Harbor gives the agent (protocol defaultSpaceAgentName). */}
-                                            <p className="text-sm text-muted-foreground">This will create <span className="font-medium text-foreground">{defaultSpaceAgentName(name.trim())}</span> as the manager for this autonomous space. It can work with or create new agents in the space and make sure work gets done.</p>
-                                            <label className="flex flex-col gap-1">
-                                                <span className="text-sm font-medium text-muted-foreground">Charter</span>
-                                                <Textarea aria-label="Charter" value={charter} maxLength={20_000} rows={4} placeholder="What this space owns, how it works, and what done looks like. Saved as CHARTER.md, which every agent here reads first."
-                                                    onChange={(event) => setCharter(event.target.value)} />
-                                            </label>
-                                        </Card>
-                                    )}
-                                    <fieldset className="space-y-3">
-                                        <legend className="mb-2 text-base font-medium">Visibility</legend>
-                                        <label className="flex items-start gap-2 text-base"><Radio name="visibility" checked={visibility === 'private'} onChange={() => setVisibility('private')} /><span>Private – only specific people<span className="block text-sm text-muted-foreground">Only space members can read and participate.</span></span></label>
-                                        <label className="flex items-start gap-2 text-base"><Radio name="visibility" checked={visibility === 'open'} disabled={!directory.loaded || !directory.supported || !!directory.error} onChange={() => setVisibility('open')} /><span>Open – anyone in <span className="font-medium">{org.name}</span><span className="block text-sm text-muted-foreground">Anyone in the team can browse and join.</span></span></label>
-                                    </fieldset>
-                                    {directory.error && <p role="alert" className="text-base text-muted-foreground">Could not check open-space support. You can still create a private space.</p>}
-                                    {directory.loaded && !directory.supported && <p className="text-base text-muted-foreground">Update this server to create open spaces.</p>}
-                                    {selfIsAdmin && above.length > 0 && (
-                                        <label className="flex flex-col gap-1 text-base">
-                                            <span className="font-medium">Reports to <span className="font-normal text-muted-foreground">(optional)</span></span>
-                                            <NativeSelect aria-label="Reports to" value={reportsTo} onChange={(event) => setReportsTo(event.target.value)}>
-                                                <option value="">No space</option>
-                                                {above.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                                            </NativeSelect>
-                                            <span className="text-sm text-muted-foreground">{reportsTo
-                                                ? `This space’s agent joins ${above.find((s) => s.id === reportsTo)?.name} to post updates and ask its agent for what it needs. No agent from there joins this space.`
-                                                : 'Pick a space, and this space’s agent posts its updates there. You can set it later in the space’s settings.'}</span>
-                                        </label>
-                                    )}
+                                <fieldset className="flex flex-col gap-3" disabled={submitting}>
+                                    <legend className="mb-3 text-base font-medium">Visibility</legend>
+                                    <label className="flex items-start gap-2 text-base"><Radio name="visibility" checked={visibility === 'open'} disabled={!directory.loaded || !directory.supported || !!directory.error} onChange={() => setVisibility('open')} /><span>Open – anyone in <span className="font-medium">{org.name}</span></span></label>
+                                    <label className="flex items-start gap-2 text-base"><Radio name="visibility" checked={visibility === 'private'} onChange={() => setVisibility('private')} /><span>Private – only specific people<span className="block text-sm text-muted-foreground">Can only be viewed or joined by invitation</span></span></label>
+                                    {directory.error && <p role="alert" className="text-sm text-muted-foreground">Could not check open-space support. You can still create a private space.</p>}
+                                    {directory.loaded && !directory.supported && <p className="text-sm text-muted-foreground">Update this server to create open spaces.</p>}
+                                    {/* Opened from the Agents page as a new autonomous space: say so in one line rather than ask. */}
+                                    {autonomous && <p className="text-sm text-muted-foreground"><span className="font-medium text-foreground">{defaultSpaceAgentName(name.trim())}</span> will run this space. You can change that in its settings.</p>}
                                 </fieldset>
                             )}
                             <div className="flex items-center gap-2">
