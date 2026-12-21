@@ -19,6 +19,7 @@ vi.mock('@/components/spaces/emoji-picker', () => ({
     EmojiPickerPopover: ({ children }: { children: ReactNode }) => <>{children}</>,
 }))
 
+import { huddleWarmBody } from '@/lib/huddle-ask'
 import { FloatingDay, MessageRow } from './message-row'
 
 afterEach(cleanup)
@@ -41,6 +42,17 @@ describe('conversation message interactions', () => {
         expect(reaction).toHaveAttribute('aria-pressed', 'true')
         fireEvent.click(reaction)
         expect(onReact).toHaveBeenCalledWith(message, '👍')
+    })
+
+    it('shows the message that wakes an agent for a huddle as one line, with no thread to open (2026-12-20)', () => {
+        const woke = { ...message, body: huddleWarmBody({ id: 'A1', name: 'mimi' }), reactions: [], replyCount: 1, replyAuthors: ['A1'] } as unknown as spaces.Message
+        const thread = { rootMessageId: message.id, replyCount: 1, lastActivityAt: message.postedAt, archived: false, unreadCount: 1, workingAgents: [] }
+        const { rerender } = render(<MessageRow message={woke} memberNames={memberNames} continuation={false} thread={thread} onOpenThread={vi.fn()} />)
+        expect(screen.getByText('Huddle started')).toBeInTheDocument()
+        expect(screen.queryByText(/reply with just/)).toBeNull()
+        expect(screen.queryByText(/1 reply/)).toBeNull()
+        rerender(<MessageRow message={{ ...woke, replyCount: 3, replyAuthors: ['alex', 'A1'] }} memberNames={memberNames} continuation={false} thread={{ ...thread, replyCount: 3 }} onOpenThread={vi.fn()} />)
+        expect(screen.getByText(/3 replies/)).toBeInTheDocument()
     })
 
     it('makes message actions reachable from a focusable row', () => {

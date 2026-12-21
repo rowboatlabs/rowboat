@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import { Maximize2, Minimize2 } from 'lucide-react'
 import { useHuddleWide } from '@/hooks/use-huddle-wide'
 import { cn } from '@/lib/utils'
-import { Button, IconButton } from '@/components/kit/button'
+import { IconButton } from '@/components/kit/button'
 
 // The huddle window's shared pieces (2026-11-25, the user: "clean, minimal
 // animations … make it look professional"; redrawn 2026-12-01 from the
@@ -58,25 +58,6 @@ export function HuddleStatus({ children, id, className }: { children: ReactNode;
                 </motion.div>
             </AnimatePresence>
         </div>
-    )
-}
-
-/** PR or issue: one button that switches. */
-export function KindPill({ kind, n, onChange, className }: { kind: 'pr' | 'issue'; n: number; onChange: (kind: 'pr' | 'issue') => void; className?: string }) {
-    const other = kind === 'pr' ? 'issue' : 'pr'
-    return (
-        <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            pill
-            onClick={() => onChange(other)}
-            aria-label={`Task ${n} kind: ${kind === 'pr' ? 'PR' : 'Issue'}`}
-            tooltip={`Switch to ${other === 'pr' ? 'a PR' : 'an issue'}`}
-            className={className}
-        >
-            {kind === 'pr' ? 'PR' : 'Issue'}
-        </Button>
     )
 }
 

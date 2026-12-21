@@ -21,6 +21,8 @@ export class HarborError extends Error {
   readonly code: ErrorCode;
   readonly status: number;
   readonly retryable: boolean;
+  /** Seconds before a retry can succeed, sent as Retry-After (2026-12-17: a Muse's signal, read on a limit). */
+  retryAfter?: number;
 
   constructor(code: ErrorCode, message: string) {
     super(message);

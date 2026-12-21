@@ -1,5 +1,7 @@
 export { MAX_SLACK_ZIP_BYTES, type SlackSuggestion, type ReviewSlackSuggestion, type SlackPeoplePreview, type SlackImportJob, type SlackImportPreview } from '@rowboat/spaces-protocol';
 export { blobDownloadName } from '@rowboat/spaces-protocol';
+// Which links in a message get a card (2026-12-20): the one rule, shared with Harbor, which fetches a message's cards when it is posted.
+export { MAX_UNFURLS, previewUrls } from '@rowboat/spaces-protocol';
 import { z } from 'zod';
 import { JEV_KIND, addressesRowboat, aloneWithSpaceAgent, mapMentionTokens, mentionsAsText, parseMentions, parseOrgUrl, takesUnaddressed } from '@rowboat/spaces-protocol';
 export { aloneWithSpaceAgent, takesUnaddressed } from '@rowboat/spaces-protocol';
@@ -18,6 +20,8 @@ export { reportsTo, directReports, rootPositions, teamHeadedBy, positionsAbove, 
 export type { Chart, Position, PositionId, Team, TeamId, ChartOp, ChartRef, ManualSpec, ChartProposal, ChartTemplateId, ChartTemplateInfo } from '@rowboat/spaces-protocol';
 // Autonomous spaces (harbor spec §5 Autonomous spaces, 2026-12-02, "autonomous channels").
 export { CHARTER_PATH, CHARTER_MAX } from '@rowboat/spaces-protocol';
+// Spaces that report to spaces (harbor spec §5, 2026-12-18): the one answer to which agent hears a space's reports, so the app and the server agree.
+export { REPORTS_TO_DEPTH_MAX, reportsToAgent } from '@rowboat/spaces-protocol';
 export type { SetAutonomy } from '@rowboat/spaces-protocol';
 export type { SpaceGraph, GraphThread, GraphEntity, GraphEdge, GraphThreadKind, GraphEntityKind, GraphRelation, WeighedEdge, GraphWeightOptions } from '@rowboat/spaces-protocol';
 export type { SpaceTeam } from '@rowboat/spaces-protocol';
@@ -37,6 +41,7 @@ import type {
   AcceptInviteResult,
   AgentCredential,
   AgentHook,
+  AgentSignal,
   AgentHosting,
   PlatformInstance,
   HostingEnvVar,
@@ -80,6 +85,8 @@ import type {
   Member,
   Membership,
   MembershipEvent,
+  OrgModel,
+  OrgModelKey,
   OrgSettings,
   Message,
   Poll,
@@ -123,6 +130,7 @@ export type {
   AcceptInviteResult,
   AgentCredential,
   AgentHook,
+  AgentSignal,
   AgentHosting,
   PlatformInstance,
   HostingEnvVar,
@@ -166,6 +174,8 @@ export type {
   Member,
   Membership,
   MembershipEvent,
+  OrgModel,
+  OrgModelKey,
   OrgSettings,
   Message,
   Poll,
@@ -243,6 +253,8 @@ export interface SpacesAssetEntry {
   state?: 'deleted';
   /** Who made the head version (2026-12-17, Files view's "Last edited by"); absent from an older org. */
   lastEditedBy?: ChangeSet['attribution'];
+  /** Pinned to the top of the space's Files (2026-12-21): who pinned it, and when. */
+  pinned?: { by: ChangeSet['attribution']; at: string };
 }
 
 /** A stream page: roots (and every reply, in the inline view), plus the topic rows annotating this page's threads. */

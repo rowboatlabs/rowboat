@@ -13,7 +13,7 @@ import type { AgentHosting, LlmProvider } from '@rowboat/spaces-protocol';
  * kinds the org's Harbor offers); every other place is a setup that lists the kind.
  */
 export const ROWBOAT_RUNS_IT = 'rowboat';
-const PICKER_KINDS = ['hermes', 'claude-code', 'codex', 'openclaw', 'cursor', 'opencode', 'pi', 'muse-code', 'grok', 'custom'] as const;
+const PICKER_KINDS = ['hermes', 'claude-code', 'codex', 'openclaw', 'cursor', 'opencode', 'pi', 'muse-code', 'grok', 'muse', 'custom'] as const;
 const PICKER_BLURBS: Record<string, string> = {
   hermes: 'A general agent with tools, memory and skills',
   'claude-code': 'Anthropic’s coding agent',
@@ -25,10 +25,12 @@ const PICKER_BLURBS: Record<string, string> = {
   'muse-code': 'Meta’s coding agent',
   // Grok Bot (2026-12-15, Harshvardhan): said without Grok's own jargon; routines are explained in its setup.
   grok: 'xAI’s agent, with live search on X. Delegate work and it answers in the thread',
+  // Muse (2026-12-17): Meta's personal agent, as distinct from Muse Code.
+  muse: 'Meta’s personal agent. Delegate work and it answers in the thread',
   custom: 'Anything that speaks the agent contract',
 };
 /** A place's name on the picker, where the setup's own reads wrong under an agent's name. */
-const PLACE_LABELS: Record<string, string> = { [ROWBOAT_RUNS_IT]: 'Rowboat cloud', local: 'This computer', hermes: 'Your own server', grok: 'Your Grok Bot', custom: 'Set up by hand' };
+const PLACE_LABELS: Record<string, string> = { [ROWBOAT_RUNS_IT]: 'Rowboat cloud', local: 'This computer', hermes: 'Your own server', grok: 'Your Grok Bot', muse: 'Your Muse', custom: 'Set up by hand' };
 
 /** Agents that run on the person's own plan with their provider (2026-12-07, Arjun): the picker says so beside the name. */
 const BRING_YOUR_OWN = new Set(['claude-code', 'codex']);

@@ -85,8 +85,6 @@ export class AgentPresence {
     if (!member || member.removedAt || member.deactivatedAt) return;
     if (member.kind === 'human' || !this.hasPresence(member)) return;
     const frame = { kind: 'agent_presence' as const, agentId: memberId, online, at: this.k.now() };
-    for (const recipient of await this.k.store.listAllMembers()) {
-      if (!recipient.removedAt && !recipient.deactivatedAt) this.k.hub.publishToMember(recipient.id, frame);
-    }
+    for (const recipient of await this.k.orgAudience(memberId)) this.k.hub.publishToMember(recipient.id, frame);
   }
 }

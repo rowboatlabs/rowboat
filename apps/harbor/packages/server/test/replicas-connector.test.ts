@@ -3,7 +3,6 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { routes, type Invocation, type Member, type Message } from '@rowboat/spaces-protocol';
 import { MemoryBlobStore } from '../src/blobs.js';
 import { PLATFORMS } from '../src/connectors/platforms.js';
-import { SILENT_TURN } from '../src/connectors/replicas/connector.js';
 import { replicasPlatform } from '../src/connectors/replicas/index.js';
 import { startHarbor, type RunningHarbor } from '../src/server.js';
 import { claudeTurn, codexTurn, FakeReplicas } from './fake-replicas.js';
@@ -88,8 +87,8 @@ const mention = (agent: Member) => `[@${agent.displayName}](#member:${agent.id})
 const harbors = new Set<RunningHarbor>();
 
 /**
- * The agent's reply, as a coding agent that follows its prompt posts it (2026-12-10: a turn that
- * posts nothing fails): with post_message, as the agent the prompt names, where it says to.
+ * The agent's reply, as a coding agent that follows its prompt posts it: with post_message, as the
+ * agent the prompt names, where it says to.
  */
 async function reply(told: string): Promise<void> {
   const agentId = [...told.matchAll(/You are \[@[^\]]*\]\(#member:([^)]+)\)/g)].at(-1)?.[1];
@@ -372,23 +371,27 @@ describe('the Replicas connector', () => {
     expect((await org.thread(message.id)).map((m) => m.body)).toEqual(['Answered.']); // the agent's own post_message, nothing from the connector
   });
 
-  it('ends a turn that posted its reply done, and one that posted nothing failed, saying what to check (2026-12-10)', async () => {
+  it('ends a finished turn done whether or not the agent posted here: done means it stopped (2026-12-21)', async () => {
     const spoke = await org.post(`${mention(claude)} is the build green?`);
     expect((await org.ended(spoke.invocations[0]!.id)).state).toBe('done');
 
-    // The environment's Spaces tools are missing, or act as another agent: the turn ran, and nothing reached Spaces.
-    fake.nextTurn = { ...claudeTurn('Yes, it is green.'), silent: true };
-    const { message, invocations } = await org.post(`${mention(claude)} and the deploy?`);
-    expect(await org.ended(invocations[0]!.id)).toMatchObject({ state: 'failed', error: SILENT_TURN });
-    expect(await org.thread(message.id)).toEqual([]);
-
-    // A post anywhere in the space counts, not only in the thread: the agent answered where it judged best.
+    // It answers with a reaction and no message, as a person might.
     fake.nextTurn = { events: [], hold: true };
-    const asked = await org.post(`${mention(claude)} announce the release`);
+    const asked = await org.post(`${mention(claude)} thumbs up if the deploy is out`);
     const workspace = await until(async () => [...fake.workspaces.values()].find((w) => w.name === `spaces-${asked.message.id}`), 'the workspace');
-    await org.harbor.service.postMessage({ memberId: claude.id, agent: true }, org.spaceId, { body: 'Release 2.4 is out.', actingMode: 'direct' });
-    await fake.play(workspace, { ...claudeTurn('Posted it in the channel.'), silent: true });
-    expect((await org.ended(asked.invocations[0]!.id)).state).toBe('done');
+    await org.harbor.service.reactToMessage({ memberId: claude.id, agent: true }, org.spaceId, asked.message.id, { emoji: '👍', action: 'add', actingMode: 'direct' });
+    await fake.play(workspace, { ...claudeTurn('Reacted.'), silent: true });
+    expect(await org.ended(asked.invocations[0]!.id)).toMatchObject({ state: 'done' });
+    expect(await org.thread(asked.message.id)).toEqual([]);
+
+    // It does nothing in Spaces at all: what it was asked needed nothing here, or its tools don't work.
+    // The turn can't tell which, so it does not call it a failure (from 2026-12-10 to 2026-12-21 it did).
+    fake.nextTurn = { ...claudeTurn('Yes, it is out.'), silent: true };
+    const quiet = await org.post(`${mention(claude)} and the docs?`);
+    const ended = await org.ended(quiet.invocations[0]!.id);
+    expect(ended.state).toBe('done');
+    expect(ended.error).toBeUndefined();
+    expect(await org.thread(quiet.message.id)).toEqual([]);
   });
 
   it('fails a turn Replicas reports as failed, with Claude’s own reason', async () => {
@@ -537,8 +540,6 @@ describe('steering a running Replicas turn (2026-12-05)', () => {
     fake.nextTurn = { events: [], hold: true }; // Harbor's turn runs on; nothing runs in Replicas
     const { invocations: [turn] } = await org.post(`${mention(claude)} and the metrics`, { threadRoot: first.message.id });
     await until(async () => (await org.invocation(turn!.id))?.activity === 'Working in Replicas', 'the turn to be followed');
-    // What the held turn said in Spaces before Replicas finished it: a turn that posts nothing fails (2026-12-10).
-    await org.harbor.service.postMessage({ memberId: claude.id, agent: true }, org.spaceId, { body: 'Looking at the metrics.', threadRoot: first.message.id, actingMode: 'direct' });
     const turns = fake.turns;
     const { invocations: [correction] } = await org.post(`${mention(claude)} only the last hour`, { threadRoot: first.message.id });
     expect(correction).toMatchObject({ steers: turn!.id });

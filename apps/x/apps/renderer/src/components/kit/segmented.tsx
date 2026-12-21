@@ -27,7 +27,7 @@ export interface SegmentedOption<T extends string> {
     tourId?: string
 }
 
-export function Segmented<T extends string>({ label, value, options, onChange, size = 'md', className }: {
+export function Segmented<T extends string>({ label, value, options, onChange, size = 'md', iconOnly = false, className }: {
     /** What the choice is, for screen readers ("Show threads"). */
     label: string
     value: T
@@ -35,6 +35,8 @@ export function Segmented<T extends string>({ label, value, options, onChange, s
     onChange: (value: T) => void
     /** `sm` fits the window's title bar. */
     size?: SegmentedSize
+    /** Icons alone, each named for a screen reader and on hover (2026-12-21, the Files view's grid and list). */
+    iconOnly?: boolean
     className?: string
 }) {
     const track = useRef<HTMLDivElement>(null)
@@ -49,13 +51,15 @@ export function Segmented<T extends string>({ label, value, options, onChange, s
                         key={o.value}
                         type="button"
                         aria-pressed={on}
+                        aria-label={iconOnly ? o.label : undefined}
+                        title={iconOnly ? o.label : undefined}
                         data-on={on}
                         data-tour-id={o.tourId}
                         onClick={() => onChange(o.value)}
-                        className={segmentedItem({ on, size })}
+                        className={segmentedItem({ on, size }, iconOnly ? 'px-2' : undefined)}
                     >
                         {o.icon && <o.icon aria-hidden className="size-3.5" />}
-                        {o.label}
+                        {!iconOnly && o.label}
                         {o.count !== undefined && o.count > 0 && <span className="tabular-nums text-muted-foreground">{o.count}</span>}
                     </button>
                 )

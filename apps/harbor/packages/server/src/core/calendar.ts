@@ -94,6 +94,23 @@ export class Calendar {
   /** The entries that happen in [from, to) and each time they do. */
   async list(ctx: ActorCtx, spaceId: string, range: { from: string; to: string }): Promise<{ entries: CalendarEntry[]; occurrences: CalendarOccurrence[] }> {
     await this.k.requireReadableSpace(ctx, spaceId);
+    return this.happening(range, (onOrAfter, before) => this.k.store.listCalendarEntries(spaceId, onOrAfter, before));
+  }
+
+  /**
+   * One calendar of every space the member is in (2026-12-19, "common cal and
+   * tasks" in rowboat). Membership is the gate, as for `Tasks.mine`: an open
+   * space not joined, and an archived one, are left off.
+   */
+  async everywhere(ctx: ActorCtx, range: { from: string; to: string }): Promise<{ entries: CalendarEntry[]; occurrences: CalendarOccurrence[] }> {
+    const spaceIds = (await this.k.store.listSpacesFor(ctx.memberId, { includeDirect: true })).filter((s) => !s.archived).map((s) => s.id);
+    return this.happening(range, (onOrAfter, before) => this.k.store.listCalendarEntriesIn(spaceIds, onOrAfter, before));
+  }
+
+  private async happening(
+    range: { from: string; to: string },
+    read: (onOrAfter: string, before: string) => Promise<CalendarEntry[]>,
+  ): Promise<{ entries: CalendarEntry[]; occurrences: CalendarOccurrence[] }> {
     const [from, to] = [new Date(range.from), new Date(range.to)];
     if (!(from.getTime() < to.getTime())) throw new HarborError('invalid_request', 'to must be after from');
     if (to.getTime() - from.getTime() > CALENDAR_RANGE_DAYS_MAX * 86_400_000) {
@@ -101,7 +118,7 @@ export class Calendar {
     }
     // The store cuts by date with two days to spare either side: an entry's
     // dates are in its own zone, and no zone is more than a day from UTC.
-    const candidates = await this.k.store.listCalendarEntries(spaceId, nextDate(from.toISOString().slice(0, 10), -2), nextDate(to.toISOString().slice(0, 10), 2));
+    const candidates = await read(nextDate(from.toISOString().slice(0, 10), -2), nextDate(to.toISOString().slice(0, 10), 2));
     const entries: CalendarEntry[] = [];
     const occurrences: CalendarOccurrence[] = [];
     for (const entry of candidates) {

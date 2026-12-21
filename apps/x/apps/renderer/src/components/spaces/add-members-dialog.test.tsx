@@ -46,6 +46,24 @@ describe('AddMembersDialog', () => {
         expect(invoke).toHaveBeenCalledWith('spaces:addMembers', { orgId: 'org-1', spaceId: 'S1', memberIds: ['01HREPL', 'harsh'] })
     })
 
+    // Slack's rule (harbor spec §4 Guests, 2026-12-18): a member adds a guest to a private space, only an admin to an open one.
+    it('offers a guest in a private space, and in an open one only to an admin', async () => {
+        const visitor = { id: 'visitor', displayName: 'Visitor', role: 'member', kind: 'human', guest: true } as spaces.Member
+        const original = invoke.getMockImplementation()!
+        invoke.mockImplementation(async (channel, args) => channel === 'spaces:listOrgMembers' ? { members: [harsh, ram, visitor] } : original(channel, args))
+        try {
+            render(<AddMembersDialog org={org} space={space} members={[ram]} open onOpenChange={vi.fn()} />)
+            await waitFor(() => expect(screen.getByRole('checkbox', { name: /Visitor/ })).toBeInTheDocument())
+            cleanup()
+            const openSpace = { ...space, id: 'S2', visibility: 'open' } as spaces.Space
+            render(<AddMembersDialog org={{ ...org, id: 'org-2', spaces: [openSpace] } as OrgWithSpaces} space={openSpace} members={[ram]} open onOpenChange={vi.fn()} />)
+            await waitFor(() => expect(screen.getByRole('checkbox', { name: /Harsh/ })).toBeInTheDocument())
+            expect(screen.queryByRole('checkbox', { name: /Visitor/ })).not.toBeInTheDocument()
+        } finally {
+            invoke.mockImplementation(original)
+        }
+    })
+
     it('never offers a deleted account (2026-10-13)', async () => {
         const gone = { id: 'gone', displayName: 'Gone', role: 'member', kind: 'human', deactivatedAt: '2026-10-13T00:00:00.000Z' } as spaces.Member
         invoke.mockImplementationOnce(async (channel: string) => {

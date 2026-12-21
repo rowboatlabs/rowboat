@@ -42,14 +42,14 @@ export async function loadHuddleSetup(client: SpacesClient, input: { spaceId: st
 }
 
 export function huddleSetup(input: { members: Member[]; roots: Message[]; spaceApps: ReturnType<typeof huddleSpaceApps>; spaceName: string; selfMemberId: string }): HuddleSetup {
-  const { members, roots, spaceApps, selfMemberId } = input;
-  const agents = huddleWindowAgents({ kinds, members, selfMemberId, roots, label: memberLabel, departed: isDeparted, spaceApps });
+  const { members, roots, spaceApps, spaceName, selfMemberId } = input;
+  const agents = huddleWindowAgents({ kinds, members, selfMemberId, roots, label: memberLabel, departed: isDeparted, spaceApps, spaceName });
   const team = huddleTeam({ kinds, members, selfMemberId, label: memberLabel, departed: isDeparted });
   // The manager: offered when there is a team of cloud agents to manage (2026-12-10).
-  const manager: HuddlePick[] = team.length > 0 ? [{ id: MANAGER_ID, name: MANAGER_NAME, team, briefing: buildManagerBriefing({ team, roots, spaceApps }) }] : [];
+  const manager: HuddlePick[] = team.length > 0 ? [{ id: MANAGER_ID, name: MANAGER_NAME, team, briefing: buildManagerBriefing({ team, roots, spaceApps, spaceName }) }] : [];
   return {
     mine: [...manager, ...agents.filter((a) => !a.owner)],
     shared: agents.filter((a) => a.owner),
-    keyterms: cleanKeyterms(huddleKeyterms({ agents: [...agents, ...team, { name: MANAGER_NAME }], members, roots, spaceName: input.spaceName, departed: isDeparted })),
+    keyterms: cleanKeyterms(huddleKeyterms({ agents: [...agents, ...team, { name: MANAGER_NAME }], members, roots, spaceName, departed: isDeparted })),
   };
 }

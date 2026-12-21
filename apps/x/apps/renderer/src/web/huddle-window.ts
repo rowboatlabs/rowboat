@@ -24,7 +24,7 @@ type Note =
     | { kind: 'open'; id: string; ask: string; place: Place }
     | { kind: 'opened'; ask: string }
 
-const SIZES = { lobby: [400, 720], call: [400, 720], review: [600, 760] } as const
+const SIZES = { lobby: [400, 720], call: [400, 720] } as const
 export type HuddleLayout = keyof typeof SIZES
 
 // --- the tab --------------------------------------------------------------------

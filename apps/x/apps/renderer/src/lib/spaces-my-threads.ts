@@ -4,7 +4,7 @@ import { subscribeSpacesFeed } from '@/lib/spaces-feed'
 import { getThreadReadState, isThreadUnread } from '@/lib/spaces-read-state'
 
 // Your threads in an org (harbor myThreads, 2026-11-05, "coding session:
-// threads" in Main): the rail's Threads row and page, and the /session
+// threads" in Main): the Activity row and page (the rail's Threads row and page until 2026-12-18), and the /session
 // picker, read one list per org; sessions are the ones marked. Harbor decides
 // the list and each status; the app refetches when a frame says something
 // moved (a message, a mark, an end, an agent's state), and once a minute for
@@ -102,7 +102,7 @@ export function sessionsOf(threads: readonly spaces.ThreadListing[]): spaces.Thr
  * marks win over the listing, which catches up only after the org hears them
  * (debounced, then refetched), so a thread you just read clears at once.
  */
-function hasUnread(orgId: string, t: spaces.ThreadListing): boolean {
+export function hasUnread(orgId: string, t: spaces.ThreadListing): boolean {
     const local = getThreadReadState(orgId, t.spaceId, t.root.id)
     return local ? isThreadUnread(orgId, t.spaceId, t.root.id) : t.unreadReplies > 0
 }

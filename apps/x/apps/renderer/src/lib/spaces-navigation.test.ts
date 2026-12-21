@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { OrgWithSpaces } from '@/hooks/use-spaces'
-import { parseSpacesLink, resolveSpacesLocation, serverLandingSpaceId } from './spaces-navigation'
+import { activitySectionOf, parseSpacesLink, resolveSpacesLocation, serverLandingSpaceId, type OrgView } from './spaces-navigation'
 import { noteSpaceVisit, resetSpaceVisitsForTest } from './spaces-visits'
 
 const orgs = [
@@ -88,6 +88,11 @@ describe('returning to Spaces', () => {
     it('returns to the Activity surface instead of a space', () => {
         expect(resolveSpacesLocation(orgs, { orgId: 'second', spaceId: '', view: 'activity' }))
             .toEqual({ orgId: 'second', spaceId: '', view: 'activity' })
+    })
+    it('restores the Activity page on the tab that was open, and knows which views are its tabs', () => {
+        expect(resolveSpacesLocation(orgs, { orgId: 'second', spaceId: '', view: 'calendar' })).toEqual({ orgId: 'second', spaceId: '', view: 'calendar' })
+        expect(['activity', 'threads', 'calendar', 'tasks', 'browse', 'chart', undefined].map((view) => activitySectionOf(view as OrgView | undefined)))
+            .toEqual(['activity', 'activity', 'calendar', 'tasks', null, null, null])
     })
     it('falls back to a space when the Activity surface names a server that is gone', () => {
         expect(resolveSpacesLocation(orgs, { orgId: 'removed', spaceId: '', view: 'activity' }))

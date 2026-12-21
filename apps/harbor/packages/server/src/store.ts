@@ -1,4 +1,4 @@
-import type { ActivityKind } from '@rowboat/spaces-protocol';
+import type { ActivityKind, LinkPreview } from '@rowboat/spaces-protocol';
 import type {
   CalendarEntry,
   ChartProposal,
@@ -22,6 +22,7 @@ import type {
   InvitePolicy,
   Member,
   MemberRole,
+  OrgModelKey,
   OrgSettings,
   Membership,
   MentionStamps,
@@ -168,6 +169,8 @@ export interface AssetRecord {
   blob?: BlobInfo;
   /** The attribution of the change-set that produced the head version (listings only). */
   lastEditedBy?: Attribution;
+  /** Pinned to the top of Files (2026-12-21): who and when. */
+  pinned?: { by: Attribution; at: string };
 }
 
 /** One version's stored data: exactly one side is populated (spec §6: one namespace, one log). */
@@ -214,6 +217,8 @@ export interface StoredInvite {
   createdAt: string;
   expiresAt?: string;
   revoked: boolean;
+  /** A guest invite (2026-12-10): joins only its listed spaces, and a new member comes in as a guest. */
+  guest?: boolean;
 }
 
 /**
@@ -261,6 +266,16 @@ export interface StoredAgentHosting extends AgentHosting {
 }
 
 /** An alert hook as stored (spec §8 Alerts, 2026-10-03): what its owner sees, plus the hash of its secret. */
+/** An agent's signal as stored (2026-12-17, Muse): its token and what its page shows. */
+export interface StoredAgentSignal {
+  agentId: string;
+  token: string;
+  createdAt: string;
+  polledAt?: string;
+  testedAt?: string;
+  testAnsweredAt?: string;
+}
+
 export interface StoredAgentHook extends AgentHook {
   agentId: string;
   tokenHash: string;
@@ -472,6 +487,13 @@ export interface Store {
   reviewEmails(): Promise<{ id: string; email: string }[]>;
   /** The whole org roster — operator-side reads only (the mentions backfill). */
   listAllMembers(): Promise<Member[]>;
+  /**
+   * The ids of everyone in a space with this member, DMs included, and the
+   * member's own: all a guest sees of the org (spec §4 Guests, 2026-12-10).
+   */
+  listMemberIdsSharingSpaceWith(memberId: string): Promise<Set<string>>;
+  /** Make a person a guest or a full member again; a guest is never an admin, so the caller has checked the role. */
+  setMemberGuest(memberId: string, guest: boolean): Promise<void>;
   /** A space's roster in join order — one statement (2026-09-22). */
   listSpaceMembers(spaceId: string): Promise<Member[]>;
   /**
@@ -517,6 +539,11 @@ export interface Store {
   // org settings (2026-10-19): one row per org once an admin sets one; no row = the defaults.
   getOrgSettings(): Promise<OrgSettings>;
   setInvitePolicy(policy: InvitePolicy, by: string, at: string): Promise<void>;
+
+  // the org's own model key (2026-12-20, migration 090): one row while a key is set.
+  getOrgModelKey(): Promise<StoredOrgModelKey | undefined>;
+  putOrgModelKey(key: StoredOrgModelKey): Promise<void>;
+  deleteOrgModelKey(): Promise<void>;
   /** Ro on or off for the org (spec §8 Jev, 2026-10-30). */
 
   // spaces — `kind` (migration 014) rides the row; a direct space also
@@ -533,12 +560,16 @@ export interface Store {
   listDefaultSpaces(): Promise<Space[]>;
   /** How many spaces of each kind the org holds — what makes it a group chat (policy.ts isGroupChat). */
   countSpacesByKind(): Promise<{ shared: number; direct: number }>;
+  /** The space a space's own agent is the agent of (Space.agentId), if it is one. */
+  getSpaceOfAgent(agentId: string): Promise<Space | undefined>;
   /** The DM whose participants encode to `directKey` (directKeyFor), if it exists. */
   getDirectSpace(directKey: string): Promise<Space | undefined>;
 
   // membership
   getMembership(spaceId: string, memberId: string): Promise<Membership | undefined>;
   listMemberships(spaceId: string): Promise<Membership[]>;
+  /** The spaces that report to this one (Space.reportsTo, 2026-12-18), oldest first. */
+  listSpacesReportingTo(spaceId: string): Promise<Space[]>;
   putMembership(membership: Membership): Promise<void>;
   /** Delete the space row; every space-keyed table cascades from it (migration 039). */
   deleteSpace(spaceId: string): Promise<void>;
@@ -569,6 +600,8 @@ export interface Store {
   putAssetVersion(spaceId: string, assetId: string, version: number, data: AssetVersionData, updatedAt: string): Promise<void>;
   setAssetPath(spaceId: string, assetId: string, path: string, updatedAt: string): Promise<void>;
   setAssetState(spaceId: string, assetId: string, state: 'live' | 'deleted', updatedAt: string): Promise<void>;
+  /** Pin (with who and when) or unpin (null); the file's version and updatedAt stay as they are. */
+  setAssetPinned(spaceId: string, assetId: string, pinned: { by: Attribution; at: string } | null): Promise<void>;
 
   // uploaded blobs (space-scoped registry; bytes live in the BlobStore)
   /** First write wins — re-uploading the same bytes never changes the recorded mime/uploader. */
@@ -685,6 +718,12 @@ export interface Store {
   listReactionsByMessage(spaceId: string, messageId: string): Promise<StoredReaction[]>;
   /** All reactions on the given messages (one page's fold), oldest first. */
   listReactionsForMessages(spaceId: string, messageIds: string[]): Promise<StoredReaction[]>;
+
+  // link cards (2026-12-20, migration 091): what Harbor fetched for a message's links, beside the message, never in it
+  /** Upsert: a later fetch of the same link (after an edit) replaces the card. */
+  putLinkPreviews(spaceId: string, messageId: string, previews: LinkPreview[], at: string): Promise<void>;
+  /** Every stored card on the given messages; the caller orders them by the body. */
+  listLinkPreviewsForMessages(spaceId: string, messageIds: string[]): Promise<Array<{ messageId: string; preview: LinkPreview }>>;
 
   // poll votes — per-(member, answer) toggles, mirroring reactions
   getPollVote(spaceId: string, messageId: string, answerId: number, memberId: string): Promise<StoredPollVote | undefined>;
@@ -815,6 +854,17 @@ export interface Store {
   /** Set or replace an agent's hook; a replacement's secret is the only one that works. */
   putAgentHook(hook: StoredAgentHook): Promise<void>;
   deleteAgentHook(agentId: string): Promise<void>;
+  /** An agent's signal (2026-12-17), by its agent or by its token. */
+  getAgentSignal(agentId: string): Promise<StoredAgentSignal | undefined>;
+  getAgentSignalByToken(token: string): Promise<StoredAgentSignal | undefined>;
+  /** Make or replace an agent's signal: a new token and a fresh record. */
+  putAgentSignal(signal: StoredAgentSignal): Promise<void>;
+  /** The agent checked its signal: recorded only when the last record is older than `before`, so a check every few seconds writes rarely. */
+  touchAgentSignal(agentId: string, at: string, before: string): Promise<void>;
+  /** A test sent (answered cleared), or answered (only a test still waiting). */
+  testAgentSignal(agentId: string, at: string): Promise<void>;
+  answerAgentSignalTest(agentId: string, at: string): Promise<void>;
+  deleteAgentSignal(agentId: string): Promise<void>;
   /** A connector's own record for one thread (its shape is the connector's). */
   getConnectionThread(agentId: string, spaceId: string, threadRootId: string): Promise<unknown | undefined>;
   putConnectionThread(agentId: string, spaceId: string, threadRootId: string, data: unknown, at: string): Promise<void>;
@@ -912,6 +962,8 @@ export interface Store {
    * until then. A coarse cut; the caller computes the occurrences.
    */
   listCalendarEntries(spaceId: string, onOrAfter: string, before: string): Promise<CalendarEntry[]>;
+  /** `listCalendarEntries` over several spaces at once (2026-12-19, "common cal and tasks"). */
+  listCalendarEntriesIn(spaceIds: string[], onOrAfter: string, before: string): Promise<CalendarEntry[]>;
   /** These entries as they stand, deleted ones included: what their cards show. */
   listCalendarEntriesByIds(spaceId: string, ids: string[]): Promise<CalendarEntry[]>;
 
@@ -927,6 +979,13 @@ export interface Store {
   listTaskChildren(parentSpaceId: string, parentTaskId: string, limit: number): Promise<Task[]>;
   /** A member's own tasks in these spaces, newest first: live ones assigned to them, and ones in review they review. */
   listTasksForMember(memberId: string, spaceIds: string[], limit: number): Promise<Task[]>;
+  /**
+   * The tasks not done or cancelled in these spaces, whoever has them, newest
+   * first (2026-12-19, "common cal and tasks"). With `finishedSince` (an ISO
+   * instant in UTC), also the ones that reached an end at or after it
+   * (2026-12-20).
+   */
+  listLiveTasks(spaceIds: string[], limit: number, finishedSince?: string): Promise<Task[]>;
   /** How many tasks in each of these spaces are not done or cancelled. */
   countLiveTasks(spaceIds: string[]): Promise<Map<string, number>>;
   /** The tasks in a space that follow any of these positions, whatever their status. */
@@ -1009,4 +1068,9 @@ export interface Store {
 
   // atomicity
   withSpaceLock<T>(spaceId: string | string[], fn: () => Promise<T>): Promise<T>;
+}
+
+/** The org's model key as stored: what the wire shows of it, and the key sealed (sealing.ts). */
+export interface StoredOrgModelKey extends OrgModelKey {
+  sealed: string;
 }

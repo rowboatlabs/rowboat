@@ -171,6 +171,13 @@ describe('live face', () => {
       (f) => f.kind === 'presence' && f.state === 'agent_working',
     ) as Extract<ServerFrame, { kind: 'presence' }>;
     expect(scoped).toMatchObject({ spaceId, memberId: 'gagan', state: 'agent_working', threadRootId });
+
+    // File-scoped presence (2026-12-21): "viewing" in an open file's bar.
+    const assetId = '01ARZ3NDEKTSV4RRFFQ69G5FAW';
+    typer.send({ kind: 'presence', spaceId, state: 'viewing', assetId });
+    await watcher.until((fs) => fs.some((f) => f.kind === 'presence' && f.state === 'viewing'), 'file-scoped presence frame');
+    const onFile = watcher.frames.find((f) => f.kind === 'presence' && f.state === 'viewing') as Extract<ServerFrame, { kind: 'presence' }>;
+    expect(onFile).toMatchObject({ spaceId, memberId: 'gagan', state: 'viewing', assetId });
     watcher.close();
     typer.close();
   });

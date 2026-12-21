@@ -599,7 +599,9 @@ function wireFeedBus(): void {
         // A default flag or a visibility change (2026-10-19) carries the row the same way, as does the space agent's switch (2026-12-02).
         if (frame.event.type === 'space_archived' || frame.event.type === 'space_unarchived' || frame.event.type === 'space_default_changed' || frame.event.type === 'space_visibility_changed' || frame.event.type === 'space_agent_changed'
             // Made autonomous or regular, or given another DRI (2026-12-02): the same row, carried the same way.
-            || frame.event.type === 'space_autonomy_changed') {
+            || frame.event.type === 'space_autonomy_changed'
+            // Told which space it reports to, or to report to none (2026-12-18): the same row again.
+            || frame.event.type === 'space_reports_to_changed') {
             const updated = frame.event.space
             setSpaceArchived(event.orgId, updated.id, updated.archived === true)
             orgsState = { ...orgsState, orgs: orgsState.orgs.map(o => o.id !== event.orgId ? o : {

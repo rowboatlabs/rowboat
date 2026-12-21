@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { spaces } from '@x/shared'
-import { huddleCarryOnBody, huddleMoreBody, huddleTasksBody } from './huddle-post'
+import { huddleCarryOnBody, huddleMoreBody } from './huddle-post'
+import { oldHuddleTasksBody as huddleTasksBody } from './huddle-old-tasks.fixture'
 import { HUDDLE_CARRY_ON, huddleDoneIn, huddleTaskStatuses, parseHuddleMore, parseHuddleTasks, withHuddleMore } from './huddle-tasks'
 import { askAgent, huddleQuestionBody } from './huddle-ask'
 

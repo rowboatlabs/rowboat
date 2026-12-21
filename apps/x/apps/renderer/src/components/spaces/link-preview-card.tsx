@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Globe, X } from 'lucide-react'
-import { useLinkPreview, useLinkPreviewState } from '@/hooks/use-link-preview'
+import { useLinkPreview, useLinkPreviewState, type LinkPreviewData } from '@/hooks/use-link-preview'
 import { Skeleton } from '@/components/kit/skeleton'
 import { useSpacesOrgs } from '@/hooks/use-spaces'
 import { previewUrls } from '@/lib/spaces-unfurl'
@@ -18,6 +18,9 @@ import { cleanTitle } from '@/lib/spaces-unfurl'
 // thumbnail on the right. Before that (2026-12-11, "calm session view") it was
 // a one-row bordered card that cut the description after the site name. Which
 // links qualify is lib/spaces-unfurl.ts; the × hides a card for this install.
+// Since 2026-12-20 a message read from Harbor carries the cards it already
+// has (`linkPreviews`) and its image's size, so the row lands at its final
+// height; the fetch is only for a link Harbor has no card for.
 
 // Hidden cards, per install (like the trust list): `${messageId}|${url}`.
 const HIDDEN_KEY = 'spaces:hiddenLinkPreviews'
@@ -45,7 +48,7 @@ function hidePreview(messageId: string, url: string): void {
     }
 }
 
-export function MessageLinkPreview({ body, messageId }: { body: string; messageId?: string }) {
+export function MessageLinkPreview({ body, messageId, previews }: { body: string; messageId?: string; previews?: readonly LinkPreviewData[] }) {
     const { orgs } = useSpacesOrgs()
     const urls = useMemo(() => previewUrls(body, orgs.map((org) => org.address)), [body, orgs])
     // Bumping re-reads the hidden list; the localStorage write is the store.
@@ -60,6 +63,7 @@ export function MessageLinkPreview({ body, messageId }: { body: string; messageI
                 <LinkPreviewCard
                     key={url}
                     url={url}
+                    given={previews?.find((p) => p.url === url)}
                     onHide={messageId ? () => {
                         hidePreview(messageId, url)
                         setHiddenTick((t) => t + 1)
@@ -73,6 +77,10 @@ export function MessageLinkPreview({ body, messageId }: { body: string; messageI
 /** Wider than this, the page's image is a banner: it shows under the text, not as a square. */
 const WIDE_RATIO = 1.4
 
+function imageShape(width: number, height: number): 'wide' | 'thumb' {
+    return width / Math.max(1, height) > WIDE_RATIO ? 'wide' : 'thumb'
+}
+
 function SiteIcon({ favicon }: { favicon?: string }) {
     const [failed, setFailed] = useState(false)
     return favicon && !failed
@@ -84,21 +92,28 @@ function siteOf(preview: { siteName?: string; url: string }): string {
     return preview.siteName ?? new URL(preview.url).hostname.replace(/^www\./, '')
 }
 
-function LinkPreviewCard({ url, onHide }: { url: string; onHide?: () => void }) {
-    const preview = useLinkPreview(url)
-    // The image's shape decides its place, once it has loaded: a square-ish
-    // one sits at the right as Slack's thumbnail, a wide one (GitHub's card,
-    // an article's banner) runs under the text instead of being cropped.
-    const [image, setImage] = useState<'loading' | 'thumb' | 'wide' | 'failed'>('loading')
+function LinkPreviewCard({ url, given, onHide }: { url: string; given?: LinkPreviewData; onHide?: () => void }) {
+    // The card the message carries, else the fetch (and a card a frame primed).
+    const fetched = useLinkPreview(given ? null : url)
+    const preview = given ?? fetched
+    // The image's shape decides its place: a square-ish one sits at the right
+    // as Slack's thumbnail, a wide one (GitHub's card, an article's banner)
+    // runs under the text instead of being cropped. Known from the card's size
+    // when it has one (2026-12-20), else once the image has loaded.
+    const [loaded, setImage] = useState<'loading' | 'thumb' | 'wide' | 'failed'>('loading')
+    const declared = preview?.imageWidth && preview.imageHeight ? imageShape(preview.imageWidth, preview.imageHeight) : null
+    const image = loaded === 'failed' ? 'failed' : (declared ?? loaded)
     // The same gate as the link in the message (2026-12-10): the card had opened it directly.
     const { open: gated, gate } = useLinkGate(preview?.url ?? url)
     if (!preview) return null
     const open = () => gated?.()
     const site = siteOf(preview)
     const src = image !== 'failed' ? preview.imageUrl : undefined
+    // A known size also reserves the banner's height before it loads.
+    const size = preview.imageWidth && preview.imageHeight ? { width: preview.imageWidth, height: preview.imageHeight } : {}
     const img = (className: string) => src && (
-        <img src={src} alt="" onClick={open}
-            onLoad={(e) => setImage(e.currentTarget.naturalWidth / Math.max(1, e.currentTarget.naturalHeight) > WIDE_RATIO ? 'wide' : 'thumb')}
+        <img src={src} alt="" onClick={open} {...size}
+            onLoad={(e) => setImage(imageShape(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight))}
             onError={() => setImage('failed')}
             className={cn('cursor-pointer rounded-md border border-border', className)} />
     )

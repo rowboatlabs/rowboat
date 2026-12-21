@@ -17,7 +17,7 @@ import { formatFeedTime, formatFullTimestamp } from '@/lib/spaces-presentation'
 import type { SpaceBadge } from '@/lib/spaces-read-state'
 import { cn } from '@/lib/utils'
 
-// The thread list both Threads pages draw (2026-11-06, "coding session:
+// The thread list a space's Threads tab draws; the rail's page drew it too until its threads became Activity's rows (2026-12-18). (2026-11-06, "coding session:
 // threads" in Main): a space's tab (everyone's threads there) and the rail's
 // page (yours in every space) differ only in which threads they are given, so
 // rows, menus and filters are one component and cannot drift apart.
@@ -123,28 +123,7 @@ export function ThreadList({ items, nameOf, actions, writable, pendingKey, selec
                             {' '}<time dateTime={item.activityAt} title={formatFullTimestamp(item.activityAt)} className="w-28 shrink-0 whitespace-nowrap text-right text-sm tabular-nums text-muted-foreground">{formatFeedTime(item.activityAt)}</time>
                             <UnreadBadge badge={item.badge} direct={item.direct} />
                         </ListRowTarget>}
-                        {!editing && <ListRowActions reveal><DropdownMenu>
-                            <DropdownMenuTrigger asChild><IconButton type="button" label={`Options for ${title}`} size="lg" disabled={pendingKey === key}><MoreHorizontal /></IconButton></DropdownMenuTrigger>
-                            <DropdownMenuContent align="end">
-                                <DropdownMenuItem onSelect={() => actions.onCopyLink(item)}><LinkIcon className="mr-2 size-3.5" />Copy link</DropdownMenuItem>
-                                {!topic && root && <>
-                                    <DropdownMenuSeparator />
-                                    {session && <DropdownMenuItem disabled={!writable} onSelect={() => setRenaming({ key, title })}><Pencil className="mr-2 size-3.5" />Rename</DropdownMenuItem>}
-                                    <DropdownMenuItem disabled={!writable} onSelect={() => actions.onArchive(item, !archived)}>
-                                        {archived ? <ArchiveRestore className="mr-2 size-3.5" /> : session ? <CircleCheck className="mr-2 size-3.5" /> : <Archive className="mr-2 size-3.5" />}{sessionArchiveLabel(root)}
-                                    </DropdownMenuItem>
-                                </>}
-                                {topic && <>
-                                    <DropdownMenuSeparator />
-                                    <DropdownMenuItem disabled={!writable} onSelect={() => setRenaming({ key, title })}><Pencil className="mr-2 size-3.5" />Rename</DropdownMenuItem>
-                                    <DropdownMenuItem disabled={!writable} onSelect={() => actions.onArchive(item, !topic.archived)}>
-                                        {topic.archived ? <ArchiveRestore className="mr-2 size-3.5" /> : <Archive className="mr-2 size-3.5" />}{topic.archived ? 'Unarchive' : 'Archive'}
-                                    </DropdownMenuItem>
-                                    <DropdownMenuSeparator />
-                                    <DropdownMenuItem disabled={!writable} onSelect={() => actions.onRemoveTopic(item)}><MessageSquareOff className="mr-2 size-3.5" />Convert back to thread</DropdownMenuItem>
-                                </>}
-                            </DropdownMenuContent>
-                        </DropdownMenu></ListRowActions>}
+                        {!editing && <ListRowActions reveal><ThreadRowMenu item={item} actions={actions} writable={writable} pending={pendingKey === key} onRename={() => setRenaming({ key, title })} /></ListRowActions>}
                     </ListRow>
                 </ContextMenuTrigger>
                 <ContextMenuContent>
@@ -154,6 +133,42 @@ export function ThreadList({ items, nameOf, actions, writable, pendingKey, selec
             </ContextMenu>
         })}
     </List>
+}
+
+/** A thread row's "…" menu: copy its link, rename, archive or end, convert back. The Activity page's rows carry it too (2026-12-18). */
+export function ThreadRowMenu({ item, actions, writable, pending = false, onRename }: {
+    item: ThreadItem
+    actions: Pick<ThreadActions, 'onCopyLink' | 'onArchive' | 'onRemoveTopic'>
+    writable: boolean
+    pending?: boolean
+    /** Start renaming: the row shows the field. */
+    onRename: () => void
+}) {
+    const { root, topic, title } = item
+    const session = !topic && root?.session
+    const archived = topic ? topic.archived : !!root?.archived
+    return <DropdownMenu>
+        <DropdownMenuTrigger asChild><IconButton type="button" label={`Options for ${title}`} size="lg" disabled={pending}><MoreHorizontal /></IconButton></DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+            <DropdownMenuItem onSelect={() => actions.onCopyLink(item)}><LinkIcon className="mr-2 size-3.5" />Copy link</DropdownMenuItem>
+            {!topic && root && <>
+                <DropdownMenuSeparator />
+                {session && <DropdownMenuItem disabled={!writable} onSelect={onRename}><Pencil className="mr-2 size-3.5" />Rename</DropdownMenuItem>}
+                <DropdownMenuItem disabled={!writable} onSelect={() => actions.onArchive(item, !archived)}>
+                    {archived ? <ArchiveRestore className="mr-2 size-3.5" /> : session ? <CircleCheck className="mr-2 size-3.5" /> : <Archive className="mr-2 size-3.5" />}{sessionArchiveLabel(root)}
+                </DropdownMenuItem>
+            </>}
+            {topic && <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem disabled={!writable} onSelect={onRename}><Pencil className="mr-2 size-3.5" />Rename</DropdownMenuItem>
+                <DropdownMenuItem disabled={!writable} onSelect={() => actions.onArchive(item, !topic.archived)}>
+                    {topic.archived ? <ArchiveRestore className="mr-2 size-3.5" /> : <Archive className="mr-2 size-3.5" />}{topic.archived ? 'Unarchive' : 'Archive'}
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem disabled={!writable} onSelect={() => actions.onRemoveTopic(item)}><MessageSquareOff className="mr-2 size-3.5" />Convert back to thread</DropdownMenuItem>
+            </>}
+        </DropdownMenuContent>
+    </DropdownMenu>
 }
 
 /**

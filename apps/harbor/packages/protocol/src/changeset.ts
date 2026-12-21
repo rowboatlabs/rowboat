@@ -34,6 +34,12 @@ export const Asset = z.object({
    * are not edits, so they never set it. Absent from an older org.
    */
   lastEditedBy: Attribution.optional(),
+  /**
+   * Pinned to the top of the space's Files (2026-12-21, the Files redesign):
+   * one shared list, like a channel's pins, so everyone sees the same few
+   * files first. Who pinned it and when. Absent = not pinned.
+   */
+  pinned: z.object({ by: Attribution, at: z.iso.datetime() }).optional(),
 });
 export type Asset = z.infer<typeof Asset>;
 
