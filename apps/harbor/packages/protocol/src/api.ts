@@ -62,6 +62,7 @@ import {
   ConnectionId,
   ConnectionTriggerInput,
   ConnectionTriggerType,
+  MailPolicy,
   SpaceConnection,
 } from './connection.js';
 
@@ -745,6 +746,8 @@ export const routes = {
       agentAccess: ConnectionAgentAccess.optional(),
       /** Whether each change an agent makes waits on a person's OK (2026-12-07). */
       askBeforeChanges: z.boolean().optional(),
+      /** A Mail connection's senders and hand-off (2026-12-21); `invalid_request` on any other app. */
+      mailPolicy: MailPolicy.optional(),
       actingMode: ActingMode,
       agentName: z.string().max(64).optional(),
     }),

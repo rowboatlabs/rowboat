@@ -140,7 +140,7 @@ export function harborChannelHandlers({ getClient, getLive, subscriptions, emit,
       getClient(args.orgId).createSpaceConnection(args.spaceId, { app: args.app, ...(args.name !== undefined ? { name: args.name } : {}) }),
     'spaces:authorizeSpaceConnection': async (args) => getClient(args.orgId).authorizeSpaceConnection(args.spaceId, args.connectionId),
     'spaces:openConnectionBrowser': async (args) => getClient(args.orgId).openConnectionBrowser(args.spaceId, args.connectionId),
-    'spaces:updateSpaceConnection': async ({ orgId, spaceId, connectionId, name, triggers, filter, paused, agentAccess, askBeforeChanges }) => ({
+    'spaces:updateSpaceConnection': async ({ orgId, spaceId, connectionId, name, triggers, filter, paused, agentAccess, askBeforeChanges, mailPolicy }) => ({
       connection: await getClient(orgId).updateSpaceConnection(spaceId, connectionId, {
         ...(name !== undefined ? { name } : {}),
         ...(triggers !== undefined ? { triggers } : {}),
@@ -148,6 +148,7 @@ export function harborChannelHandlers({ getClient, getLive, subscriptions, emit,
         ...(paused !== undefined ? { paused } : {}),
         ...(agentAccess !== undefined ? { agentAccess } : {}),
         ...(askBeforeChanges !== undefined ? { askBeforeChanges } : {}),
+        ...(mailPolicy !== undefined ? { mailPolicy } : {}),
       }),
     }),
     'spaces:deleteSpaceConnection': async (args) => {

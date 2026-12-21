@@ -33,7 +33,7 @@ import type {
 } from '@rowboat/spaces-protocol';
 import type { SearchQuery } from './search.js';
 import type { GraphTopicCategory } from '@rowboat/spaces-protocol';
-import type { ConnectionAgentAccess, ConnectionCallStatus, ConnectionEventOutcome, ConnectionStatus, ConnectionTrigger } from '@rowboat/spaces-protocol';
+import type { ConnectionAgentAccess, ConnectionCallStatus, ConnectionEventOutcome, ConnectionStatus, ConnectionTrigger, MailPolicy } from '@rowboat/spaces-protocol';
 import type { ThreadJudgment } from './graph/questions.js';
 
 // Data-access boundary. The stub implements it in memory (memory-store.ts); the
@@ -84,6 +84,8 @@ export interface StoredConnection {
   askBeforeChanges: boolean;
   /** A Mail connection's address (2026-12-10). */
   address?: string;
+  /** A Mail connection's senders and hand-off (2026-12-21). */
+  mailPolicy?: MailPolicy;
   customer: string;
   sealedKey?: string;
   createdBy: string;

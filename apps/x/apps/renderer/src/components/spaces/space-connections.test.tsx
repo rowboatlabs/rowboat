@@ -72,7 +72,7 @@ const invoke = vi.fn(async (channel: string, args: Args) => {
         }
         case 'spaces:updateSpaceConnection': {
             const current = server.connections[at]!
-            const { triggers, name, filter, paused, agentAccess, askBeforeChanges } = args as { triggers?: spaces.ConnectionTriggerInput[]; name?: string; filter?: boolean; paused?: boolean; agentAccess?: spaces.ConnectionAgentAccess; askBeforeChanges?: boolean }
+            const { triggers, name, filter, paused, agentAccess, askBeforeChanges, mailPolicy } = args as { triggers?: spaces.ConnectionTriggerInput[]; name?: string; filter?: boolean; paused?: boolean; agentAccess?: spaces.ConnectionAgentAccess; askBeforeChanges?: boolean; mailPolicy?: spaces.MailPolicy }
             server.connections[at] = {
                 ...current,
                 ...(name !== undefined ? { name } : {}),
@@ -80,6 +80,7 @@ const invoke = vi.fn(async (channel: string, args: Args) => {
                 ...(paused !== undefined ? { paused } : {}),
                 ...(agentAccess !== undefined ? { agentAccess } : {}),
                 ...(askBeforeChanges !== undefined ? { askBeforeChanges } : {}),
+                ...(mailPolicy !== undefined ? { mailPolicy } : {}),
                 ...(triggers ? { triggers: triggers.map((t) => ({ slug: t.slug, name: TYPES.find((type) => type.slug === t.slug)!.name, config: t.config })) } : {}),
             }
             return { connection: server.connections[at] }
@@ -517,6 +518,29 @@ describe('what agents may do with a connection', () => {
         fireEvent.click(within(listed).getByRole('button', { name: 'Reconnect' }))
         await waitFor(() => expect(sent('spaces:authorizeSpaceConnection')).toHaveLength(1))
         expect(open).not.toHaveBeenCalled()
+    })
+
+    it('a Mail connection chooses who can email it and whether email goes to the agent, each at once (2026-12-21)', async () => {
+        server.connections = [connection({ app: { slug: 'rowboat_mail', name: 'Mail' }, name: 'Mail', address: 'acme+eng@rowboatmail.test', mailPolicy: { from: { domains: ['rowboatmail.com'] }, toAgent: false } })]
+        show()
+        fireEvent.click(within(await row('Mail')).getByRole('button', { name: 'Edit' }))
+        const domains = await screen.findByRole('textbox', { name: 'Allowed domains' })
+        expect(domains).toHaveValue('rowboatmail.com')
+        fireEvent.change(domains, { target: { value: 'rowboatmail.com, not a domain' } })
+        expect(screen.getByRole('alert')).toHaveTextContent('Not a domain: not, a, domain')
+        fireEvent.change(domains, { target: { value: 'rowboatmail.com, @Acme.com' } })
+        fireEvent.click(screen.getByRole('button', { name: 'Save domains' }))
+        await waitFor(() => expect(sent('spaces:updateSpaceConnection').at(-1)).toMatchObject({ mailPolicy: { from: { domains: ['rowboatmail.com', 'acme.com'] }, toAgent: false } }))
+        fireEvent.click(await screen.findByRole('radio', { name: 'Anyone' }))
+        await waitFor(() => expect(sent('spaces:updateSpaceConnection').at(-1)).toMatchObject({ mailPolicy: { from: 'any', toAgent: false } }))
+        fireEvent.click(screen.getByRole('switch', { name: 'Hand each email to this space’s agent' }))
+        await waitFor(() => expect(sent('spaces:updateSpaceConnection').at(-1)).toMatchObject({ mailPolicy: { from: 'any', toAgent: true } }))
+        cleanup()
+        server.connections = [connection()]
+        show()
+        fireEvent.click(within(await row('Linear – Eng')).getByRole('button', { name: 'Edit' }))
+        await screen.findByRole('textbox', { name: 'Name' })
+        expect(screen.queryByText('Who can email this space')).not.toBeInTheDocument()
     })
 
     it('cannot be turned on before the app is authorised, and says so', async () => {

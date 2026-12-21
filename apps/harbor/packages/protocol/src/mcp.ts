@@ -38,6 +38,7 @@ import {
   ConnectionId,
   ConnectionTriggerInput,
   ConnectionTriggerType,
+  MailPolicy,
   SpaceConnection,
 } from './connection.js';
 
@@ -326,7 +327,8 @@ export const updateConnection = tool({
     'Change a space connection (org admins only): its name, the triggers it listens for (`triggers` replaces the ' +
     'whole set and needs the connection active), `filter` (only post what matters to the space, judged by Jev) and ' +
     '`paused`, `agentAccess`, and `askBeforeChanges` (false: with `write` access, changes run without an approval ' +
-    'card; only when your person asked for it). A field left out is left alone.',
+    'card; only when your person asked for it), and for a Mail connection `mailPolicy`: `from` (`"any"` or ' +
+    '`{ domains }`, who may email the space) and `toAgent` (hand each email to the space\'s agent). A field left out is left alone.',
   input: z.object({
     spaceId: SpaceId,
     connectionId: ConnectionId,
@@ -336,6 +338,7 @@ export const updateConnection = tool({
     paused: z.boolean().optional(),
     agentAccess: ConnectionAgentAccess.optional(),
     askBeforeChanges: z.boolean().optional(),
+    mailPolicy: MailPolicy.optional(),
   }),
   output: z.object({ connection: SpaceConnection }),
 });
