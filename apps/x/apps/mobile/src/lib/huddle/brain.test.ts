@@ -119,7 +119,7 @@ describe('postRecap', () => {
 
   it('posts the recap as the huddle’s thread', async () => {
     replies.push(reply({ content: JSON.stringify({ done: ['Shipped the fix'], broken: [], asked: [] }) }));
-    expect(await postRecap(token, spaces, call)).toBe(true);
+    expect(await postRecap(token, spaces, call)).toEqual({ posted: true, summary: { done: ['Shipped the fix'], broken: [], asked: [] } });
     expect(posts).toHaveLength(1);
     expect(posts[0]!.spaceId).toBe('S');
     expect(posts[0]!.body).toContain('**Huddle with Atlas**');
@@ -131,7 +131,7 @@ describe('postRecap', () => {
 
   it('posts nothing when the recap says nothing', async () => {
     replies.push(reply({ content: JSON.stringify({ done: [' '], broken: [], asked: [] }) }));
-    expect(await postRecap(token, spaces, call)).toBe(false);
+    expect((await postRecap(token, spaces, call)).posted).toBe(false);
     expect(posts).toHaveLength(0);
   });
 });

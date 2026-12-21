@@ -60,6 +60,8 @@ export function useHuddleWork({ orgId, spaceId, agentId, agentName, team, focus,
     const doneRef = useRef<NonNullable<HuddleTurnRequest['done']>>([])
     // The tasks made and threads started in this call, for its list (2026-12-20): real already, so only shown.
     const [items, setItems] = useState<Array<HuddleItem & { id: string }>>([])
+    // The same, for the wrap-up once the call hangs up (2026-12-21), which reads it outside a render.
+    const itemsRef = useRef<Array<HuddleItem & { id: string }>>([])
     const checksRef = useRef<Check[]>([])
     const checkIdRef = useRef(0)
     const [notes, setNotes] = useState<HuddleNote[]>([])
@@ -177,7 +179,10 @@ export function useHuddleWork({ orgId, spaceId, agentId, agentName, team, focus,
         if (event.type === 'did') {
             doneRef.current.push({ tool: event.tool, label: event.label, quote: event.quote })
             const { item } = event
-            if (item) setItems((all) => [...all, { ...item, id: event.id }])
+            if (item) {
+                itemsRef.current = [...itemsRef.current, { ...item, id: event.id }]
+                setItems(itemsRef.current)
+            }
             return note('did', event.label)
         }
         if (event.type === 'end_call') return onEndCallRef.current?.()
@@ -203,7 +208,7 @@ export function useHuddleWork({ orgId, spaceId, agentId, agentName, team, focus,
     }, [])
 
     return {
-        checks, answered, notes, setNotes, items,
+        checks, answered, notes, setNotes, items, itemsRef,
         checksRef,
         onEvent, turnState, stopAll, stopCheck, openThread,
     }

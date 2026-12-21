@@ -311,7 +311,11 @@ function Room({ group, status, muted, started, interim, level, checks, wide, com
 }
 
 /** What the call has started in the Space: each task and thread, who it went to, and a way to it. Nothing here changes one. */
-function Started({ items, onOpenThread }: Pick<HuddleStageProps, 'items' | 'onOpenThread'>) {
+/** A task made or a thread started in the call, as its list and the wrap-up show it. */
+export type HuddleStartedItem = HuddleItem & { id: string }
+
+/** The call's list of what it started; the wrap-up shows the same list (2026-12-21). */
+export function Started({ items, onOpenThread, tooltip = 'Opens in the main window; the call goes on' }: Pick<HuddleStageProps, 'items' | 'onOpenThread'> & { tooltip?: string }) {
     if (items.length === 0) {
         return <p className="pb-3.5 pt-1 text-sm text-muted-foreground">Ask for a task or a thread, and it shows here as it is started.</p>
     }
@@ -327,7 +331,7 @@ function Started({ items, onOpenThread }: Pick<HuddleStageProps, 'items' | 'onOp
                             <p className="mt-0.5 truncate text-sm leading-[18px] text-muted-foreground">{what}</p>
                         </div>
                         {root && (
-                            <Button type="button" variant="ghost" size="sm" onClick={() => onOpenThread({ spaceId: item.spaceId, rootMessageId: root })} aria-label={`Open: ${item.title}`} tooltip="Opens in the main window; the call goes on" className="shrink-0">
+                            <Button type="button" variant="ghost" size="sm" onClick={() => onOpenThread({ spaceId: item.spaceId, rootMessageId: root })} aria-label={`Open: ${item.title}`} tooltip={tooltip} className="shrink-0">
                                 Open
                             </Button>
                         )}

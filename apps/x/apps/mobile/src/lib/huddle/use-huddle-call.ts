@@ -68,7 +68,8 @@ export type HuddleNote = { id: string; at: number; kind: 'lookup' | 'did' | 'sto
 export type HuddleCheckView = { id: string; question: string; askedAt: number; doing?: string; agentName?: string };
 export type HuddleAnswered = { id: string; question: string; state: 'answered' | 'failed' | 'stopped'; text: string; agentName?: string };
 /** How the call ended, for the screen: `error` says why when it ended on its own. */
-export type HuddleEnded = { lines: HuddleLine[]; error?: string };
+/** `items`: what the call started in the Space, for the wrap-up (2026-12-21). */
+export type HuddleEnded = { lines: HuddleLine[]; items?: StartedItem[]; error?: string };
 
 type Agent = { id: string; name: string };
 type Check = { id: string; question: string; agent: Agent; askedAt: number; nudges: number; doing?: string; stop: AbortController; posted?: { thread: HuddleQuestionThread; messageId: string } };
@@ -141,6 +142,7 @@ export function useHuddleCall(input: {
   const doneRef = useRef<NonNullable<HuddleTurnRequest['done']>>([]);
   // 2026-12-20 (Gagan): the call lists what it started, read-only; the tasks and threads are real already.
   const [items, setItems] = useState<StartedItem[]>([]);
+  const itemsRef = useRef<StartedItem[]>([]);
   const [notes, setNotes] = useState<HuddleNote[]>([]);
   const seenEventsRef = useRef(new Set<string>());
   const [checks, setChecks] = useState<HuddleCheckView[]>([]);
@@ -270,7 +272,10 @@ export function useHuddleCall(input: {
     if (event.type === 'did') {
       doneRef.current.push({ tool: event.tool, label: event.label, quote: event.quote });
       const { item } = event;
-      if (item) setItems((all) => [...all, { ...item, id: event.id }]);
+      if (item) {
+        itemsRef.current = [...itemsRef.current, { ...item, id: event.id }];
+        setItems(itemsRef.current);
+      }
       return note('did', event.label);
     }
     if (event.type === 'end_call') return onEndCall();
@@ -500,7 +505,7 @@ export function useHuddleCall(input: {
     connRef.current?.close();
     connRef.current = null;
     setConnected(false);
-    onEndedRef.current({ lines: transcriptRef.current.final(), ...(error ? { error } : {}) });
+    onEndedRef.current({ lines: transcriptRef.current.final(), items: itemsRef.current, ...(error ? { error } : {}) });
   }, []);
   useEffect(() => {
     hangUpRef.current = hangUp;
