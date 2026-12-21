@@ -1,7 +1,7 @@
 import { SlackImportDialog } from './spaces/slack-import-preview'
 import { canInvite, useOrgSettings } from '@/hooks/use-org-settings'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Archive, Bell, ChevronDown, ChevronRight, CornerDownRight, Hash, LogIn, MoreHorizontal, Settings, Pencil, Plus, RotateCw, UserPlus, Lock } from 'lucide-react'
+import { Archive, Bell, Bot, ChevronDown, ChevronRight, CornerDownRight, Hash, LogIn, MoreHorizontal, Settings, Pencil, Plus, RotateCw, UserPlus, Lock } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button, IconButton, RowButton, TextButton } from '@/components/kit/button'
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/kit/sidebar'
@@ -318,7 +318,7 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
             </SidebarMenuButton>
         </SidebarMenuItem>
     )
-    const navRows = !!(onOpenActivity || needsSignIn || org.error)
+    const navRows = !!(onOpenActivity || onOpenAgents || needsSignIn || org.error)
     return (
         <>
             {/* The rail starts with its navigation (2026-12-07, "clean up the sidebar" in
@@ -344,6 +344,16 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
                     </SidebarMenuItem>
                 ) : null}
                 {onOpenActivity && <ActivityRow orgId={org.id} forYou={forYou} active={activityActive} onOpen={() => onOpenActivity(org.id)} />}
+                {/* The Agents page, one click from the top (2026-12-20, Arjun in rowboat): it is the chart of spaces and who reports to whom
+                    now, not only a list, and its only way in was "View all" under five agent chats. That row stays, for the chats it counts. */}
+                {onOpenAgents && (
+                    <SidebarMenuItem>
+                        <SidebarMenuButton isActive={agentsActive} onClick={() => onOpenAgents(org.id)} className="spaces-rail-row">
+                            <Bot className="size-4 shrink-0 text-muted-foreground" />
+                            <span className="flex-1 truncate">Agents</span>
+                        </SidebarMenuButton>
+                    </SidebarMenuItem>
+                )}
                 {/* No My tasks or Org chart rows (2026-12-07, Arjun's ask): both views stay, reached from task and chart-proposal cards. */}
             </SidebarMenu>}
 
@@ -378,7 +388,8 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
                         : agentChats.length === 0 && <li className="px-2 py-2 text-sm text-muted-foreground">No agents yet.</li>}
                     {onOpenAgents && (
                         <SidebarMenuItem>
-                            <SidebarMenuButton isActive={agentsActive} onClick={() => onOpenAgents(org.id)} aria-label="View all agents" title="View all agents"
+                            {/* The page's own row, above, is the one that shows it open: two lit rows for one page read as two places. */}
+                            <SidebarMenuButton onClick={() => onOpenAgents(org.id)} aria-label="View all agents" title="View all agents"
                                 className="spaces-rail-row text-muted-foreground">
                                 <ChevronRight className="size-3.5 shrink-0" />
                                 <span className="flex-1 truncate">View all</span>
