@@ -319,6 +319,10 @@ function MessageRowImpl({
     // plans/double-click-to-edit.md); a double-click on a word still selects it.
     const editOnDoubleClick = (e: MouseEvent) => {
         if (!canEdit || edit !== null) return
+        // React bubbles events out of portals: a double-click on the backdrop of
+        // a dialog or sheet this row opened (a link's, the avatar's profile)
+        // arrives here too, though it never touched the row (found in QA).
+        if (!(e.target instanceof Node) || !e.currentTarget.contains(e.target)) return
         const selection = window.getSelection()
         if (!opensEdit(e.target, selection?.toString() ?? '')) return
         // The browser selected the whitespace under the pointer; it isn't the reader's.

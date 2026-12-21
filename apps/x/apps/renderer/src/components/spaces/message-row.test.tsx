@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { spaces } from '@x/shared'
 
@@ -177,6 +178,15 @@ describe('double-click to edit', () => {
         unmount()
         const again = render(<MessageRow message={mine} memberNames={memberNames} continuation={false} selfMemberId="sam" />)
         fireEvent.doubleClick(rowOf(again.container))
+        expect(box()).toBeNull()
+    })
+
+    // Found in QA: a link's dialog and the avatar's profile sheet portal out of
+    // the row, but React still bubbles their double-clicks through it.
+    it('ignores a double-click that bubbles in from a portal the row rendered', () => {
+        const portal = createPortal(<div data-testid="backdrop" />, document.body)
+        render(<MessageRow message={mine} memberNames={memberNames} continuation={false} selfMemberId="sam" onEdit={vi.fn()} card={<>{portal}</>} />)
+        fireEvent.doubleClick(screen.getByTestId('backdrop'))
         expect(box()).toBeNull()
     })
 
