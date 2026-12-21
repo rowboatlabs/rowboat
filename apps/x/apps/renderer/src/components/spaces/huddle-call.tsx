@@ -8,7 +8,7 @@ import { useVoiceTTS } from '@/hooks/useVoiceTTS'
 import { ACK_MS, NUDGE_QUIET_MS, QUICK_LINES, SLOW_MS, dueNudge, wantsReply, type QuickKind } from '@x/spaces-client/dist/huddle-quick.js'
 import { cutLine, roomParts, roomVoices, sayLine } from '@x/spaces-client/dist/huddle-room.js'
 import { HUDDLE_MAX_MS, hearsEcho, isBackchannel, isBargeIn, sentences, spokenUpTo } from '@x/spaces-client/dist/huddle-voice.js'
-import { spokenDoing } from '@/lib/huddle-ask'
+import { WAITING_FOR_OK, spokenDoing } from '@/lib/huddle-ask'
 import { LatencyMeter, latencyText, type LatencyReport } from '@/lib/huddle-latency'
 import { toast } from '@/components/kit/toast'
 import { waitUntil } from '@/lib/wait-until'
@@ -30,6 +30,11 @@ import { humanizeModelError } from '@/lib/billing-error'
 // sentence, and a question that takes longer than a moment gets a quick line
 // first ("Okay, let me see", lib/huddle-quick.ts), then "still looking" while
 // a check runs. Quick lines are never in the transcript.
+//
+// A group huddle has no fillers (2026-12-21, Arjun: "do this only for group
+// chats"): one agent's voice saying "still with you" while another answers
+// misleads. It only says that an agent waits for their OK, and that a question
+// failed, which report something real.
 //
 // Tools (2026-11-30): the talker looks things up, asks the agent, and since
 // 2026-12-19 does what the person asks in the Space (spaces-client's
@@ -319,8 +324,7 @@ export function HuddleCall({ orgId, spaceId, agentId, agentName, briefing, keyte
             ackedRef.current = turn
             timing.quick ??= Date.now() - timing.heardAt
         }
-        // Who will answer isn't known yet in a group, so nobody says "let me see" for them.
-        const timers = wants ? [...(group ? [] : [setTimeout(() => quick('ack'), ACK_MS)]), setTimeout(() => quick('slow'), SLOW_MS)] : []
+        const timers = wants && !group ? [setTimeout(() => quick('ack'), ACK_MS), setTimeout(() => quick('slow'), SLOW_MS)] : []
         try {
             const { reply, events } = await window.ipc.invoke('spaces:huddleTurn', {
                 agentName, briefing, lines: linesRef.current, turnId,
@@ -336,10 +340,10 @@ export function HuddleCall({ orgId, spaceId, agentId, agentName, briefing, keyte
             // Its sentences were spoken as they came; this is for a reply that came whole.
             if (reply && waiting()) for (const s of group ? [reply] : sentences(reply)) sayReplyRef.current(turn, s)
             // It did something without a word: at least say it heard.
-            if (!reply && did && !acked) quick('ack')
+            if (!reply && did && !acked && !group) quick('ack')
             if (!reply && !did) {
                 console.info('[huddle] stayed quiet')
-                if (acked || expect === 'reply') sayQuickRef.current('goOn')
+                if (!group && (acked || expect === 'reply')) sayQuickRef.current('goOn')
                 // Once: a second silence is the talker's, not a lost turn.
                 else if (expect !== 'waiting') owedRef.current = 'silent'
             }
@@ -464,9 +468,20 @@ export function HuddleCall({ orgId, spaceId, agentId, agentName, briefing, keyte
                 void takeTurnRef.current(false, 'waiting')
                 return
             }
+            if (now - Math.max(lastHeardRef.current, lastSaidRef.current) < NUDGE_QUIET_MS) return
+            if (group) {
+                // No "still looking" in a group (2026-12-21): only an agent waiting for their OK, said once.
+                const waits = checksRef.current.find((c) => c.doing === WAITING_FOR_OK && c.nudges === 0)
+                if (!waits) return
+                waits.nudges++
+                quickRef.current = spokenDoing(WAITING_FOR_OK)
+                setTalking(waits.agent.id)
+                ttsRef.current.speak(quickRef.current, voices?.get(waits.agent.id))
+                return
+            }
             // Still looking, and the room has gone quiet waiting for it (2026-11-30).
             const check = checksRef.current[0]
-            if (!check || now - Math.max(lastHeardRef.current, lastSaidRef.current) < NUDGE_QUIET_MS) return
+            if (!check) return
             const nudge = dueNudge(check.askedAt, check.nudges, now)
             if (!nudge) return
             // What it is really doing, when that can be said; else a ready line.
