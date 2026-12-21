@@ -18,6 +18,8 @@ import { cn } from '@/lib/utils'
 //   PageHeader    a page's title (text-3xl), its count, one line on what the page
 //                 is, and the buttons at its right; only Page draws it
 //   PaneHeader    the bar at the top of a pane, at one of two heights
+//   PaneFooter    the quiet bar at the foot of a page or a pane: its keys and a count
+//                 (2026-12-21, the Files redesign); Page draws it from `footer`
 //   SectionTitle  a heading inside a page: lg (text-2xl) a detail pane's title, md (text-lg) a section, sm (text-base) a
 //                 group in a card or a dialog, label (text-xs, muted) a small label;
 //                 tone muted or destructive for its state
@@ -76,7 +78,7 @@ export function PageColumn({ width, className, ...props }: ComponentProps<'div'>
  * in the column (`fill`: a board, a calendar, which scroll themselves), or fills
  * it edge to edge (`bleed`: a canvas, a graph).
  */
-export function Page({ label, title, count, description, actions, tabs, toolbar, width, body = 'scroll', scrollRef, onScroll, className, children, ...props }: Omit<ComponentProps<'section'>, 'title' | 'onScroll'> & {
+export function Page({ label, title, count, description, actions, tabs, toolbar, footer, width, body = 'scroll', scrollRef, onScroll, className, children, ...props }: Omit<ComponentProps<'section'>, 'title' | 'onScroll'> & {
     /** The page's name for a screen reader; the title, when that is text. */
     label?: string
     title: ReactNode
@@ -88,6 +90,8 @@ export function Page({ label, title, count, description, actions, tabs, toolbar,
     tabs?: ReactNode
     /** The filter row under the title. */
     toolbar?: ReactNode
+    /** A bar under the body, in the page's column: the page's keys (2026-12-21). */
+    footer?: ReactNode
     width?: 'list' | 'narrow'
     body?: 'scroll' | 'fill' | 'bleed'
     /** The scrolling body's (`scroll` only): a list that loads more as it nears the end. */
@@ -111,6 +115,7 @@ export function Page({ label, title, count, description, actions, tabs, toolbar,
             ) : (
                 <div data-slot="page-body" className={cn('mt-4 flex min-h-0 flex-1 flex-col', body === 'fill' && cn(pageColumn({ width }), 'pb-6'))}>{children}</div>
             )}
+            {footer && <PaneFooter><div className={cn(pageColumn({ width }), 'flex items-center gap-5')}>{footer}</div></PaneFooter>}
         </section>
     )
 }
@@ -127,6 +132,15 @@ const paneHeader = cva('flex shrink-0 items-center border-b border-border px-4',
 /** A `div` unless `as="header"`: a header outside a section is the page's banner landmark. */
 export function PaneHeader({ as: Tag = 'div', size, className, ...props }: ComponentProps<'div'> & VariantProps<typeof paneHeader> & { as?: 'div' | 'header' }) {
     return <Tag data-slot="pane-header" className={cn(paneHeader({ size }), className)} {...props} />
+}
+
+/**
+ * The quiet bar at the foot of a page or a pane (2026-12-21, the Files redesign): the keys that
+ * work here and a count, in small muted type. A keyboard's affordance, so a touch screen and a
+ * narrow window go without it.
+ */
+export function PaneFooter({ className, ...props }: ComponentProps<'div'>) {
+    return <div data-slot="pane-footer" className={cn('flex h-10 shrink-0 items-center gap-5 border-t border-border px-4 text-xs text-muted-foreground max-md:hidden pointer-coarse:hidden', className)} {...props} />
 }
 
 const sectionTitle = cva('min-w-0', {

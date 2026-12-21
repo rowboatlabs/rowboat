@@ -4,7 +4,6 @@ import {
     assetWireUrl,
     blobAppUrl,
     blobWireUrl,
-    buildFileTree,
     decorateMentions,
     encodeSpaceLinkTarget,
     formatBytes,
@@ -67,36 +66,6 @@ describe('formatFeedTime', () => {
         expect(formatFeedTime('2026-08-19T09:04:00', now)).toBe('09:04')
         expect(formatFeedTime('2026-08-18T17:20:00', now)).toBe('Yesterday 17:20')
         expect(formatFeedTime('2026-08-12T10:00:00', now)).toMatch(/Aug/)
-    })
-})
-
-describe('buildFileTree', () => {
-    it('nests folders, README first, files before folders', () => {
-        const tree = buildFileTree([
-            { id: 'A1', path: 'decisions/sso.md', version: 1, updatedAt: '' },
-            { id: 'A2', path: 'roadmap.md', version: 1, updatedAt: '' },
-            { id: 'A3', path: 'README.md', version: 1, updatedAt: '' },
-            { id: 'A4', path: 'decisions/migration.md', version: 1, updatedAt: '' },
-            { id: 'A5', path: 'briefs/onboarding.md', version: 1, updatedAt: '' },
-        ])
-        expect(tree.map((n) => n.name)).toEqual(['README.md', 'roadmap.md', 'briefs', 'decisions'])
-        expect(tree[3]!.children.map((n) => n.name)).toEqual(['migration.md', 'sso.md'])
-        expect(tree[3]!.children[0]!.path).toBe('decisions/migration.md')
-        // The row's identity is the entry's id; the path is its label.
-        expect(tree[3]!.children[0]!.entry?.id).toBe('A4')
-    })
-    it('adds draft folders as empty dirs, nested paths included, without duplicating real ones', () => {
-        const tree = buildFileTree(
-            [{ id: 'A1', path: 'decisions/sso.md', version: 1, updatedAt: '' }],
-            ['design/screens', 'decisions'],
-        )
-        expect(tree.map((n) => n.name)).toEqual(['decisions', 'design'])
-        const design = tree[1]!
-        expect(design.children.map((n) => n.name)).toEqual(['screens'])
-        expect(design.children[0]!.kind).toBe('dir')
-        expect(design.children[0]!.children).toEqual([])
-        // "decisions" was already real — one node, file intact.
-        expect(tree[0]!.children.map((n) => n.name)).toEqual(['sso.md'])
     })
 })
 

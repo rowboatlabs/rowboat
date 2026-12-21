@@ -972,6 +972,11 @@ export class SpacesClient {
     return this.request('POST', this.space(spaceId, '/assets/delete'), routes.deleteAsset.response, input);
   }
 
+  /** Pin a file to the top of Files, or unpin it (2026-12-21). */
+  async pinAsset(spaceId: string, input: z.infer<Routes['pinAsset']['request']>): Promise<z.infer<Routes['pinAsset']['response']>> {
+    return this.request('POST', this.space(spaceId, '/assets/pin'), routes.pinAsset.response, input);
+  }
+
   async restoreAsset(spaceId: string, input: z.infer<Routes['restoreAsset']['request']>): Promise<RestoreAssetResult> {
     return this.request('POST', this.space(spaceId, '/assets/restore'), routes.restoreAsset.response, input);
   }

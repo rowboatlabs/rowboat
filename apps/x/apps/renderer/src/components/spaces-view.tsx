@@ -1,4 +1,5 @@
 import { SpaceSettings } from '@/components/spaces/space-settings'
+import { useFileViewers } from '@/hooks/use-file-viewers'
 import { SpacesSkeleton } from '@/components/spaces/spaces-skeleton'
 import { SpacePeopleMenu, SpaceTitleMenu } from '@/components/spaces/space-header-menus'
 import { invokeSpace } from '@/lib/spaces-invoke'
@@ -8,8 +9,7 @@ import { SpaceBrowser } from '@/components/spaces/space-browser'
 import '@/styles/spaces.css'
 import '@/styles/spaces-header.css'
 import { ThreadResizeHandle, THREAD_DEFAULT_WIDTH, THREAD_MIN_WIDTH, THREAD_DIVIDER_WIDTH, STREAM_MIN_WIDTH } from '@/components/spaces/thread-resize-handle'
-import { getViewerType } from '@/lib/file-types'
-import { isTodoListPath, NEW_TODO_LIST_CONTENT } from '@/lib/todo-list'
+import { NEW_TODO_LIST_CONTENT } from '@/lib/todo-list'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import type { SecondaryRailPeek } from '@/components/secondary-rail'
@@ -21,8 +21,8 @@ import { Button, IconButton, TextButton } from '@/components/kit/button'
 import { openServerDialog } from '@/lib/server-dialog'
 import { activitySectionOf, type ActivitySection, type OrgView } from '@/lib/spaces-navigation'
 import { AgentsView } from '@/components/spaces/agents-view'
-import { FileColumn, FileTree, TrashDialog, UploadFilesDialog } from '@/components/spaces/files-tab'
-import { useFilesSidebarFolded } from '@/lib/spaces-files-browse'
+import { FileColumn, TrashDialog, UploadFilesDialog } from '@/components/spaces/files-tab'
+import { folderOf } from '@/lib/spaces-files-browse'
 import { GeneralStream } from '@/components/spaces/general-stream'
 import { ScheduledDialog } from '@/components/spaces/scheduled-dialog'
 import { MANAGER_NAME, buildManagerBriefing, huddleKeyterms, huddleSpaceApps, huddleTeam, huddleWindowAgents } from '@/lib/huddle-briefing'
@@ -600,7 +600,8 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
         if (frame.kind !== 'event' && frame.kind !== 'subscribed') return
         refreshMembers(org.id, space.id)
         setRefreshTick((t) => t + 1)
-        if (frame.kind === 'subscribed' || frame.event.type === 'change') setFilesTick((t) => t + 1)
+        // A pin is a property of a file, not a change to it, but the listing carries it (2026-12-21).
+        if (frame.kind === 'subscribed' || frame.event.type === 'change' || frame.event.type === 'asset_pinned') setFilesTick((t) => t + 1)
     })
 
     const invite = async () => {
@@ -652,10 +653,11 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
     // Files (by id) changed by someone else since the read mark. Boards are
     // excluded: their saves are throttled snapshots, not reading material —
     // the boards rail is their surface, not the files tree.
-    const unreadAssetIds = useMemo(
-        () => new Set(feed.changeSets.filter((c) => member && isUnreadChange(c, readOffset, org.memberId) && !spaces.isWhiteboardPath(c.assetPath)).map((c) => c.assetId)),
+    const unreadChanges = useMemo(
+        () => feed.changeSets.filter((c) => member && isUnreadChange(c, readOffset, org.memberId) && !spaces.isWhiteboardPath(c.assetPath)),
         [feed.changeSets, readOffset, org.memberId, member],
     )
+    const unreadAssetIds = useMemo(() => new Set(unreadChanges.map((c) => c.assetId)), [unreadChanges])
 
     // ------------------------------------------------------------------
     // Columns. The chat (stream or thread) sits on the left; an open file or
@@ -923,8 +925,22 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
     // boards (their own pane) are as they were.
     const openFileFromFiles = (assetId: string) => select({ kind: 'file', assetId, inFiles: true })
     const treeBesideFile = selection.kind === 'file' && !!selection.inFiles
+    // The files either side of the open one in its folder, by name as the tree lists them, for the
+    // file's ← and → (2026-12-21, the Files redesign). Boards open in their own pane, so they are skipped.
+    const fileNeighbours = useMemo(() => {
+        if (!treeBesideFile) return undefined
+        const open = entries.find((e) => e.id === selection.assetId)
+        if (!open) return undefined
+        const folder = folderOf(open.path)
+        const siblings = entries
+            .filter((e) => !e.state && folderOf(e.path) === folder && !spaces.isWhiteboardPath(e.path))
+            .sort((a, b) => a.path.localeCompare(b.path, undefined, { numeric: true, sensitivity: 'base' }))
+        const at = siblings.findIndex((e) => e.id === open.id)
+        return { prev: siblings[at - 1]?.id ?? null, next: siblings[at + 1]?.id ?? null, index: at + 1, total: siblings.length }
+    }, [treeBesideFile, entries, selection])
+    // Who else has the open file open; this app says it has it (2026-12-21, "viewing" in its bar).
+    const fileViewers = useFileViewers(org.id, space.id, selection.kind === 'file' ? selection.assetId : null, org.memberId)
     const openFilesFolder = (folder: string) => select(folder ? { kind: 'files', folder } : { kind: 'files' })
-    const [filesSidebarFolded, setFilesSidebarFolded] = useFilesSidebarFolded()
     // A thread anywhere in the org (sessions, 2026-11-05): here it is a
     // selection, elsewhere a switch of space that lands on the thread.
     const openThreadIn = (spaceId: string, rootMessageId: string) => {
@@ -1520,44 +1536,12 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                                 />
                             </Suspense>
                         ) : centerAssetId ? (<>
-                            {treeBesideFile && !split && (filesSidebarFolded ? (
-                                <div className="shrink-0 border-r border-border px-1.5 py-2 max-md:hidden">
-                                    <IconButton label="Show files" tooltip="Show files" onClick={() => setFilesSidebarFolded(false)}>
-                                        <PanelLeftOpen />
-                                    </IconButton>
-                                </div>
-                            ) : (
-                                <nav aria-label="Files" className="flex w-60 shrink-0 flex-col border-r border-border max-md:hidden">
-                                    <div className="flex items-center justify-between py-2 pl-4 pr-1.5">
-                                        <span className="text-xs font-medium text-muted-foreground">Files</span>
-                                        <IconButton label="Hide files" tooltip="Hide files" onClick={() => setFilesSidebarFolded(true)}>
-                                            <PanelLeftClose />
-                                        </IconButton>
-                                    </div>
-                                    <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
-                                    <FileTree
-                                        revealPath={entryById.get(centerAssetId)?.path ?? ''}
-                                        orgId={org.id}
-                                        orgAddress={org.address}
-                                        spaceId={space.id}
-                                        entries={entries}
-                                        draftFolders={draftFolders}
-                                        selectedAssetId={centerAssetId}
-                                        unreadAssetIds={unreadAssetIds}
-                                        onOpenFile={(assetId) => {
-                                            const entry = entryById.get(assetId)
-                                            if (entry && spaces.isWhiteboardPath(entry.path)) select({ kind: 'whiteboard', assetId })
-                                            else openFileFromFiles(assetId)
-                                        }}
-                                        creating={null}
-                                        onCreateFile={() => {}}
-                                        onCancelCreate={() => {}}
-                                    />
-                                    </div>
-                                </nav>
-                            ))}
+                            {/* No tree beside a file opened from Files (2026-12-21, Gagan in rowboat: "no need of the
+                                left sidebar to show the files"): its bar leads back to Files, and ← → step through. */}
                             <div
-                                className={cn('flex min-w-0 min-h-0 flex-1', !split && !getViewerType(entryById.get(centerAssetId)?.path ?? '') && !isTodoListPath(entryById.get(centerAssetId)?.path ?? '') && 'mx-auto max-w-[880px]')}
+                                // The reading column caps its own width now (2026-12-21), so the details panel
+                                // sits at the pane's edge rather than inside an 880px box.
+                                className="flex min-w-0 min-h-0 flex-1"
                                 // Beside the stream the markdown editor steps its headings
                                 // down to the compact scale (see editor.css).
                                 data-split-pane={split ? '' : undefined}
@@ -1584,6 +1568,10 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                                         onBack: () => { closeDoc(); select({ kind: 'thread', rootMessageId: crumbRootId }) },
                                     } : null}
                                     onDismiss={closeDoc}
+                                    unreadChanges={unreadChanges}
+                                    neighbours={fileNeighbours}
+                                    viewers={fileViewers}
+                                    compact={split}
                                     {...(treeBesideFile ? { onOpenFolder: openFilesFolder } : {})}
                                 />
                             </div>

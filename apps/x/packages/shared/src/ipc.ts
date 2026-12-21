@@ -4761,6 +4761,11 @@ export const ipcSchemas = {
     req: z.object({ orgId: z.string(), spaceId: z.string(), assetId: z.string() }),
     res: z.custom<SpacesTypes.RestoreAssetResult>(),
   },
+  // Pin a file to the top of the space's Files, or unpin it (2026-12-21): one shared list.
+  'spaces:pinAsset': {
+    req: z.object({ orgId: z.string(), spaceId: z.string(), assetId: z.string(), pinned: z.boolean() }),
+    res: z.object({ assetId: z.string(), pinned: z.boolean() }),
+  },
   'spaces:readAsset': {
     req: z.object({
       orgId: z.string(),
@@ -5436,6 +5441,8 @@ export const ipcSchemas = {
       spaceId: z.string(),
       state: z.enum(['viewing', 'typing', 'idle']),
       threadRootId: z.string().optional(),
+      /** The file open in front of the member (2026-12-21). */
+      assetId: z.string().optional(),
     }),
     res: z.object({ success: z.literal(true) }),
   },

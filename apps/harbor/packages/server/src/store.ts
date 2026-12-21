@@ -167,6 +167,8 @@ export interface AssetRecord {
   blob?: BlobInfo;
   /** The attribution of the change-set that produced the head version (listings only). */
   lastEditedBy?: Attribution;
+  /** Pinned to the top of Files (2026-12-21): who and when. */
+  pinned?: { by: Attribution; at: string };
 }
 
 /** One version's stored data: exactly one side is populated (spec §6: one namespace, one log). */
@@ -596,6 +598,8 @@ export interface Store {
   putAssetVersion(spaceId: string, assetId: string, version: number, data: AssetVersionData, updatedAt: string): Promise<void>;
   setAssetPath(spaceId: string, assetId: string, path: string, updatedAt: string): Promise<void>;
   setAssetState(spaceId: string, assetId: string, state: 'live' | 'deleted', updatedAt: string): Promise<void>;
+  /** Pin (with who and when) or unpin (null); the file's version and updatedAt stay as they are. */
+  setAssetPinned(spaceId: string, assetId: string, pinned: { by: Attribution; at: string } | null): Promise<void>;
 
   // uploaded blobs (space-scoped registry; bytes live in the BlobStore)
   /** First write wins — re-uploading the same bytes never changes the recorded mime/uploader. */

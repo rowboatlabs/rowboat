@@ -31,6 +31,8 @@ export function keyLabel(key: string): string {
     if (key === 'alt') return IS_MAC ? '⌥' : 'Alt'
     if (key === 'Left') return '←'
     if (key === 'Right') return '→'
+    if (key === 'Up') return '↑'
+    if (key === 'Down') return '↓'
     if (key === 'Plus') return '+'
     if (key === 'Enter') return IS_MAC ? '↵' : 'Enter'
     return key

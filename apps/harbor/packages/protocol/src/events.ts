@@ -181,6 +181,13 @@ export const SpaceEvent = z.discriminatedUnion('type', [
    * attributed "renamed the space" line. Identical-name renames emit nothing.
    */
   z.object({ type: z.literal('slack_profile_linked'), workspace: z.string(), userId: z.string(), memberId: z.string().nullable(), by: Attribution }),
+  /** A file pinned to the top of Files, or unpinned (api.ts pinAsset, 2026-12-21). */
+  z.object({
+    type: z.literal('asset_pinned'),
+    assetId: AssetId,
+    pinned: z.boolean(),
+    by: Attribution,
+  }),
   z.object({
     type: z.literal('space_renamed'),
     space: Space,
@@ -307,6 +314,8 @@ export const ServerFrame = z.discriminatedUnion('kind', [
     state: PresenceState,
     /** Scopes the state to one thread (its root message id); absent = the stream / space-wide. */
     threadRootId: MessageId.optional(),
+    /** Scopes the state to one open file (2026-12-21, "viewing" in a file's bar); absent = not a file. */
+    assetId: AssetId.optional(),
     at: z.iso.datetime(),
   }),
   /** Acknowledges a subscription; replay (if any) starts immediately after this frame. */
@@ -511,6 +520,8 @@ export const ClientFrame = z.discriminatedUnion('kind', [
     spaceId: SpaceId,
     state: PresenceState,
     threadRootId: MessageId.optional(),
+    /** The file being viewed (2026-12-21). */
+    assetId: AssetId.optional(),
   }),
   /** Ephemeral whiteboard traffic; relayed to the space's subscribers with the sender stamped on. */
   z.object({

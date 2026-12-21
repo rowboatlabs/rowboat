@@ -343,6 +343,7 @@ export const RPC_CHANNELS = [
   'spaces:moveAsset',
   'spaces:deleteAsset',
   'spaces:restoreAsset',
+  'spaces:pinAsset',
   'spaces:uploadBlob',
   'spaces:readAsset',
   'spaces:proposeChange',

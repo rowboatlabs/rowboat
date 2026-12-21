@@ -1730,6 +1730,25 @@ export const routes = {
     }),
     response: RestoreAssetResult, // occupied path = invalid_request ("move the current file first")
   },
+  /**
+   * Pin a file to the top of the space's Files, or unpin it (2026-12-21). A
+   * property of the file, not a change to it: no version, no change-set; an
+   * `asset_pinned` event tells the space. Pinning what is already pinned is a
+   * no-op. Only live files can be pinned; deleting one keeps its pin for a
+   * restore.
+   */
+  pinAsset: {
+    method: 'POST',
+    path: '/v1/spaces/:spaceId/assets/pin',
+    params: z.object({ spaceId: SpaceId }),
+    request: z.object({
+      assetId: AssetId,
+      pinned: z.boolean(),
+      actingMode: ActingMode,
+      agentName: z.string().max(64).optional(),
+    }),
+    response: z.object({ assetId: AssetId, pinned: z.boolean() }),
+  },
   readAsset: {
     method: 'GET',
     path: '/v1/spaces/:spaceId/assets/:assetId',

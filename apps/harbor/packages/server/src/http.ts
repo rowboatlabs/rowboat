@@ -1127,6 +1127,12 @@ export function buildHttpApp(deps: {
     return reply(c, routes.deleteAsset.response, await service.deleteAsset(actor(c), spaceId, input));
   });
 
+  app.post('/v1/spaces/:spaceId/assets/pin', async (c) => {
+    const { spaceId } = parseWith(routes.pinAsset.params, c.req.param());
+    const input = await body(c, routes.pinAsset.request);
+    return reply(c, routes.pinAsset.response, await service.pinAsset(actor(c), spaceId, input));
+  });
+
   app.post('/v1/spaces/:spaceId/assets/restore', async (c) => {
     const { spaceId } = parseWith(routes.restoreAsset.params, c.req.param());
     const input = await body(c, routes.restoreAsset.request);

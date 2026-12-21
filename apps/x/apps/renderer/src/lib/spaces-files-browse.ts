@@ -1,14 +1,13 @@
 import { useCallback, useSyncExternalStore } from 'react'
 
 // How the Files tab is shown, per viewer, kept in browser storage: the
-// layout of browse mode (List or Gallery, per space) and whether the tree
-// beside an open file is folded away (2026-12-17). Which folder is open is
+// layout of browse mode (List or Gallery, per space), and whether an open
+// file's details panel is open (2026-12-21). Which folder is open is
 // not here: it is the address (…/files/<folder>), so a reload and Back keep it.
 
 export type FilesLayout = 'list' | 'gallery'
 
 const layouts = new Map<string, FilesLayout>()
-let sidebarFolded: boolean | null = null
 const listeners = new Set<() => void>()
 const emit = () => listeners.forEach((l) => l())
 const subscribe = (l: () => void) => {
@@ -24,7 +23,6 @@ function write(key: string, value: string): void {
 }
 
 const layoutKey = (spaceId: string) => `spaces:filesLayout:${spaceId}`
-const SIDEBAR_KEY = 'spaces:filesSidebarFolded'
 
 function readLayout(spaceId: string): FilesLayout {
     const known = layouts.get(spaceId)
@@ -44,18 +42,23 @@ export function useFilesLayout(spaceId: string): [FilesLayout, (layout: FilesLay
     return [layout, set]
 }
 
-/** Whether the tree beside an open file is folded away; one choice for every space. */
-export function useFilesSidebarFolded(): [boolean, (folded: boolean) => void] {
-    const folded = useSyncExternalStore(subscribe, () => {
-        if (sidebarFolded === null) sidebarFolded = read(SIDEBAR_KEY) === '1'
-        return sidebarFolded
+// The details panel beside an open file (2026-12-21, Gagan in rowboat: "the side panel should be
+// visible, if the user closes, then dont open it for the next file open"): open until it is closed,
+// then closed for every file after, until it is opened again. One choice for every space.
+const DETAILS_KEY = 'spaces:filesDetailsOpen'
+let detailsOpen: boolean | null = null
+
+export function useFilesDetailsOpen(): [boolean, (open: boolean) => void] {
+    const open = useSyncExternalStore(subscribe, () => {
+        if (detailsOpen === null) detailsOpen = read(DETAILS_KEY) !== '0'
+        return detailsOpen
     })
     const set = useCallback((next: boolean) => {
-        sidebarFolded = next
-        write(SIDEBAR_KEY, next ? '1' : '0')
+        detailsOpen = next
+        write(DETAILS_KEY, next ? '1' : '0')
         emit()
     }, [])
-    return [folded, set]
+    return [open, set]
 }
 
 /** The folder a file sits in: "plans/launch.md" → "plans"; a root file → "". */

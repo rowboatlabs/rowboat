@@ -254,7 +254,7 @@ function handleConnection(
             break;
           }
           case 'presence': {
-            await deps.service.publishPresence({ memberId }, frame.spaceId, frame.state, frame.threadRootId);
+            await deps.service.publishPresence({ memberId }, frame.spaceId, frame.state, frame.threadRootId, frame.assetId);
             break;
           }
           case 'whiteboard': {

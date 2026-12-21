@@ -798,8 +798,9 @@ export class HarborService {
     spaceId: string,
     state: PresenceState,
     threadRootId?: string,
+    assetId?: string,
   ): Promise<void> {
-    return this.spaces.publishPresence(ctx, spaceId, state, threadRootId);
+    return this.spaces.publishPresence(ctx, spaceId, state, threadRootId, assetId);
   }
   publishWhiteboard(ctx: ActorCtx, spaceId: string, boardId: string, payload: unknown): Promise<void> {
     return this.spaces.publishWhiteboard(ctx, spaceId, boardId, payload);
@@ -838,6 +839,13 @@ export class HarborService {
     input: z.infer<Routes['restoreAsset']['request']>,
   ): Promise<RestoreAssetResult> {
     return this.assets.restoreAsset(ctx, spaceId, input);
+  }
+  pinAsset(
+    ctx: ActorCtx,
+    spaceId: string,
+    input: z.infer<Routes['pinAsset']['request']>,
+  ): Promise<z.infer<Routes['pinAsset']['response']>> {
+    return this.assets.pinAsset(ctx, spaceId, input);
   }
   uploadBlob(
     ctx: ActorCtx,

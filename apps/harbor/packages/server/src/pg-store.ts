@@ -490,6 +490,8 @@ interface AssetRow {
   updated_at: string;
   state: AssetRecord['state'];
   blob: BlobInfo | null;
+  pinned_at: string | null;
+  pinned_by: Attribution | null;
 }
 
 /** The implicit org of every pre-multi-org deployment (migration 003 default). */
@@ -1188,10 +1190,11 @@ export class PgStore implements Store {
       updatedAt: r.updated_at,
       state: r.state,
       ...(r.blob !== null && r.blob !== undefined ? { blob: r.blob } : {}),
+      ...(r.pinned_at && r.pinned_by ? { pinned: { by: r.pinned_by, at: r.pinned_at } } : {}),
     };
   }
 
-  private readonly assetSelect = `select a.id, a.path, a.version, a.updated_at, a.state, v.blob from assets a
+  private readonly assetSelect = `select a.id, a.path, a.version, a.updated_at, a.state, v.blob, a.pinned_at, a.pinned_by from assets a
        join asset_versions v on v.space_id = a.space_id and v.asset_id = a.id and v.version = a.version`;
 
   async listAssets(spaceId: string, includeDeleted: boolean): Promise<AssetRecord[]> {
@@ -1200,7 +1203,7 @@ export class PgStore implements Store {
     // edited by"): the content change-set that produced it, never a move,
     // delete or restore, which keep the version they found (op is set).
     const rows = await this.sql.query<AssetRow & { last_edited_by: Attribution | null }>(
-      `select a.id, a.path, a.version, a.updated_at, a.state, v.blob, e.attribution as last_edited_by from assets a
+      `select a.id, a.path, a.version, a.updated_at, a.state, v.blob, a.pinned_at, a.pinned_by, e.attribution as last_edited_by from assets a
        join asset_versions v on v.space_id = a.space_id and v.asset_id = a.id and v.version = a.version
        left join lateral (
          select c.attribution from change_sets c
@@ -1284,6 +1287,15 @@ export class PgStore implements Store {
       assetId,
       state,
       updatedAt,
+    ]);
+  }
+
+  async setAssetPinned(spaceId: string, assetId: string, pinned: { by: Attribution; at: string } | null): Promise<void> {
+    await this.sql.query('update assets set pinned_at = $3, pinned_by = $4 where space_id = $1 and id = $2', [
+      spaceId,
+      assetId,
+      pinned?.at ?? null,
+      pinned ? JSON.stringify(pinned.by) : null,
     ]);
   }
 
