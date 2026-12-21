@@ -3,7 +3,10 @@ import type { spaces } from '@x/shared'
 
 // Invite controls follow the org policy on every signed-in device (2026-11-24).
 
-const DEFAULTS: spaces.OrgSettings = { invitePolicy: 'members' }
+// What an org that predates a setting does (harbor OrgSettings' defaults, 2026-12-21).
+const DEFAULTS: spaces.OrgSettings = {
+    invitePolicy: 'members', allowedEmailDomains: [], newSpaceAgent: true, guestsAllowed: true, spaceCreation: 'members', agentCreation: 'members',
+}
 let state: ReadonlyMap<string, spaces.OrgSettings> = new Map()
 const listeners = new Set<() => void>()
 const loading = new Set<string>()
@@ -17,7 +20,8 @@ export async function refreshOrgSettings(orgId: string): Promise<void> {
     if (!orgId || loading.has(orgId)) return
     loading.add(orgId)
     try {
-        set(orgId, (await window.ipc.invoke('spaces:getOrgSettings', { orgId })).settings)
+        // An older server answers only the settings it has: the rest are what it does.
+        set(orgId, { ...DEFAULTS, ...(await window.ipc.invoke('spaces:getOrgSettings', { orgId })).settings })
     } catch {
         // An org that predates the route has no policy: members may invite.
     } finally {
@@ -27,7 +31,14 @@ export async function refreshOrgSettings(orgId: string): Promise<void> {
 
 /** Set the invite policy (admins only; the org refuses anyone else). */
 export async function setInvitePolicy(orgId: string, invitePolicy: spaces.OrgSettings['invitePolicy']): Promise<void> {
-    set(orgId, (await window.ipc.invoke('spaces:setInvitePolicy', { orgId, invitePolicy })).settings)
+    set(orgId, { ...DEFAULTS, ...(await window.ipc.invoke('spaces:setInvitePolicy', { orgId, invitePolicy })).settings })
+}
+
+/** Change any of the org's settings (admins only; the org settings page, 2026-12-21). */
+export async function updateOrgSettings(orgId: string, settings: spaces.UpdateOrgSettings): Promise<spaces.OrgSettings> {
+    const next = { ...DEFAULTS, ...(await window.ipc.invoke('spaces:updateOrgSettings', { orgId, settings })).settings }
+    set(orgId, next)
+    return next
 }
 
 

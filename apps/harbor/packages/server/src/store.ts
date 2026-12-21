@@ -58,6 +58,9 @@ import type { ThreadJudgment } from './graph/questions.js';
  * from one of each.
  */
 /** A trigger a connection listens for, with the id of its instance on the control plane. */
+/** The org's settings row: the domains are absent until an admin sets them (migration 094). */
+export type StoredOrgSettings = Omit<OrgSettings, 'allowedEmailDomains'> & { allowedEmailDomains?: string[] };
+
 export interface StoredConnectionTrigger extends ConnectionTrigger {
   triggerId: string;
 }
@@ -535,8 +538,10 @@ export interface Store {
   setMemberRole(memberId: string, role: MemberRole): Promise<'ok' | 'last_admin'>;
 
   // org settings (2026-10-19): one row per org once an admin sets one; no row = the defaults.
-  getOrgSettings(): Promise<OrgSettings>;
-  setInvitePolicy(policy: InvitePolicy, by: string, at: string): Promise<void>;
+  // allowedEmailDomains is absent until an admin sets it: the provisioned domains hold till then (2026-12-21).
+  getOrgSettings(): Promise<StoredOrgSettings>;
+  /** Writes the whole row, upserted (2026-12-21: every setting is a column). */
+  putOrgSettings(settings: StoredOrgSettings, by: string, at: string): Promise<void>;
 
   // the org's own model key (2026-12-20, migration 090): one row while a key is set.
   getOrgModelKey(): Promise<StoredOrgModelKey | undefined>;

@@ -174,7 +174,7 @@ export class Spaces {
    * defaults with setDefaultSpace.
    */
   async createSpace(ctx: ActorCtx, name: string, visibility: Space['visibility'] = 'private', opts: { isDefault?: boolean } = {}): Promise<Space> {
-    enforce(canCreateSpace(await this.k.store.getMember(ctx.memberId)));
+    enforce(canCreateSpace(await this.k.store.getMember(ctx.memberId), (await this.k.orgSettings()).spaceCreation));
     this.k.guardWrite();
     const now = this.k.now();
     const isDefault = opts.isDefault === true;
@@ -624,7 +624,7 @@ export class Spaces {
   async setMemberGuest(ctx: ActorCtx, memberId: string, input: SetMemberGuestInput): Promise<Member> {
     const target = await this.k.store.getMember(memberId);
     if (!target) throw new HarborError('not_found', 'no such member on this org');
-    enforce(canSetGuest(await this.me(ctx), target, input.guest));
+    enforce(canSetGuest(await this.me(ctx), target, input.guest, (await this.k.orgSettings()).guestsAllowed));
     if ((target.guest === true) === input.guest) return target; // idempotent, nothing to tell
     await this.k.store.setMemberGuest(memberId, input.guest);
     const member = (await this.k.store.getMember(memberId))!;
@@ -634,20 +634,39 @@ export class Spaces {
 
   async getOrgSettings(ctx: ActorCtx): Promise<OrgSettings> {
     await this.k.requireOrgMember(ctx);
-    return this.k.store.getOrgSettings();
+    return this.k.orgSettings();
   }
 
+  /**
+   * An admin's change to the org's settings (2026-10-19; every org-wide choice
+   * since 2026-12-21). Unchanged is a no-op: no write, no frame. The frame is
+   * still `invite_policy_changed`, whatever changed, so clients already
+   * listening for it refetch the settings; a new kind would go unheard by them.
+   */
   async updateOrgSettings(ctx: ActorCtx, input: UpdateOrgSettingsInput): Promise<OrgSettings> {
     enforce(canSetOrgSettings(await this.me(ctx)));
-    const current = await this.k.store.getOrgSettings();
-    const policy = input.invitePolicy !== undefined && input.invitePolicy !== current.invitePolicy ? input.invitePolicy : undefined;
-    if (policy === undefined) return current;
+    this.k.guardWrite();
+    const current = await this.k.orgSettings();
+    const domains = input.allowedEmailDomains && [...new Set(input.allowedEmailDomains)];
+    const next: OrgSettings = {
+      invitePolicy: input.invitePolicy ?? current.invitePolicy,
+      allowedEmailDomains: domains ?? current.allowedEmailDomains,
+      newSpaceAgent: input.newSpaceAgent ?? current.newSpaceAgent,
+      guestsAllowed: input.guestsAllowed ?? current.guestsAllowed,
+      spaceCreation: input.spaceCreation ?? current.spaceCreation,
+      agentCreation: input.agentCreation ?? current.agentCreation,
+    };
+    const same = (Object.keys(next) as Array<keyof OrgSettings>).every((key) => JSON.stringify(next[key]) === JSON.stringify(current[key]));
+    if (same) return current;
+    const stored = await this.k.store.getOrgSettings();
     const at = this.k.now();
-    await this.k.store.setInvitePolicy(policy, ctx.memberId, at);
+    // The provisioned domains stay the fallback until an admin names domains of their own.
+    const { allowedEmailDomains, ...rest } = next;
+    await this.k.store.putOrgSettings(domains || stored.allowedEmailDomains ? next : rest, ctx.memberId, at);
     for (const member of await this.k.store.listAllMembers()) {
       if (!member.removedAt && !member.deactivatedAt) this.k.hub.publishToMember(member.id, { kind: 'invite_policy_changed', at });
     }
-    return this.k.store.getOrgSettings();
+    return this.k.orgSettings();
   }
 
 
@@ -662,9 +681,10 @@ export class Spaces {
   async createInvite(ctx: ActorCtx, input: CreateInviteInput): Promise<CreateInviteResult> {
     await this.k.requireOrgMember(ctx);
     const actor = await this.me(ctx);
-    enforce(canInvite(actor, (await this.k.store.getOrgSettings()).invitePolicy));
+    const settings = await this.k.orgSettings();
+    enforce(canInvite(actor, settings.invitePolicy));
     const spaceIds = [...new Set([...(input.spaceId ? [input.spaceId] : []), ...(input.spaceIds ?? [])])];
-    if (input.guest) enforce(canInviteGuest(actor, spaceIds.length));
+    if (input.guest) enforce(canInviteGuest(actor, spaceIds.length, settings.guestsAllowed));
     if (spaceIds.length > MAX_INVITE_SPACES) {
       throw new HarborError('invalid_request', `an invite lists at most ${MAX_INVITE_SPACES} spaces`);
     }
@@ -748,7 +768,7 @@ export class Spaces {
       throw new HarborError('forbidden', `invite is ${found.state}`);
     }
     this.k.guardWrite();
-    enforce(canBind(identity, this.k.org));
+    enforce(canBind(identity, await this.k.orgSettings()));
     let member = await this.k.store.getMemberByIdentity(identity.iss, identity.sub);
     if (member && member.deactivatedAt === undefined && member.removedAt !== undefined) {
       // A removed member comes back as the same row (spec §4 Roles,

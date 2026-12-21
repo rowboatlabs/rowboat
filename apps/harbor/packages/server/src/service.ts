@@ -633,7 +633,9 @@ export class HarborService {
     }
     let space = await this.spaces.createSpace(ctx, name, visibility, opts.isDefault ? { isDefault: true } : {});
     let agentError: string | undefined;
-    if (!ctx.agent && this.spaceAgents.available) {
+    // An admin may have new spaces start without their agent (OrgSettings.newSpaceAgent, 2026-12-21); a space
+    // its own agent is to run still gets one, since that is what its creator asked for.
+    if (!ctx.agent && this.spaceAgents.available && (own || (await this.k.orgSettings()).newSpaceAgent)) {
       space = await this.spaceAgents.onNewSpace(ctx, space).catch((err) => {
         agentError = err instanceof Error ? err.message : String(err);
         console.error(`[harbor] space ${space.id} starts without its agent:`, agentError);

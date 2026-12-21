@@ -17,7 +17,7 @@ import { CalendarEntryPatch, CalendarOccurrence, NewCalendarEntry } from './cale
 import { NewTask, TaskPatch, TaskRefInfo } from './task.js';
 import { ApplyChart, ProposeChart, SetAutonomy } from './chart.js';
 import { Reporting, SetReportsTo } from './reporting.js';
-import { ActingMode, CalendarEntry, CalendarEntryId, Chart, ChartProposal, PositionId, TeamId, Task, TaskId, TaskStatus, AgentCredential, AgentHook, AgentSignal, SignalNote, AgentKey, AgentKeySecret, AgentListing, Attribution, InvitePolicy, Member, MemberRole, Membership, Message, OrgModel, OrgModelKey, OrgSettings, SecretName, SessionMark, ReactionEmoji, Space, SpaceKind, SpaceVisibility, SuperAgent, PlatformInstance, Topic, UpdateAgentProfile, UpdateProfile,
+import { ActingMode, CalendarEntry, CalendarEntryId, Chart, ChartProposal, PositionId, TeamId, Task, TaskId, TaskStatus, AgentCredential, AgentHook, AgentSignal, SignalNote, AgentKey, AgentKeySecret, AgentListing, Attribution, InvitePolicy, Member, MemberRole, Membership, Message, OrgModel, OrgModelKey, OrgSettings, UpdateOrgSettings, SecretName, SessionMark, ReactionEmoji, Space, SpaceKind, SpaceVisibility, SuperAgent, PlatformInstance, Topic, UpdateAgentProfile, UpdateProfile,
   AgentHosting,
   HostingEnvVar,
   HostingConsole,
@@ -378,7 +378,7 @@ export const routes = {
     path: '/v1/org/logo',
     response: z.object({ logoUrl: z.string().url().optional() }),
   },
-  /** The org's settings (2026-10-19): who may invite, and whether Ro is on (2026-10-30). Any member reads them. */
+  /** The org's settings (2026-10-19; every org-wide choice since 2026-12-21). Any member reads them. */
   getOrgSettings: {
     method: 'GET',
     path: '/v1/org/settings',
@@ -392,7 +392,7 @@ export const routes = {
   updateOrgSettings: {
     method: 'PATCH',
     path: '/v1/org/settings',
-    request: z.object({ invitePolicy: InvitePolicy.optional() }),
+    request: UpdateOrgSettings,
     response: z.object({ settings: OrgSettings }),
   },
   /**

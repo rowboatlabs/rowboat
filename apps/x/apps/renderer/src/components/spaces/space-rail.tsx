@@ -10,7 +10,7 @@ import { useSpacesUnreadCounts } from '@/hooks/use-space-chat'
 import type { OrgWithSpaces } from '@/hooks/use-spaces'
 
 /** Stable space/people navigation. Space contents live in the top strip. */
-export function SpaceRail({ org, spaceId, onOpenSpace, onOpenBrowse, onOpenSettings, onOpenThread, onOpenSpaceThreads, selectedThreadId, onOpenActivity, activityActive = false, onOpenAgents, agentsActive = false, open, onTogglePin, peekRef, edgeless = false, toggle = true, account }: {
+export function SpaceRail({ org, spaceId, onOpenSpace, onOpenBrowse, onOpenSettings, onOpenThread, onOpenSpaceThreads, selectedThreadId, onOpenActivity, activityActive = false, onOpenAgents, agentsActive = false, onOpenOrgSettings, open, onTogglePin, peekRef, edgeless = false, toggle = true, account }: {
     org: OrgWithSpaces
     spaceId: string
     onOpenSpace: (orgId: string, spaceId: string) => void
@@ -23,6 +23,7 @@ export function SpaceRail({ org, spaceId, onOpenSpace, onOpenBrowse, onOpenSetti
     onOpenSpaceThreads?: (spaceId: string) => void
     selectedThreadId?: string
     onOpenAgents?: (orgId: string) => void
+    onOpenOrgSettings?: (orgId: string) => void
     agentsActive?: boolean
     onOpenActivity?: (orgId: string) => void
     activityActive?: boolean
@@ -42,7 +43,7 @@ export function SpaceRail({ org, spaceId, onOpenSpace, onOpenBrowse, onOpenSetti
     return <SecondaryRail floating edgeDot={hasUnread} edgeless={edgeless} open={open} onTogglePin={onTogglePin} peekRef={peekRef} widthStorageKey="spaces:railWidth">
         {({ togglePin }) => <SpaceRailSections>
             <div className="flex shrink-0 items-center gap-1.5 px-2 pb-3 pt-2">
-                <ServerSwitcher org={org} onOpenSpace={onOpenSpace} onOpenAgents={onOpenAgents} />
+                <ServerSwitcher org={org} onOpenSpace={onOpenSpace} onOpenAgents={onOpenAgents} onOpenOrgSettings={onOpenOrgSettings} />
                 {/* The toggle keeps to the rail's right edge, however short the server's name (2026-12-07). */}
                 <span className="flex-1" />
                 {/* Docked: the close. Peeked: the lock. The lock lives here, in the drawer, because

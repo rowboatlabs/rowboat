@@ -48,6 +48,7 @@ import {
   type Store,
   type StoredAgentCredential,
   type StoredOrgModelKey,
+  type StoredOrgSettings,
   StoredAgentHosting,
   type StoredAgentHook,
   type StoredAgentSignal,
@@ -949,21 +950,36 @@ export class PgStore implements Store {
     });
   }
 
-  async getOrgSettings(): Promise<OrgSettings> {
-    const rows = await this.sql.query<{ invite_policy: InvitePolicy }>(
-      'select invite_policy from org_settings where org_id = $1',
+  async getOrgSettings(): Promise<StoredOrgSettings> {
+    const rows = await this.sql.query<{
+      invite_policy: InvitePolicy; allowed_email_domains: string[] | null; new_space_agent: boolean;
+      guests_allowed: boolean; space_creation: InvitePolicy; agent_creation: InvitePolicy;
+    }>(
+      `select invite_policy, allowed_email_domains, new_space_agent, guests_allowed, space_creation, agent_creation
+         from org_settings where org_id = $1`,
       [this.orgId],
     );
-    return { invitePolicy: rows[0]?.invite_policy ?? 'members' };
+    const r = rows[0];
+    if (!r) return { invitePolicy: 'members', newSpaceAgent: true, guestsAllowed: true, spaceCreation: 'members', agentCreation: 'members' };
+    return {
+      invitePolicy: r.invite_policy,
+      ...(r.allowed_email_domains ? { allowedEmailDomains: r.allowed_email_domains } : {}),
+      newSpaceAgent: r.new_space_agent,
+      guestsAllowed: r.guests_allowed,
+      spaceCreation: r.space_creation,
+      agentCreation: r.agent_creation,
+    };
   }
 
-
-
-  async setInvitePolicy(policy: InvitePolicy, by: string, at: string): Promise<void> {
+  async putOrgSettings(s: StoredOrgSettings, by: string, at: string): Promise<void> {
     await this.sql.query(
-      `insert into org_settings (org_id, invite_policy, set_by, set_at) values ($1, $2, $3, $4)
-       on conflict (org_id) do update set invite_policy = excluded.invite_policy, set_by = excluded.set_by, set_at = excluded.set_at`,
-      [this.orgId, policy, by, at],
+      `insert into org_settings (org_id, invite_policy, allowed_email_domains, new_space_agent, guests_allowed, space_creation, agent_creation, set_by, set_at)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+       on conflict (org_id) do update set invite_policy = excluded.invite_policy, allowed_email_domains = excluded.allowed_email_domains,
+         new_space_agent = excluded.new_space_agent, guests_allowed = excluded.guests_allowed, space_creation = excluded.space_creation,
+         agent_creation = excluded.agent_creation, set_by = excluded.set_by, set_at = excluded.set_at`,
+      [this.orgId, s.invitePolicy, s.allowedEmailDomains ? JSON.stringify(s.allowedEmailDomains) : null, s.newSpaceAgent,
+        s.guestsAllowed, s.spaceCreation, s.agentCreation, by, at],
     );
   }
 

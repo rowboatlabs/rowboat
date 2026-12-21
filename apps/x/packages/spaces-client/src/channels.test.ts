@@ -109,9 +109,12 @@ describe('harborChannelHandlers', () => {
     expect(await table['spaces:removeMember']({ orgId, spaceId: space.id, memberId: 'gagan' })).toEqual({ removed: true });
     expect((await table['spaces:setMemberRole']({ orgId, memberId: 'gagan', role: 'admin' })).member.role).toBe('admin');
     expect((await table['spaces:setMemberRole']({ orgId, memberId: 'gagan', role: 'member' })).member.role).toBe('member');
-    expect((await table['spaces:getOrgSettings']({ orgId })).settings).toEqual({ invitePolicy: 'members' });
-    expect((await table['spaces:setInvitePolicy']({ orgId, invitePolicy: 'admins' })).settings).toEqual({ invitePolicy: 'admins' });
+    expect((await table['spaces:getOrgSettings']({ orgId })).settings).toMatchObject({ invitePolicy: 'members', guestsAllowed: true });
+    expect((await table['spaces:setInvitePolicy']({ orgId, invitePolicy: 'admins' })).settings).toMatchObject({ invitePolicy: 'admins' });
     await table['spaces:setInvitePolicy']({ orgId, invitePolicy: 'members' });
+    expect((await table['spaces:updateOrgSettings']({ orgId, settings: { spaceCreation: 'admins', allowedEmailDomains: ['acme.com'] } })).settings)
+      .toMatchObject({ spaceCreation: 'admins', allowedEmailDomains: ['acme.com'] });
+    await table['spaces:updateOrgSettings']({ orgId, settings: { spaceCreation: 'members', allowedEmailDomains: [] } });
     expect((await table['spaces:removeOrgMember']({ orgId, memberId: 'gagan' })).member.removedAt).toEqual(expect.any(String));
   });
 

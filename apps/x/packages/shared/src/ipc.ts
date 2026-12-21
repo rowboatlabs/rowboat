@@ -4268,6 +4268,11 @@ export const ipcSchemas = {
     req: z.object({ orgId: z.string(), invitePolicy: z.enum(['members', 'admins']) }),
     res: z.object({ settings: z.custom<SpacesTypes.OrgSettings>() }),
   },
+  // The org settings page (2026-12-21): any of the org's settings, admin only.
+  'spaces:updateOrgSettings': {
+    req: z.object({ orgId: z.string(), settings: z.custom<SpacesTypes.UpdateOrgSettings>() }),
+    res: z.object({ settings: z.custom<SpacesTypes.OrgSettings>() }),
+  },
   // The org's own OpenRouter key (2026-12-20, harbor spec §8 The space agent): admin only.
   // The key goes up once and never comes back: what is read is its last characters and the model.
   'spaces:getOrgModelKey': {

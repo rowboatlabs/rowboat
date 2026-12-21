@@ -358,6 +358,11 @@ export function useNavigation({
     void navigateToView({ type: 'spaces', orgId, view: 'agents' })
   }, [navigateToView])
 
+  /** The org's settings, for its admins (2026-12-21). */
+  const openOrgSettings = useCallback((orgId: string) => {
+    void navigateToView({ type: 'spaces', orgId, view: 'settings' })
+  }, [navigateToView])
+
   /** The org chart (2026-12-01, "pods, org charts and tasks"). */
   const openChart = useCallback((orgId: string) => {
     void navigateToView({ type: 'spaces', orgId, view: 'chart' })
@@ -553,7 +558,7 @@ export function useNavigation({
     currentViewState, currentViewTitle, navigateToView, navigateToViewRef, navigateBack, navigateForward,
     canNavigateBack, canNavigateForward, navigateToFile, switchFileTab, closeFileTabs, openNoteFromEmail,
     openAssistantRun, openAssistant, openProjects, openEmailView, openBgTasksView, openAppsView, openAppsGrid,
-    openSpace, openBrowse, openActivity, openAgents, openChart, openSpaces, openMeetingsView, openCodeView,
+    openSpace, openBrowse, openActivity, openAgents, openChart, openOrgSettings, openSpaces, openMeetingsView, openCodeView,
     appMode, selectAppMode,
   }
 }

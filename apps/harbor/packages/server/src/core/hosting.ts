@@ -324,7 +324,7 @@ export class Hosting {
   ): Promise<{ agent: Member; key: AgentKeySecret; hosting: AgentHosting }> {
     const actor = await this.k.store.getMember(ctx.memberId);
     if (!actor) throw new HarborError('not_a_member', 'not a member of this org');
-    enforce(canAddAgent(actor));
+    enforce(canAddAgent(actor, (await this.k.orgSettings()).agentCreation));
     const { agent, hosting } = await this.provision(ctx.memberId, input, requestedBy);
     const key = await this.agents.createKey(ctx, agent.id);
     return { agent, key, hosting };

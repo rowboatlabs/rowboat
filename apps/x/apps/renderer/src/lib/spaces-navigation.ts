@@ -18,12 +18,13 @@ export const LAST_SPACE_STORAGE_KEY = 'x:last-space'
  * or to review, in every space), and the org chart (2026-12-01: the pods,
  * and the positions people and agents hold in them). `calendar`
  * (2026-12-19, "common cal and tasks": one calendar of every space you are
- * in) and `tasks` are tabs of the Activity page since then.
+ * in) and `tasks` are tabs of the Activity page since then. `settings`
+ * (2026-12-21, Arjun in rowboat) is the org's settings, for its admins.
  */
-export type OrgView = 'activity' | 'browse' | 'agents' | 'threads' | 'tasks' | 'calendar' | 'chart'
+export type OrgView = 'activity' | 'browse' | 'agents' | 'threads' | 'tasks' | 'calendar' | 'chart' | 'settings'
 
 export function isOrgView(value: unknown): value is OrgView {
-    return value === 'activity' || value === 'browse' || value === 'agents' || value === 'threads' || value === 'tasks' || value === 'calendar' || value === 'chart'
+    return value === 'activity' || value === 'browse' || value === 'agents' || value === 'threads' || value === 'tasks' || value === 'calendar' || value === 'chart' || value === 'settings'
 }
 
 /**
