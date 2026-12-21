@@ -4,15 +4,17 @@ import '@/App.css'
 import '@/styles/huddle.css'
 import { AnimatePresence } from 'motion/react'
 import { AudioLines, ChevronDown } from 'lucide-react'
-import { transcriptText, type HuddleLine, type HuddleWindowPayload } from '@x/shared/dist/huddle.js'
+import { transcriptText, type HuddleLine, type HuddleSummary, type HuddleWindowPayload } from '@x/shared/dist/huddle.js'
 import { Button, RowButton } from '@/components/kit/button'
 import { Segmented } from '@/components/kit/segmented'
-import { Toaster } from '@/components/kit/toast'
+import { Toaster, toast } from '@/components/kit/toast'
 import { Shimmer } from '@/components/ai-elements/shimmer'
 import { HuddleCall } from '@/components/spaces/huddle-call'
 import { HuddleLiveCall } from '@/components/spaces/huddle-live-call'
 import { HuddleOrb, OrbFace } from '@/components/spaces/huddle-orb'
 import { HuddleStep, HuddleTitleBar } from '@/components/spaces/huddle-parts'
+import type { HuddleStartedItem } from '@/components/spaces/huddle-stage'
+import { HuddleWrapUp } from '@/components/spaces/huddle-wrap-up'
 import { useHuddleWide } from '@/hooks/use-huddle-wide'
 import { useVoiceInputAvailable } from '@/hooks/use-voice-available'
 import { postHuddle } from '@/lib/huddle-post'
@@ -28,13 +30,14 @@ import { emptyRecap } from '@x/spaces-client/dist/huddle-talker.js'
 // window, … clean, minimal animations … professional"): the whole huddle in
 // a window of its own (main's huddle-window.ts). Start: pick the agent, then
 // call. The call: phase 2's voice call. Hanging up ends it: the extractor
-// writes the recap, it is posted in the Space, and the window closes. Until
-// 2026-12-19 a review came first, where the call's tasks were approved (Arjun:
-// "It should just be a huddle"); what is asked for is now done during the
-// call. Closing the window mid-call hangs up instead, so a call is never lost
+// writes the recap, it is posted in the Space, and the wrap-up shows it with
+// what the call handed off, until Done closes the window (2026-12-21, Gagan).
+// Until 2026-12-19 a review came first, where the call's tasks were approved
+// (Arjun: "It should just be a huddle"); what is asked for is now done during
+// the call, so the wrap-up only shows it. Closing the window mid-call hangs up instead, so a call is never lost
 // to a stray click.
 
-type Step = 'start' | 'call' | 'ending'
+type Step = 'start' | 'call' | 'ending' | 'wrapup'
 
 // Which voice a huddle uses (2026-12-02, exp/huddles-gpt-live): GPT-Live wherever
 // it is offered (Rowboat's gateway serves it, or config/openai-live.json has a
@@ -167,6 +170,9 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
         }
     }, [])
     const wide = useHuddleWide()
+    const [wrapUp, setWrapUp] = useState<{ summary: HuddleSummary | null; items: HuddleStartedItem[]; minutes: number } | null>(null)
+    const callStartRef = useRef(0)
+    useEffect(() => { if (step === 'call') callStartRef.current = Date.now() }, [step])
     const endCallRef = useRef<(() => void) | null>(null)
 
     const layout = step === 'call' ? 'call' : 'lobby'
@@ -191,22 +197,30 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
      * "last time". A recap that can't be written or posted is not worth keeping
      * the person for; what they asked for was done in the call.
      */
-    const hungUp = (lines: HuddleLine[]) => {
+    const hungUp = (lines: HuddleLine[], items: HuddleStartedItem[] = []) => {
         endCallRef.current = null
         if (!lines.some((l) => l.who === 'you')) {
             setStep('start')
             return
         }
         setStep('ending')
+        const minutes = Math.max(1, Math.round((Date.now() - callStartRef.current) / 60_000))
         void (async () => {
+            let summary: HuddleSummary | null = null
             try {
-                const summary = await window.ipc.invoke('spaces:extractHuddle', { agentName: agent.name, transcript: transcriptText(agent.name, lines) })
+                summary = await window.ipc.invoke('spaces:extractHuddle', { agentName: agent.name, transcript: transcriptText(agent.name, lines) })
                 if (!emptyRecap(summary)) await postHuddle({ orgId, spaceId, agent: { id: agent.id, name: agent.name }, summary })
             } catch (err) {
                 console.warn('[huddle] no recap posted:', err instanceof Error ? err.message : err)
             }
-            window.close()
+            // Nothing to recap and nothing handed off: nothing to show either.
+            if ((!summary || emptyRecap(summary)) && items.length === 0) return window.close()
+            setWrapUp({ summary, items, minutes })
+            setStep('wrapup')
         })()
+    }
+    const openThread = (thread: { spaceId: string; rootMessageId: string }) => {
+        void window.ipc.invoke('huddle:openThread', { orgId, ...thread }).catch(() => toast.error('Couldn’t open the thread'))
     }
 
     return (
@@ -309,6 +323,12 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
                         <HuddleOrb id={agent.id} name={agent.name} mode="thinking" className={wide ? 'w-[min(440px,48vh)]' : 'w-[min(304px,42vh)]'} />
                         <Shimmer className="text-xl font-semibold tracking-[-0.02em]" duration={1.6}>Wrapping up…</Shimmer>
                     </div>
+                </HuddleStep>
+            )}
+
+            {step === 'wrapup' && wrapUp && (
+                <HuddleStep id="wrapup">
+                    <HuddleWrapUp agentName={agent.name} minutes={wrapUp.minutes} summary={wrapUp.summary} items={wrapUp.items} onOpenThread={openThread} onDone={() => window.close()} />
                 </HuddleStep>
             )}
         </AnimatePresence>

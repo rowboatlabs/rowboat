@@ -130,7 +130,7 @@ describe('HuddleCall', () => {
         expect(onHangUp).toHaveBeenCalledWith([
             { who: 'you', text: 'The thread pane flickers.' },
             { who: 'agent', text: 'Got it. Is that on web too?' },
-        ])
+        ], [])
     })
 
     it('counts down from 30 minutes while the call re-renders (2026-11-25: it was stuck)', async () => {
@@ -302,7 +302,7 @@ describe('HuddleCall', () => {
             await act(async () => finish({ reply: 'The pane. It flickers.' }))
             expect(h.spoken).toEqual(['The pane.', 'It flickers.'])
             hangUp()
-            expect(onHangUp).toHaveBeenCalledWith([{ who: 'you', text: 'What broke?' }, { who: 'agent', text: 'The pane. It flickers.' }])
+            expect(onHangUp).toHaveBeenCalledWith([{ who: 'you', text: 'What broke?' }, { who: 'agent', text: 'The pane. It flickers.' }], [])
         })
 
         it('keeps the sentences it finished when talked over, and drops the rest of the turn', async () => {
@@ -391,7 +391,7 @@ describe('HuddleCall', () => {
             await pass(8000)
             expect(h.clips).toEqual(['Okay, let me see.', 'Just a second, I’m still with you.'])
             hangUp()
-            expect(onHangUp).toHaveBeenCalledWith([{ who: 'you', text: 'Why does the pane flicker?' }])
+            expect(onHangUp).toHaveBeenCalledWith([{ who: 'you', text: 'Why does the pane flicker?' }], [])
         })
 
         it('says nothing extra when the reply is quick', async () => {
@@ -568,7 +568,8 @@ describe('HuddleCall', () => {
             expect((turns()[1] as unknown as { done: unknown[] }).done).toEqual([{ tool: 'post_message', label: 'Posted a message: Make the settings page scroll', quote: 'start a thread for that' }])
             hangUp()
             expect(onHangUp).toHaveBeenCalledTimes(1)
-            expect(onHangUp.mock.calls[0]).toHaveLength(1)
+            // The words, and what the call started, for the wrap-up (2026-12-21).
+            expect(onHangUp.mock.calls[0]![1]).toEqual(expect.any(Array))
         })
 
         // 2026-12-20 (Gagan: "i still want whatever task was added to show within the call just like we

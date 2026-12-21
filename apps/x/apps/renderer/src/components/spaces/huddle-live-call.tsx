@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObjec
 import type { HuddleLine, HuddleTeamMember } from '@x/shared/dist/huddle.js'
 import { liveHistory, liveInstructions, liveOpener, withNames } from '@x/spaces-client/dist/huddle-live.js'
 import { callState } from '@x/spaces-client/dist/huddle-tools.js'
-import { HuddleStage, type HuddleStatusName } from '@/components/spaces/huddle-stage'
+import { HuddleStage, type HuddleStartedItem, type HuddleStatusName } from '@/components/spaces/huddle-stage'
 import { useHuddleLive, type LiveServerEvent } from '@/hooks/use-huddle-live'
 import { answerLine, useHuddleWork, type HuddleAnswer, type HuddleCheck } from '@/hooks/use-huddle-work'
 import { dueNudge, NUDGE_QUIET_MS } from '@x/spaces-client/dist/huddle-quick.js'
@@ -71,7 +71,8 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, k
     team?: readonly HuddleTeamMember[]
     /** False for someone else's agent: it isn't woken when the call starts. */
     warm?: boolean
-    onHangUp: (lines: HuddleLine[]) => void
+    /** The words, and what the call started in the Space, for the wrap-up (2026-12-21). */
+    onHangUp: (lines: HuddleLine[], items?: HuddleStartedItem[]) => void
     /** Set to this call's hang-up, for the window to end the call when it closes. */
     endRef?: MutableRefObject<(() => void) | null>
 }) {
@@ -167,7 +168,7 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, k
             hangUpRef.current()
         })()
     }, [])
-    const work = useHuddleWork({ orgId, agentId, agentName, ...(team ? { team } : {}), ...(warm === false ? { warm } : {}), linesRef, endedRef, onAnswer: (a) => answerArrivedRef.current(a), onDoing, onEndCall })
+    const work = useHuddleWork({ orgId, ...(spaceId ? { spaceId } : {}), agentId, agentName, ...(team ? { team } : {}), ...(warm === false ? { warm } : {}), linesRef, endedRef, onAnswer: (a) => answerArrivedRef.current(a), onDoing, onEndCall })
     const { turnState, onEvent: onToolEvent, stopAll, checksRef } = work
 
     /** A handover: work out what was asked, do it, and send back what to say. */
@@ -358,7 +359,8 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, k
             reconnects: reconnectsRef.current,
         }))
         // Answers are in the transcript from the moment they came back, told or not.
-        onHangUp(transcriptRef.current.final())
+        onHangUp(transcriptRef.current.final(), work.itemsRef.current)
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [stopLive, onHangUp, stopAll])
     useEffect(() => {
         hangUpRef.current = hangUp

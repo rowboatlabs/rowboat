@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
 import type { HuddleLine, HuddleTeamMember } from '@x/shared/dist/huddle.js'
-import { type HuddleSelf, HuddleStage, type HuddleStatusName } from '@/components/spaces/huddle-stage'
+import { type HuddleSelf, HuddleStage, type HuddleStartedItem, type HuddleStatusName } from '@/components/spaces/huddle-stage'
 import { useHuddleListener } from '@/hooks/use-huddle-listener'
 import { useHuddleClips } from '@/hooks/use-huddle-clips'
 import { answerLine, useHuddleWork } from '@/hooks/use-huddle-work'
@@ -87,7 +87,8 @@ export function HuddleCall({ orgId, spaceId, agentId, agentName, briefing, keyte
     warm?: boolean
     /** Names for speech-to-text to spell. */
     keyterms?: readonly string[]
-    onHangUp: (lines: HuddleLine[]) => void
+    /** The words, and what the call started in the Space, for the wrap-up (2026-12-21). */
+    onHangUp: (lines: HuddleLine[], items?: HuddleStartedItem[]) => void
     /** Set to this call's hang-up, for the window to end the call when it closes. */
     endRef?: MutableRefObject<(() => void) | null>
 }) {
@@ -146,7 +147,7 @@ export function HuddleCall({ orgId, spaceId, agentId, agentName, briefing, keyte
             hangUpRef.current()
         })()
     }, [])
-    const work = useHuddleWork({ orgId, agentId, agentName, ...(team ? { team } : {}), ...(focus ? { focus } : {}), ...(warm === false ? { warm } : {}), linesRef, endedRef, onAnswer: (a) => { answersRef.current.push(answerLine(a)) }, onEndCall })
+    const work = useHuddleWork({ orgId, ...(spaceId ? { spaceId } : {}), agentId, agentName, ...(team ? { team } : {}), ...(focus ? { focus } : {}), ...(warm === false ? { warm } : {}), linesRef, endedRef, onAnswer: (a) => { answersRef.current.push(answerLine(a)) }, onEndCall })
     const { setNotes, checksRef, turnState, stopAll } = work
     // Silence to first sound, measured the same way for both voices (lib/huddle-latency.ts).
     const meterRef = useRef(new LatencyMeter())
@@ -369,7 +370,7 @@ export function HuddleCall({ orgId, spaceId, agentId, agentName, briefing, keyte
         stopAll()
         logTimings(timingsRef.current, listener.timing?.(), meterRef.current.report())
         // Answers that came back but weren't told yet still belong in the transcript.
-        onHangUp([...linesRef.current, ...(last ? [{ who: 'you' as const, text: last }] : []), ...answersRef.current])
+        onHangUp([...linesRef.current, ...(last ? [{ who: 'you' as const, text: last }] : []), ...answersRef.current], work.itemsRef.current)
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [onHangUp, stopTurn, tts, stopAll])
 

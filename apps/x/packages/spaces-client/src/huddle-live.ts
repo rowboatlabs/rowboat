@@ -65,9 +65,9 @@ Backend tools:
 ${manager ? '- Agent status: what one agent on the team is working on now, and what it finished or failed lately.' : '- Agent status: what you are working on now, and what you finished or failed lately.'}
 - Connected apps: the apps connected to this Space, like GitHub or Discord, and what can be read in them. It takes seconds.
 ${manager
-    ? `- Ask an agent: a read-only question for one agent on the team, by name, about its work: the code, a repo, a PR or an issue, or an app it can reach. It is asked privately, works in the background and takes a minute or more.
+    ? `- Ask an agent: a read-only question for one agent on the team, by name, about its work: the code, a repo, a PR or an issue, or an app it can reach. It is asked in the huddle's thread in the Space, works in the background and takes a minute or more.
 - Stop a question to an agent that is out.`
-    : `- Ask the full agent: a read-only question, asked privately, for the full agent you speak for, working in the background, about the code, a repo, a PR or an issue, or anything in the apps it can reach ("What you can reach" in the briefing), like their email or calendar. It takes a minute or more.
+    : `- Ask the full agent: a read-only question for the full agent you speak for, or for another agent in the Space when they name one, asked in the huddle's thread in the Space, working in the background, about the code, a repo, a PR or an issue, or anything in the apps it can reach ("What you can reach" in the briefing), like their email or calendar. It takes a minute or more.
 - Stop a question to the full agent that is out.`}
 - End the call.
 

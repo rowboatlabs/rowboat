@@ -131,7 +131,7 @@ describe('HuddleLiveCall', () => {
             { who: 'you', text: 'Morning.' },
             { who: 'agent', text: 'Morning! What got done?' },
             { who: 'you', text: 'The search page.' },
-        ])
+        ], [])
         await waitFor(() => expect(h.stopped).toBe(1))
     })
 
@@ -153,8 +153,8 @@ describe('HuddleLiveCall', () => {
         expect(String(turns()[0]!.briefing)).toMatch(/Merged #1402\.[\s\S]*Priya/)
         expect(screen.getByText('Posted a message: Fix Safari login')).toBeInTheDocument()
         fireEvent.click(screen.getByRole('button', { name: /Hang up/ }))
-        // Only the words: there is no list to hand to a review.
-        expect(onHangUp.mock.calls[0]).toHaveLength(1)
+        // The words, and what the call started, for the wrap-up (2026-12-21).
+        expect(onHangUp.mock.calls[0]![1]).toEqual(expect.any(Array))
     })
 
     // 2026-12-19: what was posted is the turn's to say, with where it went; the next handover is told

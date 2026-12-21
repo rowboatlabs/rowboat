@@ -174,9 +174,10 @@ export async function extractHuddle(getToken: TokenGetter, input: { agentName: s
  * written and posted as the huddle's record, with nothing to approve. One that says nothing is
  * not posted. True when it was posted.
  */
-export async function postRecap(getToken: TokenGetter, spaces: Pick<HuddleSpaces, 'postMessage'>, input: { spaceId: string; agent: { id: string; name: string }; lines: readonly HuddleLine[] }): Promise<boolean> {
+/** Writes the recap and posts it unless empty; the recap comes back for the wrap-up (2026-12-21). */
+export async function postRecap(getToken: TokenGetter, spaces: Pick<HuddleSpaces, 'postMessage'>, input: { spaceId: string; agent: { id: string; name: string }; lines: readonly HuddleLine[] }): Promise<{ posted: boolean; summary: HuddleSummary }> {
   const summary = await extractHuddle(getToken, { agentName: input.agent.name, transcript: transcriptText(input.agent.name, [...input.lines]) });
-  if (emptyRecap(summary)) return false;
+  if (emptyRecap(summary)) return { posted: false, summary };
   await postHuddle(spaces, { spaceId: input.spaceId, agent: input.agent, summary });
-  return true;
+  return { posted: true, summary };
 }

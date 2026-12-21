@@ -6,7 +6,7 @@ import type { HuddleWindowPayload } from '@x/shared/dist/huddle.js'
 
 vi.mock('@/components/kit/toast', () => import('@/test/toast'))
 vi.mock('./huddle-call', () => ({
-    HuddleCall: (props: { spaceId: string; group?: boolean; team?: Array<{ id: string }>; onHangUp: (lines: unknown[]) => void }) => {
+    HuddleCall: (props: { spaceId: string; group?: boolean; team?: Array<{ id: string }>; onHangUp: (lines: unknown[], items?: unknown[]) => void }) => {
         h.hangUp = props.onHangUp
         h.callSpace = props.spaceId
         h.group = props.group ? (props.team ?? []).map((m) => m.id) : null
@@ -30,7 +30,7 @@ vi.mock('@/hooks/use-space-invocations', () => ({ noteInvocations: vi.fn() }))
 vi.mock('@/lib/spaces-read-state', () => ({ noteThread: vi.fn() }))
 vi.mock('@/lib/spaces-my-threads', () => ({ refreshMyThreads: vi.fn(async () => {}) }))
 
-const h = vi.hoisted(() => ({ prestarts: [] as string[], drops: 0, live: false, liveCall: null as null | { voice?: string; agentId: string }, voice: true, callSpace: '', group: null as null | string[], hangUp: null as null | ((lines: unknown[]) => void), extract: null as null | (() => Promise<unknown>) }))
+const h = vi.hoisted(() => ({ prestarts: [] as string[], drops: 0, live: false, liveCall: null as null | { voice?: string; agentId: string }, voice: true, callSpace: '', group: null as null | string[], hangUp: null as null | ((lines: unknown[], items?: unknown[]) => void), extract: null as null | (() => Promise<unknown>) }))
 
 import { HuddleWindow } from './huddle-window'
 import { huddleWindowAgents } from '@/lib/huddle-briefing'
@@ -95,13 +95,14 @@ const startHuddle = async () => {
 }
 
 /** Start a call and hang up with what was said. */
-const talkAndHangUp = async (lines: unknown[] = [{ who: 'you', text: 'I shipped the fix. It flickers.' }]) => {
+const talkAndHangUp = async (lines: unknown[] = [{ who: 'you', text: 'I shipped the fix. It flickers.' }], items: unknown[] = []) => {
     render(<HuddleWindow />)
     await startHuddle()
     await waitFor(() => expect(h.hangUp).not.toBeNull())
     expect(h.callSpace).toBe('S1')
-    await act(async () => h.hangUp!(lines))
+    await act(async () => h.hangUp!(lines, items))
 }
+const done = async () => fireEvent.click(await screen.findByRole('button', { name: 'Done' }))
 
 describe('HuddleWindow', () => {
     it('starts on the first agent and lets you pick another', async () => {
@@ -125,6 +126,7 @@ describe('HuddleWindow', () => {
         await waitFor(() => expect(h.group).toEqual(['AGENT1', 'AGENT3']))
         expect(h.liveCall).toBeNull()
         await act(async () => h.hangUp!([{ who: 'you', text: 'Morning. It flickers.' }, { who: 'agent', text: 'I have it.', speaker: { id: 'AGENT3', name: 'Scout' } }]))
+        await done()
         await waitFor(() => expect(closed).toHaveBeenCalled())
         expect(invoke).toHaveBeenCalledWith('spaces:extractHuddle', { agentName: 'Atlas and Scout', transcript: 'You: Morning. It flickers.\nScout: I have it.' })
         expect(posts).toHaveLength(1)
@@ -217,10 +219,15 @@ describe('HuddleWindow', () => {
     })
 })
 
-// 2026-12-19: hanging up ends the huddle. No review, no task list, no approval.
+// 2026-12-19: hanging up ends the huddle. No review, no task list, no approval. 2026-12-21: a wrap-up
+// shows the recap and what was handed off, to read; Done closes the window.
 describe('hanging up', () => {
-    it('posts the recap on its own, with no tasks and no mention, and closes the window', async () => {
+    it('posts the recap on its own, with no tasks and no mention, and closes the window on Done', async () => {
         await talkAndHangUp()
+        expect(await screen.findByRole('heading', { name: 'Wrapped up' })).toBeInTheDocument()
+        expect(screen.getByText('Thread pane flickers')).toBeInTheDocument()
+        expect(closed).not.toHaveBeenCalled()
+        await done()
         await waitFor(() => expect(closed).toHaveBeenCalledTimes(1))
         expect(invoke).toHaveBeenCalledWith('spaces:extractHuddle', { agentName: 'Atlas', transcript: 'You: I shipped the fix. It flickers.' })
         expect(posts).toHaveLength(1)
@@ -241,7 +248,22 @@ describe('hanging up', () => {
         expect(await screen.findByText('Wrapping up…')).toBeInTheDocument()
         expect(closed).not.toHaveBeenCalled()
         await act(async () => finish(extract))
+        await done()
         await waitFor(() => expect(closed).toHaveBeenCalledTimes(1))
+    })
+
+    it('shows what the call handed off, to open, with nothing to approve', async () => {
+        await talkAndHangUp(undefined, [
+            { id: 'e1', kind: 'thread', title: 'Fix Safari login', to: 'Claude Code', spaceId: 'S1', rootMessageId: 'R1' },
+            { id: 'e2', kind: 'task', title: 'Write the release notes', spaceId: 'S1' },
+        ])
+        expect(await screen.findByRole('heading', { name: '2 handed off' })).toBeInTheDocument()
+        expect(screen.getByText('Thread · for Claude Code')).toBeInTheDocument()
+        expect(screen.getByText('Task · not assigned')).toBeInTheDocument()
+        expect(screen.queryByRole('checkbox')).toBeNull()
+        fireEvent.click(screen.getByRole('button', { name: 'Open: Fix Safari login' }))
+        await waitFor(() => expect(invoke).toHaveBeenCalledWith('huddle:openThread', { orgId: 'org-1', spaceId: 'S1', rootMessageId: 'R1' }))
+        expect(closed).not.toHaveBeenCalled()
     })
 
     it('posts nothing when there is nothing to record, and still closes', async () => {

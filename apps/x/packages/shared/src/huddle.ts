@@ -49,7 +49,8 @@ export type HuddleItem = z.infer<typeof HuddleItem>;
 
 /** What the talker did in a turn, for the call to show and keep. `id` is once per event, so one that arrives twice counts once. */
 export const HuddleToolEvent = z.discriminatedUnion('type', [
-    z.object({ id: z.string(), type: z.literal('asked'), question: z.string(), agentId: z.string().optional() }),
+    // `agentName` (2026-12-20): an agent in the Space a call with one agent named, which is on no team list.
+    z.object({ id: z.string(), type: z.literal('asked'), question: z.string(), agentId: z.string().optional(), agentName: z.string().optional() }),
     z.object({ id: z.string(), type: z.literal('cancelled'), questionId: z.string() }),
     z.object({ id: z.string(), type: z.literal('lookup'), label: z.string() }),
     // Something changed in the Space because the person asked (2026-12-19): `quote` is their words for it.

@@ -11,7 +11,13 @@ import type { HuddleSpaces } from './huddle-spaces.js'
 // agent's reply in that thread. Since 2026-11-25 a huddle's questions share
 // one thread, so they share one agent session. In spaces-client since
 // 2026-12-12, so the phone asks the same way: each app hands in its org
-// (huddle-spaces.ts).
+// (huddle-spaces.ts). Since 2026-12-20 a call started from a Space asks in
+// one thread in that Space, every agent asked in the same thread ("huddle
+// clarification" in rowboat, Arjun and Gagan): a space's own agent takes no DM
+// (Harbor spec §8), so a huddle with one could ask nothing, and a call can now
+// ask any agent there. Nothing is posted there until the first question (no
+// warm-up, Gagan: "no need to invoke it in the space"). The DM, and its
+// warm-up, are kept for a call with no Space.
 
 export const HUDDLE_QUESTION_OPTION = { huddle: 'question' } as const
 // 2026-12-07: 1 s, not 3. A warm agent answers in seconds, and up to 3 s of that went to noticing.
@@ -22,7 +28,7 @@ const MAX_ANSWER_CHARS = 4000
 // 2026-12-10: a reply posted as the run ends can be read a beat after it, so a finished run gets this long.
 const DONE_GRACE_MS = 3000
 /** What a question's run says while it waits for a person's OK, told to the talker like any activity. */
-export const WAITING_FOR_OK = 'Waiting for your OK in the DM'
+export const WAITING_FOR_OK = 'Waiting for your OK in the huddle’s thread'
 // The warm-up's own reply (huddleWarmBody), which can land after a question now that questions don't wait for it.
 export const isHuddleWarmReply = (body: string) => /^\W*ready\W*$/i.test(body.trim())
 
@@ -85,19 +91,19 @@ export async function isHuddleReadyReply(body: string, rootBody: () => Promise<s
     }
 }
 
-/** Where a huddle's questions go: one thread in the owner's DM with the agent. */
+/** Where a huddle's questions go: one thread in the call's Space, or in the owner's DM with the agent when the call has none. */
 export type HuddleQuestionThread = { spaceId: string; rootMessageId: string }
 
 /**
- * Posts a question: the first of a huddle starts a thread in the DM, the rest
- * reply in it, so a local agent answers them all in one coding session
+ * Posts a question: the first of a huddle starts its thread, in `spaceId` when
+ * given (the call's Space) and else in the DM, and the rest reply in it, so a local agent answers them all in one coding session
  * (local-agents.ts keeps a session per thread) and remembers what it already
  * read (2026-11-25, the user: "ideally, we want the messages to be sent in
  * the same session").
  */
-export async function postHuddleQuestion(input: { spaces: HuddleSpaces; agent: HuddleAgentRef; question: string; lines?: readonly HuddleLine[]; thread?: HuddleQuestionThread }): Promise<{ thread: HuddleQuestionThread; offset: number; messageId: string }> {
+export async function postHuddleQuestion(input: { spaces: HuddleSpaces; agent: HuddleAgentRef; question: string; lines?: readonly HuddleLine[]; thread?: HuddleQuestionThread; spaceId?: string }): Promise<{ thread: HuddleQuestionThread; offset: number; messageId: string }> {
     const { spaces, agent } = input
-    const spaceId = input.thread?.spaceId ?? (await spaces.openDirect(agent.id)).space.id
+    const spaceId = input.thread?.spaceId ?? input.spaceId ?? (await spaces.openDirect(agent.id)).space.id
     const { message } = await spaces.postMessage(spaceId, {
         body: huddleQuestionBody(agent, input.question, input.lines),
         ...(input.thread ? { threadRoot: input.thread.rootMessageId } : {}),
@@ -209,7 +215,7 @@ export async function stopHuddleQuestion(input: { spaces: HuddleSpaces; agent: H
 
 /** What the agent is doing, as a line to say: its activity names tools and paths, which nobody wants read out. */
 export function spokenDoing(activity: string): string {
-    if (activity === WAITING_FOR_OK) return 'It’s waiting for your OK in the DM before it can go on.'
+    if (activity === WAITING_FOR_OK) return 'It’s waiting for your OK in the huddle’s thread before it can go on.'
     const file = /([\w.-]+\.[a-z]{1,5})\b/i.exec(activity.split('/').pop() ?? '')?.[1]
     if (/^read/i.test(activity)) return file ? `Still on it, I’m reading ${file} now.` : 'Still on it, I’m reading the code now.'
     if (/\b(?:grep|search|find|glob|rg|list)\b/i.test(activity)) return 'Still on it, I’m searching the code now.'
@@ -218,8 +224,8 @@ export function spokenDoing(activity: string): string {
     return ''
 }
 
-/** Asks the agent in its owner's DM (in `thread` when given) and resolves with its reply. */
-export async function askAgent(input: { spaces: HuddleSpaces; agent: HuddleAgentRef; question: string; thread?: HuddleQuestionThread; signal?: AbortSignal; pollMs?: number; timeoutMs?: number }): Promise<string> {
+/** Asks the agent in `thread` when given, else a new one in `spaceId` or its owner's DM, and resolves with its reply. */
+export async function askAgent(input: { spaces: HuddleSpaces; agent: HuddleAgentRef; question: string; thread?: HuddleQuestionThread; spaceId?: string; signal?: AbortSignal; pollMs?: number; timeoutMs?: number }): Promise<string> {
     const { thread, offset, messageId } = await postHuddleQuestion(input)
     return waitForHuddleAnswer({ ...input, thread, after: offset, messageId })
 }

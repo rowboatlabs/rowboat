@@ -135,17 +135,32 @@ export function huddleTools({ input, lines, client, emit, now = Date.now }: Hudd
         return z.object({ ...shape, agent: required ? z.string().describe(describe) : z.string().optional().describe(describe) }) as unknown as Typed;
     };
 
+    /** An agent in the call's Space, by name, for a call with one agent; the call's own agent is asked as itself. */
+    const spaceAgent = async (said: string): Promise<HuddleTeamMember | string> => {
+        if (!client || !input.where) return '';
+        const listed = await client.listMembers(input.where.spaceId).catch(() => null);
+        if (!listed) return 'couldn\'t read who is in this Space.';
+        const here = listed.filter((m) => m.kind === 'agent' && !m.removedAt && !m.deactivatedAt).map((m) => ({ id: m.id, name: m.displayName, about: '' }));
+        const found = teamMember(here, said);
+        if (!found) return `No agent "${said}" in this Space. It has: ${teamNames(here) || 'none'}.`;
+        return found.id === input.where.agentId ? '' : found;
+    };
     const list: HuddleToolSet = {
         ask_agent: tool({
             description: team
-                ? 'Ask one agent on the team, by name, a question about what it works on: the code, a repo, a PR or an issue, or an app it can reach (the team list in the briefing says what each is for). Pick the one whose work it is. For an app, check list_connections first: one connected to this Space answers in seconds. It is asked in a private DM, checked in the background, read-only, and the answer comes later as a message starting "Answer from checking:". Never for a thread, a message or work they asked for: that is post_message in the Space.'
-                : 'Ask the full agent a question about the code, the repo, a PR or an issue, or to look something up in an app it can reach ("What you can reach" in the briefing), like email or a calendar. For an app, check list_connections first: one connected to this Space answers in seconds. It is asked in a private DM, checked in the background, read-only, and the answer comes later as a message starting "Answer from checking:". Never for a thread, a message or work they asked for (that is post_message in the Space), or for an app the briefing says it doesn\'t have.',
-            inputSchema: withAgent({ question: z.string().min(1).describe('Specific and self-contained') }, `Who to ask, by name: one of ${team ? teamNames(team) : ''}. The one whose work it is`),
+                ? `Ask one agent on the team, by name, a question about what it works on: the code, a repo, a PR or an issue, or an app it can reach (the team list in the briefing says what each is for). Pick the one whose work it is. For an app, check list_connections first: one connected to this Space answers in seconds. It is asked ${input.where ? 'in this huddle\'s thread in the Space' : 'in a private DM'}, checked in the background, read-only, and the answer comes later as a message starting "Answer from checking:". Never for a thread, a message or work they asked for: that is post_message in the Space.`
+                : `Ask the full agent a question about the code, the repo, a PR or an issue, or to look something up in an app it can reach ("What you can reach" in the briefing), like email or a calendar. For an app, check list_connections first: one connected to this Space answers in seconds. ${input.where ? 'To ask another agent in this Space instead, when they name one, give its name as agent (members lists them). It is asked in this huddle\'s thread in the Space' : 'It is asked in a private DM'}, checked in the background, read-only, and the answer comes later as a message starting "Answer from checking:". Never for a thread, a message or work they asked for (that is post_message in the Space), or for an app the briefing says it doesn't have.`,
+            // A call with one agent may name another agent in its Space (2026-12-20, "huddle clarification" in
+            // rowboat: Arjun's call with the space agent couldn't ask Claude Code); the huddle's thread there
+            // reaches any agent a mention does, and the person's own personal agents since it posts as them.
+            inputSchema: team || !input.where
+                ? withAgent({ question: z.string().min(1).describe('Specific and self-contained') }, `Who to ask, by name: one of ${team ? teamNames(team) : ''}. The one whose work it is`)
+                : z.object({ question: z.string().min(1).describe('Specific and self-contained'), agent: z.string().optional().describe('Another agent in this Space to ask, by name, only when they name one. Leave it out to ask the full agent') }),
             execute: async ({ question, agent }) => {
-                const asking = who(agent);
+                const asking = team || !agent ? who(agent) : await spaceAgent(agent);
                 if (typeof asking === 'string' && asking) return `Not asked: ${asking}`;
                 if (asked++ >= (team ? 3 : 2)) return 'Enough questions for one turn.';
-                emit({ type: 'asked', question: question.trim(), ...(typeof asking === 'object' ? { agentId: asking.id } : {}) });
+                emit({ type: 'asked', question: question.trim(), ...(typeof asking === 'object' ? { agentId: asking.id, ...(team ? {} : { agentName: asking.name }) } : {}) });
                 return "Being checked. If you haven't yet, say in a few words what you're checking; don't guess the answer.";
             },
         }),
