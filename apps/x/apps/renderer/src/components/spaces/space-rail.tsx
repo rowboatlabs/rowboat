@@ -1,5 +1,6 @@
 import { ServerSwitcher } from './server-switcher'
-import type { ReactNode, RefObject } from 'react'
+import { useRef, type ReactNode, type RefObject } from 'react'
+import { OffscreenUnreads } from '@/components/spaces/offscreen-unreads'
 import { SpaceRailSections } from '@/components/spaces/space-rail-sections'
 import { SecondaryRailToggle } from '@/components/secondary-rail-toggle'
 import { SHORTCUTS } from '@/lib/shortcuts'
@@ -36,6 +37,7 @@ export function SpaceRail({ org, spaceId, onOpenSpace, onOpenBrowse, onOpenSetti
     account?: ReactNode
 }) {
     const unread = useSpacesUnreadCounts()
+    const scrollerRef = useRef<HTMLDivElement>(null)
     const hasUnread = [...unread].some(([key, badge]) => key.startsWith(`${org.id}/`) && badge.unread > 0)
     return <SecondaryRail floating edgeDot={hasUnread} edgeless={edgeless} open={open} onTogglePin={onTogglePin} peekRef={peekRef} widthStorageKey="spaces:railWidth">
         {({ togglePin }) => <SpaceRailSections>
@@ -49,10 +51,14 @@ export function SpaceRail({ org, spaceId, onOpenSpace, onOpenBrowse, onOpenSetti
                 {toggle && <SecondaryRailToggle open={open} onToggle={togglePin} shortcut={SHORTCUTS.toggleSidebar} />}
             </div>
             {/* A column, so the navigation can pin its Invite row to the foot. */}
-            <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-2">
+            {/* Unread rows out of view show as a pill on the edge they are past (2026-12-21). */}
+            <div className="relative flex min-h-0 flex-1 flex-col">
+            <OffscreenUnreads scrollerRef={scrollerRef} />
+            <div ref={scrollerRef} className="flex min-h-0 flex-1 flex-col overflow-y-auto px-2">
                 {/* Browse is the Spaces heading's action (2026-12-07); its own row here repeated the heading. */}
                 <ServerSpaceNavigation onOpenActivity={onOpenActivity} activityActive={activityActive}
                     onOpenAgents={onOpenAgents} agentsActive={agentsActive} org={org} spaceId={spaceId} onOpenSpace={onOpenSpace} onOpenSettings={onOpenSettings} onOpenBrowse={onOpenBrowse} onOpenThread={onOpenThread} onOpenSpaceThreads={onOpenSpaceThreads} selectedThreadId={selectedThreadId} showDiscussions={false} />
+            </div>
             </div>
             {account && <div className="shrink-0 border-t border-border px-2 pb-2 pt-1.5">{account}</div>}
         </SpaceRailSections>}

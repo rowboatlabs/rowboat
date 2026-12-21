@@ -10,7 +10,7 @@ import type { OrgWithSpaces } from '@/hooks/use-spaces'
 
 // The sidebar (spec §10, 2026-11-09, sections since the evening's design
 // pass): New space leads, Activity and Threads above, then Spaces, Agents
-// (highlighted, five at most then View all) and People (2026-12-01: Spaces first), each newest first with its own +; your link at the foot.
+// (highlighted, five at most then View all) and People (2026-12-01: Spaces first), spaces by name, chats newest first, each with its own +; your link at the foot.
 
 const { org, other, topics, activity, permissions, stream } = vi.hoisted(() => ({
     stream: { messages: [] as unknown[], threadRoots: new Map<string, unknown>() },
@@ -97,12 +97,17 @@ describe('the chat list', () => {
         expect(screen.queryByRole('button', { name: 'Import from Slack' })).toBeNull()
     })
 
-    it('splits chats into Spaces, Agents and People, each newest activity first, the self row last among people', () => {
+    it('splits chats into Spaces (by name), Agents and People (newest activity first), the self row last among people', () => {
         activity.dm1 = '2026-10-03'
         activity.founders = '2026-10-02'
         activity.main = '2026-10-01'
         nav({ onOpenAgents: vi.fn() })
         expect(names('Agents')).toEqual(['Claude', 'Add an agent'])
+        expect(names('Spaces')).toEqual(['founders', 'main', 'New space'])
+        // A space with newer activity keeps its place (2026-12-21): spaces sort by name.
+        activity.main = '2026-10-09'
+        cleanup()
+        nav({ onOpenAgents: vi.fn() })
         expect(names('Spaces')).toEqual(['founders', 'main', 'New space'])
         expect(names('People')).toEqual(['Person 1', 'Person 0', 'Me', 'New message'])
         expect(screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'))).toEqual(['Spaces', 'Agents', 'People'])

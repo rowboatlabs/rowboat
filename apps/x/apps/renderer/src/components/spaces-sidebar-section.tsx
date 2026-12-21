@@ -31,6 +31,16 @@ import { NewSpaceDialog } from '@/components/spaces/new-space-dialog'
 
 
 
+/**
+ * What a row tells the rail's off-screen pills (OffscreenUnreads): a mention
+ * (anything for you, or any unread in a DM), plain unread, or nothing. The open
+ * row shows no badge, so it counts for nothing either.
+ */
+function railUnread(badge: SpaceBadge, active: boolean, direct = false): 'mention' | 'unread' | undefined {
+    if (active || badge.unread <= 0) return undefined
+    return direct || badge.forYou > 0 ? 'mention' : 'unread'
+}
+
 /** Agent chats listed in the rail before "View all" (2026-12-01). */
 const AGENTS_SHOWN = 5
 
@@ -38,7 +48,7 @@ const AGENTS_SHOWN = 5
  * The chat list (spec §10, 2026-11-09, sections since the evening's design
  * pass): New space leads as the one primary action, Activity sits above
  * (one row for Activity and Threads since 2026-12-18), and the chats come in three sections — Spaces first, then Agents,
- * then People — each newest activity first and ending in its own "new" row.
+ * then People — spaces by name, chats newest activity first — each ending in its own "new" row.
  * Your personal link is pinned to the foot; the host adds your account row
  * under it (SpaceRail's `account`).
  */
@@ -152,12 +162,17 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
         }
     }
 
-    // Each section newest activity first. A DM is a person or an agent (its
-    // other participant's kind, from your contacts); a space is a shared one.
+    // Spaces keep one place, by name (2026-12-21, "shifting sidebar channel
+    // positions" in rowboat): sorted by activity, a row jumped to the top under
+    // the pointer whenever someone posted. Unread is the bold row and its badge,
+    // and the rail's edge says when one is out of view (OffscreenUnreads). DMs
+    // stay newest first: who you talked to last is what that list answers.
+    // A DM is a person or an agent (its other participant's kind, from your
+    // contacts); a space is a shared one.
     type Direct = { space: OrgWithSpaces['directs'][number]; otherId: string; agent: boolean }
     const lastActivity = (space: { id: string; createdAt: string }) => spaceLastActivityAt(org.id, space.id) ?? space.createdAt
     const byActivity = <T extends { space: { id: string; createdAt: string } }>(a: T, b: T) => lastActivity(b.space).localeCompare(lastActivity(a.space))
-    const groups = org.spaces.filter((space) => !space.archived).map((space) => ({ space })).sort(byActivity).map((row) => row.space)
+    const groups = org.spaces.filter((space) => !space.archived).sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
     const directs: Direct[] = org.directs.map((space) => {
         const otherId = directAvatarId(space, org.memberId)
         return { space, otherId, agent: (org.directKinds?.[space.id] ?? profileRoster.find((m) => m.id === otherId)?.kind) === 'agent' }
@@ -219,6 +234,7 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
                                 }}
                                 // The row behind it carries the hover and the selection (CollapsibleSpace).
                                 className={cn('min-w-0 flex-1 hover:bg-transparent active:bg-transparent data-[active=true]:bg-transparent', renderDiscussions && 'pl-1')}
+                                data-rail-unread={railUnread(badge, active)}
                             >
                                 {/* A space is a channel — # says so. */}
                                 {space.visibility === 'open' ? <Hash className="size-3.5" /> : <Lock className="size-3.5" />}
@@ -270,6 +286,7 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
                         prefetchMembers(org.id, dm.id)
                     }}
                     className="spaces-rail-row"
+                    data-rail-unread={railUnread(badge, active, true)}
                 >
                     <MemberAvatar orgId={org.id} avatarUrl={contact?.avatarUrl} id={otherId} name={label} size="sm" online={peopleOnline.has(otherId)} availability={contact?.availability} agent={row.agent} agentKind={contact?.agentKind} />
                     <span className={cn('flex-1 truncate', badge.unread > 0 && !active && 'font-semibold text-foreground')}>
