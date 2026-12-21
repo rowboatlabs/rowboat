@@ -4468,6 +4468,19 @@ export const ipcSchemas = {
     req: z.object({ orgId: z.string(), agentId: z.string() }),
     res: z.object({ ok: z.literal(true) }),
   },
+  // A Muse's signal (2026-12-17): the public address it checks for work, for its owner's page.
+  'spaces:getAgentSignal': {
+    req: z.object({ orgId: z.string(), agentId: z.string() }),
+    res: z.object({ signal: z.custom<SpacesTypes.AgentSignal>() }),
+  },
+  'spaces:replaceAgentSignal': {
+    req: z.object({ orgId: z.string(), agentId: z.string() }),
+    res: z.object({ signal: z.custom<SpacesTypes.AgentSignal>() }),
+  },
+  'spaces:testAgentSignal': {
+    req: z.object({ orgId: z.string(), agentId: z.string() }),
+    res: z.object({ signal: z.custom<SpacesTypes.AgentSignal>() }),
+  },
   // A platform agent's alerts (2026-10-03): the address crosses IPC once, on its way to the screen.
   'spaces:setAgentHook': {
     req: z.object({ orgId: z.string(), agentId: z.string(), spaceId: z.string() }),

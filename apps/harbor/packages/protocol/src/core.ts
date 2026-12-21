@@ -244,6 +244,42 @@ export const WEBHOOK_AGENTS = ['grok'] as const;
  * one; the connector waits until it is set.
  */
 export const CREDENTIAL_LATER_CONNECTIONS: readonly string[] = [WEBHOOK_CONNECTION];
+/**
+ * Muse as an agent (2026-12-17, Harshvardhan's plan in rowboat "muse agents").
+ * Meta runs Muse and nothing outside can call it, and Muse keeps a key only in
+ * its connector's secure field, never in a URL. So Harbor leaves a note at a
+ * public address of the agent's own (its signal: only whether work waits, and
+ * since when) and Muse checks it every few seconds; when it changes, Muse
+ * signs in to `/mcp` with the agent's key and reads the work. Harbor never
+ * calls it, and fails work no check picks up.
+ */
+export const WATCH_CONNECTION = 'watch';
+export const WATCH_AGENTS = ['muse'] as const;
+/** Connections that take no platform credential, ever (2026-12-17): Harbor runs their connector but calls no one. */
+export const NO_CREDENTIAL_CONNECTIONS: readonly string[] = [WATCH_CONNECTION];
+/**
+ * What an agent's owner sees of its signal (2026-12-17, Muse): the address
+ * to give the agent, when the agent last checked it, and the last test:
+ * when it was sent and when the agent answered it by reading its work.
+ */
+export const AgentSignal = z.object({
+  url: z.string().url(),
+  polledAt: z.iso.datetime().optional(),
+  testedAt: z.iso.datetime().optional(),
+  testAnsweredAt: z.iso.datetime().optional(),
+});
+export type AgentSignal = z.infer<typeof AgentSignal>;
+/**
+ * What the signal's public address says (2026-12-17; its shape since Roma's,
+ * roma.app/agents/muse.md): what happened after the caller's cursor, and the
+ * cursor to send next. An event is an opaque id, a type and a time, never
+ * what, where or whose: `work` is an invocation waiting for the agent, `ping`
+ * a test from its owner. Nothing new: no events and the same cursor.
+ */
+export const SignalEvent = z.object({ id: z.string(), type: z.enum(['work', 'ping']), at: z.iso.datetime() });
+export type SignalEvent = z.infer<typeof SignalEvent>;
+export const SignalNote = z.object({ events: z.array(SignalEvent), cursor: z.string() });
+export type SignalNote = z.infer<typeof SignalNote>;
 export const AGENT_PAIRS: ReadonlyArray<{ kind: string; connection: string }> = [
   { kind: 'custom', connection: 'contract' },
   { kind: 'hermes', connection: 'plugin' },
@@ -258,9 +294,11 @@ export const AGENT_PAIRS: ReadonlyArray<{ kind: string; connection: string }> = 
   { kind: 'attio', connection: 'attio' },
   // Grok Bot (2026-12-09): woken, never run, by Harbor.
   ...WEBHOOK_AGENTS.map((kind) => ({ kind, connection: WEBHOOK_CONNECTION })),
+  // Muse (2026-12-17): checks its signal; Harbor never calls it.
+  ...WATCH_AGENTS.map((kind) => ({ kind, connection: WATCH_CONNECTION })),
 ];
 /** Connections whose connector Harbor runs, calling the platform with a credential it holds (spec §8 Connectors). */
-export const HARBOR_RUN_CONNECTIONS: readonly string[] = ['replicas', 'agent37', 'conductor', 'maritime', 'posthog', 'cal', 'attio', WEBHOOK_CONNECTION];
+export const HARBOR_RUN_CONNECTIONS: readonly string[] = ['replicas', 'agent37', 'conductor', 'maritime', 'posthog', 'cal', 'attio', WEBHOOK_CONNECTION, WATCH_CONNECTION];
 /**
  * Connections whose agent is one instance on the platform (2026-10-05): the
  * agent is added with it, and Harbor checks the instance runs the agent's kind.
@@ -385,7 +423,7 @@ export function ownerSetsUp(action: ApprovalAction): boolean {
  * than setting the agent up where it runs (plugin, contract).
  */
 export function setupTakesKeyInChat(action: ApprovalAction): boolean {
-  return ownerSetsUp(action) && action.kind === 'create_agent' && (action.connection === undefined || (HARBOR_RUN_CONNECTIONS.includes(action.connection) && !CREDENTIAL_LATER_CONNECTIONS.includes(action.connection)));
+  return ownerSetsUp(action) && action.kind === 'create_agent' && (action.connection === undefined || (HARBOR_RUN_CONNECTIONS.includes(action.connection) && !CREDENTIAL_LATER_CONNECTIONS.includes(action.connection) && !NO_CREDENTIAL_CONNECTIONS.includes(action.connection)));
 }
 
 export function isAgentPair(kind: string, connection: string): boolean {

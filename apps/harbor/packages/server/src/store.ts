@@ -262,6 +262,16 @@ export interface StoredAgentHosting extends AgentHosting {
 }
 
 /** An alert hook as stored (spec §8 Alerts, 2026-10-03): what its owner sees, plus the hash of its secret. */
+/** An agent's signal as stored (2026-12-17, Muse): its token and what its page shows. */
+export interface StoredAgentSignal {
+  agentId: string;
+  token: string;
+  createdAt: string;
+  polledAt?: string;
+  testedAt?: string;
+  testAnsweredAt?: string;
+}
+
 export interface StoredAgentHook extends AgentHook {
   agentId: string;
   tokenHash: string;
@@ -838,6 +848,17 @@ export interface Store {
   /** Set or replace an agent's hook; a replacement's secret is the only one that works. */
   putAgentHook(hook: StoredAgentHook): Promise<void>;
   deleteAgentHook(agentId: string): Promise<void>;
+  /** An agent's signal (2026-12-17), by its agent or by its token. */
+  getAgentSignal(agentId: string): Promise<StoredAgentSignal | undefined>;
+  getAgentSignalByToken(token: string): Promise<StoredAgentSignal | undefined>;
+  /** Make or replace an agent's signal: a new token and a fresh record. */
+  putAgentSignal(signal: StoredAgentSignal): Promise<void>;
+  /** The agent checked its signal: recorded only when the last record is older than `before`, so a check every few seconds writes rarely. */
+  touchAgentSignal(agentId: string, at: string, before: string): Promise<void>;
+  /** A test sent (answered cleared), or answered (only a test still waiting). */
+  testAgentSignal(agentId: string, at: string): Promise<void>;
+  answerAgentSignalTest(agentId: string, at: string): Promise<void>;
+  deleteAgentSignal(agentId: string): Promise<void>;
   /** A connector's own record for one thread (its shape is the connector's). */
   getConnectionThread(agentId: string, spaceId: string, threadRootId: string): Promise<unknown | undefined>;
   putConnectionThread(agentId: string, spaceId: string, threadRootId: string, data: unknown, at: string): Promise<void>;

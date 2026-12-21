@@ -17,7 +17,7 @@ import { CalendarEntryPatch, CalendarOccurrence, NewCalendarEntry } from './cale
 import { NewTask, TaskPatch, TaskRefInfo } from './task.js';
 import { ApplyChart, ProposeChart, SetAutonomy } from './chart.js';
 import { Reporting, SetReportsTo } from './reporting.js';
-import { ActingMode, CalendarEntry, CalendarEntryId, Chart, ChartProposal, PositionId, TeamId, Task, TaskId, TaskStatus, AgentCredential, AgentHook, AgentKey, AgentKeySecret, AgentListing, Attribution, InvitePolicy, Member, MemberRole, Membership, Message, OrgModel, OrgModelKey, OrgSettings, SecretName, SessionMark, ReactionEmoji, Space, SpaceKind, SpaceVisibility, SuperAgent, PlatformInstance, Topic, UpdateAgentProfile, UpdateProfile,
+import { ActingMode, CalendarEntry, CalendarEntryId, Chart, ChartProposal, PositionId, TeamId, Task, TaskId, TaskStatus, AgentCredential, AgentHook, AgentSignal, SignalNote, AgentKey, AgentKeySecret, AgentListing, Attribution, InvitePolicy, Member, MemberRole, Membership, Message, OrgModel, OrgModelKey, OrgSettings, SecretName, SessionMark, ReactionEmoji, Space, SpaceKind, SpaceVisibility, SuperAgent, PlatformInstance, Topic, UpdateAgentProfile, UpdateProfile,
   AgentHosting,
   HostingEnvVar,
   HostingConsole,
@@ -1444,6 +1444,47 @@ export const routes = {
     path: '/v1/hooks/:agentId/:token', // pre-auth allowed
     params: z.object({ agentId: MemberId, token: z.string().min(1).max(128) }),
     response: z.object({ posted: z.boolean() }),
+  },
+  /**
+   * An agent's signal (2026-12-17, Muse): the public address it checks for
+   * work, made on first read. Its owner only, since the address is the
+   * secret; only an agent Harbor never calls (WATCH_CONNECTION) has one.
+   */
+  getAgentSignal: {
+    method: 'GET',
+    path: '/v1/agents/:agentId/signal',
+    params: z.object({ agentId: MemberId }),
+    response: z.object({ signal: AgentSignal }),
+  },
+  /** A new address for the signal, when the old one leaked: the old one stops working at once. Owner only. */
+  replaceAgentSignal: {
+    method: 'POST',
+    path: '/v1/agents/:agentId/signal/replace',
+    params: z.object({ agentId: MemberId }),
+    response: z.object({ signal: AgentSignal }),
+  },
+  /**
+   * Test the signal: the note says work waits until the agent next reads its
+   * work (list_my_invocations), which is recorded as the test's answer. Owner only.
+   */
+  testAgentSignal: {
+    method: 'POST',
+    path: '/v1/agents/:agentId/signal/test',
+    params: z.object({ agentId: MemberId }),
+    response: z.object({ signal: AgentSignal }),
+  },
+  /**
+   * The signal's public address (2026-12-17). Pre-auth: the token is the
+   * address. `since` is the cursor the last read gave; without it, no events
+   * and the current cursor. An unknown token is not_found; more than twenty
+   * reads a minute is rate_limited with Retry-After.
+   */
+  readSignal: {
+    method: 'GET',
+    path: '/v1/signals/:token', // pre-auth allowed
+    params: z.object({ token: z.string().min(1).max(128) }),
+    query: z.object({ since: z.string().max(64).optional() }),
+    response: SignalNote,
   },
   /**
    * A space's team (2026-12-09): who asked which agent for work there over

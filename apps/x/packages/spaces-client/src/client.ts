@@ -12,6 +12,7 @@ import {
   type AgentKey,
   type AgentCredential,
   type AgentHook,
+  type AgentSignal,
   type AgentHosting,
   type HostingEnvVar,
   HostingSpend,
@@ -750,6 +751,21 @@ export class SpacesClient {
   /** Test a platform agent's saved credential (owner only, 2026-12-15): rejects with what to fix. */
   async testAgentCredential(agentId: string): Promise<{ ok: true }> {
     return this.request('POST', `/v1/agents/${encodeURIComponent(agentId)}/credential/test`, routes.testAgentCredential.response);
+  }
+
+  /** A Muse's signal (2026-12-17): the address it checks for work, made on first read (owner only). */
+  async getAgentSignal(agentId: string): Promise<AgentSignal> {
+    return (await this.request('GET', `/v1/agents/${encodeURIComponent(agentId)}/signal`, routes.getAgentSignal.response)).signal;
+  }
+
+  /** A new signal address; the old one stops at once. */
+  async replaceAgentSignal(agentId: string): Promise<AgentSignal> {
+    return (await this.request('POST', `/v1/agents/${encodeURIComponent(agentId)}/signal/replace`, routes.replaceAgentSignal.response)).signal;
+  }
+
+  /** Test the signal: it says work waits until the agent next reads its work. */
+  async testAgentSignal(agentId: string): Promise<AgentSignal> {
+    return (await this.request('POST', `/v1/agents/${encodeURIComponent(agentId)}/signal/test`, routes.testAgentSignal.response)).signal;
   }
 
   /** Point a platform agent's alerts at a space; the address is returned this once (api.ts setAgentHook). */

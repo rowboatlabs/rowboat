@@ -26,7 +26,7 @@ export type HarborChannel =
   | 'spaces:removeMember' | 'spaces:removeOrgMember' | 'spaces:setMemberRole' | 'spaces:setMemberGuest' | 'spaces:getOrgSettings' | 'spaces:setInvitePolicy' | 'spaces:deleteAgent'
   | 'spaces:getOrgModelKey' | 'spaces:setOrgModelKey' | 'spaces:clearOrgModelKey' | 'spaces:listOrgModels'
   | 'spaces:addMembers' | 'spaces:openDirect' | 'spaces:listMembers' | 'spaces:listOrgMembers'
-  | 'spaces:listAgents' | 'spaces:addAgent' | 'spaces:setAgentCredential' | 'spaces:testAgentCredential' | 'spaces:setAgentHook' | 'spaces:clearAgentHook'
+  | 'spaces:listAgents' | 'spaces:addAgent' | 'spaces:setAgentCredential' | 'spaces:testAgentCredential' | 'spaces:getAgentSignal' | 'spaces:replaceAgentSignal' | 'spaces:testAgentSignal' | 'spaces:setAgentHook' | 'spaces:clearAgentHook'
   | 'spaces:createAgentKey' | 'spaces:revokeAgentKey' | 'spaces:renameAgent' | 'spaces:setAgentPersonal' | 'spaces:setAgentSuper' | 'spaces:setupInstances' | 'spaces:createSetupInstance' | 'spaces:setAgentProfile'
   | 'spaces:managedAgentKinds' | 'spaces:createManagedAgent' | 'spaces:deleteManagedAgent' | 'spaces:setHostingLlm'
   | 'spaces:setSpaceGraph' | 'spaces:getSpaceGraph' | 'spaces:getSpaceTeam' | 'spaces:setSpaceAgent'
@@ -251,6 +251,9 @@ export function harborChannelHandlers({ getClient, getLive, subscriptions, emit,
     'spaces:addAgent': async ({ orgId, ...input }) => getClient(orgId).addAgent(input),
     'spaces:setAgentCredential': async (args) => ({ credential: await getClient(args.orgId).setAgentCredential(args.agentId, args.secret) }),
     'spaces:testAgentCredential': async (args) => getClient(args.orgId).testAgentCredential(args.agentId),
+    'spaces:getAgentSignal': async (args) => ({ signal: await getClient(args.orgId).getAgentSignal(args.agentId) }),
+    'spaces:replaceAgentSignal': async (args) => ({ signal: await getClient(args.orgId).replaceAgentSignal(args.agentId) }),
+    'spaces:testAgentSignal': async (args) => ({ signal: await getClient(args.orgId).testAgentSignal(args.agentId) }),
     'spaces:setAgentHook': async (args) => getClient(args.orgId).setAgentHook(args.agentId, args.spaceId),
     'spaces:clearAgentHook': async (args) => {
       await getClient(args.orgId).clearAgentHook(args.agentId);

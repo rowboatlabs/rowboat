@@ -35,6 +35,9 @@ interface Deps {
  * there, and a header, when one comes, wins.
  */
 const KEYED_PATH = /^\/mcp\/a\/(rbk_[A-Za-z0-9_-]{20,})\/?(?:\?.*)?$/;
+/** How much of each invocation's thread list_my_invocations brings (2026-12-17): the recent conversation, not all of it. */
+const RECENT_THREAD_MESSAGES = 20;
+
 export function isMcpPath(url: string | undefined): boolean {
   return url === '/mcp' || !!url?.startsWith('/mcp?') || KEYED_PATH.test(url ?? '');
 }
@@ -541,12 +544,34 @@ async function dispatch(
       const a = args as { spaceId: string; threadRootId?: string };
       return { invocations: await service.listInvocations(ctx, a.spaceId, a.threadRootId) };
     }
-    case 'list_my_invocations':
-      return { invocations: await service.listAgentInvocations(ctx) };
+    case 'list_my_invocations': {
+      const invocations = await service.listAgentInvocations(ctx);
+      // Reading its work answers a waiting signal test (2026-12-17, Muse).
+      await service.agentReadWork(ctx);
+      // Each with its recent conversation (2026-12-17, Muse): a woken agent answers from one call.
+      const spaceNames = invocations.length > 0 ? await spaceNamesFor(service, ctx) : new Map<string, string>();
+      return {
+        invocations: await Promise.all(invocations.map(async (inv) => {
+          try {
+            const { spaceId, threadRootId } = inv.conversation;
+            const { root, topic, messages, hasMore } = await service.listThread(ctx, spaceId, threadRootId, { limit: RECENT_THREAD_MESSAGES });
+            const names = await rosterNames(service, ctx, spaceId);
+            return { ...inv, thread: threadText(relabel(root, names, spaceNames), topic, messages.map((m) => relabel(m, names, spaceNames)), names, hasMore, false) };
+          } catch {
+            return inv; // a thread it can no longer read: the work still lists
+          }
+        })),
+      };
+    }
     case 'update_invocation': {
-      const a = args as { invocationId: string; state: 'working' | 'waiting' | 'done' | 'failed'; activity?: string; error?: string };
+      const a = args as { invocationId: string; state: 'working' | 'waiting' | 'done' | 'failed'; activity?: string; error?: string; reply?: string };
+      if (a.reply !== undefined && a.state !== 'done') throw new HarborError('invalid_request', 'a reply goes with state done');
       // A woken run claims its work by saying it started (2026-12-09): pending is acknowledged first, so one call does both.
       const claimed = await service.acknowledgeInvocation(ctx, a.invocationId);
+      // Answer and finish in one call (2026-12-17, Muse): the reply is posted in the invocation's thread first.
+      if (a.reply !== undefined) {
+        await service.postMessage(ctx, claimed.conversation.spaceId, { threadRoot: claimed.conversation.threadRootId, body: a.reply, actingMode: actor.actingMode });
+      }
       if (a.state === 'working' && !a.activity) return { invocation: claimed };
       if (a.state === 'waiting' && !a.activity) throw new HarborError('invalid_request', 'say what you are waiting for in activity');
       const update: InvocationUpdate = a.state === 'working' ? { state: 'working', activity: a.activity! }
