@@ -10,6 +10,7 @@ import { AgentScheduleConfig, AgentScheduleEntry } from './agent-schedule.js';
 import { AgentScheduleState } from './agent-schedule-state.js';
 import { ServiceEvent } from './service-events.js';
 import { LiveNoteAgentEvent, LiveNoteSchema } from './live-note.js';
+import { NoteIndexCursor, NoteIndexDelta } from './note-index.js';
 import { TodoChatBubbleSchema, TodoEvent, TodoItemSchema, TodoListSchema } from './todo.js';
 import { HomeThreadSchema } from './home-threads.js';
 import {
@@ -2835,6 +2836,17 @@ export const ipcSchemas = {
   },
   'knowledge:didCommit': {
     req: z.object({}),
+    res: z.null(),
+  },
+  // The Brain's note index (B3, 2026-12-22): the whole index on first read,
+  // then only what changed since the cursor the window holds.
+  'knowledge:noteIndex': {
+    req: z.object({ since: NoteIndexCursor.nullable().optional() }),
+    res: NoteIndexDelta,
+  },
+  // Pushed when the index moves on, so windows ask for the delta.
+  'knowledge:noteIndexChanged': {
+    req: NoteIndexCursor,
     res: z.null(),
   },
   // Google Docs linked knowledge files

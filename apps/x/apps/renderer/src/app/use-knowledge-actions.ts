@@ -9,6 +9,7 @@ import { BASES_DEFAULT_TAB_PATH, FOLDER_BASE_CONFIGS, WORKSPACE_ROOT, untitledBa
 import { collectDirPaths, type useKnowledgeTree } from '@/app/use-knowledge-tree'
 import type { useFileEditor } from '@/app/use-file-editor'
 import type { ViewState } from '@/app/view-state'
+import { useNoteIndex } from '@/lib/note-index-store'
 
 // What the Brain's menus and its tree do (moved out of App.tsx, 2026-12-12,
 // "splitting App.tsx" step 2): new notes, folders, Google Docs and decks,
@@ -306,16 +307,18 @@ export function useKnowledgeActions({
     }
   }, [ensureWikiFile, navigateToFile])
 
+  const { notes: indexedNotes } = useNoteIndex()
   const wikiLinkConfig = React.useMemo(() => ({
     files: knowledgeFiles,
     recent: recentWikiFiles,
+    notes: indexedNotes,
     onOpen: (path: string) => {
       void openWikiLink(path)
     },
     onCreate: (path: string) => {
       void ensureWikiFile(path)
     },
-  }), [knowledgeFiles, recentWikiFiles, openWikiLink, ensureWikiFile])
+  }), [knowledgeFiles, recentWikiFiles, indexedNotes, openWikiLink, ensureWikiFile])
 
   return {
     toggleExpand, knowledgeActions, handleVoiceNoteCreated, wikiLinkConfig,

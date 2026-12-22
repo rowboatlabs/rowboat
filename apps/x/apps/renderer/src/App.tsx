@@ -71,6 +71,7 @@ import { CommandPalette, type CommandPaletteMention } from '@/components/command
 import { TodoQuickAddDialog } from '@/components/todo-quick-add'
 import type { PaletteDestination, PaletteScope } from '@/lib/command-palette/destinations'
 import { brainNotes } from '@/lib/command-palette/notes'
+import { useNoteIndex } from '@/lib/note-index-store'
 import { BackgroundTaskDetail } from '@/components/background-task-detail'
 import { BrowserPane } from '@/components/browser-pane/BrowserPane'
 import { CaffeinateToggle } from '@/components/caffeinate-toggle'
@@ -3123,7 +3124,8 @@ function App() {
   const handlePaletteNavigate = useCallback((dest: PaletteDestination) => paletteNavigateRef.current(dest), [])
   // Brain notes for the palette's Notes scope and its "jump to a note" rows,
   // off the same tree the Brain view renders.
-  const paletteNotes = React.useMemo(() => brainNotes(tree), [tree])
+  const { notes: indexedNotes } = useNoteIndex()
+  const paletteNotes = React.useMemo(() => brainNotes(tree, indexedNotes), [tree, indexedNotes])
 
   // Drives the mascot product tour through the app's main sections
   const handleTourNavigate = useCallback((target: TourNavTarget) => {

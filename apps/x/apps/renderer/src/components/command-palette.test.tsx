@@ -230,6 +230,15 @@ describe('CommandPalette', () => {
         expect(await screen.findByText('Settings')).toBeInTheDocument()
     })
 
+    it('jumps to a note by an alias or its file name from the note index (B3)', async () => {
+        const { input, onNavigate } = open({
+            notes: [{ path: 'knowledge/q4.md', title: 'Quarterly Roadmap', keywords: ['q4', 'Countdown'], modifiedAt: '2026-09-11T00:00:00Z' }],
+        })
+        fireEvent.change(input, { target: { value: 'countd' } })
+        fireEvent.click(await screen.findByText('Quarterly Roadmap'))
+        expect(onNavigate).toHaveBeenCalledWith({ kind: 'note', path: 'knowledge/q4.md' })
+    })
+
     it('searches spaces, Brain, and chats after the debounce and lands on a message', async () => {
         const { input, onNavigate } = open()
         fireEvent.change(input, { target: { value: 'roadmap' } })
