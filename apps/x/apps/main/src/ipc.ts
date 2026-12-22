@@ -55,6 +55,7 @@ import { ServiceEvent } from '@x/shared/dist/service-events.js';
 import type { SessionBusEvent } from '@x/shared/dist/sessions.js';
 import { HUDDLE_ROOM_VOICE_MODEL } from '@x/shared/dist/huddle.js';
 import { isDurableTurnEvent } from '@x/shared/dist/turns.js';
+import { splitTodoSource } from '@x/shared/dist/todo.js';
 import type { ISessions, EmitterSessionBus } from '@x/core/dist/runtime/sessions/index.js';
 import type { ITurnEventBus } from '@x/core/dist/runtime/turns/event-hub.js';
 import container from '@x/core/dist/di/container.js';
@@ -3251,7 +3252,8 @@ export function setupIpcHandlers() {
     },
     'todo:teach': async (_event, args) => {
       try {
-        await addPlannerRule(`Don't suggest items like: "${args.text}"`);
+        // A tray suggestion carries its source token; the rule is about what it says (sprint T6).
+        await addPlannerRule(`Don't suggest items like: "${splitTodoSource(args.text).text}"`);
         void recordPlannerSignal('taught', args.text).catch(() => {});
         return { success: true };
       } catch (err) {

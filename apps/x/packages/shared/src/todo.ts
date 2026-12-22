@@ -77,6 +77,10 @@ export type TodoItem = {
     snoozeUntil?: string;
     /** `!1`–`!3` token. */
     priority?: TodoPriority;
+    /** Where the item came from — the email thread, meeting or note the
+     * planner found it in (`from:[label](target)` token; 2026-12-22, sprint
+     * T6). A text edit keeps it: the edit draft never shows it. */
+    source?: TodoLink;
     checked: boolean;
     /** True when the text mentions @rowboat. */
     delegated: boolean;
@@ -121,6 +125,67 @@ export function todoTokenSuffix(item: Pick<TodoItem, 'due' | 'snoozeUntil' | 'pr
     if (item.snoozeUntil) s += ` snooze:${item.snoozeUntil}`;
     if (item.priority) s += ` !${item.priority}`;
     return s;
+}
+
+// ---------------------------------------------------------------------------
+// Source links (2026-12-22, Brain & Todo sprint T6). A planner suggestion
+// remembers the synced file it came from as a trailing token that is an
+// ordinary markdown link, so todo.md still reads as plain markdown:
+//
+//   - [ ] send Maya the deck from:[Re: Q3 pricing](gmail_sync/18c3f.md) (via rowboat)
+//
+// The target is a workspace path or a URL; its folder says what it is.
+// ---------------------------------------------------------------------------
+
+export type TodoSourceKind = 'email' | 'meeting' | 'note' | 'web';
+
+const SOURCE_TOKEN_RE = /\s+from:\[([^\]\n]+)\]\(([^()\s]+)\)$/;
+const URL_RE = /^[a-z][a-z0-9+.-]*:\/\//i;
+
+/** A source link's label as it can sit inside `[…]`: one line, no brackets. */
+function cleanSourceLabel(label: string): string {
+    return label.replace(/[[\]]/g, '').replace(/\s+/g, ' ').trim();
+}
+
+/** A source from a label and a path or URL, or null when either is unusable
+ * (a target with spaces or parentheses would not survive as a link). */
+export function todoSource(label: string, target: string): TodoLink | null {
+    const clean = cleanSourceLabel(label);
+    const t = target.trim();
+    if (!clean || !t || /[()\s]/.test(t)) return null;
+    return URL_RE.test(t) ? { label: clean, url: t } : { label: clean, path: t.replace(/^\.?\/+/, '') };
+}
+
+/** The ` from:[label](target)` token for a source. */
+export function todoSourceToken(source: TodoLink): string {
+    return ` from:[${cleanSourceLabel(source.label)}](${source.url ?? source.path ?? ''})`;
+}
+
+/** Split a trailing source token off a line: what the suggestion tray and
+ * the line parser both read. The text is unchanged when there is none. */
+export function splitTodoSource(text: string): { text: string; source?: TodoLink } {
+    const m = SOURCE_TOKEN_RE.exec(' ' + text);
+    if (!m) return { text };
+    const source = todoSource(m[1], m[2]);
+    const rest = (' ' + text).slice(0, m.index).trim();
+    if (!source || !rest) return { text };
+    return { text: rest, source };
+}
+
+/** What a source is, by where it lives: gmail_sync/ is an email thread;
+ * calendar_sync/ and the meeting-notes syncs are meetings. */
+export function todoSourceKind(source: TodoLink): TodoSourceKind {
+    if (source.url) return 'web';
+    const p = source.path ?? '';
+    if (p.startsWith('gmail_sync/')) return 'email';
+    if (/^(calendar_sync|granola_sync|fireflies_sync)\//.test(p) || p.startsWith('knowledge/Meetings/')) return 'meeting';
+    return 'note';
+}
+
+/** The Gmail thread id of an email source (`gmail_sync/<id>.md`), else null. */
+export function todoSourceThreadId(source: TodoLink): string | null {
+    const m = /^gmail_sync\/([^/]+)\.md$/.exec(source.path ?? '');
+    return m ? m[1] : null;
 }
 
 /** The file, block by block: task items (with their receipts) plus every
@@ -177,6 +242,7 @@ export const TodoItemSchema: z.ZodType<TodoItem> = z.lazy(() => z.object({
     due: z.string().optional(),
     snoozeUntil: z.string().optional(),
     priority: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional(),
+    source: TodoLinkSchema.optional(),
     checked: z.boolean(),
     delegated: z.boolean(),
     proposed: z.boolean().optional(),

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { TodoBlock, TodoItem } from '@x/shared/dist/todo.js'
-import { applyMove, cursorAfterRemoval, cursorRows, moveOneStep, placementOf, stepCursor, withChecked, withoutItem } from './todo-triage'
+import { applyMove, cursorAfterRemoval, cursorRows, moveOneStep, placementOf, stepCursor, withChecked, withoutItem, withSnooze } from './todo-triage'
 
 const it_ = (key: string, children: TodoItem[] = [], checked = false): TodoItem => ({ key, text: key, checked, delegated: false, receipts: [], children } as unknown as TodoItem)
 const item = (i: TodoItem): TodoBlock => ({ kind: 'item', item: i })
@@ -30,6 +30,9 @@ describe('the cursor', () => {
   it('lands on the next row after a removal, or the previous at the end', () => {
     expect(cursorAfterRemoval(['a', 'b', 'c'], 'b')).toBe('c')
     expect(cursorAfterRemoval(['a', 'b', 'c'], 'c')).toBe('b')
+    // Its steps leave with it (sprint T6).
+    expect(cursorAfterRemoval(['a', 'a1', 'a2', 'b'], 'a', ['a1', 'a2'])).toBe('b')
+    expect(cursorAfterRemoval(['b', 'a', 'a1'], 'a', ['a1'])).toBe('b')
     expect(cursorAfterRemoval(['a'], 'a')).toBeNull()
   })
 })
@@ -90,5 +93,19 @@ describe('the screen edits', () => {
     expect(parent.kind === 'item' && [parent.item.checked, ...parent.item.children.map((c) => c.checked)]).toEqual([true, true, true])
     const step = withChecked(list(), 'a2', true)[0]
     expect(step.kind === 'item' && [step.item.checked, ...step.item.children.map((c) => c.checked)]).toEqual([false, false, true])
+  })
+})
+
+describe('withSnooze (sprint T6)', () => {
+  const list: TodoBlock[] = [
+    { kind: 'item', item: { key: 'a', text: 'a', checked: false, delegated: false, receipts: [], children: [] } },
+    { kind: 'raw', text: '' },
+  ]
+  it('sets and clears one top-level item\'s snooze', () => {
+    const snoozed = withSnooze(list, 'a', '2026-12-23T08:00')
+    expect(snoozed[0]).toMatchObject({ item: { snoozeUntil: '2026-12-23T08:00' } })
+    expect(snoozed[1]).toBe(list[1])
+    expect(withSnooze(snoozed, 'a', null)[0]).not.toHaveProperty('item.snoozeUntil')
+    expect(list[0]).not.toHaveProperty('item.snoozeUntil')
   })
 })

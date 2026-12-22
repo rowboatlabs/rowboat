@@ -50,11 +50,17 @@ export const todoTools: z.infer<typeof BuiltinToolsSchema> = {
         inputSchema: z.object({
             items: z.array(z.object({
                 text: z.string().describe("The item's line text, phrased as the user would write it. Include @rowboat only when offering to do the work yourself (internal prep only — research, outlines, summaries; never anything outward-facing)."),
+                // 2026-12-22, sprint T6: the item links back to where it came from.
+                source: z.object({
+                    path: z.string().describe("Workspace path of the file you found it in, exactly as you read it: 'gmail_sync/<threadId>.md' for an email thread, 'calendar_sync/<eventId>.json' for a meeting, or a granola_sync/ / fireflies_sync/ notes file."),
+                    label: z.string().describe("Short label: the email's subject or the meeting's title."),
+                }).strict().optional().describe("Where this came from. Give it whenever the item comes from one email thread, meeting or notes file — the user opens it from the to-do."),
                 }).strict()).min(1).max(5).describe("The proposals, best first."),
         }),
-        execute: async ({ items }: { items: { text: string }[] }) => {
+        execute: async ({ items }: { items: { text: string; source?: { path: string; label: string } }[] }) => {
             try {
                 const { getItem, normalizeKey } = await import("../../../todo/fileops.js");
+                const { todoSource, todoSourceToken } = await import("@x/shared/dist/todo.js");
                 const { stickyDismissedKeys, recordPlannerSignal, addSuggestions } = await import("../../../todo/planner-memory.js");
                 const { todoBus } = await import("../../../todo/bus.js");
                 const sticky = await stickyDismissedKeys();
@@ -70,7 +76,10 @@ export const todoTools: z.infer<typeof BuiltinToolsSchema> = {
                         skipped.push({ text: entry.text, reason: 'already on the list' });
                         continue;
                     }
-                    candidates.push(entry.text);
+                    // The source rides in the suggestion's line as a token, so
+                    // accepting carries it onto the list (an unusable one is dropped).
+                    const source = entry.source && todoSource(entry.source.label, entry.source.path);
+                    candidates.push(source ? `${entry.text}${todoSourceToken(source)}` : entry.text);
                 }
                 const added = await addSuggestions(candidates);
                 for (const text of added) await recordPlannerSignal('proposed', text);

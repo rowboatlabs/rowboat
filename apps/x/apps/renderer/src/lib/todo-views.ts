@@ -1,5 +1,6 @@
 import { todoDateDay, todoDateTime, type TodoBlock, type TodoItem } from '@x/shared/dist/todo.js'
 import { dayLabel, localDay } from '@/lib/todo-meta'
+import { snoozeInstant } from '@/lib/todo-snooze'
 
 // Today / Upcoming / Someday / Done (2026-12-22, Brain & Todo sprint T5),
 // with All — the file as it is — first, so a list nobody has dated yet does
@@ -47,6 +48,19 @@ export function isSnoozed(item: Pick<TodoItem, 'snoozeUntil'>, now: Date = new D
   if (day !== today) return day > today
   const time = todoDateTime(item.snoozeUntil)
   return time !== null && instant(item.snoozeUntil) > now.getTime()
+}
+
+/** The next moment a snoozed top-level item comes back to Today, or null
+ * when none is snoozed (2026-12-22, sprint T6): the view sets a timer for
+ * it, so a snooze resurfaces with nobody touching the list. */
+export function nextResurface(blocks: readonly TodoBlock[], now: Date = new Date()): Date | null {
+  let next: number | null = null
+  for (const b of blocks) {
+    if (b.kind !== 'item' || b.item.checked || !isSnoozed(b.item, now)) continue
+    const at = snoozeInstant(b.item.snoozeUntil!).getTime()
+    if (next === null || at < next) next = at
+  }
+  return next === null ? null : new Date(next)
 }
 
 /** Which tab a top-level item lives on (All aside). */

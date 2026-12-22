@@ -36,6 +36,10 @@ export interface TodoCommandContext {
   hasComposer: boolean
   /** The app's search can be opened from here (⌘K is ours on Home, so search is a command). */
   hasAppSearch?: boolean
+  /** The row can be snoozed: a top-level, open to-do (2026-12-22, sprint T6). */
+  canSnooze?: boolean
+  /** It is snoozed already (the label says change). */
+  targetSnoozed?: boolean
   /** The tab on screen (2026-12-22, sprint T5): the others are offered. */
   view?: TodoViewId
 }
@@ -50,6 +54,7 @@ export function todoCommands(ctx: TodoCommandContext, isMac: boolean): TodoComma
       ? { id: 'reopen', group: 'Triage', label: 'Reopen', keywords: ['uncheck', 'undone'], badge: ['X'], keys: [{ key: 'x' }] }
       : { id: 'complete', group: 'Triage', label: 'Complete', keywords: ['done', 'check'], badge: ['X'], keys: [{ key: 'x' }] })
     if (!ctx.targetChecked) add({ id: 'edit', group: 'Triage', label: 'Edit', keywords: ['rename'], badge: ['E'], keys: [{ key: 'e' }] })
+    if (ctx.canSnooze) add({ id: 'snooze', group: 'Triage', label: ctx.targetSnoozed ? 'Change snooze…' : 'Snooze…', keywords: ['later', 'remind', 'defer', 'postpone', 'unsnooze'], badge: ['H'], keys: [{ key: 'h' }] })
     add({ id: 'dismiss', group: 'Triage', label: 'Dismiss', keywords: ['delete', 'remove', 'archive'], badge: ['#'], keys: [{ key: '#' }] })
     if (ctx.canMoveUp) add({ id: 'move-up', group: 'Triage', label: 'Move up', keywords: ['reorder'], badge: [alt, '↑'], keys: [{ key: 'ArrowUp', alt: true }] })
     if (ctx.canMoveDown) add({ id: 'move-down', group: 'Triage', label: 'Move down', keywords: ['reorder'], badge: [alt, '↓'], keys: [{ key: 'ArrowDown', alt: true }] })

@@ -46,10 +46,12 @@ export function stepCursor(rows: readonly string[], current: string | null, delt
 }
 
 /** Where the cursor goes when its row leaves the list: the next row, else the previous. */
-export function cursorAfterRemoval(rows: readonly string[], key: string): string | null {
+export function cursorAfterRemoval(rows: readonly string[], key: string, goneWithIt: readonly string[] = []): string | null {
   const at = rows.indexOf(key)
   if (at < 0) return null
-  return rows[at + 1] ?? rows[at - 1] ?? null
+  // A to-do's steps leave with it (2026-12-22, sprint T6): skip past them.
+  const gone = new Set([key, ...goneWithIt])
+  return rows.slice(at + 1).find((k) => !gone.has(k)) ?? rows.slice(0, at).reverse().find((k) => !gone.has(k)) ?? null
 }
 
 export interface MoveOp {
@@ -141,5 +143,18 @@ export function withChecked(blocks: readonly TodoBlock[], key: string, checked: 
     }
     if (!b.item.children.some((c) => c.key === key)) return b
     return { kind: 'item', item: { ...b.item, children: b.item.children.map((c) => (c.key === key ? { ...c, checked } : c)) } }
+  })
+}
+
+/** The list with one top-level item's snooze set, or cleared with null
+ * (2026-12-22, sprint T6: `h`). A step has no snooze of its own here: it
+ * goes where its parent does. */
+export function withSnooze(blocks: readonly TodoBlock[], key: string, until: string | null): TodoBlock[] {
+  return blocks.map((b): TodoBlock => {
+    if (b.kind !== 'item' || b.item.key !== key) return b
+    const item = { ...b.item }
+    if (until) item.snoozeUntil = until
+    else delete item.snoozeUntil
+    return { kind: 'item', item }
   })
 }
