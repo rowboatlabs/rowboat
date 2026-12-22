@@ -3,7 +3,7 @@ import { CommonActions } from 'expo-router/react-navigation';
 import * as Haptics from 'expo-haptics';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActionSheetIOS, ActivityIndicator, Alert, ScrollView, Text, TextInput } from 'react-native';
-import { isConnectionMember, type Member, type MemberRole, type Space } from '@rowboat/spaces-protocol';
+import { isConnectionMember, type Member, type MemberRole, type Reporting, type Space } from '@rowboat/spaces-protocol';
 import { SpacesLive } from '@x/spaces-client';
 
 import { Avatar } from '@/components/avatar';
@@ -18,6 +18,7 @@ import { friendlyError, isNetworkError } from '@/lib/spaces/errors';
 import { markSpacesChanged, canInvite, useOrg, useOrgClient, useOrgSettings } from '@/lib/spaces/invites';
 import { isDeparted, memberLabel } from '@/lib/spaces/profiles';
 import { openMember } from '@/lib/spaces/open-member';
+import { reportingHere, reportsToFooter, reportsToName, visitorCaption, visitorHome } from '@/lib/spaces/reporting';
 import { useColors } from '@/theme/colors';
 import { type } from '@/theme/type';
 import { SkeletonRows } from '@/components/skeleton';
@@ -34,6 +35,11 @@ type RosterMember = Member & { role?: MemberRole };
 // is regular or autonomous, run by its DRI, a team agent. Any member may name
 // another DRI or make it regular again, as any member renames it; there is no
 // owner. The charter is CHARTER.md in Files, edited as any file.
+//
+// Reports to (2026-12-22, #1774; desktop #1764, harbor spec §5): which space
+// this one reports to and which report to it, read-only. Harbor lets only an
+// org admin in both spaces set it, and that stays on the desktop and web. A
+// visiting agent's row says which space it is from.
 export default function MembersScreen() {
   const colors = useColors();
   const navigation = useNavigation();
@@ -57,6 +63,14 @@ export default function MembersScreen() {
   // The org's roster, for the team agents that may be named DRI (any in the org, not only this space's).
   const [orgMembers, setOrgMembers] = useState<Member[]>([]);
   const [choosingDri, setChoosingDri] = useState(false);
+  // The reader's spaces, to say where a visiting agent is from, and Harbor's reporting view, which names
+  // the spaces involved even when the reader is in neither. Absent from servers before #1764.
+  const [allSpaces, setAllSpaces] = useState<Space[]>(() => peekValue<Space[]>(`spaces:${params.org}`) ?? []);
+  const [reporting, setReporting] = useState<Reporting>();
+  const reloadReporting = useCallback(
+    () => client.getReporting(params.space).then(setReporting).catch(() => {}),
+    [client, params.space],
+  );
 
   const reloadMembers = useCallback(
     () =>
@@ -89,12 +103,17 @@ export default function MembersScreen() {
         .catch((err) => !cancelled && !isNetworkError(err) && setError(friendlyError(err)));
       client
         .listSpaces({ includeDirect: true })
-        .then((list) => !cancelled && setSpace(list.find((s) => s.id === params.space)))
+        .then((list) => {
+          if (cancelled) return;
+          setAllSpaces(list);
+          setSpace(list.find((s) => s.id === params.space));
+        })
         .catch(() => {});
+      void reloadReporting();
       return () => {
         cancelled = true;
       };
-    }, [client, params.org, params.space]),
+    }, [client, params.org, params.space, reloadReporting]),
   );
 
   const sorted = useMemo(
@@ -127,9 +146,16 @@ export default function MembersScreen() {
   // Live (2026-12-02, autonomous spaces): who runs the space can change while this screen is open, from the
   // desktop, another member, or the DRI leaving. `space_autonomy_changed` carries the whole space, as
   // `space_renamed` does, so either is applied as it stands. The ref keeps the socket from following applySpace.
+  // Reports to (2026-12-22, #1774) comes the same way, `space_reports_to_changed` with the whole row; the
+  // visitor it brings or sends away is a `membership` event of its own, and both change who reports here.
   const applyRef = useRef(applySpace);
+  const reloadRef = useRef(() => {});
   useEffect(() => {
     applyRef.current = applySpace;
+    reloadRef.current = () => {
+      void reloadMembers().catch(() => {});
+      void reloadReporting();
+    };
   });
   useEffect(() => {
     const live = new SpacesLive({ baseUrl: `https://${params.org}`, token: () => account.getAccessToken() });
@@ -137,6 +163,10 @@ export default function MembersScreen() {
       if (frame.kind !== 'event') return;
       const event = frame.event;
       if (event.type === 'space_autonomy_changed' || event.type === 'space_renamed') applyRef.current(event.space);
+      else if (event.type === 'space_reports_to_changed') {
+        applyRef.current(event.space);
+        reloadRef.current();
+      } else if (event.type === 'membership') reloadRef.current();
     });
     return () => {
       off();
@@ -424,6 +454,25 @@ export default function MembersScreen() {
         />
       ) : null}
 
+      {shared ? (
+        <Group label="Reports to" footer={reportsToFooter(space, { agentName: space.agentId ? nameOf(space.agentId) : undefined, toName: reporting?.reportsTo?.to ? nameOf(reporting.reportsTo.to) : undefined })}>
+          <Row first>
+            <Glyph icon="sf:arrow.up.forward.square" />
+            <Text numberOfLines={1} style={{ flex: 1, ...type.body, color: space.reportsTo ? colors.label : colors.secondaryLabel }}>{reportsToName(space, allSpaces, reporting)}</Text>
+          </Row>
+        </Group>
+      ) : null}
+      {shared && reportingHere(space, allSpaces, reporting).length > 0 ? (
+        <Group label="Reporting here" footer={`Their agents post their updates here${space.agentId ? `, so ask ${nameOf(space.agentId)} how the work stands` : ''}.`}>
+          {reportingHere(space, allSpaces, reporting).map((n, i) => (
+            <Row key={`${n}-${i}`} first={i === 0}>
+              <Glyph icon="sf:number" />
+              <Text numberOfLines={1} style={{ flex: 1, ...type.body, color: colors.label }}>{n}</Text>
+            </Row>
+          ))}
+        </Group>
+      ) : null}
+
       {members === null && !error ? <SkeletonRows count={6} leading="avatar" /> : null}
       {sorted.length > 0 ? (
         <Group
@@ -440,7 +489,10 @@ export default function MembersScreen() {
                   {m.id === params.me ? <Text style={{ color: colors.tertiaryLabel }}> (you)</Text> : null}
                 </Text>
                 {m.kind === 'agent' ? (
-                  <Text style={{ ...type.caption, color: colors.tertiaryLabel }}>{isConnectionMember(m) ? 'Connection' : 'Agent'}</Text>
+                  // A visiting agent says which space it is from (2026-12-22, #1774).
+                  <Text numberOfLines={1} style={{ ...type.caption, color: colors.tertiaryLabel, maxWidth: '45%' }}>
+                    {isConnectionMember(m) ? 'Connection' : (space && visitorCaption(visitorHome(m, space, allSpaces, reporting))) ?? 'Agent'}
+                  </Text>
                 ) : m.role === 'admin' ? (
                   <Text style={{ ...type.caption, color: colors.tertiaryLabel }}>Admin</Text>
                 ) : m.guest ? (

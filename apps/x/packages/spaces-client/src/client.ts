@@ -1,4 +1,4 @@
-import type { ActivityKind, ActivityPage, LinkPreview, ThreadListing } from '@rowboat/spaces-protocol';
+import type { ActivityKind, ActivityPage, LinkPreview, Reporting, ThreadListing } from '@rowboat/spaces-protocol';
 import {
   routes,
   type AcceptInviteResult,
@@ -1398,6 +1398,11 @@ export class SpacesClient {
   /** Name the space this one reports to, with the agent there its reports go to, or (`null`) report to none (api.ts setReportsTo). */
   async setReportsTo(spaceId: string, reportsTo: string | null, agent?: string): Promise<Space> {
     return (await this.request('PUT', this.space(spaceId, '/reports-to'), routes.setReportsTo.response, { spaceId: reportsTo, ...(agent ? { agent } : {}), actingMode: 'direct' })).space;
+  }
+
+  /** Who a space reports to and which spaces report to it, named when the reader may read them (api.ts getReporting; 2026-12-22, the phone's read-only Reports to, #1774). */
+  async getReporting(spaceId: string): Promise<Reporting> {
+    return this.request('GET', this.space(spaceId, '/reporting'), routes.getReporting.response);
   }
 
   async archiveThread(spaceId: string, rootMessageId: string, archived: boolean): Promise<Message> {

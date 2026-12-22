@@ -92,7 +92,9 @@ export const SpaceComposer = forwardRef<SpaceComposerHandle, {
   draftKey?: string;
   /** Opens poll creation from the "+" menu (absent = no Poll item). */
   onCreatePoll?: () => void;
-}>(function SpaceComposer({ placeholder, members, me, sending, onSend, onPickMedia, onEdit, onDraftChange, draftKey, onCreatePoll, secrets: allowSecrets = false, directWith }, ref) {
+  /** A word after a suggestion's name, by member id: where a visiting agent is from (2026-12-22, #1774). */
+  notes?: ReadonlyMap<string, string>;
+}>(function SpaceComposer({ placeholder, members, me, sending, onSend, onPickMedia, onEdit, onDraftChange, draftKey, onCreatePoll, notes, secrets: allowSecrets = false, directWith }, ref) {
   const colors = useColors();
   const inputRef = useRef<TextInput>(null);
   const [text, setText] = useState('');
@@ -475,6 +477,7 @@ export const SpaceComposer = forwardRef<SpaceComposerHandle, {
                 )}
               </View>
               <Text style={{ fontSize: 14, color: colors.label }}>@{s.label}</Text>
+              {notes?.get(s.id) ? <Text style={{ fontSize: 12, color: colors.secondaryLabel }}>{notes.get(s.id)}</Text> : null}
             </Pressable>
           ))}
         </ScrollView>
