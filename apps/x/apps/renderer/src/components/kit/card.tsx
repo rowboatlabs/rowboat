@@ -38,7 +38,8 @@ const cardVariants = cva('min-w-0 border', {
             lg: 'rounded-xl p-5',
         },
         // A card that opens something answers the pointer; one you can drag sits a step up (DESIGN_LANGUAGE.md §4).
-        interactive: { true: 'cursor-pointer transition-colors hover:border-foreground/20 hover:bg-accent/40', false: '' },
+        // Its hover fill is per variant, below.
+        interactive: { true: 'cursor-pointer transition-colors hover:border-foreground/20', false: '' },
         lifted: { true: 'shadow-sm', false: '' },
         tone: {
             none: '',
@@ -48,7 +49,16 @@ const cardVariants = cva('min-w-0 border', {
             danger: 'border-destructive/30 bg-destructive/5',
         },
     },
-    compoundVariants: [{ variant: 'floating', class: 'rounded-2xl' }],
+    compoundVariants: [
+        { variant: 'floating', class: 'rounded-2xl' },
+        // The hover tint is mixed into the card's own fill (2026-12-22): bg-accent is a
+        // translucent tint, so swapping it in let the page show through, and a notify
+        // toast went see-through the moment you pointed at it to open it.
+        { interactive: true, variant: 'outline', class: 'hover:bg-[color-mix(in_srgb,var(--foreground)_3%,var(--card))]' },
+        { interactive: true, variant: 'soft', class: 'hover:bg-[color-mix(in_srgb,var(--foreground)_3%,var(--fill-soft))]' },
+        { interactive: true, variant: 'floating', class: 'hover:bg-[color-mix(in_srgb,var(--foreground)_4%,var(--popover))]' },
+        { interactive: true, variant: 'toolbar', class: 'hover:bg-[color-mix(in_srgb,var(--foreground)_4%,var(--raised))]' },
+    ],
     defaultVariants: { variant: 'outline', size: 'md', tone: 'none', interactive: false, lifted: false },
 })
 
