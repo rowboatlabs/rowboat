@@ -36,4 +36,21 @@ describe('EmailShortcutsDialog', () => {
     fireEvent.keyDown(filter(), { key: 'Escape' })
     expect(onOpenChange).toHaveBeenCalledWith(false)
   })
+
+  // 2026-12-22: the sheet ran off the window with no way to scroll. It is
+  // capped at the window, and its list (not the page) scrolls under a pinned
+  // title and filter.
+  it('fits the window and scrolls its list', () => {
+    render(<EmailShortcutsDialog open onOpenChange={() => {}} />)
+    const dialog = screen.getByRole('dialog')
+    expect(dialog.className).toContain('max-h-[calc(100dvh-2rem)]')
+    expect(dialog.className).toMatch(/\bflex-col\b/)
+    expect(dialog.className).toMatch(/\boverflow-hidden\b/)
+    const body = screen.getByTestId('shortcut-sheet-body')
+    expect(body.className).toMatch(/\boverflow-y-auto\b/)
+    expect(body.className).toMatch(/\bmin-h-0\b/)
+    expect(body.className).toMatch(/\bflex-1\b/)
+    expect(body.contains(filter())).toBe(false)
+    expect(body.contains(screen.getByText('Archive'))).toBe(true)
+  })
 })

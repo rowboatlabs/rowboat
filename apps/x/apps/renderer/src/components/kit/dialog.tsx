@@ -32,6 +32,13 @@ export {
 //   wide 53rem a workspace of its own: Settings, an import
 //   screen     a diagram, the whole window less a margin
 // A dialog's Cancel is an outline Button, as ConfirmDialog's is.
+//
+// Every dialog fits the window (2026-12-22, the email "?" sheet ran off the
+// top and bottom and could not be scrolled): it is fixed and centred, so
+// anything taller than the window was simply unreachable. Its height is capped
+// at the window less a margin and it scrolls inside. A dialog with a pinned
+// header lays itself out as a flex column with its own scrolling body
+// (ShortcutSheetDialog); className overrides both (twMerge), as before.
 const SIZE = {
     sm: 'sm:max-w-sm',
     md: 'sm:max-w-md',
@@ -42,11 +49,12 @@ const SIZE = {
     wide: 'sm:max-w-[53rem]',
     screen: 'h-[calc(100vh-4rem)] w-[calc(100vw-4rem)] max-w-none sm:max-w-none',
 } as const
+const VIEWPORT = 'max-h-[calc(100dvh-2rem)] overflow-y-auto'
 export type DialogSize = keyof typeof SIZE
 
 export function DialogContent({ showCloseButton = true, size = 'md', className, children, ...props }: ComponentProps<typeof ShadcnDialogContent> & { size?: DialogSize }) {
     return (
-        <ShadcnDialogContent showCloseButton={false} data-size={size} className={cn(SIZE[size], className)} {...props}>
+        <ShadcnDialogContent showCloseButton={false} data-size={size} className={cn(VIEWPORT, SIZE[size], className)} {...props}>
             {children}
             {showCloseButton && (
                 <DialogPrimitive.Close asChild>

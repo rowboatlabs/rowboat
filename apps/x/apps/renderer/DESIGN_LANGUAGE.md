@@ -512,6 +512,13 @@ same everywhere. `src/kit.test.ts` fails on a modal or a menu built by hand, unl
   `wide` a workspace of its own (Settings), `screen` a diagram. Cancel is an `outline`
   Button, as ConfirmDialog's is. `src/kit.test.ts` fails on a dialog sized through
   `className` and a Cancel of another variant.
+  Every dialog fits the window (2026-12-22, after the email `?` sheet ran off-screen
+  with no way to scroll): `DialogContent` caps its height at the window less a margin
+  and scrolls inside. A dialog with a pinned header or footer is a `flex flex-col
+  overflow-hidden` column whose body is `min-h-0 flex-1 overflow-y-auto` (the shortcut
+  sheet, `components/email-shortcuts-dialog`); one that sets its own `max-h-*` or
+  `overflow-*` keeps that promise itself. `components/kit/dialog.test.tsx` checks the cap
+  at every size.
 - **ConfirmDialog** (`@/components/kit/confirm-dialog`, 2026-12-10): every "are you sure?"
   before an action. The question as its title ("Delete this message?"), what happens and
   whether it can be undone, then Cancel and the answer, a verb ("Delete", "End poll"),
