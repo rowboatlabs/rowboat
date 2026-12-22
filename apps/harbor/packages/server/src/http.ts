@@ -490,6 +490,13 @@ export function buildHttpApp(deps: {
     return reply(c, routes.linkPreview.response, { preview: await service.linkPreview(actor(c), url) });
   });
 
+  // /feedback (2026-12-22): a person's own words, so not on the agent face.
+  app.post(routes.sendFeedback.path, async (c) => {
+    const input = await body(c, routes.sendFeedback.request);
+    await service.sendFeedback(actor(c), input.body);
+    return reply(c, routes.sendFeedback.response, {});
+  });
+
   app.patch(routes.updateOrgSettings.path, async (c) => {
     const input = await body(c, routes.updateOrgSettings.request);
     return reply(c, routes.updateOrgSettings.response, { settings: await service.updateOrgSettings(actor(c), input) });

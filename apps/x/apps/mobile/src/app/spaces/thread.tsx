@@ -54,6 +54,7 @@ import { secretReaders, secretsPayload, withPendingSecrets } from '@/lib/spaces/
 import { foldLive, lastConfirmedOffset, pendingMessage, postMessageReliably, settlePending, withoutPending } from '@/lib/spaces/send';
 import { PIN_EMOJI } from '@/lib/spaces/pins';
 import { toggleSaved, useSaved } from '@/lib/spaces/saved';
+import { feedbackOf } from '@/lib/spaces/feedback';
 import { sessionKind, sessionTitleFromBody, sessionTitleOf } from '@/lib/spaces/session';
 import { loadRoster, loadThread, peekRoster, peekThread, peekValue, saveRoster, saveThread } from '@/lib/spaces/cache';
 import { useOrgClient } from '@/lib/spaces/invites';
@@ -711,6 +712,25 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
 
   const send = async (body: string, extras: SendExtras = {}): Promise<boolean> => {
     if (sending) return false;
+    // `/feedback <message>` goes to the Rowboat team, not into this thread, as on desktop.
+    const feedback = feedbackOf(body);
+    if (feedback === '') {
+      setError('Type your feedback after /feedback.');
+      return false;
+    }
+    if (feedback !== null) {
+      setSending(true);
+      try {
+        await client.sendFeedback(feedback);
+        Alert.alert('Thanks!', 'Your feedback went to the Rowboat team.');
+        return true;
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
+        return false;
+      } finally {
+        setSending(false);
+      }
+    }
     // `/session [title]` makes this thread a session, or renames it, as on desktop.
     const sessionTitle = sessionTitleOf(body);
     if (sessionTitle !== null) {

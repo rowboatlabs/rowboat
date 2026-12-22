@@ -869,6 +869,11 @@ export class SpacesClient {
     return (await this.request('GET', routes.listOrgModels.path, routes.listOrgModels.response)).models;
   }
 
+  /** Tell the people who run Rowboat something (api.ts sendFeedback, 2026-12-22). */
+  async sendFeedback(body: string): Promise<void> {
+    await this.request('POST', routes.sendFeedback.path, routes.sendFeedback.response, { body });
+  }
+
   /** A link's card, fetched by Harbor for a browser that can't (api.ts linkPreview, 2026-12-09). */
   async linkPreview(url: string): Promise<LinkPreview | null> {
     const query = new URLSearchParams({ url });

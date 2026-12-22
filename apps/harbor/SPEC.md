@@ -291,6 +291,8 @@ The admin surface follows the house API pattern: Harbor exposes `/internal/*` (b
 
 **Leaving for good** *(added 2026-10-08, revised 2026-10-13)*: a person deleting their Rowboat account calls the apex once, and is deactivated in every org on the deployment — out of every shared space and refused at sign-in, but kept under their name, marked deactivated, so the conversations they were part of still read (the org owns its history, as in Slack). Their photo goes; it is personal data the history doesn't need. The account itself (login, billing) belongs to rowboatx-backend; Harbor only lets go of the person. Wire semantics: CONTRACT.md.
 
+**Feedback crosses orgs, in words only** *(added 2026-12-22)*: a person in any org can write to the people who run the deployment with `/feedback`, and it is posted in one space the operator chooses, in whichever org has it. Their words, their display name and their org's name and address go; no id, email, membership or read access does. The text is an outsider's there, so it mentions no one and starts no agent. A neutral feature: with no space chosen, the deployment takes none.
+
 **Latitude:** where Harbor incubates (an open package in the rowboat monorepo, per house TS/Hono conventions, is the pragmatic start; extraction to `rowboatlabs/harbor` with a one-command self-host path when third-party hosting is announced).
 
 ### Running more than one instance — **Deferred** *(added 2026-09-30)*

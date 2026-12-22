@@ -117,6 +117,7 @@ if (process.env.HARBOR_MODE === 'deployment') {
     ...(process.env.AUTH_PUBLISHABLE_KEY ? { consentPublishableKey: process.env.AUTH_PUBLISHABLE_KEY } : {}),
     ...(blobs ? { blobs: () => blobs } : {}),
     ...(maxBlobBytes !== undefined ? { maxBlobBytes } : {}),
+    ...(process.env.HARBOR_FEEDBACK_SPACE?.trim() ? { feedbackSpaceId: process.env.HARBOR_FEEDBACK_SPACE.trim() } : {}),
     ...internal,
     ...web,
   });
@@ -132,6 +133,7 @@ if (process.env.HARBOR_MODE === 'deployment') {
   console.log(`  web app    ${webAppUrl ? `${webAppUrl} (links opened in a browser offer it)` : 'none — links opened in a browser offer only the desktop app (set HARBOR_WEB_APP_URL)'}`);
   console.log(`  internal   ${process.env.HARBOR_INTERNAL_KEY ? 'GET /internal/stats (operator key set)' : 'off (set HARBOR_INTERNAL_KEY)'}`);
   console.log(`  platforms  ${process.env.HARBOR_INTEGRATION_KEY ? 'Replicas, Agent37, Conductor, PostHog and Cal.com agents can be added (sealing key set)' : 'off — Replicas, Agent37, Conductor, PostHog and Cal.com agents need HARBOR_INTEGRATION_KEY'}`);
+  console.log(`  feedback   ${process.env.HARBOR_FEEDBACK_SPACE ? `/feedback posts in space ${process.env.HARBOR_FEEDBACK_SPACE}` : 'off (set HARBOR_FEEDBACK_SPACE to a space id)'}`);
   console.log(`  listening  :${deployment.port}`);
   process.on('SIGTERM', () => void deployment.close().then(() => process.exit(0)));
 } else {

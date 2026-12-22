@@ -7,6 +7,7 @@ import { DevAuthDriver, type AuthDriver } from './auth.js';
 import { OidcAuthDriver } from './auth-oidc.js';
 import type { BlobStore } from './blobs.js';
 import { OrgDirectory, normalizeDomain, type CreateOrgInput, type OrgConfig } from './directory.js';
+import type { FeedbackSink } from './core/feedback.js';
 import { HarborError } from './errors.js';
 import { SpaceHub } from './hub.js';
 import { internalHandler } from './internal.js';
@@ -61,6 +62,8 @@ export interface DeploymentOptions {
   webOrigins?: readonly string[];
   /** The Spaces web app, offered by every org's link landings (http.ts). */
   webAppUrl?: string;
+  /** The space, in any org here, where /feedback from every org is posted (2026-12-22, core/feedback.ts). Absent = none is taken. */
+  feedbackSpaceId?: string;
   /**
    * The operator face (internal.ts). `key` enables GET /internal/stats; `log`
    * prints the live-load line once a minute — independent of the key, the
@@ -105,6 +108,16 @@ export async function startHarborDeployment(options: DeploymentOptions): Promise
     return driver;
   };
 
+  // /feedback crosses orgs here and nowhere else: the space's id finds its org, whose own service posts the note.
+  const feedbackSpaceId = options.feedbackSpaceId;
+  const feedback: FeedbackSink | undefined = feedbackSpaceId === undefined ? undefined : async (note) => {
+    const [row] = await options.db.query<{ org_id: string }>('select org_id from spaces where id = $1', [feedbackSpaceId]);
+    const org = row && await directory.getById(row.org_id);
+    const runtime = org && await runtimeForOrg(org);
+    if (!runtime) throw new Error(`HARBOR_FEEDBACK_SPACE names no space on this deployment: ${feedbackSpaceId}`);
+    await runtime.service.receiveFeedback(feedbackSpaceId, note);
+  };
+
   function runtimeForOrg(org: OrgConfig): Promise<OrgRuntime | undefined> {
     let pending = runtimes.get(org.id);
     if (!pending) {
@@ -123,6 +136,7 @@ export async function startHarborDeployment(options: DeploymentOptions): Promise
               },
               orgId: org.id,
               auth: driverFor(org.issuer),
+              ...(feedback ? { feedback } : {}),
               ...(options.blobs ? { blobs: options.blobs(org.id) } : {}),
               ...(org.issuer && options.consentPublishableKey ? { consentPublishableKey: options.consentPublishableKey } : {}),
               ...(options.maxBlobBytes !== undefined ? { maxBlobBytes: options.maxBlobBytes } : {}),

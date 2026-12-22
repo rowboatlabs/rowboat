@@ -47,6 +47,7 @@ import { FindBanner } from '@/components/spaces/find-banner'
 // The Spaces toast queue has no renderer; sonner is what the person sees.
 import { toast as notify } from '@/components/kit/toast'
 import { artifactsForThread, isContinuation, isLongBody, mergeMessages, sessionArchiveLabel, threadLabelOf, threadTitleOf, withArchived } from '@/lib/spaces-conventions'
+import { feedbackCommand } from '@/components/spaces/feedback-command'
 import { sessionCommand } from '@/components/spaces/session-command'
 import { refreshMyThreads, sessionsOf, useMyThreads } from '@/lib/spaces-my-threads'
 import { consumeJump, jumpFailureMessage, resolveJumpOffset, scrollToMessage, subscribeJump, type JumpAnchor } from '@/lib/spaces-jump'
@@ -1748,6 +1749,7 @@ export function ThreadPane({
                             }
                         },
                     },
+                    feedbackCommand({ orgId: org.id, restore: (text) => setSeed({ text, nonce: Date.now(), append: true }) }),
                 ]}
             /> : <JoinSpacePrompt />}
 

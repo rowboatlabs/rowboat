@@ -12,6 +12,8 @@
 #     it beside the desktop app; without it, only the desktop app)
 #   HARBOR_INTERNAL_KEY (optional; bearer for GET /internal/stats — this
 #     instance's live counters; the once-a-minute log line prints regardless)
+#   HARBOR_FEEDBACK_SPACE (optional; the id of the space, in any org here,
+#     where /feedback from every org is posted; without it none is taken)
 #   HARBOR_INTEGRATION_KEY (optional; 64 hex characters, `openssl rand -hex 32`,
 #     sealing platform agents' keys such as Replicas's, Agent37's and Conductor's — without it, such
 #     agents can't be added. Rotate with HARBOR_INTEGRATION_KEY_ID and

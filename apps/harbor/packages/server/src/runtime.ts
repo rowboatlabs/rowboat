@@ -17,6 +17,7 @@ import { openRouterApi, type OpenRouterApi } from './openrouter.js';
 import { spaceAgentModelsFromEnv, type SpaceAgentModels } from './connectors/space-agent/models.js';
 import { WakeUps, wakeUpFailedBody } from './connectors/space-agent/wake-ups.js';
 import { maritimeProvisioner } from './connectors/maritime/provisioning.js';
+import type { FeedbackSink } from './core/feedback.js';
 import type { HostingProvider } from './core/hosting.js';
 import { buildHttpApp } from './http.js';
 import type { SpaceHub } from './hub.js';
@@ -60,6 +61,8 @@ export interface OrgRuntimeInput {
   webAppUrl?: string;
   /** Managed hosting (spec §8 Maritime, 2026-10-26): a stand-in provider and tick in tests; absent = from HARBOR_MARITIME_API_KEY. */
   hosting?: { provider: HostingProvider; tickMs?: number; trialMs?: number; billing?: BillingAccounts; settleEveryMs?: number };
+  /** Where /feedback from this org goes (2026-12-22); absent = the org takes none. */
+  feedback?: FeedbackSink;
   /** Test knob: how long an agent may be away before it is announced offline (default 15s). */
   agentPresenceGraceMs?: number;
   /** Link cards (2026-12-20): a stand-in fetcher in tests; absent = the process-wide cache over the network. */
@@ -180,6 +183,7 @@ export async function buildOrgRuntime(input: OrgRuntimeInput): Promise<OrgRuntim
   }
   // An org's own model key (2026-12-20, core/model-key.ts): held wherever Harbor can seal one, used by its space agents' turns.
   service.attachOrgModelKeys({ orgId: input.orgId, openRouter: input.openRouter ?? openRouterApi() });
+  if (input.feedback) service.attachFeedback(input.feedback);
   if (spaceAgent) {
     service.attachSpaceAgents({
       ...(spaceAgent.billing ? { billing: spaceAgent.billing } : {}),
