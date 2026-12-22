@@ -203,6 +203,8 @@ async function searchChats(query: string, limit: number, sessions: ChatSessionMe
     });
   }
 
+  if (results.length >= limit || seenIds.size === titleBySession.size) return results;
+
   // Content search via grep on the turn logs.
   if (fs.existsSync(TURNS_DIR)) {
     try {
