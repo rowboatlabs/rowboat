@@ -7,10 +7,9 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { AgentBadge, MemberAvatar } from '@/components/spaces/atoms'
 import { refreshMembers, useOrgRoster } from '@/hooks/use-space-members'
 import type { OrgWithSpaces } from '@/hooks/use-spaces'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { cn } from '@/lib/utils'
-import { isDeparted, isRetiredAgent } from '@/lib/spaces-direct'
-import { isConnectionMember } from '@x/shared/dist/spaces.js'
+import { mayAdd } from '@/lib/spaces-direct'
 import { SearchField } from '@/components/kit/search-field'
 import { Spinner } from '@/components/kit/page'
 
@@ -40,8 +39,10 @@ export function AddMembersDialog({ org, space, members, open, onOpenChange, kind
         // A deleted account, or someone else's personal agent, is never offered
         // (2026-10-13, 2026-10-26): Harbor refuses the add. Nor is Ro while it is off (2026-10-30).
         // Nor a space connection's member (harbor spec §8 Space connections, 2026-11-28): it belongs to the one space its app was connected to.
-        return roster.filter((m) => (!kind || (m.kind === 'agent') === (kind === 'agents')) && !inSpace.has(m.id) && !isDeparted(m) && !isRetiredAgent(m) && !isConnectionMember(m) && (!q || m.displayName.toLowerCase().includes(q)))
-    }, [roster, inSpace, query, kind])
+        // Nor a guest in an open space, unless you are an admin (harbor spec §4 Guests, 2026-12-18, Slack's rule): Harbor refuses the whole add.
+        const guestsOffered = space.visibility !== 'open' || roster.find((m) => m.id === org.memberId)?.role === 'admin'
+        return roster.filter((m) => mayAdd(m, guestsOffered) && (!kind || (m.kind === 'agent') === (kind === 'agents')) && !inSpace.has(m.id) && (!q || m.displayName.toLowerCase().includes(q)))
+    }, [roster, inSpace, query, kind, space.visibility, org.memberId])
 
     useEffect(() => {
         if (!open) return
@@ -63,10 +64,10 @@ export function AddMembersDialog({ org, space, members, open, onOpenChange, kind
         try {
             await invokeSpace('spaces:addMembers', { orgId: org.id, spaceId: space.id, memberIds: [...picked] })
             refreshMembers(org.id, space.id, { force: true })
-            toast(picked.size === 1 ? `Added to #${space.name}` : `Added ${picked.size} to #${space.name}`, 'success')
+            toast.success(picked.size === 1 ? `Added to #${space.name}` : `Added ${picked.size} to #${space.name}`)
             onOpenChange(false)
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not add them', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not add them')
         } finally {
             setAdding(false)
         }
@@ -74,7 +75,7 @@ export function AddMembersDialog({ org, space, members, open, onOpenChange, kind
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="max-w-sm gap-0 p-0" onOpenAutoFocus={(e) => e.preventDefault()}>
+            <DialogContent size="sm" className="gap-0 p-0" onOpenAutoFocus={(e) => e.preventDefault()}>
                 <DialogHeader className="px-4 pb-2 pt-4">
                     <DialogTitle className="text-base">Add people to #{space.name}</DialogTitle>
                     <DialogDescription className="text-sm">People and agents in {org.name}. They’ll see #{space.name} in their sidebar.</DialogDescription>

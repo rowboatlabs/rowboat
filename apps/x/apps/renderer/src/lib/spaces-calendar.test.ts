@@ -1,11 +1,11 @@
-import { renderHook } from '@testing-library/react'
+import { act, renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { spaces } from '@x/shared'
 
 vi.mock('@/lib/spaces-feed', () => ({ subscribeSpacesFeed: () => () => {} }))
 
 import {
-    draftForRange, draftFromEntry, draftTimes, gridEvents, localDate, movedTimes, newerEntry, noteCalendarEntries, reconcileCalendarRange, resetCalendarStore, useCalendarEntries, withoutEnd,
+    draftForRange, draftFromEntry, draftTimes, gridEvents, localDate, movedTimes, newerEntry, noteCalendarEntries, reconcileCalendarAcross, reconcileCalendarRange, resetCalendarStore, useCalendarEntries, useCalendarEntriesAcross, withoutEnd,
 } from './spaces-calendar'
 
 // The calendar store and the arithmetic between the grid, the form and what
@@ -68,6 +68,38 @@ describe('the store', () => {
         noteCalendarEntries('org', 'S1', [stale, fresh, elsewhere])
         reconcileCalendarRange('org', 'S1', new Date('2026-12-01T00:00:00Z'), new Date('2026-12-08T00:00:00Z'), '2026-11-28T10:00:01.000Z', [base])
         expect(stored('org', 'S1').map((e) => e.id).sort()).toEqual([base.id, fresh.id, elsewhere.id].sort())
+    })
+})
+
+describe('one calendar across spaces', () => {
+    const from = new Date('2026-12-01T00:00:00Z')
+    const to = new Date('2026-12-08T00:00:00Z')
+    const other = entry({ id: '01HZZZZZZZZZZZZZZZZZZZZZZB', spaceId: 'S2', title: 'Standup' })
+
+    it('is every space’s entries as one list, the same list until one of them changes', () => {
+        noteCalendarEntries('org', 'S1', [base])
+        const ids = ['S1', 'S2']
+        const { result, rerender } = renderHook(() => useCalendarEntriesAcross('org', ids))
+        expect(result.current.map((e) => e.id)).toEqual([base.id])
+        const before = result.current
+        rerender()
+        expect(result.current).toBe(before)
+        // A space not asked about changes nothing here.
+        act(() => noteCalendarEntries('org', 'S3', [entry({ id: '01HZZZZZZZZZZZZZZZZZZZZZZC', spaceId: 'S3' })]))
+        expect(result.current).toBe(before)
+        act(() => noteCalendarEntries('org', 'S2', [other]))
+        expect(result.current.map((e) => e.id)).toEqual([base.id, other.id])
+    })
+
+    it('a read across spaces fills each space’s store, and drops what a covered space no longer has', () => {
+        noteCalendarEntries('org', 'S1', [base])
+        noteCalendarEntries('org', 'S2', [other])
+        // S2's entry was deleted while nobody was listening: the answer leaves it out. S9 is a space joined since.
+        const joined = entry({ id: '01HZZZZZZZZZZZZZZZZZZZZZZD', spaceId: 'S9' })
+        reconcileCalendarAcross('org', ['S1', 'S2'], from, to, '2026-12-19T00:00:00.000Z', [base, joined])
+        expect(renderHook(() => useCalendarEntries('org', 'S1')).result.current.map((e) => e.id)).toEqual([base.id])
+        expect(renderHook(() => useCalendarEntries('org', 'S2')).result.current).toEqual([])
+        expect(renderHook(() => useCalendarEntries('org', 'S9')).result.current.map((e) => e.id)).toEqual([joined.id])
     })
 })
 

@@ -90,19 +90,19 @@ const CARD_CSS = `
 .ma-pat-beams::before { background-image: repeating-linear-gradient(100deg, var(--ma-hue) 0 2px, transparent 2px 34px); }
 .ma-top { display:flex; justify-content:flex-end; gap:6px; }
 .ma-badge {
-  display:inline-flex; align-items:center; height:22px; padding:0 10px; border-radius:999px;
+  display:inline-flex; align-items:center; height:22px; padding:0 10px; border-radius:var(--radius-full);
   font-size: var(--text-2xs); font-weight:600; letter-spacing:0.07em;
   color: var(--ma-hue); background: color-mix(in srgb, var(--ma-hue) var(--ma-badge-mix), transparent);
 }
 .ma-badge.off { color: var(--ma-off-fg); background: var(--ma-off-bg); }
 .ma-badge.err { color:var(--destructive); background:color-mix(in srgb, var(--destructive) 14%, transparent); }
-.ma-title { font-size:clamp(17px,2.3cqw,21px); font-weight:600; letter-spacing:-0.02em; color:var(--ma-title); margin:clamp(12px,2cqw,18px) 0 8px; }
+.ma-title { font-size:clamp(var(--text-lg),2.3cqw,var(--text-xl)); font-weight:600; letter-spacing:-0.02em; color:var(--ma-title); margin:clamp(12px,2cqw,18px) 0 8px; }
 .ma-desc {
-  font-size:clamp(13px,1.5cqw,14.5px); font-weight:400; line-height:1.45; color:var(--ma-desc); margin:0;
+  font-size:clamp(var(--text-sm),1.5cqw,var(--text-base)); font-weight:400; line-height:1.45; color:var(--ma-desc); margin:0;
   display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;
 }
 .ma-footer { margin-top:auto; padding-top:clamp(14px,2cqw,22px); display:flex; align-items:center; justify-content:space-between; gap:10px; }
-.ma-source { font-size: var(--text-sm); font-weight:600; color:var(--ma-hue-ink); background: color-mix(in srgb, var(--ma-hue) var(--ma-pill-mix), transparent); padding:5px 10px; border-radius:999px; white-space:nowrap; }
+.ma-source { font-size: var(--text-sm); font-weight:600; color:var(--ma-hue-ink); background: color-mix(in srgb, var(--ma-hue) var(--ma-pill-mix), transparent); padding:5px 10px; border-radius:var(--radius-full); white-space:nowrap; }
 .ma-lastrun { font-size: var(--text-sm); color:var(--ma-lastrun); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .ma-new {
   width:100%; font:inherit; min-height:clamp(190px,24cqw,244px); border-radius:var(--radius-2xl); border:1px dashed var(--ma-new-border);

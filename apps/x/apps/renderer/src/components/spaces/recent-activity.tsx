@@ -5,7 +5,8 @@ import { targetOf, type ActivityTarget } from '@/lib/spaces-activity'
 import { useSpaceNames } from '@/hooks/use-spaces'
 import { subscribeSpacesFeed } from '@/lib/spaces-feed'
 import { TextButton } from '@/components/kit/button'
-import { EmptyState, Spinner } from '@/components/kit/page'
+import { EmptyState } from '@/components/kit/page'
+import { CompactActivitySkeleton } from '@/components/spaces/spaces-skeleton'
 
 const LIMIT = 45
 
@@ -63,13 +64,13 @@ export function RecentActivity({ orgId, active = true, onOpenMessage, onOpenActi
     return <section aria-label="Recent activity">
         {error && <div className="px-2 py-2 text-sm text-muted-foreground">
             <p>{error}</p>
-            <TextButton type="button" variant="stream" onClick={() => setRetry((v) => v + 1)} className="mt-1 inline-block">Retry activity</TextButton>
+            <TextButton type="button" variant="link" onClick={() => setRetry((v) => v + 1)} className="mt-1 inline-block">Retry activity</TextButton>
         </div>}
-        {!page && !error && <p className="flex items-center gap-2 px-2 py-3 text-sm text-muted-foreground"><Spinner size="xs" /> Loading activity…</p>}
+        {!page && !error && <CompactActivitySkeleton />}
         {page?.items.length === 0 && <EmptyState title="No activity yet" />}
         <ul className="flex flex-col gap-0.5">
             {page?.items.slice(0, LIMIT).map((item) => <li key={item.id}>
-                <ActivityRow compact item={item} names={names} spaceNames={spaceNames} onOpen={() => onOpenMessage(targetOf(orgId, item))} />
+                <ActivityRow item={item} names={names} spaceNames={spaceNames} onOpen={() => onOpenMessage(targetOf(orgId, item))} />
             </li>)}
         </ul>
         {onOpenActivity && <TextButton type="button" variant="muted" onClick={() => onOpenActivity(orgId)}

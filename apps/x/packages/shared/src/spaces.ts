@@ -1,7 +1,9 @@
 export { MAX_SLACK_ZIP_BYTES, type SlackSuggestion, type ReviewSlackSuggestion, type SlackPeoplePreview, type SlackImportJob, type SlackImportPreview } from '@rowboat/spaces-protocol';
 export { blobDownloadName } from '@rowboat/spaces-protocol';
+// Which links in a message get a card (2026-12-20): the one rule, shared with Harbor, which fetches a message's cards when it is posted.
+export { MAX_UNFURLS, previewUrls } from '@rowboat/spaces-protocol';
 import { z } from 'zod';
-import { JEV_KIND, addressesRowboat, aloneWithSpaceAgent, mapMentionTokens, mentionsAsText, parseMentions, takesUnaddressed } from '@rowboat/spaces-protocol';
+import { JEV_KIND, addressesRowboat, aloneWithSpaceAgent, mapMentionTokens, mentionsAsText, parseMentions, parseOrgUrl, takesUnaddressed } from '@rowboat/spaces-protocol';
 export { aloneWithSpaceAgent, takesUnaddressed } from '@rowboat/spaces-protocol';
 export { Availability, NotificationSchedule, currentStatus, notificationsPaused } from '@rowboat/spaces-protocol';
 export { LLM_PROVIDERS, ownerSetsUp, setupTakesKeyInChat } from '@rowboat/spaces-protocol';
@@ -18,6 +20,8 @@ export { reportsTo, directReports, rootPositions, teamHeadedBy, positionsAbove, 
 export type { Chart, Position, PositionId, Team, TeamId, ChartOp, ChartRef, ManualSpec, ChartProposal, ChartTemplateId, ChartTemplateInfo } from '@rowboat/spaces-protocol';
 // Autonomous spaces (harbor spec §5 Autonomous spaces, 2026-12-02, "autonomous channels").
 export { CHARTER_PATH, CHARTER_MAX } from '@rowboat/spaces-protocol';
+// Spaces that report to spaces (harbor spec §5, 2026-12-18): the one answer to which agent hears a space's reports, so the app and the server agree.
+export { REPORTS_TO_DEPTH_MAX, reportsToAgent } from '@rowboat/spaces-protocol';
 export type { SetAutonomy } from '@rowboat/spaces-protocol';
 export type { SpaceGraph, GraphThread, GraphEntity, GraphEdge, GraphThreadKind, GraphEntityKind, GraphRelation, WeighedEdge, GraphWeightOptions } from '@rowboat/spaces-protocol';
 export type { SpaceTeam } from '@rowboat/spaces-protocol';
@@ -40,6 +44,7 @@ import type {
   AcceptInviteResult,
   AgentCredential,
   AgentHook,
+  AgentSignal,
   AgentHosting,
   PlatformInstance,
   HostingEnvVar,
@@ -83,6 +88,8 @@ import type {
   Member,
   Membership,
   MembershipEvent,
+  OrgModel,
+  OrgModelKey,
   OrgSettings,
   Message,
   Poll,
@@ -99,6 +106,7 @@ import type {
   SearchResults,
   StreamEvent,
   MessageSearchHit,
+  ThreadSearchHit,
   TopicSearchHit,
   AssetSearchHit,
   ServerFrame,
@@ -125,6 +133,7 @@ export type {
   AcceptInviteResult,
   AgentCredential,
   AgentHook,
+  AgentSignal,
   AgentHosting,
   PlatformInstance,
   HostingEnvVar,
@@ -168,6 +177,8 @@ export type {
   Member,
   Membership,
   MembershipEvent,
+  OrgModel,
+  OrgModelKey,
   OrgSettings,
   Message,
   Poll,
@@ -184,6 +195,7 @@ export type {
   SearchResults,
   StreamEvent,
   MessageSearchHit,
+  ThreadSearchHit,
   TopicSearchHit,
   AssetSearchHit,
   ServerFrame,
@@ -242,6 +254,10 @@ export interface SpacesAssetEntry {
   blob?: BlobInfo;
   /** Present only on trash entries (listAssets includeDeleted); absent = live. */
   state?: 'deleted';
+  /** Who made the head version (2026-12-17, Files view's "Last edited by"); absent from an older org. */
+  lastEditedBy?: ChangeSet['attribution'];
+  /** Pinned to the top of the space's Files (2026-12-21): who pinned it, and when. */
+  pinned?: { by: ChangeSet['attribution']; at: string };
 }
 
 /** A stream page: roots (and every reply, in the inline view), plus the topic rows annotating this page's threads. */
@@ -504,6 +520,14 @@ export {
 } from '@rowboat/spaces-protocol';
 export type { MentionRef, MentionStamps, OrgLink } from '@rowboat/spaces-protocol';
 
+/**
+ * What people see for the `#rowboat` address: the author's own Rowboat on
+ * their computer. Named apart from it so a member called "rowboat" is never
+ * mistaken for it (2026-12-11, PR #1614); the wire token stays
+ * `[@rowboat](#rowboat)`. Here so the desktop and the phone say the same.
+ */
+export const LOCAL_AGENT_HANDLE = 'rowboat-local';
+
 /** Does the body deliberately address @rowboat — a token, never the bare word (spec §8)? */
 export function containsRowboatAddress(body: string): boolean {
   return addressesRowboat(body);
@@ -650,4 +674,117 @@ export function slackImportProgress(job: import('@rowboat/spaces-protocol').Slac
     : undefined;
   const fraction = current && current.messages > 0 ? processed / current.messages : 0;
   return { status, count, detail, percent: total ? Math.min(job.status === 'completed' ? 100 : 99, Math.floor((finished + fraction) / total * 100)) : 0 };
+}
+
+// ---------------------------------------------------------------------------
+// Message links (2026-12-11, Ramnique in rowboat: a pasted message link read
+// as just "message"). Slack's way: the link reads as "Arjun in #general" and
+// a quote card of the message sits under the post. Each reader's client loads
+// the message with its own access, so a reader outside the space gets the
+// plain link and nothing of the message. These are the faces both the
+// renderer and the phone draw from.
+// ---------------------------------------------------------------------------
+
+/** Quote cards under one message, at most — a body full of links stays a message, not a wall of cards. */
+export const MAX_MESSAGE_LINK_CARDS = 3;
+
+export interface MessageLinkRef {
+  url: string;
+  orgAddress: string;
+  spaceId: string;
+  messageId: string;
+}
+
+/** The message links in a body worth a card, in order and once each: code and image embeds are skipped. */
+export function messageLinks(body: string, limit = MAX_MESSAGE_LINK_CARDS): MessageLinkRef[] {
+  const stripped = body
+    .replace(/```[\s\S]*?(?:```|$)/g, ' ')
+    .replace(/`[^`\n]*`/g, ' ')
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ');
+  const found: MessageLinkRef[] = [];
+  for (const m of stripped.matchAll(/https:\/\/[^\s<>)"'\]]+/g)) {
+    const url = m[0].replace(/[.,;:!?]+$/, '');
+    const link = parseOrgUrl(url);
+    if (link?.kind !== 'message') continue;
+    if (found.some((f) => f.messageId === link.messageId)) continue;
+    found.push({ url, orgAddress: link.orgAddress, spaceId: link.spaceId, messageId: link.messageId });
+    if (found.length >= limit) break;
+  }
+  return found;
+}
+
+/**
+ * The thread a message link opens (2026-12-16, Arjun in rowboat: a link to a
+ * thread showed its root in the channel and left the thread shut). A reply
+ * opens the thread it is in; a root with replies opens its own thread; a lone
+ * root has no thread and lands in the stream (undefined).
+ */
+export function messageLinkThread(message: { id: string; threadRoot?: string | undefined; replyCount?: number | undefined }): string | undefined {
+  if (message.threadRoot !== undefined) return message.threadRoot;
+  return (message.replyCount ?? 0) > 0 ? message.id : undefined;
+}
+
+/** Where a linked message lives, as its link and card say it: "#general", or a DM. */
+export function messageLinkPlace(space: { name: string; direct: boolean } | null): string | null {
+  if (!space) return null;
+  return space.direct ? 'a direct message' : `#${space.name}`;
+}
+
+/** The link's own text once the message has loaded: "Arjun in #general" (Slack's wording). */
+export function messageLinkLabel(author: string, place: string | null): string {
+  return place ? `${author} in ${place}` : `Message from ${author}`;
+}
+
+/**
+ * A linked message's text for its card: mentions as names, images out, a
+ * link as its label, Markdown emphasis and headings dropped, so the card reads
+ * as the words. The card clamps its lines; this only trims the ends.
+ */
+export function messageLinkExcerpt(body: string, memberNames: ReadonlyMap<string, string>, spaceNames?: ReadonlyMap<string, string>): string {
+  return mentionsAsText(body, memberNames, spaceNames)
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/^#{1,6}\s+/gm, '')
+    .replace(/(\*\*|__)(.+?)\1/g, '$2')
+    .replace(/```[a-z]*\n?/gi, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+// Opening a thread, the same on every client (2026-12-15, the long-thread
+// jumping on iOS): one page of the newest replies, never the whole thread.
+// The reader lands on their first unread reply, else on the newest; a first
+// unread older than that page is read again as the page around it. Older and
+// newer replies are paged in as the reader scrolls to either end. Harbor
+// answers at most 50 a page (CONTRACT.md, amended 2026-12-15).
+
+/** Replies a desktop/web page asks for: Harbor's cap. */
+export const THREAD_PAGE_WEB = 50;
+/** Replies a phone page asks for: a phone screen holds fewer, and each mounted row costs. */
+export const THREAD_PAGE_MOBILE = 30;
+
+export type ThreadLanding =
+  /** The newest reply: nothing unread. */
+  | { kind: 'latest' }
+  /** The first unread reply, which this page holds. */
+  | { kind: 'reply'; offset: number }
+  /** The first unread reply is older than this page: read the page around `offset` (`aroundOffset`) and land on its first reply. */
+  | { kind: 'around'; offset: number };
+
+/**
+ * Where a thread opens, from its newest page. Unread is the replies past the
+ * reader's mark that someone else wrote: your own replies are never news. A
+ * thread never read (no mark) opens at the newest reply.
+ */
+export function threadLanding(
+  page: { messages: readonly { offset: number; author: { memberId: string }; deletedAt?: string | undefined }[]; hasMore: boolean; readOffset: number | null },
+  me: string,
+): ThreadLanding {
+  const mark = page.readOffset;
+  if (mark === null) return { kind: 'latest' };
+  const unread = page.messages.find((m) => m.offset > mark && !m.deletedAt && m.author.memberId !== me);
+  const oldest = page.messages[0];
+  // The page starts past the mark, and there is more below it: the first unread is down there.
+  if (page.hasMore && oldest && oldest.offset > mark + 1) return { kind: 'around', offset: mark + 1 };
+  return unread ? { kind: 'reply', offset: unread.offset } : { kind: 'latest' };
 }

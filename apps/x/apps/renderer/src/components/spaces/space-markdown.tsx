@@ -6,7 +6,7 @@ import type { spaces } from '@x/shared'
 import { BlobPreview } from '@/components/spaces/blob-preview'
 import { getViewerType } from '@/lib/file-types'
 import { Streamdown } from '@/components/streamdown'
-import { Eye, FileDown, FilePlus2, FileText, MessageSquare, X } from 'lucide-react'
+import { Eye, FileDown, FilePlus2, FileText, X } from 'lucide-react'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from '@/components/kit/context-menu'
 import { cn } from '@/lib/utils'
 import { Button, IconButton, Pressable, TextButton } from '@/components/kit/button'
@@ -16,9 +16,11 @@ import { Input } from '@/components/kit/input'
 import { ImageLightbox as SharedImageLightbox } from '@/components/kit/image-lightbox'
 import { useLinkGate } from '@/components/spaces/link-gate'
 import { userMessageRemarkPlugins } from '@/lib/markdown-render'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { MemberProfilePopover } from '@/components/spaces/atoms'
 import { SpacePre } from '@/components/spaces/space-mermaid'
+import { MessageLinkChip } from '@/components/spaces/message-link'
+import { LOCAL_AGENT_HANDLE } from '@/components/spaces/composer-mention'
 import { SpaceNavContext, SpaceRefsContext, SpaceRefsProvider, useSpaceNav, useSpaceRefs, type SpaceNav } from '@/components/spaces/space-nav'
 export { SpaceRefsProvider, useSpaceNav, useSpaceRefs, type SpaceNav }
 import { useMemberNames, useSpaceProfiles } from '@/components/spaces/member-text'
@@ -142,16 +144,16 @@ function BlobLinkCard({ href, children }: { href: string; children?: ReactNode }
                 hash: parsed.hash,
                 ...(suggestedName ? { suggestedName } : {}),
             })
-            if (res.saved) toast('Saved', 'success')
+            if (res.saved) toast.success('Saved')
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not download', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not download')
         } finally {
             setSaving(false)
         }
     }
     return (
         <>
-            <span className="my-0.5 inline-flex max-w-full items-center rounded-lg border border-border bg-background text-sm font-medium text-foreground/90">
+            <span className="my-0.5 inline-flex max-w-full items-center rounded-lg border border-border bg-background text-sm font-medium text-foreground">
                 <Button type="button" variant="ghost" size="sm" onClick={() => openAttachment?.(href, suggestedName || 'Attachment')} tooltip="Preview file" className="min-w-0">
                     <FileText className="size-3.5 shrink-0 text-muted-foreground" />
                     <span className="truncate">{children}</span>
@@ -244,7 +246,7 @@ function MessageImageGallery({ children }: { children: ReactNode }) {
 
 // The lightbox is dark whatever the theme (2026-12-07, "consistent-ui" in
 // rowboat), so its actions take the dark palette's ink.
-const LIGHTBOX_ACTION = 'dark text-foreground/80 hover:text-foreground hover:underline'
+const LIGHTBOX_ACTION = 'dark text-ink-secondary hover:text-foreground hover:underline'
 
 /** Source-specific actions always follow the currently selected image. */
 function SpaceImageActions({ src }: { src: string }) {
@@ -264,7 +266,7 @@ function SpaceImageActions({ src }: { src: string }) {
                     suggestedName: new URL(src).searchParams.get('name') ?? undefined,
                 })
                 : await window.ipc.invoke('spaces:saveImageUrl', { url: src })
-            if (res.saved) toast('Saved', 'success')
+            if (res.saved) toast.success('Saved')
         } catch (err) {
             setError(err instanceof Error ? err.message : 'Could not download')
         } finally {
@@ -368,7 +370,7 @@ function SaveToSpaceDialog({ src, suggestedName, onSaved, onClose }: { src: stri
         try {
             const saved = await fileSave.save({ path: cleaned, getBlob: async () => parsed.hash, reason: 'saved from chat' })
             if (!saved) { onClose(); return }
-            toast('Saved to space files', 'success')
+            toast.success('Saved to space files')
             onSaved?.(saved)
             onClose()
         } catch (err) {
@@ -379,7 +381,7 @@ function SaveToSpaceDialog({ src, suggestedName, onSaved, onClose }: { src: stri
     }
     return (
         <Dialog open onOpenChange={(o) => { if (!o && !saving) onClose() }}>
-            <DialogContent className="sm:max-w-md">
+            <DialogContent>
                 <DialogTitle>Save to space files</DialogTitle>
                 <div className="text-base text-muted-foreground">
                     Save this attachment in Files for everyone in the space. It will still be available in this message.
@@ -400,7 +402,7 @@ function SaveToSpaceDialog({ src, suggestedName, onSaved, onClose }: { src: stri
                 {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
                 {fileSave.conflict && <FileConflictNotice conflict={fileSave.conflict} onChoose={fileSave.choose} />}
                 {!fileSave.conflict && <div className="flex justify-end gap-2">
-                    <Button variant="ghost" size="sm" disabled={saving} onClick={onClose}>Cancel</Button>
+                    <Button variant="outline" size="sm" disabled={saving} onClick={onClose}>Cancel</Button>
                     <Button size="sm" disabled={saving} onClick={() => void save()}>
                         {saving ? <Spinner size="sm" className="mr-1" /> : null} Save
                     </Button>
@@ -447,9 +449,9 @@ export function BlobImage({ src, alt }: { src: string; alt: string }) {
                 hash: parsed.hash,
                 ...(name ? { suggestedName: name } : {}),
             })
-            if (res.saved) toast('Saved', 'success')
+            if (res.saved) toast.success('Saved')
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not download', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not download')
         } finally {
             setSaving(false)
         }
@@ -542,9 +544,9 @@ function ExternalImage({ src, alt }: { src: string; alt: string }) {
         setSaving(true)
         try {
             const res = await window.ipc.invoke('spaces:saveImageUrl', { url: src })
-            if (res.saved) toast('Saved', 'success')
+            if (res.saved) toast.success('Saved')
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not download', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not download')
         } finally {
             setSaving(false)
         }
@@ -676,10 +678,10 @@ const CHIP_CLASS = 'rounded-xs px-[3px] py-px font-medium bg-[var(--stream-menti
 function MentionChip({ memberId, broadcast, fallback }: { memberId?: string; broadcast?: 'here' | 'rowboat'; fallback: string }) {
     const names = useMemberNames()
     const { selfId } = useSpaceProfiles()
-    const label = broadcast ? `@${broadcast}` : `@${(memberId !== undefined ? names.get(memberId) : undefined) ?? fallback.replace(/^@/, '')}`
+    const label = broadcast ? `@${broadcast === 'rowboat' ? LOCAL_AGENT_HANDLE : broadcast}` : `@${(memberId !== undefined ? names.get(memberId) : undefined) ?? fallback.replace(/^@/, '')}`
     const addressesMe = broadcast === 'here' || (!!selfId && memberId === selfId)
     const chip = addressesMe ? 'rounded-xs px-[3px] py-px font-medium bg-[var(--stream-you-wash)] text-[var(--stream-you-ink)]' : CHIP_CLASS
-    // @here and @rowboat address the room and your agent — no profile to open.
+    // @here and @rowboat-local address the room and your agent — no profile to open.
     if (broadcast || memberId === undefined || !names.has(memberId)) {
         return <strong className={chip}>{label}</strong>
     }
@@ -744,35 +746,6 @@ function PersonLinkChip({ orgAddress, memberId, fallback }: { orgAddress: string
         <Pressable type="button" onClick={() => nav.onOpenDirect?.(orgId, memberId)} title="Message them" className={cn(CHIP_CLASS, 'cursor-pointer hover:brightness-95 dark:hover:brightness-110')}>
             {name}
         </Pressable>
-    )
-}
-
-/** The contract's link to a message ("Copy link"): a chip that jumps to it, in this space or another the reader is in. */
-function MessageLinkChip({ orgAddress, spaceId, messageId, children }: { orgAddress: string; spaceId: string; messageId: string; children?: ReactNode }) {
-    const refs = useContext(SpaceRefsContext)
-    const nav = useContext(SpaceNavContext)
-    const orgId = refs && onServer(orgAddress, refs.orgAddress) && spaceId === refs.spaceId ? refs.orgId : (nav?.resolveSpace?.(orgAddress, spaceId) ?? null)
-    const label = plainLabel(children)
-    const text = label && !/^https:\/\//.test(label) ? label : 'message'
-    if (!orgId || !nav?.onOpenMessage) {
-        return (
-            <span title="Not available to you" className="inline-flex max-w-full items-baseline gap-1 align-baseline text-muted-foreground underline decoration-dotted underline-offset-2">
-                <MessageSquare className="size-3 shrink-0 self-center" />
-                <span className="truncate">{text}</span>
-            </span>
-        )
-    }
-    return (
-        <TextButton
-            type="button"
-            variant="stream"
-            onClick={() => nav.onOpenMessage?.(orgId, spaceId, messageId)}
-            tooltip="Go to message"
-            className="inline-flex max-w-full items-baseline gap-1 align-baseline"
-        >
-            <MessageSquare className="size-3 shrink-0 self-center" />
-            <span className="truncate">{text}</span>
-        </TextButton>
     )
 }
 
@@ -871,20 +844,20 @@ function SpaceAnchor({ href, title, children }: ComponentProps<'a'>) {
     const mentionId = parseSpaceMemberAppUrl(url)
     if (mentionId !== null) return <MentionChip memberId={mentionId} fallback={plainLabel(children) ?? mentionId} />
     if (url === HERE_APP_URL) return <MentionChip broadcast="here" fallback="@here" />
-    if (url === ROWBOAT_APP_URL) return <MentionChip broadcast="rowboat" fallback="@rowboat" />
+    if (url === ROWBOAT_APP_URL) return <MentionChip broadcast="rowboat" fallback={`@${LOCAL_AGENT_HANDLE}`} />
     const spaceRefId = parseSpaceRefAppUrl(url)
     if (spaceRefId !== null) return <SpaceChip spaceId={spaceRefId} fallback={plainLabel(children) ?? spaceRefId} />
     const person = parseMemberWireUrl(url)
     if (person) return <PersonLinkChip orgAddress={person.orgAddress} memberId={person.memberId} fallback={plainLabel(children) ?? person.memberId} />
     const messageLink = parseMessageWireUrl(url)
-    if (messageLink) return <MessageLinkChip {...messageLink}>{children}</MessageLinkChip>
+    if (messageLink) return <MessageLinkChip {...messageLink} label={plainLabel(children)}>{children}</MessageLinkChip>
     const spaceWire = parseSpaceWireUrl(url)
     if (spaceWire) return <SpaceChip spaceId={spaceWire.spaceId} orgAddress={spaceWire.orgAddress} fallback={plainLabel(children) ?? spaceWire.spaceId} />
     // An invite link pasted into a message joins from right here — no browser
     // round trip through the org's landing page.
     if (isInviteUrl(url)) {
         return (
-            <TextButton type="button" variant="stream" onClick={() => openServerDialog({ kind: 'join', inviteUrl: url })} tooltip="Join with this invite" className="inline-flex max-w-full items-baseline gap-1 align-baseline">
+            <TextButton type="button" variant="link" onClick={() => openServerDialog({ kind: 'join', inviteUrl: url })} tooltip="Join with this invite" className="inline-flex max-w-full items-baseline gap-1 align-baseline">
                 <span className="truncate">{children}</span>
             </TextButton>
         )
@@ -964,8 +937,11 @@ export const SpaceMarkdown = memo(function SpaceMarkdown({ body, className }: { 
                 {/* Chat line breaks are newlines on the wire (both composers
                     write them that way), so a single newline inside a
                     paragraph has to render as one — remarkBreaks, same as
-                    every other typed-message surface. */}
-                <Streamdown className="space-markdown-body" components={spaceComponents} remarkPlugins={userMessageRemarkPlugins}>{text}</Streamdown>
+                    every other typed-message surface.
+                    Static (2026-12-12): a space's messages arrive whole, and
+                    streaming mode's first commit is empty, its text landing
+                    in a later transition — a thread opened with blank rows. */}
+                <Streamdown mode="static" className="space-markdown-body" components={spaceComponents} remarkPlugins={userMessageRemarkPlugins}>{text}</Streamdown>
             </MessageImageGallery>
         </div>
     )
@@ -985,13 +961,13 @@ export function AttachmentColumn({ src, onDismiss, onSaved }: { src: string; onD
         try {
             await window.ipc.invoke('spaces:saveBlob', { ...parsed, suggestedName: name })
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not download', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not download')
         } finally { setDownloading(false) }
     }
     return (
         <section aria-label="Attachment preview" className="flex min-h-0 min-w-0 flex-1 flex-col">
             <PaneHeader size="split" className="gap-2 px-3 text-sm text-muted-foreground">
-                <span className="min-w-0 flex-1 truncate font-mono text-foreground/80" title={name}>{name}</span>
+                <span className="min-w-0 flex-1 truncate font-mono text-ink-secondary" title={name}>{name}</span>
                 <Button type="button" variant="ghost" size="xs" disabled={!writable} onClick={() => setSaveOpen(true)} className="shrink-0"><FilePlus2 /> Save to space files</Button>
                 <Button type="button" variant="ghost" size="xs" disabled={downloading} onClick={() => void download()} className="shrink-0"><FileDown /> Download</Button>
                 <IconButton type="button" label="Close attachment preview" size="sm" onClick={onDismiss}><X /></IconButton>

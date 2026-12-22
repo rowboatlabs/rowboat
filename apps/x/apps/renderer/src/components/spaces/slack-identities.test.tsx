@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { spaces } from '@x/shared'
 
 vi.mock('@/hooks/use-space-members', () => ({ applyProfileUpdate: vi.fn() }))
-vi.mock('@/lib/toast', () => ({ toast: vi.fn() }))
+vi.mock('@/components/kit/toast', () => import('@/test/toast'))
 
 import { EditProfile } from './edit-profile'
 import { SlackIdentities } from './slack-identities'

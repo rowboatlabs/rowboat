@@ -12,7 +12,7 @@ let tmpDir: string;
 let workspaceDir: string;
 
 beforeEach(async () => {
-  tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "rowboat-workspace-test-"));
+  tmpDir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "rowboat-workspace-test-")));
   workspaceDir = path.join(tmpDir, "workspace");
   await fs.mkdir(workspaceDir, { recursive: true });
   process.env.ROWBOAT_WORKDIR = workspaceDir;

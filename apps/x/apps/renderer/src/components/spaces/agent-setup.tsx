@@ -3,12 +3,14 @@ import { Check, Copy, ExternalLink, Hash, Plug, Plus } from 'lucide-react'
 import { refreshMembers } from '@/hooks/use-space-members'
 import type { OrgWithSpaces } from '@/hooks/use-spaces'
 import type { AgentSetup, Logo, SetupStep, SetupValue } from '@/lib/agent-kinds'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { Segmented } from '@/components/kit/segmented'
 import { Button, TextButton } from '@/components/kit/button'
 import { Count } from '@/components/kit/badge'
 import { cn } from '@/lib/utils'
 import { Spinner } from '@/components/kit/page'
+import { WakeUrlForm } from '@/components/spaces/agent-wake-url'
+import { WATCH_CONNECTION } from '@/lib/agent-signal'
 
 // How to connect an agent with a new key (Harbor spec §8 Connectors,
 // 2026-09-30): the body of the Agents dialog's Connect screen. It renders the
@@ -56,7 +58,7 @@ function CopyButton({ text, label }: { text: string; label: string }) {
                         setCopied(true)
                         setTimeout(() => setCopied(false), 1500)
                     },
-                    () => toast('Could not copy', 'error'),
+                    () => toast.error('Could not copy'),
                 )
             }
         >
@@ -153,9 +155,9 @@ function AddToSpaces({ org, agentId, agentName }: { org: OrgWithSpaces; agentId:
             await window.ipc.invoke('spaces:addMembers', { orgId: org.id, spaceId, memberIds: [agentId] })
             refreshMembers(org.id, spaceId, { force: true })
             setInSpaces((prev) => ({ agentId, ids: new Set([...(prev?.agentId === agentId ? prev.ids : []), spaceId]) }))
-            toast(`Added ${agentName} to #${spaceName}`, 'success')
+            toast.success(`Added ${agentName} to #${spaceName}`)
         } catch (err) {
-            toast(err instanceof Error ? err.message : `Could not add ${agentName}`, 'error')
+            toast.error(err instanceof Error ? err.message : `Could not add ${agentName}`)
         } finally {
             setAdding(null)
         }
@@ -221,6 +223,22 @@ export function ConnectAgent({ org, setup: kind, agentKind, agentInstance, agent
     canAddToSpaces?: boolean
 }) {
     const wantsHome = kind.wantsHomeChannel === true
+    // A Muse's setup message names its signal (2026-12-17): the address is its owner's to read, made on first read.
+    const wantsSignal = kind.connection === WATCH_CONNECTION
+    const [signal, setSignal] = useState<{ agentId: string; url: string | null } | null>(null)
+    const signalReady = !wantsSignal || signal?.agentId === agentId
+    useEffect(() => {
+        if (!wantsSignal) return
+        let live = true
+        window.ipc.invoke('spaces:getAgentSignal', { orgId: org.id, agentId }).then(
+            ({ signal: s }) => live && setSignal({ agentId, url: s.url }),
+            // Not its owner: the message shows where the address goes.
+            () => live && setSignal({ agentId, url: null }),
+        )
+        return () => {
+            live = false
+        }
+    }, [wantsSignal, org.id, agentId])
     // The home channel is the owner's DM with the agent; a result counts only for the agent it was opened for.
     const [home, setHome] = useState<{ agentId: string; spaceId: string | null } | null>(null)
     const homeReady = !wantsHome || home?.agentId === agentId
@@ -239,7 +257,7 @@ export function ConnectAgent({ org, setup: kind, agentKind, agentInstance, agent
         }
     }, [wantsHome, org.id, agentId])
 
-    if (!homeReady) {
+    if (!homeReady || !signalReady) {
         return (
             <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
                 <Spinner size="sm" /> Preparing the {kind.label} setup…
@@ -247,7 +265,7 @@ export function ConnectAgent({ org, setup: kind, agentKind, agentInstance, agent
         )
     }
 
-    const routes = kind.setup({ orgUrl: org.baseUrl, agentKey, ...(agentKind ? { kind: agentKind } : {}), ...(agentInstance ? { instance: agentInstance } : {}), ...(home?.spaceId ? { homeChannel: home.spaceId } : {}) })
+    const routes = kind.setup({ orgUrl: org.baseUrl, agentKey, ...(agentKind ? { kind: agentKind } : {}), ...(agentInstance ? { instance: agentInstance } : {}), ...(home?.spaceId ? { homeChannel: home.spaceId } : {}), ...(signal?.url ? { signalUrl: signal.url } : {}) })
     const route = routes.find((r) => r.id === routeId) ?? routes[0]!
     return (
         <div className="flex min-w-0 flex-col gap-3">
@@ -259,6 +277,8 @@ export function ConnectAgent({ org, setup: kind, agentKind, agentInstance, agent
                 {route.steps.map((step, i) => (
                     <Step key={`${route.id}-${i}`} n={i + 1} title={step.title} {...(step.note ? { note: step.note } : {})} {...(step.link ? { link: step.link } : {})}>
                         <StepBody step={step} />
+                        {/* Filled in here, so setup finishes before the dialog closes (2026-12-15). */}
+                        {step.wakeForm && <WakeUrlForm orgId={org.id} agentId={agentId} canEdit onSaved={() => undefined} />}
                     </Step>
                 ))}
                 {canAddToSpaces && (

@@ -1,34 +1,35 @@
-import { parseOrgUrl } from '@x/shared/dist/spaces.js'
-import { isDirectImageUrl } from '@/components/spaces/space-markdown'
-
 // Which links in a message body get an unfurl card (link-preview-card.tsx
-// renders them). Every https link qualifies by default — the fetch runs
-// host-side with a cache and size cap; the click-through trust gate in
-// space-markdown is a separate concern and untouched by this.
+// renders them). Since 2026-12-20 the rule is the protocol's (link-preview.ts
+// previewUrls), because Harbor fetches a message's cards when it is posted and
+// must ask the same question; this module keeps the composer's half and the
+// title cleanup.
+export { MAX_UNFURLS, previewUrls } from '@x/shared/dist/spaces.js'
 
-export const MAX_UNFURLS = 3
+/** The body with each of `urls` written `[url](<url>)`, so it sends with no preview. */
+export function withoutPreviews(body: string, urls: readonly string[]): string {
+    let out = body
+    for (const url of urls) {
+        const esc = url.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+        const marked = `[${url}](<${url}>)`
+        out = out
+            .replace(new RegExp(`\\[${esc}\\]\\(${esc}\\)|<${esc}>`, 'g'), () => marked)
+            .replace(new RegExp(`(^|[^<(\\[\\w/])${esc}(?![\\w/>\\]])`, 'g'), (_, lead: string) => lead + marked)
+    }
+    return out
+}
 
 /**
- * The message's links worth a card, in order: skips code (fences and inline),
- * image embeds, direct image links (those already render as images), and org
- * links (a space, file, message, or person renders as a chip — and the org's
- * hand-off page would only ever unfurl as "Open in Rowboat").
+ * The title as Slack would show it (2026-12-12): a page's own title often ends
+ * with the site's name, which the line above already says. GitHub's PR and
+ * issue titles become "#N Title"; X's "Name (@handle) on X" loses "on X".
  */
-export function previewUrls(body: string, orgAddresses: readonly string[] = []): string[] {
-    const stripped = body
-        .replace(/```[\s\S]*?```/g, ' ')
-        .replace(/`[^`\n]*`/g, ' ')
-        .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
-    const found: string[] = []
-    for (const m of stripped.matchAll(/https:\/\/[^\s<>)"'\]]+/g)) {
-        const url = m[0]!.replace(/[.,;:!?]+$/, '')
-        if (isDirectImageUrl(url)) continue
-        const link = parseOrgUrl(url)
-        // Every HTTPS homepage matches the org-root grammar. Only a known
-        // org address identifies its hand-off page; other homepages unfurl.
-        if (link && (link.kind !== 'org' || orgAddresses.includes(link.orgAddress))) continue
-        if (!found.includes(url)) found.push(url)
-        if (found.length >= MAX_UNFURLS) break
+export function cleanTitle(title: string, site: string): string {
+    const gh = /^(.*?) by \S+ · (?:Pull Request|Issue|Discussion) #(\d+) · \S+$/.exec(title)
+    if (gh) return `#${gh[2]} ${gh[1]}`
+    let out = title.replace(/ on (?:X|Twitter)$/, '')
+    for (const sep of [' · ', ' | ', ' - ', ' — ', ' – ']) {
+        const at = out.lastIndexOf(sep)
+        if (at > 0 && out.slice(at + sep.length).trim().toLowerCase() === site.trim().toLowerCase()) out = out.slice(0, at)
     }
-    return found
+    return out.trim() || title
 }

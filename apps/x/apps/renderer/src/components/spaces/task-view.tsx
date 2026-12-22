@@ -5,14 +5,14 @@ import { Button, IconButton, TextButton } from '@/components/kit/button'
 import { Card } from '@/components/kit/card'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/kit/dropdown-menu'
 import { Input } from '@/components/kit/input'
-import { EmptyState, PaneHeader, SectionTitle, Spinner } from '@/components/kit/page'
+import { EmptyState, ErrorState, LoadingState, PaneHeader, SectionTitle, Spinner } from '@/components/kit/page'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/kit/select'
 import { Textarea } from '@/components/kit/textarea'
 import { Composer } from '@/components/spaces/composer'
 import { MESSAGE_PROSE } from '@/components/spaces/message-prose'
 import { SpaceMarkdown } from '@/components/spaces/space-markdown'
 import { nameIn, reopenChange, useTaskMoves } from '@/components/spaces/task-actions'
-import { TaskHolds, TaskStatusPill, useTakeTask } from '@/components/spaces/task-card'
+import { TaskHolds, TaskStatusGlyph, TaskStatusPill, useTakeTask } from '@/components/spaces/task-card'
 import { NewTaskDialog } from '@/components/spaces/task-dialog'
 import { MemberPicker, TaskRefPicker } from '@/components/spaces/task-pickers'
 import { useSpaceLive } from '@/hooks/use-spaces'
@@ -22,8 +22,9 @@ import {
     TASK_STATUSES, TASK_STATUS_LABEL, createTask, loadTask, noteTasks, taskActions, taskRefKey, useKnownTask, useTaskRefs,
     type TaskChange, type TaskDraft,
 } from '@/lib/spaces-tasks'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { cn } from '@/lib/utils'
+import { Reveal } from '@/components/kit/reveal'
 
 // One task, opened from its card (2026-12-01, "pods, org charts and tasks";
 // harbor spec §7 Tasks): what is wanted, who has it, who checks it, what it
@@ -58,7 +59,7 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 
 const day = (iso: string): string => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
 
-export function TaskView({ orgId, space, spaceLabel, members, selfMemberId, selfIsAdmin = false, writable, taskId, tasks, onBack, onOpenTask, renderThread }: {
+export function TaskView({ orgId, space, spaceLabel, members, selfMemberId, selfIsAdmin = false, writable, taskId, tasks, placement = 'page', threadFills = true, onBack, onOpenTask, renderThread }: {
     orgId: string
     space: spaces.Space
     spaceLabel: string
@@ -69,6 +70,11 @@ export function TaskView({ orgId, space, spaceLabel, members, selfMemberId, self
     taskId: string
     /** The space's tasks, for the pickers. */
     tasks: readonly Task[]
+    /** `page` fills the pane, with Tasks as the way back; `sheet` sits beside the board (2026-12-13), with a close button. */
+    placement?: 'page' | 'sheet'
+    /** False where `renderThread` draws a link to the thread and not the thread (the Activity page's sheet, 2026-12-20): the task keeps the room. */
+    threadFills?: boolean
+    /** Back to all the tasks: the way back from a page, the close of a sheet. */
     onBack: () => void
     /** Opens a task this one names, in this space or another. */
     onOpenTask: (ref: spaces.TaskRef) => void
@@ -110,10 +116,15 @@ export function TaskView({ orgId, space, spaceLabel, members, selfMemberId, self
     const { chart } = useChart(orgId, false)
 
     if (!task) {
+        const back = <Button variant="outline" size="sm" onClick={onBack}>{placement === 'sheet' ? 'Close' : <><ArrowLeft className="size-3.5" />All tasks</>}</Button>
         return (
-            <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-8 text-base text-muted-foreground">
-                {missing ? <p role="alert">{missing === 'no such task' ? 'This task is not here, or you cannot read it.' : missing}</p> : <Spinner size="md" label="Loading" />}
-                <Button variant="outline" size="sm" onClick={onBack}><ArrowLeft className="size-3.5" />All tasks</Button>
+            // The kit's states, in the middle of the pane (2026-12-10, "pages look the same").
+            <div className="flex min-h-0 flex-1 flex-col justify-center">
+                {missing === 'no such task'
+                    ? <ErrorState align="center" title="This task is not here, or you cannot read it" action={back} />
+                    : missing
+                        ? <ErrorState align="center" title="Could not open the task" action={back}>{missing}</ErrorState>
+                        : <><LoadingState align="center" /><div className="flex justify-center">{back}</div></>}
             </div>
         )
     }
@@ -151,7 +162,7 @@ export function TaskView({ orgId, space, spaceLabel, members, selfMemberId, self
     }
     const createPart = async (draft: TaskDraft) => {
         const written = await createTask(orgId, space.id, draft)
-        toast(written.message ? `Task created · posted in ${spaceLabel}` : 'Task created', 'success')
+        toast.success(written.message ? `Task created · posted in ${spaceLabel}` : 'Task created')
         load()
     }
     /** The first message about a task with no thread: addressed to the task, so Harbor starts its thread with the card. */
@@ -161,7 +172,7 @@ export function TaskView({ orgId, space, spaceLabel, members, selfMemberId, self
             // The `task` event brings the thread too; this draws it without waiting.
             if (message.threadRoot) noteTasks(orgId, [{ ...task, threadRoot: message.threadRoot }])
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not post the message', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not post the message')
             throw err
         }
     }
@@ -171,9 +182,10 @@ export function TaskView({ orgId, space, spaceLabel, members, selfMemberId, self
     return (
         <div data-task-view={task.id} className="@container flex min-h-0 flex-1 flex-col">
             <PaneHeader size="split" className="gap-2">
-                <Button variant="ghost" size="xs" onClick={onBack} aria-label="All tasks"><ArrowLeft className="size-3.5" />Tasks</Button>
-                <span className="text-sm text-muted-foreground">in {spaceLabel}</span>
+                {placement === 'page' && <Button variant="ghost" size="xs" onClick={onBack} aria-label="All tasks"><ArrowLeft className="size-3.5" />Tasks</Button>}
+                <span className="text-sm text-muted-foreground">{placement === 'sheet' ? `Task in ${spaceLabel}` : `in ${spaceLabel}`}</span>
                 {saving && <Spinner size="sm" label="Saving" className="text-muted-foreground" />}
+                {placement === 'sheet' && <IconButton label="Close" tooltip="Close (Esc)" className="ml-auto" onClick={onBack}><X /></IconButton>}
             </PaneHeader>
 
             {/* The task beside its thread from 940px of pane (2026-12-01, the UI pass; it was 1100px): a 1280px window leaves the pane
@@ -198,32 +210,44 @@ export function TaskView({ orgId, space, spaceLabel, members, selfMemberId, self
                                     <SelectContent>
                                         {TASK_STATUSES.map((status) => (
                                             <SelectItem key={status} value={status}>
-                                                <span className="inline-flex items-center gap-2"><span aria-hidden="true" className="space-task-dot" data-status={status} />{TASK_STATUS_LABEL[status]}</span>
+                                                <span className="inline-flex items-center gap-2"><TaskStatusGlyph status={status} />{TASK_STATUS_LABEL[status]}</span>
                                             </SelectItem>
                                         ))}
                                     </SelectContent>
                                 </Select>
                             ) : <TaskStatusPill status={task.status} />}
-                            {writable && <>
-                                {can.take && <Button size="sm" disabled={taking === task.id} onClick={() => void take(task)}>Take</Button>}
-                                {can.approve && <Button size="sm" onClick={() => moves.ask('done', task)}>Approve</Button>}
-                                {can.sendBack && <Button size="sm" variant="outline" onClick={() => moves.ask('send_back', task)}>Send back</Button>}
-                                {can.sendForReview && <Button size="sm" variant="outline" onClick={() => moves.ask('review', task)}>Send for review</Button>}
-                                {can.markDone && <Button size="sm" variant="outline" onClick={() => moves.ask('done', task)}>Mark done</Button>}
-                                {can.handOn && <Button size="sm" variant="outline" onClick={() => moves.ask('hand_on', task)}>Hand on</Button>}
-                                {can.block && <Button size="sm" variant="outline" onClick={() => moves.ask('block', task)}>Mark blocked</Button>}
-                                {can.reopen && <Button size="sm" variant="outline" onClick={() => void write(reopenChange(task))}>Reopen</Button>}
-                                {can.cancel && (
-                                    <DropdownMenu>
-                                        <DropdownMenuTrigger asChild>
-                                            <IconButton size="lg" label="More task actions"><MoreHorizontal /></IconButton>
-                                        </DropdownMenuTrigger>
-                                        <DropdownMenuContent align="start">
-                                            <DropdownMenuItem onSelect={() => moves.ask('cancel', task)}>Cancel task…</DropdownMenuItem>
-                                        </DropdownMenuContent>
-                                    </DropdownMenu>
-                                )}
-                            </>}
+                            {writable && (() => {
+                                // At most two moves as buttons (2026-12-13, the calmer Tasks tab): the next ones, in this order;
+                                // the rest, and Cancel, wait behind ⋯. Which a member sees is still Harbor's rules (taskActions).
+                                type Move = { label: string; primary?: boolean; run: () => void; busy?: boolean }
+                                const all = ([
+                                    can.take && { label: 'Take', primary: true, run: () => void take(task), busy: taking === task.id },
+                                    can.approve && { label: 'Approve', primary: true, run: () => moves.ask('done', task) },
+                                    can.sendBack && { label: 'Send back', run: () => moves.ask('send_back', task) },
+                                    // With a reviewer named, review is the way to done; without one, done is.
+                                    ...(task.reviewer
+                                        ? [can.sendForReview && { label: 'Send for review', run: () => moves.ask('review', task) }, can.markDone && { label: 'Mark done', run: () => moves.ask('done', task) }]
+                                        : [can.markDone && { label: 'Mark done', run: () => moves.ask('done', task) }, can.sendForReview && { label: 'Send for review', run: () => moves.ask('review', task) }]),
+                                    can.reopen && { label: 'Reopen', run: () => void write(reopenChange(task)) },
+                                    can.handOn && { label: 'Hand on', run: () => moves.ask('hand_on', task) },
+                                    can.block && { label: 'Mark blocked', run: () => moves.ask('block', task) },
+                                ] as Array<Move | false>).filter((m): m is Move => m !== false)
+                                const [shown, rest] = [all.slice(0, 2), all.slice(2)]
+                                return <>
+                                    {shown.map((m) => <Button key={m.label} size="sm" variant={m.primary ? 'default' : 'outline'} disabled={m.busy} onClick={m.run}>{m.label}</Button>)}
+                                    {(rest.length > 0 || can.cancel) && (
+                                        <DropdownMenu>
+                                            <DropdownMenuTrigger asChild>
+                                                <IconButton size="lg" label="More task actions"><MoreHorizontal /></IconButton>
+                                            </DropdownMenuTrigger>
+                                            <DropdownMenuContent align="start">
+                                                {rest.map((m) => <DropdownMenuItem key={m.label} onSelect={m.run}>{m.label}{m.label === 'Hand on' || m.label === 'Mark blocked' ? '…' : ''}</DropdownMenuItem>)}
+                                                {can.cancel && <DropdownMenuItem onSelect={() => moves.ask('cancel', task)}>Cancel task…</DropdownMenuItem>}
+                                            </DropdownMenuContent>
+                                        </DropdownMenu>
+                                    )}
+                                </>
+                            })()}
                         </div>
 
                         {refused && (
@@ -292,7 +316,7 @@ export function TaskView({ orgId, space, spaceLabel, members, selfMemberId, self
                                     <Textarea autoFocus aria-label="Description" value={describing} rows={5} maxLength={10000} placeholder="What does done look like?" onChange={(e) => setDescribing(e.target.value)} />
                                     <div className="flex gap-2">
                                         <Button type="submit" size="sm" disabled={saving}>Save</Button>
-                                        <Button type="button" variant="ghost" size="sm" onClick={() => setDescribing(null)}>Cancel</Button>
+                                        <Button type="button" variant="outline" size="sm" onClick={() => setDescribing(null)}>Cancel</Button>
                                     </div>
                                 </form>
                             ) : task.description ? (
@@ -314,12 +338,14 @@ export function TaskView({ orgId, space, spaceLabel, members, selfMemberId, self
                             {task.outputs.length > 0 && (
                                 <ul aria-label="Outputs" className="flex flex-col">
                                     {task.outputs.map((o, at) => (
-                                        <li key={`${o.url}/${at}`} className="group flex min-h-8 items-center gap-2 text-sm">
+                                        <li data-reveal-host="" key={`${o.url}/${at}`} className="flex min-h-8 items-center gap-2 text-sm">
                                             <ExternalLink aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
-                                            <a href={o.url} target="_blank" rel="noreferrer" title={o.url} className="min-w-0 truncate font-medium text-[var(--stream-link)] hover:underline">{o.title}</a>
+                                            <a href={o.url} target="_blank" rel="noreferrer" title={o.url} className="min-w-0 truncate font-medium text-link hover:underline">{o.title}</a>
                                             {writable && (
-                                                <IconButton type="button" label={`Remove ${o.title}`} variant="destructive-ghost" size="sm" className="ml-auto shrink-0 opacity-0 focus-visible:opacity-100 group-hover:opacity-100"
-                                                    onClick={() => void write({ outputs: task.outputs.filter((_, i) => i !== at) })}><X /></IconButton>
+                                                <Reveal asChild>
+                                                    <IconButton type="button" label={`Remove ${o.title}`} variant="destructive-ghost" size="sm" className="ml-auto shrink-0"
+                                                        onClick={() => void write({ outputs: task.outputs.filter((_, i) => i !== at) })}><X /></IconButton>
+                                                </Reveal>
                                             )}
                                         </li>
                                     ))}
@@ -330,7 +356,7 @@ export function TaskView({ orgId, space, spaceLabel, members, selfMemberId, self
                                     <Input autoFocus aria-label="Output title" value={output.title} maxLength={200} placeholder="Title" size="md" className="w-44" onChange={(e) => setOutput({ ...output, title: e.target.value })} />
                                     <Input aria-label="Output link" type="url" value={output.url} maxLength={2000} placeholder="https://…" size="md" className="min-w-48 flex-1" onChange={(e) => setOutput({ ...output, url: e.target.value })} />
                                     <Button type="submit" size="sm" disabled={!output.url.trim() || saving}>Add</Button>
-                                    <Button type="button" variant="ghost" size="sm" onClick={() => setOutput(null)}>Cancel</Button>
+                                    <Button type="button" variant="outline" size="sm" onClick={() => setOutput(null)}>Cancel</Button>
                                 </form>
                             )}
                         </Section>
@@ -358,7 +384,7 @@ export function TaskView({ orgId, space, spaceLabel, members, selfMemberId, self
                     </div>
                 </div>
 
-                <section aria-label="Task thread" className={cn('flex min-h-0 flex-col border-t border-border @[940px]:w-[400px] @[940px]:flex-none @[940px]:border-l @[940px]:border-t-0 @[1200px]:w-[440px]', task.threadRoot ? 'flex-1' : 'shrink-0 @[940px]:justify-end')}>
+                <section aria-label="Task thread" className={cn('flex min-h-0 flex-col border-t border-border @[940px]:w-[400px] @[940px]:flex-none @[940px]:border-l @[940px]:border-t-0 @[1200px]:w-[440px]', task.threadRoot && threadFills ? 'flex-1' : 'shrink-0 @[940px]:justify-end')}>
                     {task.threadRoot ? renderThread(task.threadRoot, task.id) : writable ? (
                         <div>
                             <EmptyState align="center" title="No thread yet">The first message about this task starts it, with the task’s card.</EmptyState>

@@ -10,7 +10,11 @@ import { TerminalScreen } from '@/components/spaces/agent-terminal'
 import { ChatGptSignIn } from '@/components/spaces/agent-sign-in'
 import { AccessChoice } from '@/components/spaces/agent-access'
 import { ConnectAgent, CopyField } from '@/components/spaces/agent-setup'
-import { AgentTabs, ConfirmButton, Empty, Sections, FormCard, Row, Rows, ScreenHeader, Tag, type AgentTab } from '@/components/spaces/agent-tabs'
+import { WakeUrlForm } from '@/components/spaces/agent-wake-url'
+import { WEBHOOK_CONNECTION } from '@/lib/agent-wake'
+import { WATCH_CONNECTION } from '@/lib/agent-signal'
+import { MuseConnection } from '@/components/spaces/agent-signal'
+import { AgentTabs, ConfirmButton, Sections, FormCard, Row, Rows, ScreenHeader, Tag, type AgentTab } from '@/components/spaces/agent-tabs'
 import { refreshAgentCapabilities } from '@/hooks/use-space-invocations'
 import { refreshOrgRoster, useOrgRoster } from '@/hooks/use-space-members'
 import { LocalAgentSection } from '@/components/spaces/local-agent'
@@ -18,8 +22,8 @@ import { PersonalitySection } from '@/components/spaces/agent-personality'
 import { SuperAgentSection } from '@/components/spaces/agent-super'
 import type { OrgWithSpaces } from '@/hooks/use-spaces'
 import { BUILT_IN_CONNECTION, LLM_PROVIDER_INFO, LLM_PROVIDERS_FOR_KIND, LOCAL_CONNECTION, PLATFORMS, setupFor } from '@/lib/agent-kinds'
-import { toast } from '@/lib/toast'
-import { SectionTitle, Spinner } from '@/components/kit/page'
+import { toast } from '@/components/kit/toast'
+import { EmptyState, SectionTitle, Spinner } from '@/components/kit/page'
 
 // One agent's page in the Agents dialog (2026-10-01; tabs 2026-10-27): a rail
 // of tabs down the left, one per job. Overview has its keys and the defaults
@@ -88,6 +92,10 @@ export function AgentPage({ org, listing, isAdmin, onChanged }: {
     const isLocal = agent.agentConnection === LOCAL_CONNECTION
     const roster = useOrgRoster(org.id, [])
     const ownerName = roster.find((m) => m.id === agent.ownerId)?.displayName ?? 'its owner'
+    // Woken by a webhook its owner adds (Grok Bot, 2026-12-15); its key's last use is the last time it answered.
+    const wakes = agent.agentConnection === WEBHOOK_CONNECTION
+    const lastUsed = live.map((k) => k.lastUsedAt).filter((t): t is string => Boolean(t)).sort().at(-1)
+    const lastAnswered = lastUsed ? when(lastUsed) : undefined
 
     const newKey = async () => {
         if (busy) return
@@ -99,7 +107,7 @@ export function AgentPage({ org, listing, isAdmin, onChanged }: {
             // The key is shown once, in the setup steps.
             if (!hosting) setTab('setup')
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not create a key', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not create a key')
         } finally {
             setBusy(false)
         }
@@ -110,10 +118,10 @@ export function AgentPage({ org, listing, isAdmin, onChanged }: {
         setBusy(true)
         try {
             await window.ipc.invoke('spaces:revokeAgentKey', { orgId: org.id, agentId: agent.id, keyId })
-            toast('Key revoked', 'success')
+            toast.success('Key revoked')
             await onChanged()
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not revoke the key', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not revoke the key')
         } finally {
             setBusy(false)
         }
@@ -144,6 +152,13 @@ export function AgentPage({ org, listing, isAdmin, onChanged }: {
             // One section style, divided by hairlines (2026-11-13): every heading the same size, every gap the same.
             content: (
                 <Sections>
+                    {/* Not ready is said where it can't be missed (2026-12-15, Harshvardhan's review). */}
+                    {wakes && !credential && (
+                        <Card role="status" tone="warning" size="sm" className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                            <span>Setup isn’t finished. Mentions fail until {mine ? 'you add' : `${ownerName} adds`} the Grok webhook.</span>
+                            {mine && <Button size="sm" variant="outline" onClick={() => document.getElementById(`wake-${agent.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })}>Finish setup</Button>}
+                        </Card>
+                    )}
                     {hosting && <HostingOverview orgId={org.id} agent={agent} hosting={hosting} canManage={canManage} state={hostingState} onChanged={onChanged} />}
                     {/* Keyed on the saved values: a save elsewhere resets the form to them. */}
                     {agent.ownerId && <PersonalitySection key={`${agent.title ?? ''}|${agent.instructions ?? ''}`} orgId={org.id} agent={agent} canEdit={mine} onSaved={onChanged} />}
@@ -152,6 +167,15 @@ export function AgentPage({ org, listing, isAdmin, onChanged }: {
                     {agent.ownerId && <SuperAgentSection orgId={org.id} agent={agent} isAdmin={isAdmin} ownerName={ownerName} onChanged={onChanged} />}
                     {isLocal && (
                         <ScreenHeader title="Who can use it" note={`Personal: it runs on ${mine ? 'your' : `${ownerName}’s`} computer, so only ${mine ? 'you' : ownerName} can mention it or DM it. Everyone sees it and its replies.`} />
+                    )}
+                    {/* A Muse's connection (2026-12-17): can it talk to Rowboat, can Rowboat reach it. */}
+                    {agent.agentConnection === WATCH_CONNECTION && <MuseConnection orgId={org.id} agentId={agent.id} lastSignedIn={lastUsed} mine={mine} />}
+                    {/* A Grok Bot's webhook (2026-12-15): its own section, the one to finish setup in. */}
+                    {wakes && (
+                        <div id={`wake-${agent.id}`} className="flex flex-col gap-2">
+                            <ScreenHeader title="Grok webhook" note="Rowboat calls your Grok routine here whenever someone mentions this agent." />
+                            <WakeUrlForm orgId={org.id} agentId={agent.id} credential={credential} canEdit={mine} lastAnswered={lastAnswered} onSaved={onChanged} />
+                        </div>
                     )}
                     <div className="flex flex-col gap-2">
                         <ScreenHeader
@@ -172,7 +196,7 @@ export function AgentPage({ org, listing, isAdmin, onChanged }: {
                             }
                         />
                         {live.length === 0 ? (
-                            <Empty>No active keys.</Empty>
+                            <EmptyState size="sm" title="No active keys" />
                         ) : (
                             <Rows label="Keys">
                                 {live.map((k) => (
@@ -180,12 +204,12 @@ export function AgentPage({ org, listing, isAdmin, onChanged }: {
                                         <span className="min-w-0 flex-1 truncate text-muted-foreground">
                                             Key made {when(k.createdAt)} · last used {when(k.lastUsedAt)}
                                         </span>
-                                        {canManage && <ConfirmButton look="text" label="Revoke" confirmLabel="Confirm revoke" busy={busy} onConfirm={() => void revoke(k.id)} />}
+                                        {canManage && <ConfirmButton look="text" label="Revoke" question="Revoke this key?" description="Anything using it stops working at once." busy={busy} onConfirm={() => void revoke(k.id)} />}
                                     </Row>
                                 ))}
                             </Rows>
                         )}
-                        {credential && !hosting && <CredentialRow orgId={org.id} agent={agent} credential={credential} canReplace={mine} onReplaced={onChanged} />}
+                        {credential && !hosting && !wakes && <CredentialRow orgId={org.id} agent={agent} credential={credential} canReplace={mine} onReplaced={onChanged} />}
                         {agent.agentInstance && !hosting && (
                             <p className="text-xs text-muted-foreground">
                                 {PLATFORMS[agent.agentConnection ?? '']?.label ?? 'Platform'} instance {agent.agentInstance}: this agent is that instance, and stays on it.
@@ -235,7 +259,7 @@ export function AgentPage({ org, listing, isAdmin, onChanged }: {
                   const found = await window.ipc.invoke('spaces:checkHostingSignIn', { orgId: org.id, agentId: agent.id })
                   if (found.signedIn) {
                       hostingState.setSpend(undefined)
-                      toast(onPlan ? `${agent.displayName}'s ChatGPT sign-in is confirmed and its setup applied again` : `${agent.displayName} now runs on your ChatGPT plan`, 'success')
+                      toast.success(onPlan ? `${agent.displayName}'s ChatGPT sign-in is confirmed and its setup applied again` : `${agent.displayName} now runs on your ChatGPT plan`)
                       await onChanged()
                   }
                   return found.signedIn
@@ -267,9 +291,9 @@ function AccessSection({ orgId, agent, canSwitch, onChanged }: { orgId: string; 
             // Pickers read the roster: someone else's personal agent leaves them, a channel one comes back.
             refreshOrgRoster(orgId)
             await onChanged()
-            toast(next ? `${agent.displayName} is now personal` : `${agent.displayName} is now a channel agent`, 'success')
+            toast.success(next ? `${agent.displayName} is now personal` : `${agent.displayName} is now a channel agent`)
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not change who can use it', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not change who can use it')
         } finally {
             setBusy(false)
         }
@@ -416,10 +440,10 @@ function FundingBlock({ orgId, agent, hosting, state, canManage, onChanged }: {
             setApiKey('')
             setEditing(false)
             state.setSpend(undefined)
-            toast(`${agent.displayName} now runs on your ${info.label} key`, 'success')
+            toast.success(`${agent.displayName} now runs on your ${info.label} key`)
             await onChanged()
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not save the key', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not save the key')
         } finally {
             setBusy(false)
         }
@@ -435,7 +459,7 @@ function FundingBlock({ orgId, agent, hosting, state, canManage, onChanged }: {
             onSignedIn={async (wasOnPlan) => {
                 state.setSpend(undefined)
                 // Already on the plan: Harbor set the VM up again all the same, so a newer setup reaches it.
-                toast(wasOnPlan ? `${agent.displayName}'s ChatGPT sign-in is confirmed and its setup applied again` : `${agent.displayName} now runs on your ChatGPT plan`, 'success')
+                toast.success(wasOnPlan ? `${agent.displayName}'s ChatGPT sign-in is confirmed and its setup applied again` : `${agent.displayName} now runs on your ChatGPT plan`)
                 await onChanged()
             }}
         />
@@ -460,7 +484,7 @@ function FundingBlock({ orgId, agent, hosting, state, canManage, onChanged }: {
                     {busy && <Spinner size="sm" />}
                     Use this key
                 </Button>
-                <Button type="button" size="sm" variant="ghost" onClick={() => (setEditing(false), setApiKey(''))}>
+                <Button type="button" size="sm" variant="outline" onClick={() => (setEditing(false), setApiKey(''))}>
                     Cancel
                 </Button>
             </div>
@@ -563,15 +587,15 @@ function SignOutButton({ orgId, agent, onChanged }: { orgId: string; agent: spac
         setBusy(true)
         try {
             await window.ipc.invoke('spaces:revokeHostingSignIn', { orgId, agentId: agent.id })
-            toast(`${agent.displayName} is signed out of ChatGPT`, 'success')
+            toast.success(`${agent.displayName} is signed out of ChatGPT`)
             await onChanged()
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not sign out', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not sign out')
         } finally {
             setBusy(false)
         }
     }
-    return <ConfirmButton label="Sign out" confirmLabel="Confirm sign out" busy={busy} onConfirm={() => void signOut()} />
+    return <ConfirmButton label="Sign out" question={`Sign ${agent.displayName} out of ChatGPT?`} description="It answers nothing until it has an API key or is signed in again." busy={busy} onConfirm={() => void signOut()} />
 }
 
 /**
@@ -605,9 +629,9 @@ function DefaultsSection({ orgId, agent, canEdit }: { orgId: string; agent: spac
             const { defaults } = await window.ipc.invoke('spaces:setAgentOptionDefaults', { orgId, agentId: agent.id, defaults: next })
             setState({ ...state, defaults })
             void refreshAgentCapabilities(orgId, agent.id)
-            toast('Default saved', 'success')
+            toast.success('Default saved')
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not save the default', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not save the default')
         } finally {
             setSaving(false)
         }
@@ -679,10 +703,10 @@ function AlertsScreen({ org, agent, hook, note, canSet, url, onUrl, onChanged }:
         try {
             await window.ipc.invoke('spaces:clearAgentHook', { orgId: org.id, agentId: agent.id })
             onUrl(null)
-            toast('Alerts turned off', 'success')
+            toast.success('Alerts turned off')
             await onChanged()
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not turn alerts off', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not turn alerts off')
         } finally {
             setClearing(false)
         }
@@ -698,7 +722,7 @@ function AlertsScreen({ org, agent, hook, note, canSet, url, onUrl, onChanged }:
             onUrl(result.url)
             await onChanged()
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not set up alerts', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not set up alerts')
         } finally {
             setBusy(false)
         }
@@ -732,7 +756,7 @@ function AlertsScreen({ org, agent, hook, note, canSet, url, onUrl, onChanged }:
                         {busy && <Spinner size="xs" />}
                         {hook ? 'New address' : 'Get address'}
                     </Button>
-                    {hook && <ConfirmButton label="Turn alerts off" confirmLabel="Confirm turn off" busy={clearing} onConfirm={() => void clear()} />}
+                    {hook && <ConfirmButton label="Turn alerts off" question="Turn alerts off?" description="The address stops working. A new one can be made later." busy={clearing} onConfirm={() => void clear()} />}
                 </div>
             )}
         </>
@@ -759,7 +783,7 @@ export function CredentialRow({ orgId, agent, credential, canReplace, onReplaced
             await window.ipc.invoke('spaces:setAgentCredential', { orgId, agentId: agent.id, secret: secret.trim() })
             setEditing(false)
             setSecret('')
-            toast(`${platform} key replaced`, 'success')
+            toast.success(`${platform} key replaced`)
             await onReplaced()
         } catch (err) {
             setError(err instanceof Error ? err.message : `Could not replace the ${platform} key`)
@@ -801,7 +825,7 @@ export function CredentialRow({ orgId, agent, credential, canReplace, onReplaced
                         {saving && <Spinner size="xs" />}
                         Save
                     </Button>
-                    <Button type="button" size="sm" variant="ghost" onClick={() => (setEditing(false), setSecret(''), setError(null))}>
+                    <Button type="button" size="sm" variant="outline" onClick={() => (setEditing(false), setSecret(''), setError(null))}>
                         Cancel
                     </Button>
                 </form>

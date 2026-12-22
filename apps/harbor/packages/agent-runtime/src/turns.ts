@@ -1300,7 +1300,10 @@ export function deriveTurnStatus(state: TurnState): TurnStatus {
     return "idle";
 }
 
-function toolResultContent(result: z.infer<typeof ToolResult>): string {
+// A tool result as the model reads it: a string as it is, anything else as
+// JSON. Exported for read_tool_result (runtime/tool-results.ts, 2026-12-17),
+// which pages this same text.
+export function toolResultContent(result: z.infer<typeof ToolResult>): string {
     const output = result.result.output;
     return typeof output === "string" ? output : JSON.stringify(output);
 }

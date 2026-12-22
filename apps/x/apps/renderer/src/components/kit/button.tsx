@@ -48,10 +48,13 @@ const buttonVariants = cva(
                 secondary: 'bg-secondary text-secondary-foreground hover:bg-secondary/80',
                 outline: 'border border-input bg-background text-foreground hover:bg-accent hover:text-accent-foreground aria-pressed:bg-selected aria-pressed:text-foreground aria-checked:bg-selected aria-checked:text-foreground',
                 ghost: 'font-normal text-ink-secondary hover:bg-accent hover:text-foreground aria-pressed:bg-selected aria-pressed:text-foreground aria-checked:bg-selected aria-checked:text-foreground data-[state=open]:bg-accent',
-                destructive: 'bg-destructive text-on-color hover:bg-destructive/90',
+                // Opaque on hover (2026-12-21): a 90%-alpha red let the sidebar's rows show through its unread pill.
+                destructive: 'bg-destructive text-on-color hover:bg-[color-mix(in_srgb,var(--destructive)_90%,var(--background))]',
                 'destructive-ghost': 'font-normal text-destructive hover:bg-destructive/10',
                 // Floats over content that scrolls under it: a "jump to latest" pill.
-                overlay: 'bg-raised text-foreground shadow-md hover:bg-accent',
+                // Its hover mixes the accent tint into the raised fill (2026-12-21): bg-accent alone is
+                // translucent, so the pill went see-through over whatever scrolls under it.
+                overlay: 'bg-raised text-foreground shadow-md hover:bg-[color-mix(in_srgb,var(--foreground)_6%,var(--raised))]',
             },
             size: {
                 xs: 'h-6 gap-1 px-2 text-sm has-[>svg]:px-1.5 [&_svg:not([class*="size-"])]:size-3',
@@ -97,6 +100,8 @@ const iconButtonVariants = cva(
                 overlay: 'bg-background/90 text-muted-foreground shadow-sm ring-1 ring-border hover:text-foreground',
             },
             size: {
+                // The × in a link preview's corner (2026-12-12, "make the x button a bit small" in rowboat).
+                '2xs': 'size-4 rounded-xs [&_svg:not([class*="size-"])]:size-2.5',
                 xs: 'size-5 rounded-xs [&_svg:not([class*="size-"])]:size-3',
                 sm: 'size-6 rounded-md [&_svg:not([class*="size-"])]:size-3.5',
                 md: 'size-7 rounded-md [&_svg:not([class*="size-"])]:size-4',
@@ -138,10 +143,12 @@ const textButtonVariants = cva(
         variants: {
             variant: {
                 link: 'text-link hover:underline underline-offset-4',
-                stream: 'text-[var(--stream-link)] hover:underline underline-offset-4',
                 muted: 'text-muted-foreground hover:text-foreground',
                 destructive: 'text-destructive hover:underline underline-offset-4',
                 inherit: 'hover:underline underline-offset-4',
+                // A breadcrumb's part (2026-12-20, Files polish in rowboat): a quiet pill
+                // that lights on hover, as Linear's crumbs do, rather than an underline.
+                crumb: 'rounded-md px-1.5 py-0.5 text-muted-foreground hover:bg-muted hover:text-foreground',
             },
         },
         defaultVariants: { variant: 'link' },

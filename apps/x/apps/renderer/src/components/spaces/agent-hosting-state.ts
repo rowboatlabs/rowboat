@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { spaces } from '@x/shared'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 
 // What the agent page knows about a managed agent's VM (2026-10-27), shared
 // by the tabs that show it and the Danger zone that deletes from it. The
@@ -11,7 +11,7 @@ import { toast } from '@/lib/toast'
 export const HOME: Record<string, string> = { hermes: '/opt/data', codex: '/data', 'claude-code': '/data' }
 
 export function fail(err: unknown, fallback: string) {
-    toast(err instanceof Error ? err.message : fallback, 'error')
+    toast.error(err instanceof Error ? err.message : fallback)
 }
 
 /** What the page knows about the VM, shared by the tabs that show it and the Danger zone that deletes from it. */

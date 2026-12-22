@@ -85,7 +85,7 @@ export function AccessChoice({ personal, onChange, disabled, note, className }: 
                         onClick={() => o.value !== personal && onChange(o.value)}
                         className={cn(
                             'flex min-w-0 flex-col items-start rounded-lg border px-2.5 py-2 text-left disabled:opacity-60',
-                            o.value === personal ? 'border-foreground/50 bg-accent' : 'border-border hover:bg-accent/50',
+                            o.value === personal ? 'border-foreground/50 bg-accent' : 'border-border hover:bg-accent',
                         )}
                     >
                         <span className="text-sm font-medium text-foreground">{o.label}</span>

@@ -1,17 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
-import type { HuddleLine, HuddleLiveTask } from '@x/shared/dist/huddle.js'
+import type { HuddleLine, HuddleTeamMember } from '@x/shared/dist/huddle.js'
 import { liveHistory, liveInstructions, liveOpener, withNames } from '@x/spaces-client/dist/huddle-live.js'
 import { callState } from '@x/spaces-client/dist/huddle-tools.js'
-import { HuddleStage, type HuddleStatusName } from '@/components/spaces/huddle-stage'
+import { HuddleStage, type HuddleStartedItem, type HuddleStatusName } from '@/components/spaces/huddle-stage'
 import { useHuddleLive, type LiveServerEvent } from '@/hooks/use-huddle-live'
-import { answerLine, named, useHuddleWork, type HuddleAnswer, type HuddleCheck } from '@/hooks/use-huddle-work'
-import { dueNudge, NUDGE_QUIET_MS } from '@/lib/huddle-quick'
-import { HUDDLE_MAX_MS } from '@/lib/huddle-voice'
+import { answerLine, useHuddleWork, type HuddleAnswer, type HuddleCheck } from '@/hooks/use-huddle-work'
+import { dueNudge, NUDGE_QUIET_MS } from '@x/spaces-client/dist/huddle-quick.js'
+import { HUDDLE_MAX_MS } from '@x/spaces-client/dist/huddle-voice.js'
 import { LatencyMeter, latencyText } from '@/lib/huddle-latency'
-import { LiveTranscript } from '@/lib/huddle-live-lines'
-import { asksSomething, quickResult } from '@/lib/huddle-live-results'
+import { LiveTranscript } from '@x/spaces-client/dist/huddle-live-lines.js'
+import { asksSomething, quickResult } from '@x/spaces-client/dist/huddle-live-results.js'
 import { humanizeModelError } from '@/lib/billing-error'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
+import { waitUntil } from '@/lib/wait-until'
 
 // A huddle on GPT-Live (2026-12-02, exp/huddles-gpt-live, docs/huddles.md):
 // the same call as huddle-call.tsx, with OpenAI's GPT-Live as the voice. It
@@ -20,7 +21,7 @@ import { toast } from '@/lib/toast'
 // When it needs something done it hands it over with no words attached; the
 // backend turn (core's huddleTurn with `backend`) reads the transcript, does
 // it with the same tools, and its result goes back for GPT-Live to say. The
-// task list and the questions to the agent are the classic call's own
+// questions to the agent are the classic call's own
 // (hooks/use-huddle-work.ts). Answers from the agent are told at a pause, as
 // in the classic call.
 
@@ -37,6 +38,10 @@ const VOICE_LOUD = 0.06
 const STATE_SETTLE_MS = 1500
 // What the agent is doing on a question is told at most this often.
 const DOING_EVERY_MS = 8000
+// Ending by voice (2026-12-10): the goodbye starts within this long, and is over after this much quiet.
+const GOODBYE_START_MS = 5000
+const GOODBYE_QUIET_MS = 900
+const GOODBYE_MAX_MS = 12000
 // GPT-Live-1.1's active rate, for the log's cost line.
 const DOLLARS_PER_MINUTE = 0.05
 // A dropped call is started again this many times in a row, waiting a little longer each time.
@@ -51,7 +56,7 @@ const median = (xs: readonly number[]) => {
     return s.length > 0 ? `${s[Math.floor(s.length / 2)]}ms` : '–'
 }
 
-export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, keyterms, voice, onHangUp, endRef }: {
+export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, keyterms, voice, team, warm, onHangUp, endRef }: {
     orgId: string
     /** Where lookups look; absent, the backend has none. */
     spaceId?: string
@@ -62,8 +67,12 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, k
     keyterms?: readonly string[]
     /** The voice picked on the start screen; absent, the agent's default. Fixed for the call. */
     voice?: string
-    /** `dropped`: titles taken off the list, so they aren't suggested again. */
-    onHangUp: (lines: HuddleLine[], tasks: HuddleLiveTask[], dropped: string[]) => void
+    /** A call with the manager (exp/huddle-manager): the agents it asks and hands work to. */
+    team?: readonly HuddleTeamMember[]
+    /** False for someone else's agent: it isn't woken when the call starts. */
+    warm?: boolean
+    /** The words, and what the call started in the Space, for the wrap-up (2026-12-21). */
+    onHangUp: (lines: HuddleLine[], items?: HuddleStartedItem[]) => void
     /** Set to this call's hang-up, for the window to end the call when it closes. */
     endRef?: MutableRefObject<(() => void) | null>
 }) {
@@ -97,7 +106,7 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, k
     // Each GPT-Live call counts its own seconds; a dropped one's are added here.
     const billedBeforeRef = useRef(0)
     // Handovers run one at a time: GPT-Live can hand the same request over twice (seen 2026-12-02),
-    // and the second then sees the first's task on the list instead of adding it again.
+    // and the second is then told what the first did (`done` in the turn), so nothing is posted twice.
     const queueRef = useRef<Promise<void>>(Promise.resolve())
     // A dropped connection is a new GPT-Live call with the conversation so far (2026-12-02):
     // which call this is, where its timeline starts on ours, and what waits to be told once it is up.
@@ -111,7 +120,7 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, k
     // Handovers being worked on, by turn: which handover, when it came, and whether a quick result was told (phase 2).
     const activeRef = useRef(new Map<string, { handover: { id: string; gen: number }; at: number; told: boolean }>())
     // Told once, at the start: GPT-Live's instructions can't change during a call.
-    const instructions = useMemo(() => liveInstructions(agentName, briefing, keyterms), [agentName, briefing, keyterms])
+    const instructions = useMemo(() => liveInstructions(agentName, briefing, keyterms, !!team?.length), [agentName, briefing, keyterms, team])
     const backendBriefing = useMemo(() => withNames(briefing, keyterms), [briefing, keyterms])
 
     const syncLines = useCallback(() => {
@@ -139,15 +148,28 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, k
         const now = Date.now()
         if (!check.doing || now - (doingSentRef.current.get(check.id) ?? 0) < DOING_EVERY_MS) return
         doingSentRef.current.set(check.id, now)
-        tell('thinking', `The full agent is still checking "${check.question}" (${Math.round((now - check.askedAt) / 1000)}s so far); right now: ${check.doing}.`)
-    }, [tell])
+        tell('thinking', `${team ? check.agent.name : 'The full agent'} is still checking "${check.question}" (${Math.round((now - check.askedAt) / 1000)}s so far); right now: ${check.doing}.`)
+    }, [tell, team])
     // An answer is known to the voice the moment it comes back, and kept in the transcript then, so a
     // "has it got back yet?" before the pause gets the answer rather than "still working" (2026-12-03,
     // the user: "the coding agent came back with an answer, but the voice agent couldn't pick it up").
     // It is still said out loud at the next pause.
     const answerArrivedRef = useRef<(a: HuddleAnswer) => void>(() => {})
-    const work = useHuddleWork({ orgId, agentId, agentName, linesRef, endedRef, onAnswer: (a) => answerArrivedRef.current(a), onDoing })
-    const { turnState, onEvent: onToolEvent, stopAll, tasksRef, droppedRef, checksRef } = work
+    const hangUpRef = useRef<() => void>(() => {})
+    // A yes to ending the call: the goodbye is said, then it hangs up (2026-12-10).
+    const endingRef = useRef(false)
+    const onEndCall = useCallback(() => {
+        if (endingRef.current || endedRef.current) return
+        endingRef.current = true
+        const at = Date.now()
+        void (async () => {
+            await waitUntil(() => lastSaidRef.current > at, GOODBYE_START_MS)
+            await waitUntil(() => Date.now() - lastSaidRef.current >= GOODBYE_QUIET_MS, GOODBYE_MAX_MS - (Date.now() - at))
+            hangUpRef.current()
+        })()
+    }, [])
+    const work = useHuddleWork({ orgId, ...(spaceId ? { spaceId } : {}), agentId, agentName, ...(team ? { team } : {}), ...(warm === false ? { warm } : {}), linesRef, endedRef, onAnswer: (a) => answerArrivedRef.current(a), onDoing, onEndCall })
+    const { turnState, onEvent: onToolEvent, stopAll, checksRef } = work
 
     /** A handover: work out what was asked, do it, and send back what to say. */
     const handOver = useCallback(async (id: string, offsetMs: number) => {
@@ -187,7 +209,7 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, k
             if (endedRef.current) return
             const why = err instanceof Error ? humanizeModelError(err.message) : 'it failed'
             tell('commentary', `That didn't work: ${why}. Say so in a few words; don't guess.`, handover)
-            if (!failedRef.current) toast(why, 'error')
+            if (!failedRef.current) toast.error(why)
             failedRef.current = true
         } finally {
             release()
@@ -202,14 +224,13 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, k
     // What a handover's tool did, the moment it is done, rather than after the turn has put it into words.
     useEffect(() => window.ipc.on('huddle:tool', ({ turnId, event }) => {
         const active = activeRef.current.get(turnId)
-        const line = active ? quickResult(event) : null
+        const line = active ? quickResult(event, (id) => team?.find((m) => m.id === id)?.name) : null
         if (!active || !line || endedRef.current) return
         if (!active.told) resultMsRef.current.push(Date.now() - active.at)
         active.told = true
         tell('commentary', line, active.handover)
-    }), [tell])
+    }), [tell, team])
 
-    const hangUpRef = useRef<() => void>(() => {})
     const reconnectRef = useRef<(why: string) => void>(() => {})
     const onEvent = useCallback((event: LiveServerEvent) => {
         // Usage counts even after hanging up: the final figure comes with the close.
@@ -252,7 +273,7 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, k
                 // Not asked for by us (we were not hanging up): GPT-Live ended it.
                 const reason = String(event.reason ?? '')
                 if (reason === 'connection_lost') return reconnectRef.current('the voice connection was lost')
-                toast(reason === 'expired' ? 'The huddle reached its time limit' : reason === 'content' ? 'The huddle ended: a safety filter stopped it' : 'The huddle ended', 'info')
+                toast(reason === 'expired' ? 'The huddle reached its time limit' : reason === 'content' ? 'The huddle ended: a safety filter stopped it' : 'The huddle ended')
                 hangUpRef.current()
                 return
             }
@@ -271,7 +292,7 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, k
         onLost: (why, retry) => {
             if (endedRef.current) return
             if (retry) return reconnectRef.current(why)
-            toast(`The huddle ended: ${why}`, 'error')
+            toast.error(`The huddle ended: ${why}`)
             hangUpRef.current()
         },
         // Rowboat's gateway ends a call when credits run out or at its time limit, and says why first.
@@ -280,7 +301,8 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, k
         onGatewayEnd: (reason, final) => {
             if (endedRef.current) return
             if (reason === 'credits' || reason === 'time_limit') {
-                toast(reason === 'credits' ? 'You’re out of Rowboat credits, so the huddle ended. Add credits to keep going.' : 'Huddles end at 30 minutes', reason === 'credits' ? 'error' : 'info')
+                if (reason === 'credits') toast.error('You’re out of Rowboat credits, so the huddle ended. Add credits to keep going.')
+                else toast('Huddles end at 30 minutes')
                 hangUpRef.current()
             } else if (reason === 'restart' || (reason === 'connection_lost' && final)) {
                 liveRef.current?.drop()
@@ -296,7 +318,7 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, k
     const reconnect = useCallback((why: string) => {
         if (endedRef.current) return
         if (triesRef.current >= MAX_TRIES) {
-            toast(`The huddle ended: ${why}`, 'error')
+            toast.error(`The huddle ended: ${why}`)
             hangUpRef.current()
             return
         }
@@ -315,7 +337,7 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, k
             void startLive(instructions, history).then((r) => {
                 if (endedRef.current || r.result === 'ok' || r.result === 'stopped') return
                 if (r.result === 'failed') return reconnectRef.current(r.error)
-                toast('The huddle ended: the microphone was turned off', 'error')
+                toast.error('The huddle ended: the microphone was turned off')
                 hangUpRef.current()
             })
         }, RETRY_MS * tries)
@@ -325,7 +347,7 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, k
     const hangUp = useCallback(() => {
         if (endedRef.current) return
         endedRef.current = true
-        for (const turnId of turnsRef.current) void window.ipc.invoke('huddle:cancelTurn', { turnId }).catch(() => {})
+        for (const turnId of turnsRef.current) void window.ipc.invoke('huddle:cancelTurn', { turnId }).catch(() => { /* Best effort: a turn not cancelled ends on its own */ })
         stopAll()
         // Its final usage comes with the close, so the log waits for it.
         void stopLive().then(() => logLive({
@@ -337,8 +359,9 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, k
             reconnects: reconnectsRef.current,
         }))
         // Answers are in the transcript from the moment they came back, told or not.
-        onHangUp(transcriptRef.current.final(), named(tasksRef.current), droppedRef.current.map((d) => d.title))
-    }, [stopLive, onHangUp, stopAll, tasksRef, droppedRef])
+        onHangUp(transcriptRef.current.final(), work.itemsRef.current)
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [stopLive, onHangUp, stopAll])
     useEffect(() => {
         hangUpRef.current = hangUp
         if (endRef) endRef.current = hangUp
@@ -350,9 +373,9 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, k
         void window.ipc.invoke('huddle:warm', null).catch(() => {})
         void live.start(instructions).then((r) => {
             if (cancelled || r.result === 'stopped' || r.result === 'ok') return
-            toast(r.result === 'failed' ? r.error : 'Allow the microphone to start a huddle', 'error')
+            toast.error(r.result === 'failed' ? r.error : 'Allow the microphone to start a huddle')
             endedRef.current = true
-            onHangUp([], [], [])
+            onHangUp([])
         })
         return () => { cancelled = true }
         // Start once, when the call opens.
@@ -384,8 +407,8 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, k
             transcriptRef.current.addAnswer(answerLine(a).text, timelineMsRef.current)
             syncLines()
             tell('thinking', a.state === 'failed'
-                ? `The full agent couldn't check "${a.question}": ${a.text}. It is no longer working on it. You'll be asked to tell them at a pause; if they ask before then, tell them.`
-                : `The full agent has answered "${a.question}": ${a.text}\nIt is no longer working on it. You'll be asked to tell them at a pause; if they ask before then, tell them this.`)
+                ? `${a.from ?? 'The full agent'} couldn't check "${a.question}": ${a.text}. It is no longer working on it. You'll be asked to tell them at a pause; if they ask before then, tell them.`
+                : `${a.from ?? 'The full agent'} has answered "${a.question}": ${a.text}\nIt is no longer working on it. You'll be asked to tell them at a pause; if they ask before then, tell them this.`)
             answersRef.current.push({ ...a, at: Date.now() })
         }
     }, [syncLines, tell])
@@ -402,8 +425,8 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, k
                 if (speakingRef.current || quiet < PAUSE_MS) return
                 for (const a of answersRef.current.splice(0)) {
                     tell('commentary', a.state === 'failed'
-                        ? `The full agent couldn't check "${a.question}": ${a.text}. Tell them in a sentence, unless you just did.`
-                        : `Answer from the full agent to "${a.question}": ${a.text}\nTell them the gist in a sentence or two, unless you just did.`)
+                        ? `${a.from ?? 'The full agent'} couldn't check "${a.question}": ${a.text}. Tell them in a sentence, unless you just did.`
+                        : `Answer from ${a.from ?? 'the full agent'} to "${a.question}": ${a.text}\nTell them the gist in a sentence or two, unless you just did.`)
                     toldMsRef.current.push(now - a.at)
                 }
                 return
@@ -412,23 +435,23 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, k
             if (!check || speakingRef.current || quiet < NUDGE_QUIET_MS) return
             if (!dueNudge(check.askedAt, check.nudges, now)) return
             check.nudges++
-            tell('commentary', `The full agent is still checking "${check.question}" (${Math.round((now - check.askedAt) / 1000)}s so far)${check.doing ? `; right now: ${check.doing}` : ''}. Tell them in a few words that it's still on it.`)
+            tell('commentary', `${team ? check.agent.name : 'The full agent'} is still checking "${check.question}" (${Math.round((now - check.askedAt) / 1000)}s so far)${check.doing ? `; right now: ${check.doing}` : ''}. Tell them in a few words that it's still on it.`)
         }, 250)
         return () => clearInterval(timer)
-    }, [started, tell, checksRef])
+    }, [started, tell, checksRef, team])
 
-    // The list and what is out, as they stand, so it can answer "what's on the list?" without a handover.
+    // What was done and what is out, as they stand, so it can answer about them without a handover.
     const stateTold = useRef('')
     useEffect(() => {
         if (!started) return
         const timer = setTimeout(() => {
-            const state = callState(turnState(Date.now())) || 'The task list is empty and no questions are out.'
+            const state = callState(turnState(Date.now())) || 'No questions are out.'
             if (state === stateTold.current) return
             stateTold.current = state
             tell('thinking', `Call state now: ${state}`)
         }, STATE_SETTLE_MS)
         return () => clearTimeout(timer)
-    }, [started, work.tasks, work.dropped, work.checks, turnState, tell])
+    }, [started, work.checks, work.notes, turnState, tell])
 
     useEffect(() => {
         if (!started) return
@@ -437,7 +460,7 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, k
             const ms = Date.now() - at
             setElapsed(ms)
             if (ms >= HUDDLE_MAX_MS) {
-                toast('Huddles end at 30 minutes', 'info')
+                toast('Huddles end at 30 minutes')
                 hangUpRef.current()
             }
         }, 1000)
@@ -472,10 +495,8 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, k
             interim=""
             saying=""
             checks={work.checks}
+            items={work.items}
             answered={work.answered}
-            tasks={work.tasks}
-            dropped={work.dropped}
-            taskActions={work.taskActions}
             level={level}
             onStop={work.stopCheck}
             onOpenThread={work.openThread}
@@ -483,15 +504,6 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, k
             onHangUp={hangUp}
         />
     )
-}
-
-/** Resolves when `ok` holds, checked every 50 ms, or after `ms` at most. */
-function waitUntil(ok: () => boolean, ms: number): Promise<void> {
-    const until = Date.now() + ms
-    return new Promise((resolve) => {
-        const tick = () => (ok() || Date.now() >= until ? resolve() : void setTimeout(tick, 50))
-        tick()
-    })
 }
 
 /** The call's delays and cost, for measuring against the classic voice: numbers only, never what was said. */

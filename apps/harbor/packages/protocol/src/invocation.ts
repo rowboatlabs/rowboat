@@ -102,6 +102,18 @@ export const Invocation = z.object({
      * channel, which may be shared with another company.
      */
     slack: z.object({ channelName: z.string(), shared: z.boolean() }).optional(),
+    /**
+     * When the agent is a visitor here (2026-12-18, Membership.visitingFrom):
+     * the space it is the agent of. `reports` says that space reports to
+     * this one (2026-12-19: an agent added to a space by hand visits it and
+     * reports nothing there), and then `reportsTo` is the agent its reports
+     * go to here, when there is one.
+     */
+    visiting: z.object({
+      home: z.object({ spaceId: SpaceId, name: z.string() }),
+      reports: z.boolean(),
+      reportsTo: MemberId.optional(),
+    }).optional(),
   }),
   /** Agent hand-offs that led here: 0 for a person's mention. Harbor refuses past its limit. */
   depth: z.number().int().nonnegative(),

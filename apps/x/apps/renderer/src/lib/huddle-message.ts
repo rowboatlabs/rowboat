@@ -1,4 +1,6 @@
 import type { spaces } from '@x/shared'
+import { HUDDLE_RECAP_HEADINGS } from '@x/shared/dist/huddle-tasks.js'
+import { isHuddleWarm, isHuddleWarmReply } from '@x/spaces-client/dist/huddle-ask.js'
 import { isHuddleSession } from '@/lib/huddle-session'
 
 // A huddle's messages read back into their parts (2026-12-01), so the app can
@@ -6,17 +8,14 @@ import { isHuddleSession } from '@/lib/huddle-session'
 // Anything that isn't exactly what was posted (it was edited) reads as null
 // and stays text, so a card never leaves out what someone wrote.
 
-/** The summary's headings, and what the card calls them. */
-export const HUDDLE_RECAP_HEADINGS = [
-    { key: 'done', heading: 'Done since last time', label: 'Done' },
-    { key: 'broken', heading: 'Still broken', label: 'Still broken' },
-    { key: 'asked', heading: 'Asked for', label: 'Asked for' },
-] as const
+/** The summary's headings, and what the card calls them: shared with the phone since 2026-12-12. */
+export { HUDDLE_RECAP_HEADINGS }
 
 export type HuddleRecap = { agentName: string; sections: Array<{ label: string; lines: string[] }> }
 export type HuddleQuestion = { agentId: string; question: string; said: Array<{ who: 'me' | 'agent'; text: string }> }
 
-export type HuddleCardContent = { kind: 'recap'; recap: HuddleRecap } | { kind: 'question'; question: HuddleQuestion }
+/** `started`: the message that wakes the agent (2026-12-20). */
+export type HuddleCardContent = { kind: 'started' } | { kind: 'recap'; recap: HuddleRecap } | { kind: 'question'; question: HuddleQuestion }
 
 /** The summary that starts a huddle's thread (lib/huddle-post.ts, huddleRootBody). */
 export function parseHuddleRecap(message: Pick<spaces.Message, 'body' | 'session'>): HuddleRecap | null {
@@ -32,6 +31,42 @@ export function parseHuddleRecap(message: Pick<spaces.Message, 'body' | 'session
         sections.push({ label, lines: items.map((l) => l.slice(2)) })
     }
     return { agentName, sections }
+}
+
+/**
+ * The members a summary names (2026-12-20, group huddles): "Atlas, Nova and Sparta" is three. The text names
+ * them and nothing else, so they are found by name, and a name may itself hold an "and". Who can't be
+ * found (renamed since, the manager) stands under the name.
+ */
+export function huddleRecapAgents(agentName: string, memberNames: ReadonlyMap<string, string>): Array<{ id: string; name: string }> {
+    const members = [...memberNames].map(([id, name]) => ({ id, name })).filter((m) => m.name)
+    const exact = members.find((m) => m.name === agentName)
+    if (exact) return [exact]
+    const read = (text: string): Array<{ id: string; name: string }> | null => {
+        for (const m of members) {
+            if (text === m.name) return [m]
+            const joint = [', ', ' and '].find((j) => text.startsWith(m.name + j))
+            const rest = joint && read(text.slice(m.name.length + joint.length))
+            if (rest) return [m, ...rest]
+        }
+        return null
+    }
+    const all = read(agentName)
+    if (all) return all
+    const parts = agentName.split(/, | and /).map((name) => members.find((m) => m.name === name) ?? { id: name, name })
+    return parts.some((p) => memberNames.has(p.id)) ? parts : [{ id: agentName, name: agentName }]
+}
+
+type Said = Pick<spaces.Message, 'body' | 'author' | 'reactions'>
+
+/** An agent's "Ready." to the message that woke it, which there is nothing to read in (2026-12-20). One someone reacted to stays. */
+export function isHuddleReady(root: Said | null | undefined, reply: Said): boolean {
+    return !!root && isHuddleWarm(root.body) && reply.author.memberId !== root.author.memberId && !reply.reactions?.length && isHuddleWarmReply(reply.body)
+}
+
+/** A huddle nobody asked the agent anything in: its thread holds the agent's "Ready." and nothing else. */
+export function isHuddleQuiet(root: Pick<spaces.Message, 'body' | 'author' | 'replyCount' | 'replyAuthors'>): boolean {
+    return root.replyCount === 1 && isHuddleWarm(root.body) && !root.replyAuthors?.includes(root.author.memberId)
 }
 
 const QUESTION_RE = /^\[@[^\]]+\]\(#member:([^)]+)\) a question from our huddle\. Answer in a few plain sentences\.$/

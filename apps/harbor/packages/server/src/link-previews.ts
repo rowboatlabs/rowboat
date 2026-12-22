@@ -8,6 +8,7 @@ import {
   tweetOembedUrl,
   type LinkPreview,
 } from '@rowboat/spaces-protocol';
+import { imageDimensions, sniffMime } from './mime.js';
 
 // Link cards for the web app (api.ts linkPreview, 2026-12-09). The desktop
 // and the phone fetch pages themselves; a browser can't, so Harbor does it
@@ -20,6 +21,12 @@ import {
 const FETCH_TIMEOUT_MS = 8_000;
 const MAX_REDIRECTS = 5;
 const MAX_JSON_BYTES = 64 * 1024;
+/**
+ * How much of a card's image is read for its size (2026-12-20). PNG, GIF and
+ * WebP say it in their first 30 bytes; a JPEG's frame header follows its
+ * metadata segments, which a camera's EXIF can push past a few kilobytes.
+ */
+const MAX_IMAGE_HEAD_BYTES = 64 * 1024;
 const CACHE_TTL_MS = 30 * 60 * 1000;
 const CACHE_MAX = 500;
 const USER_AGENT = 'Mozilla/5.0 (compatible; Rowboat/1.0; link-preview)';
@@ -83,7 +90,10 @@ export interface FetchedPage {
 /** What turns a URL into a page (or null); tests replace it. */
 export type PageFetcher = (url: string, accept: string, maxBytes: number) => Promise<FetchedPage | null>;
 
-function fetchOnce(url: URL, accept: string, maxBytes: number, signal: AbortSignal): Promise<{ status: number; location?: string; contentType: string; body: string }> {
+/** What reads the first bytes of an image (or null); tests replace it. */
+export type ImageHeadFetcher = (url: string, maxBytes: number) => Promise<Uint8Array | null>;
+
+function fetchOnce(url: URL, accept: string, maxBytes: number, signal: AbortSignal): Promise<{ status: number; location?: string; contentType: string; body: Buffer }> {
   return new Promise((resolve, reject) => {
     const req = request(url, { method: 'GET', lookup: publicLookup, signal, headers: { accept, 'user-agent': USER_AGENT, 'accept-encoding': 'identity' } }, (res) => {
       const status = res.statusCode ?? 0;
@@ -91,17 +101,17 @@ function fetchOnce(url: URL, accept: string, maxBytes: number, signal: AbortSign
       const location = res.headers.location;
       if (status >= 300 && status < 400) {
         res.resume();
-        return resolve({ status, location, contentType, body: '' });
+        return resolve({ status, location, contentType, body: Buffer.alloc(0) });
       }
       const chunks: Buffer[] = [];
       let total = 0;
       res.on('data', (chunk: Buffer) => {
         chunks.push(chunk);
         total += chunk.length;
-        // og tags live in <head>: stop reading once the cap is reached.
+        // og tags live in <head>, an image's size in its header: stop reading once the cap is reached.
         if (total >= maxBytes) res.destroy();
       });
-      const done = () => resolve({ status, contentType, body: Buffer.concat(chunks).subarray(0, maxBytes).toString('utf8') });
+      const done = () => resolve({ status, contentType, body: Buffer.concat(chunks).subarray(0, maxBytes) });
       res.on('end', done);
       res.on('close', done);
       res.on('error', reject);
@@ -111,8 +121,8 @@ function fetchOnce(url: URL, accept: string, maxBytes: number, signal: AbortSign
   });
 }
 
-/** The network fetcher: https only, public addresses only, redirects followed by hand and each one checked. */
-export const fetchPublicPage: PageFetcher = async (raw, accept, maxBytes) => {
+/** https only, public addresses only, redirects followed by hand and each one checked. */
+async function fetchGuarded(raw: string, accept: string, maxBytes: number): Promise<{ url: string; contentType: string; body: Buffer } | null> {
   const signal = AbortSignal.timeout(FETCH_TIMEOUT_MS);
   let target = allowedTarget(raw);
   for (let hop = 0; target && hop <= MAX_REDIRECTS; hop++) {
@@ -125,13 +135,43 @@ export const fetchPublicPage: PageFetcher = async (raw, accept, maxBytes) => {
     return { url: target.href, contentType: res.contentType, body: res.body };
   }
   return null;
+}
+
+/** The network fetcher for pages. */
+export const fetchPublicPage: PageFetcher = async (raw, accept, maxBytes) => {
+  const res = await fetchGuarded(raw, accept, maxBytes);
+  return res && { url: res.url, contentType: res.contentType, body: res.body.toString('utf8') };
 };
 
-/** The card for one URL, through a fetcher: the page's own tags, then X's oEmbed for a tweet whose page reads as nothing. */
-export async function readPreview(url: string, fetchPage: PageFetcher): Promise<LinkPreview | null> {
+/** The network fetcher for an image's first bytes (2026-12-20): the same guard as a page, since a page names any address as its image. */
+export const fetchPublicImageHead: ImageHeadFetcher = async (raw, maxBytes) => {
+  const res = await fetchGuarded(raw, 'image/*', maxBytes);
+  return res ? new Uint8Array(res.body) : null;
+};
+
+/**
+ * A card with its image's size (2026-12-20): what the page declared, else read
+ * from the image's header bytes (PNG, JPEG, GIF, WebP; mime.ts, the same
+ * reading an upload gets). A card whose image can't be measured keeps it
+ * without a size: the client measures it as it always has.
+ */
+export async function withImageSize(preview: LinkPreview, fetchHead: ImageHeadFetcher): Promise<LinkPreview> {
+  if (!preview.imageUrl || (preview.imageWidth && preview.imageHeight)) return preview;
+  const head = await fetchHead(preview.imageUrl, MAX_IMAGE_HEAD_BYTES).catch(() => null);
+  const mime = head ? sniffMime(head) : undefined;
+  const dims = head && mime ? imageDimensions(head, mime) : undefined;
+  return dims ? { ...preview, imageWidth: dims.width, imageHeight: dims.height } : preview;
+}
+
+/**
+ * The card for one URL, through a fetcher: the page's own tags, then X's
+ * oEmbed for a tweet whose page reads as nothing. With `fetchHead`, a card's
+ * image is measured when the page didn't say its size.
+ */
+export async function readPreview(url: string, fetchPage: PageFetcher, fetchHead?: ImageHeadFetcher): Promise<LinkPreview | null> {
   const page = await fetchPage(url, 'text/html,application/xhtml+xml', LINK_PREVIEW_MAX_HTML_BYTES).catch(() => null);
   const fromPage = page && /text\/html|application\/xhtml/i.test(page.contentType) ? readLinkPreview(page.body, url, page.url) : null;
-  if (fromPage) return fromPage;
+  if (fromPage) return fetchHead ? withImageSize(fromPage, fetchHead) : fromPage;
   const oembed = tweetOembedUrl(url);
   if (!oembed) return null;
   const answer = await fetchPage(oembed, 'application/json', MAX_JSON_BYTES).catch(() => null);
@@ -147,7 +187,10 @@ export async function readPreview(url: string, fetchPage: PageFetcher): Promise<
 export class LinkPreviews {
   private readonly cache = new Map<string, { at: number; preview: Promise<LinkPreview | null> }>();
 
-  constructor(private readonly fetchPage: PageFetcher = fetchPublicPage) {}
+  constructor(
+    private readonly fetchPage: PageFetcher = fetchPublicPage,
+    private readonly fetchHead: ImageHeadFetcher = fetchPublicImageHead,
+  ) {}
 
   read(raw: string): Promise<LinkPreview | null> {
     const target = allowedTarget(raw);
@@ -160,7 +203,7 @@ export class LinkPreviews {
       const oldest = this.cache.keys().next().value;
       if (oldest !== undefined) this.cache.delete(oldest);
     }
-    const preview = readPreview(key, this.fetchPage).catch(() => null);
+    const preview = readPreview(key, this.fetchPage, this.fetchHead).catch(() => null);
     this.cache.delete(key);
     this.cache.set(key, { at: Date.now(), preview });
     return preview;

@@ -119,7 +119,7 @@ export function ApprovalCard({ approval, orgId, selfMemberId, memberNames }: {
                             {busy === 'deny' && <Spinner size="sm" />}
                             Deny
                         </Button>
-                        <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => setDenying(false)}>Cancel</Button>
+                        <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => setDenying(false)}>Cancel</Button>
                     </div>
                 ) : agentAction && orgId ? (
                     <OwnerOnly orgId={orgId} agentId={shown.agentId} selfMemberId={selfMemberId} memberNames={memberNames} setup={setup}>
@@ -213,7 +213,7 @@ function ToolArguments({ args }: { args: Record<string, unknown> }) {
                 ))}
             </dl>
             {(more > 0 || cut) && (
-                <TextButton type="button" variant="stream" aria-expanded={all} className="mt-1.5 block text-sm" onClick={() => setAll((v) => !v)}>
+                <TextButton type="button" variant="link" aria-expanded={all} className="mt-1.5 block text-sm" onClick={() => setAll((v) => !v)}>
                     {all ? 'Show less' : more > 0 ? `Show all ${entries.length} arguments` : 'Show the full values'}
                 </TextButton>
             )}
@@ -235,7 +235,7 @@ function ToolOutcome({ approval, action }: { approval: spaces.Approval; action: 
 function Outcome({ approval, agentName, nameOf, setup = false }: { approval: spaces.Approval; agentName: string; nameOf: (id?: string) => string; setup?: boolean }) {
     const at = approval.decidedAt ?? approval.updatedAt
     const when = (
-        <span title={formatFullTimestamp(at)} className="text-muted-foreground/70">
+        <span title={formatFullTimestamp(at)} className="text-muted-foreground">
             {' · '}
             {formatFeedTime(at)}
         </span>

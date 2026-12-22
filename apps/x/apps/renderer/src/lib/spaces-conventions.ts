@@ -1,4 +1,5 @@
 import type { spaces } from '@x/shared'
+import { isHuddleWarm } from '@x/spaces-client/dist/huddle-ask.js'
 
 // Chat conventions under the annotation model (spec §7, 2026-09-01): one
 // stream of root messages per space, flat threads behind reply chips
@@ -13,6 +14,7 @@ export function threadRootOf(message: spaces.Message): string {
 
 /** What to call a thread when no topic annotates it: the root's first line, trimmed. */
 export function threadLabelOf(rootBody: string, max = 80): string {
+    if (isHuddleWarm(rootBody)) return 'Huddle started'
     const firstLine = rootBody
         .split('\n')
         .map((l) => l.trim())
@@ -166,6 +168,10 @@ export function isContinuation(prev: spaces.Message | undefined, next: spaces.Me
     const b = next.author
     // 2026-11-16: the importing actor is not the historical Slack author.
     if (a.slack || b.slack) return false
+    // 2026-12-21 (Slack's behaviour): a message with a thread under it, or a
+    // session's root, ends the run — its reply bar or status line sits between
+    // it and the next message, which then needs its own name line.
+    if ((prev.replyCount ?? 0) > 0 || (prev.session && prev.threadRoot === undefined)) return false
     if (a.memberId !== b.memberId || a.actingMode !== b.actingMode || (a.agentName ?? '') !== (b.agentName ?? '')) return false
     return new Date(next.postedAt).getTime() - new Date(prev.postedAt).getTime() <= windowMs
 }

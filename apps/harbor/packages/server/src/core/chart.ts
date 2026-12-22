@@ -20,7 +20,7 @@ import {
 } from '@rowboat/spaces-protocol';
 import type { z } from 'zod';
 import { HarborError } from '../errors.js';
-import { canAccessSpace, canApplyChart, canBeDri, canChangeChartIn, canDismissChartProposal, canHoldPosition, canManagePosition, canPlaceAtTop, canWriteSpace, enforce } from '../policy.js';
+import { canAccessSpace, canApplyChart, canBeDri, canChangeChartIn, canDismissChartProposal, canHoldPosition, canManagePosition, canPlaceAtTop, canUseChart, canWriteSpace, enforce } from '../policy.js';
 import type { StoredPosition, StoredTeam } from '../store.js';
 import type { Assets } from './assets.js';
 import { chartProposalBody, positionsFilledBody, type NewHolder } from './chart-card.js';
@@ -141,6 +141,7 @@ export class OrgChart {
   /** The chart as the caller may see it. */
   async read(ctx: ActorCtx): Promise<Chart> {
     await this.k.requireOrgMember(ctx);
+    enforce(canUseChart(await this.k.store.getMember(ctx.memberId)));
     return this.chartFor(ctx.memberId);
   }
 
@@ -149,6 +150,7 @@ export class OrgChart {
     await this.k.requireOrgMember(ctx);
     this.k.guardWrite();
     const actor = (await this.k.store.getMember(ctx.memberId))!;
+    enforce(canUseChart(actor));
     const by = this.k.attributionOf(ctx, input);
     // New ids before the lock, so the plan names the same spaces each time it is worked out.
     const ids: string[] = [];
@@ -191,6 +193,7 @@ export class OrgChart {
     const space = await this.k.requireMember(ctx, spaceId);
     this.k.guardWrite();
     const proposer = (await this.k.store.getMember(ctx.memberId))!;
+    enforce(canUseChart(proposer));
     const by = this.k.attributionOf(ctx, input);
     const ops = input.ops ?? chartTemplate(input.template!, input.leads!);
     await this.plan(proposer, ops, by, 'propose', () => this.k.ulid());

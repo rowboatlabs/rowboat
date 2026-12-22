@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach, afterAll, vi } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, afterEach, afterAll, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -9,7 +9,17 @@ import path from 'node:path';
 const tmpWorkDir = fs.mkdtempSync(path.join(os.tmpdir(), 'x-chatgpt-auth-test-'));
 process.env.ROWBOAT_WORKDIR = tmpWorkDir;
 
+// signOutChatGPT lazily imports chatgpt-selection, which loads the whole DI
+// container; cold on a CI runner that took over 5s and timed out the first
+// sign-out test on several branches (2026-12-10, PR #1607). Clearing the
+// model selections is not what these tests check, so stub it.
+vi.mock('../models/chatgpt-selection.js', () => ({ clearCodexSelections: vi.fn(async () => {}) }));
+
 const chatgptAuth = await import('./chatgpt-auth.js');
+// signOutChatGPT lazily imports the models catalog. Cold, on a loaded CI shard,
+// that import outran the 5s test timeout and left later tests reading a module
+// still initializing (2026-12-10, PR #1602 CI). Load it here, outside any test.
+await import('../models/chatgpt-selection.js');
 const {
     saveChatGPTTokens,
     getChatGPTAccessToken,
@@ -26,6 +36,11 @@ const {
     CHATGPT_AUTH_CLAIM_NAMESPACE,
     CHATGPT_PROFILE_CLAIM_NAMESPACE,
 } = await import('./chatgpt-constants.js');
+// signOutChatGPT lazily imports the model catalog chain; cold, that import
+// alone took ~3s and pushed the first sign-out test past vitest's 5s timeout
+// on loaded CI shards (2026-12-10, PR #1599 CI). Load it here, at collection,
+// where no per-test timeout applies.
+await import('../models/chatgpt-selection.js');
 
 const AUTH_FILE = path.join(tmpWorkDir, 'config', 'chatgpt-auth.json');
 
@@ -311,6 +326,15 @@ describe('getChatGPTAccessToken', () => {
 });
 
 describe('signOutChatGPT', () => {
+    // signOutChatGPT lazily imports models/chatgpt-selection, which loads the
+    // DI container graph: ~3.5s cold, over the 5s test timeout on a busy
+    // 2-core CI shard (core 2/2), and a timed-out import leaves the cycle back
+    // into this module half-evaluated for the next tests. Load it here, with
+    // its own timeout, so no test pays for it (2026-12-10, CI shards #1596).
+    beforeAll(async () => {
+        await import('../models/chatgpt-selection.js');
+    }, 60_000);
+
     it('best-effort revokes the refresh token (with client_id) then clears the store', async () => {
         await saveChatGPTTokens({
             accessToken: makeAccessToken(3600),

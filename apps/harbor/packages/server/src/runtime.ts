@@ -1,4 +1,5 @@
 import type { GraphOptions } from './core/graph.js';
+import type { LinkPreviews } from './link-previews.js';
 import { jevFromEnv, type JevApi } from './jev.js';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { getRequestListener } from '@hono/node-server';
@@ -12,13 +13,16 @@ import { slackApiFromEnv, type SlackApi } from './slack/api.js';
 import { seal, unseal } from './sealing.js';
 import type { BlobStore } from './blobs.js';
 import { HostedConnectors, orgUrl } from './connectors/host.js';
+import { PLATFORMS } from './connectors/platforms.js';
+import { ReplicasWorkspaceIdentity } from './connectors/replicas/identity.js';
+import { openRouterApi, type OpenRouterApi } from './openrouter.js';
 import { spaceAgentModelsFromEnv, type SpaceAgentModels } from './connectors/space-agent/models.js';
 import { WakeUps, wakeUpFailedBody } from './connectors/space-agent/wake-ups.js';
 import { maritimeProvisioner } from './connectors/maritime/provisioning.js';
 import type { HostingProvider } from './core/hosting.js';
 import { buildHttpApp } from './http.js';
 import type { SpaceHub } from './hub.js';
-import { handleMcpRequest } from './mcp.js';
+import { handleMcpRequest, isMcpPath } from './mcp.js';
 import { Notifier } from './notify.js';
 import { PushSender } from './push.js';
 import { HarborService, type OrgInfo } from './service.js';
@@ -60,6 +64,8 @@ export interface OrgRuntimeInput {
   hosting?: { provider: HostingProvider; tickMs?: number; trialMs?: number; billing?: BillingAccounts; settleEveryMs?: number };
   /** Test knob: how long an agent may be away before it is announced offline (default 15s). */
   agentPresenceGraceMs?: number;
+  /** Link cards (2026-12-20): a stand-in fetcher in tests; absent = the process-wide cache over the network. */
+  linkPreviews?: LinkPreviews;
   /** Test knob: how often turns gone silent are looked for (default a minute). */
   silentCheckMs?: number;
   /** The space graph (spec §8 Space graph, 2026-11-12): a stand-in Jev and faster clocks in tests; absent = from HARBOR_JEV_OPENROUTER_KEY. */
@@ -75,6 +81,8 @@ export interface OrgRuntimeInput {
    * billing in tests; absent = the gateway on a deployment that bills, else
    * HARBOR_SPACE_AGENT_MODEL_URL and _KEY, else none.
    */
+  /** OpenRouter, for an org's own model key (2026-12-20): a stand-in in tests; absent = openrouter.ai. */
+  openRouter?: OpenRouterApi;
   spaceAgent?: { models: SpaceAgentModels; billing?: Pick<BillingAccounts, 'accountFor' | 'mintGatewayKey' | 'revokeGatewayKey'>; pollMs?: number; wakeMs?: number; wakeRetryMs?: number };
   /**
    * Slack channels (spec §8 Slack channels, 2026-12-10): a stand-in Slack in
@@ -88,7 +96,7 @@ export interface OrgRuntimeInput {
 /** What space agents run on in production: the gateway on each agent's key where the deployment bills, else the deployment's own model, else nothing. */
 function spaceAgentFromEnv(): OrgRuntimeInput['spaceAgent'] {
   const billing = billingFromEnv();
-  const models = spaceAgentModelsFromEnv(billing?.gatewayUrl);
+  const models = spaceAgentModelsFromEnv(billing);
   if (!models) return undefined;
   return { models, ...(billing ? { billing } : {}) };
 }
@@ -133,7 +141,10 @@ export async function buildOrgRuntime(input: OrgRuntimeInput): Promise<OrgRuntim
     input.org,
     input.blobs,
     new Notifier(store, hub, input.pushSender ?? new PushSender(store, input.orgId)),
-    input.agentPresenceGraceMs !== undefined ? { presenceGraceMs: input.agentPresenceGraceMs } : {},
+    {
+      ...(input.agentPresenceGraceMs !== undefined ? { presenceGraceMs: input.agentPresenceGraceMs } : {}),
+      ...(input.linkPreviews ? { linkPreviews: input.linkPreviews } : {}),
+    },
   );
   // The mentions backfill (service.migrateMentions): idempotent, ledgered once per org, before the faces serve.
   await service.migrateMentions();
@@ -152,6 +163,7 @@ export async function buildOrgRuntime(input: OrgRuntimeInput): Promise<OrgRuntim
     setup: (connection) => connectors.setup(connection),
     stop: (agentId) => connectors.stop(agentId),
     orgUrl: () => orgUrl(service.org.address),
+    test: (agent) => connectors.test(agent),
   });
   // Managed hosting (spec §8 Maritime, 2026-10-26): agents Rowboat's own account creates, when the deployment has its key.
   const provider = input.hosting?.provider ?? hostingFromEnv();
@@ -175,6 +187,8 @@ export async function buildOrgRuntime(input: OrgRuntimeInput): Promise<OrgRuntim
       },
     );
   }
+  // An org's own model key (2026-12-20, core/model-key.ts): held wherever Harbor can seal one, used by its space agents' turns.
+  service.attachOrgModelKeys({ orgId: input.orgId, openRouter: input.openRouter ?? openRouterApi() });
   if (spaceAgent) {
     service.attachSpaceAgents({
       ...(spaceAgent.billing ? { billing: spaceAgent.billing } : {}),
@@ -222,6 +236,7 @@ export async function buildOrgRuntime(input: OrgRuntimeInput): Promise<OrgRuntim
         seal: (secret, connectionId) => seal(secret, input.orgId, scope(connectionId)),
         unseal: (sealed, connectionId) => unseal(sealed, input.orgId, scope(connectionId)),
         deliverUrl: () => `${orgUrl(service.org.address)}/v1/connections/events`,
+        orgId: input.orgId,
       },
       connectionOptions,
     );
@@ -247,7 +262,7 @@ export async function buildOrgRuntime(input: OrgRuntimeInput): Promise<OrgRuntim
     );
     await service.startSlack();
   }
-  const auth = bindAuth(input.auth, store, () => !service.readOnly);
+  const auth = bindAuth(input.auth, store, () => !service.readOnly, replicasWorkspaces(store, service, connectors));
   const issuer = input.auth.metadata?.()?.authorizationServers[0];
   const render = getRequestListener(
     buildHttpApp({
@@ -264,7 +279,7 @@ export async function buildOrgRuntime(input: OrgRuntimeInput): Promise<OrgRuntim
     service,
     auth,
     handle: (req, res) => {
-      if (req.url === '/mcp' || req.url?.startsWith('/mcp?')) {
+      if (isMcpPath(req.url)) {
         void handleMcpRequest(req, res, { service, auth });
         return;
       }
@@ -285,4 +300,36 @@ export async function buildOrgRuntime(input: OrgRuntimeInput): Promise<OrgRuntim
       await wakeUpsStopped;
     },
   };
+}
+
+/**
+ * Replicas workspace tokens for this org (2026-12-10): the audience is the
+ * org's URL, and each agent's Replicas organization is asked of Replicas once
+ * per key, then kept until the key is replaced.
+ */
+function replicasWorkspaces(store: Store, service: HarborService, connectors: HostedConnectors): ReplicasWorkspaceIdentity | undefined {
+  const platform = PLATFORMS.replicas?.workspaceIdentity;
+  if (!platform) return undefined;
+  const organizations = new Map<string, { sealed: string; organization: Promise<string | undefined> }>();
+  return new ReplicasWorkspaceIdentity(
+    {
+      store,
+      audience: () => orgUrl(service.org.address),
+      async replicasOrganization(agentId) {
+        const stored = await store.getAgentCredential(agentId);
+        if (!stored) return undefined;
+        const kept = organizations.get(agentId);
+        if (kept?.sealed === stored.sealed) return kept.organization;
+        const organization = (async () => {
+          const secret = await connectors.credential(agentId);
+          return secret === undefined ? undefined : platform.organization(secret);
+        })();
+        organizations.set(agentId, { sealed: stored.sealed, organization });
+        // A failed ask is not kept: the next request asks again.
+        organization.catch(() => organizations.delete(agentId));
+        return organization;
+      },
+    },
+    platform.options,
+  );
 }

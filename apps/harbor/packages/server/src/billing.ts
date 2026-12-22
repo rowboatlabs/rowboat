@@ -31,6 +31,8 @@ export interface RegisterAgentInput {
 export interface BillingAccounts {
   /** Rowboat's LLM gateway, OpenAI-format: where a billed Hermes sends its model calls. */
   readonly gatewayUrl: string;
+  /** Web search on Rowboat's Exa key, authenticated and billed by that same gateway key (2026-12-17). */
+  readonly searchUrl: string;
   /** Owner-scoped Composio tools, authenticated with that same gateway key (2026-11-11). */
   readonly composioMcpUrl: string;
   /** Where an owner changes their plan, for the message an agent posts when credits run out. */
@@ -96,6 +98,7 @@ export function httpBilling(options: HttpBillingOptions): BillingAccounts {
   return {
     gatewayUrl: `${base}/v1/llm`,
     composioMcpUrl: `${base}/v1/composio/mcp`,
+    searchUrl: `${base}/v1/search/exa`,
     async upgradeUrl() {
       if (upgrade) return upgrade;
       try {

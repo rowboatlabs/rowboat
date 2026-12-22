@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
-import '@xterm/xterm/css/xterm.css'
+import '@/styles/xterm.css'
 import { useTheme } from '@/contexts/theme-context'
 
 // xterm paints to a canvas and needs resolved values, not var(): read the

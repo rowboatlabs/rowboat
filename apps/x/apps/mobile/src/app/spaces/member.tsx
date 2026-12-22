@@ -6,6 +6,7 @@ import { useCallback, useState } from 'react';
 import { ActivityIndicator, Alert, ScrollView, Text, View } from 'react-native';
 
 import { Avatar } from '@/components/avatar';
+import { isAgentFace } from '@/lib/spaces/member-faces';
 import { Chevron, Glyph, Group, Row } from '@/components/grouped';
 import { StatusBanner } from '@/components/status-banner';
 import { peekValue } from '@/lib/spaces/cache';
@@ -15,6 +16,7 @@ import { useBlockedIds } from '@/lib/spaces/moderation';
 import { isDeparted, memberLabel } from '@/lib/spaces/profiles';
 import { useColors } from '@/theme/colors';
 import { type } from '@/theme/type';
+import { SkeletonDetail } from '@/components/skeleton';
 
 // One person's profile (2026-11-30, the desktop's MemberProfilePopover): who
 // they are, whether they're around, the spaces you share, and a message. Opened
@@ -103,7 +105,7 @@ export default function MemberScreen() {
       {member ? (
         <View style={{ alignItems: 'center', gap: 6 }}>
           <View style={{ marginBottom: 4 }}>
-            <Avatar id={id} name={member.displayName} size={96} url={member.avatarUrl} />
+            <Avatar id={id} name={member.displayName} size={96} url={member.avatarUrl} agent={isAgentFace(member)} />
             {online && !gone ? (
               <View style={{ position: 'absolute', right: 4, bottom: 4, width: 20, height: 20, borderRadius: 10, backgroundColor: '#34c759', borderWidth: 3, borderColor: colors.groupedBackground }} />
             ) : null}
@@ -123,7 +125,7 @@ export default function MemberScreen() {
       ) : loaded ? (
         error ? null : <Text style={{ ...type.body, textAlign: 'center', color: colors.secondaryLabel }}>This person is no longer here.</Text>
       ) : (
-        <ActivityIndicator />
+        <SkeletonDetail avatar />
       )}
 
       {member ? (
@@ -153,7 +155,7 @@ export default function MemberScreen() {
         <Group label="Role">
           <Row first>
             <Glyph icon="sf:person" />
-            <Text style={{ flex: 1, ...type.body, color: colors.label }}>{member.role === 'admin' ? 'Admin' : 'Member'}</Text>
+            <Text style={{ flex: 1, ...type.body, color: colors.label }}>{member.role === 'admin' ? 'Admin' : member.guest ? 'Guest' : 'Member'}</Text>
           </Row>
         </Group>
       ) : null}

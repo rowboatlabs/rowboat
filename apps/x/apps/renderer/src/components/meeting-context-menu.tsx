@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Calendar, Copy, FileText, Mic, Video } from 'lucide-react'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import {
   ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger,
 } from '@/components/kit/context-menu'
@@ -8,9 +8,9 @@ import {
 async function copy(value: string) {
   try {
     await navigator.clipboard.writeText(value)
-    toast('Copied to clipboard', 'success')
+    toast.success('Copied to clipboard')
   } catch {
-    toast('Could not copy to clipboard', 'error')
+    toast.error('Could not copy to clipboard')
   }
 }
 

@@ -1,7 +1,8 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { useState, type ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RailSelection } from '@/lib/spaces-selection'
+import { consumeJump } from '@/lib/spaces-jump'
 
 const fixture = vi.hoisted(() => {
     const space = { id: 'space', name: 'Main', kind: 'shared' }
@@ -21,7 +22,9 @@ vi.mock('@/hooks/use-space-chat', () => ({
     useStream: () => fixture.stream, useSpacePresence: () => fixture.presence,
     useSpacesUnreadCounts: () => fixture.map, prefetchThread: vi.fn(), STREAM_READ_KEY: '__stream__',
 }))
-vi.mock('@/hooks/use-space-members', () => ({ usePeopleOnline: () => fixture.online, useSpaceMembers: () => fixture.members, useOrgRoster: () => fixture.members, refreshMembers: vi.fn() }))
+const NO_ROSTERS = new Map()
+vi.mock('@/lib/spaces-feed', () => ({ subscribeSpacesFeed: () => () => {} }))
+vi.mock('@/hooks/use-space-members', () => ({ usePeopleOnline: () => fixture.online, useSpaceMembers: () => fixture.members, useOrgRoster: () => fixture.members, useOrgRosters: () => NO_ROSTERS, refreshMembers: vi.fn() }))
 vi.mock('@/hooks/use-space-invocations', () => ({ useSpaceInvocations: () => fixture.map }))
 vi.mock('@/hooks/use-space-boards', () => ({ noteListingFromEntries: vi.fn() }))
 vi.mock('@/hooks/use-org-settings', () => ({ useOrgSettings: () => ({}), canInvite: () => false }))
@@ -36,8 +39,8 @@ vi.mock('@/lib/spaces-read-state', () => ({
 vi.mock('@/lib/spaces-stream-view', () => ({ useStreamView: () => fixture.inline ? 'inline' : 'threads', getStreamView: () => 'threads' }))
 vi.mock('@/lib/analytics', () => ({ spacesTabViewed: vi.fn() }))
 vi.mock('@/components/spaces/general-stream', () => ({ GeneralStream: ({ visible }: { visible: boolean }) => <div data-testid="stream" data-visible={visible} /> }))
-vi.mock('@/components/spaces/thread-pane', () => ({ ThreadPane: ({ rootMessageId, visible, onBack }: { rootMessageId: string; visible: boolean; onBack: () => void }) =>
-    <div data-testid="thread" data-visible={visible}>{rootMessageId}<button onClick={onBack}>Back to list</button></div>,
+vi.mock('@/components/spaces/thread-pane', () => ({ ThreadPane: ({ rootMessageId, visible, onBack, onShowInChannel }: { rootMessageId: string; visible: boolean; onBack: () => void; onShowInChannel?: () => void }) =>
+    <div data-testid="thread" data-visible={visible}>{rootMessageId}<button onClick={onBack}>Back to list</button>{onShowInChannel && <button onClick={onShowInChannel}>Show in channel</button>}</div>,
 }))
 vi.mock('@/components/spaces/member-directory', () => ({ MemberDirectory: () => null }))
 vi.mock('@/components/spaces/space-browser', () => ({ SpaceBrowser: () => null }))
@@ -54,7 +57,7 @@ vi.mock('@/components/spaces/activity-view', () => ({ ActivityView: () => null }
 vi.mock('@/components/spaces/space-rail', () => ({ SpaceRail: () => <div data-testid="rail" /> }))
 vi.mock('@/components/spaces/start-here', () => ({ StartHere: () => <div data-testid="start-here" /> }))
 vi.mock('@/components/spaces/space-files-view', () => ({ SpaceFilesView: () => null }))
-vi.mock('@/components/spaces/space-search', () => ({ SpaceSearch: () => null }))
+vi.mock('@/components/spaces/spaces-search-bar', () => ({ SpacesSearchBar: () => null }))
 vi.mock('@/components/spaces/atoms', () => ({ MemberAvatar: () => null, OrgMonogram: () => null }))
 vi.mock('@/components/spaces/member-admin', () => ({ MemberAdminProvider: ({ children }: { children: ReactNode }) => children }))
 vi.mock('@/components/spaces/invocation-lines', () => ({ SpaceInvocationsProvider: ({ children }: { children: ReactNode }) => children }))
@@ -137,6 +140,25 @@ describe('Threads list and pane navigation', () => {
         expect(screen.getByTestId('stream')).toHaveAttribute('data-visible', 'true')
         expect(screen.getByRole('separator', { name: 'Resize thread pane' })).toBeInTheDocument()
     })
+    // 2026-12-17, "opening thread" in rowboat: the list keeps a click in place; this is the way to the thread's context.
+    it('shows a thread opened from the list in the channel, the thread staying beside it', () => {
+        render(<App />)
+        fireEvent.click(screen.getByRole('button', { name: /^Thread one/ }))
+        expect(screen.getByTestId('stream')).toHaveAttribute('data-visible', 'false')
+        fireEvent.click(screen.getByRole('button', { name: 'Show in channel' }))
+        expect(screen.getByTestId('stream')).toHaveAttribute('data-visible', 'true')
+        expect(screen.getByTestId('thread')).toHaveTextContent('one')
+        expect(screen.getByTestId('thread')).toHaveAttribute('data-visible', 'true')
+        expect(consumeJump('__stream__')).toEqual({ messageId: 'one', offset: 1 })
+        // Beside the channel already: nothing more to show.
+        expect(screen.queryByRole('button', { name: 'Show in channel' })).toBeNull()
+    })
+    it('offers no "Show in channel" where the thread would take the whole width', () => {
+        width = 600
+        render(<App />)
+        fireEvent.click(screen.getByRole('button', { name: /^Thread one/ }))
+        expect(screen.queryByRole('button', { name: 'Show in channel' })).toBeNull()
+    })
     it('returns from a narrow thread pane to the same list', () => {
         width = 600
         render(<App />)
@@ -171,4 +193,24 @@ it('opens the whiteboard on mod+shift+B, and leaves mod+4 to the Go menu', async
     expect(analytics.spacesTabViewed).not.toHaveBeenCalled()
     fireEvent.keyDown(window, { key: 'B', ctrlKey: true, shiftKey: true })
     expect(analytics.spacesTabViewed).toHaveBeenCalledWith('whiteboard')
+})
+
+// The web's top bar (2026-12-10, "search" in rowboat): the sidebar's one toggle at its left, so the
+// space's header draws no "Show sidebar" of its own, and the open space's Huddle at its right.
+it('puts the sidebar toggle and Huddle in the top bar on the web', () => {
+    render(<SpacesView searchAtTop selection={{ orgId: 'org', spaceId: 'space' }} railSelection={{ kind: 'general' }} onRailSelect={vi.fn()} onSelect={vi.fn()} onSwitchSpace={vi.fn()} />)
+    const bar = document.querySelector<HTMLElement>('.spaces-topbar')!
+    fireEvent.click(within(bar).getByRole('button', { name: 'Hide sidebar' }))
+    expect(within(bar).getByRole('button', { name: 'Show sidebar' })).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: 'Show sidebar' })).toHaveLength(1)
+    expect(within(bar).getByRole('button', { name: 'Huddle' })).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: 'Huddle' })).toHaveLength(1)
+})
+
+it('keeps the sidebar button and Huddle in the header without a top bar (the desktop)', () => {
+    localStorage.setItem('spaces:railOpen', '0')
+    render(<App />)
+    expect(document.querySelector('.spaces-topbar')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Show sidebar' }).closest('header')).not.toBeNull()
+    expect(screen.getByRole('button', { name: 'Huddle' }).closest('header')).not.toBeNull()
 })

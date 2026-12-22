@@ -6,7 +6,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 // connection stubbed. GPT-Live's transcript becomes the lines; a handover runs
 // the backend turn and its result goes back on that handover; answers from the
 // agent are told at a pause; a dropped connection is started again with the
-// conversation so far; hanging up hands the lines and the list over.
+// conversation so far; hanging up hands the lines over. The call keeps no
+// task list since 2026-12-19: a handover does what was asked in the Space.
 
 type Sent = { type: string; delegation_id?: string | null; content?: string }
 const h = vi.hoisted(() => ({
@@ -22,9 +23,10 @@ const h = vi.hoisted(() => ({
     answer: Promise.resolve(''),
     tools: [] as Array<(e: { turnId: string; event: unknown }) => void>,
     agent: null as null | { id: string; name: string; voice?: string },
+    voice: 0,
 }))
 
-vi.mock('@/lib/toast', () => ({ toast: vi.fn() }))
+vi.mock('@/components/kit/toast', () => import('@/test/toast'))
 vi.mock('@/lib/huddle-ask', () => ({
     // No warm-up here: these follow the questions' own thread (lib/huddle-ask.test.ts covers it).
     warmHuddleAgent: async () => { throw new Error('not in this test') },
@@ -56,7 +58,7 @@ vi.mock('@/hooks/use-huddle-live', () => ({
             connected: h.connected,
             step: h.step,
             getMicLevel: () => 0,
-            getVoiceLevel: () => 0,
+            getVoiceLevel: () => h.voice,
         }
     },
 }))
@@ -84,6 +86,7 @@ beforeEach(() => {
     h.drops = 0
     h.asked = []
     h.answer = Promise.resolve('')
+    h.voice = 0
     turn = async () => ({ reply: 'Done.' })
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 400 })
     vi.spyOn(console, 'info').mockImplementation(() => {})
@@ -114,7 +117,7 @@ async function open(onHangUp = vi.fn()) {
 }
 
 describe('HuddleLiveCall', () => {
-    it('starts GPT-Live with who it is, the briefing and the names, and hands the words and the list over on hang up', async () => {
+    it('starts GPT-Live with who it is, the briefing and the names, and hands the words over on hang up', async () => {
         const onHangUp = await open()
         expect(h.starts[0]!.instructions).toMatch(/You are Atlas[\s\S]*Merged #1402\.[\s\S]*Priya/)
         expect(h.starts[0]!.history).toBeUndefined()
@@ -128,65 +131,86 @@ describe('HuddleLiveCall', () => {
             { who: 'you', text: 'Morning.' },
             { who: 'agent', text: 'Morning! What got done?' },
             { who: 'you', text: 'The search page.' },
-        ], [], [])
+        ], [])
         await waitFor(() => expect(h.stopped).toBe(1))
     })
+
+    const posted = (id: string, what: string, quote: string) => ({ id, type: 'did', tool: 'post_message', label: `Posted a message: ${what}`, quote })
 
     it('does a handover with the backend turn and the same tools, and sends the result back on it', async () => {
         const onHangUp = await open()
         turn = async () => ({
-            reply: 'Added the Safari login fix as a PR.',
-            events: [{ id: 'live-del_1:0', type: 'task_added', task: { id: 't1', kind: 'pr', title: 'Fix Safari login', detail: '', quote: 'fix the login bug on Safari', asked: true } }],
+            reply: 'Started a thread in the channel for the Safari login fix.',
+            events: [posted('live-del_1:0', 'Fix Safari login', 'start a thread to fix the login bug on Safari')],
         })
-        say('you', 'Can you add a task to fix the login bug on Safari?', 0, 2500)
+        say('you', 'Can you start a thread to fix the login bug on Safari?', 0, 2500)
         emit({ type: 'session.delegation.created', offset_ms: 2600, delegation: { id: 'del_1', target: 'client' } })
-        await waitFor(() => expect(commentary()).toEqual([{ type: 'session.commentary.append', delegation_id: 'del_1', content: 'Added the Safari login fix as a PR.' }]))
+        await waitFor(() => expect(commentary()).toEqual([{ type: 'session.commentary.append', delegation_id: 'del_1', content: 'Started a thread in the channel for the Safari login fix.' }]))
         expect(turns()[0]).toMatchObject({
             agentName: 'Atlas', backend: true, turnId: 'live-del_1', where: { orgId: 'org-1', spaceId: 'S1', agentId: 'A1' },
-            lines: [{ who: 'you', text: 'Can you add a task to fix the login bug on Safari?' }],
+            lines: [{ who: 'you', text: 'Can you start a thread to fix the login bug on Safari?' }],
         })
         expect(String(turns()[0]!.briefing)).toMatch(/Merged #1402\.[\s\S]*Priya/)
-        expect(screen.getByText('Added: Fix Safari login')).toBeInTheDocument()
+        expect(screen.getByText('Posted a message: Fix Safari login')).toBeInTheDocument()
         fireEvent.click(screen.getByRole('button', { name: /Hang up/ }))
-        expect(onHangUp.mock.calls[0]![1]).toEqual([expect.objectContaining({ id: 't1', title: 'Fix Safari login' })])
+        // The words, and what the call started, for the wrap-up (2026-12-21).
+        expect(onHangUp.mock.calls[0]![1]).toEqual(expect.any(Array))
     })
 
-    it('tells what a tool did as soon as it is done, and the turn’s own words after as context unless they ask something', async () => {
+    // 2026-12-19: what was posted is the turn's to say, with where it went; the next handover is told
+    // it was done, so GPT-Live handing the same request over twice starts one thread.
+    it('shows what a tool did in the Space as it is done, says the turn’s words, and tells the next handover', async () => {
         await open()
         expect(invoke).toHaveBeenCalledWith('huddle:warm', null)
         let finish: (reply: string) => void = () => {}
         turn = () => new Promise((resolve) => { finish = (reply) => resolve({ reply }) })
-        say('you', 'Add a task to fix login.', 0, 1500)
+        say('you', 'Start a thread to fix login.', 0, 1500)
         emit({ type: 'session.delegation.created', offset_ms: 1600, delegation: { id: 'del_1', target: 'client' } })
         await waitFor(() => expect(turns()).toHaveLength(1))
-        const added = { id: 'live-del_1:0', type: 'task_added', task: { id: 't1', kind: 'pr', title: 'Fix login', detail: '', quote: 'fix login', asked: true } }
-        act(() => { for (const fn of h.tools) fn({ turnId: 'live-del_1', event: added }) })
-        expect(commentary()).toEqual([{ type: 'session.commentary.append', delegation_id: 'del_1', content: 'Added "Fix login" to the list as a PR.' }])
-        expect(screen.getByText('Added: Fix login')).toBeInTheDocument()
-        act(() => finish('Added the login fix as a PR.'))
-        await waitFor(() => expect(h.sent.at(-1)).toEqual({ type: 'session.thinking.append', delegation_id: 'del_1', content: 'Added the login fix as a PR.' }))
-        expect(commentary()).toHaveLength(1)
+        expect(turns()[0]).not.toHaveProperty('done')
+        act(() => { for (const fn of h.tools) fn({ turnId: 'live-del_1', event: posted('live-del_1:0', 'Fix login', 'start a thread to fix login') }) })
+        expect(screen.getByText('Posted a message: Fix login')).toBeInTheDocument()
+        expect(commentary()).toEqual([])
+        act(() => finish('Started a thread in the channel for the login fix.'))
+        await waitFor(() => expect(commentary()).toEqual([{ type: 'session.commentary.append', delegation_id: 'del_1', content: 'Started a thread in the channel for the login fix.' }]))
 
-        say('you', 'And one for the docs.', 3000, 4000)
+        say('you', 'Start a thread to fix login.', 3000, 4000)
         emit({ type: 'session.delegation.created', offset_ms: 4100, delegation: { id: 'del_2', target: 'client' } })
         await waitFor(() => expect(turns()).toHaveLength(2))
-        const docs = { id: 'live-del_2:0', type: 'task_added', task: { id: 't2', kind: 'pr', title: 'Docs', detail: '', quote: 'one for the docs', asked: true } }
-        act(() => { for (const fn of h.tools) fn({ turnId: 'live-del_2', event: docs }) })
-        act(() => finish('Added. Should the docs one be an issue instead?'))
-        await waitFor(() => expect(commentary().at(-1)).toEqual({ type: 'session.commentary.append', delegation_id: 'del_2', content: 'Added. Should the docs one be an issue instead?' }))
+        expect(turns()[1]).toMatchObject({ done: [{ tool: 'post_message', label: 'Posted a message: Fix login', quote: 'start a thread to fix login' }] })
+        act(() => finish('That thread is already started.'))
+        await waitFor(() => expect(commentary()).toHaveLength(2))
+    })
+
+    // Ending by voice (2026-12-10): on a yes, the goodbye is said and the call hangs up once it is over.
+    it('says goodbye and hangs up when the backend ends the call, not before the goodbye is over', async () => {
+        const onHangUp = await open()
+        say('you', 'That is all, bye.', 0, 1200)
+        say('agent', 'Want me to end the call?', 1500, 2600)
+        say('you', 'Yes.', 2800, 3100)
+        turn = async () => ({ reply: 'Bye for now!', events: [{ id: 'live-del_9:0', type: 'end_call' }] })
+        emit({ type: 'session.delegation.created', delegation: { id: 'del_9' }, offset_ms: 3100 })
+        await waitFor(() => expect(commentary().map((e) => e.content)).toContain('Bye for now!'))
+        expect(onHangUp).not.toHaveBeenCalled()
+        h.voice = 0.2
+        await new Promise((r) => setTimeout(r, 300))
+        expect(onHangUp).not.toHaveBeenCalled()
+        h.voice = 0
+        await waitFor(() => expect(onHangUp).toHaveBeenCalledTimes(1), { timeout: 3000 })
+        await waitFor(() => expect(h.stopped).toBe(1))
     })
 
     it('runs handovers one at a time, so the second sees what the first did', async () => {
         await open()
         let finish = () => {}
-        turn = () => new Promise((resolve) => { finish = () => resolve({ reply: 'Added it.' }) })
-        say('you', 'Add a task to fix login.', 0, 1500)
+        turn = () => new Promise((resolve) => { finish = () => resolve({ reply: 'Started it.' }) })
+        say('you', 'Start a thread to fix login.', 0, 1500)
         emit({ type: 'session.delegation.created', offset_ms: 1600, delegation: { id: 'del_1', target: 'client' } })
         emit({ type: 'session.delegation.created', offset_ms: 1700, delegation: { id: 'del_2', target: 'client' } })
         await waitFor(() => expect(turns()).toHaveLength(1))
         await new Promise((r) => setTimeout(r, 50))
         expect(turns()).toHaveLength(1)
-        turn = async () => ({ reply: 'It’s already on the list.' })
+        turn = async () => ({ reply: 'That thread is already started.' })
         act(() => finish())
         await waitFor(() => expect(commentary().map((c) => c.delegation_id)).toEqual(['del_1', 'del_2']))
     })
@@ -298,8 +322,8 @@ describe('HuddleLiveCall', () => {
 
         act(() => h.handlers!.onGatewayEnd!('credits', false))
         expect(onHangUp).toHaveBeenCalledTimes(1)
-        const { toast } = await import('@/lib/toast')
-        expect(toast).toHaveBeenCalledWith(expect.stringMatching(/out of Rowboat credits/), 'error')
+        const { toast } = await import('@/components/kit/toast')
+        expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/out of Rowboat credits/))
     })
 
     it('ends when something else takes the microphone, without trying again', async () => {

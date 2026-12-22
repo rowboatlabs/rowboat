@@ -1,64 +1,37 @@
 import { OpenBrowserContext } from '@/contexts/browser-context';
 import { WorkspaceSessionTabs } from './components/code/workspace-session-tabs'
-import { DocumentFileViewer } from '@/components/document-file-viewer'
-import { isOrgView, lastSpaceLocation, parseSpacesLink, readLastSpace, resolveSpacesLocation, serverLandingSpaceId, type OrgView, type SpacesLinkTarget } from '@/lib/spaces-navigation'
-import { openServerDialog } from '@/lib/server-dialog'
-import { resolveSpacesLink } from '@/lib/spaces-link-open'
+import { serverLandingSpaceId } from '@/lib/spaces-navigation'
 import { ServerDialogs } from '@/components/spaces/server-dialogs'
-import { noteSpaceVisit } from '@/lib/spaces-visits'
-import { railForOpening, rememberRail } from '@/lib/spaces-rail-memory'
+import { SpacesHistoryMenu } from '@/components/spaces/nav-history'
 import * as React from 'react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState, useRef } from 'react'
-import { workspace, quickAskShortcut, pttKey, type ipc } from '@x/shared';
-import { RunEvent } from '@x/shared/src/runs.js';
-import type { ToolUIPart } from 'ai';
+import { quickAskShortcut, pttKey, type ipc } from '@x/shared';
 import './App.css'
-import z from 'zod';
-import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, Plus, HistoryIcon, MessageSquare } from 'lucide-react';
+import { ChevronLeftIcon, ChevronRightIcon } from 'lucide-react';
 import { cn, compactPath, parentPath } from '@/lib/utils';
 import { SPACES_ENABLED } from '@/lib/feature-flags';
 import { useFullScreen } from '@/hooks/use-full-screen';
 import { useSidebarShortcut } from '@/hooks/use-sidebar-shortcut';
-import { useTitlebarTabsClearance } from '@/hooks/use-titlebar-tabs-clearance';
-import { MarkdownEditor, type MarkdownEditorHandle } from './components/markdown-editor';
+import { type MarkdownEditorHandle } from './components/markdown-editor';
 import { AssistantWorkspace } from './components/assistant/assistant-workspace';
-import { ASSISTANT_LAYOUT_KEY, chatLocation, defaultWindowSize, restoreAssistantLayout, useAssistantLayout, type ChatLocation } from './lib/assistant-layout';
-import { ASSISTANT_TABS_KEY, createAssistantTab, readAssistantPreference, restoreAssistantTabs, writeAssistantPreference } from './lib/assistant-dock';
 import { useSessionChat } from '@/hooks/useSessionChat';
-import { subscribeSessionFeed } from '@/lib/session-chat/feed';
-import { queuedMessageText } from './components/chat-session';
 // Value import: the Home to-do surface mounts a standalone composer directly
 // (not tab-bound); chat tabs render theirs through ChatSessionComposer.
 import { ChatInputWithMentions, type CallPreset, type PermissionMode, type StagedAttachment, type ModelSelection } from './components/chat-input-with-mentions';
-import { GraphView, type GraphEdge, type GraphNode } from '@/components/graph-view';
-import { BasesView, type BaseConfig, DEFAULT_BASE_CONFIG } from '@/components/bases-view';
-import { PersistentViewerCache } from '@/components/persistent-viewer-cache';
-import { getViewerType, isCacheableViewerPath } from '@/lib/file-types';
-import {
-  readFileAfterExternalChangesSettle,
-  reloadCleanActiveMarkdownAfterExternalChange,
-} from '@/lib/active-markdown-external-change';
-import { useDebounce } from './hooks/use-debounce';
-import { DockSidebar, LAST_SPACE_STORAGE_KEY } from '@/components/dock-sidebar';
-import { SpacesAccount } from '@/components/spaces-account';
+import { DEFAULT_BASE_CONFIG } from '@/components/bases-view';
+import { getViewerType } from '@/lib/file-types';
+import { DockSidebar } from '@/components/dock-sidebar';
 import { SidebarContentPanel } from '@/components/sidebar-content';
 import { SuggestedTopicsView } from '@/components/suggested-topics-view';
 import { LiveNotesView } from '@/components/live-notes-view';
 import { BgTasksView } from '@/components/bg-tasks-view';
 import { AppsView } from '@/components/apps/apps-view';
-import { SpacesView, type SpaceSelection } from '@/components/spaces-view';
 import { KeepAliveSection } from '@/components/keep-alive-section';
-import { railKey, readRailSelection, type RailSelection } from '@/lib/spaces-selection';
 import { boardPathById } from '@/hooks/use-space-boards';
-import { STREAM_READ_KEY } from '@/hooks/use-space-chat';
-import { requestJump } from '@/lib/spaces-jump';
 import { findSpace, getSpacesOrgs, refreshSpacesOrgs, useSpacesOrgs } from '@/hooks/use-spaces';
-import { spaceDisplayName } from '@/lib/spaces-direct';
 import { EmailView } from '@/components/email-view';
-import { KnowledgeView, type KnowledgeViewMode } from '@/components/knowledge-view';
 import { GoogleDocPickerDialog } from '@/components/google-doc-picker-dialog';
 import { NewPresentationDialog } from '@/components/new-presentation-dialog';
-import { ChatHistoryView } from '@/components/chat-history-view';
 import { TodoView } from '@/components/todo-view';
 import { MeetingsView } from '@/components/meetings-view';
 import { CodeView, type ActiveCodeSession } from '@/components/code/code-view';
@@ -72,13 +45,12 @@ import {
 } from '@/components/ai-elements/prompt-input';
 import { splitMentions } from '@/lib/mention-payload';
 
-import { ToolPermissionAutoDecisionEvent, ToolPermissionRequestEvent, AskHumanRequestEvent } from '@x/shared/src/runs.js';
 import {
   SidebarInset,
   SidebarProvider,
   useSidebar,
 } from "@/components/kit/sidebar"
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/kit/tooltip"
+import { TooltipProvider } from "@/components/kit/tooltip"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/kit/dialog"
 import { SettingsDialog, type ConfigTab } from "@/components/settings-dialog"
 import { AboutDialog } from "@/components/about-dialog"
@@ -89,43 +61,28 @@ import { UpdateCard } from "@/components/update-card"
 import { BillingErrorDialog } from "@/components/billing-error-dialog"
 import { CreditCelebration } from "@/components/credit-celebration"
 import { matchBillingError, type BillingErrorMatch } from "@/lib/billing-error"
-import { dispatchCreditExhausted, dispatchCreditReplenished } from "@/lib/credit-status"
-import { ensureMarkdownExtension, normalizeWikiPath, splitWikiFragment, stripKnowledgePrefix, toKnowledgePath, wikiLabel } from '@/lib/wiki-links'
-import { splitFrontmatter, joinFrontmatter } from '@/lib/frontmatter'
+import { dispatchCreditExhausted } from "@/lib/credit-status"
 import { extractConferenceLink } from '@/lib/calendar-event'
 import { OnboardingModal } from '@/components/onboarding'
 import { ComposioGoogleMigrationModal } from '@/components/composio-google-migration-modal'
-import { ModelRecommendationUpdateModal, type RecommendationUpdate } from '@/components/model-recommendation-update-modal'
+import { ModelRecommendationUpdateModal } from '@/components/model-recommendation-update-modal'
 import { CommandPalette, type CommandPaletteMention } from '@/components/command-palette'
 import type { PaletteDestination, PaletteScope } from '@/lib/command-palette/destinations'
 import { brainNotes } from '@/lib/command-palette/notes'
-import { LiveNoteSidebar } from '@/components/live-note-sidebar'
 import { BackgroundTaskDetail } from '@/components/background-task-detail'
 import { BrowserPane } from '@/components/browser-pane/BrowserPane'
-import { VersionHistoryPanel } from '@/components/version-history-panel'
-import { TabBar, type ChatTab } from '@/components/tab-bar'
-import { closeTabs } from '@/lib/close-tabs'
 import { CaffeinateToggle } from '@/components/caffeinate-toggle'
 import {
   type ChatMessage,
-  type ChatViewportAnchorState,
   type ChatTabViewState,
   type ConversationItem,
-  type ToolCall,
-  createEmptyChatTabViewState,
   getToolDisplayName,
   inferRunTitleFromMessage,
   isChatMessage,
   isErrorMessage,
   isToolCall,
-  normalizeToolInput,
 } from '@/lib/chat-conversation'
-import { COMPOSIO_DISPLAY_NAMES as composioDisplayNames } from '@x/shared/src/composio.js'
 import { COMMAND_CENTER_CHAT_SENTINEL } from '@x/shared/src/home-threads.js'
-import { isChatListSession } from '@x/shared/src/sessions.js'
-import type { SessionOrigin, SpaceThreadOrigin } from '@x/shared/src/origins.js'
-import { AgentScheduleConfig } from '@x/shared/dist/agent-schedule.js'
-import { AgentScheduleState } from '@x/shared/dist/agent-schedule-state.js'
 import { toast } from "@/components/kit/toast"
 import { useVoiceMode } from '@/hooks/useVoiceMode'
 import { CALL_VOICE_HOLDER, acquireVoice, releaseVoice, useVoiceOwner, voiceOwnerId } from '@/lib/voice-ownership'
@@ -134,27 +91,43 @@ import { useVoiceTTS } from '@/hooks/useVoiceTTS'
 import { VideoCallView } from '@/components/video-call-view'
 import { PermissionDialog, type PermissionKind } from '@/components/permission-dialog'
 import { ProductTour, type TourNavTarget } from '@/components/product-tour'
-import { useMeetingTranscription, type CalendarEventMeta } from '@/hooks/useMeetingTranscription'
+import { useMeetingTranscription } from '@/hooks/useMeetingTranscription'
 import { useAnalyticsIdentity } from '@/hooks/useAnalyticsIdentity'
 import * as analytics from '@/lib/analytics'
 import { playAckCue, playAlertCue, playPopCue } from '@/lib/call-sounds'
 import { useTheme } from '@/contexts/theme-context'
-import { isMac } from '@/lib/shortcut'
-import { Spinner } from '@/components/kit/page'
+import { isMac } from '@/lib/shortcuts'
+import { useConfirm } from '@/components/kit/use-confirm'
+import { failed, sayFailed } from '@/lib/say-failed'
+import { useShortcut } from '@/hooks/use-shortcut'
+import { useBackgroundTasks } from '@/app/use-background-tasks'
+import { useGraphData } from '@/app/use-graph-data'
+import { useMeetingRecording } from '@/app/use-meeting-recording'
+import { useStartupPrompts } from '@/app/use-startup-prompts'
+import { useKnowledgeTree } from '@/app/use-knowledge-tree'
+import { useFileEditor } from '@/app/use-file-editor'
+import { useKnowledgeActions } from '@/app/use-knowledge-actions'
+import { useViewState } from '@/app/use-view-state'
+import { useNavigation } from '@/app/use-navigation'
+import { useAssistantNavigation } from '@/app/use-assistant-navigation'
+import { useChatTabs } from '@/app/use-chat-tabs'
+import { useChatPlacement } from '@/app/use-chat-placement'
+import { NO_PENDING_REQUESTS, useChatRunState } from '@/app/use-chat-run-state'
+import { useChatRun } from '@/app/use-chat-run'
+import { useChatControls } from '@/app/use-chat-controls'
+import { useHomeComposer } from '@/app/use-home-composer'
+import { FilePage } from '@/app/pages/file-page'
+import { KnowledgePage } from '@/app/pages/knowledge-page'
+import { ChatHistoryPage } from '@/app/pages/chat-history-page'
+import { BasesPage } from '@/app/pages/bases-page'
+import { GraphPage } from '@/app/pages/graph-page'
+import { SpacesPage } from '@/app/pages/spaces-page'
+import { ViewHeader } from '@/app/view-header'
+import { BASES_DEFAULT_TAB_PATH, getBaseName, isBaseFilePath } from '@/app/files'
+import type { AppMode, Section } from '@/app/view-state'
 
-type DirEntry = z.infer<typeof workspace.DirEntry>
-type RunEventType = z.infer<typeof RunEvent>
-
-interface TreeNode extends DirEntry {
-  children?: TreeNode[]
-  loaded?: boolean
-}
 
 const DEFAULT_CHAT_PANE_WIDTH = 460
-const wikiLinkRegex = /\[\[([^[\]]+)\]\]/g
-// The Brain graph colours its folders with the theme's chart series (2026-12-07,
-// "consistent-ui" in rowboat): categories, kept apart for colour-blind readers.
-const GRAPH_SERIES = 6
 
 // Push-to-talk gesture timing: a talk-key press shorter than PTT_TAP_MS is
 // a tap (toggles hands-free lock); anything longer is a hold (release
@@ -207,183 +180,30 @@ const KEEP_ALIVE_SECTIONS: ReadonlySet<MiddleView> = new Set<MiddleView>([
   'home', 'meetings', 'code', 'bg-tasks', 'apps', 'spaces', 'email', 'workspace', 'knowledge',
 ])
 
+type NavKey = 'assistant' | 'home' | 'email' | 'meetings' | 'code' | 'knowledge' | 'agents' | 'apps' | 'spaces' | 'workspaces'
+const SECTIONS: Record<Section, { nav: NavKey | null }> = {
+  home: { nav: 'home' },
+  'suggested-topics': { nav: null },
+  meetings: { nav: 'meetings' },
+  code: { nav: 'workspaces' },
+  'live-notes': { nav: null },
+  'bg-tasks': { nav: 'agents' },
+  apps: { nav: 'apps' },
+  spaces: { nav: 'spaces' },
+  email: { nav: 'email' },
+  knowledge: { nav: 'knowledge' },
+  'chat-history': { nav: null },
+  graph: { nav: 'knowledge' },
+}
+
 const MACOS_TRAFFIC_LIGHTS_RESERVED_PX = 16 + 12 * 3 + 8 * 2
 const TITLEBAR_TOGGLE_MARGIN_LEFT_PX = 12
-type AppMode = 'spaces' | 'local'
 /** The mascot tour, off for now (2026-11-06): its stops walk the Local sidebar. */
 const TOUR_ENABLED = false
-const WORKSPACE_ROOT = 'knowledge/Workspace'
-// Sentinel path for the default Bases view (a virtual "file" the bases table
-// renders under). The other __rowboat_* sentinel tab paths died with the tab
-// strip — sections are plain view state now.
-const BASES_DEFAULT_TAB_PATH = '__rowboat_bases_default__'
 
 // Stable empty conversation for unbound sessions (identity-stable for deps).
 const EMPTY_CONVERSATION: ConversationItem[] = []
 
-const clampNumber = (value: number, min: number, max: number) =>
-  Math.min(max, Math.max(min, value))
-
-const untitledBaseName = 'untitled'
-const untitledIndexedNamePattern = /^untitled-\d+$/
-
-const isUntitledPlaceholderName = (name: string) =>
-  name === untitledBaseName || untitledIndexedNamePattern.test(name)
-
-const getHeadingTitle = (markdown: string) => {
-  const lines = markdown.split('\n')
-  for (const line of lines) {
-    const match = line.match(/^#\s+(.+)$/)
-    if (match) return match[1].trim()
-    const trimmed = line.trim()
-    if (trimmed !== '') return trimmed
-  }
-  return null
-}
-
-const sanitizeHeadingForFilename = (heading: string) => {
-  let name = heading.trim()
-  if (!name) return null
-  if (name.toLowerCase().endsWith('.md')) {
-    name = name.slice(0, -3)
-  }
-  name = name.replace(/[\\/]/g, '-').replace(/\s+/g, ' ').trim()
-  return name || null
-}
-
-const getBaseName = (path: string) => {
-  const file = path.split('/').pop() ?? ''
-  return file.replace(/\.md$/i, '')
-}
-
-const WIKI_LINK_TOKEN_REGEX = /\[\[([^[\]]+)\]\]/g
-const KNOWLEDGE_PREFIX = 'knowledge/'
-
-const normalizeRelPathForWiki = (relPath: string) =>
-  relPath.replace(/\\/g, '/').replace(/^\/+/, '')
-
-const stripKnowledgePrefixForWiki = (relPath: string) => {
-  const normalized = normalizeRelPathForWiki(relPath)
-  return normalized.toLowerCase().startsWith(KNOWLEDGE_PREFIX)
-    ? normalized.slice(KNOWLEDGE_PREFIX.length)
-    : normalized
-}
-
-const stripMarkdownExtensionForWiki = (wikiPath: string) =>
-  wikiPath.toLowerCase().endsWith('.md') ? wikiPath.slice(0, -3) : wikiPath
-
-type LinkedGoogleDocMeta = {
-  id: string
-  title: string
-  url?: string
-  syncedAt?: string
-}
-
-const parseLinkedGoogleDocFrontmatter = (raw: string | null | undefined): LinkedGoogleDocMeta | null => {
-  if (!raw?.includes('google_doc:')) return null
-  const doc: Partial<LinkedGoogleDocMeta> = {}
-  let inGoogleDoc = false
-  for (const line of raw.split('\n')) {
-    if (line.trim() === '---') {
-      inGoogleDoc = false
-      continue
-    }
-    const topLevel = line.match(/^([A-Za-z_][\w-]*):\s*.*$/)
-    if (topLevel) {
-      inGoogleDoc = topLevel[1] === 'google_doc'
-      continue
-    }
-    if (!inGoogleDoc) continue
-    const nested = line.match(/^\s+([A-Za-z_][\w-]*):\s*(.*)$/)
-    if (!nested) continue
-    const key = nested[1] as keyof LinkedGoogleDocMeta
-    if (!['id', 'title', 'url', 'syncedAt'].includes(key)) continue
-    let value = nested[2].trim()
-    try {
-      value = JSON.parse(value)
-    } catch {
-      value = value.replace(/^['"]|['"]$/g, '')
-    }
-    doc[key] = value
-  }
-  return doc.id && doc.title ? doc as LinkedGoogleDocMeta : null
-}
-
-const wikiPathCompareKey = (wikiPath: string) =>
-  stripMarkdownExtensionForWiki(wikiPath).toLowerCase()
-
-const splitWikiPathPrefix = (rawPath: string) => {
-  let normalized = rawPath.trim().replace(/^\/+/, '').replace(/^\.\//, '')
-  const hadKnowledgePrefix = /^knowledge\//i.test(normalized)
-  if (hadKnowledgePrefix) {
-    normalized = normalized.slice(KNOWLEDGE_PREFIX.length)
-  }
-  return { pathWithoutPrefix: normalized, hadKnowledgePrefix }
-}
-
-const rewriteWikiLinksForRenamedFileInMarkdown = (
-  markdown: string,
-  fromRelPath: string,
-  toRelPath: string
-) => {
-  const normalizedFrom = normalizeRelPathForWiki(fromRelPath)
-  const normalizedTo = normalizeRelPathForWiki(toRelPath)
-  const lowerFrom = normalizedFrom.toLowerCase()
-  const lowerTo = normalizedTo.toLowerCase()
-  if (!lowerFrom.startsWith(KNOWLEDGE_PREFIX) || !lowerFrom.endsWith('.md')) return markdown
-  if (!lowerTo.startsWith(KNOWLEDGE_PREFIX) || !lowerTo.endsWith('.md')) return markdown
-
-  const fromWikiPath = stripKnowledgePrefixForWiki(normalizedFrom)
-  const toWikiPath = stripKnowledgePrefixForWiki(normalizedTo)
-  const fromCompareKey = wikiPathCompareKey(fromWikiPath)
-  const fromBaseName = stripMarkdownExtensionForWiki(fromWikiPath).split('/').pop()?.toLowerCase() ?? null
-  const toWikiPathWithoutExtension = stripMarkdownExtensionForWiki(toWikiPath)
-  const toBaseName = toWikiPathWithoutExtension.split('/').pop() ?? toWikiPathWithoutExtension
-
-  return markdown.replace(WIKI_LINK_TOKEN_REGEX, (fullMatch, innerRaw: string) => {
-    const pipeIndex = innerRaw.indexOf('|')
-    const pathAndAnchor = pipeIndex >= 0 ? innerRaw.slice(0, pipeIndex) : innerRaw
-    const aliasSuffix = pipeIndex >= 0 ? innerRaw.slice(pipeIndex) : ''
-
-    const hashIndex = pathAndAnchor.indexOf('#')
-    const pathPart = hashIndex >= 0 ? pathAndAnchor.slice(0, hashIndex) : pathAndAnchor
-    const anchorSuffix = hashIndex >= 0 ? pathAndAnchor.slice(hashIndex) : ''
-
-    const leadingWhitespace = pathPart.match(/^\s*/)?.[0] ?? ''
-    const trailingWhitespace = pathPart.match(/\s*$/)?.[0] ?? ''
-    const rawPath = pathPart.trim()
-    if (!rawPath) return fullMatch
-
-    const { pathWithoutPrefix, hadKnowledgePrefix } = splitWikiPathPrefix(rawPath)
-    if (!pathWithoutPrefix) return fullMatch
-
-    const matchesFullPath = wikiPathCompareKey(pathWithoutPrefix) === fromCompareKey
-    const isBareTarget = !pathWithoutPrefix.includes('/')
-    const targetBaseName = stripMarkdownExtensionForWiki(pathWithoutPrefix).toLowerCase()
-    const matchesBareSelfName = Boolean(fromBaseName && isBareTarget && targetBaseName === fromBaseName)
-    if (!matchesFullPath && !matchesBareSelfName) return fullMatch
-
-    const preserveMarkdownExtension = rawPath.toLowerCase().endsWith('.md')
-    const rewrittenTarget = matchesBareSelfName
-      ? (preserveMarkdownExtension ? `${toBaseName}.md` : toBaseName)
-      : (preserveMarkdownExtension ? toWikiPath : toWikiPathWithoutExtension)
-    const finalPath = hadKnowledgePrefix ? `${KNOWLEDGE_PREFIX}${rewrittenTarget}` : rewrittenTarget
-
-    return `[[${leadingWhitespace}${finalPath}${trailingWhitespace}${anchorSuffix}${aliasSuffix}]]`
-  })
-}
-
-const getAncestorDirectoryPaths = (path: string): string[] => {
-  const parts = path.split('/').filter(Boolean)
-  if (parts.length <= 2) return []
-  const ancestors: string[] = []
-  for (let i = 1; i < parts.length - 1; i++) {
-    ancestors.push(parts.slice(0, i + 1).join('/'))
-  }
-  return ancestors
-}
-
-const isBaseFilePath = (path: string) => path.endsWith('.base') || path === BASES_DEFAULT_TAB_PATH
 
 const getSuggestedTopicTargetFolder = (category?: string) => {
   const normalized = category?.trim().toLowerCase()
@@ -448,344 +268,6 @@ const buildBgTaskSetupPrompt = (description: string) =>
 const buildBgTaskEditPrompt = (slug: string) =>
   `Let's tweak the background task \`${slug}\`. Please load the \`background-task\` skill first, read the task's current \`bg-tasks/${slug}/task.yaml\`, then ask me what I want to change.`
 
-// The renderer displays our internal (flat) usage shape that arrives over IPC,
-// not the AI SDK's restructured LanguageModelUsage (nested token details).
-type UsageSummary = {
-  inputTokens?: number
-  outputTokens?: number
-  totalTokens?: number
-  reasoningTokens?: number
-  cachedInputTokens?: number
-}
-
-const normalizeUsage = (usage?: UsageSummary | null): UsageSummary | null => {
-  if (!usage) return null
-  const hasNumbers = Object.values(usage).some((value) => typeof value === 'number')
-  if (!hasNumbers) return null
-  const inputTokens = usage.inputTokens ?? 0
-  const outputTokens = usage.outputTokens ?? 0
-  const reasoningTokens = usage.reasoningTokens ?? 0
-  const totalTokens = usage.totalTokens ?? inputTokens + outputTokens + reasoningTokens
-  return {
-    inputTokens,
-    outputTokens,
-    totalTokens,
-    cachedInputTokens: usage.cachedInputTokens ?? 0,
-    reasoningTokens,
-  }
-}
-
-// Sidebar folder ordering — listed folders appear in this order, unlisted ones follow alphabetically
-const FOLDER_ORDER = ['People', 'Organizations', 'Projects', 'Topics', 'Meetings', 'Agent Notes', 'Notes']
-
-/**
- * Per-folder base view config: which columns to show and default sort.
- * Folders not listed here fall back to DEFAULT_BASE_CONFIG.
- */
-const FOLDER_BASE_CONFIGS: Record<string, { visibleColumns: string[]; sort: { field: string; dir: 'asc' | 'desc' } }> = {
-  'Agent Notes': {
-    visibleColumns: ['name', 'folder', 'mtimeMs'],
-    sort: { field: 'mtimeMs', dir: 'desc' },
-  },
-  People: {
-    visibleColumns: ['name', 'relationship', 'organization', 'mtimeMs'],
-    sort: { field: 'name', dir: 'asc' },
-  },
-  Organizations: {
-    visibleColumns: ['name', 'relationship', 'mtimeMs'],
-    sort: { field: 'name', dir: 'asc' },
-  },
-  Projects: {
-    visibleColumns: ['name', 'status', 'topic', 'mtimeMs'],
-    sort: { field: 'name', dir: 'asc' },
-  },
-  Topics: {
-    visibleColumns: ['name', 'mtimeMs'],
-    sort: { field: 'name', dir: 'asc' },
-  },
-  Meetings: {
-    visibleColumns: ['name', 'topic', 'mtimeMs'],
-    sort: { field: 'mtimeMs', dir: 'desc' },
-  },
-}
-
-// Sort nodes (dirs first, ordered folders by FOLDER_ORDER, then alphabetically)
-function sortNodes(nodes: TreeNode[]): TreeNode[] {
-  return nodes.sort((a, b) => {
-    if (a.kind !== b.kind) return a.kind === 'dir' ? -1 : 1
-    const aOrder = FOLDER_ORDER.indexOf(a.name)
-    const bOrder = FOLDER_ORDER.indexOf(b.name)
-    if (aOrder !== -1 && bOrder !== -1) return aOrder - bOrder
-    if (aOrder !== -1) return -1
-    if (bOrder !== -1) return 1
-    return a.name.localeCompare(b.name)
-  }).map(node => {
-    if (node.children) {
-      node.children = sortNodes(node.children)
-    }
-    return node
-  })
-}
-
-/**
- * Organize Meetings/ source folders into date-grouped subfolders.
- *
- * - rowboat:  rowboat/2026-03-20/meeting-xxx.md  → keeps date folders as-is
- * - granola:  granola/2026/03/18/Title.md         → collapses into "2026-03-18" folders
- * - Files directly under a source folder (no date subfolder) are grouped
- *   by the date prefix in their filename (e.g. meeting-2026-03-17T...).
- */
-function flattenMeetingsTree(nodes: TreeNode[]): TreeNode[] {
-  return nodes.flatMap(node => {
-    if (node.kind !== 'dir' || node.name !== 'Meetings') return [node]
-
-    const flattenedSourceChildren = (node.children ?? []).flatMap(sourceNode => {
-      if (sourceNode.kind !== 'dir') return [sourceNode]
-
-      // Collect all files with their date group label
-      const dateGroups = new Map<string, TreeNode[]>()
-
-      function collectFiles(n: TreeNode, dateParts: string[]) {
-        for (const child of n.children ?? []) {
-          if (child.kind === 'file') {
-            const dateStr = dateParts.join('-')
-            // If file is at root of source folder, try to extract date from filename
-            const groupKey = dateStr || extractDateFromFilename(child.name) || 'other'
-            const group = dateGroups.get(groupKey) ?? []
-            group.push(child)
-            dateGroups.set(groupKey, group)
-          } else if (child.kind === 'dir') {
-            collectFiles(child, [...dateParts, child.name])
-          }
-        }
-      }
-      collectFiles(sourceNode, [])
-
-      // Pass through user-created folders that have no meeting-style date files
-      if (dateGroups.size === 0) return [sourceNode]
-
-      // Build date folder nodes, sorted reverse chronologically
-      const dateFolderNodes: TreeNode[] = [...dateGroups.entries()]
-        .sort(([a], [b]) => b.localeCompare(a))
-        .map(([dateKey, files]) => {
-          // Sort files within each date group reverse chronologically
-          files.sort((a, b) => b.name.localeCompare(a.name))
-          return {
-            name: dateKey,
-            path: `${sourceNode.path}/${dateKey}`,
-            kind: 'dir' as const,
-            children: files,
-            loaded: true,
-          }
-        })
-
-      return [{ ...sourceNode, children: dateFolderNodes }]
-    })
-
-    // Hide Meetings folder entirely if no source folders have files
-    if (flattenedSourceChildren.length === 0) return []
-
-    return [{ ...node, children: flattenedSourceChildren }]
-  })
-}
-
-/** Extract YYYY-MM-DD from filenames like "meeting-2026-03-17T05-01-47.md" */
-function extractDateFromFilename(name: string): string | null {
-  const match = name.match(/(\d{4}-\d{2}-\d{2})/)
-  return match ? match[1] : null
-}
-
-// Build tree structure from flat entries
-function buildTree(entries: DirEntry[]): TreeNode[] {
-  const treeMap = new Map<string, TreeNode>()
-  const roots: TreeNode[] = []
-
-  // Create nodes
-  entries.forEach(entry => {
-    const node: TreeNode = { ...entry, children: [], loaded: false }
-    treeMap.set(entry.path, node)
-  })
-
-  // Build hierarchy
-  entries.forEach(entry => {
-    const node = treeMap.get(entry.path)!
-    const parts = entry.path.split('/')
-    if (parts.length === 1) {
-      roots.push(node)
-    } else {
-      const parentPath = parts.slice(0, -1).join('/')
-      const parent = treeMap.get(parentPath)
-      if (parent) {
-        if (!parent.children) parent.children = []
-        parent.children.push(node)
-      } else {
-        roots.push(node)
-      }
-    }
-  })
-
-  return sortNodes(roots)
-}
-
-const collectDirPaths = (nodes: TreeNode[]): string[] =>
-  nodes.flatMap(n => n.kind === 'dir' ? [n.path, ...(n.children ? collectDirPaths(n.children) : [])] : [])
-
-const collectFilePaths = (nodes: TreeNode[]): string[] =>
-  nodes.flatMap(n => n.kind === 'file' ? [n.path] : (n.children ? collectFilePaths(n.children) : []))
-
-/** A snapshot of which view the user is on */
-// Where the Home composer's next send goes — set by the list's ＋/reply
-// affordances, shown as a destination chip. Null = plain assistant chat.
-export type HomeComposeTarget =
-  | { kind: 'todo'; prefill?: string }
-  | { kind: 'sub'; parentKey: string; parentText: string; prefill?: string }
-  | { kind: 'comment'; key: string; itemText: string; quote?: string }
-  | { kind: 'chatReply'; sessionId: string; title: string; quote?: string }
-
-type ViewState =
-  | { type: 'chat'; runId: string | null }
-  | { type: 'file'; path: string }
-  | { type: 'graph' }
-  | { type: 'task'; name: string }
-  | { type: 'suggested-topics' }
-  | { type: 'meetings' }
-  | { type: 'live-notes' }
-  | { type: 'email'; threadId?: string; searchQuery?: string }
-  | { type: 'workspace'; path?: string; runId?: string; filePath?: string }
-  | { type: 'knowledge-view'; folderPath?: string; mode?: KnowledgeViewMode }
-  | { type: 'chat-history' }
-  | { type: 'home' }
-  | { type: 'code' }
-  | { type: 'bg-tasks' }
-  | { type: 'apps' }
-  | {
-      type: 'spaces'
-      orgId?: string
-      spaceId?: string
-      rail?: RailSelection
-      /** An org-level surface instead of a space: Activity (layer 3, 2026-09-10). */
-      view?: OrgView
-      /** Scroll to this message once the pane paints (a notification or Activity click). */
-      messageId?: string
-      /** Its offset, when the producer fetched the message — the pane can load around it without asking. */
-      messageOffset?: number
-    }
-
-/** A view naming a message: the pane consumes the jump once it paints (the thread's when the rail is one, else the stream's). */
-function requestViewJump(view: ViewState): void {
-  if (view.type !== 'spaces' || !view.messageId) return
-  requestJump({
-    topicId: view.rail?.kind === 'thread' ? view.rail.rootMessageId : STREAM_READ_KEY,
-    messageId: view.messageId,
-    ...(view.messageOffset !== undefined ? { offset: view.messageOffset } : {}),
-  })
-}
-
-function viewStatesEqual(a: ViewState, b: ViewState): boolean {
-  if (a.type !== b.type) return false
-  if (a.type === 'chat' && b.type === 'chat') return a.runId === b.runId
-  if (a.type === 'file' && b.type === 'file') return a.path === b.path
-  if (a.type === 'task' && b.type === 'task') return a.name === b.name
-  if (a.type === 'workspace' && b.type === 'workspace') return (a.path ?? '') === (b.path ?? '') && (a.runId ?? '') === (b.runId ?? '') && (a.filePath ?? '') === (b.filePath ?? '')
-  if (a.type === 'knowledge-view' && b.type === 'knowledge-view') return (a.folderPath ?? '') === (b.folderPath ?? '') && (a.mode ?? '') === (b.mode ?? '')
-  if (a.type === 'email' && b.type === 'email') return (a.threadId ?? '') === (b.threadId ?? '') && (a.searchQuery ?? '') === (b.searchQuery ?? '')
-  if (a.type === 'spaces' && b.type === 'spaces') return (a.orgId ?? '') === (b.orgId ?? '') && (a.spaceId ?? '') === (b.spaceId ?? '') && (a.view ?? '') === (b.view ?? '') && railKey(a.rail) === railKey(b.rail)
-  return true // both graph
-}
-
-/**
- * Parse a rowboat:// deep link into a ViewState. Returns null if the URL is
- * malformed or names an unknown target.
- *
- * Shape: rowboat://open?type=<file|chat|graph|task|suggested-topics|meetings|live-notes|email>&...
- *   file:             ?type=file&path=knowledge/foo.md
- *   chat:             ?type=chat&runId=abc123        (runId optional)
- *   graph:            ?type=graph
- *   task:             ?type=task&name=daily-brief
- *   suggested-topics: ?type=suggested-topics
- *   meetings:         ?type=meetings
- *   live-notes:       ?type=live-notes
- *   email:            ?type=email
- */
-function parseDeepLink(input: string): ViewState | null {
-  const SCHEME = 'rowboat://'
-  if (!input.startsWith(SCHEME)) return null
-  const rest = input.slice(SCHEME.length)
-  const queryIdx = rest.indexOf('?')
-  const host = (queryIdx >= 0 ? rest.slice(0, queryIdx) : rest).replace(/\/$/, '')
-  if (host !== 'open') return null
-  const params = new URLSearchParams(queryIdx >= 0 ? rest.slice(queryIdx + 1) : '')
-  switch (params.get('type')) {
-    case 'file': {
-      const path = params.get('path')
-      return path ? { type: 'file', path } : null
-    }
-    case 'chat':
-      return { type: 'chat', runId: params.get('runId') || null }
-    case 'graph':
-      return { type: 'graph' }
-    case 'task': {
-      const name = params.get('name')
-      return name ? { type: 'task', name } : null
-    }
-    case 'suggested-topics':
-      return { type: 'suggested-topics' }
-    case 'meetings':
-      return { type: 'meetings' }
-    case 'live-notes':
-      return { type: 'live-notes' }
-    case 'email': {
-      const threadId = params.get('threadId')
-      return { type: 'email', threadId: threadId || undefined }
-    }
-    case 'workspace': {
-      const path = params.get('path')
-      return { type: 'workspace', path: path ?? undefined }
-    }
-    case 'knowledge-view': {
-      const folderPath = params.get('folderPath')
-      const mode = params.get('mode')
-      return {
-        type: 'knowledge-view',
-        folderPath: folderPath ?? undefined,
-        mode: mode === 'graph' || mode === 'basis' || mode === 'files' ? mode : undefined,
-      }
-    }
-    case 'chat-history':
-      return { type: 'chat-history' }
-    case 'home':
-      return { type: 'home' }
-    case 'code':
-      return { type: 'code' }
-    case 'bg-tasks':
-      return { type: 'bg-tasks' }
-    case 'apps':
-      return { type: 'apps' }
-    case 'spaces': {
-      // Only the orgId form resolves synchronously here (notifications write
-      // it). The org's own landings name the org by ADDRESS and may point at
-      // a file, a person, or a message whose thread is unknown — those go
-      // through openSpacesLink, which looks things up first.
-      const orgId = params.get('orgId')
-      const spaceId = params.get('spaceId')
-      const view = params.get('view')
-      if (orgId && isOrgView(view)) return { type: 'spaces', orgId, view }
-      if (!orgId || !spaceId) return { type: 'spaces' }
-      const threadRootId = params.get('threadRootId')
-      const messageId = params.get('messageId')
-      return {
-        type: 'spaces',
-        orgId,
-        spaceId,
-        ...(threadRootId ? { rail: { kind: 'thread' as const, rootMessageId: threadRootId } } : {}),
-        ...(messageId ? { messageId } : {}),
-      }
-    }
-    default:
-      return null
-  }
-}
-
 /** The titlebar's fixed top-left cluster. The sidebar no longer collapses
     (2026-11-06: Spaces | Local replaced the toggle, see AppModeTabs), so it
     holds caffeinate alone. Reports its rendered width so the Spaces header
@@ -838,13 +320,6 @@ function AppModeTabs({ mode, onSelect }: { mode: AppMode; onSelect: (mode: AppMo
   )
 }
 
-/** A header title that stops short of the centred Spaces | Local tabs. */
-function ClearedTitle({ children }: { children: React.ReactNode }) {
-  const ref = useRef<HTMLSpanElement | null>(null)
-  useTitlebarTabsClearance(ref)
-  return <span ref={ref} className="truncate text-base font-medium text-foreground/80">{children}</span>
-}
-
 /** Main content header. Expanded, the panel absorbs the fixed toggle cluster
     so ordinary padding works; collapsed, the header pads past the cluster's
     measured width (collapsedLeftPaddingPx) so back/forward never sit under it. */
@@ -855,9 +330,12 @@ function ContentHeader({
   canNavigateBack,
   canNavigateForward,
   collapsedLeftPaddingPx,
+  navExtra,
   className,
 }: {
   children: React.ReactNode
+  /** Beside ‹ ›: Spaces' history menu (2026-12-11), Slack's group. */
+  navExtra?: React.ReactNode
   onNavigateBack?: () => void
   onNavigateForward?: () => void
   canNavigateBack?: boolean
@@ -869,7 +347,7 @@ function ContentHeader({
   return (
     // Exception (kit/page): the window's title bar, 40px, a tier above the panes' bars.
     <header
-      className={cn("rowboat-titlebar titlebar-drag-region flex h-10 shrink-0 items-stretch border-b border-border bg-background overflow-hidden", className)}
+      className={cn("rowboat-titlebar titlebar-drag-region flex h-10 shrink-0 items-stretch border-b overflow-hidden", className)}
       style={{
         paddingLeft: state === 'collapsed' ? (collapsedLeftPaddingPx ?? 12) : 12,
         paddingRight: 12,
@@ -896,6 +374,7 @@ function ContentHeader({
           >
             <ChevronRightIcon className="size-5" />
           </IconButton>
+          {navExtra}
         </div>
       ) : null}
       {onNavigateBack && onNavigateForward ? (
@@ -908,47 +387,33 @@ function ContentHeader({
 
 function App() {
   const { chatPanePlacement, chatPaneSize } = useTheme()
+  const { confirm, dialog: confirmDialog } = useConfirm()
   const isChatPaneInMiddle = chatPanePlacement === 'middle'
 
   type ShortcutPane = 'left' | 'right'
-  type MarkdownHistoryHandlers = { undo: () => boolean; redo: () => boolean }
 
   useAnalyticsIdentity()
 
-  // File browser state (for Knowledge section)
-  const [selectedPath, setSelectedPath] = useState<string | null>(null)
-  const [openFilePaths, setOpenFilePaths] = useState<string[]>([])
-  const openFilePathsRef = useRef(openFilePaths)
-  openFilePathsRef.current = openFilePaths
-  const fileTabNavigationRef = useRef(0)
-  useEffect(() => {
-    if (selectedPath) setOpenFilePaths((prev) => prev.includes(selectedPath) ? prev : [...prev, selectedPath])
-  }, [selectedPath])
-  const [, setFileContent] = useState<string>('')
-  const [editorContent, setEditorContent] = useState<string>('')
-  const editorContentRef = useRef<string>('')
+  const [isBrowserOpen, setIsBrowserOpen] = useState(false)
+  const [isRightPaneMaximized, setIsRightPaneMaximized] = useState(false)
+  // Where the app is: the page, file tabs, history, and what each view was asked to show (app/use-view-state.ts).
+  const view = useViewState({ setIsBrowserOpen, setIsRightPaneMaximized })
+  const {
+    page, setPage, section, selectedPath, selectedBackgroundTask, setSelectedPath, selectedPathRef,
+    openFilePaths, setOpenFilePaths, historyRef, setHistory,
+    spaceSelection, selectSpace, railSelection, setRailSelection,
+    knowledgeViewMode, setKnowledgeViewMode, knowledgeViewFolderPath,
+    emailInitialThreadId, emailThreadIdVersion, emailInitialSearchQuery, emailSearchQueryVersion,
+    codeFocusSessionId, setCodeFocusSessionId, codeFocusProjectPath, setCodeFocusProjectPath,
+    bgTaskInitialSlug, setBgTaskInitialSlug, bgTaskSlugVersion, setBgTaskSlugVersion,
+    appInitialId, setAppInitialId, appIdVersion, setAppIdVersion,
+    closeAllSections,
+  } = view
   // The open deck's selected slide, reported by PptxEditor — the deck-kind
   // sibling of editorContentRef: what the middle pane currently SHOWS, read
   // when building each message's user context. slideNumber is 1-based.
   const deckStateRef = useRef<{ path: string; slideNumber: number; slideCount: number } | null>(null)
-  const [editorContentByPath, setEditorContentByPath] = useState<Record<string, string>>({})
-  const editorContentByPathRef = useRef<Map<string, string>>(new Map())
-  const [tree, setTree] = useState<TreeNode[]>([])
-  const [expandedPaths, setExpandedPaths] = useState<Set<string>>(new Set())
-  const [recentWikiFiles, setRecentWikiFiles] = useState<string[]>([])
-  const [isGraphOpen, setIsGraphOpen] = useState(false)
   const [aboutOpen, setAboutOpen] = useState(false)
-  const [isBrowserOpen, setIsBrowserOpen] = useState(false)
-  const [isSuggestedTopicsOpen, setIsSuggestedTopicsOpen] = useState(false)
-  const [isMeetingsOpen, setIsMeetingsOpen] = useState(false)
-  const [isLiveNotesOpen, setIsLiveNotesOpen] = useState(false)
-  const [isBgTasksOpen, setIsBgTasksOpen] = useState(false)
-  const [isAppsOpen, setIsAppsOpen] = useState(false)
-  // Spaces is open from the first frame (2026-11-09), in the space last
-  // left, so a launch never shows Local while the servers load; the landing
-  // effect below confirms the space once they have.
-  const [initialSpace] = useState(() => SPACES_ENABLED ? lastSpaceLocation() : null)
-  const [isSpacesOpen, setIsSpacesOpen] = useState(SPACES_ENABLED)
   // Local's sidebar closes with ⌘B (2026-11-13), remembered across launches.
   const [localSidebarOpen, setLocalSidebarOpen] = useState(() => localStorage.getItem('local:sidebarOpen') !== '0')
   const toggleLocalSidebar = useCallback(() => {
@@ -957,63 +422,6 @@ function App() {
       return !open
     })
   }, [])
-  // The space open in the Spaces view (org + space); the sidebar highlights it.
-  const [spaceSelection, setSpaceSelection] = useState<SpaceSelection>(() =>
-    initialSpace ? { orgId: initialSpace.orgId, spaceId: initialSpace.spaceId, ...(initialSpace.view ? { view: initialSpace.view } : {}) } : null)
-  // Remember the last space opened (any route in) — the ⌥Tab switcher lands
-  // there directly instead of opening the spaces flyout.
-  useEffect(() => {
-    if (!spaceSelection) return
-    try {
-      window.localStorage.setItem(LAST_SPACE_STORAGE_KEY, JSON.stringify(spaceSelection))
-    } catch { /* ignore */ }
-  }, [spaceSelection])
-  // What's selected inside the open space (general / topic / file) — part of the history.
-  const [railSelection, setRailSelection] = useState<RailSelection>(() => initialSpace?.rail ?? { kind: 'general' })
-  /**
-   * The Spaces view correcting its own selection (the open space was deleted,
-   * or the last server went away). Not a navigation — no history entry. The
-   * rail selection goes with it: it names a discussion or a file IN the space
-   * it was made in, so it cannot follow to another one, and re-entering the
-   * section restores whatever is left here.
-   */
-  const selectSpace = useCallback((next: SpaceSelection) => {
-    setSpaceSelection(next)
-    if ((next?.orgId ?? '') !== (spaceSelection?.orgId ?? '') || (next?.spaceId ?? '') !== (spaceSelection?.spaceId ?? '')) {
-      setRailSelection({ kind: 'general' })
-    }
-  }, [spaceSelection])
-  const [isEmailOpen, setIsEmailOpen] = useState(false)
-  const [isKnowledgeViewOpen, setIsKnowledgeViewOpen] = useState(false)
-  const [knowledgeViewMode, setKnowledgeViewMode] = useState<KnowledgeViewMode>('graph')
-  // Folder being browsed inside the knowledge view (null = root overview).
-  // Lives in ViewState so folder drill-down participates in back/forward history.
-  const [knowledgeViewFolderPath, setKnowledgeViewFolderPath] = useState<string | null>(null)
-  const [googleDocPickerOpen, setGoogleDocPickerOpen] = useState(false)
-  const [googleDocPickerTargetFolder, setGoogleDocPickerTargetFolder] = useState('knowledge')
-  const [newPresentationOpen, setNewPresentationOpen] = useState(false)
-  const [newPresentationTargetFolder, setNewPresentationTargetFolder] = useState('knowledge')
-  const [isChatHistoryOpen, setIsChatHistoryOpen] = useState(false)
-  // Default landing view: the Assistant. No section open means the middle
-  // pane falls through to full-screen chat, which IS the Assistant surface —
-  // so Todo (this flag) starts closed and is one click away in the nav.
-  const [isHomeOpen, setIsHomeOpen] = useState(false)
-  // Home surface: the to-do list is the primary tab; the legacy dashboard
-  // stays reachable via its Overview toggle.
-  const [emailInitialThreadId, setEmailInitialThreadId] = useState<string | null>(null)
-  const [emailThreadIdVersion, setEmailThreadIdVersion] = useState(0)
-  // Search query pushed into the email view's search box (e.g. the assistant's
-  // read-view email query), so threads outside the synced inbox get real rows.
-  const [emailInitialSearchQuery, setEmailInitialSearchQuery] = useState<string | null>(null)
-  const [emailSearchQueryVersion, setEmailSearchQueryVersion] = useState(0)
-  const [baseConfigByPath, setBaseConfigByPath] = useState<Record<string, BaseConfig>>({})
-  const [graphData, setGraphData] = useState<{ nodes: GraphNode[]; edges: GraphEdge[] }>({
-    nodes: [],
-    edges: [],
-  })
-  const [graphStatus, setGraphStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle')
-  const [graphError, setGraphError] = useState<string | null>(null)
-  const [isRightPaneMaximized, setIsRightPaneMaximized] = useState(false)
   // Middle-pane collapse animation. Animating its max-width from 100% is janky:
   // 100% is relative to the parent (far wider than the pane's real width), so the
   // transition spends its first frames non-binding (nothing moves) then snaps shut.
@@ -1037,8 +445,6 @@ function App() {
   const collapsedLeftPaddingPx = Math.max(12, titlebarControlsWidthPx + 8)
   const fullScreen = useFullScreen()
 
-  // Keep the latest selected path in a ref (avoids stale async updates when switching rapidly)
-  const selectedPathRef = useRef<string | null>(null)
   // The slide editor reporting which slide is on screen. Stamped with the path
   // it belongs to, so a stale report from a deck the user has closed can never
   // be attributed to whatever is open now.
@@ -1046,56 +452,19 @@ function App() {
     const path = selectedPathRef.current
     if (!path) return
     deckStateRef.current = { path, slideNumber, slideCount }
-  }, [])
-  const editorPathRef = useRef<string | null>(null)
-  const fileLoadRequestIdRef = useRef(0)
-  const initialContentByPathRef = useRef<Map<string, string>>(new Map())
-  const documentRevisionByPathRef = useRef<Map<string, number>>(new Map())
-  const externalChangeRevisionByPathRef = useRef<Map<string, number>>(new Map())
-  const untitledRenameReadyPathsRef = useRef<Set<string>>(new Set())
+  }, [selectedPathRef])
 
-  // Pending app-navigation result to process once navigation functions are ready
-  const pendingAppNavRef = useRef<Record<string, unknown> | null>(null)
 
-  // Global navigation history (back/forward) across views (chat/file/graph/task)
-  const historyRef = useRef<{ back: ViewState[]; forward: ViewState[] }>({ back: [], forward: [] })
-  const [viewHistory, setViewHistory] = useState(historyRef.current)
-  const setHistory = useCallback((next: { back: ViewState[]; forward: ViewState[] }) => {
-    historyRef.current = next
-    setViewHistory(next)
-  }, [])
-
-  // Auto-save state
-  const [isSaving, setIsSaving] = useState(false)
-  const [lastSaved, setLastSaved] = useState<Date | null>(null)
-  const [googleDocSyncDirection, setGoogleDocSyncDirection] = useState<'up' | 'down' | null>(null)
-  const debouncedContent = useDebounce(editorContent, 500)
-  const initialContentRef = useRef<string>('')
-  const renameInProgressRef = useRef(false)
-
-  // Frontmatter state: store raw frontmatter per file path
-  const frontmatterByPathRef = useRef<Map<string, string | null>>(new Map())
-
-  // Version history state
-  const [versionHistoryPath, setVersionHistoryPath] = useState<string | null>(null)
-  const [viewingHistoricalVersion, setViewingHistoricalVersion] = useState<{
-    oid: string
-    content: string
-  } | null>(null)
-
-  // Chat state
-  const [, setMessage] = useState<string>('')
-  const [conversation, setConversation] = useState<ConversationItem[]>([])
+  // The active chat's run: the session chat, and its first message until it loads (app/use-chat-run-state.ts).
+  const runState = useChatRunState()
+  const {
+    setMessage, conversation, setConversation, runId, setRunId, sessionChat, runIdRef, loadRunRequestIdRef,
+    isStopping, setIsStopping, activeIsProcessing, activeIsReasoning, activeIsWaitingOnHuman,
+    sessionLoadErrorItems, agentId, presetMessage, setPresetMessage,
+  } = runState
   const [billingErrorMatch, setBillingErrorMatch] = useState<BillingErrorMatch | null>(null)
   const [billingErrorOpen, setBillingErrorOpen] = useState(false)
   const handledBillingErrorIdsRef = useRef<Set<string>>(new Set())
-  const [currentAssistantMessage, setCurrentAssistantMessage] = useState<string>('')
-  const [, setModelUsage] = useState<UsageSummary | null>(null)
-  const [runId, setRunId] = useState<string | null>(null)
-  // New runtime: the active session's chat data + actions. All logic lives in
-  // SessionChatStore (tested headlessly); the hook is a thin subscription.
-  // runId IS the session id in the sessions runtime.
-  const sessionChat = useSessionChat(runId)
 
   // The companion's OWN conversation binding. The hover bar, the Skipper,
   // and every call talk to THIS session — never to whatever chat the app
@@ -1151,30 +520,6 @@ function App() {
       return
     }
   }, [billingWatchedConversation, sessionChat.chatState, sessionChat.sessionId])
-  const runIdRef = useRef<string | null>(null)
-  const loadRunRequestIdRef = useRef(0)
-  const [isProcessing, setIsProcessing] = useState(false)
-  const [processingRunIds, setProcessingRunIds] = useState<Set<string>>(new Set())
-  const processingRunIdsRef = useRef<Set<string>>(new Set())
-  const streamingBuffersRef = useRef<Map<string, { assistant: string }>>(new Map())
-  const [isStopping, setIsStopping] = useState(false)
-  const [, setStopClickedAt] = useState<number | null>(null)
-  // Sessions runtime: whole-turn liveness drives the composer Stop control
-  // and running indicator. Model reasoning is a narrower state used only to
-  // label that indicator "Thinking..." while reasoning is actually streaming.
-  const activeIsProcessing = sessionChat.chatState?.isProcessing ?? isProcessing
-  const activeIsReasoning = sessionChat.chatState?.isReasoning ?? false
-  const activeIsWaitingOnHuman = sessionChat.chatState?.isWaitingOnHuman ?? false
-  // (The in-flight-reply mirrors — pill response panel, fallback speech,
-  // quick-ask state — read the HOVER session's store, declared above.)
-  // A failed session load must be visible, not a blank chat.
-  const sessionLoadErrorItems = React.useMemo<ConversationItem[]>(() => (
-    sessionChat.error
-      ? [{ id: 'session-load-error', kind: 'error', message: `Failed to load chat: ${sessionChat.error}`, timestamp: 0 }]
-      : []
-  ), [sessionChat.error])
-  const [agentId] = useState<string>('copilot')
-  const [presetMessage, setPresetMessage] = useState<string | undefined>(undefined)
 
   // Voice mode state
   const [voiceAvailable, setVoiceAvailable] = useState(false)
@@ -1212,8 +557,6 @@ function App() {
   const ttsModeRef = useRef<'summary' | 'full'>('summary')
   const [tourActive, setTourActive] = useState(false)
   const [isRecording, setIsRecording] = useState(false)
-  const voiceTextBufferRef = useRef('')
-  const spokenIndexRef = useRef(0)
   const isRecordingRef = useRef(false)
 
   const tts = useVoiceTTS()
@@ -1376,7 +719,7 @@ function App() {
   useEffect(() => {
     void window.ipc
       .invoke('voice:setCallActive', { active: video.state !== 'idle' })
-      .catch(() => { /* detection may be unavailable */ })
+      .catch(() => { /* Best effort: call detection may be unavailable */ })
   }, [video.state])
   const [inCall, setInCall] = useState(false)
   const inCallRef = useRef(false)
@@ -1418,7 +761,7 @@ function App() {
   useEffect(() => {
     void window.ipc
       .invoke('meeting:setRecordingState', { recording: meetingTranscription.state === 'recording' })
-      .catch(() => { /* tray may be unavailable */ })
+      .catch(() => { /* Best effort: the tray may be unavailable */ })
   }, [meetingTranscription.state])
 
   // Main detected the meeting app released the mic (call ended) — stop and
@@ -1481,52 +824,7 @@ function App() {
     return cleanup
   }, [refreshVoiceAvailability])
 
-  // One-time Composio→native Google migration check. Runs on mount and again
-  // after the user signs in to Rowboat (so we catch users who weren't signed
-  // in at startup). The IPC is idempotent — once `dismissed_at` is set on the
-  // main side, every subsequent call returns `{shouldShow: false}`.
-  useEffect(() => {
-    const run = async () => {
-      try {
-        const result = await window.ipc.invoke('migration:check-composio-google', null)
-        if (result.shouldShow) {
-          setShowComposioGoogleMigration(true)
-        }
-      } catch (error) {
-        console.error('[migration] check-composio-google failed:', error)
-      }
-    }
-    void run()
-    const cleanup = window.ipc.on('oauth:didConnect', (event) => {
-      if (event.provider === 'rowboat' && event.success) {
-        void run()
-      }
-    })
-    return cleanup
-  }, [])
-
-  // Recommendation-update prompt: checked at launch and again after a
-  // Rowboat sign-in (sign-in seeds the initial selection main-side and marks
-  // that version seen, so this only fires for a genuinely newer one). The
-  // check is idempotent — a version already answered returns shouldShow
-  // false — and never throws.
-  useEffect(() => {
-    const run = async () => {
-      try {
-        const result = await window.ipc.invoke('models:checkRecommendationUpdate', null)
-        if (result.shouldShow) setRecommendationUpdate(result)
-      } catch (error) {
-        console.error('[models] checkRecommendationUpdate failed:', error)
-      }
-    }
-    void run()
-    const cleanup = window.ipc.on('oauth:didConnect', (event) => {
-      if (event.provider === 'rowboat' && event.success) {
-        void run()
-      }
-    })
-    return cleanup
-  }, [])
+  const { showComposioGoogleMigration, setShowComposioGoogleMigration, recommendationUpdate, setRecommendationUpdate } = useStartupPrompts()
 
   // Which macOS permission explainer is up, if any (replaces the old silent
   // failures: mic/camera denials did nothing visible).
@@ -1761,7 +1059,7 @@ function App() {
       hoverRunIdRef.current = null
       setHoverRunId(null)
     }
-  }, [video, setPttState])
+  }, [video, setPttState, runIdRef])
 
   // ONE hover mode: the ⌥⇧Space relay (chord, tray item, the card's tuck
   // handle), the composer's call button, the Home Skipper, and the
@@ -1780,7 +1078,7 @@ function App() {
       // (re-assert even when callSurface didn't change, so a destroyed or
       // desynced companion window self-heals).
       setCallMinimized(true)
-      void window.ipc.invoke('video:setPopout', { show: true }).catch(() => {})
+      void window.ipc.invoke('video:setPopout', { show: true }).catch(() => { /* Best effort: the call stays in the window */ })
       return
     }
     // A start is already in flight — its pin is coming.
@@ -1797,7 +1095,7 @@ function App() {
         // Another entry point started a call while we waited — just make
         // sure its floating surface is up.
         setCallMinimized(true)
-        void window.ipc.invoke('video:setPopout', { show: true }).catch(() => {})
+        void window.ipc.invoke('video:setPopout', { show: true }).catch(() => { /* Best effort: the call stays in the window */ })
         return
       }
       if (!(voiceAvailableRef.current && ttsAvailableRef.current)) {
@@ -1861,7 +1159,7 @@ function App() {
       // was still playing, and make sure the floating surface is up. The
       // segment player re-keys itself off the new hover binding.
       ttsRef.current.cancel()
-      void window.ipc.invoke('video:setPopout', { show: true }).catch(() => {})
+      void window.ipc.invoke('video:setPopout', { show: true }).catch(() => { /* Best effort: the call stays in the window */ })
       return
     }
     if (preset === 'voice' || preset === 'share') {
@@ -1871,6 +1169,10 @@ function App() {
     } else {
       void startCall(preset)
     }
+  // chatTabsRef, activeChatTabIdRef and setChatTabs come from useChatTabs,
+  // called further down (2026-12-12, "splitting App.tsx" step 4). They are
+  // stable and read only when this runs, so they stay out of the list.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [startHoverCall, startCall])
 
   // The user-mute half that lives in the video pipeline: stop sampling
@@ -2140,7 +1442,7 @@ function App() {
       : 'fullscreen'
 
   useEffect(() => {
-    void window.ipc.invoke('video:setPopout', { show: callSurface === 'popout' }).catch(() => {})
+    void window.ipc.invoke('video:setPopout', { show: callSurface === 'popout' }).catch(() => { /* Best effort: the call stays in the window */ })
   }, [callSurface])
 
   // Consent surface for screen sharing: an unmissable toast the moment any
@@ -2294,9 +1596,9 @@ function App() {
     try {
       void window.ipc
         .invoke('screenPointer:setShareActive', { active: video.screenState === 'live' })
-        .catch((err) => console.warn('[screen-pointer] setShareActive failed:', err))
+        .catch((err) => { /* Best effort: the pointer is an aid */ console.warn('[screen-pointer] setShareActive failed:', err) })
     } catch (err) {
-      // A stale preload (app not restarted since the channel was added)
+      // Best effort. A stale preload (app not restarted since the channel was added)
       // throws synchronously from schema validation — must not break the app.
       console.warn('[screen-pointer] setShareActive failed:', err)
     }
@@ -2577,6 +1879,7 @@ function App() {
       try {
         await window.ipc.invoke('sessions:sendMessage', payload)
       } catch (err) {
+        // Quiet: it retries once; a second failure reaches the catch below, which says so.
         console.error('[hover] sendMessage failed, retrying once:', err)
         await new Promise((resolve) => setTimeout(resolve, 600))
         await window.ipc.invoke('sessions:sendMessage', payload)
@@ -2587,10 +1890,12 @@ function App() {
         searchEnabled: searchEnabled || undefined,
       })
     } catch (err) {
-      console.error('[hover] submit failed:', err)
+      sayFailed('Could not send your question', err)
     } finally {
       pendingVoiceInputRef.current = false
     }
+  // As above: useChatTabs' refs and setChatTabs are stable and declared further down.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [video])
   handleHoverSubmitRef.current = handleHoverSubmit
 
@@ -2671,160 +1976,12 @@ function App() {
     }
   }, [])
 
-  // Runs history state
-  // origin: what owns the session when something outside the runtime does
-  // (a space thread). Lists that show "your chats" filter on it via
-  // isChatListSession; lookups by id (tab titles, hover) use the full list.
-  type RunListItem = { id: string; title?: string; createdAt: string; modifiedAt: string; agentId: string; useCase?: string; origin?: SessionOrigin }
-  const [runs, setRuns] = useState<RunListItem[]>([])
-
-  // Chat tab state
-  const [chatTabs, setChatTabs] = useState<ChatTab[]>(() => {
-    // Only chats that were showing somewhere come back; a chat has no
-    // identity of its own until its first message, and a hidden sent one is
-    // reachable from history.
-    const restored = restoreAssistantTabs(readAssistantPreference(ASSISTANT_TABS_KEY))
-    const layout = restoreAssistantLayout(readAssistantPreference(ASSISTANT_LAYOUT_KEY), restored.map((tab) => tab.id))
-    const placed = restored.filter((tab) => chatLocation(layout, tab.id))
-    if (placed.length) return placed
-    return [{ id: 'default-chat-tab', runId: null, chatId: crypto.randomUUID() }]
-  })
-  const { layout: assistantLayout, dispatch: dispatchAssistantLayout, place: placeAssistantChat } = useAssistantLayout(chatTabs.map((tab) => tab.id))
-  const [assistantPageHost, setAssistantPageHost] = useState<HTMLDivElement | null>(null)
-  const [assistantHeaderHost, setAssistantHeaderHost] = useState<HTMLDivElement | null>(null)
-  const chatTabsRef = useRef(chatTabs)
-  chatTabsRef.current = chatTabs
-  // A tab's current chat identity (see ChatTab.chatId). Session-scoped maps
-  // below are keyed by chatId, not tab id, so rebinding a tab to another
-  // session can never leak the previous chat's draft/model/effort into it.
-  const chatIdForTab = useCallback((tabId: string) => (
-    chatTabsRef.current.find((t) => t.id === tabId)?.chatId ?? tabId
-  ), [])
-  const [activeChatTabId, setActiveChatTabId] = useState(() => {
-    const saved = readAssistantPreference('rowboat-assistant-active-tab')
-    if (saved && chatTabs.some((tab) => tab.id === saved)) return saved
-    return assistantLayout.focused ?? assistantLayout.assistant ?? chatTabs[0].id
-  })
-  useEffect(() => {
-    writeAssistantPreference(ASSISTANT_TABS_KEY, JSON.stringify(chatTabs))
-    writeAssistantPreference('rowboat-assistant-active-tab', activeChatTabId)
-  }, [chatTabs, activeChatTabId])
-  const [chatViewStateByTab, setChatViewStateByTab] = useState<Record<string, ChatTabViewState>>({
-    'default-chat-tab': createEmptyChatTabViewState(),
-  })
-  const chatViewStateByTabRef = useRef(chatViewStateByTab)
-  const chatDraftsRef = useRef(new Map<string, string>())
-  const draftsRestoredRef = useRef(false)
-  if (!draftsRestoredRef.current) {
-    draftsRestoredRef.current = true
-    for (const tab of chatTabs) {
-      const draft = readAssistantPreference(`rowboat-assistant-draft:${tab.chatId}`)
-      if (draft) chatDraftsRef.current.set(tab.chatId, draft)
-    }
-  }
-  const creatingSessionByChatRef = useRef(new Map<string, Promise<{ sessionId: string }>>())
-  // Per-tab selection (model + effort as ONE value) — the composer reports
-  // every change (settings seed included) and reads it back on remount, so
-  // a tab's selection survives tab switches for the life of the app.
-  const selectionByTabRef = useRef(new Map<string, { provider: string; model: string; effort?: 'low' | 'medium' | 'high' }>())
-  // Work directory is per-chat. Keyed by tab id; null/absent means none set.
-  const [workDirByTab, setWorkDirByTab] = useState<Record<string, string | null>>({})
-  const workDirByTabRef = useRef(workDirByTab)
-  workDirByTabRef.current = workDirByTab
-  const [toolOpenByTab, setToolOpenByTab] = useState<Record<string, Record<string, boolean>>>({})
-  const [chatViewportAnchorByTab, setChatViewportAnchorByTab] = useState<Record<string, ChatViewportAnchorState>>({})
-  const activeChatTabIdRef = useRef(activeChatTabId)
-  activeChatTabIdRef.current = activeChatTabId
-  const setChatDraftForTab = useCallback((tabId: string, text: string) => {
-    const chatId = chatIdForTab(tabId)
-    if (text) {
-      chatDraftsRef.current.set(chatId, text)
-    } else {
-      chatDraftsRef.current.delete(chatId)
-    }
-    writeAssistantPreference(`rowboat-assistant-draft:${chatId}`, text || null)
-  }, [chatIdForTab])
-  // Persist a run's work directory to its per-run sidecar config file. The agent
-  // runtime reads this same file (config/workdir-<runId>.json) on each turn.
-  const persistRunWorkDir = useCallback(async (runId: string, value: string | null) => {
-    try {
-      await window.ipc.invoke('workspace:writeFile', {
-        path: `config/workdir-${runId}.json`,
-        data: JSON.stringify(value ? { path: value } : {}, null, 2),
-      })
-    } catch (err) {
-      console.error('Failed to persist work directory for run', runId, err)
-    }
-  }, [])
-  // Read a run's persisted work directory (used when (re)opening a run into a tab).
-  const loadRunWorkDir = useCallback(async (runId: string): Promise<string | null> => {
-    try {
-      const result = await window.ipc.invoke('workspace:readFile', { path: `config/workdir-${runId}.json` })
-      const parsed = JSON.parse(result.data)
-      const value = typeof parsed?.path === 'string' ? parsed.path.trim() : ''
-      return value || null
-    } catch {
-      return null
-    }
-  }, [])
-  const setTabWorkDir = useCallback((tabId: string, value: string | null) => {
-    setWorkDirByTab((prev) => ({ ...prev, [tabId]: value }))
-    // If the tab is already bound to a run, persist immediately so the change
-    // applies to that chat's subsequent messages.
-    const runId = chatTabsRef.current.find((t) => t.id === tabId)?.runId
-    if (runId) void persistRunWorkDir(runId, value)
-  }, [persistRunWorkDir])
-  // `undefined` = no explicit user choice — TurnConversation then applies the
-  // per-tool default (coding-run cards open, everything else closed).
-  const isToolOpenForTab = useCallback((tabId: string, toolId: string): boolean | undefined => {
-    return toolOpenByTab[tabId]?.[toolId]
-  }, [toolOpenByTab])
-  const setToolOpenForTab = useCallback((tabId: string, toolId: string, open: boolean) => {
-    setToolOpenByTab((prev) => {
-      const prevForTab = prev[tabId] ?? {}
-      if (prevForTab[toolId] === open) return prev
-      return {
-        ...prev,
-        [tabId]: {
-          ...prevForTab,
-          [toolId]: open,
-        },
-      }
-    })
-  }, [])
-  const setChatViewportAnchor = useCallback((tabId: string, messageId: string | null) => {
-    setChatViewportAnchorByTab((prev) => {
-      const prevForTab = prev[tabId]
-      return {
-        ...prev,
-        [tabId]: {
-          messageId,
-          requestKey: (prevForTab?.requestKey ?? 0) + 1,
-        },
-      }
-    })
-  }, [])
-  const getChatTabTitle = useCallback((tab: ChatTab) => {
-    if (!tab.runId) {
-      const draft = chatDraftsRef.current.get(tab.chatId)?.trim()
-      return draft ? `Draft: ${draft.slice(0, 48)}` : 'New chat'
-    }
-    return runs.find(r => r.id === tab.runId)?.title || '(Untitled chat)'
-  }, [runs])
-
-
-  // The Code section is a plain section boolean like every other section. (It
-  // used to be derived from a sentinel entry in an editor-style tab strip,
-  // which made it the ONE section bulk section-clears couldn't close — the
-  // root of a whole family of stuck/inert-UI navigation bugs.)
-  const [isCodeOpen, setIsCodeOpen] = useState(false)
+  // The Code section is a page like every other section (it was once derived
+  // from a sentinel entry in an editor-style tab strip, which bulk clears
+  // couldn't close — the root of a family of stuck-UI navigation bugs).
   // The code session that owns the right-hand chat pane: selecting a session
   // binds the assistant chat to it (a code session IS a chat session).
   const [activeCodeSession, setActiveCodeSession] = useState<ActiveCodeSession | null>(null)
-  // Deep-link into the Code section (a Home Deck strip's door): select this
-  // session when the view opens, then clear.
-  const [codeFocusSessionId, setCodeFocusSessionId] = useState<string | null>(null)
-  const [codeFocusProjectPath, setCodeFocusProjectPath] = useState<string | null>(null)
   // The code rail's width (drag-resizable, persisted by its SecondaryRail
   // shell) — the middle pane hugs it while a session's chat is the main
   // surface. The rail reports before first paint, so the default never shows.
@@ -2837,92 +1994,6 @@ function App() {
   const [codeSessionLocks, setCodeSessionLocks] = useState<Record<string, { cwd: string; agent: 'claude' | 'codex'; codeModeEnabled?: boolean }>>({})
   const codeSessionLocksRef = useRef(codeSessionLocks)
   codeSessionLocksRef.current = codeSessionLocks
-  // Undo/redo handlers of the (single) mounted markdown editor.
-  const fileHistoryHandlersRef = useRef<MarkdownHistoryHandlers | null>(null)
-  // Bumped when a file's content is reloaded from disk behind the editor's
-  // back — remounts the editor session (clears undo history) for that path.
-  const [editorSessionByPath, setEditorSessionByPath] = useState<Record<string, number>>({})
-
-  // Pending requests state
-  const [, setPendingPermissionRequests] = useState<Map<string, z.infer<typeof ToolPermissionRequestEvent>>>(new Map())
-  const [pendingAskHumanRequests, setPendingAskHumanRequests] = useState<Map<string, z.infer<typeof AskHumanRequestEvent>>>(new Map())
-  // Track ALL permission requests (for rendering with response status)
-  const [allPermissionRequests, setAllPermissionRequests] = useState<Map<string, z.infer<typeof ToolPermissionRequestEvent>>>(new Map())
-  // Track permission responses (toolCallId -> response)
-  const [permissionResponses, setPermissionResponses] = useState<Map<string, 'approve' | 'deny'>>(new Map())
-  const [autoPermissionDecisions, setAutoPermissionDecisions] = useState<Map<string, z.infer<typeof ToolPermissionAutoDecisionEvent>>>(new Map())
-
-  useEffect(() => {
-    chatViewStateByTabRef.current = chatViewStateByTab
-  }, [chatViewStateByTab])
-
-  useEffect(() => {
-    const snapshot: ChatTabViewState = {
-      runId,
-      conversation,
-      currentAssistantMessage,
-      // The legacy mirrors this snapshot is built from never carried usage,
-      // so inactive tabs showed zero tokens; take it from the live session
-      // store instead.
-      sessionUsage: sessionChat.chatState?.sessionUsage ?? {},
-      pendingAskHumanRequests: new Map(pendingAskHumanRequests),
-      allPermissionRequests: new Map(allPermissionRequests),
-      permissionResponses: new Map(permissionResponses),
-      autoPermissionDecisions: new Map(autoPermissionDecisions),
-    }
-    const liveSnapshot = sessionChat.sessionId === runId && sessionChat.chatState
-      ? { runId, ...sessionChat.chatState } : snapshot
-    setChatViewStateByTab((prev) => ({ ...prev, [activeChatTabId]: liveSnapshot }))
-  }, [
-    activeChatTabId,
-    runId,
-    conversation,
-    currentAssistantMessage,
-    sessionChat.chatState,
-    sessionChat.sessionId,
-    pendingAskHumanRequests,
-    allPermissionRequests,
-    permissionResponses,
-    autoPermissionDecisions,
-  ])
-
-  useEffect(() => {
-    const tabIds = new Set(chatTabs.map((tab) => tab.id))
-    setChatViewStateByTab((prev) => {
-      let changed = false
-      const next: Record<string, ChatTabViewState> = {}
-      for (const [tabId, state] of Object.entries(prev)) {
-        if (tabIds.has(tabId)) {
-          next[tabId] = state
-        } else {
-          changed = true
-        }
-      }
-      for (const tabId of tabIds) {
-        if (!next[tabId]) {
-          next[tabId] = createEmptyChatTabViewState()
-          changed = true
-        }
-      }
-      return changed ? next : prev
-    })
-  }, [chatTabs])
-
-  useEffect(() => {
-    const tabIds = new Set(chatTabs.map((tab) => tab.id))
-    setChatViewportAnchorByTab((prev) => {
-      let changed = false
-      const next: Record<string, ChatViewportAnchorState> = {}
-      for (const [tabId, state] of Object.entries(prev)) {
-        if (tabIds.has(tabId)) {
-          next[tabId] = state
-        } else {
-          changed = true
-        }
-      }
-      return changed ? next : prev
-    })
-  }, [chatTabs])
 
   // Workspace root for full paths
   const [workspaceRoot, setWorkspaceRoot] = useState<string>('')
@@ -2930,10 +2001,6 @@ function App() {
   // Onboarding state
   const [showOnboarding, setShowOnboarding] = useState(false)
 
-  // One-time Composio→native Google migration modal
-  const [showComposioGoogleMigration, setShowComposioGoogleMigration] = useState(false)
-  // The pending "Rowboat now recommends…" prompt, if any (see the modal).
-  const [recommendationUpdate, setRecommendationUpdate] = useState<RecommendationUpdate | null>(null)
 
   // Search state
   const [isSearchOpen, setIsSearchOpen] = useState(false)
@@ -2941,1230 +2008,42 @@ function App() {
   const [searchDefaultScope, setSearchDefaultScope] = useState<PaletteScope | undefined>(undefined)
 
   // Background tasks state
-  type BackgroundTaskItem = {
-    name: string
-    description?: string
-    schedule: z.infer<typeof AgentScheduleConfig>["agents"][string]["schedule"]
-    enabled: boolean
-    startingMessage?: string
-    status?: z.infer<typeof AgentScheduleState>["agents"][string]["status"]
-    nextRunAt?: string | null
-    lastRunAt?: string | null
-    lastError?: string | null
-    runCount?: number
-  }
-  const [backgroundTasks, setBackgroundTasks] = useState<BackgroundTaskItem[]>([])
-  const [selectedBackgroundTask, setSelectedBackgroundTask] = useState<string | null>(null)
 
-  // Keep selectedPathRef in sync for async guards
-  useEffect(() => {
-    selectedPathRef.current = selectedPath
-    if (!selectedPath) {
-      editorPathRef.current = null
-    }
-  }, [selectedPath])
+  // The Brain's file tree: loading, expansion, and the note lists built from it (app/use-knowledge-tree.ts).
+  const knowledgeTree = useKnowledgeTree({ selectedPath })
+  const { tree, setTree, setExpandedPaths, recentWikiFiles, loadDirectory, mentionableFiles,
+    knowledgeFilePaths, knowledgeFilePathsKey, visibleKnowledgeFiles } = knowledgeTree
 
-  // Keep active file visible in the Knowledge tree by auto-expanding its ancestor folders.
-  useEffect(() => {
-    if (!selectedPath) return
-    const ancestorDirs = getAncestorDirectoryPaths(selectedPath)
-    if (ancestorDirs.length === 0) return
+  // The chat tabs, their per-chat state, and the sessions list (app/use-chat-tabs.ts).
+  const chatTabsState = useChatTabs({
+    activeRun: { runId, conversation, sessionChat },
+  })
+  const {
+    runs, setRuns, chatRuns, loadRuns, chatTabs, setChatTabs, chatTabsRef, assistantLayout, dispatchAssistantLayout, placeAssistantChat,
+    assistantPageHost, setAssistantPageHost, assistantHeaderHost, setAssistantHeaderHost, chatIdForTab,
+    activeChatTabId, activeChatTabIdRef, chatViewStateByTab, chatDraftsRef, creatingSessionByChatRef, selectionByTabRef,
+    workDirByTab, workDirByTabRef, setWorkDirByTab, setChatDraftForTab, persistRunWorkDir, loadRunWorkDir, setTabWorkDir,
+    isToolOpenForTab, setToolOpenForTab, chatViewportAnchorByTab, setChatViewportAnchor, getChatTabTitle,
+  } = chatTabsState
 
-    setExpandedPaths((prev) => {
-      let changed = false
-      const next = new Set(prev)
-      for (const dirPath of ancestorDirs) {
-        if (!next.has(dirPath)) {
-          next.add(dirPath)
-          changed = true
-        }
-      }
-      return changed ? next : prev
-    })
-  }, [selectedPath])
-
-  // Keep runIdRef in sync with runId state (for use in event handlers to avoid stale closures)
-  useEffect(() => {
-    runIdRef.current = runId
-  }, [runId])
-
-  const setEditorCacheForPath = useCallback((path: string, content: string) => {
-    editorContentByPathRef.current.set(path, content)
-    setEditorContentByPath((prev) => {
-      if (prev[path] === content) return prev
-      return { ...prev, [path]: content }
-    })
-  }, [])
-
-  const bumpDocumentRevisionForPath = useCallback((path: string) => {
-    const revisions = documentRevisionByPathRef.current
-    revisions.set(path, (revisions.get(path) ?? 0) + 1)
-  }, [])
-
-  const setInitialContentForPath = useCallback((path: string, content: string) => {
-    initialContentByPathRef.current.set(path, content)
-    bumpDocumentRevisionForPath(path)
-  }, [bumpDocumentRevisionForPath])
-
-  const deleteInitialContentForPath = useCallback((path: string) => {
-    initialContentByPathRef.current.delete(path)
-    bumpDocumentRevisionForPath(path)
-  }, [bumpDocumentRevisionForPath])
-
-  const removeEditorCacheForPath = useCallback((path: string) => {
-    editorContentByPathRef.current.delete(path)
-    setEditorContentByPath((prev) => {
-      if (!(path in prev)) return prev
-      const next = { ...prev }
-      delete next[path]
-      return next
-    })
-  }, [])
-
-  const reloadMarkdownFileIntoEditor = useCallback(async (path: string) => {
-    const result = await window.ipc.invoke('workspace:readFile', { path, encoding: 'utf8' })
-    const { raw: fm, body } = splitFrontmatter(result.data)
-    frontmatterByPathRef.current.set(path, fm)
-    setFileContent(result.data)
-    setEditorContent(body)
-    setEditorCacheForPath(path, body)
-    editorContentRef.current = body
-    editorPathRef.current = path
-    setInitialContentForPath(path, body)
-    initialContentRef.current = body
-    setLastSaved(new Date())
-    setEditorSessionByPath((prev) => ({ ...prev, [path]: (prev[path] ?? 0) + 1 }))
-  }, [setEditorCacheForPath, setInitialContentForPath])
-
-  const handleEditorChange = useCallback((path: string, markdown: string) => {
-    setEditorCacheForPath(path, markdown)
-    const nextSelectedPath = selectedPathRef.current
-    if (nextSelectedPath !== path) {
-      return
-    }
-    // Avoid clobbering editorPath during rapid transitions (e.g. autosave rename) where refs may lag a tick.
-    if (!editorPathRef.current || (nextSelectedPath && editorPathRef.current === nextSelectedPath)) {
-      editorPathRef.current = nextSelectedPath
-    }
-    editorContentRef.current = markdown
-    setEditorContent(markdown)
-  }, [setEditorCacheForPath])
-
-  const syncGoogleDocDown = useCallback(async (targetPath?: string) => {
-    const path = targetPath ?? selectedPathRef.current
-    if (!path || !path.startsWith('knowledge/') || !path.endsWith('.md')) return
-
-    setGoogleDocSyncDirection('down')
-    try {
-      await window.ipc.invoke('google-docs:refreshSnapshot', { path })
-      await reloadMarkdownFileIntoEditor(path)
-      toast.success('Pulled latest Google Doc')
-    } catch (err) {
-      console.error('Failed to sync Google Doc down:', err)
-      toast.error(err instanceof Error ? err.message : 'Failed to pull Google Doc')
-    } finally {
-      setGoogleDocSyncDirection(null)
-    }
-  }, [reloadMarkdownFileIntoEditor])
-
-  const syncGoogleDocUp = useCallback(async (targetPath?: string) => {
-    const path = targetPath ?? selectedPathRef.current
-    if (!path || !path.startsWith('knowledge/') || !path.endsWith('.md')) return
-
-    const body = editorContentByPathRef.current.get(path) ?? editorContentRef.current
-    const markdown = joinFrontmatter(frontmatterByPathRef.current.get(path) ?? null, body)
-    setGoogleDocSyncDirection('up')
-    try {
-      let result = await window.ipc.invoke('google-docs:sync', { path, markdown })
-      if (result.conflict) {
-        const overwrite = window.confirm(
-          'This Google Doc changed since your last sync.\n\n' +
-          'Overwrite it with your local version? Cancel to keep the remote copy ' +
-          '(use “Sync down” to pull it first).',
-        )
-        if (!overwrite) {
-          toast.info('Sync up cancelled — remote Google Doc is unchanged')
-          return
-        }
-        result = await window.ipc.invoke('google-docs:sync', { path, markdown, force: true })
-      }
-      if (!result.synced) {
-        throw new Error(result.error || 'This note is not linked to a Google Doc.')
-      }
-      await reloadMarkdownFileIntoEditor(path)
-      toast.success('Pushed changes to Google Doc')
-    } catch (err) {
-      console.error('Failed to sync Google Doc up:', err)
-      toast.error(err instanceof Error ? err.message : 'Failed to push Google Doc')
-    } finally {
-      setGoogleDocSyncDirection(null)
-    }
-  }, [reloadMarkdownFileIntoEditor])
-  // Keep processingRunIdsRef in sync for use in async callbacks
-  useEffect(() => {
-    processingRunIdsRef.current = processingRunIds
-  }, [processingRunIds])
-
-  // Sync active run streaming UI with background processing tracking.
-  // Depend on both runId and processingRunIds so we don't miss late/early event ordering.
-  useEffect(() => {
-    if (!runId) {
-      setIsProcessing(false)
-      setIsStopping(false)
-      setStopClickedAt(null)
-      setCurrentAssistantMessage('')
-      return
-    }
-    const isRunProcessing = processingRunIds.has(runId)
-    setIsProcessing(isRunProcessing)
-    if (isRunProcessing) {
-      const buffer = streamingBuffersRef.current.get(runId)
-      setCurrentAssistantMessage(buffer?.assistant ?? '')
-    } else {
-      setIsStopping(false)
-      setStopClickedAt(null)
-      setCurrentAssistantMessage('')
-      streamingBuffersRef.current.delete(runId)
-    }
-  }, [runId, processingRunIds])
-
-  // Load directory tree (knowledge + bases)
-  const loadDirectory = useCallback(async () => {
-    try {
-      const [knowledgeResult, basesResult] = await Promise.all([
-        window.ipc.invoke('workspace:readdir', {
-          path: 'knowledge',
-          opts: { recursive: true, includeHidden: false, includeStats: true }
-        }),
-        window.ipc.invoke('workspace:readdir', {
-          path: 'bases',
-          opts: { recursive: false, includeHidden: false, includeStats: true }
-        }).catch(() => [] as DirEntry[]),
-      ])
-      const knowledgeTree = flattenMeetingsTree(buildTree(knowledgeResult))
-      const basesChildren: TreeNode[] = (basesResult as DirEntry[])
-        .filter((e) => e.name.endsWith('.base'))
-        .map((e) => ({ ...e, kind: 'file' as const }))
-      if (basesChildren.length > 0) {
-        const basesFolder: TreeNode = {
-          name: 'Bases',
-          path: 'bases',
-          kind: 'dir',
-          children: basesChildren,
-        }
-        return [...knowledgeTree, basesFolder]
-      }
-      return knowledgeTree
-    } catch (err) {
-      console.error('Failed to load directory:', err)
-      return []
-    }
-  }, [])
-
-  // Ensure bases/ and knowledge/Notes/ directories exist on startup
-  useEffect(() => {
-    window.ipc.invoke('workspace:mkdir', { path: 'bases', recursive: true })
-      .catch((err: unknown) => console.error('Failed to ensure bases directory:', err))
-    window.ipc.invoke('workspace:mkdir', { path: 'knowledge/Notes', recursive: true })
-      .catch((err: unknown) => console.error('Failed to ensure Notes directory:', err))
-  }, [])
-
-  // Load initial tree
-  useEffect(() => {
-    loadDirectory().then(setTree)
-  }, [loadDirectory])
-
-  // Listen to workspace change events
-  useEffect(() => {
-    const cleanup = window.ipc.on('workspace:didChange', async (event) => {
-      loadDirectory().then(setTree)
-
-      const changedPath = event.type === 'changed' ? event.path : null
-      const changedPaths = (event.type === 'bulkChanged' ? event.paths : []) ?? []
-      const eventPaths = (() => {
-        if (event.type === 'changed') return [event.path]
-        if (event.type === 'bulkChanged') return event.paths ?? []
-        if (event.type === 'moved') return [event.from, event.to]
-        if (event.type === 'created' || event.type === 'deleted') return [event.path]
-        return []
-      })()
-      const selectedPathAtEvent = selectedPathRef.current
-      if (event.type === 'moved') {
-        const movedPath = (path: string) => path === event.from || path.startsWith(`${event.from}/`)
-          ? event.to + path.slice(event.from.length) : path
-        setOpenFilePaths((prev) => [...new Set(prev.map(movedPath))])
-        if (selectedPathAtEvent && selectedPathAtEvent.startsWith(`${event.from}/`)) setSelectedPath(movedPath(selectedPathAtEvent))
-      } else if (event.type === 'deleted') {
-        setOpenFilePaths((prev) => prev.filter((path) => path !== event.path && !path.startsWith(`${event.path}/`)))
-        if (selectedPathAtEvent && (selectedPathAtEvent === event.path || selectedPathAtEvent.startsWith(`${event.path}/`))) {
-          setSelectedPath(null)
-          setIsKnowledgeViewOpen(true)
-        }
-      }
-
-      // Initial hydration owns its read until editorPath/baseline are ready.
-      // Record every Markdown event so that loader can detect an in-flight
-      // stale snapshot and repeat the read instead of losing this notification.
-      for (const path of new Set(eventPaths)) {
-        if (!path.endsWith('.md')) continue
-        const revisions = externalChangeRevisionByPathRef.current
-        revisions.set(path, (revisions.get(path) ?? 0) + 1)
-      }
-
-      // Reload background tasks if agent-schedule.json changed
-      if (
-        changedPath === 'config/agent-schedule.json'
-        || changedPaths.includes('config/agent-schedule.json')
-      ) {
-        loadBackgroundTasks()
-      }
-
-      // Reload bg-task summaries if anything under bg-tasks/ changed
-      if (
-        eventPaths.some((p) => p === 'bg-tasks' || p.startsWith('bg-tasks/'))
-      ) {
-        loadBgTaskSummaries()
-      }
-
-      // Invalidate cached content for files changed outside the active editor.
-      // This prevents stale backlinks after rename-rewrite passes touch many files.
-      for (const path of eventPaths) {
-        if (!path.endsWith('.md')) continue
-        if (selectedPathAtEvent && path === selectedPathAtEvent) continue
-        removeEditorCacheForPath(path)
-        deleteInitialContentForPath(path)
-      }
-
-      // Keep selection stable if a file is moved externally.
-      if (
-        event.type === 'moved'
-        && selectedPathAtEvent
-        && event.from === selectedPathAtEvent
-      ) {
-        setSelectedPath(event.to)
-      }
-
-      // Reload current file if it was changed externally
-      if (!selectedPathAtEvent) return
-      const pathToReload = selectedPathAtEvent
-
-      const isCurrentFileChanged =
-        changedPath === pathToReload || changedPaths.includes(pathToReload)
-
-      if (isCurrentFileChanged) {
-        await reloadCleanActiveMarkdownAfterExternalChange({
-          path: pathToReload,
-          getSelectedPath: () => selectedPathRef.current,
-          getEditorPath: () => editorPathRef.current,
-          getEditorContent: () => editorContentRef.current,
-          getBaseline: () => initialContentByPathRef.current.get(pathToReload),
-          getDocumentRevision: () => documentRevisionByPathRef.current.get(pathToReload) ?? 0,
-          invalidateCache: () => {
-            removeEditorCacheForPath(pathToReload)
-          },
-          beginRequest: () => (fileLoadRequestIdRef.current += 1),
-          isCurrentRequest: (requestId) => fileLoadRequestIdRef.current === requestId,
-          readFile: () => window.ipc.invoke('workspace:readFile', { path: pathToReload }),
-          getDiskEditorContent: (data) => splitFrontmatter(data).body,
-          applyReload: (data) => {
-            setFileContent(data)
-            const { raw: fm, body } = splitFrontmatter(data)
-            frontmatterByPathRef.current.set(pathToReload, fm)
-            setEditorContent(body)
-            setEditorCacheForPath(pathToReload, body)
-            editorContentRef.current = body
-            editorPathRef.current = pathToReload
-            setInitialContentForPath(pathToReload, body)
-            initialContentRef.current = body
-          },
-          applyUnchangedReload: (data) => {
-            setFileContent(data)
-            const { raw: fm, body } = splitFrontmatter(data)
-            frontmatterByPathRef.current.set(pathToReload, fm)
-            setEditorCacheForPath(pathToReload, body)
-            setInitialContentForPath(pathToReload, body)
-            initialContentRef.current = body
-          },
-          onReadError: (error) => console.error('Failed to reload externally changed file:', error),
-        })
-      }
-    })
-    return cleanup
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [deleteInitialContentForPath, loadDirectory, removeEditorCacheForPath, setEditorCacheForPath, setInitialContentForPath])
-
-  // Load file content when selected
-  useEffect(() => {
-    const requestId = (fileLoadRequestIdRef.current += 1)
-    if (!selectedPath) {
-      setFileContent('')
-      setEditorContent('')
-      editorContentRef.current = ''
-      initialContentRef.current = ''
-      setLastSaved(null)
-      return
-    }
-    if (selectedPath === BASES_DEFAULT_TAB_PATH) {
-      // Virtual default base — no file to load, use DEFAULT_BASE_CONFIG
-      if (!baseConfigByPath[selectedPath]) {
-        setBaseConfigByPath((prev) => ({ ...prev, [selectedPath]: { ...DEFAULT_BASE_CONFIG } }))
-      }
-      return
-    }
-    if (selectedPath.endsWith('.base')) {
-      // Load base config from file only if not already cached
-      if (!baseConfigByPath[selectedPath]) {
-        window.ipc.invoke('workspace:readFile', { path: selectedPath, encoding: 'utf8' })
-          .then((result: { data: string }) => {
-            try {
-              const parsed = JSON.parse(result.data) as BaseConfig
-              setBaseConfigByPath((prev) => ({ ...prev, [selectedPath]: parsed }))
-            } catch {
-              setBaseConfigByPath((prev) => ({ ...prev, [selectedPath]: { ...DEFAULT_BASE_CONFIG } }))
-            }
-          })
-          .catch(() => {
-            setBaseConfigByPath((prev) => ({ ...prev, [selectedPath]: { ...DEFAULT_BASE_CONFIG } }))
-          })
-      }
-      return
-    }
-    if (selectedPath.endsWith('.md')) {
-      const cachedContent = editorContentByPathRef.current.get(selectedPath)
-      const hasBaseline = initialContentByPathRef.current.has(selectedPath)
-      // Only trust cache after we've loaded/saved this file at least once.
-      // This avoids a first-open race where an early empty editor update can poison the cache.
-      if (cachedContent !== undefined && hasBaseline) {
-        setFileContent(cachedContent)
-        setEditorContent(cachedContent)
-        editorContentRef.current = cachedContent
-        editorPathRef.current = selectedPath
-        initialContentRef.current = initialContentByPathRef.current.get(selectedPath) ?? cachedContent
-        return
-      }
-    }
-    const pathToLoad = selectedPath
-    // Only the markdown editor still consumes fileContent. Every other viewer
-    // (media + UnsupportedFileViewer) self-loads, so skip the generic UTF-8
-    // loader to avoid double-fetching and to avoid slurping binary bytes.
-    if (!pathToLoad.endsWith('.md')) {
-      setFileContent('')
-      return
-    }
-    let cancelled = false
-    ;(async () => {
-      try {
-        // For .md files (from the knowledge tree), skip stat and read directly.
-        // For other file types, stat first to check if it's a file vs directory.
-        const isKnownFile = pathToLoad.endsWith('.md')
-        if (!isKnownFile) {
-          const stat = await window.ipc.invoke('workspace:stat', { path: pathToLoad })
-          if (cancelled || fileLoadRequestIdRef.current !== requestId || selectedPathRef.current !== pathToLoad) return
-          if (stat.kind !== 'file') {
-            setFileContent('')
-            setEditorContent('')
-            editorContentRef.current = ''
-            initialContentRef.current = ''
-            return
-          }
-        }
-        const result = await readFileAfterExternalChangesSettle({
-          getExternalRevision: () => externalChangeRevisionByPathRef.current.get(pathToLoad) ?? 0,
-          isCurrent: () => (
-            !cancelled
-            && fileLoadRequestIdRef.current === requestId
-            && selectedPathRef.current === pathToLoad
-          ),
-          readFile: () => window.ipc.invoke('workspace:readFile', { path: pathToLoad }),
-        })
-        if (!result) return
-        setFileContent(result.data)
-        const { raw: fm, body } = splitFrontmatter(result.data)
-        frontmatterByPathRef.current.set(pathToLoad, fm)
-        const normalizeForCompare = (s: string) => s.split('\n').map(line => line.trimEnd()).join('\n').trim()
-        const isSameEditorFile = editorPathRef.current === pathToLoad
-        const knownBaseline = initialContentByPathRef.current.get(pathToLoad)
-        const hasKnownBaseline = knownBaseline !== undefined
-        const hasUnsavedEdits =
-          hasKnownBaseline
-          && normalizeForCompare(editorContentRef.current) !== normalizeForCompare(knownBaseline)
-        const shouldPreserveActiveDraft = isSameEditorFile && hasUnsavedEdits
-        if (!shouldPreserveActiveDraft) {
-          setEditorContent(body)
-          if (pathToLoad.endsWith('.md')) {
-            setEditorCacheForPath(pathToLoad, body)
-          }
-          editorContentRef.current = body
-          editorPathRef.current = pathToLoad
-          setInitialContentForPath(pathToLoad, body)
-          initialContentRef.current = body
-          setLastSaved(null)
-        } else {
-          // Still update the editor's path so subsequent autosaves write to the correct file.
-          editorPathRef.current = pathToLoad
-        }
-      } catch (err) {
-        console.error('Failed to load file:', err)
-        if (!cancelled && fileLoadRequestIdRef.current === requestId && selectedPathRef.current === pathToLoad) {
-          setFileContent('')
-          setEditorContent('')
-          editorContentRef.current = ''
-          initialContentRef.current = ''
-        }
-      }
-    })()
-    return () => {
-      cancelled = true
-    }
-  }, [selectedPath, setEditorCacheForPath, setInitialContentForPath])
-
-  // Track recently opened markdown files for wiki links
-  useEffect(() => {
-    if (!selectedPath || !selectedPath.endsWith('.md')) return
-    const wikiPath = stripKnowledgePrefix(selectedPath)
-    setRecentWikiFiles((prev) => {
-      const next = [wikiPath, ...prev.filter((path) => path !== wikiPath)]
-      return next.slice(0, 50)
-    })
-  }, [selectedPath])
-
-  // Auto-save when content changes
-  useEffect(() => {
-    const pathAtStart = editorPathRef.current
-    if (!pathAtStart || !pathAtStart.endsWith('.md')) return
-
-    const baseline = initialContentByPathRef.current.get(pathAtStart) ?? initialContentRef.current
-    if (debouncedContent === baseline) return
-    if (!debouncedContent) return
-    if (selectedPathRef.current === pathAtStart && debouncedContent !== editorContentRef.current) return
-
-    const saveFile = async () => {
-      const wasActiveAtStart = selectedPathRef.current === pathAtStart
-      if (wasActiveAtStart) setIsSaving(true)
-      let pathToSave = pathAtStart
-      let contentToSave = joinFrontmatter(frontmatterByPathRef.current.get(pathAtStart) ?? null, debouncedContent)
-      let renamedFrom: string | null = null
-      let renamedTo: string | null = null
-      try {
-        // Only rename the currently active file (avoids renaming/jumping while user switches rapidly)
-        if (
-          wasActiveAtStart &&
-          selectedPathRef.current === pathAtStart &&
-          !renameInProgressRef.current &&
-          pathAtStart.startsWith('knowledge/')
-        ) {
-          const currentBase = getBaseName(pathAtStart)
-          if (isUntitledPlaceholderName(currentBase)) {
-            const headingTitle = getHeadingTitle(debouncedContent)
-            const desiredName = headingTitle ? sanitizeHeadingForFilename(headingTitle) : null
-            const shouldAutoRename = untitledRenameReadyPathsRef.current.has(pathAtStart)
-            if (shouldAutoRename && desiredName && desiredName !== currentBase) {
-              const parentDir = pathAtStart.split('/').slice(0, -1).join('/')
-              let targetPath = `${parentDir}/${desiredName}.md`
-              if (targetPath !== pathAtStart) {
-                let suffix = 1
-                while (true) {
-                  const exists = await window.ipc.invoke('workspace:exists', { path: targetPath })
-                  if (!exists.exists) break
-                  targetPath = `${parentDir}/${desiredName}-${suffix}.md`
-                  suffix += 1
-                }
-                renameInProgressRef.current = true
-                await window.ipc.invoke('workspace:rename', { from: pathAtStart, to: targetPath })
-                pathToSave = targetPath
-                const rewrittenBody = rewriteWikiLinksForRenamedFileInMarkdown(
-                  debouncedContent,
-                  pathAtStart,
-                  targetPath
-                )
-                contentToSave = joinFrontmatter(frontmatterByPathRef.current.get(pathAtStart) ?? null, rewrittenBody)
-                renamedFrom = pathAtStart
-                renamedTo = targetPath
-                editorPathRef.current = targetPath
-                untitledRenameReadyPathsRef.current.delete(pathAtStart)
-                // Migrate frontmatter entry
-                const fmEntry = frontmatterByPathRef.current.get(pathAtStart)
-                frontmatterByPathRef.current.delete(pathAtStart)
-                frontmatterByPathRef.current.set(targetPath, fmEntry ?? null)
-                deleteInitialContentForPath(pathAtStart)
-                const cachedContent = editorContentByPathRef.current.get(pathAtStart)
-                if (cachedContent !== undefined) {
-                  const rewrittenCachedContent = rewriteWikiLinksForRenamedFileInMarkdown(
-                    cachedContent,
-                    pathAtStart,
-                    targetPath
-                  )
-                  editorContentByPathRef.current.delete(pathAtStart)
-                  editorContentByPathRef.current.set(targetPath, rewrittenCachedContent)
-                  setEditorContentByPath((prev) => {
-                    const oldContent = prev[pathAtStart]
-                    if (oldContent === undefined) return prev
-                    const next = { ...prev }
-                    delete next[pathAtStart]
-                    next[targetPath] = rewriteWikiLinksForRenamedFileInMarkdown(
-                      oldContent,
-                      pathAtStart,
-                      targetPath
-                    )
-                    return next
-                  })
-                }
-                if (selectedPathRef.current === pathAtStart) {
-                  const bodyForEditor = splitFrontmatter(contentToSave).body
-                  editorContentRef.current = bodyForEditor
-                  setEditorContent(bodyForEditor)
-                }
-              }
-            }
-          }
-        }
-        await window.ipc.invoke('workspace:writeFile', {
-          path: pathToSave,
-          data: contentToSave,
-          opts: { encoding: 'utf8' }
-        })
-        analytics.noteEdited(pathToSave)
-        // Store body-only baseline (matches what debouncedContent compares against)
-        setInitialContentForPath(pathToSave, splitFrontmatter(contentToSave).body)
-
-        // If we renamed the active file, update state/history AFTER the write completes so the editor
-        // doesn't reload stale on-disk content mid-typing (which can drop the latest character).
-        if (renamedFrom && renamedTo) {
-          const fromPath = renamedFrom
-          const toPath = renamedTo
-          const replaceRenamedPath = (stack: ViewState[]) =>
-            stack.map((v) => (v.type === 'file' && v.path === fromPath ? ({ type: 'file', path: toPath } satisfies ViewState) : v))
-          setHistory({
-            back: replaceRenamedPath(historyRef.current.back),
-            forward: replaceRenamedPath(historyRef.current.forward),
-          })
-
-          if (selectedPathRef.current === fromPath) {
-            setSelectedPath(toPath)
-          }
-        }
-
-        // Only update "current file" UI state if we're still on this file
-        if (selectedPathRef.current === pathAtStart || selectedPathRef.current === pathToSave) {
-          initialContentRef.current = splitFrontmatter(contentToSave).body
-          setLastSaved(new Date())
-        }
-      } catch (err) {
-        console.error('Failed to save file:', err)
-      } finally {
-        renameInProgressRef.current = false
-        if (wasActiveAtStart && (selectedPathRef.current === pathAtStart || selectedPathRef.current === pathToSave)) {
-          setIsSaving(false)
-        }
-      }
-    }
-    saveFile()
-  }, [debouncedContent, deleteInitialContentForPath, setHistory, setInitialContentForPath])
-
-  // Close version history panel when switching files
-  useEffect(() => {
-    if (versionHistoryPath && selectedPath !== versionHistoryPath) {
-      setVersionHistoryPath(null)
-      setViewingHistoricalVersion(null)
-    }
-  }, [selectedPath, versionHistoryPath])
-
-  // Load runs list (all pages)
-  const loadRuns = useCallback(async () => {
-    try {
-      const { sessions } = await window.ipc.invoke('sessions:list', {})
-      setRuns(sessions.map((entry) => ({
-        id: entry.sessionId,
-        title: entry.title ?? 'New chat',
-        createdAt: entry.createdAt,
-        modifiedAt: entry.updatedAt,
-        agentId: entry.lastAgentId ?? 'copilot',
-        ...(entry.origin ? { origin: entry.origin } : {}),
-      })))
-    } catch (err) {
-      console.error('Failed to load sessions:', err)
-    }
-  }, [])
-
-  // Load runs on mount
-  useEffect(() => {
-    loadRuns()
-  }, [loadRuns])
-
-  // Keep the runs list live: the session index publishes index-changed on
-  // every write (session created, turn settled, title change, delete), so the
-  // list stays current without re-fetching.
-  useEffect(() => {
-    return subscribeSessionFeed((event) => {
-      if (event.kind !== 'index-changed') return
-      setRuns((prev) => {
-        if (event.entry === null) {
-          return prev.filter((run) => run.id !== event.sessionId)
-        }
-        const next: RunListItem = {
-          id: event.entry.sessionId,
-          title: event.entry.title ?? 'New chat',
-          createdAt: event.entry.createdAt,
-          modifiedAt: event.entry.updatedAt,
-          agentId: event.entry.lastAgentId ?? 'copilot',
-          ...(event.entry.origin ? { origin: event.entry.origin } : {}),
-        }
-        // Re-sort: chat-header slices the top of this list without sorting,
-        // so it must stay newest-first like sessions:list.
-        const recency = (run: RunListItem) => {
-          const ms = new Date(run.modifiedAt).getTime()
-          return Number.isNaN(ms) ? 0 : ms
-        }
-        return [...prev.filter((run) => run.id !== next.id), next]
-          .sort((a, b) => recency(b) - recency(a))
-      })
-    })
-  }, [])
-
-  // The person's own chats — what every "recent chats" surface lists. Space
-  // threads and other owned sessions stay in `runs` (tab titles, the history
-  // pane's explicit filter) but out of these. One predicate, applied to the
-  // seed and to every feed event above, so seed and feed never disagree.
-  const chatRuns = useMemo(() => runs.filter(isChatListSession), [runs])
-
-  const [bgTaskSummaries, setBgTaskSummaries] = useState<Array<{
-    slug: string
-    name: string
-    active: boolean
-    createdAt: string
-    lastAttemptAt?: string
-    lastRunAt?: string
-    lastRunError?: string
-  }>>([])
-  const [bgTaskInitialSlug, setBgTaskInitialSlug] = useState<string | null>(null)
-  const [bgTaskSlugVersion, setBgTaskSlugVersion] = useState(0)
-  // Mini App to auto-open in the Mini Apps view (set by app-navigation open-app).
-  const [appInitialId, setAppInitialId] = useState<string | null>(null)
-  const [appIdVersion, setAppIdVersion] = useState(0)
-
-  const loadBgTaskSummaries = useCallback(async () => {
-    try {
-      const result = await window.ipc.invoke('bg-task:list', { limit: 200 })
-      setBgTaskSummaries(result.items.map((it) => ({
-        slug: it.slug,
-        name: it.name,
-        active: it.active,
-        createdAt: it.createdAt,
-        lastAttemptAt: it.lastAttemptAt,
-        lastRunAt: it.lastRunAt,
-        lastRunError: it.lastRunError,
-      })))
-    } catch (err) {
-      console.error('Failed to load bg-task summaries:', err)
-    }
-  }, [])
-
-  useEffect(() => {
-    loadBgTaskSummaries()
-  }, [loadBgTaskSummaries])
-
-  // Load background tasks
-  const loadBackgroundTasks = useCallback(async () => {
-    try {
-      const [configResult, stateResult] = await Promise.all([
-        window.ipc.invoke('agent-schedule:getConfig', null),
-        window.ipc.invoke('agent-schedule:getState', null),
-      ])
-
-      const tasks: BackgroundTaskItem[] = Object.entries(configResult.agents).map(([name, entry]) => {
-        const state = stateResult.agents[name]
-        return {
-          name,
-          description: entry.description,
-          schedule: entry.schedule,
-          enabled: entry.enabled ?? true,
-          startingMessage: entry.startingMessage,
-          status: state?.status,
-          nextRunAt: state?.nextRunAt,
-          lastRunAt: state?.lastRunAt,
-          lastError: state?.lastError,
-          runCount: state?.runCount ?? 0,
-        }
-      })
-
-      setBackgroundTasks(tasks)
-    } catch (err) {
-      console.error('Failed to load background tasks:', err)
-    }
-  }, [])
-
-  // Load background tasks on mount
-  useEffect(() => {
-    loadBackgroundTasks()
-  }, [loadBackgroundTasks])
-
-  // Handle toggling background task enabled state
-  const handleToggleBackgroundTask = useCallback(async (taskName: string, enabled: boolean) => {
-    const task = backgroundTasks.find(t => t.name === taskName)
-    if (!task) return
-
-    try {
-      await window.ipc.invoke('agent-schedule:updateAgent', {
-        agentName: taskName,
-        entry: {
-          schedule: task.schedule,
-          enabled,
-          startingMessage: task.startingMessage,
-          description: task.description,
-        },
-      })
-      // Reload to get updated state
-      await loadBackgroundTasks()
-    } catch (err) {
-      console.error('Failed to update background task:', err)
-    }
-  }, [backgroundTasks, loadBackgroundTasks])
-
-  // Switch the active session. The useSessionChat hook loads and follows the
-  // conversation; this only resets composer/tab state.
-  const loadRun = useCallback(async (id: string) => {
-    const requestId = (loadRunRequestIdRef.current += 1)
-    setConversation([])
-    setCurrentAssistantMessage('')
-    setRunId(id)
-    setMessage('')
-    setIsProcessing(false)
-    setIsStopping(false)
-    setStopClickedAt(null)
-    setPendingPermissionRequests(new Map())
-    setPendingAskHumanRequests(new Map())
-    setAllPermissionRequests(new Map())
-    setPermissionResponses(new Map())
-    setAutoPermissionDecisions(new Map())
-    try {
-      // Restore the session's per-chat work directory into the tab BOUND to
-      // this run when one exists — targeting the active tab is racy under
-      // fast switching (the guard below narrows but can't close the gap).
-      const tabId = chatTabsRef.current.find((t) => t.runId === id)?.id
-        ?? activeChatTabIdRef.current
-      const wd = await loadRunWorkDir(id)
-      if (loadRunRequestIdRef.current !== requestId) return
-      setWorkDirByTab((prev) => ({ ...prev, [tabId]: wd }))
-    } catch (err) {
-      console.error('Failed to load session work dir:', err)
-    }
-  }, [loadRunWorkDir])
+  // Background tasks: the bg-task summaries and the scheduled agents (app/use-background-tasks.ts).
+  const { backgroundTasks, bgTaskSummaries, loadBgTaskSummaries, loadBackgroundTasks, handleToggleBackgroundTask } = useBackgroundTasks()
+  // The open file's editor: load, auto-save, external changes, Google Doc sync, versions, bases (app/use-file-editor.ts).
+  const editor = useFileEditor({
+    selectedPath, selectedPathRef, setSelectedPath, setPage, setOpenFilePaths, setHistory, historyRef, confirm,
+    loadDirectory, setTree, loadBackgroundTasks, loadBgTaskSummaries,
+  })
+  const {
+    editorContent, editorContentByPath, editorContentRef, editorPathRef, fileHistoryHandlersRef,
+    isSaving, lastSaved, versionHistoryPath, setVersionHistoryPath, setViewingHistoricalVersion,
+    baseConfigByPath, setBaseConfigByPath, handleBaseConfigChange, saveTabMarkdown,
+  } = editor
+  // Switching the active chat's session (app/use-chat-run.ts).
+  const { loadRun } = useChatRun({
+    runState,
+    tabs: { activeChatTabIdRef, chatTabsRef, loadRunWorkDir, setWorkDirByTab },
+  })
   loadRunRef.current = loadRun
-
-  const getStreamingBuffer = useCallback((id: string) => {
-    const existing = streamingBuffersRef.current.get(id)
-    if (existing) return existing
-    const next = { assistant: '' }
-    streamingBuffersRef.current.set(id, next)
-    return next
-  }, [])
-
-  const appendStreamingBuffer = useCallback((id: string, delta: string) => {
-    if (!delta) return
-    const buffer = getStreamingBuffer(id)
-    buffer.assistant += delta
-  }, [getStreamingBuffer])
-
-  const clearStreamingBuffer = useCallback((id: string) => {
-    streamingBuffersRef.current.delete(id)
-  }, [])
-
-  const handleRunEvent = useCallback((event: RunEventType) => {
-    const activeRunId = runIdRef.current
-    const isActiveRun = event.runId === activeRunId
-
-    console.log('Run event:', event.type, event)
-
-    switch (event.type) {
-      case 'run-processing-start':
-        setProcessingRunIds(prev => {
-          const next = new Set(prev)
-          next.add(event.runId)
-          return next
-        })
-        if (!isActiveRun) return
-        setIsProcessing(true)
-        setModelUsage(null)
-        // Reset voice buffer for new response
-        voiceTextBufferRef.current = ''
-        spokenIndexRef.current = 0
-        break
-
-      case 'run-processing-end':
-        setProcessingRunIds(prev => {
-          const next = new Set(prev)
-          next.delete(event.runId)
-          return next
-        })
-        void loadRuns()
-        clearStreamingBuffer(event.runId)
-        if (!isActiveRun) return
-        setIsProcessing(false)
-        setIsStopping(false)
-        setStopClickedAt(null)
-        break
-
-      case 'start':
-        // Run creation alone isn't a turn. Code-session runs are created when
-        // the session is (no message follows until the user sends one), so
-        // marking them processing here would never be cleared — and wedge the
-        // composer (Stop shown, send blocked) once the session binds a chat tab.
-        if (event.useCase === 'code_session') return
-        setProcessingRunIds(prev => {
-          if (prev.has(event.runId)) return prev
-          const next = new Set(prev)
-          next.add(event.runId)
-          return next
-        })
-        if (!isActiveRun) return
-        setIsProcessing(true)
-        setCurrentAssistantMessage('')
-        setModelUsage(null)
-        break
-
-      case 'llm-stream-event':
-        {
-          const llmEvent = event.event
-          // Fallback: if processing-start is missed/out-of-order, stream activity still means run is active.
-          setProcessingRunIds(prev => {
-            if (prev.has(event.runId)) return prev
-            const next = new Set(prev)
-            next.add(event.runId)
-            return next
-          })
-          if (!isActiveRun) {
-            if (llmEvent.type === 'text-delta' && llmEvent.delta) {
-              appendStreamingBuffer(event.runId, llmEvent.delta)
-            }
-            return
-          }
-          setIsProcessing(true)
-          if (llmEvent.type === 'text-delta' && llmEvent.delta) {
-            appendStreamingBuffer(event.runId, llmEvent.delta)
-            setCurrentAssistantMessage(prev => prev + llmEvent.delta)
-
-            // Extract <voice> tags and send to TTS when enabled
-            voiceTextBufferRef.current += llmEvent.delta
-            const remaining = voiceTextBufferRef.current.substring(spokenIndexRef.current)
-            const voiceRegex = /<voice>([\s\S]*?)<\/voice>/g
-            let voiceMatch: RegExpExecArray | null
-            while ((voiceMatch = voiceRegex.exec(remaining)) !== null) {
-              const voiceContent = voiceMatch[1].trim()
-              console.log('[voice] extracted voice tag:', voiceContent)
-              if (voiceContent && ttsEnabledRef.current) {
-                ttsRef.current.speak(voiceContent)
-                setAssistantCaption(voiceContent)
-              }
-              spokenIndexRef.current += voiceMatch.index + voiceMatch[0].length
-            }
-          } else if (llmEvent.type === 'tool-call') {
-            setConversation(prev => [...prev, {
-              id: llmEvent.toolCallId || `tool-${Date.now()}`,
-              name: llmEvent.toolName || 'tool',
-              input: normalizeToolInput(llmEvent.input as ToolUIPart['input']),
-              status: 'running',
-              timestamp: Date.now(),
-            }])
-          } else if (llmEvent.type === 'finish-step') {
-            const nextUsage = normalizeUsage(llmEvent.usage)
-            if (nextUsage) {
-              setModelUsage(nextUsage)
-              dispatchCreditReplenished()
-            }
-          }
-        }
-        break
-
-      case 'message':
-        {
-          const msg = event.message
-          if (msg.role === 'user' && typeof msg.content === 'string') {
-            const inferredTitle = inferRunTitleFromMessage(msg.content)
-            if (inferredTitle) {
-              setRuns(prev => prev.map(run => (
-                run.id === event.runId && !run.title
-                  ? { ...run, title: inferredTitle }
-                  : run
-              )))
-            }
-          }
-          if (!isActiveRun) {
-            if (msg.role === 'assistant') {
-              clearStreamingBuffer(event.runId)
-            }
-            return
-          }
-          if (msg.role === 'assistant') {
-            setCurrentAssistantMessage(currentMsg => {
-              if (currentMsg) {
-                const cleanedContent = currentMsg.replace(/<\/?voice>/g, '')
-                setConversation(prev => {
-                  const exists = prev.some(m =>
-                    m.id === event.messageId && 'role' in m && m.role === 'assistant'
-                  )
-                  if (exists) return prev
-                  return [...prev, {
-                    id: event.messageId,
-                    role: 'assistant',
-                    content: cleanedContent,
-                    timestamp: Date.now(),
-                  }]
-                })
-              }
-              return ''
-            })
-            clearStreamingBuffer(event.runId)
-          }
-        }
-        break
-
-      case 'tool-invocation':
-        {
-          if (!isActiveRun) return
-          const parsedInput = normalizeToolInput(event.input)
-          setConversation(prev => {
-            let matched = false
-            const next = prev.map(item => {
-              if (
-                isToolCall(item)
-                && (event.toolCallId ? item.id === event.toolCallId : item.name === event.toolName)
-              ) {
-                matched = true
-                return { ...item, input: parsedInput, status: 'running' as const }
-              }
-              return item
-            })
-            if (!matched) {
-              next.push({
-                id: event.toolCallId ?? `tool-${Date.now()}`,
-                name: event.toolName,
-                input: parsedInput,
-                status: 'running',
-                timestamp: Date.now(),
-              })
-            }
-            return next
-          })
-          break
-        }
-
-      case 'tool-result':
-        {
-          if (!isActiveRun) return
-          setConversation(prev => {
-            let matched = false
-            const next = prev.map(item => {
-              if (
-                isToolCall(item)
-                && (event.toolCallId ? item.id === event.toolCallId : item.name === event.toolName)
-              ) {
-                matched = true
-                return {
-                  ...item,
-                  result: event.result as ToolUIPart['output'],
-                  status: 'completed' as const,
-                  // a code_agent_run finished — drop any lingering permission card
-                  pendingCodePermission: null,
-                }
-              }
-              return item
-            })
-            if (!matched) {
-              next.push({
-                id: event.toolCallId ?? `tool-${Date.now()}`,
-                name: event.toolName,
-                input: {},
-                result: event.result as ToolUIPart['output'],
-                status: 'completed',
-                timestamp: Date.now(),
-              })
-            }
-            return next
-          })
-
-          // Coding-run cards stay expanded after the run settles — the card is
-          // the primary output surface (the assistant only confirms in a line).
-          if (event.toolCallId && event.toolName !== 'code_agent_run') {
-            setToolOpenForTab(activeChatTabIdRef.current, event.toolCallId, false)
-          }
-
-          // Handle app-navigation tool results — trigger UI side effects
-          if (event.toolName === 'app-navigation') {
-            const result = event.result as { success?: boolean; action?: string; [key: string]: unknown } | undefined
-            if (result?.success) {
-              pendingAppNavRef.current = result
-            }
-          }
-
-          break
-        }
-
-      case 'tool-output-stream': {
-        if (!isActiveRun) return
-        setConversation(prev => prev.map(item => {
-          if (
-            isToolCall(item)
-            && item.id === event.toolCallId
-          ) {
-            if (!item.streamingOutput) {
-              setToolOpenForTab(activeChatTabIdRef.current, item.id, true)
-            }
-            return { ...item, streamingOutput: (item.streamingOutput ?? '') + event.output }
-          }
-          return item
-        }))
-        break
-      }
-
-      case 'tool-permission-request': {
-        if (!isActiveRun) return
-        const key = event.toolCall.toolCallId
-        setPendingPermissionRequests(prev => {
-          const next = new Map(prev)
-          next.set(key, event)
-          return next
-        })
-        setAllPermissionRequests(prev => {
-          const next = new Map(prev)
-          next.set(key, event)
-          return next
-        })
-        break
-      }
-
-      case 'tool-permission-response': {
-        if (!isActiveRun) return
-        setPendingPermissionRequests(prev => {
-          const next = new Map(prev)
-          next.delete(event.toolCallId)
-          return next
-        })
-        setPermissionResponses(prev => {
-          const next = new Map(prev)
-          next.set(event.toolCallId, event.response)
-          return next
-        })
-        break
-      }
-
-      case 'code-run-event': {
-        if (!isActiveRun) return
-        setConversation(prev => prev.map(item => {
-          if (isToolCall(item) && item.id === event.toolCallId) {
-            const existing = item.codeRunEvents ?? []
-            if (existing.length === 0) {
-              setToolOpenForTab(activeChatTabIdRef.current, item.id, true)
-            }
-            return { ...item, codeRunEvents: [...existing, event.event] }
-          }
-          return item
-        }))
-        break
-      }
-
-      case 'code-run-permission-request': {
-        if (!isActiveRun) return
-        setConversation(prev => prev.map(item => {
-          if (isToolCall(item) && item.id === event.toolCallId) {
-            setToolOpenForTab(activeChatTabIdRef.current, item.id, true)
-            return { ...item, pendingCodePermission: { requestId: event.requestId, ask: event.ask } }
-          }
-          return item
-        }))
-        break
-      }
-
-      case 'tool-permission-auto-decision': {
-        if (!isActiveRun) return
-        setAutoPermissionDecisions(prev => {
-          const next = new Map(prev)
-          next.set(event.toolCallId, event)
-          return next
-        })
-        break
-      }
-
-      case 'ask-human-request': {
-        if (!isActiveRun) return
-        const key = event.toolCallId
-        setPendingAskHumanRequests(prev => {
-          const next = new Map(prev)
-          next.set(key, event)
-          return next
-        })
-        break
-      }
-
-      case 'ask-human-response': {
-        if (!isActiveRun) return
-        setPendingAskHumanRequests(prev => {
-          const next = new Map(prev)
-          next.delete(event.toolCallId)
-          return next
-        })
-        break
-      }
-
-      case 'run-stopped':
-        setProcessingRunIds(prev => {
-          const next = new Set(prev)
-          next.delete(event.runId)
-          return next
-        })
-        clearStreamingBuffer(event.runId)
-        if (!isActiveRun) return
-        setIsProcessing(false)
-        setIsStopping(false)
-        setStopClickedAt(null)
-        // Clear pending requests since they've been aborted
-        setPendingPermissionRequests(new Map())
-        setPendingAskHumanRequests(new Map())
-        // Flush any streaming content as a message
-        setCurrentAssistantMessage(currentMsg => {
-          if (currentMsg) {
-            setConversation(prev => [...prev, {
-              id: `assistant-stopped-${Date.now()}`,
-              role: 'assistant',
-              content: currentMsg,
-              timestamp: Date.now(),
-            }])
-          }
-          return ''
-        })
-        break
-
-      case 'error':
-        setProcessingRunIds(prev => {
-          const next = new Set(prev)
-          next.delete(event.runId)
-          return next
-        })
-        clearStreamingBuffer(event.runId)
-        if (!isActiveRun) return
-        setIsProcessing(false)
-        setIsStopping(false)
-        setStopClickedAt(null)
-        setConversation(prev => [...prev, {
-          id: `error-${Date.now()}`,
-          kind: 'error',
-          message: event.error,
-          timestamp: Date.now(),
-        }])
-        if (!matchBillingError(event.error)) {
-          toast.error(event.error.split('\n')[0] || 'Model error')
-        }
-        console.error('Run error:', event.error)
-        break
-    }
-  }, [appendStreamingBuffer, clearStreamingBuffer, loadRuns])
-
-  // Listen to run events - use refs/callbacks to avoid stale closure issues.
-  useEffect(() => {
-    const cleanup = window.ipc.on('runs:events', ((event: unknown) => {
-      handleRunEvent(event as RunEventType)
-    }) as (event: null) => void)
-    return cleanup
-  }, [handleRunEvent])
 
   type MiddlePaneContextPayload =
     | { kind: 'note'; path: string; content: string }
@@ -4178,7 +2057,7 @@ function App() {
     // A shared board open in Spaces: what the user is looking at is the board,
     // and the ids here are exactly what the whiteboard tools take. No content
     // — the board's content is what whiteboard-read reads.
-    if (isSpacesOpen && spaceSelection && !spaceSelection.view && railSelection.kind === 'whiteboard') {
+    if (section === 'spaces' && spaceSelection && !spaceSelection.view && railSelection.kind === 'whiteboard') {
       const org = getSpacesOrgs().find((o) => o.id === spaceSelection.orgId)
       const space = org ? findSpace(org, spaceSelection.spaceId) : undefined
       if (org && space) {
@@ -4342,7 +2221,7 @@ function App() {
         if (!creation) {
           creation = window.ipc.invoke('sessions:create', {})
           creatingSessionByChatRef.current.set(submitTab.chatId, creation)
-          void creation.catch(() => creatingSessionByChatRef.current.delete(submitTab.chatId))
+          void creation.catch(() => { /* Quiet: a failed creation is said by the send's own catch; this only forgets it. */ creatingSessionByChatRef.current.delete(submitTab.chatId) })
         }
         const createdSession = await creation
         currentRunId = createdSession.sessionId
@@ -4578,208 +2457,41 @@ function App() {
         })
       }
     } catch (error) {
-      console.error('Failed to send message:', error)
+      sayFailed('Could not send the message', error)
     }
   }
   handlePromptSubmitRef.current = handlePromptSubmit
 
-  const handleComposioConnected = useCallback((toolkitSlug: string, tabId = activeChatTabId) => {
-    // Auto-send a continuation message when a Composio toolkit connects
-    const name = composioDisplayNames[toolkitSlug] || toolkitSlug
-    if (tabId !== activeChatTabIdRef.current) {
-      toast(`${name} connected successfully`, { description: 'Return to the original chat to continue.' })
-      return
-    }
-    handlePromptSubmitRef.current?.({ text: `${name} connected successfully.`, files: [] })
-  }, [activeChatTabId])
-
-  // The composer's stop state clears when the active turn settles.
-  useEffect(() => {
-    if (sessionChat.chatState && !sessionChat.chatState.isProcessing) {
-      setIsStopping(false)
-      setStopClickedAt(null)
-    }
-  }, [sessionChat.chatState])
-
-  const handleStop = useCallback(async () => {
-    if (!runId) return
-    const stoppedTabId = activeChatTabIdRef.current
-    const stoppedChatId = chatIdForTab(stoppedTabId)
-    setStopClickedAt(Date.now())
-    setIsStopping(true)
-    // Stopping the run must also silence it — the TTS queue holds segments
-    // that were already extracted from the stream and would keep playing
-    // long after the turn is aborted.
-    ttsRef.current.cancel()
-    setAssistantCaption('')
-    try {
-      // Stop drains the pending queue (queued messages must not auto-start
-      // after an explicit stop) — restore their text into the composer so
-      // nothing the user typed is lost.
-      const dequeued = await sessionChat.stop()
-      const drainedText = dequeued
-        .map((entry) => queuedMessageText(entry.message))
-        .filter(Boolean)
-        .join('\n\n')
-      if (drainedText) {
-        const draft = chatDraftsRef.current.get(stoppedChatId)?.trim()
-        const restored = draft ? `${draft}\n\n${drainedText}` : drainedText
-        chatDraftsRef.current.set(stoppedChatId, restored)
-        if (activeChatTabIdRef.current === stoppedTabId) setPresetMessage(restored)
-      }
-    } catch (error) {
-      console.error('Failed to stop turn:', error)
-    }
-  }, [runId, sessionChat, chatIdForTab])
+  // Stop, the queue, permission answers and Composio's continue (app/use-chat-controls.ts).
+  const {
+    handleComposioConnected, handleStop, handleRemoveQueued, handlePullQueued,
+    handlePermissionResponse, handleCodePermissionResponse, handleAskHumanResponse,
+  } = useChatControls({
+    runState, handlePromptSubmitRef,
+    tabs: { activeChatTabId, activeChatTabIdRef, chatIdForTab, chatDraftsRef },
+    voice: { ttsRef, setAssistantCaption },
+  })
   stopRunRef.current = handleStop
 
-  // Pending-queue chips (messages sent while the turn was running): ✕
-  // discards the message; clicking the chip body pulls it back out of the
-  // queue and into the composer for editing.
-  const handleRemoveQueued = useCallback((queueId: string) => {
-    sessionChat.removeQueued(queueId).catch((error) => {
-      console.error('Failed to remove queued message:', error)
-    })
-  }, [sessionChat])
-
-  const handlePullQueued = useCallback(async (queueId: string) => {
-    const targetTabId = activeChatTabIdRef.current
-    const targetChatId = chatIdForTab(targetTabId)
-    try {
-      const removed = await sessionChat.removeQueued(queueId)
-      const text = removed ? queuedMessageText(removed.message) : ''
-      if (text) {
-        const draft = chatDraftsRef.current.get(targetChatId)?.trim()
-        const restored = draft ? `${draft}\n\n${text}` : text
-        chatDraftsRef.current.set(targetChatId, restored)
-        if (activeChatTabIdRef.current === targetTabId) setPresetMessage(restored)
-      }
-    } catch (error) {
-      console.error('Failed to pull back queued message:', error)
-    }
-  }, [sessionChat, chatIdForTab])
-
-  const handlePermissionResponse = useCallback(async (
-    toolCallId: string,
-    subflow: string[],
-    response: 'approve' | 'deny',
-  ) => {
-    if (!runId) return
-
-    void subflow // subflows retired with the runs runtime
-    try {
-      await sessionChat.respondToPermission(
-        toolCallId,
-        response === 'approve' ? 'allow' : 'deny',
-      )
-    } catch (error) {
-      console.error('Failed to authorize permission:', error)
-    }
-  }, [runId, sessionChat])
-
-  // Answer a mid-run permission request from a code_agent_run coding turn. The
-  // pending ask lives on the tool call itself, so we optimistically clear it and
-  // tell main which decision the user picked (keyed by the request id).
-  const handleCodePermissionResponse = useCallback(async (
-    toolCallId: string,
-    requestId: string,
-    decision: 'allow_once' | 'allow_always' | 'reject',
-  ) => {
-    setConversation(prev => prev.map(item =>
-      isToolCall(item) && item.id === toolCallId
-        ? { ...item, pendingCodePermission: null }
-        : item
-    ))
-    try {
-      await window.ipc.invoke('codeRun:resolvePermission', { requestId, decision })
-    } catch (error) {
-      console.error('Failed to resolve code permission:', error)
-    }
-  }, [])
-
-  const handleAskHumanResponse = useCallback(async (toolCallId: string, subflow: string[], response: string) => {
-    if (!runId) return
-    void subflow // subflows retired with the runs runtime
-    try {
-      await sessionChat.answerAskHuman(toolCallId, response)
-    } catch (error) {
-      console.error('Failed to provide human input:', error)
-    }
-  }, [runId, sessionChat])
-
-  const dismissBrowserOverlay = useCallback(() => {
-    setIsBrowserOpen(false)
-  }, [])
-
-  const activateAssistantTab = useCallback((tab: ChatTab) => {
-    cancelRecordingIfActive()
-    setPresetMessage(chatDraftsRef.current.get(tab.chatId))
-    activeChatTabIdRef.current = tab.id
-    setActiveChatTabId(tab.id)
-    if (tab.runId) void loadRun(tab.runId)
-    else {
-      loadRunRequestIdRef.current += 1
-      setRunId(null)
-      setConversation([])
-      setCurrentAssistantMessage('')
-      setIsProcessing(false)
-      setIsStopping(false)
-      setPendingAskHumanRequests(new Map())
-      setAllPermissionRequests(new Map())
-      setPermissionResponses(new Map())
-      setAutoPermissionDecisions(new Map())
-    }
-  }, [cancelRecordingIfActive, loadRun])
-
-  useEffect(() => {
-    const initialTab = chatTabsRef.current.find((tab) => tab.id === activeChatTabIdRef.current)
-    if (initialTab?.runId) activateAssistantTab(initialTab)
-  }, [activateAssistantTab])
-
-  const addAssistantTab = useCallback((initialSelection?: ModelSelection | null, activate = true) => {
-    const tab = createAssistantTab()
-    if (initialSelection) selectionByTabRef.current.set(tab.chatId, initialSelection)
-    chatTabsRef.current = [...chatTabsRef.current, tab]
-    setChatTabs(chatTabsRef.current)
-    if (activate) activateAssistantTab(tab)
-    return tab
-  }, [activateAssistantTab])
-
-  const switchChatTab = useCallback((tabId: string) => {
-    const tab = chatTabsRef.current.find((entry) => entry.id === tabId)
-    if (!tab || tabId === activeChatTabIdRef.current) return
-    activateAssistantTab(tab)
-  }, [activateAssistantTab])
-
-  const closeChatTabs = useCallback((ids: string[]) => {
-    for (const id of ids) dispatchAssistantLayout({ type: 'close', id })
-    const next = closeTabs(chatTabsRef.current, activeChatTabIdRef.current, ids, (tab) => tab.id)
-    if (!next.activeId) return // Keep one chat, matching the tab strip's close rules.
-    switchChatTab(next.activeId)
-    chatTabsRef.current = next.tabs
-    setChatTabs(next.tabs)
-  }, [switchChatTab, dispatchAssistantLayout])
-
-  // Closing a chat from a container drops its tab: a sent conversation lives
-  // on in history; an unsent one had no identity to keep.
-  const closeAssistantChat = useCallback((id: string) => {
-    const tab = chatTabsRef.current.find((entry) => entry.id === id)
-    if (tab && !tab.runId) setChatDraftForTab(tab.id, '')
-    closeChatTabs([id])
-  }, [closeChatTabs, setChatDraftForTab])
-
-  // Reuse an existing session tab, or open a new one without replacing a draft.
-  const bindChatToRun = useCallback((rid: string) => {
-    const existing = chatTabsRef.current.find((tab) => tab.runId === rid)
-    if (existing) { switchChatTab(existing.id); return }
-    const active = chatTabsRef.current.find((t) => t.id === activeChatTabIdRef.current)
-    if (active?.runId === rid) return
-    const tab = createAssistantTab(rid)
-    chatTabsRef.current = [...chatTabsRef.current, tab]
-    setChatTabs(chatTabsRef.current)
-    activateAssistantTab(tab)
-  }, [switchChatTab, activateAssistantTab])
+  // No section, file, or task open: the Assistant page.
+  const isFullScreenChat = page === null && !isBrowserOpen
+  // Which chat is active and where each chat shows (app/use-chat-placement.ts).
+  const {
+    dismissBrowserOverlay, activateAssistantTab, switchChatTab, closeChatTabs, closeAssistantChat,
+    bindChatToRun, newChatAt, handleNewChatTab, handleNewChatTabInSidebar, handleRunDeleted, handleCloseBrowser,
+    moveAssistantChat, handleOpenBrowser, handleToggleBrowser, showChatInSidebar, openRunInSidebar, toggleChatSidebar, selectChatAt,
+  } = useChatPlacement({
+    tabs: chatTabsState,
+    run: {
+      loadRun, loadRunRequestIdRef, setRunId, setConversation, setIsStopping,
+    },
+    cancelRecordingIfActive, setPresetMessage, hoverRunIdRef, setHoverRunId,
+    closeAllSections, section, isFullScreenChat, isBrowserOpen, setIsBrowserOpen, setIsRightPaneMaximized,
+  })
+  // The voice and companion code, above, reaches these through refs filled each render.
   bindChatToRunRef.current = bindChatToRun
+  showChatInSidebarRef.current = showChatInSidebar
+  openRunInSidebarRef.current = openRunInSidebar
 
   // A code session was selected in the Code view: bind the chat to it — the
   // conversation IS the assistant chat, no separate chat surface. No local
@@ -4810,139 +2522,7 @@ function App() {
   // dock/full-screen switches, run rebinds) lives inside the conversation
   // scroll controller now — see lib/chat-scroll.ts (keyed by tab.chatId).
 
-  // No section, file, or task open: the Assistant page.
-  const isFullScreenChat = !selectedPath && !isGraphOpen && !isSuggestedTopicsOpen && !isMeetingsOpen && !isLiveNotesOpen && !isBgTasksOpen && !isAppsOpen && !isSpacesOpen && !isEmailOpen && !isKnowledgeViewOpen && !isChatHistoryOpen && !isHomeOpen && !isCodeOpen && !selectedBackgroundTask && !isBrowserOpen
-
-  const currentViewState = React.useMemo<ViewState>(() => {
-    if (selectedBackgroundTask) return { type: 'task', name: selectedBackgroundTask }
-    if (isEmailOpen) return { type: 'email' }
-    if (isMeetingsOpen) return { type: 'meetings' }
-    if (isLiveNotesOpen) return { type: 'live-notes' }
-    if (isSuggestedTopicsOpen) return { type: 'suggested-topics' }
-    if (isKnowledgeViewOpen) return { type: 'knowledge-view', folderPath: knowledgeViewFolderPath ?? undefined, mode: knowledgeViewMode }
-    if (isChatHistoryOpen) return { type: 'chat-history' }
-    if (isHomeOpen) return { type: 'home' }
-    if (isCodeOpen) return { type: 'code' }
-    if (isBgTasksOpen) return { type: 'bg-tasks' }
-    if (isAppsOpen) return { type: 'apps' }
-    // The org-level surface (Activity) belongs in here too: without it, history
-    // records Activity as a plain space view and ‹ lands somewhere else.
-    if (isSpacesOpen) return spaceSelection ? { type: 'spaces', orgId: spaceSelection.orgId, spaceId: spaceSelection.spaceId, rail: railSelection, ...(spaceSelection.view ? { view: spaceSelection.view } : {}) } : { type: 'spaces' }
-    if (selectedPath) return { type: 'file', path: selectedPath }
-    if (isGraphOpen) return { type: 'graph' }
-    return { type: 'chat', runId }
-  }, [selectedBackgroundTask, isEmailOpen, isMeetingsOpen, isLiveNotesOpen, isBgTasksOpen, isAppsOpen, isSpacesOpen, spaceSelection, railSelection, isSuggestedTopicsOpen, selectedPath, isGraphOpen, isKnowledgeViewOpen, knowledgeViewFolderPath, knowledgeViewMode, isChatHistoryOpen, isHomeOpen, isCodeOpen, runId])
-
-  // Navigation handlers can be invoked from closures frozen in older renders
-  // (Spaces' MessageRow memoizes by data and ignores handler identity), so
-  // dedupe/history logic must read the view state through this render-filled
-  // ref — a captured `currentViewState` can be stale, making "already there"
-  // checks eat real navigations.
-  const currentViewStateRef = useRef(currentViewState)
-  currentViewStateRef.current = currentViewState
-
-  // applyViewState is declared further down (it needs the chat-binding
-  // helpers); handlers above it reach it through this render-filled ref.
-  const applyViewStateRef = useRef<((view: ViewState) => Promise<void>) | null>(null)
-
-  // Header title for the current view (the tab strip is gone — the header
-  // names where you are instead).
   const { orgs: spacesOrgs, loading: spacesLoading } = useSpacesOrgs()
-  const currentViewTitle = React.useMemo(() => {
-    switch (currentViewState.type) {
-      case 'home': return 'Todo'
-      case 'chat': return 'Chat'
-      case 'chat-history': return 'Chat history'
-      case 'code': return 'Projects'
-      case 'email': return 'Email'
-      case 'meetings': return 'Meetings'
-      case 'live-notes': return 'Live notes'
-      case 'bg-tasks': return 'Background tasks'
-      case 'apps': return 'Apps'
-      case 'spaces': {
-        const org = spacesOrgs.find((o) => o.id === currentViewState.orgId)
-        if (org && currentViewState.view) return currentViewState.view === 'browse' ? 'Browse spaces' : currentViewState.view === 'agents' ? 'Agents' : currentViewState.view === 'threads' ? 'Threads' : currentViewState.view === 'tasks' ? 'My tasks' : currentViewState.view === 'chart' ? 'Org chart' : 'Activity'
-        const space = org ? findSpace(org, currentViewState.spaceId) : undefined
-        return org && space ? spaceDisplayName(org, space) : 'Spaces'
-      }
-      case 'workspace': return 'Projects'
-      case 'knowledge-view': return 'Brain'
-      case 'graph': return 'Graph View'
-      case 'suggested-topics': return 'Suggested Topics'
-      case 'task': return currentViewState.name
-      case 'file': {
-        const path = currentViewState.path
-        if (path === BASES_DEFAULT_TAB_PATH) return 'Bases'
-        if (path.endsWith('.base')) return path.split('/').pop()?.replace(/\.base$/i, '') || 'Base'
-        return path.split('/').pop()?.replace(/\.md$/i, '') || path
-      }
-    }
-  }, [currentViewState, spacesOrgs])
-
-  // Close every section flag — THE single place a section switch resets the
-  // rest of the world. Every navigation path funnels through this (via
-  // applyViewState or directly), so no switch can leave two sections both
-  // claiming the screen, or a section flag stuck on with no way to clear it.
-  const closeAllSections = useCallback(() => {
-    setSelectedPath(null)
-    setIsGraphOpen(false)
-    setIsBrowserOpen(false)
-    setIsSuggestedTopicsOpen(false)
-    setIsMeetingsOpen(false)
-    setIsLiveNotesOpen(false)
-    setIsBgTasksOpen(false)
-    setIsAppsOpen(false)
-    setIsSpacesOpen(false)
-    setIsEmailOpen(false)
-    setIsKnowledgeViewOpen(false)
-    setIsChatHistoryOpen(false)
-    setIsHomeOpen(false)
-    setIsCodeOpen(false)
-    setSelectedBackgroundTask(null)
-    setIsRightPaneMaximized(false)
-  }, [])
-
-  const newChatAt = useCallback((location: ChatLocation, replacing?: string, selection?: ModelSelection | null, activate = true) => {
-    const tab = addAssistantTab(selection, activate)
-    dispatchAssistantLayout({ type: 'place', id: tab.id, location, replacing, size: defaultWindowSize() })
-    return tab
-  }, [addAssistantTab, dispatchAssistantLayout])
-
-  // The Assistant page always holds a conversation — a fresh one when its
-  // chat was moved out before the last quit.
-  useEffect(() => {
-    if (!assistantLayout.assistant) newChatAt('assistant', undefined, undefined, false)
-  }, [assistantLayout.assistant, newChatAt])
-
-  const handleNewChatTab = useCallback(() => {
-    newChatAt('assistant')
-    dismissBrowserOverlay()
-    closeAllSections()
-  }, [newChatAt, dismissBrowserOverlay, closeAllSections])
-
-  const handleNewChatTabInSidebar = useCallback((selection?: ModelSelection | null) => {
-    newChatAt('sidebar', undefined, selection)
-  }, [newChatAt])
-
-  // A chat was deleted (sessions:delete succeeded): drop it from the recents
-  // list, and if it was the one on screen, reset the chat surface in place to
-  // a fresh conversation so a dead transcript never stays visible.
-  const handleRunDeleted = useCallback((rid: string) => {
-    setRuns((prev) => prev.filter((r) => r.id !== rid))
-    // The companion must not keep pointing at a deleted conversation.
-    if (hoverRunIdRef.current === rid) {
-      hoverRunIdRef.current = null
-      setHoverRunId(null)
-    }
-    const openTab = chatTabs.find((t) => t.runId === rid)
-    if (!openTab) return
-    // The Assistant page always shows a conversation, so a fresh one takes the
-    // dead transcript's place there — and anywhere when it was the last chat.
-    const location = chatLocation(assistantLayout, openTab.id)
-    if (location === 'assistant' || chatTabs.length === 1) newChatAt(location ?? 'assistant', openTab.id)
-    closeChatTabs([openTab.id])
-  }, [chatTabs, assistantLayout, newChatAt, closeChatTabs])
-
   // A chat's session no longer exists on disk (2026-12-08: open tabs live in
   // localStorage, so they outlive a reset of ~/.rowboat). Unbind every tab and
   // the companion from it, so the chat is empty instead of showing a load
@@ -4957,7 +2537,7 @@ function App() {
       ? prev.map((t) => (t.runId === rid ? { ...t, runId: null } : t))
       : prev)
     setRunId((current) => (current === rid ? null : current))
-  }, [])
+  }, [setChatTabs, setRuns, setRunId])
 
   useEffect(() => {
     if (sessionChat.missing && sessionChat.sessionId) handleSessionMissing(sessionChat.sessionId)
@@ -5018,7 +2598,7 @@ function App() {
   const prefillChat = useCallback((text: string) => {
     handleNewChatTabInSidebar()
     setPresetMessage(text)
-  }, [handleNewChatTabInSidebar])
+  }, [handleNewChatTabInSidebar, setPresetMessage])
 
   useEffect(() => {
     if (!pendingPaletteSubmit) return
@@ -5038,138 +2618,13 @@ function App() {
     setPendingPaletteSubmit(null)
   }, [pendingPaletteSubmit])
 
-  // Home composer → a fresh dock chat. Same settle-then-flush dance as the
-  // palette: the fresh tab's null runId must be visible to handlePromptSubmit
-  // before the message goes out. Model/effort picked on the Home composer are
-  // copied onto the fresh tab at flush time.
-  // The Home composer's selection (model + effort as one value) — handed to
-  // todo:* calls and onto the chat tab a home submit turns into.
-  const homeSelectionRef = useRef<ModelSelection | null>(null)
-  // Destination chip: when set, the Home composer writes to the to-do list
-  // instead of the chat. Entered via the list's ＋ affordances, announced by
-  // the chip + tint, cleared on send/Escape/✕.
-  const [homeComposeTarget, setHomeComposeTarget] = useState<HomeComposeTarget | null>(null)
-  const [homeComposerFocusSignal, setHomeComposerFocusSignal] = useState(0)
-  const [homeComposerPreset, setHomeComposerPreset] = useState<string | undefined>(undefined)
-  // Code dispatch from Home (the Helm): an optional repo lane for the to-do
-  // being composed. Picking a lane makes the item a real code session
-  // (worktree by default) before its first turn — see todo:addItem `code`.
-  const [homeCodeProjects, setHomeCodeProjects] = useState<{ id: string; name: string; path: string }[]>([])
-  const [homeCodeProject, setHomeCodeProject] = useState<{ id: string; name: string; path: string } | null>(null)
-  const [homeCodeIsolation, setHomeCodeIsolation] = useState<'worktree' | 'in-repo'>('worktree')
-  const homeCodeProjectRef = useRef(homeCodeProject)
-  useEffect(() => { homeCodeProjectRef.current = homeCodeProject }, [homeCodeProject])
-  const homeCodeIsolationRef = useRef(homeCodeIsolation)
-  useEffect(() => { homeCodeIsolationRef.current = homeCodeIsolation }, [homeCodeIsolation])
-  const [homeDefaultProjectId, setHomeDefaultProjectId] = useState<string | null>(null)
-  useEffect(() => {
-    if (homeComposeTarget?.kind !== 'todo') return
-    let cancelled = false
-    void Promise.all([
-      window.ipc.invoke('codeProject:list', null),
-      window.ipc.invoke('codeMode:getConfig', null).catch(() => null),
-    ]).then(([list, config]) => {
-      if (cancelled) return
-      const projects = list.projects.map((p) => ({ id: p.project.id, name: p.project.name, path: p.project.path }))
-      // The default repo (explicit, or the only one registered) leads the
-      // lane row — one click, and it's the same repo voice dispatch uses.
-      const defaultId = config?.defaultProjectId ?? (projects.length === 1 ? projects[0].id : null)
-      setHomeDefaultProjectId(defaultId)
-      setHomeCodeProjects(defaultId
-        ? [...projects.filter((p) => p.id === defaultId), ...projects.filter((p) => p.id !== defaultId)]
-        : projects)
-    }).catch(() => {})
-    return () => { cancelled = true }
-  }, [homeComposeTarget?.kind])
-  useEffect(() => {
-    // The lane lives and dies with the destination chip.
-    if (!homeComposeTarget) {
-      setHomeCodeProject(null)
-      setHomeCodeIsolation('worktree')
-    }
-  }, [homeComposeTarget])
-  const composeTodoOnHome = useCallback((target: HomeComposeTarget) => {
-    setHomeComposeTarget(target)
-    if ((target.kind === 'todo' || target.kind === 'sub') && target.prefill) {
-      // Mid-thought handoff from an inline row — carry the typed text along.
-      setHomeComposerPreset(target.prefill.endsWith(' ') ? target.prefill : `${target.prefill} `)
-    }
-    setHomeComposerFocusSignal((n) => n + 1)
-  }, [])
-  const [pendingHomeSubmit, setPendingHomeSubmit] = useState<{
-    message: PromptInputMessage
-    mentions?: Mention[]
-    attachments: StagedAttachment[]
-    searchEnabled?: boolean
-    codeMode?: 'claude' | 'codex'
-    permissionMode?: PermissionMode
-  } | null>(null)
-
-  const handleHomeComposerSubmit = useCallback((
-    message: PromptInputMessage,
-    mentions?: Mention[],
-    stagedAttachments: StagedAttachment[] = [],
-    searchEnabled?: boolean,
-    codeMode?: 'claude' | 'codex',
-    permissionMode?: PermissionMode,
-  ) => {
-    const text = message.text?.trim() ?? ''
-    if (!text && stagedAttachments.length === 0) return
-    // Destination chip set → this is a to-do (or a step), not a chat. The
-    // composer's attachments become links on the line; its model selection
-    // rides along for the run when the item is delegated.
-    const target = homeComposeTargetRef.current
-    if (target) {
-      if (!text) return
-      const attachments = stagedAttachments.length > 0
-        ? stagedAttachments.map((a) => ({ path: a.path, name: a.filename }))
-        : undefined
-      // The full selection — model plus its paired reasoning effort —
-      // rides todo:* into the runner, matching chat.
-      const model = homeSelectionRef.current
-        ? { provider: homeSelectionRef.current.provider, model: homeSelectionRef.current.model, effort: homeSelectionRef.current.effort }
-        : undefined
-      if (target.kind === 'comment') {
-        void window.ipc.invoke('todo:comment', { key: target.key, message: text, attachments, model, permissionMode })
-      } else if (target.kind === 'chatReply') {
-        void window.ipc.invoke('todo:chatReply', { sessionId: target.sessionId, message: text, attachments, model, permissionMode })
-      } else if (target.kind === 'sub') {
-        void window.ipc.invoke('todo:addSubItem', { parentKey: target.parentKey, text, run: /(^|\s)@rowboat\b/i.test(text), attachments, model, permissionMode })
-      } else {
-        // A picked code lane is delegation intent as explicit as @rowboat —
-        // the item runs immediately in its repo.
-        const codeProject = homeCodeProjectRef.current
-        const code = codeProject
-          ? { projectId: codeProject.id, agent: codeMode, isolation: homeCodeIsolationRef.current }
-          : undefined
-        void window.ipc.invoke('todo:addItem', { text, run: /(^|\s)@rowboat\b/i.test(text) || !!code, attachments, model, permissionMode, code })
-      }
-      setHomeComposeTarget(null)
-      return
-    }
-    // Chat mode has NO routing rules: mentions here just address the
-    // assistant. Tasks are born via the chip, the list, or by asking.
-    handleNewChatTabInSidebar(homeSelectionRef.current)
-    setPendingHomeSubmit({ message, mentions, attachments: stagedAttachments, searchEnabled, codeMode, permissionMode })
-  }, [handleNewChatTabInSidebar])
+  // Home's composer: where its next send goes, and its code lane (app/use-home-composer.ts).
+  const {
+    homeSelectionRef, homeComposeTarget, setHomeComposeTarget, homeComposerFocusSignal, setHomeComposerFocusSignal,
+    homeComposerPreset, setHomeComposerPreset, homeCodeProjects, homeCodeProject, setHomeCodeProject,
+    homeCodeIsolation, setHomeCodeIsolation, homeDefaultProjectId, composeTodoOnHome, handleHomeComposerSubmit,
+  } = useHomeComposer({ handleNewChatTabInSidebar, handlePromptSubmitRef, tabs: chatTabsState })
   handleHomeComposerSubmitRef.current = handleHomeComposerSubmit
-  const homeComposeTargetRef = useRef(homeComposeTarget)
-  useEffect(() => { homeComposeTargetRef.current = homeComposeTarget }, [homeComposeTarget])
-
-  useEffect(() => {
-    if (!pendingHomeSubmit) return
-    const tabId = activeChatTabIdRef.current
-    if (homeSelectionRef.current) selectionByTabRef.current.set(chatIdForTab(tabId), homeSelectionRef.current)
-    void handlePromptSubmitRef.current?.(
-      pendingHomeSubmit.message,
-      pendingHomeSubmit.mentions,
-      pendingHomeSubmit.attachments,
-      pendingHomeSubmit.searchEnabled,
-      pendingHomeSubmit.codeMode,
-      pendingHomeSubmit.permissionMode,
-    )
-    setPendingHomeSubmit(null)
-  }, [pendingHomeSubmit])
 
   // Listener for "Edit with Copilot" events from the live-note panel.
   useEffect(() => {
@@ -5230,10 +2685,6 @@ function App() {
     return () => window.removeEventListener('rowboat:open-copilot-prompt', handler as EventListener)
   }, [submitFromPalette])
 
-  const handleCloseBrowser = useCallback(() => {
-    setIsBrowserOpen(false)
-  }, [])
-
   const toggleRightPaneMaximize = useCallback(() => {
     setIsRightPaneMaximized(prev => {
       if (!prev) {
@@ -5246,513 +2697,31 @@ function App() {
     })
   }, [])
 
-  // Feature-importance funnel: one event per view the user lands on. Keyed on
-  // the view *type* so switching files/threads inside a view doesn't re-fire.
-  useEffect(() => {
-    analytics.viewOpened(currentViewState.type)
-  }, [currentViewState.type])
+  // How the app moves: view state, history, entry points, deep links (app/use-navigation.ts).
+  const navigation = useNavigation({
+    view, runId, isBrowserOpen, spacesOrgs, spacesLoading, cancelRecordingIfActive, saveTabMarkdown,
+    chat: { dismissBrowserOverlay, bindChatToRun, placeAssistantChat, assistantLayout, activateAssistantTab, newChatAt, dispatchAssistantLayout, chatTabsRef },
+  })
+  const {
+    currentViewState, currentViewTitle, navigateToView, navigateToViewRef, navigateBack, navigateForward,
+    canNavigateBack, canNavigateForward, navigateToFile, switchFileTab, closeFileTabs, openNoteFromEmail,
+    openAssistantRun, openAssistant, openProjects, openEmailView, openBgTasksView, openAppsView, openAppsGrid,
+    openSpace, openBrowse, openActivity, openAgents, openChart, openSpaces, openMeetingsView, openCodeView,
+    appMode, selectAppMode,
+  } = navigation
 
-  // Safety net: Radix modal dialogs set `pointer-events: none` on <body> and
-  // restore it on close — but a navigation that unmounts the dialog's owner
-  // (deep link, assistant navigation, tour) skips the restore and leaves the
-  // whole window inert. Any view change clears the lock.
-  useEffect(() => {
-    if (document.body.style.pointerEvents === 'none') {
-      document.body.style.pointerEvents = ''
-    }
-    // Keyed on the whole view state (not just .type): file→file navigation
-    // must also clear the lock.
-  }, [currentViewState])
-
-  const appendUnique = useCallback((stack: ViewState[], entry: ViewState) => {
-    const last = stack[stack.length - 1]
-    if (last && viewStatesEqual(last, entry)) return stack
-    return [...stack, entry]
-  }, [])
-
-  // Make a ViewState the world: close every section, then open the one the
-  // view names. Because closeAllSections resets everything (including Code,
-  // which used to live outside this system as a sentinel tab), applying a
-  // view can never strand a stale section on screen.
-  const applyViewState = useCallback(async (view: ViewState) => {
-    // Whether this navigation ENTERS Spaces (vs a click within it) — read
-    // before closeAllSections resets the flag.
-    closeAllSections()
-    switch (view.type) {
-      case 'file':
-        setSelectedPath(view.path)
-        return
-      case 'graph':
-        setIsGraphOpen(true)
-        return
-      case 'task':
-        setSelectedBackgroundTask(view.name)
-        return
-      case 'suggested-topics':
-        setIsSuggestedTopicsOpen(true)
-        return
-      case 'meetings':
-        setIsMeetingsOpen(true)
-        return
-      case 'live-notes':
-        setIsLiveNotesOpen(true)
-        return
-      case 'email':
-        setIsEmailOpen(true)
-        // Deep links (e.g. a new-email notification) carry the thread to open;
-        // bump the version so EmailView re-selects it even if email is already open.
-        if (view.threadId) {
-          setEmailInitialThreadId(view.threadId)
-          setEmailThreadIdVersion((v) => v + 1)
-        }
-        if (view.searchQuery) {
-          setEmailInitialSearchQuery(view.searchQuery)
-          setEmailSearchQueryVersion((v) => v + 1)
-        } else {
-          // Otherwise a past assistant-driven search would be re-applied on
-          // every re-entry, even after the user cleared the search box.
-          setEmailInitialSearchQuery(null)
-        }
-        return
-      case 'workspace':
-        setIsCodeOpen(true)
-        if (view.runId) setCodeFocusSessionId(view.runId)
-        else if (view.path) setCodeFocusProjectPath(view.path)
-        return
-      case 'knowledge-view':
-        setIsKnowledgeViewOpen(true)
-        setKnowledgeViewMode(view.mode ?? (view.folderPath ? 'files' : 'graph'))
-        setKnowledgeViewFolderPath(view.folderPath ?? null)
-        return
-      case 'chat-history':
-        setIsChatHistoryOpen(true)
-        return
-      case 'home':
-        setIsHomeOpen(true)
-        return
-      case 'code':
-        setIsCodeOpen(true)
-        return
-      case 'bg-tasks':
-        setIsBgTasksOpen(true)
-        return
-      case 'apps':
-        setIsAppsOpen(true)
-        return
-      case 'spaces': {
-        // Feature-flag gate: every route into Spaces (sidebar, palette, deep
-        // links, notification clicks, history, relaunch restore) funnels
-        // through here. With the flag off, closeAllSections has already run,
-        // so the app lands on the default full-screen chat.
-        if (!SPACES_ENABLED) return
-        if (view.orgId) setSpaceSelection({ orgId: view.orgId, spaceId: view.spaceId ?? '', ...(view.view ? { view: view.view } : {}) })
-        // Checked, not trusted: a history entry from before files were named by
-        // id degrades to the stream rather than reaching the org with a path.
-        const rail = view.rail ? readRailSelection(view.rail) : { kind: 'general' as const }
-        setRailSelection(rail)
-        // A navigation IS the visit the sidebar's working set remembers, and
-        // the place the space is left in — the Spaces view correcting its own
-        // selection goes through selectSpace instead and does not count.
-        if (view.orgId && view.spaceId) {
-          noteSpaceVisit(view.orgId, view.spaceId)
-          rememberRail(view.orgId, view.spaceId, rail)
-        }
-        requestViewJump(view)
-        // Spaces carries its own conversation surface, so entering it
-        // collapses the assistant chat pane by default; in-space navigation
-        // (topics, files, history within Spaces) leaves it as the user set it.
-        setIsSpacesOpen(true)
-        return
-      }
-      case 'chat': {
-        dismissBrowserOverlay()
-        if (view.runId) {
-          // A specific conversation: it becomes the Assistant page's chat.
-          bindChatToRun(view.runId)
-          const tab = chatTabsRef.current.find((entry) => entry.runId === view.runId)
-          if (tab) placeAssistantChat(tab.id, 'assistant')
-        } else {
-          // The Assistant page resumes its own chat; only an empty page
-          // starts a fresh one.
-          const tab = chatTabsRef.current.find((entry) => entry.id === assistantLayout.assistant)
-          if (tab) { activateAssistantTab(tab); dispatchAssistantLayout({ type: 'focus', id: tab.id }) }
-          else newChatAt('assistant')
-        }
-        return
-      }
-    }
-  }, [closeAllSections, dismissBrowserOverlay, bindChatToRun, placeAssistantChat, assistantLayout.assistant, activateAssistantTab, newChatAt, dispatchAssistantLayout])
-  applyViewStateRef.current = applyViewState
-
-  const navigateToView = useCallback(async (nextView: ViewState) => {
-    const current = currentViewStateRef.current
-    if (current.type === 'workspace' && nextView.type === 'file') {
-      nextView = { ...current, filePath: nextView.path }
-    }
-    if (viewStatesEqual(current, nextView)) {
-      if (isBrowserOpen) {
-        dismissBrowserOverlay()
-      }
-      // Same view, but a message to land on (a message link or a
-      // notification into the space already open): the jump still fires —
-      // views compare without it, and the pane consumes it in place.
-      requestViewJump(nextView)
-      return
-    }
-
-    cancelRecordingIfActive()
-    const nextHistory = {
-      back: appendUnique(historyRef.current.back, current),
-      forward: [] as ViewState[],
-    }
-    setHistory(nextHistory)
-    await applyViewState(nextView)
-  }, [appendUnique, applyViewState, cancelRecordingIfActive, setHistory, isBrowserOpen, dismissBrowserOverlay])
-
-  const openAssistantRun = useCallback((sessionId: string) => {
-    void window.ipc.invoke('codeSession:list', null).then(({ sessions }) => {
-      if (sessions.some((session) => session.id === sessionId)) {
-        setCodeFocusSessionId(sessionId)
-        void navigateToView({ type: 'code' })
-      } else void navigateToView({ type: 'chat', runId: sessionId })
-    }).catch(() => { void navigateToView({ type: 'chat', runId: sessionId }) })
-  }, [navigateToView])
-
-  // The sidebar item / tour stop: the Assistant page, resuming its chat. Goes
-  // through navigation so Back returns to the section the user came from.
-  const openAssistant = useCallback(() => {
-    void navigateToView({ type: 'chat', runId: null })
-  }, [navigateToView])
-
-  const moveAssistantChat = useCallback((id: string, location: ChatLocation) => {
-    const tab = chatTabsRef.current.find((entry) => entry.id === id)
-    if (!tab) return
-    // Moving the Assistant page's chat out leaves a fresh one behind (placed
-    // first so the moved chat keeps focus).
-    if (assistantLayout.assistant === id && location !== 'assistant') newChatAt('assistant', undefined, undefined, false)
-    dispatchAssistantLayout({ type: 'place', id, location, size: defaultWindowSize() })
-    if (location === 'assistant') { dismissBrowserOverlay(); closeAllSections() }
-    activateAssistantTab(tab)
-  }, [assistantLayout.assistant, newChatAt, activateAssistantTab, dismissBrowserOverlay, closeAllSections, dispatchAssistantLayout])
-
-  const handleOpenBrowser = useCallback(() => {
-    if (isFullScreenChat && assistantLayout.assistant) {
-      moveAssistantChat(assistantLayout.assistant, 'sidebar')
-    } else if (assistantLayout.sidebar) {
-      dispatchAssistantLayout({ type: 'show-sidebar' })
-      switchChatTab(assistantLayout.sidebar)
-    } else {
-      newChatAt('sidebar')
-    }
-    setIsRightPaneMaximized(false)
-    setIsBrowserOpen(true)
-  }, [isFullScreenChat, assistantLayout.assistant, assistantLayout.sidebar, moveAssistantChat, dispatchAssistantLayout, switchChatTab, newChatAt])
-
-  const handleToggleBrowser = useCallback(() => {
-    if (isBrowserOpen) handleCloseBrowser()
-    else handleOpenBrowser()
-  }, [isBrowserOpen, handleCloseBrowser, handleOpenBrowser])
-
-  // Surfaces that hand a conversation to the sidebar (quick-ask, email
-  // drafts, Home items). Projects keeps its own session-bound pane,
-  // so the request is a no-op there.
-  const showChatInSidebar = useCallback((tabId: string) => {
-    if (isCodeOpen) return
-    placeAssistantChat(tabId, 'sidebar')
-  }, [isCodeOpen, placeAssistantChat])
-  showChatInSidebarRef.current = showChatInSidebar
-  const openRunInSidebar = useCallback((rid: string) => {
-    bindChatToRun(rid)
-    const tab = chatTabsRef.current.find((entry) => entry.runId === rid)
-    if (tab) showChatInSidebar(tab.id)
-  }, [bindChatToRun, showChatInSidebar])
-  openRunInSidebarRef.current = openRunInSidebar
-
-  // Cmd+L hides the sidebar without closing its chat. The same tab and session
-  // return when it is reopened, just as the Assistant page does after navigation.
-  const toggleChatSidebar = useCallback(() => {
-    if (assistantLayout.sidebar && assistantLayout.sidebarVisible) dispatchAssistantLayout({ type: 'hide-sidebar' })
-    else if (assistantLayout.sidebar) {
-      dispatchAssistantLayout({ type: 'show-sidebar' })
-      switchChatTab(assistantLayout.sidebar)
-    }
-    else if (isFullScreenChat && assistantLayout.assistant) moveAssistantChat(assistantLayout.assistant, 'sidebar')
-    else newChatAt('sidebar')
-  }, [assistantLayout.sidebar, assistantLayout.sidebarVisible, assistantLayout.assistant, isFullScreenChat, switchChatTab, moveAssistantChat, newChatAt, dispatchAssistantLayout])
-
-  const selectChatAt = useCallback((id: string, location: ChatLocation, replacing?: string) => {
-    let tab = chatTabsRef.current.find((entry) => entry.id === id || entry.runId === id)
-    if (!tab) {
-      tab = createAssistantTab(id)
-      chatTabsRef.current = [...chatTabsRef.current, tab]
-      setChatTabs(chatTabsRef.current)
-    }
-    placeAssistantChat(tab.id, location, replacing)
-    activateAssistantTab(tab)
-  }, [placeAssistantChat, activateAssistantTab])
-
-  const openProjects = useCallback((path?: string) => {
-    void navigateToView(path ? { type: 'workspace', path } : { type: 'code' })
-  }, [navigateToView])
-
-  // Section entry points (sidebar items, deep links, the tour). Thin wrappers
-  // over navigateToView so every entry records history — the old direct
-  // state-twiddling versions didn't, which made Back skip whole sections.
-  const openEmailView = useCallback((threadId?: string) => {
-    void navigateToView({ type: 'email', ...(threadId ? { threadId } : {}) })
-  }, [navigateToView])
-
-  const openBgTasksView = useCallback(() => {
-    void navigateToView({ type: 'bg-tasks' })
-  }, [navigateToView])
-
-  const openAppsView = useCallback(() => {
-    void navigateToView({ type: 'apps' })
-  }, [navigateToView])
-
-  // navigateToView early-returns when the apps view is already showing, so
-  // `openAppsView` alone is a no-op while an app is open — the sidebar "Apps"
-  // item did nothing. Bumping the version with a null folder tells AppsView to
-  // drop its selection (mirrors onOpenBgTasks).
-  const openAppsGrid = useCallback(() => {
-    setAppInitialId(null)
-    setAppIdVersion((v) => v + 1)
-    openAppsView()
-  }, [openAppsView])
-
-  /**
-   * Open a space. A caller naming what to open inside it wins; one that just
-   * names the room — a sidebar row, the server switcher, the palette — gets it
-   * back as it was left, discussion and all (railForOpening).
-   */
-  const openSpace = useCallback((orgId: string, spaceId: string, rail?: RailSelection) => {
-    void navigateToView({ type: 'spaces', orgId, spaceId, rail: railForOpening(orgId, spaceId, rail) })
-  }, [navigateToView])
-
-  /** The org's Activity surface (layer 3): everything that involves you, newest first. */
-  const openBrowse = useCallback((orgId: string) => {
-    void navigateToView({ type: 'spaces', orgId, view: 'browse' })
-  }, [navigateToView])
-
-  const openActivity = useCallback((orgId: string) => {
-    void navigateToView({ type: 'spaces', orgId, view: 'activity' })
-  }, [navigateToView])
-
-  /** Every agent in the org (2026-10-21). */
-  const openAgents = useCallback((orgId: string) => {
-    void navigateToView({ type: 'spaces', orgId, view: 'agents' })
-  }, [navigateToView])
-
-  /** Your threads across the org, sessions among them (2026-11-05). */
-  const openThreads = useCallback((orgId: string) => {
-    void navigateToView({ type: 'spaces', orgId, view: 'threads' })
-  }, [navigateToView])
-
-  /** The org chart (2026-12-01, "pods, org charts and tasks"). */
-  const openChart = useCallback((orgId: string) => {
-    void navigateToView({ type: 'spaces', orgId, view: 'chart' })
-  }, [navigateToView])
-
-  /**
-   * Re-entering the section (the nav item, the ⌥Tab switcher, the assistant)
-   * lands exactly where Spaces was left: the same space AND what was open
-   * inside it — a discussion, a file, a board — or the org's Activity surface.
-   * Both selections survive a section switch in state, so the live values ARE
-   * the memory; storage only covers the first entry after a relaunch.
-   */
-  const openSpaces = useCallback(async () => {
-    if (spacesLoading) await refreshSpacesOrgs()
-    const previous = spaceSelection ? { ...spaceSelection, rail: railSelection } : readLastSpace()
-    const target = resolveSpacesLocation(getSpacesOrgs(), previous)
-    void navigateToView(target ? { type: 'spaces', ...target } : { type: 'spaces' })
-  }, [spacesLoading, spaceSelection, railSelection, navigateToView])
-
-  // Spaces | Local (2026-11-06). Local returns to the last view that wasn't
-  // Spaces, so switching back and forth keeps both places.
-  const appMode: AppMode = SPACES_ENABLED && isSpacesOpen ? 'spaces' : 'local'
   // Spaces owns ⌘B for its own rail (SpacesView); here it is Local's sidebar.
   useSidebarShortcut(appMode === 'local', toggleLocalSidebar)
-  const lastLocalViewRef = useRef<ViewState>({ type: 'chat', runId: null })
-  useEffect(() => {
-    if (currentViewState.type !== 'spaces') lastLocalViewRef.current = currentViewState
-  }, [currentViewState])
-  const selectAppMode = useCallback((mode: AppMode) => {
-    if (mode === 'spaces') void openSpaces()
-    else void navigateToView(lastLocalViewRef.current)
-  }, [openSpaces, navigateToView])
-
-  // Spaces is where the app lands (2026-11-06). It opens on the first frame
-  // in the space last left (initialSpace, 2026-11-09); once the servers load,
-  // this lands on that space if it's still there, or the first one, unless
-  // something already navigated (a deep link, a notification). No history
-  // entry, so Back doesn't lead anywhere nobody opened.
-  const landedRef = useRef(false)
-  useEffect(() => {
-    if (landedRef.current || !SPACES_ENABLED || spacesLoading) return
-    landedRef.current = true
-    const current = currentViewStateRef.current
-    if (historyRef.current.back.length > 0 || current.type !== 'spaces') return
-    const target = resolveSpacesLocation(getSpacesOrgs(), readLastSpace())
-    void applyViewState(target ? { type: 'spaces', ...target } : { type: 'spaces' })
-  }, [spacesLoading, applyViewState])
-
-  const openMeetingsView = useCallback(() => {
-    void navigateToView({ type: 'meetings' })
-  }, [navigateToView])
-
-  const openCodeView = useCallback(() => {
-    void navigateToView({ type: 'code' })
-  }, [navigateToView])
-
-  const navigateBack = useCallback(async () => {
-    const current = currentViewStateRef.current
-    const { back, forward } = historyRef.current
-    if (back.length === 0) return
-
-    let i = back.length - 1
-    while (i >= 0 && viewStatesEqual(back[i], current)) i -= 1
-    if (i < 0) {
-      setHistory({ back: [], forward })
-      return
-    }
-
-    const target = back[i]
-    const nextHistory = {
-      back: back.slice(0, i),
-      forward: appendUnique(forward, current),
-    }
-    setHistory(nextHistory)
-    await applyViewState(target)
-  }, [appendUnique, applyViewState, setHistory])
-
-  const navigateForward = useCallback(async () => {
-    const current = currentViewStateRef.current
-    const { back, forward } = historyRef.current
-    if (forward.length === 0) return
-
-    let i = forward.length - 1
-    while (i >= 0 && viewStatesEqual(forward[i], current)) i -= 1
-    if (i < 0) {
-      setHistory({ back, forward: [] })
-      return
-    }
-
-    const target = forward[i]
-    const nextHistory = {
-      back: appendUnique(back, current),
-      forward: forward.slice(0, i),
-    }
-    setHistory(nextHistory)
-    await applyViewState(target)
-  }, [appendUnique, applyViewState, setHistory])
-
-  const canNavigateBack = React.useMemo(() => {
-    for (let i = viewHistory.back.length - 1; i >= 0; i--) {
-      if (!viewStatesEqual(viewHistory.back[i], currentViewState)) return true
-    }
-    return false
-  }, [viewHistory.back, currentViewState])
-
-  const canNavigateForward = React.useMemo(() => {
-    for (let i = viewHistory.forward.length - 1; i >= 0; i--) {
-      if (!viewStatesEqual(viewHistory.forward[i], currentViewState)) return true
-    }
-    return false
-  }, [viewHistory.forward, currentViewState])
-
-  const navigateToFile = useCallback((path: string) => {
-    void navigateToView({ type: 'file', path })
-  }, [navigateToView])
-
-  const saveTabMarkdown = useCallback(async (paths: string[]) => {
-    for (const path of paths) {
-      if (!path.endsWith('.md')) continue
-      const content = editorContentByPathRef.current.get(path)
-      const baseline = initialContentByPathRef.current.get(path)
-      if (content === undefined || baseline === undefined || content === baseline) continue
-      await window.ipc.invoke('workspace:writeFile', {
-        path, data: joinFrontmatter(frontmatterByPathRef.current.get(path) ?? null, content),
-      })
-      setInitialContentForPath(path, content)
-    }
-  }, [setInitialContentForPath])
-
-  const switchFileTab = useCallback((path: string) => {
-    const request = ++fileTabNavigationRef.current
-    void (async () => {
-      try {
-        await saveTabMarkdown(selectedPathRef.current ? [selectedPathRef.current] : [])
-        if (request !== fileTabNavigationRef.current) return
-        navigateToFile(path)
-      } catch { toast.error('Could not save the current file; tab kept open') }
-    })()
-  }, [saveTabMarkdown, navigateToFile])
-
-  const closeFileTabs = useCallback((paths: string[]) => {
-    ++fileTabNavigationRef.current // A close supersedes an in-flight tab switch.
-    void (async () => {
-      try {
-        await saveTabMarkdown(paths)
-        const next = closeTabs(openFilePathsRef.current, selectedPathRef.current, paths, (path) => path)
-        openFilePathsRef.current = next.tabs
-        setOpenFilePaths(next.tabs)
-        if (next.activeId !== selectedPathRef.current) {
-          if (next.activeId) navigateToFile(next.activeId)
-          else void navigateToView({ type: 'knowledge-view', mode: 'files' })
-        }
-      } catch { toast.error('Could not save files; tabs kept open') }
-    })()
-  }, [saveTabMarkdown, navigateToFile, navigateToView])
-
-  // Deep-link handler kept in a ref so the useEffect below can register the
-  // IPC listener (and run the one-time pending-link drain) just once on mount,
-  // rather than re-running on every navigation when navigateToView's identity
-  // changes.
-  const navigateToViewRef = useRef(navigateToView)
-  useEffect(() => { navigateToViewRef.current = navigateToView }, [navigateToView])
-
-  // Stable across navigations (EmailView's memoized rows compare prop
-  // identity) — the email view's people-note chips navigate through the ref.
-  const openNoteFromEmail = useCallback((path: string) => {
-    void navigateToViewRef.current({ type: 'file', path })
-  }, [])
-
-  const openSpacesLink = useCallback(async (target: SpacesLinkTarget) => {
-    const outcome = await resolveSpacesLink(target)
-    const navigate = navigateToViewRef.current
-    switch (outcome.kind) {
-      case 'invite':
-        openServerDialog({ kind: 'join', inviteUrl: outcome.inviteUrl })
-        void navigate({ type: 'spaces' })
-        return
-      case 'unknown-org':
-        toast.error(`Sign in to ${outcome.orgAddress} to open this link`)
-        void navigate({ type: 'spaces' })
-        return
-      case 'refused':
-        toast.error(outcome.message)
-        if (outcome.place) void navigate({ type: 'spaces', ...outcome.place })
-        return
-      case 'place':
-        void navigate({ type: 'spaces', ...outcome.place })
-    }
-  }, [])
-
-  useEffect(() => {
-    const handle = (url: string) => {
-      const link = parseSpacesLink(url)
-      if (link) {
-        void openSpacesLink(link)
-        return
-      }
-      const view = parseDeepLink(url)
-      if (view) void navigateToViewRef.current(view)
-    }
-    void window.ipc.invoke('app:consumePendingDeepLink', null).then(({ url }) => {
-      if (url) handle(url)
-    })
-    return window.ipc.on('app:openUrl', ({ url }) => handle(url))
-  }, [openSpacesLink])
+  // In Spaces the title bar's ‹ › get the history menu beside them (2026-12-11, Slack's group).
+  const spacesHistoryOrg = appMode === 'spaces' && spaceSelection ? spacesOrgs.find((o) => o.id === spaceSelection.orgId && !o.error) : undefined
+  const spacesHistoryMenu = spacesHistoryOrg ? (
+    <SpacesHistoryMenu
+      org={spacesHistoryOrg}
+      size="lg"
+      current={spaceSelection?.spaceId ? { spaceId: spaceSelection.spaceId, rail: railSelection } : undefined}
+      onOpen={(spaceId, rail) => openSpace(spacesHistoryOrg.id, spaceId, rail)}
+    />
+  ) : null
 
   // "Updated to vX.Y.Z" card on the first launch after an update. Main
   // compares its persisted version stamp against the running version and
@@ -5805,9 +2774,8 @@ function App() {
       try {
         const s = await window.ipc.invoke('quickAsk:getShortcut', null)
         if (s.registered) return
-        const isMacHere = navigator.platform.toLowerCase().includes('mac')
         toast.warning('Hover shortcut unavailable', {
-          description: `${quickAskShortcut.formatShortcut(s.accelerator, isMacHere)} is in use by another app, so your Skipper can't be summoned right now. Pick a different shortcut in Settings.`,
+          description: `${quickAskShortcut.formatShortcut(s.accelerator, isMac)} is in use by another app, so your Skipper can't be summoned right now. Pick a different shortcut in Settings.`,
           duration: 15000,
           closeButton: true,
           action: {
@@ -5825,7 +2793,7 @@ function App() {
   useEffect(() => {
     const report = () => {
       const theme = document.documentElement.classList.contains('dark') ? 'dark' as const : 'light' as const
-      void window.ipc.invoke('apps:setTheme', { theme }).catch(() => { /* server may be down */ })
+      void window.ipc.invoke('apps:setTheme', { theme }).catch(() => { /* Best effort: the apps server may be down; apps keep their theme */ })
     }
     report()
     const observer = new MutationObserver(report)
@@ -5879,10 +2847,6 @@ function App() {
     })
   }, [])
 
-  const handleBaseConfigChange = useCallback((path: string, config: BaseConfig) => {
-    setBaseConfigByPath((prev) => ({ ...prev, [path]: config }))
-  }, [])
-
   const handleBaseSave = useCallback(async (path: string, name: string | null) => {
     const isDefault = path === BASES_DEFAULT_TAB_PATH
     const config = baseConfigByPath[path] ?? DEFAULT_BASE_CONFIG
@@ -5903,7 +2867,7 @@ function App() {
         setTree(newTree)
         void navigateToView({ type: 'file', path: newPath })
       } catch (err) {
-        console.error('Failed to save base:', err)
+        sayFailed('Could not save the base', err)
       }
     } else if (!isDefault) {
       // Save in place
@@ -5913,327 +2877,15 @@ function App() {
           data: JSON.stringify(config, null, 2),
         })
       } catch (err) {
-        console.error('Failed to save base:', err)
+        sayFailed('Could not save the base', err)
       }
     }
-  }, [baseConfigByPath, loadDirectory, navigateToView])
+  }, [baseConfigByPath, loadDirectory, navigateToView, setBaseConfigByPath, setTree])
 
-  // External search set by app-navigation tool (passed to BasesView)
-  const [externalBaseSearch, setExternalBaseSearch] = useState<string | undefined>(undefined)
-
-  // Apply an app-navigation tool result to the UI. Shared by both event
-  // paths (legacy runs:events and the session-chat turn runtime).
-  const applyAppNavigation = useCallback((result: Record<string, unknown>) => {
-    // During a call, navigation must be VISIBLE: the full-screen call view
-    // would cover the very thing being shown — collapse it to the pill —
-    // and if the user is in another app, bring Rowboat forward.
-    const visibleActions = ['open-note', 'open-view', 'read-view', 'open-item', 'update-base-view', 'create-base']
-    if (inCallRef.current && visibleActions.includes(result.action as string)) {
-      setCallMinimized(true)
-      void window.ipc.invoke('app:focusMainWindow', null).catch(() => {})
-    }
-
-    // Views the assistant can open (or auto-open while reading them via
-    // read-view — the user should SEE what's being read).
-    const navigateToNamedView = (view: string) => {
-      switch (view) {
-        case 'graph': void navigateToView({ type: 'graph' }); break
-        case 'bases': void navigateToView({ type: 'file', path: BASES_DEFAULT_TAB_PATH }); break
-        case 'home': void navigateToView({ type: 'home' }); break
-        case 'email': void navigateToView({ type: 'email' }); break
-        case 'meetings': void navigateToView({ type: 'meetings' }); break
-        case 'live-notes': void navigateToView({ type: 'live-notes' }); break
-        case 'bg-tasks': void navigateToView({ type: 'bg-tasks' }); break
-        case 'chat-history': void navigateToView({ type: 'chat-history' }); break
-        case 'knowledge': void navigateToView({ type: 'knowledge-view' }); break
-        case 'workspace': openProjects(); break
-        case 'code': void navigateToView({ type: 'code' }); break
-        case 'apps': openAppsGrid(); break
-        // Through openSpaces, like the nav item: a bare spaces view state would
-        // reset the rail and close whatever discussion was open.
-        case 'spaces': void openSpaces(); break
-      }
-    }
-
-    switch (result.action) {
-      case 'open-note':
-        navigateToFile(result.path as string)
-        break
-      case 'open-view':
-      case 'read-view':
-        // A read-view email search runs against the whole mailbox, so drive
-        // the email view's own search box with the same query — matched
-        // threads get real rows even when they're outside the synced inbox
-        // (and a follow-up open-item can then select them).
-        if (result.action === 'read-view' && result.view === 'email' && typeof result.query === 'string' && result.query.trim()) {
-          void navigateToView({ type: 'email', searchQuery: result.query.trim() })
-        } else {
-          navigateToNamedView(result.view as string)
-        }
-        break
-      case 'open-item': {
-        switch (result.kind) {
-          case 'email-thread':
-            void navigateToView({ type: 'email', threadId: result.threadId as string })
-            break
-          case 'note':
-            navigateToFile(result.path as string)
-            break
-          case 'bg-task': {
-            // A background task opens on the Background tasks page (2026-12-10): the 'task' view
-            // looks it up in the old agent-schedule list, where a task made since is not, so it
-            // fell back to the chat. A result from before taskSlug existed is matched by name.
-            const slug = (result.taskSlug as string | undefined)
-              ?? bgTaskSummaries.find((t) => t.name === result.taskName)?.slug
-              ?? null
-            setBgTaskInitialSlug(slug)
-            setBgTaskSlugVersion((v) => v + 1)
-            openBgTasksView()
-            break
-          }
-          case 'session':
-            void navigateToView({ type: 'chat', runId: result.sessionId as string })
-            break
-        }
-        break
-      }
-      case 'open-app':
-        if (result.appId) {
-          setAppInitialId(result.appId as string)
-          setAppIdVersion((v) => v + 1)
-          openAppsView()
-        }
-        break
-      case 'update-base-view': {
-        // Navigate to bases if not already there
-        const targetPath = selectedPath && isBaseFilePath(selectedPath) ? selectedPath : BASES_DEFAULT_TAB_PATH
-        if (!selectedPath || !isBaseFilePath(selectedPath)) {
-          void navigateToView({ type: 'file', path: BASES_DEFAULT_TAB_PATH })
-        }
-
-        // Apply updates to the base config
-        const updates = result.updates as Record<string, unknown> | undefined
-        if (updates) {
-          setBaseConfigByPath(prev => {
-            const current = prev[targetPath] ?? { ...DEFAULT_BASE_CONFIG }
-            const next = { ...current }
-
-            // Apply filter updates
-            const filterUpdates = updates.filters as Record<string, unknown> | undefined
-            if (filterUpdates) {
-              if (filterUpdates.clear) {
-                next.filters = []
-              }
-              if (filterUpdates.set) {
-                next.filters = filterUpdates.set as Array<{ category: string; value: string }>
-              }
-              if (filterUpdates.add) {
-                const toAdd = filterUpdates.add as Array<{ category: string; value: string }>
-                const existing = next.filters
-                for (const f of toAdd) {
-                  if (!existing.some(e => e.category === f.category && e.value === f.value)) {
-                    existing.push(f)
-                  }
-                }
-              }
-              if (filterUpdates.remove) {
-                const toRemove = filterUpdates.remove as Array<{ category: string; value: string }>
-                next.filters = next.filters.filter(
-                  e => !toRemove.some(r => r.category === e.category && r.value === e.value)
-                )
-              }
-            }
-
-            // Apply column updates
-            const colUpdates = updates.columns as Record<string, unknown> | undefined
-            if (colUpdates) {
-              if (colUpdates.set) {
-                next.visibleColumns = colUpdates.set as string[]
-              }
-              if (colUpdates.add) {
-                const toAdd = colUpdates.add as string[]
-                for (const col of toAdd) {
-                  if (!next.visibleColumns.includes(col)) next.visibleColumns.push(col)
-                }
-              }
-              if (colUpdates.remove) {
-                const toRemove = new Set(colUpdates.remove as string[])
-                next.visibleColumns = next.visibleColumns.filter(c => !toRemove.has(c))
-              }
-            }
-
-            // Apply sort
-            if (updates.sort) {
-              next.sort = updates.sort as { field: string; dir: 'asc' | 'desc' }
-            }
-
-            return { ...prev, [targetPath]: next }
-          })
-
-          // Apply search externally
-          if (updates.search !== undefined) {
-            setExternalBaseSearch(updates.search as string || undefined)
-          }
-        }
-        break
-      }
-      case 'create-base':
-        if (result.path) {
-          navigateToFile(result.path as string)
-        }
-        break
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bgTaskSummaries, navigateToFile, navigateToView, openAppsGrid, openBgTasksView, openProjects, openSpaces, selectedPath])
-
-  // Legacy runs:events path: handleRunEvent stashes the result in a ref;
-  // polled every render (the triggering event always causes one).
-  useEffect(() => {
-    const result = pendingAppNavRef.current
-    if (!result) return
-    pendingAppNavRef.current = null
-    applyAppNavigation(result)
+  // The assistant opening notes, views, items and apps, and new decks and spreadsheets (app/use-assistant-navigation.ts).
+  const { externalBaseSearch, setExternalBaseSearch } = useAssistantNavigation({
+    view, navigation, editor, sessionChat, runId, inCallRef, setCallMinimized, bgTaskSummaries,
   })
-
-  // Turn-runtime path: the session-chat store surfaces tool results in the
-  // conversation; apply newly completed app-navigation calls exactly once.
-  // On session switch/load, everything already in the transcript happened in
-  // the past — seed as processed without replaying navigations.
-  const processedAppNavRef = useRef<{ key: string | null; ids: Set<string> }>({ key: null, ids: new Set() })
-  useEffect(() => {
-    const conversation = sessionChat.chatState?.conversation
-    if (!conversation) return
-    const completed = conversation.filter(
-      (item): item is ToolCall => isToolCall(item) && item.name === 'app-navigation' && item.status === 'completed'
-    )
-    if (processedAppNavRef.current.key !== runId) {
-      processedAppNavRef.current = { key: runId, ids: new Set(completed.map((t) => t.id)) }
-      return
-    }
-    for (const tool of completed) {
-      if (processedAppNavRef.current.ids.has(tool.id)) continue
-      processedAppNavRef.current.ids.add(tool.id)
-      const result = tool.result as Record<string, unknown> | undefined
-      if (result && result.success) applyAppNavigation(result)
-    }
-  }, [sessionChat.chatState?.conversation, runId, applyAppNavigation])
-
-  // Deck auto-open / refresh: when the assistant writes a .pptx inside the
-  // workspace, open the editor on a brand-new deck (deck-create) and tell an
-  // already-open editor the file changed underneath it. Same seeding semantics
-  // as app-navigation above: transcript entries present on session switch are
-  // marked processed without replaying.
-  const processedDeckToolsRef = useRef<{ key: string | null; ids: Set<string> }>({ key: null, ids: new Set() })
-  useEffect(() => {
-    const conversation = sessionChat.chatState?.conversation
-    if (!conversation) return
-    const completed = conversation.filter(
-      (item): item is ToolCall =>
-        isToolCall(item) &&
-        (item.name === 'deck-create' ||
-          item.name === 'deck-add-slide' ||
-          item.name === 'deck-edit-slide' ||
-          item.name === 'deck-restructure' ||
-          item.name === 'deck-restyle') &&
-        item.status === 'completed'
-    )
-    if (processedDeckToolsRef.current.key !== runId) {
-      processedDeckToolsRef.current = { key: runId, ids: new Set(completed.map((t) => t.id)) }
-      return
-    }
-    for (const tool of completed) {
-      if (processedDeckToolsRef.current.ids.has(tool.id)) continue
-      processedDeckToolsRef.current.ids.add(tool.id)
-      const result = tool.result as Record<string, unknown> | undefined
-      if (result && result.success && typeof result.workspaceRelPath === 'string') {
-        // Only a brand-new deck steals the view; edits to an existing one
-        // must not yank the user away from what they are doing.
-        if (tool.name === 'deck-create') {
-          void navigateToView({ type: 'file', path: result.workspaceRelPath })
-        }
-        // If the editor is already open on this file the navigation is a
-        // no-op, and the workspace watcher only covers allowlisted roots —
-        // so tell the editor directly that the file changed.
-        window.dispatchEvent(new CustomEvent('rowboat:deck-touched', { detail: { path: result.workspaceRelPath } }))
-      }
-    }
-  }, [sessionChat.chatState?.conversation, runId, navigateToView])
-
-  // Spreadsheet auto-open / refresh: when the assistant writes a spreadsheet
-  // inside the workspace, open the viewer on a brand-new file
-  // (spreadsheet-create) and tell an already-open viewer the file changed
-  // underneath it. Same seeding semantics as app-navigation above: transcript
-  // entries present on session switch are marked processed without replaying.
-  const processedSpreadsheetToolsRef = useRef<{ key: string | null; ids: Set<string> }>({ key: null, ids: new Set() })
-  useEffect(() => {
-    const conversation = sessionChat.chatState?.conversation
-    if (!conversation) return
-    const completed = conversation.filter(
-      (item): item is ToolCall =>
-        isToolCall(item) &&
-        (item.name === 'spreadsheet-create' || item.name === 'spreadsheet-edit') &&
-        item.status === 'completed'
-    )
-    if (processedSpreadsheetToolsRef.current.key !== runId) {
-      processedSpreadsheetToolsRef.current = { key: runId, ids: new Set(completed.map((t) => t.id)) }
-      return
-    }
-    for (const tool of completed) {
-      if (processedSpreadsheetToolsRef.current.ids.has(tool.id)) continue
-      processedSpreadsheetToolsRef.current.ids.add(tool.id)
-      const result = tool.result as Record<string, unknown> | undefined
-      if (result && result.success && typeof result.workspaceRelPath === 'string') {
-        // Only a brand-new spreadsheet steals the view; edits to an existing
-        // one must not yank the user away from what they are doing.
-        if (tool.name === 'spreadsheet-create') {
-          void navigateToView({ type: 'file', path: result.workspaceRelPath })
-        }
-        // If the viewer is already open on this file the navigation is a
-        // no-op, and the workspace watcher only covers allowlisted roots —
-        // so tell the viewer directly that the file changed.
-        window.dispatchEvent(new CustomEvent('rowboat:spreadsheet-touched', { detail: { path: result.workspaceRelPath } }))
-      }
-    }
-  }, [sessionChat.chatState?.conversation, runId, navigateToView])
-
-  // Handle image upload for the markdown editor
-  const handleImageUpload = useCallback(async (file: File): Promise<string | null> => {
-    try {
-      // Read file as data URL (includes mime type)
-      const dataUrl = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader()
-        reader.onload = () => resolve(reader.result as string)
-        reader.onerror = reject
-        reader.readAsDataURL(file)
-      })
-
-      // Also save to .assets folder for persistence
-      const timestamp = Date.now()
-      const extension = file.name.split('.').pop() || 'png'
-      const filename = `image-${timestamp}.${extension}`
-      const assetsPath = 'knowledge/.assets'
-      const imagePath = `${assetsPath}/${filename}`
-
-      try {
-        // Extract base64 data (remove data URL prefix)
-        const base64Data = dataUrl.split(',')[1]
-        await window.ipc.invoke('workspace:writeFile', {
-          path: imagePath,
-          data: base64Data,
-          opts: { encoding: 'base64', mkdirp: true }
-        })
-      } catch (err) {
-        console.error('Failed to save image to disk:', err)
-        // Continue anyway - image will still display via data URL
-      }
-
-      // Return data URL for immediate display in editor
-      return dataUrl
-    } catch (error) {
-      console.error('Failed to upload image:', error)
-      return null
-    }
-  }, [])
 
   // Keyboard shortcut: Ctrl+L to toggle main chat view
   // The call button on a chat means "float THIS chat": it reads as End call
@@ -6243,167 +2895,15 @@ function App() {
     && hoverRunId != null
     && chatTabs.find((t) => t.id === activeChatTabId)?.runId === hoverRunId
 
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key === 'l') {
-        e.preventDefault()
-        toggleChatSidebar()
-      }
-    }
-    document.addEventListener('keydown', handleKeyDown)
-    return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [toggleChatSidebar])
+  useShortcut('toggleChat', () => toggleChatSidebar())
 
   // Keyboard shortcut: Cmd+K / Ctrl+K toggles the palette (navigation and
-  // search, Spotlight-style). Plain K only — ⌘⇧K belongs to the open space's
-  // own search bar, which claims it in the capture phase.
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') {
-        e.preventDefault()
-        setIsSearchOpen((open) => !open)
-      }
-    }
-    document.addEventListener('keydown', handleKeyDown)
-    return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [])
+  // search, Spotlight-style). While Spaces is on screen ⌘K is Spaces' own
+  // search bar instead (2026-12-10), which claims it in the capture phase.
+  useShortcut('search', () => setIsSearchOpen((open) => !open))
 
   // Keyboard shortcut: Cmd+N / Ctrl+N opens a new chat tab.
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'n') {
-        e.preventDefault()
-        handleNewChatTab()
-      }
-    }
-    document.addEventListener('keydown', handleKeyDown)
-    return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [handleNewChatTab])
-
-  // Route undo/redo to the open markdown editor (prevents browser undo).
-  useEffect(() => {
-    const handleHistoryKeyDown = (e: KeyboardEvent) => {
-      const mod = e.metaKey || e.ctrlKey
-      if (!mod || e.altKey) return
-
-      const key = e.key.toLowerCase()
-      const wantsUndo = key === 'z' && !e.shiftKey
-      const wantsRedo = (key === 'z' && e.shiftKey) || (!isMac && key === 'y')
-      if (!wantsUndo && !wantsRedo) return
-
-      if (!selectedPath || !selectedPath.endsWith('.md')) return
-
-      const target = e.target as EventTarget | null
-      if (target instanceof HTMLElement) {
-        const inTipTapEditor = Boolean(target.closest('.tiptap-editor'))
-        const inOtherTextInput = (
-          target instanceof HTMLInputElement
-          || target instanceof HTMLTextAreaElement
-          || target.isContentEditable
-        ) && !inTipTapEditor
-        if (inOtherTextInput) return
-      }
-
-      const handlers = fileHistoryHandlersRef.current
-      if (!handlers) return
-
-      e.preventDefault()
-      e.stopPropagation()
-      if (wantsUndo) {
-        handlers.undo()
-      } else {
-        handlers.redo()
-      }
-    }
-
-    document.addEventListener('keydown', handleHistoryKeyDown, true)
-    return () => document.removeEventListener('keydown', handleHistoryKeyDown, true)
-    // isMac is a module constant now (lib/shortcut), not a component value.
-  }, [selectedPath])
-
-  const toggleExpand = (path: string, kind: 'file' | 'dir') => {
-    if (kind === 'file') {
-      navigateToFile(path)
-      return
-    }
-
-    // Top-level knowledge folders open as a bases view with folder filter
-    const parts = path.split('/')
-    if (parts.length === 2 && parts[0] === 'knowledge') {
-      const folderName = parts[1]
-      const folderCfg = FOLDER_BASE_CONFIGS[folderName]
-      setBaseConfigByPath((prev) => ({
-        ...prev,
-        [BASES_DEFAULT_TAB_PATH]: {
-          ...DEFAULT_BASE_CONFIG,
-          name: folderName,
-          filters: [{ category: 'folder', value: folderName }],
-          ...(folderCfg && {
-            visibleColumns: folderCfg.visibleColumns,
-            sort: folderCfg.sort,
-          }),
-        },
-      }))
-      if (isFullScreenChat) setIsRightPaneMaximized(false)
-      void navigateToView({ type: 'file', path: BASES_DEFAULT_TAB_PATH })
-      return
-    }
-
-    const newExpanded = new Set(expandedPaths)
-    if (newExpanded.has(path)) {
-      newExpanded.delete(path)
-    } else {
-      newExpanded.add(path)
-    }
-    setExpandedPaths(newExpanded)
-  }
-
-  // Knowledge quick actions
-  const knowledgeFiles = React.useMemo(() => {
-    const files = collectFilePaths(tree).filter((path) => path.endsWith('.md'))
-    return Array.from(new Set(files.map(stripKnowledgePrefix)))
-  }, [tree])
-  // Chat @-mention candidates: notes plus spreadsheets (the assistant reads
-  // workbooks via its spreadsheet/parse tools). Wiki links and the graph stay
-  // markdown-only via knowledgeFiles above.
-  const mentionableFiles = React.useMemo(() => {
-    const files = collectFilePaths(tree).filter(
-      (path) => path.endsWith('.md') || getViewerType(path) === 'spreadsheet',
-    )
-    return Array.from(new Set(files.map(stripKnowledgePrefix)))
-  }, [tree])
-  const knowledgeFilePaths = React.useMemo(() => (
-    knowledgeFiles.reduce<string[]>((acc, filePath) => {
-      const resolved = toKnowledgePath(filePath)
-      if (resolved) acc.push(resolved)
-      return acc
-    }, [])
-  ), [knowledgeFiles])
-  const knowledgeFilePathsKey = knowledgeFilePaths.join('\n')
-
-  // Compute visible files (files whose parent directories are expanded)
-  const visibleKnowledgeFiles = React.useMemo(() => {
-    const visible: string[] = []
-    const isPathVisible = (path: string) => {
-      const parts = path.split('/')
-      // Root level files in knowledge are always visible
-      if (parts.length <= 2) return true
-      // Check if all parent directories are expanded
-      for (let i = 1; i < parts.length - 1; i++) {
-        const parentPath = parts.slice(0, i + 1).join('/')
-        if (!expandedPaths.has(parentPath)) return false
-      }
-      return true
-    }
-
-    for (const file of mentionableFiles) {
-      const fullPath = toKnowledgePath(file)
-      if (fullPath && isPathVisible(fullPath)) {
-        visible.push(file)
-      }
-    }
-    return visible
-  }, [mentionableFiles, expandedPaths])
+  useShortcut('newChat', () => handleNewChatTab())
 
   // Load workspace root on mount
   useEffect(() => {
@@ -6431,6 +2931,7 @@ function App() {
     try {
       await window.ipc.invoke('onboarding:markComplete', null)
     } catch (err) {
+      // Best effort: onboarding shows again on the next launch, nothing is lost.
       console.error('Failed to mark onboarding complete:', err)
     }
     analytics.onboardingCompleted()
@@ -6438,186 +2939,15 @@ function App() {
     if (SPACES_ENABLED) void openSpaces()
   }, [openSpaces])
 
-  const knowledgeActions = React.useMemo(() => ({
-    createNote: async (parentPath: string = 'knowledge') => {
-      try {
-        let index = 0
-        let name = untitledBaseName
-        let fullPath = `${parentPath}/${name}.md`
-        while (index < 1000) {
-          const exists = await window.ipc.invoke('workspace:exists', { path: fullPath })
-          if (!exists.exists) break
-          index += 1
-          name = `${untitledBaseName}-${index}`
-          fullPath = `${parentPath}/${name}.md`
-        }
-        await window.ipc.invoke('workspace:writeFile', {
-          path: fullPath,
-          data: `# ${name}\n\n`,
-          opts: { encoding: 'utf8' }
-        })
-        analytics.noteCreated()
-        setExpandedPaths(prev => new Set([...prev, parentPath]))
-        navigateToFile(fullPath)
-      } catch (err) {
-        console.error('Failed to create note:', err)
-        throw err
-      }
-    },
-    addGoogleDoc: (parentPath: string = 'knowledge') => {
-      setGoogleDocPickerTargetFolder(parentPath)
-      setGoogleDocPickerOpen(true)
-    },
-    createPresentation: (parentPath: string = 'knowledge') => {
-      setNewPresentationTargetFolder(parentPath)
-      setNewPresentationOpen(true)
-    },
-    createFolder: async (parentPath: string = 'knowledge'): Promise<string> => {
-      try {
-        let index = 1
-        let name = 'New folder'
-        let fullPath = `${parentPath}/${name}`
-        while (index < 1000) {
-          const exists = await window.ipc.invoke('workspace:exists', { path: fullPath })
-          if (!exists.exists) break
-          index += 1
-          name = `New folder ${index}`
-          fullPath = `${parentPath}/${name}`
-        }
-        await window.ipc.invoke('workspace:mkdir', {
-          path: fullPath,
-          recursive: true
-        })
-        setExpandedPaths(prev => new Set([...prev, parentPath]))
-        return fullPath
-      } catch (err) {
-        console.error('Failed to create folder:', err)
-        throw err
-      }
-    },
-    openGraph: () => {
-      // From chat-only landing state, open graph directly in full knowledge view.
-      if (isFullScreenChat) setIsRightPaneMaximized(false)
-      void navigateToView({ type: 'graph' })
-    },
-    openBases: () => {
-      if (isFullScreenChat) setIsRightPaneMaximized(false)
-      void navigateToView({ type: 'file', path: BASES_DEFAULT_TAB_PATH })
-    },
-    openWorkspaceAt: (path?: string) => {
-      if (isFullScreenChat) setIsRightPaneMaximized(false)
-      openProjects(path)
-    },
-    openKnowledgeView: () => {
-      // Open in the middle pane without touching the chat sidebar — leave it
-      // open or closed exactly as the user had it (matches Email/Meetings).
-      void navigateToView({ type: 'knowledge-view' })
-    },
-    createWorkspace: async (name: string): Promise<string> => {
-      const trimmed = name.trim()
-      if (!trimmed) throw new Error('Name is required')
-      if (trimmed.includes('/')) throw new Error('Name cannot contain "/"')
-      const rootExists = await window.ipc.invoke('workspace:exists', { path: WORKSPACE_ROOT })
-      if (!rootExists.exists) {
-        await window.ipc.invoke('workspace:mkdir', { path: WORKSPACE_ROOT, recursive: true })
-      }
-      const target = `${WORKSPACE_ROOT}/${trimmed}`
-      const exists = await window.ipc.invoke('workspace:exists', { path: target })
-      if (exists.exists) {
-        throw new Error(`A project named "${trimmed}" already exists`)
-      }
-      await window.ipc.invoke('workspace:mkdir', { path: target, recursive: true })
-      await window.ipc.invoke('codeProject:add', { path: target })
-      return target
-    },
-    expandAll: () => setExpandedPaths(new Set(collectDirPaths(tree))),
-    collapseAll: () => setExpandedPaths(new Set()),
-    rename: async (oldPath: string, newName: string, isDir: boolean) => {
-      try {
-        const parts = oldPath.split('/')
-        // For files, ensure .md extension
-        const finalName = isDir ? newName : (newName.endsWith('.md') ? newName : `${newName}.md`)
-        parts[parts.length - 1] = finalName
-        const newPath = parts.join('/')
-        await window.ipc.invoke('workspace:rename', { from: oldPath, to: newPath })
-        untitledRenameReadyPathsRef.current.delete(oldPath)
-        const rewriteForRename = (content: string) =>
-          isDir ? content : rewriteWikiLinksForRenamedFileInMarkdown(content, oldPath, newPath)
-        if (editorPathRef.current === oldPath) {
-          editorPathRef.current = newPath
-        }
-        // Migrate frontmatter entry
-        const fmEntry = frontmatterByPathRef.current.get(oldPath)
-        if (fmEntry !== undefined) {
-          frontmatterByPathRef.current.delete(oldPath)
-          frontmatterByPathRef.current.set(newPath, fmEntry)
-        }
-        const baseline = initialContentByPathRef.current.get(oldPath)
-        if (baseline !== undefined) {
-          deleteInitialContentForPath(oldPath)
-          setInitialContentForPath(newPath, rewriteForRename(baseline))
-        }
-        const cachedContent = editorContentByPathRef.current.get(oldPath)
-        if (cachedContent !== undefined) {
-          const rewrittenCachedContent = rewriteForRename(cachedContent)
-          editorContentByPathRef.current.delete(oldPath)
-          editorContentByPathRef.current.set(newPath, rewrittenCachedContent)
-          setEditorContentByPath(prev => {
-            if (!(oldPath in prev)) return prev
-            const next = { ...prev }
-            delete next[oldPath]
-            next[newPath] = rewriteForRename(cachedContent)
-            return next
-          })
-        }
-        if (selectedPath === oldPath) {
-          const rewrittenEditorContent = rewriteForRename(editorContentRef.current)
-          editorContentRef.current = rewrittenEditorContent
-          setEditorContent(rewrittenEditorContent)
-          initialContentRef.current = rewriteForRename(initialContentRef.current)
-        }
-        if (selectedPath === oldPath) setSelectedPath(newPath)
-      } catch (err) {
-        console.error('Failed to rename:', err)
-        throw err
-      }
-    },
-    remove: async (path: string) => {
-      try {
-        await window.ipc.invoke('workspace:remove', { path, opts: { trash: true } })
-        if (path.endsWith('.md')) {
-          removeEditorCacheForPath(path)
-          deleteInitialContentForPath(path)
-          untitledRenameReadyPathsRef.current.delete(path)
-          frontmatterByPathRef.current.delete(path)
-        }
-        // If the deleted file is on screen, clear it (falls back to chat).
-        if (selectedPath === path) {
-          setSelectedPath(null)
-        }
-      } catch (err) {
-        console.error('Failed to remove:', err)
-        throw err
-      }
-    },
-    copyPath: (path: string) => {
-      const fullPath = workspaceRoot ? `${workspaceRoot}/${path}` : path
-      navigator.clipboard.writeText(fullPath).catch(() => {
-        const textarea = document.createElement('textarea')
-        textarea.value = fullPath
-        document.body.appendChild(textarea)
-        textarea.select()
-        document.execCommand('copy')
-        document.body.removeChild(textarea)
-      })
-    },
-    revealInFileManager: (path: string, isDir: boolean) => {
-      const channel = isDir ? 'shell:openPath' : 'shell:showItemInFolder'
-      void window.ipc.invoke(channel, { path }).catch((err) => {
-        console.error('Failed to open in file manager:', err)
-      })
-    },
-  }), [deleteInitialContentForPath, setInitialContentForPath, tree, selectedPath, isGraphOpen, selectedBackgroundTask, workspaceRoot, navigateToFile, navigateToView, openProjects, removeEditorCacheForPath])
+  // What the Brain's menus and the tree do, wiki links, and showing a new note (app/use-knowledge-actions.ts).
+  const {
+    toggleExpand, knowledgeActions, handleVoiceNoteCreated, wikiLinkConfig,
+    googleDocPickerOpen, setGoogleDocPickerOpen, googleDocPickerTargetFolder,
+    newPresentationOpen, setNewPresentationOpen, newPresentationTargetFolder,
+  } = useKnowledgeActions({
+    knowledgeTree, editor, selectedPath, selectedPathRef, setSelectedPath,
+    navigateToFile, navigateToView, openProjects, isFullScreenChat, setIsRightPaneMaximized, workspaceRoot,
+  })
 
   // Settings opened from the application menu (Settings… / Keyboard
   // Shortcuts…) — its own dialog instance so the menu can deep-link any tab.
@@ -6802,175 +3132,10 @@ function App() {
     }
   }, [openAssistant, openSpaces, navigateToView, openEmailView, openMeetingsView, openCodeView, knowledgeActions, openBgTasksView, openAppsGrid])
 
-  // Handler for when a voice note is created/updated
-  const handleVoiceNoteCreated = useCallback(async (notePath: string) => {
-    // Refresh the tree to show the new file/folder
-    const newTree = await loadDirectory()
-    setTree(newTree)
-
-    // Expand parent directories to show the file
-    const parts = notePath.split('/')
-    const parentPaths: string[] = []
-    for (let i = 1; i < parts.length; i++) {
-      parentPaths.push(parts.slice(0, i).join('/'))
-    }
-    setExpandedPaths(prev => {
-      const newSet = new Set(prev)
-      parentPaths.forEach(p => newSet.add(p))
-      return newSet
-    })
-
-    // If the note is already on screen (e.g. second call after transcription),
-    // force a content reload instead of re-navigating.
-    if (selectedPathRef.current === notePath) {
-      try {
-        await reloadMarkdownFileIntoEditor(notePath)
-      } catch {
-        // File read failed — ignore
-      }
-      return
-    }
-
-    // First call — open the file
-    navigateToFile(notePath)
-  }, [loadDirectory, navigateToFile, reloadMarkdownFileIntoEditor])
-
-  const meetingNotePathRef = useRef<string | null>(null)
-  const meetingRecordingStartedAtMsRef = useRef<number | null>(null)
-  const pendingCalendarEventRef = useRef<CalendarEventMeta | undefined>(undefined)
-  const [meetingSummarizing, setMeetingSummarizing] = useState(false)
-  const [showMeetingPermissions, setShowMeetingPermissions] = useState(false)
-  const [recordingMeetingSource, setRecordingMeetingSource] = useState<string | null>(null)
-
-  const [checkingPermission, setCheckingPermission] = useState(false)
-
-  const startMeetingNow = useCallback(async () => {
-    const calEvent = pendingCalendarEventRef.current
-    pendingCalendarEventRef.current = undefined
-    setRecordingMeetingSource(calEvent?.source ?? null)
-    const notePath = await meetingTranscription.start(calEvent)
-    if (notePath) {
-      meetingRecordingStartedAtMsRef.current = performance.now()
-      analytics.meetingRecordingStarted(Boolean(calEvent))
-      meetingNotePathRef.current = notePath
-      await handleVoiceNoteCreated(notePath)
-    }
-  }, [meetingTranscription, handleVoiceNoteCreated])
-
-  const handleCheckPermissionAndRetry = useCallback(async () => {
-    setCheckingPermission(true)
-    try {
-      const { granted } = await window.ipc.invoke('meeting:checkScreenPermission', null)
-      if (granted) {
-        setShowMeetingPermissions(false)
-        await startMeetingNow()
-      }
-    } finally {
-      setCheckingPermission(false)
-    }
-  }, [startMeetingNow])
-
-  const handleOpenScreenRecordingSettings = useCallback(async () => {
-    await window.ipc.invoke('meeting:openScreenRecordingSettings', null)
-  }, [])
-
-  const handleToggleMeeting = useCallback(async () => {
-    if (meetingTranscription.state === 'recording') {
-      await meetingTranscription.stop()
-      const recordingStartedAt = meetingRecordingStartedAtMsRef.current
-      meetingRecordingStartedAtMsRef.current = null
-      analytics.meetingRecordingStopped(recordingStartedAt != null ? (performance.now() - recordingStartedAt) / 1000 : 0)
-      setRecordingMeetingSource(null)
-
-      // Read the final transcript and generate meeting notes via LLM
-      const notePath = meetingNotePathRef.current
-      if (notePath) {
-        setMeetingSummarizing(true)
-        try {
-          const result = await window.ipc.invoke('workspace:readFile', { path: notePath, encoding: 'utf8' })
-          const fileContent = result.data
-          if (fileContent && fileContent.trim()) {
-            // Extract meeting start time and calendar event from frontmatter
-            const dateMatch = fileContent.match(/^date:\s*"(.+)"$/m)
-            const meetingStartTime = dateMatch?.[1]
-            // If a calendar event was linked, pass it directly so the summarizer
-            // skips scanning and uses this event for attendee/title info.
-            const calEventMatch = fileContent.match(/^calendar_event:\s*'(.+)'$/m)
-            const calendarEventJson = calEventMatch?.[1]?.replace(/''/g, "'")
-            const { notes } = await window.ipc.invoke('meeting:summarize', { transcript: fileContent, meetingStartTime, calendarEventJson })
-            if (notes) {
-              // Prepend meeting notes above the existing transcript block
-              const { raw: fm, body } = splitFrontmatter(fileContent)
-              const fmTitleMatch = fileContent.match(/^title:\s*(.+)$/m)
-              const noteTitle = fmTitleMatch?.[1]?.trim() || 'Meeting Notes'
-              const cleanedNotes = notes.replace(/^#{1,2}\s+.+\n+/, '')
-              // Extract the existing transcript block and preserve it as-is
-              const transcriptBlockMatch = body.match(/(```transcript\n[\s\S]*?\n```)/)
-              const transcriptBlock = transcriptBlockMatch?.[1] || ''
-              const newBody = `# ${noteTitle}\n\n` + cleanedNotes + (transcriptBlock ? '\n\n' + transcriptBlock : '')
-              const newContent = fm ? `${fm}\n${newBody}` : newBody
-              await window.ipc.invoke('workspace:writeFile', {
-                path: notePath,
-                data: newContent,
-                opts: { encoding: 'utf8' },
-              })
-              // Refresh the file view
-              await handleVoiceNoteCreated(notePath)
-              // Notes are done — bring Rowboat to the foreground on the
-              // finished note (the post-call "redirect"). The notification
-              // below is background-only, so it only fires if the focus
-              // grab didn't take.
-              void window.ipc.invoke('app:focusMainWindow', null).catch(() => {})
-              void window.ipc
-                .invoke('meeting:notifyNotesReady', { notePath, title: noteTitle })
-                .catch(() => { /* notification is best-effort */ })
-            }
-          }
-        } catch (err) {
-          analytics.meetingSummarizeFailed()
-          console.error('[meeting] Failed to generate meeting notes:', err)
-        }
-        setMeetingSummarizing(false)
-        meetingNotePathRef.current = null
-      }
-    } else if (meetingTranscription.state === 'idle') {
-      // On macOS, check screen recording permission before starting
-      if (isMac) {
-        const result = await window.ipc.invoke('meeting:checkScreenPermission', null)
-        console.log('[meeting] Permission check result:', result)
-        if (!result.granted) {
-          setShowMeetingPermissions(true)
-          return
-        }
-      }
-      await startMeetingNow()
-    }
-  }, [meetingTranscription, handleVoiceNoteCreated, startMeetingNow])
+  const meetings = useMeetingRecording({ meetingTranscription, handleVoiceNoteCreated })
+  const { meetingSummarizing, showMeetingPermissions, setShowMeetingPermissions, recordingMeetingSource, checkingPermission,
+    handleCheckPermissionAndRetry, handleOpenScreenRecordingSettings, handleToggleMeeting } = meetings
   handleToggleMeetingRef.current = handleToggleMeeting
-
-  // Listen for calendar block "join meeting & take notes" events
-  useEffect(() => {
-    const handler = () => {
-      // Read calendar event data set by the calendar block on window
-      const pending = window.__pendingCalendarEvent
-      window.__pendingCalendarEvent = undefined
-      if (pending) {
-        pendingCalendarEventRef.current = {
-          summary: pending.summary,
-          start: pending.start,
-          end: pending.end,
-          location: pending.location,
-          htmlLink: pending.htmlLink,
-          conferenceLink: pending.conferenceLink,
-          source: pending.source,
-        }
-      }
-      // Use the same toggle flow — it will pick up pendingCalendarEventRef
-      handleToggleMeetingRef.current?.()
-    }
-    window.addEventListener('calendar-block:join-meeting', handler)
-    return () => window.removeEventListener('calendar-block:join-meeting', handler)
-  }, [])
 
   // Email block: draft with assistant
   useEffect(() => {
@@ -6984,7 +3149,7 @@ function App() {
     }
     window.addEventListener('email-block:draft-with-assistant', handler)
     return () => window.removeEventListener('email-block:draft-with-assistant', handler)
-  }, [])
+  }, [activeChatTabIdRef, setPresetMessage])
 
   // Meeting prep: create a person note for an unmatched attendee via Copilot.
   useEffect(() => {
@@ -6998,196 +3163,15 @@ function App() {
     }
     window.addEventListener('meeting-prep:create-note', handler)
     return () => window.removeEventListener('meeting-prep:create-note', handler)
-  }, [])
+  }, [activeChatTabIdRef, setPresetMessage])
 
-  const resolveWikiFilePath = useCallback((wikiPath: string) => {
-    const normalized = normalizeWikiPath(wikiPath)
-    const { path: basePath } = splitWikiFragment(normalized)
-    if (!basePath) return null
+  const isGraphOpen = section === 'graph'
+  const isBrainGraphOpen = section === 'knowledge' && knowledgeViewMode === 'graph'
 
-    const targetPath = ensureMarkdownExtension(basePath)
-    const targetKey = targetPath.toLowerCase()
-    const exactMatch = knowledgeFiles.find((filePath) => normalizeWikiPath(filePath).toLowerCase() === targetKey)
-    if (exactMatch) return toKnowledgePath(exactMatch)
+  const { graphData, graphStatus, graphError } = useGraphData({ isGraphOpen, isBrainGraphOpen, knowledgeFilePaths, knowledgeFilePathsKey })
 
-    if (!basePath.includes('/')) {
-      const targetBaseName = targetPath.split('/').pop()?.toLowerCase()
-      const basenameMatches = knowledgeFiles.filter((filePath) => {
-        const normalizedFile = normalizeWikiPath(filePath)
-        return normalizedFile.split('/').pop()?.toLowerCase() === targetBaseName
-      })
-      if (basenameMatches.length === 1) return toKnowledgePath(basenameMatches[0])
-    }
-
-    return toKnowledgePath(basePath)
-  }, [knowledgeFiles])
-
-  const ensureWikiFile = useCallback(async (wikiPath: string) => {
-    const resolvedPath = resolveWikiFilePath(wikiPath)
-    if (!resolvedPath) return null
-    try {
-      const exists = await window.ipc.invoke('workspace:exists', { path: resolvedPath })
-      if (!exists.exists) {
-        const title = wikiLabel(wikiPath) || 'New Note'
-        await window.ipc.invoke('workspace:writeFile', {
-          path: resolvedPath,
-          data: `# ${title}\n\n`,
-          opts: { encoding: 'utf8', mkdirp: true },
-        })
-      }
-      return resolvedPath
-    } catch (err) {
-      console.error('Failed to ensure wiki link target:', err)
-      return null
-    }
-  }, [resolveWikiFilePath])
-
-  const openWikiLink = useCallback(async (wikiPath: string) => {
-    const { path: basePath } = splitWikiFragment(normalizeWikiPath(wikiPath))
-    if (!basePath) return
-    const resolvedPath = await ensureWikiFile(wikiPath)
-    if (resolvedPath) {
-      navigateToFile(resolvedPath)
-    }
-  }, [ensureWikiFile, navigateToFile])
-
-  const wikiLinkConfig = React.useMemo(() => ({
-    files: knowledgeFiles,
-    recent: recentWikiFiles,
-    onOpen: (path: string) => {
-      void openWikiLink(path)
-    },
-    onCreate: (path: string) => {
-      void ensureWikiFile(path)
-    },
-  }), [knowledgeFiles, recentWikiFiles, openWikiLink, ensureWikiFile])
-
-  const isBrainGraphOpen = isKnowledgeViewOpen && knowledgeViewMode === 'graph'
-
-  useEffect(() => {
-    if (!isGraphOpen && !isBrainGraphOpen) return
-    let cancelled = false
-
-    const buildGraph = async () => {
-      setGraphStatus('loading')
-      setGraphError(null)
-
-      if (knowledgeFilePaths.length === 0) {
-        setGraphData({ nodes: [], edges: [] })
-        setGraphStatus('ready')
-        return
-      }
-
-      const graphFilePaths = knowledgeFilePaths.filter((p) => {
-        const normalized = stripKnowledgePrefix(p)
-        return !normalized.toLowerCase().startsWith('meetings/')
-      })
-
-      const nodeSet = new Set(graphFilePaths)
-      const edges: GraphEdge[] = []
-      const edgeKeys = new Set<string>()
-
-      const contents = await Promise.all(
-        graphFilePaths.map(async (path) => {
-          try {
-            const result = await window.ipc.invoke('workspace:readFile', { path })
-            return { path, data: result.data as string }
-          } catch (err) {
-            console.error('Failed to read file for graph:', path, err)
-            return { path, data: '' }
-          }
-        })
-      )
-
-      for (const { path, data } of contents) {
-        for (const match of data.matchAll(wikiLinkRegex)) {
-          const rawTarget = match[1]?.trim() ?? ''
-          const targetPath = toKnowledgePath(rawTarget)
-          if (!targetPath || targetPath === path) continue
-          if (!nodeSet.has(targetPath)) continue
-          const edgeKey = path < targetPath ? `${path}|${targetPath}` : `${targetPath}|${path}`
-          if (edgeKeys.has(edgeKey)) continue
-          edgeKeys.add(edgeKey)
-          edges.push({ source: path, target: targetPath })
-        }
-      }
-
-      const degreeMap = new Map<string, number>()
-      edges.forEach((edge) => {
-        degreeMap.set(edge.source, (degreeMap.get(edge.source) ?? 0) + 1)
-        degreeMap.set(edge.target, (degreeMap.get(edge.target) ?? 0) + 1)
-      })
-
-      const groupIndexMap = new Map<string, number>()
-      const getGroupIndex = (group: string) => {
-        const existing = groupIndexMap.get(group)
-        if (existing !== undefined) return existing
-        const nextIndex = groupIndexMap.size
-        groupIndexMap.set(group, nextIndex)
-        return nextIndex
-      }
-      const getNodeGroup = (path: string) => {
-        const normalized = stripKnowledgePrefix(path)
-        const parts = normalized.split('/').filter(Boolean)
-        if (parts.length <= 1) {
-          return { group: 'root', depth: 0 }
-        }
-        return {
-          group: parts[0],
-          depth: Math.max(0, parts.length - 2),
-        }
-      }
-      const getNodeColors = (groupIndex: number, depth: number) => {
-        // Deeper folders fade toward the paper; the ring is a step toward the ink.
-        const series = `var(--chart-${(groupIndex % GRAPH_SERIES) + 1})`
-        const strength = 100 - clampNumber(depth, 0, 4) * 12
-        return {
-          fill: `color-mix(in oklab, ${series} ${strength}%, var(--background))`,
-          stroke: `color-mix(in oklab, ${series} 80%, var(--foreground))`,
-        }
-      }
-
-      const nodes = graphFilePaths.map((path) => {
-        const degree = degreeMap.get(path) ?? 0
-        const radius = 6 + Math.min(18, degree * 2)
-        const { group, depth } = getNodeGroup(path)
-        const groupIndex = getGroupIndex(group)
-        const colors = getNodeColors(groupIndex, depth)
-        return {
-          id: path,
-          label: wikiLabel(path) || path,
-          degree,
-          radius,
-          group,
-          color: colors.fill,
-          stroke: colors.stroke,
-        }
-      })
-
-      if (!cancelled) {
-        setGraphData({ nodes, edges })
-        setGraphStatus('ready')
-      }
-    }
-
-    buildGraph().catch((err) => {
-      if (cancelled) return
-      console.error('Failed to build graph:', err)
-      setGraphStatus('error')
-      setGraphError(err instanceof Error ? err.message : 'Failed to build graph')
-    })
-
-    return () => {
-      cancelled = true
-    }
-    // Keyed on the list of notes, not the array (2026-10-22): the tree hands
-    // back a new array on every file change, and each rebuild re-read all
-    // notes and restarted the layout, freezing the Brain graph.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isGraphOpen, isBrainGraphOpen, knowledgeFilePathsKey])
-
-  // The active chat's view state, backed by the sessions hook (legacy
-  // standalone states remain only as the pre-load fallback until stage 7).
+  // The active chat's view state, backed by the sessions hook. Until the
+  // session loads it shows the first message's bubble, or the load error.
   const activeChatTabState = React.useMemo<ChatTabViewState>(() => (
     sessionChat.sessionId === runId && sessionChat.chatState
       ? { runId, ...sessionChat.chatState }
@@ -7195,11 +3179,8 @@ function App() {
           runId,
           sessionUsage: {},
           conversation: sessionLoadErrorItems.length > 0 ? sessionLoadErrorItems : conversation,
-          currentAssistantMessage,
-          pendingAskHumanRequests,
-          allPermissionRequests,
-          permissionResponses,
-          autoPermissionDecisions,
+          currentAssistantMessage: '',
+          ...NO_PENDING_REQUESTS,
         }
   ), [
     runId,
@@ -7207,11 +3188,6 @@ function App() {
     sessionChat.chatState,
     sessionLoadErrorItems,
     conversation,
-    currentAssistantMessage,
-    pendingAskHumanRequests,
-    allPermissionRequests,
-    permissionResponses,
-    autoPermissionDecisions,
   ])
   const chatTabStatesForRender = React.useMemo(() => ({
     ...chatViewStateByTab,
@@ -7220,12 +3196,12 @@ function App() {
   const selectedTask = selectedBackgroundTask
     ? backgroundTasks.find(t => t.name === selectedBackgroundTask)
     : null
-  const isRightPaneContext = Boolean(selectedPath || isGraphOpen || isSuggestedTopicsOpen || isMeetingsOpen || isLiveNotesOpen || isBgTasksOpen || isAppsOpen || isSpacesOpen || isEmailOpen || isKnowledgeViewOpen || isChatHistoryOpen || isHomeOpen || isCodeOpen || isBrowserOpen)
+  const isRightPaneContext = Boolean((page && page.kind !== 'task') || isBrowserOpen)
   // Code mode with a session selected: the chat is the main surface — the
   // middle pane is just the session rail and the chat fills the rest, with
   // the workspace drawer at its edge. Before a session is picked the empty
   // state owns the pane and the chat stays out of the way.
-  const isCodePaneActive = isCodeOpen && !isBrowserOpen
+  const isCodePaneActive = section === 'code' && !isBrowserOpen
   const codeChatMain = isCodePaneActive && activeCodeSession !== null
   const chatPaneOpen = isCodePaneActive ? codeChatMain : !!assistantLayout.sidebar && assistantLayout.sidebarVisible
   // The document pane shares the window with a docked chat (not maximized
@@ -7275,20 +3251,8 @@ function App() {
   // ternary had. Keep-alive sections stay mounted (hidden) once visited.
   const activeMiddle: MiddleView =
     isBrowserOpen ? 'browser'
-    : isHomeOpen ? 'home'
-    : isSuggestedTopicsOpen ? 'suggested-topics'
-    : isMeetingsOpen ? 'meetings'
-    : isCodeOpen ? 'code'
-    : isLiveNotesOpen ? 'live-notes'
-    : isBgTasksOpen ? 'bg-tasks'
-    : isAppsOpen ? 'apps'
-    : isSpacesOpen ? 'spaces'
-    : isEmailOpen ? 'email'
-    : isKnowledgeViewOpen ? 'knowledge'
-    : isChatHistoryOpen ? 'chat-history'
-    : selectedPath && isBaseFilePath(selectedPath) ? 'bases'
-    : isGraphOpen ? 'graph'
-    : selectedPath ? 'file'
+    : page?.kind === 'section' ? page.section
+    : page?.kind === 'file' ? (isBaseFilePath(page.path) ? 'bases' : 'file')
     : selectedTask ? 'task'
     : 'chat'
   const keepAliveSection = activeMiddle
@@ -7313,19 +3277,13 @@ function App() {
     bgTaskSummaries,
     activeNav: (
       isBrowserOpen ? null
-      : isHomeOpen ? 'home'
-      : isEmailOpen ? 'email'
-      : isMeetingsOpen ? 'meetings'
-      : isCodeOpen ? 'workspaces'
-      : (isKnowledgeViewOpen || isGraphOpen || (selectedPath != null && selectedPath.startsWith('knowledge/'))) ? 'knowledge'
-      : isBgTasksOpen ? 'agents'
-      : isAppsOpen ? 'apps'
-      : isSpacesOpen ? 'spaces'
+      : section ? SECTIONS[section].nav
+      : selectedPath?.startsWith('knowledge/') ? 'knowledge'
       // Full-screen chat (no section, file, or task open) is the Assistant's
       // own surface — it carries the dock dot and the switcher's MRU rank.
       : isFullScreenChat ? 'assistant'
       : null
-    ) as 'assistant' | 'home' | 'email' | 'meetings' | 'code' | 'knowledge' | 'agents' | 'apps' | 'spaces' | 'workspaces' | null,
+    ) as NavKey | null,
     onOpenMeetings: openMeetingsView,
     onOpenCode: openCodeView,
     onOpenBgTasks: () => { setBgTaskInitialSlug(null); setBgTaskSlugVersion((v) => v + 1); openBgTasksView() },
@@ -7338,12 +3296,12 @@ function App() {
     onRenameRun: (rid: string, title: string) => {
       void window.ipc.invoke('sessions:setTitle', { sessionId: rid, title })
         .then(() => setRuns((prev) => prev.map((r) => (r.id === rid ? { ...r, title } : r))))
-        .catch((err) => console.error('Failed to rename chat:', err))
+        .catch(failed('Could not rename the chat'))
     },
     onDeleteRun: (rid: string) => {
       void window.ipc.invoke('sessions:delete', { sessionId: rid })
         .then(() => handleRunDeleted(rid))
-        .catch((err) => console.error('Failed to delete chat:', err))
+        .catch(failed('Could not delete the chat'))
     },
     onOpenChatHistory: () => void navigateToView({ type: 'chat-history' }),
     onOpenEmail: (threadId?: string) => openEmailView(threadId),
@@ -7410,99 +3368,9 @@ function App() {
                 canNavigateBack={canNavigateBack}
                 canNavigateForward={canNavigateForward}
                 collapsedLeftPaddingPx={collapsedLeftPaddingPx}
+                navExtra={spacesHistoryMenu}
               >
-                {isFullScreenChat ? (
-                  // The chat's own title, ▾ history and actions land here
-                  // (assistant/chat.tsx), one bar instead of two (2026-10-22).
-                  <div ref={setAssistantHeaderHost} className="flex min-w-0 flex-1 items-stretch" />
-                ) : currentViewState.type === 'file' && selectedPath ? (
-                  <TabBar
-                    tabs={openFilePaths.includes(selectedPath) ? openFilePaths : [...openFilePaths, selectedPath]}
-                    activeTabId={selectedPath}
-                    getTabId={(path) => path}
-                    getTabTitle={(path) => path.split('/').pop() ?? path}
-                    onSwitchTab={switchFileTab}
-                    onCloseTab={(path) => closeFileTabs([path])}
-                    onCloseTabs={closeFileTabs}
-                    layout="scroll"
-                    allowSingleTabClose
-                  />
-                ) : (
-                  <div className="flex min-w-0 flex-1 items-center self-center">
-                    <ClearedTitle>{currentViewTitle}</ClearedTitle>
-                  </div>
-                )}
-                {selectedPath && selectedPath.endsWith('.md') && (
-                  <div className="flex items-center gap-1 text-sm text-muted-foreground self-center shrink-0 pl-2">
-                    {isSaving ? (
-                      <>
-                        <Spinner size="xs" />
-                        <span>Saving...</span>
-                      </>
-                    ) : lastSaved ? (
-                      <>
-                        <CheckIcon className="size-3 text-success" />
-                        <span>Saved</span>
-                      </>
-                    ) : null}
-                  </div>
-                )}
-                {selectedPath && selectedPath.startsWith('knowledge/') && selectedPath.endsWith('.md') && (
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <IconButton
-                        type="button"
-                        size="lg"
-                        onClick={() => {
-                          if (versionHistoryPath) {
-                            setVersionHistoryPath(null)
-                            setViewingHistoricalVersion(null)
-                          } else {
-                            setVersionHistoryPath(selectedPath)
-                          }
-                        }}
-                        aria-pressed={!!versionHistoryPath}
-                        className="titlebar-no-drag self-center"
-                        label="Version history"
-                      >
-                        <HistoryIcon />
-                      </IconButton>
-                    </TooltipTrigger>
-                    <TooltipContent side="bottom">Version history</TooltipContent>
-                  </Tooltip>
-                )}
-                {isHomeOpen && !isBrowserOpen && (
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <IconButton
-                        type="button"
-                        size="lg"
-                        onClick={handleNewChatTab}
-                        className="titlebar-no-drag self-center"
-                        label="New chat"
-                      >
-                        <Plus className="size-5" />
-                      </IconButton>
-                    </TooltipTrigger>
-                    <TooltipContent side="bottom">New chat</TooltipContent>
-                  </Tooltip>
-                )}
-                {!assistantLayout.sidebarVisible && (
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <IconButton
-                        type="button"
-                        size="lg"
-                        onClick={toggleChatSidebar}
-                        className="titlebar-no-drag ml-auto self-center"
-                        label="Open chat sidebar"
-                      >
-                        <MessageSquare />
-                      </IconButton>
-                    </TooltipTrigger>
-                    <TooltipContent side="bottom">Open chat sidebar</TooltipContent>
-                  </Tooltip>
-                )}
+                <ViewHeader {...{ isFullScreenChat, setAssistantHeaderHost, currentViewState, currentViewTitle, selectedPath, openFilePaths, switchFileTab, closeFileTabs, isSaving, lastSaved, versionHistoryPath, setVersionHistoryPath, setViewingHistoricalVersion, section, isBrowserOpen, handleNewChatTab, assistantLayout, toggleChatSidebar }} />
               </ContentHeader>
 
               <div className="contents">
@@ -7703,292 +3571,33 @@ function App() {
               )}
               {sectionMounted('spaces') && (
                 <KeepAliveSection visible={activeMiddle === 'spaces'}>
-                <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-                  <SpacesView
-                    active={activeMiddle === 'spaces'}
-                    accountMenu={<SpacesAccount onOpenSettings={() => setMenuSettings({ open: true, tab: 'account' })} />}
-                    selection={spaceSelection}
-                    onSelect={selectSpace}
-                    onSwitchSpace={openSpace}
-                    railSelection={railSelection}
-                    onRailSelect={(rail) => {
-                      // In-space navigation is real navigation: each selection is a history entry,
-                      // so the top ‹ › retrace general → topic → file.
-                      if (spaceSelection && spaceSelection.spaceId) void navigateToView({ type: 'spaces', orgId: spaceSelection.orgId, spaceId: spaceSelection.spaceId, rail })
-                      else setRailSelection(rail)
-                    }}
-                    // Activity → a message: one navigation entry that opens the
-                    // space (or thread) and lands on the row.
-                    onOpenMessage={(target) => void navigateToView({ type: 'spaces', ...target })}
-                    onOpenBrowse={openBrowse}
-                    onOpenAgents={openAgents}
-                    onOpenThreads={openThreads}
-                    onOpenChart={openChart}
-                    onOpenActivity={openActivity}
-                    onOpenSession={openAssistantRun}
-                  />
-                </div>
+                <SpacesPage {...{ active: activeMiddle === 'spaces', setMenuSettings, spaceSelection, selectSpace, railSelection, setRailSelection, navigateToView, openSpace, openBrowse, openAgents, openChart, openActivity, openAssistantRun }} />
                 </KeepAliveSection>
               )}
               {sectionMounted('email') && (
                 <KeepAliveSection visible={activeMiddle === 'email'}>
                 <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-                  <EmailView initialThreadId={emailInitialThreadId} threadIdVersion={emailThreadIdVersion} initialSearchQuery={emailInitialSearchQuery} searchQueryVersion={emailSearchQueryVersion} onOpenNote={openNoteFromEmail} />
+                  <EmailView initialThreadId={emailInitialThreadId} threadIdVersion={emailThreadIdVersion} initialSearchQuery={emailInitialSearchQuery} searchQueryVersion={emailSearchQueryVersion} onOpenNote={openNoteFromEmail} onOpenAppSearch={() => setIsSearchOpen(true)} />
                 </div>
                 </KeepAliveSection>
               )}
               {sectionMounted('knowledge') && (
                 <KeepAliveSection visible={activeMiddle === 'knowledge'}>
-                <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-                  <KnowledgeView
-                    tree={tree}
-                    actions={{
-                      createNote: knowledgeActions.createNote,
-                      addGoogleDoc: knowledgeActions.addGoogleDoc,
-                      createFolder: knowledgeActions.createFolder,
-                      rename: knowledgeActions.rename,
-                      remove: knowledgeActions.remove,
-                      copyPath: knowledgeActions.copyPath,
-                      revealInFileManager: knowledgeActions.revealInFileManager,
-                    }}
-                    mode={knowledgeViewMode}
-                    onModeChange={setKnowledgeViewMode}
-                    graphContent={(
-                      <GraphView
-                        nodes={graphData.nodes}
-                        edges={graphData.edges}
-                        isLoading={false}
-                        error={graphStatus === 'error' ? (graphError ?? 'Failed to build graph') : null}
-                        onSelectNode={(path) => {
-                          navigateToFile(path)
-                        }}
-                      />
-                    )}
-                    basisContent={(
-                      <BasesView
-                        tree={tree}
-                        onSelectNote={(path) => navigateToFile(path)}
-                        config={baseConfigByPath[BASES_DEFAULT_TAB_PATH] ?? DEFAULT_BASE_CONFIG}
-                        onConfigChange={(cfg) => handleBaseConfigChange(BASES_DEFAULT_TAB_PATH, cfg)}
-                        isDefaultBase
-                        onSave={(name) => void handleBaseSave(BASES_DEFAULT_TAB_PATH, name)}
-                        externalSearch={externalBaseSearch}
-                        onExternalSearchConsumed={() => setExternalBaseSearch(undefined)}
-                        actions={{
-                          rename: knowledgeActions.rename,
-                          remove: knowledgeActions.remove,
-                          copyPath: knowledgeActions.copyPath,
-                          revealInFileManager: knowledgeActions.revealInFileManager,
-                        }}
-                      />
-                    )}
-                    folderPath={knowledgeViewFolderPath}
-                    onNavigateFolder={(path) => {
-                      setKnowledgeViewMode('files')
-                      void navigateToView({ type: 'knowledge-view', folderPath: path ?? undefined, mode: 'files' })
-                    }}
-                    onOpenNote={(path) => navigateToFile(path)}
-                    onOpenSearch={() => { setSearchDefaultScope('brain'); setIsSearchOpen(true) }}
-                    onVoiceNoteCreated={handleVoiceNoteCreated}
-                  />
-                </div>
+                <KnowledgePage {...{ tree, knowledgeActions, knowledgeViewMode, setKnowledgeViewMode, knowledgeViewFolderPath, graphData, graphStatus, graphError, navigateToFile, navigateToView, baseConfigByPath, handleBaseConfigChange, handleBaseSave, externalBaseSearch, setExternalBaseSearch, setSearchDefaultScope, setIsSearchOpen, handleVoiceNoteCreated }} />
                 </KeepAliveSection>
               )}
               {activeMiddle === 'chat-history' && (
-                <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-                  <ChatHistoryView
-                    runs={runs}
-                    currentRunId={runId}
-                    processingRunIds={processingRunIds}
-                    onSelectRun={openAssistantRun}
-                    onOpenSpaceThread={(origin: SpaceThreadOrigin) => {
-                      void navigateToView({ type: 'spaces', orgId: origin.orgId, spaceId: origin.spaceId, rail: { kind: 'thread', rootMessageId: origin.threadRootId } })
-                    }}
-                    onRenameRun={(rid, title) => {
-                      void window.ipc.invoke('sessions:setTitle', { sessionId: rid, title })
-                        .then(() => setRuns((prev) => prev.map((r) => (r.id === rid ? { ...r, title } : r))))
-                        .catch((err) => console.error('Failed to rename chat:', err))
-                    }}
-                    onDeleteRun={async (rid) => {
-                      try {
-                        await window.ipc.invoke('sessions:delete', { sessionId: rid })
-                        handleRunDeleted(rid)
-                        await loadRuns()
-                      } catch (err) {
-                        console.error('Failed to delete run:', err)
-                      }
-                    }}
-                    onNewChat={handleNewChatTab}
-                    onOpenSearch={() => { setSearchDefaultScope('chats'); setIsSearchOpen(true) }}
-                  />
-                </div>
+                <ChatHistoryPage {...{ runs, setRuns, loadRuns, runId, openAssistantRun, navigateToView, handleRunDeleted, handleNewChatTab, setSearchDefaultScope, setIsSearchOpen }} />
               )}
               {activeMiddle === 'bases' && selectedPath && (
-                <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-                  <BasesView
-                    tree={tree}
-                    onSelectNote={(path) => navigateToFile(path)}
-                    config={baseConfigByPath[selectedPath] ?? DEFAULT_BASE_CONFIG}
-                    onConfigChange={(cfg) => handleBaseConfigChange(selectedPath, cfg)}
-                    isDefaultBase={selectedPath === BASES_DEFAULT_TAB_PATH}
-                    onSave={(name) => void handleBaseSave(selectedPath, name)}
-                    externalSearch={externalBaseSearch}
-                    onExternalSearchConsumed={() => setExternalBaseSearch(undefined)}
-                    actions={{
-                      rename: knowledgeActions.rename,
-                      remove: knowledgeActions.remove,
-                      copyPath: knowledgeActions.copyPath,
-                      revealInFileManager: knowledgeActions.revealInFileManager,
-                    }}
-                  />
-                </div>
+                <BasesPage {...{ selectedPath, tree, knowledgeActions, navigateToFile, baseConfigByPath, handleBaseConfigChange, handleBaseSave, externalBaseSearch, setExternalBaseSearch }} />
               )}
               {activeMiddle === 'graph' && (
-                <div className="flex-1 min-h-0">
-                  <GraphView
-                    nodes={graphData.nodes}
-                    edges={graphData.edges}
-                    isLoading={false}
-                    error={graphStatus === 'error' ? (graphError ?? 'Failed to build graph') : null}
-                    onSelectNode={(path) => {
-                      navigateToFile(path)
-                    }}
-                  />
-                </div>
+                <GraphPage {...{ graphData, graphStatus, graphError, navigateToFile }} />
               )}
               {activeMiddle === 'file' && selectedPath && (
-                <>
-                {/* Always-mounted persistent cache for HTML/PDF — hidden when active file is something else, so iframes preserve scroll/page/zoom across switches. */}
-                <div
-                  className="flex-1 min-h-0 overflow-hidden"
-                  style={{ display: isCacheableViewerPath(selectedPath) ? 'block' : 'none' }}
-                >
-                  <PersistentViewerCache activePath={selectedPath} />
-                </div>
-                {!isCacheableViewerPath(selectedPath) && (
-                selectedPath.endsWith('.md') ? (
-                  <div className="flex-1 min-h-0 flex flex-row overflow-hidden">
-                    <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-                      {(() => {
-                        const notePath = selectedPath
-                        const isViewingHistory = viewingHistoricalVersion && versionHistoryPath === notePath
-                        const noteFrontmatter = frontmatterByPathRef.current.get(notePath) ?? null
-                        const linkedGoogleDoc = parseLinkedGoogleDocFrontmatter(noteFrontmatter)
-                        const noteContent = isViewingHistory
-                          ? viewingHistoricalVersion.content
-                          : editorContentByPath[notePath]
-                            ?? (editorPathRef.current === notePath ? editorContent : '')
-                        return (
-                          <div
-                            // Keyed by path: switching files remounts the
-                            // editor with a fresh undo history.
-                            key={notePath}
-                            className="flex min-h-0 flex-1 flex-col overflow-hidden"
-                            data-file-tab-panel={notePath}
-                          >
-                            <MarkdownEditor
-                              ref={(el) => { markdownEditorRef.current = el }}
-                              content={noteContent}
-                              notePath={notePath}
-                              onChange={(markdown) => { if (!isViewingHistory) handleEditorChange(notePath, markdown) }}
-                              onPrimaryHeadingCommit={() => {
-                                untitledRenameReadyPathsRef.current.add(notePath)
-                              }}
-                              preserveUntitledTitleHeading={isUntitledPlaceholderName(getBaseName(notePath))}
-                              placeholder="Start writing..."
-                              wikiLinks={wikiLinkConfig}
-                              onImageUpload={handleImageUpload}
-                              editorSessionKey={editorSessionByPath[notePath] ?? 0}
-                              frontmatter={noteFrontmatter}
-                              onFrontmatterChange={(newRaw) => {
-                                frontmatterByPathRef.current.set(notePath, newRaw)
-                                // Write updated frontmatter to disk immediately
-                                const currentBody = editorContentRef.current
-                                const fullContent = joinFrontmatter(newRaw, currentBody)
-                                setInitialContentForPath(notePath, splitFrontmatter(fullContent).body)
-                                initialContentRef.current = splitFrontmatter(fullContent).body
-                                void window.ipc.invoke('workspace:writeFile', {
-                                  path: notePath,
-                                  data: fullContent,
-                                  opts: { encoding: 'utf8' },
-                                })
-                              }}
-                              onHistoryHandlersChange={(handlers) => {
-                                fileHistoryHandlersRef.current = handlers ?? null
-                              }}
-                              editable={!isViewingHistory}
-                              googleDoc={linkedGoogleDoc && !isViewingHistory ? {
-                                title: linkedGoogleDoc.title,
-                                isSyncing: googleDocSyncDirection,
-                                lastSyncedAt: linkedGoogleDoc.syncedAt,
-                                onOpen: () => {
-                                  if (linkedGoogleDoc.url) {
-                                    window.open(linkedGoogleDoc.url, '_blank')
-                                  }
-                                },
-                                onSyncDown: () => { void syncGoogleDocDown(notePath) },
-                                onSyncUp: () => { void syncGoogleDocUp(notePath) },
-                              } : undefined}
-                              onExport={async (format) => {
-                                const markdown = noteContent
-                                const title = getBaseName(notePath)
-                                try {
-                                  await window.ipc.invoke('export:note', { markdown, format, title })
-                                  analytics.noteExported(format)
-                                } catch (err) {
-                                  console.error('Export failed:', err)
-                                }
-                              }}
-                            />
-                          </div>
-                        )
-                      })()}
-                    </div>
-                    <LiveNoteSidebar
-                      filePath={liveNotePanelPath}
-                      onClose={() => setLiveNotePanelPath(null)}
-                    />
-                    {versionHistoryPath && (
-                      <VersionHistoryPanel
-                        path={versionHistoryPath}
-                        onClose={() => {
-                          setVersionHistoryPath(null)
-                          setViewingHistoricalVersion(null)
-                        }}
-                        onSelectVersion={(oid, content) => {
-                          if (oid === null) {
-                            setViewingHistoricalVersion(null)
-                          } else {
-                            setViewingHistoricalVersion({ oid, content })
-                          }
-                        }}
-                        onRestore={async (oid) => {
-                          try {
-                            await window.ipc.invoke('knowledge:restore', {
-                              path: versionHistoryPath.startsWith('knowledge/')
-                                ? versionHistoryPath.slice('knowledge/'.length)
-                                : versionHistoryPath,
-                              oid,
-                            })
-                            // Reload file content
-                            const result = await window.ipc.invoke('workspace:readFile', { path: versionHistoryPath })
-                            handleEditorChange(versionHistoryPath, result.data)
-                            setViewingHistoricalVersion(null)
-                            setVersionHistoryPath(null)
-                          } catch (err) {
-                            console.error('Failed to restore version:', err)
-                          }
-                        }}
-                      />
-                    )}
-                  </div>
-                ) : (
-                  <div className="flex-1 min-h-0 overflow-hidden">
-                    <DocumentFileViewer path={selectedPath ?? ''} onSlideChange={handleDeckSlideChange} />
-                  </div>
-                )
-                )}
-                </>
+                <FilePage selectedPath={selectedPath} editor={editor} wikiLinkConfig={wikiLinkConfig} markdownEditorRef={markdownEditorRef}
+                  liveNotePanelPath={liveNotePanelPath} setLiveNotePanelPath={setLiveNotePanelPath} handleDeckSlideChange={handleDeckSlideChange} />
               )}
               {activeMiddle === 'task' && selectedTask && (
                 <div className="flex-1 min-h-0 overflow-hidden">
@@ -8177,7 +3786,7 @@ function App() {
               onOpenChange={(open) => {
                 if (!open) setPermissionDialog(null)
               }}
-              onRetry={() => void window.ipc.invoke('ptt:retryHook', null).catch(() => {})}
+              onRetry={() => void window.ipc.invoke('ptt:retryHook', null).catch(() => { /* Best effort: the banner stays and offers Retry again */ })}
             />
             {/* Mascot-guided product tour */}
             {tourActive && (
@@ -8219,6 +3828,7 @@ function App() {
         />
       </SidebarSectionProvider>
       <Toaster />
+      {confirmDialog}
       <UpdateCard />
       <CreditCelebration />
       <BillingErrorDialog
@@ -8297,7 +3907,7 @@ function App() {
         }}
       />
       <Dialog open={showMeetingPermissions} onOpenChange={setShowMeetingPermissions}>
-        <DialogContent showCloseButton={false}>
+        <DialogContent size="lg" showCloseButton={false}>
           <DialogHeader>
             <DialogTitle>Screen recording permission required</DialogTitle>
             <DialogDescription>

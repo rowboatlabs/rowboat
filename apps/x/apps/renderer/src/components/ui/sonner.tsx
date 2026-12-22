@@ -28,8 +28,10 @@ const Toaster = ({ ...props }: ToasterProps) => {
       // utility classes, hence the trailing-! (important) utilities.
       toastOptions={{
         classNames: {
+          // Only sonner's own toasts get this frame: a custom one (toast.custom, the
+          // notify card, 2026-12-10) brings its own, and two would draw a box in a box.
           toast:
-            "bg-popover/90! backdrop-blur-xl! text-popover-foreground! border-border/60! rounded-xl! shadow-xl! gap-3! p-4!",
+            "data-[styled=true]:bg-popover/90! data-[styled=true]:backdrop-blur-xl! data-[styled=true]:text-popover-foreground! data-[styled=true]:border-border/60! data-[styled=true]:rounded-xl! data-[styled=true]:shadow-xl! data-[styled=true]:gap-3! data-[styled=true]:p-4!",
           closeButton:
             "size-6! rounded-full! bg-popover! border-border! text-muted-foreground! shadow-md! hover:text-foreground! hover:bg-muted! transition-colors! [&>svg]:size-3.5!",
           description: "text-muted-foreground! leading-relaxed! mt-0.5!",

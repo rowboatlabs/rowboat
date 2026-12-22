@@ -13,6 +13,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/kit/toolti
 import { Button, RowButton } from '@/components/kit/button'
 import { Badge } from '@/components/kit/badge'
 import { useMemberNames, useSpaceProfiles } from '@/components/spaces/member-text'
+import { OrbFace } from '@/components/spaces/huddle-orb'
 import { useSpaceNav, useSpaceRefs } from '@/components/spaces/space-nav'
 import { requestComposeInsert } from '@/lib/spaces-compose'
 import { agentLabel, kindInfo } from '@/lib/agent-kinds'
@@ -21,7 +22,7 @@ import { useConnectionApp } from '@/hooks/use-space-connections'
 import { ConnectionLogo, SlackLogo } from '@/components/spaces/connection-logo'
 import { isSlackMember } from '@/hooks/use-slack'
 import { avatarColorClass, initials, orgMonogram } from '@/lib/spaces-presentation'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { copySpacesLink } from '@/lib/spaces-copy-link'
 import { MemberAdminActions } from '@/components/spaces/member-admin'
 import { isOthersPersonalAgent } from '@/lib/spaces-direct'
@@ -134,12 +135,16 @@ export function MemberAvatar({ id, name, size = 'md', agent, agentKind, classNam
         : size === 'lg' ? 'size-8 rounded-sm text-sm'
         : size === 'xl' ? 'size-9 rounded-md text-sm'
         : 'size-7 rounded-sm text-xs'
-    const face = (
+    const hasPhoto = !!photo && failedPhoto !== photo
+    // An agent without a photo is its huddle orb, everywhere a member shows (2026-12-10, Gagan in rowboat:
+    // "the orb profile for agents should appear everywhere"); its kind corner stays, so which agent it is
+    // still reads at a glance.
+    const face = round && !hasPhoto ? <OrbFace id={id} name={name} title={name} className={cn(dims, className, 'rounded-full')} /> : (
         <span
             title={name}
             className={cn('inline-flex shrink-0 items-center justify-center font-semibold leading-none select-none', dims, avatarColorClass(id), className, round && 'rounded-full')}
         >
-            {photo && failedPhoto !== photo ? <img src={photo} alt="" className="size-full rounded-[inherit] object-cover" onError={() => setFailedPhoto(photo)} /> : initials(name)}
+            {hasPhoto ? <img src={photo} alt="" className="size-full rounded-[inherit] object-cover" onError={() => setFailedPhoto(photo)} /> : initials(name)}
         </span>
     )
     // A connection's member is its app (harbor spec §8 Space connections, 2026-11-28): the app's logo where this
@@ -192,8 +197,8 @@ export function MemberProfilePopover({ id, children }: { id: string; children: R
     const reachable = !connection && (!member || !isOthersPersonalAgent(member, selfId ?? undefined))
     const copyId = () => {
         void navigator.clipboard.writeText(id).then(
-            () => toast('Member id copied', 'success'),
-            () => toast('Could not copy', 'error'),
+            () => toast.success('Member id copied'),
+            () => toast.error('Could not copy'),
         )
     }
     // The token, never the name: the composer's seed path parses it into a pill.
@@ -227,6 +232,10 @@ export function MemberProfilePopover({ id, children }: { id: string; children: R
                             {member?.role === 'admin' && (
                                 <Badge className="uppercase tracking-wide">admin</Badge>
                             )}
+                            {/* Someone from outside the team (harbor spec §4 Guests, 2026-12-10): said wherever a profile opens. */}
+                            {member?.guest && (
+                                <Badge className="uppercase tracking-wide">guest</Badge>
+                            )}
                         </div>
                         <MemberStatus member={member} full />
                         {member?.title && <p className="break-words text-base text-muted-foreground">{member.title}</p>}
@@ -242,7 +251,7 @@ export function MemberProfilePopover({ id, children }: { id: string; children: R
                             <p className="text-sm text-muted-foreground">{isSlackMember(member) ? 'Posts messages from the Slack channel. It takes no requests.' : `Posts updates from ${connectionApp?.name ?? 'a connected app'}. It takes no requests.`}</p>
                         ) : (
                             <>
-                                {member?.role === 'member' && <p className="text-sm text-muted-foreground">Member</p>}
+                                {member?.role === 'member' && !member.guest && <p className="text-sm text-muted-foreground">Member</p>}
                                 <div className={cn('text-sm', isHere ? 'text-success' : 'text-muted-foreground')}>
                                     {isHere ? (member?.kind === 'agent' ? 'Here now' : 'Online') : 'Away'}
                                 </div>

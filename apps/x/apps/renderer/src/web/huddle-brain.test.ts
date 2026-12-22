@@ -32,22 +32,21 @@ afterEach(() => { models.get = real })
 describe('the talker in the browser', () => {
     it('speaks, uses tools, and answers in one turn', async () => {
         const prompts = steps(
-            [...text('1', 'Sure, let me', ' look'), call('add_task', { kind: 'pr', title: 'Scroll the settings page', quote: 'make the settings page scroll' }), finish('tool-calls')],
-            [call('ask_agent', { question: 'Why does the pane flicker?' }), finish('tool-calls')],
-            [...text('2', 'Added. ', 'Checking the flicker now.'), finish('stop')],
+            [...text('1', 'Sure, let me', ' look'), call('ask_agent', { question: 'Why does the pane flicker?' }), finish('tool-calls')],
+            [...text('2', 'On it. ', 'Checking the flicker now.'), finish('stop')],
         )
         const order: string[] = []
         const out = await huddleTurn({ agentName: 'Atlas', briefing: '', lines, turnId: 'T' }, { onSentence: (s) => order.push(s), onEvent: (e) => order.push(e.type) })
-        expect(order).toEqual(['Sure, let me look', 'task_added', 'asked', 'Added.', 'Checking the flicker now.'])
-        expect(out.events?.map((e) => e.id)).toEqual(['T:0', 'T:1'])
-        expect(JSON.stringify(prompts[1])).toContain('Added as t1')
+        expect(order).toEqual(['Sure, let me look', 'asked', 'On it.', 'Checking the flicker now.'])
+        expect(out.events?.map((e) => e.id)).toEqual(['T:0'])
+        expect(JSON.stringify(prompts[1])).toContain('Being checked')
     })
 
-    it('stops after four steps, stays quiet on SILENT, and says nothing to nothing', async () => {
-        const again = [call('remove_task', { id: 't1' }), finish('tool-calls')]
-        const prompts = steps(again, again, again, again, again)
+    it('stops after six steps, stays quiet on SILENT, and says nothing to nothing', async () => {
+        const again = [call('cancel_question', { id: 'q1' }), finish('tool-calls')]
+        const prompts = steps(again, again, again, again, again, again, again)
         await huddleTurn({ agentName: 'Atlas', briefing: '', lines })
-        expect(prompts).toHaveLength(4)
+        expect(prompts).toHaveLength(6)
         steps([...text('1', 'SIL', 'ENT'), finish('stop')])
         expect(await huddleTurn({ agentName: 'Atlas', briefing: '', lines })).toEqual({ reply: '' })
         expect(await huddleTurn({ agentName: 'Atlas', briefing: '', lines: [] })).toEqual({ reply: '' })
@@ -73,16 +72,17 @@ describe('the extractor in the browser', () => {
         } as never) as never
         return () => n
     }
-    const good = JSON.stringify({ summary: { done: [], broken: [], asked: [] }, tasks: [{ kind: 'pr', title: 'Scroll', detail: '', quote: 'make it scroll', asked: true }, { kind: 'pr', title: 'Old one', detail: '', quote: 'people are missing in DMs', asked: false }] })
+    const good = JSON.stringify({ done: [' DMs are fixed '], broken: [''], asked: ['Make it scroll'] })
     const transcript = 'Atlas: Last time people are missing in DMs.\nYou: That is fixed. Please make it scroll.'
 
-    it('keeps only what the person said', async () => {
+    // The recap alone since 2026-12-19: no tasks come back to approve.
+    it('returns the recap, tidied', async () => {
         answers(good)
-        expect((await extractHuddle({ agentName: 'Atlas', transcript })).tasks.map((t) => t.title)).toEqual(['Scroll'])
+        expect(await extractHuddle({ agentName: 'Atlas', transcript })).toEqual({ done: ['DMs are fixed'], broken: [], asked: ['Make it scroll'] })
     })
     it('asks once more when it wasn’t JSON, and not a third time', async () => {
         const asked = answers('Here you go!', good)
-        expect((await extractHuddle({ agentName: 'Atlas', transcript })).tasks).toHaveLength(1)
+        expect((await extractHuddle({ agentName: 'Atlas', transcript })).asked).toEqual(['Make it scroll'])
         expect(asked()).toBe(2)
         answers('no', 'still no', good)
         await expect(extractHuddle({ agentName: 'Atlas', transcript })).rejects.toThrow()

@@ -11,6 +11,7 @@ import { wellFormed } from '../graph/text.js';
 
 const TITLE_KEYS = ['title', 'name', 'subject', 'summary', 'headline'];
 const TEXT_KEYS = ['text', 'message', 'body', 'description', 'content'];
+const THREAD_KEYS = ['thread_id', 'threadId'];
 const URL_KEYS = ['url', 'html_url', 'htmlUrl', 'web_url', 'webUrl', 'permalink', 'link', 'href'];
 /** How deep a field is looked for: an event's own fields, the object it is about, and that object's parent. */
 const MAX_DEPTH = 3;
@@ -65,13 +66,18 @@ export function urlOf(data: unknown): string | undefined {
  * about. A comment's address is its issue's with a fragment
  * (`…/issue/ENG-1#comment-9`, `…/pull/5#issuecomment-1`), so dropping the
  * fragment and the query puts a comment, an update and the original event on
- * one subject. Undefined when the payload carries no address.
+ * one subject. Without an address, a thread id (`thread_id`) is the subject.
+ * Undefined when the payload carries neither.
  */
 export function subjectOf(data: unknown): string | undefined {
   const url = urlOf(data);
-  if (!url) return undefined;
-  const parsed = new URL(url);
-  return `${parsed.host.toLowerCase()}${parsed.pathname.replace(/\/+$/, '')}`;
+  if (url) {
+    const parsed = new URL(url);
+    return `${parsed.host.toLowerCase()}${parsed.pathname.replace(/\/+$/, '')}`;
+  }
+  // An email has no address on the web; its thread id ties a reply to the mail it answers (2026-12-10, the space's email address).
+  const thread = find(data, THREAD_KEYS, (v) => v.length > 0 && v.length <= 500);
+  return thread ? `thread:${thread}` : undefined;
 }
 
 const STRING_MAX = 600;

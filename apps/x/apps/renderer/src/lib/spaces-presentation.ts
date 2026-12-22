@@ -121,54 +121,6 @@ export function formatFullTimestamp(iso: string): string {
 }
 
 // ---------------------------------------------------------------------------
-// File tree — flat asset paths → nested folders, files first-level sorted
-// ---------------------------------------------------------------------------
-
-export interface FileTreeNode {
-    name: string
-    path: string
-    kind: 'file' | 'dir'
-    children: FileTreeNode[]
-    entry?: spaces.SpacesAssetEntry
-}
-
-export function buildFileTree(entries: spaces.SpacesAssetEntry[], draftFolders: readonly string[] = []): FileTreeNode[] {
-    const root: FileTreeNode = { name: '', path: '', kind: 'dir', children: [] }
-    const addPath = (fullPath: string, entry?: spaces.SpacesAssetEntry) => {
-        const parts = fullPath.split('/').filter(Boolean)
-        let cursor = root
-        parts.forEach((part, i) => {
-            const isLeaf = entry !== undefined && i === parts.length - 1
-            const path = parts.slice(0, i + 1).join('/')
-            let node = cursor.children.find((c) => c.name === part && c.kind === (isLeaf ? 'file' : 'dir'))
-            if (!node) {
-                node = { name: part, path, kind: isLeaf ? 'file' : 'dir', children: [] }
-                if (isLeaf) node.entry = entry
-                cursor.children.push(node)
-            }
-            cursor = node
-        })
-    }
-    for (const entry of entries) addPath(entry.path, entry)
-    // Draft folders: local-only empty folders (folders are key prefixes, so a
-    // folder with no files exists only in the creator's view until one lands).
-    for (const folder of draftFolders) addPath(folder)
-    const sort = (nodes: FileTreeNode[]): FileTreeNode[] => {
-        nodes.sort((a, b) => {
-            // README first, then files, then folders — each alphabetical.
-            const aReadme = a.kind === 'file' && /^readme\.md$/i.test(a.name)
-            const bReadme = b.kind === 'file' && /^readme\.md$/i.test(b.name)
-            if (aReadme !== bReadme) return aReadme ? -1 : 1
-            if (a.kind !== b.kind) return a.kind === 'file' ? -1 : 1
-            return a.name.localeCompare(b.name)
-        })
-        nodes.forEach((n) => sort(n.children))
-        return nodes
-    }
-    return sort(root.children)
-}
-
-// ---------------------------------------------------------------------------
 // Unread — the org-owned stream mark, an offset (spaces-read-state). A change
 // is unread when it landed after the member's mark and the member didn't make
 // it themselves (chat unread lives in spaces-read-state too).

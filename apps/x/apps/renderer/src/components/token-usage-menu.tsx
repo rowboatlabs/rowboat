@@ -94,7 +94,7 @@ export function TokenUsageDialog({ usage, scope, modelCallCount, open, onOpenCha
   const totalText = `${formatTokenCount(totalTokensOf(usage))} tokens`
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-sm">
+      <DialogContent size="sm">
         <DialogHeader>
           <DialogTitle>Token usage for this {scope}</DialogTitle>
           <DialogDescription>{totalText}</DialogDescription>

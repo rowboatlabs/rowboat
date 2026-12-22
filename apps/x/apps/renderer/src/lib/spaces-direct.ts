@@ -1,5 +1,6 @@
 import type { spaces } from '@x/shared'
 import type { OrgWithSpaces } from '@/hooks/use-spaces'
+import { isConnectionMember } from '@x/shared/dist/spaces.js'
 
 // Direct messages are spaces of kind 'direct' (contract 2026-09-07): the same
 // container with a fixed two-member roster and a placeholder name. Everything
@@ -97,4 +98,13 @@ export function isRetiredAgent(member: Pick<spaces.Member, 'agentKind'>): boolea
  */
 export function isOthersPersonalAgent(member: Pick<spaces.Member, 'personal' | 'ownerId'>, selfMemberId: string | undefined): boolean {
     return member.personal === true && member.ownerId !== selfMemberId
+}
+
+// Whether Harbor takes this org member in an add to a space: never a deleted
+// account or someone else's personal agent (2026-10-13, 2026-10-26), Ro while
+// it is off (2026-10-30), or a space connection's member (harbor spec §8,
+// 2026-11-28); a guest only when `guestsOffered` (harbor spec §4 Guests,
+// 2026-12-18). Add people and the new-space flow (2026-12-21) offer the same.
+export function mayAdd(m: spaces.Member, guestsOffered: boolean): boolean {
+    return (guestsOffered || !m.guest) && !isDeparted(m) && !isRetiredAgent(m) && !isConnectionMember(m)
 }

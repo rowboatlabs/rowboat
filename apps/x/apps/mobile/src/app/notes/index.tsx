@@ -7,6 +7,7 @@ import type { z } from 'zod';
 import type { workspace as workspaceShared } from '@x/shared';
 
 import { useConnection } from '@/lib/connection';
+import { SkeletonRows } from '@/components/skeleton';
 import { useColors } from '@/theme/colors';
 
 type DirEntry = z.infer<typeof workspaceShared.DirEntry>;
@@ -72,13 +73,14 @@ function BrainTree() {
   const colors = useColors();
   const { rpc, events } = useConnection();
   const [entries, setEntries] = useState<DirEntry[]>([]);
-  const [loading, setLoading] = useState(false);
+  // Nothing read yet: the skeleton. The pull-down spinner is for a pull only (2026-12-14).
+  const [loaded, setLoaded] = useState(false);
+  const [pulling, setPulling] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
 
   const refresh = useCallback(async () => {
     if (!rpc) return;
-    setLoading(true);
     try {
       // No allowedExtensions: core's filter skips DIRECTORIES that lack the
       // extension, so recursion never descends — filter .md client-side.
@@ -91,7 +93,7 @@ function BrainTree() {
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
-      setLoading(false);
+      setLoaded(true);
     }
   }, [rpc]);
 
@@ -180,14 +182,15 @@ function BrainTree() {
       style={{ backgroundColor: colors.background }}
       contentInsetAdjustmentBehavior="automatic"
       contentContainerStyle={{ paddingHorizontal: 8, paddingVertical: 8 }}
-      refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void refresh()} />}
+      refreshControl={<RefreshControl refreshing={pulling} onRefresh={() => { setPulling(true); void refresh().finally(() => setPulling(false)); }} />}
     >
       {error && (
         <Text selectable style={{ color: colors.destructive, padding: 12 }}>
           {error}
         </Text>
       )}
-      {!loading && !error && tree.length === 0 && (
+      {!loaded && !error ? <SkeletonRows count={8} card={false} /> : null}
+      {loaded && !error && tree.length === 0 && (
         <Text style={{ textAlign: 'center', marginTop: 48, color: colors.tertiaryLabel }}>
           No notes yet — create one on your Mac.
         </Text>

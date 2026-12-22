@@ -1,9 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { spaces } from '@x/shared'
-import {
-    AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
-    AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
-} from '@/components/kit/alert-dialog'
+import { ConfirmDialog } from '@/components/kit/confirm-dialog'
 import { Badge } from '@/components/kit/badge'
 import { Button } from '@/components/kit/button'
 import { Card } from '@/components/kit/card'
@@ -12,7 +9,7 @@ import { EmptyState } from '@/components/kit/page'
 import { loadSlack, useSlack, useSlackOnFocus, useSlackSignIn } from '@/hooks/use-slack'
 import { refusalText } from '@/lib/spaces-connections'
 import { formatFeedTime, formatFullTimestamp } from '@/lib/spaces-presentation'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { SlackLogo } from './connection-logo'
 import { SlackSignInWaiting } from './slack-sign-in'
 
@@ -101,38 +98,21 @@ function RemoveInstallDialog({ orgId, install, onClose, onRemoved }: {
     onClose: () => void
     onRemoved: () => void
 }) {
-    const [busy, setBusy] = useState(false)
-    const [error, setError] = useState<string | null>(null)
+    // The kit's ConfirmDialog (2026-12-10). Harbor refuses while a space mirrors one of the workspace's channels,
+    // and its words, which say so, are shown on the dialog.
     const remove = async () => {
-        setBusy(true)
-        setError(null)
         try {
             await window.ipc.invoke('spaces:removeSlackInstall', { orgId, workspaceId: install.workspace.id })
-            toast(`Removed Rowboat from ${install.workspace.name}`, 'success')
-            onRemoved()
         } catch (err) {
-            // Refused while a space mirrors one of its channels: Harbor's words say which.
-            setError(refusalText(err, 'Could not remove it'))
-            setBusy(false)
+            throw new Error(refusalText(err, 'Could not remove it'))
         }
+        toast.success(`Removed Rowboat from ${install.workspace.name}`)
+        onRemoved()
     }
     return (
-        <AlertDialog open onOpenChange={(open) => { if (!open && !busy) onClose() }}>
-            <AlertDialogContent>
-                <AlertDialogHeader>
-                    <AlertDialogTitle>Remove Rowboat from {install.workspace.name}?</AlertDialogTitle>
-                    <AlertDialogDescription>
-                        Spaces can no longer mirror its channels. A space that mirrors one has to stop first.
-                    </AlertDialogDescription>
-                </AlertDialogHeader>
-                {error && <p role="alert" className="text-base text-destructive">{error}</p>}
-                <AlertDialogFooter>
-                    <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
-                    <AlertDialogAction variant="destructive" disabled={busy} onClick={(event) => { event.preventDefault(); void remove() }}>
-                        {busy ? 'Removing…' : 'Remove'}
-                    </AlertDialogAction>
-                </AlertDialogFooter>
-            </AlertDialogContent>
-        </AlertDialog>
+        <ConfirmDialog open onOpenChange={(open) => { if (!open) onClose() }} onConfirm={remove}
+            title={`Remove Rowboat from ${install.workspace.name}?`}
+            description="Spaces can no longer mirror its channels. A space that mirrors one has to stop first."
+            confirmLabel="Remove" destructive />
     )
 }

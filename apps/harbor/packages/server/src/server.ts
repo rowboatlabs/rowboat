@@ -1,4 +1,5 @@
 import { createServer, type Server as HttpServer } from 'node:http';
+import type { LinkPreviews } from './link-previews.js';
 import type { AddressInfo } from 'node:net';
 import { DevAuthDriver, ensureMember, type AuthDriver } from './auth.js';
 import { MemoryBlobStore, type BlobStore } from './blobs.js';
@@ -56,6 +57,8 @@ export interface HarborOptions {
   liveMaxBufferedBytes?: number;
   /** Test knob: how long an agent may be away before it is announced offline (default 15s). */
   agentPresenceGraceMs?: number;
+  /** Link cards (2026-12-20): a stand-in fetcher in tests; absent = the network. */
+  linkPreviews?: LinkPreviews;
   /** Test knob: how often turns gone silent are looked for (default a minute). */
   silentCheckMs?: number;
   /**
@@ -75,6 +78,8 @@ export interface HarborOptions {
   spaceAgent?: OrgRuntimeInput['spaceAgent'];
   /** Slack channels: a stand-in Slack in tests (runtime.ts). */
   slack?: OrgRuntimeInput['slack'];
+  /** OpenRouter, for an org's own model key: a stand-in in tests (runtime.ts). */
+  openRouter?: OrgRuntimeInput['openRouter'];
   /** Auth driver; defaults to dev tokens (never expose publicly). Pass an OidcAuthDriver for real deployments. */
   auth?: AuthDriver;
   /**
@@ -125,7 +130,9 @@ export async function startHarbor(options: HarborOptions): Promise<RunningHarbor
     ...(options.connections ? { connections: options.connections } : {}),
     ...(options.spaceAgent ? { spaceAgent: options.spaceAgent } : {}),
     ...(options.slack ? { slack: options.slack } : {}),
+    ...(options.openRouter ? { openRouter: options.openRouter } : {}),
     ...(options.agentPresenceGraceMs !== undefined ? { agentPresenceGraceMs: options.agentPresenceGraceMs } : {}),
+    ...(options.linkPreviews ? { linkPreviews: options.linkPreviews } : {}),
     ...(options.silentCheckMs !== undefined ? { silentCheckMs: options.silentCheckMs } : {}),
   });
   await seedOrg(runtime.service, store, options);

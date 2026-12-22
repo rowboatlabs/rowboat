@@ -115,6 +115,26 @@ message.
 
 - **Name the role by what the thing is, not by the value you want.** An error message is
   `text-destructive`, a search field is `bg-muted`, a hover is `hover:bg-accent`.
+- **Ink is one of the four, never faded** (2026-12-11, "theme hygiene" in rowboat). Words
+  are no fainter than `muted-foreground`; `ink-faint` is for disabled things and for
+  glyphs that carry nothing to read (a chevron, a `·` between two facts). `src/theme.test.ts`
+  fails on `text-foreground/80`, `text-muted-foreground/50` and their kind, and on a
+  stylesheet's `color: color-mix(… var(--foreground) 55% …)`.
+- **A stylesheet sits beneath the markup** (2026-12-11, cascade layers). The order, lowest
+  first: Tailwind's `theme` and `base`; `vendor`, a library's CSS (FullCalendar, xterm),
+  imported from a stylesheet with `layer(vendor)`; `components`, every stylesheet of ours;
+  Tailwind's `utilities`, so a `className` wins; `overrides`, only for a rule that must beat
+  it (classes a library writes into its own markup, a shadcn component restyled for one
+  screen, the kit's Reveal hiding a control), with a comment saying why. Every stylesheet
+  states the order first. Where a stylesheet and the markup would both style one thing,
+  delete one of them; to vary a role for one surface, set its variable
+  (`.spaces-topbar-search { --field: … }`). `src/theme.test.ts` fails on a rule outside a
+  layer, an `overrides` block with no reason, and a library's CSS imported from code.
+  Excalidraw's and the docx editor's CSS stay unlayered, as they reuse Tailwind's class
+  names; each says so where it loads.
+- **A stylesheet styles only what something draws.** `src/theme.test.ts` fails on a class
+  no source file names, unless a library adds it (tiptap, Excalidraw, KaTeX: listed in the
+  test).
 - **Always-dark things** (a call's stage, a lightbox over a photo, an overlay on the
   screen) put `dark` in their root's className. Every role inside then resolves to the
   dark palette; nothing hand-picks a dark grey. Nothing is forced light: a page that is
@@ -257,7 +277,15 @@ own shape.
 - **Icons**: Lucide, 1.5px stroke, round caps/joins. 18px in nav and popover rows, 16px for inline message actions, 20px only in the top bar. Default color `ink-secondary`; `foreground` when the row is selected.
 - **Message actions** (copy / feedback / share): 16px icons at `muted-foreground`, hover to `ink-secondary` + `accent` wash, 28px hit area, appear under the last assistant message.
 - **Drag handle**: 36×5px pill, `input`, centered.
-- **Keyboard shortcuts**: 13px `muted-foreground`, real macOS symbols (⌘⇧⌥⌃), right-aligned in rows.
+- **Keyboard shortcuts** (2026-12-12, "controls"): one registry, `shortcuts` in `@x/shared`,
+  which the menu bar's accelerators, the command palette's labels and the renderer's
+  bindings all read. A shortcut on the whole window is bound with `useShortcut(id, …)`
+  (`hooks/use-shortcut.ts`): ⌘ or Ctrl is "mod" everywhere, only the label differs, and it
+  stands back for a key already handled. Shown with `Keys` (`components/keys.tsx`), the
+  app's one keycap, or `shortcutLabel(id)` as text in a row. `src/kit.test.ts` fails on a
+  window chord bound by hand, an accelerator written into `menu.ts`, and a `<kbd>` drawn by
+  hand; a chord that belongs to one open thing (a spreadsheet's ⌘F) says so in an
+  `Exception`.
 - **Diff badge**: 13px tabular, `+N` success / `-N` danger, 6px gap.
 - **File link**: inline-flex, 6px gap: 14px filetype badge (blue rounded-4 square, 9px 700 white "TS") + `link` link text. Hover: underline.
 - **Avatar**: 28px circle, `bubble` fill, 11px/600 white initials.
@@ -290,6 +318,23 @@ libraries anywhere else, and on a kit export nothing uses.
   input, not a SearchField.
 - **Tests mock the kit**, not the module underneath it, except a library mocked for what
   it does (sonner's toast).
+- **Failures say so** (`@/lib/say-failed`, 2026-12-11): when something a person does
+  fails (saving, sending, renaming, deleting, restoring), `sayFailed(what, err)` or
+  `.catch(failed(what))` toasts what failed ("Could not save the note") with the error's
+  own words under it, and keeps the error in the console. A write left quiet on purpose (a
+  window's remembered size, a mark-as-read the next sync settles) says why in a
+  `Best effort:` or `Quiet:` comment inside its catch. `src/kit.test.ts` fails on a catch
+  around a call that changes something and does neither. A write nobody caught at all is
+  said by a backstop in the main window ("That did not work", with the error's words);
+  name the action with `sayFailed` where it is known. The error's words are the handler's,
+  without Electron's "Error invoking remote method …" wrapper.
+- **One toast** (`kit/toast`, 2026-12-10): sonner's API (`toast`, `toast.success`,
+  `toast.error`, a description, an action, an id), with one rule added: a notice whose
+  words are text and that has no id of its own replaces one showing with the same kind
+  and words, instead of stacking a second. A plain notice is `toast(…)`, never
+  `toast.info` for no reason. A test mocks it with
+  `vi.mock('@/components/kit/toast', () => import('@/test/toast'))` and reads
+  `toastsShown()`.
 
 ### Buttons
 
@@ -339,7 +384,11 @@ picker aside, or an `Exception (kit/field): …`) and on a restyle through `clas
 - **Search field**: the kit's `SearchField`, the field's look with a leading magnifier;
   with `onClear`, an × while there is a query, and Escape clears before it blurs.
 - **Toggle**: 40×24 track. Off: `input`. On: `link`. Knob white 20px, 180ms.
-- **Segmented**: the kit's `Segmented`: options as 28px chips on the `muted` track; selected gets `chip` + `foreground` 500; unselected `muted-foreground`. An option may carry an icon or a count.
+- **Segmented**: the kit's `Segmented`: options as 28px chips on the `muted` track; selected gets `chip` + `foreground` 500; unselected `muted-foreground`. An option may carry an icon or a count. The chip slides to the chosen option. A control that lays out its own items (a space's view switcher, which folds into More) builds from the same parts, `segmentedTrack`, `segmentedItem` and `useSegmentedChip` (`kit/segmented-parts`, 2026-12-12).
+- **Tabs** (`@/components/kit/tabs`, 2026-12-12): sections of one page or panel. `underline`
+  (space settings, the member list, a code thread's sessions, `onBar` in a PaneHeader) or
+  `vertical` (an agent's setup), a `count` and an `icon` on a tab. Radix's tabs, so the
+  arrow keys, Home and End work. `src/kit.test.ts` fails on a `role="tab"` by hand.
 - **Model picker**: ghost text button — name 14/500 `foreground` + variant 14/400 `muted-foreground` + chevron. ("5.6 Terra **Medium** ⌄")
 
 ### Badges, counts, cards
@@ -394,13 +443,60 @@ a pane sized by hand (`border-b` with a fixed height), and on the old `rowboat-h
   read apart. The window's title bar (`h-10`) is a tier above both, and not a pane's.
 - **SectionTitle**: `md` (`text-lg` semibold) a section of a page, `sm` (`text-base`
   semibold) a group in a card or a dialog, `overline` (`text-xs` uppercase, muted) a label.
-- **EmptyState**: an icon in a soft tile, one line of what isn't there, one line of what
-  to do, an optional button; `start` in a page's column, `center` in a pane. A "No one
-  matches" line inside a picker is not an empty state.
+- **The three states** (2026-12-10, "pages look the same"): what a page or a pane shows
+  when its content is loading, could not load, or is not there. Each is `start`, at the
+  page's own edge under its title (a page's body, a list's place), or `center`, in the
+  middle of a pane (a viewer, a panel, a board column, a dialog); `md` on a page or in a
+  viewer, `sm` in a panel or a popover. `src/kit.test.ts` fails on "Loading..." with three
+  dots, a spinner and its words built by hand, a bare "Loading…" line, a spinner larger
+  than `md` outside a button, and a state restyled through `className` (wrap it to pad it).
+  - **LoadingState**: the spinner and one line, "Loading…" unless it says what ("Loading
+    PDF…"); a status, announced once.
+  - **ErrorState**: what could not load ("Could not load the graph"), why (the error's own
+    words), and Try again when there is something to retry, or a way on (`action`: back to
+    the list); an alert. An error is never an empty state titled with the error.
+  - **EmptyState**: an icon in a soft tile, one line of what isn't there, one line of what
+    to do, an optional button. A "No one matches" line inside a picker is not an empty
+    state.
 - **Spinner**: `Loader2` turning, sized `xs` 12 to `2xl` 32; inside a button it takes the
-  button's icon size.
+  button's icon size. Work in a control (a button saving, a row loading older items) shows
+  the spinner or the words in the control; a page or a pane uses LoadingState.
 - **Hints**: a button's hint is its `tooltip` (the kit's Tooltip), never the browser's
   `title`, so every hint looks and waits the same.
+
+### Lists and rows
+
+From `@/components/kit/list` (2026-12-10, "pages look the same" in rowboat). A list of
+things is a `List` of `ListRow`s, so every row hovers, shows its selection and takes the
+keyboard the same way. `src/kit.test.ts` fails on a hover wash of a row's own
+(`hover:bg-accent/50`, `hover:bg-muted/20`: the hover is the theme's `bg-accent`), on a
+`div`, `span`, `li` or `tr` with `role="button"`, on a table row opened by `onClick` alone,
+and on a list restyled through `className`.
+
+- **List**: `card` (the default) a bordered card with a rule between rows: a page's list
+  of things, with columns or without; `flush` the rules alone, edge to edge in a pane (a
+  task's runs, a file's history); `plain` rows standing apart, as a feed (threads,
+  activity) or in a popover.
+- **ListHeader**: a card list's column titles, on the rows' own grid; for the eye, as a
+  screen reader reads each row.
+- **ListRow**: `sm` a dense line in a popover or a panel, `md` a line, `lg` two lines beside
+  a tile or an avatar. It hovers in `accent` only when it opens something, and shows
+  `selected` in `bg-selected`. Its keyboard focus ring is its target's, drawn on the row.
+- **ListRowTarget**: the row's button, what the row opens; stretched over the row, so a
+  click anywhere on it opens it. A link in the row's text stays a link above it.
+- **ListRowActions**: the row's other controls (a switch, a menu, Remove), above the
+  target. `reveal` shows them the `Reveal` way, below.
+- **Reveal** (`@/components/kit/reveal`, 2026-12-11): a control shown on hover (close a
+  tab, a row's ⋯, remove an attachment) wears `<Reveal asChild>`, and the row, card or tab
+  whose hover shows it carries `data-reveal-host` (a `ListRow` does already). It shows
+  when its host is hovered or holds keyboard focus, while its own menu or its host is open,
+  and always on a screen that cannot hover; hidden, it stays in Tab's reach and takes no
+  click. `shown` keeps it showing while it carries state (a copied tick, a collapsed
+  section's chevron). `src/kit.test.ts` fails on a control hidden until a `group-hover:`,
+  unless an `Exception: …` says why (a column's resize handle, dragged with a mouse).
+
+A rail's rows (the email rail, a browser's tabs) stay `RowButton`s or `sm` rows; a picker's
+are the kit's `Command`.
 
 ### Overlays: dialogs, menus, pickers
 
@@ -410,10 +506,27 @@ same everywhere. `src/kit.test.ts` fails on a modal or a menu built by hand, unl
 
 - **Dialog** (`@/components/kit/dialog`): Escape and a click outside close it (blocked
   while it is busy, as its Cancel is), focus stays inside, and a screen reader hears a
-  dialog with its title. Its × is the kit's `IconButton`.
+  dialog with its title. Its × is the kit's `IconButton`. Its width is a `size`
+  (2026-12-12): `sm` a picker or a short form, `md` most dialogs (the default), `lg` a
+  richer form, `xl` a form with a preview, `2xl` a list to choose from, `3xl` a document,
+  `wide` a workspace of its own (Settings), `screen` a diagram. Cancel is an `outline`
+  Button, as ConfirmDialog's is. `src/kit.test.ts` fails on a dialog sized through
+  `className` and a Cancel of another variant.
+- **ConfirmDialog** (`@/components/kit/confirm-dialog`, 2026-12-10): every "are you sure?"
+  before an action. The question as its title ("Delete this message?"), what happens and
+  whether it can be undone, then Cancel and the answer, a verb ("Delete", "End poll"),
+  red when it removes or ends something. Focus starts on Cancel. An answer whose work is a
+  promise keeps the dialog open and busy until it settles, and a failure is said on the
+  dialog, which stays open to try again. `typeToConfirm` asks for a name before a deletion
+  nothing brings back (an agent, a space). Code that asks as it goes uses `useConfirm()` (`kit/use-confirm`):
+  `if (!(await confirm({ … }))) return`. `src/kit.test.ts` fails on the browser's
+  `confirm()`.
 - **DropdownMenu** for a menu of actions; **Command** for a list to pick from with a
   search field (people, tasks, a model): the arrow keys move, Enter picks, and a
-  multi-pick stays open.
+  multi-pick stays open. A space's title menu is a DropdownMenu (2026-12-12); its Pinned &
+  saved opens a panel in the menu's place. The People control is a roster whose rows open
+  profile cards, so it stays a panel, with the kit's tabs and Up, Down, Home and End
+  between its rows (`moveBetweenRows`, `lib/arrow-keys.ts`).
 - Stay hand-built, each saying why: a menu that must not take focus from an editor (the
   slide toolbar's), a combobox a field drives (the To line's suggestions, the composer's
   `/` choices), and the app switcher, which the held keys drive.
@@ -433,6 +546,11 @@ same everywhere. `src/kit.test.ts` fails on a modal or a menu built by hand, unl
 Rows h48, icon 18 + UI label + right-aligned shortcut Small/tertiary, radius 8, hover `accent`. No borders.
 
 ### Settings
+
+From `@/components/kit/settings` (2026-12-12): a tab is `SettingsSection`s, each its title
+(an h4), a line on what it does, an icon or a badge beside the title, then its rows; a
+setting with a control is a `SettingsRow` (its name, a line, the control at the right).
+`src/kit.test.ts` fails on an `<h4>` by hand anywhere and on a setting drawn on a Card.
 
 Page title Display, 32px below. Section subhead Headline with 12px below. Group card: `raised`, radius 14, hairline border, rows inside `16px 20px`. Row: left column title UI/500 + description Small/tertiary (4px gap, max ~60ch); right column the control, vertically centered. Mono-small `muted-foreground` for paths.
 
@@ -477,7 +595,12 @@ Anatomy rules:
 - **Links**: `--stream-link` (not the app-wide blue), no underline, hover underline.
 - **Hover toolbar**: `raised` + ring-in-shadow (`shadow-md`), radius 10,
   28px icon buttons, 16px icons at `ink-secondary` — react, reply in thread,
-  share, more. Appears on row hover, floats at the row's top-right.
+  share, more. Appears on row hover, floats at the row's top-right; a list's
+  first message holds it inside its top edge. One conversation's actions
+  (react, edit, delete, quote, save, forward, a poll's votes) come from
+  `useMessageActions` (`components/spaces/use-message-actions.ts`, 2026-12-12),
+  shared by the stream and a thread, whose opening message is a `MessageRow`
+  like every reply.
 - **Reactions**: bordered pills — white (`background`) with a visible `input`
   border, radius full, emoji 13 + count 11 tabular. *You reacted* = the
   toggle-on state: `--stream-link` border + mention wash + blue count.
@@ -485,9 +608,14 @@ Anatomy rules:
 - **Thread summary**: mini avatar tiles + "N replies" `--stream-link` bold +
   meta 13 tertiary. Borderless at rest; hover raises it (`raised` +
   hairline, radius 8) — an inversion of the usual card.
-- **Day divider**: hairline rule with a centered bordered date chip —
-  `background`, radius full, 12/700. (Streams need a stronger break than the
-  assistant chat's plain centered text.)
+- **Day divider**: a centered bordered date chip — `background`, radius
+  full, 12/500 `muted-foreground` — between rules at 7% ink that fade toward
+  the edges; scrolled past, the chip floats at the stream's top without its
+  rules (2026-12-11). (Streams need a stronger break than the assistant
+  chat's plain centered text, but not a second full-width line under the header.)
+- **Link unfurls**: one hairline card row — favicon in a 32px `muted` tile,
+  title 14/500 in `foreground` on one line, site · description 12 muted on
+  one line; no thumbnail (2026-12-11).
 - **Unread marker**: `destructive` hairline + "New" 11/500 in the same
   red, right-aligned.
 - **States**: edited = "(edited)" 12 tertiary suffix; sending = 60% opacity;
@@ -495,7 +623,7 @@ Anatomy rules:
   dot on the avatar corner; typing = 3-dot pulse at `muted-foreground`.
 - **Files/images**: hairline card radius 10 — filetype badge (as §5), name
   14/500, meta 13 tertiary. Images clip to radius 10 with a hairline ring.
-- **The agent in the room**: @rowboat keeps the assistant identity — round
+- **The agent in the room**: @rowboat-local keeps the assistant identity — round
   ink-dark avatar, `progress` activity glyph beside the name while
   running. Its prose renders like any member's; no bubble.
 

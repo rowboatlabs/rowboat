@@ -161,10 +161,15 @@ export class SpacesLive {
     else this.ensureConnected();
   }
 
-  presence(spaceId: string, state: PresenceState, threadRootId?: string): void {
+  presence(spaceId: string, state: PresenceState, threadRootId?: string, assetId?: string): void {
     if (this.ws?.readyState === this.WebSocketImpl.OPEN) {
       this.ws.send(
-        JSON.stringify({ kind: 'presence', spaceId, state, ...(threadRootId !== undefined ? { threadRootId } : {}) }),
+        JSON.stringify({
+          kind: 'presence', spaceId, state,
+          ...(threadRootId !== undefined ? { threadRootId } : {}),
+          // The file open in front of the member (2026-12-21, "viewing" in a file's bar).
+          ...(assetId !== undefined ? { assetId } : {}),
+        }),
       );
     } else {
       // The frame itself is droppable (senders renew), but wanting to send is
@@ -210,7 +215,22 @@ export class SpacesLive {
     if (this.closed) return;
     this.attempts = 0;
     if (this.ws) {
-      this.dropSocket(this.ws);
+      // Straight to a new socket (2026-12-14, the phone coming back from the
+      // background): dropSocket's reconnect waits out a backoff first, and a
+      // bounce is only called when the host knows now is the time.
+      const ws = this.ws;
+      this.ws = undefined;
+      try {
+        ws.close();
+      } catch {
+        // a torn socket may throw on close; it is already as dead as we need
+      }
+      if (this.reconnectTimer) {
+        clearTimeout(this.reconnectTimer);
+        this.reconnectTimer = undefined;
+      }
+      this.setStatus('connecting');
+      this.ensureConnected();
     } else if (!this.connecting) {
       // No socket at all — a failed attempt waiting out its backoff, or a
       // wedged one that died without scheduling a retry. Wake is the moment

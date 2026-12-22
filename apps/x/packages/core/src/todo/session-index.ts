@@ -9,7 +9,9 @@ import { normalizeKey } from './fileops.js';
 // Item → session index (todo/sessions.json). Each delegated item's thread IS
 // a session in the run system — this file only remembers which one. Losing
 // it loses the link (the next run starts a fresh session), never list state:
-// todo.md stays the single source of truth for the list itself.
+// todo.md stays the single source of truth for the list itself. Keys are
+// item ids; entries written before ids (2026-12-21, sprint T1) are keyed by
+// normalized line text until migrateSessionKeys moves them.
 // ---------------------------------------------------------------------------
 
 const INDEX_PATH = path.join(WorkDir, 'todo', 'sessions.json');
@@ -40,12 +42,33 @@ export async function getSessionId(key: string): Promise<string | null> {
     return index[normalizeKey(key)] ?? null;
 }
 
+async function writeIndex(index: Record<string, string>): Promise<void> {
+    const dir = path.dirname(INDEX_PATH);
+    if (!fsSync.existsSync(dir)) fsSync.mkdirSync(dir, { recursive: true });
+    await fs.writeFile(INDEX_PATH, JSON.stringify(index, null, 2), 'utf-8');
+}
+
 export async function setSessionId(key: string, sessionId: string): Promise<void> {
     await withFileLock(INDEX_PATH, async () => {
         const index = await readIndex();
         index[normalizeKey(key)] = sessionId;
-        const dir = path.dirname(INDEX_PATH);
-        if (!fsSync.existsSync(dir)) fsSync.mkdirSync(dir, { recursive: true });
-        await fs.writeFile(INDEX_PATH, JSON.stringify(index, null, 2), 'utf-8');
+        await writeIndex(index);
+    });
+}
+
+/** Move threads from the text keys items had onto the ids they were just
+ * given. When two items shared a text, the first one keeps the thread. */
+export async function migrateSessionKeys(migrated: { from: string; to: string }[]): Promise<void> {
+    await withFileLock(INDEX_PATH, async () => {
+        const index = await readIndex();
+        let changed = false;
+        for (const { from, to } of migrated) {
+            const sessionId = index[from];
+            if (!sessionId || index[to]) continue;
+            index[to] = sessionId;
+            delete index[from];
+            changed = true;
+        }
+        if (changed) await writeIndex(index);
     });
 }

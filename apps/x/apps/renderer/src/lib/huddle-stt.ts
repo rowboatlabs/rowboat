@@ -3,6 +3,11 @@
 // Nova (what huddles began on, and what dictation and meetings still use) when
 // the server has no Flux route yet. Both are read into the same two events.
 
+import { cleanKeyterms } from '@x/spaces-client/dist/huddle-briefing.js'
+
+// The names to spell are cleaned in spaces-client since 2026-12-12: the phone's voice is told them too.
+export { cleanKeyterms }
+
 export type SttEngine = 'flux' | 'nova'
 /** `interim`: the turn so far. `utterance`: the finished turn. `audioEnd`: seconds of audio read, when the engine says. */
 export type SttEvent = { interim?: string; utterance?: string; audioEnd?: number }
@@ -15,8 +20,6 @@ export interface SttReader {
 }
 
 export const STT_SAMPLE_RATE = 16_000
-const MAX_KEYTERMS = 50
-const MAX_KEYTERM_CHARS = 60
 
 export function sttParams(engine: SttEngine, keyterms: readonly string[] = []): URLSearchParams {
     if (engine === 'flux') {
@@ -43,21 +46,6 @@ export function sttParams(engine: SttEngine, keyterms: readonly string[] = []): 
         utterance_end_ms: '1000',
         vad_events: 'true',
     })
-}
-
-/** What Flux and the server's route accept: short, distinct, at most fifty. */
-export function cleanKeyterms(terms: readonly string[]): string[] {
-    const seen = new Set<string>()
-    const out: string[] = []
-    for (const raw of terms) {
-        const term = raw.replace(/[^\p{L}\p{N}\s.'&/_-]/gu, ' ').replace(/\s+/g, ' ').trim()
-        const key = term.toLowerCase()
-        if (term.length < 2 || term.length > MAX_KEYTERM_CHARS || seen.has(key)) continue
-        seen.add(key)
-        out.push(term)
-        if (out.length === MAX_KEYTERMS) break
-    }
-    return out
 }
 
 export function sttReader(engine: SttEngine): SttReader {

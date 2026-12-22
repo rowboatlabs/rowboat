@@ -1,6 +1,7 @@
 import type { ComponentProps, ReactNode, Ref, UIEventHandler } from 'react'
 import { cva, type VariantProps } from 'class-variance-authority'
-import { Loader2 } from 'lucide-react'
+import { AlertCircle, Loader2 } from 'lucide-react'
+import { Button } from '@/components/kit/button'
 import { cn } from '@/lib/utils'
 
 // How a page is put together (2026-12-08, "standardised components" in
@@ -11,16 +12,28 @@ import { cn } from '@/lib/utils'
 // className carries layout only; kit.test.ts enforces it.
 //
 //   Page          a whole page: the header in the page's column, a filter row, the
-//                 body (2026-12-10); PageColumn lines a row up with that column
+//                 body (2026-12-10); PageColumn lines a row up with that column.
+//                 `tabs` is a row of the kit's Tabs between the two, for a page
+//                 that is several (2026-12-19: Activity's Messages, Calendar, Tasks)
 //   PageHeader    a page's title (text-3xl), its count, one line on what the page
 //                 is, and the buttons at its right; only Page draws it
 //   PaneHeader    the bar at the top of a pane, at one of two heights
+//   PaneFooter    the quiet bar at the foot of a page or a pane: its keys and a count
+//                 (2026-12-21, the Files redesign); Page draws it from `footer`
 //   SectionTitle  a heading inside a page: lg (text-2xl) a detail pane's title, md (text-lg) a section, sm (text-base) a
 //                 group in a card or a dialog, label (text-xs, muted) a small label;
 //                 tone muted or destructive for its state
 //   EmptyState    what a page or a list shows with nothing in it: an icon in a soft
 //                 tile, one line, an optional line under it and an action
+//   LoadingState  what a page or a pane shows while its content loads: the spinner
+//                 and one line, "Loading…" unless it says what (2026-12-10)
+//   ErrorState    what it shows when its content could not load: what failed, why,
+//                 and Try again (2026-12-10)
 //   Spinner       work in progress, sized like the icon it stands in for
+//
+// The three states share a place (2026-12-10, "pages look the same" in rowboat,
+// part 3): `start` at the page's own edge, under its title (a page's body, a
+// list's); `center` in the middle of a pane (a viewer, a panel, a board column).
 
 export function PageHeader({ title, count, description, actions, className }: {
     title: ReactNode
@@ -65,7 +78,7 @@ export function PageColumn({ width, className, ...props }: ComponentProps<'div'>
  * in the column (`fill`: a board, a calendar, which scroll themselves), or fills
  * it edge to edge (`bleed`: a canvas, a graph).
  */
-export function Page({ label, title, count, description, actions, toolbar, width, body = 'scroll', scrollRef, onScroll, className, children, ...props }: Omit<ComponentProps<'section'>, 'title' | 'onScroll'> & {
+export function Page({ label, title, count, description, actions, tabs, toolbar, footer, width, body = 'scroll', scrollRef, onScroll, className, children, ...props }: Omit<ComponentProps<'section'>, 'title' | 'onScroll'> & {
     /** The page's name for a screen reader; the title, when that is text. */
     label?: string
     title: ReactNode
@@ -73,8 +86,12 @@ export function Page({ label, title, count, description, actions, toolbar, width
     description?: ReactNode
     /** Buttons at the title's right. */
     actions?: ReactNode
+    /** The page's own tabs, under the title and above the filter row. */
+    tabs?: ReactNode
     /** The filter row under the title. */
     toolbar?: ReactNode
+    /** A bar under the body, in the page's column: the page's keys (2026-12-21). */
+    footer?: ReactNode
     width?: 'list' | 'narrow'
     body?: 'scroll' | 'fill' | 'bleed'
     /** The scrolling body's (`scroll` only): a list that loads more as it nears the end. */
@@ -88,7 +105,8 @@ export function Page({ label, title, count, description, actions, toolbar, width
             className={cn('flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background', className)}>
             <div className={cn(pageColumn({ width }), 'shrink-0 pt-8 sm:pt-10')}>
                 <PageHeader title={title} count={count} description={description} actions={actions} />
-                {toolbar && <div className="mt-6 flex flex-wrap items-center gap-3">{toolbar}</div>}
+                {tabs && <div className="mt-4">{tabs}</div>}
+                {toolbar && <div className={cn('flex flex-wrap items-center gap-3', tabs ? 'mt-4' : 'mt-6')}>{toolbar}</div>}
             </div>
             {body === 'scroll' ? (
                 <div ref={scrollRef} onScroll={onScroll} data-slot="page-body" className="mt-4 min-h-0 flex-1 overflow-y-auto">
@@ -97,6 +115,7 @@ export function Page({ label, title, count, description, actions, toolbar, width
             ) : (
                 <div data-slot="page-body" className={cn('mt-4 flex min-h-0 flex-1 flex-col', body === 'fill' && cn(pageColumn({ width }), 'pb-6'))}>{children}</div>
             )}
+            {footer && <PaneFooter><div className={cn(pageColumn({ width }), 'flex items-center gap-5')}>{footer}</div></PaneFooter>}
         </section>
     )
 }
@@ -113,6 +132,15 @@ const paneHeader = cva('flex shrink-0 items-center border-b border-border px-4',
 /** A `div` unless `as="header"`: a header outside a section is the page's banner landmark. */
 export function PaneHeader({ as: Tag = 'div', size, className, ...props }: ComponentProps<'div'> & VariantProps<typeof paneHeader> & { as?: 'div' | 'header' }) {
     return <Tag data-slot="pane-header" className={cn(paneHeader({ size }), className)} {...props} />
+}
+
+/**
+ * The quiet bar at the foot of a page or a pane (2026-12-21, the Files redesign): the keys that
+ * work here and a count, in small muted type. A keyboard's affordance, so a touch screen and a
+ * narrow window go without it.
+ */
+export function PaneFooter({ className, ...props }: ComponentProps<'div'>) {
+    return <div data-slot="pane-footer" className={cn('flex h-10 shrink-0 items-center gap-5 border-t border-border px-4 text-xs text-muted-foreground max-md:hidden pointer-coarse:hidden', className)} {...props} />
 }
 
 const sectionTitle = cva('min-w-0', {
@@ -139,22 +167,74 @@ export function SectionTitle({ as: Tag = 'h2', size, tone, className, ...props }
     return <Tag data-slot="section-title" className={cn(sectionTitle({ size, tone }), className)} {...props} />
 }
 
-export function EmptyState({ icon, title, children, action, align = 'start', className }: {
+const state = cva('flex flex-col', {
+    variants: {
+        align: {
+            // At the column's edge, as the title is: it sat 12px in (2026-12-10).
+            start: 'items-start',
+            center: 'items-center px-6 text-center',
+        },
+        size: { md: 'py-12', sm: 'py-4' },
+    },
+    defaultVariants: { align: 'start', size: 'md' },
+})
+type StateProps = VariantProps<typeof state> & { className?: string }
+// The icon's tile: 44px on a page, 32px in a panel.
+const TILE = 'flex size-11 items-center justify-center rounded-xl [&_svg]:size-5 group-data-[size=sm]/state:size-8 group-data-[size=sm]/state:rounded-lg group-data-[size=sm]/state:[&_svg]:size-4'
+
+export function EmptyState({ icon, title, children, action, align, size, className }: StateProps & {
     icon?: ReactNode
     title: ReactNode
     /** One more line: what to do. */
     children?: ReactNode
     action?: ReactNode
-    /** `start` lines up with the page's column; `center` sits in the middle of a pane. */
-    align?: 'start' | 'center'
-    className?: string
 }) {
     return (
-        <div data-slot="empty-state" className={cn('flex flex-col py-12', align === 'center' ? 'items-center px-6 text-center' : 'items-start px-3', className)}>
-            {icon && <span className="flex size-11 items-center justify-center rounded-xl bg-muted text-muted-foreground [&_svg]:size-5">{icon}</span>}
-            <p className={cn('text-base font-medium text-foreground', icon && 'mt-4')}>{title}</p>
-            {children && <div className="mt-1 max-w-sm text-base text-muted-foreground">{children}</div>}
+        <div data-slot="empty-state" data-size={size ?? 'md'} className={cn('group/state', state({ align, size }), className)}>
+            {icon && <span className={cn(TILE, 'bg-muted text-muted-foreground')}>{icon}</span>}
+            <p className={cn('font-medium text-foreground', size === 'sm' ? 'text-sm' : 'text-base', icon && (size === 'sm' ? 'mt-2' : 'mt-4'))}>{title}</p>
+            {children && <div className={cn('mt-1 max-w-sm text-muted-foreground', size === 'sm' ? 'text-sm' : 'text-base')}>{children}</div>}
             {action && <div className="mt-4">{action}</div>}
+        </div>
+    )
+}
+
+/** While a page's or a pane's content loads: the spinner and what is loading, announced once. */
+export function LoadingState({ label = 'Loading…', align, size, className }: StateProps & { label?: ReactNode }) {
+    return (
+        <div data-slot="loading-state" role="status" className={cn(state({ align, size }), className)}>
+            <span className={cn('flex items-center gap-2 text-muted-foreground', size === 'sm' ? 'text-sm' : 'text-base')}>
+                <Spinner size={size === 'sm' ? 'sm' : 'md'} />{label}
+            </span>
+        </div>
+    )
+}
+
+// A page that keeps its own words for a failure ("Could not load live notes.") gives them
+// as the detail too; said twice, they are said once.
+const said = (text: string) => text.trim().replace(/[.!]+$/, '').toLowerCase()
+const repeats = (title: ReactNode, detail: ReactNode) => typeof title === 'string' && typeof detail === 'string' && said(title) === said(detail)
+
+/** When a page's or a pane's content could not load: what failed, why, and a way to try again. */
+export function ErrorState({ title, children, onRetry, retryLabel = 'Try again', action, align, size, className }: StateProps & {
+    /** What could not load: "Could not load the graph". */
+    title: ReactNode
+    /** Why, when it is known: the error's own words. */
+    children?: ReactNode
+    onRetry?: () => void
+    retryLabel?: string
+    /** A way on that is not trying again: back to the list. */
+    action?: ReactNode
+}) {
+    return (
+        <div data-slot="error-state" role="alert" data-size={size ?? 'md'} className={cn('group/state', state({ align, size }), className)}>
+            <span className={cn(TILE, 'bg-destructive/10 text-destructive')}><AlertCircle /></span>
+            <p className={cn('font-medium text-foreground', size === 'sm' ? 'mt-2 text-sm' : 'mt-4 text-base')}>{title}</p>
+            {children && !repeats(title, children) && <div className={cn('mt-1 max-w-sm text-muted-foreground [overflow-wrap:anywhere]', size === 'sm' ? 'text-sm' : 'text-base')}>{children}</div>}
+            {(onRetry || action) && <div className="mt-4 flex flex-wrap items-center gap-2">
+                {onRetry && <Button variant="outline" size="sm" onClick={onRetry}>{retryLabel}</Button>}
+                {action}
+            </div>}
         </div>
     )
 }

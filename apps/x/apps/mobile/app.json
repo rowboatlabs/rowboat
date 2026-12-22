@@ -2,7 +2,7 @@
   "expo": {
     "name": "Rowboat",
     "slug": "rowboat-mobile",
-    "version": "1.2.2",
+    "version": "1.3.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "rowboat",
@@ -19,7 +19,10 @@
           "_http._tcp",
           "_http._tcp"
         ],
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "UIBackgroundModes": [
+          "audio"
+        ]
       },
       "associatedDomains": [
         "applinks:spaces.x.rowboatlabs.com",
@@ -69,10 +72,14 @@
         {
           "android": {
             "usesCleartextTraffic": true
+          },
+          "ios": {
+            "enableSceneSupport": true
           }
         }
       ],
-      "expo-video"
+      "expo-video",
+      "@config-plugins/react-native-webrtc"
     ],
     "experiments": {
       "typedRoutes": true,

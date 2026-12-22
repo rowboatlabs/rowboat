@@ -1,9 +1,10 @@
 import { Stack, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, RefreshControl, ScrollView, Text, View } from 'react-native';
-import type { AgentListing, Member } from '@rowboat/spaces-protocol';
+import { RefreshControl, ScrollView, Text, View } from 'react-native';
+import { isConnectionMember, type AgentListing, type Member } from '@rowboat/spaces-protocol';
 
 import { Avatar } from '@/components/avatar';
+import { isAgentFace } from '@/lib/spaces/member-faces';
 import { Chevron, Glyph, Group, Row } from '@/components/grouped';
 import { StatusBanner } from '@/components/status-banner';
 import { HOSTING_POLL_MS, MOVING_HOSTING, agentLabel, hostingStatusShort, isActiveListing } from '@/lib/spaces/agents';
@@ -11,11 +12,12 @@ import { useOrgClient } from '@/lib/spaces/invites';
 import { isDeparted } from '@/lib/spaces/profiles';
 import { useColors } from '@/theme/colors';
 import { type } from '@/theme/type';
+import { SkeletonRows } from '@/components/skeleton';
 
 // Agents (2026-11-13, desktop agents-view.tsx): the agents you own, what each
-// runs on and its one-line description, and New agent: Rowboat runs it, or
-// connect one you already run (new-agent.tsx). The desktop's third way, an
-// agent on your own computer, is run by the desktop app, so it stays there.
+// runs on and its one-line description, and New agent: a list of agents, each
+// with the places it runs (new-agent.tsx, 2026-12-12 as the desktop's #1535).
+// An agent on your own computer is run by the desktop app, so it stays there.
 // Below, everyone else's (2026-11-13, Gagan: "I only see my agents"): Harbor
 // lists only your own, so, as the desktop does, they come from the rosters of
 // the spaces you share, each under its owner's name. Theirs open read-only.
@@ -50,7 +52,8 @@ export default function AgentsScreen() {
       for (const roster of rosters) {
         for (const m of roster) {
           if (m.kind !== 'agent') people.set(m.id, m.displayName);
-          else if (m.ownerId !== params.me && !isDeparted(m)) found.set(m.id, m);
+          // A space connection's member is not an agent anyone runs or asks (2026-12-12, #1465).
+          else if (m.ownerId !== params.me && !isDeparted(m) && !isConnectionMember(m)) found.set(m.id, m);
         }
       }
       setOthers(
@@ -95,7 +98,7 @@ export default function AgentsScreen() {
       <Stack.Screen options={{ title: 'Agents' }} />
       <StatusBanner error={error} />
 
-      {agents === null ? <ActivityIndicator /> : null}
+      {agents === null ? <SkeletonRows count={4} leading="avatar" subtitle /> : null}
       {agents !== null && agents.length > 0 ? (
         <Group label={`Your agents · ${agents.length}`}>
           {agents.map(({ agent, hosting }, i) => {
@@ -106,7 +109,7 @@ export default function AgentsScreen() {
                 first={i === 0}
                 onPress={() => router.push({ pathname: '/spaces/agent', params: { org: params.org, me: params.me, agent: agent.id, title: agent.displayName } })}
               >
-                <Avatar id={agent.id} name={agent.displayName} size={28} url={agent.avatarUrl} />
+                <Avatar id={agent.id} name={agent.displayName} size={28} url={agent.avatarUrl} agent={isAgentFace(agent)} />
                 <View style={{ flex: 1, paddingVertical: 8 }}>
                   <Text numberOfLines={1} style={{ ...type.body, color: colors.label }}>{agent.displayName}</Text>
                   <Text numberOfLines={1} style={{ ...type.caption, color: hosting?.status === 'failed' ? colors.destructive : colors.secondaryLabel }}>
@@ -125,7 +128,7 @@ export default function AgentsScreen() {
       ) : null}
 
       {agents !== null ? (
-        <Group footer="Rowboat runs it in the cloud, or connect one you already run: Hermes, Replicas, Conductor, Agent37, Maritime or your own. To run one on your computer, use the desktop app.">
+        <Group footer="Pick an agent, like Hermes, Claude Code or Codex, then where it runs: Rowboat cloud, or a place you already use. To run one on your computer, use the desktop app.">
           <Row first onPress={() => router.push({ pathname: '/spaces/new-agent', params: { org: params.org, me: params.me } })}>
             <Glyph icon="sf:plus" />
             <Text style={{ flex: 1, ...type.body, color: colors.label }}>New agent</Text>
@@ -142,7 +145,7 @@ export default function AgentsScreen() {
               first={i === 0}
               onPress={() => router.push({ pathname: '/spaces/agent', params: { org: params.org, me: params.me, agent: agent.id, title: agent.displayName } })}
             >
-              <Avatar id={agent.id} name={agent.displayName} size={28} url={agent.avatarUrl} />
+              <Avatar id={agent.id} name={agent.displayName} size={28} url={agent.avatarUrl} agent={isAgentFace(agent)} />
               <View style={{ flex: 1, paddingVertical: 8 }}>
                 <Text numberOfLines={1} style={{ ...type.body, color: colors.label }}>{agent.displayName}</Text>
                 <Text numberOfLines={1} style={{ ...type.caption, color: colors.secondaryLabel }}>

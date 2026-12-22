@@ -7,52 +7,77 @@ on:
   workflow_dispatch:
 
 jobs:
-  apps-x-vitest:
-    name: apps/x Vitest suites
+  # The two slow suites (renderer ~260s, harbor server ~390s on a 2-core
+  # runner) run as vitest shards in parallel, and lint/typecheck run beside
+  # the tests instead of after them: wall clock ~10min -> ~2-3min
+  # (2026-12-10, CI speed-up requested by Gagan in Spaces).
+  apps-x-lint-typecheck:
+    name: apps/x lint + typecheck
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: apps/x
     steps:
       - uses: actions/checkout@v4
-
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 10
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: pnpm
-          cache-dependency-path: |
-            apps/x/pnpm-lock.yaml
-            apps/harbor/pnpm-lock.yaml
-
-      # apps/x consumes @rowboat/spaces-protocol (shared/core) and the stub
-      # Harbor (core tests) via link: dependencies into apps/harbor — install
-      # and build that workspace first or the shared build and core tests fail.
-      - name: Build apps/harbor (link deps)
-        run: pnpm install --frozen-lockfile && pnpm -r build
-        working-directory: apps/harbor
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/setup-x
 
       # Covers apps/main, apps/preload, and packages/*; apps/renderer is
       # excluded until its lint debt is paid down (see eslint.config.mts).
       - name: Lint apps/x
         run: npm run lint
 
-      # Builds @x/shared (core/renderer tests import its dist), then runs
-      # the shared, core, and renderer vitest suites in order.
-      - name: Run apps/x Vitest suites
-        run: npm test
-
       # Typechecks with the dev tsconfigs, which include test files —
       # the build tsconfigs exclude them and vitest strips types without
       # checking, so this is the only gate that sees type errors in tests.
       - name: Typecheck apps/x packages
         run: npm run typecheck
+
+  apps-x-test:
+    name: apps/x tests (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: shared, spaces-client, server, mobile
+            run: npm run test:shared && npm run test:spaces-client && npm run test:server && npm run test:mobile
+          - name: core 1/2
+            run: cd packages/core && npx vitest run --shard=1/2
+          - name: core 2/2
+            run: cd packages/core && npx vitest run --shard=2/2
+          - name: renderer 1/4
+            run: cd apps/renderer && npx vitest run --shard=1/4
+          - name: renderer 2/4
+            run: cd apps/renderer && npx vitest run --shard=2/4
+          - name: renderer 3/4
+            run: cd apps/renderer && npx vitest run --shard=3/4
+          - name: renderer 4/4
+            run: cd apps/renderer && npx vitest run --shard=4/4
+    defaults:
+      run:
+        working-directory: apps/x
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-x
+
+      # core/renderer tests import the built @x/shared (and friends) dist.
+      - name: Build apps/x libraries
+        run: npm run build:libs
+
+      - name: Run tests
+        run: ${{ matrix.run }}
+
+  # Branch protection requires this check name; it passes only when every
+  # apps/x lint, typecheck and test job above passed.
+  apps-x-vitest:
+    name: apps/x Vitest suites
+    if: always()
+    needs: [apps-x-lint-typecheck, apps-x-test]
+    runs-on: ubuntu-latest
+    steps:
+      - name: All apps/x jobs passed
+        run: |
+          [ "${{ needs.apps-x-lint-typecheck.result }}" = success ] && [ "${{ needs.apps-x-test.result }}" = success ]
 
   apps-harbor-vitest:
     name: apps/harbor typecheck + tests
@@ -82,12 +107,46 @@ jobs:
       - name: Typecheck
         run: pnpm -r typecheck
 
-      # Merge-fixture conformance, REST/WS/MCP faces, the spec §11
-      # day-in-the-life on both memory and Postgres (in-process PGlite), and
-      # blob-store conformance (disk always; the S3 driver's identical suite
-      # is env-gated on HARBOR_TEST_S3_BUCKET and skips here).
-      - name: Run apps/harbor tests
-        run: pnpm -r test
+      # The server suite runs sharded in apps-harbor-server below.
+      - name: Run apps/harbor tests (except server)
+        run: pnpm -r --filter '!@rowboat/harbor' test
+
+  # Merge-fixture conformance, REST/WS/MCP faces, the spec §11 day-in-the-life
+  # on both memory and Postgres (in-process PGlite), and blob-store
+  # conformance (disk always; the S3 driver's identical suite is env-gated on
+  # HARBOR_TEST_S3_BUCKET and skips here).
+  apps-harbor-server:
+    name: apps/harbor server tests (${{ matrix.shard }}/6)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
+    defaults:
+      run:
+        working-directory: apps/harbor
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: apps/harbor/pnpm-lock.yaml
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build packages
+        run: pnpm -r build
+
+      - name: Run server tests
+        run: npx vitest run --shard=${{ matrix.shard }}/6
+        working-directory: apps/harbor/packages/server
 
   apps-x-electron-package:
     name: apps/x Electron package smoke test

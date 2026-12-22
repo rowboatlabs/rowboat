@@ -41,13 +41,12 @@ const { org, topics, visits, invoke } = vi.hoisted(() => {
                 ],
             }
         }
-        if (channel === 'spaces:search') {
-            const { spaceId } = args as { spaceId: string }
-            if (spaceId !== 'design') return { messages: [], topics: [], assets: [], truncated: { messages: false, topics: false, assets: false } }
+        if (channel === 'spaces:searchOrg') {
+            // The org answers for every space you are in (2026-12-10), each hit naming its space.
             return {
-                messages: [{ messageId: 'm1', threadRootId: 'r1', topicTitle: 'Design review cadence', author: { memberId: 'pat' }, snippet: 'the roadmap is ready', postedAt: '2026-09-10T10:00:00Z', offset: 3 }],
+                messages: [{ spaceId: 'design', messageId: 'm1', threadRootId: 'r1', topicTitle: 'Design review cadence', author: { memberId: 'pat' }, snippet: 'the roadmap is ready', postedAt: '2026-09-10T10:00:00Z', offset: 3 }],
                 topics: [],
-                assets: [{ id: '01HXAMPLEASSET0000000000A1', path: 'docs/roadmap.md', version: 1, updatedAt: '2026-09-09T00:00:00Z', snippet: 'roadmap draft' }],
+                assets: [{ spaceId: 'design', id: '01HXAMPLEASSET0000000000A1', path: 'docs/roadmap.md', version: 1, updatedAt: '2026-09-09T00:00:00Z', snippet: 'roadmap draft' }],
                 truncated: { messages: false, topics: false, assets: false },
             }
         }
@@ -239,8 +238,9 @@ describe('CommandPalette', () => {
         expect(await screen.findByText('Roadmap chat')).toBeInTheDocument()
         expect(screen.getByText('Roadmap 2026')).toBeInTheDocument()
         expect(await screen.findByText('Messages')).toBeInTheDocument()
-        await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:search', expect.objectContaining({ spaceId: 'design', q: 'roadmap' })))
-        expect(invoke).toHaveBeenCalledWith('spaces:search', expect.objectContaining({ spaceId: 'dm1' }))
+        // One request for the org, not one per space.
+        await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:searchOrg', expect.objectContaining({ orgId: org.id, q: 'roadmap' })))
+        expect(invoke.mock.calls.filter(([channel]) => channel === 'spaces:searchOrg')).toHaveLength(1)
         expect(invoke).toHaveBeenCalledWith('search:query', expect.objectContaining({ types: ['knowledge'] }))
         expect(invoke).toHaveBeenCalledWith('search:query', expect.objectContaining({ types: ['chat'] }))
         expect(await screen.findByText('Roadmap sync notes')).toBeInTheDocument()

@@ -74,8 +74,7 @@ let canonicalWorkspaceRoot: string | null = null;
 
 // Exported as the one live containment check: permission decisions
 // (assembly/permission-metadata) key on it, so a divergent copy is a
-// permission-bypass risk, not a style issue. (legacy/repo.ts keeps its own
-// frozen copy — the quarantine must not import live modules.)
+// permission-bypass risk, not a style issue.
 export function isPathInside(parent: string, child: string): boolean {
   const relative = path.relative(parent, child);
   return relative === '' || (!!relative && !relative.startsWith('..') && !path.isAbsolute(relative));

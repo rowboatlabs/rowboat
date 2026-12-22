@@ -10,7 +10,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/kit/dialog'
-import { isMac } from '@/lib/shortcut'
+import { isMac } from '@/lib/shortcuts'
 
 export type PermissionKind = 'microphone' | 'camera' | 'screen-recording' | 'input-monitoring'
 
@@ -101,7 +101,7 @@ export function PermissionDialog({
     <Dialog open={kind !== null} onOpenChange={onOpenChange}>
       {/* z-[120]: share/PTT failures surface mid-call, above the z-[100]
           full-screen call view. */}
-      <DialogContent className="z-[120] sm:max-w-md">
+      <DialogContent className="z-[120]">
         {copy && (
           <>
             <DialogHeader>

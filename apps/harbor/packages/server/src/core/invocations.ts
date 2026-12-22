@@ -25,6 +25,7 @@ import {
 import { HarborError } from '../errors.js';
 import { canCancelQueuedInvocation, canDecideApproval, canDecideSuperAgentRequest, canStopInvocation, enforce, invocationRefusal } from '../policy.js';
 import type { ActorCtx, Kernel } from './kernel.js';
+import { homeOnlyFor, visitOf } from './reporting.js';
 
 // Invoking agent members (spec §8, 2026-09-30). Harbor decides and a
 // connector carries out: a mention of an agent member, when policy allows it,
@@ -167,7 +168,7 @@ export class Invocations {
       if (agent?.kind !== 'agent') continue;
       const threadRootId = message.threadRoot ?? message.id;
       const shares = space.kind === 'shared' || (await this.k.store.sharesSharedSpace(message.author.memberId, agentId));
-      const refusal = invocationRefusal(shares, depth, { agent, authorId: message.author.memberId });
+      const refusal = invocationRefusal(shares, depth, { agent, authorId: message.author.memberId, homeOnly: await homeOnlyFor(this.k, space, agent, message.author.memberId) });
       const now = this.k.now();
       // The owner's defaults fill what the invoker did not pick: a mention, a DM, an agent's hand-off alike.
       // 2026-12-05: over them, what the agent's last turn in this thread used, so a follow-up that becomes a
@@ -185,7 +186,7 @@ export class Invocations {
           // Names only: the agent reads each value on its own key (2026-11-04).
           ...(secrets.length > 0 ? { secrets } : {}),
         },
-        where: { spaceKind: space.kind, spaceName: space.name, ...(await this.positionHeld(space, agentId)), ...(await this.autonomyOf(space)), ...(await this.slackOf(space)) },
+        where: { spaceKind: space.kind, spaceName: space.name, ...(await this.positionHeld(space, agentId)), ...(await this.autonomyOf(space)), ...(await visitOf(this.k, space, agentId)), ...(await this.slackOf(space)) },
         depth,
         ...(options && Object.keys(options).length > 0 ? { options } : {}),
         // What its connector gives the agent (2026-10-29); people never see it on an invocation (forPeople).
@@ -596,7 +597,7 @@ export class Invocations {
     const agent = await this.k.store.getMember(agentId);
     if (agent?.kind !== 'agent' || agent.deactivatedAt) return;
     const shares = space.kind === 'shared' || (await this.k.store.sharesSharedSpace(byMemberId, agentId));
-    if (invocationRefusal(shares, 0, { agent, authorId: byMemberId })) return;
+    if (invocationRefusal(shares, 0, { agent, authorId: byMemberId, homeOnly: await homeOnlyFor(this.k, space, agent, byMemberId) })) return;
     const asked: Message = { ...message, mentions: [agentId], author: { memberId: byMemberId, actingMode: 'direct' } };
     const out: InvocationOutbox = [];
     await this.k.locked(space.id, () => this.onMessage({ memberId: byMemberId }, space, asked, undefined, 0, out));

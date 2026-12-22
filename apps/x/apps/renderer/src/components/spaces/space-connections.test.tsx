@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { spaces } from '@x/shared'
 
-vi.mock('@/lib/toast', () => ({ toast: vi.fn() }))
+vi.mock('@/components/kit/toast', () => import('@/test/toast'))
 
 import { SpaceConnectionsPanel } from './space-connections'
 
@@ -66,6 +66,8 @@ const invoke = vi.fn(async (channel: string, args: Args) => {
             const again: spaces.SpaceConnection = { ...server.connections[at]!, status: 'pending' }
             delete again.problem
             server.connections[at] = again
+            // Mail has no authorisation page: Harbor answers a mailto: of its address (2026-12-10).
+            if (again.app.slug === 'rowboat_mail') return { connection: again, authorizeUrl: `mailto:${again.address}` }
             return { connection: server.connections[at], authorizeUrl: `https://connect.test/link/again-${++links}` }
         }
         case 'spaces:updateSpaceConnection': {
@@ -131,7 +133,7 @@ describe('the Connections panel', () => {
 
     it('empty: says so and offers Connect an app, which an archived space cannot use', async () => {
         show()
-        expect(await screen.findByText('No apps are connected to this space.')).toBeInTheDocument()
+        expect(await screen.findByText('No apps are connected to this space')).toBeInTheDocument()
         expect(screen.getByRole('button', { name: 'Connect an app' })).toBeEnabled()
         cleanup()
 
@@ -147,7 +149,7 @@ describe('the Connections panel', () => {
 
         refusals = {}
         fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
-        expect(await screen.findByText('No apps are connected to this space.')).toBeInTheDocument()
+        expect(await screen.findByText('No apps are connected to this space')).toBeInTheDocument()
     })
 
     it('connects an app: search, pick, name it, then authorise in the browser, and choose what it posts once that lands', async () => {
@@ -265,7 +267,7 @@ describe('the Connections panel', () => {
         expect(sent('spaces:deleteSpaceConnection')).toEqual([])
 
         fireEvent.click(within(confirm).getByRole('button', { name: 'Disconnect' }))
-        expect(await screen.findByText('No apps are connected to this space.')).toBeInTheDocument()
+        expect(await screen.findByText('No apps are connected to this space')).toBeInTheDocument()
         expect(sent('spaces:deleteSpaceConnection')).toEqual([{ orgId, spaceId: 'S1', connectionId: 'C1' }])
     })
 })
@@ -504,6 +506,17 @@ describe('what agents may do with a connection', () => {
         server.connections = [connection()]
         show()
         expect(within(await row('Linear – Eng')).queryByRole('button', { name: 'Open browser to log in' })).not.toBeInTheDocument()
+    })
+
+    it('a Mail connection shows the space\'s address, and reconnecting it opens no mail app (2026-12-10)', async () => {
+        const address = 'acme+eng@rowboatmail.test'
+        server.connections = [connection({ app: { slug: 'rowboat_mail', name: 'Mail' }, name: 'Mail', address, status: 'failed', problem: 'Mail is not authorised (removed).' })]
+        show()
+        const listed = await row('Mail')
+        expect(within(listed).getByText(address)).toBeInTheDocument()
+        fireEvent.click(within(listed).getByRole('button', { name: 'Reconnect' }))
+        await waitFor(() => expect(sent('spaces:authorizeSpaceConnection')).toHaveLength(1))
+        expect(open).not.toHaveBeenCalled()
     })
 
     it('cannot be turned on before the app is authorised, and says so', async () => {

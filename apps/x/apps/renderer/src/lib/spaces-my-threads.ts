@@ -1,9 +1,10 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import type { spaces } from '@x/shared'
 import { subscribeSpacesFeed } from '@/lib/spaces-feed'
+import { getThreadReadState, isThreadUnread } from '@/lib/spaces-read-state'
 
 // Your threads in an org (harbor myThreads, 2026-11-05, "coding session:
-// threads" in Main): the rail's Threads row and page, and the /session
+// threads" in Main): the Activity row and page (the rail's Threads row and page until 2026-12-18), and the /session
 // picker, read one list per org; sessions are the ones marked. Harbor decides
 // the list and each status; the app refetches when a frame says something
 // moved (a message, a mark, an end, an agent's state), and once a minute for
@@ -96,19 +97,30 @@ export function sessionsOf(threads: readonly spaces.ThreadListing[]): spaces.Thr
     return threads.filter((t) => t.root.session)
 }
 
-/** How many of your threads need you: the rail row's number. */
-export function needsYouCount(threads: readonly spaces.ThreadListing[]): number {
-    return threads.filter((t) => t.status === 'needs_you').length
+/**
+ * Whether one of your threads has replies you haven't read. The reader's own
+ * marks win over the listing, which catches up only after the org hears them
+ * (debounced, then refetched), so a thread you just read clears at once.
+ */
+export function hasUnread(orgId: string, t: spaces.ThreadListing): boolean {
+    const local = getThreadReadState(orgId, t.spaceId, t.root.id)
+    return local ? isThreadUnread(orgId, t.spaceId, t.root.id) : t.unreadReplies > 0
 }
 
 /**
- * How many of your threads in one space need you: the space's Threads tab
- * (2026-12-10, Ramnique in rowboat: "a count against threads should mean the
- * number of threads that need me"). The rail row's list, narrowed, so the tab
- * can never show more than the rail.
+ * How many of your threads have unread replies: the rail row's number. Only
+ * unread (2026-12-16, Ramnique in rowboat: "the dots should purely indicate
+ * unread messages, not needs you"): an agent waiting on you shows as the
+ * thread's status on the Threads page, never as a dot, because reading the
+ * thread can't clear it.
  */
-export function needsYouIn(threads: readonly spaces.ThreadListing[], spaceId: string): number {
-    return threads.filter((t) => t.spaceId === spaceId && t.status === 'needs_you').length
+export function unreadThreadCount(orgId: string, threads: readonly spaces.ThreadListing[]): number {
+    return threads.filter((t) => hasUnread(orgId, t)).length
+}
+
+/** The same, narrowed to one space: its Threads tab, so the tab never shows more than the rail. */
+export function unreadThreadsIn(orgId: string, threads: readonly spaces.ThreadListing[], spaceId: string): number {
+    return threads.filter((t) => t.spaceId === spaceId && hasUnread(orgId, t)).length
 }
 
 /**

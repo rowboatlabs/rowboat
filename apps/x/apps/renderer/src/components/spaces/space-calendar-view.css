@@ -1,0 +1,6 @@
+/* Cascade layers (2026-12-11, "theme hygiene" in rowboat): the one order, stated
+   first in every stylesheet so it holds whichever loads first. See styles/theme.css. */
+@layer theme, base, vendor, components, utilities, overrides;
+/* FullCalendar's own CSS, beneath ours (its look is set in styles/spaces.css). */
+@import '@fullcalendar/react/skeleton.css' layer(vendor);
+@import '@fullcalendar/react/themes/classic/theme.css' layer(vendor);

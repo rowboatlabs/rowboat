@@ -6,14 +6,17 @@ import { splitFrontmatter, joinFrontmatter } from '@/lib/frontmatter'
 import { MarkdownEditor } from '@/components/markdown-editor'
 import { SpaceDocumentViewer } from './document-viewer'
 import { getViewerType } from '@/lib/file-types'
-import { isTodoListPath, todoListDisplayName } from '@/lib/todo-list'
+import { isTodoListPath } from '@/lib/todo-list'
 import { TodoListView } from './todo-list-view'
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ArrowLeft, Check, Clock, Copy, Download, Eye, FileText, Folder, FolderOpen, History, Image as ImageIcon, Link as LinkIcon, ListTodo, MoreHorizontal, Pencil, PenTool, Plus, RotateCcw, Trash2, Upload, X } from 'lucide-react'
-import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from '@/components/kit/context-menu'
+import { spaceFileKind, spaceFileKindLabel, spaceFileTitle } from '@/lib/spaces-file-kind'
+import { folderOf, useFilesDetailsOpen } from '@/lib/spaces-files-browse'
+import { FileGlyph } from './file-glyph'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { ArrowLeft, Check, ChevronDown, ChevronLeft, ChevronUp, Copy, Download, FileText, Image as ImageIcon, Link as LinkIcon, MoreHorizontal, PanelRight, Pencil, Pin, PinOff, RotateCcw, Trash2, Upload, X } from 'lucide-react'
 import { spaces } from '@x/shared'
 import { cn } from '@/lib/utils'
-import { Button, IconButton, RowButton, TextButton } from '@/components/kit/button'
+import { Button, IconButton, TextButton } from '@/components/kit/button'
+import { Badge } from '@/components/kit/badge'
 import { Card } from '@/components/kit/card'
 import { Input } from '@/components/kit/input'
 import { Textarea } from '@/components/kit/textarea'
@@ -25,389 +28,25 @@ import { RichMarkdownViewer } from '@/components/rich-markdown-viewer'
 import type { OrgWithSpaces } from '@/hooks/use-spaces'
 import { MemberText } from '@/components/spaces/member-text'
 import {
-    attributionLabel, blobAppUrl, blobWireUrl, buildFileTree, formatBytes, formatFeedTime, isImageMime,
+    attributionLabel, blobAppUrl, blobWireUrl, formatBytes, formatFeedTime, isImageMime,
     isRestorableChangeSet, parseAssetWireUrl, parseBlobAppUrl, resolveSpaceLink, rewriteBlobLinks,
     rewriteRelativeImages, toggleTaskAt,
-    type FileTreeNode,
 } from '@/lib/spaces-presentation'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { copySpacesLink } from '@/lib/spaces-copy-link'
 import { copySpaceFile, downloadSpaceFile, spaceFileCopyLabel } from '@/lib/space-file-actions'
 import { readSpaceDraft, writeSpaceDraft, type SpaceDraft } from '@/lib/space-drafts'
-import { ClippedText, MemberAvatar } from '@/components/spaces/atoms'
+import { MemberAvatar } from '@/components/spaces/atoms'
 import { uploadInputFor } from '@/lib/spaces-upload'
-import { EmptyState, Spinner } from '@/components/kit/page'
+import { EmptyState, LoadingState, PaneFooter, PaneHeader, Spinner } from '@/components/kit/page'
+import { KeyHints } from '@/components/keys'
+import { List, ListRow, ListRowActions, ListRowTarget } from '@/components/kit/list'
 
-// Files: the tree (README first) and the file column — rendered file
+// Files: the file column — rendered file
 // with one-tap checkboxes, Edit → draft→apply (merged / conflict handled),
 // History with diffs and restore-to-version. Supported documents reuse the
 // workspace viewers/editors; other binary files retain the download card and
 // versioned Replace action.
-
-// ---------------------------------------------------------------------------
-// Files rail — the space's tree, README first, unread dots on moved files
-// ---------------------------------------------------------------------------
-
-/** Internal drag type for moving a file between folders (never set by OS file drags); the payload is the asset id. */
-const ASSET_DRAG_MIME = 'application/x-rowboat-asset-id'
-
-/** The space's file tree (README first, folders collapsible) — rendered inside the space rail. Rows are files by id; paths are their labels. */
-export function FileTree({ orgId, orgAddress, spaceId, entries, draftFolders = [], selectedAssetId, unreadAssetIds, onOpenFile, creating, onCreateFile, onCancelCreate, onStartCreate, creatingFolder = false, onCreateFolder, onCancelCreateFolder, onRemoveFolder }: {
-    orgId: string
-    orgAddress: string
-    spaceId: string
-    entries: spaces.SpacesAssetEntry[]
-    /** Local-only empty folders (they become real when their first file lands). */
-    draftFolders?: readonly string[]
-    selectedAssetId: string | null
-    /** Files (by id) with a change by someone else (or an agent) since the read mark. */
-    unreadAssetIds: ReadonlySet<string>
-    onOpenFile: (assetId: string) => void
-    /** When set, shows the new-file input (prefilled with the prefix) at the bottom of the tree. */
-    creating: { prefix: string } | null
-    /** The one path-shaped ask: a file that does not exist yet (the owner creates it, then opens it by id). */
-    onCreateFile: (path: string) => void
-    onCancelCreate: () => void
-    /** A folder row's "New file" — asks the owner to open the create input with this prefix. */
-    onStartCreate?: (prefix: string) => void
-    /** When true, shows the new-folder input at the bottom of the tree. */
-    creatingFolder?: boolean
-    onCreateFolder?: (path: string) => void
-    onCancelCreateFolder?: () => void
-    /** Remove an empty (draft) folder. */
-    onRemoveFolder?: (path: string) => void
-}) {
-    const { writable } = useSpaceAccess()
-    const tree = useMemo(() => buildFileTree(entries, draftFolders), [entries, draftFolders])
-    const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
-    const [newPath, setNewPath] = useState('')
-    const [newFolder, setNewFolder] = useState('')
-    // Prefill the create input whenever a new create request arrives.
-    const [lastCreating, setLastCreating] = useState<{ prefix: string } | null>(null)
-    if (creating !== lastCreating) {
-        setLastCreating(creating)
-        if (creating) setNewPath(creating.prefix)
-    }
-
-    // Drag a file onto a folder (or the tree's root) to move it there.
-    const [dropTarget, setDropTarget] = useState<string | null>(null)
-    const entryById = useMemo(() => new Map(entries.map((e) => [e.id, e])), [entries])
-    const dragHasAsset = (e: React.DragEvent) => Array.from(e.dataTransfer.types).includes(ASSET_DRAG_MIME)
-    const dropInto = (e: React.DragEvent, dir: string) => {
-        if (!writable) return
-        e.preventDefault()
-        e.stopPropagation()
-        setDropTarget(null)
-        const assetId = e.dataTransfer.getData(ASSET_DRAG_MIME)
-        const entry = assetId ? entryById.get(assetId) : undefined
-        if (!entry) return
-        const name = entry.path.split('/').pop()!
-        const toPath = dir ? `${dir}/${name}` : name
-        if (toPath !== entry.path) void commitMove(entry, toPath)
-    }
-    const dirDragProps = (dir: string) => ({
-        onDragOver: (e: React.DragEvent) => {
-            if (!writable || !dragHasAsset(e)) return
-            e.preventDefault()
-            e.stopPropagation()
-            e.dataTransfer.dropEffect = 'move'
-            setDropTarget(dir)
-        },
-        onDragLeave: () => setDropTarget((t) => (t === dir ? null : t)),
-        onDrop: (e: React.DragEvent) => { if (dragHasAsset(e)) dropInto(e, dir) },
-    })
-
-    // Row actions. Rename/move edits the FULL path inline (folders are key
-    // prefixes — typing a new prefix moves the file); the file keeps its id,
-    // so whatever has it open stays open, and the server's change event
-    // refreshes every label. Deleting confirms the move to Trash.
-    const [renaming, setRenaming] = useState<{ assetId: string; value: string } | null>(null)
-    const [deleting, setDeleting] = useState<spaces.SpacesAssetEntry | null>(null)
-    const commitMove = async (entry: spaces.SpacesAssetEntry, toPath: string) => {
-        setRenaming(null)
-        if (!toPath || toPath === entry.path) return
-        try {
-            const res = await invokeSpace('spaces:moveAsset', {
-                orgId, spaceId, assetId: entry.id, toPath, baseVersion: entry.version,
-            })
-            if (res.outcome === 'conflict') toast(`${entry.path} changed meanwhile — try again`, 'error')
-            else toast(`Moved to ${toPath}`, 'success')
-        } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not move', 'error')
-        }
-    }
-
-    const toggle = (path: string) =>
-        setCollapsed((prev) => {
-            const next = new Set(prev)
-            if (next.has(path)) next.delete(path)
-            else next.add(path)
-            return next
-        })
-
-    const renderNode = (node: FileTreeNode, depth: number): ReactNode => {
-        // Spaces redesign (2026-10-21): the tree is the Files page's body now, at the app's 14px row size.
-        const pad = { paddingLeft: `${10 + depth * 18}px` }
-        if (node.kind === 'dir') {
-            const open = !collapsed.has(node.path)
-            const empty = node.children.length === 0
-            return (
-                <div key={node.path}>
-                    <div className="group/dirrow relative" {...dirDragProps(node.path)}>
-                        <ContextMenu>
-                            <ContextMenuTrigger asChild>
-                                <RowButton
-                                    type="button"
-                                    style={pad}
-                                    onClick={() => toggle(node.path)}
-                                    selected={dropTarget === node.path}
-                                    className="flex h-9 items-center gap-2 pr-9 text-base text-foreground/90"
-                                >
-                                    {open
-                                        ? <FolderOpen className="size-4 shrink-0 text-muted-foreground" />
-                                        : <Folder className="size-4 shrink-0 text-muted-foreground" />}
-                                    <ClippedText text={node.name} />
-                                </RowButton>
-                            </ContextMenuTrigger>
-                            <ContextMenuContent>
-                                <ContextMenuItem disabled={!writable} onSelect={() => onStartCreate?.(`${node.path}/`)}>
-                                    <Plus className="size-3.5 mr-2" /> New file
-                                </ContextMenuItem>
-                                {empty && onRemoveFolder && (
-                                    <>
-                                        <ContextMenuSeparator />
-                                        <ContextMenuItem onSelect={() => onRemoveFolder(node.path)}>
-                                            <Trash2 className="size-3.5 mr-2" /> Remove folder
-                                        </ContextMenuItem>
-                                    </>
-                                )}
-                            </ContextMenuContent>
-                        </ContextMenu>
-                        <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                                <IconButton
-                                    type="button"
-                                    label="Folder actions"
-                                    size="sm"
-                                    className="absolute right-1.5 top-1.5 opacity-0 focus-visible:opacity-100 group-hover/dirrow:opacity-100 data-[state=open]:opacity-100"
-                                >
-                                    <MoreHorizontal />
-                                </IconButton>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end">
-                                <DropdownMenuItem disabled={!writable} onClick={() => onStartCreate?.(`${node.path}/`)}>
-                                    <Plus className="size-3.5 mr-2" /> New file
-                                </DropdownMenuItem>
-                                {empty && onRemoveFolder && (
-                                    <>
-                                        <DropdownMenuSeparator />
-                                        <DropdownMenuItem onClick={() => onRemoveFolder(node.path)}>
-                                            <Trash2 className="size-3.5 mr-2" /> Remove folder
-                                        </DropdownMenuItem>
-                                    </>
-                                )}
-                            </DropdownMenuContent>
-                        </DropdownMenu>
-                    </div>
-                    {open && (
-                        <div className="relative">
-                            {/* Indent guide: a faint dotted line under the folder's icon
-                                column, spanning its children — nesting reads without carets. */}
-                            <span aria-hidden className="pointer-events-none absolute bottom-1 top-0 border-l border-dotted border-foreground/25" style={{ left: `${10 + depth * 18 + 8}px` }} />
-                            {node.children.map((child) => renderNode(child, depth + 1))}
-                            {empty && (
-                                <div style={{ paddingLeft: `${10 + (depth + 1) * 18}px` }} className="py-1 pr-2 text-sm italic text-muted-foreground/70">
-                                    empty — files added here keep it
-                                </div>
-                            )}
-                        </div>
-                    )}
-                </div>
-            )
-        }
-        // Every file row is a listed entry (draft folders only add dirs).
-        const entry = node.entry
-        if (!entry) return null
-        const active = entry.id === selectedAssetId
-        const unread = unreadAssetIds.has(entry.id)
-        const blob = entry.blob
-        const fileRef = { orgId, spaceId, assetId: entry.id }
-        const copyLabel = spaceFileCopyLabel(entry)
-        // A board is a file at whiteboards/<name>.excalidraw — same tree,
-        // pen icon, extension dropped from the label.
-        const board = spaces.isWhiteboardPath(node.path)
-        const todo = isTodoListPath(node.path)
-        if (renaming?.assetId === entry.id) {
-            return (
-                <div key={entry.id} style={pad} className="py-0.5 pr-2">
-                    <Input
-                        variant="inline"
-                        size="xs"
-                        autoFocus
-                        value={renaming.value}
-                        onChange={(e) => setRenaming({ assetId: entry.id, value: e.target.value })}
-                        onKeyDown={(e) => {
-                            if (e.key === 'Enter') void commitMove(entry, renaming.value.trim())
-                            if (e.key === 'Escape') setRenaming(null)
-                        }}
-                        onBlur={() => setRenaming(null)}
-                        placeholder="path/to/file.md"
-                        className="font-mono"
-                    />
-                </div>
-            )
-        }
-        return (
-            <div key={entry.id} className="group/filerow relative">
-                <ContextMenu>
-                    <ContextMenuTrigger asChild>
-                        <RowButton
-                            type="button"
-                            style={pad}
-                            draggable={writable}
-                            onDragStart={(e) => {
-                                e.dataTransfer.setData(ASSET_DRAG_MIME, entry.id)
-                                e.dataTransfer.effectAllowed = 'move'
-                            }}
-                            onDragEnd={() => setDropTarget(null)}
-                            onClick={() => onOpenFile(entry.id)}
-                            selected={active}
-                            className={cn(
-                                'flex h-9 items-center gap-2 pr-9 text-base',
-                                active ? 'font-medium text-foreground' : 'text-foreground/90',
-                            )}
-                        >
-                            <span className="w-4 shrink-0" />
-                            {board && <PenTool className="size-4 shrink-0 text-muted-foreground" />}
-                            {todo && <ListTodo className="size-4 shrink-0 text-muted-foreground" />}
-                            {!board && blob && (isImageMime(blob.mime)
-                                ? <ImageIcon className="size-4 shrink-0 text-muted-foreground" />
-                                : <FileText className="size-4 shrink-0 text-muted-foreground" />)}
-                            <ClippedText
-                                text={board ? spaces.whiteboardDisplayName(node.name) : todo ? todoListDisplayName(node.name) : node.name}
-                                detail={blob ? `${blob.mime} · ${formatBytes(blob.size)}` : null}
-                                className="flex-1"
-                            />
-                            {unread && !active && <span className="size-1.5 rounded-full bg-foreground shrink-0" aria-label="updated since you last read" />}
-                        </RowButton>
-                    </ContextMenuTrigger>
-                    <ContextMenuContent>
-                        <ContextMenuItem onSelect={() => onOpenFile(entry.id)}>
-                            <Eye className="size-3.5 mr-2" /> Open
-                        </ContextMenuItem>
-                        <ContextMenuItem onSelect={() => void downloadSpaceFile(fileRef)}>
-                            <Download className="size-3.5 mr-2" /> Download
-                        </ContextMenuItem>
-                        {copyLabel && <ContextMenuItem onSelect={() => void copySpaceFile(fileRef)}>
-                            <Copy className="size-3.5 mr-2" /> {copyLabel}
-                        </ContextMenuItem>}
-                        <ContextMenuItem onSelect={() => void copySpacesLink(spaces.assetUrl(orgAddress, spaceId, entry.id))}>
-                            <LinkIcon className="size-3.5 mr-2" /> Copy link
-                        </ContextMenuItem>
-                        <ContextMenuItem disabled={!writable} onSelect={() => setRenaming({ assetId: entry.id, value: entry.path })}>
-                            <Pencil className="size-3.5 mr-2" /> Rename / move
-                        </ContextMenuItem>
-                        <ContextMenuSeparator />
-                        <ContextMenuItem disabled={!writable} onSelect={() => setDeleting(entry)}>
-                            <Trash2 className="size-3.5 mr-2" /> Delete…
-                        </ContextMenuItem>
-                    </ContextMenuContent>
-                </ContextMenu>
-                <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                        <IconButton
-                            type="button"
-                            label="File actions"
-                            size="sm"
-                            className="absolute right-1.5 top-1.5 opacity-0 focus-visible:opacity-100 group-hover/filerow:opacity-100 data-[state=open]:opacity-100"
-                        >
-                            <MoreHorizontal />
-                        </IconButton>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                        <DropdownMenuItem onClick={() => void downloadSpaceFile(fileRef)}>
-                            <Download className="size-3.5 mr-2" /> Download
-                        </DropdownMenuItem>
-                        {copyLabel && <DropdownMenuItem onClick={() => void copySpaceFile(fileRef)}>
-                            <Copy className="size-3.5 mr-2" /> {copyLabel}
-                        </DropdownMenuItem>}
-                        <DropdownMenuItem onClick={() => void copySpacesLink(spaces.assetUrl(orgAddress, spaceId, entry.id))}>
-                            <LinkIcon className="size-3.5 mr-2" /> Copy link
-                        </DropdownMenuItem>
-                        <DropdownMenuItem disabled={!writable} onClick={() => setRenaming({ assetId: entry.id, value: entry.path })}>
-                            <Pencil className="size-3.5 mr-2" /> Rename / move
-                        </DropdownMenuItem>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem disabled={!writable} onClick={() => setDeleting(entry)}>
-                            <Trash2 className="size-3.5 mr-2" /> Delete…
-                        </DropdownMenuItem>
-                    </DropdownMenuContent>
-                </DropdownMenu>
-            </div>
-        )
-    }
-
-    return (
-        <div
-            className={cn('flex flex-col rounded-md', dropTarget === '' && 'ring-1 ring-inset ring-foreground/40 bg-accent/40')}
-            {...dirDragProps('')}
-        >
-            {deleting && (
-                <DeleteAssetDialog
-                    orgId={orgId}
-                    spaceId={spaceId}
-                    entry={deleting}
-                    onClose={() => setDeleting(null)}
-                />
-            )}
-            {tree.map((node) => renderNode(node, 0))}
-            {tree.length === 0 && !creating && !creatingFolder && <EmptyState title="No files yet">Use New, or drop files here.</EmptyState>}
-            {creating && (
-                <div className="flex items-center gap-1 px-1 pt-1">
-                    <Input
-                        autoFocus
-                        size="sm"
-                        value={newPath}
-                        placeholder="path/to/file.md"
-                        onChange={(e) => setNewPath(e.target.value)}
-                        onKeyDown={(e) => {
-                            if (e.key === 'Enter' && newPath.trim()) {
-                                onCreateFile(newPath.trim())
-                                setNewPath('')
-                            }
-                            if (e.key === 'Escape') onCancelCreate()
-                        }}
-                    />
-                    <IconButton label="Cancel" onClick={onCancelCreate}>
-                        <X className="size-3.5" />
-                    </IconButton>
-                </div>
-            )}
-            {creatingFolder && (
-                <div className="flex items-center gap-1 px-1 pt-1">
-                    <Input
-                        autoFocus
-                        size="sm"
-                        value={newFolder}
-                        placeholder="folder or folder/subfolder"
-                        onChange={(e) => setNewFolder(e.target.value)}
-                        onKeyDown={(e) => {
-                            const cleaned = newFolder.trim().replace(/^\/+|\/+$/g, '')
-                            if (e.key === 'Enter' && cleaned) {
-                                onCreateFolder?.(cleaned)
-                                setNewFolder('')
-                            }
-                            if (e.key === 'Escape') onCancelCreateFolder?.()
-                        }}
-                    />
-                    <IconButton label="Cancel" onClick={onCancelCreateFolder}>
-                        <X className="size-3.5" />
-                    </IconButton>
-                </div>
-            )}
-        </div>
-    )
-}
 
 // ---------------------------------------------------------------------------
 // File column: meta line + rendered file; Edit → draft→apply (the novel
@@ -418,7 +57,7 @@ export function FileTree({ orgId, orgAddress, spaceId, entries, draftFolders = [
 /** The draft outlives this component — it is held by file identity in space-drafts. */
 type DraftState = SpaceDraft
 
-export function FileColumn({ org, space, assetId, entries = [], memberNames, refreshTick, onChanged, crumb, onDismiss, onDeleted, onOpenFile, onOpenSpaceFile }: {
+export function FileColumn({ org, space, assetId, entries = [], memberNames, refreshTick, onChanged, crumb, onDismiss, onDeleted, onOpenFile, onOpenSpaceFile, onOpenFolder, unreadChanges = [], neighbours, viewers = [], compact = false }: {
     org: OrgWithSpaces
     space: spaces.Space
     /** The file's identity. Its path (name, folder, extension) is the record's — read with the file, refreshed on rename. */
@@ -430,6 +69,8 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
     onChanged: () => void
     /** Where the reader came from (a topic) — renders "← <label>" and makes Esc go back there. */
     crumb?: { label: string; onBack: () => void } | null
+    /** Opened from Files: the file's folders lead back to the Files page on that folder (2026-12-17). */
+    onOpenFolder?: (folder: string) => void
     /** Split only: renders an × that closes the document and returns to Talk. */
     onDismiss?: (() => void) | null
     onDeleted?: () => void
@@ -437,6 +78,14 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
     onOpenFile?: (assetId: string) => void
     /** A canonical link to a file in ANOTHER space (by org address — the owner knows whether the reader is in it). */
     onOpenSpaceFile?: (orgAddress: string, spaceId: string, assetId: string) => void
+    /** This file's changes by others since the reader's read mark: the banner over the file says who and why. */
+    unreadChanges?: spaces.ChangeSet[]
+    /** Opened from Files: the files before and after it in its folder, which ← and → step to (2026-12-21). */
+    neighbours?: { prev: string | null; next: string | null; index: number; total: number }
+    /** Who else has this file open, by member id (2026-12-21): the bar draws them. */
+    viewers?: readonly string[]
+    /** Beside the chat: the details panel waits to be asked for rather than taking the narrow pane. */
+    compact?: boolean
 }) {
     const { writable } = useSpaceAccess()
     const draftRef = { orgId: org.id, spaceId: space.id, assetId }
@@ -447,7 +96,16 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
     const [storedDraft, setDraft] = useState<DraftState | null>(() => writable ? readSpaceDraft(draftRef) : null)
     const draft = writable ? storedDraft : null
     const [applying, setApplying] = useState(false)
-    const [historyOpen, setHistoryOpen] = useState(false)
+    // The details panel (2026-12-21): open until the reader closes it, then closed for the files after,
+    // as one remembered choice. Beside the chat it opens only when asked, for this file alone.
+    const [detailsPref, setDetailsPref] = useFilesDetailsOpen()
+    const [compactDetails, setCompactDetails] = useState(false)
+    const detailsOpen = compact ? compactDetails : detailsPref
+    const toggleDetails = () => (compact ? setCompactDetails(!compactDetails) : setDetailsPref(!detailsPref))
+    // What changed since the reader last read, as it stood when the file opened: reading it here does
+    // not move the read mark, so the banner stays until it is dismissed.
+    const [news] = useState(() => [...unreadChanges].filter((c) => !c.op && c.assetId === assetId).sort((a, b) => b.resultVersion - a.resultVersion))
+    const [newsOpen, setNewsOpen] = useState(true)
     const [diffView, setDiffView] = useState<{ title: string; unified: string; restorable: number | null } | null>(null)
     /** The older version the reader asked to bring back (confirmed in a dialog). */
     const [restoreTarget, setRestoreTarget] = useState<number | null>(null)
@@ -472,7 +130,8 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
     }, [load, refreshTick])
 
     // Esc returns to the topic this file was opened from (only when not editing).
-    const crumbBack = crumb?.onBack
+    // Opened from Files, Esc goes back there, as the bar's ‹ Files does (2026-12-21).
+    const crumbBack = crumb?.onBack ?? (onOpenFolder ? () => onOpenFolder('') : undefined)
     const editing = draft !== null
 
     // Every keystroke lands in the session's draft memory, so whatever the last
@@ -487,12 +146,38 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
             if (e.key !== 'Escape') return
             const target = e.target as HTMLElement | null
             if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return
+            // An open dialog or menu takes Esc for itself.
+            if (e.defaultPrevented || document.querySelector('[role="dialog"], [role="menu"]')) return
             e.preventDefault()
             crumbBack()
         }
         window.addEventListener('keydown', onKey)
         return () => window.removeEventListener('keydown', onKey)
     }, [crumbBack, editing])
+
+    // ← and → step through the folder's files and I shows or hides the details, while reading (2026-12-21).
+    useEffect(() => {
+        if (editing) return
+        const onKey = (e: KeyboardEvent) => {
+            if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return
+            const target = e.target as HTMLElement | null
+            if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) return
+            if (target?.closest('[role="dialog"], [role="menu"]')) return
+            const to = e.key === 'ArrowLeft' ? neighbours?.prev : e.key === 'ArrowRight' ? neighbours?.next : undefined
+            if (to) {
+                e.preventDefault()
+                onOpenFile?.(to)
+            } else if (e.key === 'i') {
+                e.preventDefault()
+                toggleDetails()
+            } else if (e.key === 'e' && canEdit) {
+                e.preventDefault()
+                beginEdit()
+            }
+        }
+        window.addEventListener('keydown', onKey)
+        return () => window.removeEventListener('keydown', onKey)
+    })
 
     const beginEdit = () => {
         if (!canActInSpace(org.id, space.id)) return
@@ -516,14 +201,14 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
                 },
             })
             if (result.outcome === 'applied') {
-                toast(`Applied — now v${result.version}`, 'success')
+                toast.success(`Applied — now v${result.version}`)
                 setDraft(null)
                 await load()
                 onChanged()
             } else if (result.outcome === 'merged') {
                 // The base moved while drafting but the merge was clean: what
                 // now exists is mergedContent, not the draft (contract rule).
-                toast(`Applied with concurrent changes folded in — now v${result.version}`, 'success')
+                toast.success(`Applied with concurrent changes folded in — now v${result.version}`)
                 setDraft(null)
                 await load()
                 onChanged()
@@ -531,7 +216,7 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
                 setDraft({ ...draft, conflict: result })
             }
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not apply', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not apply')
         } finally {
             setApplying(false)
         }
@@ -545,7 +230,7 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
             const res = await invokeSpace('spaces:diff', { orgId: org.id, spaceId: space.id, assetId, from, to })
             setDiffView({ title: `${path} · v${from} → v${to}`, unified: res.unified, restorable })
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not load the diff', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not load the diff')
         }
     }
 
@@ -563,19 +248,20 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
                 spaceId: space.id,
                 input: { assetId, baseVersion: asset.version, newContent: next },
             })
-            if (result.outcome === 'conflict') toast('Someone changed this line at the same time — refresh and retry', 'error')
+            if (result.outcome === 'conflict') toast.error('Someone changed this line at the same time — refresh and retry')
             else {
                 await load()
                 onChanged()
             }
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not apply', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not apply')
         }
     }
 
-    const last = asset?.recentHistory[0]
+    const fileKind = spaceFileKind({ path, ...(asset?.blob ? { blob: asset.blob } : {}) })
     const fileName = path.split('/').pop() ?? path
     const blob = asset?.blob ?? null
+    const canEdit = writable && !!asset && !blob
     const dir = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : ''
 
     // What the viewer renders: the org's canonical blob links become app://
@@ -614,8 +300,8 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
                 }
             })()
             void invokeSpace('spaces:saveBlob', { ...blobRef, ...(name ? { suggestedName: name } : {}) })
-                .then((res) => { if (res.saved) toast('Saved', 'success') })
-                .catch((err: unknown) => toast(err instanceof Error ? err.message : 'Could not download', 'error'))
+                .then((res) => { if (res.saved) toast.success('Saved') })
+                .catch((err: unknown) => toast.error(err instanceof Error ? err.message : 'Could not download'))
             return true
         }
         const wire = parseAssetWireUrl(href)
@@ -628,7 +314,7 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
         if (relative) {
             const target = entryByPath.get(relative)
             if (target && target.state !== 'deleted') onOpenFile?.(target.id)
-            else toast(`No file at ${relative}`, 'error')
+            else toast.error(`No file at ${relative}`)
             return true
         }
         return false
@@ -656,20 +342,27 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
                 input: { assetId, baseVersion: asset.version, blob: uploaded.blob.hash, reason: `replace with ${file.name}` },
             })
             if (result.outcome === 'conflict') {
-                toast(`Someone changed this file meanwhile (now v${result.currentVersion}) — it reloaded; replace again to overwrite`, 'error')
+                toast.error(`Someone changed this file meanwhile (now v${result.currentVersion}) — it reloaded; replace again to overwrite`)
             } else {
-                toast(`Replaced — now v${result.outcome === 'applied' ? result.version : asset.version}`, 'success')
+                toast.success(`Replaced — now v${result.outcome === 'applied' ? result.version : asset.version}`)
             }
             await load()
             onChanged()
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not replace', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not replace')
         } finally {
             setReplacing(false)
         }
     }
 
     const fileRef = { orgId: org.id, spaceId: space.id, assetId }
+    // Pinned to the top of Files (2026-12-21): the listing says so; the bar's menu changes it.
+    const pinned = entries.find((e) => e.id === assetId)?.pinned
+    const setPinned = (pin: boolean) => {
+        invokeSpace('spaces:pinAsset', { orgId: org.id, spaceId: space.id, assetId, pinned: pin }).then(onChanged, (err) => {
+            toast.error(err instanceof Error ? err.message : pin ? 'Could not pin' : 'Could not unpin')
+        })
+    }
     const copyLabel = asset ? spaceFileCopyLabel(asset) : null
     const download = () => downloadSpaceFile(fileRef)
 
@@ -687,14 +380,14 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
                 orgId: org.id, spaceId: space.id, assetId, toPath, baseVersion: asset.version,
             })
             if (res.outcome === 'conflict') {
-                toast('The file changed meanwhile — it reloaded, try again', 'error')
+                toast.error('The file changed meanwhile — it reloaded, try again')
             } else {
-                toast(`Moved to ${toPath}`, 'success')
+                toast.success(`Moved to ${toPath}`)
                 onChanged()
             }
             await load()
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not move', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not move')
         }
     }
 
@@ -714,7 +407,18 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
 
     return (
         <section className="flex-1 min-w-0 min-h-0 flex flex-col border-r border-border">
-            <div className="flex items-center gap-2 px-5 h-9 shrink-0 text-sm text-muted-foreground">
+            {/* The pane's bar (2026-12-21, the Files redesign): 48px, as the design language's pane
+                headers are; the way back and the file's name on the left, what you can do on the right. */}
+            <PaneHeader size="split" className="gap-1.5 pl-2.5 pr-3 text-sm text-muted-foreground">
+                {/* Opened from Files, the way back is the bar's first thing (2026-12-21, the prototype). */}
+                {onOpenFolder && !crumb && (
+                    <>
+                        <Button type="button" variant="ghost" size="sm" tooltip="Back to Files (Esc)" className="shrink-0" onClick={() => onOpenFolder('')}>
+                            <ChevronLeft /> Files
+                        </Button>
+                        <span aria-hidden className="mx-1 h-5 w-px shrink-0 bg-border" />
+                    </>
+                )}
                 {crumb && (
                     <Button
                         type="button"
@@ -743,18 +447,53 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
                         className="w-72 font-mono"
                     />
                 ) : (
-                    <code className="font-mono text-sm text-foreground/80 truncate" title={path}>{fileName}</code>
-                )}
-                {blob && <span className="shrink-0">· {blob.mime} · {formatBytes(blob.size)}</span>}
-                {!draft && last && (
-                    <span className="truncate">
-                        · updated {formatFeedTime(last.committedAt)} by {attributionLabel(last.attribution, memberNames)}
+                    // The file's title, not its path (2026-12-17): `.md` is no file type to a reader.
+                    // Opened from Files, its folders lead back there.
+                    <span className="flex min-w-0 items-center gap-1" title={path}>
+                        {/* Its folders, quietly, each one a way into that folder. */}
+                        {onOpenFolder && folderOf(path).split('/').filter(Boolean).map((part, i, parts) => (
+                            <span key={i} className="flex shrink-0 items-center gap-1">
+                                <TextButton type="button" variant="muted" onClick={() => onOpenFolder(parts.slice(0, i + 1).join('/'))}>{part}</TextButton>
+                                <span aria-hidden className="text-ink-faint">/</span>
+                            </span>
+                        ))}
+                        {path && <FileGlyph kind={fileKind} path={path} size={18} className="ml-0.5" />}
+                        <span className="truncate pl-1 font-semibold text-foreground">{onOpenFolder ? fileName : spaceFileTitle(path)}</span>
+                        {draft ? <Badge variant="warning" size="md" pill>Draft</Badge>
+                            : asset && <span className="shrink-0 text-xs tabular-nums text-ink-faint">v{asset.version}</span>}
+                        {pinned && !draft && <Pin aria-label="Pinned" className="size-3.5 shrink-0 text-muted-foreground" />}
                     </span>
                 )}
-                {!draft && asset && !last && <span>· v{asset.version}</span>}
                 <div className="flex-1" />
+                {/* Who else has it open (2026-12-21, the prototype's "viewing"). */}
+                {viewers.length > 0 && !compact && (
+                    <span className="mr-2 flex shrink-0 items-center gap-2 text-xs text-muted-foreground"
+                        title={`${viewers.map((id) => memberNames.get(id) ?? id).join(', ')} ${viewers.length === 1 ? 'is' : 'are'} viewing`}>
+                        <span className="flex -space-x-1">
+                            {viewers.slice(0, 3).map((id) => (
+                                <span key={id} className="rounded-md ring-2 ring-background">
+                                    <MemberAvatar id={id} name={memberNames.get(id) ?? id} size="sm" />
+                                </span>
+                            ))}
+                        </span>
+                        {viewers.length > 3 ? `+${viewers.length - 3} viewing` : 'viewing'}
+                    </span>
+                )}
                 {!draft && asset && (
                     <>
+                        {neighbours && (
+                            <span className="flex shrink-0 items-center">
+                                <IconButton label="Previous file" tooltip="Previous file (←)" size="lg" disabled={!neighbours.prev}
+                                    onClick={() => neighbours.prev && onOpenFile?.(neighbours.prev)}>
+                                    <ChevronUp />
+                                </IconButton>
+                                <IconButton label="Next file" tooltip="Next file (→)" size="lg" disabled={!neighbours.next}
+                                    onClick={() => neighbours.next && onOpenFile?.(neighbours.next)}>
+                                    <ChevronDown />
+                                </IconButton>
+                                <span aria-hidden className="mx-2 h-5 w-px bg-border" />
+                            </span>
+                        )}
                         {blob ? (
                             <>
                                 <input
@@ -767,13 +506,13 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
                                         e.target.value = ''
                                     }}
                                 />
-                                <Button type="button" variant="ghost" size="xs" onClick={() => void download()}>
+                                <Button type="button" variant="outline" size="sm" onClick={() => void download()}>
                                     <Download /> Download
                                 </Button>
                                 <Button
                                     type="button"
                                     variant="ghost"
-                                    size="xs"
+                                    size="sm"
                                     disabled={!writable || replacing}
                                     onClick={() => replaceInputRef.current?.click()}
                                 >
@@ -781,22 +520,25 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
                                 </Button>
                             </>
                         ) : (
-                            <Button type="button" variant="ghost" size="xs" disabled={!writable} onClick={beginEdit}>
+                            <Button type="button" variant="outline" size="sm" disabled={!writable} onClick={beginEdit}>
                                 <Pencil /> {isTodoListPath(path) ? 'Edit as text' : 'Edit'}
                             </Button>
                         )}
-                        <Button
-                            type="button"
-                            variant="ghost"
-                            size="xs"
-                            aria-pressed={historyOpen}
-                            onClick={() => setHistoryOpen((v) => !v)}
-                        >
-                            <History /> History
+                        <Button type="button" variant="outline" size="sm" onClick={() => void copySpacesLink(spaces.assetUrl(org.address, space.id, assetId))}>
+                            <LinkIcon /> Copy link
                         </Button>
+                        <IconButton
+                            label={detailsOpen ? 'Hide details and history' : 'Show details and history'}
+                            tooltip={detailsOpen ? 'Hide details (I)' : 'Details and history (I)'}
+                            size="lg"
+                            aria-pressed={detailsOpen}
+                            onClick={toggleDetails}
+                        >
+                            <PanelRight />
+                        </IconButton>
                         <DropdownMenu>
                             <DropdownMenuTrigger asChild>
-                                <IconButton type="button" label="File actions" size="sm">
+                                <IconButton type="button" label="File actions" size="lg">
                                     <MoreHorizontal />
                                 </IconButton>
                             </DropdownMenuTrigger>
@@ -809,6 +551,9 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
                                 </DropdownMenuItem>}
                                 <DropdownMenuItem onClick={() => void copySpacesLink(spaces.assetUrl(org.address, space.id, assetId))}>
                                     <LinkIcon className="size-3.5 mr-2" /> Copy link
+                                </DropdownMenuItem>
+                                <DropdownMenuItem disabled={!writable} onClick={() => setPinned(!pinned)}>
+                                    {pinned ? <><PinOff className="size-3.5 mr-2" /> Unpin</> : <><Pin className="size-3.5 mr-2" /> Pin to top of Files</>}
                                 </DropdownMenuItem>
                                 <DropdownMenuItem disabled={!writable} onClick={() => setEditingPath(path)}>
                                     <Pencil className="size-3.5 mr-2" /> Rename / move
@@ -838,34 +583,33 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
                 {draft && (
                     <>
                         <Input
-                            size="xs"
+                            size="sm"
                             value={draft.reason}
                             placeholder="Why? (optional — shows in history forever)"
-                            className="w-72"
+                            className="w-80"
                             onChange={(e) => setDraft({ ...draft, reason: e.target.value })}
                         />
-                        <Button size="xs" disabled={applying} onClick={() => void apply()}>
-                            {applying ? <Spinner size="xs" className="mr-1" /> : <Check className="size-3 mr-1" />}
-                            Apply{draft.conflict ? ` against v${draft.conflict.currentVersion}` : ''}
+                        <Button variant="ghost" size="sm" onClick={() => setDraft(null)}>
+                            <X /> Discard
                         </Button>
-                        <Button variant="ghost" size="xs" onClick={() => setDraft(null)}>
-                            <X className="size-3 mr-1" /> Discard
+                        <Button size="sm" disabled={applying} onClick={() => void apply()}>
+                            {applying ? <Spinner size="xs" /> : <Check />}
+                            Apply{draft.conflict ? ` against v${draft.conflict.currentVersion}` : ''}
                         </Button>
                     </>
                 )}
-                {onDismiss && !draft && (
+                {onDismiss && !draft && !onOpenFolder && (
                     <IconButton
                         type="button"
                         label="Close the file — the chat takes the width"
                         tooltip="Close the file — the chat takes the width"
-                        size="xs"
+                        size="md"
                         onClick={onDismiss}
                     >
-                        <X className="size-3.5" />
+                        <X />
                     </IconButton>
                 )}
-            </div>
-            <div className="mx-5 border-t border-border" />
+            </PaneHeader>
             {draft?.conflict && (
                 <ConflictNotice
                     conflict={draft.conflict}
@@ -883,8 +627,35 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
             )}
             <div className="flex-1 min-h-0 flex">
                 <div className={cn('flex-1 min-w-0 min-h-0 overflow-y-auto', isTodoListPath(path) && !draft && 'flex flex-col')}>
+                    {/* What changed since you last read it (2026-12-21, the Files redesign): who, when and
+                        why, floating over the top of the file, and the change itself one click away. */}
+                    {newsOpen && !draft && asset && news.length > 0 && (() => {
+                        const newest = news[0]!
+                        const from = Math.min(...news.map((c) => c.baseVersion))
+                        const who = memberNames.get(newest.attribution.memberId) ?? newest.attribution.memberId
+                        return (
+                            <div className="sticky top-3 z-10 mx-auto mt-3 w-full max-w-3xl px-6">
+                                <Card variant="toolbar" size="none" className="flex items-center gap-2.5 py-1.5 pl-3 pr-1.5 text-sm">
+                                    <MemberAvatar id={newest.attribution.memberId} name={who} size="sm" />
+                                    <span className="min-w-0 flex-1 truncate text-muted-foreground">
+                                        <span className="font-medium text-foreground">{attributionLabel(newest.attribution, memberNames)}</span>
+                                        {from === 0 ? ' added this ' : ' changed this '}{formatFeedTime(newest.committedAt)}
+                                        {newest.reason && <> — <span className="text-foreground">{newest.reason}</span></>}
+                                        {news.length > 1 && ` · ${news.length} changes since you last read it`}
+                                    </span>
+                                    {from > 0 && (
+                                        <Button variant="outline" size="xs" onClick={() => void showDiff(from, asset.version, null)}>
+                                            Show changes
+                                        </Button>
+                                    )}
+                                    <IconButton label="Dismiss" size="sm" onClick={() => setNewsOpen(false)}><X /></IconButton>
+                                </Card>
+                            </div>
+                        )
+                    })()}
                     {/* A todo list edits as text: the rich editor would rewrite its lines. */}
                     {draft && /\.md$/i.test(path) && !isTodoListPath(path) ? (
+                        <div className="mx-auto w-full max-w-[880px]">
                         <MarkdownEditor
                             content={splitFrontmatter(draft.text).body}
                             frontmatter={splitFrontmatter(draft.text).raw}
@@ -894,7 +665,7 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
                                 try {
                                     await invokeSpace('export:note', { markdown: draft.text, format, title: fileName })
                                 } catch (err) {
-                                    toast(err instanceof Error ? err.message : 'Could not export', 'error')
+                                    toast.error(err instanceof Error ? err.message : 'Could not export')
                                 }
                             }}
                             onImageUpload={async (file) => {
@@ -906,6 +677,7 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
                                 return blobWireUrl(wireRefs, uploaded.blob.hash, file.name)
                             }}
                         />
+                        </div>
                     ) : draft ? (
                         // The pane draws the field and keeps its text off the edges; a label, so a click there still lands in it (2026-12-08, kit fields).
                         <label className="block h-full px-5 py-4">
@@ -942,8 +714,9 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
                             onChanged={onChanged}
                         />
                     ) : blob ? (
-                        <div className="p-5">
-                            {isImageMime(blob.mime) ? (
+                        isImageMime(blob.mime) ? (
+                            // An image sits on a quiet ground in the middle of the pane, as a viewer shows one (2026-12-21).
+                            <div className="flex min-h-full items-center justify-center bg-muted/40 p-10">
                                 <img
                                     src={blobAppUrl({ orgId: org.id, spaceId: space.id }, blob.hash)}
                                     alt={fileName}
@@ -952,24 +725,24 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
                                     style={blob.width && blob.height
                                         ? { aspectRatio: `${blob.width} / ${blob.height}`, width: blob.width }
                                         : undefined}
-                                    className={cn('max-w-full rounded-lg border border-border', blob.width && blob.height && 'bg-muted')}
+                                    className={cn('max-w-full rounded-md shadow-lg ring-1 ring-border', blob.width && blob.height && 'bg-muted')}
                                 />
-                            ) : (
-                                <RowButton
-                                    type="button"
-                                    onClick={() => void download()}
-                                    className="flex max-w-sm items-center gap-3 p-4"
-                                >
-                                    <FileText className="size-8 shrink-0 text-muted-foreground" />
-                                    <span className="min-w-0">
-                                        <span className="block truncate text-base font-medium">{fileName}</span>
-                                        <span className="block text-sm text-muted-foreground">{blob.mime} · {formatBytes(blob.size)} · click to download</span>
-                                    </span>
-                                </RowButton>
-                            )}
-                        </div>
+                            </div>
+                        ) : (
+                            // A file with no viewer: its sheet, large, and the one thing to do with it.
+                            <div className="flex min-h-full flex-col items-center justify-center gap-4 p-10 text-center">
+                                <FileGlyph kind="file" path={path} size={96} />
+                                <span className="min-w-0">
+                                    <span className="block truncate text-base font-medium text-foreground">{fileName}</span>
+                                    <span className="block text-sm text-muted-foreground">{blob.mime} · {formatBytes(blob.size)}</span>
+                                </span>
+                                <Button variant="outline" size="sm" onClick={() => void download()}>
+                                    <Download /> Download
+                                </Button>
+                            </div>
+                        )
                     ) : asset ? (
-                        <div className="px-5 py-4 max-w-3xl">
+                        <div className="mx-auto w-full max-w-3xl px-8 py-10">
                             <RichMarkdownViewer
                                 content={renderedContent}
                                 onToggleTask={writable ? (i) => void toggleTask(i) : undefined}
@@ -977,25 +750,39 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
                             />
                         </div>
                     ) : (
-                        <div className="p-5 text-base text-muted-foreground">Loading…</div>
+                        <LoadingState align="center" />
                     )}
                 </div>
-                {historyOpen && asset && !draft && (
-                    <HistoryPanel
+                {detailsOpen && asset && !draft && (
+                    <DetailsPanel
                         org={org}
                         space={space}
                         assetId={assetId}
+                        asset={asset}
+                        path={path}
+                        {...(pinned ? { pinned } : {})}
                         memberNames={memberNames}
                         refreshTick={refreshTick}
                         currentVersion={asset.version}
-                        onClose={() => setHistoryOpen(false)}
                         onShowDiff={(from, to, restorable) => void showDiff(from, to, restorable)}
                         onRestore={setRestoreTarget}
                     />
                 )}
             </div>
+            {/* The keys that work here, as the Files page has them (2026-12-21, the prototype's footer). */}
+            {onOpenFolder && !compact && !draft && (
+                <PaneFooter>
+                    <KeyHints hints={[
+                        { keys: ['Esc'], label: 'Back to files' },
+                        ...(neighbours ? [{ keys: ['Left', 'Right'], label: 'Previous / next' }] : []),
+                        ...(canEdit ? [{ keys: ['E'], label: 'Edit' }] : []),
+                        { keys: ['I'], label: 'Details' },
+                    ]} />
+                    {neighbours && <span className="ml-auto shrink-0 tabular-nums">{neighbours.index} of {neighbours.total}</span>}
+                </PaneFooter>
+            )}
             <Dialog open={diffView !== null} onOpenChange={(open) => !open && setDiffView(null)}>
-                <DialogContent className="max-w-3xl">
+                <DialogContent size="3xl">
                     <DialogHeader>
                         <DialogTitle className="font-mono text-base">{diffView?.title}</DialogTitle>
                     </DialogHeader>
@@ -1075,15 +862,20 @@ function ConflictNotice({ conflict, memberNames, onUseCurrent, onRebase }: {
     )
 }
 
-function HistoryPanel({ org, space, assetId, memberNames, refreshTick, currentVersion, onClose, onShowDiff, onRestore }: {
+// The panel beside an open file (2026-12-21, the Files redesign in rowboat): what the file is, then
+// its history, newest first. A row opens that change's diff; an older one can be restored. It was a
+// History panel alone, behind a button; the details were a line in the bar.
+function DetailsPanel({ org, space, assetId, asset, path, pinned, memberNames, refreshTick, currentVersion, onShowDiff, onRestore }: {
     org: OrgWithSpaces
     space: spaces.Space
     assetId: string
+    asset: spaces.ReadAssetResult
+    path: string
+    pinned?: spaces.SpacesAssetEntry['pinned']
     memberNames: Map<string, string>
     refreshTick: number
     /** The head — rows at or above it have nothing to restore. */
     currentVersion: number
-    onClose: () => void
     onShowDiff: (from: number, to: number, restorable: number | null) => void
     onRestore: (version: number) => void
 }) {
@@ -1102,52 +894,112 @@ function HistoryPanel({ org, space, assetId, memberNames, refreshTick, currentVe
         }
     }, [org.id, space.id, assetId, refreshTick])
 
+    const kind = spaceFileKind({ path, ...(asset.blob ? { blob: asset.blob } : {}) })
+    const folder = folderOf(path)
+    const words = asset.blob ? 0 : splitFrontmatter(asset.content).body.split(/\s+/).filter(Boolean).length
+    const last = asset.recentHistory[0]
+    const created = changeSets.length > 0 ? changeSets[changeSets.length - 1] : null
+    const person = (memberId: string) => memberNames.get(memberId) ?? memberId
+    const fact = 'grid grid-cols-[5.5rem_minmax(0,1fr)] items-center gap-x-3'
     return (
-        <aside className="w-72 shrink-0 border-l border-border flex flex-col min-h-0">
-            <div className="flex items-center justify-between pl-3 pr-1.5 h-9 shrink-0">
-                <span className="text-sm text-muted-foreground flex items-center gap-1">
-                    History
-                </span>
-                <IconButton label="Close" size="sm" onClick={onClose}><X /></IconButton>
-            </div>
-            <div className="flex-1 overflow-y-auto">
-                {changeSets.map((cs) => (
-                    <div key={cs.id} className="group/histrow relative border-b border-border/50">
-                        <RowButton
-                            className="px-3 py-2"
+        <aside aria-label="Details" className="flex w-80 shrink-0 flex-col overflow-y-auto border-l border-border bg-sidebar max-lg:w-72">
+            <section className="border-b border-border px-5 pb-5 pt-4">
+                <div className="mb-3 text-xs font-medium text-muted-foreground">Details</div>
+                <dl className="flex flex-col gap-2.5 text-sm">
+                    <div className={fact}>
+                        <dt className="text-muted-foreground">Kind</dt>
+                        <dd className="flex min-w-0 items-center gap-2 text-foreground">
+                            <FileGlyph kind={kind} path={path} size={16} />
+                            <span className="truncate">{asset.blob && kind === 'file' ? asset.blob.mime : spaceFileKindLabel(kind)}</span>
+                        </dd>
+                    </div>
+                    <div className={fact}>
+                        <dt className="text-muted-foreground">Size</dt>
+                        <dd className="truncate tabular-nums text-foreground">
+                            {asset.blob
+                                ? `${formatBytes(asset.blob.size)}${asset.blob.width && asset.blob.height ? ` · ${asset.blob.width} × ${asset.blob.height}` : ''}`
+                                : `${words.toLocaleString()} ${words === 1 ? 'word' : 'words'}`}
+                        </dd>
+                    </div>
+                    <div className={fact}>
+                        <dt className="text-muted-foreground">Where</dt>
+                        <dd className="truncate text-foreground" title={path}>{folder || 'Files'}</dd>
+                    </div>
+                    {pinned && (
+                        <div className={fact}>
+                            <dt className="text-muted-foreground">Pinned</dt>
+                            <dd className="flex min-w-0 items-center gap-2 text-foreground">
+                                <MemberAvatar id={pinned.by.memberId} name={person(pinned.by.memberId)} size="sm" />
+                                <span className="truncate">{person(pinned.by.memberId)}</span>
+                            </dd>
+                        </div>
+                    )}
+                    {last && (
+                        <div className={fact}>
+                            <dt className="text-muted-foreground">Updated</dt>
+                            <dd className="flex min-w-0 items-center gap-2 text-foreground">
+                                <MemberAvatar id={last.attribution.memberId} name={person(last.attribution.memberId)} size="sm" />
+                                <span className="truncate">{formatFeedTime(last.committedAt)}</span>
+                            </dd>
+                        </div>
+                    )}
+                    {created && (
+                        <div className={fact}>
+                            <dt className="text-muted-foreground">Created</dt>
+                            <dd className="flex min-w-0 items-center gap-2 text-foreground">
+                                <MemberAvatar id={created.attribution.memberId} name={person(created.attribution.memberId)} size="sm" />
+                                <span className="truncate">{person(created.attribution.memberId)}</span>
+                            </dd>
+                        </div>
+                    )}
+                </dl>
+            </section>
+            <section aria-label="History" className="flex-1 px-2 pb-4 pt-4">
+                <div className="mb-1.5 flex items-baseline justify-between px-3 text-xs font-medium text-muted-foreground">
+                    <span>History</span>
+                    {changeSets.length > 0 && <span className="font-normal tabular-nums">{changeSets.length === 1 ? '1 change' : `${changeSets.length} changes`}</span>}
+                </div>
+                {/* A kit list (2026-12-10, "pages look the same"). */}
+                {changeSets.length > 0 && <List variant="plain" aria-label="History">{changeSets.map((cs, i) => (
+                    <ListRow key={cs.id} size="sm" className="items-start gap-2">
+                        <ListRowTarget
+                            className="flex min-w-0 flex-1 items-start gap-2.5"
                             onClick={() => onShowDiff(cs.baseVersion, cs.resultVersion, isRestorableChangeSet(cs, currentVersion) ? cs.resultVersion : null)}
                         >
-                            <div className="flex items-center gap-2 pr-14">
-                                <MemberAvatar id={cs.attribution.memberId} name={memberNames.get(cs.attribution.memberId) ?? cs.attribution.memberId} size="sm" />
-                                <div className="text-sm font-medium truncate">{attributionLabel(cs.attribution, memberNames)}</div>
-                            </div>
-                            {cs.op && (
-                                <div className="mt-1 pl-7 text-sm text-muted-foreground">
-                                    {cs.op === 'move' ? `moved from ${cs.movedFrom ?? '…'}` : cs.op === 'delete' ? 'deleted' : 'restored'}
-                                </div>
-                            )}
-                            {cs.reason && <div className="text-sm text-muted-foreground mt-1 pl-7">&ldquo;<MemberText text={cs.reason} />&rdquo;</div>}
-                            <div className="text-xs text-muted-foreground mt-1 pl-7 flex items-center gap-1">
-                                <Clock className="size-2.5" /> {formatFeedTime(cs.committedAt)} · v{cs.resultVersion}
-                            </div>
-                        </RowButton>
+                            <MemberAvatar id={cs.attribution.memberId} name={person(cs.attribution.memberId)} size="sm" className="mt-0.5" />
+                            <span className="min-w-0 flex-1">
+                                <span className="flex min-w-0 items-center gap-2">
+                                    <span className="truncate text-sm font-medium text-foreground">{attributionLabel(cs.attribution, memberNames)}</span>
+                                    {i === 0 && <Badge variant="outline" size="sm">Current</Badge>}
+                                </span>
+                                <div className="mt-0.5 text-xs tabular-nums text-muted-foreground">{formatFeedTime(cs.committedAt)} · v{cs.resultVersion}</div>
+                                {cs.op && (
+                                    <div className="mt-1 text-sm text-ink-secondary">
+                                        {cs.op === 'move' ? `moved from ${cs.movedFrom ?? '…'}` : cs.op === 'delete' ? 'deleted' : 'restored'}
+                                    </div>
+                                )}
+                                {cs.reason && <div className="mt-1 text-sm text-ink-secondary"><MemberText text={cs.reason} /></div>}
+                                {!cs.op && !cs.reason && cs.baseVersion === 0 && <div className="mt-1 text-sm text-ink-secondary">Created</div>}
+                            </span>
+                        </ListRowTarget>
                         {writable && isRestorableChangeSet(cs, currentVersion) && (
-                            <Button
-                                type="button"
-                                variant="ghost"
-                                size="xs"
-                                aria-label={`Restore to v${cs.resultVersion}`}
-                                tooltip={`Bring this file back to v${cs.resultVersion}`}
-                                onClick={() => onRestore(cs.resultVersion)}
-                                className="absolute right-1.5 top-1.5 opacity-0 focus-visible:opacity-100 group-hover/histrow:opacity-100"
-                            >
-                                <RotateCcw className="size-2.5" /> Restore
-                            </Button>
+                            <ListRowActions reveal>
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="xs"
+                                    aria-label={`Restore to v${cs.resultVersion}`}
+                                    tooltip={`Bring this file back to v${cs.resultVersion}`}
+                                    onClick={() => onRestore(cs.resultVersion)}
+                                >
+                                    <RotateCcw /> Restore
+                                </Button>
+                            </ListRowActions>
                         )}
-                    </div>
-                ))}
-                {changeSets.length === 0 && <EmptyState title="No history yet" />}
-            </div>
+                    </ListRow>
+                ))}</List>}
+                {changeSets.length === 0 && <EmptyState size="sm" title="No history yet" />}
+            </section>
         </aside>
     )
 }
@@ -1201,18 +1053,15 @@ export function RestoreVersionDialog({ orgId, spaceId, assetId, path, version, c
                 // Someone committed inside that window. Nothing was written;
                 // the dialog stays open so confirming again retries on the new head.
                 setHead(result.currentVersion)
-                toast(`${fileName} changed while restoring - it's now v${result.currentVersion}, try again`, 'error')
+                toast.error(`${fileName} changed while restoring - it's now v${result.currentVersion}, try again`)
                 return
             }
-            toast(
-                result.outcome === 'merged'
+            toast.success(result.outcome === 'merged'
                     ? `Restored v${version} with concurrent changes folded in - now v${result.version}`
-                    : `Restored v${version} - now v${result.version}`,
-                'success',
-            )
+                    : `Restored v${version} - now v${result.version}`)
             onClose()
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not restore', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not restore')
         } finally {
             setBusy(false)
         }
@@ -1220,7 +1069,7 @@ export function RestoreVersionDialog({ orgId, spaceId, assetId, path, version, c
 
     return (
         <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
-            <DialogContent className="max-w-sm">
+            <DialogContent size="sm">
                 <DialogHeader>
                     <DialogTitle className="break-words text-base">Restore “{fileName}” to v{version}?</DialogTitle>
                 </DialogHeader>
@@ -1230,7 +1079,7 @@ export function RestoreVersionDialog({ orgId, spaceId, assetId, path, version, c
                         v{head} stays in history, so you can come back to it the same way.
                     </p>
                     <div className="flex justify-end gap-2">
-                        <Button variant="ghost" size="sm" disabled={busy} onClick={onClose}>Cancel</Button>
+                        <Button variant="outline" size="sm" disabled={busy} onClick={onClose}>Cancel</Button>
                         <Button size="sm" disabled={busy} onClick={() => void confirm()}>
                             {busy ? <Spinner size="xs" className="mr-1" /> : <RotateCcw className="size-3 mr-1" />}
                             Restore v{version}
@@ -1262,21 +1111,21 @@ export function DeleteAssetDialog({ orgId, spaceId, entry, onClose, onDeleted }:
                 orgId, spaceId, assetId: entry.id, baseVersion: entry.version,
             })
             if (res.outcome === 'conflict') {
-                toast(`${entry.path} changed meanwhile — review and try again`, 'error')
+                toast.error(`${entry.path} changed meanwhile — review and try again`)
             } else {
-                toast(`Moved to Trash — restorable any time`, 'success')
+                toast.success(`Moved to Trash — restorable any time`)
                 onDeleted?.()
             }
             onClose()
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not delete', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not delete')
         } finally {
             setBusy(false)
         }
     }
     return (
         <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
-            <DialogContent className="max-w-sm">
+            <DialogContent size="sm">
                 <DialogHeader>
                     <DialogTitle className="break-words text-base">Move “{entry.path}” to Trash?</DialogTitle>
                 </DialogHeader>
@@ -1285,7 +1134,7 @@ export function DeleteAssetDialog({ orgId, spaceId, entry, onClose, onDeleted }:
                         This removes the file from Space files for everyone. You can restore it from Trash.
                     </p>
                     <div className="flex justify-end gap-2">
-                        <Button variant="ghost" size="sm" disabled={busy} onClick={onClose}>Cancel</Button>
+                        <Button variant="outline" size="sm" disabled={busy} onClick={onClose}>Cancel</Button>
                         <Button variant="destructive" size="sm" disabled={busy} onClick={() => void confirm()}>
                             {busy ? <Spinner size="xs" className="mr-1" /> : <Trash2 className="size-3 mr-1" />} Move to Trash
                         </Button>
@@ -1325,10 +1174,10 @@ export function TrashDialog({ org, space, onClose }: {
         setRestoring(entry.id)
         try {
             await invokeSpace('spaces:restoreAsset', { orgId: org.id, spaceId: space.id, assetId: entry.id })
-            toast(`Restored ${entry.path}`, 'success')
+            toast.success(`Restored ${entry.path}`)
             await load()
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not restore', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not restore')
         } finally {
             setRestoring(null)
         }
@@ -1336,12 +1185,12 @@ export function TrashDialog({ org, space, onClose }: {
 
     return (
         <Dialog open onOpenChange={(open) => !open && onClose()}>
-            <DialogContent className="max-w-md">
+            <DialogContent>
                 <DialogHeader>
                     <DialogTitle className="text-base flex items-center gap-1.5"><Trash2 className="size-3.5" /> Trash</DialogTitle>
                 </DialogHeader>
                 <div className="max-h-72 space-y-1 overflow-y-auto">
-                    {entries === null && <div className="py-2 text-sm text-muted-foreground">Loading…</div>}
+                    {entries === null && <LoadingState size="sm" />}
                     {entries?.length === 0 && <div className="py-2 text-sm text-muted-foreground">Nothing here — deleted files land in this list, restorable any time.</div>}
                     {entries?.map((e) => (
                         <Card key={e.id} size="none" className="flex items-center gap-2 px-2 py-1.5 text-sm">
@@ -1443,7 +1292,7 @@ export function UploadFilesDialog({ org, space, files, entries, defaultFolder, o
 
     return (
         <Dialog open onOpenChange={(open) => !open && !running && onClose()}>
-            <DialogContent className="max-w-md">
+            <DialogContent>
                 <DialogHeader>
                     <DialogTitle className="text-base">Upload to {space.name}</DialogTitle>
                 </DialogHeader>
@@ -1487,7 +1336,7 @@ export function UploadFilesDialog({ org, space, files, entries, defaultFolder, o
                     </div>
                     {fileSave.conflict && <FileConflictNotice conflict={fileSave.conflict} onChoose={fileSave.choose} />}
                     {!fileSave.conflict && <div className="flex justify-end gap-2">
-                        <Button variant="ghost" size="sm" disabled={running} onClick={onClose}>Cancel</Button>
+                        <Button variant="outline" size="sm" disabled={running} onClick={onClose}>Cancel</Button>
                         <Button size="sm" disabled={running || rows.length === 0} onClick={() => void upload()}>
                             {running ? <Spinner size="xs" className="mr-1" /> : <Upload className="size-3 mr-1" />}
                             Upload {rows.length === 1 ? '' : `${rows.length} files`}

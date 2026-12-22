@@ -25,18 +25,21 @@ import type { Spaces } from './spaces.js';
 const KIND_LABELS: Record<string, string> = {
   hermes: 'Hermes', codex: 'Codex', 'claude-code': 'Claude Code', openclaw: 'OpenClaw', custom: 'custom agent',
   cursor: 'Cursor', opencode: 'OpenCode', pi: 'Pi', 'muse-code': 'Muse Code', posthog: 'PostHog bot', cal: 'Cal.com bot', attio: 'Attio bot',
+  muse: 'Muse',
 };
 const CONNECTION_LABELS: Record<string, string> = {
   plugin: 'its Hermes plugin', contract: 'the agent contract', replicas: 'Replicas', agent37: 'Agent37', conductor: 'Conductor', maritime: 'Maritime',
-  posthog: 'PostHog', cal: 'Cal.com', attio: 'Attio',
+  posthog: 'PostHog', cal: 'Cal.com', attio: 'Attio', watch: 'its own checks',
 };
 const kindLabel = (kind: string) => KIND_LABELS[kind] ?? kind;
 
 /**
- * Platforms whose agent gets the Spaces tools only with its Rowboat key placed
+ * Platforms whose agent gets the Spaces tools only with a step its owner takes
  * there by hand (2026-12-02): Replicas's environment and Agent37's instance.
  * Rowboat-run and Maritime agents are configured on every turn, Conductor
- * workspaces get the key as variables, and a bot needs none.
+ * workspaces get the key as variables, and a bot needs none. Since 2026-12-10
+ * the Replicas step needs no key: its environment's MCP server uses workspace
+ * identity (connectors/replicas/identity.ts).
  */
 const KEY_BY_HAND: readonly string[] = ['replicas', 'agent37'];
 
@@ -52,7 +55,8 @@ export interface CompleteSetupInput {
 /** What the owner gives on a setup card, in a few words. */
 function setupNeeds(kind: string, connection: string | undefined): string {
   if (connection === undefined) return 'adds an Anthropic API key';
-  if (connection === 'plugin' || connection === 'contract') return 'connects it where it runs, with the key the card shows them once';
+  // A Muse (2026-12-17) is set up in Muse with its key, like a custom agent.
+  if (connection === 'plugin' || connection === 'contract' || connection === 'watch') return 'connects it where it runs, with the key the card shows them once';
   if (connection === 'agent37') return 'adds an Agent37 key and picks or creates its instance';
   if (connection === 'maritime') return 'adds a Maritime key and picks the agent';
   return `adds a ${CONNECTION_LABELS[connection] ?? connection} key`;
@@ -185,14 +189,27 @@ export class SuperAgents {
     return { status: 'done', agent, ...(keyMessageId ? { keyMessageId } : {}) };
   }
 
-  /** The new agent's Rowboat key, to its owner alone, with where it goes: best effort, since the agent exists either way and its page mints another. */
+  /** The new agent's setup step for its owner, with its Rowboat key to them alone where it needs one: best effort, since the agent exists either way and its page mints another. */
   private async handKey(ctx: ActorCtx, where: { spaceId: string; threadRootId: string }, superAgent: Member, agent: Member, connection: string, key: string): Promise<string | undefined> {
     const owner = await this.k.store.getMember(superAgent.ownerId!);
     const orgUrl = this.agents.orgUrl();
     if (!owner || !orgUrl) return undefined;
-    const place = connection === 'replicas' ? 'the Replicas environment it uses (MCPs, then Add server)' : 'its Agent37 instance’s harness config, then restart it';
+    const tag = mentionToken({ kind: 'member', id: owner.id, label: owner.displayName });
+    if (connection === 'replicas') {
+      // No key: the workspace's own token says which agent it is, so agents sharing an environment stay apart (2026-12-10).
+      const body = [
+        `${tag} To give ${agent.displayName} the Spaces tools, open the Replicas environment it uses, then Tools, Add MCP: name rowboat, URL ${orgUrl}/mcp, and under Advanced choose Workspace identity token with audience ${orgUrl}. No key is needed, and agents sharing the environment each act as themselves.`,
+        `For files, set ROWBOAT_URL to ${orgUrl} there too. The rowboat-spaces skill teaches it Spaces: ${SKILL_URL}`,
+      ].join('\n\n');
+      try {
+        return (await this.feed.postMessage(ctx, where.spaceId, { body, threadRoot: where.threadRootId, actingMode: 'direct' })).message.id;
+      } catch {
+        return undefined;
+      }
+    }
+    const place = 'its Agent37 instance’s harness config, then restart it';
     const body = [
-      `${mentionToken({ kind: 'member', id: owner.id, label: owner.displayName })} ${agent.displayName}’s Rowboat key is in this message, for you alone (ROWBOAT_AGENT_KEY).`,
+      `${tag} ${agent.displayName}’s Rowboat key is in this message, for you alone (ROWBOAT_AGENT_KEY).`,
       `To give it the Spaces tools, add an MCP server at ${orgUrl}/mcp with the header \`Authorization: Bearer <this key>\` in ${place}. For files, set ROWBOAT_URL to ${orgUrl} and ROWBOAT_AGENT_KEY to the key there too. The rowboat-spaces skill teaches it Spaces: ${SKILL_URL}`,
     ].join('\n\n');
     try {

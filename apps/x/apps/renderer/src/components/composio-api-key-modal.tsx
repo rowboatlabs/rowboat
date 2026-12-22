@@ -42,7 +42,7 @@ export function ComposioApiKeyModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md">
+      <DialogContent>
         <DialogHeader>
           <DialogTitle>Enter Composio API Key</DialogTitle>
           <DialogDescription>
@@ -78,7 +78,7 @@ export function ComposioApiKeyModal({
         </div>
         <div className="mt-4 flex justify-end gap-2">
           <Button
-            variant="ghost"
+            variant="outline"
             onClick={() => onOpenChange(false)}
             disabled={isSubmitting}
           >

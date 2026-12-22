@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react'
+import { useMemo, useSyncExternalStore } from 'react'
 import { spaces } from '@x/shared'
 import { subscribeSpacesFeed } from '@/lib/spaces-feed'
 import { invokeSpace } from '@/lib/spaces-invoke'
@@ -56,7 +56,11 @@ export function newerTask(a: Task, b: Task): Task {
     return b.threadRoot && !a.threadRoot ? b : a
 }
 
+/** Counts every change to the store, for readers that follow tasks of several spaces (`useLatestTasks`). */
+let version = 0
+
 function changed(orgId: string, spaceKeys: Iterable<string>): void {
+    version++
     for (const key of spaceKeys) listSnapshots.delete(key)
     refSnapshots.delete(orgId)
     for (const listener of listeners) listener()
@@ -150,6 +154,23 @@ export function useTask(orgId: string | undefined, task: Task): Task {
     return known ? newerTask(known, task) : task
 }
 
+/**
+ * A list of tasks read some time ago, each as the store has it now
+ * (2026-12-20, "common cal and tasks"): the Activity page's Tasks tab reads
+ * every space's tasks in one ask, and a task moved since, here or by anyone,
+ * must move on its board at once, not when the list is next read. The list
+ * says which tasks; the store says how each stands.
+ */
+export function useLatestTasks(orgId: string, tasks: readonly Task[]): Task[] {
+    const at = useSyncExternalStore(subscribe, () => version)
+    return useMemo(() => tasks.map((task) => {
+        const known = bySpace.get(keyOf(orgId, task.spaceId))?.get(task.id)
+        return known ? newerTask(known, task) : task
+        // `at` is the dependency that says the store changed.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }), [orgId, tasks, at])
+}
+
 /** What this reader knows of the tasks others name, across the org. */
 export function useTaskRefs(orgId: string | undefined): Ref[] {
     return useSyncExternalStore(subscribe, () => (orgId ? refSnapshot(orgId) : NO_REFS))
@@ -178,7 +199,7 @@ export const TASK_STATUSES = Object.keys(TASK_STATUS_LABEL) as spaces.TaskStatus
 
 export type TaskColumnId = 'open' | 'in_progress' | 'blocked' | 'in_review' | 'done'
 
-/** The Columns view, left to right. The two ends share the last column: both are work that is over. */
+/** The Board, left to right. The two ends share the last column: both are work that is over. */
 export const TASK_COLUMNS: ReadonlyArray<{ id: TaskColumnId; label: string; statuses: readonly spaces.TaskStatus[] }> = [
     { id: 'open', label: 'Open', statuses: ['open'] },
     { id: 'in_progress', label: 'In progress', statuses: ['in_progress'] },
@@ -252,6 +273,12 @@ export function waitsOnLine(task: Pick<Task, 'waitsOn'>, refs: readonly Ref[]): 
     if (titles.length === 0) return waiting.length === 1 ? 'Waits on a task you can’t see' : `Waits on ${waiting.length} tasks you can’t see`
     const more = waiting.length - 1
     return `Waits on: ${titles[0]}${more > 0 ? ` and ${more} more` : ''}`
+}
+
+/** Why a task is not moving, in one quiet line: the reason it is blocked, or what it waits on. Nothing when it is moving. */
+export function taskWhy(task: Task, refs: readonly Ref[]): string | null {
+    if (task.status === 'blocked' && task.blocked) return task.blocked
+    return spaces.taskIsLive(task.status) ? waitsOnLine(task, refs) : null
 }
 
 const pad = (n: number): string => String(n).padStart(2, '0')

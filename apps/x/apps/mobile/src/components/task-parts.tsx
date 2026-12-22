@@ -1,9 +1,10 @@
 import * as Haptics from 'expo-haptics';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Alert, Linking, Pressable, Text, View } from 'react-native';
 import { taskIsLive, type Member, type Task, type TaskRefInfo, type TaskStatus } from '@rowboat/spaces-protocol';
 
 import { Avatar } from '@/components/avatar';
+import { isAgentFace } from '@/lib/spaces/member-faces';
 import { ChatMarkdown } from '@/components/markdown';
 import { Image } from '@/components/sf-image';
 import type { SpacesClient } from '@/lib/spaces/client';
@@ -74,7 +75,7 @@ export function TaskAssignee({ memberId, members, size = 20 }: { memberId: strin
   const name = member ? memberLabel(member) : 'Unknown member';
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 }}>
-      <Avatar id={memberId} name={name} size={size} url={member?.avatarUrl} />
+      <Avatar id={memberId} name={name} size={size} url={member?.avatarUrl} agent={isAgentFace(member)} />
       <Text numberOfLines={1} style={{ ...type.caption, color: colors.secondaryLabel, flexShrink: 1 }}>{name}</Text>
       {member?.kind === 'agent' ? <Text style={{ fontSize: 11, color: colors.tertiaryLabel }}>Agent</Text> : null}
     </View>
@@ -165,7 +166,8 @@ function TakeButton({ onPress, busy }: { onPress: () => void; busy: boolean }) {
  */
 export function useTakeTask(client: SpacesClient, org: string, members: ReadonlyMap<string, Member>): { take: (task: Task) => void; taking: string | null } {
   const [taking, setTaking] = useState<string | null>(null);
-  const take = (task: Task) => {
+  // Stable while nothing it reads changes, so a chat's task cards stay memoized (2026-12-20, #1449).
+  const take = useCallback((task: Task) => {
     if (taking) return;
     setTaking(task.id);
     takeTask(client, org, task)
@@ -176,7 +178,7 @@ export function useTakeTask(client: SpacesClient, org: string, members: Readonly
       })
       .catch((err) => Alert.alert("Couldn't take the task", friendlyError(err, "You're offline. Try again when you're back online.")))
       .finally(() => setTaking(null));
-  };
+  }, [client, org, members, taking]);
   return { take, taking };
 }
 

@@ -107,7 +107,7 @@ export function FileConflictNotice({ conflict, onChoose }: { conflict: Conflict;
             <div className="flex flex-wrap gap-2">
                 <Button size="sm" onClick={() => onChoose('keep')}>Keep both</Button>
                 <Button size="sm" variant="outline" onClick={() => onChoose('replace')}>Replace</Button>
-                <Button size="sm" variant="ghost" onClick={() => onChoose('cancel')}>Cancel</Button>
+                <Button size="sm" variant="outline" onClick={() => onChoose('cancel')}>Cancel</Button>
             </div>
         </Card>
     )

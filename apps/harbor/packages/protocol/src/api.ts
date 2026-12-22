@@ -16,7 +16,8 @@ import {
 import { CalendarEntryPatch, CalendarOccurrence, NewCalendarEntry } from './calendar.js';
 import { NewTask, TaskPatch, TaskRefInfo } from './task.js';
 import { ApplyChart, ProposeChart, SetAutonomy } from './chart.js';
-import { ActingMode, CalendarEntry, CalendarEntryId, Chart, ChartProposal, PositionId, TeamId, Task, TaskId, TaskStatus, AgentCredential, AgentHook, AgentKey, AgentKeySecret, AgentListing, Attribution, InvitePolicy, Member, MemberRole, Membership, Message, OrgSettings, SecretName, SessionMark, ReactionEmoji, Space, SpaceKind, SpaceVisibility, SuperAgent, PlatformInstance, Topic, UpdateAgentProfile, UpdateProfile,
+import { Reporting, SetReportsTo } from './reporting.js';
+import { ActingMode, CalendarEntry, CalendarEntryId, Chart, ChartProposal, PositionId, TeamId, Task, TaskId, TaskStatus, AgentCredential, AgentHook, AgentSignal, SignalNote, AgentKey, AgentKeySecret, AgentListing, Attribution, InvitePolicy, Member, MemberRole, Membership, Message, OrgModel, OrgModelKey, OrgSettings, SecretName, SessionMark, ReactionEmoji, Space, SpaceKind, SpaceVisibility, SuperAgent, PlatformInstance, Topic, UpdateAgentProfile, UpdateProfile,
   AgentHosting,
   HostingEnvVar,
   HostingConsole,
@@ -396,6 +397,41 @@ export const routes = {
     response: z.object({ settings: OrgSettings }),
   },
   /**
+   * The org's own model key (2026-12-20), admins only: absent until one is
+   * set. Never the key, only its last characters.
+   */
+  getOrgModelKey: {
+    method: 'GET',
+    path: '/v1/org/model-key',
+    response: z.object({ modelKey: OrgModelKey.optional() }),
+  },
+  /**
+   * Set the org's OpenRouter key, or the model its space agents run on, or
+   * both; admins only. A `key` is checked with OpenRouter before it is kept.
+   * With no `model`, a new key gets one chosen from what it reaches. A
+   * `model` must be one the key reaches that can call tools. A secret, so
+   * render face only (CONTRACT.md, secrets).
+   */
+  setOrgModelKey: {
+    method: 'PUT',
+    path: '/v1/org/model-key',
+    request: z.object({ key: z.string().trim().min(1).max(512).optional(), model: z.string().trim().min(1).max(200).optional() })
+      .refine((v) => v.key !== undefined || v.model !== undefined, 'a key or a model is required'),
+    response: z.object({ modelKey: OrgModelKey }),
+  },
+  /** Forget the org's key, admins only: its space agents run on Rowboat's gateway again. Idempotent. */
+  clearOrgModelKey: {
+    method: 'DELETE',
+    path: '/v1/org/model-key',
+    response: z.object({}),
+  },
+  /** The models the org's key reaches that can call tools, read from OpenRouter now; admins only. */
+  listOrgModels: {
+    method: 'GET',
+    path: '/v1/org/model-key/models',
+    response: z.object({ models: z.array(OrgModel) }),
+  },
+  /**
    * An avatar's or logo's bytes: a stream or a 302 to a short-lived presigned
    * URL, exactly as getBlob. Readable by every member of the org; hash-keyed,
    * so cacheable forever.
@@ -519,8 +555,8 @@ export const routes = {
        * An autonomous space (2026-12-02): its DRI, a team agent added as a
        * member, and the charter written to CHARTER.md. Left out, the space
        * is regular. Being made DRI starts no turn. With no `dri`, the
-       * space's own agent is turned on and is its DRI (Arjun, 2026-12-02):
-       * an org admin's act, as turning it on is (setSpaceAgent).
+       * space's own agent, made with it, is its DRI (Arjun, 2026-12-02): any
+       * person's act since 2026-12-20, as the new space's agent is theirs.
        */
       autonomous: z.object({ dri: MemberId.optional(), charter: z.string().trim().min(1).max(20_000).optional() }).optional(),
     }),
@@ -584,13 +620,15 @@ export const routes = {
    * agent is deleted like any managed agent; its messages keep their author.
    * An unchanged value is a no-op with no event; a change is
    * `space_agent_changed`. `name` names the agent when turning it on
-   * (default: the space's name plus "agent"); ignored otherwise.
+   * (default: the space's name plus "agent"); ignored otherwise. `homeOnly`
+   * (2026-12-19), with `enabled: true`, sets or clears `Space.agentHomeOnly`
+   * on an agent that is on or being turned on; left out, it is left as it is.
    */
   setSpaceAgent: {
     method: 'POST',
     path: '/v1/spaces/:spaceId/agent',
     params: z.object({ spaceId: SpaceId }),
-    request: z.object({ enabled: z.boolean(), name: z.string().max(128).optional(), actingMode: ActingMode, agentName: z.string().max(64).optional() }),
+    request: z.object({ enabled: z.boolean(), name: z.string().max(128).optional(), homeOnly: z.boolean().optional(), actingMode: ActingMode, agentName: z.string().max(64).optional() }),
     response: z.object({ space: Space }),
   },
   /**
@@ -1319,6 +1357,17 @@ export const routes = {
     response: z.object({ credential: AgentCredential }),
   },
   /**
+   * Test a platform agent's saved credential (2026-12-15, Grok Bot's Send
+   * test): its owner only. A Grok Bot's routine is woken with no work. 200
+   * when the far side took it; otherwise invalid_request saying what to fix.
+   */
+  testAgentCredential: {
+    method: 'POST',
+    path: '/v1/agents/:agentId/credential/test',
+    params: z.object({ agentId: MemberId }),
+    response: z.object({ ok: z.literal(true) }),
+  },
+  /**
    * Rename an agent (spec §4 Agent members, amended 2026-10-21): its owner
    * only, app only like the rest of an agent's settings. Folded to one line,
    * at least one character; the same name is a no-op. No event: rosters carry
@@ -1501,6 +1550,47 @@ export const routes = {
     response: z.object({ posted: z.boolean() }),
   },
   /**
+   * An agent's signal (2026-12-17, Muse): the public address it checks for
+   * work, made on first read. Its owner only, since the address is the
+   * secret; only an agent Harbor never calls (WATCH_CONNECTION) has one.
+   */
+  getAgentSignal: {
+    method: 'GET',
+    path: '/v1/agents/:agentId/signal',
+    params: z.object({ agentId: MemberId }),
+    response: z.object({ signal: AgentSignal }),
+  },
+  /** A new address for the signal, when the old one leaked: the old one stops working at once. Owner only. */
+  replaceAgentSignal: {
+    method: 'POST',
+    path: '/v1/agents/:agentId/signal/replace',
+    params: z.object({ agentId: MemberId }),
+    response: z.object({ signal: AgentSignal }),
+  },
+  /**
+   * Test the signal: the note says work waits until the agent next reads its
+   * work (list_my_invocations), which is recorded as the test's answer. Owner only.
+   */
+  testAgentSignal: {
+    method: 'POST',
+    path: '/v1/agents/:agentId/signal/test',
+    params: z.object({ agentId: MemberId }),
+    response: z.object({ signal: AgentSignal }),
+  },
+  /**
+   * The signal's public address (2026-12-17). Pre-auth: the token is the
+   * address. `since` is the cursor the last read gave; without it, no events
+   * and the current cursor. An unknown token is not_found; more than twenty
+   * reads a minute is rate_limited with Retry-After.
+   */
+  readSignal: {
+    method: 'GET',
+    path: '/v1/signals/:token', // pre-auth allowed
+    params: z.object({ token: z.string().min(1).max(128) }),
+    query: z.object({ since: z.string().max(64).optional() }),
+    response: SignalNote,
+  },
+  /**
    * A space's team (2026-12-09): who asked which agent for work there over
    * the last `days`, any reader of the space. Every invocation that was
    * delivered counts, a correction and an answer too; a refused one does
@@ -1627,6 +1717,19 @@ export const routes = {
     request: z.object({ role: MemberRole, actingMode: ActingMode, agentName: z.string().max(64).optional() }),
     response: z.object({ member: Member }),
   },
+  /**
+   * Make a person a guest, or a full member again (spec §4 Guests,
+   * 2026-12-10): admins only. An admin is demoted first; an agent is never a
+   * guest. The same value is a no-op. A new guest keeps the spaces they are
+   * in. The org's connections get an updated member frame.
+   */
+  setMemberGuest: {
+    method: 'POST',
+    path: '/v1/members/:memberId/guest',
+    params: z.object({ memberId: MemberId }),
+    request: z.object({ guest: z.boolean(), actingMode: ActingMode, agentName: z.string().max(64).optional() }),
+    response: z.object({ member: Member }),
+  },
   leaveSpace: {
     method: 'POST',
     path: '/v1/spaces/:spaceId/leave',
@@ -1730,6 +1833,25 @@ export const routes = {
       agentName: z.string().max(64).optional(),
     }),
     response: RestoreAssetResult, // occupied path = invalid_request ("move the current file first")
+  },
+  /**
+   * Pin a file to the top of the space's Files, or unpin it (2026-12-21). A
+   * property of the file, not a change to it: no version, no change-set; an
+   * `asset_pinned` event tells the space. Pinning what is already pinned is a
+   * no-op. Only live files can be pinned; deleting one keeps its pin for a
+   * restore.
+   */
+  pinAsset: {
+    method: 'POST',
+    path: '/v1/spaces/:spaceId/assets/pin',
+    params: z.object({ spaceId: SpaceId }),
+    request: z.object({
+      assetId: AssetId,
+      pinned: z.boolean(),
+      actingMode: ActingMode,
+      agentName: z.string().max(64).optional(),
+    }),
+    response: z.object({ assetId: AssetId, pinned: z.boolean() }),
   },
   readAsset: {
     method: 'GET',
@@ -2014,6 +2136,19 @@ export const routes = {
     response: z.object({ entries: z.array(CalendarEntry), occurrences: z.array(CalendarOccurrence) }),
   },
   /**
+   * One calendar of every space the member is in (2026-12-19, "common cal and
+   * tasks" in rowboat, Arjun: "calendar and tasks across all channels"):
+   * `listCalendarEntries` over all of them at once, each entry naming its
+   * space. Spaces they are in, direct messages included, and not archived
+   * ones: an open space they have not joined is not on it.
+   */
+  allCalendarEntries: {
+    method: 'GET',
+    path: '/v1/calendar',
+    query: z.object({ from: z.iso.datetime({ offset: true }), to: z.iso.datetime({ offset: true }) }),
+    response: z.object({ entries: z.array(CalendarEntry), occurrences: z.array(CalendarOccurrence) }),
+  },
+  /**
    * Put an entry on the space's calendar. Any member may, and may tag any
    * members of the space. Tagging someone other than yourself tells them:
    * Harbor posts the entry's card as you, mentioning them, as a new root, or
@@ -2140,6 +2275,22 @@ export const routes = {
     path: '/v1/tasks',
     response: z.object({ tasks: z.array(Task), refs: z.array(TaskRefInfo) }),
   },
+  /**
+   * Everyone's tasks that are still to be done (not done or cancelled), in
+   * every space the member is in, newest first, at most TASK_LIST_MAX
+   * (2026-12-19, "common cal and tasks" in rowboat): `myTasks` without the
+   * "mine". The same spaces as `allCalendarEntries`. With `finishedSince`
+   * (2026-12-20, Arjun in rowboat: the common Tasks tab should show what a
+   * channel's does, "not filtering for just what is not done") the tasks
+   * marked done or cancelled at or after that instant come too, so a board
+   * across spaces has its Done column without reading every task ever closed.
+   */
+  allTasks: {
+    method: 'GET',
+    path: '/v1/tasks/all',
+    query: z.object({ finishedSince: z.iso.datetime({ offset: true }).optional() }),
+    response: z.object({ tasks: z.array(Task), refs: z.array(TaskRefInfo) }),
+  },
   // --- autonomous spaces and the chart (2026-12-02, "autonomous channels") --------
   /**
    * Make a space autonomous with an agent as its DRI, give it another DRI,
@@ -2156,6 +2307,34 @@ export const routes = {
     params: z.object({ spaceId: SpaceId }),
     request: SetAutonomy,
     response: z.object({ space: Space }),
+  },
+  // --- spaces that report to spaces (2026-12-18, "channel agents joining other channels") ---
+  /**
+   * Name the space this one reports to, or (`spaceId: null`) report to none.
+   * An org admin's act, a person in both spaces: it lets the reporting
+   * space's own agent read the space reported to. While it is set, that
+   * agent is in the space reported to as a visitor, there to report and to
+   * answer; nothing joins the reporting space.
+   * `agent` picks the agent in the space reported to that reports go to; without it, that space's own agent. Refused for a DM,
+   * an archived space, and a loop. Setting what the space already has is a
+   * no-op with no event.
+   */
+  setReportsTo: {
+    method: 'PUT',
+    path: '/v1/spaces/:spaceId/reports-to',
+    params: z.object({ spaceId: SpaceId }),
+    request: SetReportsTo,
+    response: z.object({ space: Space }),
+  },
+  /**
+   * Who a space reports to and who reports to it, for any member of it. A
+   * space reported to that the reader cannot read is told by its id alone.
+   */
+  getReporting: {
+    method: 'GET',
+    path: '/v1/spaces/:spaceId/reporting',
+    params: z.object({ spaceId: SpaceId }),
+    response: Reporting,
   },
   // --- the org chart (2026-12-01, "pods, org charts and tasks" in rowboat; positions and teams 2026-12-02) ---
   /**
@@ -2478,6 +2657,27 @@ export const routes = {
     params: z.object({ spaceId: SpaceId }),
     query: z.object({
       q: z.string().min(1).max(512),
+      kinds: z
+        .string()
+        .transform((s) => s.split(','))
+        .pipe(z.array(SearchKind))
+        .optional(),
+      limit: z.coerce.number().int().positive().max(50).optional(),
+    }),
+    response: SearchResults,
+  },
+  /**
+   * The org's search (search.ts, 2026-12-10): the same query over every
+   * space and DM the caller is a member of here, each hit carrying its
+   * `spaceId`. `spaceId` narrows it to one space, the per-space route's answer
+   * (an open space the caller browses included).
+   */
+  searchOrg: {
+    method: 'GET',
+    path: '/v1/search',
+    query: z.object({
+      q: z.string().min(1).max(512),
+      spaceId: SpaceId.optional(),
       kinds: z
         .string()
         .transform((s) => s.split(','))

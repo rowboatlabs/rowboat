@@ -41,7 +41,7 @@ function ChannelRow({ channel, selected, notice, onToggle }: {
 }) {
     const Icon = channel.private ? LockKeyhole : Hash
     const dates = historyRange(channel.firstTimestamp, channel.lastTimestamp)
-    return <label className={`${channelColumns} group relative cursor-pointer px-3 py-2 transition-colors has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-ring sm:px-4 ${selected ? 'bg-[color-mix(in_srgb,var(--rowboat-link)_9%,transparent)]' : 'hover:bg-muted/40'}`}>
+    return <label className={`${channelColumns} group relative cursor-pointer px-3 py-2 transition-colors has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-ring sm:px-4 ${selected ? 'bg-[color-mix(in_srgb,var(--rowboat-link)_9%,transparent)]' : 'hover:bg-accent'}`}>
         <span className="flex min-w-0 items-center gap-2.5">
             <Checkbox className="shrink-0" aria-label={`Select ${channel.name}`} checked={selected} onChange={() => onToggle(channel.id)} />
             <span aria-hidden className="hidden size-8 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground sm:grid"><Icon className="size-4" /></span>
@@ -128,7 +128,7 @@ export function SlackImportDialog({ orgId, open, onOpenChange, onOpenSpace, sele
     onOpenSpace: (orgId: string, spaceId: string) => void
 }) {
     return <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="flex max-h-[calc(100dvh-1rem)] flex-col gap-2 overflow-hidden p-3 sm:max-w-4xl sm:p-5">
+        <DialogContent size="wide" className="flex max-h-[calc(100dvh-1rem)] flex-col gap-2 overflow-hidden p-3 sm:p-5">
             <DialogHeader><DialogTitle className="flex items-center gap-3"><Card asChild size="none" className="p-2"><span><SlackIcon className="size-5" /></span></Card>Import from Slack</DialogTitle><DialogDescription className="sr-only">Choose a Slack export and the channels to import.</DialogDescription></DialogHeader>
             <SlackImportPreviewPanel orgId={orgId} selectAll={selectAll} onFinish={() => onOpenChange(false)} onOpenSpace={spaceId => { onOpenChange(false); onOpenSpace(orgId, spaceId) }} />
         </DialogContent>

@@ -1,3 +1,5 @@
+import { DRAIN_ON_QUIT_CHANNELS } from '@x/shared/dist/email-quit-drain.js';
+import { emailQuitDrain, flushAcknowledged, reportHeld } from './email-quit-drain.js';
 import { createFilePreview, releaseFilePreview, releaseFilePreviews } from './file-previews.js';
 import { listProjects } from '@x/core/dist/projects/projects.js';
 import { ipcMain, BrowserWindow, shell, dialog, systemPreferences, desktopCapturer, app, powerSaveBlocker } from 'electron';
@@ -13,8 +15,7 @@ import { watcher as watcherCore, workspace } from '@x/core';
 import { WorkDir } from '@x/core/dist/config/config.js';
 import { workspace as workspaceShared } from '@x/shared';
 import * as mcpCore from '@x/core/dist/mcp/mcp.js';
-import * as runsCore from '@x/core/dist/runtime/legacy/runs.js';
-import { bus } from '@x/core/dist/runtime/legacy/bus.js';
+import { stopHeadlessAgent } from '@x/core/dist/runtime/assembly/headless-app.js';
 import { serviceBus } from '@x/core/dist/services/service_bus.js';
 import type { FSWatcher } from 'chokidar';
 import fs from 'node:fs/promises';
@@ -50,9 +51,9 @@ import {
   setShortcutCaptureActive,
 } from './quick-ask.js';
 import { screenPointerService } from './screen-pointer.js';
-import { RunEvent } from '@x/shared/dist/runs.js';
 import { ServiceEvent } from '@x/shared/dist/service-events.js';
 import type { SessionBusEvent } from '@x/shared/dist/sessions.js';
+import { HUDDLE_ROOM_VOICE_MODEL } from '@x/shared/dist/huddle.js';
 import { isDurableTurnEvent } from '@x/shared/dist/turns.js';
 import type { ISessions, EmitterSessionBus } from '@x/core/dist/runtime/sessions/index.js';
 import type { ITurnEventBus } from '@x/core/dist/runtime/turns/event-hub.js';
@@ -105,7 +106,7 @@ import { notifyIfEnabled } from '@x/core/dist/application/notification/notifier.
 import { consumePendingToggleMeetingNotes, setTrayRecordingState } from './tray.js';
 import { setMenuRecordingState } from './menu.js';
 import { closeMeetingPopup, getMeetingPopupPayload, handleMeetingPopupAction } from './meeting-popup.js';
-import { getHuddlePayload, huddlePosted, openHuddleThread, openHuddleWindow, setHuddleExpanded, setHuddleLayout } from './huddle-window.js';
+import { getHuddlePayload, openHuddleThread, openHuddleWindow, setHuddleExpanded, setHuddleLayout } from './huddle-window.js';
 
 // Ambient meeting detection must ignore Rowboat's own mic use: meeting
 // capture and assistant voice/video calls both hold the mic. Either being
@@ -127,6 +128,7 @@ import * as appsIndexer from '@x/core/dist/apps/indexer.js';
 import * as appsServer from '@x/core/dist/apps/server.js';
 import * as appsAgents from '@x/core/dist/apps/agents.js';
 import { capture, isTelemetryOptedOut, setTelemetryOptedOut } from '@x/core/dist/analytics/posthog.js';
+import { loadSidebarSections, setSidebarSection } from '@x/core/dist/config/sidebar_sections.js';
 import { recordAppVersion, isVersionUpgrade } from '@x/core/dist/config/app_version.js';
 import { getUpdaterStatus, checkForUpdates, quitAndInstallUpdate } from './updater.js';
 import { setSpacesDockBadge } from './dock-badge.js';
@@ -159,7 +161,17 @@ import { summarizeMeeting } from '@x/core/dist/knowledge/summarize_meeting.js';
 import { getAccessToken } from '@x/core/dist/auth/tokens.js';
 import { getRowboatConfig } from '@x/core/dist/config/rowboat.js';
 import { runLiveNoteAgent } from '@x/core/dist/knowledge/live-note/runner.js';
-import { listImportantThreads, listEverythingElseThreads, saveMessageBodyHeight, setThreadImportance, setThreadCategory } from '@x/core/dist/knowledge/email/store.js';
+import { listImportantThreads, listEverythingElseThreads, listSnoozedThreads, listSplitThreadIds, listReminderThreads, saveMessageBodyHeight, setThreadImportance, setThreadCategory } from '@x/core/dist/knowledge/email/store.js';
+import { snoozeThread, unsnoozeThread } from '@x/core/dist/knowledge/email/snooze.js';
+import { muteThread, unmuteThread, listMutedThreadIds, listMutedThreads } from '@x/core/dist/knowledge/email/mute.js';
+import { unsubscribeFromThread } from '@x/core/dist/knowledge/email/unsubscribe.js';
+import { remindOnThread, clearReminder } from '@x/core/dist/knowledge/email/reminders.js';
+import { listSnippets, saveSnippet, deleteSnippet } from '@x/core/dist/knowledge/email/snippets.js';
+import { listVips, setVip } from '@x/core/dist/knowledge/email/vip.js';
+import { listSplits, saveSplit, deleteSplit, setSplits } from '@x/core/dist/knowledge/email/splits.js';
+import { sendOrQueueLive, listOutbox, outboxItemInfo, retryOutboxItem, cancelOutboxItem, editOutboxItem, drainOutboxNow } from '@x/core/dist/knowledge/email/outbox.js';
+import { scheduleSend, listScheduledSends, cancelScheduledSend, retryScheduledSend } from '@x/core/dist/knowledge/email/scheduled.js';
+import { getActiveEmailProviderId } from '@x/core/dist/knowledge/email/active-provider.js';
 import { triggerEmailSync, sendThreadReply, saveThreadDraft, deleteThreadDraft, listDraftThreads, searchThreads, archiveThread, archiveCategoryThreads, trashThread, markThreadRead, downloadAttachment, getAccountEmail, getAccountName, getConnectionStatus as getEmailConnectionStatus, searchSentContacts, warmSentContacts } from '@x/core/dist/knowledge/email/dispatcher.js';
 import { loadEmailInstructions, saveEmailInstructions } from '@x/core/dist/knowledge/email_instructions.js';
 import { getEmailLabels, syncCustomLabelsFromInstructions } from '@x/core/dist/knowledge/email_labels.js';
@@ -407,7 +419,9 @@ export function registerIpcHandlers(handlers: InvokeHandlers) {
       const args = ipc.validateRequest(channel, rawArgs);
 
       // Call handler (or the migrated channel's HTTP twin)
-      const result = forwarded ? await forwardRpc(channel, args) : await handler(event, args);
+      const call = forwarded ? forwardRpc(channel, args) : Promise.resolve(handler(event, args));
+      // A quit waits for held triage actions to reach the mailbox (2026-12-21, flush on quit).
+      const result = await (DRAIN_ON_QUIT_CHANNELS.has(channel) ? emailQuitDrain.track(call) : call);
 
       // Validate response payload
       return ipc.validateResponse(channel, result);
@@ -603,10 +617,6 @@ export function broadcastReload(): void {
   }
 }
 
-function emitRunEvent(event: z.infer<typeof RunEvent>): void {
-  broadcastToWindows('runs:events', event);
-}
-
 function emitServiceEvent(event: z.infer<typeof ServiceEvent>): void {
   broadcastToWindows('services:events', event);
 }
@@ -664,16 +674,6 @@ export function startHomeThreadsWatcher(): void {
   tracker.start();
   homeThreadsWatcher = tracker.onChange(() => {
     broadcastToWindows('home:threadsChanged', {});
-  });
-}
-
-let runsWatcher: (() => void) | null = null;
-export async function startRunsWatcher(): Promise<void> {
-  if (runsWatcher) {
-    return;
-  }
-  runsWatcher = await bus.subscribe('*', async (event) => {
-    emitRunEvent(event);
   });
 }
 
@@ -817,13 +817,6 @@ export function startTodoWatcher(): void {
   });
 }
 
-export function stopRunsWatcher(): void {
-  if (runsWatcher) {
-    runsWatcher();
-    runsWatcher = null;
-  }
-}
-
 export function stopServicesWatcher(): void {
   if (servicesWatcher) {
     servicesWatcher();
@@ -917,6 +910,17 @@ export function setupIpcHandlers() {
     'app:setTelemetrySettings': async (_event, args) => {
       setTelemetryOptedOut(args.optOut);
       return { success: true as const };
+    },
+    'app:getSidebarSections': async () => {
+      return loadSidebarSections();
+    },
+    'app:setSidebarSection': async (_event, args) => {
+      const sections = setSidebarSection(args.section, args.enabled);
+      // Turning Email on starts indexing now, not at the next 30s tick. (In
+      // child-server mode the sync loop lives in the child and picks the
+      // setting up on its next tick.)
+      if (args.section === 'email' && args.enabled) void triggerEmailSync().catch(() => {});
+      return sections;
     },
     'meeting:setRecordingState': async (_event, args) => {
       setTrayRecordingState(args.recording);
@@ -1192,10 +1196,6 @@ export function setupIpcHandlers() {
       endLiveSession(args.sessionId);
       return {};
     },
-    'huddle:posted': async (_event, args) => {
-      huddlePosted(args);
-      return {};
-    },
     'huddle:openThread': async (_event, args) => {
       openHuddleThread(args);
       return {};
@@ -1275,7 +1275,7 @@ export function setupIpcHandlers() {
       // resolve inside the workspace boundary, and this throws if it does not.
       const sourcePath = workspace.resolveWorkspacePath(args.path);
       const win = BrowserWindow.fromWebContents(event.sender);
-      const options = { defaultPath: path.basename(sourcePath) };
+      const options = { defaultPath: args.name ? path.basename(args.name) : path.basename(sourcePath) };
       // Electron rejects an explicit null window, so use the modeless overload
       // when the sender has none rather than passing one through.
       const result = win
@@ -1292,6 +1292,41 @@ export function setupIpcHandlers() {
         const message = err instanceof Error ? err.message : 'Failed to export a copy';
         return { saved: false, error: message };
       }
+    },
+    'workspace:exportCopies': async (event, args) => {
+      // Resolve every source first, so one outside the workspace fails the
+      // whole request before a folder is even asked for.
+      const sources = args.files.map((f) => ({ src: workspace.resolveWorkspacePath(f.path), name: path.basename(f.name) }));
+      const win = BrowserWindow.fromWebContents(event.sender);
+      const options: Electron.OpenDialogOptions = {
+        title: args.title ?? 'Save to folder',
+        defaultPath: app.getPath('downloads'),
+        buttonLabel: 'Save here',
+        properties: ['openDirectory', 'createDirectory'],
+      };
+      const result = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
+      const dir = result.filePaths[0];
+      if (result.canceled || !dir) return { saved: 0, errors: [] };
+      let saved = 0;
+      const errors: string[] = [];
+      const taken = new Set<string>();
+      for (const { src, name } of sources) {
+        // A folder picker confirms no overwrite, so a taken name gets " (n)".
+        const ext = path.extname(name);
+        const stem = name.slice(0, name.length - ext.length) || name;
+        let candidate = name;
+        for (let n = 2; taken.has(candidate) || await fs.access(path.join(dir, candidate)).then(() => true, () => false); n++) {
+          candidate = `${stem} (${n})${ext}`;
+        }
+        taken.add(candidate);
+        try {
+          await fs.copyFile(src, path.join(dir, candidate));
+          saved++;
+        } catch (err) {
+          errors.push(`${name}: ${err instanceof Error ? err.message : String(err)}`);
+        }
+      }
+      return { saved, dest: dir, errors };
     },
     'deck:generateOutline': async (_event, args) => {
       try {
@@ -1395,6 +1430,115 @@ export function setupIpcHandlers() {
     'gmail:trashThread': async (_event, args) => {
       return trashThread(args.threadId);
     },
+    'gmail:snoozeThread': async (_event, args) => {
+      return snoozeThread(args.threadId, args.until);
+    },
+    'gmail:unsnoozeThread': async (_event, args) => {
+      return unsnoozeThread(args.threadId);
+    },
+    'gmail:getSnoozed': async () => {
+      return { threads: listSnoozedThreads() };
+    },
+    'gmail:muteThread': async (_event, args) => {
+      return muteThread(args.threadId);
+    },
+    'email:heldCount': async (event, args) => {
+      reportHeld(event.sender, args.count);
+      return {};
+    },
+    'email:pendingFlushed': async (_event, args) => {
+      flushAcknowledged(args.requestId);
+      return {};
+    },
+    'gmail:unmuteThread': async (_event, args) => {
+      return unmuteThread(args.threadId);
+    },
+    'gmail:getMutedIds': async () => {
+      return { threadIds: listMutedThreadIds() };
+    },
+    'gmail:getMuted': async () => {
+      return { threads: listMutedThreads() };
+    },
+    'gmail:unsubscribe': async (_event, args) => {
+      return unsubscribeFromThread(args.threadId, { send: sendThreadReply });
+    },
+    'gmail:setReminder': async (_event, args) => {
+      return remindOnThread(args.threadId, { remindAt: args.remindAt, trigger: args.trigger, thread: args.thread, sent: args.sent });
+    },
+    'gmail:clearReminder': async (_event, args) => {
+      return clearReminder(args.threadId, { onlyIfDue: args.onlyIfDue });
+    },
+    'gmail:getReminders': async () => {
+      return { threads: listReminderThreads() };
+    },
+    'gmail:getSnippets': async () => {
+      return { snippets: listSnippets() };
+    },
+    'gmail:saveSnippet': async (_event, args) => {
+      return saveSnippet(args);
+    },
+    'gmail:deleteSnippet': async (_event, args) => {
+      return deleteSnippet(args.id);
+    },
+    'gmail:getVips': async () => {
+      return { entries: listVips() };
+    },
+    'gmail:setVip': async (_event, args) => {
+      return setVip(args.entry, args.vip);
+    },
+    'gmail:getSplits': async () => {
+      return { splits: listSplits() };
+    },
+    'gmail:saveSplit': async (_event, args) => {
+      return saveSplit(args);
+    },
+    'gmail:deleteSplit': async (_event, args) => {
+      return deleteSplit(args.id);
+    },
+    'gmail:setSplits': async (_event, args) => {
+      return setSplits(args.splits);
+    },
+    'gmail:getSplitThreadIds': async (_event, args) => {
+      return { threadIds: listSplitThreadIds(args.id) };
+    },
+    'gmail:outboxSend': async (_event, args) => {
+      return sendOrQueueLive(args);
+    },
+    'gmail:getOutbox': async () => {
+      return { items: listOutbox().map(outboxItemInfo) };
+    },
+    'gmail:outboxRetry': async (_event, args) => {
+      const res = retryOutboxItem(args.queueId);
+      if (res.ok) void drainOutboxNow({ force: true });
+      return res;
+    },
+    'gmail:outboxCancel': async (_event, args) => {
+      return cancelOutboxItem(args.queueId);
+    },
+    'gmail:outboxEdit': async (_event, args) => {
+      const res = editOutboxItem(args.queueId);
+      return res.ok ? { ok: true, item: { queueId: res.item.queueId, payload: res.item.payload, draftId: res.item.draftId } } : res;
+    },
+    'gmail:outboxDrain': async (_event, args) => {
+      return drainOutboxNow({ force: args.force });
+    },
+    'gmail:scheduleSend': async (_event, args) => {
+      const result = scheduleSend({ ...args, provider: await getActiveEmailProviderId() });
+      return result.ok ? { ok: true, id: result.send.id } : result;
+    },
+    'gmail:getScheduled': async () => {
+      return {
+        sends: listScheduledSends().map((s) => ({
+          id: s.id, sendAt: s.sendAt, draftId: s.draftId, to: s.payload.to, subject: s.payload.subject, status: s.status, error: s.error,
+        })),
+      };
+    },
+    'gmail:cancelScheduled': async (_event, args) => {
+      return cancelScheduledSend(args.id);
+    },
+    'gmail:retryScheduled': async (_event, args) => {
+      return retryScheduledSend(args.id);
+    },
     'gmail:markThreadRead': async (_event, args) => {
       return markThreadRead(args.threadId, args.read);
     },
@@ -1427,40 +1571,9 @@ export function setupIpcHandlers() {
     'mcp:executeTool': async (_event, args) => {
       return { result: await mcpCore.executeTool(args.serverName, args.toolName, args.input) };
     },
-    'runs:create': async (_event, args) => {
-      return runsCore.createRun(args);
-    },
-    'runs:createMessage': async (_event, args) => {
-      return { messageId: await runsCore.createMessage(args.runId, args.message, args.voiceInput, args.voiceOutput, args.searchEnabled, args.middlePaneContext, args.codeMode, args.codeCwd, args.codePolicy) };
-    },
-    'runs:authorizePermission': async (_event, args) => {
-      await runsCore.authorizePermission(args.runId, args.authorization);
-      return { success: true };
-    },
     'codeRun:resolvePermission': async (_event, args) => {
       const registry = container.resolve<CodePermissionRegistry>('codePermissionRegistry');
       registry.resolve(args.requestId, args.decision);
-      return { success: true };
-    },
-    'runs:provideHumanInput': async (_event, args) => {
-      await runsCore.replyToHumanInputRequest(args.runId, args.reply);
-      return { success: true };
-    },
-    'runs:stop': async (_event, args) => {
-      await runsCore.stop(args.runId, args.force);
-      return { success: true };
-    },
-    'runs:fetch': async (_event, args) => {
-      return runsCore.fetchRun(args.runId);
-    },
-    'runs:list': async (_event, args) => {
-      return runsCore.listRuns(args.cursor);
-    },
-    'runs:listByWorkDir': async (_event, args) => {
-      return runsCore.listRunsByWorkDir(args.dir);
-    },
-    'runs:delete': async (_event, args) => {
-      await runsCore.deleteRun(args.runId);
       return { success: true };
     },
     // ── New runtime: sessions + turns ─────────────────────────
@@ -1602,35 +1715,6 @@ export function setupIpcHandlers() {
           }
         }
         await fs.writeFile(result.filePath, lines.join('\n') + '\n');
-        return { success: true };
-      } catch (err) {
-        const message = err instanceof Error ? err.message : 'Failed to download chat log';
-        return { success: false, error: message };
-      }
-    },
-    'runs:downloadLog': async (event, args) => {
-      const runFileName = `${args.runId}.jsonl`;
-      if (path.basename(runFileName) !== runFileName) {
-        return { success: false, error: 'Invalid run id' };
-      }
-
-      const sourcePath = path.join(WorkDir, 'runs', runFileName);
-      const win = BrowserWindow.fromWebContents(event.sender);
-      const result = await dialog.showSaveDialog(win!, {
-        defaultPath: `${runFileName}.log`,
-        filters: [
-          { name: 'Chat Log', extensions: ['log'] },
-          { name: 'JSONL', extensions: ['jsonl'] },
-          { name: 'All Files', extensions: ['*'] },
-        ],
-      });
-
-      if (result.canceled || !result.filePath) {
-        return { success: false };
-      }
-
-      try {
-        await fs.copyFile(sourcePath, result.filePath);
         return { success: true };
       } catch (err) {
         const message = err instanceof Error ? err.message : 'Failed to download chat log';
@@ -2726,10 +2810,10 @@ export function setupIpcHandlers() {
       return voice.getVoiceConfig();
     },
     'voice:synthesize': async (_event, args) => {
-      return voice.synthesizeSpeech(args.text);
+      return voice.synthesizeSpeech(args.text, args.voiceId ? { voiceId: args.voiceId, modelId: HUDDLE_ROOM_VOICE_MODEL } : undefined);
     },
     'voice:synthesizeStreamStart': async (event, args) => {
-      const { requestId, text, live } = args;
+      const { requestId, text, live, voiceId } = args;
       const sender = event.sender;
       const controller = new AbortController();
       activeTtsStreams.set(requestId, controller);
@@ -2748,7 +2832,7 @@ export function setupIpcHandlers() {
             }
           },
           controller.signal,
-          { live },
+          { live, ...(voiceId ? { voiceId, modelId: HUDDLE_ROOM_VOICE_MODEL } : {}) },
         )
         .then(() => {
           if (!sender.isDestroyed()) {
@@ -2917,7 +3001,9 @@ export function setupIpcHandlers() {
         if (!live?.lastRunId) {
           return { success: false, error: 'No active run for this note' };
         }
-        await runsCore.stop(live.lastRunId, false);
+        // A headless turn (2026-12-14): stopped by the runner that started it. The
+        // legacy runs stop this called aborted a key no turn registers, so it did nothing.
+        stopHeadlessAgent(live.lastRunId);
         return { success: true };
       } catch (err) {
         return { success: false, error: err instanceof Error ? err.message : String(err) };
@@ -3213,7 +3299,9 @@ export function setupIpcHandlers() {
         if (!task?.lastRunId) {
           return { success: false, error: 'No active run for this task' };
         }
-        await runsCore.stop(task.lastRunId, false);
+        // A headless turn (2026-12-14): stopped by the runner that started it. The
+        // legacy runs stop this called aborted a key no turn registers, so it did nothing.
+        stopHeadlessAgent(task.lastRunId);
         return { success: true };
       } catch (err) {
         return { success: false, error: err instanceof Error ? err.message : String(err) };

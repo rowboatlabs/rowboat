@@ -4,11 +4,11 @@ import type { spaces } from '@x/shared'
 import type { OrgWithSpaces } from '@/hooks/use-spaces'
 import { FileColumn, RestoreVersionDialog } from './files-tab'
 import { isRestorableChangeSet } from '@/lib/spaces-presentation'
+import { clearToasts, toastsShown } from '@/test/toast'
 
 vi.mock('@/components/markdown-editor', () => ({ MarkdownEditor: () => null }))
 vi.mock('@/components/rich-markdown-viewer', () => ({ RichMarkdownViewer: () => null }))
-const toasts: { message: string; kind: string }[] = []
-vi.mock('@/lib/toast', () => ({ toast: (message: string, kind: string) => { toasts.push({ message, kind }) } }))
+vi.mock('@/components/kit/toast', () => import('@/test/toast'))
 
 const org = { id: 'org', address: 'spaces.example.com' } as OrgWithSpaces
 const space = { id: '01ARZ3NDEKTSV4RRFFQ69G5FAV', name: 'Team' } as spaces.Space
@@ -40,7 +40,7 @@ let proposals: spaces.SpacesProposeInput[]
 let responses: unknown[]
 
 beforeEach(() => {
-    toasts.length = 0
+    clearToasts()
     versions = { 1: { content: 'first' }, 2: { content: 'second' }, 3: { content: 'third' } }
     history = [changeSet({ resultVersion: 3 }), changeSet({ resultVersion: 2 }), changeSet({ resultVersion: 1, baseVersion: 0 })]
     head = 3
@@ -103,7 +103,7 @@ describe('restoring from the history panel', () => {
                 onChanged={vi.fn()}
             />,
         )
-        fireEvent.click(await screen.findByRole('button', { name: /History/ }))
+        await screen.findByRole('complementary', { name: 'Details' })
         return screen.findByRole('button', { name: 'Restore to v2' })
     }
 
@@ -116,7 +116,7 @@ describe('restoring from the history panel', () => {
         // v2's content, proposed against the head — a new version, not a rewind.
         expect(proposals[0]).toMatchObject({ assetId: ASSET_ID, baseVersion: 3, newContent: 'second', reason: 'restore to v2' })
         expect(proposals[0]).not.toHaveProperty('assetPath')
-        await waitFor(() => expect(toasts.at(-1)).toEqual({ message: 'Restored v2 - now v4', kind: 'success' }))
+        await waitFor(() => expect(toastsShown().at(-1)).toEqual({ message: 'Restored v2 - now v4', kind: 'success' }))
     })
 
     it('leaves the head alone when the confirmation is cancelled', async () => {
@@ -135,7 +135,7 @@ describe('restoring from the history panel', () => {
         render(
             <FileColumn org={org} space={space} assetId={ASSET_ID} memberNames={new Map()} refreshTick={0} onChanged={vi.fn()} />,
         )
-        fireEvent.click(await screen.findByRole('button', { name: /History/ }))
+        await screen.findByRole('complementary', { name: 'Details' })
         // The row body opens the diff; the diff offers the same going-back action.
         fireEvent.click(await screen.findByText('v2', { exact: false, selector: 'div' }))
         const diff = await screen.findByRole('dialog')
@@ -144,12 +144,25 @@ describe('restoring from the history panel', () => {
         expect(await screen.findByRole('button', { name: 'Restore v2' })).toBeVisible()
     })
 
+    it('opens the details panel until it is closed, then keeps it closed for the next file', async () => {
+        const { unmount } = render(
+            <FileColumn org={org} space={space} assetId={ASSET_ID} memberNames={new Map()} refreshTick={0} onChanged={vi.fn()} />,
+        )
+        await screen.findByRole('complementary', { name: 'Details' })
+        fireEvent.click(screen.getByRole('button', { name: 'Hide details and history' }))
+        expect(screen.queryByRole('complementary', { name: 'Details' })).not.toBeInTheDocument()
+        unmount()
+        render(<FileColumn org={org} space={space} assetId={ASSET_ID} memberNames={new Map()} refreshTick={0} onChanged={vi.fn()} />)
+        fireEvent.click(await screen.findByRole('button', { name: 'Show details and history' }))
+        expect(await screen.findByRole('complementary', { name: 'Details' })).toBeInTheDocument()
+    })
+
     it('keeps an op change-set out of the diff’s restore action too', async () => {
         history = [changeSet({ resultVersion: 3 }), changeSet({ resultVersion: 2, baseVersion: 2, op: 'move', movedFrom: 'old.md' }), changeSet({ resultVersion: 1, baseVersion: 0 })]
         render(
             <FileColumn org={org} space={space} assetId={ASSET_ID} memberNames={new Map()} refreshTick={0} onChanged={vi.fn()} />,
         )
-        fireEvent.click(await screen.findByRole('button', { name: /History/ }))
+        await screen.findByRole('complementary', { name: 'Details' })
         fireEvent.click(await screen.findByText('moved from old.md'))
         const diff = await screen.findByRole('dialog')
         expect(within(diff).queryByRole('button', { name: /^Restore to v/ })).not.toBeInTheDocument()
@@ -198,8 +211,8 @@ describe('RestoreVersionDialog', () => {
         responses = [{ outcome: 'conflict', currentVersion: 7, currentContent: 'theirs', regions: [], recentHistory: [] }]
         const { confirm, onClose, onRestored } = open()
         confirm()
-        await waitFor(() => expect(toasts.at(-1)?.kind).toBe('error'))
-        expect(toasts.at(-1)?.message).toContain("it's now v7")
+        await waitFor(() => expect(toastsShown().at(-1)?.kind).toBe('error'))
+        expect(toastsShown().at(-1)?.message).toContain("it's now v7")
         expect(onClose).not.toHaveBeenCalled()
         // The pane underneath still refreshes — the file really did move on.
         expect(onRestored).toHaveBeenCalled()
@@ -216,14 +229,14 @@ describe('RestoreVersionDialog', () => {
         const { confirm, onClose } = open()
         confirm()
         await waitFor(() => expect(onClose).toHaveBeenCalled())
-        expect(toasts.at(-1)).toEqual({ message: 'Restored v2 with concurrent changes folded in - now v8', kind: 'success' })
+        expect(toastsShown().at(-1)).toEqual({ message: 'Restored v2 with concurrent changes folded in - now v8', kind: 'success' })
     })
 
     it('surfaces a failure and stays open for a retry', async () => {
         responses = [new Error('Connection lost')]
         const { confirm, onClose } = open()
         confirm()
-        await waitFor(() => expect(toasts.at(-1)).toEqual({ message: 'Connection lost', kind: 'error' }))
+        await waitFor(() => expect(toastsShown().at(-1)).toEqual({ message: 'Connection lost', kind: 'error' }))
         expect(onClose).not.toHaveBeenCalled()
         expect(screen.getByRole('button', { name: 'Restore v2' })).toBeEnabled()
     })

@@ -32,14 +32,15 @@ import { activityOf, failureOf } from '../common/agent-events.js';
 // as complete, and sends `chat.interrupted` before it (Codex) or after it
 // (Claude Code), so the stop this asked for is what says cancelled.
 //
-// Two limits, on purpose:
-// - Spaces tools inside Replicas: the owner adds our MCP server and the
-//   agent's key to the Replicas environment by hand (the Agents dialog shows
-//   how). MCP servers are per environment, so two Rowboat agents sharing one
-//   environment act as whichever key is there, and workspaces started outside
-//   Rowboat get the tools too. The fix is Replicas's workspace identity
-//   tokens, verified in Harbor and bound to the workspaces this connector
-//   created: https://docs.replicas.dev/features/workspaces/workspace-identity
+// One note and one limit:
+// - Spaces tools inside Replicas: the owner adds our MCP server to the
+//   Replicas environment by hand (the Agents dialog shows how). Since
+//   2026-12-10 it uses Replicas's workspace identity, not a key: Harbor
+//   (identity.ts) acts as the agent whose record here names the workspace, so
+//   agents sharing an environment each act as themselves, and workspaces
+//   started outside Rowboat get nothing. The record must name the workspace
+//   before its agent calls Spaces: it is saved as soon as Replicas answers
+//   the create, well before the workspace boots.
 // - One Harbor instance: two would both run this connector and could act on
 //   the same invocation. The ownership lease that fixes it is on the list in
 //   SPEC.md §4 "Running more than one instance".
@@ -635,6 +636,12 @@ export class ReplicasConnector implements RunningConnector {
       const work = backgroundWork(events, previous);
       if (work.tasks.length || work.awaitingReply) return work;
     }
+    // Done means the agent stopped, not that it answered (2026-12-21, Ramnique, "harness matrix" in rowboat).
+    // From 2026-12-10 a turn with no message from the agent in this space ended failed, to catch an
+    // environment whose Spaces tools were missing. That also failed an agent that did what it was asked
+    // without a message here: a reaction, or a chat started in another space. A quiet agent can't be told
+    // from a broken one in the turn itself, so chat fails a turn only on what Replicas or the coding agent
+    // reported (above). Whether the agent is set up right is a separate question from how a turn ended (spec §8).
     await this.env.service.updateInvocation(this.env.ctx, invocation.id, { state: 'done' });
   }
 

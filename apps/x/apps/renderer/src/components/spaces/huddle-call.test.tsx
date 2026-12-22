@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MotionGlobalConfig } from 'motion/react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -10,6 +10,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 const h = vi.hoisted(() => ({
     handlers: null as null | { onInterim: (t: string) => void; onUtterance: (t: string) => void; onStolen: () => void },
     spoken: [] as string[],
+    voices: [] as Array<string | undefined>,
     cancels: 0,
     clips: [] as string[],
     stopped: [] as string[],
@@ -26,7 +27,7 @@ const h = vi.hoisted(() => ({
     answer: Promise.resolve(''),
 }))
 
-vi.mock('@/lib/toast', () => ({ toast: vi.fn() }))
+vi.mock('@/components/kit/toast', () => import('@/test/toast'))
 vi.mock('@/lib/huddle-ask', () => ({
     // No warm-up unless a test gives one: the rest follow the questions' own thread.
     warmHuddleAgent: () => (h.warm ? h.warm() : Promise.reject(new Error('no warm-up'))),
@@ -51,7 +52,7 @@ vi.mock('@/hooks/useVoiceTTS', () => ({
         h.onItemStart = options.onItemStart
         return {
             state: h.ttsState,
-            speak: (t: string) => { h.spoken.push(t) },
+            speak: (t: string, voice?: string) => { h.spoken.push(t); h.voices.push(voice) },
             cancel: () => { h.cancels++ },
             speakUrl: (_url: string, t: string) => { h.clips.push(t) },
             getLevel: () => 0,
@@ -80,6 +81,7 @@ const invoke = vi.fn(async (channel: string, args?: unknown) => {
 beforeEach(() => {
     invoke.mockClear()
     h.spoken = []
+    h.voices = []
     h.cancels = 0
     h.ttsState = 'idle'
     h.asked = []
@@ -128,7 +130,7 @@ describe('HuddleCall', () => {
         expect(onHangUp).toHaveBeenCalledWith([
             { who: 'you', text: 'The thread pane flickers.' },
             { who: 'agent', text: 'Got it. Is that on web too?' },
-        ], [], [])
+        ], [])
     })
 
     it('counts down from 30 minutes while the call re-renders (2026-11-25: it was stuck)', async () => {
@@ -138,18 +140,21 @@ describe('HuddleCall', () => {
         await waitFor(() => expect(screen.getByLabelText(/^29:5[0-8] left$/)).toBeInTheDocument(), { timeout: 3500 })
     })
 
-    it('gives the tasks a panel of their own in full view, and the button goes back', async () => {
+    // 2026-12-20: the call lists what it started, in a row under the words and a panel in full view.
+    it('gives the list a panel of its own in full view, and the button puts it away', async () => {
         render(<HuddleCall orgId="org-1" agentId="A1" agentName="Atlas" briefing="" onHangUp={vi.fn()} />)
         await ready()
-        expect(screen.queryByRole('heading', { name: 'Tasks' })).toBeNull()
+        expect(screen.getByRole('button', { name: /Nothing started yet/, expanded: false })).toBeInTheDocument()
+        expect(screen.queryByRole('heading', { name: 'Started in this call' })).toBeNull()
         fireEvent.click(screen.getByRole('button', { name: 'Full view' }))
         expect(invoke).toHaveBeenCalledWith('huddle:setExpanded', { expanded: true })
 
         Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1440 })
         act(() => { window.dispatchEvent(new Event('resize')) })
-        expect(screen.getByRole('heading', { name: 'Tasks' })).toBeInTheDocument()
-        fireEvent.click(screen.getByRole('button', { name: 'No tasks yet' }))
-        await waitFor(() => expect(screen.queryByRole('heading', { name: 'Tasks' })).toBeNull())
+        expect(screen.getByRole('heading', { name: 'Started in this call' })).toBeInTheDocument()
+        expect(screen.getByText(/it shows here as it is started/)).toBeInTheDocument()
+        fireEvent.click(screen.getByRole('button', { name: 'Nothing started yet' }))
+        await waitFor(() => expect(screen.queryByRole('heading', { name: 'Started in this call' })).toBeNull())
         fireEvent.click(screen.getByRole('button', { name: 'Exit full view' }))
         expect(invoke).toHaveBeenCalledWith('huddle:setExpanded', { expanded: false })
     })
@@ -166,9 +171,6 @@ describe('HuddleCall', () => {
         expect(words().map((w) => w.className.includes('font-semibold'))).toEqual([false, true])
         act(() => h.handlers!.onInterim('and the icons'))
         expect(words().at(-1)!.textContent).toBe('You: and the icons')
-        // Over the open tasks, only what is being said now.
-        fireEvent.click(screen.getByRole('button', { name: /No tasks yet/ }))
-        expect(words().filter((w) => w.textContent !== 'You approve these after the call.').map((w) => w.textContent)).toEqual(['You: and the icons'])
     })
 
     it('says it is connecting until it can hear, so nobody talks to a call that isn’t listening (2026-11-30)', async () => {
@@ -300,7 +302,7 @@ describe('HuddleCall', () => {
             await act(async () => finish({ reply: 'The pane. It flickers.' }))
             expect(h.spoken).toEqual(['The pane.', 'It flickers.'])
             hangUp()
-            expect(onHangUp).toHaveBeenCalledWith([{ who: 'you', text: 'What broke?' }, { who: 'agent', text: 'The pane. It flickers.' }], [], [])
+            expect(onHangUp).toHaveBeenCalledWith([{ who: 'you', text: 'What broke?' }, { who: 'agent', text: 'The pane. It flickers.' }], [])
         })
 
         it('keeps the sentences it finished when talked over, and drops the rest of the turn', async () => {
@@ -389,7 +391,7 @@ describe('HuddleCall', () => {
             await pass(8000)
             expect(h.clips).toEqual(['Okay, let me see.', 'Just a second, I’m still with you.'])
             hangUp()
-            expect(onHangUp).toHaveBeenCalledWith([{ who: 'you', text: 'Why does the pane flicker?' }], [], [])
+            expect(onHangUp).toHaveBeenCalledWith([{ who: 'you', text: 'Why does the pane flicker?' }], [])
         })
 
         it('says nothing extra when the reply is quick', async () => {
@@ -537,7 +539,7 @@ describe('HuddleCall', () => {
     })
 
     describe('tools (2026-11-30)', () => {
-        const task = (id: string, title: string) => ({ id, kind: 'pr', title, detail: '', quote: 'do it', asked: true })
+        const posted = (id: string, what: string) => ({ id, type: 'did', tool: 'post_message', label: `Posted a message: ${what}`, quote: 'start a thread for that' })
         const begin = async (onHangUp = vi.fn()) => {
             render(<HuddleCall orgId="org-1" spaceId="S1" agentId="A1" agentName="Atlas" briefing="" onHangUp={onHangUp} />)
             await ready()
@@ -548,42 +550,65 @@ describe('HuddleCall', () => {
             await act(async () => {})
         }
 
-        it('keeps the list as the talker changes it, shows it, sends it each turn, and hands it over', async () => {
+        // 2026-12-19: what is asked for is done in the Space during the call. The call shows it where it
+        // happened and tells the next turn, so a request handed over twice is done once; it keeps no list.
+        it('shows what it did in the Space, tells the next turn, and hands over only the words', async () => {
             const onHangUp = vi.fn()
             await begin(onHangUp)
-            reply = 'Added.'
-            events = [{ id: 'e1', type: 'task_added', task: task('t1', 'Scroll the settings page') }, { id: 'e2', type: 'task_added', task: task('t2', 'Android icons') }]
-            await say('Make the settings page scroll and fix the icons.', 1)
-            expect(screen.getByText('Added: Scroll the settings page')).toBeInTheDocument()
-            expect(screen.getByText('2 tasks')).toBeInTheDocument()
+            reply = 'Started a thread in the channel.'
+            events = [posted('e1', 'Make the settings page scroll')]
+            await say('Start a thread for the settings page scroll.', 1)
+            expect(screen.getByText('Posted a message: Make the settings page scroll')).toBeInTheDocument()
             expect(turns()[0]).toMatchObject({ where: { orgId: 'org-1', spaceId: 'S1', agentId: 'A1' } })
+            expect(turns()[0]).not.toHaveProperty('done')
             expect(turns()[0]).not.toHaveProperty('tasks')
 
-            events = [{ id: 'e3', type: 'task_removed', taskId: 't2' }, { id: 'e4', type: 'task_edited', taskId: 't1', patch: { kind: 'issue' } }]
-            await say('Drop the icons, and make the other an issue.', 2)
-            expect((turns()[1] as unknown as { tasks: Array<{ id: string }> }).tasks.map((t) => t.id)).toEqual(['t1', 't2'])
-            expect(screen.getByText('Removed: Android icons')).toBeInTheDocument()
-            expect(screen.getByText('1 task')).toBeInTheDocument()
+            events = []
+            await say('And what else is open?', 2)
+            expect((turns()[1] as unknown as { done: unknown[] }).done).toEqual([{ tool: 'post_message', label: 'Posted a message: Make the settings page scroll', quote: 'start a thread for that' }])
             hangUp()
-            expect(onHangUp.mock.calls[0]![1]).toEqual([{ ...task('t1', 'Scroll the settings page'), kind: 'issue' }])
+            expect(onHangUp).toHaveBeenCalledTimes(1)
+            // The words, and what the call started, for the wrap-up (2026-12-21).
+            expect(onHangUp.mock.calls[0]![1]).toEqual(expect.any(Array))
+        })
+
+        // 2026-12-20 (Gagan: "i still want whatever task was added to show within the call just like we
+        // had before"): each task made and thread started is listed with who it went to, and opens. They
+        // are real already, so the list has nothing to approve, edit or remove.
+        it('lists the tasks made and threads started, with who each went to, and opens one', async () => {
+            await begin()
+            reply = 'Made the task and assigned it to Atlas.'
+            events = [
+                { ...posted('e1', 'Scroll the settings page'), tool: 'create_task', item: { kind: 'task', title: 'Scroll the settings page', to: 'Atlas', spaceId: 'S1', rootMessageId: 'CARD1' } },
+                { ...posted('e2', 'Look at the icons'), item: { kind: 'thread', title: 'Look at the icons', to: 'Scout', spaceId: 'S1', rootMessageId: 'M2' } },
+                { ...posted('e3', 'Icons too.') },
+            ]
+            await say('Make a task for the settings scroll and start a thread for Scout on the icons.', 1)
+            // A reply in a thread is shown where it happened, but is not on the list.
+            const row = screen.getByRole('button', { name: /2 started/ })
+            expect(row).toHaveTextContent('Look at the icons')
+            fireEvent.click(row)
+            const rows = screen.getAllByTestId('huddle-started')
+            expect(rows.map((r) => r.textContent)).toEqual(['Scroll the settings pageTask · assigned to AtlasOpen', 'Look at the iconsThread · for ScoutOpen'])
+            fireEvent.click(screen.getByRole('button', { name: 'Open: Scroll the settings page' }))
+            expect(invoke).toHaveBeenCalledWith('huddle:openThread', { orgId: 'org-1', spaceId: 'S1', rootMessageId: 'CARD1' })
+            expect(screen.queryByRole('checkbox')).toBeNull()
+            expect(screen.queryByRole('textbox')).toBeNull()
+            expect(screen.queryByRole('button', { name: /Remove|Approve/ })).toBeNull()
         })
 
         it('counts something that arrives live and again with the result once, and keeps it if the turn is taken back', async () => {
-            const onHangUp = vi.fn()
-            await begin(onHangUp)
+            await begin()
             let finish!: (r: { reply: string; events: unknown[] }) => void
             slow = new Promise((resolve) => { finish = resolve })
-            const added = { id: 'T:0', type: 'task_added', task: task('t1', 'Scroll the settings page') }
-            act(() => h.handlers!.onUtterance('Make the settings page scroll.'))
+            const did = posted('T:0', 'Make the settings page scroll')
+            act(() => h.handlers!.onUtterance('Start a thread for the settings page scroll.'))
             await waitFor(() => expect(turns()).toHaveLength(1))
-            act(() => h.tool!({ turnId: turns()[0]!.turnId, event: added }))
-            expect(screen.getByText('1 task')).toBeInTheDocument()
+            act(() => h.tool!({ turnId: turns()[0]!.turnId, event: did }))
+            expect(screen.getByText('Posted a message: Make the settings page scroll')).toBeInTheDocument()
             act(() => h.handlers!.onInterim('and also'))
-            await act(async () => finish({ reply: 'Added.', events: [added] }))
-            expect(screen.getByText('1 task')).toBeInTheDocument()
-            expect(screen.getAllByText('Added: Scroll the settings page')).toHaveLength(1)
-            hangUp()
-            expect(onHangUp.mock.calls[0]![1]).toHaveLength(1)
+            await act(async () => finish({ reply: 'Started.', events: [did] }))
+            expect(screen.getAllByText('Posted a message: Make the settings page scroll')).toHaveLength(1)
         })
 
         it('shows a lookup where it happened', async () => {
@@ -634,7 +659,7 @@ describe('HuddleCall', () => {
             await begin()
             await waitFor(() => expect(invoke.mock.calls.filter((c) => c[0] === 'huddle:clip')).toHaveLength(11))
             reply = ''
-            events = [{ id: 'e1', type: 'task_added', task: task('t1', 'Scroll') }]
+            events = [posted('e1', 'Scroll')]
             await say('Make it scroll.', 1)
             expect(h.clips).toHaveLength(1)
         })
@@ -660,9 +685,8 @@ describe('HuddleCall', () => {
         })
     })
 
-    describe('panel (2026-11-30)', () => {
-        const task = (id: string, title: string) => ({ id, kind: 'pr', title, detail: '', quote: 'do it', asked: true })
-        type Sent = { tasks?: Array<{ id: string; kind: string; title: string }>; dropped?: unknown; stopped?: unknown }
+    describe('checks and answers (2026-11-30)', () => {
+        type Sent = { stopped?: unknown }
         const sent = (n: number) => turns()[n] as unknown as Sent
         const begin = async (onHangUp = vi.fn()) => {
             render(<HuddleCall orgId="org-1" spaceId="S1" agentId="A1" agentName="Atlas" briefing="" onHangUp={onHangUp} />)
@@ -674,78 +698,6 @@ describe('HuddleCall', () => {
             await waitFor(() => expect(turns()).toHaveLength(n))
             await act(async () => {})
         }
-        const openPanel = () => fireEvent.click(screen.getByRole('button', { name: /tasks?( yet)?/, expanded: false }))
-
-        it('changes the list by hand; the talker and the review get it as changed', async () => {
-            const onHangUp = await begin()
-            reply = 'Added.'
-            events = [{ id: 'e1', type: 'task_added', task: task('t1', 'Scroll the settings page') }, { id: 'e2', type: 'task_added', task: task('t2', 'Android icons') }]
-            await say('Make the settings page scroll and fix the icons.', 1)
-            openPanel()
-            fireEvent.change(screen.getByRole('textbox', { name: 'Task 1 title' }), { target: { value: 'Scroll all settings' } })
-            fireEvent.click(screen.getByRole('button', { name: 'Task 1 kind: PR' }))
-            fireEvent.click(screen.getByRole('button', { name: 'Remove task 2' }))
-            const add = screen.getByRole('textbox', { name: 'Add a task' })
-            fireEvent.change(add, { target: { value: 'Dark mode logo' } })
-            fireEvent.keyDown(add, { key: 'Enter' })
-            expect(screen.getAllByTestId('huddle-live-task')).toHaveLength(2)
-            events = []
-            await say('What else.', 2)
-            expect(sent(1).tasks).toMatchObject([{ id: 't1', kind: 'issue', title: 'Scroll all settings' }, { title: 'Dark mode logo' }])
-            expect(sent(1).dropped).toEqual([{ title: 'Android icons', said: 1 }])
-            hangUp()
-            expect(onHangUp.mock.calls[0]![1].map((t: { title: string }) => t.title)).toEqual(['Scroll all settings', 'Dark mode logo'])
-            expect(onHangUp.mock.calls[0]![2]).toEqual(['Android icons'])
-        })
-
-        it('puts back a task taken off by voice or by hand', async () => {
-            const onHangUp = await begin()
-            reply = 'Okay.'
-            events = [{ id: 'e1', type: 'task_added', task: task('t1', 'Android icons') }]
-            await say('Fix the icons.', 1)
-            events = [{ id: 'e2', type: 'task_removed', taskId: 't1' }]
-            await say('Drop that.', 2)
-            openPanel()
-            fireEvent.click(screen.getByRole('button', { name: 'Put back: Android icons' }))
-            expect(screen.queryByRole('button', { name: /Put back/ })).toBeNull()
-            hangUp()
-            expect(onHangUp.mock.calls[0]![1]).toMatchObject([{ title: 'Android icons', quote: 'do it' }])
-            expect(onHangUp.mock.calls[0]![2]).toEqual([])
-        })
-
-        it('does not bring back by its late result a task just removed by hand', async () => {
-            const onHangUp = await begin()
-            let finish!: (r: { reply: string; events: unknown[] }) => void
-            slow = new Promise((resolve) => { finish = resolve })
-            const added = { id: 'T:0', type: 'task_added', task: task('t1', 'Android icons') }
-            act(() => h.handlers!.onUtterance('Fix the icons.'))
-            await waitFor(() => expect(turns()).toHaveLength(1))
-            act(() => h.tool!({ turnId: turns()[0]!.turnId, event: added }))
-            openPanel()
-            fireEvent.click(screen.getByRole('button', { name: 'Remove task 1' }))
-            await act(async () => finish({ reply: 'Added.', events: [added] }))
-            hangUp()
-            expect(onHangUp.mock.calls[0]![1]).toEqual([])
-        })
-
-        it('gives an emptied title back, and never tells the talker of a nameless task', async () => {
-            const onHangUp = await begin()
-            reply = 'Added.'
-            events = [{ id: 'e1', type: 'task_added', task: task('t1', 'Android icons') }]
-            await say('Fix the icons.', 1)
-            openPanel()
-            const title = screen.getByRole('textbox', { name: 'Task 1 title' })
-            fireEvent.focus(title)
-            fireEvent.change(title, { target: { value: '' } })
-            events = []
-            await say('And then.', 2)
-            expect(sent(1).tasks).toBeUndefined()
-            fireEvent.blur(title)
-            expect(title).toHaveValue('Android icons')
-            hangUp()
-            expect(onHangUp.mock.calls[0]![1]).toHaveLength(1)
-        })
-
         it('shows what the agent is doing, opens its thread, and stops it', async () => {
             h.answer = new Promise(() => {})
             await begin()
@@ -807,5 +759,75 @@ describe('HuddleCall', () => {
                 vi.useRealTimers()
             }
         })
+    })
+})
+
+// A group huddle as a room (2026-12-20): one reply is a script, each part in its agent's voice.
+describe('HuddleCall with a group', () => {
+    const team = [{ id: 'A1', name: 'ios-parity agent', about: 'iOS', mine: true }, { id: 'A2', name: 'mimi', about: 'design' }]
+    const onHangUp = vi.fn()
+    const call = () => <HuddleCall orgId="org-1" agentId="huddle-group" agentName="ios-parity agent and mimi" briefing="b" team={team} group onHangUp={onHangUp} />
+    /** The next sentence begins to sound. */
+    const sound = (text: string, view: { rerender: (ui: ReturnType<typeof call>) => void }) => {
+        h.ttsState = 'speaking'
+        act(() => h.onItemStart!(text))
+        view.rerender(call())
+    }
+    const tile = (name: RegExp) => screen.getByRole('button', { name })
+    beforeEach(() => { onHangUp.mockClear(); reply = '[mimi] Offline first. [ios-parity agent] Push taps come first, mimi.' })
+
+    it('gives each agent its own voice, and writes a line only once it is heard', async () => {
+        const view = render(call())
+        await ready()
+        act(() => h.handlers!.onUtterance('Can you two talk over what to add?'))
+        await waitFor(() => expect(h.spoken).toEqual(['Offline first.', 'Push taps come first, mimi.']))
+        expect(new Set(h.voices).size).toBe(2)
+        expect(h.voices).not.toContain(undefined)
+        expect(screen.queryByText('Offline first.')).toBeNull()
+
+        sound('Offline first.', view)
+        expect(screen.getByText('Offline first.')).toBeInTheDocument()
+        expect(screen.queryByText('Push taps come first, mimi.')).toBeNull()
+        expect(tile(/^mimi, speaking/)).toBeInTheDocument()
+        sound('Push taps come first, mimi.', view)
+        expect(tile(/^ios-parity agent, speaking/)).toBeInTheDocument()
+
+        hangUp()
+        expect(onHangUp.mock.calls[0]![0]).toEqual([
+            { who: 'you', text: 'Can you two talk over what to add?' },
+            { who: 'agent', text: 'Offline first.', speaker: { id: 'A2', name: 'mimi' } },
+            { who: 'agent', text: 'Push taps come first, mimi.', speaker: { id: 'A1', name: 'ios-parity agent' } },
+        ])
+    })
+
+    it('stops the back-and-forth when the person cuts in, and keeps none of what was not said', async () => {
+        const view = render(call())
+        await ready()
+        act(() => h.handlers!.onUtterance('Talk it over.'))
+        await waitFor(() => expect(h.spoken).toHaveLength(2))
+        sound('Offline first.', view)
+        reply = ''
+        act(() => h.handlers!.onInterim('hold on the login bug'))
+        expect(h.cancels).toBe(1)
+        hangUp()
+        expect(JSON.stringify(onHangUp.mock.calls[0]![0])).not.toContain('Push taps')
+    })
+
+    it('shows the person as themselves, and says when they are muted', async () => {
+        render(<HuddleCall orgId="org-1" agentId="huddle-group" agentName="both" briefing="b" team={team} group self={{ id: 'ME', name: 'Gagan Patel' }} onHangUp={onHangUp} />)
+        await ready()
+        expect(within(screen.getByRole('img', { name: 'You' })).getByTitle('Gagan Patel')).toHaveTextContent('GP')
+        fireEvent.click(screen.getByRole('button', { name: /mute/i }))
+        expect(screen.getByRole('img', { name: 'You, muted' })).toBeInTheDocument()
+    })
+
+    it('sends who they were last talking to, and a tap on a tile changes it', async () => {
+        reply = ''
+        render(call())
+        await ready()
+        fireEvent.click(tile(/^mimi/))
+        act(() => h.handlers!.onUtterance('What are you on?'))
+        await waitFor(() => expect(turns()).toHaveLength(1))
+        expect(turns()[0]).toMatchObject({ focus: 'A2', team })
     })
 })

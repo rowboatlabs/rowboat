@@ -7,7 +7,7 @@ import { Textarea } from '@/components/kit/textarea'
 import { MemberPicker } from '@/components/spaces/task-pickers'
 import { memberLabel } from '@/lib/spaces-direct'
 import { changeTask, reopenedStatus, type TaskChange } from '@/lib/spaces-tasks'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { Spinner } from '@/components/kit/page'
 
 // The changes to a task that need words (2026-12-01, "pods, org charts and
@@ -90,7 +90,7 @@ export function TaskActionDialog({ orgId, prompt, members, selfMemberId, onClose
 
     return (
         <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose() }}>
-            <DialogContent className="sm:max-w-md">
+            <DialogContent>
                 <DialogHeader>
                     <DialogTitle>{copy.title}</DialogTitle>
                     <DialogDescription>{copy.about}</DialogDescription>
@@ -131,7 +131,8 @@ export function TaskActionDialog({ orgId, prompt, members, selfMemberId, onClose
  */
 export function useTaskMoves({ orgId, members, selfMemberId, onRefused }: {
     orgId: string
-    members: readonly spaces.Member[]
+    /** Who a task can be handed to or reviewed by: its space's members. A function where the tasks are of several spaces (2026-12-20). */
+    members: readonly spaces.Member[] | ((task: Task) => readonly spaces.Member[])
     selfMemberId: string | undefined
     onRefused?: (message: string) => void
 }): { moveTo: (task: Task, status: spaces.TaskStatus) => void; ask: (kind: TaskPromptKind, task: Task) => void; write: (task: Task, change: TaskChange) => Promise<boolean>; dialog: ReactNode } {
@@ -143,7 +144,7 @@ export function useTaskMoves({ orgId, members, selfMemberId, onRefused }: {
         } catch (err) {
             const message = err instanceof Error ? err.message : 'Could not change the task'
             if (onRefused) onRefused(message)
-            else toast(message, 'error')
+            else toast.error(message)
             return false
         }
     }
@@ -160,7 +161,7 @@ export function useTaskMoves({ orgId, members, selfMemberId, onRefused }: {
     }
     return {
         moveTo, ask, write,
-        dialog: prompt ? <TaskActionDialog key={`${prompt.kind}/${prompt.task.id}`} orgId={orgId} prompt={prompt} members={members} selfMemberId={selfMemberId} onClose={() => setPrompt(null)} /> : null,
+        dialog: prompt ? <TaskActionDialog key={`${prompt.kind}/${prompt.task.id}`} orgId={orgId} prompt={prompt} members={typeof members === 'function' ? members(prompt.task) : members} selfMemberId={selfMemberId} onClose={() => setPrompt(null)} /> : null,
     }
 }
 

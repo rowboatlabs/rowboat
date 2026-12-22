@@ -9,7 +9,7 @@ import { useSpaceNav, useSpaceRefs } from '@/components/spaces/space-nav'
 import { useSpaceAccess } from '@/lib/spaces-access'
 import { getDraftSession, startDraft } from '@/lib/spaces-chart-draft'
 import { dismissChartProposal, useChartProposal } from '@/lib/spaces-chart-proposals'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { cn } from '@/lib/utils'
 
 // The card on a chart proposal's message (2026-12-01, "pods, org charts and
@@ -40,7 +40,7 @@ export function ChartProposalCard({ proposal: posted }: { proposal: spaces.Chart
         if (!refs?.orgId) return
         const current = getDraftSession(refs.orgId)
         // A draft with changes of its own is not thrown away for a card: the chart opens on it, and it is finished first.
-        if (current && current.history.ops.length > 0 && current.proposal?.id !== proposal.id) toast('You have a chart draft open: apply or discard it, then review this proposal.', 'info')
+        if (current && current.history.ops.length > 0 && current.proposal?.id !== proposal.id) toast('You have a chart draft open: apply or discard it, then review this proposal.')
         else if (current?.proposal?.id !== proposal.id) startDraft(refs.orgId, proposal.ops, proposal)
         nav?.onOpenChart?.()
     }
@@ -50,7 +50,7 @@ export function ChartProposalCard({ proposal: posted }: { proposal: spaces.Chart
         try {
             await dismissChartProposal(refs.orgId, proposal)
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not dismiss the proposal', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not dismiss the proposal')
         } finally {
             setBusy(false)
         }
@@ -61,11 +61,11 @@ export function ChartProposalCard({ proposal: posted }: { proposal: spaces.Chart
             <div className="flex items-start justify-between gap-3">
                 <div className="flex min-w-0 items-center gap-1.5 text-sm font-medium text-muted-foreground"><Network aria-hidden="true" className="size-3.5 shrink-0" />Proposed chart change</div>
                 <Badge data-proposal-state variant={proposal.state === 'applied' ? 'success' : 'outline'} size="lg" pill>
-                    {proposal.state === 'applied' ? <><Check aria-hidden="true" className="size-3" />Applied</> : proposal.state === 'dismissed' ? <><X aria-hidden="true" className="size-3" />Dismissed</> : <><span aria-hidden="true" className="size-1.5 rounded-full bg-[var(--stream-you-ink)]" />Open</>}
+                    {proposal.state === 'applied' ? <><Check aria-hidden="true" className="size-3" />Applied</> : proposal.state === 'dismissed' ? <><X aria-hidden="true" className="size-3" />Dismissed</> : <><span aria-hidden="true" className="size-1.5 rounded-full bg-warning" />Open</>}
                 </Badge>
             </div>
             <div data-proposal-summary className={cn('mt-1 text-base font-semibold leading-snug first-letter:uppercase', !open && 'text-muted-foreground')}>{spaces.describeChartOps(proposal.ops)}</div>
-            {proposal.note && <p className="mt-1.5 line-clamp-4 whitespace-pre-wrap text-sm leading-relaxed text-foreground/90 [overflow-wrap:anywhere]">{proposal.note}</p>}
+            {proposal.note && <p className="mt-1.5 line-clamp-4 whitespace-pre-wrap text-sm leading-relaxed text-foreground [overflow-wrap:anywhere]">{proposal.note}</p>}
             {open ? (
                 <>
                     <p className="mt-2 text-sm text-muted-foreground">Nothing on the chart changes until a person above these positions applies it.</p>

@@ -1,21 +1,23 @@
 import { useState, type ReactNode } from 'react'
-import { Archive, ArchiveRestore, Bot, ChevronDown, CircleCheck, Hash, Headphones, Link as LinkIcon, MessageSquare, MessageSquareOff, MessagesSquare, MoreHorizontal, Pencil, Timer, Users } from 'lucide-react'
+import { Archive, ArchiveRestore, Bot, ChevronDown, CircleCheck, Hash, Link as LinkIcon, MessageSquare, MessageSquareOff, MoreHorizontal, Pencil, Users } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from '@/components/kit/context-menu'
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/kit/dropdown-menu'
-import { Button, IconButton, RowButton } from '@/components/kit/button'
+import { Button, IconButton } from '@/components/kit/button'
 import { Input } from '@/components/kit/input'
+import { List, ListRow, ListRowActions, ListRowTarget } from '@/components/kit/list'
 import { MemberAvatar } from '@/components/spaces/atoms'
 import { ThreadStatusDot } from '@/components/spaces/session-status'
 import { isHuddleSession } from '@/lib/huddle-session'
+import { THREAD_KIND_ICON } from '@/lib/spaces-thread-kind'
 import { UnreadBadge } from '@/components/spaces/unread-badge'
 import { sessionArchiveLabel } from '@/lib/spaces-conventions'
 import { threadStatusLabel } from '@/lib/spaces-my-threads'
-import { formatFeedTime } from '@/lib/spaces-presentation'
+import { formatFeedTime, formatFullTimestamp } from '@/lib/spaces-presentation'
 import type { SpaceBadge } from '@/lib/spaces-read-state'
 import { cn } from '@/lib/utils'
 
-// The thread list both Threads pages draw (2026-11-06, "coding session:
+// The thread list a space's Threads tab draws; the rail's page drew it too until its threads became Activity's rows (2026-12-18). (2026-11-06, "coding session:
 // threads" in Main): a space's tab (everyone's threads there) and the rail's
 // page (yours in every space) differ only in which threads they are given, so
 // rows, menus and filters are one component and cannot drift apart.
@@ -67,7 +69,9 @@ export function ThreadList({ items, nameOf, actions, writable, pendingKey, selec
     inline?: boolean
 }) {
     const [renaming, setRenaming] = useState<{ key: string; title: string } | null>(null)
-    return <ul className="flex flex-col gap-0.5">
+    // The kit's plain list (2026-12-10, "pages look the same"): one hover and the
+    // selected look, where the row drew its own wash under the button's.
+    return <List variant="plain">
         {items.map((item) => {
             const { root, topic, title } = item
             const key = keyOf(item)
@@ -75,7 +79,7 @@ export function ThreadList({ items, nameOf, actions, writable, pendingKey, selec
             const archived = topic ? topic.archived : !!root?.archived
             const author = root ? nameOf(root.author.memberId) : null
             const replies = root?.replyCount ?? 0
-            const Icon = topic ? MessagesSquare : session ? (isHuddleSession(session) ? Headphones : Timer) : MessageSquare
+            const Icon = THREAD_KIND_ICON[topic ? 'named' : session ? (isHuddleSession(session) ? 'huddle' : 'session') : 'thread']
             const selected = selectedRootMessageId === item.rootMessageId
             const editing = renaming?.key === key
             const commit = async () => {
@@ -84,10 +88,10 @@ export function ThreadList({ items, nameOf, actions, writable, pendingKey, selec
                 await actions.onRename(item, next)
                 setRenaming(null)
             }
-            return <li key={key}><ContextMenu>
+            return <ContextMenu key={key}>
                 <ContextMenuTrigger asChild>
-                    <div className={cn('group relative flex items-center rounded-xl transition-colors hover:bg-accent/60 has-[[data-state=open]]:bg-accent/60', selected && 'bg-accent/60')}>
-                        {editing ? <form className="flex min-w-0 flex-1 items-center gap-2 px-3 py-2.5" onSubmit={(event) => {
+                    <ListRow size="lg" selected={selected} className={cn(editing && 'py-2.5')}>
+                        {editing ? <form className="flex min-w-0 flex-1 items-center gap-2" onSubmit={(event) => {
                             event.preventDefault()
                             void commit()
                         }}>
@@ -95,57 +99,76 @@ export function ThreadList({ items, nameOf, actions, writable, pendingKey, selec
                                 value={renaming.title} onChange={(event) => setRenaming({ key, title: event.target.value })}
                                 onKeyDown={(event) => { if (event.key === 'Escape') setRenaming(null) }} />
                             <Button type="submit" size="sm" disabled={pendingKey === key || !renaming.title.trim()}>Save</Button>
-                            <Button type="button" size="sm" variant="ghost" onClick={() => setRenaming(null)}>Cancel</Button>
-                        </form> : <RowButton type="button" className="flex min-w-0 flex-1 items-center gap-3 px-3 py-3 pr-12"
+                            <Button type="button" size="sm" variant="outline" onClick={() => setRenaming(null)}>Cancel</Button>
+                        </form> : <ListRowTarget className="flex min-w-0 flex-1 items-center gap-3"
                             aria-current={selected ? 'true' : undefined}
                             onMouseEnter={() => actions.onPrefetch?.(item)} onClick={() => actions.onOpen(item)}>
-                            <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
-                                <Icon className="size-4" />
+                            {/* Bare glyph, no tile (2026-12-10, Gagan in rowboat: the tile was noise), at the
+                                design language's row icon (18px, ink-secondary); the slot keeps titles aligned. */}
+                            <span className="flex size-9 shrink-0 items-center justify-center text-ink-secondary">
+                                <Icon className="size-4.5" />
                             </span>
                             <span className="min-w-0 flex-1">
                                 <span className={cn('block truncate text-base', item.badge.unread > 0 ? 'font-semibold text-foreground' : 'font-medium')}>{title}</span>{' '}
                                 <span className="mt-0.5 flex items-center gap-1.5 text-sm text-muted-foreground">
-                                    <span className="truncate">{item.spaceName ? `${item.spaceName} · ` : ''}{author ? `${author} · ` : ''}{replies} {replies === 1 ? 'reply' : 'replies'} · {formatFeedTime(item.activityAt)}</span>
-                                    {item.status && item.status !== 'idle' && !archived
+                                    <span className="truncate">{item.spaceName ? `${item.spaceName} · ` : ''}{author ? `${author} · ` : ''}{replies} {replies === 1 ? 'reply' : 'replies'}</span>
+                                    {/* The space keeps the accessible name readable now that the time no longer sits between. */}
+                                    {' '}{item.status && item.status !== 'idle' && !archived
                                         ? <span className="inline-flex shrink-0 items-center gap-1">· <ThreadStatusDot status={item.status} /> {threadStatusLabel(item.status)}</span>
-                                        : item.working && <span className="inline-flex shrink-0 items-center gap-1 text-[var(--stream-link)]"><Bot className="size-3.5" aria-hidden /> Rowboat is working</span>}
+                                        : item.working && <span className="inline-flex shrink-0 items-center gap-1 text-progress"><Bot className="size-3.5" aria-hidden /> Rowboat is working</span>}
                                 </span>
                             </span>
                             {item.people.length > 0 && <ParticipantStack ids={item.people} nameOf={nameOf} />}
+                            {/* The time on the right edge, as an inbox has it (2026-12-10): the column scans. */}
+                            {' '}<time dateTime={item.activityAt} title={formatFullTimestamp(item.activityAt)} className="w-28 shrink-0 whitespace-nowrap text-right text-sm tabular-nums text-muted-foreground">{formatFeedTime(item.activityAt)}</time>
                             <UnreadBadge badge={item.badge} direct={item.direct} />
-                        </RowButton>}
-                        {!editing && <DropdownMenu>
-                            <DropdownMenuTrigger asChild><IconButton type="button" label={`Options for ${title}`} size="lg" disabled={pendingKey === key}
-                                className="absolute right-2 top-1/2 -translate-y-1/2 opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100"><MoreHorizontal /></IconButton></DropdownMenuTrigger>
-                            <DropdownMenuContent align="end">
-                                <DropdownMenuItem onSelect={() => actions.onCopyLink(item)}><LinkIcon className="mr-2 size-3.5" />Copy link</DropdownMenuItem>
-                                {!topic && root && <>
-                                    <DropdownMenuSeparator />
-                                    {session && <DropdownMenuItem disabled={!writable} onSelect={() => setRenaming({ key, title })}><Pencil className="mr-2 size-3.5" />Rename</DropdownMenuItem>}
-                                    <DropdownMenuItem disabled={!writable} onSelect={() => actions.onArchive(item, !archived)}>
-                                        {archived ? <ArchiveRestore className="mr-2 size-3.5" /> : session ? <CircleCheck className="mr-2 size-3.5" /> : <Archive className="mr-2 size-3.5" />}{sessionArchiveLabel(root)}
-                                    </DropdownMenuItem>
-                                </>}
-                                {topic && <>
-                                    <DropdownMenuSeparator />
-                                    <DropdownMenuItem disabled={!writable} onSelect={() => setRenaming({ key, title })}><Pencil className="mr-2 size-3.5" />Rename</DropdownMenuItem>
-                                    <DropdownMenuItem disabled={!writable} onSelect={() => actions.onArchive(item, !topic.archived)}>
-                                        {topic.archived ? <ArchiveRestore className="mr-2 size-3.5" /> : <Archive className="mr-2 size-3.5" />}{topic.archived ? 'Unarchive' : 'Archive'}
-                                    </DropdownMenuItem>
-                                    <DropdownMenuSeparator />
-                                    <DropdownMenuItem disabled={!writable} onSelect={() => actions.onRemoveTopic(item)}><MessageSquareOff className="mr-2 size-3.5" />Convert back to thread</DropdownMenuItem>
-                                </>}
-                            </DropdownMenuContent>
-                        </DropdownMenu>}
-                    </div>
+                        </ListRowTarget>}
+                        {!editing && <ListRowActions reveal><ThreadRowMenu item={item} actions={actions} writable={writable} pending={pendingKey === key} onRename={() => setRenaming({ key, title })} /></ListRowActions>}
+                    </ListRow>
                 </ContextMenuTrigger>
                 <ContextMenuContent>
                     <ContextMenuItem onSelect={() => actions.onOpen(item)}><Icon className="mr-2 size-3.5" />{inline ? 'Open conversation' : 'Open thread'}</ContextMenuItem>
                     <ContextMenuItem onSelect={() => actions.onCopyLink(item)}><LinkIcon className="mr-2 size-3.5" />Copy link</ContextMenuItem>
                 </ContextMenuContent>
-            </ContextMenu></li>
+            </ContextMenu>
         })}
-    </ul>
+    </List>
+}
+
+/** A thread row's "…" menu: copy its link, rename, archive or end, convert back. The Activity page's rows carry it too (2026-12-18). */
+export function ThreadRowMenu({ item, actions, writable, pending = false, onRename }: {
+    item: ThreadItem
+    actions: Pick<ThreadActions, 'onCopyLink' | 'onArchive' | 'onRemoveTopic'>
+    writable: boolean
+    pending?: boolean
+    /** Start renaming: the row shows the field. */
+    onRename: () => void
+}) {
+    const { root, topic, title } = item
+    const session = !topic && root?.session
+    const archived = topic ? topic.archived : !!root?.archived
+    return <DropdownMenu>
+        <DropdownMenuTrigger asChild><IconButton type="button" label={`Options for ${title}`} size="lg" disabled={pending}><MoreHorizontal /></IconButton></DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+            <DropdownMenuItem onSelect={() => actions.onCopyLink(item)}><LinkIcon className="mr-2 size-3.5" />Copy link</DropdownMenuItem>
+            {!topic && root && <>
+                <DropdownMenuSeparator />
+                {session && <DropdownMenuItem disabled={!writable} onSelect={onRename}><Pencil className="mr-2 size-3.5" />Rename</DropdownMenuItem>}
+                <DropdownMenuItem disabled={!writable} onSelect={() => actions.onArchive(item, !archived)}>
+                    {archived ? <ArchiveRestore className="mr-2 size-3.5" /> : session ? <CircleCheck className="mr-2 size-3.5" /> : <Archive className="mr-2 size-3.5" />}{sessionArchiveLabel(root)}
+                </DropdownMenuItem>
+            </>}
+            {topic && <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem disabled={!writable} onSelect={onRename}><Pencil className="mr-2 size-3.5" />Rename</DropdownMenuItem>
+                <DropdownMenuItem disabled={!writable} onSelect={() => actions.onArchive(item, !topic.archived)}>
+                    {topic.archived ? <ArchiveRestore className="mr-2 size-3.5" /> : <Archive className="mr-2 size-3.5" />}{topic.archived ? 'Unarchive' : 'Archive'}
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem disabled={!writable} onSelect={() => actions.onRemoveTopic(item)}><MessageSquareOff className="mr-2 size-3.5" />Convert back to thread</DropdownMenuItem>
+            </>}
+        </DropdownMenuContent>
+    </DropdownMenu>
 }
 
 /**

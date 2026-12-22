@@ -61,6 +61,8 @@ export class Assets {
       updatedAt: a.updatedAt,
       ...(a.blob ? { blob: a.blob } : {}),
       ...(a.state === 'deleted' ? { state: 'deleted' as const } : {}),
+      ...(a.lastEditedBy ? { lastEditedBy: a.lastEditedBy } : {}),
+      ...(a.pinned ? { pinned: a.pinned } : {}),
     };
   }
 
@@ -213,6 +215,29 @@ export class Assets {
         at,
       });
       return { outcome: 'moved' as const, changeSet, version: asset.version };
+    });
+  }
+
+  /**
+   * Pin a file to the top of Files or unpin it (2026-12-21). Not a change to
+   * the file: no version, no change-set, only the `asset_pinned` event.
+   */
+  async pinAsset(
+    ctx: ActorCtx,
+    spaceId: string,
+    input: z.infer<Routes['pinAsset']['request']>,
+  ): Promise<z.infer<Routes['pinAsset']['response']>> {
+    await this.k.requireMember(ctx, spaceId);
+    this.k.guardWrite();
+    const by = this.k.attributionOf(ctx, input);
+    return this.k.lockedAs(ctx, spaceId, async () => {
+      const asset = await this.requireLiveAsset(spaceId, input.assetId);
+      const result = { assetId: asset.id, pinned: input.pinned };
+      if (Boolean(asset.pinned) === input.pinned) return result; // already so: no write, no event
+      const at = this.k.now();
+      await this.k.store.setAssetPinned(spaceId, asset.id, input.pinned ? { by, at } : null);
+      await this.k.appendNext(spaceId, at, { type: 'asset_pinned', assetId: asset.id, pinned: input.pinned, by });
+      return result;
     });
   }
 

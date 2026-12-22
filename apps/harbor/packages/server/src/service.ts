@@ -1,7 +1,8 @@
 import { Imports } from './core/imports.js';
 import { isManagedHermesPlugin } from '@rowboat/spaces-protocol';
 import type { LinkPreview } from '@rowboat/spaces-protocol';
-import { linkPreviews } from './link-previews.js';
+import { linkPreviews as sharedLinkPreviews, type LinkPreviews } from './link-previews.js';
+import { LinkCards } from './core/link-cards.js';
 import { Graph, type GraphOptions, type SetSpaceGraphInput } from './core/graph.js';
 import { SpaceAgents, type SetSpaceAgentInput, type SpaceAgentDeps } from './core/space-agent.js';
 import { Connections, type ConnectionsDeps, type ConnectionsOptions } from './core/connections.js';
@@ -22,21 +23,24 @@ import { Feed } from './core/feed.js';
 import { Calendar, type CalendarWrite, type DeleteCalendarEntryInput } from './core/calendar.js';
 import { Tasks, type TakeTaskInput, type TaskWrite } from './core/tasks.js';
 import { Autonomy, checkDri } from './core/autonomy.js';
+import { Reporting } from './core/reporting.js';
 import { OrgChart, type ApplyChartResult, type DismissChartProposalInput } from './core/chart.js';
 import { HarborError } from './errors.js';
-import { canSetSpaceAgent, enforce } from './policy.js';
+import { canGiveNewSpaceAgent, enforce } from './policy.js';
 import { approvalCardBody } from './core/approval-card.js';
 import { Invocations } from './core/invocations.js';
 import { Kernel, type ActorCtx, type BindIdentity, type OrgInfo } from './core/kernel.js';
 import { ReadState } from './core/read-state.js';
 import { Spaces } from './core/spaces.js';
 import { SuperAgents, type CompleteSetupInput } from './core/super-agents.js';
-import type { AddMembersInput, ArchiveSpaceInput, CreateInviteInput, RemoveMemberInput, RenameSpaceInput, SetDefaultSpaceInput, SetMemberRoleInput, SetSpaceVisibilityInput, UpdateOrgSettingsInput } from './core/spaces.js';
+import { OrgModelKeys, type SetOrgModelKeyInput } from './core/model-key.js';
+import type { OpenRouterApi } from './openrouter.js';
+import type { AddMembersInput, ArchiveSpaceInput, CreateInviteInput, RemoveMemberInput, RenameSpaceInput, SetDefaultSpaceInput, SetMemberGuestInput, SetMemberRoleInput, SetSpaceVisibilityInput, UpdateOrgSettingsInput } from './core/spaces.js';
 import type { ArchiveThreadInput, SetSessionInput, CreateTopicInput, DeleteMessageInput, EditMessageInput, EndPollInput, ManageTopicAction, NewMessage, PageOpts, ReactInput, VotePollInput } from './core/feed.js';
 import type { MarkReadInput, UnreadSnapshot } from './core/read-state.js';
 import type { SpaceHub } from './hub.js';
 import type { Notifier } from './notify.js';
-import type { PushLevel, Store, StoredEvent } from './store.js';
+import type { PushLevel, Store, StoredAgentSignal, StoredEvent } from './store.js';
 import type {
   ActingMode,
   AcceptInviteResult,
@@ -52,6 +56,8 @@ import type {
   ChartProposal,
   ProposeChart,
   SetAutonomy,
+  SetReportsTo,
+  Reporting as ReportingView,
   NewTask,
   Task,
   TaskPatch,
@@ -64,6 +70,8 @@ import type {
   CreateInviteResult,
   DeleteAssetResult,
   Member,
+  OrgModel,
+  OrgModelKey,
   OrgSettings,
   UpdateProfile,
   AgentKey,
@@ -71,6 +79,7 @@ import type {
   AgentHosting,
   HostingPowerAction, LlmProvider,
   AgentHook,
+  SignalNote,
   AgentKeySecret,
   AgentListing,
   ConnectorCapabilities,
@@ -122,9 +131,11 @@ export class HarborService {
   private readonly assets: Assets;
   private readonly images: Images;
   private readonly feed: Feed;
+  private readonly linkPreviews: LinkPreviews;
   private readonly calendar: Calendar;
   private readonly tasks: Tasks;
   private readonly autonomy: Autonomy;
+  private readonly reporting: Reporting;
   private readonly chart: OrgChart;
   private readonly readState: ReadState;
   private readonly agents: Agents;
@@ -137,6 +148,7 @@ export class HarborService {
   private readonly connections: Connections;
   private readonly slack: Slack;
   private readonly spaceAgents: SpaceAgents;
+  private readonly orgModelKeys: OrgModelKeys;
 
   constructor(
     store: Store,
@@ -147,7 +159,7 @@ export class HarborService {
     /** Absent = no notifications on this org (notify.ts: frames + push). */
     notifier?: Notifier,
     /** Test knob: how long an agent may be away before it is announced offline (default 15s). */
-    options: { presenceGraceMs?: number } = {},
+    options: { presenceGraceMs?: number; linkPreviews?: LinkPreviews } = {},
   ) {
     this.k = new Kernel(store, hub, org);
     this.imports = new Imports(this.k);
@@ -155,10 +167,13 @@ export class HarborService {
     this.assets = new Assets(this.k, blobs);
     this.images = new Images(this.k, blobs);
     this.invocations = new Invocations(this.k);
-    this.feed = new Feed(this.k, this.assets, notifier, this.invocations);
+    // Link cards (2026-12-20): the process-wide cache, or a stand-in fetcher in tests.
+    this.linkPreviews = options.linkPreviews ?? sharedLinkPreviews;
+    this.feed = new Feed(this.k, this.assets, notifier, this.invocations, new LinkCards(this.k, this.linkPreviews));
     this.calendar = new Calendar(this.k, this.feed);
     this.tasks = new Tasks(this.k, this.feed);
     this.autonomy = new Autonomy(this.k, this.assets);
+    this.reporting = new Reporting(this.k);
     this.chart = new OrgChart(this.k, this.feed, this.assets);
     this.readState = new ReadState(this.k, this.spaces, this.feed);
     this.agents = new Agents(this.k, this.spaces);
@@ -170,7 +185,8 @@ export class HarborService {
     this.graph = new Graph(this.k);
     this.connections = new Connections(this.k, this.spaces, this.feed, this.invocations);
     this.slack = new Slack(this.k, this.spaces, this.feed, this.imports);
-    this.spaceAgents = new SpaceAgents(this.k, this.spaces, this.feed);
+    this.spaceAgents = new SpaceAgents(this.k, this.spaces, this.feed, this.reporting);
+    this.orgModelKeys = new OrgModelKeys(this.k);
   }
 
   /** The kernel's clock, for code outside the core that stamps rows (connectors/host.ts). */
@@ -575,6 +591,9 @@ export class HarborService {
   setAgentCredential(ctx: ActorCtx, agentId: string, secret: string): Promise<AgentCredential> {
     return this.agents.setCredential(ctx, agentId, secret);
   }
+  testAgentCredential(ctx: ActorCtx, agentId: string): Promise<void> {
+    return this.agents.testCredential(ctx, agentId);
+  }
   setAgentHook(ctx: ActorCtx, agentId: string, spaceId: string): Promise<{ hook: AgentHook; token: string }> {
     return this.agents.setHook(ctx, agentId, spaceId);
   }
@@ -587,6 +606,23 @@ export class HarborService {
     if (!alert) return false;
     await this.feed.postMessage({ memberId: agentId, agent: true }, alert.spaceId, { body: alert.body, actingMode: 'direct' });
     return true;
+  }
+  // An agent's signal (2026-12-17, Muse as an agent): the public address it checks for work.
+  agentSignal(ctx: ActorCtx, agentId: string): Promise<StoredAgentSignal> {
+    return this.agents.signal(ctx, agentId);
+  }
+  replaceAgentSignal(ctx: ActorCtx, agentId: string): Promise<StoredAgentSignal> {
+    return this.agents.replaceSignal(ctx, agentId);
+  }
+  testAgentSignal(ctx: ActorCtx, agentId: string): Promise<StoredAgentSignal> {
+    return this.agents.testSignal(ctx, agentId);
+  }
+  readSignal(token: string, since?: string): Promise<SignalNote> {
+    return this.agents.readSignal(token, since, (agentId, invocationId) => this.invocations.acknowledge({ memberId: agentId, agent: true }, invocationId));
+  }
+  /** The agent read its work through its tools (list_my_invocations): a waiting signal test is answered. */
+  agentReadWork(ctx: ActorCtx): Promise<void> {
+    return ctx.agent ? this.agents.signalAnswered(ctx.memberId) : Promise.resolve();
   }
   createAgentKey(ctx: ActorCtx, agentId: string): Promise<AgentKeySecret> {
     return this.agents.createKey(ctx, agentId);
@@ -629,22 +665,28 @@ export class HarborService {
    * `autonomous` makes it an autonomous space (2026-12-02): its DRI is checked
    * before the space is made, then named, with its charter, as the creator.
    * With no DRI named, the space's own agent runs it (Arjun, 2026-12-02: "use
-   * that as the default DRI"): who may and whether this server can are asked
-   * first, so a refusal makes no space. A failure after that (billing) leaves
-   * a regular space, which the error says.
+   * that as the default DRI"): whether this server can is asked first, so a
+   * refusal makes no space. Any person may, since 2026-12-20; it was an org
+   * admin's. A failure after that (billing) leaves a regular space, which the
+   * error says.
    */
   async createSpace(ctx: ActorCtx, name: string, visibility: Space['visibility'] = 'private', opts: { isDefault?: boolean; autonomous?: { dri?: string; charter?: string }; acting?: { actingMode: ActingMode; agentName?: string } } = {}): Promise<Space> {
     const acting = opts.acting ?? { actingMode: 'direct' as const };
     const own = opts.autonomous !== undefined && opts.autonomous.dri === undefined;
     if (opts.autonomous?.dri !== undefined) await checkDri(this.k, opts.autonomous.dri);
     if (own) {
-      enforce(canSetSpaceAgent(await this.k.store.getMember(ctx.memberId), { kind: 'shared', archived: false } as Space, true));
-      if (!this.spaceAgents.available) throw new HarborError('invalid_request', 'the space agent is not available on this server: pick an agent to run it');
+      // Whoever may be given the new space's agent may have it run the space (2026-12-20, Arjun: "let anyone create one run by its own
+      // agent"): it is theirs and bills to them either way. Until then only an org admin could, and everyone else named a team agent.
+      enforce(canGiveNewSpaceAgent(await this.k.store.getMember(ctx.memberId), { kind: 'shared' } as Space));
+      if (ctx.agent) throw new HarborError('forbidden', 'only a person’s new space gets its agent: name an agent to run it');
+      if (!this.spaceAgents.available) throw new HarborError('invalid_request', 'the space agent is not available on this server: name an agent to run it, or make a regular space and pick who runs it in its settings');
     }
     let space = await this.spaces.createSpace(ctx, name, visibility, opts.isDefault ? { isDefault: true } : {});
+    let agentError: string | undefined;
     if (!ctx.agent && this.spaceAgents.available) {
       space = await this.spaceAgents.onNewSpace(ctx, space).catch((err) => {
-        console.error(`[harbor] space ${space.id} starts without its agent:`, err instanceof Error ? err.message : err);
+        agentError = err instanceof Error ? err.message : String(err);
+        console.error(`[harbor] space ${space.id} starts without its agent:`, agentError);
         return space;
       });
     }
@@ -652,15 +694,8 @@ export class HarborService {
     let dri = opts.autonomous.dri;
     if (own) {
       dri = space.agentId;
-      if (!dri) {
-        try {
-          dri = (await this.spaceAgents.setEnabled(ctx, space.id, { enabled: true, ...acting })).agentId;
-        } catch (err) {
-          const why = err instanceof Error ? err.message : String(err);
-          throw new HarborError('invalid_request', `#${space.name} was made as a regular space: its agent could not be turned on (${why})`);
-        }
-      }
-      if (!dri) throw new HarborError('invalid_request', `#${space.name} was made as a regular space: its agent could not be turned on`);
+      // Its agent could not be turned on (no account to bill): the space is there, regular, and the error says why.
+      if (!dri) throw new HarborError('invalid_request', `#${space.name} was made as a regular space: its agent could not be turned on${agentError ? ` (${agentError})` : ''}`);
     }
     return this.autonomy.setAutonomy(ctx, space.id, { dri: dri!, ...(opts.autonomous.charter ? { charter: opts.autonomous.charter } : {}), ...acting });
   }
@@ -697,16 +732,39 @@ export class HarborService {
   setMemberRole(ctx: ActorCtx, memberId: string, input: SetMemberRoleInput): Promise<Member> {
     return this.spaces.setMemberRole(ctx, memberId, input);
   }
+  setMemberGuest(ctx: ActorCtx, memberId: string, input: SetMemberGuestInput): Promise<Member> {
+    return this.spaces.setMemberGuest(ctx, memberId, input);
+  }
   getOrgSettings(ctx: ActorCtx): Promise<OrgSettings> {
     return this.spaces.getOrgSettings(ctx);
   }
   /** A link's card, for any member of the org (api.ts linkPreview, 2026-12-09); the fetch and its guard are link-previews.ts. */
   async linkPreview(ctx: ActorCtx, url: string): Promise<LinkPreview | null> {
     await this.k.requireOrgMember(ctx);
-    return linkPreviews.read(url);
+    return this.linkPreviews.read(url);
   }
   updateOrgSettings(ctx: ActorCtx, input: UpdateOrgSettingsInput): Promise<OrgSettings> {
     return this.spaces.updateOrgSettings(ctx, input);
+  }
+  /** The org's own model key (2026-12-20, core/model-key.ts): what holding one needs, from runtime.ts. */
+  attachOrgModelKeys(deps: { orgId: string; openRouter: OpenRouterApi }): void {
+    this.orgModelKeys.attach(deps);
+  }
+  getOrgModelKey(ctx: ActorCtx): Promise<OrgModelKey | undefined> {
+    return this.orgModelKeys.get(ctx);
+  }
+  setOrgModelKey(ctx: ActorCtx, input: SetOrgModelKeyInput): Promise<OrgModelKey> {
+    return this.orgModelKeys.set(ctx, input);
+  }
+  clearOrgModelKey(ctx: ActorCtx): Promise<void> {
+    return this.orgModelKeys.clear(ctx);
+  }
+  listOrgModels(ctx: ActorCtx): Promise<OrgModel[]> {
+    return this.orgModelKeys.models(ctx);
+  }
+  /** The org's key and model for a space agent's turn, unsealed for the connector alone; none while the org has no key. */
+  orgModelForTurn(): Promise<{ key: string; model: string; baseUrl: string } | undefined> {
+    return this.orgModelKeys.forTurn();
   }
   openDirect(ctx: ActorCtx, otherMemberId: string): Promise<{ space: Space; created: boolean }> {
     return this.spaces.openDirect(ctx, otherMemberId);
@@ -793,8 +851,9 @@ export class HarborService {
     spaceId: string,
     state: PresenceState,
     threadRootId?: string,
+    assetId?: string,
   ): Promise<void> {
-    return this.spaces.publishPresence(ctx, spaceId, state, threadRootId);
+    return this.spaces.publishPresence(ctx, spaceId, state, threadRootId, assetId);
   }
   publishWhiteboard(ctx: ActorCtx, spaceId: string, boardId: string, payload: unknown): Promise<void> {
     return this.spaces.publishWhiteboard(ctx, spaceId, boardId, payload);
@@ -833,6 +892,13 @@ export class HarborService {
     input: z.infer<Routes['restoreAsset']['request']>,
   ): Promise<RestoreAssetResult> {
     return this.assets.restoreAsset(ctx, spaceId, input);
+  }
+  pinAsset(
+    ctx: ActorCtx,
+    spaceId: string,
+    input: z.infer<Routes['pinAsset']['request']>,
+  ): Promise<z.infer<Routes['pinAsset']['response']>> {
+    return this.assets.pinAsset(ctx, spaceId, input);
   }
   uploadBlob(
     ctx: ActorCtx,
@@ -926,6 +992,9 @@ export class HarborService {
   listCalendarEntries(ctx: ActorCtx, spaceId: string, range: { from: string; to: string }): Promise<{ entries: CalendarEntry[]; occurrences: CalendarOccurrence[] }> {
     return this.calendar.list(ctx, spaceId, range);
   }
+  allCalendarEntries(ctx: ActorCtx, range: { from: string; to: string }): Promise<{ entries: CalendarEntry[]; occurrences: CalendarOccurrence[] }> {
+    return this.calendar.everywhere(ctx, range);
+  }
   createCalendarEntry(ctx: ActorCtx, spaceId: string, input: NewCalendarEntry): Promise<CalendarWrite> {
     return this.calendar.create(ctx, spaceId, input);
   }
@@ -946,6 +1015,9 @@ export class HarborService {
   myTasks(ctx: ActorCtx): Promise<{ tasks: Task[]; refs: TaskRefInfo[] }> {
     return this.tasks.mine(ctx);
   }
+  allTasks(ctx: ActorCtx, opts: { finishedSince?: string } = {}): Promise<{ tasks: Task[]; refs: TaskRefInfo[] }> {
+    return this.tasks.everywhere(ctx, opts);
+  }
   createTask(ctx: ActorCtx, spaceId: string, input: NewTask): Promise<TaskWrite> {
     return this.tasks.create(ctx, spaceId, input);
   }
@@ -958,6 +1030,13 @@ export class HarborService {
   // --- autonomous spaces and the chart (2026-12-02, "autonomous channels") ---
   setAutonomy(ctx: ActorCtx, spaceId: string, input: SetAutonomy): Promise<Space> {
     return this.autonomy.setAutonomy(ctx, spaceId, input);
+  }
+  // --- spaces that report to spaces (2026-12-18, "channel agents joining other channels") ---
+  setReportsTo(ctx: ActorCtx, spaceId: string, input: SetReportsTo): Promise<Space> {
+    return this.reporting.set(ctx, spaceId, input);
+  }
+  getReporting(ctx: ActorCtx, spaceId: string): Promise<ReportingView> {
+    return this.reporting.read(ctx, spaceId);
   }
   // --- the org chart (2026-12-01, "pods, org charts and tasks" in rowboat) ---
   getChart(ctx: ActorCtx): Promise<Chart> {
@@ -1098,7 +1177,7 @@ export class HarborService {
   }
   search(
     ctx: ActorCtx,
-    spaceId: string,
+    spaceId: string | undefined,
     rawQuery: string,
     opts?: { kinds?: SearchKind[]; limit?: number },
   ): Promise<SearchResults> {

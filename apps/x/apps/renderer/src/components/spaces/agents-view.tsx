@@ -1,26 +1,33 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Bot, Hash, KeyRound, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react'
+import { Bot, Hash, MoreHorizontal, Pencil, Plus } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { Input } from '@/components/kit/input'
 import { Segmented } from '@/components/kit/segmented'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/kit/tooltip'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/kit/dropdown-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/kit/dropdown-menu'
 import { DeleteAgentDialog } from '@/components/spaces/delete-agent-dialog'
 import { AccessBadge } from '@/components/spaces/agent-access'
+import { needsWakeUrl } from '@/lib/agent-wake'
 import { AgentsDialog, type AgentsDialogStart } from '@/components/spaces/agents-dialog'
+import { AgentsChart } from '@/components/spaces/agents-chart'
+import { AgentMenuItems } from '@/components/spaces/agent-menu'
+import type { AgentMenuActions } from '@/lib/spaces-agent-menu'
+import { AddMembersDialog } from '@/components/spaces/add-members-dialog'
+import { NewSpaceDialog } from '@/components/spaces/new-space-dialog'
 import { MemberAvatar } from '@/components/spaces/atoms'
+import { OrbFace } from '@/components/spaces/huddle-orb'
 import { isAgentOffline, refreshOrgRoster, useAgentsOnline, useOrgRoster, useSpaceRosters } from '@/hooks/use-space-members'
-import type { OrgWithSpaces } from '@/hooks/use-spaces'
+import { refreshSpacesOrgs, type OrgWithSpaces } from '@/hooks/use-spaces'
 import { BUILT_IN_CONNECTION, agentLabel, kindInfo } from '@/lib/agent-kinds'
-import { initials } from '@/lib/spaces-presentation'
 import { isRetiredAgent } from '@/lib/spaces-direct'
 import { isConnectionMember } from '@x/shared/dist/spaces.js'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { cn } from '@/lib/utils'
 import { IconButton, Pressable } from '@/components/kit/button'
 import { Card } from '@/components/kit/card'
 import { SectionTitle, Page } from '@/components/kit/page'
 import { LOCAL_RUNTIME } from '@/lib/feature-flags'
+import { Reveal } from '@/components/kit/reveal'
 
 // Agents (2026-10-21): every agent in the org on one page — how many there
 // are, what each one is, who added it, and which of your spaces it is in.
@@ -30,34 +37,40 @@ import { LOCAL_RUNTIME } from '@/lib/feature-flags'
 // its keys reuse the Agents dialog's screens.
 
 type Filter = 'all' | 'mine'
+// The same agents two ways (2026-12-19): the cards, or the chart of the spaces they work in and who reports to whom (agents-chart.tsx).
+type Layout = 'list' | 'chart'
+// The chart is where the page opens (2026-12-19, Arjun: "make the chart view the default view"); whichever was picked last is kept, per device.
+const LAYOUT_KEY = 'spaces.agents.layout'
+const storedLayout = (): Layout => {
+    try { return window.localStorage.getItem(LAYOUT_KEY) === 'list' ? 'list' : 'chart' } catch { return 'chart' }
+}
 
 // Light (2026-10-21): a white page with grey-filled cards, so the cards read
 // as objects, not outlines; since 2026-12-08 ("standardised components") they
 // are the kit's soft Card, and CARD_BG matches its fill.
-// Faces are soft tints of the identity hues, not the stream's solid avatars.
 const CARD_BG = 'ring-fill-soft'
-const FACES = [
-    'bg-identity-1/15 text-identity-1-ink',
-    'bg-identity-2/15 text-identity-2-ink',
-    'bg-identity-3/15 text-identity-3-ink',
-    'bg-identity-4/15 text-identity-4-ink',
-    'bg-identity-5/15 text-identity-5-ink',
-    'bg-identity-6/15 text-identity-6-ink',
-    'bg-identity-7/15 text-identity-7-ink',
-    'bg-identity-8/15 text-identity-8-ink',
-] as const
 
-function faceClass(id: string): string {
-    let hash = 0
-    for (let i = 0; i < id.length; i++) hash = (hash * 31 + id.charCodeAt(i)) | 0
-    return FACES[Math.abs(hash) % FACES.length]!
-}
-
-export function AgentsView({ org }: { org: OrgWithSpaces }) {
+export function AgentsView({ org, onOpenSpace, onOpenSpaceSettings, onMessageAgent }: {
+    org: OrgWithSpaces
+    /** Open this member's DM with an agent (2026-12-19). */
+    onMessageAgent?: (agentId: string) => void
+    /** The chart's boxes open their spaces, and for an admin their settings, where "Reports to" is set. */
+    onOpenSpace?: (spaceId: string) => void
+    onOpenSpaceSettings?: (spaceId: string) => void
+}) {
     const spaceIds = useMemo(() => org.spaces.map((s) => s.id), [org.spaces])
     const roster = useOrgRoster(org.id, spaceIds)
     const rosters = useSpaceRosters(org.id, spaceIds)
     const [filter, setFilter] = useState<Filter>('all')
+    const [layout, setLayoutState] = useState<Layout>(storedLayout)
+    const setLayout = (next: Layout) => {
+        setLayoutState(next)
+        try { window.localStorage.setItem(LAYOUT_KEY, next) } catch { /* the choice lasts the visit */ }
+    }
+    // A new autonomous space being made; an agent being put into a space; an agent being deleted.
+    const [newSpace, setNewSpace] = useState(false)
+    const [addingTo, setAddingTo] = useState<spaces.Space | null>(null)
+    const [deleting, setDeleting] = useState<spaces.Member | null>(null)
     const [dialog, setDialog] = useState<AgentsDialogStart | null>(null)
     // Rowboat runs it (2026-10-26): offered when the org's Harbor creates agents on Rowboat's own Maritime account; the card names it then.
     const [creates, setCreates] = useState(false)
@@ -66,6 +79,16 @@ export function AgentsView({ org }: { org: OrgWithSpaces }) {
         window.ipc.invoke('spaces:managedAgentKinds', { orgId: org.id }).then(({ kinds }) => { if (!gone) setCreates(kinds.length > 0) }).catch(() => { if (!gone) setCreates(false) })
         return () => { gone = true }
     }, [org.id])
+    // Agents whose setup isn't finished (2026-12-15, Harshvardhan: nothing in the list said so): a Grok Bot with no webhook yet.
+    // The listing has credentials only for agents you manage, which are the ones you can finish.
+    const [unfinished, setUnfinished] = useState<ReadonlySet<string>>(new Set())
+    useEffect(() => {
+        let gone = false
+        window.ipc.invoke('spaces:listAgents', { orgId: org.id })
+            .then(({ agents: listing }) => { if (!gone) setUnfinished(new Set(listing.filter(needsWakeUrl).map((l) => l.agent.id))) })
+            .catch(() => undefined)
+        return () => { gone = true }
+    }, [org.id, dialog])
 
     const isAdmin = roster.find((m) => m.id === org.memberId)?.role === 'admin'
     const names = useMemo(() => new Map(roster.map((m) => [m.id, m.displayName])), [roster])
@@ -91,13 +114,23 @@ export function AgentsView({ org }: { org: OrgWithSpaces }) {
         return out
     }, [org.spaces, rosters])
 
+    const self = roster.find((m) => m.id === org.memberId)
+    const actions: AgentMenuActions = {
+        ...(onMessageAgent ? { onMessage: onMessageAgent } : {}),
+        ...(onOpenSpace ? { onOpenSpace } : {}),
+        onDelete: setDeleting,
+    }
     const card = (agent: spaces.Member) => (
         <AgentCard
             key={agent.id}
             orgId={org.id}
+            selfId={org.memberId}
+            home={org.spaces.find((s) => s.agentId === agent.id) ?? null}
+            actions={actions}
             agent={agent}
             owner={agent.ownerId === org.memberId ? 'you' : agent.ownerId ? { id: agent.ownerId, name: names.get(agent.ownerId) ?? 'Someone' } : 'built-in'}
             spaceNames={spacesOf.get(agent.id) ?? []}
+            unfinished={unfinished.has(agent.id)}
             isAdmin={isAdmin}
             onOpenSettings={() => setDialog({ name: 'agent', agentId: agent.id })}
         />
@@ -110,25 +143,57 @@ export function AgentsView({ org }: { org: OrgWithSpaces }) {
             count={agents.length}
             description={`Every agent in ${org.name}, what it runs on, and who added it.`}
             actions={
-                <Segmented
-                    label="Show"
-                    value={filter}
-                    onChange={setFilter}
-                    options={[{ value: 'all', label: 'All' }, { value: 'mine', label: 'Mine' }]}
-                />
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                    {/* One "+" for what the page can make (Arjun, 2026-12-19: "just add a plus sign … to reduce clutter"): the chart had no way to add an agent, and a box on it is a space. */}
+                    <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                            <IconButton variant="outline" label="New" tooltip="New agent or space"><Plus /></IconButton>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-56">
+                            <DropdownMenuItem onSelect={() => setDialog({ name: 'choose' })}><Bot className="size-3.5" /> {creates ? 'Create agent' : 'New agent'}</DropdownMenuItem>
+                            <DropdownMenuItem onSelect={() => setNewSpace(true)}><Hash className="size-3.5" /> New autonomous space</DropdownMenuItem>
+                        </DropdownMenuContent>
+                    </DropdownMenu>
+                    {layout === 'list' && (
+                        <Segmented
+                            label="Show"
+                            value={filter}
+                            onChange={setFilter}
+                            options={[{ value: 'all', label: 'All' }, { value: 'mine', label: 'Mine' }]}
+                        />
+                    )}
+                    <Segmented
+                        label="View as"
+                        value={layout}
+                        onChange={setLayout}
+                        options={[{ value: 'chart', label: 'Chart' }, { value: 'list', label: 'List' }]}
+                    />
+                </div>
             }
         >
-            <Group title="Yours" count={mine.length}>
-                {mine.map(card)}
-                <NewAgentCard creates={creates} onNew={() => setDialog({ name: 'choose' })} />
-            </Group>
+            {layout === 'chart' ? (
+                <AgentsChart org={org} roster={roster} rosters={rosters} isAdmin={isAdmin} onOpenAgent={(agentId) => setDialog({ name: 'agent', agentId })} actions={actions}
+                    {...(self && !self.guest ? { onAddAgent: setAddingTo } : {})}
+                    {...(onOpenSpace ? { onOpenSpace } : {})} {...(onOpenSpaceSettings ? { onOpenSpaceSettings } : {})} />
+            ) : (
+                <>
+                    <Group title="Yours" count={mine.length}>
+                        {mine.map(card)}
+                        <NewAgentCard creates={creates} onNew={() => setDialog({ name: 'choose' })} />
+                    </Group>
 
-            {filter === 'all' && others.length > 0 && (
-                <Group title="Everyone else’s" count={others.length}>
-                    {others.map(card)}
-                </Group>
+                    {filter === 'all' && others.length > 0 && (
+                        <Group title="Everyone else’s" count={others.length}>
+                            {others.map(card)}
+                        </Group>
+                    )}
+                </>
             )}
 
+            <NewSpaceDialog org={org} open={newSpace} onOpenChange={setNewSpace} selfIsAdmin={isAdmin} initial={{ kind: 'autonomous' }}
+                onCreated={(space) => { setNewSpace(false); void refreshSpacesOrgs(); onOpenSpace?.(space.id) }} />
+            {addingTo && <AddMembersDialog kind="agents" org={org} space={addingTo} members={rosters.get(addingTo.id) ?? []} open onOpenChange={(open) => { if (!open) setAddingTo(null) }} />}
+            {deleting && <DeleteAgentDialog orgId={org.id} agent={deleting} open onOpenChange={(open) => { if (!open) setDeleting(null) }} />}
             <AgentsDialog
                 org={org}
                 open={dialog !== null}
@@ -145,21 +210,19 @@ function Group({ title, count, children }: { title: string; count: number; child
         <section aria-label={title} className="mt-10 first:mt-6">
             <SectionTitle size="label" className="mb-3 flex items-baseline gap-2">
                 {title}
-                {count > 0 && <span className="tabular-nums text-muted-foreground/70">{count}</span>}
+                {count > 0 && <span className="tabular-nums text-muted-foreground">{count}</span>}
             </SectionTitle>
             <ul className="grid grid-cols-[repeat(auto-fill,minmax(210px,1fr))] gap-3">{children}</ul>
         </section>
     )
 }
 
-/** The agent's face: its initials in its color, with what it runs on in the corner. */
+/** The agent's face: its orb (2026-12-10, Gagan in rowboat: orbs everywhere), with what it runs on in the corner. */
 function AgentFace({ agent }: { agent: spaces.Member }) {
     const logo = kindInfo(agent.agentKind).logo
     return (
         <span className="relative inline-flex">
-            <span className={cn('inline-flex size-12 items-center justify-center rounded-full text-lg font-semibold select-none', faceClass(agent.id))}>
-                {initials(agent.displayName)}
-            </span>
+            <OrbFace id={agent.id} name={agent.displayName} className="size-12" />
             <span aria-hidden className={cn('absolute -right-1 -bottom-1 flex size-5 items-center justify-center overflow-hidden rounded-md bg-background ring-2', CARD_BG)}>
                 {logo ? (
                     <>
@@ -174,11 +237,17 @@ function AgentFace({ agent }: { agent: spaces.Member }) {
     )
 }
 
-function AgentCard({ orgId, agent, owner, spaceNames, isAdmin, onOpenSettings }: {
+function AgentCard({ orgId, selfId, home, actions, agent, owner, spaceNames, unfinished = false, isAdmin, onOpenSettings }: {
     orgId: string
+    selfId: string | undefined
+    /** For a space's own agent, its space when this member is in it. */
+    home: spaces.Space | null
+    actions: AgentMenuActions
     agent: spaces.Member
     owner: 'you' | 'built-in' | { id: string; name: string }
     spaceNames: string[]
+    /** Setup not finished: a Grok Bot with no webhook yet (2026-12-15). */
+    unfinished?: boolean
     isAdmin: boolean
     onOpenSettings: () => void
 }) {
@@ -195,7 +264,6 @@ function AgentCard({ orgId, agent, owner, spaceNames, isAdmin, onOpenSettings }:
         setRenamingState(on)
     }
     const [draft, setDraft] = useState('')
-    const [deleting, setDeleting] = useState(false)
     const [pendingName, setPendingName] = useState<string | null>(null)
 
     const startRename = () => {
@@ -212,7 +280,7 @@ function AgentCard({ orgId, agent, owner, spaceNames, isAdmin, onOpenSettings }:
             await window.ipc.invoke('spaces:renameAgent', { orgId, agentId: agent.id, displayName: name })
             refreshOrgRoster(orgId)
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not rename the agent', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not rename the agent')
         } finally {
             setPendingName(null)
         }
@@ -221,7 +289,7 @@ function AgentCard({ orgId, agent, owner, spaceNames, isAdmin, onOpenSettings }:
 
     return (
         <Card asChild variant="soft" interactive={canOpen}>
-            <li
+            <li data-reveal-host=""
                 className={cn(
                     'group relative flex min-h-[188px] flex-col transition-transform duration-150',
                     canOpen && 'hover:-translate-y-px',
@@ -237,16 +305,19 @@ function AgentCard({ orgId, agent, owner, spaceNames, isAdmin, onOpenSettings }:
                     <div className="flex items-center gap-1">
                     {/* Channel or personal, on every agent with an owner (2026-10-27). */}
                     <AccessBadge agent={agent} {...(typeof owner === 'object' ? { ownerName: owner.name } : {})} />
-                    {canOpen && (
+                    {/* On every card since 2026-12-19: the menu is how an agent is messaged, which anyone may do. */}
+                    {(
                         <DropdownMenu>
                             <DropdownMenuTrigger asChild>
-                                <IconButton
-                                    type="button"
-                                    label={`${shownName} options`}
-                                    className="relative z-10 -mr-1.5 -mt-1.5 opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100"
-                                >
-                                    <MoreHorizontal />
-                                </IconButton>
+                                <Reveal asChild>
+                                    <IconButton
+                                        type="button"
+                                        label={`${shownName} options`}
+                                        className="relative z-10 -mr-1.5 -mt-1.5"
+                                    >
+                                        <MoreHorizontal />
+                                    </IconButton>
+                                </Reveal>
                             </DropdownMenuTrigger>
                             {/* Rename focuses its field: the menu must not pull focus back to its trigger as it closes. */}
                             <DropdownMenuContent align="end" className="w-48" onCloseAutoFocus={(e) => { if (renamingRef.current) e.preventDefault() }}>
@@ -255,25 +326,10 @@ function AgentCard({ orgId, agent, owner, spaceNames, isAdmin, onOpenSettings }:
                                         <Pencil className="size-3.5" /> Rename
                                     </DropdownMenuItem>
                                 )}
-                                {canOpen && (
-                                    <DropdownMenuItem onSelect={onOpenSettings}>
-                                        <KeyRound className="size-3.5" /> {yours ? 'Keys and setup' : 'Keys'}
-                                    </DropdownMenuItem>
-                                )}
-                                {/* The one place an agent is deleted (2026-11-13). */}
-                                {canOpen && (
-                                    <>
-                                        <DropdownMenuSeparator />
-                                        <DropdownMenuItem variant="destructive" onSelect={() => setDeleting(true)}>
-                                            <Trash2 className="size-3.5" /> Delete agent
-                                        </DropdownMenuItem>
-                                    </>
-                                )}
+                                {/* The chart's rows carry the same items (agent-menu.tsx). */}
+                                <AgentMenuItems agent={agent} selfId={selfId} home={home} canOpen={canOpen} actions={{ ...actions, onOpenSettings }} />
                             </DropdownMenuContent>
                         </DropdownMenu>
-                    )}
-                    {canOpen && (
-                        <DeleteAgentDialog orgId={orgId} agent={agent} open={deleting} onOpenChange={setDeleting} />
                     )}
                     </div>
                 </div>
@@ -301,6 +357,7 @@ function AgentCard({ orgId, agent, owner, spaceNames, isAdmin, onOpenSettings }:
                     <div className="mt-0.5 truncate text-sm text-ink-secondary">
                         {agentLabel(agent.agentKind, agent.agentConnection)}
                         {offline && <span className="text-muted-foreground"> · Offline</span>}
+                        {unfinished && <span className="text-warning"> · Setup not finished</span>}
                     </div>
                     {/* Its description, from its owner (2026-10-29). */}
                     {agent.title && <p className="mt-1.5 line-clamp-2 text-sm leading-snug text-muted-foreground" title={agent.title}>{agent.title}</p>}
@@ -327,7 +384,7 @@ function AgentCard({ orgId, agent, owner, spaceNames, isAdmin, onOpenSettings }:
 }
 
 function SpacesBadge({ names }: { names: string[] }) {
-    if (names.length === 0) return <span className="shrink-0 text-muted-foreground/70">No shared spaces</span>
+    if (names.length === 0) return <span className="shrink-0 text-muted-foreground">No shared spaces</span>
     return (
         <Tooltip>
             <TooltipTrigger asChild>
@@ -364,7 +421,7 @@ function NewAgentCard({ creates, onNew }: { creates: boolean; onNew: () => void 
                     <Plus className="size-4" />
                 </span>
                 New agent
-                <span className="max-w-[16rem] px-4 text-center text-xs leading-snug text-muted-foreground/80">{hint.charAt(0).toUpperCase() + hint.slice(1)}</span>
+                <span className="max-w-[16rem] px-4 text-center text-xs leading-snug text-muted-foreground">{hint.charAt(0).toUpperCase() + hint.slice(1)}</span>
             </Pressable>
         </li>
     )

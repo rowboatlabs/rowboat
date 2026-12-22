@@ -1,3 +1,4 @@
+import { huddleWarmBody } from '@/lib/huddle-ask'
 import { SpaceAccessContext } from '@/lib/spaces-access'
 import { markStreamRead, markThreadRead } from '@/lib/spaces-read-state'
 import { postInlineReply, postStreamMessage } from '@/lib/spaces-post'
@@ -8,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { spaces } from '@x/shared'
 import type { OrgWithSpaces } from '@/hooks/use-spaces'
 import type { SpacePresence, StreamState } from '@/hooks/use-space-chat'
+import { clearToasts, toastsShown } from '@/test/toast'
 
 // The stream pane's side of load-around, with the store mocked and the window
 // handed in as a prop: a jump to a row the window lacks asks the store for
@@ -20,6 +22,7 @@ const composer = vi.hoisted(() => ({ onDraftChange: undefined as ((draft: string
 const followUp = vi.hoisted(() => ({ byRoot: new Map<string, { id: string; displayName: string }>(), roots: [] as (string | undefined)[] }))
 // The threads the reader unfollowed (2026-12-07): the stream draws none of them.
 const unfollowedThreads = vi.hoisted(() => new Set<string>())
+const unreadThreads = vi.hoisted(() => new Set<string>())
 // The first-run page mints the group's link; not this test's concern.
 vi.mock('@/components/spaces/empty-space-start', () => ({ EmptySpaceStart: ({ space }: { space: { name: string } }) => <h2>Welcome to #{space.name}</h2> }))
 vi.mock('@/lib/spaces-my-threads', () => ({
@@ -41,6 +44,7 @@ vi.mock('@/hooks/use-follow-up-agent', () => ({
 vi.mock('@/lib/spaces-post', () => ({ agentOptionsPayload: () => ({}), postStreamMessage: vi.fn(), postInlineReply: vi.fn() }))
 vi.mock('@/components/spaces/message-row', () => ({
     DayDivider: () => null,
+    FloatingDay: () => null,
     CardDayLine: () => null,
     InlineCardHeader: ({ label, general, day, onClick }: { label: string; general: boolean; day: string; onClick?: () => void }) => (
         <div data-card-header={label} data-general={general || undefined} data-day={day}>
@@ -85,15 +89,16 @@ vi.mock('@/lib/spaces-read-state', () => ({
     getSpaceReadState: () => null,
     useUnfollowedThreads: () => unfollowedThreads,
     getStreamReadOffset: () => 0,
-    getThreadReadState: () => null,
-    isThreadUnread: () => false,
+    getThreadReadState: () => ({ lastReplyOffset: 9 }),
+    isThreadUnread: (_org: string, _space: string, root: string) => unreadThreads.has(root),
+    subscribeReadState: () => () => {},
     markStreamRead: vi.fn(),
     markThreadRead: vi.fn(),
 }))
 vi.mock('@/lib/spaces-saved', () => ({ toggleSaved: vi.fn(), useSaved: () => [] }))
 vi.mock('@/lib/spaces-rowboat', () => ({ maybeInvokeRowboat: vi.fn() }))
 vi.mock('@/lib/spaces-response-chat', () => ({ openResponseChat: vi.fn() }))
-vi.mock('@/lib/toast', () => ({ toast: vi.fn() }))
+vi.mock('@/components/kit/toast', () => import('@/test/toast'))
 vi.mock('@/lib/analytics', () => ({
     spacesInviteLinkCopied: vi.fn(),
     spacesMessagePosted: vi.fn(),
@@ -104,7 +109,6 @@ vi.mock('@/lib/analytics', () => ({
 import { GeneralStream } from './general-stream'
 import { jumpToLatest, loadNewerStreamMessages, loadStreamAround } from '@/hooks/use-space-chat'
 import { requestJump } from '@/lib/spaces-jump'
-import { toast } from '@/lib/toast'
 
 // scrollToMessage scrolls the row into view and flashes it — neither exists in jsdom.
 const scrollIntoView = vi.fn()
@@ -144,7 +148,7 @@ beforeEach(() => {
     resizeCallbacks.length = 0
     scrollIntoView.mockClear()
     getMessage.mockClear()
-    vi.mocked(toast).mockClear()
+    clearToasts()
     vi.mocked(loadStreamAround).mockClear()
     vi.mocked(loadNewerStreamMessages).mockClear()
     vi.mocked(jumpToLatest).mockClear()
@@ -251,8 +255,8 @@ describe('GeneralStream jump to a row outside the window', () => {
         const { rerender } = mount(streamOf(range(91, 100)))
         await screen.findByText('body 100')
         await jump('m-gone')
-        expect(vi.mocked(toast)).toHaveBeenCalledTimes(1)
-        expect(vi.mocked(toast).mock.calls[0]?.[0]).toBe('That message is no longer here')
+        expect(toastsShown()).toHaveLength(1)
+        expect(toastsShown()[0]?.message).toBe('That message is no longer here')
         expect(loadStreamAround).not.toHaveBeenCalled()
         // Nothing keeps trying as the window changes.
         rerender(streamOf(range(90, 100)))
@@ -273,6 +277,16 @@ it('renders preview content and an explicit Join action without marking it read'
     expect(vi.mocked(markStreamRead)).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: 'Join space' }))
     expect(join).toHaveBeenCalledTimes(1)
+})
+
+// Its "Ready." is hidden, so a count left by one could never be opened and cleared (2026-12-20).
+it('reads a huddle thread that holds only the agent’s "Ready.", and no other', () => {
+    const started = (id: string, replyCount: number) => ({ ...msg(1), id, body: huddleWarmBody({ id: 'mimi', name: 'mimi' }), author: { memberId: 'me', actingMode: 'direct' }, replyCount, replyAuthors: ['mimi'] }) as spaces.Message
+    for (const id of ['quiet', 'answered', 'plain']) unreadThreads.add(id)
+    vi.mocked(markThreadRead).mockClear()
+    mount(streamOf([started('quiet', 1), started('answered', 3), { ...msg(2), id: 'plain', replyCount: 1, replyAuthors: ['mimi'] } as spaces.Message]))
+    expect(vi.mocked(markThreadRead).mock.calls).toEqual([['org', 'space', 'quiet', 9]])
+    unreadThreads.clear()
 })
 
 describe('GeneralStream join lines (2026-09-29)', () => {

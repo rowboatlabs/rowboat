@@ -47,6 +47,18 @@ const BUILTIN_SOURCES: KnowledgeSourceConfig[] = [
         syncMode: 'file',
         scopes: [],
     },
+    {
+        // Spaces → brain (2026-12-15): off until the user turns it on in
+        // Settings → Connections. sync_spaces.ts writes the thread files the
+        // graph builder reads from artifactDir.
+        id: 'spaces',
+        provider: 'spaces',
+        enabled: false,
+        artifactDir: path.join('knowledge_sources', 'spaces'),
+        syncMode: 'poll',
+        intervalMs: 5 * 60 * 1000,
+        scopes: [],
+    },
 ];
 
 function ensureConfigDir(): void {

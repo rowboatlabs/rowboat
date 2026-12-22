@@ -15,6 +15,7 @@ import { InstancePicker, type InstanceChoice } from '@/components/spaces/agent-i
 import { MaritimeAgentPicker } from '@/components/spaces/agent-maritime-picker'
 import { AccessChoice, accessLabel } from '@/components/spaces/agent-access'
 import { AgentLogo, ConnectAgent } from '@/components/spaces/agent-setup'
+import { needsWakeUrl } from '@/lib/agent-wake'
 import { EngineCard, LocalAgentFields, useLocalAgents, useLocalEngine } from '@/components/spaces/local-agent'
 import { PersonalityFields, saveAgentProfile } from '@/components/spaces/agent-personality'
 import { LOCAL_RUNTIME } from '@/lib/feature-flags'
@@ -22,9 +23,9 @@ import { MemberAvatar } from '@/components/spaces/atoms'
 import { applyProfileUpdate, refreshMembers, refreshOrgRoster, useOrgRoster } from '@/hooks/use-space-members'
 import type { OrgWithSpaces } from '@/hooks/use-spaces'
 import { AGENT_SETUPS, LLM_PROVIDERS_FOR_KIND, LLM_PROVIDER_INFO, MANAGED_KINDS, ROWBOAT_RUNS_IT, agentChoices, agentLabel, agentSetup, instanceLabel, isBot, kindInfo, personalAgentName, setupFor, type AgentChoice, type AgentSetup } from '@/lib/agent-kinds'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { cn } from '@/lib/utils'
-import { EmptyState, SectionTitle, Spinner } from '@/components/kit/page'
+import { EmptyState, LoadingState, SectionTitle, Spinner } from '@/components/kit/page'
 
 // Agents (Harbor spec §4 Agent members, 2026-09-29): add an agent you own,
 // connect whatever runs it, rotate and revoke keys. A key's secret is shown
@@ -156,7 +157,7 @@ function AgentChoiceRow({ choice, onPick }: { choice: AgentChoice; onPick: (plac
                                 aria-label={`${choice.label} on ${place.label}`}
                                 onClick={() => onPick(place.id)}
                             >
-                                <span className="flex size-4 items-center justify-center text-foreground/80"><PlaceMark id={place.id} /></span>
+                                <span className="flex size-4 items-center justify-center text-ink-secondary"><PlaceMark id={place.id} /></span>
                                 {place.label}
                             </Button>
                         ))}
@@ -411,7 +412,7 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
             }
         } catch (err) {
             setAgents([])
-            toast(err instanceof Error ? err.message : 'Could not load agents', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not load agents')
         }
     }, [org.id])
 
@@ -556,9 +557,9 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
         if (withDirect && !homeChannel) {
             await window.ipc.invoke('spaces:openDirect', { orgId: org.id, memberId: agent.id }).catch(() => missed.push('your direct messages'))
         }
-        if (missed.length > 0) toast(`Couldn't add ${agent.displayName} to ${missed.join(', ')}`, 'error')
+        if (missed.length > 0) toast.error(`Couldn't add ${agent.displayName} to ${missed.join(', ')}`)
         // A short confirmation (2026-10-28): the screen moves on, so say it worked.
-        else toast(`${agent.displayName} added`, 'success', 2000)
+        else toast.success(`${agent.displayName} added`, { duration: 2000 })
         // Your new agent is on your roster (and so in Add people) right away.
         refreshOrgRoster(org.id)
         await load()
@@ -670,7 +671,7 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
             {/* One column that may shrink: long setup lines wrap inside it instead of widening the dialog. */}
-            <DialogContent className={cn('grid-cols-[minmax(0,1fr)] gap-0 overflow-hidden p-0', screen.name === 'agent' ? 'sm:max-w-3xl' : screen.name === 'connect' || screen.name === 'start' ? 'sm:max-w-2xl' : 'sm:max-w-xl')}>
+            <DialogContent size={screen.name === 'agent' ? '3xl' : screen.name === 'connect' || screen.name === 'start' ? '2xl' : 'xl'} className="grid-cols-[minmax(0,1fr)] gap-0 overflow-hidden p-0">
                 {screen.name === 'list' && (
                     <>
                         <Header
@@ -679,7 +680,7 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                         />
                         <Body>
                             {activeAgents === null ? (
-                                <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground"><Spinner size="sm" /> Loading agents…</div>
+                                <LoadingState size="sm" label="Loading agents…" />
                             ) : activeAgents.length === 0 ? (
                                 <EmptyState align="center" icon={<Bot />} title={isAdmin ? 'No agents or bots in this server yet' : 'You have no agents or bots yet'}>
                                     {offeredKinds.length > 0 ? 'Create an agent and Rowboat runs it for you, or add one you run: ' : 'Add an agent to connect '}
@@ -712,6 +713,7 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                                                                             {' · '}
                                                                             {live.length === 0 ? 'no active keys' : live.length === 1 ? '1 key' : `${live.length} keys`}
                                                                             {credential?.rejectedAt && <span className="text-destructive">{' · '}Key rejected</span>}
+                                                                            {needsWakeUrl({ agent, credential }) && <span className="text-warning">{' · '}Setup not finished</span>}
                                                                             {hosting?.funding === 'trial' && (hosting.trial?.closedAt ? <span className="text-destructive">{' · '}trial over</span> : <span>{' · '}trial credit</span>)}
                                                                         </div>
                                                                     </div>
@@ -847,7 +849,7 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                             </div>
                         </Body>
                         <Footer>
-                            <Button type="button" size="sm" variant="ghost" onClick={cancel}>Cancel</Button>
+                            <Button type="button" size="sm" variant="outline" onClick={cancel}>Cancel</Button>
                             <Button type="submit" size="sm" disabled={!fundingReady}>Continue</Button>
                         </Footer>
                     </form>
@@ -886,7 +888,7 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                             {addError && <div role="alert" className="mt-3 text-sm text-destructive">{addError}</div>}
                         </Body>
                         <Footer>
-                            <Button type="button" size="sm" variant="ghost" onClick={cancel}>Cancel</Button>
+                            <Button type="button" size="sm" variant="outline" onClick={cancel}>Cancel</Button>
                             {managedBilling?.upgradeUrl && addError?.startsWith('Your Rowboat plan includes') && (
                                 <Button type="button" size="sm" variant="outline" onClick={() => window.open(managedBilling.upgradeUrl)}>
                                     Upgrade
@@ -903,7 +905,7 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                 {screen.name === 'ready' &&
                     (() => {
                         const listing = agents?.find((a) => a.agent.id === screen.agentId)
-                        if (!listing) return <Body><div className="flex items-center gap-2 py-6 text-sm text-muted-foreground"><Spinner size="sm" /> Loading…</div></Body>
+                        if (!listing) return <Body><LoadingState size="sm" /></Body>
                         const state = readiness(listing.hosting, screen.funding, pendingKey)
                         const agentName = listing.agent.displayName
                         return (
@@ -1042,7 +1044,7 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                             {addError && <div role="alert" className="mt-3 text-sm text-destructive">{addError}</div>}
                         </Body>
                         <Footer>
-                            <Button type="button" size="sm" variant="ghost" onClick={cancel}>Cancel</Button>
+                            <Button type="button" size="sm" variant="outline" onClick={cancel}>Cancel</Button>
                             <Button type="submit" size="sm" disabled={!ready || busy}>
                                 {busy && <Spinner size="sm" />}
                                 {addingBot ? 'Add bot' : setup.local && localEngine.status && !localEngine.status.installed ? `Enable ${localEngine.label} and add` : 'Add agent'}
@@ -1167,7 +1169,7 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                             {addError && <div role="alert" className="mt-3 text-sm text-destructive">{addError}</div>}
                         </Body>
                         <Footer>
-                            <Button type="button" size="sm" variant="ghost" onClick={cancel}>Cancel</Button>
+                            <Button type="button" size="sm" variant="outline" onClick={cancel}>Cancel</Button>
                             {/* Past the plan's agents (2026-11-04): Harbor says so, and the way out is the upgrade. */}
                             {managedBilling?.upgradeUrl && addError?.startsWith('Your Rowboat plan includes') && (
                                 <Button type="button" size="sm" variant="outline" onClick={() => window.open(managedBilling.upgradeUrl)}>

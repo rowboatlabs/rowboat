@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { spaces } from '@x/shared'
 
-vi.mock('@/lib/toast', () => ({ toast: vi.fn() }))
+vi.mock('@/components/kit/toast', () => import('@/test/toast'))
 
 import { MemberAdminActions, MemberAdminProvider } from './member-admin'
 
@@ -55,6 +55,25 @@ describe('MemberAdminActions', () => {
         renderFor(self)
         expect(screen.getByRole('button', { name: /Step down as admin/ })).toBeInTheDocument()
         expect(screen.queryByRole('button', { name: /Remove from/ })).not.toBeInTheDocument()
+    })
+
+    // Guests (harbor spec §4 Guests, 2026-12-10): one step at a time between guest, member and admin.
+    it('makes a member a guest and a guest a full member, and never offers a guest the admin role', async () => {
+        renderFor(harsh)
+        fireEvent.click(screen.getByRole('button', { name: /Make guest/ }))
+        await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:setMemberGuest', { orgId: 'org-1', memberId: 'harsh', guest: true }))
+        cleanup()
+        renderFor({ ...harsh, guest: true })
+        expect(screen.queryByRole('button', { name: /Make admin/ })).not.toBeInTheDocument()
+        expect(screen.queryByRole('button', { name: /Make guest/ })).not.toBeInTheDocument()
+        fireEvent.click(screen.getByRole('button', { name: /Make full member/ }))
+        await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:setMemberGuest', { orgId: 'org-1', memberId: 'harsh', guest: false }))
+        cleanup()
+        renderFor(self)
+        expect(screen.queryByRole('button', { name: /guest/i })).not.toBeInTheDocument()
+        cleanup()
+        renderFor(agent)
+        expect(screen.queryByRole('button', { name: /guest/i })).not.toBeInTheDocument()
     })
 
     it('leaves out removal from the space for someone not in it', () => {

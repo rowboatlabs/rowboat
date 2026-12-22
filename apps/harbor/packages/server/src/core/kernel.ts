@@ -3,7 +3,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { monotonicFactory } from 'ulid';
 import { HarborError } from '../errors.js';
 import type { SpaceHub } from '../hub.js';
-import { canAccessSpace, canReadSpace, canWrite, canWriteSpace, enforce } from '../policy.js';
+import { browsesOrg, canAccessSpace, canReadSpace, canWrite, canWriteSpace, enforce } from '../policy.js';
 import type { Store, StoredEvent } from '../store.js';
 
 // The transactional core every aggregate is built on: the store and the hub,
@@ -60,9 +60,7 @@ export class Kernel {
   // Profile changes are org facts, sent only to active org members after persistence (2026-10-22).
   async publishProfile(member: Member): Promise<void> {
     const frame: ServerFrame = { kind: 'profile_updated', member, at: this.now() };
-    for (const recipient of await this.store.listAllMembers()) {
-      if (!recipient.removedAt && !recipient.deactivatedAt) this.hub.publishToMember(recipient.id, frame);
-    }
+    for (const recipient of await this.orgAudience(member.id)) this.hub.publishToMember(recipient.id, frame);
   }
 
   guardWrite(): void {
@@ -89,11 +87,36 @@ export class Kernel {
     if (!(await this.isActiveOrgMember(ctx))) throw new HarborError('not_a_member', 'you are not a member of this org');
   }
 
+  /**
+   * The org's people and agents as this member may see them (spec §4 Guests,
+   * 2026-12-10): everyone, or for a guest only those they share a space
+   * with. One place, so the roster, a name looked up for a search and a DM's
+   * target can't disagree about who a guest knows of.
+   */
+  async rosterFor(memberId: string): Promise<Member[]> {
+    const members = await this.store.listAllMembers();
+    if (!members.find((m) => m.id === memberId)?.guest) return members;
+    const shared = await this.store.listMemberIdsSharingSpaceWith(memberId);
+    return members.filter((m) => shared.has(m.id));
+  }
+
+  /**
+   * Who is told an org fact (2026-12-10): every active member, less the
+   * guests who don't share a space with `subjectId`, the member the fact is
+   * about. No subject = a fact about the org itself, which no guest is told.
+   */
+  async orgAudience(subjectId?: string): Promise<Member[]> {
+    const active = (await this.store.listAllMembers()).filter((m) => !m.removedAt && !m.deactivatedAt);
+    if (!active.some((m) => m.guest)) return active;
+    const shared = subjectId === undefined ? new Set<string>() : await this.store.listMemberIdsSharingSpaceWith(subjectId);
+    return active.filter((m) => !m.guest || shared.has(m.id));
+  }
+
   async requireReadableSpace(ctx: ActorCtx, spaceId: string): Promise<Space> {
     const space = await this.requireSpace(spaceId);
     const membership = await this.store.getMembership(spaceId, ctx.memberId);
-    const orgMember = membership ? true : await this.isActiveOrgMember(ctx);
-    enforce(canReadSpace(space, membership, orgMember));
+    const browses = membership ? true : browsesOrg(await this.store.getMember(ctx.memberId));
+    enforce(canReadSpace(space, membership, browses));
     return space;
   }
 
@@ -159,9 +182,7 @@ export class Kernel {
   // The chart is an org fact, as profiles are: it says nothing of what changed, because what a member may see of it differs (2026-12-01).
   private async publishChartChanged(): Promise<void> {
     const frame: ServerFrame = { kind: 'chart_changed', at: this.now() };
-    for (const recipient of await this.store.listAllMembers()) {
-      if (!recipient.removedAt && !recipient.deactivatedAt) this.hub.publishToMember(recipient.id, frame);
-    }
+    for (const recipient of await this.orgAudience()) this.hub.publishToMember(recipient.id, frame);
   }
 
   /**

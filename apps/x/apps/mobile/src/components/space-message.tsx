@@ -1,7 +1,9 @@
 import * as Haptics from 'expo-haptics';
-import { memo, useCallback, useMemo, useState, type ReactNode } from 'react';
-import { Linking, Modal, Pressable, ScrollView, Text, View } from 'react-native';
-import type { Member, Message } from '@rowboat/spaces-protocol';
+import { memo, useCallback, useMemo, useState, type ReactNode, type Ref } from 'react';
+import { Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { remember } from '@/lib/remember';
+import { formatWhen } from '@/lib/when';
+import { isConnectionMember, type Member, type Message } from '@rowboat/spaces-protocol';
 
 import { Image } from '@/components/sf-image';
 import * as Clipboard from 'expo-clipboard';
@@ -9,10 +11,15 @@ import { spaces } from '@x/shared';
 
 import { ChatMarkdown } from '@/components/markdown';
 import { MessageLinkPreviews } from '@/components/link-preview-card';
+import { MessageLinkCards, MessageLinkChip } from '@/components/message-link';
+import { MessageSecretsCard } from '@/components/message-secrets';
 import { PollCard } from '@/components/poll-card';
 import { SpaceBlobImage, parseBlobLink } from '@/components/space-blob-image';
 import { EmojiPicker } from '@/components/emoji-picker';
-import { Avatar, AuthedImage } from '@/components/avatar';
+import { AgentOrb, Avatar, AuthedImage, useShowsOrb } from '@/components/avatar';
+import { isAgentFace, useMemberFace } from '@/lib/spaces/member-faces';
+import { ConnectionLogo } from '@/components/connection-logo';
+import { useConnectionApp } from '@/lib/spaces/use-connections';
 import { BottomSheet } from '@/components/bottom-sheet';
 import { useColors } from '@/theme/colors';
 import { memberLabel } from '@/lib/spaces/profiles';
@@ -156,17 +163,21 @@ export function MessageBody({ body, org, fileNames, rules, onLinkPress }: {
 
 /**
  * Mentions read as Slack's chips (2026-11-13): tokens keep their link form with
- * the roster's current name ("[@Name](#member:id)", "[@here](#here)"), so the
- * link rule can paint them; space tokens stay bold "#Space" as before.
+ * the roster's current name ("[@Name](#member:id)", "[@here](#here)",
+ * "[@rowboat-local](#rowboat)"), so the link rule can paint them; space tokens
+ * stay bold "#Space" as before.
  */
 export function chipMentions(body: string, memberNames: ReadonlyMap<string, string>): string {
   return spaces.mapMentionTokens(body, (ref) => {
     if (ref.kind === 'space') return `**#${ref.label}**`;
     if (ref.kind === 'member') return `[@${(memberNames.get(ref.id) ?? ref.label).replace(/[[\]\n]/g, ' ').trim() || ref.id}](#member:${ref.id})`;
+    // The author's own Rowboat on their computer, named as the desktop names it (2026-12-12, desktop #1614).
+    if (ref.kind === 'rowboat') return `[@${spaces.LOCAL_AGENT_HANDLE}](#rowboat)`;
     return `[@${ref.kind}](#${ref.kind})`;
   });
 }
 
+const orgLink = remember(spaces.parseOrgUrl);
 const MENTION_HREF_RE = /^#(member:|here$|rowboat$)/;
 export const MEMBER_HREF = '#member:';
 // The link blue the reply chips already use, and a faint wash of it behind mentions.
@@ -186,13 +197,15 @@ function MentionChip({ label, onPress }: { label: string; onPress?: () => void }
 
 /**
  * Markdown link rule: a file link is a file label (📄 name, no underline), a
- * mention is a chip; other links keep the default look. Taps go through
- * onLinkPress either way.
+ * mention is a chip, a message link names the message (2026-12-11,
+ * MessageLinkChip); other links keep the default look. Taps go through
+ * onLinkPress, except a message link's, which opens its thread.
  */
-export function fileLinkRule(labelColor: string) {
+export function fileLinkRule(labelColor: string, memberNames?: ReadonlyMap<string, string>) {
   return (node: LinkNode, children: ReactNode, _parent: unknown, styles: { link?: object }, onLinkPress?: (url: string) => boolean) => {
     const href = String(node.attributes.href ?? '');
     if (MENTION_HREF_RE.test(href)) return <MentionChip key={node.key} label={nodeText(node)} onPress={href.startsWith(MEMBER_HREF) ? () => onLinkPress?.(href) : undefined} />;
+    if (orgLink(href)?.kind === 'message') return <MessageLinkChip key={node.key} url={href} label={nodeText(node)} memberNames={memberNames} />;
     const file = parseAssetLink(href) !== null;
     return (
       <Text
@@ -247,12 +260,12 @@ function avatarColor(id: string, dark: boolean): string {
  */
 export function replyTimeLabel(iso: string, now = new Date()): string {
   const at = new Date(iso);
-  const time = at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const time = formatWhen(at, 'time');
   if (at.toDateString() === now.toDateString()) return time;
   const yesterday = new Date(now);
   yesterday.setDate(now.getDate() - 1);
   if (at.toDateString() === yesterday.toDateString()) return `Yesterday at ${time}`;
-  const day = at.toLocaleDateString([], at.getFullYear() === now.getFullYear() ? { month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' });
+  const day = formatWhen(at, at.getFullYear() === now.getFullYear() ? 'day' : 'dayYear');
   return `${day} at ${time}`;
 }
 
@@ -275,20 +288,42 @@ export function dayLabel(iso: string, now = new Date()): string {
   const yesterday = new Date(now);
   yesterday.setDate(now.getDate() - 1);
   if (at.toDateString() === yesterday.toDateString()) return 'Yesterday';
-  const day = `${at.toLocaleDateString([], { month: 'short' })} ${ordinal(at.getDate())}`;
+  const day = `${formatWhen(at, 'month')} ${ordinal(at.getDate())}`;
   return at.getFullYear() === now.getFullYear() ? day : `${day}, ${at.getFullYear()}`;
 }
 
 /**
- * A day's header over its first message (2026-11-17, Arjun: the phone showed
- * only times, the web has day dividers): bold date, hairline under, as Slack's.
+ * A day's divider over its first message (2026-11-17, Arjun: the phone showed
+ * only times, the web has day dividers). Since 2026-12-11 (desktop #1635 "calm
+ * session view", issue #1636) the day is a small bordered chip between
+ * hairlines that fade out toward the edges: the bold date over a full-width
+ * rule read as a second header under the navigation bar. In the stream the
+ * same chip floats at the top once its divider scrolls away (FloatingDay).
  */
-export function DayHeader({ iso }: { iso: string }) {
+export function DayHeader({ iso, ref }: { iso: string; ref?: Ref<View> }) {
+  const colors = useColors();
+  const rule = { flex: 1, height: StyleSheet.hairlineWidth * 2 } as const;
+  return (
+    <View ref={ref} accessibilityRole="header" style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 6 }}>
+      <View style={{ ...rule, experimental_backgroundImage: `linear-gradient(to right, transparent, ${colors.separator})` }} />
+      <DayChip label={dayLabel(iso)} />
+      <View style={{ ...rule, experimental_backgroundImage: `linear-gradient(to left, transparent, ${colors.separator})` }} />
+    </View>
+  );
+}
+
+/** The day's chip: on the divider, and floating over a scrolled stream (with a faint lift). */
+export function DayChip({ label, floating = false }: { label: string; floating?: boolean }) {
   const colors = useColors();
   return (
-    <View style={{ marginTop: 10, marginBottom: 4, paddingHorizontal: 16 }}>
-      <Text style={{ fontSize: 15, fontWeight: '700', color: colors.label, paddingBottom: 6 }}>{dayLabel(iso)}</Text>
-      <View style={{ height: 0.5, backgroundColor: colors.separator }} />
+    <View
+      style={{
+        height: 24, paddingHorizontal: 10, borderRadius: 12, justifyContent: 'center',
+        borderWidth: StyleSheet.hairlineWidth * 2, borderColor: colors.separator, backgroundColor: colors.background,
+        ...(floating ? { shadowColor: '#000', shadowOpacity: colors.isDark ? 0.3 : 0.08, shadowRadius: 4, shadowOffset: { width: 0, height: 1 } } : null),
+      }}
+    >
+      <Text style={{ fontSize: 12, fontWeight: '500', color: colors.secondaryLabel }}>{label}</Text>
     </View>
   );
 }
@@ -316,14 +351,21 @@ export function SessionPill({ message }: { message: Message }) {
   );
 }
 
+/** A connection among a thread's repliers: its app's mark, as its posts carry (2026-12-12, #1465). */
+function ReplyConnectionMark({ org, memberId }: { org: string; memberId: string }) {
+  return <ConnectionLogo app={useConnectionApp(org, memberId)} size={22} radius={5} />;
+}
+
 /**
  * Slack's reply row under a root in the stream (2026-11-13): who replied (the
  * first few, rounded squares), "N replies" in link blue, then when the last one
  * landed. One tap target that opens the thread. `trailing` sits at the end of
  * the row, vertically centered (the combined branches put the agent status there).
  */
-export function ReplyRow({ message, members, memberNames, onPress, trailing }: {
+export function ReplyRow({ message, org, members, memberNames, onPress, trailing }: {
   message: Message;
+  /** The org the space is in, for a connection's logo (2026-12-12, #1465). */
+  org: string;
   members?: ReadonlyMap<string, Member>;
   memberNames?: ReadonlyMap<string, string>;
   onPress: () => void;
@@ -341,7 +383,8 @@ export function ReplyRow({ message, members, memberNames, onPress, trailing }: {
         <View style={{ flexDirection: 'row', gap: 3 }}>
           {authors.map((id) => {
             const m = members?.get(id);
-            return <Avatar key={id} id={id} name={(m ? memberLabel(m) : memberNames?.get(id)) ?? '?'} url={m?.avatarUrl} size={22} radius={5} />;
+            if (isConnectionMember(m)) return <ReplyConnectionMark key={id} org={org} memberId={id} />;
+            return <Avatar key={id} id={id} name={(m ? memberLabel(m) : memberNames?.get(id)) ?? '?'} url={m?.avatarUrl} agent={isAgentFace(m)} size={22} radius={5} />;
           })}
         </View>
       ) : null}
@@ -376,8 +419,11 @@ export const MessageRow = memo(function MessageRow({
   onOpenMember,
   approvalCard,
   taskCard,
+  calendarCard,
+  huddleCard,
   chartCard,
   invocationLines,
+  onCopySecret,
   org,
 }: {
   message: Message;
@@ -409,19 +455,31 @@ export const MessageRow = memo(function MessageRow({
   onOpenBlob?: (link: { host: string; spaceId: string; hash: string; url: string }) => void;
   /** A tapped author (avatar or name) or mention — the screen opens their profile. */
   onOpenMember?: (memberId: string) => void;
-  /** An agent's approval card (2026-11-13): replaces the body, which is its text fallback. Pass only for a message with `approval`. */
+  /** An agent's approval card (2026-11-13), or the space's browser asking to sign in (2026-12-12, #1465): replaces the body, which is its text fallback. Pass only for a message with `approval` or `browserLogin`. */
   approvalCard?: ReactNode;
   /** A task's card (2026-12-01): replaces the body, which is Harbor's text for it, read by agents and older clients. Pass only for a message with `task`. */
   taskCard?: ReactNode;
+  /** A calendar event's card (2026-12-10, desktop #1437): replaces the body, which is Harbor's text for it. Pass only for a message with `calendarEntry`. */
+  calendarCard?: ReactNode;
+  /** A huddle's recap, task list or done line (2026-12-10, desktop #1455): replaces the body, which stays the text agents read. */
+  huddleCard?: ReactNode;
   /** A chart proposal's card (2026-12-01), as a task's: it replaces the body, which is Harbor's text for it. Pass only for a message with `chartProposal`. */
   chartCard?: ReactNode;
   /** What the agents this message invoked are doing (InvocationLines). Pass only when there is something to say, so other rows stay memoized. */
   invocationLines?: ReactNode;
+  /** Copy a secret this message handed you (2026-12-12): read on the tap, never shown. Stable, so rows stay memoized. */
+  onCopySecret?: (message: Message, name: string) => Promise<void>;
 }) {
   const colors = useColors();
   const dark = colors.isDark;
+  // An agent without a photo is its orb (2026-12-12, desktop #1609); a Slack import's author is a person.
+  const orb = useShowsOrb(message.author.memberId, member) && !message.author.slack;
   const name = message.author.slack?.name ?? (member ? memberLabel(member) : message.author.memberId);
   const agent = !message.author.slack && message.author.actingMode !== 'direct';
+  // A space connection's member posts its app's updates (spec §8 Space connections, 2026-12-12, #1465): its mark is the
+  // app's logo where this phone has read the space's connections, a plug otherwise, and it is labelled a connection, not an agent.
+  const connection = isConnectionMember(member);
+  const connectionApp = useConnectionApp(org, connection ? message.author.memberId : undefined);
   // A send not yet confirmed (2026-11-13): faded, and no actions — it has no
   // real id for reactions, edits, deletes or a thread yet.
   const pending = isPending(message);
@@ -430,7 +488,7 @@ export const MessageRow = memo(function MessageRow({
     if (process.env.EXPO_OS === 'ios') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     onLongPress(message);
   };
-  const time = new Date(message.postedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const time = formatWhen(new Date(message.postedAt), 'time');
   // Wire member addresses ("@01ABC…") → bold display names, code spans untouched.
   const body = useMemo(
     () => nameFileLinks(memberNames ? chipMentions(message.body, memberNames) : message.body, fileNames),
@@ -446,9 +504,9 @@ export const MessageRow = memo(function MessageRow({
     () => ({
       image: (node: { key: string; attributes: { src?: string } }) =>
         node.attributes.src ? <SpaceBlobImage key={node.key} src={node.attributes.src} org={org} /> : null,
-      link: fileLinkRule(colors.label),
+      link: fileLinkRule(colors.label, memberNames),
     }),
-    [colors.label, org],
+    [colors.label, org, memberNames],
   );
   // Stable, so the body's markdown isn't re-parsed when the row re-renders (#1449).
   const onLinkPress = useCallback(
@@ -519,15 +577,23 @@ export const MessageRow = memo(function MessageRow({
         onPress={openAuthor}
         onLongPress={longPress}
         delayLongPress={250}
-        style={{
+        style={connection ? { marginTop: 2 } : orb ? { width: 34, height: 34, marginTop: 2 } : {
           width: 34, height: 34, borderRadius: 8, borderCurve: 'continuous', marginTop: 2,
           alignItems: 'center', justifyContent: 'center', backgroundColor: avatarColor(message.author.memberId, dark), overflow: 'hidden',
         }}
       >
-        <Text style={{ fontSize: 15, fontWeight: '600', color: colors.label }}>
-          {(name[0] ?? '?').toUpperCase()}
-        </Text>
-        {!message.author.slack && member?.avatarUrl ? <AuthedImage url={member.avatarUrl} style={{ position: 'absolute', top: 0, left: 0, width: 34, height: 34 }} /> : null}
+        {connection ? (
+          <ConnectionLogo app={connectionApp} />
+        ) : orb ? (
+          <AgentOrb id={message.author.memberId} size={34} />
+        ) : (
+          <>
+            <Text style={{ fontSize: 15, fontWeight: '600', color: colors.label }}>
+              {(name[0] ?? '?').toUpperCase()}
+            </Text>
+            {!message.author.slack && member?.avatarUrl ? <AuthedImage url={member.avatarUrl} style={{ position: 'absolute', top: 0, left: 0, width: 34, height: 34 }} /> : null}
+          </>
+        )}
       </Pressable>
       <View style={{ flex: 1 }}>
         {/* The pill stays out of the baseline row (2026-11-30): with a bordered box
@@ -537,17 +603,21 @@ export const MessageRow = memo(function MessageRow({
           <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6, flexShrink: 1 }}>
             <Text onPress={openAuthor} onLongPress={longPress} suppressHighlighting style={{ fontSize: 15, fontWeight: '600', color: colors.label, flexShrink: 1 }}>
               {name}{message.author.slack ? ' · Slack' : ''}
-              {agent ? <Text style={{ fontWeight: '400', color: colors.tertiaryLabel }}>  (agent)</Text> : null}
+              {connection ? <Text style={{ fontWeight: '400', color: colors.tertiaryLabel }}>  {connectionApp && connectionApp.name !== name ? `${connectionApp.name} · ` : ''}Connection</Text> : agent ? <Text style={{ fontWeight: '400', color: colors.tertiaryLabel }}>  (agent)</Text> : null}
             </Text>
             <Text style={{ fontSize: 12, color: colors.tertiaryLabel }}>{time}</Text>
             {message.editedAt ? <Text style={{ fontSize: 12, color: colors.tertiaryLabel }}>(edited)</Text> : null}
           </View>
           <SessionPill message={message} />
         </View>
-        {message.approval && approvalCard ? (
+        {(message.approval || message.browserLogin) && approvalCard ? (
           approvalCard
         ) : message.task && taskCard ? (
           taskCard
+        ) : message.calendarEntry && calendarCard ? (
+          calendarCard
+        ) : huddleCard ? (
+          huddleCard
         ) : message.chartProposal && chartCard ? (
           chartCard
         ) : message.poll ? (
@@ -562,7 +632,9 @@ export const MessageRow = memo(function MessageRow({
         ) : (
           <>
             {message.author.slack ? <Text style={{ color: colors.label, fontSize: 15 }}>{message.body}{message.author.slack.reactions?.map(r => `\n:${r.name}: × ${r.count} (Slack)`).join('')}</Text> : <MessageBody body={body} org={org} fileNames={fileNames} rules={imageRule} onLinkPress={onLinkPress} />}
-            {!message.author.slack && <MessageLinkPreviews body={message.body} />}
+            {!message.author.slack && <MessageLinkCards body={message.body} messageId={message.id} memberNames={memberNames} />}
+            {!message.author.slack && <MessageLinkPreviews body={message.body} previews={message.linkPreviews} />}
+            <MessageSecretsCard message={message} names={memberNames} me={me} {...(onCopySecret && !pending ? { onCopy: (name: string) => onCopySecret(message, name) } : {})} />
           </>
         )}
         {!pending && (reactions.length > 0 || alwaysShowReactionBar) ? (
@@ -613,7 +685,7 @@ export const MessageRow = memo(function MessageRow({
         {/* The agent status closes the message (2026-11-13): in the stream a small
             icon beside the replies link (InvocationLines compact), in the thread the full line. */}
         {onOpenThread && message.replyCount > 0 ? (
-          <ReplyRow message={message} members={members} memberNames={memberNames} onPress={() => onOpenThread(message)} trailing={invocationLines} />
+          <ReplyRow message={message} org={org} members={members} memberNames={memberNames} onPress={() => onOpenThread(message)} trailing={invocationLines} />
         ) : invocationLines ? <View style={{ marginTop: 4 }}>{invocationLines}</View> : null}
       </View>
     </Pressable>
@@ -689,14 +761,7 @@ function ReactorsSheet({
               const name = nameOf(id);
               return (
                 <View key={`${emoji}:${id}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 9 }}>
-                  <View
-                    style={{
-                      width: 32, height: 32, borderRadius: 8, borderCurve: 'continuous',
-                      alignItems: 'center', justifyContent: 'center', backgroundColor: avatarColor(id, dark),
-                    }}
-                  >
-                    <Text style={{ fontSize: 14, fontWeight: '600', color: colors.label }}>{(name[0] ?? '?').toUpperCase()}</Text>
-                  </View>
+                  <ReactorFace id={id} name={name} dark={dark} />
                   <Text numberOfLines={1} style={{ flex: 1, fontSize: 16, color: colors.label }}>{name}</Text>
                   {tab === 'all' ? <Text style={{ fontSize: 20 }}>{emoji}</Text> : null}
                 </View>
@@ -704,6 +769,17 @@ function ReactorsSheet({
             })}
           </ScrollView>
     </BottomSheet>
+  );
+}
+
+/** Who reacted: an agent as it is everywhere (its orb or photo), a person as the sheet's tile. */
+function ReactorFace({ id, name, dark }: { id: string; name: string; dark: boolean }) {
+  const colors = useColors();
+  if (useMemberFace(id)?.agent) return <Avatar id={id} name={name} size={32} />;
+  return (
+    <View style={{ width: 32, height: 32, borderRadius: 8, borderCurve: 'continuous', alignItems: 'center', justifyContent: 'center', backgroundColor: avatarColor(id, dark) }}>
+      <Text style={{ fontSize: 14, fontWeight: '600', color: colors.label }}>{(name[0] ?? '?').toUpperCase()}</Text>
+    </View>
   );
 }
 
@@ -724,6 +800,7 @@ export function MessageActionSheet({
   onBlock,
   linkFor,
   reactionsOnly,
+  cancelRequests,
 }: {
   message: Message | null;
   me: string;
@@ -747,6 +824,8 @@ export function MessageActionSheet({
   linkFor?: (message: Message) => string;
   /** The emoji+ pill's mode: just the reactions row. */
   reactionsOnly?: boolean;
+  /** Cancel what this message asked an agent for, while it isn't picked up (2026-12-07, desktop #1518; cancelRequestActions). */
+  cancelRequests?: (message: Message) => { key: string; label: string; run: () => void }[];
 }) {
   const colors = useColors();
   const [more, setMore] = useState(false);
@@ -768,6 +847,7 @@ export function MessageActionSheet({
     const saved = isSaved?.(message) ?? false;
     actions.push({ key: 'save', icon: saved ? 'sf:bookmark.fill' : 'sf:bookmark', label: saved ? 'Remove from saved' : 'Save for later', run: () => onToggleSave(message) });
   }
+  for (const c of cancelRequests?.(message) ?? []) actions.push({ ...c, icon: 'sf:xmark.circle' });
   if (isAuthor && !message.author.slack && onEdit && !message.poll) actions.push({ key: 'edit', icon: 'sf:pencil', label: 'Edit message', run: () => onEdit(message) });
   if (isAuthor && onDelete) actions.push({ key: 'delete', icon: 'sf:trash', label: 'Delete message', destructive: true, run: () => onDelete(message) });
   if (!isAuthor && onReport) actions.push({ key: 'report', icon: 'sf:flag', label: 'Report message', destructive: true, run: () => onReport(message) });

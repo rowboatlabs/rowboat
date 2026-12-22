@@ -56,6 +56,20 @@ describe('resolving a spaces link', () => {
         })
     })
 
+    it('opens a thread when the link names its root, and leaves a lone root in the stream (2026-12-16)', async () => {
+        const ROOT = '01ARZ3NDEKTSV4RRFFQ69G5FAW'
+        invoke.mockResolvedValueOnce({ message: { id: ROOT, offset: 40, replyCount: 3 } })
+        expect(await resolveSpacesLink({ orgAddress: 'acme.spaces.test', spaceId: SPACE, messageId: ROOT })).toEqual({
+            kind: 'place',
+            place: { orgId: 'org-1', spaceId: SPACE, rail: { kind: 'thread', rootMessageId: ROOT }, messageId: ROOT, messageOffset: 40 },
+        })
+        invoke.mockResolvedValueOnce({ message: { id: ROOT, offset: 40, replyCount: 0 } })
+        expect(await resolveSpacesLink({ orgAddress: 'acme.spaces.test', spaceId: SPACE, messageId: ROOT })).toEqual({
+            kind: 'place',
+            place: { orgId: 'org-1', spaceId: SPACE, rail: { kind: 'general' }, messageId: ROOT, messageOffset: 40 },
+        })
+    })
+
     it('opens a person as the DM with them', async () => {
         invoke.mockResolvedValueOnce({ space: { id: '01ARZ3NDEKTSV4RRFFQ69G5FAY' } })
         expect(await resolveSpacesLink({ orgAddress: 'acme.spaces.test', memberId: 'm-1' }))

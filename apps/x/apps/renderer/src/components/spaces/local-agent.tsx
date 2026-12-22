@@ -6,7 +6,7 @@ import { Card } from '@/components/kit/card'
 import { LOCAL_RUNTIME } from '@/lib/feature-flags'
 import { kindInfo } from '@/lib/agent-kinds'
 import { enabledOptimistic, startProvisioning, useProvisioning } from '@/lib/code-mode-provisioning'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { cn } from '@/lib/utils'
 import { SectionTitle, Spinner } from '@/components/kit/page'
 
@@ -290,9 +290,9 @@ export function LocalAgentSection({ orgId, agent, mine, ownerName }: { orgId: st
         setBusy(true)
         try {
             await fn()
-            if (done) toast(done, 'success')
+            if (done) toast.success(done)
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Something went wrong', 'error')
+            toast.error(err instanceof Error ? err.message : 'Something went wrong')
         } finally {
             setBusy(false)
         }

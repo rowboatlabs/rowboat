@@ -1,7 +1,7 @@
 import { canActInSpace } from '@/lib/spaces-access'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { spaces } from '@x/shared'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { subscribeSpacesFeed } from '@/lib/spaces-feed'
 import { useSpaceAgentActivity } from '@/lib/spaces-agent-activity'
 import { applyReaction, mergeMessages, withArchived, withSession } from '@/lib/spaces-conventions'
@@ -522,7 +522,7 @@ export function failPendingStreamMessage(orgId: string, spaceId: string, pending
     const k = streamKey(orgId, spaceId)
     const state = streamState.get(k)
     if (!state?.messages.some((m) => m.id === pendingId)) {
-        if (body !== undefined) toast(`Could not send: “${excerptOf(body)}”`, 'error')
+        if (body !== undefined) toast.error(`Could not send: “${excerptOf(body)}”`)
         return
     }
     setStream(k, { messages: state.messages.map((m) => (m.id === pendingId ? { ...m, pending: false, failed: true } : m)) })
@@ -1037,7 +1037,8 @@ export function useSpacePresence(orgId: string, spaceId: string, selfMemberId: s
         // Human and agent leases are independent per (member, thread) — the frame's
         // state says which one this is (agent_working/agent_idle vs the rest).
         const agent = frame.state === 'agent_working' || frame.state === 'agent_idle'
-        const k = `${frame.memberId}|${frame.threadRootId ?? ''}|${agent ? 'agent' : 'human'}`
+        // A file's viewing lease is its own too (2026-12-21): leaving a file must not end the stream's.
+        const k = `${frame.memberId}|${frame.threadRootId ?? ''}|${frame.assetId ?? ''}|${agent ? 'agent' : 'human'}`
         if (frame.state === 'idle' || frame.state === 'agent_idle') leases.delete(k)
         else leases.set(k, { state: frame.state, threadRootId: frame.threadRootId ?? '', at: Date.now() })
         setPresence(foldLeases(leases, selfMemberId))

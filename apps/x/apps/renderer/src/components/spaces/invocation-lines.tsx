@@ -7,6 +7,8 @@ import { cn } from '@/lib/utils'
 import { IconButton, TextButton } from '@/components/kit/button'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/kit/hover-card'
 import { DropdownMenuItem } from '@/components/kit/dropdown-menu'
+import { Reveal } from '@/components/kit/reveal'
+import { OrbFace } from '@/components/spaces/huddle-orb'
 
 // What the space's agents are doing (Harbor spec §8, 2026-09-30), in two places
 // since 2026-12-07 ("improve agent activity display" in rowboat):
@@ -63,6 +65,40 @@ export function InvocationLines({ messageId }: { messageId: string }) {
     )
 }
 
+/**
+ * What an agent at work is doing, as one quiet clause (2026-12-12, option C2a in rowboat):
+ * its orb, "mimi is reading the thread", and three dots. The same on a message's replies
+ * line and on its own row, so it reads alike wherever it shows.
+ */
+export function AgentStatus({ invocation, name, more = 0 }: { invocation: spaces.Invocation; name: string; more?: number }) {
+    return (
+        <span className="spaces-agent-status">
+            <OrbFace id={invocation.agentId} name={name} className="size-3.5" />
+            <span className="spaces-agent-said flex min-w-0 items-baseline gap-[0.3em]"><span className="shrink-0 font-medium text-ink-secondary">{name}</span>{' '}<RollingWords text={`${doing(invocation)}${more > 0 ? ` +${more}` : ''}`} /></span>
+            <span aria-hidden="true" className="spaces-agent-dots"><i /><i /><i /></span>
+        </span>
+    )
+}
+
+/**
+ * Words that roll up when they change (2026-12-12, Gagan in rowboat: "a cool, subtle roll up"): the old
+ * line slides up and out as the new one rises in, in one cell. Still on first paint, so a list of
+ * messages doesn't animate as it loads, and under reduced motion (spaces.css).
+ */
+function RollingWords({ text }: { text: string }) {
+    const [shown, setShown] = useState({ text, previous: null as string | null, turn: 0 })
+    if (shown.text !== text) setShown({ text, previous: shown.text, turn: shown.turn + 1 })
+    return (
+        <span className="spaces-roll">
+            {shown.previous !== null && (
+                <span key={`out-${shown.turn}`} aria-hidden="true" className="spaces-roll-out"
+                    onAnimationEnd={() => setShown((s) => (s.turn === shown.turn ? { ...s, previous: null } : s))}>{shown.previous}</span>
+            )}
+            <span key={`in-${shown.turn}`} className={shown.turn > 0 ? 'spaces-roll-in' : undefined}>{shown.text}</span>
+        </span>
+    )
+}
+
 /** At the end of a thread: one row per agent at work in it. */
 export function AgentActivity({ threadRootId }: { threadRootId: string }) {
     const { byMessage } = useContext(InvocationsContext)
@@ -77,34 +113,36 @@ function AgentRow({ invocation }: { invocation: spaces.Invocation }) {
     const act = useInvocationAct([invocation])(invocation)
     const stop = act?.stops ? act : null
     // A status line, not a message (2026-12-07, option A in rowboat): no avatar or name block, which made it
-    // read as the agent's next message; one quiet line at the text's edge, a shimmer running across it.
+    // read as the agent's next message; one quiet line at the text's edge. Since 2026-12-12 it is the replies
+    // line's clause (AgentStatus), for a thread whose message shows no replies line.
     return (
-        <div data-agent-at-work={invocation.state} className="group/agent flex min-h-7 items-center gap-2 pl-12 text-sm text-muted-foreground">
-            <span aria-hidden="true" className="spaces-agent-spinner" />
-            <ActivityPopover invocation={invocation} name={name}><span className="spaces-agent-shimmer min-w-0 truncate">{statusLine(invocation, name)}</span></ActivityPopover>
-            <span className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover/agent:opacity-100 [@media(pointer:coarse)]:opacity-100">
-                {invocation.link && (
-                    <IconButton type="button" size="sm" tooltip="Open where it runs" label="Open" onClick={() => window.open(invocation.link)}>
-                        <ExternalLink />
-                    </IconButton>
-                )}
-                {stop && (
-                    <IconButton type="button" variant="destructive-ghost" size="sm" tooltip={stop.label} label={stop.label} disabled={stop.disabled} onClick={stop.run}>
-                        <Square className="size-3 fill-current" />
-                    </IconButton>
-                )}
-            </span>
+        <div data-reveal-host="" data-agent-at-work={invocation.state} className="flex min-h-6 items-center gap-2 pl-12 text-sm text-muted-foreground">
+            <ActivityPopover invocation={invocation} name={name}><AgentStatus invocation={invocation} name={name} /></ActivityPopover>
+            <Reveal asChild>
+                <span className="flex shrink-0 items-center gap-0.5">
+                    {invocation.link && (
+                        <IconButton type="button" size="sm" tooltip="Open where it runs" label="Open" onClick={() => window.open(invocation.link)}>
+                            <ExternalLink />
+                        </IconButton>
+                    )}
+                    {stop && (
+                        <IconButton type="button" variant="destructive-ghost" size="sm" tooltip={stop.label} label={stop.label} disabled={stop.disabled} onClick={stop.run}>
+                            <Square className="size-3 fill-current" />
+                        </IconButton>
+                    )}
+                </span>
+            </Reveal>
         </div>
     )
 }
 
-/** "Claude Code is reading flat-space.png": the agent's name, then what it is doing, as one sentence. */
-function statusLine(invocation: spaces.Invocation, name: string): string {
-    if (invocation.state === 'pending') return `${name} is starting`
-    if (invocation.state === 'queued') return `${name} is up next`
-    if (!invocation.activity) return `${name} is working`
-    const doing = plainActivity(invocation.activity)
-    return /^\w+ing\b/.test(doing) ? `${name} is ${doing.charAt(0).toLowerCase()}${doing.slice(1)}` : `${name} · ${doing}`
+/** "is reading flat-space.png": what the agent is doing, to follow its name. */
+function doing(invocation: spaces.Invocation): string {
+    if (invocation.state === 'pending') return 'is starting'
+    if (invocation.state === 'queued') return 'is up next'
+    if (!invocation.activity) return 'is working'
+    const said = plainActivity(invocation.activity)
+    return /^\w+ing\b/.test(said) ? `is ${said.charAt(0).toLowerCase()}${said.slice(1)}` : `· ${said}`
 }
 
 /** In a message's ⋯ menu: cancel what it asked an agent for, while the agent hasn't picked it up. */

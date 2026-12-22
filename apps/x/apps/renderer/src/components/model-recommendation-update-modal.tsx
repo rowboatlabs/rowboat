@@ -132,7 +132,7 @@ export function ModelRecommendationUpdateModal({
         if (!open) void resolve([])
       }}
     >
-      <DialogContent className="w-[min(30rem,calc(100%-2rem))] max-w-lg p-0 gap-0 overflow-hidden rounded-xl">
+      <DialogContent size="lg" className="p-0 gap-0 overflow-hidden rounded-xl">
         <div className="p-6 pb-0">
           <DialogHeader className="space-y-1.5">
             <DialogTitle className="text-xl font-semibold">Switch to recommended models?</DialogTitle>

@@ -123,7 +123,7 @@ The desktop client's own updates — distinct from the in-app apps feature, whic
 - `client_updated` — main (`apps/main/src/ipc.ts`), `{ from, to }`: first launch on a newer version (fires once per update, whatever the restart path; downgrades restamp silently and don't fire)
 ### `view_opened` — feature-importance funnel
 
-One event per view the user lands on, fired centrally from the `currentViewState` effect in `apps/renderer/src/App.tsx`. `view` is one of: `chat`, `file`, `graph`, `task`, `suggested-topics`, `meetings`, `live-notes`, `email`, `workspace`, `knowledge-view`, `chat-history`, `home`, `code`, `bg-tasks`, `apps`. Keyed on the view *type*, so switching files or threads inside a view doesn't re-fire.
+One event per view the user lands on, fired centrally from the `currentViewState` effect in `apps/renderer/src/app/use-navigation.ts`. `view` is one of: `chat`, `file`, `graph`, `task`, `suggested-topics`, `meetings`, `live-notes`, `email`, `workspace`, `knowledge-view`, `chat-history`, `home`, `code`, `bg-tasks`, `apps`. Keyed on the view *type*, so switching files or threads inside a view doesn't re-fire.
 
 This is the top of every feature funnel: unique users on `view = 'email'` ÷ all users = how many people even open email. First visit to a key view also sets a one-shot person property (`has_used_email`, `has_used_meetings`, `has_used_live_notes`, `has_used_bg_agents`, `has_used_apps`, `has_used_code`) for cohort building.
 
@@ -167,7 +167,7 @@ These four events contain no server/space names, invite URLs, or message content
 
 The adoption metric for the chat-first spike is `spaces_message_posted` where `kind = general`, per day, vs. the team Slack channel.
 
-**Meetings** (`App.tsx`, `components/meetings-view.tsx`):
+**Meetings** (`app/use-meeting-recording.ts`, `components/meetings-view.tsx`):
 
 - `meeting_recording_started` — `{ has_calendar_event }` — transcription actually began (all entry points: meetings view, home, sidebar, popup funnel through one call site)
 - `meeting_recording_stopped` — `{ duration_seconds }`
@@ -217,14 +217,14 @@ The adoption metric for the chat-first spike is `spaces_message_posted` where `k
 **Failures** — success events all have a failure sibling where the operation can fail after the click:
 
 - `email_send_failed` — send returned an error or threw (`components/email-view.tsx`)
-- `meeting_summarize_failed` — post-recording notes generation threw (`App.tsx`)
+- `meeting_summarize_failed` — post-recording notes generation threw (`app/use-meeting-recording.ts`)
 - `bg_agent_run_failed` — `{ trigger: 'manual' | 'cron' | 'window' | 'event', error: string }` **(core)** — emitted when a background-agent run fails; `error` contains the normalized failure message
 - `bg_agent_run_completed` — `{ trigger: 'manual' | 'cron' | 'window' | 'event' }` **(core)** — emitted when a background-agent run succeeds; together these events give a failure *rate* across all trigger sources, not just manual clicks
 
 **Misc**:
 
-- `note_created` — new note from the sidebar/knowledge actions (`App.tsx`)
-- `note_edited` — a note's autosave wrote changed content; deduped to one event per note per app session (so it counts "notes touched", not keystroke bursts)
+- `note_created` — new note from the sidebar/knowledge actions (`app/use-knowledge-actions.ts`)
+- `note_edited` — a note's autosave wrote changed content (`app/use-file-editor.ts`); deduped to one event per note per app session (so it counts "notes touched", not keystroke bursts)
 - `settings_opened` — `{ tab }` — settings dialog opened (tab = the initial tab)
 - `settings_tab_changed` — `{ tab }`
 - `onboarding_completed` — the onboarding flow finished (`App.tsx`)
@@ -270,7 +270,6 @@ Persistent across sessions for the same user. Set via `posthog.people.set` or as
    - Anything else from renderer → add a typed wrapper to `apps/renderer/src/lib/analytics.ts` and call it from the UI code (don't call `posthog.capture()` directly from components).
 3. **If it's a new LLM call site**:
    - Goes through the turn runtime? Pass `useCase` (and optionally `subUseCase`) to `sessions.sendMessage` or the headless runner. It is persisted on `turn_created`, and the runtime emits once per completed model call.
-   - Goes through legacy `createRun`? Pass the same fields to the create call.
    - Direct `generateText` / `generateObject`? Call `captureLlmUsage` after the call with `model`, `provider`, `usage` from the result.
    - Inside a builtin tool? Call `getCurrentUseCase()` from `analytics/use_case.ts`; the turn runtime restores the persisted context around every advance.
 4. **Update this file in the same PR.** That's the contract — without it, dashboards and downstream consumers drift.

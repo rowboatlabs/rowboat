@@ -1,6 +1,7 @@
+import { isHuddleReadyReply, isHuddleWarmReply } from '@x/spaces-client/dist/huddle-ask.js';
 import { notifyIfEnabled } from '../application/notification/notifier.js';
 import { spaceLink } from './links.js';
-import { onMemberFrame } from './orgs.js';
+import { getClient, onMemberFrame } from './orgs.js';
 
 // Desktop delivery of the org's notifications (unread arc, 2026-09-10).
 // The org decides — a `notify` frame on the member channel says a message
@@ -19,12 +20,17 @@ export function startSpaceNotifications(): void {
   if (stop) return;
   stop = onMemberFrame((orgId, frame) => {
     if (frame.kind !== 'notify') return;
-    void notifyIfEnabled('space_mention', {
+    const { spaceId, threadRootId } = frame;
+    const show = () => void notifyIfEnabled('space_mention', {
       title: frame.title,
       message: frame.body,
-      link: spaceLink(orgId, frame.spaceId, frame.threadRootId, frame.messageId),
+      link: spaceLink(orgId, spaceId, threadRootId, frame.messageId),
       onlyWhenBackground: true,
     });
+    if (!threadRootId || !isHuddleWarmReply(frame.body)) return show();
+    // The one exception (2026-12-20): an agent's "Ready." to a huddle starting, which the app hides.
+    void isHuddleReadyReply(frame.body, async () => (await getClient(orgId).listThread(spaceId, threadRootId, { limit: 1 })).root.body)
+      .then((ready) => { if (!ready) show(); });
   });
 }
 

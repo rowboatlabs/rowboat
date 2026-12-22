@@ -5,7 +5,7 @@ import { DocumentFileViewer } from '@/components/document-file-viewer'
 import { FileViewerSourceContext } from '@/components/file-viewer-source'
 import { createSpaceAttachmentSource } from '@/lib/space-attachment-source'
 import { getViewerType } from '@/lib/file-types'
-import { Spinner } from '@/components/kit/page'
+import { EmptyState, ErrorState, LoadingState } from '@/components/kit/page'
 
 /** Preview the original attachment, independently of any entry in space files. */
 export function BlobPreview({ src, name }: { src: string; name: string }) {
@@ -41,8 +41,8 @@ function TextAttachmentPreview({ src }: { src: string }) {
         })()
         return () => controller.abort()
     }, [src])
-    if (error) return <p className="p-6 text-base text-muted-foreground">Could not load this preview. Close and reopen to try again, or download the file.</p>
-    if (!content) return <div role="status" className="flex items-center gap-2 p-6 text-base"><Spinner size="md" /> Loading preview…</div>
+    if (error) return <ErrorState align="center" title="Could not load this preview">Close and reopen to try again, or download the file.</ErrorState>
+    if (!content) return <LoadingState align="center" label="Loading preview…" />
     if (content.text !== undefined) return <div>{content.truncated && <p className="px-4 text-sm text-muted-foreground">Showing the first 1 MB. Download to read the full file.</p>}<pre className="overflow-auto whitespace-pre-wrap break-words p-4 text-sm">{content.text}</pre></div>
-    return <p className="p-6 text-base text-muted-foreground">Preview isn’t available for this file type. Download it to open it on your device.</p>
+    return <EmptyState align="center" title="No preview for this kind of file">Download it to open it on your device.</EmptyState>
 }

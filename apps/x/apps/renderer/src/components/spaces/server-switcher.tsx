@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { orgUrl } from '@x/shared/dist/spaces.js'
 import { copySpacesLink } from '@/lib/spaces-copy-link'
-import { Bot, Check, ChevronDown, FileInput, Image as ImageIcon, Link as LinkIcon, LogIn, Plus, Trash2, UserPlus } from 'lucide-react'
+import { Bot, Check, ChevronDown, FileInput, Image as ImageIcon, KeyRound, Link as LinkIcon, LogIn, Plus, Trash2, UserPlus } from 'lucide-react'
 import { OrgMonogram } from '@/components/spaces/atoms'
 import {
     DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator,
@@ -9,7 +9,7 @@ import {
 } from '@/components/kit/dropdown-menu'
 import { useOrgRoster } from '@/hooks/use-space-members'
 import { setInvitePolicy, useOrgSettings } from '@/hooks/use-org-settings'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { RowButton } from '@/components/kit/button'
 import { useSpacesOrgs, type OrgWithSpaces } from '@/hooks/use-spaces'
 import { serverLandingSpaceId } from '@/lib/spaces-navigation'
@@ -22,6 +22,7 @@ import { SlackAppDialog } from './slack-app-dialog'
 import { SlackIcon } from '@/components/onboarding/provider-icons'
 import { useSlack } from '@/hooks/use-slack'
 import { memberLabel } from '@/lib/spaces-direct'
+import { OrgModelKeyDialog } from './org-model-key-dialog'
 import { LOCAL_RUNTIME } from '@/lib/feature-flags'
 
 export function ServerSwitcher({ org, onOpenSpace, onOpenAgents, onMenuOpenChange }: {
@@ -38,6 +39,7 @@ export function ServerSwitcher({ org, onOpenSpace, onOpenAgents, onMenuOpenChang
     const [agentsOpen, setAgentsOpen] = useState(false)
     const [logoOpen, setLogoOpen] = useState(false)
     const [slackOpen, setSlackOpen] = useState(false)
+    const [modelKeyOpen, setModelKeyOpen] = useState(false)
     // Who may create invite links is the org's admins' to set (harbor admin controls, 2026-10-19).
     const spaceIds = useMemo(() => org.spaces.map((s) => s.id), [org.spaces])
     const roster = useOrgRoster(org.id, spaceIds)
@@ -49,7 +51,7 @@ export function ServerSwitcher({ org, onOpenSpace, onOpenAgents, onMenuOpenChang
     const changeInvitePolicy = (next: string) => {
         if (next !== 'members' && next !== 'admins') return
         setInvitePolicy(org.id, next).catch((err: unknown) => {
-            toast(err instanceof Error ? err.message : 'Could not change who can invite', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not change who can invite')
         })
     }
     const openServer = (server: OrgWithSpaces, spaceId?: string) => {
@@ -74,7 +76,7 @@ export function ServerSwitcher({ org, onOpenSpace, onOpenAgents, onMenuOpenChang
                     <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
                 </RowButton>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" sideOffset={4} className="w-64" onCloseAutoFocus={(event) => { if (confirmRemove || agentsOpen || importOpen || logoOpen || slackOpen) event.preventDefault() }}>
+            <DropdownMenuContent align="start" sideOffset={4} className="w-64" onCloseAutoFocus={(event) => { if (confirmRemove || agentsOpen || importOpen || logoOpen || modelKeyOpen || slackOpen) event.preventDefault() }}>
                 {orgs.map((server) => <DropdownMenuItem key={server.id}
                     onSelect={() => { if (server.id !== org.id) openServer(server) }}>
                     <OrgMonogram org={server} />
@@ -96,6 +98,13 @@ export function ServerSwitcher({ org, onOpenSpace, onOpenAgents, onMenuOpenChang
                     setLogoOpen(true)
                     onMenuOpenChange?.(true)
                 }}><ImageIcon className="size-4" /> Organization logo</DropdownMenuItem>}
+                {/* The org's own OpenRouter key (2026-12-20): its space agents bill to it instead of Rowboat credits. */}
+                {isAdmin && <DropdownMenuItem onSelect={(event) => {
+                    event.preventDefault()
+                    setMenuOpen(false)
+                    setModelKeyOpen(true)
+                    onMenuOpenChange?.(true)
+                }}><KeyRound className="size-4" /> OpenRouter key</DropdownMenuItem>}
                 {isAdmin && <DropdownMenuSub>
                     <DropdownMenuSubTrigger><UserPlus className="size-4" /> Who can invite</DropdownMenuSubTrigger>
                     <DropdownMenuSubContent>
@@ -136,6 +145,7 @@ export function ServerSwitcher({ org, onOpenSpace, onOpenAgents, onMenuOpenChang
         </DropdownMenu>
         {slackOpen && <SlackAppDialog org={org} names={names} onClose={() => { setSlackOpen(false); onMenuOpenChange?.(false) }} />}
         {logoOpen && <OrgLogoDialog org={org} onClose={() => { setLogoOpen(false); onMenuOpenChange?.(false) }} />}
+        {modelKeyOpen && <OrgModelKeyDialog org={org} onClose={() => { setModelKeyOpen(false); onMenuOpenChange?.(false) }} />}
         <AgentsDialog org={org} open={agentsOpen} onOpenChange={(open) => { setAgentsOpen(open); onMenuOpenChange?.(open) }} />
         {isAdmin && <SlackImportDialog orgId={org.id} selectAll open={importOpen} onOpenChange={(open) => { setImportOpen(open); onMenuOpenChange?.(open) }} onOpenSpace={onOpenSpace} />}
         <RemoveServerDialog org={org} open={confirmRemove} onOpenChange={(open) => { setConfirmRemove(open); onMenuOpenChange?.(open) }} onRemoved={() => void refresh()} />

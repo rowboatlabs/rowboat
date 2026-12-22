@@ -1,16 +1,20 @@
 import { HUDDLE_TITLE_PREFIX, huddleTaskStatuses, parseHuddleTasks, withHuddleMore } from '@x/shared/dist/huddle-tasks.js';
-import { quoteIsTheirs, sameTask, type HuddleLine, type HuddleLiveTask, type HuddleToolEvent, type HuddleTurnRequest } from '@x/shared/dist/huddle.js';
+import { mentionToken } from '@x/shared/dist/spaces.js';
+import { quoteIsTheirs, type HuddleItem, type HuddleLine, type HuddleTeamMember, type HuddleToolEvent, type HuddleTurnRequest } from '@x/shared/dist/huddle.js';
 import { z } from 'zod';
 import { agentOnlyMcpToolNames, mcpTools, readOnlyMcpToolNames, spaceWorkWithheldToolNames, type Message } from '@rowboat/spaces-protocol';
 import type { SpacesClient } from './client.js';
 
 // The talker's tools (2026-11-30, docs/huddles.md): looking things up in the
-// Space, the task list, and asking the agent. A lookup that fails or is slow
-// says so in words, so the call goes on. Shared with the browser (2026-12-01).
+// Space and asking the agent. A lookup that fails or is slow says so in words,
+// so the call goes on. Shared with the browser (2026-12-01).
 // Since 2026-12-10 (Gagan: the huddle gets the space agent's tools, so the two
 // are equal) it also has every agent-face tool the space agent has, run as the
 // person through Harbor's callTool. One that changes the Space runs only on
-// the person's own words from the call, as add_task does.
+// the person's own words from the call. Until 2026-12-19 it also kept a task
+// list of its own (add_task, edit_task, remove_task), approved after the call;
+// what the person asks for is now done in the Space as they ask (Arjun: "It
+// should just be a huddle").
 // Since 2026-12-05 the briefing carries no messages, sessions or last huddle
 // (Gagan: start afresh, fetch with tools what it needs, so a call weeks after the
 // last one is never stale); recent_messages, list_huddles, space_tasks, calendar,
@@ -22,7 +26,6 @@ const SPACE_TOOL_MS = 15_000;
 /** The "via" label on what the huddle writes: the person did it, through the huddle. */
 const HUDDLE_AGENT_NAME = 'Huddle';
 const MAX_RESULT_CHARS = 4_000;
-const MAX_TASKS = 30;
 
 /** A tool as the AI SDK takes it; the SDK itself stays with whoever calls the model. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- each tool's input is its own schema's
@@ -76,66 +79,101 @@ const ago = (iso: string, now: number) => {
     return mins < 1 ? 'just now' : mins < 60 ? `${mins} min ago` : mins < 48 * 60 ? `${Math.round(mins / 60)} h ago` : `${Math.round(mins / 1440)} days ago`;
 };
 
+// What asking whether to end sounds like, in the voice's line before their yes.
+const ASKED_TO_END = /\b(end|hang|wrap|finish|close|leave|stop|done|bye|call it)\b/i;
+
+/**
+ * A yes to ending: the quote is in their latest words, and the voice's line
+ * just before those asked about ending. Speech-to-text loses punctuation, so
+ * the asking is read from its words, not a question mark.
+ */
+export function endConfirmed(quote: string, lines: readonly HuddleLine[]): boolean {
+    let i = lines.length - 1;
+    while (i >= 0 && lines[i]!.who !== 'you') i--;
+    if (i < 0 || !quoteIsTheirs(quote, [lines[i]!.text], [])) return false;
+    let j = i - 1;
+    while (j >= 0 && lines[j]!.who === 'you') j--;
+    return j >= 0 && ASKED_TO_END.test(lines[j]!.text);
+}
+
+/**
+ * The team member a name means (exp/huddle-manager): by id or name, ignoring
+ * case and spacing, since the model says names as heard. Null when it is no one,
+ * or more than one.
+ */
+export function teamMember(team: readonly HuddleTeamMember[], said: string): HuddleTeamMember | null {
+    const norm = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+    const want = norm(said);
+    if (!want) return null;
+    const exact = team.filter((m) => m.id === said || norm(m.name) === want);
+    if (exact.length === 1) return exact[0]!;
+    const near = team.filter((m) => norm(m.name).includes(want) || want.includes(norm(m.name)));
+    return near.length === 1 ? near[0]! : null;
+}
+
+const teamNames = (team: readonly HuddleTeamMember[]) => team.map((m) => m.name).join(', ');
+
 export function huddleTools({ input, lines, client, emit, now = Date.now }: HuddleToolDeps): HuddleToolSet {
-    const tasks = new Map<string, HuddleLiveTask>((input.tasks ?? []).map((t) => [t.id, t]));
     const yours = lines.filter((l) => l.who === 'you').map((l) => l.text);
     const agents = lines.filter((l) => l.who !== 'you').map((l) => l.text);
     let asked = 0;
+    // A call with the manager (exp/huddle-manager): each question names an agent on the team.
+    const team = input.team && input.team.length > 0 ? input.team : null;
+    // A group huddle: what names no agent is for the one they last talked to.
+    const focus = team?.find((m) => m.id === input.focus) ?? null;
+    const who = (said: string | undefined): HuddleTeamMember | string => {
+        if (!team) return '';
+        if (!said) return focus ?? (team.length === 1 ? team[0]! : `Say which agent: one of ${teamNames(team)}.`);
+        return teamMember(team, said) ?? `No agent "${said}" on the team. It is one of: ${teamNames(team)}.`;
+    };
+    // The model sees `agent` only in a call with the manager; the type has it either way.
+    const withAgent = <T extends z.ZodRawShape>(shape: T, describe = `Which agent, by name: one of ${team ? teamNames(team) : ''}`, required = true) => {
+        type Typed = z.ZodObject<T & { agent: z.ZodOptional<z.ZodString> }>;
+        if (!team) return z.object(shape) as unknown as Typed;
+        // In a group huddle it may be left out, for the one they last talked to.
+        if (focus && required) return z.object({ ...shape, agent: z.string().optional().describe(`${describe}. Leave it out for ${focus.name}, who they were last talking to`) }) as unknown as Typed;
+        return z.object({ ...shape, agent: required ? z.string().describe(describe) : z.string().optional().describe(describe) }) as unknown as Typed;
+    };
 
+    /** An agent in the call's Space, by name, for a call with one agent; the call's own agent is asked as itself. */
+    const spaceAgent = async (said: string): Promise<HuddleTeamMember | string> => {
+        if (!client || !input.where) return '';
+        const listed = await client.listMembers(input.where.spaceId).catch(() => null);
+        if (!listed) return 'couldn\'t read who is in this Space.';
+        const here = listed.filter((m) => m.kind === 'agent' && !m.removedAt && !m.deactivatedAt).map((m) => ({ id: m.id, name: m.displayName, about: '' }));
+        const found = teamMember(here, said);
+        if (!found) return `No agent "${said}" in this Space. It has: ${teamNames(here) || 'none'}.`;
+        return found.id === input.where.agentId ? '' : found;
+    };
     const list: HuddleToolSet = {
-        add_task: tool({
-            description: 'Put a piece of work on the task list, when the person asks for it or agrees to it in this call. Not for what they only mention, what you recall, or what is done.',
-            inputSchema: z.object({
-                kind: z.enum(['pr', 'issue']).describe('pr: change the code. issue: file it to track'),
-                title: z.string().min(1).describe('Short and specific, like a PR or issue title'),
-                detail: z.string().optional().describe('What to do, in a sentence or two, from what was said'),
-                quote: z.string().describe("The person's own words asking for it or agreeing to it, copied exactly"),
-            }),
-            execute: async ({ kind, title, detail, quote }) => {
-                const twin = [...tasks.values()].find((t) => sameTask(t.title, title));
-                if (twin) return `Already on the list as ${twin.id}. Use edit_task to change it.`;
-                if (tasks.size >= MAX_TASKS) return 'The list is full. Say so.';
-                if (!quoteIsTheirs(quote, yours, agents)) return "Not added: the quote has to be the person's own words from this call asking for it. If they haven't asked, ask them.";
-                // Off the list is off it until they ask again, in words said since (2026-11-30).
-                const off = (input.dropped ?? []).find((d) => sameTask(d.title, title));
-                const since = off ? input.lines.filter((l) => l.who === 'you').slice(off.said).map((l) => l.text) : [];
-                if (off && !quoteIsTheirs(quote, since, agents)) return 'Not added: they took this off the list. Only if they ask for it again.';
-                let n = 1;
-                for (const id of tasks.keys()) n = Math.max(n, Number(/^t(\d+)$/.exec(id)?.[1] ?? 0) + 1);
-                const task: HuddleLiveTask = { id: `t${n}`, kind, title: title.trim(), detail: detail?.trim() ?? '', quote: quote.trim(), asked: true };
-                tasks.set(task.id, task);
-                emit({ type: 'task_added', task });
-                return `Added as ${task.id}. They see it on screen; confirm in a few words.`;
-            },
-        }),
-        edit_task: tool({
-            description: 'Change a task on the list, by its id, when the person corrects or narrows it.',
-            inputSchema: z.object({ id: z.string(), kind: z.enum(['pr', 'issue']).optional(), title: z.string().min(1).optional(), detail: z.string().optional() }),
-            execute: async ({ id, ...patch }) => {
-                const task = tasks.get(id);
-                if (!task) return `There is no task ${id}. On the list: ${[...tasks.keys()].join(', ') || 'nothing'}.`;
-                const changes = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)) as typeof patch;
-                tasks.set(id, { ...task, ...changes });
-                emit({ type: 'task_edited', taskId: id, patch: changes });
-                return 'Changed.';
-            },
-        }),
-        remove_task: tool({
-            description: 'Take a task off the list, by its id, when the person says to drop it, or that it is already done or resolved.',
-            inputSchema: z.object({ id: z.string() }),
-            execute: async ({ id }) => {
-                if (!tasks.delete(id)) return `There is no task ${id}. On the list: ${[...tasks.keys()].join(', ') || 'nothing'}.`;
-                emit({ type: 'task_removed', taskId: id });
-                return 'Removed.';
-            },
-        }),
         ask_agent: tool({
-            description: 'Ask the full agent about the code, the repo, a PR or an issue, or to look something up in an app it can reach ("What you can reach" in the briefing), like email or a calendar. It is checked in the background, read-only, and the answer comes later as a message starting "Answer from checking:". Never ask for changes, or for an app the briefing says it doesn\'t have.',
-            inputSchema: z.object({ question: z.string().min(1).describe('Specific and self-contained') }),
-            execute: async ({ question }) => {
-                if (asked++ >= 2) return 'Enough questions for one turn.';
-                emit({ type: 'asked', question: question.trim() });
+            description: team
+                ? `Ask one agent on the team, by name, a question about what it works on: the code, a repo, a PR or an issue, or an app it can reach (the team list in the briefing says what each is for). Pick the one whose work it is. For an app, check list_connections first: one connected to this Space answers in seconds. It is asked ${input.where ? 'in this huddle\'s thread in the Space' : 'in a private DM'}, checked in the background, read-only, and the answer comes later as a message starting "Answer from checking:". Never for a thread, a message or work they asked for: that is post_message in the Space.`
+                : `Ask the full agent a question about the code, the repo, a PR or an issue, or to look something up in an app it can reach ("What you can reach" in the briefing), like email or a calendar. For an app, check list_connections first: one connected to this Space answers in seconds. ${input.where ? 'To ask another agent in this Space instead, when they name one, give its name as agent (members lists them). It is asked in this huddle\'s thread in the Space' : 'It is asked in a private DM'}, checked in the background, read-only, and the answer comes later as a message starting "Answer from checking:". Never for a thread, a message or work they asked for (that is post_message in the Space), or for an app the briefing says it doesn't have.`,
+            // A call with one agent may name another agent in its Space (2026-12-20, "huddle clarification" in
+            // rowboat: Arjun's call with the space agent couldn't ask Claude Code); the huddle's thread there
+            // reaches any agent a mention does, and the person's own personal agents since it posts as them.
+            inputSchema: team || !input.where
+                ? withAgent({ question: z.string().min(1).describe('Specific and self-contained') }, `Who to ask, by name: one of ${team ? teamNames(team) : ''}. The one whose work it is`)
+                : z.object({ question: z.string().min(1).describe('Specific and self-contained'), agent: z.string().optional().describe('Another agent in this Space to ask, by name, only when they name one. Leave it out to ask the full agent') }),
+            execute: async ({ question, agent }) => {
+                const asking = team || !agent ? who(agent) : await spaceAgent(agent);
+                if (typeof asking === 'string' && asking) return `Not asked: ${asking}`;
+                if (asked++ >= (team ? 3 : 2)) return 'Enough questions for one turn.';
+                emit({ type: 'asked', question: question.trim(), ...(typeof asking === 'object' ? { agentId: asking.id, ...(team ? {} : { agentName: asking.name }) } : {}) });
                 return "Being checked. If you haven't yet, say in a few words what you're checking; don't guess the answer.";
+            },
+        }),
+        // Ending the call by voice (2026-12-10, the user: "when the user says bye, well end, etc,
+        // confirm before ending"). A call cut off mid-sentence is jarring: so only on a yes to
+        // the voice's own question.
+        end_call: tool({
+            description: 'End the call. Only after you asked whether to end it and the person said yes in their latest words. Not on a bare "bye" or "that\'s it": ask first.',
+            inputSchema: z.object({ quote: z.string().describe("The person's own words saying yes to ending the call, copied exactly") }),
+            execute: async ({ quote }) => {
+                if (!endConfirmed(quote, lines)) return 'Not ended: first ask whether to end the call, and end it only when they say yes.';
+                emit({ type: 'end_call' });
+                return 'Ending the call. Say a short goodbye, nothing else.';
             },
         }),
         cancel_question: tool({
@@ -194,12 +232,16 @@ export function huddleTools({ input, lines, client, emit, now = Date.now }: Hudd
             },
         }),
         agent_status: tool({
-            description: 'What you (the coding agent) are working on in this Space right now, and what you finished or failed lately.',
-            inputSchema: z.object({}),
-            execute: () => {
-                emit({ type: 'lookup', label: 'Checked what it’s working on' });
+            description: team
+                ? 'What one agent on the team is working on in this Space right now, and what it finished or failed lately.'
+                : 'What you (the coding agent) are working on in this Space right now, and what you finished or failed lately.',
+            inputSchema: withAgent({}),
+            execute: async ({ agent }) => {
+                const of = team ? (agent ? teamMember(team, agent) : focus) : null;
+                if (team && !of) return `Say which agent: one of ${teamNames(team)}.`;
+                emit({ type: 'lookup', label: of ? `Checked what ${of.name} is working on` : 'Checked what it’s working on' });
                 return lookup(async () => {
-                    const mine = (await client.listInvocations(where.spaceId)).filter((i) => i.agentId === where.agentId);
+                    const mine = (await client.listInvocations(where.spaceId)).filter((i) => i.agentId === (of?.id ?? where.agentId));
                     const open = mine.filter((i) => ['queued', 'pending', 'working', 'waiting'].includes(i.state));
                     const recent = mine.filter((i) => !open.includes(i)).slice(0, 5);
                     if (open.length === 0 && recent.length === 0) return 'Nothing running, and nothing lately in this Space.';
@@ -210,7 +252,7 @@ export function huddleTools({ input, lines, client, emit, now = Date.now }: Hudd
             },
         }),
         last_huddle: tool({
-            description: 'A huddle with you in this Space: its summary, the tasks approved then, and which of them you have since reported done. The latest unless given a thread id from list_huddles. Use it when asked what came of last time.',
+            description: 'A huddle with you in this Space: its recap, and for one from before tasks were done in the call, the tasks approved then and which were reported done. The latest unless given a thread id from list_huddles. Use it when asked what came of last time.',
             inputSchema: z.object({ thread_id: z.string().optional().describe('A huddle from list_huddles; leave out for the latest') }),
             execute: ({ thread_id }) => {
                 emit({ type: 'lookup', label: thread_id ? 'Read an earlier huddle' : 'Looked up the last huddle' });
@@ -224,12 +266,12 @@ export function huddleTools({ input, lines, client, emit, now = Date.now }: Hudd
                     for (const m of thread.messages) {
                         const list = parseHuddleTasks(m.body);
                         if (!list) continue;
-                        out.push('Tasks approved then:');
+                        const doer = team?.find((a) => a.id === list.agentId);
+                        out.push(team ? `Tasks approved then for ${doer?.name ?? 'an agent no longer on the team'}:` : 'Tasks approved then:');
                         for (const t of huddleTaskStatuses(withHuddleMore(list, thread.messages, m.offset), list.agentId, thread.messages, m.offset)) {
                             out.push(`- ${t.title}: ${t.done ? 'reported done' : 'not reported done'}`);
                         }
                     }
-                    if (out.length === 2) out.push('No tasks were approved.');
                     return out.join('\n');
                 });
             },
@@ -272,7 +314,7 @@ export function huddleTools({ input, lines, client, emit, now = Date.now }: Hudd
             },
         }),
         space_tasks: tool({
-            description: "This Space's own tasks (not the call's list): what each is, its status, who has it, and why it is blocked. Open ones unless asked for done ones.",
+            description: "This Space's tasks: what each is, its status, who has it, and why it is blocked. Open ones unless asked for done ones.",
             inputSchema: z.object({ done: z.boolean().optional().describe('true for finished and cancelled tasks instead of open ones') }),
             execute: ({ done }) => {
                 emit({ type: 'lookup', label: done ? 'Checked the finished tasks' : 'Checked the space’s tasks' });
@@ -341,19 +383,21 @@ export function huddleTools({ input, lines, client, emit, now = Date.now }: Hudd
             },
         }),
         members: tool({
-            description: 'Who is in this Space: the people and the agents, with their titles.',
+            description: 'Who is in this Space: the people and the agents, with their titles and the mention token that addresses each in a message.',
             inputSchema: z.object({}),
             execute: () => {
                 emit({ type: 'lookup', label: 'Checked who’s here' });
                 return lookup(async () => {
                     const all = (await client.listMembers(where.spaceId)).filter((m) => !m.removedAt && !m.deactivatedAt);
                     if (all.length === 0) return 'Nobody listed.';
-                    return all.slice(0, 80).map((m) => `- ${m.id === where.agentId ? `${m.displayName} (you)` : m.displayName}, ${m.kind === 'agent' ? 'agent' : 'person'}${m.title ? `, ${m.title}` : ''}`).join('\n');
+                    // With each one's mention token (2026-12-19): a thread is handed to an agent by mentioning it.
+                    return all.slice(0, 80).map((m) => `- ${m.id === where.agentId ? `${m.displayName} (you)` : m.displayName}, ${m.kind === 'agent' ? 'agent' : 'person'}${m.title ? `, ${m.title}` : ''}; mention as ${mentionToken({ kind: 'member', id: m.id, label: m.displayName })}`).join('\n');
                 });
             },
         }),
     };
-    return { ...own, ...spaceTools({ client, spaceId: where.spaceId, skip: own, yours, agents, emit }) };
+    const memberName = async (id: string) => { await nameOf(id); return (await names)?.get(id); };
+    return { ...own, ...spaceTools({ client, spaceId: where.spaceId, skip: own, yours, agents, done: input.done ?? [], each: !!focus, memberName, emit }) };
 }
 
 /**
@@ -363,10 +407,21 @@ export function huddleTools({ input, lines, client, emit, now = Date.now }: Hudd
  * A tool Spaces adds shows up here with no change. spaceId is this Space
  * unless the model names another. Reads give up in time; a change never does,
  * since one that ran late still happened, and it needs the person's words.
+ * A change is shown in the call as what it did ("Posted a message"), 2026-12-19.
  */
-function spaceTools(deps: { client: Client; spaceId: string; skip: HuddleToolSet; yours: readonly string[]; agents: readonly string[]; emit: HuddleToolDeps['emit'] }): HuddleToolSet {
+const MAX_TOOL_SEARCHES = 2;
+/** What the call shows for the changes people ask for most; the rest show their tool's name. */
+const DID: Record<string, string> = { post_message: 'Posted a message', create_task: 'Made a task', update_task: 'Changed a task', create_calendar_entry: 'Added to the calendar', create_topic: 'Titled a thread' };
+
+function spaceTools(deps: { client: Client; spaceId: string; skip: HuddleToolSet; yours: readonly string[]; agents: readonly string[]; done: NonNullable<HuddleTurnRequest['done']>; each: boolean; memberName: (id: string) => Promise<string | undefined>; emit: HuddleToolDeps['emit'] }): HuddleToolSet {
     const { client, spaceId, skip, yours, agents, emit } = deps;
+    const done: Array<(typeof deps.done)[number] & { now?: boolean }> = [...deps.done];
+    const sameWords = (a: string, b: string) => a.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim() === b.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
     const out: HuddleToolSet = {};
+    // An app's tools are searched at most twice a turn (2026-12-10): asked to "check Discord", whose
+    // tools can't read messages, the model searched them again and again with new words until the
+    // turn had no step left to answer in.
+    const searched = new Map<string, number>();
     for (const def of mcpTools) {
         if (agentOnlyMcpToolNames.has(def.name) || spaceWorkWithheldToolNames.has(def.name) || def.name in skip) continue;
         const reads = readOnlyMcpToolNames.has(def.name);
@@ -375,7 +430,7 @@ function spaceTools(deps: { client: Client; spaceId: string; skip: HuddleToolSet
         const inSpace = input.shape !== undefined && 'spaceId' in input.shape;
         let schema = inSpace ? input.partial({ spaceId: true }) : input;
         if (!reads) schema = schema.extend({ quote: z.string().describe("The person's own words from this call asking for this, copied exactly") });
-        const label = def.name.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
+        const label = DID[def.name] ?? def.name.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
         out[def.name] = {
             description: `${reads ? '' : "Changes the Space: only when the person asks for it in this call, with their words as quote. "}${inSpace ? 'spaceId is this Space unless you name another. ' : ''}${def.description}`,
             inputSchema: schema as unknown as z.ZodType,
@@ -385,11 +440,34 @@ function spaceTools(deps: { client: Client; spaceId: string; skip: HuddleToolSet
                 if (!reads && !quoteIsTheirs(typeof quote === 'string' ? quote : '', yours, agents)) {
                     return "Not done: the quote has to be the person's own words from this call asking for it. If they haven't asked, ask them.";
                 }
-                emit({ type: 'lookup', label });
+                if (def.name === 'list_connection_tools') {
+                    const key = String(args['connectionId'] ?? '');
+                    const n = (searched.get(key) ?? 0) + 1;
+                    searched.set(key, n);
+                    if (n > MAX_TOOL_SEARCHES) return "Already searched this app's tools twice this turn. If none of them reads what was asked, say plainly it can't be read from the call.";
+                }
                 const said = (r: { text: string; isError: boolean }) => (r.isError ? `It failed: ${r.text}. Say so; don't guess.` : r.text);
-                if (reads) return lookup(async () => said(await client.callTool(def.name, args, { agentName: HUDDLE_AGENT_NAME })), SPACE_TOOL_MS);
+                if (reads) {
+                    emit({ type: 'lookup', label });
+                    return lookup(async () => said(await client.callTool(def.name, args, { agentName: HUDDLE_AGENT_NAME })), SPACE_TOOL_MS);
+                }
+                // The same thing on the same words is done once (2026-12-19): GPT-Live can hand a request
+                // over twice, and the call's list, which used to catch the second, is gone.
+                const words = typeof quote === 'string' ? quote : '';
+                const what = clip(flat(String(args['title'] ?? args['body'] ?? '')), 80);
+                const full = what ? `${label}: ${what}` : label;
+                // In a group, "a task for each of you" is several on the same words, in one turn (2026-12-20).
+                const twin = done.find((d) => d.tool === def.name && sameWords(d.quote, words) && !(deps.each && d.now && d.label !== full));
+                if (twin) return `Already done in this call (${twin.label}). Not done again; say it is done. Only if they ask for another, with new words.`;
                 try {
-                    return clip(said(await client.callTool(def.name, args, { agentName: HUDDLE_AGENT_NAME })), MAX_RESULT_CHARS);
+                    const result = await client.callTool(def.name, args, { agentName: HUDDLE_AGENT_NAME });
+                    if (!result.isError) {
+                        const did = { tool: def.name, label: full, quote: words };
+                        done.push({ ...did, now: true });
+                        const item = await huddleItem(def.name, args, result.text, deps.memberName).catch(() => null);
+                        emit({ type: 'did', ...did, ...(item ? { item } : {}) });
+                    }
+                    return clip(said(result), MAX_RESULT_CHARS);
                 } catch (err) {
                     return `It may not have gone through (${err instanceof Error ? err.message : 'it failed'}). Say so, and check before trying again.`;
                 }
@@ -399,12 +477,38 @@ function spaceTools(deps: { client: Client; spaceId: string; skip: HuddleToolSet
     return out;
 }
 
-/** The task list and the questions out, as the talker is told them each turn; empty when there are none. */
-export function callState(input: Pick<HuddleTurnRequest, 'tasks' | 'checks' | 'dropped' | 'stopped'>): string {
+const LEADING_MENTIONS = /^(?:\s*\[@([^\]]+)\]\(#member:[^)]*\)[,:]?)+\s*/;
+
+/**
+ * What the call lists for a change it made (2026-12-20): a task that was made, or a thread that was
+ * started. Read from what the tool was given and what it answered. Null for anything else (a reply
+ * in a thread, a calendar entry), which the call shows only where it happened.
+ */
+export async function huddleItem(tool: string, args: Record<string, unknown>, resultText: string, memberName: (id: string) => Promise<string | undefined>): Promise<HuddleItem | null> {
+    let result: { messageId?: string; task?: { title?: string; assignee?: string; spaceId?: string; threadRoot?: string } };
+    try { result = JSON.parse(resultText) as typeof result; } catch { return null; }
+    const spaceId = String(args['spaceId'] ?? '');
+    if (tool === 'create_task' && result.task?.title) {
+        const to = result.task.assignee ? await memberName(result.task.assignee) : undefined;
+        const root = result.task.threadRoot ?? result.messageId;
+        return { kind: 'task', title: result.task.title, ...(to ? { to } : {}), spaceId: result.task.spaceId ?? spaceId, ...(root ? { rootMessageId: root } : {}) };
+    }
+    if (tool === 'post_message' && result.messageId && !args['threadRoot'] && !args['taskId'] && !args['calendarEntryId']) {
+        const body = String(args['body'] ?? '');
+        const to = [...(LEADING_MENTIONS.exec(body)?.[0] ?? '').matchAll(/\[@([^\]]+)\]/g)].map((m) => m[1]).join(', ');
+        const title = clip(flat(body.replace(LEADING_MENTIONS, '')) || flat(body), 120);
+        return { kind: 'thread', title, ...(to ? { to } : {}), spaceId, rootMessageId: result.messageId };
+    }
+    return null;
+}
+
+/** What the call has done, and the questions out, as the talker is told them each turn; empty when there are none. */
+export function callState(input: Pick<HuddleTurnRequest, 'checks' | 'stopped' | 'done' | 'team' | 'focus'>): string {
     const parts: string[] = [];
-    if (input.tasks && input.tasks.length > 0) parts.push(`Task list now: ${input.tasks.map((t) => `${t.id} (${t.kind === 'pr' ? 'PR' : 'issue'}) ${t.title}`).join('; ')}.`);
-    if (input.checks && input.checks.length > 0) parts.push(`Questions out with the agent: ${input.checks.map((c) => `${c.id} "${clip(c.question, 120)}" (${c.seconds}s${c.doing ? `, now: ${clip(c.doing, 80)}` : ''})`).join('; ')}. Don't ask these again.`);
-    if (input.dropped && input.dropped.length > 0) parts.push(`Taken off the list: ${input.dropped.map((d) => d.title).join('; ')}. Don't add these back unless they ask again.`);
+    const focus = input.focus ? input.team?.find((m) => m.id === input.focus) : undefined;
+    if (focus) parts.push(`They were last talking to ${focus.name}.`);
+    if (input.done && input.done.length > 0) parts.push(`Done in this call already: ${input.done.map((d) => clip(d.label, 120)).join('; ')}. Don't do these again unless they ask for another.`);
+    if (input.checks && input.checks.length > 0) parts.push(`Questions out${input.team ? '' : ' with the agent'}: ${input.checks.map((c) => `${c.id}${c.agent ? ` to ${c.agent}` : ''} "${clip(c.question, 120)}" (${c.seconds}s${c.doing ? `, now: ${clip(c.doing, 80)}` : ''})`).join('; ')}. Don't ask these again.`);
     if (input.stopped && input.stopped.length > 0) parts.push(`Questions they stopped: ${input.stopped.map((q) => `"${clip(q, 120)}"`).join('; ')}. Don't ask these again unless they bring them up.`);
     return parts.join(' ');
 }

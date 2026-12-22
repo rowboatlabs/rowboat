@@ -2,12 +2,13 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { spaces } from '@x/shared'
 import type { OrgWithSpaces } from '@/hooks/use-spaces'
-import { FileColumn, FileTree } from './files-tab'
+import { FileColumn } from './files-tab'
+import { SpaceFilesView } from './space-files-view'
 
 vi.mock('@/components/markdown-editor', () => ({ MarkdownEditor: () => null }))
 vi.mock('@/components/rich-markdown-viewer', () => ({ RichMarkdownViewer: () => null }))
 vi.mock('./document-viewer', () => ({ SpaceDocumentViewer: () => null }))
-vi.mock('@/lib/toast', () => ({ toast: vi.fn() }))
+vi.mock('@/components/kit/toast', () => import('@/test/toast'))
 
 const org = { id: 'org', address: 'spaces.example.com' } as OrgWithSpaces
 const space = { id: 'space', name: 'Team' } as spaces.Space
@@ -41,12 +42,16 @@ for (const surface of ['list context menu', 'list actions', 'open file actions']
       if (surface === 'open file actions') {
         render(<FileColumn org={org} space={space} assetId="file" memberNames={new Map()} refreshTick={0} onChanged={vi.fn()} />)
       } else {
-        render(<FileTree orgId={org.id} orgAddress={org.address} spaceId={space.id}
-          entries={[{ ...asset, updatedAt: '' }]} selectedAssetId={null} unreadAssetIds={new Set()}
-          onOpenFile={vi.fn()} creating={null} onCreateFile={vi.fn()} onCancelCreate={vi.fn()} />)
+        // The Files page's list, since the Files redesign (2026-12-21).
+        localStorage.setItem(`spaces:filesLayout:${space.id}`, 'list')
+        render(<SpaceFilesView orgId={org.id} orgAddress={org.address} spaceId={space.id}
+          entries={[{ ...asset, updatedAt: '' }]} draftFolders={[]} unreadAssetIds={new Set()} memberNames={new Map()}
+          selection={{ kind: 'files' }} onSelect={vi.fn()} onCreateFile={vi.fn()} onCreateBoard={vi.fn()}
+          onCreateTodoList={vi.fn()} onUploadFiles={vi.fn()} onOpenTrash={vi.fn()} onAddFolder={vi.fn()} onRemoveFolder={vi.fn()} />)
       }
       if (surface === 'list context menu') {
-        fireEvent.contextMenu(screen.getByRole('button', { name: new RegExp(file.path) }), { button: 2 })
+        // The list shows a page's title, without `.md` (2026-12-17).
+        fireEvent.contextMenu(screen.getByRole('button', { name: new RegExp(file.path.replace(/\.md$/, '')) }), { button: 2 })
       } else {
         fireEvent.keyDown(await screen.findByRole('button', { name: 'File actions' }), { key: 'Enter' })
       }

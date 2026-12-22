@@ -2,13 +2,14 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
-import { agentOnlyMcpToolNames, mcpTools, NewPoll, type ActingMode, type ReadAssetResult, type ActivityItem, type ActivityKind, type SearchKind, relabelMentions, type Message, type Task, type NewTask, type TaskPatch, type TaskStatus, type ChartOp, type ChartTemplateId, type CalendarEntry, type CalendarEntryPatch, type Invocation, type NewCalendarEntry } from '@rowboat/spaces-protocol';
+import { agentOnlyMcpToolNames, mcpTools, NewPoll, type ActingMode, type ReadAssetResult, type ActivityItem, type ActivityKind, type SearchKind, type ReadFormat, relabelMentions, type Message, type Task, type NewTask, type TaskPatch, type TaskStatus, type ChartOp, type ChartTemplateId, type CalendarEntry, type CalendarEntryPatch, type Invocation, type InvocationUpdate, type NewCalendarEntry } from '@rowboat/spaces-protocol';
 import { z } from 'zod';
 import { authenticateRequest, wwwAuthenticate, type OrgAuth } from './auth.js';
 import { HarborError } from './errors.js';
 import { publicOriginOf } from './origin.js';
 import type { ActorCtx, HarborService } from './service.js';
 import type { CompleteSetupInput } from './core/super-agents.js';
+import { searchText, streamText, threadText } from './mcp-text.js';
 
 // The agent face (CONTRACT.md decision 5): the protocol tools served over
 // MCP streamable HTTP at /mcp. Every call is attributed as the token's member;
@@ -27,6 +28,20 @@ interface Deps {
   auth: OrgAuth;
 }
 
+/**
+ * An agent's own MCP address (2026-12-09, Grok Bot as an agent): `/mcp/a/<key>`
+ * carries the agent's key in the path, for apps whose connectors take a URL
+ * and no header, as Zapier's MCP URLs do. Only an agent key is accepted
+ * there, and a header, when one comes, wins.
+ */
+const KEYED_PATH = /^\/mcp\/a\/(rbk_[A-Za-z0-9_-]{20,})\/?(?:\?.*)?$/;
+/** How much of each invocation's thread list_my_invocations brings (2026-12-17): the recent conversation, not all of it. */
+const RECENT_THREAD_MESSAGES = 20;
+
+export function isMcpPath(url: string | undefined): boolean {
+  return url === '/mcp' || !!url?.startsWith('/mcp?') || KEYED_PATH.test(url ?? '');
+}
+
 export interface McpActor {
   memberId: string;
   actingMode: ActingMode;
@@ -38,7 +53,9 @@ export interface McpActor {
 export async function handleMcpRequest(req: IncomingMessage, res: ServerResponse, deps: Deps): Promise<void> {
   let actor: McpActor;
   try {
-    const { member } = await authenticateRequest(deps.auth, { authorization: req.headers.authorization });
+    const keyed = KEYED_PATH.exec(req.url ?? '')?.[1];
+    const { member } = await authenticateRequest(deps.auth, { authorization: req.headers.authorization ?? (keyed ? `Bearer ${keyed}` : undefined) });
+    if (keyed && !req.headers.authorization && member.kind !== 'agent') throw new HarborError('unauthorized', 'only an agent key opens an agent’s address');
     actor = member.kind === 'agent'
       // An agent member on its own key is not a person's agent: no "via".
       ? { memberId: member.id, actingMode: 'direct', agent: true }
@@ -104,6 +121,11 @@ function buildMcpServer(service: HarborService, actor: McpActor, origin: string)
  * and which calls its tools through this exact path, so it can do nothing a
  * member on /mcp cannot (no privileged path).
  */
+function isTextRead(result: unknown): result is { format: 'text'; text: string } {
+  return typeof result === 'object' && result !== null && (result as { format?: unknown }).format === 'text'
+    && typeof (result as { text?: unknown }).text === 'string';
+}
+
 export async function runMcpTool(
   service: HarborService,
   actor: McpActor,
@@ -121,8 +143,10 @@ export async function runMcpTool(
   }
   try {
     const result = await dispatch(service, actor, name, parsed.data);
+    // A text read (2026-12-15) is read as is: its lines, not a JSON string with escaped newlines.
+    const text = isTextRead(result) ? result.text : JSON.stringify(result, null, 2);
     return {
-      content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }, ...binaryNote(origin, name, parsed.data, result)],
+      content: [{ type: 'text' as const, text }, ...binaryNote(origin, name, parsed.data, result)],
       structuredContent: result as Record<string, unknown>,
     };
   } catch (err) {
@@ -247,8 +271,8 @@ async function dispatch(
       return { space: await service.renameSpace(ctx, a.spaceId, { name: a.name, ...attribution }) };
     }
     case 'set_space_agent': {
-      const a = args as { spaceId: string; enabled: boolean; name?: string };
-      return { space: await service.setSpaceAgent(ctx, a.spaceId, { enabled: a.enabled, ...(a.name !== undefined ? { name: a.name } : {}), ...attribution }) };
+      const a = args as { spaceId: string; enabled: boolean; name?: string; homeOnly?: boolean };
+      return { space: await service.setSpaceAgent(ctx, a.spaceId, { enabled: a.enabled, ...(a.name !== undefined ? { name: a.name } : {}), ...(a.homeOnly !== undefined ? { homeOnly: a.homeOnly } : {}), ...attribution }) };
     }
     case 'set_space_graph': {
       const a = args as { spaceId: string; enabled: boolean };
@@ -336,6 +360,10 @@ async function dispatch(
       const a = args as { memberId: string; role: 'admin' | 'member' };
       return { member: await service.setMemberRole(ctx, a.memberId, { role: a.role, ...attribution }) };
     }
+    case 'set_member_guest': {
+      const a = args as { memberId: string; guest: boolean };
+      return { member: await service.setMemberGuest(ctx, a.memberId, { guest: a.guest, ...attribution }) };
+    }
     case 'get_org_settings':
       return { settings: await service.getOrgSettings(ctx) };
     case 'set_invite_policy':
@@ -372,7 +400,7 @@ async function dispatch(
       };
     }
     case 'read_stream': {
-      const a = args as { spaceId: string; beforeOffset?: number; afterOffset?: number; aroundOffset?: number; limit?: number; includeReplies?: boolean };
+      const a = args as { spaceId: string; beforeOffset?: number; afterOffset?: number; aroundOffset?: number; limit?: number; includeReplies?: boolean; format?: ReadFormat };
       const { messages, topics, hasMore, hasMoreAfter } = await service.listStream(ctx, a.spaceId, {
         ...(a.includeReplies ? { replies: true } : {}),
         ...(a.beforeOffset !== undefined ? { beforeOffset: a.beforeOffset } : {}),
@@ -384,10 +412,12 @@ async function dispatch(
       const spaceNames = await spaceNamesFor(service, ctx);
       // Truncation is stated, never silent: the tool description tells the
       // agent to page back with beforeOffset before summarising.
-      return { messages: messages.map((m) => relabel(m, names, spaceNames)), topics, truncated: hasMore, truncatedAfter: hasMoreAfter };
+      const relabelled = messages.map((m) => relabel(m, names, spaceNames));
+      if (a.format === 'text') return { format: 'text', text: streamText(relabelled, topics, names, hasMore, hasMoreAfter), truncated: hasMore, truncatedAfter: hasMoreAfter };
+      return { messages: relabelled, topics, truncated: hasMore, truncatedAfter: hasMoreAfter };
     }
     case 'read_thread': {
-      const a = args as { spaceId: string; rootMessageId: string; beforeOffset?: number; afterOffset?: number; aroundOffset?: number; limit?: number };
+      const a = args as { spaceId: string; rootMessageId: string; beforeOffset?: number; afterOffset?: number; aroundOffset?: number; limit?: number; format?: ReadFormat };
       const { root, topic, messages, hasMore, hasMoreAfter } = await service.listThread(ctx, a.spaceId, a.rootMessageId, {
         ...(a.beforeOffset !== undefined ? { beforeOffset: a.beforeOffset } : {}),
         ...(a.afterOffset !== undefined ? { afterOffset: a.afterOffset } : {}),
@@ -396,6 +426,10 @@ async function dispatch(
       });
       const names = await rosterNames(service, ctx, a.spaceId);
       const spaceNames = await spaceNamesFor(service, ctx);
+      if (a.format === 'text') {
+        const text = threadText(relabel(root, names, spaceNames), topic, messages.map((m) => relabel(m, names, spaceNames)), names, hasMore, hasMoreAfter);
+        return { format: 'text', text, truncated: hasMore, truncatedAfter: hasMoreAfter };
+      }
       return { root: relabel(root, names, spaceNames), topic, messages: messages.map((m) => relabel(m, names, spaceNames)), truncated: hasMore, truncatedAfter: hasMoreAfter };
     }
     case 'read_activity': {
@@ -523,6 +557,42 @@ async function dispatch(
       const a = args as { spaceId: string; threadRootId?: string };
       return { invocations: await service.listInvocations(ctx, a.spaceId, a.threadRootId) };
     }
+    case 'list_my_invocations': {
+      const invocations = await service.listAgentInvocations(ctx);
+      // Reading its work answers a waiting signal test (2026-12-17, Muse).
+      await service.agentReadWork(ctx);
+      // Each with its recent conversation (2026-12-17, Muse): a woken agent answers from one call.
+      const spaceNames = invocations.length > 0 ? await spaceNamesFor(service, ctx) : new Map<string, string>();
+      return {
+        invocations: await Promise.all(invocations.map(async (inv) => {
+          try {
+            const { spaceId, threadRootId } = inv.conversation;
+            const { root, topic, messages, hasMore } = await service.listThread(ctx, spaceId, threadRootId, { limit: RECENT_THREAD_MESSAGES });
+            const names = await rosterNames(service, ctx, spaceId);
+            return { ...inv, thread: threadText(relabel(root, names, spaceNames), topic, messages.map((m) => relabel(m, names, spaceNames)), names, hasMore, false) };
+          } catch {
+            return inv; // a thread it can no longer read: the work still lists
+          }
+        })),
+      };
+    }
+    case 'update_invocation': {
+      const a = args as { invocationId: string; state: 'working' | 'waiting' | 'done' | 'failed'; activity?: string; error?: string; reply?: string };
+      if (a.reply !== undefined && a.state !== 'done') throw new HarborError('invalid_request', 'a reply goes with state done');
+      // A woken run claims its work by saying it started (2026-12-09): pending is acknowledged first, so one call does both.
+      const claimed = await service.acknowledgeInvocation(ctx, a.invocationId);
+      // Answer and finish in one call (2026-12-17, Muse): the reply is posted in the invocation's thread first.
+      if (a.reply !== undefined) {
+        await service.postMessage(ctx, claimed.conversation.spaceId, { threadRoot: claimed.conversation.threadRootId, body: a.reply, actingMode: actor.actingMode });
+      }
+      if (a.state === 'working' && !a.activity) return { invocation: claimed };
+      if (a.state === 'waiting' && !a.activity) throw new HarborError('invalid_request', 'say what you are waiting for in activity');
+      const update: InvocationUpdate = a.state === 'working' ? { state: 'working', activity: a.activity! }
+        : a.state === 'waiting' ? { state: 'waiting', activity: a.activity! }
+        : a.state === 'failed' ? { state: 'failed', ...(a.error ? { error: a.error } : {}) }
+        : { state: 'done' };
+      return { invocation: await service.updateInvocation(ctx, a.invocationId, update) };
+    }
     case 'stop_invocation':
       return { invocation: await service.cancelInvocation(ctx, (args as { invocationId: string }).invocationId) };
     case 'edit_message': {
@@ -565,11 +635,11 @@ async function dispatch(
     }
     // --- the space calendar (2026-11-28, "channel calendar" in rowboat) ----------
     case 'list_calendar_entries': {
-      const a = args as { spaceId: string; from?: string; to?: string };
+      const a = args as { spaceId?: string; from?: string; to?: string };
       // With no range, the next thirty days: what an agent asking "what is planned" means.
       const from = a.from ?? service.now();
       const to = a.to ?? new Date(Date.parse(from) + 30 * 86_400_000).toISOString();
-      return service.listCalendarEntries(ctx, a.spaceId, { from, to });
+      return a.spaceId ? service.listCalendarEntries(ctx, a.spaceId, { from, to }) : service.allCalendarEntries(ctx, { from, to });
     }
     case 'create_calendar_entry': {
       const { spaceId, ...entry } = args as Omit<NewCalendarEntry, 'actingMode' | 'agentName'> & { spaceId: string };
@@ -585,7 +655,8 @@ async function dispatch(
     }
     // --- tasks (2026-12-01, "pods, org charts and tasks" in rowboat) --------------
     case 'list_tasks': {
-      const a = args as { spaceId: string; status?: TaskStatus[]; assignee?: string };
+      const a = args as { spaceId?: string; status?: TaskStatus[]; assignee?: string; finishedSince?: string };
+      if (!a.spaceId) return service.allTasks(ctx, a.finishedSince ? { finishedSince: a.finishedSince } : {});
       return service.listTasks(ctx, a.spaceId, { ...(a.status ? { status: a.status } : {}), ...(a.assignee ? { assignee: a.assignee } : {}) });
     }
     case 'list_my_tasks':
@@ -612,6 +683,12 @@ async function dispatch(
       const a = args as { spaceId: string; dri: string | null; charter?: string };
       return { space: await service.setAutonomy(ctx, a.spaceId, { dri: a.dri, ...(a.charter ? { charter: a.charter } : {}), ...attribution }) };
     }
+    case 'set_reports_to': {
+      const a = args as { spaceId: string; reportsTo: string | null; agent?: string };
+      return { space: await service.setReportsTo(ctx, a.spaceId, { spaceId: a.reportsTo, ...(a.agent ? { agent: a.agent } : {}), ...attribution }) };
+    }
+    case 'read_reporting':
+      return service.getReporting(ctx, (args as { spaceId: string }).spaceId);
     case 'read_chart':
       return service.getChart(ctx);
     case 'propose_chart': {
@@ -637,6 +714,10 @@ async function dispatch(
         reason: a.reason, // required on this face (CONTRACT.md decision 5)
         ...attribution,
       });
+    }
+    case 'pin_asset': {
+      const a = args as { spaceId: string; assetId: string; pinned: boolean };
+      return service.pinAsset(ctx, a.spaceId, { assetId: a.assetId, pinned: a.pinned, ...attribution });
     }
     case 'asset_history': {
       const a = args as { spaceId: string; assetId?: string; beforeOffset?: number; limit?: number };
@@ -727,11 +808,15 @@ async function dispatch(
     case 'delete_agent':
       return service.superAgentDelete(ctx, args as { spaceId: string; threadRootId: string; agentId: string; reason: string });
     case 'search_space': {
-      const a = args as { spaceId: string; query: string; kinds?: SearchKind[]; limit?: number };
-      return service.search(ctx, a.spaceId, a.query, {
+      const a = args as { spaceId?: string; query: string; kinds?: SearchKind[]; limit?: number; format?: ReadFormat };
+      const found = await service.search(ctx, a.spaceId, a.query, {
         ...(a.kinds !== undefined ? { kinds: a.kinds } : {}),
         ...(a.limit !== undefined ? { limit: a.limit } : {}),
       });
+      if (a.format !== 'text') return found;
+      // A search spans spaces, so authors are named from the whole org.
+      const names = new Map((await service.listOrgMembers(ctx)).map((m) => [m.id, m.displayName]));
+      return { format: 'text', text: searchText(found, names, await spaceNamesFor(service, ctx)), truncated: found.truncated };
     }
     default:
       throw new HarborError('invalid_request', `unknown tool ${name}`);

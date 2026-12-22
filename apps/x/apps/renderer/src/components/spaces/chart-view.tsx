@@ -11,11 +11,11 @@ import { Segmented } from '@/components/kit/segmented'
 import { SpaceRefsProvider } from '@/components/spaces/space-nav'
 import { useOrgRoster } from '@/hooks/use-space-members'
 import { useSpaceNames, type OrgWithSpaces } from '@/hooks/use-spaces'
-import { canChangeChart, chartLine, useChart } from '@/lib/spaces-chart'
+import { canChangeChart, chartLine, refreshChart, useChart } from '@/lib/spaces-chart'
 import { startDraft, useDraftSession } from '@/lib/spaces-chart-draft'
 import { memberLabel } from '@/lib/spaces-direct'
 import type { RailSelection } from '@/lib/spaces-selection'
-import { EmptyState, Page, PageColumn, Spinner } from '@/components/kit/page'
+import { EmptyState, ErrorState, LoadingState, Page, PageColumn } from '@/components/kit/page'
 
 // The org chart (2026-12-01, "pods, org charts and tasks"; harbor spec §5
 // The org chart and teams): who does what on this server, people and agents
@@ -129,7 +129,7 @@ export function ChartView({ org, active = true, onOpenSpace, onOpenAgents }: {
                                 <IconButton variant="outline" size="lg" label="Fit the chart" tooltip="Fit the chart" onClick={() => viewport.current?.fit()}><Maximize2 className="size-3.5" /></IconButton>
                             </div>
                         </>}>
-                        {!loaded && <PageColumn><p className="flex items-center gap-2 py-12 text-base text-muted-foreground"><Spinner size="md" /> Loading…</p></PageColumn>}
+                        {!loaded && <PageColumn><LoadingState /></PageColumn>}
                         {loaded && session && (
                             <ChartDraft org={org} chart={chart} roster={roster} members={members} self={self} session={session} filter={filter}
                                 viewport={viewport} onZoom={setZoom} onOpenSpace={onOpenSpace} onOpenAgents={onOpenAgents} />
@@ -139,19 +139,22 @@ export function ChartView({ org, active = true, onOpenSpace, onOpenAgents }: {
                                 selected={selected} onSelect={setSelected} viewport={viewport} onZoom={setZoom} onOpenChannel={openChannel} onOpenAgents={onOpenAgents}
                                 empty={(
                                     <div className="w-full max-w-xl text-left">
-                                        <EmptyState icon={<Network />} title={error ? 'The org chart could not be read' : 'No positions yet'}>
-                                            {error ?? `A position is a job, held by a person or an agent, that reports to another. A team is a name on a manager's position, with a channel where its people work. ${mayChange ? 'Drag the Position block here for the first one, or start from a template.' : 'Positions whose channels you can read show up here.'}`}
-                                        </EmptyState>
-                                        {/* An empty chart starts from a template (2026-12-01): its changes open as a draft, to be read and changed before anything is applied. */}
-                                        {!error && (
-                                            <div className="flex flex-wrap items-center gap-2 px-3">
-                                                {spaces.CHART_TEMPLATES.map((template) => (
-                                                    <Button key={template.id} size="sm" tooltip={template.description} onClick={() => startDraft(org.id, spaces.chartTemplate(template.id, org.memberId))}>
-                                                        <LayoutTemplate className="size-3.5" />Start from the {template.name} template
-                                                    </Button>
-                                                ))}
-                                                <span className="basis-full text-sm text-muted-foreground">{spaces.CHART_TEMPLATES[0]?.description} Nothing is made until you apply the draft.</span>
-                                            </div>
+                                        {error ? (
+                                            <ErrorState title="Could not read the org chart" onRetry={() => void refreshChart(org.id)}>{error}</ErrorState>
+                                        ) : (
+                                            // An empty chart starts from a template (2026-12-01): its changes open as a draft, to be read and changed before anything is applied.
+                                            <EmptyState icon={<Network />} title="No positions yet" action={(
+                                                <div className="flex flex-wrap items-center gap-2">
+                                                    {spaces.CHART_TEMPLATES.map((template) => (
+                                                        <Button key={template.id} size="sm" tooltip={template.description} onClick={() => startDraft(org.id, spaces.chartTemplate(template.id, org.memberId))}>
+                                                            <LayoutTemplate className="size-3.5" />Start from the {template.name} template
+                                                        </Button>
+                                                    ))}
+                                                    <span className="basis-full text-sm text-muted-foreground">{spaces.CHART_TEMPLATES[0]?.description} Nothing is made until you apply the draft.</span>
+                                                </div>
+                                            )}>
+                                                {`A position is a job, held by a person or an agent, that reports to another. A team is a name on a manager's position, with a channel where its people work. ${mayChange ? 'Drag the Position block here for the first one, or start from a template.' : 'Positions whose channels you can read show up here.'}`}
+                                            </EmptyState>
                                         )}
                                     </div>
                                 )}

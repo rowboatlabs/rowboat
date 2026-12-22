@@ -9,7 +9,8 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger,
 } from "@/components/kit/context-menu"
-import { Pressable } from "@/components/kit/button"
+import { IconButton, Pressable } from "@/components/kit/button"
+import { Reveal } from "@/components/kit/reveal"
 
 export type ChatTab = {
   id: string
@@ -84,35 +85,34 @@ export function TabBar<T>({
             )}
             <ContextMenu>
               <ContextMenuTrigger asChild>
-                {/* Exception (kit/button): a tab in the chat tab strip, whose raised active tab and its underline are one design in App.css (.rowboat-tab). */}
-                <Pressable
-                  type="button"
-                  onClick={() => onSwitchTab(tabId)}
+                {/* The tab holds its button and its close button side by side (2026-12-10, "pages
+                    look the same"): the close was a span with role="button" inside the tab's
+                    button, out of the keyboard's reach. */}
+                <div data-reveal-host=""
                   data-busy={busy || undefined}
+                  data-active={isActive || undefined}
                   className={cn(
                     'rowboat-tab titlebar-no-drag group/tab relative flex items-center gap-1.5 px-3 self-stretch text-sm transition-colors',
                     layout === 'scroll' ? 'min-w-[140px] max-w-[240px]' : 'min-w-0 max-w-[220px]',
                     isActive
-                      ? 'bg-background text-foreground'
-                      : 'text-muted-foreground hover:bg-accent/50 hover:text-foreground'
+                      ? 'bg-raised text-foreground'
+                      : 'text-muted-foreground hover:bg-accent hover:text-foreground'
                   )}
                   style={layout === 'scroll' ? { flex: '0 0 auto' } : { flex: '1 1 0px' }}
                 >
-                  <span className="truncate flex-1 text-left">{title}</span>
+                  {/* Exception (kit/button): a tab in the chat tab strip, whose raised active tab and its underline are one design in App.css (.rowboat-tab); stretched over the tab. */}
+                  <Pressable type="button" onClick={() => onSwitchTab(tabId)} className="min-w-0 flex-1 truncate text-left after:absolute after:inset-0">
+                    {title}
+                  </Pressable>
                   {(allowSingleTabClose || tabs.length > 1) && (
-                    <span
-                      role="button"
-                      className="shrink-0 flex items-center justify-center rounded-sm p-0.5 opacity-0 group-hover/tab:opacity-60 hover:opacity-100! hover:bg-accent transition-all"
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        onCloseTab(tabId)
-                      }}
-                      aria-label="Close tab"
-                    >
-                      <X className="size-3" />
-                    </span>
+                    <Reveal asChild>
+                      <IconButton size="xs" label="Close tab" onClick={() => onCloseTab(tabId)}
+                        className="relative z-10">
+                        <X className="size-3" />
+                      </IconButton>
+                    </Reveal>
                   )}
-                </Pressable>
+                </div>
               </ContextMenuTrigger>
               <ContextMenuContent>
                 <ContextMenuItem

@@ -1,5 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushSync } from 'react-dom'
+import { createRoot } from 'react-dom/client'
 import type { spaces } from '@x/shared'
 import { AttachmentColumn, BlobImage, SpaceAssetsProvider, SpaceMarkdown, SpaceNavProvider, SpaceRefsProvider } from './space-markdown'
 import { SpaceMembersProvider, SpaceProfilesProvider } from './member-text'
@@ -504,5 +506,18 @@ describe('Spaces mermaid block', () => {
         const dialog = await screen.findByRole('dialog')
         expect(within(dialog).getByTestId('diagram')).toBeInTheDocument()
         expect(within(dialog).getByRole('button', { name: 'Zoom in' })).toBeInTheDocument()
+    })
+})
+
+describe('Message body first paint', () => {
+    // 2026-12-12: streaming mode committed empty and filled in a later transition,
+    // so a thread opened on blank rows. Testing Library's render flushes
+    // transitions, so this looks at the first commit itself.
+    it('has its text in the first commit', () => {
+        const el = document.createElement('div')
+        const root = createRoot(el)
+        flushSync(() => root.render(<SpaceMarkdown body="Hello **Arjun**, this is a message" />))
+        expect(el.textContent).toContain('Hello Arjun, this is a message')
+        root.unmount()
     })
 })

@@ -1,9 +1,10 @@
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
-import type { Member } from '@rowboat/spaces-protocol';
+import { isConnectionMember, type Member } from '@rowboat/spaces-protocol';
 
 import { Avatar } from '@/components/avatar';
+import { isAgentFace } from '@/lib/spaces/member-faces';
 import { Group, Row, Tick } from '@/components/grouped';
 import { saveRoster } from '@/lib/spaces/cache';
 import { friendlyError } from '@/lib/spaces/errors';
@@ -11,6 +12,7 @@ import { useOrg, useOrgClient, useOrgSettings } from '@/lib/spaces/invites';
 import { isDeparted } from '@/lib/spaces/profiles';
 import { useColors } from '@/theme/colors';
 import { type } from '@/theme/type';
+import { SkeletonRows } from '@/components/skeleton';
 
 // Add people (2026-11-02, desktop add-members-dialog.tsx): any member adds
 // existing org members, people or agents, to a space they're in. Never
@@ -50,6 +52,8 @@ export default function AddPeopleScreen() {
       .filter((m) =>
         !inSpace.has(m.id) && !isDeparted(m)
         && m.agentKind !== 'jev'
+        // A connection's member belongs to the one space its app was connected to (2026-12-12, #1465).
+        && !isConnectionMember(m)
         && (!q || m.displayName.toLowerCase().includes(q)))
       .sort((a, b) => a.displayName.localeCompare(b.displayName));
   }, [roster, inSpace, query, params.me]);
@@ -111,14 +115,14 @@ export default function AddPeopleScreen() {
         />
       </View>
 
-      {roster === null && !error ? <ActivityIndicator /> : null}
+      {roster === null && !error ? <SkeletonRows count={6} leading="avatar" /> : null}
       {error ? <Text selectable style={{ ...type.caption, color: colors.destructive, paddingHorizontal: 4 }}>{error}</Text> : null}
       {roster !== null ? (
         candidates.length > 0 ? (
           <Group footer={`People and agents in ${org?.name ?? 'the org'}. They'll see #${params.title} in their list.`}>
             {candidates.map((m, i) => (
               <Row key={m.id} first={i === 0} onPress={() => toggle(m.id)}>
-                <Avatar id={m.id} name={m.displayName} size={28} url={m.avatarUrl} />
+                <Avatar id={m.id} name={m.displayName} size={28} url={m.avatarUrl} agent={isAgentFace(m)} />
                 <Text numberOfLines={1} style={{ flex: 1, ...type.body, color: colors.label }}>{m.displayName}</Text>
                 {m.kind === 'agent' ? <Text style={{ ...type.caption, color: colors.tertiaryLabel }}>Agent</Text> : null}
                 <Tick on={picked.has(m.id)} />

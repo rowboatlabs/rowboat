@@ -1,6 +1,6 @@
 import { app, Menu, shell, type BrowserWindow, type MenuItemConstructorOptions } from "electron";
 import { WorkDir } from "@x/core/dist/config/config.js";
-import type { ipc } from "@x/shared";
+import { shortcuts, type ipc } from "@x/shared";
 import { dispatchDeepLink } from "./deeplink.js";
 import {
   getQuickAskShortcutState,
@@ -137,16 +137,16 @@ function updateMenuItem(): MenuItemConstructorOptions {
 
 /** Ordered as the sidebar is, top to bottom; ⌘1–⌘9 count down it
  *  (renumbered 2026-10-21 to follow the redesigned sidebar). */
-const GO_ITEMS: ReadonlyArray<{ label: string; type: string; accelerator?: string }> = [
-  { label: "Assistant", type: "chat", accelerator: "CmdOrCtrl+1" },
-  { label: "Email", type: "email", accelerator: "CmdOrCtrl+2" },
-  { label: "Meetings", type: "meetings", accelerator: "CmdOrCtrl+3" },
-  { label: "Todo", type: "home", accelerator: "CmdOrCtrl+4" },
-  { label: "Brain", type: "knowledge-view", accelerator: "CmdOrCtrl+5" },
-  { label: "Projects", type: "workspace", accelerator: "CmdOrCtrl+6" },
-  { label: "Background Agents", type: "bg-tasks", accelerator: "CmdOrCtrl+7" },
-  { label: "Apps", type: "apps", accelerator: "CmdOrCtrl+8" },
-  { label: "Spaces", type: "spaces", accelerator: "CmdOrCtrl+9" },
+const GO_ITEMS: ReadonlyArray<{ label: string; type: string; shortcut?: shortcuts.ShortcutId }> = [
+  { label: "Assistant", type: "chat", shortcut: "assistant" },
+  { label: "Email", type: "email", shortcut: "email" },
+  { label: "Meetings", type: "meetings", shortcut: "meetings" },
+  { label: "Todo", type: "home", shortcut: "todo" },
+  { label: "Brain", type: "knowledge-view", shortcut: "brain" },
+  { label: "Projects", type: "workspace", shortcut: "projects" },
+  { label: "Background Agents", type: "bg-tasks", shortcut: "agents" },
+  { label: "Apps", type: "apps", shortcut: "apps" },
+  { label: "Spaces", type: "spaces", shortcut: "spaces" },
   { label: "Chat History", type: "chat-history" },
   { label: "Live Notes", type: "live-notes" },
   { label: "Graph", type: "graph" },
@@ -154,10 +154,12 @@ const GO_ITEMS: ReadonlyArray<{ label: string; type: string; accelerator?: strin
 
 function rebuildMenu(): void {
   const isMac = process.platform === "darwin";
+  // Every accelerator comes from the shared registry (2026-12-12), which the renderer binds and shows too.
+  const key = (id: shortcuts.ShortcutId) => shortcuts.accelerator(id, isMac);
 
   const settingsItem: MenuItemConstructorOptions = {
     label: "Settings…",
-    accelerator: "CmdOrCtrl+,",
+    accelerator: key("settings"),
     click: () => sendCommand({ command: "open-settings" }),
   };
 
@@ -184,13 +186,13 @@ function rebuildMenu(): void {
     submenu: [
       {
         label: "New Chat",
-        accelerator: "CmdOrCtrl+N",
+        accelerator: key("newChat"),
         registerAccelerator: false,
         click: () => sendCommand({ command: "new-chat" }),
       },
       {
         label: "New Note",
-        accelerator: "CmdOrCtrl+Shift+N",
+        accelerator: key("newNote"),
         click: () => sendCommand({ command: "new-note" }),
       },
       {
@@ -235,13 +237,13 @@ function rebuildMenu(): void {
       : [
           {
             label: "Undo",
-            accelerator: "CmdOrCtrl+Z",
+            accelerator: key("undo"),
             registerAccelerator: false,
             click: () => sendCommand({ command: "undo" }),
           },
           {
             label: "Redo",
-            accelerator: "CmdOrCtrl+Shift+Z",
+            accelerator: key("redo"),
             registerAccelerator: false,
             click: () => sendCommand({ command: "redo" }),
           },
@@ -259,7 +261,7 @@ function rebuildMenu(): void {
     submenu: [
       {
         label: "Search…",
-        accelerator: "CmdOrCtrl+K",
+        accelerator: key("search"),
         registerAccelerator: false,
         click: () => sendCommand({ command: "open-search" }),
       },
@@ -270,16 +272,16 @@ function rebuildMenu(): void {
       },
       {
         label: "Toggle Chat Sidebar",
-        accelerator: "CmdOrCtrl+L",
+        accelerator: key("toggleChat"),
         registerAccelerator: false,
         click: () => sendCommand({ command: "toggle-full-screen-chat" }),
       },
       { type: "separator" },
       // Display-only in effect: the keystrokes are consumed (and the menu
       // accelerators suppressed) by zoom.ts's before-input-event hook.
-      { label: "Zoom In", accelerator: "CmdOrCtrl+Plus", click: () => withMainWindow(zoomIn) },
-      { label: "Zoom Out", accelerator: "CmdOrCtrl+-", click: () => withMainWindow(zoomOut) },
-      { label: "Actual Size", accelerator: "CmdOrCtrl+0", click: () => withMainWindow(zoomReset) },
+      { label: "Zoom In", accelerator: key("zoomIn"), click: () => withMainWindow(zoomIn) },
+      { label: "Zoom Out", accelerator: key("zoomOut"), click: () => withMainWindow(zoomOut) },
+      { label: "Actual Size", accelerator: key("zoomReset"), click: () => withMainWindow(zoomReset) },
       { type: "separator" },
       { role: "togglefullscreen" },
       // Chromium debugging stays out of production builds.
@@ -299,18 +301,18 @@ function rebuildMenu(): void {
     submenu: [
       {
         label: "Back",
-        accelerator: isMac ? "Cmd+[" : "Alt+Left",
+        accelerator: key("goBack"),
         click: () => sendCommand({ command: "go-back" }),
       },
       {
         label: "Forward",
-        accelerator: isMac ? "Cmd+]" : "Alt+Right",
+        accelerator: key("goForward"),
         click: () => sendCommand({ command: "go-forward" }),
       },
       { type: "separator" },
       ...GO_ITEMS.map((item): MenuItemConstructorOptions => ({
         label: item.label,
-        ...(item.accelerator ? { accelerator: item.accelerator } : {}),
+        ...(item.shortcut ? { accelerator: key(item.shortcut) } : {}),
         click: () => navigate(item.type),
       })),
     ],

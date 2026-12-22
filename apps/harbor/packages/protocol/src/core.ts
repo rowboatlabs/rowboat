@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { Approval, type ApprovalAction } from './approval.js';
 import { BrowserLoginCard } from './connection.js';
 import { SlackSource } from './slack.js';
+import { LinkPreview } from './link-preview.js';
 import { AssetId, AssetPath, ChangeSetId, MemberId, MessageId, SpaceId, StreamOffset, TopicId, Ulid } from './ids.js';
 
 // Core objects shared by both faces. Every act in a space belongs to a member
@@ -100,6 +101,15 @@ export const Member = z.object({
    */
   superAgent: SuperAgent.optional(),
   /**
+   * A guest (spec §4 Guests, built 2026-12-10): a person from outside the
+   * team, in the spaces they were invited to and nowhere else. A guest can't
+   * browse or self-join spaces, sees only the people they share a space with,
+   * and can't invite, create spaces or add agents. A flag and not a third
+   * role: clients before this parse `role` strictly, and draw a guest as a
+   * member. Absent = a full member. Never set on an agent or an admin.
+   */
+  guest: z.boolean().optional(),
+  /**
    * An agent's instructions from its owner (2026-10-29, agent personalities):
    * how it should behave, in its owner's words, which its connector gives the
    * agent with every invocation (Invocation.instructions). Optional, set only
@@ -148,6 +158,26 @@ export const OrgSettings = z.object({
    */
 });
 export type OrgSettings = z.infer<typeof OrgSettings>;
+
+/**
+ * The org's own model key (spec §8 The space agent, 2026-12-20, Arjun: "each
+ * org can set its own OpenRouter key"): while one is set, the space agents'
+ * model calls go to OpenRouter on it, on `model`, and not to Rowboat's
+ * gateway. The key itself is never on the wire again: `keyHint` is its last
+ * four characters.
+ */
+export const OrgModelKey = z.object({
+  provider: z.literal('openrouter'),
+  keyHint: z.string(),
+  model: z.string(),
+  setBy: MemberId,
+  setAt: z.string(),
+});
+export type OrgModelKey = z.infer<typeof OrgModelKey>;
+
+/** A model the org's key reaches that can call tools, as OpenRouter names it. */
+export const OrgModel = z.object({ id: z.string(), name: z.string() });
+export type OrgModel = z.infer<typeof OrgModel>;
 
 /**
  * Edit your own profile (spec §4 Member profile; built 2026-10-19): a field
@@ -199,6 +229,58 @@ export const TRIAL_KINDS = ['hermes', 'codex'] as const;
  */
 export const LOCAL_CODING_AGENTS = ['claude-code', 'codex'] as const;
 export const LOCAL_CONNECTION = 'local';
+/**
+ * Grok Bot as an agent (2026-12-09, Arjun): xAI runs it, so Harbor can only
+ * wake it. A Grok Bot routine with a webhook trigger gives its owner a URL and
+ * a key; Harbor POSTs there when the agent is asked for something, and the run
+ * reads its work and answers through the agent's own MCP address
+ * (`/mcp/a/<key>`), which Grok Bot's connector settings take as a URL.
+ */
+export const WEBHOOK_CONNECTION = 'webhook';
+export const WEBHOOK_AGENTS = ['grok'] as const;
+/**
+ * Connections whose platform credential its owner can only make after the
+ * agent exists (2026-12-09): the routine needs the agent's MCP address before
+ * it can be made, and only then has the URL Harbor wakes it on. Added without
+ * one; the connector waits until it is set.
+ */
+export const CREDENTIAL_LATER_CONNECTIONS: readonly string[] = [WEBHOOK_CONNECTION];
+/**
+ * Muse as an agent (2026-12-17, Harshvardhan's plan in rowboat "muse agents").
+ * Meta runs Muse and nothing outside can call it, and Muse keeps a key only in
+ * its connector's secure field, never in a URL. So Harbor leaves a note at a
+ * public address of the agent's own (its signal: only whether work waits, and
+ * since when) and Muse checks it every few seconds; when it changes, Muse
+ * signs in to `/mcp` with the agent's key and reads the work. Harbor never
+ * calls it, and fails work no check picks up.
+ */
+export const WATCH_CONNECTION = 'watch';
+export const WATCH_AGENTS = ['muse'] as const;
+/** Connections that take no platform credential, ever (2026-12-17): Harbor runs their connector but calls no one. */
+export const NO_CREDENTIAL_CONNECTIONS: readonly string[] = [WATCH_CONNECTION];
+/**
+ * What an agent's owner sees of its signal (2026-12-17, Muse): the address
+ * to give the agent, when the agent last checked it, and the last test:
+ * when it was sent and when the agent answered it by reading its work.
+ */
+export const AgentSignal = z.object({
+  url: z.string().url(),
+  polledAt: z.iso.datetime().optional(),
+  testedAt: z.iso.datetime().optional(),
+  testAnsweredAt: z.iso.datetime().optional(),
+});
+export type AgentSignal = z.infer<typeof AgentSignal>;
+/**
+ * What the signal's public address says (2026-12-17; its shape since Roma's,
+ * roma.app/agents/muse.md): what happened after the caller's cursor, and the
+ * cursor to send next. An event is an opaque id, a type and a time, never
+ * what, where or whose: `work` is an invocation waiting for the agent, `ping`
+ * a test from its owner. Nothing new: no events and the same cursor.
+ */
+export const SignalEvent = z.object({ id: z.string(), type: z.enum(['work', 'ping']), at: z.iso.datetime() });
+export type SignalEvent = z.infer<typeof SignalEvent>;
+export const SignalNote = z.object({ events: z.array(SignalEvent), cursor: z.string() });
+export type SignalNote = z.infer<typeof SignalNote>;
 export const AGENT_PAIRS: ReadonlyArray<{ kind: string; connection: string }> = [
   { kind: 'custom', connection: 'contract' },
   { kind: 'hermes', connection: 'plugin' },
@@ -211,9 +293,13 @@ export const AGENT_PAIRS: ReadonlyArray<{ kind: string; connection: string }> = 
   { kind: 'posthog', connection: 'posthog' },
   { kind: 'cal', connection: 'cal' },
   { kind: 'attio', connection: 'attio' },
+  // Grok Bot (2026-12-09): woken, never run, by Harbor.
+  ...WEBHOOK_AGENTS.map((kind) => ({ kind, connection: WEBHOOK_CONNECTION })),
+  // Muse (2026-12-17): checks its signal; Harbor never calls it.
+  ...WATCH_AGENTS.map((kind) => ({ kind, connection: WATCH_CONNECTION })),
 ];
 /** Connections whose connector Harbor runs, calling the platform with a credential it holds (spec §8 Connectors). */
-export const HARBOR_RUN_CONNECTIONS: readonly string[] = ['replicas', 'agent37', 'conductor', 'maritime', 'posthog', 'cal', 'attio'];
+export const HARBOR_RUN_CONNECTIONS: readonly string[] = ['replicas', 'agent37', 'conductor', 'maritime', 'posthog', 'cal', 'attio', WEBHOOK_CONNECTION, WATCH_CONNECTION];
 /**
  * Connections whose agent is one instance on the platform (2026-10-05): the
  * agent is added with it, and Harbor checks the instance runs the agent's kind.
@@ -338,7 +424,7 @@ export function ownerSetsUp(action: ApprovalAction): boolean {
  * than setting the agent up where it runs (plugin, contract).
  */
 export function setupTakesKeyInChat(action: ApprovalAction): boolean {
-  return ownerSetsUp(action) && action.kind === 'create_agent' && (action.connection === undefined || HARBOR_RUN_CONNECTIONS.includes(action.connection));
+  return ownerSetsUp(action) && action.kind === 'create_agent' && (action.connection === undefined || (HARBOR_RUN_CONNECTIONS.includes(action.connection) && !CREDENTIAL_LATER_CONNECTIONS.includes(action.connection) && !NO_CREDENTIAL_CONNECTIONS.includes(action.connection)));
 }
 
 export function isAgentPair(kind: string, connection: string): boolean {
@@ -721,6 +807,26 @@ export const Space = z.object({
    * space has none, as every space before it and every DM.
    */
   agentId: MemberId.optional(),
+  /**
+   * Who may ask the space's own agent for something in a space that is not
+   * its own (2026-12-19, Arjun: "only the owner or members of the home
+   * channel can invoke it if that flag is set"). True: its owner, the
+   * members of this space, and the agent it reports to; anyone else's
+   * mention of it there is refused. Absent or false: anyone in a space it is
+   * in, as any agent. It bills to whoever turned it on, so this keeps its
+   * use to the people it was turned on for. An org admin sets it, with the
+   * agent's switch.
+   */
+  agentHomeOnly: z.boolean().optional(),
+  /**
+   * The space this one reports to (2026-12-18, "channel agents joining other
+   * channels" in rowboat; reporting.ts): a shared space an admin names, and
+   * optionally the agent in it this space's agent reports to. While it is
+   * set, this space's own agent is in that space as a visitor
+   * (Membership.visitingFrom); nothing joins this one. Absent: the space reports to none, as every
+   * space before it. A reader who is not in that space is told its id alone.
+   */
+  reportsTo: z.object({ spaceId: SpaceId, agent: MemberId.optional() }).optional(),
 });
 export type Space = z.infer<typeof Space>;
 
@@ -728,6 +834,14 @@ export const Membership = z.object({
   spaceId: SpaceId,
   memberId: MemberId,
   joinedAt: z.iso.datetime(),
+  /**
+   * Set on the membership a space's own agent has in any space but its own
+   * (2026-12-18, reporting.ts): the space it is the agent of. It is there
+   * because its space reports to this one, or because a member added it
+   * (2026-12-19), and in both it may do what any member may. Absent on every
+   * other membership.
+   */
+  visitingFrom: SpaceId.optional(),
 });
 export type Membership = z.infer<typeof Membership>;
 
@@ -1384,5 +1498,13 @@ export const Message = z.object({
   mentions: z.array(MemberId).default([]),
   mentionsHere: z.boolean().default(false),
   mentionsRowboat: z.boolean().default(false),
+  /**
+   * The cards for the body's links that Harbor has fetched (2026-12-20), in
+   * the body's order (link-preview.ts previewUrls): folded in by every page
+   * read and a message by id, never stored on the message or in the log.
+   * Harbor fetches them once the post commits and says so with a
+   * `link_previews` frame; a link with no card here is the client's to fetch.
+   */
+  linkPreviews: z.array(LinkPreview).optional(),
 });
 export type Message = z.infer<typeof Message>;

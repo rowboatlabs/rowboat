@@ -6,7 +6,7 @@ import z from 'zod';
 //
 // One rolling markdown file at `~/.rowboat/todo.md` shared between the user
 // and @rowboat. Everything durable lives in the file — there is no sidecar
-// state, no hidden anchors. GFM task lines are items; typing `@rowboat` in a
+// state. GFM task lines are items; typing `@rowboat` in a
 // line delegates it; when a run finishes, the agent's outcome is appended as
 // an indented "receipt" line under the item:
 //
@@ -15,10 +15,17 @@ import z from 'zod';
 //   - [ ] @rowboat draft replies to investor emails
 //     - → needs you: reply to Maya first, or wait for the call?
 //
-// Items are identified by their normalized line text (`key`) — good enough
-// for the short window of a run; if the user deletes or rewrites a line
-// mid-run, the receipt is dropped (delete = dismiss). Completed items are
-// archived to `todo/archive/<YYYY-MM>.md` with receipts intact.
+// Each line ends with a stable id in an HTML comment, after any metadata
+// tokens, all of which markdown renderers hide or show as plain text:
+//
+//   - [ ] call Sam due:2026-12-22 !1 <!-- id:t8k2m4q9z -->
+//
+// (2026-12-21, Brain & Todo sprint T1: the id replaced the normalized line
+// text as `key`, so renaming an item keeps its agent thread and two items
+// with the same text no longer collide. Lines without an id — hand-written,
+// or from before T1 — get one the first time core reads the file. Archived
+// items from before T1 keep their text key.) Completed items are archived
+// to `todo/archive/<YYYY-MM>.md` with receipts intact.
 //
 // Ephemeral run state (working spinners) is never written to the file — the
 // renderer overlays it from push events.
@@ -50,12 +57,24 @@ export type TodoReceipt = {
     links: TodoLink[];
 };
 
+/** Priority token on a line: `!1` (highest) to `!3`. */
+export type TodoPriority = 1 | 2 | 3;
+
 export type TodoItem = {
-    /** Normalized line text — the item's identity for runs and push events.
-     * Sub-items are scoped: `<parent key> :: <normalized sub text>`. */
+    /** The item's identity for runs, sessions and push events: its stable id
+     * (`t` + 8 base-36 chars, from `<!-- id:… -->`). An archived item from
+     * before ids has its normalized line text instead (sub-items scoped as
+     * `<parent text> :: <sub text>`). */
     key: string;
-    /** Raw line text after the checkbox (includes any @rowboat mention). */
+    /** Line text after the checkbox (includes any @rowboat mention), without
+     * the trailing metadata tokens, provenance marker and id. */
     text: string;
+    /** `due:YYYY-MM-DD` token. */
+    due?: string;
+    /** `snooze:YYYY-MM-DD` token — hidden from Today until that day. */
+    snoozeUntil?: string;
+    /** `!1`–`!3` token. */
+    priority?: TodoPriority;
     checked: boolean;
     /** True when the text mentions @rowboat. */
     delegated: boolean;
@@ -68,6 +87,17 @@ export type TodoItem = {
      * Each is a full item: own thread, receipts, delegation. */
     children: TodoItem[];
 };
+
+/** An item's metadata as the tokens that end its line in todo.md
+ * (` due:2026-12-22 snooze:2026-12-21 !1`), or '' — what an inline edit
+ * shows after the text so the tokens can be changed by typing. */
+export function todoTokenSuffix(item: Pick<TodoItem, 'due' | 'snoozeUntil' | 'priority'>): string {
+    let s = '';
+    if (item.due) s += ` due:${item.due}`;
+    if (item.snoozeUntil) s += ` snooze:${item.snoozeUntil}`;
+    if (item.priority) s += ` !${item.priority}`;
+    return s;
+}
 
 /** The file, block by block: task items (with their receipts) plus every
  * other line preserved verbatim so hand edits survive round-trips. */
@@ -120,6 +150,9 @@ export const TodoReceiptSchema = z.object({
 export const TodoItemSchema: z.ZodType<TodoItem> = z.lazy(() => z.object({
     key: z.string(),
     text: z.string(),
+    due: z.string().optional(),
+    snoozeUntil: z.string().optional(),
+    priority: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional(),
     checked: z.boolean(),
     delegated: z.boolean(),
     proposed: z.boolean().optional(),

@@ -1,9 +1,6 @@
 import { useCallback, useEffect, useId, useState, type FormEvent } from 'react'
 import type { spaces } from '@x/shared'
-import {
-    AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
-    AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
-} from '@/components/kit/alert-dialog'
+import { ConfirmDialog } from '@/components/kit/confirm-dialog'
 import { Badge } from '@/components/kit/badge'
 import { Button, RowButton } from '@/components/kit/button'
 import { Card } from '@/components/kit/card'
@@ -15,7 +12,7 @@ import { refreshMembers } from '@/hooks/use-space-members'
 import { loadSlack, loadSlackMirror, setSlackMirror, useSlack, useSlackMirror, useSlackOnFocus, useSlackSignIn } from '@/hooks/use-slack'
 import { refusalText } from '@/lib/spaces-connections'
 import { canMirror } from '@/lib/spaces-slack'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { SlackLogo } from './connection-logo'
 import { SlackSignInWaiting } from './slack-sign-in'
 
@@ -196,7 +193,7 @@ function MirrorChannelDialog({ org, space, installs, current, onClose, onMirrore
         try {
             const { mirror: made } = await window.ipc.invoke('spaces:setSlackMirror', { orgId: org.id, spaceId: space.id, workspaceId, channelId: picked.id })
             setSlackMirror(org.id, space.id, { mirror: made, available: true })
-            toast(`Mirroring #${made.channel.name}`, 'success')
+            toast.success(`Mirroring #${made.channel.name}`)
             onMirrored()
         } catch (err) {
             setError(refusalText(err, `Could not mirror #${picked.name}`))
@@ -284,35 +281,21 @@ function StopMirrorDialog({ org, space, mirror, onClose, onStopped }: {
     onClose: () => void
     onStopped: () => void
 }) {
-    const [busy, setBusy] = useState(false)
+    // The kit's ConfirmDialog (2026-12-10): busy while Harbor works, and a refusal is said on it, which stays open.
     const stop = async () => {
-        setBusy(true)
         try {
             await window.ipc.invoke('spaces:removeSlackMirror', { orgId: org.id, spaceId: space.id })
-            setSlackMirror(org.id, space.id, { mirror: null, available: true })
-            toast(`Stopped mirroring #${mirror.channel.name}`, 'success')
-            onStopped()
         } catch (err) {
-            toast(refusalText(err, 'Could not stop mirroring'), 'error')
-            setBusy(false)
+            throw new Error(refusalText(err, 'Could not stop mirroring'))
         }
+        setSlackMirror(org.id, space.id, { mirror: null, available: true })
+        toast.success(`Stopped mirroring #${mirror.channel.name}`)
+        onStopped()
     }
     return (
-        <AlertDialog open onOpenChange={(open) => { if (!open && !busy) onClose() }}>
-            <AlertDialogContent>
-                <AlertDialogHeader>
-                    <AlertDialogTitle>Stop mirroring #{mirror.channel.name}?</AlertDialogTitle>
-                    <AlertDialogDescription>
-                        Messages stop going between {space.name} and #{mirror.channel.name}. What was already posted stays on both sides.
-                    </AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                    <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
-                    <AlertDialogAction variant="destructive" disabled={busy} onClick={(event) => { event.preventDefault(); void stop() }}>
-                        {busy ? 'Stopping…' : 'Stop mirroring'}
-                    </AlertDialogAction>
-                </AlertDialogFooter>
-            </AlertDialogContent>
-        </AlertDialog>
+        <ConfirmDialog open onOpenChange={(open) => { if (!open) onClose() }} onConfirm={stop}
+            title={`Stop mirroring #${mirror.channel.name}?`}
+            description={`Messages stop going between ${space.name} and #${mirror.channel.name}. What was already posted stays on both sides.`}
+            confirmLabel="Stop mirroring" destructive />
     )
 }

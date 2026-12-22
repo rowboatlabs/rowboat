@@ -3,12 +3,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { spaces } from '@x/shared'
 import type { OrgWithSpaces } from '@/hooks/use-spaces'
 import { RichMarkdownViewer } from '@/components/rich-markdown-viewer'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { FileColumn } from './files-tab'
 
 vi.mock('@/components/markdown-editor', () => ({ MarkdownEditor: () => null }))
 vi.mock('./document-viewer', () => ({ SpaceDocumentViewer: () => null }))
-vi.mock('@/lib/toast', () => ({ toast: vi.fn() }))
+vi.mock('@/components/kit/toast', () => import('@/test/toast'))
 vi.mock('react-tweet', () => ({ Tweet: () => null }))
 
 const org = { id: 'org', address: 'spaces.example.com' } as OrgWithSpaces
@@ -84,7 +84,7 @@ describe('Spaces Markdown checkboxes', () => {
     render(file())
     const checkbox = await screen.findByRole('checkbox', { name: 'Task item checkbox for Last task' })
     fireEvent.click(checkbox)
-    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringContaining('Someone changed this line'), 'error'))
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('Someone changed this line')))
     expect(checkbox).not.toBeChecked()
     expect(onChanged).not.toHaveBeenCalled()
   })

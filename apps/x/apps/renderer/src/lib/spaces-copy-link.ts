@@ -1,11 +1,11 @@
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 
 /** Copy the canonical URL; sharing a link does not change its target's access. */
 export async function copySpacesLink(url: string): Promise<void> {
     try {
         await navigator.clipboard.writeText(url)
-        toast('Link copied', 'success')
+        toast.success('Link copied')
     } catch {
-        toast('Could not copy link', 'error')
+        toast.error('Could not copy link')
     }
 }

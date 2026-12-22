@@ -38,6 +38,8 @@ export interface Turn {
   early?: boolean;
   /** Stop before event `at` until `until` resolves: the turn stays running while the test acts. */
   gate?: { at: number; until: Promise<void> };
+  /** The agent posts nothing in Spaces this turn: it had nothing to say here, or its Spaces tools don't work. */
+  silent?: boolean;
 }
 
 interface Queued {
@@ -78,13 +80,27 @@ export interface Received {
   body: Record<string, unknown> | undefined;
 }
 
+/** The Replicas organization `rpl_good` belongs to. */
+export const FAKE_REPLICAS_ORG = 'org-rowboat-replicas';
+
+/** Every user text the chat holds, oldest first: what the coding agent has been told. */
+function told(history: AgentEvent[]): string {
+  const texts: string[] = [];
+  for (const event of history) {
+    if (event.type !== 'claude-user') continue;
+    const content = (event.payload as { message?: { content?: Array<{ type: string; text?: string }> } }).message?.content ?? [];
+    for (const part of content) if (part.type === 'text' && part.text) texts.push(part.text);
+  }
+  return texts.join('\n\n');
+}
+
 export class FakeReplicas {
   readonly received: Received[] = [];
   readonly workspaces = new Map<string, Workspace>();
   /** Replicas lists its "Global" layer among the environments (is_global); nothing runs in it. */
-  environments: Array<{ id: string; name: string; is_global?: boolean }> = [
-    { id: 'env-global', name: 'Global', is_global: true },
-    { id: 'env-web', name: 'web-app' },
+  environments: Array<{ id: string; name: string; is_global?: boolean; organization_id?: string }> = [
+    { id: 'env-global', name: 'Global', is_global: true, organization_id: FAKE_REPLICAS_ORG },
+    { id: 'env-web', name: 'web-app', organization_id: FAKE_REPLICAS_ORG },
   ];
   /** What the next turn does (a Claude answer by default). */
   nextTurn: Turn | undefined;
@@ -102,6 +118,11 @@ export class FakeReplicas {
   readonly asleep = new Set<string>();
   /** How many turns have run. */
   turns = 0;
+  /**
+   * The agent's reply in Spaces, as its post_message call: given everything the workspace's chat has
+   * been told, as each turn that is not `silent` starts.
+   */
+  speak: ((told: string) => Promise<void>) | undefined;
   /** Workspaces whose turn is stopped at its gate. */
   readonly paused = new Set<string>();
   private chatterTimer: NodeJS.Timeout | undefined;
@@ -289,6 +310,8 @@ export class FakeReplicas {
     chat.busy = chat.processing = true;
     this.emit(workspace, 'chat.turn.accepted', { chatId, messageId, queued: false, position: 0 });
     this.emit(workspace, 'chat.turn.started', { chatId, messageId });
+    // The agent answers in Spaces while its turn runs, as a coding agent calls post_message before it ends.
+    if (!turn.silent && this.speak) await this.speak(told(chat.history));
     const play = (event: AgentEvent): void => {
       chat.history.push({ timestamp: new Date().toISOString(), ...event });
       this.emit(workspace, 'chat.turn.delta', { chatId, messageId, event });

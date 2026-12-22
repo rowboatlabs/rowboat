@@ -12,6 +12,7 @@ import {
   type AgentKey,
   type AgentCredential,
   type AgentHook,
+  type AgentSignal,
   type AgentHosting,
   type HostingEnvVar,
   HostingSpend,
@@ -41,6 +42,8 @@ import {
   type SuperAgent,
   type PlatformInstance,
   type MemberRole,
+  type OrgModel,
+  type OrgModelKey,
   type OrgSettings,
   type Membership,
   type StreamEvent,
@@ -442,8 +445,8 @@ export class SpacesClient {
   }
 
   /** Turn the space's own agent on or off (api.ts setSpaceAgent, 2026-12-02): an org admin's act. An unchanged value is a no-op. */
-  async setSpaceAgent(spaceId: string, enabled: boolean, name?: string): Promise<Space> {
-    return (await this.request('POST', this.space(spaceId, '/agent'), routes.setSpaceAgent.response, { enabled, ...(name ? { name } : {}), actingMode: 'direct' })).space;
+  async setSpaceAgent(spaceId: string, enabled: boolean, name?: string, homeOnly?: boolean): Promise<Space> {
+    return (await this.request('POST', this.space(spaceId, '/agent'), routes.setSpaceAgent.response, { enabled, ...(name ? { name } : {}), ...(homeOnly !== undefined ? { homeOnly } : {}), actingMode: 'direct' })).space;
   }
 
   /** Turn the space graph on or off (api.ts setSpaceGraph): an admin act. An unchanged value is a no-op. */
@@ -800,6 +803,26 @@ export class SpacesClient {
     return (await this.request('PUT', `/v1/agents/${encodeURIComponent(agentId)}/credential`, routes.setAgentCredential.response, { secret })).credential;
   }
 
+  /** Test a platform agent's saved credential (owner only, 2026-12-15): rejects with what to fix. */
+  async testAgentCredential(agentId: string): Promise<{ ok: true }> {
+    return this.request('POST', `/v1/agents/${encodeURIComponent(agentId)}/credential/test`, routes.testAgentCredential.response);
+  }
+
+  /** A Muse's signal (2026-12-17): the address it checks for work, made on first read (owner only). */
+  async getAgentSignal(agentId: string): Promise<AgentSignal> {
+    return (await this.request('GET', `/v1/agents/${encodeURIComponent(agentId)}/signal`, routes.getAgentSignal.response)).signal;
+  }
+
+  /** A new signal address; the old one stops at once. */
+  async replaceAgentSignal(agentId: string): Promise<AgentSignal> {
+    return (await this.request('POST', `/v1/agents/${encodeURIComponent(agentId)}/signal/replace`, routes.replaceAgentSignal.response)).signal;
+  }
+
+  /** Test the signal: it says work waits until the agent next reads its work. */
+  async testAgentSignal(agentId: string): Promise<AgentSignal> {
+    return (await this.request('POST', `/v1/agents/${encodeURIComponent(agentId)}/signal/test`, routes.testAgentSignal.response)).signal;
+  }
+
   /** Point a platform agent's alerts at a space; the address is returned this once (api.ts setAgentHook). */
   async setAgentHook(agentId: string, spaceId: string): Promise<{ hook: AgentHook; url: string }> {
     return this.request('PUT', `/v1/agents/${encodeURIComponent(agentId)}/hook`, routes.setAgentHook.response, { spaceId });
@@ -871,9 +894,34 @@ export class SpacesClient {
     return (await this.request('POST', `/v1/members/${encodeURIComponent(memberId)}/role`, routes.setMemberRole.response, { role, actingMode: 'direct' })).member;
   }
 
+  /** Make a person a guest, or a full member again (api.ts setMemberGuest, 2026-12-10): admins only. */
+  async setMemberGuest(memberId: string, guest: boolean): Promise<Member> {
+    return (await this.request('POST', `/v1/members/${encodeURIComponent(memberId)}/guest`, routes.setMemberGuest.response, { guest, actingMode: 'direct' })).member;
+  }
+
   /** The org's settings any member reads (api.ts getOrgSettings, 2026-10-19). */
   async getOrgSettings(): Promise<OrgSettings> {
     return (await this.request('GET', routes.getOrgSettings.path, routes.getOrgSettings.response)).settings;
+  }
+
+  /** The org's own OpenRouter key as an admin sees it (api.ts getOrgModelKey, 2026-12-20): its last characters and the model, or nothing. */
+  async getOrgModelKey(): Promise<OrgModelKey | undefined> {
+    return (await this.request('GET', routes.getOrgModelKey.path, routes.getOrgModelKey.response)).modelKey;
+  }
+
+  /** Set the org's OpenRouter key, the model its space agents run on, or both; admin only (api.ts setOrgModelKey). */
+  async setOrgModelKey(input: { key?: string; model?: string }): Promise<OrgModelKey> {
+    return (await this.request('PUT', routes.setOrgModelKey.path, routes.setOrgModelKey.response, input)).modelKey;
+  }
+
+  /** Forget the org's key: its space agents run on Rowboat's gateway again (api.ts clearOrgModelKey). */
+  async clearOrgModelKey(): Promise<void> {
+    await this.request('DELETE', routes.clearOrgModelKey.path, routes.clearOrgModelKey.response);
+  }
+
+  /** The models the org's key reaches that can call tools (api.ts listOrgModels). */
+  async listOrgModels(): Promise<OrgModel[]> {
+    return (await this.request('GET', routes.listOrgModels.path, routes.listOrgModels.response)).models;
   }
 
   /** A link's card, fetched by Harbor for a browser that can't (api.ts linkPreview, 2026-12-09). */
@@ -939,9 +987,11 @@ export class SpacesClient {
   // --- invites --------------------------------------------------------------
 
   /** An invite to the org, listing spaces the caller is in (api.ts createInvite, 2026-10-19). None = the org's default spaces only. */
-  async createInvite(opts: { spaceIds?: string[]; expiresInHours?: number } = {}): Promise<CreateInviteResult> {
+  async createInvite(opts: { spaceIds?: string[]; expiresInHours?: number; guest?: boolean } = {}): Promise<CreateInviteResult> {
     return this.request('POST', routes.createInvite.path, routes.createInvite.response, {
       ...(opts.spaceIds ? { spaceIds: opts.spaceIds } : {}),
+      // A guest invite (2026-12-10): an admin's, joining only the listed spaces.
+      ...(opts.guest ? { guest: true } : {}),
       ...(opts.expiresInHours !== undefined ? { expiresInHours: opts.expiresInHours } : {}),
     });
   }
@@ -975,6 +1025,11 @@ export class SpacesClient {
   /** Delete to trash — nothing is destroyed; restore undoes it. */
   async deleteAsset(spaceId: string, input: z.infer<Routes['deleteAsset']['request']>): Promise<DeleteAssetResult> {
     return this.request('POST', this.space(spaceId, '/assets/delete'), routes.deleteAsset.response, input);
+  }
+
+  /** Pin a file to the top of Files, or unpin it (2026-12-21). */
+  async pinAsset(spaceId: string, input: z.infer<Routes['pinAsset']['request']>): Promise<z.infer<Routes['pinAsset']['response']>> {
+    return this.request('POST', this.space(spaceId, '/assets/pin'), routes.pinAsset.response, input);
   }
 
   async restoreAsset(spaceId: string, input: z.infer<Routes['restoreAsset']['request']>): Promise<RestoreAssetResult> {
@@ -1072,6 +1127,18 @@ export class SpacesClient {
     if (opts.kinds !== undefined) qs.set('kinds', opts.kinds.join(','));
     if (opts.limit !== undefined) qs.set('limit', String(opts.limit));
     return this.request('GET', this.space(spaceId, `/search?${qs.toString()}`), routes.search.response);
+  }
+
+  /**
+   * The org's search (protocol search.ts, 2026-12-10): every space and DM you
+   * are in, each hit naming its space; `spaceId` narrows it to one.
+   */
+  async searchOrg(opts: { q: string; spaceId?: string; kinds?: SearchKind[]; limit?: number }): Promise<SearchResults> {
+    const qs = new URLSearchParams({ q: opts.q });
+    if (opts.spaceId !== undefined) qs.set('spaceId', opts.spaceId);
+    if (opts.kinds !== undefined) qs.set('kinds', opts.kinds.join(','));
+    if (opts.limit !== undefined) qs.set('limit', String(opts.limit));
+    return this.request('GET', `${routes.searchOrg.path}?${qs.toString()}`, routes.searchOrg.response);
   }
 
   /** A page request: newest by default, back from `beforeOffset`, forward from `afterOffset`, or landing around `aroundOffset` (at most one). */
@@ -1279,6 +1346,12 @@ export class SpacesClient {
 
   // --- the space calendar (api.ts, 2026-11-28) ---
 
+  /** One calendar of every space the member is in (api.ts allCalendarEntries, 2026-12-19). */
+  async allCalendarEntries(from: string, to: string): Promise<{ entries: CalendarEntry[]; occurrences: CalendarOccurrence[] }> {
+    const qs = new URLSearchParams({ from, to });
+    return this.request('GET', `${routes.allCalendarEntries.path}?${qs.toString()}`, routes.allCalendarEntries.response);
+  }
+
   /** The entries that happen in [from, to) and each time they do (api.ts listCalendarEntries). */
   async listCalendarEntries(spaceId: string, from: string, to: string): Promise<{ entries: CalendarEntry[]; occurrences: CalendarOccurrence[] }> {
     const qs = new URLSearchParams({ from, to });
@@ -1330,6 +1403,12 @@ export class SpacesClient {
     return this.request('POST', this.space(spaceId, `/tasks/${encodeURIComponent(taskId)}/take`), routes.takeTask.response, { actingMode: 'direct' });
   }
 
+  /** Everyone's tasks still to be done, in every space the member is in, and with `finishedSince` the ones finished since (api.ts allTasks, 2026-12-19; 2026-12-20). */
+  async allTasks(opts: { finishedSince?: string } = {}): Promise<{ tasks: Task[]; refs: TaskRefInfo[] }> {
+    const qs = opts.finishedSince ? `?${new URLSearchParams({ finishedSince: opts.finishedSince }).toString()}` : '';
+    return this.request('GET', `${routes.allTasks.path}${qs}`, routes.allTasks.response);
+  }
+
   /** The member's own live tasks, and the ones waiting for their review, in every space they are in (api.ts myTasks). */
   async myTasks(): Promise<{ tasks: Task[]; refs: TaskRefInfo[] }> {
     return this.request('GET', routes.myTasks.path, routes.myTasks.response);
@@ -1367,6 +1446,13 @@ export class SpacesClient {
   /** Make a space autonomous with `dri` as its DRI, give it another, or (`null`) make it regular (api.ts setAutonomy). `charter` writes CHARTER.md when there is none. */
   async setAutonomy(spaceId: string, dri: string | null, charter?: string): Promise<Space> {
     return (await this.request('PUT', this.space(spaceId, '/autonomy'), routes.setAutonomy.response, { dri, ...(charter ? { charter } : {}), actingMode: 'direct' })).space;
+  }
+
+  // --- spaces that report to spaces (api.ts, 2026-12-18, "channel agents joining other channels") ---
+
+  /** Name the space this one reports to, with the agent there its reports go to, or (`null`) report to none (api.ts setReportsTo). */
+  async setReportsTo(spaceId: string, reportsTo: string | null, agent?: string): Promise<Space> {
+    return (await this.request('PUT', this.space(spaceId, '/reports-to'), routes.setReportsTo.response, { spaceId: reportsTo, ...(agent ? { agent } : {}), actingMode: 'direct' })).space;
   }
 
   async archiveThread(spaceId: string, rootMessageId: string, archived: boolean): Promise<Message> {

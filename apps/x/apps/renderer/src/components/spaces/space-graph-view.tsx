@@ -14,7 +14,7 @@ import {
     type DrawnGraph, type DrawnLink, type DrawnNode, type DrawnType, type GraphModel, type GraphNodeType, type Partner,
 } from '@/lib/space-graph-model'
 import { cn } from '@/lib/utils'
-import { EmptyState, Page, PageColumn, SectionTitle, Spinner } from '@/components/kit/page'
+import { EmptyState, ErrorState, LoadingState, Page, PageColumn, SectionTitle, Spinner } from '@/components/kit/page'
 
 // The space graph (2026-11-12, harbor spec §8 Space graph): what a space's
 // threads are about, as a map to look through. The server sends facts; the
@@ -126,12 +126,11 @@ function TopicsView({ orgId, space, members, admin, refreshTick, onOpenThread, o
     const roster = useMemo(() => new Map(members.map((m) => [m.id, m.kind === 'agent' ? 'agent' as const : 'person' as const])), [members])
     const model = useMemo(() => (graph && graph.status === 'ready' ? buildGraphModel(graph, GRAPH_SETTINGS, roster) : null), [graph, roster])
 
-    if (error && !graph) return <><GraphBar switcher={switcher} /><PageColumn className="flex flex-1 items-start"><EmptyState icon={<Network />} title="Could not load the graph">{error}</EmptyState></PageColumn></>
-    if (!graph) return <><GraphBar switcher={switcher} /><div className="flex flex-1 items-center justify-center"><Spinner size="md" className="text-muted-foreground" /></div></>
+    if (error && !graph) return <><GraphBar switcher={switcher} /><PageColumn className="flex flex-1 items-start"><ErrorState title="Could not load the graph" onRetry={() => setReload((n) => n + 1)}>{error}</ErrorState></PageColumn></>
+    if (!graph) return <><GraphBar switcher={switcher} /><LoadingState align="center" className="flex-1 justify-center" /></>
     if (graph.status === 'unavailable') return <><GraphBar switcher={switcher} /><PageColumn className="flex flex-1 items-start"><EmptyState icon={<Network />} title="The graph is not available on this server">It needs Jev, the model that judges what each thread is about, and this server has no key for it.</EmptyState></PageColumn></>
     if (graph.status === 'off') return <><GraphBar switcher={switcher} /><PageColumn className="flex flex-1 items-start">
-        <div><EmptyState icon={<Network />} title="The graph is off for this space">{admin ? 'Turning it on sends this space’s messages to Jev, a decision model, to work out what each thread is about.' : 'An admin of this space can turn it on in Space settings.'}</EmptyState>
-            {admin && <Button variant="outline" className="ml-3" onClick={onOpenSettings}>Open Space settings</Button>}</div>
+        <EmptyState icon={<Network />} title="The graph is off for this space" action={admin && <Button variant="outline" onClick={onOpenSettings}>Open Space settings</Button>}>{admin ? 'Turning it on sends this space’s messages to Jev, a decision model, to work out what each thread is about.' : 'An admin of this space can turn it on in Space settings.'}</EmptyState>
     </PageColumn></>
     if (graph.status === 'building' || !model) return <><GraphBar switcher={switcher} /><PageColumn className="flex flex-1 items-start"><EmptyState icon={<Spinner />} title="Building the graph">{graph.pending > 0 ? `${graph.pending} threads to read. Recent ones come first, and a thread is read once it has been quiet for ten minutes.` : 'Reading this space’s threads.'}</EmptyState></PageColumn></>
 

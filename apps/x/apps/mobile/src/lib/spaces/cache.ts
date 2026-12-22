@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AppState } from 'react-native';
 import type { Member, Message } from '@rowboat/spaces-protocol';
+import { forgetFaces, rememberFaces } from './member-faces';
 
 // Stale-while-revalidate cache for threads and space rosters: a screen
 // paints what it saw last time, then the server's answer replaces it. Memory
@@ -112,6 +113,7 @@ export async function loadRoster(org: string, space: string): Promise<Member[] |
   try {
     const stored = JSON.parse(raw) as Member[];
     rosters.set(key, stored);
+    rememberFaces(stored);
     return stored;
   } catch {
     return undefined;
@@ -121,9 +123,15 @@ export async function loadRoster(org: string, space: string): Promise<Member[] |
 export function saveRoster(org: string, space: string, members: Member[]): void {
   const key = rosterKey(org, space);
   rosters.set(key, members);
+  rememberFaces(members);
   writeSoon(key, () => rosters.get(key));
 }
 
+
+/** A roster just read with the org's (directory.ts, 2026-12-14): in memory only, since the org's list is what is saved. */
+export function primeRoster(org: string, space: string, members: Member[]): void {
+  rosters.set(rosterKey(org, space), members);
+}
 
 // --- generic small values (a space's stream tail, an org's space list) -------
 
@@ -172,6 +180,7 @@ export async function clearSpacesCache(): Promise<void> {
   threads.clear();
   rosters.clear();
   values.clear();
+  forgetFaces();
   const keys = await AsyncStorage.getAllKeys().catch(() => [] as readonly string[]);
   const ours = keys.filter((k) => k.startsWith(PREFIX));
   if (ours.length) await AsyncStorage.multiRemove(ours).catch(() => {});

@@ -5,7 +5,7 @@ import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState, t
 import { EditorContent, useEditor } from '@tiptap/react'
 import type { EditorView } from '@tiptap/pm/view'
 import { uploadInputFor } from '@/lib/spaces-upload'
-import { ArrowUp, BarChart3, Clock, Eye, FileText, KeyRound, Mic, Paperclip, Plus, Route, Send, ShieldCheck, Sparkles, Square, Terminal, Type, X as XIcon } from 'lucide-react'
+import { ArrowUp, BarChart3, ImagePlay, Clock, Eye, KeyRound, Mic, Paperclip, Plus, Route, Send, ShieldCheck, Sparkles, Square, Terminal, Type, X as XIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button, IconButton, RowButton } from '@/components/kit/button'
 import { Card } from '@/components/kit/card'
@@ -36,10 +36,17 @@ import { mentionsAnyone } from '@x/shared/dist/spaces.js'
 import type { AutoRouteMode } from '@/lib/spaces-auto-route'
 import { draftStorageKey, readComposerPicks, writeComposerPicks } from '@/lib/spaces-thread-draft'
 import { schedulePresets } from '@/lib/spaces-schedule'
-import { blobAppUrl, blobWireUrl, formatBytes, isImageMime } from '@/lib/spaces-presentation'
-import { toast } from '@/lib/toast'
+import { blobWireUrl, isImageMime } from '@/lib/spaces-presentation'
+import { toast } from '@/components/kit/toast'
 import { Spinner } from '@/components/kit/page'
 import { SlackMirrorLine } from '@/components/spaces/slack-mirror-line'
+import { ComposerAttachments, type ComposerAttachment } from '@/components/spaces/composer-attachments'
+import { GifPickerPopover, gifsEnabled } from '@/components/spaces/gif-picker'
+import { klipyGifMarkdown, type KlipyGif } from '@x/spaces-client'
+import { ComposerLinkPreviews } from '@/components/spaces/link-preview-card'
+import { previewUrls, withoutPreviews } from '@/lib/spaces-unfurl'
+import { useSpacesOrgs } from '@/hooks/use-spaces'
+import { useDebounce } from '@/hooks/use-debounce'
 
 // The space composer. A plain message box — Enter sends, Shift+Enter breaks a
 // line — with two things layered on: `@` autocompletes the org's people,
@@ -55,18 +62,6 @@ import { SlackMirrorLine } from '@/components/spaces/slack-mirror-line'
 // model, spec §6). Chips keep insertion order regardless of completion order;
 // send appends each done attachment as a canonical blob link on the wire.
 
-interface AttachmentState {
-    id: number
-    name: string
-    mime: string
-    size: number
-    status: 'uploading' | 'done' | 'error'
-    hash?: string
-    /** Pixel dimensions from the org's upload sniff (images) — ride the wire link as ?w=&h=. */
-    width?: number
-    height?: number
-    error?: string
-}
 
 
 /** Per-turn agent options, sent with the invocation when the draft addresses @rowboat. */
@@ -108,8 +103,6 @@ export interface SlashCommand {
     choices?: (args: string) => SlashChoice[]
 }
 
-type CommandEntry = Omit<SlashCommand, 'run'> & { run?: SlashCommand['run'] }
-
 // Spaces redesign (2026-10-21): the formatting bar is hidden by default behind
 // the "Aa" toggle; the choice is per install, shared by every composer.
 const FORMATTING_OPEN_KEY = 'spaces:formattingOpen'
@@ -121,9 +114,6 @@ function readFormattingOpen(): boolean {
         return false
     }
 }
-
-/** Built into the composer itself: /ask rewrites to an @rowboat message and sends. */
-const ASK_COMMAND: CommandEntry = { name: 'ask', args: '<question>', hint: 'Ask your Rowboat — same as @rowboat' }
 
 /** A draft that IS a command: "/name" or "/name args". */
 const COMMAND_RE = /^\/([a-zA-Z]+)(?:\s+([\s\S]*))?$/
@@ -164,7 +154,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
     autoFocus?: boolean
     /** Called on every keystroke — drives the typing presence lease. */
     onType?: () => void
-    /** Prefill (e.g. "Ask @rowboat about this"); a new nonce re-applies it. `append` adds to the draft instead of replacing it. */
+    /** Prefill (e.g. "Ask @rowboat-local about this"); a new nonce re-applies it. `append` adds to the draft instead of replacing it. */
     seed?: { text: string; nonce: number; append?: boolean } | null
     /**
      * Persist the unsent text under this key (per install, like read marks) —
@@ -172,7 +162,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
      * clears it. Attachments are not persisted; they re-upload on return.
      */
     draftKey?: string
-    /** Surface-specific slash commands (a "/" draft opens the menu; /ask is built in). */
+    /** Surface-specific slash commands (a "/" draft opens the menu). */
     commands?: SlashCommand[]
     /**
      * The stream composer's Auto toggle (2026-09-22): on, Jev picks where the
@@ -256,7 +246,11 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
 
     // --- attachments ---------------------------------------------------------
     const refs = useSpaceRefs()
-    const [attachments, setAttachments] = useState<AttachmentState[]>([])
+    const [attachments, setAttachments] = useState<ComposerAttachment[]>([])
+    // Links whose preview the author removed in this draft (2026-12-12): they
+    // send as `<url>`, which no client unfurls.
+    const [unpreviewed, setUnpreviewed] = useState<ReadonlySet<string>>(() => new Set())
+    const { orgs } = useSpacesOrgs()
     const attachmentIdRef = useRef(0)
     const fileInputRef = useRef<HTMLInputElement | null>(null)
     // Depth counter so nested dragenter/dragleave can't flicker the overlay.
@@ -272,7 +266,14 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
             // whenever it completes (slot reservation, so order is stable).
             setAttachments((prev) => [
                 ...prev,
-                { id, name, mime: file.type || 'application/octet-stream', size: file.size, status: 'uploading' },
+                {
+                    id,
+                    name,
+                    mime: file.type || 'application/octet-stream',
+                    size: file.size,
+                    status: 'uploading',
+                    ...(isImageMime(file.type) ? { previewUrl: URL.createObjectURL(file) } : {}),
+                },
             ])
             void (async () => {
                 try {
@@ -299,13 +300,22 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                 } catch (err) {
                     const message = err instanceof Error ? err.message : 'upload failed'
                     setAttachments((prev) => prev.map((a) => (a.id === id ? { ...a, status: 'error', error: message } : a)))
-                    toast(`Could not upload ${name}: ${message}`, 'error')
+                    toast.error(`Could not upload ${name}: ${message}`)
                 }
             })()
         }
     }
 
     const removeAttachment = (id: number) => setAttachments((prev) => prev.filter((a) => a.id !== id))
+    // Each image's local preview lives as long as its attachment: released when
+    // it is removed or sent, and all of them when the composer goes (2026-12-11).
+    const previewUrlsRef = useRef(new Set<string>())
+    useEffect(() => {
+        const live = new Set(attachments.flatMap((a) => (a.previewUrl ? [a.previewUrl] : [])))
+        for (const url of previewUrlsRef.current) if (!live.has(url)) URL.revokeObjectURL(url)
+        previewUrlsRef.current = live
+    }, [attachments])
+    useEffect(() => () => { for (const url of previewUrlsRef.current) URL.revokeObjectURL(url) }, [])
     const uploading = attachments.some((a) => a.status === 'uploading')
 
     const dragHasFiles = (e: React.DragEvent) => Array.from(e.dataTransfer.types).includes('Files')
@@ -424,8 +434,8 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
     // --- slash commands ------------------------------------------------------
     // "/name" (no space yet) filters the menu; "/name args" pins the matched
     // command's usage hint above the box; Enter runs it via send().
-    // /ask is your own Rowboat, which runs on your machine (LOCAL_RUNTIME).
-    const allCommands: CommandEntry[] = LOCAL_RUNTIME ? [ASK_COMMAND, ...commands] : commands
+    // The built-in /ask was removed 2026-12-11 (PR #1614): @rowboat-local is the one way to ask.
+    const allCommands = commands
     const cmdMenuMatch = /^\/([a-zA-Z]*)$/.exec(draft)
     const cmdQuery = cmdMenuMatch?.[1]?.toLowerCase() ?? null
     const cmdCandidates = cmdQuery !== null ? allCommands.filter((c) => c.name.startsWith(cmdQuery)) : []
@@ -464,31 +474,15 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
         void choice.run()
     }
 
-    const pickCommand = (c: CommandEntry) => {
+    const pickCommand = (c: SlashCommand) => {
         if (!editor) return
         if (c.args) {
             // Complete to "/name " — the person types the argument, Enter runs.
             editor.chain().focus().clearContent().insertContent({ type: 'text', text: `/${c.name} ` }).run()
         } else {
             editor.chain().clearContent().run()
-            if (c.run) void c.run('')
+            void c.run('')
         }
-    }
-
-    const insertRowboatChip = () => {
-        if (!editor) return
-        const { $from, empty } = editor.state.selection
-        const before = empty && $from.parent.isTextblock ? $from.parent.textBetween(0, $from.parentOffset, ' ', ' ') : ''
-        const needsSpace = before.length > 0 && !/\s$/.test(before)
-        editor
-            .chain()
-            .focus()
-            .insertContent([
-                ...(needsSpace ? [{ type: 'text', text: ' ' }] : []),
-                { type: 'mention', attrs: { kind: 'rowboat', id: null, label: 'rowboat' } },
-                { type: 'text', text: ' ' },
-            ])
-            .run()
     }
 
     // --- send ----------------------------------------------------------------
@@ -580,19 +574,25 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                       : `[${a.name}](${blobWireUrl(refs, a.hash!, a.name)})`
               })
             : []
-        return [text, attachmentLines.join('\n')].filter(Boolean).join('\n\n')
+        return [withoutPreviews(text, [...unpreviewed]), attachmentLines.join('\n')].filter(Boolean).join('\n\n')
     }
+    // Settled text only: a link being typed would fetch a card per keystroke.
+    const settledDraft = useDebounce(draft, 250)
+    const draftPreviews = useMemo(
+        () => previewUrls(settledDraft, orgs.map((org) => org.address)).filter((url) => !unpreviewed.has(url) && draft.includes(url)),
+        [settledDraft, draft, orgs, unpreviewed],
+    )
 
     const scheduleDraft = async (at: Date) => {
         if (!onSchedule || busy || uploading) return
         const raw = draft.trim()
         const m = COMMAND_RE.exec(raw)
         if (m && allCommands.some((c) => c.name === m[1]!.toLowerCase())) {
-            toast('Commands run now — schedule a plain message instead', 'info')
+            toast('Commands run now — schedule a plain message instead')
             return
         }
         if (secrets.length > 0) {
-            toast('A message with a secret is sent now — remove the secret to schedule it', 'info')
+            toast('A message with a secret is sent now — remove the secret to schedule it')
             return
         }
         const body = buildBody(raw)
@@ -601,6 +601,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
         editor?.chain().clearContent().run()
         setDraft('')
         setAttachments([])
+        setUnpreviewed(new Set())
         mention.close()
     }
 
@@ -615,17 +616,12 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
             if (m && found) {
                 const args = (m[2] ?? '').trim()
                 if (!args && found.args) {
-                    toast(`Usage: /${found.name} ${found.args}`, 'info')
+                    toast(`Usage: /${found.name} ${found.args}`)
                     return
                 }
-                if (found.run) {
-                    editor?.chain().clearContent().run()
-                    setDraft('')
-                    await found.run(args)
-                    return
-                }
-                // Built-in /ask: rewrite and send through the normal path.
-                await send(`[@rowboat](#rowboat) ${args}`)
+                editor?.chain().clearContent().run()
+                setDraft('')
+                await found.run(args)
                 return
             }
         }
@@ -635,7 +631,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
         const body = buildBody(raw)
         if (!body) return
         if (secrets.length > 0 && secretReaders(raw).length === 0) {
-            toast('Mention who should read the secret, or remove it', 'info')
+            toast('Mention who should read the secret, or remove it')
             return
         }
         // From the text actually going out — an /ask rewrite mentions @rowboat
@@ -652,9 +648,25 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
         editor?.chain().clearContent().run()
         setDraft('')
         setAttachments([])
+        setUnpreviewed(new Set())
         setSecrets([])
         setMemberOptions({})
         mention.close()
+    }
+
+    // A picked GIF goes out at once as its own message (2026-12-15), the way
+    // Slack and Discord send one; whatever is typed stays in the box.
+    const [gifOpen, setGifOpen] = useState(false)
+    /** Set by the + menu's GIF item; the picker opens when the menu has finished closing. */
+    const gifFromMenu = useRef(false)
+    const sendGif = async (gif: KlipyGif) => {
+        if (busy) return
+        const body = klipyGifMarkdown(gif)
+        try {
+            await onSend(body, agentOptionsFor(body))
+        } catch {
+            // The pane reported it.
+        }
     }
 
     // The pane's confirm button sends what is in the box, exactly as the
@@ -914,7 +926,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
         <div className="spaces-composer-dock shrink-0">
             <div
                 ref={setBox}
-                className={cn('spaces-composer-frame relative border bg-background', asking && 'is-asking')}
+                className={cn('spaces-composer-frame relative border', asking && 'is-asking')}
                 onDragEnter={onDragEnter}
                 onDragOver={(e) => { if (refs && dragHasFiles(e)) e.preventDefault() }}
                 onDragLeave={onDragLeave}
@@ -996,7 +1008,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                                     <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">{c.hint}</span>
                                 </RowButton>
                             ))}
-                            <div className="px-3 pb-1 pt-1.5 text-xs text-muted-foreground/80">↑↓ · ↵ or ⇥ to pick · esc</div>
+                            <div className="px-3 pb-1 pt-1.5 text-xs text-muted-foreground">↑↓ · ↵ or ⇥ to pick · esc</div>
                         </Card>
                     )}
                     {showChoices && (
@@ -1023,7 +1035,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                                     </RowButton>
                                 </div>
                             ))}
-                            <div className="px-3 pb-1 pt-1.5 text-xs text-muted-foreground/80">↑↓ · ↵ to pick · esc</div>
+                            <div className="px-3 pb-1 pt-1.5 text-xs text-muted-foreground">↑↓ · ↵ to pick · esc</div>
                         </Card>
                     )}
                     {!showCommands && !showChoices && activeCommand && !showMentions && (
@@ -1046,7 +1058,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                                     <span className="min-w-0 flex-1 truncate font-mono text-sm text-muted-foreground">:{c.n}:</span>
                                 </RowButton>
                             ))}
-                            <div className="px-2 pb-0.5 pt-1 text-xs text-muted-foreground/80">↑↓ · ↵ or ⇥ to pick · esc</div>
+                            <div className="px-2 pb-0.5 pt-1 text-xs text-muted-foreground">↑↓ · ↵ or ⇥ to pick · esc</div>
                         </Card>
                     )}
                     {/* Portalled, so the recording guard is explicit — the
@@ -1073,44 +1085,14 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                         </div>
                     </div>
                     {(attachments.length > 0 || secrets.length > 0) && (
-                        <div className="flex flex-wrap items-center gap-1.5 px-2.5 pt-2">
+                        <ComposerAttachments attachments={attachments} refs={refs ? { orgId: refs.orgId, spaceId: refs.spaceId } : null} onRemove={removeAttachment}>
                             <DraftSecretChips secrets={secrets} readers={secretReaders(draft)} names={memberNames} onRemove={(gone) => setSecrets((all) => all.filter((x) => x !== gone))} />
-                            {attachments.map((a) => (
-                                <Card
-                                    asChild
-                                    key={a.id}
-                                    size="none"
-                                    tone={a.status === 'error' ? 'danger' : 'none'}
-                                    className={cn(
-                                        'inline-flex max-w-56 items-center gap-1.5 px-2 py-1 text-sm',
-                                        a.status === 'error' ? 'text-destructive' : 'text-foreground/90',
-                                    )}
-                                >
-                                    <span title={a.status === 'error' ? a.error : `${a.name} · ${formatBytes(a.size)}`}>
-                                        {a.status === 'uploading' ? (
-                                            <Spinner size="xs" className="shrink-0 text-muted-foreground" />
-                                        ) : refs && a.hash && isImageMime(a.mime) ? (
-                                            <img src={blobAppUrl({ orgId: refs.orgId, spaceId: refs.spaceId }, a.hash, { thumb: 64 })} alt="" className="size-5 shrink-0 rounded-xs object-cover" />
-                                        ) : (
-                                            <FileText className="size-3 shrink-0 text-muted-foreground" />
-                                        )}
-                                        <span className="truncate">{a.name}</span>
-                                        <span className="shrink-0 text-2xs text-muted-foreground">{a.status === 'uploading' ? 'uploading…' : a.status === 'error' ? 'failed' : formatBytes(a.size)}</span>
-                                        <IconButton
-                                            size="xs"
-                                            onClick={() => removeAttachment(a.id)}
-                                            label={`Remove ${a.name}`}
-                                        >
-                                            <XIcon />
-                                        </IconButton>
-                                    </span>
-                                </Card>
-                            ))}
-                        </div>
+                        </ComposerAttachments>
                     )}
                     {/* The rich input. What you see is what sends — the doc
                         serializes back to wire markdown on every update. */}
                     <EditorContent editor={editor} className="space-composer" />
+                    <ComposerLinkPreviews urls={draftPreviews} onRemove={(url) => setUnpreviewed((all) => new Set(all).add(url))} />
                     <div className="spaces-compose-actions flex flex-wrap items-center gap-1 px-2 pb-2 pt-1.5">
                         {refs && (
                             <input
@@ -1127,7 +1109,10 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                         {/* Spaces redesign (2026-10-21): attach and poll share one
                             "+" menu instead of two bare icons. Paste and drop
                             still attach without it. */}
-                        {(refs || onCreatePoll) && (
+                        {/* GIF sits in the + menu too (2026-12-15); its picker opens against the + button. */}
+                        {(refs || onCreatePoll || gifsEnabled) && (
+                            <GifPickerPopover open={gifOpen} onOpenChange={setGifOpen} onPick={(gif) => void sendGif(gif)}>
+                            <span className="inline-flex">
                             <DropdownMenu>
                                 <DropdownMenuTrigger asChild>
                                     <IconButton
@@ -1138,7 +1123,20 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                                         <Plus className="size-[17px]" />
                                     </IconButton>
                                 </DropdownMenuTrigger>
-                                <DropdownMenuContent side="top" align="start" sideOffset={6} className="w-60 p-1.5">
+                                <DropdownMenuContent
+                                    side="top"
+                                    align="start"
+                                    sideOffset={6}
+                                    className="w-60 p-1.5"
+                                    // The picker opens once the menu has closed: opened from the item, the
+                                    // menu's own close (focus back to +, the outside layer) dismissed it.
+                                    onCloseAutoFocus={(e) => {
+                                        if (!gifFromMenu.current) return
+                                        gifFromMenu.current = false
+                                        e.preventDefault()
+                                        setGifOpen(true)
+                                    }}
+                                >
                                     {refs && (
                                         <DropdownMenuItem onSelect={() => fileInputRef.current?.click()} className="items-start">
                                             <Paperclip className="mt-0.5" />
@@ -1164,8 +1162,16 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                                             <DropdownMenuShortcut className="tracking-normal">/poll</DropdownMenuShortcut>
                                         </DropdownMenuItem>
                                     )}
+                                    {gifsEnabled && (
+                                        <DropdownMenuItem onSelect={() => { gifFromMenu.current = true }}>
+                                            <ImagePlay />
+                                            <span>GIF</span>
+                                        </DropdownMenuItem>
+                                    )}
                                 </DropdownMenuContent>
                             </DropdownMenu>
+                            </span>
+                            </GifPickerPopover>
                         )}
                         <Tooltip delayDuration={400}>
                             <TooltipTrigger asChild>
@@ -1182,28 +1188,6 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                             </TooltipTrigger>
                             <TooltipContent side="top">Formatting</TooltipContent>
                         </Tooltip>
-                        {LOCAL_RUNTIME && (
-                            <>
-                                <span className="mx-1 h-4 w-px shrink-0 bg-border" />
-                                <Tooltip delayDuration={400}>
-                                    <TooltipTrigger asChild>
-                                        <Button
-                                            variant="outline"
-                                            size="sm"
-                                            pill
-                                            onMouseDown={(e) => e.preventDefault()}
-                                            onClick={insertRowboatChip}
-                                            aria-pressed={mentioned}
-                                        >
-                                            {/* On, the spark takes the stream's link ink; the chip keeps the pressed look (2026-12-08, kit buttons). */}
-                                            <Sparkles className={cn('size-3.5 shrink-0', mentioned && 'text-[var(--stream-link)]')} />
-                                            <span>Ask Rowboat</span>
-                                        </Button>
-                                    </TooltipTrigger>
-                                    <TooltipContent side="top">Ask your Rowboat — or type @rowboat</TooltipContent>
-                                </Tooltip>
-                            </>
-                        )}
                         {autoRoute && (
                             <>
                                 <Button

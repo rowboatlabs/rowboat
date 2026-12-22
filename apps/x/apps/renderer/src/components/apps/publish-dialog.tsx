@@ -115,7 +115,7 @@ export function PublishDialog({ folder, appName, published, onClose, onPublished
   // The kit's Dialog (2026-12-08): Escape and a click outside close it, as Close does at any step.
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose() }}>
-      <DialogContent className="sm:max-w-md" showCloseButton={false}>
+      <DialogContent showCloseButton={false}>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Github className="size-5" /> Publish {appName}
@@ -196,8 +196,8 @@ export function PublishDialog({ folder, appName, published, onClose, onPublished
                   {doneStep
                     ? <CheckCircle2 className="size-4 text-success" />
                     : phase === 'error'
-                      ? <XCircle className="size-4 text-muted-foreground/40" />
-                      : active ? <Loader2 className="size-4 text-muted-foreground/40" /> : <Spinner size="md" className="text-muted-foreground" />}
+                      ? <XCircle className="size-4 text-ink-faint" />
+                      : active ? <Loader2 className="size-4 text-ink-faint" /> : <Spinner size="md" className="text-muted-foreground" />}
                   <span className={doneStep ? '' : 'text-muted-foreground'}>{label}</span>
                 </div>
               )

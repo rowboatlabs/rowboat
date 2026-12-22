@@ -1,54 +1,38 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ChevronDown, ListTodo, Plus } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { ListTodo, Plus } from 'lucide-react'
 import type { spaces } from '@x/shared'
-import { Button } from '@/components/kit/button'
-import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/kit/dropdown-menu'
-import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from '@/components/kit/select'
+import { Button, Pressable } from '@/components/kit/button'
 import { Segmented } from '@/components/kit/segmented'
-import { nameIn, useTaskMoves } from '@/components/spaces/task-actions'
-import { TaskDoneEntry, TaskRow, TaskTile, finishedDay, useTakeTask } from '@/components/spaces/task-card'
+import { useTaskMoves } from '@/components/spaces/task-actions'
+import { TaskStatusGlyph, useTakeTask } from '@/components/spaces/task-card'
+import { LAYOUTS, LAYOUT_KEY, MINE_KEY, store, stored, storedLayout, type TasksLayout } from '@/components/spaces/task-layout'
+import { TaskViews } from '@/components/spaces/task-views'
 import { NewTaskDialog } from '@/components/spaces/task-dialog'
 import { TaskView } from '@/components/spaces/task-view'
 import { useSpaceLive } from '@/hooks/use-spaces'
 import {
-    TASK_COLUMNS, TASK_STATUSES, TASK_STATUS_LABEL, createTask, doneLog, filterTasks, groupTasks, loadSpaceTasks, useSpaceTasks, useTaskRefs,
-    type AssigneeFilter, type TaskColumnId, type TaskDraft,
+    TASK_COLUMNS, createTask, groupTasks, loadSpaceTasks, useSpaceTasks, useTaskRefs,
+    type TaskDraft,
 } from '@/lib/spaces-tasks'
-import { toast } from '@/lib/toast'
-import { cn } from '@/lib/utils'
-import { EmptyState, Page, SectionTitle, Spinner } from '@/components/kit/page'
+import { toast } from '@/components/kit/toast'
+import { Page, SectionTitle, Spinner } from '@/components/kit/page'
 
 // The Tasks tab (2026-12-01, "pods, org charts and tasks"; harbor spec §7
 // Tasks): who is doing what in a space, and what got done, without reading
-// the whole channel. Two views of the same tasks, Columns by status and a
-// List, and one task opened in place. Neither is called a board: a space
-// already has one, the whiteboard in its header. Everything drawn comes
-// from the task store, so a task taken or finished anywhere, by a person
-// or an agent, moves here without asking Harbor again.
-
-type Task = spaces.Task
-type TasksLayout = 'columns' | 'list' | 'done'
-
-const LAYOUTS: Array<{ value: TasksLayout; label: string }> = [
-    { value: 'columns', label: 'Columns' },
-    { value: 'list', label: 'List' },
-    // The done log (2026-12-01): what got done here, with what came of it. The Done column says that it is done; this says what was.
-    { value: 'done', label: 'Done' },
-]
-/** The view a person last chose, kept on the device, as the calendar's is: someone who reads tasks as a list opens every space's as a list. */
-const LAYOUT_KEY = 'rowboat:spaces:tasks-view'
-
-function storedLayout(): TasksLayout {
-    try {
-        const stored = localStorage.getItem(LAYOUT_KEY)
-        if (stored === 'list' || stored === 'done') return stored
-    } catch { /* storage is off: the default view */ }
-    return 'columns'
-}
-
-/** The status a card dropped on a column moves to. Done is the column of both ends; a drop there means done. */
-const DROP_STATUS: Record<TaskColumnId, spaces.TaskStatus> = { open: 'open', in_progress: 'in_progress', blocked: 'blocked', in_review: 'in_review', done: 'done' }
-const DRAG_TYPE = 'application/x-rowboat-task'
+// the whole channel. Three views of the same tasks, the Board by status, a
+// List grouped by status and the Done log, and one task opened in a sheet
+// beside them. The Board was called Columns until 2026-12-13, to keep the word
+// for the space's whiteboard; it is Board now, as the prototype (#1668) names
+// it and as people say it. Everything drawn comes from the task store, so a task taken or
+// finished anywhere, by a person or an agent, moves here without asking
+// Harbor again. The three views themselves are TaskViews (task-views.tsx,
+// 2026-12-20), which the Activity page's Tasks tab draws across spaces too.
+//
+// Calmer since 2026-12-13 (the prototype merged in #1668): the header is the
+// title, the views, Mine and New task; the description line and the assignee
+// select went, since who has a task is its face, and the one filter people
+// reach for is their own. The task no longer replaces the board: it opens as
+// a sheet beside it, so the board stays where the reader left it.
 
 export function SpaceTasksView({ orgId, space, spaceLabel, members, selfMemberId, selfIsAdmin = false, writable, taskId, onOpenTask, onOpenTaskIn, renderThread }: {
     orgId: string
@@ -60,9 +44,9 @@ export function SpaceTasksView({ orgId, space, spaceLabel, members, selfMemberId
     selfIsAdmin?: boolean
     /** A member of a space that is not archived: everyone else reads. */
     writable: boolean
-    /** The task that is open, in place of the columns. */
+    /** The task that is open, in the sheet beside the views. */
     taskId?: string
-    /** Opens a task of this space, or goes back to all of them. */
+    /** Opens a task of this space, or closes the one open. */
     onOpenTask: (taskId?: string) => void
     /** Opens a task in any space: the one a task is part of may be elsewhere. */
     onOpenTaskIn: (ref: spaces.TaskRef) => void
@@ -72,12 +56,9 @@ export function SpaceTasksView({ orgId, space, spaceLabel, members, selfMemberId
     const tasks = useSpaceTasks(orgId, space.id)
     const refs = useTaskRefs(orgId)
     const [layout, setLayout] = useState<TasksLayout>(storedLayout)
+    const [mine, setMine] = useState(() => stored(MINE_KEY, (raw) => raw === 'true'))
     const [loaded, setLoaded] = useState(false)
-    const [assignee, setAssignee] = useState<AssigneeFilter>('all')
-    const [statuses, setStatuses] = useState<spaces.TaskStatus[]>([])
     const [creating, setCreating] = useState(false)
-    const [dropOn, setDropOn] = useState<TaskColumnId | null>(null)
-    const dragged = useRef<string | null>(null)
     const { take, taking } = useTakeTask(orgId)
     const moves = useTaskMoves({ orgId, members, selfMemberId })
 
@@ -85,7 +66,7 @@ export function SpaceTasksView({ orgId, space, spaceLabel, members, selfMemberId
     const load = useMemo(() => () => {
         loadSpaceTasks(orgId, space.id).then(
             () => setLoaded(true),
-            (err: unknown) => { setLoaded(true); toast(err instanceof Error ? err.message : 'Could not load the tasks', 'error') },
+            (err: unknown) => { setLoaded(true); toast.error(err instanceof Error ? err.message : 'Could not load the tasks') },
         )
     }, [orgId, space.id])
     useEffect(load, [load])
@@ -97,154 +78,103 @@ export function SpaceTasksView({ orgId, space, spaceLabel, members, selfMemberId
         seenSubscribed.current = true
     })
 
-    const chooseLayout = (next: TasksLayout) => {
-        setLayout(next)
-        try { localStorage.setItem(LAYOUT_KEY, next) } catch { /* storage is off: the choice lasts the session */ }
-    }
+    // Escape closes the sheet, unless something on top of it (a dialog, a menu, a picker) is what Escape is for.
+    useEffect(() => {
+        if (!taskId) return
+        const onKey = (event: KeyboardEvent) => {
+            if (event.key !== 'Escape' || event.defaultPrevented) return
+            const target = event.target as HTMLElement | null
+            if (target?.closest('input, textarea, [contenteditable="true"]')) return
+            if (document.querySelector('[role="dialog"], [role="menu"], [role="listbox"]')) return
+            onOpenTask()
+        }
+        document.addEventListener('keydown', onKey)
+        return () => document.removeEventListener('keydown', onKey)
+    }, [taskId, onOpenTask])
 
-    // The members the filter offers: whoever has a task here, by name.
-    const assignees = useMemo(() => {
-        const ids = [...new Set(tasks.flatMap((t) => (t.assignee && t.assignee !== selfMemberId ? [t.assignee] : [])))]
-        return ids.map((id) => ({ id, name: nameIn(members, id) })).sort((a, b) => a.name.localeCompare(b.name))
-    }, [tasks, members, selfMemberId])
-    // Columns are the statuses already; the status filter is the List's.
-    const shown = useMemo(() => filterTasks(tasks, { assignee, ...(layout === 'list' ? { statuses } : {}) }), [tasks, assignee, statuses, layout])
+    const mayWrite = useCallback(() => writable, [writable])
+    const chooseLayout = (next: TasksLayout) => { setLayout(next); store(LAYOUT_KEY, next) }
+    const toggleMine = () => setMine((on) => { store(MINE_KEY, String(!on)); return !on })
+
+    // Mine: what is yours to do or to check.
+    const shown = useMemo(() => (mine && selfMemberId ? tasks.filter((t) => t.assignee === selfMemberId || t.reviewer === selfMemberId) : tasks), [tasks, mine, selfMemberId])
     const columns = useMemo(() => groupTasks(shown), [shown])
-    const log = useMemo(() => doneLog(shown, (stamp) => finishedDay(stamp)), [shown])
     const finished = columns.done.length
 
     const create = async (draft: TaskDraft) => {
         const written = await createTask(orgId, space.id, draft)
         // Harbor posted its card for the assignee: say so, or the message appears in the stream unexplained.
-        toast(written.message ? `Task created · posted in ${spaceLabel}` : 'Task created', 'success')
+        toast.success(written.message ? `Task created · posted in ${spaceLabel}` : 'Task created')
     }
-
-    if (taskId) {
-        return (
-            <TaskView orgId={orgId} space={space} spaceLabel={spaceLabel} members={members} selfMemberId={selfMemberId} selfIsAdmin={selfIsAdmin} writable={writable}
-                taskId={taskId} tasks={tasks} onBack={() => onOpenTask()} onOpenTask={(ref) => (ref.spaceId === space.id ? onOpenTask(ref.taskId) : onOpenTaskIn(ref))} renderThread={renderThread} />
-        )
-    }
-
-    const tile = (task: Task) => (
-        <TaskTile key={task.id} task={task} refs={refs} onOpen={() => onOpenTask(task.id)} taking={taking === task.id}
-            {...(writable ? { onTake: () => void take(task) } : {})}
-            {...(writable ? {
-                drag: {
-                    onDragStart: (event) => { dragged.current = task.id; event.dataTransfer.setData(DRAG_TYPE, task.id); event.dataTransfer.effectAllowed = 'move' },
-                    onDragEnd: () => { dragged.current = null; setDropOn(null) },
-                },
-            } : {})} />
-    )
-    const drop = (column: TaskColumnId) => {
-        const task = tasks.find((t) => t.id === dragged.current)
-        dragged.current = null
-        setDropOn(null)
-        // The same path as the status control: a status that needs words asks for them, and Harbor's rules hold.
-        if (task) moves.moveTo(task, DROP_STATUS[column])
-    }
-    const statusLabel = statuses.length === 0 ? 'Any status' : statuses.length === 1 ? TASK_STATUS_LABEL[statuses[0]!] : `${statuses.length} statuses`
 
     // The page every tab is (2026-12-10, "pages look the same"): the board fills
     // the column; the list and the log scroll as a page does.
     return (
-        <Page title="Tasks" count={layout === 'done' ? finished : shown.length} className="space-tasks"
-            description="Work members ask for here, of a person or an agent: who has it, and where it stands."
-            actions={writable && <Button size="sm" onClick={() => setCreating(true)}><Plus className="size-3.5" />New task</Button>}
-            toolbar={<>
-                <Select value={assignee} onValueChange={(value) => setAssignee(value)}>
-                    <SelectTrigger aria-label="Assignee" size="md" className="w-auto min-w-36"><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                        <SelectItem value="all">Everyone</SelectItem>
-                        {selfMemberId && <SelectItem value={selfMemberId}>Assigned to me</SelectItem>}
-                        <SelectItem value="unassigned">Unassigned</SelectItem>
-                        {assignees.length > 0 && <SelectSeparator />}
-                        {assignees.map((m) => <SelectItem key={m.id} value={m.id}>{m.name}</SelectItem>)}
-                    </SelectContent>
-                </Select>
-                {layout === 'list' && (
-                    <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                            <Button variant="outline" aria-label="Status">{statusLabel}<ChevronDown className="size-3.5 text-muted-foreground" /></Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end" className="min-w-44">
-                            {TASK_STATUSES.map((status) => (
-                                <DropdownMenuCheckboxItem key={status} checked={statuses.includes(status)} onSelect={(e) => e.preventDefault()}
-                                    onCheckedChange={(on) => setStatuses((current) => (on ? [...current, status] : current.filter((s) => s !== status)))}>
-                                    {TASK_STATUS_LABEL[status]}
-                                </DropdownMenuCheckboxItem>
-                            ))}
-                            {statuses.length > 0 && <><DropdownMenuSeparator /><DropdownMenuItem onSelect={() => setStatuses([])}>Any status</DropdownMenuItem></>}
-                        </DropdownMenuContent>
-                    </DropdownMenu>
-                )}
-                <Segmented label="Layout" value={layout} options={LAYOUTS} onChange={chooseLayout} />
-                {!loaded && <Spinner size="sm" label="Loading" className="text-muted-foreground" />}
-            </>}
-            body={layout === 'columns' && !(loaded && tasks.length === 0) ? 'fill' : 'scroll'}>
-            {loaded && tasks.length === 0 ? (
-                <EmptyState align="center" icon={<ListTodo />} title={`No tasks in ${spaceLabel} yet`} className="flex-1 justify-center"
-                    action={writable && <Button size="sm" onClick={() => setCreating(true)}><Plus className="size-3.5" />New task</Button>}>
-                    A task is a piece of work a member asks for here, of a person or an agent: who has it, where it stands, and what came of it.
-                </EmptyState>
-            ) : layout === 'columns' ? (
-                <div className="flex min-h-0 flex-1 gap-3 overflow-x-auto">
-                    {TASK_COLUMNS.map((column) => (
-                        // The column is on the ground, a step below the cards in both themes (2026-12-10):
-                        // on muted it matched the cards' raised surface in the dark theme, and they vanished.
-                        <section key={column.id} aria-label={column.label} data-drop={dropOn === column.id}
-                            className="space-task-column flex min-h-0 min-w-[184px] flex-1 basis-0 flex-col rounded-xl bg-ground-soft transition-colors"
-                            {...(writable ? {
-                                onDragOver: (event: React.DragEvent) => { if (dragged.current) { event.preventDefault(); if (dropOn !== column.id) setDropOn(column.id) } },
-                                onDragLeave: (event: React.DragEvent) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropOn((current) => (current === column.id ? null : current)) },
-                                onDrop: (event: React.DragEvent) => { event.preventDefault(); drop(column.id) },
-                            } : {})}>
-                            <SectionTitle as="h3" size="sm" className="mx-3 mb-1.5 mt-2.5 flex shrink-0 items-center gap-2">
-                                <span aria-hidden="true" className="space-task-dot" data-status={column.id} />
-                                {column.label}
-                                <span className="font-normal tabular-nums text-muted-foreground">{columns[column.id].length}</span>
-                            </SectionTitle>
-                            <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-2 pb-2">
-                                {columns[column.id].map(tile)}
-                                {columns[column.id].length === 0 && <EmptyState align="center" title={column.id === 'done' ? 'Nothing finished yet' : 'Nothing here'} />}
-                            </div>
-                        </section>
-                    ))}
-                </div>
-            ) : layout === 'done' ? (
-                <div>
-                        {log.length === 0 && (assignee === 'all'
-                            ? <EmptyState title="Nothing is finished here yet">A task shows up here when it is done or cancelled, with what came of it.</EmptyState>
-                            : <EmptyState title="Nothing finished matches this filter" />)}
-                        {log.map((group) => (
-                            <section key={group.day} aria-label={group.day} className="mb-5">
-                                <SectionTitle as="h3" size="label" className="mx-1 mb-1.5">{group.day}</SectionTitle>
-                                <ul className="rounded-xl border border-border bg-background">
-                                    {group.tasks.map((task) => <TaskDoneEntry key={task.id} task={task} onOpen={() => onOpenTask(task.id)} />)}
-                                </ul>
+        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+            <Page title="Tasks" count={layout === 'done' ? finished : shown.length} className="space-tasks"
+                actions={<>
+                    {!loaded && <Spinner size="sm" label="Loading" className="text-muted-foreground" />}
+                    <Segmented label="Layout" value={layout} options={LAYOUTS} onChange={chooseLayout} />
+                    {selfMemberId && <Button variant="ghost" size="sm" aria-pressed={mine} tooltip="Assigned to you, or yours to review" onClick={toggleMine}>Mine</Button>}
+                    {writable && <Button size="sm" onClick={() => setCreating(true)}><Plus className="size-3.5" />New task</Button>}
+                </>}
+                body={layout === 'board' || (loaded && tasks.length === 0) ? 'fill' : 'scroll'}>
+                {loaded && tasks.length === 0 ? (
+                    // A space with no tasks yet (2026-12-14, "redesign the no tasks page" in rowboat):
+                    // the board's own empty columns, so the page already has the shape it
+                    // will have, with one quiet line at its centre and the first task's place
+                    // in To do. It had been the kit's left-aligned empty state with a second
+                    // New task button under the header's.
+                    <div className="relative flex min-h-[420px] min-w-0 flex-1 gap-4 overflow-hidden">
+                        {TASK_COLUMNS.map((column, i) => (
+                            <section key={column.id} aria-label={column.label} className="flex min-h-0 min-w-44 flex-1 basis-0 flex-col">
+                                <SectionTitle as="h3" size="sm" className="mx-1 my-1.5 flex shrink-0 items-center">
+                                    <span className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
+                                        <TaskStatusGlyph status={column.id} />
+                                        {column.label}
+                                        <span className="tabular-nums">0</span>
+                                    </span>
+                                </SectionTitle>
+                                <div className="flex flex-col gap-2 pt-1.5">
+                                    {i === 0 && writable ? (
+                                        /* Exception: the dashed tile is a task card's place on the board, not a button's look. */
+                                        <Pressable onClick={() => setCreating(true)}
+                                            className="space-task-ghost flex h-[76px] items-center justify-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
+                                            <Plus className="size-3.5" />New task
+                                        </Pressable>
+                                    ) : (
+                                        <div aria-hidden="true" className="space-task-ghost h-[76px] opacity-60" />
+                                    )}
+                                </div>
                             </section>
                         ))}
-                </div>
-            ) : (
-                <div>
-                    {shown.length === 0
-                        ? <EmptyState title="No task matches these filters" />
-                        : (
-                            <ul aria-label="Tasks" className={cn('rounded-xl border border-border bg-background')}>
-                                {shown.map((task) => (
-                                    <TaskRow key={task.id} task={task} refs={refs} onOpen={() => onOpenTask(task.id)} taking={taking === task.id}
-                                        {...(writable ? { onTake: () => void take(task) } : {})} />
-                                ))}
-                            </ul>
-                        )}
-                </div>
-            )}
+                        <div className="pointer-events-none absolute inset-x-0 top-[30%] flex flex-col items-center px-6 text-center">
+                            <span className="grid size-10 place-items-center rounded-full bg-muted text-muted-foreground"><ListTodo className="size-5" /></span>
+                            <p className="mt-3 text-base font-medium text-foreground">No tasks in {spaceLabel} yet</p>
+                            <p className="mt-1 max-w-sm text-sm text-muted-foreground">Ask a person or an agent for a piece of work here. Its card lands on this board and moves as it gets done.</p>
+                        </div>
+                    </div>
+                ) : (
+                    <TaskViews layout={layout} tasks={shown} refs={refs} mine={mine} selectedId={taskId} mayWrite={mayWrite}
+                        onOpen={(task) => onOpenTask(task.id)} onTake={(task) => void take(task)} taking={taking} onMove={moves.moveTo} />
+                )}
 
-            {moves.dialog}
-            {creating && (
-                <NewTaskDialog orgId={orgId} spaceLabel={spaceLabel} members={members} selfMemberId={selfMemberId} tasks={tasks} refs={refs}
-                    onClose={() => setCreating(false)} onCreate={create} />
+                {moves.dialog}
+                {creating && (
+                    <NewTaskDialog orgId={orgId} spaceLabel={spaceLabel} members={members} selfMemberId={selfMemberId} tasks={tasks} refs={refs}
+                        onClose={() => setCreating(false)} onCreate={create} />
+                )}
+            </Page>
+
+            {/* The task sheet (2026-12-13): beside the board, which stays in view; on a narrow pane it covers most of it. */}
+            {taskId && (
+                <aside key={taskId} aria-label={tasks.find((t) => t.id === taskId)?.title ?? 'Task'}
+                    className="space-task-sheet absolute top-3 right-3 bottom-3 z-20 flex w-[min(540px,calc(100%-1.5rem))] flex-col overflow-hidden">
+                    <TaskView orgId={orgId} space={space} spaceLabel={spaceLabel} members={members} selfMemberId={selfMemberId} selfIsAdmin={selfIsAdmin} writable={writable}
+                        taskId={taskId} tasks={tasks} placement="sheet" onBack={() => onOpenTask()}
+                        onOpenTask={(ref) => (ref.spaceId === space.id ? onOpenTask(ref.taskId) : onOpenTaskIn(ref))} renderThread={renderThread} />
+                </aside>
             )}
-        </Page>
+        </div>
     )
 }

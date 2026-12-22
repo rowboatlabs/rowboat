@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, Text, View } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { taskIsLive, type Member, type Space, type Task, type TaskRef, type TaskRefInfo, type TaskStatus } from '@rowboat/spaces-protocol';
+import { isConnectionMember, taskIsLive, type Member, type Space, type Task, type TaskRef, type TaskRefInfo, type TaskStatus } from '@rowboat/spaces-protocol';
 import { SpacesLive } from '@x/spaces-client';
 
 import { SpaceThread } from '@/app/spaces/thread';
@@ -41,6 +41,7 @@ import {
 import { useKeyboardVisible } from '@/lib/use-keyboard-visible';
 import { useColors } from '@/theme/colors';
 import { type } from '@/theme/type';
+import { SkeletonDetail } from '@/components/skeleton';
 
 // One task (2026-12-01, "pods, org charts and tasks"; harbor spec §7 Tasks;
 // the desktop's task-view.tsx): what is wanted, who has it, who checks it,
@@ -237,7 +238,7 @@ export default function SpaceTaskScreen() {
             {missing === 'no such task' ? 'This task is not here, or you cannot read it.' : friendlyError(missing, "You're offline. This task will load when you're back online.")}
           </Text>
         ) : (
-          <ActivityIndicator />
+          <SkeletonDetail style={{ alignSelf: 'stretch', flex: 1 }} />
         )}
       </View>
     );
@@ -301,7 +302,7 @@ export default function SpaceTaskScreen() {
           root={task.threadRoot}
           me={me}
           {...(spaceName ? { title: spaceName } : {})}
-          {...(startedThread ? { focus: 'latest' } : {})}
+          {...(startedThread ? { focus: 'latest' as const } : {})}
           task={{ id: task.id, details, ...(writable ? { onMenu: () => setSheet('menu') } : {}) }}
         />
         {sheets}
@@ -340,7 +341,7 @@ export default function SpaceTaskScreen() {
         <View style={{ paddingTop: 8, paddingBottom: keyboardVisible ? 16 : insets.bottom + 10 }}>
           <SpaceComposer
             placeholder="Write about this task…"
-            members={(roster ?? []).filter((m) => !isDeparted(m) && !isOthersPersonalAgent(m, me))}
+            members={(roster ?? []).filter((m) => !isDeparted(m) && !isOthersPersonalAgent(m, me) && !isConnectionMember(m))}
             me={me}
             sending={sending}
             onSend={postFirst}

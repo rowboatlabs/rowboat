@@ -75,9 +75,9 @@ export function ThemeProvider({
     // per window, and a companion floating over a second display can sit on
     // a different appearance than this one.
     try {
-      void window.ipc?.invoke("theme:set", { theme }).catch(() => {})
+      void window.ipc?.invoke("theme:set", { theme }).catch(() => { /* Best effort: other windows follow on their next load */ })
     } catch {
-      // Stale preload (app not restarted since the channel was added), or a
+      // Best effort. Stale preload (app not restarted since the channel was added), or a
       // non-Electron host. The setting still applies here; only the
       // cross-window sync is lost, and the companion re-reads on next load.
     }

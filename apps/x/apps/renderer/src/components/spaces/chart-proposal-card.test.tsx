@@ -4,16 +4,17 @@ import type { spaces } from '@x/shared'
 
 const feeds = vi.hoisted(() => ({ listeners: [] as Array<(event: unknown) => void> }))
 const access = vi.hoisted(() => ({ writable: true }))
-vi.mock('@/lib/toast', () => ({ toast: vi.fn() }))
+vi.mock('@/components/kit/toast', () => import('@/test/toast'))
 vi.mock('@/lib/spaces-feed', () => ({ subscribeSpacesFeed: (listener: (event: unknown) => void) => { feeds.listeners.push(listener); return () => {} } }))
 vi.mock('@/lib/spaces-access', () => ({ canActInSpace: () => true, isSpaceArchived: () => false, useSpaceAccess: () => ({ member: true, writable: access.writable, archived: false }) }))
 
 import { getDraftSession, resetDraftSessions, startDraft } from '@/lib/spaces-chart-draft'
 import { resetChartProposals } from '@/lib/spaces-chart-proposals'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { ChartProposalCard } from './chart-proposal-card'
 import { SpaceMembersProvider } from './member-text'
 import { SpaceNavContext, SpaceRefsProvider } from './space-nav'
+import { clearToasts } from '@/test/toast'
 
 // A chart proposal's card in the stream (2026-12-01): what is proposed, where
 // it stands, and the two things a person does with it.
@@ -48,7 +49,7 @@ beforeEach(() => {
     access.writable = true
     invoke.mockClear()
     onOpenChart.mockClear()
-    vi.mocked(toast).mockClear()
+    clearToasts()
     Object.defineProperty(window, 'ipc', { configurable: true, value: { invoke } })
 })
 afterEach(cleanup)
@@ -79,7 +80,7 @@ describe('a chart proposal’s card', () => {
         mount()
         fireEvent.click(screen.getByRole('button', { name: 'Review' }))
         expect(getDraftSession('org')?.history.ops).toEqual([{ op: 'remove_position', position: 'P9' }])
-        expect(toast).toHaveBeenCalledWith('You have a chart draft open: apply or discard it, then review this proposal.', 'info')
+        expect(toast).toHaveBeenCalledWith('You have a chart draft open: apply or discard it, then review this proposal.')
         expect(onOpenChart).toHaveBeenCalled()
     })
 

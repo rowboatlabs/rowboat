@@ -3,7 +3,7 @@ import { BadgeCheck, Bot, Download, Link2, RefreshCw, ShieldAlert, Star } from '
 import type { rowboatApp } from '@x/shared'
 import { themeForIndex, patternFor } from '@/components/apps/card-theme'
 import { ModelSelector } from '@/components/model-selector'
-import { Button } from '@/components/kit/button'
+import { Button, Pressable } from '@/components/kit/button'
 import { Card } from '@/components/kit/card'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/kit/dialog'
 import { Input } from '@/components/kit/input'
@@ -40,7 +40,7 @@ function InstallConfirmDialog({ preview, busy, onConfirm, onCancel }: {
   // The kit's Dialog (2026-12-08): Escape and a click outside cancel, as Cancel does, except while installing.
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !busy) onCancel() }}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent>
         <DialogHeader>
           <DialogTitle>Install {preview.name} v{preview.version}?</DialogTitle>
           {preview.description ? <DialogDescription>{preview.description}</DialogDescription> : <DialogDescription className="sr-only">Review what the app can do before you install it.</DialogDescription>}
@@ -103,7 +103,7 @@ function EnableAgentsDialog({ appName, names, defaultModel, busy, onEnable, onSk
   // The kit's Dialog (2026-12-08): Escape and a click outside are "Not now", except while turning on.
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !busy) onSkip() }}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Bot className="size-5" /> Turn on {names.length === 1 ? 'its background agent' : 'its background agents'}?
@@ -251,9 +251,9 @@ export function CatalogTab({ onInstalled }: { onInstalled: (folder: string) => v
         })
         // First run so the app opens with data; resolves when the run ends, so
         // fire-and-forget.
-        void window.ipc.invoke('bg-task:run', { slug }).catch(() => { /* surfaced in bg-tasks */ })
+        void window.ipc.invoke('bg-task:run', { slug }).catch(() => { /* Best effort: surfaced in bg-tasks */ })
       }
-    } catch { /* patch failures land the user in the same place as "Not now" */ }
+    } catch { /* Best effort: patch failures land the user in the same place as "Not now" */ }
     const folder = agentPrompt.folder
     setAgentPrompt(null)
     setEnabling(false)
@@ -330,25 +330,21 @@ export function CatalogTab({ onInstalled }: { onInstalled: (folder: string) => v
             return (
               <div
                 key={r.name}
-                role="button"
-                tabIndex={0}
-                onClick={() => installedFolder ? onInstalled(installedFolder) : void startInstall(r.name)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault()
-                    if (installedFolder) onInstalled(installedFolder)
-                    else void startInstall(r.name)
-                  }
-                }}
                 className={`ma-card ma-pat-${patternFor(r.name)}`}
                 style={{ '--ma-hue': theme.hue, '--ma-glow': theme.glow } as React.CSSProperties}
               >
+                {/* The whole card installs the app or opens it; its buttons sit above (2026-12-10:
+                    a div with role="button" held them inside it). */}
+                {/* Exception (kit/button): a transparent hit area over a card in a grid, the card is the surface. */}
+                <Pressable type="button" aria-label={installedFolder ? `Open ${r.name}` : `Install ${r.name}`}
+                  onClick={() => installedFolder ? onInstalled(installedFolder) : void startInstall(r.name)}
+                  className="absolute inset-0 rounded-2xl" />
                 <div className="ma-top">
                   {installedFolder && <span className="ma-badge">INSTALLED</span>}
-                  <Button type="button" variant="ghost" size="xs" pill
+                  <Button type="button" variant="ghost" size="xs" pill className="relative z-10"
                     aria-pressed={Boolean(starred[r.repo])}
                     tooltip={starred[r.repo] ? 'Unstar on GitHub' : 'Star on GitHub'}
-                    onClick={(e) => { e.stopPropagation(); void toggleStar(r.repo) }}>
+                    onClick={() => void toggleStar(r.repo)}>
                     <Star className={`size-3.5 ${starred[r.repo] ? 'fill-current text-warning' : ''}`} />
                     {stars[r.repo] ?? '—'}
                   </Button>
@@ -359,13 +355,13 @@ export function CatalogTab({ onInstalled }: { onInstalled: (folder: string) => v
                 <div className="ma-footer">
                   <span className="ma-lastrun">{r.repo}</span>
                   {installedFolder ? (
-                    <Button type="button" variant="ghost" tooltip="Installed — open it"
-                      onClick={(e) => { e.stopPropagation(); onInstalled(installedFolder) }}>
+                    <Button type="button" variant="ghost" tooltip="Installed — open it" className="relative z-10"
+                      onClick={() => onInstalled(installedFolder)}>
                       <BadgeCheck className="text-success" /> Open
                     </Button>
                   ) : (
-                    <Button type="button" variant="outline"
-                      onClick={(e) => { e.stopPropagation(); void startInstall(r.name) }}>
+                    <Button type="button" variant="outline" className="relative z-10"
+                      onClick={() => void startInstall(r.name)}>
                       <Download /> Install
                     </Button>
                   )}
@@ -378,7 +374,7 @@ export function CatalogTab({ onInstalled }: { onInstalled: (folder: string) => v
 
       {/* The kit's Dialog, and a form so Enter previews (2026-12-08). */}
       <Dialog open={urlDialog} onOpenChange={setUrlDialog}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent>
           <DialogHeader>
             <DialogTitle>Install from URL</DialogTitle>
             <DialogDescription>Paste a direct https link to a <code>.rowboat-app</code> bundle (e.g. a GitHub release asset).</DialogDescription>
