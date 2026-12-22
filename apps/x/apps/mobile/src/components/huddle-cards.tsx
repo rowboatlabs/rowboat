@@ -151,3 +151,17 @@ export function HuddleDoneLine({ numbers }: { numbers: number[] }) {
     </View>
   );
 }
+
+/**
+ * The message that wakes the agent when a huddle starts (2026-12-22, desktop #1724): one quiet line for what
+ * happened, as the desktop's, rather than the instructions to the agent it is.
+ */
+export function HuddleStartedLine() {
+  const colors = useColors();
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }} testID="huddle-started">
+      <Image source="sf:waveform" style={{ width: 15, height: 15 }} contentFit="contain" tintColor={colors.secondaryLabel} />
+      <Text style={{ fontSize: 15, color: colors.secondaryLabel }}>Huddle started</Text>
+    </View>
+  );
+}

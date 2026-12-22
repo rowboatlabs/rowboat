@@ -31,9 +31,10 @@ import { UNDER_MESSAGE, atWork, foldInvocations, frameInvocation, invocationsByM
 import { useUnfollowed } from '@/lib/spaces/follow';
 import { CalendarCard } from '@/components/calendar-card';
 import { noteCalendarEntries } from '@/lib/spaces/calendar';
-import { HuddleRecapCard } from '@/components/huddle-cards';
+import { HuddleRecapCard, HuddleStartedLine } from '@/components/huddle-cards';
 import { huddleEntry } from '@/lib/huddle/intro';
-import { parseHuddleRecap } from '@/lib/spaces/huddle';
+import { refreshUnread, useDirectory } from '@/lib/spaces/directory';
+import { isHuddleQuiet, isHuddleWarm, parseHuddleRecap, stuckHuddleThreads } from '@/lib/spaces/huddle';
 import { AgentOptionsCaret, AgentOptionsChip } from '@/components/agent-options';
 import { agentOptionsFor, lastUsed, mentionedIds, usualSettings, useAgentOffers, type OptionValues } from '@/lib/spaces/agent-options';
 import { setActiveSpace } from '@/lib/push';
@@ -606,6 +607,20 @@ export default function SpaceChatScreen() {
     return () => clearTimeout(t);
   }, [client, space, newest]);
 
+  // A quiet huddle's "Ready." is hidden and its thread has nothing to open, so one the org counted (it came
+  // while the app was closed, or before 2026-12-22) could never be cleared: seeing the stream reads it
+  // (2026-12-22, desktop #1806's general-stream.tsx on the phone). Only on success is the count read again.
+  const { unread } = useDirectory(org);
+  // As a key, so a stream that moves doesn't mark the same threads again.
+  const stuck = JSON.stringify(stuckHuddleThreads(messages ?? [], unread, space));
+  useEffect(() => {
+    const threads = JSON.parse(stuck) as { threadRootId: string; offset: number }[];
+    if (threads.length === 0) return;
+    void Promise.all(threads.map((t) => client.markRead(space, t)))
+      .then(() => refreshUnread(client, org))
+      .catch(() => {});
+  }, [client, org, space, stuck]);
+
   // No push banner for the space on screen.
   useEffect(() => {
     setActiveSpace(space);
@@ -868,7 +883,9 @@ export default function SpaceChatScreen() {
     [org, profiles, me, title, direct],
   ));
   // A huddle's summary as its recap card (2026-12-10, desktop #1455); the task list is in its thread.
+  // The message that wakes a huddle's agent is "Huddle started" (2026-12-22, desktop #1724).
   const huddleCardFor = useRowNode(useCallback((m: Message) => {
+    if (!m.threadRoot && !m.deletedAt && isHuddleWarm(m.body)) return <HuddleStartedLine />;
     const recap = !m.threadRoot && !m.deletedAt ? parseHuddleRecap(m) : null;
     return recap ? <HuddleRecapCard recap={recap} memberNames={memberNames} /> : undefined;
   }, [memberNames]));
@@ -898,7 +915,8 @@ export default function SpaceChatScreen() {
           me={me}
           onToggleReaction={toggleReaction}
           onCopySecret={copySecret}
-          onOpenThread={openThread}
+          // A huddle nobody asked anything in has only the hidden "Ready." behind it: nothing to open (desktop #1724).
+          onOpenThread={isHuddleQuiet(m) ? undefined : openThread}
           onLongPress={openActions}
           onAddReaction={openReactions}
           onVote={vote}
