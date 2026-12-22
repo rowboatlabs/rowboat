@@ -216,6 +216,11 @@ export interface AgentSetup {
     /** A bot rather than an agent (KINDS `bot`): offered under Add bot. */
     bot?: boolean
     /**
+     * Left out of the Agents view's pickers (2026-12-22, Arjun): agents already
+     * set up this way still show and work as before; only adding new ones is gone.
+     */
+    hidden?: boolean
+    /**
      * Runs on its owner's own computer (local agents, 2026-10-28): this app is its
      * connector, so there is nothing to connect by hand, it is always personal,
      * and Add asks for a folder and approvals instead. Desktop only.
@@ -704,6 +709,7 @@ export const AGENT_SETUPS: readonly AgentSetup[] = [
     },
     {
         id: 'agent37',
+        hidden: true,
         label: 'Agent37',
         description: 'Hermes or OpenClaw on an Agent37 instance, on your Agent37 account',
         logo: { light: agent37Logo, dark: agent37LogoDark },
@@ -721,6 +727,7 @@ export const AGENT_SETUPS: readonly AgentSetup[] = [
     },
     {
         id: 'maritime',
+        hidden: true,
         label: 'Maritime',
         description: 'Hermes, Claude Code or Codex in a Maritime VM, on your Maritime account',
         connection: 'maritime',
@@ -737,6 +744,7 @@ export const AGENT_SETUPS: readonly AgentSetup[] = [
     },
     {
         id: 'conductor',
+        hidden: true,
         label: 'Conductor',
         description: 'Claude Code in a Conductor cloud workspace, on your Conductor account',
         logo: { light: conductorLogo, dark: conductorLogoDark },
@@ -873,5 +881,5 @@ export { ROWBOAT_RUNS_IT, type AgentChoice } from '@x/shared/dist/agent-onboardi
 
 /** The picker's agents, in order, each with the places it runs; an agent with none here is left out. */
 export function agentChoices({ managedKinds, local }: { managedKinds: readonly string[]; local: boolean }): AgentChoice[] {
-    return sharedAgentChoices({ managedKinds, local, setups: AGENT_SETUPS, kindLabel: (kind) => kindInfo(kind).label })
+    return sharedAgentChoices({ managedKinds, local, setups: AGENT_SETUPS.filter((setup) => !setup.hidden), kindLabel: (kind) => kindInfo(kind).label })
 }
