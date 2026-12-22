@@ -23,6 +23,7 @@ import {
 } from '@/components/kit/dialog'
 import { cn } from '@/lib/utils'
 import { splitFrontmatter, extractAllFrontmatterValues } from '@/lib/frontmatter'
+import { pruneFrontmatterCache, staleFrontmatterPaths, type CachedFrontmatter } from '@/lib/bases-frontmatter-cache'
 import { useDebounce } from '@/hooks/use-debounce'
 import { SearchField } from '@/components/kit/search-field'
 
@@ -185,15 +186,27 @@ export function BasesView({ tree, onSelectNote, config, onConfigChange, isDefaul
     }))
   }, [tree])
 
-  // Frontmatter fields loaded async, keyed by path
+  // Frontmatter fields loaded async, keyed by path. Only new notes and ones
+  // whose mtime moved are read again (2026-12-22, sprint B2,
+  // lib/bases-frontmatter-cache); the cache outlives each pass.
   const [fieldsByPath, setFieldsByPath] = useState<Map<string, Record<string, string | string[]>>>(new Map())
+  const frontmatterCacheRef = useRef<Map<string, CachedFrontmatter>>(new Map())
   const loadGenRef = useRef(0)
 
   // Load frontmatter in background batches
   useEffect(() => {
     const gen = ++loadGenRef.current
     let cancelled = false
-    const paths = notes.map((n) => n.path)
+    const cache = frontmatterCacheRef.current
+    pruneFrontmatterCache(cache, notes)
+    const mtimeByPath = new Map(notes.map((n) => [n.path, n.mtimeMs]))
+    const paths = staleFrontmatterPaths(notes, cache)
+    const publish = () => setFieldsByPath(new Map([...cache].map(([p, c]) => [p, c.fields])))
+    // A removed note leaves the columns at once, with nothing to read.
+    if (paths.length === 0) {
+      if (fieldsByPath.size !== cache.size) publish()
+      return
+    }
 
     async function load() {
       const BATCH = 30
@@ -212,16 +225,15 @@ export function BasesView({ tree, onSelectNote, config, onConfigChange, isDefaul
           }),
         )
         if (cancelled || gen !== loadGenRef.current) return
-        setFieldsByPath((prev) => {
-          const next = new Map(prev)
-          for (const r of results) next.set(r.path, r.fields)
-          return next
-        })
+        for (const r of results) cache.set(r.path, { mtimeMs: mtimeByPath.get(r.path) ?? 0, fields: r.fields })
+        publish()
       }
     }
 
     load()
     return () => { cancelled = true }
+    // fieldsByPath is read only to skip a no-op publish.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [notes])
 
   // Merge tree-derived notes with async-loaded fields

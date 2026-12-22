@@ -16,7 +16,7 @@ import {
   BASES_DEFAULT_TAB_PATH, getBaseName, getHeadingTitle, isUntitledPlaceholderName,
   rewriteWikiLinksForRenamedFileInMarkdown, sanitizeHeadingForFilename,
 } from '@/app/files'
-import type { TreeNode } from '@/app/use-knowledge-tree'
+import type { WorkspaceChangeEvent } from '@/app/knowledge-tree-updates'
 import type { Page, ViewState } from '@/app/view-state'
 
 // The open file's editor (moved out of App.tsx, 2026-12-12, "splitting App.tsx"
@@ -39,9 +39,9 @@ type EditorArgs = {
   setHistory: (next: { back: ViewState[]; forward: ViewState[] }) => void
   historyRef: RefObject<{ back: ViewState[]; forward: ViewState[] }>
   confirm: (options: ConfirmOptions) => Promise<boolean>
-  /** The tree's loader (useKnowledgeTree): the watcher reloads it on every change. */
-  loadDirectory: () => Promise<TreeNode[]>
-  setTree: Dispatch<SetStateAction<TreeNode[]>>
+  /** The tree's follower (useKnowledgeTree): the watcher hands it every event, and it updates only
+   * the branch an event under knowledge/ or bases/ touches (2026-12-22, sprint B2). */
+  applyWorkspaceChange: (event: WorkspaceChangeEvent) => void
   /** The background tasks' loaders (useBackgroundTasks): the watcher reloads them when their files change. */
   loadBackgroundTasks: () => Promise<void>
   loadBgTaskSummaries: () => Promise<void>
@@ -49,7 +49,7 @@ type EditorArgs = {
 
 export function useFileEditor({
   selectedPath, selectedPathRef, setSelectedPath, setPage, setOpenFilePaths, setHistory, historyRef, confirm,
-  loadDirectory, setTree, loadBackgroundTasks, loadBgTaskSummaries,
+  applyWorkspaceChange, loadBackgroundTasks, loadBgTaskSummaries,
 }: EditorArgs) {
   const [, setFileContent] = useState<string>('')
   const [editorContent, setEditorContent] = useState<string>('')
@@ -214,7 +214,7 @@ export function useFileEditor({
   // Listen to workspace change events
   useEffect(() => {
     const cleanup = window.ipc.on('workspace:didChange', async (event) => {
-      loadDirectory().then(setTree)
+      applyWorkspaceChange(event)
 
       const changedPath = event.type === 'changed' ? event.path : null
       const changedPaths = (event.type === 'bulkChanged' ? event.paths : []) ?? []
@@ -328,7 +328,7 @@ export function useFileEditor({
     })
     return cleanup
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [deleteInitialContentForPath, loadDirectory, removeEditorCacheForPath, setEditorCacheForPath, setInitialContentForPath])
+  }, [deleteInitialContentForPath, applyWorkspaceChange, removeEditorCacheForPath, setEditorCacheForPath, setInitialContentForPath])
 
   // Load file content when selected
   useEffect(() => {
