@@ -5,8 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 vi.hoisted(() => { (globalThis as { ipc?: unknown }).ipc = { invoke: async () => [], on: () => () => {}, send: () => {} } })
 
 import { TREE_EVENT_BATCH_MS, useKnowledgeTree, type TreeNode } from './use-knowledge-tree'
-import { BasesView } from '@/components/bases-view'
-import { DEFAULT_BASE_CONFIG } from '@/components/bases-view'
+import { BasesView, DEFAULT_BASE_CONFIG } from '@/components/bases-view'
 
 // The watcher and the Brain (2026-12-22, sprint B2): a sync burst outside the
 // tree costs no IPC at all; a note's edit costs one stat, not a re-read of
@@ -72,7 +71,7 @@ describe('Bases under the watcher', () => {
       { name: 'Bo.md', path: 'knowledge/People/Bo.md', kind: 'file', stat: { size: 1, mtimeMs: 1 } },
     ],
   }]
-  const view = (t: TreeNode[]) => <BasesView tree={t} onSelectNote={() => {}} config={DEFAULT_BASE_CONFIG} onConfigChange={() => {}} isDefaultBase />
+  const view = (t: TreeNode[]) => <BasesView tree={t} onSelectNote={() => {}} config={DEFAULT_BASE_CONFIG} onConfigChange={() => {}} isDefaultBase onSave={() => {}} />
 
   it('reads every note once, then only the one whose mtime moved', async () => {
     const { rerender } = render(view(tree(1)))
