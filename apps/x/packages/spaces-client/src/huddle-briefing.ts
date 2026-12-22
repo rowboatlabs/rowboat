@@ -119,10 +119,13 @@ export function huddleWindowAgents(input: {
     spaceApps?: readonly HuddleSpaceApp[]
 }): Array<{ id: string; name: string; briefing: string; owner?: string }> {
     const briefed = (m: Member) => buildHuddleBriefing({ kinds: input.kinds, agent: m, roots: input.roots, spaceName: input.spaceName, ...(input.spaceApps ? { spaceApps: input.spaceApps } : {}) })
-    const live = input.members.filter((m) => m.kind === 'agent' && !input.departed(m))
+    // A connected app (the space's browser, Linear, …) is an agent member owned by whoever connected it,
+    // but nothing to talk to: it is left out of yours as well as the shared ones (2026-12-21, Arjun: the
+    // browser showed up as an agent to huddle with).
+    const live = input.members.filter((m) => m.kind === 'agent' && !input.departed(m) && m.agentKind !== 'connection')
     const mine = live.filter((m) => m.ownerId !== undefined && m.ownerId === input.selfMemberId)
     const shared = live.filter((m) => m.ownerId !== input.selfMemberId && !m.personal
-        && m.agentConnection !== LOCAL_CONNECTION && m.agentConnection !== 'builtin' && m.agentKind !== 'connection')
+        && m.agentConnection !== LOCAL_CONNECTION && m.agentConnection !== 'builtin')
     const ownerOf = (m: Member) => input.members.find((p) => p.id === m.ownerId)?.displayName ?? 'someone else'
     return [
         ...mine.map((m) => ({ id: m.id, name: input.label(m), briefing: briefed(m) })),
