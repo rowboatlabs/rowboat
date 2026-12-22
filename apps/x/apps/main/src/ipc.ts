@@ -154,6 +154,8 @@ import { resolveMeetingPrep } from '@x/core/dist/knowledge/meeting_prep.js';
 import { readPrepNoteForEvent } from '@x/core/dist/knowledge/meeting_prep_brief.js';
 import { invalidateKnowledgeIndex } from '@x/core/dist/knowledge/knowledge_index.js';
 import { noteIndex, onNoteIndexChange } from '@x/core/dist/knowledge/note_index.js';
+import { diskReferencesIO, findReferences } from '@x/core/dist/knowledge/note_references.js';
+import { linkMentionIn } from '@x/shared/dist/note-references.js';
 import { versionHistory, voice } from '@x/core';
 import { classifySchedule, processRowboatInstruction } from '@x/core/dist/knowledge/inline_tasks.js';
 import { editSlide, generateDeckOutline, generateSlide } from '@x/core/dist/knowledge/deck_outline.js';
@@ -2722,6 +2724,25 @@ export function setupIpcHandlers() {
     },
     'knowledge:noteIndex': async (_event, args) => {
       return noteIndex().read(args.since);
+    },
+    'knowledge:references': async (_event, args) => {
+      const index = noteIndex();
+      await index.ready();
+      const read = async (p: string) => {
+        try {
+          return (await workspace.readFile(p, 'utf8')).data;
+        } catch {
+          return null;
+        }
+      };
+      return findReferences(index.entries(), args.path, diskReferencesIO(read));
+    },
+    'knowledge:linkMention': async (_event, args) => {
+      const { data } = await workspace.readFile(args.path, 'utf8');
+      const next = linkMentionIn(data, args, args.target);
+      if (next === null) return { ok: false };
+      await workspace.writeFile(args.path, next, { encoding: 'utf8' });
+      return { ok: true };
     },
     // Search handler
     'search:query': async (_event, args) => {

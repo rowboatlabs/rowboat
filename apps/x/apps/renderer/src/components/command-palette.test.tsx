@@ -230,6 +230,24 @@ describe('CommandPalette', () => {
         expect(await screen.findByText('Settings')).toBeInTheDocument()
     })
 
+    it('leads with the open note’s commands, with their keys, and runs one through onNavigate (B4)', async () => {
+        const commands = [
+            { id: 'toggle-references', label: 'Hide backlinks and mentions', keywords: ['backlinks', 'unlinked mentions'], keys: ['⌘', '⇧', 'L'] },
+            { id: 'note-shortcuts', label: 'Note keyboard shortcuts', keywords: ['help'], keys: ['?'] },
+        ]
+        const { input, onNavigate } = open({ commands })
+        expect(groupTitles('This note')).toEqual(['Hide backlinks and mentions', 'Note keyboard shortcuts'])
+        fireEvent.change(input, { target: { value: 'mentions' } })
+        expect(optionTitles()[0]).toBe('Hide backlinks and mentions')
+        fireEvent.click(screen.getByText('Hide backlinks and mentions'))
+        expect(onNavigate).toHaveBeenCalledWith({ kind: 'command', id: 'toggle-references' })
+    })
+
+    it('has no note commands when no note is open', () => {
+        open()
+        expect(screen.queryByText('This note', { selector: '[cmdk-group-heading]' })).toBeNull()
+    })
+
     it('jumps to a note by an alias or its file name from the note index (B3)', async () => {
         const { input, onNavigate } = open({
             notes: [{ path: 'knowledge/q4.md', title: 'Quarterly Roadmap', keywords: ['q4', 'Countdown'], modifiedAt: '2026-09-11T00:00:00Z' }],

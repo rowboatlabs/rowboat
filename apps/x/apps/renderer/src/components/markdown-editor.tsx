@@ -22,7 +22,7 @@ import { EmailBlockExtension, EmailsBlockExtension } from '@/extensions/email-bl
 import { TranscriptBlockExtension } from '@/extensions/transcript-block'
 import { MermaidBlockExtension } from '@/extensions/mermaid-block'
 import { Markdown } from 'tiptap-markdown'
-import { useEffect, useCallback, useMemo, useRef, useState, forwardRef, useImperativeHandle } from 'react'
+import { useEffect, useCallback, useMemo, useRef, useState, forwardRef, useImperativeHandle, type ReactNode } from 'react'
 import { Calendar, ChevronDown, ExternalLink } from 'lucide-react'
 import { Button } from '@/components/kit/button'
 import { sayFailed } from '@/lib/say-failed'
@@ -459,6 +459,8 @@ interface MarkdownEditorProps {
   onExport?: (format: 'md' | 'pdf' | 'docx') => void
   notePath?: string
   googleDoc?: GoogleDocToolbarState
+  /** Under the note, inside its scroll (the backlinks panel, 2026-12-22 sprint B4). */
+  footer?: ReactNode
 }
 
 type WikiLinkMatch = {
@@ -657,6 +659,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
   onExport,
   notePath,
   googleDoc,
+  footer,
 }, ref) {
   const isInternalUpdate = useRef(false)
   const wrapperRef = useRef<HTMLDivElement>(null)
@@ -1660,6 +1663,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
       <MeetingEventBanner frontmatter={frontmatter} />
       <div className="editor-content-wrapper" ref={wrapperRef} onScroll={handleScroll}>
         <EditorContent editor={editor} />
+        {footer}
         {wikiLinks ? (
           <Popover
             open={showWikiPopover}

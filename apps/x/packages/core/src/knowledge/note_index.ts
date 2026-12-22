@@ -189,7 +189,13 @@ export class NoteIndex {
     return { ...base, full: true, notes: [...this.notes.values()], removed: [] };
   }
 
-  /** The notes as they stand, for main-process readers (search). Empty until the first read. */
+  /** Wait until every note is read and every queued event applied. */
+  async ready(): Promise<void> {
+    this.start();
+    await this.queue;
+  }
+
+  /** The notes as they stand, for main-process readers. Empty until the first read; await ready() first. */
   entries(): IterableIterator<NoteEntry> {
     return this.notes.values();
   }

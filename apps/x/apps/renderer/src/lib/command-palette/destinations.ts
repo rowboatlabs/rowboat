@@ -57,6 +57,8 @@ export type PaletteDestination =
     | { kind: 'code-session'; sessionId: string }
     /** A Brain note or file, by workspace path. */
     | { kind: 'note'; path: string }
+    /** A command the open view offers (a note's backlinks, 2026-12-22 sprint B4); App runs it. */
+    | { kind: 'command'; id: string }
 
 /** What the palette searches. `all` is Spotlight; the rest narrow it. Tab cycles. */
 export type PaletteScope = 'all' | 'spaces' | 'chats' | 'brain' | 'code'
@@ -68,3 +70,12 @@ export const PALETTE_SCOPES: readonly { key: PaletteScope; label: string }[] = [
     { key: 'brain', label: 'Brain' },
     { key: 'code', label: 'Projects' },
 ]
+
+/** A command the open view puts in the palette while it shows (2026-12-22, sprint B4). */
+export interface PaletteCommand {
+    id: string
+    label: string
+    keywords: readonly string[]
+    /** Its keys, as the view's "?" sheet lists them. */
+    keys: readonly string[]
+}

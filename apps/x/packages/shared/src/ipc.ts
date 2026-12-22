@@ -11,6 +11,7 @@ import { AgentScheduleState } from './agent-schedule-state.js';
 import { ServiceEvent } from './service-events.js';
 import { LiveNoteAgentEvent, LiveNoteSchema } from './live-note.js';
 import { NoteIndexCursor, NoteIndexDelta } from './note-index.js';
+import { NoteReferences } from './note-references.js';
 import { TodoChatBubbleSchema, TodoEvent, TodoItemSchema, TodoListSchema } from './todo.js';
 import { HomeThreadSchema } from './home-threads.js';
 import {
@@ -2848,6 +2849,17 @@ export const ipcSchemas = {
   'knowledge:noteIndexChanged': {
     req: NoteIndexCursor,
     res: z.null(),
+  },
+  // A note's backlinks and unlinked mentions (B4, 2026-12-22).
+  'knowledge:references': {
+    req: z.object({ path: z.string() }),
+    res: NoteReferences,
+  },
+  // Turn one unlinked mention into a [[link]] in the note that holds it. Refused
+  // (ok: false) when the text at line:col is no longer the mention.
+  'knowledge:linkMention': {
+    req: z.object({ path: z.string(), line: z.number(), col: z.number(), match: z.string(), target: z.string() }),
+    res: z.object({ ok: z.boolean() }),
   },
   // Google Docs linked knowledge files
   'google-docs:getStatus': {
