@@ -2013,7 +2013,7 @@ function App() {
 
   // The Brain's file tree: loading, expansion, and the note lists built from it (app/use-knowledge-tree.ts).
   const knowledgeTree = useKnowledgeTree({ selectedPath })
-  const { tree, setTree, setExpandedPaths, recentWikiFiles, loadDirectory, mentionableFiles,
+  const { tree, setTree, setExpandedPaths, recentWikiFiles, loadDirectory, applyWorkspaceChange, mentionableFiles,
     knowledgeFilePaths, knowledgeFilePathsKey, visibleKnowledgeFiles } = knowledgeTree
 
   // The chat tabs, their per-chat state, and the sessions list (app/use-chat-tabs.ts).
@@ -2033,7 +2033,7 @@ function App() {
   // The open file's editor: load, auto-save, external changes, Google Doc sync, versions, bases (app/use-file-editor.ts).
   const editor = useFileEditor({
     selectedPath, selectedPathRef, setSelectedPath, setPage, setOpenFilePaths, setHistory, historyRef, confirm,
-    loadDirectory, setTree, loadBackgroundTasks, loadBgTaskSummaries,
+    applyWorkspaceChange, loadBackgroundTasks, loadBgTaskSummaries,
   })
   const {
     editorContent, editorContentByPath, editorContentRef, editorPathRef, fileHistoryHandlersRef,

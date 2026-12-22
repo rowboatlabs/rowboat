@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import * as React from 'react'
 import type { z } from 'zod'
 import type { workspace } from '@x/shared'
 import { getViewerType } from '@/lib/file-types'
 import { stripKnowledgePrefix, toKnowledgePath } from '@/lib/wiki-links'
+import { applyTreePlan, planTreeUpdate, type TreeIO, type WorkspaceChangeEvent } from '@/app/knowledge-tree-updates'
 
 // The Brain's file tree (moved out of App.tsx, 2026-12-12, "splitting App.tsx"
 // step 2): the knowledge/ and bases/ listing, which folders are open, the notes
@@ -31,16 +32,19 @@ const getAncestorDirectoryPaths = (path: string): string[] => {
 const FOLDER_ORDER = ['People', 'Organizations', 'Projects', 'Topics', 'Meetings', 'Agent Notes', 'Notes']
 
 // Sort nodes (dirs first, ordered folders by FOLDER_ORDER, then alphabetically)
-function sortNodes(nodes: TreeNode[]): TreeNode[] {
-  return nodes.sort((a, b) => {
-    if (a.kind !== b.kind) return a.kind === 'dir' ? -1 : 1
-    const aOrder = FOLDER_ORDER.indexOf(a.name)
-    const bOrder = FOLDER_ORDER.indexOf(b.name)
-    if (aOrder !== -1 && bOrder !== -1) return aOrder - bOrder
-    if (aOrder !== -1) return -1
-    if (bOrder !== -1) return 1
-    return a.name.localeCompare(b.name)
-  }).map(node => {
+/** The tree's order for siblings (exported for the incremental updates, sprint B2). */
+export function compareNodes(a: TreeNode, b: TreeNode): number {
+  if (a.kind !== b.kind) return a.kind === 'dir' ? -1 : 1
+  const aOrder = FOLDER_ORDER.indexOf(a.name)
+  const bOrder = FOLDER_ORDER.indexOf(b.name)
+  if (aOrder !== -1 && bOrder !== -1) return aOrder - bOrder
+  if (aOrder !== -1) return -1
+  if (bOrder !== -1) return 1
+  return a.name.localeCompare(b.name)
+}
+
+export function sortNodes(nodes: TreeNode[]): TreeNode[] {
+  return nodes.sort(compareNodes).map(node => {
     if (node.children) {
       node.children = sortNodes(node.children)
     }
@@ -56,7 +60,7 @@ function sortNodes(nodes: TreeNode[]): TreeNode[] {
  * - Files directly under a source folder (no date subfolder) are grouped
  *   by the date prefix in their filename (e.g. meeting-2026-03-17T...).
  */
-function flattenMeetingsTree(nodes: TreeNode[]): TreeNode[] {
+export function flattenMeetingsTree(nodes: TreeNode[]): TreeNode[] {
   return nodes.flatMap(node => {
     if (node.kind !== 'dir' || node.name !== 'Meetings') return [node]
 
@@ -117,7 +121,7 @@ function extractDateFromFilename(name: string): string | null {
 }
 
 // Build tree structure from flat entries
-function buildTree(entries: DirEntry[]): TreeNode[] {
+export function buildTree(entries: DirEntry[]): TreeNode[] {
   const treeMap = new Map<string, TreeNode>()
   const roots: TreeNode[] = []
 
@@ -153,6 +157,14 @@ export const collectDirPaths = (nodes: TreeNode[]): string[] =>
 
 export const collectFilePaths = (nodes: TreeNode[]): string[] =>
   nodes.flatMap(n => n.kind === 'file' ? [n.path] : (n.children ? collectFilePaths(n.children) : []))
+
+/** How long a burst of watcher events is gathered before the tree updates once. */
+export const TREE_EVENT_BATCH_MS = 50
+
+const ipcTreeIO: TreeIO = {
+  readdir: (path, recursive) => window.ipc.invoke('workspace:readdir', { path, opts: { recursive, includeHidden: false, includeStats: true } }),
+  stat: (path) => window.ipc.invoke('workspace:stat', { path }),
+}
 
 export function useKnowledgeTree({ selectedPath }: {
   /** The file on screen: its folders open, and it joins the recent notes. */
@@ -231,6 +243,41 @@ export function useKnowledgeTree({ selectedPath }: {
     loadDirectory().then(setTree)
   }, [loadDirectory])
 
+  // The workspace watcher's events, a branch at a time (2026-12-22, sprint
+  // B2, app/knowledge-tree-updates): events outside the tree are dropped at
+  // once; the rest are gathered for a beat, so a sync's burst is one update,
+  // and applied in order against the latest tree.
+  const treeRef = useRef(tree)
+  useEffect(() => { treeRef.current = tree }, [tree])
+  const pendingEventsRef = useRef<WorkspaceChangeEvent[]>([])
+  const flushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const updateQueueRef = useRef<Promise<void>>(Promise.resolve())
+  const applyWorkspaceChange = useCallback((event: WorkspaceChangeEvent) => {
+    if (planTreeUpdate([event]).kind === 'none') return
+    pendingEventsRef.current.push(event)
+    if (flushTimerRef.current) return
+    flushTimerRef.current = setTimeout(() => {
+      flushTimerRef.current = null
+      const events = pendingEventsRef.current
+      pendingEventsRef.current = []
+      updateQueueRef.current = updateQueueRef.current.then(async () => {
+        const plan = planTreeUpdate(events)
+        if (plan.kind === 'none') return
+        const patched = plan.kind === 'patch'
+          ? await applyTreePlan(treeRef.current, plan, ipcTreeIO).catch((err: unknown) => {
+            console.error('Incremental tree update failed; reading the whole tree:', err)
+            return null
+          })
+          : null
+        const next = patched ?? await loadDirectory()
+        // The next batch may run before React renders this one.
+        treeRef.current = next
+        setTree(next)
+      })
+    }, TREE_EVENT_BATCH_MS)
+  }, [loadDirectory])
+  useEffect(() => () => { if (flushTimerRef.current) clearTimeout(flushTimerRef.current) }, [])
+
   // Track recently opened markdown files for wiki links
   useEffect(() => {
     if (!selectedPath || !selectedPath.endsWith('.md')) return
@@ -291,7 +338,7 @@ export function useKnowledgeTree({ selectedPath }: {
   }, [mentionableFiles, expandedPaths])
 
   return {
-    tree, setTree, expandedPaths, setExpandedPaths, recentWikiFiles, loadDirectory,
+    tree, setTree, expandedPaths, setExpandedPaths, recentWikiFiles, loadDirectory, applyWorkspaceChange,
     knowledgeFiles, mentionableFiles, knowledgeFilePaths, knowledgeFilePathsKey, visibleKnowledgeFiles,
   }
 }
