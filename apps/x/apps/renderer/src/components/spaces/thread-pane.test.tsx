@@ -654,4 +654,18 @@ describe('Escape in the thread', () => {
         expect(onBack).not.toHaveBeenCalled()
         menu.remove()
     })
+
+    it('never closes on Escape while a reply is being edited in it', async () => {
+        const onBack = vi.fn()
+        mount(true, { onBack })
+        await waitFor(() => expect(follow.composer?.onEscape).toBeTruthy())
+        const edit = document.createElement('div')
+        edit.className = 'space-composer space-composer-edit'
+        document.querySelector('.spaces-message-list')!.appendChild(edit)
+        fireEvent.keyDown(document.body, { key: 'Escape' })
+        expect(onBack).not.toHaveBeenCalled()
+        edit.remove()
+        fireEvent.keyDown(document.body, { key: 'Escape' })
+        expect(onBack).toHaveBeenCalledTimes(1)
+    })
 })

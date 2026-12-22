@@ -299,6 +299,10 @@ export function ThreadPane({
             if (e.key !== 'Escape' || e.defaultPrevented) return
             const t = e.target as HTMLElement | null
             if (t?.closest('input, textarea, [contenteditable="true"], [role="dialog"], [role="menu"]')) return
+            // An open edit in this thread is never thrown away by closing it:
+            // focus left on its row after Edit from a menu (#1773) sent this
+            // Escape to the pane, which closed and lost the edit (QA).
+            if (scrollRef.current?.querySelector('.space-composer-edit')) return
             closeByEscapeRef.current()
         }
         window.addEventListener('keydown', onKey)
