@@ -174,14 +174,14 @@ describe('Threads list and pane navigation', () => {
 
 it('uses account online status in the member header even without space viewing presence', () => {
     render(<App />)
-    expect(screen.getByRole('button', { name: 'Members — 1, 1 online' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'People — 1, 1 online' })).toBeInTheDocument()
 })
 
 it('does not show an online dot just because a member is viewing the space', () => {
     fixture.online = new Set()
     fixture.presence.here = ['me']
     render(<App />)
-    expect(screen.getByRole('button', { name: 'Members — 1' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'People — 1' })).toBeInTheDocument()
 })
 
 // The board's shortcut is ⌘⇧B (Ctrl+Shift+B), not ⌘4, which the Go menu gives Todo (2026-12-10).

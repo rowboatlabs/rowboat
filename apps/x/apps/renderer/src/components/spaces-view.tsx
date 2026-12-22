@@ -1093,9 +1093,6 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
     const peopleOnline = usePeopleOnline(org.id)
     const here = members.filter(m => m.kind === 'human' && peopleOnline.has(m.id)).map(m => m.id)
     const hereSet = new Set(here)
-    // The header's face pile: people before integrations, whoever is here first.
-    const facepile = [...members].sort((a, b) => Number(a.kind === 'agent') - Number(b.kind === 'agent')
-        || Number(hereSet.has(b.id)) - Number(hereSet.has(a.id))).slice(0, 3)
 
     // The chat surface keeps its context while a file has focus: a thread
     // stays open beside the document it changed (fromThreadRootId), otherwise
@@ -1162,6 +1159,8 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
     const [uploadFolder, setUploadFolder] = useState('')
     const [trashOpen, setTrashOpen] = useState(false)
     const [addMembersOpen, setAddMembersOpen] = useState(false)
+    // Which the members dialog's Add row asked for; the composer's Add people offers both.
+    const [addMembersKind, setAddMembersKind] = useState<'people' | 'agents' | undefined>(undefined)
     // The title stops short of the desktop's centred Spaces | Local tabs (2026-11-13).
     const titleRef = useRef<HTMLButtonElement | null>(null)
     // The header's search box: the tabs measure the room it leaves them, and rest it and Huddle as icons when short (2026-12-07).
@@ -1269,9 +1268,9 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                     </div>
                 )}
 
-                {/* Members and invites are one control: the face pile opens the roster with Invite on top (a DM's membership is fixed). */}
-                <SpacePeopleMenu org={org} space={space} members={members} hereSet={hereSet} facepile={facepile} isDirect={isDirect}
-                    writable={writable} mayInvite={!!mayInvite} mayAdd={!selfIsGuest} onAddMembers={() => setAddMembersOpen(true)} onCopyInvite={invite} />
+                {/* People and agents & apps: each count opens the members dialog on its tab, adding and inviting on top (a DM's membership is fixed). */}
+                <SpacePeopleMenu org={org} space={space} title={spaceTitle} members={members} hereSet={hereSet} isDirect={isDirect}
+                    writable={writable} mayInvite={!!mayInvite} mayAdd={!selfIsGuest} onAddMembers={(kind) => { setAddMembersKind(kind); setAddMembersOpen(true) }} onCopyInvite={invite} />
                 {!docOpen && lastDocEntry && !lastDocEntry.state && (
                     <Button
                         type="button"
@@ -1430,7 +1429,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                                 visible={active && !collectionOpen && !threadsListOpen && showChat && (!chatRootId || threadBesideStream)}
                                 composeActive={!chatRootId}
                                 showHeader={threadBesideStream || split || !!stream.error}
-                                onAddPeople={() => setAddMembersOpen(true)}
+                                onAddPeople={() => { setAddMembersKind(undefined); setAddMembersOpen(true) }}
                                 onOpenFiles={() => select({ kind: 'files' })}
                             />
                         </div>
@@ -1584,7 +1583,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
             </div>
             {writable && scheduledOpen && <ScheduledDialog orgId={org.id} spaceId={space.id} onClose={() => setScheduledOpen(false)} />}
             {writable && !isDirect && (
-                <AddMembersDialog org={org} space={space} members={members} open={addMembersOpen} onOpenChange={setAddMembersOpen} />
+                <AddMembersDialog org={org} space={space} members={members} kind={addMembersKind} open={addMembersOpen} onOpenChange={setAddMembersOpen} />
             )}
             {writable && trashOpen && (
                 <TrashDialog org={org} space={space} onClose={() => { setTrashOpen(false); setFilesTick((t) => t + 1) }} />

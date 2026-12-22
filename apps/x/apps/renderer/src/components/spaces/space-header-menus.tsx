@@ -1,14 +1,17 @@
 import { useRef, useState, type RefObject } from 'react'
-import { Bookmark, Check, ChevronDown, ChevronLeft, ChevronRight, Clock, Hash, Link as LinkIcon, Lock, MessagesSquare, Rows3, Settings, UserPlus, Users } from 'lucide-react'
+import { Bookmark, Bot, Check, ChevronDown, ChevronLeft, ChevronRight, Clock, Hash, Link as LinkIcon, Lock, Mail, MessagesSquare, Plus, Rows3, Settings, UserPlus, Users } from 'lucide-react'
 import { spaces } from '@x/shared'
 import { Button, RowButton } from '@/components/kit/button'
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/kit/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/kit/dropdown-menu'
-import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from '@/components/kit/popover'
+import { Popover, PopoverAnchor, PopoverContent } from '@/components/kit/popover'
 import { toast } from '@/components/kit/toast'
 import { MemberAvatar } from '@/components/spaces/atoms'
 import { BookmarksPanel } from '@/components/spaces/bookmarks'
 import { InviteLinkPanel } from '@/components/spaces/invite-link'
 import { MemberDirectory } from '@/components/spaces/member-directory'
+import { directoryGroups, type DirectoryTab } from '@/lib/spaces-member-groups'
+import { SearchField } from '@/components/kit/search-field'
 import { STREAM_READ_KEY } from '@/hooks/use-space-chat'
 import { moveBetweenRows } from '@/lib/arrow-keys'
 import { LOCAL_RUNTIME } from '@/lib/feature-flags'
@@ -21,7 +24,7 @@ import { cn } from '@/lib/utils'
 //
 //   SpaceTitleMenu   the space's name: what it is, its settings, Pinned & saved
 //                    (a panel in the menu's place), and the stream's choices
-//   SpacePeopleMenu  the face pile: the roster, and inviting people
+//   SpacePeopleMenu  the people and agents counts: the members dialog, and inviting
 
 /** A row in the menus' panels (Pinned & saved, Invite): the kit's RowButton at menu size. */
 const MENU_ROW = 'flex min-h-8 items-center gap-2.5 px-2.5 py-1.5 text-sm [&>svg]:size-[15px] [&>svg]:shrink-0 [&>svg]:text-muted-foreground'
@@ -152,78 +155,101 @@ export function SpaceTitleMenu({ org, space, spaceTitle, isDirect, isSelf, direc
     </>
 }
 
-export function SpacePeopleMenu({ org, space, members, hereSet, facepile, isDirect, writable, mayInvite, mayAdd = true, onAddMembers, onCopyInvite }: {
+export function SpacePeopleMenu({ org, space, title, members, hereSet, isDirect, writable, mayInvite, mayAdd = true, onAddMembers, onCopyInvite }: {
     /** False for a guest, who adds nobody (harbor spec §4 Guests, 2026-12-10). */
     mayAdd?: boolean
     org: { id: string; name: string; memberId: string }
     space: spaces.Space
+    /** The dialog's heading: the space's name, or a DM's other member. */
+    title: string
     members: readonly spaces.Member[]
     hereSet: ReadonlySet<string>
-    /** The faces on the button, people first. */
-    facepile: readonly spaces.Member[]
     isDirect: boolean
     writable: boolean
     mayInvite: boolean
-    onAddMembers: () => void
+    onAddMembers: (kind: 'people' | 'agents') => void
     onCopyInvite: () => Promise<void>
 }) {
-    const [peopleOpen, setPeopleOpen] = useState(false)
+    // Which tab the dialog is open on, or null while it is closed.
+    const [openTab, setOpenTab] = useState<DirectoryTab | null>(null)
     // Invite swaps in for the roster, in place.
-    const [peopleView, setPeopleView] = useState<'list' | 'invite'>('list')
+    const [view, setView] = useState<'list' | 'invite'>('list')
+    const [query, setQuery] = useState('')
+    const open = (tab: DirectoryTab) => { setView('list'); setQuery(''); setOpenTab(tab) }
+    const close = () => setOpenTab(null)
+    const { people, agents } = directoryGroups(members, hereSet)
+    const canAdd = writable && !isDirect && mayAdd
+    const pill = 'gap-1.5 px-2 tabular-nums [&_svg]:size-3.5'
+    const actions = (tab: DirectoryTab) => canAdd && !query.trim() && (
+        <div className="flex flex-col gap-0.5 pb-1">
+            {tab === 'people' ? <>
+                <RowButton data-row type="button" className={MENU_ROW_LG} onClick={() => { close(); onAddMembers('people') }}>
+                    <span className={ADD_TILE}><UserPlus /></span> Add people from {org.name}
+                </RowButton>
+                {mayInvite && <>
+                    <RowButton data-row type="button" className={MENU_ROW_LG} onClick={() => setView('invite')}>
+                        <span className={ADD_TILE}><Mail /></span> {`Invite to ${org.name}`}
+                    </RowButton>
+                    <RowButton data-row type="button" className={MENU_ROW_LG} onClick={() => void onCopyInvite()}>
+                        <span className={ADD_TILE}><LinkIcon /></span> Copy invite link
+                    </RowButton>
+                </>}
+            </> : (
+                <RowButton data-row type="button" className={MENU_ROW_LG} onClick={() => { close(); onAddMembers('agents') }}>
+                    <span className={ADD_TILE}><Plus /></span> Add agents from {org.name}
+                </RowButton>
+            )}
+        </div>
+    )
     return <>
-            {/* Members and invites are one control: the face pile opens the
-                roster with Invite on top (a DM's membership is fixed). */}
-            <Popover open={peopleOpen} onOpenChange={(open) => { setPeopleOpen(open); if (!open) setPeopleView('list') }}>
-                <PopoverTrigger asChild>
-                    <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        aria-label={`Members — ${members.length}${hereSet.size > 0 ? `, ${hereSet.size} online` : ''}`}
-                        tooltip={hereSet.size > 0 ? `${members.length} members · ${hereSet.size} online` : `${members.length} members`}
-                    >
-                        <span className="spaces-facepile flex" aria-hidden="true">
-                            {facepile.map((m) => <MemberAvatar key={m.id} id={m.id} name={m.displayName} size="sm" agent={m.kind === 'agent'} agentKind={m.agentKind} />)}
-                        </span>
-                        <span className="tabular-nums">{members.length}</span>
-                        {hereSet.size > 0 && <span aria-hidden="true" className="-ml-0.5 size-1.5 rounded-full bg-success" />}
-                    </Button>
-                </PopoverTrigger>
-                <PopoverContent align="end" sideOffset={6} onKeyDown={moveBetweenRows} className={cn('max-w-[calc(100vw-24px)] p-1.5', peopleView === 'invite' ? 'w-96' : 'w-[400px]')}>
-                    {peopleView === 'invite' ? (
-                        <div className="spaces-subview">
-                            <RowButton type="button" className={cn(MENU_ROW, 'font-medium')} onClick={() => setPeopleView('list')}>
+            {/* Two counts, as Slack's channel header has (2026-12-22, Harsh): people,
+                and agents & apps. Each opens the members dialog on its own tab, with
+                adding and inviting on top (a DM's membership is fixed). It was one
+                face pile opening a popover. */}
+            <div className="flex items-center gap-0.5">
+                <Button type="button" variant="ghost" size="sm" className={pill} onClick={() => open('people')}
+                    aria-label={`People — ${people.length}${hereSet.size > 0 ? `, ${hereSet.size} online` : ''}`}
+                    tooltip={hereSet.size > 0 ? `${people.length} people · ${hereSet.size} online` : `${people.length} people`}>
+                    <Users aria-hidden="true" />
+                    <span>{people.length}</span>
+                    {hereSet.size > 0 && <span aria-hidden="true" className="-ml-0.5 size-1.5 rounded-full bg-success" />}
+                </Button>
+                <Button type="button" variant="ghost" size="sm" className={pill} onClick={() => open('agents')}
+                    aria-label={`Agents & apps — ${agents.length}`} tooltip={`${agents.length} agents & apps`}>
+                    <Bot aria-hidden="true" />
+                    <span>{agents.length}</span>
+                </Button>
+            </div>
+            <Dialog open={openTab !== null} onOpenChange={(o) => { if (!o) close() }}>
+                <DialogContent size="lg" onKeyDown={moveBetweenRows} className="flex flex-col gap-3 overflow-hidden p-4 pt-3.5">
+                    {view === 'invite' ? <>
+                        <DialogTitle asChild>
+                            <RowButton type="button" className={cn(MENU_ROW, 'mr-8 font-medium')} onClick={() => setView('list')}>
                                 <ChevronLeft /> {`Invite to ${org.name}`}
                             </RowButton>
-                            <div className="spaces-menu-sep" />
-                            <div className="p-1.5"><InviteLinkPanel orgId={org.id} spaceIds={[space.id]} /></div>
-                        </div>
-                    ) : <>
-                        <div className="flex items-baseline justify-between px-2.5 pb-2 pt-1.5">
-                            <span className="text-base font-semibold">Members</span>
-                            <span className="text-sm text-muted-foreground">{members.length}{hereSet.size > 0 && ` · ${hereSet.size} online`}</span>
-                        </div>
-                        {writable && !isDirect && mayAdd && (
-                            <div className="flex flex-col gap-0.5 px-1 pb-1">
-                                {mayInvite && (
-                                    <Button data-row size="sm" className="mb-1 w-full" onClick={() => setPeopleView('invite')}>
-                                        <UserPlus className="size-3.5" /> {`Invite to ${org.name}`}
-                                    </Button>
-                                )}
-                                <RowButton data-row type="button" className={MENU_ROW} onClick={() => { setPeopleOpen(false); onAddMembers() }}>
-                                    <Users /> Add people from {org.name}
-                                </RowButton>
-                                {mayInvite && (
-                                    <RowButton data-row type="button" className={MENU_ROW} onClick={() => void onCopyInvite()}>
-                                        <LinkIcon /> Copy invite link
-                                    </RowButton>
-                                )}
-                            </div>
-                        )}
-                        {writable && !isDirect && mayAdd && <div className="spaces-menu-sep" />}
-                        <MemberDirectory members={members} here={hereSet} selfId={org.memberId} />
+                        </DialogTitle>
+                        <DialogDescription className="sr-only">Invite people to {title}</DialogDescription>
+                        <InviteLinkPanel orgId={org.id} spaceIds={[space.id]} />
+                    </> : <>
+                        <DialogTitle className="mr-8 flex min-w-0 items-center gap-1 text-lg font-semibold">
+                            {!isDirect && (space.visibility === 'open' ? <Hash className="size-4 shrink-0" /> : <Lock className="size-4 shrink-0" />)}
+                            <span className="truncate">{title}</span>
+                        </DialogTitle>
+                        <DialogDescription className="sr-only">Who is in {title}</DialogDescription>
+                        <MemberDirectory members={members} here={hereSet} selfId={org.memberId}
+                            tab={openTab ?? 'people'} onTabChange={(t) => { setOpenTab(t); setQuery('') }}
+                            query={query} actions={actions} listClassName="h-[min(24rem,55vh)] max-h-none pt-2"
+                            search={(tab) => (
+                                <SearchField value={query} onChange={(e) => setQuery(e.target.value)} onClear={() => setQuery('')} autoFocus
+                                    placeholder={tab === 'people' ? 'Find members' : 'Find agents and apps'} aria-label={tab === 'people' ? 'Find members' : 'Find agents and apps'}
+                                    className="mt-3" />
+                            )} />
                     </>}
-                </PopoverContent>
-            </Popover>
+                </DialogContent>
+            </Dialog>
     </>
 }
+
+/** An add row in the members dialog: a tile with its icon, then the label. */
+const MENU_ROW_LG = 'flex min-h-10 items-center gap-3 px-2 py-1.5 text-base font-medium'
+const ADD_TILE = 'flex size-8 shrink-0 items-center justify-center rounded-md bg-accent text-muted-foreground [&>svg]:size-4'

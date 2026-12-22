@@ -117,21 +117,13 @@ describe('a connection member where it shows', () => {
         expect(screen.getByTitle('Linear – Eng').querySelector('img')).toHaveAttribute('src', LINEAR_APP.logo)
     })
 
-    it('has a tab of its own in the member list, with no presence and not counted among the agents', () => {
-        inSpace(<MemberDirectory members={members} here={new Set([linear.id])} selfId="me" />)
-        expect(screen.getByRole('tab', { name: 'Agents 1' })).toBeInTheDocument()
-        const tab = screen.getByRole('tab', { name: 'Connections 1' })
-        fireEvent.mouseDown(tab, { button: 0, ctrlKey: false })
-        const row = within(screen.getByRole('tabpanel')).getByRole('button')
-        expect(row).toHaveTextContent('Linear – Eng')
-        expect(row).toHaveTextContent('Connection')
-        expect(row).not.toHaveTextContent('here')
-        expect(within(row).queryByRole('img', { name: /Online|Away/ })).toBeNull()
-    })
-
-    it('has no Connections tab in a space with none', () => {
-        inSpace(<MemberDirectory members={[me, scout]} here={new Set()} selfId="me" />)
-        expect(screen.queryByRole('tab', { name: /Connections/ })).not.toBeInTheDocument()
+    it('sits with the agents in the member list, after them, with no presence', () => {
+        inSpace(<MemberDirectory members={members} here={new Set([linear.id])} selfId="me" tab="agents" />)
+        const rows = within(screen.getByRole('tabpanel')).getAllByRole('button')
+        expect(rows.at(-1)).toHaveTextContent('Linear – Eng')
+        expect(rows.at(-1)).toHaveTextContent('Connection')
+        expect(rows.at(-1)).not.toHaveTextContent('here')
+        expect(within(rows.at(-1)!).queryByRole('img', { name: /Online|Away/ })).toBeNull()
     })
 
     it('its profile says what it is, with nothing to message or mention and no presence', () => {
