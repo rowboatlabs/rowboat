@@ -33,16 +33,8 @@ export function reportsToAgentChoices<M extends Pick<Member, 'id' | 'kind' | 'pe
         && m.agentKind !== 'jev' && !spaces.isConnectionMember(m) && !spaces.isSpaceAgent(m))
 }
 
-/**
- * The space a member of this one is the own agent of, when it is another
- * space's: there because that space reports to this one, or added by hand
- * (2026-12-19). `null` when it is a visitor
- * from a space this reader is not in, and undefined when it is no visitor.
- */
-export function visitingFrom(member: Pick<Member, 'id' | 'kind' | 'agentKind' | 'agentConnection'>, space: Pick<Space, 'agentId'>, all: readonly Space[]): Space | null | undefined {
-    if (!spaces.isSpaceAgent(member) || member.id === space.agentId) return undefined
-    return all.find((s) => s.agentId === member.id) ?? null
-}
+// Shared with the agents chart and the phone since 2026-12-22 (@x/spaces-client agents-chart.ts).
+export { visitingFrom } from '@x/spaces-client/dist/agents-chart.js'
 
 /** The spaces that report to this one, of the ones the member is in. */
 export function reportingHere(all: readonly Space[], space: Pick<Space, 'id'>): Space[] {

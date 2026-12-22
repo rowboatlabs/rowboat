@@ -21,7 +21,8 @@ export function Group({ label, footer, children }: { label?: string; footer?: st
 }
 
 /** 46pt row; the hairline starts past the leading glyph or avatar. */
-export function Row({ first, onPress, disabled, children }: { first?: boolean; onPress?: () => void; disabled?: boolean; children: ReactNode }) {
+// `onLongPress` (2026-12-22, #1779): the Agents page's rows hold a menu, as Home's agents do.
+export function Row({ first, onPress, onLongPress, disabled, children }: { first?: boolean; onPress?: () => void; onLongPress?: () => void; disabled?: boolean; children: ReactNode }) {
   const colors = useColors();
   return (
     <Pressable
@@ -32,6 +33,7 @@ export function Row({ first, onPress, disabled, children }: { first?: boolean; o
         if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
         onPress?.();
       }}
+      {...(onLongPress ? { onLongPress } : {})}
       style={({ pressed }) => ({ backgroundColor: pressed && onPress ? colors.secondaryBackground : 'transparent', opacity: disabled ? 0.5 : 1 })}
     >
       {first ? null : <View style={{ height: 0.5, marginLeft: 54, backgroundColor: colors.separator }} />}
