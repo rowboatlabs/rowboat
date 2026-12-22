@@ -13,7 +13,7 @@ import type { AgentHosting, LlmProvider } from '@rowboat/spaces-protocol';
  * kinds the org's Harbor offers); every other place is a setup that lists the kind.
  */
 export const ROWBOAT_RUNS_IT = 'rowboat';
-const PICKER_KINDS = ['hermes', 'claude-code', 'codex', 'openclaw', 'cursor', 'opencode', 'pi', 'muse-code', 'grok', 'muse', 'custom'] as const;
+const PICKER_KINDS = ['hermes', 'claude-code', 'codex', 'grok', 'muse', 'openclaw', 'cursor', 'opencode', 'pi', 'muse-code', 'custom'] as const;
 const PICKER_BLURBS: Record<string, string> = {
   hermes: 'A general agent with tools, memory and skills',
   'claude-code': 'Anthropic’s coding agent',
