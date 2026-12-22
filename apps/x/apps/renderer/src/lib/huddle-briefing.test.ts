@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { agentReach, buildHuddleBriefing, buildManagerBriefing, huddleSpaceApps, huddleTeam, huddleWindowAgents } from './huddle-briefing'
+import { buildGroupBriefing } from '@x/spaces-client/dist/huddle-briefing.js'
 
 // What the agent can reach (2026-12-03): no record says which apps an agent
 // connected, so the voice is told what kind it is, whether it can have apps at
@@ -23,6 +24,19 @@ describe('agentReach', () => {
 
     it('lets an outside agent say for itself, and a self-hosted Hermes is not taken for a hosted one', () => {
         expect(agentReach({ agentKind: 'hermes', agentConnection: 'plugin' })).toMatch(/no apps connected through Rowboat; .* ask the full agent and it will say if it can't/)
+    })
+
+    it('sends a question about a space agent’s own work to it first, alone or in a group, and no other agent’s (2026-12-22)', () => {
+        const rule = 'ask the full agent (ask_agent) straight away, before agent_status, recent_messages, search_space'
+        const members = [
+            { id: 'S1', displayName: 'socials agent', kind: 'agent', ownerId: 'ME', agentKind: 'rowboat', agentConnection: 'builtin' },
+            { id: 'C1', displayName: 'Codex', kind: 'agent', ownerId: 'ME', agentKind: 'codex', agentConnection: 'replicas' },
+        ] as never
+        const agents = huddleWindowAgents({ members, selfMemberId: 'ME', roots: [], spaceName: 'rowboat', label: (m) => m.displayName, departed: () => false })
+        expect(agents.map((a) => a.briefing.includes(rule))).toEqual([true, false])
+        const [, socials, codex] = buildGroupBriefing('rowboat', agents).split(/^## /m)
+        expect(socials).toContain(rule)
+        expect(codex).not.toContain(rule)
     })
 
     it('adds the Space’s apps its agents may use, and only those', () => {

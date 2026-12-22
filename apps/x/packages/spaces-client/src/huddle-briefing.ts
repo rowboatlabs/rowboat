@@ -1,6 +1,6 @@
 import type { Member, Message, SpaceConnection } from '@rowboat/spaces-protocol'
 import type { HuddleTeamMember } from '@x/shared/dist/huddle.js'
-import { mentionToken } from '@x/shared/dist/spaces.js'
+import { isSpaceAgent, mentionToken } from '@x/shared/dist/spaces.js'
 
 // Huddles phase 2 (2026-11-24, docs/huddles.md): what the talker knows when
 // the call starts. Since 2026-12-05 only what can't go stale: who the agent
@@ -40,7 +40,11 @@ export function agentReach(kinds: AgentKinds, agent: Pick<Member, 'agentKind' | 
     const what = kinds.label(agent.agentKind)
     const hosted = agent.agentConnection === 'maritime' || (agent.agentKind === 'hermes' && agent.agentConnection === 'plugin' && !!agent.agentInstance)
     const lines: string[] = []
-    if (kinds.isBot(agent.agentKind)) {
+    if (isSpaceAgent({ kind: 'agent', ...agent })) {
+        // 2026-12-22, Arjun: the socials agent, in a huddle in another Space, searched that Space and said it had
+        // done nothing all week; asked, the agent itself listed the week's work. It may be a visitor where the call is.
+        lines.push("You are a Space's own agent. Your work, files and routines are in your own Space, which may not be the one this call is in, so a lookup here can miss them. For any question to you about your work or what you know (what you did, posted, drafted or are doing), ask the full agent (ask_agent) straight away, before agent_status, recent_messages, search_space or any other lookup, and say you're checking. Never say you have nothing, or did nothing, because a lookup here found nothing.")
+    } else if (kinds.isBot(agent.agentKind)) {
         lines.push(`You are the ${what} bot: you answer from ${what} itself, and have no other apps.`)
     } else if (hosted) {
         lines.push(`You are ${what}, hosted by Rowboat. Besides your own tools, you can use the apps your owner connected to you in Rowboat: Gmail, Google Calendar, Slack and the like, whichever they connected. Only the full agent can see which are connected, so for anything in one of those apps, ask the full agent; if it isn't connected, it will say so.`)
