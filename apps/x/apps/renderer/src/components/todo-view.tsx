@@ -21,6 +21,8 @@ import { createPendingThreadActions, UNDO_WINDOW_MS } from '@/lib/email-undo'
 import { isMac, isShortcut } from '@/lib/shortcuts'
 import { TODO_COMMAND_GROUPS, todoCommands, type TodoCommand } from '@/lib/todo-commands'
 import { TODO_SHORTCUT_CATEGORIES, todoShortcuts } from '@/lib/todo-shortcuts'
+import { QuickAddPreview } from '@/components/todo-quick-add'
+import { parseQuickAdd, TODO_ADDED_EVENT } from '@/lib/todo-quick-add'
 import { applyMove, cursorAfterRemoval, cursorRows, findItem, moveOneStep, placementOf, stepCursor, withChecked, withoutItem, type MoveOp } from '@/lib/todo-triage'
 
 // ---------------------------------------------------------------------------
@@ -881,6 +883,9 @@ function AddItemRow({ onAdd, onHandoff, focusSignal }: {
   const [text, setText] = useState('')
   const mention = useMention(text, setText)
   const inputRef = useRef<HTMLInputElement>(null)
+  // "call Sam fri !1" saves as "call Sam due:… !1" (2026-12-22, sprint T4);
+  // the chips show what was read before Enter.
+  const parsed = useMemo(() => parseQuickAdd(text), [text])
   useEffect(() => {
     if (!focusSignal) return
     inputRef.current?.scrollIntoView({
@@ -910,15 +915,16 @@ function AddItemRow({ onAdd, onHandoff, focusSignal }: {
           if (e.key === 'Tab' && mention.show) { e.preventDefault(); mention.complete(); return }
           if (e.key === 'Enter' && text.trim()) {
             e.preventDefault()
-            onAdd(text.trim())
+            onAdd(parsed.line)
             setText('')
           }
           if (e.key === 'Escape') e.currentTarget.blur()
         }}
-        placeholder="Add a to-do… @rowboat hands it off"
+        placeholder="Add a to-do… “fri !1” sets a day, @rowboat hands it off"
         aria-label="Add a to-do"
         className="min-w-0 flex-1 text-base"
       />
+      <QuickAddPreview parsed={parsed} />
       {!text && (
         <Keys keys={['N']} className="group-focus-within/add:hidden" />
       )}
@@ -1221,6 +1227,12 @@ export function TodoView({ onOpenNote, onOpenInChat, onFocusComposer, composer, 
 
   useEffect(() => {
     void refetch()
+  }, [refetch])
+  // ⌘⇧T added one from elsewhere while Home is showing (core does not echo its own writes).
+  useEffect(() => {
+    const onAdded = () => { void refetch() }
+    window.addEventListener(TODO_ADDED_EVENT, onAdded)
+    return () => window.removeEventListener(TODO_ADDED_EVENT, onAdded)
   }, [refetch])
 
   useEffect(() => {

@@ -4,9 +4,9 @@ import type { SheetShortcut } from '@/lib/email-shortcuts'
 // is (lib/email-shortcuts): one list the sheet filters and a test holds to the
 // Mod+K palette (lib/todo-commands), whose commands replay these keys.
 
-export type TodoShortcutCategory = 'Triage' | 'Navigation' | 'Command & search'
+export type TodoShortcutCategory = 'Triage' | 'Navigation' | 'Quick add' | 'Command & search'
 
-export const TODO_SHORTCUT_CATEGORIES: TodoShortcutCategory[] = ['Triage', 'Navigation', 'Command & search']
+export const TODO_SHORTCUT_CATEGORIES: TodoShortcutCategory[] = ['Triage', 'Navigation', 'Quick add', 'Command & search']
 
 export interface TodoShortcut extends SheetShortcut {
   category: TodoShortcutCategory
@@ -29,6 +29,13 @@ export function todoShortcuts(isMac: boolean): TodoShortcut[] {
     // Was plain J until T3 gave J to the cursor (2026-12-22, agreed with the DRI).
     { id: 'next-waiting', category: 'Navigation', label: 'Next thread waiting on you', keys: ['Shift', 'J'], keywords: ['needs you', 'answer', 'queue'] },
     { id: 'clear', category: 'Navigation', label: 'Clear the cursor', keys: ['Esc'] },
+
+    // Quick add (2026-12-22, sprint T4): the key, then what the add-row and
+    // the box read as you type (lib/todo-quick-add).
+    { id: 'quick-add', category: 'Quick add', label: 'New to-do from anywhere in the app', keys: [mod, 'Shift', 'T'], keywords: ['capture', 'add', 'create', 'global'] },
+    { id: 'qa-day', category: 'Quick add', label: 'A day: today, tomorrow, fri, next mon, in 2 weeks, dec 28', keys: ['tomorrow'], keywords: ['due', 'date', 'when', 'natural language'] },
+    { id: 'qa-priority', category: 'Quick add', label: 'A priority, 1 highest', keys: ['!1'], alt: ['!3'], keywords: ['priority', 'urgent', 'important'] },
+    { id: 'qa-quote', category: 'Quick add', label: 'Keep a date as text: quote it', keys: ['"Friday"'], keywords: ['escape', 'literal'] },
 
     { id: 'composer', category: 'Command & search', label: 'Ask Rowboat (the composer)', keys: ['C'], keywords: ['chat', 'compose', 'write'] },
     { id: 'palette', category: 'Command & search', label: 'All commands', keys: [mod, 'K'], keywords: ['palette'] },

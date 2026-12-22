@@ -53,6 +53,7 @@ export function todoCommands(ctx: TodoCommandContext, isMac: boolean): TodoComma
   }
   if (ctx.canUndo) add({ id: 'undo', group: 'Triage', label: 'Undo', keywords: ['revert'], badge: ['Z'], keys: [{ key: 'z' }] })
   add({ id: 'new', group: 'Triage', label: 'New to-do', keywords: ['add', 'create'], badge: ['N'], keys: [{ key: 'n' }] })
+  add({ id: 'quick-add', group: 'Triage', label: 'New to-do in a box (from anywhere)', keywords: ['capture', 'quick add'], badge: [isMac ? '⌘' : 'Ctrl', 'Shift', 'T'], keys: [{ key: 'T', mod: true, shift: true }] })
 
   add({ id: 'next', group: 'Navigate', label: 'Next to-do', badge: ['J'], keys: [{ key: 'j' }] })
   add({ id: 'prev', group: 'Navigate', label: 'Previous to-do', badge: ['K'], keys: [{ key: 'k' }] })

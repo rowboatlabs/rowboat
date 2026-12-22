@@ -13,6 +13,8 @@ type Entry = Chord | { readonly mac: Chord; readonly other: Chord }
 export const SHORTCUTS = {
     newChat: ['mod', 'N'],
     newNote: ['mod', 'shift', 'N'],
+    // Capture a to-do from anywhere (2026-12-22, sprint T4): a small box, not a trip to Home.
+    quickAddTodo: ['mod', 'shift', 'T'],
     search: ['mod', 'K'],
     // Find on the open page, as Finder and Drive find a file (2026-12-21, Gagan in rowboat: "use a
     // diff shortcut for search on files cause cmd k is for the whole space"). ⌘K searches everything.
