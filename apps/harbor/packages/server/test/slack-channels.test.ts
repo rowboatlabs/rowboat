@@ -3,6 +3,7 @@ import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { mcpTools, standingParagraph, type Invocation, type Member, type Message, type SlackMirror, type SlackStatus, type Space } from '@rowboat/spaces-protocol';
 import type { RunningHarbor } from '../src/server.js';
 import { fromSlack, toSlack } from '../src/slack/text.js';
+import { blobHash } from '../src/blobs.js';
 import { FakeSlack, sendSlackEvent } from './fake-slack.js';
 import { agentClient, restClient, startTestHarbor } from './helpers.js';
 
@@ -91,7 +92,7 @@ beforeAll(async () => {
       { id: 'gagan', displayName: 'Gagan' },
     ],
     seedSpaces: [{ name: 'Lobby', creator: 'ramnique' }],
-    slack: { api: slack, tickMs: 20 },
+    slack: { api: slack, tickMs: 20, shareWaitMs: 5 },
   });
   spaceId = ((await ramnique().post('/v1/spaces', { name: 'BigCo' })).body as { space: Space }).space.id;
   await ramnique().post(`/v1/spaces/${spaceId}/members`, { memberIds: ['gagan'], actingMode: 'direct' });
@@ -254,6 +255,72 @@ describe('the space to Slack', () => {
     slack.failPosts = ['ratelimited'];
     await gagan().post(`/v1/spaces/${spaceId}/messages`, { body: 'after a wait', actingMode: 'direct' });
     await until(async () => slack.posts.find((p) => p.text === 'after a wait'), 'the retried post');
+  });
+});
+
+describe('files to Slack', () => {
+  // A 1×1 PNG: what an image attachment is, as the composer links it (2026-12-22, Harsh: "images are broken").
+  const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+  let image: string;
+  beforeAll(async () => {
+    const put = await fetch(`${harbor.url}/v1/spaces/${spaceId}/blobs`, {
+      method: 'PUT',
+      headers: { authorization: 'Bearer dev-ramnique', 'x-blob-sha256': blobHash(PNG), 'content-type': 'image/png' },
+      body: PNG,
+    });
+    expect(put.status).toBe(200);
+    image = `![chart.png](${harbor.url}/s/${spaceId}/b/${blobHash(PNG)}?name=chart.png&w=1&h=1)`;
+  });
+  const sentWith = (text: string) => until(async () => slack.uploads.find((u) => u.text.endsWith(text)), `the upload "${text}"`);
+
+  it('uploads a person\'s image with their words as one Slack message from their own account, and links it', async () => {
+    slack.onUpload = (u) => void sendSlackEvent(harbor.url, event({ type: 'message', subtype: 'file_share', channel: u.channel, user: u.as.userId, ts: u.ts, text: u.text, files: u.fileIds.map((id) => ({ id })) }));
+    const posted = (await ramnique().post(`/v1/spaces/${spaceId}/messages`, { body: `look at this\n\n${image}`, actingMode: 'direct' })).body.message as Message;
+    const up = await sentWith('look at this');
+    expect(up).toMatchObject({ channel: CUSTOMER, text: 'look at this', as: { userId: 'URAM', bot: false } });
+    expect(up.files).toEqual([{ name: 'chart.png', bytes: expect.anything() }]);
+    expect(Buffer.from(up.files[0]!.bytes).equals(PNG)).toBe(true);
+    // No link to Rowboat went with it, and no plain post either.
+    expect(slack.posts.some((p) => p.text.includes('chart.png'))).toBe(false);
+    const read = await until(async () => (await gagan().get(`/v1/spaces/${spaceId}/stream`)).body.messages.find((m: Message) => m.id === posted.id && m.slackSource), 'its Slack source');
+    expect(read.slackSource).toMatchObject({ direction: 'out', ts: up.ts });
+    // Slack's echo of the upload is the same message, not a new one.
+    await new Promise((r) => setTimeout(r, 150));
+    slack.onUpload = undefined;
+    expect((await messages()).filter((m) => m.body.startsWith('look at this'))).toHaveLength(1);
+  });
+
+  it('says who wrote it when the bot uploads, since an upload carries no display name', async () => {
+    await gagan().post(`/v1/spaces/${spaceId}/messages`, { body: image, actingMode: 'direct' });
+    const up = await sentWith('*Gagan (via Rowboat)*');
+    expect(up).toMatchObject({ text: '*Gagan (via Rowboat)*', as: { bot: true } });
+  });
+
+  it('learns the message from its echo when Slack has not shared the file yet', async () => {
+    slack.shareLate = true;
+    const posted = (await ramnique().post(`/v1/spaces/${spaceId}/messages`, { body: `late share\n${image}`, actingMode: 'direct' })).body.message as Message;
+    const up = await sentWith('late share');
+    await new Promise((r) => setTimeout(r, 100));
+    expect((await harbor.store.listSlackMirrorMessages(spaceId, [posted.id]))).toEqual([]);
+    slack.shareLate = false;
+    await sendSlackEvent(harbor.url, event({ type: 'message', subtype: 'file_share', channel: CUSTOMER, user: 'URAM', ts: up.ts, text: 'late share', files: up.fileIds.map((id) => ({ id })) }));
+    await until(async () => (await harbor.store.listSlackMirrorMessages(spaceId, [posted.id]))[0]?.ts === up.ts, 'the echo to be recognised');
+    expect((await messages()).filter((m) => m.body.startsWith('late share'))).toHaveLength(1);
+  });
+
+  it('goes through the bot when the person connected before Rowboat could post files as them', async () => {
+    slack.failUploads = ['missing_scope'];
+    await ramnique().post(`/v1/spaces/${spaceId}/messages`, { body: `scope check\n${image}`, actingMode: 'direct' });
+    const up = await sentWith('scope check');
+    expect(up).toMatchObject({ text: '*Ramnique (via Rowboat)*\nscope check', as: { bot: true } });
+    expect(((await ramnique().get('/v1/slack')).body as SlackStatus).identities[0]!.status).toBe('active');
+  });
+
+  it('sends the words and names the file when the bot may not post files', async () => {
+    slack.failUploads = ['missing_scope'];
+    await gagan().post(`/v1/spaces/${spaceId}/messages`, { body: `old install\n${image}`, actingMode: 'direct' });
+    const post = await until(async () => slack.posts.find((p) => p.text.startsWith('old install')), 'the post');
+    expect(post).toMatchObject({ text: 'old install\n📎 chart.png (in Rowboat)', username: 'Gagan (via Rowboat)', as: { bot: true } });
   });
 });
 

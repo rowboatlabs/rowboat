@@ -1,4 +1,4 @@
-import { readSlackState, signSlackRequest, signSlackState, SlackApiError, verifySlackRequest, type SlackApi, type SlackChannelInfo, type SlackOAuthResult, type SlackPerson, type SlackPost, type SlackState, type SlackWho } from '../src/slack/api.js';
+import { readSlackState, signSlackRequest, signSlackState, SlackApiError, verifySlackRequest, type SlackApi, type SlackChannelInfo, type SlackOAuthResult, type SlackPerson, type SlackPost, type SlackState, type SlackUpload, type SlackWho } from '../src/slack/api.js';
 
 // Slack as Harbor sees it (spec §8 Slack channels, 2026-12-10): workspaces,
 // people, channels and the posts made in them, the OAuth codes a test hands
@@ -24,6 +24,15 @@ export class FakeSlack implements SlackApi {
   readonly joined: string[] = [];
   /** The next posts fail with these Slack errors, in order. */
   failPosts: string[] = [];
+  /** Files uploaded, each with the message Slack shared them in. */
+  readonly uploads: Array<SlackUpload & { token: string; as: Grant; ts: string; fileIds: string[] }> = [];
+  /** The next uploads fail with these Slack errors, in order. */
+  failUploads: string[] = [];
+  /** Slack has not shared a file yet when asked where (its message is then known only from its echo). */
+  shareLate = false;
+  private readonly shares = new Map<string, { channel: string; ts: string; threadTs?: string }>();
+  /** Called with each upload's message, as Slack echoes it back. */
+  onUpload: ((upload: SlackUpload & { as: Grant; ts: string; fileIds: string[] }) => void) | undefined;
   /** Called with each post, as Slack echoes it back as an event. */
   onPost: ((post: SlackPost & { as: Grant; ts: string }) => void) | undefined;
   private clock = 1_700_000_000;
@@ -122,6 +131,24 @@ export class FakeSlack implements SlackApi {
     this.posts.push({ ...post, token, as: grant, ts });
     this.onPost?.({ ...post, as: grant, ts });
     return { ts };
+  }
+  async upload(token: string, upload: SlackUpload): Promise<{ fileIds: string[] }> {
+    const grant = this.grant(token);
+    const failure = this.failUploads.shift();
+    if (failure) throw new SlackApiError(failure);
+    const ts = this.nextTs();
+    const fileIds = upload.files.map(() => `F${++this.seq}`);
+    for (const id of fileIds) this.shares.set(id, { channel: upload.channel, ts, ...(upload.threadTs ? { threadTs: upload.threadTs } : {}) });
+    const made = { ...upload, token, as: grant, ts, fileIds };
+    this.uploads.push(made);
+    this.onUpload?.(made);
+    return { fileIds };
+  }
+  async fileShare(token: string, fileId: string, channel: string): Promise<{ ts: string; threadTs?: string } | undefined> {
+    this.grant(token);
+    if (this.shareLate) return undefined;
+    const share = this.shares.get(fileId);
+    return share && share.channel === channel ? { ts: share.ts, ...(share.threadTs ? { threadTs: share.threadTs } : {}) } : undefined;
   }
   async revoke(token: string): Promise<void> {
     this.revoked.push(token);

@@ -65,7 +65,7 @@ export function EditProfile({ orgId, orgName, onClose }: { orgId: string; orgNam
     }
     const src = photo === null ? undefined : photo?.preview ?? avatar
     return <Dialog open onOpenChange={open => { if (!open && !saving && !reading) onClose() }}>
-        <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md">
+        <DialogContent size="md" className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
             <DialogHeader><DialogTitle>Edit profile</DialogTitle><DialogDescription>Your profile in {orgName ?? 'this organization'}.</DialogDescription></DialogHeader>
             {error && <p role="alert" className="text-base text-destructive">{error}</p>}
             {!member ? <div>{error ? <Button onClick={() => { setError(''); setLoadAttempt(n => n + 1) }}>Try again</Button> : <p role="status">Loading profile…</p>}</div> :

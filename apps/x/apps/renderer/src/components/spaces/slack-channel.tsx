@@ -6,7 +6,7 @@ import { Button, RowButton } from '@/components/kit/button'
 import { Card } from '@/components/kit/card'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/kit/dialog'
 import { NativeSelect } from '@/components/kit/input'
-import { EmptyState, SectionTitle } from '@/components/kit/page'
+import { EmptyState, SectionTitle, LoadingState } from '@/components/kit/page'
 import { SearchField } from '@/components/kit/search-field'
 import { refreshMembers } from '@/hooks/use-space-members'
 import { loadSlack, loadSlackMirror, setSlackMirror, useSlack, useSlackMirror, useSlackOnFocus, useSlackSignIn } from '@/hooks/use-slack'
@@ -73,7 +73,7 @@ export function SlackChannelPanel({ org, space, names, writable }: {
                 {available && !mirror && installs.length > 0 && <Button disabled={!writable} onClick={() => setPicking(true)}>Mirror a channel</Button>}
             </div>
 
-            {!loaded && !loadError && <p role="status" className="py-10 text-center text-base text-muted-foreground">Loading…</p>}
+            {!loaded && !loadError && <LoadingState />}
             {loadError && (
                 <Card role="alert" size="sm" className="mt-6 flex flex-wrap items-center justify-between gap-3">
                     <div className="min-w-0 text-base"><p className="font-medium">Could not load the Slack channel</p><p className="mt-0.5 text-muted-foreground">{loadError}</p></div>

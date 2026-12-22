@@ -11,12 +11,14 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 export const SLACK_BOT_SCOPES = [
   'channels:history', 'groups:history', 'channels:read', 'groups:read', 'channels:join',
   'chat:write', 'chat:write.customize', 'users:read',
+  // A space's files go to Slack as files, and the bot finds the message a file was posted in (2026-12-22, Harsh: "images are broken").
+  'files:write', 'files:read',
 ] as const;
 /**
  * What a person grants when they connect their identity: to post as them, and to read their own profile with
  * its email, which must be the one they sign in to Rowboat with (2026-12-10, Ramnique: "match on email").
  */
-export const SLACK_USER_SCOPES = ['chat:write', 'users.profile:read', 'users:read', 'users:read.email'] as const;
+export const SLACK_USER_SCOPES = ['chat:write', 'users.profile:read', 'users:read', 'users:read.email', 'files:write'] as const;
 
 export interface SlackOAuthResult {
   team: { id: string; name: string };
@@ -60,6 +62,15 @@ export interface SlackPost {
   iconUrl?: string;
 }
 
+/** Files posted as one Slack message, with its text: how a Rowboat message with attachments reaches Slack. */
+export interface SlackUpload {
+  channel: string;
+  threadTs?: string;
+  /** The message's text, Slack's `initial_comment`; empty for files alone. */
+  text: string;
+  files: Array<{ name: string; bytes: Uint8Array }>;
+}
+
 export interface SlackApi {
   authorizeUrl(input: { state: string; redirectUri: string; botScopes: readonly string[]; userScopes: readonly string[] }): string;
   exchange(code: string, redirectUri: string): Promise<SlackOAuthResult>;
@@ -73,6 +84,10 @@ export interface SlackApi {
   channel(botToken: string, channelId: string): Promise<SlackChannelInfo>;
   join(botToken: string, channelId: string): Promise<void>;
   post(token: string, post: SlackPost): Promise<{ ts: string }>;
+  /** Uploads files and shares them in the channel as one message with the text; answers the files' ids. */
+  upload(token: string, upload: SlackUpload): Promise<{ fileIds: string[] }>;
+  /** Where a file was shared in a channel: its message's ts, once Slack has shared it. */
+  fileShare(botToken: string, fileId: string, channel: string): Promise<{ ts: string; threadTs?: string } | undefined>;
   revoke(token: string): Promise<void>;
   /** Slack's signature over the raw body, within five minutes. */
   verify(request: { timestamp: string | undefined; signature: string | undefined; body: string }): boolean;
@@ -138,6 +153,8 @@ export const SLACK_TOKEN_GONE = new Set(['token_revoked', 'token_expired', 'inva
 
 const TOLERANCE_S = 300;
 const TIMEOUT_MS = 15_000;
+/** A file's bytes take longer than a call. */
+const UPLOAD_TIMEOUT_MS = 120_000;
 
 /** Slack's v0 request signature (api.slack.com/authentication/verifying-requests-from-slack). */
 export function signSlackRequest(signingSecret: string, timestamp: string, body: string): string {
@@ -273,6 +290,40 @@ export function httpSlackApi(options: { clientId: string; clientSecret: string; 
         unfurl_links: false,
       });
       return { ts: String(json.ts ?? '') };
+    },
+    async upload(token, upload) {
+      // Slack's external upload (files.uploadV2): an address per file, the bytes, then one call that shares them all.
+      const ids: string[] = [];
+      for (const file of upload.files) {
+        const slot = await call('files.getUploadURLExternal', token, { filename: file.name, length: String(file.bytes.byteLength) }, true);
+        const url = str(slot.upload_url);
+        const id = str(slot.file_id);
+        if (!url || !id) throw new SlackApiError('upload_url_missing');
+        const sent = await doFetch(url, { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: Buffer.from(file.bytes), signal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS) });
+        if (!sent.ok) throw new SlackApiError(`upload_http_${sent.status}`);
+        ids.push(id);
+      }
+      await call('files.completeUploadExternal', token, {
+        files: JSON.stringify(ids.map((id, i) => ({ id, title: upload.files[i]!.name }))),
+        channel_id: upload.channel,
+        thread_ts: upload.threadTs,
+        initial_comment: upload.text || undefined,
+      }, true);
+      return { fileIds: ids };
+    },
+    async fileShare(botToken, fileId, channel) {
+      const json = await call('files.info', botToken, { file: fileId }, true);
+      const shares = rec(rec(json.file).shares);
+      for (const kind of ['public', 'private']) {
+        const list = rec(shares[kind])[channel];
+        const first = Array.isArray(list) ? rec(list[0]) : undefined;
+        const ts = first ? str(first.ts) : undefined;
+        if (ts) {
+          const threadTs = str(first!.thread_ts);
+          return { ts, ...(threadTs && threadTs !== ts ? { threadTs } : {}) };
+        }
+      }
+      return undefined;
     },
     async revoke(token) {
       await call('auth.revoke', token, {}, true);

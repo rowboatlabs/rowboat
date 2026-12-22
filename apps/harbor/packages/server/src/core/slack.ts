@@ -12,6 +12,8 @@ import {
   type SlackStatus,
   type Space,
   slackPermalink,
+  attachmentLinks,
+  withoutAttachments,
 } from '@rowboat/spaces-protocol';
 import { HarborError } from '../errors.js';
 import { canInstallSlack, canManageSlackMirror, enforce } from '../policy.js';
@@ -19,6 +21,7 @@ import { SLACK_BOT_SCOPES, SLACK_TOKEN_GONE, SLACK_USER_SCOPES, SlackApiError, t
 import { fromSlack, toSlack } from '../slack/text.js';
 import type { StoredSlackIdentity, StoredSlackInstall, StoredSlackMirror, StoredSlackOutbound } from '../store.js';
 import { SlackDuplicate, slackSourceOf, type Feed } from './feed.js';
+import type { Assets } from './assets.js';
 import type { Imports } from './imports.js';
 import type { ActorCtx, Kernel } from './kernel.js';
 import type { Spaces } from './spaces.js';
@@ -61,9 +64,14 @@ export interface SlackDeps {
 export interface SlackOptions {
   /** How often queued messages are looked for (default 1s): Slack takes about one post a second per channel. */
   tickMs?: number;
+  /** Test knob: the wait between asks of where an uploaded file was shared (default 700ms). */
+  shareWaitMs?: number;
 }
 
 const DEFAULT_TICK_MS = 1_000;
+/** How many times, and how far apart, an uploaded file's message is looked for before its echo is left to say. */
+const SHARE_TRIES = 4;
+const SHARE_WAIT_MS = 700;
 /** Slack events one pass posts. */
 const INBOUND_PER_PASS = 50;
 /** Messages one pass looks at: at most one per channel is sent. */
@@ -142,12 +150,19 @@ export class Slack {
   /** The send to each mirrored space's channel in flight, which an event for that channel waits out (no echo). */
   private readonly inflight = new Map<string, Promise<void>>();
   private readonly people = new Map<string, { at: number; person: SlackPerson }>();
+  /**
+   * Files a person's own token posted, by Slack file id, until their message's ts is known (2026-12-22). Slack answers
+   * an upload with file ids, not the message, so its echo is recognised by its files. Kept in memory: the echo is read
+   * in the pass after the send (drive), on this one instance (AGENTS.md, Ship); `fileShare` usually records the ts first.
+   */
+  private readonly sentFiles = new Map<string, { spaceId: string; messageId: string }>();
 
   constructor(
     private readonly k: Kernel,
     private readonly spaces: Spaces,
     private readonly feed: Feed,
     private readonly imports: Imports,
+    private readonly assets: Assets,
   ) {}
 
   attach(deps: SlackDeps, options: SlackOptions = {}): void {
@@ -587,6 +602,14 @@ export class Slack {
     // A send to this channel in flight records its Slack timestamp before this looks (no echo).
     await this.inflight.get(mirror.spaceId);
     if (await this.k.store.findSlackMirrorMessage(mirror.spaceId, m.ts)) return;
+    // Files this space sent, whose message's ts was not known yet: this is that message (sendFiles).
+    const sent = m.files.map((f) => this.sentFiles.get(String(f.id))).find((s) => s?.spaceId === mirror.spaceId);
+    if (sent) {
+      for (const f of m.files) this.sentFiles.delete(String(f.id));
+      const message = await this.k.store.getMessage(mirror.spaceId, sent.messageId);
+      if (message && install) await this.recordSent(message, install, m.channel, m.ts, m.threadTs && m.threadTs !== m.ts ? m.threadTs : undefined);
+      return;
+    }
     const token = install?.status === 'active' ? this.deps!.unseal(install.sealedBotToken, installScope(teamId)) : undefined;
     const mentioned = [...m.text.matchAll(/<@([A-Z0-9]+)(?:\|[^>]*)?>/g)].map((x) => x[1]!).slice(0, 10);
     const names = new Map<string, string>();
@@ -726,16 +749,21 @@ export class Slack {
     const identities = await this.k.store.listSlackIdentitiesIn(mirror.teamId);
     const own = author?.kind === 'human' && !o.viaBot ? identities.find((i) => i.memberId === author.id && i.status === 'active') : undefined;
     const users = new Map(identities.filter((i) => i.status === 'active').map((i) => [i.memberId, i.userId]));
-    const text = toSlack(message.body, (memberId) => users.get(memberId));
+    // A space's files go to Slack as files (2026-12-22, Harsh: "images are broken"): a link to one is a Rowboat address
+    // no one in Slack can open. The text goes with them, as one Slack message.
+    const attachments = attachmentLinks(message.body, o.spaceId);
+    const text = toSlack(attachments.length ? withoutAttachments(message.body, o.spaceId) : message.body, (memberId) => users.get(memberId));
     const rootId = message.threadRoot;
     // A reply goes in its thread's Slack thread: its root's, or, for a root that never reached Slack, the first reply that did.
     const threadTs = rootId ? await this.k.store.findSlackThreadTs(o.spaceId, rootId) : undefined;
     const name = author?.displayName ?? 'Someone';
+    const botToken = deps.unseal(install.sealedBotToken, installScope(install.teamId));
+    if (attachments.length) return this.sendFiles(o, { mirror, install, own, botToken, message, text, threadTs, name, attachments });
     let ts: string;
     try {
       const posted = own
         ? await deps.api.post(deps.unseal(own.sealedToken, identityScope(own.memberId, own.teamId)), { channel: mirror.channelId, text, ...(threadTs ? { threadTs } : {}) })
-        : await deps.api.post(deps.unseal(install.sealedBotToken, installScope(install.teamId)), {
+        : await deps.api.post(botToken, {
             channel: mirror.channelId,
             text,
             ...(threadTs ? { threadTs } : {}),
@@ -746,23 +774,98 @@ export class Slack {
     } catch (err) {
       return this.failed(o, mirror, install, own, err);
     }
-    const permalink = slackPermalink(install.domain, mirror.channelId, ts, threadTs);
+    await this.recordSent(message, install, mirror.channelId, ts, threadTs);
+    await done();
+  }
+
+  /** A sent message's Slack counterpart: kept, and told to an open thread now; every later read carries it (Feed.foldPage). */
+  private async recordSent(message: Message, install: StoredSlackInstall, channelId: string, ts: string, threadTs: string | undefined): Promise<void> {
+    const permalink = slackPermalink(install.domain, channelId, ts, threadTs);
     const row = {
-      spaceId: o.spaceId,
+      spaceId: message.spaceId,
       messageId: message.id,
-      ...(rootId ? { rootId } : {}),
+      ...(message.threadRoot ? { rootId: message.threadRoot } : {}),
       direction: 'out' as const,
       teamId: install.teamId,
       domain: install.domain,
-      channelId: mirror.channelId,
+      channelId,
       ts,
       ...(threadTs ? { threadTs } : {}),
       ...(permalink ? { permalink } : {}),
     };
-    await this.k.store.putSlackMirrorMessage(row);
-    await done();
-    // An open thread links it now; every later read carries it (Feed.foldPage).
-    this.k.hub.publish(o.spaceId, { kind: 'slack_source', spaceId: o.spaceId, messageId: message.id, slackSource: slackSourceOf(row) });
+    if (!(await this.k.store.putSlackMirrorMessage(row))) return;
+    this.k.hub.publish(message.spaceId, { kind: 'slack_source', spaceId: message.spaceId, messageId: message.id, slackSource: slackSourceOf(row) });
+  }
+
+  /**
+   * A message with files: uploaded and shared as one Slack message with its text, as its author's own account or the
+   * bot's. An upload carries no display name, so the bot's says who wrote it in its first line. Its ts comes from where
+   * Slack shared the file, or from its echo (sentFiles).
+   */
+  private async sendFiles(o: StoredSlackOutbound, input: {
+    mirror: StoredSlackMirror; install: StoredSlackInstall; own: StoredSlackIdentity | undefined; botToken: string; message: Message;
+    text: string; threadTs: string | undefined; name: string; attachments: Array<{ hash: string; name: string }>;
+  }): Promise<void> {
+    const deps = this.requireDeps();
+    const { mirror, install, own, botToken, message, threadTs, name } = input;
+    const files: Array<{ name: string; bytes: Uint8Array }> = [];
+    for (const a of input.attachments) {
+      const blob = await this.assets.blobBytes(o.spaceId, a.hash);
+      if (blob) files.push({ name: a.name, bytes: blob.bytes });
+    }
+    const byline = `*${name.slice(0, 60)} (via Rowboat)*`;
+    const text = own ? input.text : [byline, input.text].filter(Boolean).join('\n');
+    if (!files.length) return this.sendTextFallback(o, { ...input, text: input.text, note: input.attachments.map((a) => a.name) });
+    let fileIds: string[];
+    try {
+      const token = own ? deps.unseal(own.sealedToken, identityScope(own.memberId, own.teamId)) : botToken;
+      ({ fileIds } = await deps.api.upload(token, { channel: mirror.channelId, ...(threadTs ? { threadTs } : {}), text, files }));
+    } catch (err) {
+      const code = err instanceof SlackApiError ? err.code : '';
+      // Connected before Rowboat asked to post files as them: the bot posts it, and their identity stands.
+      if (own && code === 'missing_scope') return this.k.store.retrySlackOutbound(o.spaceId, o.messageId, o.attempts, this.k.now(), true);
+      // An install made before the bot could post files: the text goes, and says what stayed in Rowboat.
+      if (!own && code === 'missing_scope') return this.sendTextFallback(o, { ...input, text: input.text, note: input.attachments.map((a) => a.name) });
+      return this.failed(o, mirror, install, own, err);
+    }
+    for (const id of fileIds) this.sentFiles.set(id, { spaceId: o.spaceId, messageId: message.id });
+    const shared = await this.sharedAt(botToken, fileIds[0]!, mirror.channelId);
+    if (shared) {
+      for (const id of fileIds) this.sentFiles.delete(id);
+      await this.recordSent(message, install, mirror.channelId, shared.ts, shared.threadTs ?? threadTs);
+    }
+    await this.k.store.deleteSlackOutbound(o.spaceId, o.messageId);
+  }
+
+  /** Where Slack shared a file: asked a few times, since sharing finishes just after the upload returns. */
+  private async sharedAt(botToken: string, fileId: string, channel: string): Promise<{ ts: string; threadTs?: string } | undefined> {
+    const deps = this.requireDeps();
+    for (let i = 0; i < SHARE_TRIES; i++) {
+      const share = await deps.api.fileShare(botToken, fileId, channel).catch(() => undefined);
+      if (share) return share;
+      await new Promise((r) => setTimeout(r, this.options.shareWaitMs ?? SHARE_WAIT_MS));
+    }
+    return undefined;
+  }
+
+  /** The text alone, naming the files that stayed in Rowboat: for a bot that may not post files, or files gone from the space. */
+  private async sendTextFallback(o: StoredSlackOutbound, input: {
+    mirror: StoredSlackMirror; install: StoredSlackInstall; own: StoredSlackIdentity | undefined; botToken: string; message: Message;
+    text: string; threadTs: string | undefined; name: string; note: string[];
+  }): Promise<void> {
+    const deps = this.requireDeps();
+    const { mirror, install, own, botToken, message, threadTs, name } = input;
+    const text = [input.text, ...input.note.map((n) => `📎 ${n} (in Rowboat)`)].filter(Boolean).join('\n');
+    let ts: string;
+    try {
+      ts = (own
+        ? await deps.api.post(deps.unseal(own.sealedToken, identityScope(own.memberId, own.teamId)), { channel: mirror.channelId, text, ...(threadTs ? { threadTs } : {}) })
+        : await deps.api.post(botToken, { channel: mirror.channelId, text, ...(threadTs ? { threadTs } : {}), username: `${name.slice(0, 60)} (via Rowboat)` })).ts;
+    } catch (err) {
+      return this.failed(o, mirror, install, own, err);
+    }
+    await this.recordSent(message, install, mirror.channelId, ts, threadTs);
+    await this.k.store.deleteSlackOutbound(o.spaceId, o.messageId);
   }
 
   private async failed(o: StoredSlackOutbound, mirror: StoredSlackMirror, install: StoredSlackInstall, own: StoredSlackIdentity | undefined, err: unknown): Promise<void> {

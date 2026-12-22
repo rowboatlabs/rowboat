@@ -18,8 +18,11 @@ export interface Attachment {
   hash: string;
 }
 
-/** An attachment link in a body: `[name](…/s/<space>/b/<hash>[?name=…])`, or an image `![alt](…)`. */
-const ATTACHMENT_RE = /!?\[([^\]\n]*)\]\((\S+?\/s\/([0-9A-HJKMNP-TV-Z]{26})\/b\/([a-f0-9]{64})(?:\?name=([^)\s]+))?)\)/g;
+/**
+ * An attachment link in a body: `[name](…/s/<space>/b/<hash>[?name=…])`, or an image `![alt](…)`. An image's link
+ * also carries its size after the name (`?name=a.png&w=236&h=100`), which is not part of the name (2026-12-22).
+ */
+const ATTACHMENT_RE = /!?\[([^\]\n]*)\]\((\S+?\/s\/([0-9A-HJKMNP-TV-Z]{26})\/b\/([a-f0-9]{64})(?:\?name=([^)\s&]+)[^)\s]*)?)\)/g;
 
 /** The same-space attachments a body links to, in order, once each. */
 export function attachmentLinks(body: string, spaceId: string): Array<{ hash: string; name: string }> {
@@ -30,6 +33,11 @@ export function attachmentLinks(body: string, spaceId: string): Array<{ hash: st
     found.set(hash, attachmentName(label, hash, encodedName));
   }
   return [...found].map(([hash, name]) => ({ hash, name }));
+}
+
+/** A body without its same-space attachment links, for a place that carries the files themselves (Slack, 2026-12-22). */
+export function withoutAttachments(body: string, spaceId: string): string {
+  return body.replace(ATTACHMENT_RE, (raw, _label, _url, space: string) => (space === spaceId ? '' : raw)).replace(/\n{3,}/g, '\n\n').trim();
 }
 
 /** A body's same-space attachment links as their names: the files themselves are listed (or handed over) separately. */

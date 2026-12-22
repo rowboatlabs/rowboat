@@ -5,7 +5,7 @@ import { Badge } from '@/components/kit/badge'
 import { Button } from '@/components/kit/button'
 import { Card } from '@/components/kit/card'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/kit/dialog'
-import { EmptyState } from '@/components/kit/page'
+import { EmptyState, LoadingState } from '@/components/kit/page'
 import { loadSlack, useSlack, useSlackOnFocus, useSlackSignIn } from '@/hooks/use-slack'
 import { refusalText } from '@/lib/spaces-connections'
 import { formatFeedTime, formatFullTimestamp } from '@/lib/spaces-presentation'
@@ -45,12 +45,12 @@ export function SlackAppDialog({ org, names, onClose }: {
 
     return (
         <Dialog open onOpenChange={(open) => { if (!open) onClose() }}>
-            <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md">
+            <DialogContent size="md" className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
                 <DialogHeader>
                     <DialogTitle>Slack</DialogTitle>
                     <DialogDescription>Add Rowboat to {org.name}’s Slack workspaces, so spaces can mirror their channels.</DialogDescription>
                 </DialogHeader>
-                {!status && !loadError && <p role="status" className="text-base text-muted-foreground">Loading…</p>}
+                {!status && !loadError && <LoadingState size="sm" />}
                 {loadError && <p role="alert" className="text-base text-destructive">{loadError}</p>}
                 {status && !status.available && <Card asChild size="sm" className="text-base text-muted-foreground"><p role="status">This server has no Slack app.</p></Card>}
                 {status?.available && (

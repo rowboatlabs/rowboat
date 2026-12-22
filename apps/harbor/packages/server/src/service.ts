@@ -184,7 +184,7 @@ export class HarborService {
     this.superAgents = new SuperAgents(this.k, this.hosting, this.spaces, this.feed, this.invocations, this.agents);
     this.graph = new Graph(this.k);
     this.connections = new Connections(this.k, this.spaces, this.feed, this.invocations);
-    this.slack = new Slack(this.k, this.spaces, this.feed, this.imports);
+    this.slack = new Slack(this.k, this.spaces, this.feed, this.imports, this.assets);
     this.spaceAgents = new SpaceAgents(this.k, this.spaces, this.feed, this.reporting);
     this.orgModelKeys = new OrgModelKeys(this.k);
   }

@@ -41,7 +41,8 @@ export function toSlack(markdown: string, slackUserOf: (memberId: string) => str
     return `@${ref.kind}`;
   });
   text = outsideCode(text, (part) => {
-    let out = part.replace(/\[([^\]\n]+)\]\((https?:\/\/[^)\s]+)\)/g, (_m, label: string, url: string) =>
+    // An image's `!` goes with it: Slack draws no Markdown images, so it is a link like any other (2026-12-22).
+    let out = part.replace(/!?\[([^\]\n]+)\]\((https?:\/\/[^)\s]+)\)/g, (_m, label: string, url: string) =>
       hold(label === url ? `<${url}>` : `<${url}|${escapeSlack(label).replace(/\|/g, '/')}>`),
     );
     out = escapeSlack(out);
