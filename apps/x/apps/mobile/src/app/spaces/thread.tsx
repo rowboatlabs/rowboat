@@ -37,8 +37,8 @@ import { FollowSheet, followIcon } from '@/components/follow-sheet';
 import { followNote, followStateOf, noteFollowState, type FollowState } from '@/lib/spaces/follow';
 import { CalendarCard } from '@/components/calendar-card';
 import { noteCalendarEntries } from '@/lib/spaces/calendar';
-import { HuddleDoneLine, HuddleRecapCard, HuddleTasksCard } from '@/components/huddle-cards';
-import { huddleDoneOnly, huddleProgress, huddleTasksOf, parseHuddleRecap } from '@/lib/spaces/huddle';
+import { HuddleDoneLine, HuddleRecapCard, HuddleStartedLine, HuddleTasksCard } from '@/components/huddle-cards';
+import { huddleDoneOnly, huddleProgress, huddleTasksOf, isHuddleReady, isHuddleWarm, parseHuddleRecap } from '@/lib/spaces/huddle';
 import { AgentOptionsCaret, AgentOptionsChip } from '@/components/agent-options';
 import { agentOptionsFor, lastUsed, mentionedIds, usualSettings, useAgentOffers, type OptionValues } from '@/lib/spaces/agent-options';
 import { setActiveSpace } from '@/lib/push';
@@ -537,11 +537,12 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
     landing.current = 'bottom';
   }, [client, space, root]);
 
-  // Deleted replies vanish (Slack) — they anchor nothing.
+  // Deleted replies vanish (Slack) — they anchor nothing. So does an agent's
+  // "Ready." to a huddle starting (2026-12-22, desktop #1724's thread-pane.tsx).
   const visibleReplies = useMemo(
-    () => replies?.filter((m) => !m.deletedAt && !blockedIds.has(m.author.memberId)) ?? null,
+    () => replies?.filter((m) => !m.deletedAt && !blockedIds.has(m.author.memberId) && !isHuddleReady(rootMessage, m)) ?? null,
     // eslint-disable-next-line react-hooks/exhaustive-deps -- blockedKey stands for blockedIds
-    [replies, blockedKey],
+    [replies, blockedKey, rootMessage],
   );
   // A reply on a later day than the one before it (the root's, first) gets its day's header (2026-11-17).
   // Unchanged rows keep their objects (keepRows, 2026-12-20, #1449): a new row
@@ -894,6 +895,7 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
       if (m.deletedAt) return undefined;
       if (!m.threadRoot) {
         return keptHuddles(m, [], () => {
+          if (isHuddleWarm(m.body)) return <HuddleStartedLine />;
           const recap = parseHuddleRecap(m);
           return recap ? <HuddleRecapCard recap={recap} memberNames={memberNames} /> : undefined;
         });

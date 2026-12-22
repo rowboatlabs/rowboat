@@ -8,6 +8,10 @@ import { SpacesLive } from '@x/spaces-client';
 import { Avatar } from '@/components/avatar';
 import { Image } from '@/components/sf-image';
 import { useSpacesAccount, type SpacesOrg } from '@/lib/spaces/account';
+import { SpacesClient } from '@/lib/spaces/client';
+import { refreshUnread } from '@/lib/spaces/directory';
+import { setQuietPush } from '@/lib/push';
+import { isHuddleWarmReply, isReadyToHuddle } from '@/lib/spaces/huddle';
 import { currentView, plainExcerpt, shouldBanner, type NotifyFrame } from '@/lib/spaces/notify-banner';
 import { useColors } from '@/theme/colors';
 
@@ -32,22 +36,45 @@ export function NotifyBanners() {
     if (!addresses || !orgs) return;
     const offs = orgs.map((org) => {
       const live = new SpacesLive({ baseUrl: `https://${org.address}`, token: () => getAccessToken() });
+      const client = new SpacesClient({ baseUrl: `https://${org.address}`, token: () => getAccessToken() });
       const off = live.onMemberFrame((frame) => {
         if (frame.kind !== 'notify') return;
         // One banner per message, however many sockets relay it.
         const key = `${org.address}/${frame.messageId}`;
         if (seen.current.has(key)) return;
         seen.current.add(key);
-        if (!shouldBanner(currentView(), org.address, frame, AppState.currentState === 'active')) return;
-        if (process.env.EXPO_OS === 'ios') void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-        setShown({ org, frame });
+        const show = () => {
+          if (!shouldBanner(currentView(), org.address, frame, AppState.currentState === 'active')) return;
+          if (process.env.EXPO_OS === 'ios') void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+          setShown({ org, frame });
+        };
+        const { spaceId, threadRootId } = frame;
+        if (!threadRootId || !isHuddleWarmReply(frame.body)) return show();
+        // An agent's "Ready." to a huddle starting (2026-12-22, desktop #1806 on the phone): no banner, and read
+        // as it lands, at the org, so every device and Activity agree. Best effort: opening the DM clears it too.
+        void isReadyToHuddle(client, org.address, spaceId, threadRootId, frame.body).then(async (ready) => {
+          if (!ready) return show();
+          const { offset } = await client.getMessage(spaceId, frame.messageId);
+          await client.markRead(spaceId, { threadRootId, offset });
+          await refreshUnread(client, org.address);
+        }).catch(() => {});
       });
       return () => {
         off();
         live.close();
       };
     });
-    return () => offs.forEach((off) => off());
+    // The same "Ready." as a push while the app is open is kept quiet too; the push names the org by id.
+    setQuietPush(async ({ orgId, spaceId, threadRootId }, body) => {
+      const org = orgs.find((o) => o.id === orgId);
+      if (!org || !spaceId || !threadRootId || !isHuddleWarmReply(body)) return false;
+      const client = new SpacesClient({ baseUrl: `https://${org.address}`, token: () => getAccessToken() });
+      return isReadyToHuddle(client, org.address, spaceId, threadRootId, body);
+    });
+    return () => {
+      setQuietPush(null);
+      offs.forEach((off) => off());
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- addresses stands for orgs
   }, [addresses, getAccessToken]);
 
