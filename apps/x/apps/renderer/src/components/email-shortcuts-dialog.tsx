@@ -42,7 +42,10 @@ export function EmailShortcutsDialog({ open, onOpenChange }: { open: boolean; on
 }
 
 // The sheet itself, for any view's shortcuts (2026-12-22: the to-do list's
-// "?" shares it, components/todo-view).
+// "?" shares it, components/todo-view). It is a flex column, its height capped at
+// the window by the kit's DialogContent (2026-12-22): the title and the filter stay put and only the list
+// scrolls, so a long sheet never runs off-screen, as it did with no way to
+// scroll to its end.
 export function ShortcutSheetDialog({ open, onOpenChange, shortcuts: all, categories, placeholder }: {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -63,7 +66,7 @@ export function ShortcutSheetDialog({ open, onOpenChange, shortcuts: all, catego
       <DialogContent
         size="xl"
         aria-describedby={undefined}
-        className="font-sans"
+        className="flex flex-col overflow-hidden font-sans"
         onEscapeKeyDown={(event) => {
           if (!query) return
           event.preventDefault()
@@ -81,7 +84,7 @@ export function ShortcutSheetDialog({ open, onOpenChange, shortcuts: all, catego
           placeholder={placeholder}
           aria-label="Filter shortcuts"
         />
-        <div>
+        <div data-testid="shortcut-sheet-body" className="-mx-6 min-h-0 flex-1 overflow-y-auto px-6">
           {shown.length === 0 ? (
             <p className="py-6 text-center text-sm text-muted-foreground">No shortcut matches “{query}”.</p>
           ) : (
