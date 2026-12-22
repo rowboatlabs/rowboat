@@ -29,6 +29,7 @@ import { ApprovalCard } from '@/components/approval-card';
 import { copyMessageSecret } from '@/components/message-secrets';
 import { BrowserLoginCard } from '@/components/browser-login-card';
 import { useConnectionAppsOf } from '@/lib/spaces/use-connections';
+import { useVisitorCaptions } from '@/lib/spaces/use-visitors';
 import { TaskCard, useTakeTask } from '@/components/task-parts';
 import { ChartProposalCard } from '@/components/chart-parts';
 import { AgentActivity, InvocationLines, cancelRequestActions } from '@/components/invocation-lines';
@@ -153,6 +154,8 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
   const directWith = peekValue<Space[]>(`spaces:${org}`)?.find((s) => s.id === space)?.kind === 'direct' ? [...members.keys()].find((id) => id !== me) : undefined;
   // A connection member's posts carry its app's logo (2026-12-12, #1465): its space's connections are read once it shows up.
   useConnectionAppsOf(client, org, space, members.values());
+  // A visiting agent's mention says which space it is from (2026-12-22, #1774).
+  const visitorNotes = useVisitorCaptions(client, org, space, members.values());
   const profiles = useProfiles(client, org, members);
   // A tapped name, avatar or mention opens that person's profile (2026-11-30).
   const openProfile = useCallback((id: string) => openMember({ org, me, id, member: profiles.get(id), space }), [org, me, profiles, space]);
@@ -1325,6 +1328,7 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
           sending={sending}
           onSend={send}
           secrets
+          notes={visitorNotes}
           {...(directWith ? { directWith } : {})}
           onPickMedia={uploadMedia}
           onEdit={saveEdit}
