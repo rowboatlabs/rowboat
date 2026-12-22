@@ -69,9 +69,11 @@ export type TodoItem = {
     /** Line text after the checkbox (includes any @rowboat mention), without
      * the trailing metadata tokens, provenance marker and id. */
     text: string;
-    /** `due:YYYY-MM-DD` token. */
+    /** `due:YYYY-MM-DD`, or `due:YYYY-MM-DDTHH:mm` with a local time
+     * (2026-12-22, sprint T5; day-only tokens read as before). */
     due?: string;
-    /** `snooze:YYYY-MM-DD` token — hidden from Today until that day. */
+    /** `snooze:` in the same two forms — in Upcoming until then, back in
+     * Today from then on. */
     snoozeUntil?: string;
     /** `!1`–`!3` token. */
     priority?: TodoPriority;
@@ -87,6 +89,28 @@ export type TodoItem = {
      * Each is a full item: own thread, receipts, delegation. */
     children: TodoItem[];
 };
+
+/** A due or snooze value: a local day, `YYYY-MM-DD`, or a day and a local
+ * time, `YYYY-MM-DDTHH:mm` (2026-12-22, sprint T5). Anything else — a
+ * malformed or impossible date — is not a token and stays line text. */
+export function isTodoDate(value: string): boolean {
+    const m = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?$/.exec(value);
+    if (!m) return false;
+    const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+    const date = new Date(y, mo - 1, d);
+    if (date.getFullYear() !== y || date.getMonth() !== mo - 1 || date.getDate() !== d) return false;
+    return m[4] === undefined || (Number(m[4]) < 24 && Number(m[5]) < 60);
+}
+
+/** The day of a due or snooze value. */
+export function todoDateDay(value: string): string {
+    return value.slice(0, 10);
+}
+
+/** The `HH:mm` time of a due or snooze value, or null for a whole day. */
+export function todoDateTime(value: string): string | null {
+    return value.length > 10 ? value.slice(11, 16) : null;
+}
 
 /** An item's metadata as the tokens that end its line in todo.md
  * (` due:2026-12-22 snooze:2026-12-21 !1`), or '' — what an inline edit

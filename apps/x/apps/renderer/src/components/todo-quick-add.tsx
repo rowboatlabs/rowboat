@@ -5,7 +5,7 @@ import { Input } from '@/components/kit/input'
 import { toast } from '@/components/kit/toast'
 import { Keys } from '@/components/keys'
 import { chord } from '@/lib/shortcuts'
-import { dayLabel } from '@/lib/todo-meta'
+import { whenLabel } from '@/lib/todo-meta'
 import { addTodoLine, parseQuickAdd, type QuickAdd } from '@/lib/todo-quick-add'
 
 // Quick add (2026-12-22, sprint T4): the line as it will be saved, shown
@@ -18,7 +18,7 @@ export function QuickAddPreview({ parsed, className = '' }: { parsed: QuickAdd; 
     <span className={`flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground ${className}`} data-testid="quick-add-preview">
       {parsed.due && (
         <span className="inline-flex items-center gap-1 rounded-xs bg-muted px-1.5 py-0.5" title={`Due ${parsed.due}`}>
-          <CalendarDays className="size-3" /> {dayLabel(parsed.due)}
+          <CalendarDays className="size-3" /> {whenLabel(parsed.due)}
         </span>
       )}
       {parsed.priority && (

@@ -26,7 +26,7 @@ describe('TodoQuickAddDialog', () => {
     expect(screen.getByTestId('quick-add-preview')).toHaveTextContent('Tomorrow')
     expect(screen.getByTestId('quick-add-preview')).toHaveTextContent('!1')
     fireEvent.keyDown(field(), { key: 'Enter' })
-    await waitFor(() => expect(invoke).toHaveBeenCalledWith('todo:addItem', { text: 'call Sam 3pm due:2026-12-23 !1', run: false }))
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith('todo:addItem', { text: 'call Sam due:2026-12-23T15:00 !1', run: false }))
     expect(onOpenChange).toHaveBeenCalledWith(false)
     await waitFor(() => expect(added).toHaveBeenCalled())
     window.removeEventListener(TODO_ADDED_EVENT, added)

@@ -47,6 +47,24 @@ describe('line metadata', () => {
         expect(parseLineMeta('x due:2026-1-2').text).toBe('x due:2026-1-2');
     });
 
+    // 2026-12-22, sprint T5: a due or snooze can carry a local time.
+    it('reads a due or snooze with a time, and a day-only one as before', () => {
+        expect(parseLineMeta('call Sam due:2026-12-26T15:00 !1')).toMatchObject({ text: 'call Sam', due: '2026-12-26T15:00', priority: 1 });
+        expect(parseLineMeta('ping snooze:2026-12-23t09:30')).toMatchObject({ text: 'ping', snoozeUntil: '2026-12-23T09:30' });
+        expect(parseLineMeta('ship due:2026-12-26')).toMatchObject({ text: 'ship', due: '2026-12-26' });
+    });
+
+    it('leaves an impossible date or time in the text', () => {
+        expect(parseLineMeta('x due:2026-02-30')).toEqual({ text: 'x due:2026-02-30', proposed: false });
+        expect(parseLineMeta('x due:2026-12-26T25:00')).toEqual({ text: 'x due:2026-12-26T25:00', proposed: false });
+        expect(parseLineMeta('x due:2026-12-26T9:00')).toEqual({ text: 'x due:2026-12-26T9:00', proposed: false });
+    });
+
+    it('round-trips times byte-for-byte', () => {
+        const md = '- [ ] call Sam due:2026-12-26T15:00 snooze:2026-12-24T08:00 !1 <!-- id:tabc12345 -->\n';
+        expect(serializeTodoFile(parseTodoFile(md))).toBe(md);
+    });
+
     it('round-trips a file with metadata byte-for-byte', () => {
         const md = [
             '- [ ] call Sam due:2026-12-22 !1 <!-- id:tabc12345 -->',

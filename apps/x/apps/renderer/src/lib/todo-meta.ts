@@ -1,4 +1,4 @@
-import type { TodoItem } from '@x/shared/dist/todo.js'
+import { todoDateDay, todoDateTime, type TodoItem } from '@x/shared/dist/todo.js'
 
 // Display helpers for a to-do's due, snooze and priority tokens
 // (2026-12-21, Brain & Todo sprint T1). Core owns parsing; the renderer
@@ -35,4 +35,14 @@ export function dayLabel(day: string, now: Date = new Date()): string {
     day: 'numeric',
     ...(y !== now.getFullYear() ? { year: 'numeric' } : {}),
   })
+}
+
+/** A due or snooze value for a chip: "Tomorrow", or "Fri 3:00 PM" with its
+ * time (2026-12-22, sprint T5: values may carry a local time). */
+export function whenLabel(value: string, now: Date = new Date()): string {
+  const day = dayLabel(todoDateDay(value), now)
+  const time = todoDateTime(value)
+  if (!time) return day
+  const [h, m] = time.split(':').map(Number)
+  return `${day} ${new Date(2000, 0, 1, h, m).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`
 }

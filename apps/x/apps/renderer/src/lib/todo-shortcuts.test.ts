@@ -63,3 +63,15 @@ describe('todoCommands', () => {
     expect(up.keys).toEqual([{ key: 'ArrowUp', alt: true }])
   })
 })
+
+// The tabs (2026-12-22, sprint T5): every other tab by its number, and Tab.
+describe('the view commands', () => {
+  const ctx: TodoCommandContext = { hasTarget: false, targetChecked: false, canMoveUp: false, canMoveDown: false, canUndo: false, waiting: 0, hasComposer: false }
+  it('offers each other tab by its number, and cycling', () => {
+    const views = todoCommands({ ...ctx, view: 'today' }, true).filter((c) => c.group === 'Views')
+    expect(views.map((c) => [c.label, c.badge.join(' ')])).toEqual([
+      ['Go to All', '1'], ['Go to Upcoming', '3'], ['Go to Someday', '4'], ['Go to Done', '5'], ['Next view', 'Tab'], ['Previous view', 'Shift Tab'],
+    ])
+    expect(views.find((c) => c.id === 'prev-view')?.keys).toEqual([{ key: 'Tab', shift: true }])
+  })
+})

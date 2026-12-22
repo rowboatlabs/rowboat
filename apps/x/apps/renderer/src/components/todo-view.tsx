@@ -13,7 +13,9 @@ import { LoadingState, Page, PageColumn, Spinner } from '@/components/kit/page'
 import { sayFailed } from '@/lib/say-failed'
 import { Reveal } from '@/components/kit/reveal'
 import { Keys } from '@/components/keys'
-import { dayLabel, localDay, withoutTokens } from '@/lib/todo-meta'
+import { localDay, whenLabel, withoutTokens } from '@/lib/todo-meta'
+import { Segmented } from '@/components/kit/segmented'
+import { cycleView, isOverdue, isSnoozed, TODO_VIEWS, viewCounts, viewKeepsFileOrder, viewRows, type TodoViewId } from '@/lib/todo-views'
 import { KeyCommandPalette } from '@/components/email-command-palette'
 import { ShortcutSheetDialog } from '@/components/email-shortcuts-dialog'
 import { keyEvents } from '@/lib/email-commands'
@@ -73,7 +75,19 @@ const ROWBOAT_MENTION_RE = /(^|\s)@rowboat\b/i
 // transitions, hierarchy by alpha not size. Rows carry NO borders — hover
 // backgrounds and whitespace do the separating.
 const CHIP = 'inline-flex items-center gap-1 rounded-xs px-1.5 py-0.5 text-xs font-medium leading-4'
-const SECTION_LABEL = 'text-sm font-medium text-muted-foreground'
+// What an empty tab says (2026-12-22, sprint T5).
+const EMPTY_VIEW: Record<Exclude<TodoViewId, 'all'>, string> = {
+  today: 'Nothing due today. Add one below — it is due today — or type “tomorrow”, “fri 3pm” in any to-do.',
+  upcoming: 'Nothing scheduled. A to-do with a later day, or snoozed, waits here.',
+  someday: 'Every to-do has a day. Ones without a date wait here.',
+  done: 'Nothing checked off yet. Done & dismissed holds the archive.',
+}
+
+/** A line typed on Today with no day of its own is due today. Core reads
+ * the trailing tokens in any order, so the token can go last. */
+function withDueToday(line: string): string {
+  return /(^|\s)due:\S+/.test(line) ? line : `${line} due:${localDay(new Date())}`
+}
 const CALLOUT_KEY = 'todo.firstReceiptCalloutDone'
 // One undo toast at a time: a newer action replaces the older one's.
 const TODO_UNDO_TOAST_ID = 'todo-undo'
@@ -140,7 +154,8 @@ function MentionPopup({ onPick }: { onPick: () => void }) {
 
 /** Due, snooze and priority, read from the line's tokens. */
 function ItemMetaChips({ item }: { item: TodoItem }) {
-  const today = localDay(new Date())
+  const now = new Date()
+  const overdue = isOverdue(item, now)
   return (
     <>
       {item.priority && (
@@ -150,15 +165,15 @@ function ItemMetaChips({ item }: { item: TodoItem }) {
       )}
       {item.due && (
         <span
-          className={`${CHIP} ml-2 ${!item.checked && item.due < today ? 'text-destructive' : 'text-muted-foreground'}`}
+          className={`${CHIP} ml-2 ${overdue ? 'text-destructive' : 'text-muted-foreground'}`}
           title={`Due ${item.due}`}
         >
-          {!item.checked && item.due < today ? 'Overdue · ' : ''}{dayLabel(item.due)}
+          {overdue ? 'Overdue · ' : ''}{whenLabel(item.due, now)}
         </span>
       )}
-      {item.snoozeUntil && item.snoozeUntil > today && (
+      {item.snoozeUntil && isSnoozed(item, now) && (
         <span className={`${CHIP} ml-2 text-muted-foreground`} title={`Snoozed until ${item.snoozeUntil}`}>
-          Snoozed · {dayLabel(item.snoozeUntil)}
+          Snoozed · {whenLabel(item.snoozeUntil, now)}
         </span>
       )}
     </>
@@ -1524,7 +1539,28 @@ export function TodoView({ onOpenNote, onOpenInChat, onFocusComposer, composer, 
   const [paletteCommands, setPaletteCommands] = useState<TodoCommand[] | null>(null)
   const [paletteReturnFocus, setPaletteReturnFocus] = useState<HTMLElement | null>(null)
   const isFolded = (it: TodoItem) => it.children.length > 0 && (collapsedRows[it.key] ?? (conversations[it.key]?.length ?? 0) > 0)
-  const rows = cursorRows(blocks ?? [], isFolded)
+  // ---- The tabs (2026-12-22, sprint T5, lib/todo-views): All is the file;
+  // Today, Upcoming, Someday and Done are the same items sorted by date.
+  // The last tab is remembered; the cursor and the moves see only what the
+  // tab shows, and moves only where the tab is in file order.
+  const [view, setViewState] = useState<TodoViewId>(() => {
+    try {
+      const saved = localStorage.getItem('todo.view')
+      return TODO_VIEWS.some((v) => v.id === saved) ? (saved as TodoViewId) : 'all'
+    } catch { return 'all' }
+  })
+  const setView = useCallback((next: TodoViewId) => {
+    setViewState(next)
+    try { localStorage.setItem('todo.view', next) } catch { /* private window: not remembered */ }
+  }, [])
+  const viewRef = useRef(view)
+  viewRef.current = view
+  const shownRows = viewRows(blocks ?? [], view)
+  const counts = viewCounts(blocks ?? [])
+  const shownBlocks = shownRows.flatMap((r) => (r.kind === 'block' ? [r.block] : []))
+  const moveScopeRef = useRef<TodoBlock[]>([])
+  moveScopeRef.current = viewKeepsFileOrder(view) ? shownBlocks : []
+  const rows = cursorRows(shownBlocks, isFolded)
   const rowsRef = useRef(rows)
   rowsRef.current = rows
   // A cursor whose row has gone (edited away on disk, removed) rests on nothing.
@@ -1576,7 +1612,7 @@ export function TodoView({ onOpenNote, onOpenInChat, onFocusComposer, composer, 
   const sendMove = (op: MoveOp) => window.ipc.invoke('todo:move', { key: op.key, targetKey: op.targetKey, position: op.position })
   const moveAt = (key: string, dir: -1 | 1) => {
     const now = blocksRef.current
-    const op = now && moveOneStep(now, key, dir)
+    const op = now && moveOneStep(moveScopeRef.current, key, dir)
     if (!now || !op) return
     const back = placementOf(now, key)
     void enqueueOp(applyMove(now, op), () => sendMove(op))
@@ -1675,11 +1711,21 @@ export function TodoView({ onOpenNote, onOpenInChat, onFocusComposer, composer, 
         case 'Escape':
           if (key) setCursorKey(null)
           return
+        case '1': case '2': case '3': case '4': case '5':
+          e.preventDefault()
+          setView(TODO_VIEWS[Number(e.key) - 1].id)
+          return
+        case 'Tab':
+          // Only with nothing focused: Tab from a control still moves focus.
+          if (e.target !== document.body) return
+          e.preventDefault()
+          setView(cycleView(viewRef.current, e.shiftKey ? -1 : 1))
+          return
       }
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [focusAddRow, onFocusComposer])
+  }, [focusAddRow, onFocusComposer, setView])
 
   // ⌘K on Home lists the to-do commands, as it does in email: claimed in the
   // capture phase, before App's binding, and the app's search is one of the
@@ -1687,12 +1733,12 @@ export function TodoView({ onOpenNote, onOpenInChat, onFocusComposer, composer, 
   const paletteContextRef = useRef<() => TodoCommand[]>(() => [])
   paletteContextRef.current = () => {
     const target = cursorOn && blocksRef.current ? findItem(blocksRef.current, cursorOn) : null
-    const now = blocksRef.current ?? []
     return todoCommands({
       hasTarget: Boolean(target),
       targetChecked: Boolean(target?.item.checked),
-      canMoveUp: Boolean(cursorOn && moveOneStep(now, cursorOn, -1)),
-      canMoveDown: Boolean(cursorOn && moveOneStep(now, cursorOn, 1)),
+      canMoveUp: Boolean(cursorOn && moveOneStep(moveScopeRef.current, cursorOn, -1)),
+      canMoveDown: Boolean(cursorOn && moveOneStep(moveScopeRef.current, cursorOn, 1)),
+      view: viewRef.current,
       canUndo: liveUndo().length > 0,
       waiting: deckNeedsYouRef.current.length,
       hasComposer: Boolean(onFocusComposer),
@@ -1838,8 +1884,14 @@ export function TodoView({ onOpenNote, onOpenInChat, onFocusComposer, composer, 
         <PageColumn width="narrow" className="flex min-h-full flex-col gap-5 pb-8">
           {/* The list */}
           <div className={`transition-opacity duration-200 ${spotSession ? 'opacity-60' : ''}`}>
-            <div className="flex items-center justify-between px-1 pb-1">
-              <div className={SECTION_LABEL}>Tasks</div>
+            <div className="flex items-center justify-between gap-2 px-1 pb-2">
+              <Segmented
+                label="To-do views — 1 to 5, or Tab"
+                size="sm"
+                value={view}
+                onChange={setView}
+                options={TODO_VIEWS.map((v) => ({ value: v.id, label: v.label, count: v.id === 'done' || counts[v.id] === 0 ? undefined : counts[v.id] }))}
+              />
               <IconTip label="New to-do — press N">
                 <Button
                   variant="ghost"
@@ -1854,7 +1906,18 @@ export function TodoView({ onOpenNote, onOpenInChat, onFocusComposer, composer, 
             {blocks === null ? (
               <LoadingState size="sm" />
             ) : (
-              itemBlocks.map(({ block, index }) => {
+              shownRows.map((row) => {
+                if (row.kind === 'group') {
+                  return (
+                    <div
+                      key={`group:${row.id}`}
+                      className={`px-2 pb-0.5 pt-2.5 text-sm font-medium ${row.tone === 'overdue' ? 'text-destructive' : 'text-muted-foreground'}`}
+                    >
+                      {row.label}
+                    </div>
+                  )
+                }
+                const { block, index } = row
                 if (block.kind === 'raw') {
                   if (block.text.trim() === '') return <div key={index} className="h-2" />
                   return (
@@ -1993,12 +2056,17 @@ export function TodoView({ onOpenNote, onOpenInChat, onFocusComposer, composer, 
                 <TextWithMentions text="Nothing on the list — add your first to-do below, or mention @rowboat to hand one off." />
               </div>
             )}
-            {blocks !== null && (
+            {blocks !== null && view !== 'all' && itemBlocks.some(({ block }) => block.kind === 'item') && shownBlocks.length === 0 && (
+              <div className="px-2 py-2 text-sm text-muted-foreground">{EMPTY_VIEW[view]}</div>
+            )}
+            {blocks !== null && view !== 'done' && (
               // Plain to-dos are typed in place — no chat chrome. Typing
               // @rowboat hands the text off to the composer below, where
               // model and attachments apply to the delegated run.
               <AddItemRow
-                onAdd={(text) => void addItem(text)}
+                // On Today a to-do typed with no day is due today, or it
+                // would vanish to Someday as it lands.
+                onAdd={(text) => void addItem(view === 'today' ? withDueToday(text) : text)}
                 onHandoff={onComposeTodo ? (text) => onComposeTodo({ kind: 'todo', prefill: text }) : undefined}
                 focusSignal={addFocusSignal}
               />
@@ -2063,7 +2131,7 @@ export function TodoView({ onOpenNote, onOpenInChat, onFocusComposer, composer, 
               and the file note. mt-auto keeps them on the bottom edge
               instead of trailing right under a short list. */}
           <div className="mt-auto flex flex-col gap-5">
-            <ArchivedSection
+            {(view === 'all' || view === 'done') && <ArchivedSection
               entries={archived}
               onOpenNote={onOpenNote}
               onRestore={(entry) => {
@@ -2080,7 +2148,7 @@ export function TodoView({ onOpenNote, onOpenInChat, onFocusComposer, composer, 
                   await refetch()
                 })()
               }}
-            />
+            />}
 
             <div className="text-xs text-muted-foreground">
               Saved to <code className="rounded-xs bg-muted px-1">~/.rowboat/todo.md</code> — done items archive to <code className="rounded-xs bg-muted px-1">todo/archive/</code>.

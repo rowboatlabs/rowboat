@@ -69,9 +69,16 @@ describe('updateItem', () => {
         expect(await disk()).toBe(FILE.replace('book venue', 'book the venue'));
     });
 
+    it('takes a due with a time (sprint T5)', async () => {
+        const { updateItem } = await ops();
+        await updateItem('ttidy0001', { due: '2026-12-31T17:30' });
+        expect(await disk()).toContain('- [ ] tidy desk due:2026-12-31T17:30 <!-- id:ttidy0001 -->');
+    });
+
     it('rejects a bad date and empty text, and misses a gone item', async () => {
         const { updateItem } = await ops();
         await expect(updateItem('tcall0001', { due: '22/12/2026' })).rejects.toThrow('YYYY-MM-DD');
+        await expect(updateItem('tcall0001', { due: '2026-12-22T24:00' })).rejects.toThrow('YYYY-MM-DD');
         await expect(updateItem('tcall0001', { text: '   ' })).rejects.toThrow('empty');
         expect(await updateItem('tgone0001', { text: 'x' })).toBeNull();
         expect(await disk()).toBe(FILE);
