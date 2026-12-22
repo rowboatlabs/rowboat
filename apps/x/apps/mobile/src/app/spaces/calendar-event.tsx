@@ -23,12 +23,17 @@ import { type } from '@/theme/type';
 // it. Edit opens the form; Cancel Event asks first, since it tells everyone
 // the event is for at once and a repeat goes whole. The entry is the store's,
 // so a change made anywhere while this is open shows here.
+//
+// Opened from Activity's calendar across spaces (`across`, 2026-12-22, #1777;
+// the desktop's popover from #1776) it only reads: no space is implied there,
+// so changing an event stays in its own space's calendar, one tap away
+// ("Open in #launch").
 
 const OFFLINE = "You're offline. Try again when you're back online.";
 
 export default function CalendarEventScreen() {
   const colors = useColors();
-  const params = useLocalSearchParams<{ org: string; space: string; me: string; title?: string; kind?: string; entry: string; start?: string; end?: string }>();
+  const params = useLocalSearchParams<{ org: string; space: string; me: string; title?: string; kind?: string; entry: string; start?: string; end?: string; across?: string }>();
   const { org, space, me } = params;
   const client = useOrgClient(org);
   const entry = useCalendarEntryById(org, params.entry);
@@ -58,7 +63,10 @@ export default function CalendarEventScreen() {
 
   const base = { org, space, me, ...(params.title ? { title: params.title } : {}), ...(params.kind ? { kind: params.kind } : {}) };
   const cancelled = entry?.deletedAt !== undefined;
-  const canChange = writable && entry !== undefined && !cancelled;
+  const across = params.across === '1';
+  const canChange = !across && writable && entry !== undefined && !cancelled;
+  const spaceLabel = params.title ? (params.kind === 'direct' ? params.title : `#${params.title}`) : 'its space';
+  const openInSpace = () => entry && router.push({ pathname: '/spaces/calendar', params: { ...base, entry: entry.id } });
   const edit = () => entry && router.push({ pathname: '/spaces/calendar-edit', params: { ...base, entry: entry.id } });
 
   const cancelEvent = () => {
@@ -154,6 +162,16 @@ export default function CalendarEventScreen() {
           <View style={{ paddingHorizontal: 14, paddingVertical: 6 }}>
             <ChatMarkdown>{entry.description}</ChatMarkdown>
           </View>
+        </Group>
+      ) : null}
+
+      {across ? (
+        <Group>
+          <Row first onPress={openInSpace}>
+            <Glyph icon="sf:calendar" />
+            <Text numberOfLines={1} style={{ flex: 1, ...type.body, color: colors.label }}>Open in {spaceLabel}</Text>
+            <Chevron />
+          </Row>
         </Group>
       ) : null}
 

@@ -15,6 +15,8 @@ import { describeCalendarWhen, describeRecurrence, expandOccurrences, type Calen
 
 const byOrg = new Map<string, Map<string, CalendarEntry>>();
 const listeners = new Set<() => void>();
+/** Moves on with every change, so a screen drawing several orgs' calendars at once knows to look again. */
+let storeVersion = 0;
 
 const stamp = (e: CalendarEntry) => e.deletedAt ?? e.updatedAt ?? e.createdAt;
 
@@ -42,6 +44,7 @@ export function noteCalendarEntries(org: string, entries: readonly CalendarEntry
 }
 
 function changed(): void {
+  storeVersion += 1;
   spaceSnapshots.clear();
   for (const l of listeners) l();
 }
@@ -54,13 +57,23 @@ function changed(): void {
  * entry the store knows of stays too, so the list can say it was cancelled.
  */
 export function reconcileCalendarRange(org: string, space: string, from: Date, to: Date, askedAt: string, entries: readonly CalendarEntry[]): void {
+  reconcileCalendarAcross(org, [space], from, to, askedAt, entries);
+}
+
+/**
+ * The same for a read across spaces (harbor allCalendarEntries, #1776): only
+ * the spaces it answered for can have lost an entry, so an entry of a space
+ * it did not cover (one archived, or left) stays as the store has it.
+ */
+export function reconcileCalendarAcross(org: string, spaces: Iterable<string>, from: Date, to: Date, askedAt: string, entries: readonly CalendarEntry[]): void {
   noteCalendarEntries(org, entries);
   const known = byOrg.get(org);
   if (!known) return;
+  const covered = new Set(spaces);
   const answered = new Set(entries.map((e) => e.id));
   let dropped = false;
   for (const entry of [...known.values()]) {
-    if (entry.spaceId !== space || entry.deletedAt || answered.has(entry.id) || stamp(entry) >= askedAt) continue;
+    if (!covered.has(entry.spaceId) || entry.deletedAt || answered.has(entry.id) || stamp(entry) >= askedAt) continue;
     if (expandOccurrences(entry, from, to, 1).length === 0) continue;
     known.delete(entry.id);
     dropped = true;
@@ -93,6 +106,23 @@ export function spaceCalendar(org: string, space: string): CalendarEntry[] {
 /** Every entry of a space the store knows, cancelled ones included. */
 export function useSpaceCalendar(org: string, space: string): CalendarEntry[] {
   return useSyncExternalStore(subscribe, () => spaceCalendar(org, space));
+}
+
+/** Every entry of the org the store knows, in any space, cancelled ones included. */
+export function orgCalendar(org: string): CalendarEntry[] {
+  return [...(byOrg.get(org)?.values() ?? [])];
+}
+
+/** Moves on with every change to the calendar store, in any org: read `orgCalendar` beside it. */
+export function useCalendarStoreVersion(): number {
+  return useSyncExternalStore(subscribe, () => storeVersion);
+}
+
+/** The entries in the spaces chosen; none chosen is every space (the desktop's Spaces menu on the Activity calendar, #1776). */
+export function inSpaces<E extends Pick<CalendarEntry, 'spaceId'>>(entries: readonly E[], chosen: readonly string[]): E[] {
+  if (chosen.length === 0) return [...entries];
+  const wanted = new Set(chosen);
+  return entries.filter((e) => wanted.has(e.spaceId));
 }
 
 /** One entry by id, as the store has it now. */
@@ -246,6 +276,7 @@ export function landingOccurrence(entry: CalendarEntry, now = new Date()): Calen
 
 /** Tests only. */
 export function resetCalendarStore(): void {
+  storeVersion += 1;
   byOrg.clear();
   spaceSnapshots.clear();
 }

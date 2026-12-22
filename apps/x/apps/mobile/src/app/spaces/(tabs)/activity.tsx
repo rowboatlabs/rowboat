@@ -13,6 +13,9 @@ import { loadOrgFaces } from '@/lib/spaces/profiles';
 import { Avatar } from '@/components/avatar';
 import { HeaderAvatar } from '@/components/header-avatar';
 import { StatusBanner } from '@/components/status-banner';
+import { ActivityCalendar } from '@/components/activity-calendar';
+import { ActivityTabs, type ActivityTab } from '@/components/activity-tabs';
+import { ActivityTasks } from '@/components/activity-tasks';
 import { useParentHeader } from '@/lib/use-parent-header';
 import { useColors } from '@/theme/colors';
 import { type } from '@/theme/type';
@@ -23,6 +26,11 @@ import { SkeletonRows } from '@/components/skeleton';
 // follow, reactions on your messages — newest first, from GET /v1/activity.
 // The page carries names for everyone on it, so no roster calls. Tap opens
 // the conversation; reading there clears the unread mark.
+//
+// Messages | Calendar | Tasks since 2026-12-22 (#1777, #1786; the desktop's
+// #1776 and #1783): the list above is Messages; Calendar and Tasks are every
+// space's events and tasks (components/activity-calendar.tsx and
+// activity-tasks.tsx).
 
 
 type Filter = 'all' | 'mentions' | 'threads' | 'reactions';
@@ -47,6 +55,7 @@ export default function ActivityScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [filter, setFilter] = useState<Filter>('all');
   const [clearing, setClearing] = useState(false);
+  const [tab, setTab] = useState<ActivityTab>('messages');
   // Items from people you blocked (2026-10-20) stay out of the feed.
   const blocked = useBlocked();
   const visible = useMemo(
@@ -113,7 +122,7 @@ export default function ActivityScreen() {
   // The tabs share the stack's header: this tab names it and owns its button.
   const headerRight = useCallback(
     () =>
-      anyUnread ? (
+      tab === 'messages' && anyUnread ? (
         <Pressable hitSlop={10} disabled={clearing} onPress={() => void markAllRead()} style={{ opacity: clearing ? 0.5 : 1, paddingHorizontal: 6 }}>
           <Text style={{ ...type.body, color: colors.label }}>Mark all read</Text>
         </Pressable>
@@ -121,7 +130,7 @@ export default function ActivityScreen() {
         <HeaderAvatar />
       ),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- markAllRead is recreated each render; its inputs are the deps below
-    [anyUnread, clearing, colors.label, account.orgs],
+    [tab, anyUnread, clearing, colors.label, account.orgs],
   );
   useParentHeader('Activity', headerRight);
 
@@ -136,6 +145,10 @@ export default function ActivityScreen() {
     }
     return out;
   }, [visible]);
+
+  const tabs = <ActivityTabs value={tab} onChange={setTab} />;
+  if (tab === 'calendar') return <ActivityCalendar header={tabs} />;
+  if (tab === 'tasks') return <ActivityTasks header={tabs} />;
 
   return (
     <ScrollView
@@ -152,6 +165,7 @@ export default function ActivityScreen() {
         />
       }
     >
+      {tabs}
       {/* Filters: the selected one is filled, the rest sit on the card colour. */}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ paddingHorizontal: 16, gap: 8 }}>
         {FILTERS.map((f) => {
