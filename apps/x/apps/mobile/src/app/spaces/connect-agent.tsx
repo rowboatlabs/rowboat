@@ -182,10 +182,14 @@ export default function ConnectAgentScreen() {
     let signalUrl: string | undefined;
     if (setup.connection === museAgent.WATCH_CONNECTION) {
       signalUrl = await client.getAgentSignal(agentId).then((signal) => signal.url, () => undefined);
-      if (!signalUrl) missed.push('the address it checks (copy it from its page)');
     }
     markSpacesChanged(params.org);
-    if (missed.length > 0) Alert.alert(`${displayName} was added`, `But it couldn't be added to ${missed.join(', ')}. You can try again from its page.`);
+    // Said apart (2026-12-22): the address isn't a place it joins, so "couldn't be added to" misread it.
+    const notes = [
+      ...(missed.length > 0 ? [`It couldn't be added to ${missed.join(', ')}. You can try again from its page.`] : []),
+      ...(setup.connection === museAgent.WATCH_CONNECTION && !signalUrl ? ['Its address couldn’t be read, so the message below has a placeholder. Copy the address, or the whole message, from its page under Connection.'] : []),
+    ];
+    if (notes.length > 0) Alert.alert(`${displayName} was added`, notes.join('\n\n'));
 
     setBusy(false);
     setProgress(null);

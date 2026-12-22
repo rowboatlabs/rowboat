@@ -1,4 +1,4 @@
-import type { AgentSignal } from '@rowboat/spaces-protocol';
+import type { AgentKey, AgentListing, AgentSignal } from '@rowboat/spaces-protocol';
 
 // Muse as an agent, for every client (2026-12-21, #1808: the phone gets what
 // #1748 gave the desktop). Its setup message and its page's connection status
@@ -60,6 +60,23 @@ export function ago(iso: string, now: number): string {
   const h = Math.round(m / 60);
   if (h < 48) return `${h} h ago`;
   return `${Math.round(h / 24)} days ago`;
+}
+
+/** When any of its live keys was last used: Muse signing in. */
+export function lastSignedIn(keys: readonly Pick<AgentKey, 'lastUsedAt' | 'revokedAt'>[]): string | undefined {
+  return keys.filter((k) => !k.revokedAt).map((k) => k.lastUsedAt).filter((t): t is string => Boolean(t)).sort().at(-1);
+}
+
+/**
+ * The later of what the page was opened with and what a fresh listing says
+ * (2026-12-22, #1811's simulator check): Muse first signs in while its owner
+ * watches the page, so the page reads its keys again with its signal. A
+ * listing that failed, or no longer has the agent, keeps what was known.
+ */
+export function freshSignIn(known: string | undefined, listings: readonly AgentListing[] | null, agentId: string): string | undefined {
+  const keys = listings?.find((l) => l.agent.id === agentId)?.keys;
+  const fresh = keys ? lastSignedIn(keys) : undefined;
+  return !known ? fresh : !fresh ? known : fresh > known ? fresh : known;
 }
 
 /** A Muse's connection, from what Harbor records (2026-12-17): can Muse talk to Rowboat, can Rowboat reach Muse. */
