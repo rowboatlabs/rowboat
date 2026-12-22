@@ -81,6 +81,19 @@ describe('createPendingThreadActions', () => {
     expect(commit.mock.calls[0][0].kind).toBe('trash')
   })
 
+  // The to-do list cancels one held dismiss by its item (2026-12-22, sprint T3).
+  it('cancels one held action by id, leaving the rest to commit', () => {
+    const commit = vi.fn()
+    const pending = createPendingThreadActions(commit, 1000)
+    pending.add(archive('a'))
+    pending.add(archive('b'))
+    expect(pending.cancel('a')).toEqual(archive('a'))
+    expect(pending.cancel('a')).toBeNull()
+    vi.advanceTimersByTime(1000)
+    expect(commit.mock.calls.map((c) => c[0].threadId)).toEqual(['b'])
+    expect(pending.cancel('b')).toBeNull()
+  })
+
   it('flushAll commits everything held, once', () => {
     const commit = vi.fn()
     const pending = createPendingThreadActions(commit, 1000)

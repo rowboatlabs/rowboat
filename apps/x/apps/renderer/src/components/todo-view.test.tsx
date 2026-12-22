@@ -143,3 +143,156 @@ describe('editing the list', () => {
         await waitFor(() => expect(calls('todo:get').length).toBe(gets + 1))
     })
 })
+
+// Keyboard triage on the list (2026-12-22, sprint T3): a j/k cursor, x / e / #
+// / ⌥↑⌥↓ on its row, z to undo, ? for the sheet and ⌘K for the commands.
+describe('keyboard triage', () => {
+    const step = (key: string) => ({ key, text: `step ${key}`, checked: false, delegated: false, receipts: [], children: [] })
+    const row = (key: string, children: unknown[] = []) => ({ key, text: `item ${key}`, checked: false, delegated: false, receipts: [], children })
+    const blocks = () => [{ kind: 'item', item: row('a', [step('a1')]) }, { kind: 'item', item: row('b') }, { kind: 'item', item: row('c') }]
+    let list = blocks()
+    beforeEach(() => {
+        list = blocks()
+        invoke.mockImplementation(async (channel: string): Promise<unknown> => {
+            if (channel === 'todo:get') return { list: { blocks: list }, running: [], sessions: {}, suggestions: [] }
+            if (channel === 'todo:listArchived') return { items: [] }
+            if (channel === 'sessions:list') return { sessions: [] }
+            if (channel === 'home:threads') return { threads: [] }
+            if (channel === 'todo:getPlanner') return null
+            if (channel === 'todo:toggle' || channel === 'todo:move' || channel === 'todo:update') return { success: true }
+            if (channel === 'todo:dismiss') return { success: true, wasProposed: false }
+            return {}
+        })
+    })
+
+    const press = (key: string, init: KeyboardEventInit = {}) => fireEvent.keyDown(document.body, { key, ...init })
+    const cursor = () => document.querySelector('[data-cursor]')?.getAttribute('data-todo-key') ?? null
+    const order = () => [...document.querySelectorAll('[data-todo-key]')].map((el) => el.getAttribute('data-todo-key'))
+    const mount = async () => {
+        render(<TodoView onOpenNote={() => {}} onOpenInChat={() => {}} />)
+        await screen.findByText('item c')
+    }
+
+    it('walks the rows with j/k and the arrows, steps included, and Esc lets go', async () => {
+        await mount()
+        expect(cursor()).toBeNull()
+        press('j')
+        expect(cursor()).toBe('a')
+        press('j')
+        expect(cursor()).toBe('a1')
+        press('ArrowDown')
+        expect(cursor()).toBe('b')
+        press('k')
+        press('ArrowUp')
+        expect(cursor()).toBe('a')
+        press('k')
+        expect(cursor()).toBe('a')
+        press('Escape')
+        expect(cursor()).toBeNull()
+    })
+
+    it('a click puts the cursor on the row', async () => {
+        await mount()
+        fireEvent.mouseDown(document.querySelector('[data-todo-key="c"]')!)
+        expect(cursor()).toBe('c')
+    })
+
+    it('keys still work with focus on a row’s checkbox', async () => {
+        await mount()
+        const box = document.querySelector('[data-todo-key="c"] input[type="checkbox"]') as HTMLInputElement
+        box.focus()
+        fireEvent.keyDown(box, { key: 'j' })
+        expect(cursor()).toBe('a')
+    })
+
+    it('x completes the cursor row and z reopens it', async () => {
+        await mount()
+        press('j'); press('j'); press('j')
+        press('x')
+        await waitFor(() => expect(invoke).toHaveBeenCalledWith('todo:toggle', { key: 'b', checked: true }))
+        expect(screen.getByText('item b').closest('[class*="line-through"]')).toBeTruthy()
+        press('z')
+        await waitFor(() => expect(invoke).toHaveBeenCalledWith('todo:toggle', { key: 'b', checked: false }))
+    })
+
+    it('⌥↓ moves the row down, and z puts it back', async () => {
+        await mount()
+        press('j'); press('j'); press('j')
+        press('ArrowDown', { altKey: true })
+        await waitFor(() => expect(invoke).toHaveBeenCalledWith('todo:move', { key: 'b', targetKey: 'c', position: 'after' }))
+        expect(order()).toEqual(['a', 'a1', 'c', 'b'])
+        expect(cursor()).toBe('b')
+        press('z')
+        await waitFor(() => expect(invoke).toHaveBeenCalledWith('todo:move', { key: 'b', targetKey: 'c', position: 'before' }))
+        expect(order()).toEqual(['a', 'a1', 'b', 'c'])
+    })
+
+    it('⌥↑ on the first row does nothing', async () => {
+        await mount()
+        press('j')
+        press('ArrowUp', { altKey: true })
+        expect(invoke).not.toHaveBeenCalledWith('todo:move', expect.anything())
+    })
+
+    it('# takes the row off at once but dismisses only after the undo window', async () => {
+        await mount()
+        press('j'); press('j'); press('j')
+        vi.useFakeTimers()
+        try {
+            press('#')
+            expect(order()).toEqual(['a', 'a1', 'c'])
+            // The cursor moves on to the next row.
+            expect(cursor()).toBe('c')
+            expect(invoke).not.toHaveBeenCalledWith('todo:dismiss', expect.anything())
+            await vi.advanceTimersByTimeAsync(5000)
+        } finally {
+            vi.useRealTimers()
+        }
+        await waitFor(() => expect(invoke).toHaveBeenCalledWith('todo:dismiss', { key: 'b' }))
+    })
+
+    it('z inside the window cancels the dismiss and brings the row back', async () => {
+        await mount()
+        press('j'); press('j'); press('j')
+        vi.useFakeTimers()
+        try {
+            press('#')
+            expect(order()).toEqual(['a', 'a1', 'c'])
+            press('z')
+            await vi.advanceTimersByTimeAsync(6000)
+        } finally {
+            vi.useRealTimers()
+        }
+        await waitFor(() => expect(order()).toEqual(['a', 'a1', 'b', 'c']))
+        expect(invoke).not.toHaveBeenCalledWith('todo:dismiss', expect.anything())
+    })
+
+    it('e opens the cursor row’s editor; keys typed there stay text', async () => {
+        await mount()
+        press('j')
+        press('e')
+        const input = await screen.findByDisplayValue('item a')
+        fireEvent.keyDown(input, { key: 'j' })
+        fireEvent.keyDown(input, { key: 'x' })
+        expect(invoke).not.toHaveBeenCalledWith('todo:toggle', expect.anything())
+        expect(cursor()).toBe('a')
+    })
+
+    it('? opens the shortcut sheet, with Shift+J for the waiting queue', async () => {
+        await mount()
+        press('?', { shiftKey: true })
+        const sheet = await screen.findByRole('dialog', { name: 'Keyboard shortcuts' })
+        expect(sheet).toHaveTextContent('Next thread waiting on you')
+        expect(sheet).toHaveTextContent('Complete / reopen')
+    })
+
+    it('⌘K lists the to-do commands for the cursor row', async () => {
+        await mount()
+        press('j')
+        press('k', { ctrlKey: true, metaKey: false })
+        const palette = await screen.findByRole('dialog', { name: 'To-do commands' })
+        expect(palette).toHaveTextContent('Complete')
+        expect(palette).toHaveTextContent('Move down')
+        expect(palette).not.toHaveTextContent('Move up')
+    })
+})
