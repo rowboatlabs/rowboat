@@ -1,12 +1,13 @@
 import type { KeyStroke } from '@/lib/email-commands'
+import { TODO_VIEWS, type TodoViewId } from '@/lib/todo-views'
 
 // The to-do list's Mod+K palette (2026-12-22, sprint T3), built as email's is
 // (lib/email-commands): a command runs by replaying its key, so the palette and
 // the shortcuts are one behaviour; this list only decides which apply now.
 
-export type TodoCommandGroup = 'Triage' | 'Navigate' | 'Help'
+export type TodoCommandGroup = 'Triage' | 'Views' | 'Navigate' | 'Help'
 
-export const TODO_COMMAND_GROUPS: TodoCommandGroup[] = ['Triage', 'Navigate', 'Help']
+export const TODO_COMMAND_GROUPS: TodoCommandGroup[] = ['Triage', 'Views', 'Navigate', 'Help']
 
 export interface TodoCommand {
   id: string
@@ -35,6 +36,8 @@ export interface TodoCommandContext {
   hasComposer: boolean
   /** The app's search can be opened from here (⌘K is ours on Home, so search is a command). */
   hasAppSearch?: boolean
+  /** The tab on screen (2026-12-22, sprint T5): the others are offered. */
+  view?: TodoViewId
 }
 
 export function todoCommands(ctx: TodoCommandContext, isMac: boolean): TodoCommand[] {
@@ -54,6 +57,14 @@ export function todoCommands(ctx: TodoCommandContext, isMac: boolean): TodoComma
   if (ctx.canUndo) add({ id: 'undo', group: 'Triage', label: 'Undo', keywords: ['revert'], badge: ['Z'], keys: [{ key: 'z' }] })
   add({ id: 'new', group: 'Triage', label: 'New to-do', keywords: ['add', 'create'], badge: ['N'], keys: [{ key: 'n' }] })
   add({ id: 'quick-add', group: 'Triage', label: 'New to-do in a box (from anywhere)', keywords: ['capture', 'quick add'], badge: [isMac ? '⌘' : 'Ctrl', 'Shift', 'T'], keys: [{ key: 'T', mod: true, shift: true }] })
+
+  // The tabs (2026-12-22, sprint T5, lib/todo-views): 1–5 go straight there.
+  TODO_VIEWS.forEach((v, i) => {
+    if (v.id === ctx.view) return
+    add({ id: `view-${v.id}`, group: 'Views', label: `Go to ${v.label}`, keywords: ['tab', 'view', 'filter'], badge: [String(i + 1)], keys: [{ key: String(i + 1) }] })
+  })
+  add({ id: 'next-view', group: 'Views', label: 'Next view', keywords: ['tab', 'cycle'], badge: ['Tab'], keys: [{ key: 'Tab' }] })
+  add({ id: 'prev-view', group: 'Views', label: 'Previous view', keywords: ['tab', 'cycle'], badge: ['Shift', 'Tab'], keys: [{ key: 'Tab', shift: true }] })
 
   add({ id: 'next', group: 'Navigate', label: 'Next to-do', badge: ['J'], keys: [{ key: 'j' }] })
   add({ id: 'prev', group: 'Navigate', label: 'Previous to-do', badge: ['K'], keys: [{ key: 'k' }] })

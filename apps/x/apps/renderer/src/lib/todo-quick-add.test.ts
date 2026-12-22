@@ -36,10 +36,21 @@ describe('parseQuickAdd: weekdays', () => {
     expect(line('call Sam next fri')).toBe('call Sam due:2026-12-25')
   })
 
-  it('keeps a time in the text: the token is a day', () => {
-    expect(line('call Sam fri 3pm')).toBe('call Sam 3pm due:2026-12-25')
-    expect(line('call Sam fri at 3:30pm !1')).toBe('call Sam at 3:30pm due:2026-12-25 !1')
-    expect(line('standup tomorrow 9:15')).toBe('standup 9:15 due:2026-12-23')
+  // 2026-12-22, sprint T5: due: takes a time, so a time after the day joins it.
+  it('puts a time right after the day into the due', () => {
+    expect(line('call Sam fri 3pm')).toBe('call Sam due:2026-12-25T15:00')
+    expect(line('call Sam fri at 3:30pm !1')).toBe('call Sam due:2026-12-25T15:30 !1')
+    expect(line('standup tomorrow 9:15')).toBe('standup due:2026-12-23T09:15')
+    expect(line('dinner today at 12am')).toBe('dinner due:2026-12-22T00:00')
+    expect(line('lunch tomorrow 12 pm')).toBe('lunch due:2026-12-23T12:00')
+  })
+
+  it('leaves a time that is not right after a day, or impossible, in the text', () => {
+    expect(line('call at 3pm')).toBe('call at 3pm')
+    expect(line('3pm call fri')).toBe('3pm call due:2026-12-25')
+    expect(line('meet fri 13pm')).toBe('meet 13pm due:2026-12-25')
+    expect(line('meet fri at 9')).toBe('meet at 9 due:2026-12-25')
+    expect(line('meet fri 24:00')).toBe('meet 24:00 due:2026-12-25')
   })
 
   it('reads the short names that are words only after on/by/next/this or at the end', () => {

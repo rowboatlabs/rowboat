@@ -5,8 +5,10 @@ import { sayFailed } from '@/lib/say-failed'
 // Natural-language quick-add (2026-12-22, sprint T4): "call Sam fri 3pm !1"
 // becomes "call Sam 3pm due:2026-12-25 !1". The phrases turn into the T1
 // tokens core already reads from the end of a line, so core is unchanged and
-// the file stays plain markdown. A due token is a day: a time stays in the
-// text. Text in quotes is never read ("read "Monday Begins on Saturday"").
+// the file stays plain markdown. Text in quotes is never read ("read
+// "Monday Begins on Saturday""). A time right after the day joins the due
+// (2026-12-22, sprint T5, when due: took a time): "fri 3pm" is
+// due:2026-12-25T15:00; a time on its own stays text.
 //
 // Two rules keep ordinary words from turning into dates: the short weekday
 // names that are also words (mon, wed, sat, sun) only count after on / by /
@@ -83,7 +85,29 @@ const PHRASES: { re: RegExp; day: (m: RegExpExecArray, today: Date) => Date | nu
 ]
 
 const PRIORITY_RE = /(?<![\w!])!([123])(?![\w!])/g
-const EXPLICIT_DUE_RE = /(?:^|\s)due:\d{4}-\d{2}-\d{2}(?=\s|$)/i
+const EXPLICIT_DUE_RE = /(?:^|\s)due:\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2})?(?=\s|$)/i
+// A time straight after the day: "3pm", "at 3:30 pm", "15:00". A bare "at 9" is not one.
+const TIME_AFTER_RE = /^\s+(?:at\s+)?(?:(\d{1,2})(?::(\d{2}))?\s?(am|pm)|(\d{1,2}):(\d{2}))(?![\w:])/i
+
+/** The time at the start of `rest`, as HH:mm, and how long it is; null when there is none or it is impossible. */
+function timeAfter(rest: string): { time: string; length: number } | null {
+  const m = TIME_AFTER_RE.exec(rest)
+  if (!m) return null
+  let h: number
+  let min: number
+  if (m[3]) {
+    h = Number(m[1])
+    min = m[2] ? Number(m[2]) : 0
+    if (h < 1 || h > 12) return null
+    h = (h % 12) + (m[3].toLowerCase() === 'pm' ? 12 : 0)
+  } else {
+    h = Number(m[4])
+    min = Number(m[5])
+    if (h > 23) return null
+  }
+  if (min > 59) return null
+  return { time: `${String(h).padStart(2, '0')}:${String(min).padStart(2, '0')}`, length: m[0].length }
+}
 
 function addDays(d: Date, n: number): Date {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n)
@@ -145,9 +169,11 @@ export function parseQuickAdd(input: string, now: Date = new Date()): QuickAdd {
       }
     }
     if (best) {
-      cut.push([best.start, best.end])
-      read.push(input.slice(best.start, best.end).trim())
-      due = localDay(best.day)
+      const time = timeAfter(masked.slice(best.end))
+      const end = best.end + (time?.length ?? 0)
+      cut.push([best.start, end])
+      read.push(input.slice(best.start, end).trim())
+      due = localDay(best.day) + (time ? `T${time.time}` : '')
     }
   }
 

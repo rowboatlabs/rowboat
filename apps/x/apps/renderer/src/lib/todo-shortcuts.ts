@@ -4,9 +4,9 @@ import type { SheetShortcut } from '@/lib/email-shortcuts'
 // is (lib/email-shortcuts): one list the sheet filters and a test holds to the
 // Mod+K palette (lib/todo-commands), whose commands replay these keys.
 
-export type TodoShortcutCategory = 'Triage' | 'Navigation' | 'Quick add' | 'Command & search'
+export type TodoShortcutCategory = 'Triage' | 'Views' | 'Navigation' | 'Quick add' | 'Command & search'
 
-export const TODO_SHORTCUT_CATEGORIES: TodoShortcutCategory[] = ['Triage', 'Navigation', 'Quick add', 'Command & search']
+export const TODO_SHORTCUT_CATEGORIES: TodoShortcutCategory[] = ['Triage', 'Views', 'Navigation', 'Quick add', 'Command & search']
 
 export interface TodoShortcut extends SheetShortcut {
   category: TodoShortcutCategory
@@ -24,6 +24,15 @@ export function todoShortcuts(isMac: boolean): TodoShortcut[] {
     { id: 'undo', category: 'Triage', label: 'Undo complete, dismiss or move', keys: ['Z'], keywords: ['revert'] },
     { id: 'new', category: 'Triage', label: 'New to-do', keys: ['N'], keywords: ['add', 'create'] },
 
+    // The tabs (2026-12-22, sprint T5, lib/todo-views).
+    { id: 'view-all', category: 'Views', label: 'All: the whole list, as in the file', keys: ['1'], keywords: ['tab', 'view', 'everything'] },
+    { id: 'view-today', category: 'Views', label: 'Today: due today, overdue first, and snoozes come back', keys: ['2'], keywords: ['tab', 'view', 'overdue', 'due'] },
+    { id: 'view-upcoming', category: 'Views', label: 'Upcoming: later days, and snoozed', keys: ['3'], keywords: ['tab', 'view', 'scheduled', 'later'] },
+    { id: 'view-someday', category: 'Views', label: 'Someday: no date', keys: ['4'], keywords: ['tab', 'view', 'backlog', 'undated'] },
+    { id: 'view-done', category: 'Views', label: 'Done: checked, and the archive', keys: ['5'], keywords: ['tab', 'view', 'completed', 'archive'] },
+    { id: 'next-view', category: 'Views', label: 'Next view', keys: ['Tab'], keywords: ['tab', 'cycle'] },
+    { id: 'prev-view', category: 'Views', label: 'Previous view', keys: ['Shift', 'Tab'], keywords: ['tab', 'cycle'] },
+
     { id: 'next', category: 'Navigation', label: 'Next to-do', keys: ['J'], alt: ['↓'], keywords: ['down'] },
     { id: 'prev', category: 'Navigation', label: 'Previous to-do', keys: ['K'], alt: ['↑'], keywords: ['up'] },
     // Was plain J until T3 gave J to the cursor (2026-12-22, agreed with the DRI).
@@ -34,6 +43,8 @@ export function todoShortcuts(isMac: boolean): TodoShortcut[] {
     // the box read as you type (lib/todo-quick-add).
     { id: 'quick-add', category: 'Quick add', label: 'New to-do from anywhere in the app', keys: [mod, 'Shift', 'T'], keywords: ['capture', 'add', 'create', 'global'] },
     { id: 'qa-day', category: 'Quick add', label: 'A day: today, tomorrow, fri, next mon, in 2 weeks, dec 28', keys: ['tomorrow'], keywords: ['due', 'date', 'when', 'natural language'] },
+    // A time after the day joins the due (2026-12-22, sprint T5).
+    { id: 'qa-time', category: 'Quick add', label: 'A time after the day: fri 3pm, tomorrow at 9:30', keys: ['fri 3pm'], keywords: ['due', 'time', 'hour', 'at'] },
     { id: 'qa-priority', category: 'Quick add', label: 'A priority, 1 highest', keys: ['!1'], alt: ['!3'], keywords: ['priority', 'urgent', 'important'] },
     { id: 'qa-quote', category: 'Quick add', label: 'Keep a date as text: quote it', keys: ['"Friday"'], keywords: ['escape', 'literal'] },
 

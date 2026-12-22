@@ -1,7 +1,7 @@
 import fs from 'fs/promises';
 import fsSync from 'fs';
 import path from 'path';
-import { todoTokenSuffix, type TodoBlock, type TodoItem, type TodoLink, type TodoList, type TodoPriority, type TodoReceipt } from '@x/shared/dist/todo.js';
+import { isTodoDate, todoTokenSuffix, type TodoBlock, type TodoItem, type TodoLink, type TodoList, type TodoPriority, type TodoReceipt } from '@x/shared/dist/todo.js';
 import { randomBytes } from 'crypto';
 import { WorkDir } from '../config/config.js';
 import { withFileLock } from '../knowledge/file-lock.js';
@@ -39,8 +39,10 @@ const FROM_RE = /^from: (.+)$/;
 const PROPOSED_RE = /\s*\(via rowboat\)\s*$/i;
 const ID_COMMENT_RE = /\s*<!--\s*id:([0-9a-z]+)\s*-->\s*$/i;
 const ID_RE = /^t[0-9a-z]{8}$/;
-const DUE_RE = /\s+due:(\d{4}-\d{2}-\d{2})$/i;
-const SNOOZE_RE = /\s+snooze:(\d{4}-\d{2}-\d{2})$/i;
+// A day, or a day and a local time (2026-12-22, sprint T5); isTodoDate
+// turns away an impossible one, which then stays line text.
+const DUE_RE = /\s+due:(\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2})?)$/i;
+const SNOOZE_RE = /\s+snooze:(\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2})?)$/i;
 const PRIORITY_RE = /\s+!([123])$/;
 
 /** A fresh item id: `t` + 8 base-36 chars (~2.8e12 values). */
@@ -134,11 +136,11 @@ export function parseLineMeta(raw: string): LineMeta {
         if (PROPOSED_RE.test(rest)) {
             rest = rest.replace(PROPOSED_RE, '');
             meta.proposed = true;
-        } else if ((m = DUE_RE.exec(rest)) && meta.due === undefined) {
-            meta.due = m[1];
+        } else if ((m = DUE_RE.exec(rest)) && meta.due === undefined && isTodoDate(m[1].toUpperCase())) {
+            meta.due = m[1].toUpperCase();
             rest = rest.slice(0, m.index);
-        } else if ((m = SNOOZE_RE.exec(rest)) && meta.snoozeUntil === undefined) {
-            meta.snoozeUntil = m[1];
+        } else if ((m = SNOOZE_RE.exec(rest)) && meta.snoozeUntil === undefined && isTodoDate(m[1].toUpperCase())) {
+            meta.snoozeUntil = m[1].toUpperCase();
             rest = rest.slice(0, m.index);
         } else if ((m = PRIORITY_RE.exec(rest)) && meta.priority === undefined) {
             meta.priority = Number(m[1]) as TodoPriority;
@@ -532,14 +534,12 @@ export type TodoPatch = {
     priority?: TodoPriority | null;
 };
 
-const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
-
 /** Change one item's text and/or metadata. Returns the item, or null when
  * it no longer exists. Throws on a malformed date. */
 export async function updateItem(key: string, patch: TodoPatch): Promise<TodoItem | null> {
     for (const field of ['due', 'snoozeUntil'] as const) {
         const v = patch[field];
-        if (typeof v === 'string' && !DAY_RE.test(v)) throw new Error(`${field} must be YYYY-MM-DD`);
+        if (typeof v === 'string' && !isTodoDate(v)) throw new Error(`${field} must be YYYY-MM-DD or YYYY-MM-DDTHH:mm`);
     }
     return withTodoLock(async () => {
         const list = await readListLocked();

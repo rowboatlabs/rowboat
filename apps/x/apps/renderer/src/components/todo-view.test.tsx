@@ -313,3 +313,119 @@ describe('keyboard triage', () => {
         expect(palette).not.toHaveTextContent('Move up')
     })
 })
+
+// The tabs (2026-12-22, sprint T5): All · Today · Upcoming · Someday · Done,
+// on 1–5 and Tab, with counts; the cursor walks only what a tab shows.
+describe('the view tabs', () => {
+    const day = (offset: number) => {
+        const d = new Date()
+        d.setDate(d.getDate() + offset)
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    }
+    const mk = (key: string, extra: Record<string, unknown> = {}) => ({ key, text: key, checked: false, delegated: false, receipts: [], children: [], ...extra })
+    const items = [
+        mk('someday-a'),
+        mk('due-today', { due: day(0) }),
+        mk('overdue', { due: day(-2) }),
+        mk('later', { due: day(3) }),
+        mk('snoozed', { snoozeUntil: day(1) }),
+        mk('someday-b'),
+        mk('done', { checked: true }),
+    ]
+    beforeEach(() => {
+        localStorage.removeItem('todo.view')
+        invoke.mockImplementation(async (channel: string): Promise<unknown> => {
+            if (channel === 'todo:get') return { list: { blocks: items.map((item) => ({ kind: 'item', item })) }, running: [], sessions: {}, suggestions: [] }
+            if (channel === 'todo:listArchived') return { items: [] }
+            if (channel === 'sessions:list') return { sessions: [] }
+            if (channel === 'home:threads') return { threads: [] }
+            if (channel === 'todo:getPlanner') return null
+            if (channel.startsWith('todo:')) return { success: true }
+            return {}
+        })
+    })
+    afterEach(() => localStorage.removeItem('todo.view'))
+    const press = (key: string, init: KeyboardEventInit = {}) => fireEvent.keyDown(document.body, { key, ...init })
+    const shown = () => [...document.querySelectorAll('[data-todo-key]')].map((el) => el.getAttribute('data-todo-key'))
+    const tab = (name: RegExp) => screen.getByRole('button', { name })
+    const ready = async () => {
+        render(<TodoView onOpenNote={() => {}} onOpenInChat={() => {}} />)
+        await screen.findByRole('button', { name: 'Edit to-do: someday-a' })
+    }
+    const cursorOn = () => document.querySelector('[data-cursor]')?.getAttribute('data-todo-key') ?? null
+
+    it('opens on All, the file as it is, with counts on the tabs', async () => {
+        await ready()
+        expect(shown()).toEqual(['someday-a', 'due-today', 'overdue', 'later', 'snoozed', 'someday-b', 'done'])
+        expect(tab(/^All/)).toHaveAttribute('aria-pressed', 'true')
+        expect(tab(/^All/)).toHaveTextContent('All6')
+        expect(tab(/^Today/)).toHaveTextContent('Today2')
+        expect(tab(/^Upcoming/)).toHaveTextContent('Upcoming2')
+        expect(tab(/^Someday/)).toHaveTextContent('Someday2')
+    })
+
+    it('2 shows Today with the overdue item first under its own heading', async () => {
+        await ready()
+        press('2')
+        expect(shown()).toEqual(['overdue', 'due-today'])
+        expect(screen.getByText('Overdue')).toBeInTheDocument()
+        press('3')
+        expect(shown()).toEqual(['snoozed', 'later'])
+        expect(screen.getByText('Tomorrow')).toBeInTheDocument()
+        press('4')
+        expect(shown()).toEqual(['someday-a', 'someday-b'])
+        press('5')
+        expect(shown()).toEqual(['done'])
+        // Done takes no new to-dos.
+        expect(screen.queryByPlaceholderText(/Add a to-do/)).toBeNull()
+    })
+
+    it('Tab and Shift+Tab cycle, and the tab is remembered', async () => {
+        await ready()
+        press('Tab')
+        expect(tab(/^Today/)).toHaveAttribute('aria-pressed', 'true')
+        press('Tab', { shiftKey: true })
+        press('Tab', { shiftKey: true })
+        expect(tab(/^Done/)).toHaveAttribute('aria-pressed', 'true')
+        expect(localStorage.getItem('todo.view')).toBe('done')
+        cleanup()
+        render(<TodoView onOpenNote={() => {}} onOpenInChat={() => {}} />)
+        await waitFor(() => expect(shown()).toEqual(['done']))
+        expect(tab(/^Done/)).toHaveAttribute('aria-pressed', 'true')
+    })
+
+    it('the cursor walks only the tab\'s rows', async () => {
+        await ready()
+        press('2')
+        press('j')
+        expect(cursorOn()).toBe('overdue')
+        press('j'); press('j')
+        expect(cursorOn()).toBe('due-today')
+    })
+
+    it('does not reorder on Today, where the order is by date', async () => {
+        await ready()
+        press('2')
+        press('j')
+        press('ArrowDown', { altKey: true })
+        expect(invoke.mock.calls.filter(([c]) => c === 'todo:move')).toEqual([])
+    })
+
+    it('reorders on Someday past only what it shows', async () => {
+        await ready()
+        press('4')
+        press('j')
+        press('ArrowDown', { altKey: true })
+        await waitFor(() => expect(invoke.mock.calls.filter(([c]) => c === 'todo:move').map(([, a]) => a))
+            .toEqual([{ key: 'someday-a', targetKey: 'someday-b', position: 'after' }]))
+    })
+
+    it('a to-do typed on Today with no day is due today', async () => {
+        await ready()
+        press('2')
+        const input = screen.getByPlaceholderText(/Add a to-do/)
+        fireEvent.change(input, { target: { value: 'water plants' } })
+        fireEvent.keyDown(input, { key: 'Enter' })
+        await waitFor(() => expect(invoke).toHaveBeenCalledWith('todo:addItem', { text: `water plants due:${day(0)}`, run: false }))
+    })
+})
