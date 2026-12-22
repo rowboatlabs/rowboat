@@ -2,8 +2,10 @@ import { Stack, router, useFocusEffect, useLocalSearchParams } from 'expo-router
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import type { AgentListing, Space, Member } from '@rowboat/spaces-protocol';
+import { museAgent } from '@x/shared';
 
 import { Field, PersonalityFields } from '@/components/agent-form';
+import { MuseConnection } from '@/components/muse-connection';
 import { Avatar } from '@/components/avatar';
 import { isAgentFace } from '@/lib/spaces/member-faces';
 import { Chevron, Glyph, Group, Row } from '@/components/grouped';
@@ -165,6 +167,8 @@ function AgentPage({ org, me, client, listing, ownerName, places, error, onChang
   const local = agent.agentConnection === LOCAL_CONNECTION;
   const moving = hosting ? MOVING_HOSTING.has(hosting.status) : false;
   const owner = mine ? 'you' : (ownerName ?? 'its owner');
+  // A Muse's sign-in is its key's last use (desktop agent-page.tsx lastUsed).
+  const lastSignedIn = listing.keys.filter((k) => !k.revokedAt).map((k) => k.lastUsedAt).filter((t): t is string => !!t).sort().at(-1);
   // Someone else's lists only the spaces you share with it.
   const shownPlaces = mine ? places : (places?.filter((p) => p.joined) ?? null);
 
@@ -289,6 +293,11 @@ function AgentPage({ org, me, client, listing, ownerName, places, error, onChang
             </Row>
           ) : null}
         </Group>
+      ) : null}
+
+      {/* A Muse's connection (2026-12-21, #1808): its owner's to read, as on the desktop. */}
+      {mine && !gone && agent.agentConnection === museAgent.WATCH_CONNECTION ? (
+        <MuseConnection client={client} orgUrl={`https://${org}`} agentId={agent.id} lastSignedIn={lastSignedIn} />
       ) : null}
 
       {(mine || orgAdmin) && !gone && !local && <Group label="Access">

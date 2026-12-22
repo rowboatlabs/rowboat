@@ -4,6 +4,7 @@ import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Platform, Pressable, ScrollView, Share, Text, View } from 'react-native';
 import type { PlatformInstance, Space } from '@rowboat/spaces-protocol';
+import { museAgent } from '@x/shared';
 
 import { Field, PersonalityFields } from '@/components/agent-form';
 import { Glyph, Group, PrimaryButton, Row, Tick } from '@/components/grouped';
@@ -17,7 +18,7 @@ import { type } from '@/theme/type';
 
 // Connect an agent you already run (2026-11-13, desktop agents-dialog.tsx
 // "Connect an agent you run" and agent-setup.tsx ConnectAgent). Pick where it
-// runs (Hermes, Replicas, Agent37, Maritime, Conductor, Custom), name it, give
+// runs (Hermes, Replicas, Agent37, Maritime, Conductor, Muse, Custom), name it, give
 // it a description and personality, paste the platform's key when it has
 // one, and pick the spaces and DM it joins. Harbor adds it (addAgent) and
 // returns its key once; the screen then shows that platform's setup steps
@@ -43,6 +44,7 @@ interface Created {
   kind: string;
   instance?: string;
   homeChannel?: string;
+  signalUrl?: string;
 }
 
 /** The smallest Agent37 shape per month (desktop agent-instance-picker.tsx). */
@@ -176,6 +178,12 @@ export default function ConnectAgentScreen() {
     } else if (withDirect) {
       await client.openDirect(agentId).catch(() => missed.push('your direct messages'));
     }
+    // A Muse's setup message names the address it checks (2026-12-21, #1808): made on this first read, by its owner.
+    let signalUrl: string | undefined;
+    if (setup.connection === museAgent.WATCH_CONNECTION) {
+      signalUrl = await client.getAgentSignal(agentId).then((signal) => signal.url, () => undefined);
+      if (!signalUrl) missed.push('the address it checks (copy it from its page)');
+    }
     markSpacesChanged(params.org);
     if (missed.length > 0) Alert.alert(`${displayName} was added`, `But it couldn't be added to ${missed.join(', ')}. You can try again from its page.`);
 
@@ -189,6 +197,7 @@ export default function ConnectAgentScreen() {
       kind,
       ...(agentInstance ? { instance: agentInstance } : {}),
       ...(homeChannel ? { homeChannel } : {}),
+      ...(signalUrl ? { signalUrl } : {}),
     });
   };
 
@@ -469,6 +478,7 @@ function ConnectSteps({ org, me, orgUrl, created }: { org: string; me: string; o
     kind: created.kind,
     ...(created.instance ? { instance: created.instance } : {}),
     ...(created.homeChannel ? { homeChannel: created.homeChannel } : {}),
+    ...(created.signalUrl ? { signalUrl: created.signalUrl } : {}),
   });
   const [routeId, setRouteId] = useState(routes[0]!.id);
   const route = routes.find((r) => r.id === routeId) ?? routes[0]!;
@@ -502,7 +512,9 @@ function ConnectSteps({ org, me, orgUrl, created }: { org: string; me: string; o
       <View style={{ flexDirection: 'row', gap: 10, padding: 14, borderRadius: 20, borderCurve: 'continuous', backgroundColor: colors.card }}>
         <Image source="sf:key.fill" style={{ width: 17, height: 17, marginTop: 1 }} tintColor={colors.accent} />
         <Text style={{ flex: 1, ...type.body, color: colors.label }}>
-          This is the only time its key is shown. Copy or share these steps now, then finish them on the computer or server that runs {created.agentName}.
+          {setup.connection === museAgent.WATCH_CONNECTION
+            ? `This is the only time its key is shown. Send Muse the message now, and keep the key to paste where Muse asks.`
+            : `This is the only time its key is shown. Copy or share these steps now, then finish them on the computer or server that runs ${created.agentName}.`}
         </Text>
       </View>
 

@@ -57,7 +57,7 @@ describe('New agent’s list', () => {
   it('lists each agent with the places it runs, Rowboat cloud first where the server creates agents', () => {
     const list = newAgentChoices(['hermes', 'claude-code', 'codex']);
     const places = Object.fromEntries(list.map((c) => [c.kind, c.places.map((p) => p.label)]));
-    expect(list.map((c) => c.kind)).toEqual(['hermes', 'claude-code', 'codex', 'openclaw', 'cursor', 'opencode', 'pi', 'muse-code', 'custom']);
+    expect(list.map((c) => c.kind)).toEqual(['hermes', 'claude-code', 'codex', 'openclaw', 'cursor', 'opencode', 'pi', 'muse-code', 'muse', 'custom']);
     expect(places.hermes).toEqual(['Rowboat cloud', 'Your own server', 'Agent37', 'Maritime']);
     expect(places['claude-code']).toEqual(['Rowboat cloud', 'Replicas', 'Maritime', 'Conductor']);
     expect(places.codex).toEqual(['Rowboat cloud', 'Replicas', 'Maritime']);
