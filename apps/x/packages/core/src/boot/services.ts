@@ -136,6 +136,8 @@ export async function initCoreServices(): Promise<void> {
     .then((m) => m.repairCommandCenterSession())
     .catch(() => {});
   void import('../todo/planner-task.js').then((m) => m.ensureMorningPlannerTask());
+  // Hand edits to todo.md reach the open list (2026-12-21, sprint T2).
+  void import('../todo/watch.js').then((m) => m.startTodoFileWatcher());
 
   initLiveNoteScheduler();
   initBackgroundTaskScheduler();

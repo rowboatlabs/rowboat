@@ -142,10 +142,7 @@ describe('todo.md with ids on disk', () => {
         const todos = await import('./fileops.js');
         const { setSessionId, getSessionId } = await import('./session-index.js');
         await setSessionId('tabc12345', 'session-memo');
-        const list = await todos.readTodo();
-        const [memo] = items(list);
-        const renamed: TodoList = { blocks: [{ kind: 'item', item: { ...memo, text: '@rowboat draft the Q1 memo', receipts: [] } }] };
-        await todos.saveTodo(renamed);
+        await todos.updateItem('tabc12345', { text: '@rowboat draft the Q1 memo' });
 
         const found = await todos.findItem('tabc12345');
         expect(found?.item.text).toBe('@rowboat draft the Q1 memo');
