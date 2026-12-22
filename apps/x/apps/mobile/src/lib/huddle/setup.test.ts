@@ -6,7 +6,9 @@ vi.mock('@/lib/spaces/profiles', () => ({
   isDeparted: (m: { removedAt?: string }) => !!m.removedAt,
 }));
 
-import { MANAGER_ID, huddleSetup } from './setup';
+import { MAX_ROOM } from '@x/spaces-client/dist/huddle-room.js';
+
+import { GROUP_ID, MANAGER_ID, groupCall, groupChoices, huddleSetup, toggleGroupMember } from './setup';
 
 // Who the phone offers to huddle with (2026-12-12): the desktop's picker, from the shared briefing.
 
@@ -39,5 +41,48 @@ describe('huddleSetup', () => {
   it('offers no manager when there is no team to manage', () => {
     const setup = huddleSetup({ members: members.filter((m) => m.id !== 'atlas' && m.id !== 'chan'), roots: [], spaceApps: [], spaceName: 'general', selfMemberId: 'me' });
     expect(setup.mine.map((a) => a.id)).toEqual(['local']);
+  });
+});
+
+// A group huddle (2026-12-22, #1798; the desktop's since #1724): two to five agents, yours and channel
+// agents, not the manager, as one call with everyone's briefing.
+describe('a group', () => {
+  const members = [
+    member({ id: 'me', displayName: 'Gagan', kind: 'human', avatarUrl: 'https://x/me.png' }),
+    member({ id: 'atlas', displayName: 'Atlas', ownerId: 'me', agentKind: 'claude-code', agentConnection: 'replicas', title: 'Reviews PRs' }),
+    member({ id: 'nova', displayName: 'Nova', ownerId: 'me', agentKind: 'codex', agentConnection: 'replicas' }),
+    member({ id: 'chan', displayName: 'Helper', ownerId: 'ana', agentKind: 'hermes', agentConnection: 'maritime' }),
+    member({ id: 'ana', displayName: 'Ana', kind: 'human' }),
+  ];
+  const setup = huddleSetup({ members, roots: [], spaceApps: [], spaceName: 'general', selfMemberId: 'me' });
+
+  it('knows the person, for their tile', () => {
+    expect(setup.self).toEqual({ id: 'me', name: 'Gagan', avatarUrl: 'https://x/me.png' });
+  });
+
+  it('is made of your agents and channel agents, never the manager', () => {
+    expect(setup.mine[0]!.id).toBe(MANAGER_ID);
+    expect(groupChoices(setup).map((a) => a.id)).toEqual(['atlas', 'nova', 'chan']);
+  });
+
+  it('picks in order, takes one back out, and holds no more than a room', () => {
+    let picked: string[] = [];
+    for (const id of ['nova', 'atlas', 'chan']) picked = toggleGroupMember(picked, id, MAX_ROOM);
+    expect(picked).toEqual(['nova', 'atlas', 'chan']);
+    expect(toggleGroupMember(picked, 'atlas', MAX_ROOM)).toEqual(['nova', 'chan']);
+    expect(toggleGroupMember(['a', 'b', 'c', 'd', 'e'], 'f', MAX_ROOM)).toEqual(['a', 'b', 'c', 'd', 'e']);
+  });
+
+  it('needs two to make a call, and makes one call named for them all', () => {
+    const choices = groupChoices(setup);
+    expect(groupCall(choices.slice(0, 1), 'general')).toBeNull();
+    // The manager can't slip in as one of two.
+    expect(groupCall([setup.mine[0]!, choices[0]!], 'general')).toBeNull();
+    const call = groupCall(choices, 'general')!;
+    expect(call.agent.id).toBe(GROUP_ID);
+    expect(call.agent.name).toBe('Atlas, Nova and Helper');
+    expect(call.agent.briefing).toContain('On this call: Atlas, Nova and Helper');
+    expect(call.agent.briefing).toContain('## Helper (Ana\'s)');
+    expect(call.team.map((m) => [m.id, m.mine ?? false])).toEqual([['atlas', true], ['nova', true], ['chan', false]]);
   });
 });

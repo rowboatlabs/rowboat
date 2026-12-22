@@ -19,6 +19,31 @@ export function huddleSessionTitle(agentName: string, at: Date = new Date()): st
     return `${HUDDLE_TITLE_PREFIX}${agentName} · ${day}`.slice(0, 200);
 }
 
+/**
+ * The members a summary names (2026-12-20, group huddles): "Atlas, Nova and Sparta" is three. The text names
+ * them and nothing else, so they are found by name, and a name may itself hold an "and". Who can't be
+ * found (renamed since, the manager) stands under the name. In spaces-client since 2026-12-22 (#1798), so
+ * the phone's recap card shows the same orbs as the desktop's.
+ */
+export function huddleRecapAgents(agentName: string, memberNames: ReadonlyMap<string, string>): Array<{ id: string; name: string }> {
+    const members = [...memberNames].map(([id, name]) => ({ id, name })).filter((m) => m.name);
+    const exact = members.find((m) => m.name === agentName);
+    if (exact) return [exact];
+    const read = (text: string): Array<{ id: string; name: string }> | null => {
+        for (const m of members) {
+            if (text === m.name) return [m];
+            const joint = [', ', ' and '].find((j) => text.startsWith(m.name + j));
+            const rest = joint && read(text.slice(m.name.length + joint.length));
+            if (rest) return [m, ...rest];
+        }
+        return null;
+    };
+    const all = read(agentName);
+    if (all) return all;
+    const parts = agentName.split(/, | and /).map((name) => members.find((m) => m.name === name) ?? { id: name, name });
+    return parts.some((p) => memberNames.has(p.id)) ? parts : [{ id: agentName, name: agentName }];
+}
+
 export function huddleRootBody(agentName: string, summary: HuddleSummary): string {
     const parts = [`**Huddle with ${agentName}**`];
     const section = (heading: string, lines: string[]) => {

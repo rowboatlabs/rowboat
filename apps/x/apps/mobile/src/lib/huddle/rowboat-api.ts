@@ -28,22 +28,32 @@ export async function apiError(response: Response, doing: string): Promise<Error
 }
 
 /**
- * Where GPT-Live calls start, or null when Rowboat doesn't offer them here.
- * Read once a launch: the answer changes only with a deploy.
+ * Rowboat's voice config: where its voice sockets are, and whether GPT-Live is offered. Read once a
+ * launch: the answer changes only with a deploy; a failed read is tried again on the next huddle.
  */
-let gateway: Promise<string | null> | null = null;
-export function liveGateway(): Promise<string | null> {
-  gateway ??= fetch(`${ACCOUNT_API_URL}/v1/config`)
-    .then(async (response) => {
-      if (!response.ok) return null;
-      const config = (await response.json()) as { liveVoice?: boolean; websocketApiUrl?: string };
-      return config.liveVoice && config.websocketApiUrl ? config.websocketApiUrl : null;
-    })
+type VoiceConfig = { liveVoice?: boolean; websocketApiUrl?: string };
+let config: Promise<VoiceConfig | null> | null = null;
+function voiceConfig(): Promise<VoiceConfig | null> {
+  config ??= fetch(`${ACCOUNT_API_URL}/v1/config`)
+    .then(async (response) => (response.ok ? ((await response.json()) as VoiceConfig) : null))
     .catch(() => null)
-    .then((url) => {
-      // A failed read is tried again on the next huddle.
-      if (!url) gateway = null;
-      return url;
+    .then((read) => {
+      if (!read?.websocketApiUrl) config = null;
+      return read;
     });
-  return gateway;
+  return config;
+}
+
+/** Where GPT-Live calls start, or null when Rowboat doesn't offer them here. */
+export async function liveGateway(): Promise<string | null> {
+  const read = await voiceConfig();
+  return read?.liveVoice && read.websocketApiUrl ? read.websocketApiUrl : null;
+}
+
+/**
+ * Where a group huddle's speech-to-text listens (2026-12-22, #1798): Rowboat's Deepgram proxy, on the
+ * same sockets as GPT-Live but offered whether or not GPT-Live is.
+ */
+export async function listenGateway(): Promise<string | null> {
+  return (await voiceConfig())?.websocketApiUrl ?? null;
 }

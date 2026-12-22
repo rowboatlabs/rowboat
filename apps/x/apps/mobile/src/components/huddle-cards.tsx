@@ -1,4 +1,6 @@
+import { useMemo } from 'react';
 import { Linking, Pressable, Text, View } from 'react-native';
+import { huddleRecapAgents } from '@x/spaces-client/dist/huddle-post.js';
 
 import { AgentOrb } from '@/components/avatar';
 import { Image } from '@/components/sf-image';
@@ -39,16 +41,28 @@ const count = (n: number, label: string) => (label === 'Asked for' ? `${n} ${n =
  * better"): led by the agent's orb, as the desktop's (renderer huddle-message.tsx), in the calendar card's
  * shape, with a line counting each part and the parts set apart by hairlines.
  */
+/** At most this many of a group's orbs; the title names them all (2026-12-20, Gagan; the desktop's since #1724). */
+const MAX_ORBS = 3;
+
 export function HuddleRecapCard({ recap, memberNames }: { recap: HuddleRecap; memberNames: ReadonlyMap<string, string> }) {
   const colors = useColors();
-  // The summary names the agent and nothing else; its orb takes the metal of the member by that name.
-  const id = [...memberNames].find(([, name]) => name === recap.agentName)?.[0] ?? recap.agentName;
+  // The summary names the agents and nothing else; each orb takes the metal of the member by that name,
+  // and a group's "Atlas, Nova and Sparta" is three (spaces-client's huddleRecapAgents, 2026-12-22, #1798).
+  const agents = useMemo(() => huddleRecapAgents(recap.agentName, memberNames), [recap.agentName, memberNames]);
   const lines = recap.sections.reduce((n, s) => n + s.lines.length, 0);
   const subtitle = lines === 0 ? 'Nothing to report' : recap.sections.map((s) => count(s.lines.length, s.label)).join(' · ');
   return (
     <View style={{ marginTop: 4, maxWidth: 460, borderRadius: 16, borderCurve: 'continuous', backgroundColor: colors.secondaryBackground, overflow: 'hidden' }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12 }}>
-        <AgentOrb id={id} size={44} />
+        {agents.length > 1 ? (
+          <View style={{ flexDirection: 'row' }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+            {agents.slice(0, MAX_ORBS).map((a, i) => (
+              <View key={a.id} style={{ marginLeft: i === 0 ? 0 : -12, borderRadius: 19, borderWidth: 2, borderColor: colors.secondaryBackground }}>
+                <AgentOrb id={a.id} size={34} />
+              </View>
+            ))}
+          </View>
+        ) : <AgentOrb id={agents[0]!.id} size={44} />}
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={{ fontSize: 16, fontWeight: '600', letterSpacing: -0.2, color: colors.label }} accessibilityRole="header">Huddle with {recap.agentName}</Text>
           <Text style={{ fontSize: 13, color: colors.secondaryLabel }}>{subtitle}</Text>
