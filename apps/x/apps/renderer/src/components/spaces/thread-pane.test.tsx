@@ -15,7 +15,7 @@ import { clearToasts, toastsShown } from '@/test/toast'
 
 // The composer is stubbed; its props are kept so a test can send through it.
 const follow = vi.hoisted(() => ({
-    composer: null as null | { onSend: (body: string) => Promise<unknown>; onDraftChange?: (draft: string) => void; above?: ReactNode; threadRootId?: string },
+    composer: null as null | { onSend: (body: string) => Promise<unknown>; onDraftChange?: (draft: string) => void; onEscape?: () => boolean; above?: ReactNode; threadRootId?: string },
     members: [] as unknown[],
     invocations: new Map<string, unknown[]>(),
 }))
@@ -171,7 +171,7 @@ afterEach(() => {
     vi.unstubAllGlobals()
 })
 
-function mount(visible = true, extra: { taskId?: string; showBack?: boolean; rootFromStream?: spaces.Message; onShowInChannel?: () => void } = {}) {
+function mount(visible = true, extra: { taskId?: string; showBack?: boolean; rootFromStream?: spaces.Message; onShowInChannel?: () => void; onBack?: () => void } = {}) {
     const props = {
         org, space, rootMessageId: 'root', rootFromStream: root, topicFromStream: undefined, changeSets: [], entries: [], presence,
         members: [], memberNames: new Map([['alex', 'Alex']]), showBack: true, onBack: vi.fn(), onOpenFile: vi.fn(),
@@ -607,5 +607,51 @@ describe('the header names a standing-alone thread as a thread', () => {
         mount(true, { taskId: 'task-1', showBack: false })
         await waitFor(() => expect(document.querySelector('.spaces-message-list')).toBeInTheDocument())
         expect(screen.queryByText('Thread', { selector: 'span.text-muted-foreground' })).toBeNull()
+    })
+})
+
+// 2026-12-22, plans/thread-escape-close.md: opening a thread puts the focus
+// in its Reply box, where Escape used to do nothing.
+describe('Escape in the thread', () => {
+    it('closes the pane from an empty Reply box', async () => {
+        const onBack = vi.fn()
+        mount(true, { onBack })
+        await waitFor(() => expect(follow.composer?.onEscape).toBeTruthy())
+        act(() => follow.composer!.onDraftChange!(''))
+        let handled = false
+        act(() => { handled = follow.composer!.onEscape!() })
+        expect(handled).toBe(true)
+        expect(onBack).toHaveBeenCalledTimes(1)
+    })
+
+    it('with a draft, lets go of the focus first and closes on the next Escape', async () => {
+        const onBack = vi.fn()
+        mount(true, { onBack })
+        await waitFor(() => expect(follow.composer?.onEscape).toBeTruthy())
+        const box = document.createElement('div')
+        box.contentEditable = 'true'
+        box.tabIndex = 0
+        document.body.appendChild(box)
+        box.focus()
+        act(() => follow.composer!.onDraftChange!('half a reply'))
+        act(() => { follow.composer!.onEscape!() })
+        expect(onBack).not.toHaveBeenCalled()
+        expect(document.activeElement).toBe(document.body)
+        // The next Escape lands on the page, which the pane's own listener closes.
+        fireEvent.keyDown(document.body, { key: 'Escape' })
+        expect(onBack).toHaveBeenCalledTimes(1)
+        box.remove()
+    })
+
+    it('leaves an Escape an open menu already claimed', async () => {
+        const onBack = vi.fn()
+        mount(true, { onBack })
+        await waitFor(() => expect(follow.composer?.onEscape).toBeTruthy())
+        const menu = document.createElement('div')
+        menu.setAttribute('role', 'menu')
+        document.body.appendChild(menu)
+        fireEvent.keyDown(menu, { key: 'Escape' })
+        expect(onBack).not.toHaveBeenCalled()
+        menu.remove()
     })
 })

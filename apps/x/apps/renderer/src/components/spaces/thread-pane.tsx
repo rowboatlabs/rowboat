@@ -11,6 +11,7 @@ import { THREAD_KIND_ICON } from '@/lib/spaces-thread-kind'
 import type { spaces } from '@x/shared'
 import { mentionsAnyone, messageUrl, THREAD_PAGE_WEB, threadLanding } from '@x/shared/dist/spaces.js'
 import { copySpacesLink } from '@/lib/spaces-copy-link'
+import { focusStreamAfterThread, replyBoxEscape } from '@/lib/spaces-thread-escape'
 import { cn } from '@/lib/utils'
 import { Badge } from '@/components/kit/badge'
 import { Button, IconButton, RowButton } from '@/components/kit/button'
@@ -282,20 +283,30 @@ export function ThreadPane({
     const visibleRef = useRef(visible)
     visibleRef.current = visible
 
-    // Esc goes back to Messages. Not from a field (typing must keep its Esc
-    // semantics — and a drafted reply must not vanish), and not when an
-    // overlay already claimed the key (Radix prevents default on those).
+    // Esc goes back to Messages, and the focus with it (2026-12-22,
+    // plans/thread-escape-close.md). Not from a field (typing must keep its Esc
+    // semantics — the Reply box has its own, below), and not when an overlay
+    // already claimed the key (Radix prevents default on those).
+    const closeByEscape = () => {
+        onBack()
+        focusStreamAfterThread(rootMessageId)
+    }
+    const closeByEscapeRef = useRef(closeByEscape)
+    useEffect(() => { closeByEscapeRef.current = closeByEscape })
     useEffect(() => {
         if (!visible) return
         const onKey = (e: KeyboardEvent) => {
             if (e.key !== 'Escape' || e.defaultPrevented) return
             const t = e.target as HTMLElement | null
             if (t?.closest('input, textarea, [contenteditable="true"], [role="dialog"], [role="menu"]')) return
-            onBack()
+            closeByEscapeRef.current()
         }
         window.addEventListener('keydown', onKey)
         return () => window.removeEventListener('keydown', onKey)
-    }, [visible, onBack])
+    }, [visible])
+    // The Reply box's draft, for its Escape: empty closes the pane, a draft
+    // only lets go of the focus so it can't vanish by a stray key.
+    const replyDraftRef = useRef('')
 
     // Marks are offsets now (org-owned); only a followed thread has one, and 0 = no line.
     const armedMark = (): number | null => {
@@ -1645,7 +1656,15 @@ export function ThreadPane({
                 placeholder="Reply…"
                 busy={false}
                 onSend={post}
-                onDraftChange={(draft) => setDraftMentions(mentionsAnyone(draft))}
+                onDraftChange={(draft) => {
+                    replyDraftRef.current = draft
+                    setDraftMentions(mentionsAnyone(draft))
+                }}
+                onEscape={() => {
+                    if (replyBoxEscape(replyDraftRef.current) === 'close') closeByEscape()
+                    else (document.activeElement as HTMLElement | null)?.blur()
+                    return true
+                }}
                 {...(followUp && !peopleOnly ? { followUpAgentId: followUp.id } : {})}
                 onSchedule={!LOCAL_RUNTIME ? undefined : async (body, at) => {
                     clearStagedThreadDraft(draftKey)
