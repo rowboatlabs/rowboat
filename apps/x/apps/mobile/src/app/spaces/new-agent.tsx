@@ -34,6 +34,7 @@ type Funding = agentOnboarding.Funding;
 type PendingKey = agentOnboarding.PendingKey;
 type KeyProvider = Exclude<LlmProvider, 'chatgpt'>;
 
+const MUSE_MARK = require('@/assets/images/agents/muse.png');
 const MONO = Platform.select({ ios: 'Menlo', default: 'monospace' });
 
 export default function NewAgentScreen() {
@@ -41,7 +42,7 @@ export default function NewAgentScreen() {
   return params.path === 'create' && params.kind ? <CreateAgent kind={params.kind} /> : <AgentList />;
 }
 
-/** An agent's mark on the list: what kind of thing it is, as an SF Symbol (the phone has no logos). */
+/** An agent's mark on the list: what kind of thing it is, as an SF Symbol (the phone has no logos but Muse's). */
 function kindIcon(kind: string): string {
   if (kind === 'hermes') return 'sf:sparkles';
   if (kind === 'openclaw') return 'sf:pawprint';
@@ -91,7 +92,14 @@ function AgentList() {
               {i === 0 ? null : <View style={{ height: 0.5, marginLeft: 54, backgroundColor: colors.separator }} />}
               <View style={{ flexDirection: 'row', gap: 12, paddingHorizontal: 14, paddingVertical: 12 }}>
                 <View style={{ paddingTop: 1 }}>
-                  <Glyph icon={kindIcon(choice.kind)} />
+                  {/* Muse's own mark (2026-12-22): as a coding agent's </> it read as Muse Code's twin. */}
+                  {choice.kind === 'muse' ? (
+                    <View style={{ width: 28, alignItems: 'center' }}>
+                      <Image source={MUSE_MARK} style={{ width: 17, height: 17 }} accessibilityIgnoresInvertColors />
+                    </View>
+                  ) : (
+                    <Glyph icon={kindIcon(choice.kind)} />
+                  )}
                 </View>
                 <View style={{ flex: 1, gap: 8 }}>
                   <View style={{ gap: 2 }}>

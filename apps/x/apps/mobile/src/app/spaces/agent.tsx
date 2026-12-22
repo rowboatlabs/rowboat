@@ -168,7 +168,7 @@ function AgentPage({ org, me, client, listing, ownerName, places, error, onChang
   const moving = hosting ? MOVING_HOSTING.has(hosting.status) : false;
   const owner = mine ? 'you' : (ownerName ?? 'its owner');
   // A Muse's sign-in is its key's last use (desktop agent-page.tsx lastUsed).
-  const lastSignedIn = listing.keys.filter((k) => !k.revokedAt).map((k) => k.lastUsedAt).filter((t): t is string => !!t).sort().at(-1);
+  const lastSignedIn = museAgent.lastSignedIn(listing.keys);
   // Someone else's lists only the spaces you share with it.
   const shownPlaces = mine ? places : (places?.filter((p) => p.joined) ?? null);
 

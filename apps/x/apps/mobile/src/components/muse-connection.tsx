@@ -3,7 +3,7 @@ import * as Haptics from 'expo-haptics';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, Alert, Text, View } from 'react-native';
-import type { AgentSignal } from '@rowboat/spaces-protocol';
+import type { AgentListing, AgentSignal } from '@rowboat/spaces-protocol';
 import { museAgent } from '@x/shared';
 
 import { Glyph, Group, Row } from '@/components/grouped';
@@ -18,7 +18,9 @@ import { type } from '@/theme/type';
 // Test, and Copy and Replace for the address it checks. Also Copy setup
 // message, which holds no key: after Replace, Muse needs it again, and the
 // phone has no other place to get it. Read again every ten seconds while the
-// page is in front, as on the desktop.
+// page is in front, as on the desktop. Its keys are read on the same tick
+// (2026-12-22, #1811's simulator check): Muse first signs in while its owner
+// watches this page, and "can talk" stayed off until the page was reopened.
 
 const REFRESH_MS = 10_000;
 
@@ -34,14 +36,15 @@ export function MuseConnection({ client, orgUrl, agentId, lastSignedIn }: {
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState<'test' | 'replace' | null>(null);
   const [now, setNow] = useState(() => Date.now());
+  const [listings, setListings] = useState<AgentListing[] | null>(null);
+  const signedIn = museAgent.freshSignIn(lastSignedIn, listings, agentId);
 
   const load = useCallback(async () => {
-    try {
-      setSignal(await client.getAgentSignal(agentId));
-      setFailed(false);
-    } catch {
-      setFailed(true);
-    }
+    const [read, listed] = await Promise.allSettled([client.getAgentSignal(agentId), client.listAgents()]);
+    if (read.status === 'fulfilled') setSignal(read.value);
+    setFailed(read.status === 'rejected');
+    // A failed listing keeps the last one read.
+    if (listed.status === 'fulfilled') setListings(listed.value);
     setNow(Date.now());
   }, [client, agentId]);
 
@@ -82,7 +85,7 @@ export function MuseConnection({ client, orgUrl, agentId, lastSignedIn }: {
     if (process.env.EXPO_OS === 'ios') void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
   };
 
-  const status = museAgent.signalStatus(signal, lastSignedIn, now);
+  const status = museAgent.signalStatus(signal, signedIn, now);
   return (
     <Group label="Connection" footer="Muse can’t be called, so it checks this agent’s address every 5 seconds. The address says only whether work waits, never what.">
       {status.warning ? (
@@ -93,7 +96,7 @@ export function MuseConnection({ client, orgUrl, agentId, lastSignedIn }: {
       ) : null}
       {[status.talks, status.reaches].map((s, i) => (
         <Row key={s.line} first={!status.warning && i === 0}>
-          <Glyph icon={s.ok ? 'sf:checkmark.circle.fill' : 'sf:circle.dashed'} {...(s.ok ? { tint: colors.accent } : {})} />
+          <Glyph icon={s.ok ? 'sf:checkmark.circle.fill' : 'sf:circle.dashed'} {...(s.ok ? { tint: colors.success } : {})} />
           <Text selectable style={{ flex: 1, paddingVertical: 12, ...type.body, color: s.ok ? colors.label : colors.secondaryLabel }}>{s.line}</Text>
         </Row>
       ))}
