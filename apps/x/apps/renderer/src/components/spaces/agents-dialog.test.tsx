@@ -938,6 +938,7 @@ describe('AgentsDialog', () => {
             expect(await screen.findByRole('heading', { name: 'Hermes on Rowboat cloud' })).toBeInTheDocument()
             // Nothing is preselected: Continue waits for an answer.
             expect(within(screen.getByRole('radiogroup', { name: 'What it runs on' })).getAllByRole('radio').map((r) => [r.getAttribute('aria-label'), r.getAttribute('aria-checked')])).toEqual([
+                ['My ChatGPT subscription', 'false'],
                 ['Free trial credit', 'false'],
                 ['My own API key', 'false'],
             ])
@@ -976,6 +977,28 @@ describe('AgentsDialog', () => {
             expect(await screen.findByLabelText('Sign-in code')).toHaveTextContent('ABCD-12EFG')
             signedIn = true
             expect(await screen.findByRole('heading', { name: 'Codex is ready' }, { timeout: 6000 })).toBeInTheDocument()
+            expect(screen.getByText('Signed in with ChatGPT. Your plan covers the model.')).toBeInTheDocument()
+            open.mockRestore()
+        }, 20_000)
+
+        // A Hermes signs in to ChatGPT too (2026-12-22): the same last step as Codex's.
+        it('Hermes on a ChatGPT subscription ends in the sign-in, started for you', async () => {
+            managedKinds = ['hermes', 'claude-code', 'codex']
+            const open = vi.spyOn(window, 'open').mockImplementation(() => null)
+            render(<AgentsDialog org={org} open onOpenChange={vi.fn()} />)
+            await newAgent('Hermes', 'Rowboat cloud')
+            fireEvent.click(await screen.findByRole('radio', { name: 'My ChatGPT subscription' }))
+            fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+            expect(await screen.findByLabelText('Agent name')).toHaveValue('Hermes')
+            fireEvent.click(screen.getByRole('button', { name: 'Create agent' }))
+            await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:createManagedAgent', { orgId: 'org-1', displayName: 'Hermes', kind: 'hermes' }))
+            expect(await screen.findByText('The ChatGPT sign-in comes next, right here.')).toBeInTheDocument()
+            ready('new')
+            expect(await screen.findByRole('heading', { name: 'Hermes is almost ready' }, { timeout: 6000 })).toBeInTheDocument()
+            await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:startHostingSignIn', { orgId: 'org-1', agentId: 'new' }))
+            expect(screen.getByText(/Rather use an API key\?/)).toBeInTheDocument()
+            signedIn = true
+            expect(await screen.findByRole('heading', { name: 'Hermes is ready' }, { timeout: 6000 })).toBeInTheDocument()
             expect(screen.getByText('Signed in with ChatGPT. Your plan covers the model.')).toBeInTheDocument()
             open.mockRestore()
         }, 20_000)

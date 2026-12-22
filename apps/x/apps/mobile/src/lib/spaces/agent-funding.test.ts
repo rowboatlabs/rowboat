@@ -13,10 +13,11 @@ describe('what a Rowboat cloud agent runs on', () => {
     expect(ways('codex', true)).toEqual(['chatgpt', 'key']);
   });
 
-  it('offers Hermes Rowboat credits or the trial, then its own key', () => {
-    expect(fundingChoices('hermes', true)[0]!.title).toBe('Rowboat credits');
-    expect(fundingChoices('hermes', false)[0]!.title).toBe('Free trial credit');
-    expect(ways('hermes', true)).toEqual(['default', 'key']);
+  it('offers Hermes its owner’s ChatGPT plan (2026-12-22), Rowboat credits or the trial, then its own key', () => {
+    expect(fundingChoices('hermes', true)[0]!.title).toBe('My ChatGPT subscription');
+    expect(fundingChoices('hermes', true)[1]!.title).toBe('Rowboat credits');
+    expect(fundingChoices('hermes', false)[1]!.title).toBe('Free trial credit');
+    expect(ways('hermes', true)).toEqual(['chatgpt', 'default', 'key']);
   });
 
   it('runs Claude Code only on an Anthropic key, picked for you', () => {

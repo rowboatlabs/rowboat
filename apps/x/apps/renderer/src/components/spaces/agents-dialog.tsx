@@ -769,7 +769,8 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                         />
                         <Body>
                             <div role="radiogroup" aria-label="What it runs on" className="flex flex-col gap-2">
-                                {chosenManaged === 'codex' && (
+                                {/* A Hermes signs in to ChatGPT too (2026-12-22, #1837). */}
+                                {(chosenManaged === 'codex' || chosenManaged === 'hermes') && (
                                     <ChoiceRow
                                         icon={<UserRound className="size-5" />}
                                         title="My ChatGPT subscription"
