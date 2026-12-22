@@ -1489,6 +1489,7 @@ export const ipcSchemas = {
     req: z.discriminatedUnion('command', [
       z.object({ command: z.literal('new-chat') }),
       z.object({ command: z.literal('new-note') }),
+      z.object({ command: z.literal('new-todo') }),
       z.object({ command: z.literal('new-presentation') }),
       z.object({ command: z.literal('undo') }),
       z.object({ command: z.literal('redo') }),

@@ -286,6 +286,23 @@ describe('keyboard triage', () => {
         expect(sheet).toHaveTextContent('Complete / reopen')
     })
 
+    // Quick add in the add-row (2026-12-22, sprint T4).
+    it('the add-row reads a day and a priority as you type', async () => {
+        await mount()
+        const add = screen.getByLabelText('Add a to-do')
+        fireEvent.change(add, { target: { value: 'pay rent in 3 days !2' } })
+        expect(screen.getByTestId('quick-add-preview')).toHaveTextContent('!2')
+        fireEvent.keyDown(add, { key: 'Enter' })
+        await waitFor(() => expect(invoke).toHaveBeenCalledWith('todo:addItem', expect.objectContaining({ text: expect.stringMatching(/^pay rent due:\d{4}-\d{2}-\d{2} !2$/) })))
+    })
+
+    it('reloads when ⌘⇧T added one elsewhere', async () => {
+        await mount()
+        const before = invoke.mock.calls.filter(([c]) => c === 'todo:get').length
+        window.dispatchEvent(new Event('rowboat:todo-added'))
+        await waitFor(() => expect(invoke.mock.calls.filter(([c]) => c === 'todo:get').length).toBeGreaterThan(before))
+    })
+
     it('⌘K lists the to-do commands for the cursor row', async () => {
         await mount()
         press('j')

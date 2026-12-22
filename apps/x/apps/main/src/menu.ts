@@ -196,6 +196,14 @@ function rebuildMenu(): void {
         click: () => sendCommand({ command: "new-note" }),
       },
       {
+        // The renderer binds the key, as for New Chat; the menu shows it and
+        // opens the same box (2026-12-22, sprint T4).
+        label: "New To-do…",
+        accelerator: key("quickAddTodo"),
+        registerAccelerator: false,
+        click: () => sendCommand({ command: "new-todo" }),
+      },
+      {
         label: "New Presentation…",
         click: () => sendCommand({ command: "new-presentation" }),
       },

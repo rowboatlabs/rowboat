@@ -67,6 +67,7 @@ import { OnboardingModal } from '@/components/onboarding'
 import { ComposioGoogleMigrationModal } from '@/components/composio-google-migration-modal'
 import { ModelRecommendationUpdateModal } from '@/components/model-recommendation-update-modal'
 import { CommandPalette, type CommandPaletteMention } from '@/components/command-palette'
+import { TodoQuickAddDialog } from '@/components/todo-quick-add'
 import type { PaletteDestination, PaletteScope } from '@/lib/command-palette/destinations'
 import { brainNotes } from '@/lib/command-palette/notes'
 import { BackgroundTaskDetail } from '@/components/background-task-detail'
@@ -2905,6 +2906,11 @@ function App() {
   // Keyboard shortcut: Cmd+N / Ctrl+N opens a new chat tab.
   useShortcut('newChat', () => handleNewChatTab())
 
+  // ⌘⇧T: a to-do from anywhere, in a small box (2026-12-22, sprint T4). The
+  // File menu's New To-do… opens the same box.
+  const [quickAddOpen, setQuickAddOpen] = useState(false)
+  useShortcut('quickAddTodo', () => setQuickAddOpen(true))
+
   // Load workspace root on mount
   useEffect(() => {
     window.ipc.invoke('workspace:getRoot', null).then(result => {
@@ -2967,6 +2973,9 @@ function App() {
           break
         case 'new-note':
           void knowledgeActions.createNote()
+          break
+        case 'new-todo':
+          setQuickAddOpen(true)
           break
         case 'new-presentation':
           knowledgeActions.createPresentation()
@@ -3827,6 +3836,7 @@ function App() {
           notes={paletteNotes}
           onNavigate={handlePaletteNavigate}
         />
+        <TodoQuickAddDialog open={quickAddOpen} onOpenChange={setQuickAddOpen} />
       </SidebarSectionProvider>
       <Toaster />
       {confirmDialog}
