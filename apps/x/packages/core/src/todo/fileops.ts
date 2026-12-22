@@ -405,6 +405,19 @@ export async function readTodo(): Promise<TodoList> {
 
 const receiptId = (r: TodoReceipt) => serializeReceipt(r, '');
 
+/** Add an item at the end of the list, before the file's trailing blank
+ * lines. Pushed after them, every added or restored item landed with a
+ * blank line above it (2026-12-22, a T1 bug found while building T3). */
+function appendItemBlock(list: TodoList, item: TodoItem): void {
+    let at = list.blocks.length;
+    while (at > 0) {
+        const prev = list.blocks[at - 1];
+        if (prev.kind !== 'raw' || prev.text.trim() !== '') break;
+        at--;
+    }
+    list.blocks.splice(at, 0, { kind: 'item', item });
+}
+
 /** A new item from typed text; trailing tokens become its fields. */
 function itemFromText(text: string): TodoItem {
     const meta = parseLineMeta(text.replace(/\s+/g, ' ').trim());
@@ -421,7 +434,7 @@ export async function addItem(text: string, opts?: { proposed?: boolean; links?:
     if (opts?.proposed) item.proposed = true;
     await withTodoLock(async () => {
         const list = await readListLocked();
-        list.blocks.push({ kind: 'item', item });
+        appendItemBlock(list, item);
         await writeRaw(serializeTodoFile(list));
     });
     return item;
@@ -843,7 +856,7 @@ export async function restoreItem(month: string, blockIndex: number, key: string
             restored.children = [];
             parent.item.children.push(restored);
         } else {
-            list.blocks.push({ kind: 'item', item: restored });
+            appendItemBlock(list, restored);
         }
         // A pre-id archive item gets its id here, and keeps its thread.
         const migrated = ensureIds(list);
