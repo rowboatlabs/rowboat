@@ -202,7 +202,7 @@ export function SourceChip({ source, onOpen }: { source: TodoLink; onOpen: (sour
       tooltip={`${label} — open it`}
       onClick={(e) => { e.stopPropagation(); onOpen(source) }}
       onKeyDown={(e) => e.stopPropagation()}
-      className="ml-2 h-5 max-w-64 px-1.5 align-middle font-normal text-muted-foreground"
+      className="ml-2 max-w-64 align-middle"
     >
       <Icon className="size-3 shrink-0" />
       <span className="truncate">{source.label}</span>
