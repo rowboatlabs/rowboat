@@ -1,6 +1,7 @@
 import type { spaces } from '@x/shared'
 import { HUDDLE_RECAP_HEADINGS } from '@x/shared/dist/huddle-tasks.js'
 import { isHuddleWarm, isHuddleWarmReply } from '@x/spaces-client/dist/huddle-ask.js'
+import { huddleRecapAgents } from '@x/spaces-client/dist/huddle-post.js'
 import { isHuddleSession } from '@/lib/huddle-session'
 
 // A huddle's messages read back into their parts (2026-12-01), so the app can
@@ -33,29 +34,8 @@ export function parseHuddleRecap(message: Pick<spaces.Message, 'body' | 'session
     return { agentName, sections }
 }
 
-/**
- * The members a summary names (2026-12-20, group huddles): "Atlas, Nova and Sparta" is three. The text names
- * them and nothing else, so they are found by name, and a name may itself hold an "and". Who can't be
- * found (renamed since, the manager) stands under the name.
- */
-export function huddleRecapAgents(agentName: string, memberNames: ReadonlyMap<string, string>): Array<{ id: string; name: string }> {
-    const members = [...memberNames].map(([id, name]) => ({ id, name })).filter((m) => m.name)
-    const exact = members.find((m) => m.name === agentName)
-    if (exact) return [exact]
-    const read = (text: string): Array<{ id: string; name: string }> | null => {
-        for (const m of members) {
-            if (text === m.name) return [m]
-            const joint = [', ', ' and '].find((j) => text.startsWith(m.name + j))
-            const rest = joint && read(text.slice(m.name.length + joint.length))
-            if (rest) return [m, ...rest]
-        }
-        return null
-    }
-    const all = read(agentName)
-    if (all) return all
-    const parts = agentName.split(/, | and /).map((name) => members.find((m) => m.name === name) ?? { id: name, name })
-    return parts.some((p) => memberNames.has(p.id)) ? parts : [{ id: agentName, name: agentName }]
-}
+// In spaces-client since 2026-12-22 (#1798): the phone's recap card reads it too.
+export { huddleRecapAgents }
 
 type Said = Pick<spaces.Message, 'body' | 'author' | 'reactions'>
 

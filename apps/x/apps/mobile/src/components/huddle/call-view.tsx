@@ -5,10 +5,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BottomSheet } from '@/components/bottom-sheet';
 import { HuddleOrb } from '@/components/huddle/orb';
+import { HuddleRoom } from '@/components/huddle/room';
 import { HuddleStartedList } from '@/components/huddle/started-list';
 import { Image } from '@/components/sf-image';
 import { startedCount } from '@/lib/huddle/started';
-import type { useHuddleCall } from '@/lib/huddle/use-huddle-call';
+import type { HuddleSelf } from '@/lib/huddle/setup';
+import type { HuddleStep, useHuddleCall } from '@/lib/huddle/use-huddle-call';
 import { useColors } from '@/theme/colors';
 import { type } from '@/theme/type';
 
@@ -23,8 +25,21 @@ import { RoutePickerView, currentAudioRoute, onAudioRouteChange, type AudioRoute
 // 2026-12-20 (Gagan: "i still want whatever task was added to show within the
 // call just like we had before"): the pill and its sheet are back, listing the
 // tasks made and threads started in this call, read-only (started-list.tsx).
+// 2026-12-22 (#1798, the desktop's since #1724): a group's call shows everyone as a tile in place of the
+// orb (room.tsx), says who is speaking, and names whose each line is; their words show as they are heard.
 
-type Call = ReturnType<typeof useHuddleCall>;
+/** What the screen needs of a call: a GPT-Live one (use-huddle-call.ts) or a group's (use-huddle-group-call.ts). */
+type Call = Pick<ReturnType<typeof useHuddleCall>, 'started' | 'reconnecting' | 'status' | 'clock' | 'muted' | 'lines' | 'notes' | 'checks' | 'items' | 'getLevel' | 'toggleMute' | 'hangUp' | 'stopCheck'> & { step?: HuddleStep };
+/** A group's call: who is on it, who is talking and who they are talking to, and their words so far. */
+export type HuddleRoomView = {
+  members: ReadonlyArray<{ id: string; name: string }>;
+  focus: string | undefined;
+  talking: string | null;
+  onFocus: (id: string) => void;
+  self: HuddleSelf | undefined;
+  interim: string;
+  micLevel: () => number;
+};
 
 const STEP_WORDS = { mic: 'Getting your mic…', calling: 'Calling', joining: 'Joining…', starting: 'Almost there…' } as const;
 // Words that stay up at least this long, so a step that finishes at once is read rather than flickered past.
@@ -36,7 +51,7 @@ const ROUTE_ICON: Record<AudioRoute['kind'], string> = {
   speaker: 'speaker.wave.2.fill', phone: 'iphone', bluetooth: 'airpods', headphones: 'headphones', airplay: 'airplayaudio', other: 'speaker.wave.2.fill',
 };
 
-export function HuddleCallView({ call, agentId, agentName }: { call: Call; agentId: string; agentName: string }) {
+export function HuddleCallView({ call, agentId, agentName, group }: { call: Call; agentId: string; agentName: string; group?: HuddleRoomView }) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const [startedOpen, setStartedOpen] = useState(false);
@@ -44,34 +59,50 @@ export function HuddleCallView({ call, agentId, agentName }: { call: Call; agent
   useEffect(() => onAudioRouteChange(setRoute), []);
 
   const live = call.started && call.status !== 'starting' && !call.reconnecting;
-  const target = call.reconnecting ? 'Reconnecting…' : !live ? (call.step === 'calling' ? `Calling ${agentName}…` : STEP_WORDS[call.step]) : call.status === 'thinking' ? 'Thinking…' : call.status === 'speaking' ? agentName : call.muted ? 'Muted' : 'Listening';
+  const speaker = group?.members.find((m) => m.id === group.talking)?.name;
+  const target = call.reconnecting ? 'Reconnecting…' : !live ? (!call.step ? 'Connecting…' : call.step === 'calling' ? `Calling ${agentName}…` : STEP_WORDS[call.step])
+    : call.status === 'thinking' ? 'Thinking…' : call.status === 'speaking' ? (group ? `${speaker ?? 'Someone'} is speaking` : agentName)
+    : call.muted ? 'Muted' : group ? 'Listening. Just talk, no names needed.' : 'Listening';
   const words = useHeldWords(target);
 
   const scroll = useRef<ScrollView>(null);
   // The words and what the agent did, in the order they happened.
-  const rows: Array<{ key: string; kind: 'line'; who: string; text: string } | { key: string; kind: 'note'; text: string }> = [];
+  const rows: Array<{ key: string; kind: 'line'; who: string; text: string; name?: string } | { key: string; kind: 'note'; text: string }> = [];
   call.lines.forEach((l, i) => {
     for (const n of call.notes.filter((n) => n.at === i)) rows.push({ key: n.id, kind: 'note', text: n.text });
-    rows.push({ key: `l${i}`, kind: 'line', who: l.who, text: l.text });
+    rows.push({ key: `l${i}`, kind: 'line', who: l.who, text: l.text, ...(l.speaker ? { name: l.speaker.name } : {}) });
   });
   for (const n of call.notes.filter((n) => n.at >= call.lines.length)) rows.push({ key: n.id, kind: 'note', text: n.text });
+  // A group's own loop hears their words as they come; GPT-Live's arrive with the line.
+  if (group?.interim) rows.push({ key: 'heard', kind: 'line', who: 'you', text: group.interim });
   // The words being said now are large, even with a note after them.
   const lastLine = rows.findLastIndex((row) => row.kind === 'line');
 
   return (
     <View style={{ flex: 1, paddingTop: insets.top + 8, paddingBottom: insets.bottom + 12 }}>
       <View style={{ alignItems: 'center', gap: 2 }}>
-        <Text style={{ ...type.bodyStrong, color: colors.label }}>Huddle with {agentName}</Text>
+        <Text style={{ ...type.bodyStrong, color: colors.label, paddingHorizontal: 20, textAlign: 'center' }} numberOfLines={1}>{group ? 'Group huddle' : `Huddle with ${agentName}`}</Text>
         <Text style={{ ...type.caption, color: colors.secondaryLabel, fontVariant: ['tabular-nums'] }} accessibilityLabel={live ? `${call.clock} left` : undefined}>
           {live ? call.clock : ' '}
         </Text>
       </View>
 
-      <View style={{ alignItems: 'center', marginTop: 12 }}>
-        {/* The desktop's stage (huddle-stage.tsx): it breathes while the call connects, then shows who is talking. */}
-        <HuddleOrb id={agentId} size={ORB} mode={live && call.status !== 'starting' ? call.status : 'connecting'} muted={call.muted} level={call.getLevel} style={{ marginVertical: -20 }} />
-        <Text style={{ ...type.body, marginTop: 4, color: colors.secondaryLabel }} accessibilityLiveRegion="polite">{words}</Text>
-      </View>
+      {group ? (
+        <View style={{ marginTop: 12 }}>
+          <HuddleRoom
+            members={group.members} focus={group.focus} talking={group.talking} onFocus={group.onFocus} self={group.self}
+            status={live ? call.status : 'starting'} started={live} muted={call.muted} interim={group.interim}
+            checking={call.checks.map((c) => c.agentName ?? '')} level={call.getLevel} micLevel={group.micLevel}
+          />
+          <Text style={{ ...type.body, marginTop: 10, color: colors.secondaryLabel, textAlign: 'center', paddingHorizontal: 20 }} accessibilityLiveRegion="polite">{words}</Text>
+        </View>
+      ) : (
+        <View style={{ alignItems: 'center', marginTop: 12 }}>
+          {/* The desktop's stage (huddle-stage.tsx): it breathes while the call connects, then shows who is talking. */}
+          <HuddleOrb id={agentId} size={ORB} mode={live && call.status !== 'starting' ? call.status : 'connecting'} muted={call.muted} level={call.getLevel} style={{ marginVertical: -20 }} />
+          <Text style={{ ...type.body, marginTop: 4, color: colors.secondaryLabel }} accessibilityLiveRegion="polite">{words}</Text>
+        </View>
+      )}
 
       <ScrollView
         ref={scroll}
@@ -101,7 +132,7 @@ export function HuddleCallView({ call, agentId, agentName }: { call: Call; agent
                 opacity: latest ? 1 : Math.max(0.28, 0.7 - back * 0.12),
               }}
             >
-              {r.who === 'you' ? '' : r.who === 'answer' ? '↳ ' : `${agentName}: `}{r.text}
+              {r.who === 'you' ? (group ? 'You: ' : '') : r.who === 'answer' ? '↳ ' : `${r.name ?? agentName}: `}{r.text}
             </Text>
           );
         })}

@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { HuddleSummary, transcriptText, type HuddleLine, type HuddleToolEvent, type HuddleTurnRequest, type HuddleTurnResult } from '@x/shared/dist/huddle.js';
 import { postHuddle } from '@x/spaces-client/dist/huddle-post.js';
 import type { HuddleSpaces } from '@x/spaces-client/dist/huddle-spaces.js';
-import { EXTRACTOR_SYSTEM, MAX_STEPS, TALKER_MAX_TOKENS, emptyRecap, extractorPrompt, pickExtractor, pickFlash, recapOf, talkerTurn } from '@x/spaces-client/dist/huddle-talker.js';
+import { EXTRACTOR_SYSTEM, MAX_STEPS, emptyRecap, extractorPrompt, pickExtractor, pickFlash, recapOf, talkerTurn } from '@x/spaces-client/dist/huddle-talker.js';
 import { huddleTools, type HuddleTool } from '@x/spaces-client/dist/huddle-tools.js';
 import type { SpacesClient } from '@/lib/spaces/client';
 
@@ -104,7 +104,8 @@ export async function huddleTurn(
     const message = await complete(getToken, 'huddle_talker', {
       model,
       messages,
-      max_tokens: TALKER_MAX_TOKENS,
+      // A group's back-and-forth is one turn, so it gets more room (talkerTurn says how much, 2026-12-22).
+      max_tokens: turn.maxTokens,
       // The last step answers in words.
       ...(last ? {} : { tools: specs }),
     }, opts.signal);

@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DEFAULT_VOICE, isBuiltInVoice, type BuiltInVoice } from '@x/spaces-client/dist/huddle-live-gateway.js';
 import { huddleSpacesOf } from '@x/spaces-client/dist/huddle-spaces.js';
 import { liveInstructions } from '@x/spaces-client/dist/huddle-live.js';
+import { MAX_ROOM } from '@x/spaces-client/dist/huddle-room.js';
 
 import { HuddleCallView } from '@/components/huddle/call-view';
 import { HuddleOrb } from '@/components/huddle/orb';
@@ -14,10 +15,11 @@ import { HuddleWrapUpView } from '@/components/huddle/wrap-up-view';
 import { Image } from '@/components/sf-image';
 import { postRecap } from '@/lib/huddle/brain';
 import { dropPrestarted, liveKey, prestartLive } from '@/lib/huddle/live-connection';
-import { liveGateway } from '@/lib/huddle/rowboat-api';
-import { loadHuddleSetup, type HuddleSetup } from '@/lib/huddle/setup';
-import type { HuddleSummary } from '@x/shared/dist/huddle.js';
+import { listenGateway, liveGateway } from '@/lib/huddle/rowboat-api';
+import { groupCall, groupChoices, loadHuddleSetup, toggleGroupMember, type HuddlePick, type HuddleSelf, type HuddleSetup } from '@/lib/huddle/setup';
+import type { HuddleSummary, HuddleTeamMember } from '@x/shared/dist/huddle.js';
 import { useHuddleCall, type HuddleEnded } from '@/lib/huddle/use-huddle-call';
+import { useHuddleGroupCall } from '@/lib/huddle/use-huddle-group-call';
 import type { StartedItem } from '@/lib/huddle/started';
 import { useSpacesAccount } from '@/lib/spaces/account';
 import { SpacesClient } from '@/lib/spaces/client';
@@ -25,7 +27,7 @@ import { friendlyError } from '@/lib/spaces/errors';
 import { useColors } from '@/theme/colors';
 import { type } from '@/theme/type';
 
-import { huddleAudioAvailable } from '../../../modules/huddle-audio';
+import { huddleAudioAvailable, huddleVoiceAvailable } from '../../../modules/huddle-audio';
 import { Bone, Pulse } from '@/components/skeleton';
 
 // A huddle on the phone (2026-12-12, docs/huddles.md "On the phone"): the
@@ -35,6 +37,9 @@ import { Bone, Pulse } from '@/components/skeleton';
 // and the wrap-up shows it with what was handed off until Done (2026-12-21).
 // 2026-12-19: the call's task list and the review went (docs/huddles.md); what
 // is asked for is done in the Space during the call.
+// 2026-12-22 (#1798, docs/huddles.md "A group"): a group of two to five agents, picked on the start
+// screen, on one call on the phone's own speech loop (use-huddle-group-call.ts), never GPT-Live; one
+// recap names them all.
 
 type Step = 'start' | 'call' | 'ending' | 'wrapup';
 // A voice picked by hand is remembered per agent (2026-12-02); picking the default again forgets it.
@@ -51,6 +56,11 @@ export default function HuddleScreen() {
   const [setup, setSetup] = useState<HuddleSetup | null>(null);
   const [setupError, setSetupError] = useState<string | null>(null);
   const [gateway, setGateway] = useState<string | null | undefined>(undefined);
+  const [listenAt, setListenAt] = useState<string | null | undefined>(undefined);
+  // A group: the switch, the agents picked in order, and the call it makes, fixed at Start.
+  const [grouped, setGrouped] = useState(false);
+  const [members, setMembers] = useState<string[]>([]);
+  const [group, setGroup] = useState<{ agent: { id: string; name: string; briefing: string }; team: HuddleTeamMember[] } | null>(null);
   const [agentId, setAgentId] = useState<string | null>(null);
   const [voices, setVoices] = useState<Record<string, BuiltInVoice>>({});
   const [step, setStep] = useState<Step>('start');
@@ -71,6 +81,7 @@ export default function HuddleScreen() {
       })
       .catch((err: unknown) => !cancelled && setSetupError(friendlyError(err)));
     void liveGateway().then((url) => !cancelled && setGateway(url));
+    void listenGateway().then((url) => !cancelled && setListenAt(url));
     void AsyncStorage.getItem(VOICES_KEY).then((raw) => {
       if (!raw || cancelled) return;
       try {
@@ -84,7 +95,11 @@ export default function HuddleScreen() {
     };
   }, [client, space, title, me]);
 
-  const agent = setup ? [...setup.mine, ...setup.shared].find((a) => a.id === agentId) ?? null : null;
+  const chosen = setup ? [...setup.mine, ...setup.shared].find((a) => a.id === agentId) ?? null : null;
+  const choices = useMemo(() => (setup ? groupChoices(setup) : []), [setup]);
+  const picked = useMemo(() => groupCall(members.map((id) => choices.find((a) => a.id === id)).filter((a) => !!a), title ?? 'this space'), [members, choices, title]);
+  // The call's agent: the one picked, or, once a group's call has started, the group as one.
+  const agent: HuddlePick | null = (step !== 'start' && group?.agent) || chosen;
   const voice = (agent && voices[agent.id]) || DEFAULT_VOICE;
   const pickVoice = (v: BuiltInVoice) => {
     if (!agent) return;
@@ -100,12 +115,14 @@ export default function HuddleScreen() {
   const onEnded = useCallback((ended: HuddleEnded) => {
     if (ended.error) Alert.alert('Huddle', ended.error);
     if (!agent || !ended.lines.some((l) => l.who === 'you')) {
+      setGroup(null);
       setStep('start');
       return;
     }
     setStep('ending');
     const items = ended.items ?? [];
     const minutes = Math.max(1, Math.round((Date.now() - callStartRef.current) / 60_000));
+    // A group's recap is the group's: "Huddle with Atlas, Nova and Sparta" names them all (#1724).
     void postRecap(getToken, huddleSpacesOf(client), { spaceId: space, agent: { id: agent.id, name: agent.name }, lines: ended.lines })
       .then((r) => r.summary, (err: unknown) => {
         console.warn('[huddle] no recap posted:', err instanceof Error ? err.message : err);
@@ -139,8 +156,9 @@ export default function HuddleScreen() {
     getTokenRef.current = getToken;
   }, [getToken]);
   useEffect(() => {
-    if (step !== 'start' || !foreground || !canCall || !gateway || !agent || !aheadInstructions) {
-      if (!foreground) dropPrestarted();
+    if (step !== 'start' || !foreground || !canCall || !gateway || !agent || !aheadInstructions || grouped) {
+      // A group takes no call made ahead: one made for a single agent is hung up (the desktop's, #1724).
+      if (!foreground || grouped) dropPrestarted();
       return;
     }
     // A quick run through the agents or voices makes only the one that is settled on.
@@ -148,12 +166,17 @@ export default function HuddleScreen() {
       websocketApiUrl: gateway, getToken: () => getTokenRef.current(), instructions: aheadInstructions, voice: callVoice,
     }), 300);
     return () => clearTimeout(timer);
-  }, [step, foreground, canCall, gateway, agent, aheadInstructions, callVoice]);
+  }, [step, foreground, canCall, gateway, agent, aheadInstructions, callVoice, grouped]);
   useEffect(() => dropPrestarted, []);
 
   const available: true | null | string = !huddleAudioAvailable
     ? 'Update Rowboat to huddle from your phone.'
     : gateway === undefined ? null : gateway === null ? 'Huddles aren’t available right now. Try again in a minute.' : true;
+  // A group needs the phone's own speech loop and Rowboat's speech-to-text, not GPT-Live.
+  const groupAvailable: true | null | string = !huddleVoiceAvailable
+    ? 'Update Rowboat to huddle with a group from your phone.'
+    : listenAt === undefined ? null : listenAt === null ? 'Huddles aren’t available right now. Try again in a minute.' : true;
+  const canGroup = huddleVoiceAvailable && choices.length >= 2;
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
@@ -181,14 +204,37 @@ export default function HuddleScreen() {
               voice={voice}
               defaultVoice={DEFAULT_VOICE}
               onVoice={pickVoice}
-              available={available}
+              available={grouped ? groupAvailable : available}
               onStart={() => {
+                setGroup(grouped ? picked : null);
                 setCallKey((k) => k + 1);
                 setStep('call');
               }}
+              {...(canGroup ? {
+                group: {
+                  on: grouped,
+                  onSwitch: setGrouped,
+                  members,
+                  onToggle: (id: string) => setMembers((now) => toggleGroupMember(now, id, MAX_ROOM)),
+                  ready: !!picked,
+                },
+              } : {})}
             />
           )}
         </>
+      ) : step === 'call' && group && listenAt ? (
+        <GroupCall
+          key={callKey}
+          client={client}
+          orgId={org}
+          getToken={getToken}
+          websocketApiUrl={listenAt}
+          spaceId={space}
+          group={group}
+          self={setup?.self}
+          keyterms={setup?.keyterms ?? []}
+          onEnded={onEnded}
+        />
       ) : step === 'call' && agent && gateway ? (
         <Call
           key={callKey}
@@ -230,6 +276,30 @@ function Call(props: { client: SpacesClient; orgId: string; getToken: (opts?: { 
     onEnded: props.onEnded,
   });
   return <HuddleCallView call={call} agentId={agent.id} agentName={agent.name} />;
+}
+
+function GroupCall(props: { client: SpacesClient; orgId: string; getToken: (opts?: { forceRefresh?: boolean }) => Promise<string>; websocketApiUrl: string; spaceId: string; group: { agent: { id: string; name: string; briefing: string }; team: HuddleTeamMember[] }; self: HuddleSelf | undefined; keyterms: string[]; onEnded: (ended: HuddleEnded) => void }) {
+  const { group } = props;
+  const call = useHuddleGroupCall({
+    client: props.client,
+    orgId: props.orgId,
+    getToken: props.getToken,
+    websocketApiUrl: props.websocketApiUrl,
+    spaceId: props.spaceId,
+    agent: { id: group.agent.id, name: group.agent.name },
+    briefing: group.agent.briefing,
+    team: group.team,
+    keyterms: props.keyterms,
+    onEnded: props.onEnded,
+  });
+  return (
+    <HuddleCallView
+      call={call}
+      agentId={group.agent.id}
+      agentName={group.agent.name}
+      group={{ members: group.team, focus: call.focus, talking: call.talking, onFocus: call.setFocus, self: props.self, interim: call.interim, micLevel: call.getMicLevel }}
+    />
+  );
 }
 
 function Centered({ text }: { text: string }) {
