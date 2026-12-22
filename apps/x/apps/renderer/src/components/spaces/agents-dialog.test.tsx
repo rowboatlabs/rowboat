@@ -1216,7 +1216,9 @@ describe('AgentsDialog', () => {
         expect(within(access).getByText("On Rowboat's trial credit")).toBeInTheDocument()
         expect(within(access).getByText(/\$1\.20 of \$5\.00 used this month/)).toBeInTheDocument()
         expect(within(access).getByRole('progressbar', { name: 'Trial credit used' })).toHaveAttribute('aria-valuenow', '24')
-        fireEvent.click(within(access).getByRole('button', { name: 'Add your API key' }))
+        // Since 2026-12-22 a Hermes signs in to ChatGPT too, so a key is the second way out.
+        expect(within(access).getByRole('button', { name: 'Sign in with ChatGPT' })).toBeInTheDocument()
+        fireEvent.click(within(access).getByRole('button', { name: 'Use an API key' }))
         // Hermes takes three providers; the key never shows; the model is optional.
         fireEvent.change(screen.getByLabelText('Provider'), { target: { value: 'anthropic' } })
         fireEvent.change(screen.getByLabelText('API key'), { target: { value: 'sk-ant-api03-mine-wxyz' } })
@@ -1284,8 +1286,8 @@ describe('AgentsDialog', () => {
         fireEvent.click(screen.getByRole('button', { name: /Jarvis/ }))
         const access = await screen.findByRole('group', { name: 'Model access' })
         expect(within(access).getByText('Trial credit used up')).toBeInTheDocument()
-        expect(within(access).getByText(/Jarvis answers nothing until you add your own API key/)).toBeInTheDocument()
-        expect(within(access).getByRole('button', { name: 'Add your API key' })).toBeEnabled()
+        expect(within(access).getByText(/Jarvis answers nothing until you sign in with ChatGPT or add your own API key/)).toBeInTheDocument()
+        expect(within(access).getByRole('button', { name: 'Use an API key' })).toBeEnabled()
     })
 
     it('Codex offers OpenAI only; Claude Code is on its owner’s key from the start', async () => {
@@ -1346,6 +1348,37 @@ describe('AgentsDialog', () => {
         expect(screen.getByText('Cx answers nothing until you sign in with ChatGPT or add an OpenAI key.')).toBeInTheDocument()
         expect(screen.getByRole('button', { name: 'Sign in with ChatGPT' })).toBeInTheDocument()
         expect(screen.getByRole('button', { name: 'Use an API key' })).toBeInTheDocument()
+        open.mockRestore()
+    }, 15_000)
+
+    // Hermes's ChatGPT sign-in (2026-12-22): the same button on its credits, and signing out goes back to them.
+    it('a billed Hermes on its credits offers Sign in with ChatGPT, and Sign out says it goes back to the credits', async () => {
+        listing = [{ agent: jarvis, keys: [key('k8', 'jv')], hosting: hosting('ready', { funding: 'credits', billed: true }) }]
+        spend = undefined
+        const open = vi.spyOn(window, 'open').mockImplementation(() => null)
+        render(<AgentsDialog org={org} open onOpenChange={vi.fn()} />)
+        fireEvent.click(await screen.findByRole('button', { name: /Jarvis/ }))
+        const access = await screen.findByRole('group', { name: 'Model access' })
+        expect(within(access).getByText(/Sign in with ChatGPT or add your own key and the model is on your plan or provider instead/)).toBeInTheDocument()
+        // Harbor's answers for a billed agent say so.
+        const base = invoke.getMockImplementation()!
+        invoke.mockImplementation(async (channel: string, args: Record<string, string>) => {
+            const answer = await base(channel, args)
+            if (channel !== 'spaces:checkHostingSignIn') return answer
+            listing = listing.map((l) => ({ ...l, hosting: { ...l.hosting!, billed: true } }))
+            return { ...answer, hosting: { ...answer.hosting, billed: true } }
+        })
+        fireEvent.click(within(access).getByRole('button', { name: 'Sign in with ChatGPT' }))
+        await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:startHostingSignIn', { orgId: 'org-1', agentId: 'jv' }))
+        signedIn = true
+        expect(await screen.findByText('Runs on your ChatGPT plan', {}, { timeout: 6000 })).toBeInTheDocument()
+        fireEvent.click(screen.getByRole('button', { name: 'Sign out' }))
+        const dialog = await screen.findByRole('alertdialog')
+        expect(within(dialog).getByText('It goes back to your Rowboat credits.')).toBeInTheDocument()
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Sign out' }))
+        await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:revokeHostingSignIn', { orgId: 'org-1', agentId: 'jv' }))
+        await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Jarvis is signed out of ChatGPT and back on your Rowboat credits'))
+        invoke.mockImplementation(base)
         open.mockRestore()
     }, 15_000)
 
