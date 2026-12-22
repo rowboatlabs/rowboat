@@ -182,8 +182,14 @@ export function useTakeTask(client: SpacesClient, org: string, members: Readonly
   return { take, taking };
 }
 
-/** One task as a row: a space's Tasks screen, and My tasks. `lead` is what the row says before its status (My tasks: "To review"). */
-export function TaskRow({ task, refs, members, first, onOpen, onTake, taking = false, lead, showStatus = false }: {
+/** The space a row across spaces is in (Activity's Tasks, 2026-12-22, #1786): a quiet line over its title, as Activity's own rows say where. */
+function TaskWhere({ where }: { where: string }) {
+  const colors = useColors();
+  return <Text numberOfLines={1} style={{ ...type.caption, color: colors.tertiaryLabel }}>{where}</Text>;
+}
+
+/** One task as a row: a space's Tasks screen, My tasks, and Activity's Tasks. `lead` is what the row says before its status (My tasks: "To review"). */
+export function TaskRow({ task, refs, members, first, onOpen, onTake, taking = false, lead, showStatus = false, where, onStatus }: {
   task: Task;
   refs: readonly TaskRefInfo[];
   members: ReadonlyMap<string, Member>;
@@ -195,6 +201,10 @@ export function TaskRow({ task, refs, members, first, onOpen, onTake, taking = f
   lead?: ReactNode;
   /** My tasks groups by space, so each row says where it stands; a space's Tasks screen groups by status already. */
   showStatus?: boolean;
+  /** The space it is in, where rows from several are listed together. */
+  where?: string;
+  /** Present when the reader may change its status from the row: the pill opens the status menu (Activity's Tasks, #1786). */
+  onStatus?: () => void;
 }) {
   const colors = useColors();
   const over = !taskIsLive(task.status);
@@ -208,12 +218,13 @@ export function TaskRow({ task, refs, members, first, onOpen, onTake, taking = f
     >
       {first ? null : <View style={{ height: 0.5, marginLeft: 14, backgroundColor: colors.separator }} />}
       <View style={{ paddingHorizontal: 14, paddingVertical: 12, gap: 6 }}>
+        {where ? <TaskWhere where={where} /> : null}
         <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
           <Text numberOfLines={2} style={{ flex: 1, ...type.body, fontWeight: '500', color: over ? colors.tertiaryLabel : colors.label, textDecorationLine: task.status === 'cancelled' ? 'line-through' : 'none' }}>
             {task.title}
           </Text>
           {/* "To review" already says where the task stands. */}
-          {lead ?? (showStatus ? <TaskStatusPill status={task.status} /> : null)}
+          {lead ?? (onStatus ? <TaskStatusPill status={task.status} onPress={onStatus} /> : showStatus ? <TaskStatusPill status={task.status} /> : null)}
         </View>
         <TaskHolds task={task} refs={refs} />
         {!showStatus && task.status === 'cancelled' ? <Text style={{ ...type.caption, color: colors.tertiaryLabel }}>Cancelled</Text> : null}
@@ -236,11 +247,13 @@ export function TaskRow({ task, refs, members, first, onOpen, onTake, taking = f
  * the task reached its end (`finishedAt`, `finishedBy`), so a later edit
  * does not move it or rename who finished it.
  */
-export function TaskDoneRow({ task, members, first, onOpen }: {
+export function TaskDoneRow({ task, members, first, onOpen, where }: {
   task: Task;
   members: ReadonlyMap<string, Member>;
   first: boolean;
   onOpen: () => void;
+  /** The space it is in, where rows from several are listed together. */
+  where?: string;
 }) {
   const colors = useColors();
   const cancelled = task.status === 'cancelled';
@@ -267,6 +280,7 @@ export function TaskDoneRow({ task, members, first, onOpen }: {
           tintColor={cancelled ? colors.tertiaryLabel : GREEN}
         />
         <View style={{ flex: 1, gap: 6 }}>
+          {where ? <TaskWhere where={where} /> : null}
           <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
             <Text numberOfLines={2} style={{ flex: 1, ...type.body, fontWeight: '500', color: cancelled ? colors.tertiaryLabel : colors.label, textDecorationLine: cancelled ? 'line-through' : 'none' }}>{task.title}</Text>
             <Text style={{ ...type.caption, color: colors.tertiaryLabel, fontVariant: ['tabular-nums'] }}>{finishedWhen(finishedStamp(task))}</Text>

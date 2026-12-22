@@ -28,13 +28,15 @@ const ios = process.env.EXPO_OS === 'ios';
  * narrow column, then the title, how it repeats, and the faces it is for. A
  * cancelled one is struck through; one that is over is quieter.
  */
-export function AgendaRow({ item, members, past, highlighted, first, onPress }: {
+export function AgendaRow({ item, members, past, highlighted, first, onPress, where }: {
   item: AgendaItem;
   members: ReadonlyMap<string, Member>;
   past: boolean;
   highlighted: boolean;
   first: boolean;
   onPress: () => void;
+  /** The space it is in, on Activity's calendar across spaces (2026-12-22, #1777). */
+  where?: string;
 }) {
   const colors = useColors();
   const { entry, cancelled } = item;
@@ -42,7 +44,7 @@ export function AgendaRow({ item, members, past, highlighted, first, onPress }: 
   const faded = cancelled || past;
   const faces = entry.attendees.slice(0, 3);
   const nameOf = (id: string) => members.get(id)?.displayName ?? 'Someone';
-  const label = [entry.title, cancelled ? 'Cancelled' : undefined, times.top === 'all-day' ? 'All day' : `${times.top}${times.bottom ? ` to ${times.bottom}` : ''}`, entry.recurrence ? 'Repeats' : undefined]
+  const label = [entry.title, where, cancelled ? 'Cancelled' : undefined, times.top === 'all-day' ? 'All day' : `${times.top}${times.bottom ? ` to ${times.bottom}` : ''}`, entry.recurrence ? 'Repeats' : undefined]
     .filter(Boolean)
     .join(', ');
   return (
@@ -73,6 +75,7 @@ export function AgendaRow({ item, members, past, highlighted, first, onPress }: 
           >
             {entry.title}
           </Text>
+          {where ? <Text numberOfLines={1} style={{ ...type.caption, color: colors.tertiaryLabel }}>{where}</Text> : null}
           {cancelled || entry.recurrence || entry.wakesSpaceAgent ? (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
               {cancelled ? (
