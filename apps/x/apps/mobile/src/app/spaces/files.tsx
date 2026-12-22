@@ -11,56 +11,32 @@ import { SpacesClient } from '@/lib/spaces/client';
 import { SpacesLive } from '@x/spaces-client';
 import { friendlyError } from '@/lib/spaces/errors';
 import { FileActionSheet, FolderActionSheet, type SheetFile } from '@/components/file-action-sheet';
-import { saveUpload, type UploadChoice, type UploadClash } from '@/lib/spaces/file-actions';
+import { baseName, joinPath, saveUpload, type UploadChoice, type UploadClash } from '@/lib/spaces/file-actions';
+import { fileCountLabel, folderListing } from '@/lib/spaces/files-browse';
+import { FilesCrumbs, useOpenFilesFolder } from '@/components/files-crumbs';
 import type { Asset } from '@rowboat/spaces-protocol';
 import { useColors } from '@/theme/colors';
 import { SkeletonRows } from '@/components/skeleton';
 
-// A space's files: entries grouped into a collapsible tree on
-// '/' (folders are display only — same shape as the Brain tree). Changesets
-// arriving over the WS refresh the listing.
-// Long-press a folder to rename, move or trash it (2026-11-13); Trash in the
-// header brings deleted files back.
+// A space's files, one folder at a time (2026-12-22, #1744's browse mode,
+// issue #1799): subfolders then files, with a crumb above to climb back up.
+// Opening a folder pushes this screen again with its `folder`, so the native
+// Back goes up the way you came down, as the web's Back does; a link to
+// …/files/<folder> lands here in that folder. Changesets arriving over the WS
+// refresh the listing.
+// Long-press a row, or its ⋯, to rename, move or trash it (2026-11-13; the ⋯
+// mirrors the web rows' menu, #1744). Trash in the header brings deleted
+// files back.
 
 type Entry = Asset;
-
-interface Node {
-  name: string;
-  path: string;
-  kind: 'dir' | 'file';
-  entry?: Entry;
-  children: Node[];
-}
-
-function buildTree(entries: Entry[]): Node[] {
-  const root: Node = { name: '', path: '', kind: 'dir', children: [] };
-  for (const entry of entries) {
-    const parts = entry.path.split('/');
-    let node = root;
-    parts.forEach((part, i) => {
-      const leaf = i === parts.length - 1;
-      let child = node.children.find((c) => c.name === part && c.kind === (leaf ? 'file' : 'dir'));
-      if (!child) {
-        child = { name: part, path: parts.slice(0, i + 1).join('/'), kind: leaf ? 'file' : 'dir', children: [] };
-        if (leaf) child.entry = entry;
-        node.children.push(child);
-      }
-      node = child;
-    });
-  }
-  const sort = (nodes: Node[]): Node[] => {
-    nodes.sort((a, b) => (a.kind !== b.kind ? (a.kind === 'dir' ? -1 : 1) : a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })));
-    nodes.forEach((n) => sort(n.children));
-    return nodes;
-  };
-  return sort(root.children);
-}
 
 export default function SpaceFilesScreen() {
   const colors = useColors();
   const account = useSpacesAccount();
-  const params = useLocalSearchParams<{ org: string; space: string; title: string }>();
+  const params = useLocalSearchParams<{ org: string; space: string; title: string; folder?: string }>();
   const { org, space, title } = params;
+  const folder = params.folder ?? '';
+  const openFolder = useOpenFilesFolder({ org, space, title });
 
   const client = useMemo(
     () => new SpacesClient({ baseUrl: `https://${org}`, token: (opts) => account.getAccessToken(opts) }),
@@ -70,11 +46,11 @@ export default function SpaceFilesScreen() {
   const [entries, setEntries] = useState<Entry[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
-  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const loaded = useRef(false);
 
-  // Upload (2026-10-07): a picked file becomes a space asset at the top
-  // level under its own name — bytes to the blob store, then createAsset.
+  // Upload (2026-10-07): a picked file becomes a space asset under its own
+  // name — bytes to the blob store, then createAsset. It lands in the folder
+  // being browsed (2026-12-22, #1744).
   const [uploading, setUploading] = useState(false);
   const upload = async () => {
     if (uploading) return;
@@ -87,7 +63,7 @@ export default function SpaceFilesScreen() {
       // A name already taken asks Replace / Keep both (2026-11-13, the
       // desktop's file-conflict.tsx); the bytes upload once, after the choice.
       const saved = await saveUpload(client, space, {
-        path: name,
+        path: joinPath(folder, name),
         reason: 'Uploaded from the phone',
         ask: askUploadClash,
         getBlob: async () => {
@@ -134,56 +110,50 @@ export default function SpaceFilesScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- one socket per screen
   }, [org, space]);
 
-  const tree = useMemo(() => buildTree(entries ?? []), [entries]);
+  const listing = useMemo(() => folderListing(entries ?? [], folder), [entries, folder]);
   const [sheetFile, setSheetFile] = useState<SheetFile | null>(null);
   const [sheetFolder, setSheetFolder] = useState<string | null>(null);
 
-  const open = (node: Node) => {
+  const openFile = (entry: Entry) => {
     if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
-    if (!node.entry) return;
-    router.push({ pathname: '/spaces/file', params: { org, space, assetId: node.entry.id, path: node.path, title: node.name, mime: node.entry.blob?.mime ?? '' } });
+    // inFiles: the file shows the crumb back into Files (#1744's file mode, …/a/<id>/files).
+    router.push({ pathname: '/spaces/file', params: { org, space, assetId: entry.id, path: entry.path, title: baseName(entry.path), mime: entry.blob?.mime ?? '', inFiles: '1', ...(title ? { spaceTitle: title } : {}) } });
+  };
+  const fileActions = (entry: Entry) => setSheetFile({ assetId: entry.id, name: baseName(entry.path), path: entry.path, version: entry.version });
+  const longPress = (run: () => void) => () => {
+    if (process.env.EXPO_OS === 'ios') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    run();
   };
 
-  const toggle = (path: string) => {
-    setCollapsed((prev) => {
-      const next = new Set(prev);
-      if (next.has(path)) next.delete(path);
-      else next.add(path);
-      return next;
-    });
-  };
+  const row = (key: string, props: { icon: string; name: string; detail?: string; folder?: boolean; onPress: () => void; onActions: () => void }) => (
+    <Pressable
+      key={key}
+      onPress={props.onPress}
+      onLongPress={longPress(props.onActions)}
+      style={({ pressed }) => ({
+        flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48,
+        paddingLeft: 16, paddingRight: 8,
+        backgroundColor: pressed ? colors.secondaryBackground : 'transparent',
+      })}
+    >
+      <Image source={props.icon} style={{ width: 20, height: 20 }} contentFit="contain" tintColor={props.folder ? colors.label : colors.secondaryLabel} />
+      <Text numberOfLines={1} style={{ flexShrink: 1, fontSize: 16, color: colors.label, fontWeight: props.folder ? '600' : '400' }}>{props.name}</Text>
+      {props.detail ? <Text style={{ fontSize: 13, color: colors.tertiaryLabel }}>{props.detail}</Text> : null}
+      <View style={{ flex: 1 }} />
+      <Pressable hitSlop={8} accessibilityLabel={`Actions for ${props.name}`} onPress={props.onActions} style={{ padding: 8 }}>
+        <Image source="sf:ellipsis" style={{ width: 16, height: 16 }} contentFit="contain" tintColor={colors.tertiaryLabel} />
+      </Pressable>
+      {/* A file keeps the chevron's width, so every row's ⋯ lines up. */}
+      {props.folder ? <Image source="sf:chevron.right" style={{ width: 8, height: 13 }} contentFit="contain" tintColor={colors.tertiaryLabel} /> : <View style={{ width: 8 }} />}
+    </Pressable>
+  );
 
-  const renderNodes = (nodes: Node[], depth: number): React.ReactNode =>
-    nodes.map((node) => (
-      <View key={`${node.kind}:${node.path}`}>
-        <Pressable
-          onPress={() => (node.kind === 'dir' ? toggle(node.path) : open(node))}
-          // Long-press a file: send it in the chat, copy or share its link (2026-10-28);
-          // rename, history, Trash (2026-11-13). A folder: rename or Trash.
-          onLongPress={() => {
-            if (node.kind === 'file' && !node.entry) return;
-            if (process.env.EXPO_OS === 'ios') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-            if (node.kind === 'dir') setSheetFolder(node.path);
-            else setSheetFile({ assetId: node.entry!.id, name: node.name, path: node.path, version: node.entry!.version });
-          }}
-          style={({ pressed }) => ({
-            flexDirection: 'row', alignItems: 'center', gap: 8,
-            paddingVertical: 10, paddingRight: 16, paddingLeft: 16 + depth * 18,
-            backgroundColor: pressed ? colors.secondaryBackground : 'transparent',
-          })}
-        >
-          <Image
-            source={node.kind === 'dir' ? (collapsed.has(node.path) ? 'sf:chevron.right' : 'sf:chevron.down') : fileIcon(node)}
-            style={{ width: node.kind === 'dir' ? 12 : 16, height: node.kind === 'dir' ? 12 : 16 }}
-            tintColor={node.kind === 'dir' ? colors.tertiaryLabel : colors.secondaryLabel}
-          />
-          <Text numberOfLines={1} style={{ flex: 1, fontSize: 16, color: colors.label, fontWeight: node.kind === 'dir' ? '600' : '400' }}>
-            {node.name}
-          </Text>
-        </Pressable>
-        {node.kind === 'dir' && !collapsed.has(node.path) ? renderNodes(node.children, depth + 1) : null}
-      </View>
-    ));
+  const groupHeader = (label: string, count: number) => (
+    <Text style={{ fontSize: 13, fontWeight: '600', color: colors.secondaryLabel, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 4 }}>
+      {label} <Text style={{ fontWeight: '400', color: colors.tertiaryLabel }}>{count}</Text>
+    </Text>
+  );
+  const both = listing.folders.length > 0 && listing.files.length > 0;
 
   return (
     <ScrollView
@@ -202,7 +172,7 @@ export default function SpaceFilesScreen() {
     >
       <Stack.Screen
         options={{
-          title: title ? `${title} files` : 'Files',
+          title: folder ? baseName(folder) : title ? `${title} files` : 'Files',
           headerRight: () => (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 18 }}>
               <Pressable hitSlop={10} accessibilityLabel="Trash" onPress={() => router.push({ pathname: '/spaces/file-trash', params: { org, space } })}>
@@ -217,9 +187,22 @@ export default function SpaceFilesScreen() {
       />
       {error ? <Text style={{ fontSize: 13, color: colors.destructive, paddingHorizontal: 16, paddingBottom: 8 }}>{error}</Text> : null}
       {entries === null && !error ? <SkeletonRows count={8} subtitle card={false} /> : null}
-      {entries !== null ? renderNodes(tree, 0) : null}
-      {entries?.length === 0 ? (
-        <Text style={{ textAlign: 'center', marginTop: 48, fontSize: 14, color: colors.tertiaryLabel }}>No files yet.</Text>
+      <FilesCrumbs folder={folder} onOpen={openFolder} />
+      {entries !== null ? (
+        <>
+          {both ? groupHeader('Folders', listing.folders.length) : null}
+          {listing.folders.map((f) =>
+            row(`dir:${f.path}`, { icon: 'sf:folder', name: f.name, detail: fileCountLabel(f.fileCount), folder: true, onPress: () => {
+              if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
+              openFolder(f.path);
+            }, onActions: () => setSheetFolder(f.path) }),
+          )}
+          {both ? groupHeader('Files', listing.files.length) : null}
+          {listing.files.map((e) => row(`file:${e.id}`, { icon: fileIcon(e), name: baseName(e.path), onPress: () => openFile(e), onActions: () => fileActions(e) }))}
+        </>
+      ) : null}
+      {entries !== null && listing.folders.length === 0 && listing.files.length === 0 ? (
+        <Text style={{ textAlign: 'center', marginTop: 48, fontSize: 14, color: colors.tertiaryLabel }}>{folder ? 'This folder is empty.' : 'No files yet.'}</Text>
       ) : null}
       <FileActionSheet file={sheetFile} client={client} org={org} space={space} spaceName={title} onClose={() => setSheetFile(null)} onDeleted={() => void refresh()} />
       <FolderActionSheet folder={sheetFolder} entries={entries ?? []} client={client} org={org} space={space} onClose={() => setSheetFolder(null)} onChanged={() => void refresh()} />
@@ -243,10 +226,10 @@ function askUploadClash(clash: UploadClash): Promise<UploadChoice> {
   });
 }
 
-function fileIcon(node: Node): string {
-  const mime = node.entry?.blob?.mime ?? '';
+function fileIcon(entry: Entry): string {
+  const mime = entry.blob?.mime ?? '';
   if (mime.startsWith('image/')) return 'sf:photo';
-  if (node.name.endsWith('.md')) return 'sf:doc.text';
+  if (entry.path.endsWith('.md')) return 'sf:doc.text';
   if (mime) return 'sf:doc';
   return 'sf:doc.text';
 }

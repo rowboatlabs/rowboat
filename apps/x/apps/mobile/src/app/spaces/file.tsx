@@ -14,6 +14,8 @@ import { SpacesClient } from '@/lib/spaces/client';
 import { friendlyError } from '@/lib/spaces/errors';
 import { isVideoName } from '@/lib/spaces/open-blob';
 import { FileActionSheet } from '@/components/file-action-sheet';
+import { FilesCrumbs, useOpenFilesFolder } from '@/components/files-crumbs';
+import { parentFolder } from '@/lib/spaces/file-actions';
 import { documentToRenderable } from '@/lib/note-markdown';
 import { SpacesLive } from '@x/spaces-client';
 import { useColors } from '@/theme/colors';
@@ -28,6 +30,9 @@ import { SkeletonLines } from '@/components/skeleton';
 // conflict (then nothing is saved and the user can reload).
 // The header's sheet also renames, opens the history, and trashes (2026-11-13);
 // a rename or a restore arrives as a change on this id and reloads it.
+// Opened from Files (`inFiles`, 2026-12-22, #1744's file mode at
+// …/a/<id>/files), the crumb of its folder sits above it; a part goes back to
+// browsing that folder. The web's tree sidebar has no room on a phone.
 const PLAIN_TEXT_EXTENSIONS = new Set([
   'json', 'jsonl', 'csv', 'tsv', 'yaml', 'yml', 'toml', 'xml', 'html', 'css', 'log', 'env', 'ini', 'sql', 'sh',
   'js', 'jsx', 'ts', 'tsx', 'mjs', 'cjs', 'py', 'rb', 'go', 'rs', 'java', 'kt', 'swift', 'c', 'h', 'cpp', 'cs', 'php',
@@ -39,8 +44,9 @@ export default function SpaceFileScreen() {
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
-  const params = useLocalSearchParams<{ org: string; space: string; assetId: string; path: string; title: string; mime: string }>();
+  const params = useLocalSearchParams<{ org: string; space: string; assetId: string; path: string; title: string; mime: string; inFiles?: string; spaceTitle?: string }>();
   const { org, space, assetId } = params;
+  const openFolder = useOpenFilesFolder({ org, space, title: params.spaceTitle });
 
   const client = useMemo(
     () => new SpacesClient({ baseUrl: `https://${org}`, token: (opts) => account.getAccessToken(opts) }),
@@ -211,6 +217,11 @@ export default function SpaceFileScreen() {
   return (
     <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ flex: 1, backgroundColor: colors.background }} contentContainerStyle={{ padding: 16, paddingBottom: 48 }}>
       {header}
+      {params.inFiles === '1' && path ? (
+        <View style={{ marginHorizontal: -16, marginTop: -8, marginBottom: 8 }}>
+          <FilesCrumbs folder={parentFolder(path)} onOpen={openFolder} current={false} />
+        </View>
+      ) : null}
       {error ? <Text style={{ fontSize: 13, color: colors.destructive }}>{error}</Text> : null}
       {content === null && imageUri === null && videoHash === null && !error ? <SkeletonLines title lines={10} /> : null}
       {imageUri ? (
