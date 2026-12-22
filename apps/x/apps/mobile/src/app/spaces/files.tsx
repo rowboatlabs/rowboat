@@ -143,7 +143,8 @@ export default function SpaceFilesScreen() {
       <Pressable hitSlop={8} accessibilityLabel={`Actions for ${props.name}`} onPress={props.onActions} style={{ padding: 8 }}>
         <Image source="sf:ellipsis" style={{ width: 16, height: 16 }} contentFit="contain" tintColor={colors.tertiaryLabel} />
       </Pressable>
-      {props.folder ? <Image source="sf:chevron.right" style={{ width: 8, height: 13 }} contentFit="contain" tintColor={colors.tertiaryLabel} /> : null}
+      {/* A file keeps the chevron's width, so every row's ⋯ lines up. */}
+      {props.folder ? <Image source="sf:chevron.right" style={{ width: 8, height: 13 }} contentFit="contain" tintColor={colors.tertiaryLabel} /> : <View style={{ width: 8 }} />}
     </Pressable>
   );
 
