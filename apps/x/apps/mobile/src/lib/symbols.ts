@@ -78,6 +78,7 @@ export const MATERIAL_FOR_SF: Record<string, AndroidSymbol> = {
   'person.badge.minus': 'person_remove',
   'person.badge.plus': 'person_add',
   photo: 'image',
+  'photo.badge.plus': 'add_photo_alternate',
   'play.circle.fill': 'play_circle',
   plus: 'add',
   // A space's connections (2026-12-12, #1465).
@@ -96,6 +97,7 @@ export const MATERIAL_FOR_SF: Record<string, AndroidSymbol> = {
   sailboat: 'sailing',
   sparkles: 'auto_awesome',
   square: 'check_box_outline_blank',
+  'square.and.arrow.down': 'download',
   'square.and.arrow.up': 'upload',
   'square.and.pencil': 'edit_square',
   'stop.fill': 'stop',

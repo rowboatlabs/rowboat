@@ -119,7 +119,7 @@ export default function SpaceFilesScreen() {
     // inFiles: the file shows the crumb back into Files (#1744's file mode, …/a/<id>/files).
     router.push({ pathname: '/spaces/file', params: { org, space, assetId: entry.id, path: entry.path, title: baseName(entry.path), mime: entry.blob?.mime ?? '', inFiles: '1', ...(title ? { spaceTitle: title } : {}) } });
   };
-  const fileActions = (entry: Entry) => setSheetFile({ assetId: entry.id, name: baseName(entry.path), path: entry.path, version: entry.version });
+  const fileActions = (entry: Entry) => setSheetFile({ assetId: entry.id, name: baseName(entry.path), path: entry.path, version: entry.version, mime: entry.blob?.mime });
   const longPress = (run: () => void) => () => {
     if (process.env.EXPO_OS === 'ios') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     run();

@@ -43,11 +43,12 @@ import { AgentOptionsCaret, AgentOptionsChip } from '@/components/agent-options'
 import { agentOptionsFor, lastUsed, mentionedIds, usualSettings, useAgentOffers, type OptionValues } from '@/lib/spaces/agent-options';
 import { setActiveSpace } from '@/lib/push';
 import { enterView } from '@/lib/spaces/notify-banner';
-import { useSpacesAccount } from '@/lib/spaces/account';
+import { useSpacesAccount, useSpacesToken } from '@/lib/spaces/account';
 import { AgentOrb, AuthedImage, useShowsOrb } from '@/components/avatar';
 import { StatusBanner } from '@/components/status-banner';
-import { friendlyError, isNetworkError } from '@/lib/spaces/errors';
-import { blobLinkName, isVideoName, openBlobFile } from '@/lib/spaces/open-blob';
+import { isNetworkError } from '@/lib/spaces/errors';
+import { blobLinkName, downloadBlob, isVideoName, shareFile } from '@/lib/spaces/open-blob';
+import { DownloadPill, useDownload } from '@/components/download-progress';
 import { secretReaders, secretsPayload, withPendingSecrets } from '@/lib/spaces/message-secrets';
 import { foldLive, lastConfirmedOffset, pendingMessage, postMessageReliably, settlePending, withoutPending } from '@/lib/spaces/send';
 import { PIN_EMOJI } from '@/lib/spaces/pins';
@@ -667,9 +668,11 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
 
   // A tapped attachment: this org's videos play in the app; other files
   // download with the bearer and open in the share sheet (Quick Look, Save to
-  // Files); other hosts go to the browser.
-  // A ref, not state: as state it renewed this callback, and every row, when a file opened (2026-12-20, #1449).
-  const openingFile = useRef(false);
+  // Files); other hosts go to the browser. The download is native, with a
+  // progress pill (2026-12-22, open-blob.ts).
+  const getToken = useSpacesToken();
+  const attachment = useDownload();
+  const runDownload = attachment.run;
   const openBlobLink = useCallback(
     (link: { host: string; spaceId: string; hash: string; url: string }) => {
       if (!onServer(link.host, org)) {
@@ -681,15 +684,13 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
         router.push({ pathname: '/spaces/video', params: { org, space: link.spaceId, hash: link.hash, name } });
         return;
       }
-      if (openingFile.current) return;
-      openingFile.current = true;
-      openBlobFile(client, link.spaceId, link.hash, name)
-        .catch((err) => Alert.alert("Couldn't open the file", friendlyError(err, "You're offline. Try again when you're back online.")))
-        .finally(() => {
-          openingFile.current = false;
-        });
+      void runDownload(
+        async (onProgress) => downloadBlob(org, link.spaceId, link.hash, name, await getToken(), onProgress),
+        (file) => shareFile(file, undefined, file.name),
+        "Couldn't open the file",
+      );
     },
-    [client, org],
+    [org, getToken, runDownload],
   );
 
   // A file link in a message: this org's files open in the file screen (by
@@ -1378,6 +1379,7 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
         topic={topic ?? null}
         onChange={applyChange}
       />
+      <DownloadPill progress={attachment.progress} />
     </KeyboardAvoidingView>
   );
 }

@@ -39,7 +39,8 @@
       },
       "blockedPermissions": [
         "android.permission.RECORD_AUDIO",
-        "android.permission.SYSTEM_ALERT_WINDOW"
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.READ_MEDIA_VISUAL_USER_SELECTED"
       ],
       "predictiveBackGestureEnabled": false
     },
@@ -67,6 +68,14 @@
         }
       ],
       "expo-sharing",
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "Rowboat uses your photos to share them in a space.",
+          "savePhotosPermission": "Rowboat saves pictures and videos from your spaces to Photos when you ask it to.",
+          "granularPermissions": []
+        }
+      ],
       [
         "expo-build-properties",
         {

@@ -1,3 +1,5 @@
+import * as Crypto from 'expo-crypto';
+import * as Haptics from 'expo-haptics';
 import { Image } from '@/components/sf-image';
 import { useEffect, useRef, useState } from 'react';
 import { Linking, Modal, Pressable, ScrollView, StatusBar, Text, View, useWindowDimensions } from 'react-native';
@@ -7,6 +9,9 @@ import { onServer } from '@rowboat/spaces-protocol';
 
 import { useSpacesAccount } from '@/lib/spaces/account';
 import { indexAfterRemove } from '@/lib/spaces/draft-gallery';
+import { blobLinkName, safeFileName, saveActions } from '@/lib/spaces/file-download';
+import { downloadUrl, saveToPhotos, shareFile } from '@/lib/spaces/open-blob';
+import { DownloadPill, useDownload } from '@/components/download-progress';
 import { dark, useColors } from '@/theme/colors';
 
 // Message bodies reference uploads as canonical wire links
@@ -99,7 +104,11 @@ export function SpaceBlobImage({ src, org }: { src: string; org: string }) {
           recyclingKey={link.hash}
         />
       </Pressable>
-      <ImageViewer visible={open} images={[{ key: link.hash, source }]} onClose={() => setOpen(false)} />
+      <ImageViewer
+        visible={open}
+        images={[{ key: link.hash, source, save: { url: source.uri, headers: source.headers, folder: ['blobs', link.hash], name: blobLinkName(src, 'image.jpg') } }]}
+        onClose={() => setOpen(false)}
+      />
     </>
   );
 }
@@ -152,18 +161,38 @@ function ExternalImage({ src }: { src: string }) {
           onError={() => setFailed(true)}
         />
       </Pressable>
-      <ImageViewer visible={open} images={[{ key: src, source: { uri: src } }]} onClose={() => setOpen(false)} />
+      <ImageViewer visible={open} images={[{ key: src, source: { uri: src }, save: { url: src, name: externalImageName(src) } }]} onClose={() => setOpen(false)} />
     </View>
   );
 }
 
+/** The last part of the URL's path, or a name Photos reads as a picture. */
+function externalImageName(src: string): string {
+  try {
+    const last = decodeURIComponent(new URL(src).pathname.split('/').pop() ?? '');
+    return /\.[a-z0-9]+$/i.test(last) ? safeFileName(last) : 'image.jpg';
+  } catch {
+    return 'image.jpg';
+  }
+}
+
 type ViewerSource = { uri: string; headers?: Record<string, string> };
+/**
+ * Where the viewer downloads an image from to save it. `folder` names the
+ * bytes in the cache (a blob's hash); an image hosted elsewhere is keyed by
+ * its URL's hash when absent.
+ */
+export type ViewerSave = { url: string; headers?: Record<string, string>; folder?: string[]; name: string };
+type ViewerImage = { key: string; source: ViewerSource; save?: ViewerSave };
 
 // Full-screen viewer: black ground, pinch-to-zoom (the native scroll view's
 // zoom), tap or × to close — the Photos/iMessage lightbox. Given several
 // images it pages between them with a swipe and counts "2 of 3" at the top;
 // given onRemove it carries "Remove from message" along the bottom, for the
 // composer's draft (2026-12-12, the phone's half of desktop PR #1631).
+// An image given `save` carries Download and Save to Photos along the bottom
+// (2026-12-22, "can't download files on the mobile app"): a picture in a
+// message could be looked at but never kept.
 export function ImageViewer({
   visible,
   images,
@@ -172,7 +201,7 @@ export function ImageViewer({
   onClose,
 }: {
   visible: boolean;
-  images: readonly { key: string; source: ViewerSource }[];
+  images: readonly ViewerImage[];
   initialIndex?: number;
   /** Take the image at this index out; the viewer moves to its neighbour, or closes when none are left. */
   onRemove?: (index: number) => void;
@@ -193,7 +222,7 @@ function Gallery({
   onRemove,
   onClose,
 }: {
-  images: readonly { key: string; source: ViewerSource }[];
+  images: readonly ViewerImage[];
   initialIndex: number;
   onRemove?: (index: number) => void;
   onClose: () => void;
@@ -208,6 +237,23 @@ function Gallery({
   useEffect(() => {
     pager.current?.scrollTo({ x: at * width, animated: false });
   }, [images.length, at, width]);
+
+  const saving = useDownload();
+  const [saved, setSaved] = useState<string | null>(null);
+  const current = images[at];
+  const fetchImage = async (onProgress: (fraction: number | null) => void) => {
+    const save = current?.save;
+    if (!save) throw new Error('This image can’t be saved.');
+    const folder = save.folder ?? ['links', await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, save.url)];
+    return downloadUrl({ url: save.url, headers: save.headers, folder, name: save.name, onProgress });
+  };
+  const download = () => void saving.run(fetchImage, (file) => shareFile(file, undefined, file.name), 'Couldn’t download the image');
+  const savePhotos = () =>
+    void saving.run(fetchImage, async (file) => {
+      await saveToPhotos(file);
+      if (process.env.EXPO_OS === 'ios') void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      setSaved(current?.key ?? null);
+    }, 'Couldn’t save to Photos');
 
   const remove = () => {
     if (!onRemove) return;
@@ -266,6 +312,32 @@ function Gallery({
       >
         <Image source="sf:xmark" style={{ width: 14, height: 14 }} tintColor="#fff" />
       </Pressable>
+      {current?.save && !onRemove ? (
+        <View style={{ position: 'absolute', left: 0, right: 0, bottom: insets.bottom + 12, flexDirection: 'row', justifyContent: 'center', gap: 12 }}>
+          {[
+            { label: 'Download', icon: 'sf:square.and.arrow.down', onPress: download },
+            ...(saveActions(current.save.name, undefined, process.env.EXPO_OS).includes('photos')
+              ? [{ label: saved === current.key ? 'Saved to Photos' : 'Save to Photos', icon: saved === current.key ? 'sf:checkmark' : 'sf:photo.badge.plus', onPress: savePhotos }]
+              : []),
+          ].map((b) => (
+            <Pressable
+              key={b.label}
+              onPress={b.onPress}
+              disabled={saving.active}
+              accessibilityRole="button"
+              style={({ pressed }) => ({
+                flexDirection: 'row', alignItems: 'center', gap: 8, height: 44, paddingHorizontal: 18, borderRadius: 22,
+                backgroundColor: pressed ? 'rgba(255,255,255,0.28)' : 'rgba(255,255,255,0.18)',
+                opacity: saving.active ? 0.5 : 1,
+              })}
+            >
+              <Image source={b.icon} style={{ width: 16, height: 17 }} contentFit="contain" tintColor="#fff" />
+              <Text style={{ fontSize: 16, fontWeight: '600', color: '#fff' }}>{b.label}</Text>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
+      <DownloadPill progress={saving.progress} dark />
       {onRemove ? (
         <View style={{ position: 'absolute', left: 0, right: 0, bottom: insets.bottom + 12, alignItems: 'center' }}>
           <Pressable
