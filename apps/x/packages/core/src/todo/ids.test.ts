@@ -173,7 +173,7 @@ describe('todo.md with ids on disk', () => {
         expect(isItemId(item.key)).toBe(true);
         const sub = await todos.addSubItem(item.key, 'find number snooze:2026-12-21');
         expect(sub).toMatchObject({ text: 'find number', snoozeUntil: '2026-12-21' });
-        expect((await fs.readFile(todoPath(), 'utf8')).trimStart()).toBe(
+        expect(await fs.readFile(todoPath(), 'utf8')).toBe(
             `- [ ] call Sam due:2026-12-22 !1 <!-- id:${item.key} -->\n  - [ ] find number snooze:2026-12-21 <!-- id:${sub!.key} -->\n`,
         );
     });
@@ -185,7 +185,7 @@ describe('todo.md with ids on disk', () => {
         const [entry] = await todos.listArchived(30, new Date(2026, 11, 21));
         expect(entry.item).toMatchObject({ key: 'tabc12345', due: '2026-12-30' });
         expect(await todos.restoreItem(entry.month, entry.blockIndex, entry.item.key)).toBe(true);
-        expect((await fs.readFile(todoPath(), 'utf8')).trimStart()).toBe('- [ ] keep me due:2026-12-30 <!-- id:tabc12345 -->\n');
+        expect(await fs.readFile(todoPath(), 'utf8')).toBe('- [ ] keep me due:2026-12-30 <!-- id:tabc12345 -->\n');
     });
 
     it('gives a pre-id archived item an id on restore, with its thread', async () => {

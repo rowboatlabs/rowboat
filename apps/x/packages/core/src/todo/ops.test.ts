@@ -98,6 +98,23 @@ describe('toggleItem', () => {
     });
 });
 
+describe('appending (2026-12-22)', () => {
+    it('adds an item right after the last line, with no blank line above it', async () => {
+        await fs.writeFile(todoPath(), '- [ ] first <!-- id:tfirst001 -->\n');
+        const { addItem } = await ops();
+        const item = await addItem('second');
+        expect(await disk()).toBe(`- [ ] first <!-- id:tfirst001 -->\n- [ ] second <!-- id:${item.key} -->\n`);
+    });
+
+    it('restores a dismissed item to the end with no blank line above it', async () => {
+        const { dismissItem, listArchived, restoreItem } = await ops();
+        await dismissItem('tcall0001', new Date(2026, 11, 22));
+        const [entry] = await listArchived(30, new Date(2026, 11, 22));
+        expect(await restoreItem(entry.month, entry.blockIndex, 'tcall0001')).toBe(true);
+        expect((await disk()).endsWith('- [ ] tidy desk <!-- id:ttidy0001 -->\n- [ ] call Sam due:2026-12-22 !1 <!-- id:tcall0001 -->\n')).toBe(true);
+    });
+});
+
 describe('removeItem', () => {
     it('removes a step, or a parent with its steps and receipts', async () => {
         const { removeItem } = await ops();
