@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises';
+import nodeFs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -77,6 +78,21 @@ describe('knowledge search', () => {
 
     it('treats a query starting with "-" as text, not a grep option', async () => {
         expect(await run('-rf')).toEqual(['Flags']);
+    });
+
+    it('keeps a title result when the file disappears before preview loading', async () => {
+        await note('Notes/Vanishing.md', 'body');
+        const { search } = await import('./search.js');
+        const missing = path.join(root, 'missing.md');
+        const open = nodeFs.createReadStream;
+        const reader = vi.spyOn(nodeFs, 'createReadStream').mockImplementationOnce(() => open(missing));
+        try {
+            const { results } = await search('Vanishing', 1, ['knowledge']);
+            expect(results).toMatchObject([{ title: 'Vanishing', preview: '' }]);
+            expect(reader).toHaveBeenCalled();
+        } finally {
+            reader.mockRestore();
+        }
     });
 
     it('respects the limit', async () => {
