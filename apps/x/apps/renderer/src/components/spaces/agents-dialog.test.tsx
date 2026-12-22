@@ -600,100 +600,29 @@ describe('AgentsDialog', () => {
         expect(invoke).toHaveBeenCalledWith('spaces:openDirect', { orgId: 'org-1', memberId: 'new' }) // your DM with it, ticked by default
     })
 
-    it('adds a Conductor agent: Claude Code with the Conductor key, then the repo files that give it Spaces', async () => {
-        render(<AgentsDialog org={org} open onOpenChange={vi.fn()} />)
-        await screen.findByText('Hermes')
-        await newAgent('Claude Code', 'Conductor')
-        expect(screen.queryByRole('radiogroup', { name: 'Coding agent' })).toBeNull() // one coding agent: no choice
-        expect(screen.getByLabelText('Agent name')).toHaveValue('Claude')
-        expect(screen.getByText(/needs a Claude key or subscription under Settings → Agents/)).toBeInTheDocument()
-        fireEvent.change(screen.getByLabelText('Conductor API key'), { target: { value: 'cnd_live_ab12' } })
-        fireEvent.click(screen.getByRole('button', { name: 'Add agent' }))
-        await screen.findByRole('heading', { name: 'Connect Claude' })
-        expect(invoke).toHaveBeenCalledWith('spaces:addAgent', { orgId: 'org-1', displayName: 'Claude', kind: 'claude-code', connection: 'conductor', credential: 'cnd_live_ab12' })
-        // Nothing secret by hand: the .mcp.json reads the variables Rowboat sets in each workspace.
-        expect(screen.getByText('.mcp.json')).toBeInTheDocument()
-        expect(screen.getByText(/"Authorization": "Bearer \$\{ROWBOAT_AGENT_KEY\}"/)).toBeInTheDocument()
-        expect(screen.queryByText(NEW_KEY)).toBeNull()
-    })
-
     it('adds the new agent to every space by default, minus the ones unticked, then offers the rest from its setup', async () => {
         const withSpaces = { ...org, spaces: [{ id: 'S-payments', name: 'payments', kind: 'shared' }, { id: 'S-design', name: 'design', kind: 'shared' }] } as unknown as OrgWithSpaces
         render(<AgentsDialog org={withSpaces} open onOpenChange={vi.fn()} />)
         await screen.findByText('Hermes')
-        await newAgent('Claude Code', 'Conductor')
+        await newAgent('Claude Code', 'Replicas')
         const picker = screen.getByRole('list', { name: 'Add it to' })
         expect(within(picker).getAllByRole('checkbox').map((c) => c.getAttribute('aria-label'))).toEqual(['Direct message', '#payments', '#design'])
         expect(within(picker).getAllByRole('checkbox').map((c) => c.getAttribute('aria-checked'))).toEqual(['true', 'true', 'true'])
         fireEvent.click(within(picker).getByRole('checkbox', { name: '#design' }))
         fireEvent.click(within(picker).getByRole('checkbox', { name: 'Direct message' }))
-        fireEvent.change(screen.getByLabelText('Conductor API key'), { target: { value: 'cnd_live_ab12' } })
+        fireEvent.change(screen.getByLabelText('Replicas API key'), { target: { value: 'rpl_live_ab12' } })
         fireEvent.click(screen.getByRole('button', { name: 'Add agent' }))
-        await screen.findByRole('heading', { name: 'Connect Claude' })
+        await screen.findByRole('heading', { name: 'Connect Claude Code' })
         expect(invoke).toHaveBeenCalledWith('spaces:addMembers', { orgId: 'org-1', spaceId: 'S-payments', memberIds: ['new'] })
         expect(invoke).not.toHaveBeenCalledWith('spaces:addMembers', expect.objectContaining({ spaceId: 'S-design' }))
         expect(invoke).not.toHaveBeenCalledWith('spaces:openDirect', expect.anything())
         // The setup's last step shows where it is, and adds it to the rest.
         const spacesList = screen.getByRole('list', { name: 'Spaces' })
         expect(await within(spacesList).findByText('Added')).toBeInTheDocument()
-        const add = within(spacesList).getByRole('button', { name: 'Add Claude to #design' })
+        const add = within(spacesList).getByRole('button', { name: 'Add Claude Code to #design' })
         await waitFor(() => expect(add).toBeEnabled())
         fireEvent.click(add)
         await waitFor(() => expect(within(spacesList).getAllByText('Added')).toHaveLength(2))
-    })
-
-    it('adds an Agent37 agent as one of the instances its key reaches; the instance decides the kind', async () => {
-        render(<AgentsDialog org={org} open onOpenChange={vi.fn()} />)
-        await screen.findByText('Hermes')
-        await newAgent('Hermes', 'Agent37')
-        // No kind to pick: the instance runs one.
-        expect(screen.queryByRole('radiogroup', { name: 'Agent' })).toBeNull()
-        expect(screen.getByRole('button', { name: 'Find instances' })).toBeDisabled()
-
-        fireEvent.change(screen.getByLabelText('Agent37 API key'), { target: { value: 'sk_live_bad' } })
-        fireEvent.click(screen.getByRole('button', { name: 'Find instances' }))
-        expect(await screen.findByRole('alert')).toHaveTextContent('Agent37 did not accept this key')
-
-        fireEvent.change(screen.getByLabelText('Agent37 API key'), { target: { value: 'sk_live_ab12' } })
-        fireEvent.click(screen.getByRole('button', { name: 'Find instances' }))
-        const list = await screen.findByRole('radiogroup', { name: 'Instance' })
-        expect(within(list).getAllByRole('radio').map((r) => r.getAttribute('aria-label'))).toEqual(['main (ab12cd34ef)', 'claws (cd34ef56gh)', 'coder (ef56gh78ij)', 'A new instance'])
-        expect(within(list).getByRole('radio', { name: 'coder (ef56gh78ij)' })).toBeDisabled()
-        expect(screen.getByRole('button', { name: 'Add agent' })).toBeDisabled()
-        fireEvent.click(within(list).getByRole('radio', { name: 'claws (cd34ef56gh)' }))
-        expect(screen.getByLabelText('Agent name')).toHaveValue('OpenClaw')
-
-        fireEvent.click(screen.getByRole('button', { name: 'Add agent' }))
-        await screen.findByRole('heading', { name: 'Connect OpenClaw' })
-        expect(invoke).toHaveBeenCalledWith('spaces:addAgent', { orgId: 'org-1', displayName: 'OpenClaw', kind: 'openclaw', connection: 'agent37', credential: 'sk_live_ab12', instance: 'cd34ef56gh' })
-        expect(invoke).not.toHaveBeenCalledWith('spaces:createSetupInstance', expect.anything())
-        // On the instance: OpenClaw's own commands, with our MCP server on the new key, and its own address.
-        fireEvent.click(screen.getAllByRole('button', { name: /Copy/ })[0]!)
-        expect(vi.mocked(navigator.clipboard.writeText).mock.calls.at(-1)![0]).toBe(
-            `openclaw mcp add rowboat --url 'https://rowboat.example/mcp' --transport streamable-http --header 'Authorization: Bearer ${NEW_KEY}'`,
-        )
-        expect(screen.getByText(/https:\/\/cd34ef56gh-7681\.agent37\.app/)).toBeInTheDocument()
-        // The key on its own copies whole, though it reads shortened on screen.
-        fireEvent.click(screen.getByRole('button', { name: 'Copy Agent key' }))
-        expect(vi.mocked(navigator.clipboard.writeText).mock.calls.at(-1)![0]).toBe(NEW_KEY)
-        expect(screen.queryByText(NEW_KEY)).toBeNull()
-    })
-
-    it('adds an Agent37 agent on a new instance, created with the key, a model budget and sleep', async () => {
-        render(<AgentsDialog org={org} open onOpenChange={vi.fn()} />)
-        await screen.findByText('Hermes')
-        await newAgent('Hermes', 'Agent37')
-        fireEvent.change(screen.getByLabelText('Agent37 API key'), { target: { value: 'sk_live_ab12' } })
-        fireEvent.click(screen.getByRole('button', { name: 'Find instances' }))
-        fireEvent.click(within(await screen.findByRole('radiogroup', { name: 'Instance' })).getByRole('radio', { name: 'A new instance' }))
-        fireEvent.click(within(screen.getByRole('radiogroup', { name: 'New instance runs' })).getByRole('radio', { name: 'OpenClaw' }))
-        fireEvent.change(screen.getByLabelText('Monthly model budget'), { target: { value: '10' } })
-        fireEvent.click(screen.getByLabelText('Sleep when idle'))
-        fireEvent.change(screen.getByLabelText('Agent name'), { target: { value: 'Claws' } })
-        fireEvent.click(screen.getByRole('button', { name: 'Add agent' }))
-        await screen.findByRole('heading', { name: 'Connect Claws' })
-        expect(invoke).toHaveBeenCalledWith('spaces:createSetupInstance', { orgId: 'org-1', connection: 'agent37', key: 'sk_live_ab12', kind: 'openclaw', name: 'rowboat-claws', monthlyBudgetUsd: 10, autoSleep: false })
-        expect(invoke).toHaveBeenCalledWith('spaces:addAgent', { orgId: 'org-1', displayName: 'Claws', kind: 'openclaw', connection: 'agent37', credential: 'sk_live_ab12', instance: 'zz99' })
     })
 
     // A super agent's setup card (2026-11-02) opens the form for what it asked, filled in.
@@ -900,10 +829,15 @@ describe('AgentsDialog', () => {
         render(<AgentsDialog org={org} open onOpenChange={vi.fn()} />)
         fireEvent.click(await screen.findByRole('button', { name: /New agent/ }))
         expect(await screen.findByRole('heading', { name: 'Add an agent' })).toBeInTheDocument()
-        await waitFor(() => expect(places('Hermes')).toEqual(['Rowboat cloud', 'Your own server', 'Agent37', 'Maritime']))
-        expect(places('Claude Code')).toEqual(['Rowboat cloud', 'This computer', 'Replicas', 'Maritime', 'Conductor'])
-        expect(places('Codex')).toEqual(['Rowboat cloud', 'This computer', 'Replicas', 'Maritime'])
-        expect(places('OpenClaw')).toEqual(['Agent37'])
+        await waitFor(() => expect(places('Hermes')).toEqual(['Rowboat cloud', 'Your own server']))
+        // Agent37, Maritime and Conductor are not offered as places of their own (2026-12-22, Arjun).
+        expect(places('Claude Code')).toEqual(['Rowboat cloud', 'This computer', 'Replicas'])
+        expect(places('Codex')).toEqual(['Rowboat cloud', 'This computer', 'Replicas'])
+        expect(screen.queryByRole('group', { name: 'Where OpenClaw runs' })).toBeNull()
+        // Grok Bot and Muse come right after Codex (2026-12-22, Arjun).
+        expect(screen.getAllByRole('group', { name: /^Where .* runs$/ }).map((g) => g.getAttribute('aria-label'))).toEqual(
+            ['Hermes', 'Claude Code', 'Codex', 'Grok Bot', 'Muse', 'Cursor', 'OpenCode', 'Pi', 'Muse Code', 'Custom agent'].map((a) => `Where ${a} runs`),
+        )
         // Claude Code and Codex run on your own plan with Anthropic or OpenAI (2026-12-07, Arjun).
         expect(screen.getByRole('group', { name: 'Where Codex runs' }).parentElement).toHaveTextContent('Bring your own subscription')
         expect(screen.getByRole('group', { name: 'Where Hermes runs' }).parentElement).not.toHaveTextContent('Bring your own subscription')
@@ -921,7 +855,7 @@ describe('AgentsDialog', () => {
         await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:managedAgentKinds', { orgId: 'org-1' }))
         fireEvent.click(screen.getByRole('button', { name: /New agent/ }))
         await screen.findByRole('heading', { name: 'Add an agent' })
-        expect(places('Hermes')).toEqual(['Your own server', 'Agent37', 'Maritime'])
+        expect(places('Hermes')).toEqual(['Your own server'])
         expect(screen.queryByRole('button', { name: /on Rowboat cloud$/ })).toBeNull()
     })
 
@@ -1038,12 +972,6 @@ describe('AgentsDialog', () => {
             expect(await screen.findByRole('heading', { name: 'Hermes is ready' })).toBeInTheDocument()
             expect(screen.getByText('Running on your API key.')).toBeInTheDocument()
         }, 15_000)
-
-        it('OpenClaw on Agent37 is named in the title, not Hermes', async () => {
-            render(<AgentsDialog org={org} open onOpenChange={vi.fn()} />)
-            await newAgent('OpenClaw', 'Agent37')
-            expect(screen.getByRole('heading', { name: 'OpenClaw on Agent37' })).toBeInTheDocument()
-        })
     })
 
     it('shows Maritime’s refusal under the form; nothing was created', async () => {

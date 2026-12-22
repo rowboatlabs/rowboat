@@ -383,7 +383,7 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
     // Picked from the agent list (2026-12-07): its one setup and kind, nothing to choose.
     const picked = screen.name === 'add' && screen.picked === true
     // A setup card asks for one way of reaching it: only that one is offered.
-    const offered = AGENT_SETUPS.filter((k) => (picked ? k.id === chosen : request?.connection ? k.connection === request.connection : addingBot ? k.bot === true : addingLocal ? k.local === true : !k.bot && !k.local))
+    const offered = AGENT_SETUPS.filter((k) => (picked ? k.id === chosen : request?.connection ? k.connection === request.connection : addingBot ? k.bot === true : addingLocal ? k.local === true : !k.bot && !k.local && !k.hidden))
     const setup = offered.find((k) => k.id === chosen) ?? offered[0]!
     // An agent that is one platform instance (Agent37) runs whatever its instance runs.
     const kind = setup.bindsInstance ? instance?.kind ?? setup.kinds[0]! : chosenKind && setup.kinds.includes(chosenKind) ? chosenKind : setup.kinds[0]!
