@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import type { spaces } from '@x/shared'
-import { CONNECTION_NAME_MAX, CONNECTION_TRIGGERS_MAX } from '@x/shared/dist/spaces.js'
+import { CONNECTION_NAME_MAX, CONNECTION_TRIGGERS_MAX, MAIL_DOMAINS_MAX, MailDomain } from '@x/shared/dist/spaces.js'
 import { ConfirmDialog } from '@/components/kit/confirm-dialog'
 import { Badge } from '@/components/kit/badge'
 import { Button, RowButton, TextButton } from '@/components/kit/button'
@@ -495,6 +495,10 @@ function ConnectionEditor({ org, space, connection, creator, events, filterAvail
                     </div>
                 )}
 
+                {connection.app.slug === 'rowboat_mail' && (
+                    <MailSettings org={org} space={space} connection={connection} onChanged={onChanged} />
+                )}
+
                 <div className="border-t border-border pt-5">
                     <SectionTitle as="h3" size="sm" id={`${id}-agents`}>Agents in this space</SectionTitle>
                     <p id={`${id}-agents-about`} className="mt-1 max-w-xl text-sm text-muted-foreground">
@@ -715,6 +719,93 @@ const CALL_STATE: Record<CallState, string> = { done: 'Done', failed: 'Failed', 
  * action, who called it, whose request it was, who allowed it, and what came
  * of it. Harbor keeps no arguments or results here. Read when opened.
  */
+/** Where a Mail connection starts, as Harbor sets it: for one that predates the setting (2026-12-21). */
+const DEFAULT_MAIL: spaces.MailPolicy = { from: { domains: ['rowboatmail.com'] }, toAgent: false }
+
+/**
+ * A Mail connection's senders and hand-off (2026-12-21, Arjun: "only emails
+ * from those domains should be allowed", "or the user can choose allow any
+ * domains"). Each choice acts at once, like the agents' access: it changes who
+ * can reach the space, not a draft. The domain list saves on its own button.
+ */
+function MailSettings({ org, space, connection, onChanged }: {
+    org: Org
+    space: spaces.Space
+    connection: spaces.SpaceConnection
+    onChanged: () => Promise<void>
+}) {
+    const id = useId()
+    const policy = connection.mailPolicy ?? DEFAULT_MAIL
+    const savedDomains = policy.from === 'any' ? [] : policy.from.domains
+    const [text, setText] = useState(savedDomains.join(', '))
+    const [busy, setBusy] = useState(false)
+    const [error, setError] = useState<string | null>(null)
+    const send = async (next: spaces.MailPolicy, fallback: string) => {
+        if (busy) return
+        setBusy(true)
+        setError(null)
+        try {
+            await window.ipc.invoke('spaces:updateSpaceConnection', { orgId: org.id, spaceId: space.id, connectionId: connection.id, mailPolicy: next })
+        } catch (err) {
+            setError(refusalText(err, fallback))
+        } finally {
+            await onChanged()
+            setBusy(false)
+        }
+    }
+    const parsed = text.split(/[\s,]+/).map((d) => d.replace(/^@/, '')).filter(Boolean)
+    const bad = parsed.filter((d) => !MailDomain.safeParse(d).success)
+    const domains = [...new Set(parsed.map((d) => d.toLowerCase()))]
+    const listProblem = bad.length > 0 ? `Not a domain: ${bad.join(', ')}` : domains.length === 0 ? 'Add at least one domain, or let anyone email it' : domains.length > MAIL_DOMAINS_MAX ? `At most ${MAIL_DOMAINS_MAX} domains` : null
+    const anyone = policy.from === 'any'
+    const listChanged = domains.join(',') !== savedDomains.join(',')
+    return (
+        <div className="border-t border-border pt-5">
+            <SectionTitle as="h3" size="sm" id={`${id}-from`}>Who can email this space</SectionTitle>
+            <p className="mt-1 max-w-xl text-sm text-muted-foreground">Email from anyone else is not posted; it is kept under Skipped events below.</p>
+            <div role="radiogroup" aria-labelledby={`${id}-from`} className="mt-3 space-y-3">
+                <div className="flex items-start gap-2">
+                    <Radio id={`${id}-domains`} name={`${id}-from`} className="mt-0.5" checked={!anyone} disabled={busy || (anyone && !!listProblem)}
+                        onChange={() => void send({ ...policy, from: { domains } }, 'Could not change who can email this space')} />
+                    <div className="min-w-0 flex-1 max-w-xl">
+                        <label htmlFor={`${id}-domains`} className="text-base font-medium">Only these domains</label>
+                        <div className="mt-2 flex flex-wrap items-center gap-2">
+                            <Input aria-label="Allowed domains" className="max-w-sm" value={text} disabled={busy} placeholder="acme.com, client.com" onChange={(e) => setText(e.target.value)} />
+                            {!anyone && listChanged && (
+                                <Button type="button" variant="outline" size="sm" disabled={busy || !!listProblem}
+                                    onClick={() => void send({ ...policy, from: { domains } }, 'Could not save the domains')}>Save domains</Button>
+                            )}
+                        </div>
+                        <p className="mt-1 text-sm text-muted-foreground">Separate them with commas. A sender at a subdomain counts.</p>
+                        {listProblem && text.trim() !== '' && <p role="alert" className="mt-1 text-sm text-destructive">{listProblem}</p>}
+                    </div>
+                </div>
+                <div className="flex items-start gap-2">
+                    <Radio id={`${id}-anyone`} name={`${id}-from`} className="mt-0.5" checked={anyone} disabled={busy}
+                        onChange={() => void send({ ...policy, from: 'any' }, 'Could not change who can email this space')} />
+                    <div className="min-w-0 max-w-xl">
+                        <label htmlFor={`${id}-anyone`} className="text-base font-medium">Anyone</label>
+                        <p className="text-sm text-muted-foreground">Anyone who has the address can write here, and agents read what they write.</p>
+                    </div>
+                </div>
+            </div>
+            <div className="mt-5 flex flex-wrap items-center justify-between gap-4">
+                <div className="max-w-xl">
+                    <SectionTitle as="h4" size="sm" id={`${id}-agent`}>Hand each email to this space’s agent</SectionTitle>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                        {policy.toAgent
+                            ? 'Each email that is let in starts a turn for this space’s agent in the email’s thread, where it can answer.'
+                            : 'Email is posted here, and an agent answers when someone asks it to.'}
+                    </p>
+                </div>
+                <Switch aria-labelledby={`${id}-agent`} checked={policy.toAgent} disabled={busy}
+                    onCheckedChange={(on) => void send({ ...policy, toAgent: on }, 'Could not change whether email goes to the agent')} />
+            </div>
+            {error && <p role="alert" className="mt-3 text-sm text-destructive">{error}</p>}
+        </div>
+    )
+}
+
 function AgentActivity({ id, org, space, connection, names }: {
     id: string
     org: Org

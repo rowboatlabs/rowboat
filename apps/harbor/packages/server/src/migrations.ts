@@ -2199,6 +2199,11 @@ export const MIGRATIONS: Migration[] = [
     id: '094-connection-address',
     statements: [`alter table space_connections add column address text`],
   },
+  {
+    // A Mail connection's senders and hand-off (2026-12-21, spec §8 The space's email address).
+    id: '095-connection-mail-policy',
+    statements: [`alter table space_connections add column mail_policy jsonb`],
+  },
 ];
 
 /**

@@ -919,13 +919,16 @@ describe('the space\'s email address (2026-12-10)', () => {
     expect(authorizeUrl).toBe(`mailto:${connection.address}`);
     // Sending is a change to the outside world: it waits on a card, unlike the browser.
     expect(connection).toMatchObject({ agentAccess: 'write', askBeforeChanges: true });
+    // Only Rowboat's own mail domain may write in until an admin says otherwise (2026-12-21).
+    expect(connection.mailPolicy).toEqual({ from: { domains: ['rowboatmail.com'] }, toAgent: false });
     const said = (await messages()).slice(before).find((m) => m.author.memberId === connection.memberId);
     expect(said?.body).toContain(`This space's email address is ${connection.address}`);
     expect((await listed()).find((c) => c.id === connection.id)?.address).toBe(connection.address);
   });
 
   it('posts each email, and a reply in the thread of the mail it answers', async () => {
-    const connection = ((await admin().post(base(), { app: 'rowboat_mail', name: 'Mail – replies', actingMode: 'direct' })).body as { connection: SpaceConnection }).connection;
+    const made = ((await admin().post(base(), { app: 'rowboat_mail', name: 'Mail – replies', actingMode: 'direct' })).body as { connection: SpaceConnection }).connection;
+    const connection = ((await admin().post(`${base()}/${made.id}`, { mailPolicy: { from: { domains: ['x.test'] }, toAgent: false }, actingMode: 'direct' })).body as { connection: SpaceConnection }).connection;
     const triggerId = [...backend.triggers].find(([, t]) => t.ref === connection.id && t.slug === 'ROWBOAT_MAIL_RECEIVED')![0];
     const email = (text: string) => ({ inbox: connection.address, message_id: `<m${++eventSeq}@x.test>`, thread_id: 'thr_quote', from: 'Ada <ada@x.test>', to: [connection.address], subject: 'Quote for the redesign', text });
     const first = await deliver({ id: `evt_${++eventSeq}`, ref: connection.id, triggerId, triggerSlug: 'ROWBOAT_MAIL_RECEIVED', receivedAt: new Date().toISOString(), data: email('Can you send a quote?') });
@@ -936,6 +939,56 @@ describe('the space\'s email address (2026-12-10)', () => {
     expect(root.threadRoot).toBeUndefined();
     await deliver({ id: `evt_${++eventSeq}`, ref: connection.id, triggerId, triggerSlug: 'ROWBOAT_MAIL_RECEIVED', receivedAt: new Date().toISOString(), data: email('Following up.') });
     await until(async () => (await messages()).find((m) => m.author.memberId === connection.memberId && m.threadRoot === root.id), 'the reply in its thread');
+  });
+
+  it('lets in only the chosen domains, subdomains included, keeps the rest as skipped, and can be opened to anyone (2026-12-21)', async () => {
+    const connection = ((await admin().post(base(), { app: 'rowboat_mail', name: 'Mail – senders', actingMode: 'direct' })).body as { connection: SpaceConnection }).connection;
+    const triggerId = [...backend.triggers].find(([, t]) => t.ref === connection.id && t.slug === 'ROWBOAT_MAIL_RECEIVED')![0];
+    const email = (from: string, subject: string) => ({ id: `evt_${++eventSeq}`, ref: connection.id, triggerId, triggerSlug: 'ROWBOAT_MAIL_RECEIVED', receivedAt: new Date().toISOString(), data: { inbox: connection.address, message_id: `<m${eventSeq}@x>`, thread_id: `thr_${eventSeq}`, from, to: [connection.address], subject, text: 'Hello' } });
+    expect((await deliver(email('Spammer <win@prizes.test>', 'You won'))).body).toEqual({ ok: true, taken: false });
+    expect((await deliver(email('Sales <acme+sales@eu.rowboatmail.com>', 'From a sibling channel'))).body).toEqual({ ok: true, taken: true });
+    await until(async () => (await eventsOf(connection.id)).find((e) => e.outcome === 'posted'), 'the allowed email posted');
+    const events = await eventsOf(connection.id);
+    expect(events.find((e) => e.title === 'You won')).toMatchObject({ outcome: 'skipped' });
+    expect((await messages()).some((m) => m.author.memberId === connection.memberId && m.body.includes('You won'))).toBe(false);
+
+    const before = (await messages()).length;
+    const opened = await admin().post(`${base()}/${connection.id}`, { mailPolicy: { from: 'any', toAgent: false }, actingMode: 'direct' });
+    expect((opened.body as { connection: SpaceConnection }).connection.mailPolicy).toEqual({ from: 'any', toAgent: false });
+    expect((await messages()).slice(before).find((m) => m.author.memberId === connection.memberId)?.body).toContain('let anyone email this space');
+    expect((await deliver(email('win@prizes.test', 'Second try'))).body).toEqual({ ok: true, taken: true });
+    // The same answer again is no change and says nothing.
+    const quiet = (await messages()).length;
+    await admin().post(`${base()}/${connection.id}`, { mailPolicy: { from: 'any', toAgent: false }, actingMode: 'direct' });
+    expect((await messages()).length).toBe(quiet);
+  });
+
+  it('refuses a mail policy on another app, a bad domain, and from anyone but an admin', async () => {
+    const mail = ((await admin().post(base(), { app: 'rowboat_mail', name: 'Mail – rules', actingMode: 'direct' })).body as { connection: SpaceConnection }).connection;
+    const linear = ((await admin().post(base(), { app: 'linear', name: 'Linear – rules', actingMode: 'direct' })).body as { connection: SpaceConnection }).connection;
+    expect((await admin().post(`${base()}/${linear.id}`, { mailPolicy: { from: 'any', toAgent: false }, actingMode: 'direct' })).status).toBe(400);
+    expect((await admin().post(`${base()}/${mail.id}`, { mailPolicy: { from: { domains: ['not a domain'] }, toAgent: false }, actingMode: 'direct' })).status).toBe(400);
+    expect((await admin().post(`${base()}/${mail.id}`, { mailPolicy: { from: { domains: [] }, toAgent: false }, actingMode: 'direct' })).status).toBe(400);
+    expect((await gagan().post(`${base()}/${mail.id}`, { mailPolicy: { from: 'any', toAgent: false }, actingMode: 'direct' })).status).toBe(403);
+  });
+
+  it('hands each email to the space\'s DRI as a turn in the email\'s thread, when asked to (2026-12-21)', async () => {
+    const space = ((await admin().post('/v1/spaces', { name: 'Support desk' })).body as { space: Space }).space;
+    const desk = ((await admin().post('/v1/agents', { displayName: 'Desk', kind: 'custom', connection: 'contract' })).body as { agent: Member }).agent;
+    await admin().post(`/v1/spaces/${space.id}/members`, { memberIds: [desk.id], actingMode: 'direct' });
+    expect((await admin().put(`/v1/spaces/${space.id}/autonomy`, { dri: desk.id, actingMode: 'direct' })).status).toBe(200);
+    const at = `/v1/spaces/${space.id}/connections`;
+    const made = ((await admin().post(at, { app: 'rowboat_mail', actingMode: 'direct' })).body as { connection: SpaceConnection }).connection;
+    const connection = ((await admin().post(`${at}/${made.id}`, { mailPolicy: { from: 'any', toAgent: true }, actingMode: 'direct' })).body as { connection: SpaceConnection }).connection;
+    expect(connection.mailPolicy).toEqual({ from: 'any', toAgent: true });
+    const triggerId = [...backend.triggers].find(([, t]) => t.ref === connection.id && t.slug === 'ROWBOAT_MAIL_RECEIVED')![0];
+    await deliver({ id: `evt_${++eventSeq}`, ref: connection.id, triggerId, triggerSlug: 'ROWBOAT_MAIL_RECEIVED', receivedAt: new Date().toISOString(), data: { inbox: connection.address, message_id: '<q@x>', thread_id: 'thr_desk', from: 'Dana <dana@client.test>', to: [connection.address], subject: 'Logo files', text: 'Send them by Friday' } });
+    const posted = await until(async () => (await harbor.store.listConnectionEvents(connection.id, { limit: 20 })).find((e) => e.outcome === 'posted'), 'the email posted');
+    const post = (await messages(space.id)).find((m) => m.id === posted.messageId)!;
+    expect(post.mentions).toEqual([desk.id]);
+    expect(post.body).toContain('New email from outside this space');
+    const invocations = await harbor.store.listSpaceInvocations(space.id, post.id, 10);
+    expect(invocations).toEqual([expect.objectContaining({ agentId: desk.id, state: 'pending', trigger: expect.objectContaining({ messageId: post.id, authorId: connection.memberId }) })]);
   });
 
   it('threads by thread id only where an event has no address on the web', () => {

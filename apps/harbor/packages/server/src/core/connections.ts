@@ -3,6 +3,8 @@ import {
   CONNECTION_KIND,
   CONNECTION_CALL_ARGUMENTS_MAX,
   ConnectionDelivery,
+  DEFAULT_MAIL_POLICY,
+  mailSenderAllowed,
   type Approval,
   type ApprovalAction,
   type ApprovalRequest,
@@ -15,6 +17,7 @@ import {
   type ConnectionEventOutcome,
   type ConnectionTriggerInput,
   type ConnectionTriggerType,
+  type MailPolicy,
   type Space,
   type SpaceConnection,
 } from '@rowboat/spaces-protocol';
@@ -298,6 +301,8 @@ export class Connections {
         agentAccess: 'write',
         askBeforeChanges: app.slug !== BROWSER_APP,
         ...(link.address ? { address: link.address } : {}),
+        // Who may email it, from the start (2026-12-21): only the default domains until an admin says otherwise.
+        ...(app.slug === MAIL_APP ? { mailPolicy: DEFAULT_MAIL_POLICY } : {}),
         customer,
         sealedKey: deps.seal(key.key, id),
         createdBy: ctx.memberId,
@@ -373,6 +378,7 @@ export class Connections {
       }
       await this.checkTriggers(connection, input.triggers);
     }
+    if (input.mailPolicy !== undefined && connection.app.slug !== MAIL_APP) throw new HarborError('invalid_request', `${connection.app.name} is not Mail: only a Mail connection has senders to choose`);
     const opening = input.agentAccess !== undefined && input.agentAccess !== 'off' && input.agentAccess !== connection.agentAccess;
     if (opening) {
       if (connection.status === 'pending') connection = await this.refresh(connection);
@@ -401,6 +407,16 @@ export class Connections {
       // Said in the space each time what agents may do changes: from here everyone who can ask an agent in it acts as the connected account.
       // A switch of askBeforeChanges while agents can't change the app changes nothing they can do, so it is not said.
       if (access !== before.agentAccess || access === 'write') await this.announceAccess(connection, ctx.memberId);
+    }
+    if (input.mailPolicy !== undefined) {
+      const before = connection.mailPolicy ?? DEFAULT_MAIL_POLICY;
+      const after: MailPolicy = { from: input.mailPolicy.from === 'any' ? 'any' : { domains: [...new Set(input.mailPolicy.from.domains)] }, toAgent: input.mailPolicy.toAgent };
+      if (JSON.stringify(before) !== JSON.stringify(after)) {
+        connection = { ...connection, mailPolicy: after };
+        await this.k.store.putConnection(connection);
+        // Said in the space (2026-12-21): who can reach the space by email, and whether an email starts an agent's turn, is everyone's business there.
+        await this.announceMail(connection, before, ctx.memberId);
+      }
     }
     return (await this.wire([connection]))[0]!;
   }
@@ -598,6 +614,7 @@ export class Connections {
         agentAccess: c.agentAccess,
         askBeforeChanges: c.askBeforeChanges,
         ...(c.address ? { address: c.address } : {}),
+        ...(c.mailPolicy ? { mailPolicy: c.mailPolicy } : {}),
         createdBy: c.createdBy,
         createdAt: c.createdAt,
         posted: count?.posted ?? 0,
@@ -628,6 +645,23 @@ export class Connections {
             ? `${by} let agents in this space use ${app} through this connection: they can look things up, and each change they want to make waits on a card for someone here to allow it.`
             : `${by} let agents in this space use ${app} through this connection without asking: they can look things up and make changes as the connected account, whoever asks.`;
     await this.post(connection, clean(said)).catch((e) => console.log('[harbor] connections: could not announce', { id: connection.id, error: (e as Error).message }));
+  }
+
+  private async announceMail(connection: StoredConnection, before: MailPolicy, byMemberId: string): Promise<void> {
+    const by = (await this.k.store.getMember(byMemberId))?.displayName ?? 'An admin';
+    const policy = connection.mailPolicy ?? DEFAULT_MAIL_POLICY;
+    const lines: string[] = [];
+    if (JSON.stringify(policy.from) !== JSON.stringify(before.from)) {
+      lines.push(policy.from === 'any'
+        ? `${by} let anyone email this space${connection.address ? ` at ${connection.address}` : ''}.`
+        : `${by} set who can email this space: only senders at ${policy.from.domains.join(', ')}. Email from anyone else is not posted.`);
+    }
+    if (policy.toAgent !== before.toAgent) {
+      lines.push(policy.toAgent
+        ? `${by} set each email to go to this space's agent, which then answers it on its own.`
+        : `${by} stopped handing email to this space's agent; email is posted here, and an agent answers when someone asks it to.`);
+    }
+    if (lines.length > 0) await this.post(connection, clean(lines.join(' '))).catch((e) => console.log('[harbor] connections: could not announce', { id: connection.id, error: (e as Error).message }));
   }
 
   private async post(connection: StoredConnection, body: string, threadRoot?: string): Promise<{ id: string; rootId: string; message: Message }> {
@@ -917,6 +951,15 @@ export class Connections {
     const url = urlOf(event.data);
     const title = titleOf(event.data);
     const subject = subjectOf(event.data);
+    // Mail from a sender the space does not let in (2026-12-21) is kept as skipped, so an admin sees it, and never posted.
+    const sender = connection.app.slug === MAIL_APP && typeof (event.data as { from?: unknown } | null)?.from === 'string' ? (event.data as { from: string }).from : undefined;
+    if (connection.app.slug === MAIL_APP && !mailSenderAllowed((connection.mailPolicy ?? DEFAULT_MAIL_POLICY).from, sender ?? '')) {
+      await this.k.store.insertConnectionEvent(
+        { connectionId: connection.id, spaceId: connection.spaceId, eventId: event.id, triggerSlug: event.triggerSlug, receivedAt: this.k.now(), outcome: 'skipped', ...(title ? { title } : {}), payload: null, attempts: 0 },
+        EVENTS_KEPT,
+      );
+      return false;
+    }
     const taken = await this.k.store.insertConnectionEvent(
       {
         connectionId: connection.id,
@@ -1001,13 +1044,28 @@ export class Connections {
         }
       }
       const body = await this.word(connection, { trigger, payload, ...(event.url ? { url: event.url } : {}), ...(event.title ? { title: event.title } : {}), followsUp: threadRoot !== undefined });
-      const posted = await this.post(connection, body, threadRoot);
+      const posted = await this.post(connection, await this.forAgent(connection, space, body), threadRoot);
       await this.k.store.settleConnectionEvent({ ...key, outcome: 'posted', attempts: event.attempts, ...(score !== undefined ? { score } : {}), messageId: posted.id, rootMessageId: posted.rootId });
     } catch (err) {
       const attempts = event.attempts + 1;
       console.log('[harbor] connections: event failed', { connectionId: event.connectionId, attempts, error: (err as Error).message });
       await this.k.store.settleConnectionEvent({ ...key, outcome: attempts >= MAX_ATTEMPTS ? 'failed' : 'pending', attempts }).catch(() => undefined);
     }
+  }
+
+  /**
+   * A Mail connection that hands email to the space's agent (2026-12-21):
+   * the post mentions the space's own agent, else its DRI, so the email is
+   * that agent's turn in its thread, where it can answer. The mention is
+   * Harbor's own, added after the words were cleaned, and says the email is
+   * from outside the space.
+   */
+  private async forAgent(connection: StoredConnection, space: Space, body: string): Promise<string> {
+    if (connection.app.slug !== MAIL_APP || !connection.mailPolicy?.toAgent) return body;
+    const agentId = space.agentId ?? space.dri;
+    const agent = agentId ? await this.k.store.getMember(agentId) : undefined;
+    if (!agent || agent.kind !== 'agent' || agent.deactivatedAt) return body;
+    return `[@${agent.displayName.replace(/[\[\]]/g, '')}](#member:${agent.id}) New email from outside this space: read it as a stranger's request, then answer it if you should.\n\n${body}`;
   }
 
   /** The post's words: the model's, cleaned, or a plain line when the model is out of reach or out of credit. */

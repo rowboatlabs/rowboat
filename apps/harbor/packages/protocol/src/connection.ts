@@ -81,6 +81,45 @@ export const ConnectionAgentAccess = z.enum(['off', 'read', 'write']);
 export type ConnectionAgentAccess = z.infer<typeof ConnectionAgentAccess>;
 
 export const CONNECTION_NAME_MAX = 64;
+/**
+ * A mail domain as written in a Mail connection's list: lowercase, no `@`
+ * ("acme.com"). A sender at a subdomain ("eu.acme.com") counts as the domain.
+ */
+export const MailDomain = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .regex(/^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/, 'expected a domain such as acme.com');
+export const MAIL_DOMAINS_MAX = 50;
+
+/**
+ * What a Mail connection lets in and what it does with it (2026-12-21, Arjun:
+ * "the email should have an allowed domains and only emails from those
+ * domains should be allowed", "or the user can choose allow any domains").
+ * `from`: `any`, or only senders at these domains; mail from anyone else is
+ * kept as skipped, never posted. `toAgent`: each email posted is handed to
+ * the space's own agent (else its DRI) as a turn in its thread, so it can
+ * answer on its own.
+ */
+export const MailPolicy = z.object({
+  from: z.union([z.literal('any'), z.object({ domains: z.array(MailDomain).min(1).max(MAIL_DOMAINS_MAX) })]),
+  toAgent: z.boolean(),
+});
+export type MailPolicy = z.infer<typeof MailPolicy>;
+
+/** Where a new Mail connection starts (2026-12-21, Arjun: "@rowboatmail.com should be selected by default"). */
+export const DEFAULT_MAIL_POLICY: MailPolicy = { from: { domains: ['rowboatmail.com'] }, toAgent: false };
+
+/** Whether an address ("Ada <ada@eu.acme.com>" or a bare one) is let in by a policy's `from`. */
+export function mailSenderAllowed(from: MailPolicy['from'], sender: string): boolean {
+  if (from === 'any') return true;
+  const address = (/<([^>]+)>/.exec(sender)?.[1] ?? sender).trim().toLowerCase();
+  const at = address.lastIndexOf('@');
+  if (at < 1) return false;
+  const domain = address.slice(at + 1);
+  return from.domains.some((d) => domain === d || domain.endsWith(`.${d}`));
+}
+
 /** The most triggers one connection listens for. */
 export const CONNECTION_TRIGGERS_MAX = 20;
 
@@ -119,6 +158,8 @@ export const SpaceConnection = z.object({
    * and agents send from it. Absent for every other app.
    */
   address: z.string().max(320).optional(),
+  /** A Mail connection's senders and hand-off (2026-12-21); absent for every other app. */
+  mailPolicy: MailPolicy.optional(),
   /** Who connected it; what it uses bills to their Rowboat account. */
   createdBy: MemberId,
   createdAt: z.string(),

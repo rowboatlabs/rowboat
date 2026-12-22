@@ -4198,6 +4198,8 @@ export const ipcSchemas = {
       paused: z.boolean().optional(),
       agentAccess: z.enum(['off', 'read', 'write']).optional(),
       askBeforeChanges: z.boolean().optional(),
+      // A Mail connection's senders and hand-off (2026-12-21).
+      mailPolicy: z.custom<SpacesTypes.MailPolicy>().optional(),
     }),
     res: z.object({ connection: z.custom<SpacesTypes.SpaceConnection>() }),
   },
