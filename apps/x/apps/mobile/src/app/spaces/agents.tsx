@@ -1,6 +1,6 @@
 import { SegmentedControl } from '@expo/ui/community/segmented-control';
 import { Stack, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ActionSheetIOS, Alert, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { isConnectionMember, type AgentListing, type Member, type Space } from '@rowboat/spaces-protocol';
 import { agentsChart, type Pod } from '@x/spaces-client/dist/agents-chart.js';
@@ -302,14 +302,12 @@ export default function AgentsScreen() {
               {chart.elsewhere.length > 0 ? (
                 <Group label={`Not in a space you’re in · ${chart.elsewhere.length}`} footer="These agents are in no space you are in, so where they work and report isn’t yours to see.">
                   {chart.elsewhere.map((agent, i) => (
-                    <Row key={agent.id} first={i === 0} onPress={() => openAgent(agent)} onLongPress={() => showMenu(agent)}>
-                      <Avatar id={agent.id} name={agent.displayName} size={28} url={agent.avatarUrl} agent={isAgentFace(agent)} />
-                      <View style={{ flex: 1, paddingVertical: 8 }}>
-                        <Text numberOfLines={1} style={{ ...type.body, color: colors.label }}>{agent.displayName}</Text>
+                    <View key={agent.id}>
+                      {i === 0 ? null : <View style={{ height: 0.5, marginLeft: 54, backgroundColor: colors.separator }} />}
+                      <AgentRow member={agent} onOpen={openAgent} onMenu={showMenu}>
                         <Text numberOfLines={1} style={{ ...type.caption, color: colors.secondaryLabel }}>{agentLabel(agent)}</Text>
-                      </View>
-                      <MenuButton agent={agent} onMenu={showMenu} />
-                    </Row>
+                      </AgentRow>
+                    </View>
                   ))}
                 </Group>
               ) : null}
@@ -386,6 +384,34 @@ function MenuButton({ agent, onMenu }: { agent: Member; onMenu: (agent: Member) 
   );
 }
 
+/**
+ * An agent's row on the chart: a tap opens it, a long press or its "…" opens its menu. The "…" sits
+ * beside the row, not in it, so VoiceOver reaches it as a button of its own.
+ */
+function AgentRow({ member, tag, onOpen, onMenu, children }: { member: Member; tag?: string; onOpen: (agent: Member) => void; onMenu: (agent: Member) => void; children: ReactNode }) {
+  const colors = useColors();
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', paddingRight: 14 }}>
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => onOpen(member)}
+        onLongPress={() => onMenu(member)}
+        style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 14, paddingRight: 8, paddingVertical: 8, opacity: pressed ? 0.6 : 1 })}
+      >
+        <Avatar id={member.id} name={member.displayName} size={28} url={member.avatarUrl} agent={isAgentFace(member)} />
+        <View style={{ flex: 1, gap: 1 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <Text numberOfLines={1} style={{ flexShrink: 1, ...type.body, color: colors.label }}>{member.displayName}</Text>
+            {tag ? <ChartTag>{tag}</ChartTag> : null}
+          </View>
+          {children}
+        </View>
+      </Pressable>
+      <MenuButton agent={member} onMenu={onMenu} />
+    </View>
+  );
+}
+
 /** One space's box: its name (which opens it), where its reports go, its agents, and Add an agent. */
 function PodBox({ pod, onOpenSpace, onOpenAgent, onMenu, onAdd }: {
   pod: Pod;
@@ -427,24 +453,11 @@ function PodBox({ pod, onOpenSpace, onOpenAgent, onMenu, onAdd }: {
         return (
           <View key={a.member.id}>
             <View style={line} />
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => onOpenAgent(a.member)}
-              onLongPress={() => onMenu(a.member)}
-              style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: pressed ? colors.secondaryBackground : 'transparent' })}
-            >
-              <Avatar id={a.member.id} name={a.member.displayName} size={28} url={a.member.avatarUrl} agent={isAgentFace(a.member)} />
-              <View style={{ flex: 1, gap: 1 }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                  <Text numberOfLines={1} style={{ flexShrink: 1, ...type.body, color: colors.label }}>{a.member.displayName}</Text>
-                  {a.role ? <ChartTag>{a.role === 'own' ? 'Space agent' : 'DRI'}</ChartTag> : null}
-                </View>
-                <Text numberOfLines={1} style={{ ...type.caption, color: colors.secondaryLabel }}>{podAgentLine(a, space, agentLabel(a.member))}</Text>
-                {a.hears.length > 0 ? <Text numberOfLines={1} style={{ ...type.caption, color: colors.label }}>Hears {a.hears.join(', ')}</Text> : null}
-                {also ? <Text numberOfLines={1} style={{ ...type.caption, color: colors.tertiaryLabel }}>{also}</Text> : null}
-              </View>
-              <MenuButton agent={a.member} onMenu={onMenu} />
-            </Pressable>
+            <AgentRow member={a.member} onOpen={onOpenAgent} onMenu={onMenu} tag={a.role ? (a.role === 'own' ? 'Space agent' : 'DRI') : undefined}>
+              <Text numberOfLines={1} style={{ ...type.caption, color: colors.secondaryLabel }}>{podAgentLine(a, space, agentLabel(a.member))}</Text>
+              {a.hears.length > 0 ? <Text numberOfLines={1} style={{ ...type.caption, color: colors.label }}>Hears {a.hears.join(', ')}</Text> : null}
+              {also ? <Text numberOfLines={1} style={{ ...type.caption, color: colors.tertiaryLabel }}>{also}</Text> : null}
+            </AgentRow>
           </View>
         );
       })}

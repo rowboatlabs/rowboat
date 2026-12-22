@@ -1,6 +1,6 @@
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Alert, ScrollView, Text, TextInput, View } from 'react-native';
+import { Alert, Keyboard, ScrollView, Text, TextInput, View } from 'react-native';
 import { CHARTER_MAX, defaultSpaceAgentName, type Space } from '@rowboat/spaces-protocol';
 
 import { Chevron, Glyph, Group, PrimaryButton, Row, Tick } from '@/components/grouped';
@@ -158,26 +158,35 @@ export default function NewSpaceScreen() {
             ? `This space’s agent joins #${reportsTo.name} to post updates and ask its agent for what it needs. No agent from there joins this space.`
             : 'Pick a space, and this space’s agent posts its updates there. You can set it later in the space’s settings.'}
         >
-          <Row first onPress={() => setPickingAbove(!pickingAbove)}>
-            <Glyph icon="sf:arrow.up" />
-            <Text numberOfLines={1} style={{ flex: 1, ...type.body, color: colors.label }}>{reportsTo ? `#${reportsTo.name}` : 'No space'}</Text>
-            {pickingAbove ? null : <Chevron />}
-          </Row>
-          {pickingAbove
-            ? [null, ...above].map((s) => (
-                <Row
-                  key={s?.id ?? 'none'}
-                  onPress={() => {
-                    setReportsTo(s);
-                    setPickingAbove(false);
-                  }}
-                >
-                  <View style={{ width: 28 }} />
-                  <Text numberOfLines={1} style={{ flex: 1, ...type.body, color: colors.label }}>{s ? `#${s.name}` : 'No space'}</Text>
-                  <Tick on={(reportsTo?.id ?? null) === (s?.id ?? null)} />
-                </Row>
-              ))
-            : null}
+          {pickingAbove ? (
+            [null, ...above].map((s, i) => (
+              <Row
+                key={s?.id ?? 'none'}
+                first={i === 0}
+                onPress={() => {
+                  setReportsTo(s);
+                  setPickingAbove(false);
+                }}
+              >
+                <Glyph icon={s ? (s.visibility === 'open' ? 'sf:number' : 'sf:lock') : 'sf:minus.circle'} />
+                <Text numberOfLines={1} style={{ flex: 1, ...type.body, color: colors.label }}>{s ? s.name : 'No space'}</Text>
+                <Tick on={(reportsTo?.id ?? null) === (s?.id ?? null)} />
+              </Row>
+            ))
+          ) : (
+            <Row
+              first
+              onPress={() => {
+                // The list opens below the name's keyboard, which would cover it.
+                Keyboard.dismiss();
+                setPickingAbove(true);
+              }}
+            >
+              <Glyph icon="sf:arrow.up" />
+              <Text numberOfLines={1} style={{ flex: 1, ...type.body, color: colors.label }}>{reportsTo ? `#${reportsTo.name}` : 'No space'}</Text>
+              <Chevron />
+            </Row>
+          )}
         </Group>
       ) : null}
       <PrimaryButton label={busy ? 'Creating' : 'Create space'} busy={busy} disabled={!ready} onPress={() => void create()} />
