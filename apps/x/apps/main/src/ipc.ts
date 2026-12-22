@@ -153,6 +153,7 @@ import { search } from '@x/core/dist/search/search.js';
 import { resolveMeetingPrep } from '@x/core/dist/knowledge/meeting_prep.js';
 import { readPrepNoteForEvent } from '@x/core/dist/knowledge/meeting_prep_brief.js';
 import { invalidateKnowledgeIndex } from '@x/core/dist/knowledge/knowledge_index.js';
+import { noteIndex, onNoteIndexChange } from '@x/core/dist/knowledge/note_index.js';
 import { versionHistory, voice } from '@x/core';
 import { classifySchedule, processRowboatInstruction } from '@x/core/dist/knowledge/inline_tasks.js';
 import { editSlide, generateDeckOutline, generateSlide } from '@x/core/dist/knowledge/deck_outline.js';
@@ -558,7 +559,11 @@ function touchesKnowledge(event: z.infer<typeof workspaceShared.WorkspaceChangeE
 
 function handleWorkspaceChange(event: z.infer<typeof workspaceShared.WorkspaceChangeEvent>): void {
   // Any knowledge-base change drops the cached index so the next read rebuilds.
-  if (touchesKnowledge(event)) invalidateKnowledgeIndex();
+  if (touchesKnowledge(event)) {
+    invalidateKnowledgeIndex();
+    // The note index re-reads just the paths this event names (B3).
+    void noteIndex().apply(event);
+  }
   // Debounce 'changed' events, emit others immediately
   if (event.type === 'changed' && event.path) {
     queueChange(event.path);
@@ -578,6 +583,18 @@ function handleWorkspaceChange(event: z.infer<typeof workspaceShared.WorkspaceCh
  * 
  * Safe to call multiple times - guards against duplicate watchers.
  */
+// Windows hear the note index moved on at most every 100ms: a sync that
+// rewrites forty notes is one fetch, not forty (B3, 2026-12-22).
+let noteIndexBroadcast: ReturnType<typeof setTimeout> | null = null;
+let noteIndexLatest: { epoch: string; version: number } | null = null;
+onNoteIndexChange((cursor) => {
+  noteIndexLatest = cursor;
+  noteIndexBroadcast ??= setTimeout(() => {
+    noteIndexBroadcast = null;
+    if (noteIndexLatest) broadcastToWindows('knowledge:noteIndexChanged', noteIndexLatest);
+  }, 100);
+});
+
 export async function startWorkspaceWatcher(): Promise<void> {
   if (watcher) {
     // Watcher already running - safe to ignore subsequent calls
@@ -2702,6 +2719,9 @@ export function setupIpcHandlers() {
     },
     'google-docs:getLink': async (_event, args) => {
       return { link: await getGoogleDocLink(args.path) };
+    },
+    'knowledge:noteIndex': async (_event, args) => {
+      return noteIndex().read(args.since);
     },
     // Search handler
     'search:query': async (_event, args) => {

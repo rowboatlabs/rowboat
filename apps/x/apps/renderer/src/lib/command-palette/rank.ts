@@ -11,16 +11,26 @@ export function normalize(text: string): string {
     return text.trim().toLowerCase().replace(/\s+/g, ' ')
 }
 
+/** A normalized text's words, as scoreNormalized splits them; callers scoring the same text often can keep these. */
+export function splitWords(t: string): string[] {
+    return t.split(WORD_BREAK).filter(Boolean)
+}
+
 /** 0 = no match; higher is better (max 100). */
 export function scoreMatch(query: string, text: string): number {
-    const q = normalize(query)
-    const t = normalize(text)
+    return scoreNormalized(normalize(query), normalize(text))
+}
+
+/** scoreMatch for texts already normalized, so an index can normalize each note once (B3, 2026-12-22). */
+export function scoreNormalized(q: string, t: string, words?: readonly string[]): number {
     if (!q || !t) return 0
+    // Every tier needs the query's first letter somewhere in the text.
+    if (!t.includes(q[0]!)) return 0
     // A shorter title wins a tie within a tier.
     const penalty = Math.min(t.length, 60) / 100
     if (t === q) return 100
     if (t.startsWith(q)) return 90 - penalty
-    const words = t.split(WORD_BREAK).filter(Boolean)
+    words ??= splitWords(t)
     if (words.some((w) => w.startsWith(q))) return 80 - penalty
     const tokens = q.split(' ')
     if (tokens.length > 1) {

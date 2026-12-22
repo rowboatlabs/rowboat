@@ -301,6 +301,8 @@ import { FrontmatterProperties } from './frontmatter-properties'
 import { WikiLink } from '@/extensions/wiki-link'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/kit/popover'
 import { Command, CommandEmpty, CommandItem, CommandList } from '@/components/kit/command'
+import type { NoteEntry } from '@x/shared/dist/note-index.js'
+import { rankNotes } from '@/lib/note-search'
 import { ensureMarkdownExtension, normalizeWikiPath, splitWikiFragment, wikiLabel } from '@/lib/wiki-links'
 import { extractAllFrontmatterValues, buildFrontmatter } from '@/lib/frontmatter'
 import { RowboatMentionPopover } from './rowboat-mention-popover'
@@ -320,6 +322,8 @@ type RowboatBlockEdit = {
 type WikiLinkConfig = {
   files: string[]
   recent: string[]
+  /** The note index (B3): titles, aliases and headings the [[ menu ranks by. */
+  notes?: ReadonlyMap<string, NoteEntry>
   onOpen: (path: string) => void
   onCreate: (path: string) => void | Promise<void>
 }
@@ -1289,11 +1293,13 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
   const normalizedQuery = normalizeWikiPath(activeWikiLink?.query ?? '').toLowerCase()
   const filteredFiles = useMemo(() => {
     if (!activeWikiLink) return []
-    if (!normalizedQuery) return orderedFiles
-    return orderedFiles.filter((path) => path.toLowerCase().includes(normalizedQuery))
-  }, [activeWikiLink, normalizedQuery, orderedFiles])
+    // Ranked and fuzzy over title, file name, aliases, folder and headings
+    // (B3, 2026-12-22); was a substring match on the path.
+    return rankNotes(normalizedQuery, orderedFiles, wikiLinks?.notes, 12)
+  }, [activeWikiLink, normalizedQuery, orderedFiles, wikiLinks?.notes])
 
-  const visibleFiles = filteredFiles.slice(0, 12)
+  const visibleFiles = filteredFiles.map((m) => m.path)
+  const visibleMatches = filteredFiles
   const rawCreateCandidate = activeWikiLink ? normalizeWikiPath(activeWikiLink.query) : ''
   const createCandidate = rawCreateCandidate && !rawCreateCandidate.endsWith('/')
     ? ensureMarkdownExtension(rawCreateCandidate)
@@ -1691,15 +1697,27 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                       Create "{wikiLabel(createCandidate) || createCandidate}"
                     </CommandItem>
                   ) : null}
-                  {visibleFiles.map((path) => (
-                    <CommandItem
-                      key={path}
-                      value={path}
-                      onSelect={() => handleSelectWikiLink(path)}
-                    >
-                      {wikiLabel(path)}
-                    </CommandItem>
-                  ))}
+                  {visibleMatches.map((match) => {
+                    const path = match.path
+                    const note = wikiLinks?.notes?.get(`knowledge/${path}`)
+                    const label = wikiLabel(path)
+                    const title = note?.title && note.title !== label ? note.title : label
+                    // Say why a note matched when its name doesn't show it: the heading, or the file name behind a title.
+                    const slug = (text: string) => text.toLowerCase().replace(/[\s\-_]+/g, ' ').trim()
+                    const hint = match.field === 'heading' && match.heading
+                      ? `# ${match.heading}`
+                      : slug(title) !== slug(label) ? label : ''
+                    return (
+                      <CommandItem
+                        key={path}
+                        value={path}
+                        onSelect={() => handleSelectWikiLink(path)}
+                      >
+                        <span className="truncate">{title}</span>
+                        {hint ? <span className="ml-auto truncate pl-2 text-xs text-muted-foreground">{hint}</span> : null}
+                      </CommandItem>
+                    )
+                  })}
                   {visibleFiles.length === 0 && !canCreate ? (
                     <CommandEmpty>No matches found.</CommandEmpty>
                   ) : null}

@@ -475,7 +475,7 @@ export function CommandPalette({ open, onOpenChange, chats, notes, defaultScope,
     }
     for (const n of notes) {
       items.push({
-        texts: [n.title],
+        texts: [n.title, ...(n.keywords ?? [])],
         priority: 7,
         recency: n.modifiedAt,
         row: {
