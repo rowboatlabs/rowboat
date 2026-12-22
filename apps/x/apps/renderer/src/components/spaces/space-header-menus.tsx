@@ -203,7 +203,7 @@ export function SpacePeopleMenu({ org, space, title, members, hereSet, isDirect,
                 people, agents, and connections where there are some, in one group.
                 Each opens the members dialog on its own tab, with adding and inviting
                 on top (a DM's membership is fixed). It was one face pile and a popover. */}
-            <div role="group" aria-label="Members" className="flex h-7 shrink-0 items-stretch overflow-hidden rounded-md border border-border">
+            <div role="group" aria-label="Members" className="flex h-7 shrink-0 items-stretch divide-x divide-border overflow-hidden rounded-md border border-border">
                 <Button type="button" variant="ghost" size="sm" className={COUNT} onClick={() => open('people')}
                     aria-label={`People — ${people.length}${online > 0 ? `, ${online} online` : ''}`}
                     tooltip={online > 0 ? `${people.length} people · ${online} online` : `${people.length} people`}>
@@ -213,12 +213,12 @@ export function SpacePeopleMenu({ org, space, title, members, hereSet, isDirect,
                     </span>
                     {people.length}
                 </Button>
-                <Button type="button" variant="ghost" size="sm" className={cn(COUNT, 'border-l border-border')} onClick={() => open('agents')}
+                <Button type="button" variant="ghost" size="sm" className={COUNT} onClick={() => open('agents')}
                     aria-label={`Agents — ${agents.length}`} tooltip={`${agents.length} ${agents.length === 1 ? 'agent' : 'agents'}`}>
                     <Bot aria-hidden="true" /> {agents.length}
                 </Button>
                 {connections.length > 0 && (
-                    <Button type="button" variant="ghost" size="sm" className={cn(COUNT, 'border-l border-border')} onClick={() => open('connections')}
+                    <Button type="button" variant="ghost" size="sm" className={COUNT} onClick={() => open('connections')}
                         aria-label={`Connections — ${connections.length}`} tooltip={`${connections.length} ${connections.length === 1 ? 'connection' : 'connections'}`}>
                         <Plug aria-hidden="true" /> {connections.length}
                     </Button>
@@ -263,6 +263,6 @@ export function SpacePeopleMenu({ org, space, title, members, hereSet, isDirect,
 
 /** One count in the header's group. */
 const COUNT = 'h-full gap-1.5 rounded-none px-2.5 tabular-nums text-muted-foreground hover:text-foreground [&_svg]:size-3.5'
-/** An add row in the members dialog: a tinted tile with its icon, then the label. */
+/** An add row in the members dialog: a tile with its icon, then the label. */
 const ADD_ROW = 'flex items-center gap-3 px-2 py-2 text-base font-medium'
-const ADD_TILE = 'flex size-[30px] shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary [&>svg]:size-4'
+const ADD_TILE = 'flex size-[30px] shrink-0 items-center justify-center rounded-md bg-accent text-foreground [&>svg]:size-4'
