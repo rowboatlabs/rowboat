@@ -1362,12 +1362,13 @@ describe('AgentsDialog', () => {
         expect(within(access).getByText(/Sign in with ChatGPT or add your own key and the model is on your plan or provider instead/)).toBeInTheDocument()
         // Harbor's answers for a billed agent say so.
         const base = invoke.getMockImplementation()!
-        invoke.mockImplementation(async (channel: string, args: Record<string, string>) => {
+        invoke.mockImplementation((async (channel: string, args: Record<string, string>) => {
             const answer = await base(channel, args)
             if (channel !== 'spaces:checkHostingSignIn') return answer
             listing = listing.map((l) => ({ ...l, hosting: { ...l.hosting!, billed: true } }))
-            return { ...answer, hosting: { ...answer.hosting, billed: true } }
-        })
+            const checked = answer as { hosting: spaces.AgentHosting; signedIn: boolean }
+            return { ...checked, hosting: { ...checked.hosting, billed: true } }
+        }) as typeof base)
         fireEvent.click(within(access).getByRole('button', { name: 'Sign in with ChatGPT' }))
         await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:startHostingSignIn', { orgId: 'org-1', agentId: 'jv' }))
         signedIn = true
