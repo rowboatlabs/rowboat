@@ -72,6 +72,9 @@ import { TodoQuickAddDialog } from '@/components/todo-quick-add'
 import type { PaletteDestination, PaletteScope } from '@/lib/command-palette/destinations'
 import { brainNotes } from '@/lib/command-palette/notes'
 import { useNoteIndex } from '@/lib/note-index-store'
+import { noteReferencesPanel, useNoteReferencesPanel } from '@/lib/note-references-panel'
+import { noteCommands } from '@/lib/note-shortcuts'
+import { isIndexedNote } from '@x/shared/dist/note-index.js'
 import { BackgroundTaskDetail } from '@/components/background-task-detail'
 import { BrowserPane } from '@/components/browser-pane/BrowserPane'
 import { CaffeinateToggle } from '@/components/caffeinate-toggle'
@@ -3118,6 +3121,11 @@ function App() {
         case 'note':
           navigateToFile(dest.path)
           break
+        case 'command':
+          // The open note's commands (2026-12-22, sprint B4).
+          if (dest.id === 'toggle-references') noteReferencesPanel.toggle()
+          else if (dest.id === 'note-shortcuts') noteReferencesPanel.setSheetOpen(true)
+          break
       }
     }
   })
@@ -3284,6 +3292,13 @@ function App() {
     : page?.kind === 'file' ? (isBaseFilePath(page.path) ? 'bases' : 'file')
     : selectedTask ? 'task'
     : 'chat'
+  // A note's own commands lead the palette while one is open (2026-12-22, sprint B4).
+  const { open: referencesOpen } = useNoteReferencesPanel()
+  const noteOpen = activeMiddle === 'file' && !!selectedPath && isIndexedNote(selectedPath)
+  const paletteCommands = React.useMemo(
+    () => (noteOpen ? noteCommands({ referencesOpen }) : undefined),
+    [noteOpen, referencesOpen],
+  )
   const keepAliveSection = activeMiddle
   const [visitedSections, setVisitedSections] = useState<ReadonlySet<MiddleView>>(() => new Set())
   useEffect(() => {
@@ -3856,6 +3871,7 @@ function App() {
           defaultScope={searchDefaultScope}
           chats={chatRuns}
           notes={paletteNotes}
+          commands={paletteCommands}
           onNavigate={handlePaletteNavigate}
         />
         <TodoQuickAddDialog open={quickAddOpen} onOpenChange={setQuickAddOpen} />

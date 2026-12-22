@@ -26,6 +26,8 @@ export const SHORTCUTS = {
     toggleChat: ['mod', 'L'],
     // A space's whiteboard (B for board; it was ⌘4, which is Todo, until 2026-12-10).
     toggleWhiteboard: ['mod', 'shift', 'B'],
+    // A note's backlinks and unlinked mentions (2026-12-22, sprint B4): L for links, beside ⌘L's chat.
+    toggleBacklinks: ['mod', 'shift', 'L'],
     undo: ['mod', 'Z'],
     redo: ['mod', 'shift', 'Z'],
     zoomIn: ['mod', 'Plus'],

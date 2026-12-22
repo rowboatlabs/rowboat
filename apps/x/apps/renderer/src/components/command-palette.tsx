@@ -5,6 +5,7 @@ import {
   Bot,
   Code2,
   CornerDownRight,
+  Command as CommandIcon,
   FileText,
   Folder,
   Hash,
@@ -34,6 +35,7 @@ import { isConnectionMember } from '@x/shared/dist/spaces.js'
 import {
   PALETTE_SCOPES,
   PALETTE_SECTIONS,
+  type PaletteCommand,
   type PaletteDestination,
   type PaletteScope,
   type PaletteSectionKey,
@@ -93,10 +95,15 @@ interface CommandPaletteProps {
   notes: readonly PaletteNote[]
   /** Open narrowed — the Brain view's search button opens on Brain. */
   defaultScope?: PaletteScope
+  /** What the open view offers (a note's backlinks panel); listed first, run through onNavigate. */
+  commands?: readonly PaletteCommand[]
   onNavigate: (dest: PaletteDestination) => void
 }
 
+const NO_COMMANDS: readonly PaletteCommand[] = []
+
 type RowKind =
+  | 'command'
   | 'section'
   | 'space'
   | 'dm'
@@ -175,10 +182,10 @@ const SECTION_ICONS: Record<PaletteSectionKey, LucideIcon> = {
 
 /** Which navigation rows each scope ranks. */
 const NAV_KINDS: Record<PaletteScope, ReadonlySet<RowKind>> = {
-  all: new Set(['section', 'space', 'dm', 'activity', 'discussion', 'chat', 'code', 'note']),
+  all: new Set(['command', 'section', 'space', 'dm', 'activity', 'discussion', 'chat', 'code', 'note']),
   spaces: new Set(['space', 'dm', 'activity', 'discussion']),
   chats: new Set(['chat']),
-  brain: new Set(['note']),
+  brain: new Set(['command', 'note']),
   code: new Set(['code']),
 }
 
@@ -230,7 +237,7 @@ function byRecency(a: NavItem, b: NavItem): number {
 /** The Code section exists only with code mode on (the dock reads the same flag). */
 
 
-export function CommandPalette({ open, onOpenChange, chats, notes, defaultScope, onNavigate }: CommandPaletteProps) {
+export function CommandPalette({ open, onOpenChange, chats, notes, defaultScope, commands = NO_COMMANDS, onNavigate }: CommandPaletteProps) {
   const { orgs } = useSpacesOrgs()
   const feedOf = useSpaceFeeds()
   const codeMode = true
@@ -334,6 +341,20 @@ export function CommandPalette({ open, onOpenChange, chats, notes, defaultScope,
 
   const navItems = useMemo<NavItem[]>(() => {
     const items: NavItem[] = []
+    for (const c of commands) {
+      items.push({
+        texts: [c.label, ...c.keywords],
+        priority: -1,
+        row: {
+          key: `command:${c.id}`,
+          kind: 'command',
+          icon: CommandIcon,
+          title: c.label,
+          aside: c.keys.length ? <Keys keys={c.keys} /> : undefined,
+          dest: { kind: 'command', id: c.id },
+        },
+      })
+    }
     for (const s of PALETTE_SECTIONS) {
       if (s.key === 'spaces' && !SPACES_ENABLED) continue
       if (s.key === 'code' && !codeMode) continue
@@ -490,7 +511,7 @@ export function CommandPalette({ open, onOpenChange, chats, notes, defaultScope,
       })
     }
     return items
-  }, [orgs, rosters, visitedAt, spaceRefs, feedOf, chats, codeIds, codeMode, codeSessions, projects, notes])
+  }, [commands, orgs, rosters, visitedAt, spaceRefs, feedOf, chats, codeIds, codeMode, codeSessions, projects, notes])
 
   const q = query.trim()
   const { sigil, needle } = splitSigil(q)
@@ -519,6 +540,7 @@ export function CommandPalette({ open, onOpenChange, chats, notes, defaultScope,
       switch (scope) {
         case 'all':
           return [
+            { heading: 'This note', rows: rows(['command']) },
             { heading: 'Go to', rows: rows(['section']) },
             {
               heading: 'Recent spaces',
@@ -534,7 +556,7 @@ export function CommandPalette({ open, onOpenChange, chats, notes, defaultScope,
         case 'chats':
           return [{ heading: 'Recent chats', rows: rows(['chat'], 15) }]
         case 'brain':
-          return [{ heading: 'Recent notes', rows: rows(['note'], 15) }]
+          return [{ heading: 'This note', rows: rows(['command']) }, { heading: 'Recent notes', rows: rows(['note'], 15) }]
         case 'code':
           return [{ heading: 'Recent project chats', rows: rows(['code'], 15) }]
       }
