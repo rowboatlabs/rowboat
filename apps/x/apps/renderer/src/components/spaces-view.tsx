@@ -1268,9 +1268,10 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                     </div>
                 )}
 
-                {/* People and agents & apps: each count opens the members dialog on its tab, adding and inviting on top (a DM's membership is fixed). */}
+                {/* People, agents and connections: each count opens the members dialog on its tab, adding and inviting on top (a DM's membership is fixed). */}
                 <SpacePeopleMenu org={org} space={space} title={spaceTitle} members={members} hereSet={hereSet} isDirect={isDirect}
-                    writable={writable} mayInvite={!!mayInvite} mayAdd={!selfIsGuest} onAddMembers={(kind) => { setAddMembersKind(kind); setAddMembersOpen(true) }} onCopyInvite={invite} />
+                    writable={writable} mayInvite={!!mayInvite} mayAdd={!selfIsGuest} onAddMembers={(kind) => { setAddMembersKind(kind); setAddMembersOpen(true) }} onCopyInvite={invite}
+                    onOpenSettings={() => select({ kind: 'settings' })} />
                 {!docOpen && lastDocEntry && !lastDocEntry.state && (
                     <Button
                         type="button"
