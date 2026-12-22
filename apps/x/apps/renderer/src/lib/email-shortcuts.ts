@@ -7,6 +7,17 @@ export type EmailShortcutCategory = 'Triage' | 'Select' | 'Navigation' | 'Readin
 
 export const SHORTCUT_CATEGORIES: EmailShortcutCategory[] = ['Triage', 'Select', 'Navigation', 'Reading', 'Reply & compose', 'Command & search']
 
+/** What a "?" cheat sheet shows and filters: email's here, the to-do list's in lib/todo-shortcuts (2026-12-22). */
+export interface SheetShortcut {
+  id: string
+  category: string
+  label: string
+  keys: string[]
+  alt?: string[]
+  keywords?: string[]
+  inComposer?: boolean
+}
+
 export interface EmailShortcut {
   id: string
   category: EmailShortcutCategory
@@ -101,7 +112,7 @@ const norm = (s: string) => s.toLowerCase().replace(/\s+/g, '')
  * the label, keywords and category. Key sequences match with or without the
  * space ("gs", "g s"), and modifiers by name ("cmd k", "ctrl enter").
  */
-export function filterEmailShortcuts(shortcuts: EmailShortcut[], query: string): EmailShortcut[] {
+export function filterEmailShortcuts<T extends SheetShortcut>(shortcuts: T[], query: string): T[] {
   const q = norm(query.replace(/\b(cmd|command|ctrl|control)\b/gi, 'mod'))
   if (!q) return shortcuts
   const keyText = (keys: string[]) => norm(keys.map((key) => (key === '⌘' || key === 'Ctrl' ? 'mod' : key)).join(''))

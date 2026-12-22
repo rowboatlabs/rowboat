@@ -4,11 +4,11 @@ import { Keys } from '@/components/keys'
 import { SectionTitle } from '@/components/kit/page'
 import { SearchField } from '@/components/kit/search-field'
 import { isMac } from '@/lib/shortcuts'
-import { emailShortcuts, filterEmailShortcuts, SHORTCUT_CATEGORIES, type EmailShortcut } from '@/lib/email-shortcuts'
+import { emailShortcuts, filterEmailShortcuts, SHORTCUT_CATEGORIES, type SheetShortcut } from '@/lib/email-shortcuts'
 
 // One shortcut line: `keys` render as adjacent chips (a chord or a two-key
 // sequence); `alt` is an equivalent alternative shown after "or".
-function ShortcutRow({ shortcut }: { shortcut: EmailShortcut }) {
+function ShortcutRow({ shortcut }: { shortcut: SheetShortcut }) {
   return (
     <div className="flex items-center justify-between gap-4 py-1" data-shortcut={shortcut.id}>
       <span className="text-base text-muted-foreground">{shortcut.label}</span>
@@ -29,8 +29,28 @@ function ShortcutRow({ shortcut }: { shortcut: EmailShortcut }) {
 // from lib/email-shortcuts by category, with a filter that takes focus on open.
 // Esc clears a filter first and closes only once it is empty.
 export function EmailShortcutsDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
-  const [query, setQuery] = useState('')
   const all = useMemo(() => emailShortcuts(isMac), [])
+  return (
+    <ShortcutSheetDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      shortcuts={all}
+      categories={SHORTCUT_CATEGORIES}
+      placeholder="Filter by action or key (snooze, h, g s)…"
+    />
+  )
+}
+
+// The sheet itself, for any view's shortcuts (2026-12-22: the to-do list's
+// "?" shares it, components/todo-view).
+export function ShortcutSheetDialog({ open, onOpenChange, shortcuts: all, categories, placeholder }: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  shortcuts: SheetShortcut[]
+  categories: readonly string[]
+  placeholder: string
+}) {
+  const [query, setQuery] = useState('')
   const shown = useMemo(() => filterEmailShortcuts(all, query), [all, query])
 
   const change = (next: boolean) => {
@@ -58,7 +78,7 @@ export function EmailShortcutsDialog({ open, onOpenChange }: { open: boolean; on
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           onClear={() => setQuery('')}
-          placeholder="Filter by action or key (snooze, h, g s)…"
+          placeholder={placeholder}
           aria-label="Filter shortcuts"
         />
         <div>
@@ -66,7 +86,7 @@ export function EmailShortcutsDialog({ open, onOpenChange }: { open: boolean; on
             <p className="py-6 text-center text-sm text-muted-foreground">No shortcut matches “{query}”.</p>
           ) : (
             <div className="grid grid-cols-1 gap-x-10 gap-y-5 sm:grid-cols-2">
-              {SHORTCUT_CATEGORIES.map((category) => {
+              {categories.map((category) => {
                 const inCategory = shown.filter((s) => s.category === category)
                 if (inCategory.length === 0) return null
                 const list = inCategory.filter((s) => !s.inComposer)

@@ -8,6 +8,8 @@ export interface KeyStroke {
   key: string
   mod?: boolean
   shift?: boolean
+  /** Option on macOS, Alt elsewhere (2026-12-22, the to-do list's ⌥↑/⌥↓). */
+  alt?: boolean
 }
 
 export type EmailCommandGroup = 'Triage' | 'Reply' | 'Read' | 'Go to' | 'Splits' | 'Compose' | 'Search' | 'Help'
@@ -279,6 +281,7 @@ export function keyEvents(keys: KeyStroke[], isMac: boolean): KeyboardEvent[] {
     bubbles: true,
     cancelable: true,
     shiftKey: Boolean(s.shift),
+    altKey: Boolean(s.alt),
     metaKey: Boolean(s.mod) && isMac,
     ctrlKey: Boolean(s.mod) && !isMac,
   }))

@@ -20,19 +20,27 @@ export interface PendingThreadAction {
 
 export const UNDO_WINDOW_MS = 5000
 
-export interface PendingThreadActions {
+/** What a hold needs of an action (2026-12-22: the to-do list holds its dismissals too, keyed by item). */
+export interface HeldAction {
+  threadId: string
+  group?: string
+}
+
+export interface PendingThreadActions<A extends HeldAction = PendingThreadAction> {
   /** Hold an action; it commits after the window unless undone. A second action on the same thread replaces the first. */
-  add(action: PendingThreadAction): void
+  add(action: A): void
   /** Cancel the most recent held action and return it, or null when nothing is held. */
-  undoLast(): PendingThreadAction | null
+  undoLast(): A | null
   /** Cancel the most recent held action and every held action in its group (a batch); empty when nothing is held. */
-  undoLastGroup(): PendingThreadAction[]
+  undoLastGroup(): A[]
   /**
    * Commit every held action now (the view or the app is going away). The
    * promise settles once those commits, and any already running, have
    * finished, so a quit can wait for them (2026-12-21, flush on quit).
    */
   flushAll(): Promise<void>
+  /** Cancel one held action by its id and return it, or null when it is not held (any more). */
+  cancel(threadId: string): A | null
   has(threadId: string): boolean
   /** Anything held, so `z` has something to undo. */
   readonly size: number
@@ -45,13 +53,13 @@ export interface PendingThreadActionsOptions {
   onBusyChange?: (busy: number) => void
 }
 
-export function createPendingThreadActions(
-  commit: (action: PendingThreadAction) => void | Promise<unknown>,
+export function createPendingThreadActions<A extends HeldAction = PendingThreadAction>(
+  commit: (action: A) => void | Promise<unknown>,
   windowMs: number = UNDO_WINDOW_MS,
   options: PendingThreadActionsOptions = {},
-): PendingThreadActions {
+): PendingThreadActions<A> {
   // Insertion order is recency order: undoLast takes the newest.
-  const held = new Map<string, { action: PendingThreadAction; timer: ReturnType<typeof setTimeout> }>()
+  const held = new Map<string, { action: A; timer: ReturnType<typeof setTimeout> }>()
   // Commits still running. A mute is two calls in a row, so a quit has to
   // wait for the commit itself, not just for the first call to leave.
   const committing = new Set<Promise<unknown>>()
@@ -64,7 +72,7 @@ export function createPendingThreadActions(
     options.onBusyChange?.(busy)
   }
 
-  const run = (action: PendingThreadAction) => {
+  const run = (action: A) => {
     let done: Promise<unknown>
     try {
       done = Promise.resolve(commit(action))
@@ -124,6 +132,11 @@ export function createPendingThreadActions(
       }
       notify()
       await Promise.all([...committing])
+    },
+    cancel(threadId) {
+      const action = take(threadId)
+      notify()
+      return action
     },
     has(threadId) {
       return held.has(threadId)

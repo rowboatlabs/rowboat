@@ -3485,6 +3485,7 @@ function App() {
                       onOpenNote={(path) => navigateToFile(path)}
                       // The item's session in the sidebar, not the full page.
                       onOpenInChat={openRunInSidebar}
+                      onOpenAppSearch={() => setIsSearchOpen(true)}
                       onOpenCodeSession={(sessionId) => {
                         // A code strip's door: the Code section (diffs,
                         // terminal, worktree), focused on this session.

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowUpRight, Bot, Check, ChevronDown, FileText, ListPlus, MessageCircle, Plus, RotateCcw, Sparkles, Square, Trash2, X } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/kit/tooltip'
 import { toast } from '@/components/kit/toast'
@@ -14,6 +14,14 @@ import { sayFailed } from '@/lib/say-failed'
 import { Reveal } from '@/components/kit/reveal'
 import { Keys } from '@/components/keys'
 import { dayLabel, localDay, withoutTokens } from '@/lib/todo-meta'
+import { KeyCommandPalette } from '@/components/email-command-palette'
+import { ShortcutSheetDialog } from '@/components/email-shortcuts-dialog'
+import { keyEvents } from '@/lib/email-commands'
+import { createPendingThreadActions, UNDO_WINDOW_MS } from '@/lib/email-undo'
+import { isMac, isShortcut } from '@/lib/shortcuts'
+import { TODO_COMMAND_GROUPS, todoCommands, type TodoCommand } from '@/lib/todo-commands'
+import { TODO_SHORTCUT_CATEGORIES, todoShortcuts } from '@/lib/todo-shortcuts'
+import { applyMove, cursorAfterRemoval, cursorRows, findItem, moveOneStep, placementOf, stepCursor, withChecked, withoutItem, type MoveOp } from '@/lib/todo-triage'
 
 // ---------------------------------------------------------------------------
 // The home to-do list — one rolling ~/.rowboat/todo.md shared with @rowboat.
@@ -48,6 +56,8 @@ type TodoViewProps = {
    * unattended work; without this, the operator channel's own turns pop a
    * strip in and out on every utterance, bouncing the whole page. */
   attendedSessionId?: string | null
+  /** The app's own ⌘K search: Home's ⌘K lists the to-do commands, with this as one of them. */
+  onOpenAppSearch?: () => void
 }
 
 type ComposeTarget =
@@ -63,6 +73,8 @@ const ROWBOAT_MENTION_RE = /(^|\s)@rowboat\b/i
 const CHIP = 'inline-flex items-center gap-1 rounded-xs px-1.5 py-0.5 text-xs font-medium leading-4'
 const SECTION_LABEL = 'text-sm font-medium text-muted-foreground'
 const CALLOUT_KEY = 'todo.firstReceiptCalloutDone'
+// One undo toast at a time: a newer action replaces the older one's.
+const TODO_UNDO_TOAST_ID = 'todo-undo'
 
 function mentionsRowboat(text: string): boolean {
   return ROWBOAT_MENTION_RE.test(text)
@@ -70,8 +82,13 @@ function mentionsRowboat(text: string): boolean {
 
 // True when a keyboard event originated in a text-entry context, so
 // single-letter shortcuts must stay inert (email-view's convention).
+// A checkbox or radio takes no text (2026-12-22, sprint T3): after a click
+// on a row's checkbox, j/k and x still work.
+const NON_TEXT_INPUTS = new Set(['checkbox', 'radio', 'button', 'submit', 'reset'])
+
 function isEditableTarget(target: EventTarget | null): boolean {
   const el = target as HTMLElement | null
+  if (el instanceof HTMLInputElement && NON_TEXT_INPUTS.has(el.type)) return false
   return Boolean(
     el
     && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable),
@@ -485,7 +502,7 @@ function ConversationView({ bubbles, sessionId, onOpenNote, onOpenInChat, onRetr
   )
 }
 
-function ItemRow({ item, isRunning, needsApproval = null, commentOpen, sessionId, bubbles, depth = 0, changed = false, dimmed = false, spotlight = false, collapsed = false, onToggleCollapsed, childRows, onAddSub, onToggle, onCommitText, onDismiss, onRun, onStop, onOpenNote, onToggleComment, onComment, onOpenInChat, onEnterNext }: {
+function ItemRow({ item, isRunning, needsApproval = null, commentOpen, sessionId, bubbles, depth = 0, changed = false, dimmed = false, spotlight = false, collapsed = false, isCursor = false, editRequest, onPoint, onToggleCollapsed, childRows, onAddSub, onToggle, onCommitText, onDismiss, onRun, onStop, onOpenNote, onToggleComment, onComment, onOpenInChat, onEnterNext }: {
   item: TodoItem
   isRunning: boolean
   /** The live run is suspended on a permission prompt — approve from the chat. */
@@ -503,6 +520,12 @@ function ItemRow({ item, isRunning, needsApproval = null, commentOpen, sessionId
   spotlight?: boolean
   /** Collapsed = just the line + a one-line preview; content hidden. */
   collapsed?: boolean
+  /** The keyboard cursor is on this row (j/k, 2026-12-22 sprint T3). */
+  isCursor?: boolean
+  /** Bumped by E on the cursor row: open the inline editor. */
+  editRequest?: number
+  /** A click on the row moves the cursor here, so the keys act on it next. */
+  onPoint?: () => void
   onToggleCollapsed?: () => void
   /** Rendered sub-item rows (built by the parent view) + sub composer. */
   childRows?: React.ReactNode
@@ -526,6 +549,21 @@ function ItemRow({ item, isRunning, needsApproval = null, commentOpen, sessionId
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(item.text + todoTokenSuffix(item))
   const mention = useMention(draft, setDraft)
+  const rowRef = useRef<HTMLDivElement>(null)
+  // E opens the editor once per press: the request it last answered is kept,
+  // so the cursor coming back to this row does not reopen it. Answered while
+  // rendering, React's way to follow a prop without an effect.
+  const [answeredEdit, setAnsweredEdit] = useState(editRequest)
+  if (editRequest !== undefined && editRequest !== answeredEdit) {
+    setAnsweredEdit(editRequest)
+    if (!item.checked) {
+      setDraft(item.text + todoTokenSuffix(item))
+      setEditing(true)
+    }
+  }
+  useEffect(() => {
+    if (isCursor) rowRef.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [isCursor])
   // The live exchange renders as bubbles; a checked item collapses back to
   // its compact receipt lines so the list stays a list.
   const showConversation = !item.checked && bubbles.length > 0
@@ -547,9 +585,18 @@ function ItemRow({ item, isRunning, needsApproval = null, commentOpen, sessionId
   const collapsedPreview = isCollapsed && bubbles.length > 0 ? previewLine(bubbles) : null
 
   return (
-    <div data-reveal-host="" data-todo-key={item.key} className={`relative flex items-start gap-2.5 rounded-md px-2 py-[5px] transition-colors duration-100 hover:bg-accent ${dimmed ? 'opacity-35' : ''} ${
-      spotlight ? 'bg-card ring-1 ring-primary/25' : ''
-    }`}>
+    <div
+      ref={rowRef}
+      data-reveal-host=""
+      data-todo-key={item.key}
+      data-cursor={isCursor ? '' : undefined}
+      aria-current={isCursor ? 'true' : undefined}
+      // Steps render inside their parent's row: only the nearest row takes the cursor.
+      onMouseDown={(e) => { if ((e.target as HTMLElement).closest('[data-todo-key]') === e.currentTarget) onPoint?.() }}
+      className={`relative flex items-start gap-2.5 rounded-md px-2 py-[5px] transition-colors duration-100 hover:bg-accent ${dimmed ? 'opacity-35' : ''} ${
+        spotlight ? 'bg-card ring-1 ring-primary/25' : isCursor ? 'bg-accent ring-1 ring-ring/40' : ''
+      }`}
+    >
       {changed && (
         <span
           title="Changed since you last looked"
@@ -1001,7 +1048,7 @@ function ArchivedSection({ entries, onRestore, onDelete, onOpenNote }: {
   )
 }
 
-export function TodoView({ onOpenNote, onOpenInChat, onFocusComposer, composer, onComposeTodo, composeTarget, getRunModel, onOpenCodeSession, attendedSessionId }: TodoViewProps) {
+export function TodoView({ onOpenNote, onOpenInChat, onFocusComposer, composer, onComposeTodo, composeTarget, getRunModel, onOpenCodeSession, attendedSessionId, onOpenAppSearch }: TodoViewProps) {
   const [blocks, setBlocks] = useState<TodoBlock[] | null>(null)
   const [running, setRunning] = useState<Set<string>>(new Set())
   // Live runs suspended on a permission prompt (manual mode): key → message.
@@ -1086,9 +1133,25 @@ export function TodoView({ onOpenNote, onOpenInChat, onFocusComposer, composer, 
   const pendingOpsRef = useRef(0)
   const refetchWantedRef = useRef(false)
 
+  // `#` dismisses after a beat (2026-12-22, sprint T3): the dismissal is held
+  // for the undo window, as email holds an archive (lib/email-undo), because
+  // a dismissed item cannot be put back with its id. Until it is sent the
+  // item is off the screen but still on disk, so a reload hides it too.
+  const heldKeysRef = useRef<Set<string>>(new Set())
+  const dismissKeyRef = useRef<(key: string) => Promise<void>>(async () => {})
+  const [heldDismissals] = useState(() => createPendingThreadActions<{ threadId: string }>(async (action) => {
+    try {
+      await dismissKeyRef.current(action.threadId)
+    } finally {
+      heldKeysRef.current.delete(action.threadId)
+    }
+  }))
+
   const adopt = (list: TodoList) => {
-    blocksRef.current = list.blocks
-    setBlocks(list.blocks)
+    let shown = list.blocks
+    for (const key of heldKeysRef.current) shown = withoutItem(shown, key)
+    blocksRef.current = shown
+    setBlocks(shown)
   }
 
   const refetch = useCallback(async () => {
@@ -1250,34 +1313,6 @@ export function TodoView({ onOpenNote, onOpenInChat, onFocusComposer, composer, 
     return () => window.removeEventListener('blur', markSeen)
   }, [])
 
-  // Home's quick keys, inert while typing: N lands in the add-row, C in the
-  // composer. Their visible counterparts live in the section headers, so
-  // the keys are an accelerator, not the only door.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return
-      if (isEditableTarget(e.target)) return
-      if (e.key === 'n') {
-        e.preventDefault()
-        focusAddRow()
-      } else if (e.key === 'c' && onFocusComposer) {
-        e.preventDefault()
-        onFocusComposer()
-      } else if (e.key === 'j') {
-        // The idle-worker key: cycle the threads waiting on you, oldest
-        // first — each press jumps to the next one's row on the list.
-        const waiting = deckNeedsYouRef.current
-        if (waiting.length > 0) {
-          e.preventDefault()
-          jumpToThreadRef.current(waiting[deckCycleRef.current % waiting.length])
-          deckCycleRef.current += 1
-        }
-      }
-    }
-    document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
-  }, [focusAddRow, onFocusComposer])
-
   // Dock chats advance without todo:events — follow the session index feed
   // (debounced: it fires per turn event) so the items' dots stay current.
   useEffect(() => {
@@ -1414,6 +1449,15 @@ export function TodoView({ onOpenNote, onOpenInChat, onFocusComposer, composer, 
     }
   }, [refetch, settleOps])
 
+  useEffect(() => { dismissKeyRef.current = dismissKey }, [dismissKey])
+  // Leaving Home, or the page going away, sends what is still held.
+  useEffect(() => () => { void heldDismissals.flushAll() }, [heldDismissals])
+  useEffect(() => {
+    const onPageHide = () => { if (heldDismissals.busy > 0) void heldDismissals.flushAll() }
+    window.addEventListener('pagehide', onPageHide)
+    return () => window.removeEventListener('pagehide', onPageHide)
+  }, [heldDismissals])
+
   const addSub = useCallback(async (parentKey: string, text: string) => {
     // The composer stays open — Enter lands this step with the cursor
     // already on the next one (bullet-list muscle memory); Escape ends it.
@@ -1456,6 +1500,223 @@ export function TodoView({ onOpenNote, onOpenInChat, onFocusComposer, composer, 
     .sort((a, b) => a.updatedAt.localeCompare(b.updatedAt))
   const deckNeedsYouRef = useRef(deckNeedsYou)
   deckNeedsYouRef.current = deckNeedsYou
+
+  // ---- Keyboard triage (2026-12-22, sprint T3) --------------------------
+  // A row cursor (j/k or ↑/↓) the triage keys act on: x completes, e edits,
+  // # dismisses, ⌥↑/⌥↓ reorder, z undoes. Keys are inert while typing.
+  // Shift+J is the waiting-thread queue that plain J was before. The keys
+  // are listed in lib/todo-shortcuts ("?") and lib/todo-commands (⌘K).
+  const [cursorKey, setCursorKey] = useState<string | null>(null)
+  const [editRequest, setEditRequest] = useState<{ key: string; n: number } | null>(null)
+  const [helpOpen, setHelpOpen] = useState(false)
+  const [paletteCommands, setPaletteCommands] = useState<TodoCommand[] | null>(null)
+  const [paletteReturnFocus, setPaletteReturnFocus] = useState<HTMLElement | null>(null)
+  const isFolded = (it: TodoItem) => it.children.length > 0 && (collapsedRows[it.key] ?? (conversations[it.key]?.length ?? 0) > 0)
+  const rows = cursorRows(blocks ?? [], isFolded)
+  const rowsRef = useRef(rows)
+  rowsRef.current = rows
+  // A cursor whose row has gone (edited away on disk, removed) rests on nothing.
+  const cursorOn = cursorKey !== null && rows.includes(cursorKey) ? cursorKey : null
+
+  // What z can undo, newest last. Completing and moving are sent at once and
+  // undone by the opposite op; a dismiss is held (above) and undone by
+  // cancelling it. Each entry lives as long as the undo window.
+  const undoStackRef = useRef<{ key: string; at: number; undo: () => void }[]>([])
+  const liveUndo = () => {
+    const now = Date.now()
+    undoStackRef.current = undoStackRef.current.filter((entry) => now - entry.at < UNDO_WINDOW_MS)
+    return undoStackRef.current
+  }
+  const pushUndo = (key: string, undo: () => void) => {
+    liveUndo().push({ key, at: Date.now(), undo })
+  }
+  const undoLast = (): boolean => {
+    const entry = liveUndo().pop()
+    if (!entry) return false
+    toast.dismiss(TODO_UNDO_TOAST_ID)
+    entry.undo()
+    setCursorKey(entry.key)
+    return true
+  }
+  const undoToast = (message: string) => {
+    toast(message, { id: TODO_UNDO_TOAST_ID, duration: UNDO_WINDOW_MS, action: { label: 'Undo', onClick: () => { undoLast() } } })
+  }
+
+  const sendToggle = (key: string, checked: boolean) => window.ipc.invoke('todo:toggle', { key, checked })
+  const toggleAt = (key: string) => {
+    const now = blocksRef.current
+    const found = now && findItem(now, key)
+    if (!now || !found) return
+    const was = found.item.checked
+    const steps = found.parent ? [] : found.item.children.map((c) => [c.key, c.checked] as const)
+    void enqueueOp(withChecked(now, key, !was), () => sendToggle(key, !was))
+    pushUndo(key, () => {
+      void enqueueOp(withChecked(blocksRef.current ?? [], key, was), () => sendToggle(key, was))
+      // A parent's toggle set every step; put back the ones that differed.
+      for (const [stepKey, stepChecked] of steps) {
+        if (stepChecked === was) continue
+        void enqueueOp(withChecked(blocksRef.current ?? [], stepKey, stepChecked), () => sendToggle(stepKey, stepChecked))
+      }
+    })
+    if (!was) undoToast('Completed')
+  }
+
+  const sendMove = (op: MoveOp) => window.ipc.invoke('todo:move', { key: op.key, targetKey: op.targetKey, position: op.position })
+  const moveAt = (key: string, dir: -1 | 1) => {
+    const now = blocksRef.current
+    const op = now && moveOneStep(now, key, dir)
+    if (!now || !op) return
+    const back = placementOf(now, key)
+    void enqueueOp(applyMove(now, op), () => sendMove(op))
+    // No toast: ⌥↓ is pressed in runs, and z is there.
+    if (back) pushUndo(key, () => { void enqueueOp(applyMove(blocksRef.current ?? [], back), () => sendMove(back)) })
+  }
+
+  const dismissAt = (key: string) => {
+    const now = blocksRef.current
+    if (!now || !findItem(now, key) || heldKeysRef.current.has(key)) return
+    setCursorKey(cursorAfterRemoval(rowsRef.current, key))
+    heldKeysRef.current.add(key)
+    const next = withoutItem(now, key)
+    blocksRef.current = next
+    setBlocks(next)
+    heldDismissals.add({ threadId: key })
+    pushUndo(key, () => {
+      if (!heldDismissals.cancel(key)) return
+      heldKeysRef.current.delete(key)
+      void refetch()
+    })
+    undoToast('Dismissed')
+  }
+
+  const triageRef = useRef({ cursorOn, toggleAt, moveAt, dismissAt, undoLast })
+  triageRef.current = { cursorOn, toggleAt, moveAt, dismissAt, undoLast }
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.isComposing || e.metaKey || e.ctrlKey) return
+      if (isEditableTarget(e.target)) return
+      // A dialog or menu (the archive's confirm, the planner menu) keeps its keys.
+      if ((e.target as Element | null)?.closest?.('[role="dialog"], [role="alertdialog"], [role="menu"]')) return
+      const t = triageRef.current
+      const key = t.cursorOn
+      if (e.altKey) {
+        if (key && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+          e.preventDefault()
+          t.moveAt(key, e.key === 'ArrowUp' ? -1 : 1)
+        }
+        return
+      }
+      switch (e.key) {
+        case 'j':
+        case 'ArrowDown':
+          e.preventDefault()
+          setCursorKey((k) => stepCursor(rowsRef.current, k, 1))
+          return
+        case 'k':
+        case 'ArrowUp':
+          e.preventDefault()
+          setCursorKey((k) => stepCursor(rowsRef.current, k, -1))
+          return
+        case 'J': {
+          // The idle-worker key: cycle the threads waiting on you, oldest
+          // first — each press jumps to the next one's row on the list.
+          const waiting = deckNeedsYouRef.current
+          if (waiting.length === 0) return
+          e.preventDefault()
+          jumpToThreadRef.current(waiting[deckCycleRef.current % waiting.length])
+          deckCycleRef.current += 1
+          return
+        }
+        case 'x':
+          if (!key) return
+          e.preventDefault()
+          t.toggleAt(key)
+          return
+        case 'e':
+          if (!key) return
+          e.preventDefault()
+          setEditRequest((r) => ({ key, n: (r?.n ?? 0) + 1 }))
+          return
+        case '#':
+        case 'Delete':
+          if (!key) return
+          e.preventDefault()
+          t.dismissAt(key)
+          return
+        case 'z':
+          if (t.undoLast()) e.preventDefault()
+          return
+        case 'n':
+          e.preventDefault()
+          focusAddRow()
+          return
+        case 'c':
+          if (!onFocusComposer) return
+          e.preventDefault()
+          onFocusComposer()
+          return
+        case '?':
+          e.preventDefault()
+          setHelpOpen(true)
+          return
+        case 'Escape':
+          if (key) setCursorKey(null)
+          return
+      }
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [focusAddRow, onFocusComposer])
+
+  // ⌘K on Home lists the to-do commands, as it does in email: claimed in the
+  // capture phase, before App's binding, and the app's search is one of the
+  // commands. Hidden sections run no effects, so this listens only on Home.
+  const paletteContextRef = useRef<() => TodoCommand[]>(() => [])
+  paletteContextRef.current = () => {
+    const target = cursorOn && blocksRef.current ? findItem(blocksRef.current, cursorOn) : null
+    const now = blocksRef.current ?? []
+    return todoCommands({
+      hasTarget: Boolean(target),
+      targetChecked: Boolean(target?.item.checked),
+      canMoveUp: Boolean(cursorOn && moveOneStep(now, cursorOn, -1)),
+      canMoveDown: Boolean(cursorOn && moveOneStep(now, cursorOn, 1)),
+      canUndo: liveUndo().length > 0,
+      waiting: deckNeedsYouRef.current.length,
+      hasComposer: Boolean(onFocusComposer),
+      hasAppSearch: Boolean(onOpenAppSearch),
+    }, isMac)
+  }
+  const paletteOpenRef = useRef(false)
+  paletteOpenRef.current = paletteCommands !== null
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!isShortcut(e, 'search') || helpOpen) return
+      e.preventDefault()
+      e.stopPropagation()
+      if (paletteOpenRef.current) {
+        setPaletteCommands(null)
+        return
+      }
+      setPaletteReturnFocus(document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null)
+      setPaletteCommands(paletteContextRef.current())
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [helpOpen])
+
+  const runCommand = useCallback((command: TodoCommand) => {
+    setPaletteCommands(null)
+    // After the dialog has closed and handed focus back.
+    window.setTimeout(() => {
+      if (command.appSearch) {
+        onOpenAppSearch?.()
+        return
+      }
+      for (const event of keyEvents(command.keys, isMac)) document.body.dispatchEvent(event)
+    }, 0)
+  }, [onOpenAppSearch])
+  const shortcutSheet = useMemo(() => todoShortcuts(isMac), [])
 
   const isChanged = (key: string): boolean => {
     const sid = sessions[key]
@@ -1599,6 +1860,9 @@ export function TodoView({ onOpenNote, onOpenInChat, onFocusComposer, composer, 
                     changed={isChanged(item.key)}
                     dimmed={spotKey !== null && !blockContainsSpot(item)}
                     spotlight={item.key === spotKey || item.key === flashKey}
+                    isCursor={cursorOn === item.key}
+                    editRequest={editRequest?.key === item.key ? editRequest.n : undefined}
+                    onPoint={() => setCursorKey(item.key)}
                     collapsed={collapsedRows[item.key] ?? (conversations[item.key]?.length ?? 0) > 0}
                     onToggleCollapsed={() => {
                       const wasCollapsed = collapsedRows[item.key] ?? (conversations[item.key]?.length ?? 0) > 0
@@ -1659,6 +1923,9 @@ export function TodoView({ onOpenNote, onOpenInChat, onFocusComposer, composer, 
                             depth={1}
                             changed={isChanged(child.key)}
                             spotlight={child.key === spotKey || child.key === flashKey}
+                            isCursor={cursorOn === child.key}
+                            editRequest={editRequest?.key === child.key ? editRequest.n : undefined}
+                            onPoint={() => setCursorKey(child.key)}
                             collapsed={collapsedRows[child.key] ?? (conversations[child.key]?.length ?? 0) > 0}
                             onToggleCollapsed={() => {
                               const wasCollapsed = collapsedRows[child.key] ?? (conversations[child.key]?.length ?? 0) > 0
@@ -1821,6 +2088,21 @@ export function TodoView({ onOpenNote, onOpenInChat, onFocusComposer, composer, 
           </PageColumn>
         </div>
       )}
+      <KeyCommandPalette
+        commands={paletteCommands}
+        groups={TODO_COMMAND_GROUPS}
+        title="To-do commands"
+        returnFocus={paletteReturnFocus}
+        onOpenChange={(open) => { if (!open) setPaletteCommands(null) }}
+        onRun={runCommand}
+      />
+      <ShortcutSheetDialog
+        open={helpOpen}
+        onOpenChange={setHelpOpen}
+        shortcuts={shortcutSheet}
+        categories={TODO_SHORTCUT_CATEGORIES}
+        placeholder="Filter by action or key (complete, x, ⌥↑)…"
+      />
     </Page>
   )
 }

@@ -8,13 +8,37 @@ const GROUP_ORDER: EmailCommandGroup[] = ['Triage', 'Reply', 'Read', 'Compose', 
 // The email view's Mod+K palette (2026-12-18): every email action by name,
 // fuzzy-searched by the kit's Command, each with the keys that do it. Which
 // commands apply, and what running one does, is lib/email-commands.
-export function EmailCommandPalette({ commands, returnFocus, onOpenChange, onRun }: {
-  /** The commands that apply now; null when closed. */
+export function EmailCommandPalette(props: {
   commands: EmailCommand[] | null
-  /** Where focus was when Mod+K opened this; it goes back there on close. */
   returnFocus?: HTMLElement | null
   onOpenChange: (open: boolean) => void
   onRun: (command: EmailCommand) => void
+}) {
+  return <KeyCommandPalette {...props} groups={GROUP_ORDER} title="Email commands" />
+}
+
+/** A command the palette lists: its keys as a badge, run by the view. */
+export interface PaletteKeyCommand<G extends string = string> {
+  id: string
+  group: G
+  label: string
+  keywords?: string[]
+  badge: string[]
+}
+
+// The palette itself, for any view's commands (2026-12-22: the to-do list's
+// Mod+K shares it, lib/todo-commands).
+export function KeyCommandPalette<C extends PaletteKeyCommand>({ commands, groups, title, returnFocus, onOpenChange, onRun }: {
+  /** The commands that apply now; null when closed. */
+  commands: C[] | null
+  /** The groups in the order they show. */
+  groups: readonly C['group'][]
+  /** For screen readers. */
+  title: string
+  /** Where focus was when Mod+K opened this; it goes back there on close. */
+  returnFocus?: HTMLElement | null
+  onOpenChange: (open: boolean) => void
+  onRun: (command: C) => void
 }) {
   return (
     <Dialog open={commands !== null} onOpenChange={onOpenChange}>
@@ -33,7 +57,7 @@ export function EmailCommandPalette({ commands, returnFocus, onOpenChange, onRun
           returnFocus.focus()
         }}
       >
-        <DialogTitle className="sr-only">Email commands</DialogTitle>
+        <DialogTitle className="sr-only">{title}</DialogTitle>
         {commands && (
           <Command className="h-auto bg-transparent">
             {/* No autoFocus: the dialog focuses this first, and so remembers what had
@@ -41,7 +65,7 @@ export function EmailCommandPalette({ commands, returnFocus, onOpenChange, onRun
             <CommandInput placeholder="Type a command…" />
             <CommandList className="max-h-[min(420px,60vh)] pb-1">
               <CommandEmpty>No command matches.</CommandEmpty>
-              {GROUP_ORDER.map((group) => {
+              {groups.map((group) => {
                 const inGroup = commands.filter((c) => c.group === group)
                 if (inGroup.length === 0) return null
                 return (
