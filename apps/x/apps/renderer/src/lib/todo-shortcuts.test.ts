@@ -7,7 +7,7 @@ import { TODO_SHORTCUT_CATEGORIES, todoShortcuts } from './todo-shortcuts'
 // (2026-12-22, sprint T3): this holds them together, as email's test does.
 describe('todoShortcuts', () => {
   const contexts: TodoCommandContext[] = [false, true].flatMap((targetChecked) => [false, true].map((on) => ({
-    hasTarget: true, targetChecked, canMoveUp: on, canMoveDown: on, canUndo: on, waiting: on ? 2 : 0, hasComposer: on, hasAppSearch: on,
+    hasTarget: true, targetChecked, canMoveUp: on, canMoveDown: on, canUndo: on, waiting: on ? 2 : 0, hasComposer: on, hasAppSearch: on, canSnooze: on, targetSnoozed: on,
   })))
 
   it.each([true, false])('lists every ⌘K command’s keys (isMac=%s)', (isMac) => {
@@ -31,6 +31,8 @@ describe('todoShortcuts', () => {
     const sheet = todoShortcuts(true)
     expect(filterEmailShortcuts(sheet, 'x').map((s) => s.id)).toEqual(['complete'])
     expect(filterEmailShortcuts(sheet, '#').map((s) => s.id)).toEqual(['dismiss'])
+    expect(filterEmailShortcuts(sheet, 'h').map((s) => s.id)).toContain('snooze')
+    expect(filterEmailShortcuts(sheet, 'defer').map((s) => s.id)).toEqual(['snooze'])
     expect(filterEmailShortcuts(sheet, 'shift j').map((s) => s.id)).toEqual(['next-waiting'])
     expect(filterEmailShortcuts(sheet, 'reorder').map((s) => s.id)).toEqual(['move-up', 'move-down'])
   })
@@ -56,6 +58,13 @@ describe('todoCommands', () => {
     expect(ids({ canUndo: true })).toContain('undo')
     expect(ids({})).not.toContain('next-waiting')
     expect(ids({ waiting: 1 })).toContain('next-waiting')
+  })
+
+  it('offers snooze on a snoozable row, as change once snoozed (sprint T6)', () => {
+    expect(ids({ hasTarget: true })).not.toContain('snooze')
+    const list = todoCommands({ ...base, hasTarget: true, canSnooze: true }, true)
+    expect(list.find((c) => c.id === 'snooze')).toMatchObject({ label: 'Snooze…', badge: ['H'], keys: [{ key: 'h' }] })
+    expect(todoCommands({ ...base, hasTarget: true, canSnooze: true, targetSnoozed: true }, true).find((c) => c.id === 'snooze')?.label).toBe('Change snooze…')
   })
 
   it('replays ⌥↑ as Alt+ArrowUp', () => {

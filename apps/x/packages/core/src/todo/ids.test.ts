@@ -28,6 +28,17 @@ describe('line metadata', () => {
         });
     });
 
+    it('reads a source link among the tokens (sprint T6)', () => {
+        expect(parseLineMeta('send the deck due:2026-12-23 from:[Re: Q3](gmail_sync/abc.md) (via rowboat) <!-- id:tabc12345 -->')).toEqual({
+            text: 'send the deck',
+            id: 'tabc12345',
+            proposed: true,
+            due: '2026-12-23',
+            source: { label: 'Re: Q3', path: 'gmail_sync/abc.md' },
+        });
+        expect(parseLineMeta('read from:[x](y.md) slowly')).toMatchObject({ text: 'read from:[x](y.md) slowly' });
+    });
+
     it('accepts the tokens in any order', () => {
         expect(parseLineMeta('ship it !2 due:2027-01-05')).toMatchObject({ text: 'ship it', priority: 2, due: '2027-01-05' });
     });

@@ -18,7 +18,8 @@ const SEEDED_MARKER = path.join(WorkDir, 'todo', '.planner-seeded');
 
 const PLANNER_NAME = 'Morning planner';
 
-const PLANNER_INSTRUCTIONS = `Each morning, propose a FEW high-signal to-do items for the user's day — or none. This is ACTION mode: your side-effect is the todo-propose tool; journal one line about what you proposed (or that nothing was needed).
+// v4: the email and already-handled gates; predates source links.
+const PLANNER_INSTRUCTIONS_V4 = `Each morning, propose a FEW high-signal to-do items for the user's day — or none. This is ACTION mode: your side-effect is the todo-propose tool; journal one line about what you proposed (or that nothing was needed).
 
 Process, in order:
 
@@ -38,6 +39,11 @@ Process, in order:
 8. Cap: at most 3 proposals. One or two great items beat three decent ones. ZERO is a good outcome — if nothing clears the bar, end quietly with a "nothing needed" summary. The test for every candidate: does putting this on the list change what the user does today?
 9. Phrase each item the way the user would write it — short, concrete, starting with a verb. Include @rowboat in the text ONLY to offer internal prep you could do yourself (research, outline, compile, summarize — never anything outward-facing); it waits for the user's go either way.
 10. Submit via todo-propose — your only pen. Proposals land in a suggestion tray on the home surface where the user accepts or declines each one; nothing touches the list or runs without their accept. Never use todo-add, never edit todo.md directly, never start runs.`;
+
+// v5 (2026-12-22, sprint T6): a proposal names the file it came from, so the
+// to-do links back to the email thread or meeting.
+const PLANNER_INSTRUCTIONS = `${PLANNER_INSTRUCTIONS_V4}
+11. Give each proposal its source when it comes from one email thread, meeting or notes file: the file's path exactly as you read it (gmail_sync/<threadId>.md, calendar_sync/<eventId>.json, a granola_sync/ or fireflies_sync/ file) and a short label (the subject or meeting title). The user opens it from the to-do.`;
 
 // Prior seeded doctrines, verbatim. A task whose instructions exactly match
 // one of these was never edited by the user, so boot upgrades it to the
@@ -83,6 +89,7 @@ const PLANNER_INSTRUCTIONS_PRIOR: string[] = [
     `${PLANNER_PRIOR_COMMON}
 8. Submit via todo-propose — your only pen. Proposals land in a suggestion tray on the home surface where the user accepts or declines each one; nothing touches the list or runs without their accept. Never use todo-add, never edit todo.md directly, never start runs.`,
     PLANNER_INSTRUCTIONS_V3,
+    PLANNER_INSTRUCTIONS_V4,
 ];
 
 // Frequency presets the Home surface offers — each maps to daily windows.

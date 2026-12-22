@@ -215,3 +215,35 @@ describe('todo.md watcher', () => {
         await stopTodoFileWatcher();
     }, 10_000);
 });
+
+// Snooze and source links (2026-12-22, sprint T6).
+describe('snooze and source', () => {
+    const SOURCED = '- [ ] send Maya the deck !2 from:[Re: Q3 pricing](gmail_sync/18c3f.md) (via rowboat) <!-- id:tsend0002 -->';
+
+    it('snoozes one item by its field and leaves its text and source alone', async () => {
+        await fs.writeFile(todoPath(), `${SOURCED}\n`);
+        const { updateItem } = await ops();
+        const item = await updateItem('tsend0002', { snoozeUntil: '2026-12-26T08:00' });
+        expect(item).toMatchObject({ text: 'send Maya the deck', snoozeUntil: '2026-12-26T08:00', source: { label: 'Re: Q3 pricing', path: 'gmail_sync/18c3f.md' } });
+        expect(await disk()).toBe('- [ ] send Maya the deck snooze:2026-12-26T08:00 !2 from:[Re: Q3 pricing](gmail_sync/18c3f.md) (via rowboat) <!-- id:tsend0002 -->\n');
+        await updateItem('tsend0002', { snoozeUntil: null });
+        expect(await disk()).toBe(`${SOURCED}\n`);
+    });
+
+    it('keeps the source through a rename, whose draft does not show it', async () => {
+        await fs.writeFile(todoPath(), `${SOURCED}\n`);
+        const { updateItem } = await ops();
+        const item = await updateItem('tsend0002', { text: 'send Maya the new deck !2' });
+        expect(item?.source).toEqual({ label: 'Re: Q3 pricing', path: 'gmail_sync/18c3f.md' });
+        expect(await disk()).toContain('send Maya the new deck !2 from:[Re: Q3 pricing](gmail_sync/18c3f.md) (via rowboat)');
+    });
+
+    it('adds an accepted suggestion with its source token', async () => {
+        const { addItem, readTodo } = await ops();
+        const added = await addItem('prep the board agenda from:[Board sync](calendar_sync/ev42.json)', { proposed: true });
+        expect(added.source).toEqual({ label: 'Board sync', path: 'calendar_sync/ev42.json' });
+        const list = await readTodo();
+        const found = list.blocks.find(b => b.kind === 'item' && b.item.key === added.key);
+        expect(found).toMatchObject({ item: { text: 'prep the board agenda', proposed: true, source: { path: 'calendar_sync/ev42.json' } } });
+    });
+});

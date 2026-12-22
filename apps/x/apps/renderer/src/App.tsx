@@ -33,7 +33,8 @@ import { EmailView } from '@/components/email-view';
 import { GoogleDocPickerDialog } from '@/components/google-doc-picker-dialog';
 import { NewPresentationDialog } from '@/components/new-presentation-dialog';
 import { TodoView } from '@/components/todo-view';
-import { MeetingsView } from '@/components/meetings-view';
+import { MeetingsView, type MeetingFocus } from '@/components/meetings-view';
+import { todoSourceThreadId, type TodoLink } from '@x/shared/dist/todo.js';
 import { CodeView, type ActiveCodeSession } from '@/components/code/code-view';
 import { CodeWorkspaceDrawer } from '@/components/code/workspace-drawer';
 import type { CodePanel } from '@/components/code/code-panels';
@@ -2711,6 +2712,23 @@ function App() {
     appMode, selectAppMode,
   } = navigation
 
+  // A to-do's source chip (2026-12-22, sprint T6): an email source opens its
+  // thread, a calendar one its meeting in Meetings, anything else the file.
+  const [meetingFocus, setMeetingFocus] = useState<MeetingFocus | null>(null)
+  const openTodoSource = useCallback((source: TodoLink) => {
+    if (source.url) { window.open(source.url, '_blank'); return }
+    const path = source.path
+    if (!path) return
+    const threadId = todoSourceThreadId(source)
+    if (threadId) { openEmailView(threadId); return }
+    if (path.startsWith('calendar_sync/')) {
+      setMeetingFocus((f) => ({ source: path, n: (f?.n ?? 0) + 1 }))
+      openMeetingsView()
+      return
+    }
+    navigateToFile(path)
+  }, [openEmailView, openMeetingsView, navigateToFile])
+
   // Spaces owns ⌘B for its own rail (SpacesView); here it is Local's sidebar.
   useSidebarShortcut(appMode === 'local', toggleLocalSidebar)
   // In Spaces the title bar's ‹ › get the history menu beside them (2026-12-11, Slack's group).
@@ -3492,6 +3510,7 @@ function App() {
                       getRunModel={() => homeSelectionRef.current ?? undefined}
                       onFocusComposer={() => setHomeComposerFocusSignal((n) => n + 1)}
                       onOpenNote={(path) => navigateToFile(path)}
+                      onOpenSource={openTodoSource}
                       // The item's session in the sidebar, not the full page.
                       onOpenInChat={openRunInSidebar}
                       onOpenAppSearch={() => setIsSearchOpen(true)}
@@ -3524,6 +3543,7 @@ function App() {
                     onTakeMeetingNotes={() => { void handleToggleMeeting() }}
                     meetingState={meetingTranscription.state}
                     meetingSummarizing={meetingSummarizing}
+                    focusEvent={meetingFocus}
                   />
                 </div>
                 </KeepAliveSection>

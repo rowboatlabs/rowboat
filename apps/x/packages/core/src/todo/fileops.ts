@@ -1,7 +1,7 @@
 import fs from 'fs/promises';
 import fsSync from 'fs';
 import path from 'path';
-import { isTodoDate, todoTokenSuffix, type TodoBlock, type TodoItem, type TodoLink, type TodoList, type TodoPriority, type TodoReceipt } from '@x/shared/dist/todo.js';
+import { isTodoDate, splitTodoSource, todoSourceToken, todoTokenSuffix, type TodoBlock, type TodoItem, type TodoLink, type TodoList, type TodoPriority, type TodoReceipt } from '@x/shared/dist/todo.js';
 import { randomBytes } from 'crypto';
 import { WorkDir } from '../config/config.js';
 import { withFileLock } from '../knowledge/file-lock.js';
@@ -19,7 +19,9 @@ const log = new PrefixLogger('Todo:Fileops');
 // A task line ends with metadata tokens, the planner marker, then its id:
 //   - [ ] call Sam due:2026-12-22 snooze:2026-12-21 !1 (via rowboat) <!-- id:t8k2m4q9z -->
 // Tokens are read only from the end of the line, so "!1" or "due:" inside
-// the sentence stays text (2026-12-21, sprint T1).
+// the sentence stays text (2026-12-21, sprint T1). A planner item's source
+// (`from:[label](target)`, shared/todo.ts) sits among the tokens, before the
+// marker (2026-12-22, sprint T6).
 // ---------------------------------------------------------------------------
 
 const TODO_PATH = path.join(WorkDir, 'todo.md');
@@ -117,6 +119,7 @@ type LineMeta = {
     due?: string;
     snoozeUntil?: string;
     priority?: TodoPriority;
+    source?: TodoLink;
 };
 
 /** Split a raw line's text into its sentence and trailing metadata: the id
@@ -145,6 +148,10 @@ export function parseLineMeta(raw: string): LineMeta {
         } else if ((m = PRIORITY_RE.exec(rest)) && meta.priority === undefined) {
             meta.priority = Number(m[1]) as TodoPriority;
             rest = rest.slice(0, m.index);
+        } else if (meta.source === undefined && splitTodoSource(rest.trim()).source) {
+            const split = splitTodoSource(rest.trim());
+            meta.source = split.source;
+            rest = ' ' + split.text;
         } else break;
     }
     const text = rest.trim();
@@ -165,6 +172,7 @@ function newItem(meta: LineMeta, checked: boolean, legacyKey: string): TodoItem 
     if (meta.due) item.due = meta.due;
     if (meta.snoozeUntil) item.snoozeUntil = meta.snoozeUntil;
     if (meta.priority) item.priority = meta.priority;
+    if (meta.source) item.source = meta.source;
     return item;
 }
 
@@ -217,6 +225,7 @@ export function parseTodoFile(markdown: string): TodoList {
 /** Everything after the sentence: tokens, planner marker, id comment. */
 function lineSuffix(i: TodoItem): string {
     let s = todoTokenSuffix(i);
+    if (i.source) s += todoSourceToken(i.source);
     if (i.proposed) s += ' (via rowboat)';
     if (ID_RE.test(i.key)) s += ` <!-- id:${i.key} -->`;
     return s;
@@ -554,6 +563,9 @@ export async function updateItem(key: string, patch: TodoPatch): Promise<TodoIte
             item.due = meta.due;
             item.snoozeUntil = meta.snoozeUntil;
             item.priority = meta.priority;
+            // The edit draft never shows the source, so a rename keeps it;
+            // a typed token replaces it.
+            if (meta.source) item.source = meta.source;
         }
         if (patch.due !== undefined) item.due = patch.due ?? undefined;
         if (patch.snoozeUntil !== undefined) item.snoozeUntil = patch.snoozeUntil ?? undefined;

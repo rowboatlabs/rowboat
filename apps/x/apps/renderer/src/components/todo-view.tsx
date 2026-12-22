@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowUpRight, Bot, Check, ChevronDown, FileText, ListPlus, MessageCircle, Plus, RotateCcw, Sparkles, Square, Trash2, X } from 'lucide-react'
+import { ArrowUpRight, Bot, CalendarDays, Check, ChevronDown, FileText, Mail, ListPlus, MessageCircle, Plus, RotateCcw, Sparkles, Square, Trash2, X } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/kit/tooltip'
 import { toast } from '@/components/kit/toast'
 import { Button, IconButton, RowButton, TextButton } from '@/components/kit/button'
@@ -7,7 +7,7 @@ import { Checkbox, Input, Radio } from '@/components/kit/input'
 import { Badge } from '@/components/kit/badge'
 import { Card } from '@/components/kit/card'
 import { ConfirmDialog } from '@/components/kit/confirm-dialog'
-import { todoTokenSuffix, type TodoBlock, type TodoChatBubble, type TodoEventType, type TodoItem, type TodoLink, type TodoList } from '@x/shared/dist/todo.js'
+import { splitTodoSource, todoSourceKind, todoTokenSuffix, type TodoSourceKind, type TodoBlock, type TodoChatBubble, type TodoEventType, type TodoItem, type TodoLink, type TodoList } from '@x/shared/dist/todo.js'
 import type { HomeThread } from '@x/shared/dist/home-threads.js'
 import { LoadingState, Page, PageColumn, Spinner } from '@/components/kit/page'
 import { sayFailed } from '@/lib/say-failed'
@@ -15,7 +15,9 @@ import { Reveal } from '@/components/kit/reveal'
 import { Keys } from '@/components/keys'
 import { localDay, whenLabel, withoutTokens } from '@/lib/todo-meta'
 import { Segmented } from '@/components/kit/segmented'
-import { cycleView, isOverdue, isSnoozed, TODO_VIEWS, viewCounts, viewKeepsFileOrder, viewRows, type TodoViewId } from '@/lib/todo-views'
+import { cycleView, isOverdue, isSnoozed, nextResurface, TODO_VIEWS, viewCounts, viewKeepsFileOrder, viewOf, viewRows, type TodoViewId } from '@/lib/todo-views'
+import { SnoozePicker } from '@/components/email-snooze-picker'
+import { snoozeValue } from '@/lib/todo-snooze'
 import { KeyCommandPalette } from '@/components/email-command-palette'
 import { ShortcutSheetDialog } from '@/components/email-shortcuts-dialog'
 import { keyEvents } from '@/lib/email-commands'
@@ -25,7 +27,7 @@ import { TODO_COMMAND_GROUPS, todoCommands, type TodoCommand } from '@/lib/todo-
 import { TODO_SHORTCUT_CATEGORIES, todoShortcuts } from '@/lib/todo-shortcuts'
 import { QuickAddPreview } from '@/components/todo-quick-add'
 import { parseQuickAdd, TODO_ADDED_EVENT } from '@/lib/todo-quick-add'
-import { applyMove, cursorAfterRemoval, cursorRows, findItem, moveOneStep, placementOf, stepCursor, withChecked, withoutItem, type MoveOp } from '@/lib/todo-triage'
+import { applyMove, cursorAfterRemoval, cursorRows, findItem, moveOneStep, placementOf, stepCursor, withChecked, withoutItem, withSnooze, type MoveOp } from '@/lib/todo-triage'
 
 // ---------------------------------------------------------------------------
 // The home to-do list — one rolling ~/.rowboat/todo.md shared with @rowboat.
@@ -62,6 +64,9 @@ type TodoViewProps = {
   attendedSessionId?: string | null
   /** The app's own ⌘K search: Home's ⌘K lists the to-do commands, with this as one of them. */
   onOpenAppSearch?: () => void
+  /** A source chip: the email thread or meeting an item came from (sprint
+   * T6). Without it, a path opens as a note and a URL in the browser. */
+  onOpenSource?: (source: TodoLink) => void
 }
 
 type ComposeTarget =
@@ -177,6 +182,31 @@ function ItemMetaChips({ item }: { item: TodoItem }) {
         </span>
       )}
     </>
+  )
+}
+
+// Where a planner item came from (2026-12-22, sprint T6): a chip on its row
+// that opens the email thread, the meeting or the note.
+const SOURCE_ICON: Record<TodoSourceKind, typeof Mail> = { email: Mail, meeting: CalendarDays, note: FileText, web: ArrowUpRight }
+const SOURCE_PREFIX: Record<TodoSourceKind, string> = { email: 'From email', meeting: 'From meeting', note: 'From note', web: 'From' }
+
+export function SourceChip({ source, onOpen }: { source: TodoLink; onOpen: (source: TodoLink) => void }) {
+  const kind = todoSourceKind(source)
+  const Icon = SOURCE_ICON[kind]
+  const label = `${SOURCE_PREFIX[kind]}: ${source.label}`
+  return (
+    <Button
+      variant="ghost"
+      size="xs"
+      aria-label={label}
+      tooltip={`${label} — open it`}
+      onClick={(e) => { e.stopPropagation(); onOpen(source) }}
+      onKeyDown={(e) => e.stopPropagation()}
+      className="ml-2 max-w-64 align-middle"
+    >
+      <Icon className="size-3 shrink-0" />
+      <span className="truncate">{source.label}</span>
+    </Button>
   )
 }
 
@@ -519,8 +549,10 @@ function ConversationView({ bubbles, sessionId, onOpenNote, onOpenInChat, onRetr
   )
 }
 
-function ItemRow({ item, isRunning, needsApproval = null, commentOpen, sessionId, bubbles, depth = 0, changed = false, dimmed = false, spotlight = false, collapsed = false, isCursor = false, editRequest, onPoint, onToggleCollapsed, childRows, onAddSub, onToggle, onCommitText, onDismiss, onRun, onStop, onOpenNote, onToggleComment, onComment, onOpenInChat, onEnterNext }: {
+function ItemRow({ item, isRunning, needsApproval = null, commentOpen, sessionId, bubbles, depth = 0, changed = false, dimmed = false, spotlight = false, collapsed = false, isCursor = false, editRequest, onPoint, onToggleCollapsed, childRows, onAddSub, onToggle, onCommitText, onDismiss, onRun, onStop, onOpenNote, onOpenSource, onToggleComment, onComment, onOpenInChat, onEnterNext }: {
   item: TodoItem
+  /** Opens the item's source chip (sprint T6). */
+  onOpenSource?: (source: TodoLink) => void
   isRunning: boolean
   /** The live run is suspended on a permission prompt — approve from the chat. */
   needsApproval?: string | null
@@ -686,6 +718,9 @@ function ItemRow({ item, isRunning, needsApproval = null, commentOpen, sessionId
             <ItemMetaChips item={item} />
             {item.proposed && (
               <Badge pill className="ml-2 align-middle">via rowboat</Badge>
+            )}
+            {item.source && (
+              <SourceChip source={item.source} onOpen={onOpenSource ?? ((l) => openLink(l, onOpenNote))} />
             )}
             {item.children.length > 0 && (
               <span
@@ -1069,7 +1104,7 @@ function ArchivedSection({ entries, onRestore, onDelete, onOpenNote }: {
   )
 }
 
-export function TodoView({ onOpenNote, onOpenInChat, onFocusComposer, composer, onComposeTodo, composeTarget, getRunModel, onOpenCodeSession, attendedSessionId, onOpenAppSearch }: TodoViewProps) {
+export function TodoView({ onOpenNote, onOpenInChat, onFocusComposer, composer, onComposeTodo, composeTarget, getRunModel, onOpenCodeSession, attendedSessionId, onOpenAppSearch, onOpenSource }: TodoViewProps) {
   const [blocks, setBlocks] = useState<TodoBlock[] | null>(null)
   const [running, setRunning] = useState<Set<string>>(new Set())
   // Live runs suspended on a permission prompt (manual mode): key → message.
@@ -1622,8 +1657,9 @@ export function TodoView({ onOpenNote, onOpenInChat, onFocusComposer, composer, 
 
   const dismissAt = (key: string) => {
     const now = blocksRef.current
-    if (!now || !findItem(now, key) || heldKeysRef.current.has(key)) return
-    setCursorKey(cursorAfterRemoval(rowsRef.current, key))
+    const found = now && findItem(now, key)
+    if (!now || !found || heldKeysRef.current.has(key)) return
+    setCursorKey(cursorAfterRemoval(rowsRef.current, key, found.item.children.map((c) => c.key)))
     heldKeysRef.current.add(key)
     const next = withoutItem(now, key)
     blocksRef.current = next
@@ -1637,8 +1673,50 @@ export function TodoView({ onOpenNote, onOpenInChat, onFocusComposer, composer, 
     undoToast('Dismissed')
   }
 
-  const triageRef = useRef({ cursorOn, toggleAt, moveAt, dismissAt, undoLast })
-  triageRef.current = { cursorOn, toggleAt, moveAt, dismissAt, undoLast }
+  // `h` snoozes the row (2026-12-22, sprint T6) with email's picker. The
+  // snooze is one field sent at once (todo:update), so z undoes it by
+  // sending the old one back, as it does a complete. Steps go where their
+  // parent does, so only a top-level, open to-do takes a snooze.
+  const [snoozeKey, setSnoozeKey] = useState<string | null>(null)
+  const snoozable = (key: string | null) => {
+    const found = key && blocksRef.current ? findItem(blocksRef.current, key) : null
+    return found && !found.parent && !found.item.checked ? found.item : null
+  }
+  const sendSnooze = (key: string, until: string | null) => window.ipc.invoke('todo:update', { key, snoozeUntil: until })
+  const snoozeAt = (key: string, until: string | null) => {
+    const now = blocksRef.current
+    const item = snoozable(key)
+    if (!now || !item) return
+    const was = item.snoozeUntil ?? null
+    if (was === until) return
+    const next = withSnooze(now, key, until)
+    // Off the tab on screen (Today → Upcoming): the cursor moves on, as after a dismiss.
+    const after = next.find((b) => b.kind === 'item' && b.item.key === key)
+    if (viewRef.current !== 'all' && after?.kind === 'item' && viewOf(after.item) !== viewRef.current) {
+      setCursorKey(cursorAfterRemoval(rowsRef.current, key, item.children.map((c) => c.key)))
+    }
+    void enqueueOp(next, () => sendSnooze(key, until))
+    pushUndo(key, () => { void enqueueOp(withSnooze(blocksRef.current ?? [], key, was), () => sendSnooze(key, was)) })
+    undoToast(until ? `Snoozed until ${whenLabel(until)}` : 'Unsnoozed')
+  }
+  const openSnooze = (key: string) => {
+    if (snoozable(key)) setSnoozeKey(key)
+  }
+
+  // A snooze comes back to Today at its time with nobody touching the list:
+  // re-render then (sprint T6). Long waits re-check hourly, so a sleeping
+  // laptop's clock jump is caught too.
+  const [, setResurfaceTick] = useState(0)
+  const resurfaceAt = nextResurface(blocks ?? [])?.getTime() ?? null
+  useEffect(() => {
+    if (resurfaceAt === null) return
+    const wait = Math.min(Math.max(resurfaceAt - Date.now(), 0) + 50, 60 * 60 * 1000)
+    const timer = setTimeout(() => setResurfaceTick((n) => n + 1), wait)
+    return () => clearTimeout(timer)
+  }, [resurfaceAt])
+
+  const triageRef = useRef({ cursorOn, toggleAt, moveAt, dismissAt, undoLast, openSnooze })
+  triageRef.current = { cursorOn, toggleAt, moveAt, dismissAt, undoLast, openSnooze }
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -1692,6 +1770,11 @@ export function TodoView({ onOpenNote, onOpenInChat, onFocusComposer, composer, 
           e.preventDefault()
           t.dismissAt(key)
           return
+        case 'h':
+          if (!key) return
+          e.preventDefault()
+          t.openSnooze(key)
+          return
         case 'z':
           if (t.undoLast()) e.preventDefault()
           return
@@ -1738,6 +1821,8 @@ export function TodoView({ onOpenNote, onOpenInChat, onFocusComposer, composer, 
       targetChecked: Boolean(target?.item.checked),
       canMoveUp: Boolean(cursorOn && moveOneStep(moveScopeRef.current, cursorOn, -1)),
       canMoveDown: Boolean(cursorOn && moveOneStep(moveScopeRef.current, cursorOn, 1)),
+      canSnooze: Boolean(snoozable(cursorOn)),
+      targetSnoozed: Boolean(snoozable(cursorOn)?.snoozeUntil && isSnoozed(snoozable(cursorOn)!)),
       view: viewRef.current,
       canUndo: liveUndo().length > 0,
       waiting: deckNeedsYouRef.current.length,
@@ -1975,6 +2060,7 @@ export function TodoView({ onOpenNote, onOpenInChat, onFocusComposer, composer, 
                     onRun={() => runItem(item.key)}
                     onStop={() => void window.ipc.invoke('todo:stopRun', { key: item.key })}
                     onOpenNote={onOpenNote}
+                    onOpenSource={onOpenSource}
                     commentOpen={commentKey === item.key}
                     sessionId={sessions[item.key] ?? null}
                     bubbles={conversations[item.key] ?? []}
@@ -2024,6 +2110,7 @@ export function TodoView({ onOpenNote, onOpenInChat, onFocusComposer, composer, 
                             onRun={() => runItem(child.key)}
                             onStop={() => void window.ipc.invoke('todo:stopRun', { key: child.key })}
                             onOpenNote={onOpenNote}
+                            onOpenSource={onOpenSource}
                             onEnterNext={() => setSubDraftFor(item.key)}
                             commentOpen={commentKey === child.key}
                             sessionId={sessions[child.key] ?? null}
@@ -2096,11 +2183,15 @@ export function TodoView({ onOpenNote, onOpenInChat, onFocusComposer, composer, 
             <div ref={suggestionsRef} className="flex flex-col gap-1 rounded-lg bg-warning/[0.06] px-2.5 py-2">
               <div className="px-1 text-sm font-medium text-warning/80">Suggested</div>
               <div>
-                {suggestions.map((text) => (
+                {suggestions.map((text) => {
+                  // A suggestion's source rides in its line (sprint T6); show it as the chip.
+                  const said = splitTodoSource(text)
+                  return (
                   <div key={text} className="group/sugg flex items-center gap-2.5 rounded-md px-2 py-1.5 transition-colors duration-100 hover:bg-warning/[0.07]">
                     <Sparkles className="size-3.5 shrink-0 text-warning/70" />
                     <span className="min-w-0 flex-1 text-base">
-                      <TextWithMentions text={text} onOpenLink={(l) => openLink(l, onOpenNote)} />
+                      <TextWithMentions text={said.text} onOpenLink={(l) => openLink(l, onOpenNote)} />
+                      {said.source && <SourceChip source={said.source} onOpen={onOpenSource ?? ((l) => openLink(l, onOpenNote))} />}
                     </span>
                     <IconTip label="Add to your list">
                       <Button
@@ -2122,7 +2213,8 @@ export function TodoView({ onOpenNote, onOpenInChat, onFocusComposer, composer, 
                       </IconButton>
                     </IconTip>
                   </div>
-                ))}
+                  )
+                })}
               </div>
             </div>
           )}
@@ -2176,6 +2268,26 @@ export function TodoView({ onOpenNote, onOpenInChat, onFocusComposer, composer, 
         onOpenChange={(open) => { if (!open) setPaletteCommands(null) }}
         onRun={runCommand}
       />
+      {(() => {
+        // The `h` picker (sprint T6): email's, on the to-do under the cursor.
+        const target = snoozeKey ? snoozable(snoozeKey) : null
+        const snoozedNow = target?.snoozeUntil && isSnoozed(target) ? target.snoozeUntil : null
+        return (
+          <SnoozePicker
+            open={target !== null}
+            onOpenChange={(open) => { if (!open) setSnoozeKey(null) }}
+            title={snoozedNow ? `Snoozed until ${whenLabel(snoozedNow)}` : 'Snooze until…'}
+            onPick={(until) => {
+              setSnoozeKey(null)
+              if (target) snoozeAt(target.key, snoozeValue(until))
+            }}
+            onUnsnooze={snoozedNow ? () => {
+              setSnoozeKey(null)
+              if (target) snoozeAt(target.key, null)
+            } : undefined}
+          />
+        )
+      })()}
       <ShortcutSheetDialog
         open={helpOpen}
         onOpenChange={setHelpOpen}

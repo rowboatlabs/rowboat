@@ -18,10 +18,12 @@ export function todoShortcuts(isMac: boolean): TodoShortcut[] {
   return [
     { id: 'complete', category: 'Triage', label: 'Complete / reopen', keys: ['X'], keywords: ['done', 'check', 'tick', 'finish'] },
     { id: 'edit', category: 'Triage', label: 'Edit the to-do', keys: ['E'], keywords: ['rename', 'change', 'text'] },
+    // Email's picker and picks (2026-12-22, sprint T6): back in Today on time.
+    { id: 'snooze', category: 'Triage', label: 'Snooze: later today, tomorrow, weekend, next week or a time', keys: ['H'], keywords: ['later', 'remind', 'defer', 'postpone', 'unsnooze'] },
     { id: 'dismiss', category: 'Triage', label: 'Dismiss (archives it)', keys: ['#'], alt: ['Delete'], keywords: ['delete', 'remove', 'archive'] },
     { id: 'move-up', category: 'Triage', label: 'Move up', keys: [alt, '↑'], keywords: ['reorder', 'priority'] },
     { id: 'move-down', category: 'Triage', label: 'Move down', keys: [alt, '↓'], keywords: ['reorder'] },
-    { id: 'undo', category: 'Triage', label: 'Undo complete, dismiss or move', keys: ['Z'], keywords: ['revert'] },
+    { id: 'undo', category: 'Triage', label: 'Undo complete, snooze, dismiss or move', keys: ['Z'], keywords: ['revert'] },
     { id: 'new', category: 'Triage', label: 'New to-do', keys: ['N'], keywords: ['add', 'create'] },
 
     // The tabs (2026-12-22, sprint T5, lib/todo-views).
