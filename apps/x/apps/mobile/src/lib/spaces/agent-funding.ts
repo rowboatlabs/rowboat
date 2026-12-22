@@ -2,8 +2,8 @@ import { LLM_PROVIDERS, type LlmProvider } from '@rowboat/spaces-protocol';
 import type { agentOnboarding } from '@x/shared';
 
 // What a new agent on Rowboat cloud runs on (2026-12-12, #1477; desktop
-// agents-dialog.tsx "What should it run on?", #1497 and #1535). Codex can use
-// its owner's ChatGPT plan; Hermes Rowboat's credits (or the trial where
+// agents-dialog.tsx "What should it run on?", #1497 and #1535). Codex and,
+// since 2026-12-22, Hermes can use their owner's ChatGPT plan; Hermes Rowboat's credits (or the trial where
 // nothing bills); both an owner's key, which Harbor takes once the machine is
 // up. Claude Code runs only on its owner's Anthropic key, given at creation.
 // Nothing is preselected, as on the desktop, except Claude Code's one way.
@@ -21,7 +21,8 @@ export interface FundingChoice {
 export function fundingChoices(kind: string, billed: boolean): FundingChoice[] {
   if (kind === 'claude-code') return [{ funding: 'key', title: 'An Anthropic API key', note: 'You pay Anthropic for what it uses.' }];
   const out: FundingChoice[] = [];
-  if (kind === 'codex') out.push({ funding: 'chatgpt', title: 'My ChatGPT subscription', tag: 'No API key', note: 'Sign in with ChatGPT once it’s set up. Your plan covers the model.' });
+  // A Hermes signs in to ChatGPT too (2026-12-22, #1837).
+  if (kind === 'codex' || kind === 'hermes') out.push({ funding: 'chatgpt', title: 'My ChatGPT subscription', tag: 'No API key', note: 'Sign in with ChatGPT once it’s set up. Your plan covers the model.' });
   if (kind === 'hermes') {
     out.push(
       billed

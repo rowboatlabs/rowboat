@@ -614,7 +614,7 @@ function ChatGptSignIn({ agentId, name, onSignedIn }: { agentId: string; name: s
   }
 
   return (
-    <Group label="Sign in with ChatGPT" footer={`Rather use an OpenAI API key? Add it from the desktop app. ${name} switches to your plan on its own once you finish.`}>
+    <Group label="Sign in with ChatGPT" footer={`Rather use an API key? Add it from the desktop app. ${name} switches to your plan on its own once you finish.`}>
       <View style={{ alignItems: 'center', gap: 10, paddingVertical: 18, paddingHorizontal: 14 }}>
         <Text style={{ ...type.caption, color: colors.secondaryLabel }}>Enter this code on the ChatGPT page</Text>
         <Text selectable accessibilityLabel={`Sign-in code ${device.code.split('').join(' ')}`} style={{ fontFamily: MONO, fontSize: 28, fontWeight: '600', letterSpacing: 4, color: colors.label }}>
