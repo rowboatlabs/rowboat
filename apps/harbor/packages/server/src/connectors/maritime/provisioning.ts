@@ -47,11 +47,14 @@ const CODEX_SIGNED_IN = /Logged in using ChatGPT/;
 const CODEX_CONFIG_OWN_PROVIDER = `f=/data/.codex/config.toml; if [ -f "$f" ] && head -n 1 "$f" | grep -q 'managed-by: maritime'; then sed -i '/^model_provider = /d; /^model = /d' "$f"; fi; true`;
 const CODEX_SIGN_OUT = 'CODEX_HOME=/data/.codex codex logout 2>&1; true';
 // One-click sign-in (2026-12-05): Codex's device login run on the VM, detached, its output in a file Harbor reads for
-// the page and the code. A login already waiting is ended first, so pressing the button again starts afresh; `[l]`
-// keeps pkill from matching its own shell. Codex's device codes last fifteen minutes, and so does the execution.
+// the page and the code. A login already waiting is ended first, so pressing the button again starts afresh. The
+// pattern is anchored at the end of the command line (2026-12-22): this script's own shell has `codex login
+// --device-auth` in its command line too, followed by the redirect, and an unanchored pattern had pkill kill that shell
+// before Codex ever ran (an empty log, "Codex did not give a sign-in code"). Codex's device codes last fifteen
+// minutes, and so does the execution.
 export const CODEX_LOGIN_LOG = '/data/rowboat/codex-login.log';
 const DEVICE_SIGN_IN_S = 15 * 60;
-const CODEX_DEVICE_LOGIN = `mkdir -p /data/rowboat; pkill -f 'codex [l]ogin --device-auth' 2>/dev/null; : > ${CODEX_LOGIN_LOG}; CODEX_HOME=/data/.codex codex login --device-auth > ${CODEX_LOGIN_LOG} 2>&1`;
+export const CODEX_DEVICE_LOGIN = `mkdir -p /data/rowboat; pkill -f 'codex login --device-auth$' 2>/dev/null; : > ${CODEX_LOGIN_LOG}; CODEX_HOME=/data/.codex codex login --device-auth > ${CODEX_LOGIN_LOG} 2>&1`;
 /** How long Harbor waits for Codex to print its code, and how often it looks. */
 const DEVICE_CODE_WAIT_MS = 30_000;
 const DEVICE_CODE_POLL_MS = 1_000;
