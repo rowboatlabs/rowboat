@@ -8,6 +8,28 @@ from ruamel.yaml import YAML
 from dotenv import dotenv_values, set_key
 
 
+CODEX_BASE_URL = "https://chatgpt.com/backend-api/codex"
+
+
+def codex_default_model():
+    """Hermes's own first choice for the signed-in account: the models ChatGPT lists for it, as Hermes's model
+    switch picks (cli_model_switch_mixin.py in 0.22.5), else Hermes's curated first; a sign-in that cannot be
+    read falls back the same way."""
+    try:
+        from hermes_cli.codex_models import DEFAULT_CODEX_MODELS, get_codex_model_ids
+    except Exception:
+        return "gpt-5.4"
+    try:
+        from hermes_cli.auth import resolve_codex_runtime_credentials
+        creds = resolve_codex_runtime_credentials()
+        available = get_codex_model_ids(access_token=creds.get("api_key"), base_url=creds.get("base_url"))
+        if available:
+            return available[0]
+    except Exception:
+        pass
+    return DEFAULT_CODEX_MODELS[0]
+
+
 def configure(home, env, bundle=Path("/app")):
     home = Path(home)
     profile = home / "config.yaml"
@@ -35,7 +57,24 @@ def configure(home, env, bundle=Path("/app")):
         "openrouter": ("openrouter", "https://openrouter.ai/api/v1", "OPENROUTER_API_KEY"),
         "rowboat": ("openrouter", env.get("ROWBOAT_LLM_BASE_URL"), "OPENROUTER_API_KEY"),
     }
-    name, base, key = providers[provider]
+    if provider == "chatgpt":
+        # 2026-12-22: the owner's ChatGPT sign-in, held by Hermes itself in its auth store (Harbor runs Hermes's
+        # device login on the VM). No key goes in the profile; a model left from another provider would be
+        # refused by ChatGPT's backend, so it falls to Hermes's own first Codex model unless Harbor named one.
+        model = cfg.get("model")
+        if not isinstance(model, dict):
+            model = cfg["model"] = {"default": model} if model else {}
+        was_codex = model.get("provider") == "openai-codex"
+        model.update(provider="openai-codex", base_url=CODEX_BASE_URL)
+        if env.get("ROWBOAT_LLM_MODEL"):
+            model["default"] = env["ROWBOAT_LLM_MODEL"]
+        elif not was_codex or not model.get("default"):
+            model["default"] = codex_default_model()
+        model.pop("api_key", None)
+        name, base, key = None, None, None
+    else:
+        # An unknown provider leaves the model configuration alone rather than stopping the gateway.
+        name, base, key = providers.get(provider, (None, None, None))
     if base:
         model = cfg.get("model")
         if not isinstance(model, dict):

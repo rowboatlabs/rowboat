@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { routes, type AgentHosting, type AgentListing, type Invocation, type Member, type Message } from '@rowboat/spaces-protocol';
 import { MemoryBlobStore } from '../src/blobs.js';
 import { maritimePlatform } from '../src/connectors/maritime/index.js';
-import { HERMES_IMAGE, maritimeProvisioner } from '../src/connectors/maritime/provisioning.js';
+import { HERMES_IMAGE, hermesImageSignsIn, maritimeProvisioner } from '../src/connectors/maritime/provisioning.js';
 import { PLATFORMS } from '../src/connectors/platforms.js';
 import { startHarbor, type RunningHarbor } from '../src/server.js';
 import { AGENT_ID, codexTurn, FakeMaritime, GOOD_KEY, hermesTurn } from './fake-maritime.js';
@@ -467,11 +467,11 @@ describe('managed Maritime agents', () => {
     const script = fake.submits().at(-1)!.script;
     expect(script).toContain(`elif codex login status 2>&1 | grep -q 'ChatGPT'; then OWN='-c model_provider="openai"'; unset OPENAI_BASE_URL;`);
     expect(script).toContain("2>> '/data/rowboat/");
-    // A key takes no `chatgpt`; Hermes has no sign-in; Harsh is not the owner.
+    // A key takes no `chatgpt`; Claude Code has no sign-in; Harsh is not the owner.
     expect((await me.put(`/v1/agents/${agent.id}/hosting/llm`, { provider: 'chatgpt', apiKey: 'not-a-key-at-all' })).status).toBe(400);
-    const { agent: hermes } = (await me.post('/v1/agents/managed', { displayName: 'Hm', kind: 'hermes' })).body as { agent: Member };
-    await org.hostingStatus(hermes.id, 'ready');
-    expect((await me.post(`/v1/agents/${hermes.id}/hosting/sign-in`)).status).toBe(400);
+    const { agent: claude } = (await me.post('/v1/agents/managed', { displayName: 'Cl', kind: 'claude-code', anthropicApiKey: 'sk-ant-api03-signin-abcd' })).body as { agent: Member };
+    await org.hostingStatus(claude.id, 'ready');
+    expect((await me.post(`/v1/agents/${claude.id}/hosting/sign-in`)).status).toBe(400);
     expect((await org.as('dev-harsh').post(`/v1/agents/${agent.id}/hosting/sign-in`)).status).toBe(403);
     expect((await org.as('dev-harsh').delete(`/v1/agents/${agent.id}/hosting/sign-in`)).status).toBe(403);
     // A key instead: Codex is signed out first, since it would honour the sign-in over the key.
@@ -564,11 +564,67 @@ describe('managed Maritime agents', () => {
     expect(caps().slice(asked)[0]).toBeNull();
     fake.signIns.add(vm);
     expect((await me.post(`/v1/agents/${agent.id}/hosting/sign-in`)).body).toMatchObject({ signedIn: true, hosting: { funding: 'own', llm: { provider: 'chatgpt' } } });
-    // Only Codex has one, and only its owner or an admin may start it.
-    const { agent: hermes } = (await me.post('/v1/agents/managed', { displayName: 'Hd', kind: 'hermes' })).body as { agent: Member };
-    await org.hostingStatus(hermes.id, 'ready');
-    expect((await me.post(`/v1/agents/${hermes.id}/hosting/sign-in/device`)).status).toBe(400);
+    // Claude Code has none, and only its owner or an admin may start one.
+    const { agent: claude } = (await me.post('/v1/agents/managed', { displayName: 'Cld', kind: 'claude-code', anthropicApiKey: 'sk-ant-api03-device-abcd' })).body as { agent: Member };
+    await org.hostingStatus(claude.id, 'ready');
+    expect((await me.post(`/v1/agents/${claude.id}/hosting/sign-in/device`)).status).toBe(400);
     expect((await org.as('dev-harsh').post(`/v1/agents/${agent.id}/hosting/sign-in/device`)).status).toBe(403);
+  });
+
+  // Hermes's own ChatGPT sign-in (2026-12-22): the same button, Hermes's device login, and its `openai-codex` provider at boot.
+  it('signs a Hermes in to ChatGPT from the page, runs it on the plan, and signs it out again', async () => {
+    const me = org.as('dev-ramnique');
+    const { agent } = (await me.post('/v1/agents/managed', { displayName: 'Hc', kind: 'hermes' })).body as { agent: Member };
+    await org.hostingStatus(agent.id, 'ready');
+    const vm = agent.agentInstance!;
+    const execs = () => fake.received.filter((x) => x.method === 'POST' && x.path === `/api/agents/${vm}/exec`).map((x) => x.body as { command: string[]; detached?: boolean });
+    const started = await me.post(`/v1/agents/${agent.id}/hosting/sign-in/device`);
+    expect(started.status).toBe(200);
+    expect(started.body.signIn).toMatchObject({ url: 'https://auth.openai.com/codex/device', code: 'HRMS-34XYZ' });
+    const login = execs().at(-1)!;
+    expect(login.detached).toBe(true);
+    expect(login.command[2]).toContain("pkill -f 'rowboat-hermes-chatgpt-login$'");
+    expect(login.command[2]).toContain('/command/s6-setuidgid hermes env HOME=/data HERMES_HOME=/data');
+    expect(login.command[2]).toMatch(/run python -u -c '.*_save_codex_tokens.*# rowboat-hermes-chatgpt-login' > \/data\/rowboat\/hermes-chatgpt-login\.log 2>&1$/);
+    // Not finished in the browser yet: Hermes says it is logged out, and the trial goes on.
+    expect((await me.post(`/v1/agents/${agent.id}/hosting/sign-in`)).body).toMatchObject({ signedIn: false, hosting: { funding: 'trial' } });
+    expect(execs().at(-1)!.command[2]).toContain('hermes auth status openai-codex');
+    fake.signIns.add(vm);
+    const found = await me.post(`/v1/agents/${agent.id}/hosting/sign-in`);
+    expect(found.body).toMatchObject({ signedIn: true, hosting: { funding: 'own', llm: { provider: 'chatgpt' }, trial: { closedReason: 'sign_in' } } });
+    const env = fake.env.get(vm)!;
+    expect(env.get('ROWBOAT_LLM_PROVIDER')?.value).toBe('chatgpt');
+    expect(env.get('OPENAI_API_KEY')).toEqual({ value: 'disabled-by-rowboat-owner-key', isSecret: true });
+    expect(fake.spend.get(vm)?.limit).toBeNull();
+    // No Codex config edit on a Hermes: its image's boot configuration takes the provider from the environment.
+    expect(execs().at(-1)!.command[2]).not.toContain('model_provider');
+    const out = await me.delete(`/v1/agents/${agent.id}/hosting/sign-in`);
+    expect(out.status).toBe(200);
+    expect(out.body.hosting.llm).toBeUndefined();
+    expect(execs().at(-1)!.command[2]).toContain('hermes auth logout openai-codex');
+    expect(fake.env.get(vm)!.get('ROWBOAT_LLM_PROVIDER')?.value).toBe('');
+  });
+
+  it('tells a Hermes on an image older than ChatGPT sign-in to be made again, without starting a login', async () => {
+    const me = org.as('dev-ramnique');
+    const { agent } = (await me.post('/v1/agents/managed', { displayName: 'Ho', kind: 'hermes' })).body as { agent: Member };
+    await org.hostingStatus(agent.id, 'ready');
+    fake.created.get(agent.agentInstance!)!.imageName = 'ghcr.io/rowboatlabs/hermes-maritime:0.22.5-8';
+    const logins = fake.deviceLogins;
+    const refused = await me.post(`/v1/agents/${agent.id}/hosting/sign-in/device`);
+    expect(refused.status).toBe(400);
+    expect(refused.body.message).toContain('created before ChatGPT sign-in');
+    expect(fake.deviceLogins).toBe(logins);
+  });
+
+  it('reads which Hermes images know a ChatGPT sign-in', () => {
+    expect(hermesImageSignsIn(HERMES_IMAGE)).toBe(true);
+    expect(hermesImageSignsIn('ghcr.io/rowboatlabs/hermes-maritime:0.22.5-9')).toBe(true);
+    expect(hermesImageSignsIn('ghcr.io/rowboatlabs/hermes-maritime:0.22.6-1')).toBe(true);
+    expect(hermesImageSignsIn('ghcr.io/rowboatlabs/hermes-maritime:0.22.5-8')).toBe(false);
+    expect(hermesImageSignsIn('ghcr.io/rowboatlabs/hermes-maritime:0.21.9-12')).toBe(false);
+    expect(hermesImageSignsIn('ghcr.io/rowboatlabs/hermes-maritime:latest')).toBe(false);
+    expect(hermesImageSignsIn(undefined)).toBe(false);
   });
 
   it('says why when Codex gives no code', async () => {

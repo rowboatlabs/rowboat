@@ -6,7 +6,7 @@ import { Card } from '@/components/kit/card'
 import { toast } from '@/components/kit/toast'
 import { Spinner } from '@/components/kit/page'
 
-// One-click ChatGPT sign-in for a hosted Codex (2026-12-05). It replaces typing
+// One-click ChatGPT sign-in for a hosted Codex (2026-12-05), and a hosted Hermes since 2026-12-22. It replaces typing
 // `codex login --device-auth` into the Terminal tab and then pressing Check
 // sign-in. Harbor starts the device login on the VM and answers its page and
 // code. The page opens the sign-in page, shows the code with Copy, and checks

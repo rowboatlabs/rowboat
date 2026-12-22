@@ -36,10 +36,12 @@ function readLog(): string {
     return '';
   }
 }
-async function codeInLog(): Promise<string> {
-  for (let i = 0; i < 50; i++) {
+// `other`: a code to wait past. The waiting login is killed before the new shell empties the log, so for a moment the
+// log still holds the old code (seen under the full suite's load, 2026-12-22).
+async function codeInLog(other?: string): Promise<string> {
+  for (let i = 0; i < 100; i++) {
     const found = readDeviceSignIn(readLog());
-    if (found) return found.code;
+    if (found && found.code !== other) return found.code;
     await new Promise((r) => setTimeout(r, 100));
   }
   throw new Error(`no code in the log: ${JSON.stringify(readLog())}`);
@@ -67,7 +69,7 @@ describe('the Codex device-login script in a real shell', () => {
     await new Promise((r) => setTimeout(r, 20));
     const second = start();
     await waitingExit;
-    const after = await codeInLog();
+    const after = await codeInLog(before);
     expect(after).not.toBe(before);
     expect(second.child.exitCode).toBeNull();
     expect(second.child.signalCode).toBeNull();

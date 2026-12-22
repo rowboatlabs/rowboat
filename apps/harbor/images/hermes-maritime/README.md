@@ -47,6 +47,7 @@ let the workflow push `ghcr.io/rowboatlabs/hermes-maritime:<VERSION>`. Point
 Maritime to pull it.
 
 Tests: `python3 -m unittest discover -s apps/harbor/images/hermes-maritime`.
+`test_managed.py` needs ruamel.yaml and python-dotenv, which the image has; it skips without them. Inside the built image: `docker run --rm -w /app --entrypoint /opt/hermes/.venv/bin/python -v $PWD/apps/harbor/images/hermes-maritime/test_managed.py:/app/test_managed.py:ro rowboat-hermes-managed:local -m unittest test_managed`.
 
 From the monorepo root, exercise fresh managed creation, first reply, native watcher delivery and a correction during a running turn with a local Harbor, a simulated Maritime API, the built image and a scripted model endpoint:
 
