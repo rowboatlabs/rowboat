@@ -87,6 +87,16 @@ export function namedByPerson<M extends Member>(text: string, team: readonly M[]
     return named.length === 1 ? named[0]! : null
 }
 
+const OTHER = /\bother (?:guy|agent|dude|fella|fellow|bot|man|woman|girl|lady)\b/i
+/**
+ * The agent meant by "the other guy" (2026-12-23, Gagan: asked what the other one was up to, "mimi
+ * itself should have answered"): with two on the call, the one who wasn't just talking.
+ */
+export function otherMeant<M extends Member>(text: string, team: readonly M[], talked: string): M | null {
+    const others = team.filter((m) => m.id !== talked)
+    return others.length === 1 && OTHER.test(text) ? others[0]! : null
+}
+
 /** The other agent an agent's turn ends by turning to. Mentioning one is not enough: its instructions say how. */
 export function passesTo<M extends Member>(text: string, team: readonly M[], self: string): M | null {
     const last = sentencesOf(text).at(-1)
@@ -119,8 +129,14 @@ export class RoomFloor {
     private exchange = 0
     private owed: { words: string; at: number; quiet: number } | null = null
     private open = false
+    /** Who was last heard, and who that was when the person's words began: what "the other one" is other than. */
+    private spoke: string
+    private talkedTo: string
 
-    constructor(private readonly team: readonly Member[], public holder: string) {}
+    constructor(private readonly team: readonly Member[], public holder: string) {
+        this.spoke = holder
+        this.talkedTo = holder
+    }
 
     /** True while the one with the floor is mid-turn. */
     get talking(): boolean {
@@ -129,13 +145,16 @@ export class RoomFloor {
 
     /** More of the person's words. A move at once when they name someone, so the one they mean hears the rest. */
     heard(delta: string, now: number): FloorMove | null {
-        if (now - this.personAt > NEW_WORDS_MS) this.person = ''
+        if (now - this.personAt > NEW_WORDS_MS) {
+            this.person = ''
+            this.talkedTo = this.spoke
+        }
         this.person += delta
         this.personAt = now
         if (this.owed) this.owed.words = this.person.trim()
         if (isBackchannel(this.person)) return null
         this.exchange = 0
-        const to = namedByPerson(this.person, this.team)
+        const to = namedByPerson(this.person, this.team) ?? otherMeant(this.person, this.team, this.talkedTo)
         this.open = !to && wordsOf(this.person).length >= MIN_OPEN_WORDS
         if (!to || to.id === this.holder) return null
         const words = this.person.trim()
@@ -171,6 +190,7 @@ export class RoomFloor {
         if (loud) {
             if (!this.turn) this.turn = { startedAt: now }
             this.voiceAt = now
+            this.spoke = this.holder
             this.owed = null
             return null
         }
@@ -221,6 +241,8 @@ You are ${agent.name}. Also on the call: ${list}. Each of you has your own voice
 The floor: only one of you has it at a time. Messages starting with [floor] tell you when you have it and when you don't; they are never read out or mentioned. Without the floor, say nothing at all, not even "mm-hm", whatever you are told. With it, talk as usual.
 
 What you missed is told to you when you get the floor, with who said it. Carry on from it; don't greet anyone again or repeat it.
+
+Asked about another agent: what they are doing, have done or think is theirs to tell. Don't look it up or answer for them, even if you know; turn to them, as below.
 
 Passing it on: when something is another agent's work, or the person asked you all to talk something over, say your own part in a sentence or two and then turn to that agent. Your last sentence must then open with their name and be said to them, like "${other}, how does that look from your side?" That is how they get the floor. Don't open or close a sentence with another agent's name otherwise. After passing it, stop.
 

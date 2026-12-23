@@ -45,6 +45,24 @@ describe('what the scores mean', () => {
 })
 
 describe('the floor', () => {
+    it('goes to the other one when that is who is meant, and stays there for the rest of the words and a repeat', () => {
+        const floor = new RoomFloor(team, 'S')
+        floor.tick(0, true)
+        expect(floor.heard('Yeah, got it. What about the other guy', 1000)).toMatchObject({ to: 'M', why: 'named' })
+        expect(floor.heard('? What is he up to', 1500)).toBeNull()
+        // Nobody has answered yet, so it is still the same other one.
+        expect(floor.heard('What about the other guy?', 9000)).toBeNull()
+        expect(floor.holder).toBe('M')
+        floor.tick(10_000, true)
+        expect(floor.heard('And the other guy?', 20_000)).toMatchObject({ to: 'S' })
+    })
+    it('leaves other things, a name, and a bigger room to the rest of the rules', () => {
+        const to = (text: string, room = team) => new RoomFloor(room, 'S').heard(text, 0)?.to ?? null
+        expect(to('What about the other issue?')).toBeNull()
+        expect(to('What about the other guys?')).toBeNull()
+        expect(to('Sparta, what is the other guy doing?')).toBeNull()
+        expect(to('What about the other guy?', [...team, { id: 'P', name: 'Pearl', about: 'design' }])).toBeNull()
+    })
     it('is open only when nobody is named, and it is more than a reaction', () => {
         const open = (text: string) => { const f = new RoomFloor(team, 'M'); f.heard(text, 0); return f.undecided }
         expect(open('Why is the API slow?')).toBe(true)

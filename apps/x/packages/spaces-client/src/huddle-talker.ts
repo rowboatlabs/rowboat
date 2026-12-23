@@ -63,6 +63,18 @@ export function pickFlash(ids: readonly string[]): string | null {
     return best?.id ?? null;
 }
 
+/**
+ * Gemini's newest Flash-Lite, for a decision that is late after a second (2026-12-23): Flash itself
+ * took over 1.5 s for one number, every time it was asked. Null when the gateway serves none.
+ */
+export function pickFlashLite(ids: readonly string[]): string | null {
+    const versions = ids.flatMap((id) => {
+        const m = /^google\/gemini-(\d+(?:\.\d+)?)-flash-lite$/.exec(id);
+        return m ? [{ id, version: Number(m[1]) }] : [];
+    });
+    return versions.sort((a, b) => b.version - a.version)[0]?.id ?? null;
+}
+
 /** The recap as it is kept: trimmed, with no empty lines. */
 export function recapOf(summary: HuddleSummary): HuddleSummary {
     const lines = (xs: string[]) => xs.map((x) => x.trim()).filter(Boolean);

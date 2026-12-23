@@ -9,7 +9,7 @@ import { listGatewayModels } from '../models/gateway.js';
 import { directCallReasoningOptions } from '../models/reasoning.js';
 import { generateObjectSafe } from '../models/structured.js';
 import { captureLlmUsage } from '../analytics/usage.js';
-import { EXTRACTOR_SYSTEM, MAX_STEPS, TalkerStream, extractorPrompt, recapOf, pickExtractor, pickFlash, talkerTurn } from '@x/spaces-client/dist/huddle-talker.js';
+import { EXTRACTOR_SYSTEM, MAX_STEPS, TalkerStream, extractorPrompt, recapOf, pickExtractor, pickFlash, pickFlashLite, talkerTurn } from '@x/spaces-client/dist/huddle-talker.js';
 import { huddleTools } from './huddle-tools.js';
 import { getClient } from './orgs.js';
 import { withUseCase } from '../analytics/use_case.js';
@@ -68,6 +68,7 @@ export async function extractHuddle(input: { agentName: string; transcript: stri
 }
 
 const talkerModel = () => gatewayModel(pickFlash);
+const deciderModel = () => gatewayModel((ids) => pickFlashLite(ids) ?? pickFlash(ids));
 
 /**
  * Gets the talker's model ready before the first turn needs it (2026-12-02,
@@ -83,7 +84,7 @@ const DECIDE_MS = 1_500;
 
 /**
  * Who should speak next in a group on GPT-Live, as each question's likelihood (2026-12-23): from the
- * gateway's decision model, else from the talker's Flash where the gateway has none yet. Null when
+ * gateway's decision model, else from Flash-Lite where the gateway has none yet. Null when
  * neither can say in time, and the floor then stays where it is.
  */
 export async function decideSpeaker(input: Decision & { sessionId: string }): Promise<{ scores: Array<number | null> | null; via: 'decisions' | 'flash' }> {
@@ -91,7 +92,7 @@ export async function decideSpeaker(input: Decision & { sessionId: string }): Pr
     const scores = await decideOnLiveCall(input.sessionId, decision);
     if (scores !== undefined) return { scores, via: 'decisions' };
     try {
-        const { model: modelId, provider: providerName, effort } = await talkerModel();
+        const { model: modelId, provider: providerName } = await deciderModel();
         const providerConfig = await resolveProviderConfig(providerName);
         const { system, prompt } = askForNumber(decision);
         const result = await withUseCase({ useCase: 'copilot_chat', subUseCase: 'huddle_decide' }, async () => generateText({
@@ -100,11 +101,16 @@ export async function decideSpeaker(input: Decision & { sessionId: string }): Pr
             prompt,
             maxRetries: 0,
             abortSignal: AbortSignal.timeout(DECIDE_MS),
-            ...await directCallReasoningOptions(providerConfig.flavor, modelId, effort ?? 'low'),
+            // Least thinking there is, below the 'low' our own scale stops at: it is one number.
+            ...(providerConfig.flavor === 'rowboat'
+                ? { providerOptions: { openrouter: { reasoning: { effort: 'minimal' } } } }
+                : await directCallReasoningOptions(providerConfig.flavor, modelId, 'low')),
         }));
         captureLlmUsage({ useCase: 'copilot_chat', subUseCase: 'huddle_decide', model: modelId, provider: providerName, usage: result.usage });
         return { scores: scoresFromNumber(result.text, decision.questions.length), via: 'flash' };
-    } catch {
+    } catch (err) {
+        // The kind of failure only: a provider's message can quote what was said.
+        console.warn('[huddle] whose turn: no answer', err instanceof Error ? err.name : 'unknown');
         return { scores: null, via: 'flash' };
     }
 }

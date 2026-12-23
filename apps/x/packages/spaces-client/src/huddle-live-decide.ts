@@ -26,7 +26,7 @@ export function speakerDecision(team: readonly Member[], lines: readonly HuddleL
     const head = `A live voice call between a person and their AI agents.\n\nThe agents:\n${who}\n\nLast to talk with the person: ${last}\n\nThe call so far, newest last:\n`
     return {
         input: head + said.slice(-(MAX_INPUT_CHARS - head.length)),
-        questions: team.map((m) => `The person has just spoken. Should ${m.name} be the one to answer? Yes if what they said is about ${m.name}'s own work, or answers or follows up on what ${m.name} just said. If it is small talk, a reply or a reaction, yes only for ${last}. No if another agent on the call is clearly the better one to answer.`),
+        questions: team.map((m) => `The person has just spoken. Should ${m.name} be the one to answer? Yes if it is about them or their own work, even unnamed ("the other one", "what is he up to"), or answers or follows up on what they just said. Small talk, a reply or a reaction: yes only for ${last}. No if another agent on the call is clearly the better one to answer.`),
     }
 }
 
