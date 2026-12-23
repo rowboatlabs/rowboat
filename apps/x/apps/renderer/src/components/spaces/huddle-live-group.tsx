@@ -17,7 +17,7 @@ import { toast } from '@/components/kit/toast'
 import { waitUntil } from '@/lib/wait-until'
 
 // A group huddle on GPT-Live (2026-12-23, feat/group-huddles-gpt-live): a prototype behind a flag, for
-// two agents, on the desktop (docs/huddles.md, "A group on GPT-Live"). Each agent has a GPT-Live call of
+// two to five agents, on the desktop (docs/huddles.md, "A group on GPT-Live"). Each agent has a GPT-Live call of
 // its own (lib/huddle-live-room.ts) and one at a time has the floor (spaces-client's huddle-live-room.ts).
 // The rest is the one-agent call's (huddle-live-call.tsx): handovers run the backend turn, and the
 // questions are hooks/use-huddle-work.ts. Anywhere it can't start, the group runs on the speech loop.
@@ -475,7 +475,7 @@ export function HuddleLiveGroup({ orgId, spaceId, agentId, agentName, briefing, 
             if (next && 'move' in next) {
                 waitRef.current = { why: 'passed', since: next.move.since }
                 giveFloor(from, next.move.to)
-                tell(next.move.to, 'commentary', passedCue(nameOf(from), next.move.words))
+                tell(next.move.to, 'commentary', passedCue(nameOf(from), next.move.words, next.move.left?.map(nameOf)))
                 return
             }
             if (next && 'cue' in next) {
@@ -483,7 +483,7 @@ export function HuddleLiveGroup({ orgId, spaceId, agentId, agentName, briefing, 
                 return
             }
             if (next && 'kept' in next) {
-                console.info(`[huddle] group · ${nameOf(next.kept)} turned to the other one unasked, kept`)
+                console.info(`[huddle] group · ${nameOf(next.kept)} turned to another one unasked, kept`)
                 tell(next.kept, 'thinking', keptNote(nameOf(next.kept)))
                 return
             }

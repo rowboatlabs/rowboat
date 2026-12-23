@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { HuddleLine } from '@x/shared/dist/huddle.js'
 import { LiveTranscript } from './huddle-live-lines.js'
-import { CUE_QUIET_MS, MAX_EXCHANGE, RoomFloor, TURN_QUIET_MS, floorGiven, liveRoomHistory, liveRoomInstructions, liveRoomVoices, namedByPerson, passesTo, turnsBetween, withFullNames } from './huddle-live-room.js'
+import { CUE_QUIET_MS, MAX_EXCHANGE, RoomFloor, TURN_QUIET_MS, floorGiven, liveRoomHistory, liveRoomInstructions, liveRoomVoices, namedByPerson, passedCue, passesTo, turnsBetween, withFullNames } from './huddle-live-room.js'
 
 // A group on GPT-Live (2026-12-23): who has the floor, from the words and the sound alone.
 
@@ -141,6 +141,40 @@ describe('agents turning to each other unasked', () => {
         floor.tick(300, true)
         expect(floor.chosen('P', 1200)).toBeNull()
         expect(speak(floor, 'Pearl, that one is yours.', 1300)).toMatchObject({ move: { to: 'P' } })
+    })
+})
+
+describe('a room of more than two', () => {
+    const room = [...team, { id: 'A', name: 'Atlas' }, { id: 'S', name: 'sparta-cloud' }]
+    it('goes round once when all of them are asked, each told who is left', () => {
+        const floor = new RoomFloor(room, 'M')
+        floor.heard('What do you all think?', 0)
+        expect(speak(floor, 'Ship it. Pearl, and you?', 1000)).toMatchObject({ move: { to: 'P', left: ['A', 'S'] } })
+        expect(passedCue('Mimi', 'And you?', ['Atlas', 'sparta-cloud'])).toContain('Atlas and sparta-cloud are still to be heard: when you have said your part, turn to Atlas')
+        expect(speak(floor, 'Not yet. sparta-cloud, and you?', 5000)).toMatchObject({ move: { to: 'S', left: ['A'] } })
+        const last = speak(floor, 'Fine by me. Atlas, you?', 10_000)
+        expect(last).toMatchObject({ move: { to: 'A' } })
+        expect(last).not.toHaveProperty('move.left')
+        expect(speak(floor, 'Agreed. Mimi, right?', 15_000)).toEqual({ kept: 'A' })
+    })
+    it('starts over with the next thing the person says', () => {
+        const floor = new RoomFloor(room, 'M')
+        floor.heard('What do you all think?', 0)
+        floor.heard('Atlas, just you then.', 5000)
+        expect(speak(floor, 'Ship it. Pearl, agree?', 6000)).toEqual({ kept: 'A' })
+    })
+    it('counts what may be passed from the one chosen, not the one before', () => {
+        const floor = new RoomFloor(room, 'M')
+        floor.heard('Can Pearl and Atlas both look at the login?', 0)
+        expect(floor.undecided).toBe(true)
+        floor.chosen('P', 400)
+        expect(speak(floor, 'On it. Atlas, you too?', 1000)).toMatchObject({ move: { to: 'A' } })
+        expect(speak(floor, 'Sure. Pearl, first?', 5000)).toEqual({ kept: 'A' })
+    })
+    it('leaves "the other guy" to the decision model, as it could be any of them', () => {
+        const floor = new RoomFloor(room, 'M')
+        expect(floor.heard('What about the other guy?', 0)).toBeNull()
+        expect(floor.undecided).toBe(true)
     })
 })
 

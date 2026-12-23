@@ -140,7 +140,7 @@ describe('HuddleWindow', () => {
         expect(posts[0]!.body).toMatch(/^\*\*Huddle with Atlas and Scout\*\*/)
     })
 
-    // The prototype (2026-12-23): two agents, only once it is turned on, and the speech loop if it can't start.
+    // The prototype (2026-12-23): only once it is turned on, and the speech loop if it can't start.
     it('runs a group of two on GPT-Live when that is turned on, and on our own voices when it cannot start', async () => {
         h.live = true
         localStorage.setItem('huddle:groupLive', '1')

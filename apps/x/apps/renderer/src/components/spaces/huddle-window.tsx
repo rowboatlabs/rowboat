@@ -23,7 +23,6 @@ import { huddleAccent } from '@/lib/huddle-orb'
 import { cn } from '@/lib/utils'
 import { dropPrestarted, liveKey, prestartLive } from '@/lib/huddle-live-connection'
 import { LOCAL_RUNTIME } from '@/lib/feature-flags'
-import { LIVE_ROOM_SIZE } from '@x/spaces-client/dist/huddle-live-room.js'
 import { MAX_ROOM } from '@x/spaces-client/dist/huddle-room.js'
 import { liveInstructions } from '@x/spaces-client/dist/huddle-live.js'
 import { buildGroupBriefing, huddleGroupName, huddleGroupTeam } from '@x/spaces-client/dist/huddle-briefing.js'
@@ -93,8 +92,7 @@ const MANAGER_ID = 'huddle-manager'
 // id is the call's, for its colours; each agent keeps its own.
 const GROUP_ID = 'huddle-group'
 
-// A group on GPT-Live (2026-12-23, feat/group-huddles-gpt-live): a prototype, so only on the desktop, for
-// two agents. On in the dev app; in a build, for whoever sets localStorage 'huddle:groupLive' to '1' ('0' turns it off in dev).
+// A group on GPT-Live (2026-12-23, feat/group-huddles-gpt-live): a prototype, so only on the desktop. On in the dev app; in a build, for whoever sets localStorage 'huddle:groupLive' to '1' ('0' turns it off in dev).
 const GROUP_LIVE_KEY = 'huddle:groupLive'
 const groupLiveOn = (): boolean => {
     try {
@@ -144,7 +142,7 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
     const engine: Voice = liveReady && !grouped ? 'live' : 'classic'
     // The prototype, until it fails to start once: the group then goes to the speech loop.
     const [groupLiveFailed, setGroupLiveFailed] = useState(false)
-    const groupLive = liveReady && !groupLiveFailed && groupAgents.length === LIVE_ROOM_SIZE && !!groupCall && groupLiveOn()
+    const groupLive = liveReady && !groupLiveFailed && !!groupCall && groupLiveOn()
     // Which voice a group gets and why, while this is a prototype: the two sound alike from the outside.
     useEffect(() => {
         if (step === 'call' && grouped) console.info(`[huddle] group of ${groupAgents.length} on ${groupLive ? 'GPT-Live' : 'the speech loop'} (turned on: ${groupLiveOn()}, offered: ${liveReady}, failed to start: ${groupLiveFailed})`)
