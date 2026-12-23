@@ -332,7 +332,10 @@ function getFirstMatchingLine(filePath: string, query: string): Promise<string> 
     });
 
     rl.on('close', () => done(''));
-    stream.on('error', () => done(''));
+    rl.on('error', () => {
+      done('');
+      rl.close();
+    });
   });
 }
 
@@ -364,7 +367,10 @@ function readTurnSessionId(filePath: string): Promise<string | null> {
     });
 
     rl.on('close', () => done(null));
-    stream.on('error', () => done(null));
+    rl.on('error', () => {
+      done(null);
+      rl.close();
+    });
   });
 }
 
@@ -444,8 +450,9 @@ async function readFirstLines(filePath: string, n: number): Promise<string> {
       resolve(lines.join(' ').substring(0, 150));
     });
 
-    stream.on('error', () => {
+    rl.on('error', () => {
       resolve('');
+      rl.close();
     });
   });
 }
