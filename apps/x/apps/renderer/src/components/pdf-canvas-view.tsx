@@ -122,7 +122,7 @@ function PdfPage({ doc, number, width, root }: { doc: PDFDocumentProxy; number: 
     }, [doc, number, width, visible])
 
     return (
-        <canvas ref={canvas} aria-label={`Page ${number}`} className="block bg-white shadow-sm ring-1 ring-border"
+        <canvas ref={canvas} aria-label={`Page ${number}`} className="block bg-content-paper shadow-sm ring-1 ring-border"
             style={{ width, height: Math.round(width * aspect) }} />
     )
 }
