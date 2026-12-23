@@ -4,6 +4,7 @@ import { fetchBlob } from '@/lib/spaces-presentation'
 import { ExternalLinkIcon, FileTextIcon } from 'lucide-react'
 import { Button } from '@/components/kit/button'
 import { LoadingState } from '@/components/kit/page'
+import { PdfCanvasView } from './pdf-canvas-view'
 
 interface PdfFileViewerProps {
   path: string
@@ -21,7 +22,8 @@ function PdfPreview({ path }: PdfFileViewerProps) {
   const [state, setState] = useState<State>('loading')
 
   const url = source.url(path)
-  const src = usePdfFrameSrc(url, () => setState('error'))
+  const remote = /^https?:/i.test(url)
+  const bytes = useRemotePdf(remote ? url : null, () => setState('error'))
 
   if (state === 'error') {
     return (
@@ -43,10 +45,17 @@ function PdfPreview({ path }: PdfFileViewerProps) {
     )
   }
 
+  // On the web the page draws the PDF itself (2026-12-23); the desktop frames its app:// URL.
+  if (remote) {
+    return bytes
+      ? <PdfCanvasView bytes={bytes} onError={() => setState('error')} />
+      : <LoadingState align="center" label="Loading PDF…" />
+  }
+
   return (
     <div className="relative h-full w-full">
-      {src && <iframe
-        src={src}
+      {<iframe
+        src={url}
         className="h-full w-full border-0 bg-background"
         title="PDF preview"
         onLoad={() => setState('ready')}
@@ -60,38 +69,30 @@ function PdfPreview({ path }: PdfFileViewerProps) {
 }
 
 /**
- * The URL the iframe loads. The desktop's app:// URLs load as they are. On the
- * web a blob is a Harbor URL, and the page's CSP has `frame-src 'none'` while
- * Harbor serves every non-image as an attachment under `default-src 'none'`,
- * so framing it directly never rendered (2026-12-10). The bytes come in on the
- * session cookie instead and the iframe loads a `blob:` URL typed as a PDF,
- * which only the browser's PDF viewer can draw, and which the CSP allows.
+ * A web PDF's bytes, fetched on the session cookie. Harbor serves every non-image as an
+ * attachment under `default-src 'none'`, so the page can't frame the Harbor URL itself
+ * (2026-12-10). Until 2026-12-23 the bytes became a `blob:` URL for the browser's own PDF
+ * viewer, which a browser or an extension that frames that viewer had blocked; now the page
+ * draws them with pdf.js (`pdf-canvas-view.tsx`).
  */
-function usePdfFrameSrc(url: string, onError: () => void): string | null {
-  const remote = /^https?:/i.test(url)
-  const [objectUrl, setObjectUrl] = useState<string | null>(null)
+function useRemotePdf(url: string | null, onError: () => void): ArrayBuffer | null {
+  const [bytes, setBytes] = useState<ArrayBuffer | null>(null)
   useEffect(() => {
-    if (!remote) return
+    if (!url) return
     const controller = new AbortController()
-    let created: string | null = null
     void (async () => {
       try {
         const response = await fetchBlob(url, { signal: controller.signal })
         if (!response.ok) throw new Error(`PDF fetch failed: ${response.status}`)
-        const bytes = await response.arrayBuffer()
-        if (controller.signal.aborted) return
-        created = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }))
-        setObjectUrl(created)
+        const buffer = await response.arrayBuffer()
+        if (!controller.signal.aborted) setBytes(buffer)
       } catch {
         if (!controller.signal.aborted) onError()
       }
     })()
-    return () => {
-      controller.abort()
-      if (created) URL.revokeObjectURL(created)
-    }
+    return () => controller.abort()
     // onError is a fresh closure each render; the fetch belongs to the URL.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [url, remote])
-  return remote ? objectUrl : url
+  }, [url])
+  return bytes
 }
