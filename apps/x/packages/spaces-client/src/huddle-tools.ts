@@ -197,7 +197,7 @@ export function huddleTools({ input, lines, client, emit, now = Date.now }: Hudd
     // The huddles with this agent among the newest 200 roots, newest first; read once a turn.
     let huddled: Promise<Message[]> | undefined;
     const huddles = () => huddled ??= client.listStream(where.spaceId, { limit: 200 }).then((page) =>
-        [...page.messages].sort((a, b) => b.offset - a.offset).filter((m) => m.session?.title.startsWith(`${HUDDLE_TITLE_PREFIX}${input.agentName.trim()} `)));
+        [...page.messages].sort((a, b) => b.offset - a.offset).filter((m) => m.id !== where.threadRoot && m.session?.title.startsWith(`${HUDDLE_TITLE_PREFIX}${input.agentName.trim()} `)));
 
     const own: HuddleToolSet = {
         ...list,
@@ -397,7 +397,7 @@ export function huddleTools({ input, lines, client, emit, now = Date.now }: Hudd
         }),
     };
     const memberName = async (id: string) => { await nameOf(id); return (await names)?.get(id); };
-    return { ...own, ...spaceTools({ client, spaceId: where.spaceId, skip: own, yours, agents, done: input.done ?? [], each: !!focus, memberName, emit }) };
+    return { ...own, ...spaceTools({ client, spaceId: where.spaceId, ...(where.threadRoot ? { threadRoot: where.threadRoot } : {}), skip: own, yours, agents, done: input.done ?? [], each: !!focus, memberName, emit }) };
 }
 
 /**
@@ -413,7 +413,7 @@ const MAX_TOOL_SEARCHES = 2;
 /** What the call shows for the changes people ask for most; the rest show their tool's name. */
 const DID: Record<string, string> = { post_message: 'Posted a message', create_task: 'Made a task', update_task: 'Changed a task', create_calendar_entry: 'Added to the calendar', create_topic: 'Titled a thread' };
 
-function spaceTools(deps: { client: Client; spaceId: string; skip: HuddleToolSet; yours: readonly string[]; agents: readonly string[]; done: NonNullable<HuddleTurnRequest['done']>; each: boolean; memberName: (id: string) => Promise<string | undefined>; emit: HuddleToolDeps['emit'] }): HuddleToolSet {
+function spaceTools(deps: { client: Client; spaceId: string; threadRoot?: string; skip: HuddleToolSet; yours: readonly string[]; agents: readonly string[]; done: NonNullable<HuddleTurnRequest['done']>; each: boolean; memberName: (id: string) => Promise<string | undefined>; emit: HuddleToolDeps['emit'] }): HuddleToolSet {
     const { client, spaceId, skip, yours, agents, emit } = deps;
     const done: Array<(typeof deps.done)[number] & { now?: boolean }> = [...deps.done];
     const sameWords = (a: string, b: string) => a.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim() === b.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
@@ -422,6 +422,13 @@ function spaceTools(deps: { client: Client; spaceId: string; skip: HuddleToolSet
     // tools can't read messages, the model searched them again and again with new words until the
     // turn had no step left to answer in.
     const searched = new Map<string, number>();
+    // What the call starts in its own Space goes under the huddle's card (2026-12-23, Gagan: "we dont want
+    // seprate messages in the space"): a new thread is a reply there, and a task or calendar entry posts
+    // its card there. Somewhere else, a thread or task named, or another Space, is left as asked.
+    const underCard = (tool: string, args: Record<string, unknown>): Record<string, unknown> => {
+        if (!deps.threadRoot || args['spaceId'] !== spaceId || args['threadRoot'] || args['taskId'] || args['calendarEntryId']) return args;
+        return CARD_TOOLS.has(tool) ? { ...args, threadRoot: deps.threadRoot } : args;
+    };
     for (const def of mcpTools) {
         if (agentOnlyMcpToolNames.has(def.name) || spaceWorkWithheldToolNames.has(def.name) || def.name in skip) continue;
         const reads = readOnlyMcpToolNames.has(def.name);
@@ -460,11 +467,11 @@ function spaceTools(deps: { client: Client; spaceId: string; skip: HuddleToolSet
                 const twin = done.find((d) => d.tool === def.name && sameWords(d.quote, words) && !(deps.each && d.now && d.label !== full));
                 if (twin) return `Already done in this call (${twin.label}). Not done again; say it is done. Only if they ask for another, with new words.`;
                 try {
-                    const result = await client.callTool(def.name, args, { agentName: HUDDLE_AGENT_NAME });
+                    const result = await client.callTool(def.name, underCard(def.name, args), { agentName: HUDDLE_AGENT_NAME });
                     if (!result.isError) {
                         const did = { tool: def.name, label: full, quote: words };
                         done.push({ ...did, now: true });
-                        const item = await huddleItem(def.name, args, result.text, deps.memberName).catch(() => null);
+                        const item = await huddleItem(def.name, args, result.text, deps.memberName, deps.threadRoot).catch(() => null);
                         emit({ type: 'did', ...did, ...(item ? { item } : {}) });
                     }
                     return clip(said(result), MAX_RESULT_CHARS);
@@ -477,6 +484,9 @@ function spaceTools(deps: { client: Client; spaceId: string; skip: HuddleToolSet
     return out;
 }
 
+/** The tools that start something in a thread they are given: under the huddle's card, in a call. */
+const CARD_TOOLS = new Set(['post_message', 'create_task', 'create_calendar_entry']);
+
 const LEADING_MENTIONS = /^(?:\s*\[@([^\]]+)\]\(#member:[^)]*\)[,:]?)+\s*/;
 
 /**
@@ -484,7 +494,7 @@ const LEADING_MENTIONS = /^(?:\s*\[@([^\]]+)\]\(#member:[^)]*\)[,:]?)+\s*/;
  * started. Read from what the tool was given and what it answered. Null for anything else (a reply
  * in a thread, a calendar entry), which the call shows only where it happened.
  */
-export async function huddleItem(tool: string, args: Record<string, unknown>, resultText: string, memberName: (id: string) => Promise<string | undefined>): Promise<HuddleItem | null> {
+export async function huddleItem(tool: string, args: Record<string, unknown>, resultText: string, memberName: (id: string) => Promise<string | undefined>, card?: string): Promise<HuddleItem | null> {
     let result: { messageId?: string; task?: { title?: string; assignee?: string; spaceId?: string; threadRoot?: string } };
     try { result = JSON.parse(resultText) as typeof result; } catch { return null; }
     const spaceId = String(args['spaceId'] ?? '');
@@ -497,7 +507,8 @@ export async function huddleItem(tool: string, args: Record<string, unknown>, re
         const body = String(args['body'] ?? '');
         const to = [...(LEADING_MENTIONS.exec(body)?.[0] ?? '').matchAll(/\[@([^\]]+)\]/g)].map((m) => m[1]).join(', ');
         const title = clip(flat(body.replace(LEADING_MENTIONS, '')) || flat(body), 120);
-        return { kind: 'thread', title, ...(to ? { to } : {}), spaceId, rootMessageId: result.messageId };
+        // Under the huddle's card (2026-12-23), it opens there.
+        return { kind: 'thread', title, ...(to ? { to } : {}), spaceId, rootMessageId: card ?? result.messageId };
     }
     return null;
 }

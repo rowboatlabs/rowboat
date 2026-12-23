@@ -3,6 +3,7 @@ import type { HuddleLine, HuddleTeamMember } from '@x/shared/dist/huddle.js'
 import { type HuddleSelf, HuddleStage, type HuddleStartedItem, type HuddleStatusName } from '@/components/spaces/huddle-stage'
 import { useHuddleListener } from '@/hooks/use-huddle-listener'
 import { useHuddleClips } from '@/hooks/use-huddle-clips'
+import { cardRoot, type HuddleThread } from '@/lib/huddle-thread'
 import { answerLine, useHuddleWork } from '@/hooks/use-huddle-work'
 import { useVoiceTTS } from '@/hooks/useVoiceTTS'
 import { ACK_MS, NUDGE_QUIET_MS, QUICK_LINES, SLOW_MS, dueNudge, wantsReply, type QuickKind } from '@x/spaces-client/dist/huddle-quick.js'
@@ -70,7 +71,7 @@ type Reply = { turn: number; line: number; queued: string[]; by: string[]; start
 /** One turn's delays in ms from the end of the person's words: first sentence, first sound, quick line. */
 type TurnTiming = { heardAt: number; sentence?: number; sound?: number; quick?: number }
 
-export function HuddleCall({ orgId, spaceId, agentId, agentName, briefing, keyterms, team, group = false, self, warm, onHangUp, endRef }: {
+export function HuddleCall({ orgId, spaceId, agentId, agentName, briefing, keyterms, team, group = false, self, warm, card, onHangUp, endRef }: {
     orgId: string
     /** Where lookups look; absent, the talker has none. */
     spaceId?: string
@@ -85,6 +86,8 @@ export function HuddleCall({ orgId, spaceId, agentId, agentName, briefing, keyte
     self?: HuddleSelf
     /** False for someone else's agent: it isn't woken when the call starts. */
     warm?: boolean
+    /** The huddle's card in its Space (2026-12-23): what the call posts there goes under it. */
+    card?: HuddleThread
     /** Names for speech-to-text to spell. */
     keyterms?: readonly string[]
     /** The words, and what the call started in the Space, for the wrap-up (2026-12-21). */
@@ -97,6 +100,8 @@ export function HuddleCall({ orgId, spaceId, agentId, agentName, briefing, keyte
     const [lines, setLines] = useState<HuddleLine[]>([])
     const linesRef = useRef<HuddleLine[]>([])
     const [interim, setInterim] = useState('')
+    // The huddle's card is posted as they start talking, so the first turn doesn't wait for it (2026-12-23).
+    useEffect(() => { if (interim) void card?.root().catch(() => {}) }, [interim, card])
     const interimRef = useRef('')
     const [thinking, setThinking] = useState(false)
     const [muted, setMuted] = useState(false)
@@ -147,7 +152,7 @@ export function HuddleCall({ orgId, spaceId, agentId, agentName, briefing, keyte
             hangUpRef.current()
         })()
     }, [])
-    const work = useHuddleWork({ orgId, ...(spaceId ? { spaceId } : {}), agentId, agentName, ...(team ? { team } : {}), ...(focus ? { focus } : {}), ...(warm === false ? { warm } : {}), linesRef, endedRef, onAnswer: (a) => { answersRef.current.push(answerLine(a)) }, onEndCall })
+    const work = useHuddleWork({ orgId, ...(spaceId ? { spaceId } : {}), ...(card ? { card } : {}), agentId, agentName, ...(team ? { team } : {}), ...(focus ? { focus } : {}), ...(warm === false ? { warm } : {}), linesRef, endedRef, onAnswer: (a) => { answersRef.current.push(answerLine(a)) }, onEndCall })
     const { setNotes, checksRef, turnState, stopAll } = work
     // Silence to first sound, measured the same way for both voices (lib/huddle-latency.ts).
     const meterRef = useRef(new LatencyMeter())
@@ -325,7 +330,7 @@ export function HuddleCall({ orgId, spaceId, agentId, agentName, briefing, keyte
             const { reply, events } = await window.ipc.invoke('spaces:huddleTurn', {
                 agentName, briefing, lines: linesRef.current, turnId,
                 ...(expect ? { expect } : {}),
-                ...(spaceId ? { where: { orgId, spaceId, agentId } } : {}),
+                ...(spaceId ? { where: { orgId, spaceId, agentId, ...(await cardRoot(card)) } } : {}),
                 ...turnState(Date.now()),
             })
             for (const event of events ?? []) onEvent(event)
@@ -357,7 +362,7 @@ export function HuddleCall({ orgId, spaceId, agentId, agentName, briefing, keyte
                 thinkingRef.current = false
             }
         }
-    }, [agentName, briefing, onEvent, orgId, spaceId, agentId, stopTurn, turnState, group])
+    }, [agentName, briefing, onEvent, orgId, spaceId, agentId, card, stopTurn, turnState, group])
 
     const hangUp = useCallback(() => {
         if (endedRef.current) return

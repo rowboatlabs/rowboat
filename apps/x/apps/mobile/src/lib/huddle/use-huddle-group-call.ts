@@ -1,3 +1,4 @@
+import { HuddleThread } from '@x/spaces-client/dist/huddle-thread.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { HuddleLine, HuddleTeamMember } from '@x/shared/dist/huddle.js';
 import { answerLine } from '@x/spaces-client/dist/huddle-live-tasks.js';
@@ -85,6 +86,8 @@ export function useHuddleGroupCall(input: {
 }) {
   const { client, getToken, spaceId, agent, briefing, team } = input;
   const spaces = useMemo(() => huddleSpacesOf(client), [client]);
+  // The call's one thread in the Space (2026-12-23): posted when first needed, its recap at hang-up.
+  const [card] = useState(() => new HuddleThread(spaces, spaceId, agent));
   const voices = useMemo(() => roomVoices(team), [team]);
   const onEndedRef = useRef(input.onEnded);
   useEffect(() => {
@@ -143,7 +146,7 @@ export function useHuddleGroupCall(input: {
   const talkingNow = () => interimRef.current !== '' && Date.now() - lastHeardRef.current < HALF_HEARD_MS;
 
   const work = useHuddleWork({
-    spaces, spaceId, agent, team, ...(focus ? { focus } : {}), linesRef, endedRef,
+    spaces, spaceId, card, agent, team, ...(focus ? { focus } : {}), linesRef, endedRef,
     onAnswer: (a) => {
       answersRef.current.push(answerLine(a));
     },
@@ -259,7 +262,7 @@ export function useHuddleGroupCall(input: {
       const { reply, events } = await huddleTurn(getToken, {
         agentName: agent.name, briefing, lines: linesRef.current, turnId,
         ...(expect ? { expect } : {}),
-        where: { orgId: input.orgId, spaceId, agentId: agent.id },
+        where: { orgId: input.orgId, spaceId, agentId: agent.id, ...(await card.root().then((threadRoot) => ({ threadRoot }), () => ({}))) },
         ...turnState(Date.now()),
       }, { client, signal: stop.signal, onEvent: onToolEvent });
       for (const event of events ?? []) onToolEvent(event);
@@ -363,6 +366,7 @@ export function useHuddleGroupCall(input: {
     stopAll();
     // Answers that came back but weren't told yet still belong in the transcript.
     onEndedRef.current({
+      card,
       lines: [...linesRef.current, ...(last ? [{ who: 'you' as const, text: last }] : []), ...answersRef.current],
       items: work.itemsRef.current,
       ...(error ? { error } : {}),

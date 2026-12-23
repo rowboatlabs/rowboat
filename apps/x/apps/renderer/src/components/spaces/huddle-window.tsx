@@ -17,7 +17,7 @@ import type { HuddleStartedItem } from '@/components/spaces/huddle-stage'
 import { HuddleWrapUp } from '@/components/spaces/huddle-wrap-up'
 import { useHuddleWide } from '@/hooks/use-huddle-wide'
 import { useVoiceInputAvailable } from '@/hooks/use-voice-available'
-import { postHuddle } from '@/lib/huddle-post'
+import { huddleThread, type HuddleThread } from '@/lib/huddle-thread'
 import { huddleAccent } from '@/lib/huddle-orb'
 import { cn } from '@/lib/utils'
 import { dropPrestarted, liveKey, prestartLive } from '@/lib/huddle-live-connection'
@@ -173,6 +173,9 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
     const [wrapUp, setWrapUp] = useState<{ summary: HuddleSummary | null; items: HuddleStartedItem[]; minutes: number } | null>(null)
     const callStartRef = useRef(0)
     useEffect(() => { if (step === 'call') callStartRef.current = Date.now() }, [step])
+    // The call's one thread in the Space (2026-12-23, Gagan: everything "under a single huddle card"): made
+    // on Start, posted when the call first needs it, and its recap at hang-up.
+    const [card, setCard] = useState<HuddleThread | null>(null)
     const endCallRef = useRef<(() => void) | null>(null)
 
     const layout = step === 'call' ? 'call' : 'lobby'
@@ -200,6 +203,7 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
     const hungUp = (lines: HuddleLine[], items: HuddleStartedItem[] = []) => {
         endCallRef.current = null
         if (!lines.some((l) => l.who === 'you')) {
+            void card?.finish(null).catch(() => {})
             setStep('start')
             return
         }
@@ -209,7 +213,11 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
             let summary: HuddleSummary | null = null
             try {
                 summary = await window.ipc.invoke('spaces:extractHuddle', { agentName: agent.name, transcript: transcriptText(agent.name, lines) })
-                if (!emptyRecap(summary)) await postHuddle({ orgId, spaceId, agent: { id: agent.id, name: agent.name }, summary })
+            } catch (err) {
+                console.warn('[huddle] no recap written:', err instanceof Error ? err.message : err)
+            }
+            try {
+                await (card ?? huddleThread(orgId, spaceId, agent)).finish(summary)
             } catch (err) {
                 console.warn('[huddle] no recap posted:', err instanceof Error ? err.message : err)
             }
@@ -300,7 +308,7 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
                                 </label>
                             </div>
                         )}
-                        <Button size="xl" pill className={wide ? 'w-[300px]' : 'w-full max-w-[344px]'} onClick={() => setStep('call')} disabled={!canStart}>
+                        <Button size="xl" pill className={wide ? 'w-[300px]' : 'w-full max-w-[344px]'} onClick={() => { setCard(huddleThread(orgId, spaceId, { id: agent.id, name: agent.name })); setStep('call') }} disabled={!canStart}>
                             Start huddle
                         </Button>
                         {!canStart && liveOffered !== null && <p className="text-sm text-muted-foreground">Voice needs a Rowboat sign-in or a Deepgram key.</p>}
@@ -311,8 +319,8 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
             {step === 'call' && (
                 <HuddleStep id="call">
                     {engine === 'live'
-                        ? <HuddleLiveCall orgId={orgId} spaceId={spaceId} agentId={agent.id} agentName={agent.name} briefing={agent.briefing} keyterms={payload.keyterms} {...(team ? { team } : {})} warm={warm} {...(liveVoice ? { voice: liveVoice } : {})} onHangUp={hungUp} endRef={endCallRef} />
-                        : <HuddleCall orgId={orgId} spaceId={spaceId} agentId={agent.id} agentName={agent.name} briefing={agent.briefing} keyterms={payload.keyterms} {...(team ? { team } : {})} {...(groupCall ? { group: true, self: { id: payload.selfMemberId, name: payload.self?.name ?? 'You', avatarUrl: payload.self?.avatarUrl } } : {})} warm={warm} onHangUp={hungUp} endRef={endCallRef} />}
+                        ? <HuddleLiveCall orgId={orgId} spaceId={spaceId} agentId={agent.id} agentName={agent.name} briefing={agent.briefing} keyterms={payload.keyterms} {...(team ? { team } : {})} warm={warm} {...(card ? { card } : {})} {...(liveVoice ? { voice: liveVoice } : {})} onHangUp={hungUp} endRef={endCallRef} />
+                        : <HuddleCall orgId={orgId} spaceId={spaceId} agentId={agent.id} agentName={agent.name} briefing={agent.briefing} keyterms={payload.keyterms} {...(team ? { team } : {})} {...(groupCall ? { group: true, self: { id: payload.selfMemberId, name: payload.self?.name ?? 'You', avatarUrl: payload.self?.avatarUrl } } : {})} warm={warm} {...(card ? { card } : {})} onHangUp={hungUp} endRef={endCallRef} />}
                 </HuddleStep>
             )}
 
