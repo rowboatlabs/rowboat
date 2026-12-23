@@ -14,7 +14,7 @@ export type RoomStart = { result: 'ok' | 'mic-denied' | 'stopped' } | { result: 
 type ClientEvent = { type: string } & Record<string, unknown>
 
 // A call hung up a moment ago (the start screen's, or a dropped one) still counts at the gateway until
-// it is billed, up to 10 s, and a person has two: a refused start is tried again for about that long.
+// it is billed, up to 10 s, and a person has only so many: a refused start is tried again for about that long.
 const TRIES = 4
 const RETRY_MS = 2_500
 // Given the floor, an agent is let through once what it was still saying without it has died down.

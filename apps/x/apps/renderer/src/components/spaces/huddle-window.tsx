@@ -23,7 +23,8 @@ import { huddleAccent } from '@/lib/huddle-orb'
 import { cn } from '@/lib/utils'
 import { dropPrestarted, liveKey, prestartLive } from '@/lib/huddle-live-connection'
 import { LOCAL_RUNTIME } from '@/lib/feature-flags'
-import { LIVE_ROOM_SIZE } from '@x/spaces-client/dist/huddle-live-room.js'
+import { Checkbox } from '@/components/kit/input'
+import { useConfirm } from '@/components/kit/use-confirm'
 import { MAX_ROOM } from '@x/spaces-client/dist/huddle-room.js'
 import { liveInstructions } from '@x/spaces-client/dist/huddle-live.js'
 import { buildGroupBriefing, huddleGroupName, huddleGroupTeam } from '@x/spaces-client/dist/huddle-briefing.js'
@@ -93,14 +94,19 @@ const MANAGER_ID = 'huddle-manager'
 // id is the call's, for its colours; each agent keeps its own.
 const GROUP_ID = 'huddle-group'
 
-// A group on GPT-Live (2026-12-23, feat/group-huddles-gpt-live): a prototype, so only on the desktop, for
-// two agents. On in the dev app; in a build, for whoever sets localStorage 'huddle:groupLive' to '1' ('0' turns it off in dev).
+// A group on GPT-Live (2026-12-23, feat/group-huddles-gpt-live): a prototype, so only on the desktop. On in the dev app; in a build, for whoever sets localStorage 'huddle:groupLive' to '1' ('0' turns it off in dev).
 const GROUP_LIVE_KEY = 'huddle:groupLive'
 const groupLiveOn = (): boolean => {
     try {
         const set = localStorage.getItem(GROUP_LIVE_KEY)
         return LOCAL_RUNTIME && (set === null ? import.meta.env.MODE === 'development' : set === '1')
     } catch { return false }
+}
+
+// "Don't show this again" on the note that more agents cost more (2026-12-23, Gagan).
+const COST_NOTE_KEY = 'huddle:groupCostNote'
+const costNoteOff = (): boolean => {
+    try { return localStorage.getItem(COST_NOTE_KEY) === 'off' } catch { return false }
 }
 
 function Huddle({ payload }: { payload: HuddleWindowPayload }) {
@@ -144,7 +150,7 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
     const engine: Voice = liveReady && !grouped ? 'live' : 'classic'
     // The prototype, until it fails to start once: the group then goes to the speech loop.
     const [groupLiveFailed, setGroupLiveFailed] = useState(false)
-    const groupLive = liveReady && !groupLiveFailed && groupAgents.length === LIVE_ROOM_SIZE && !!groupCall && groupLiveOn()
+    const groupLive = liveReady && !groupLiveFailed && !!groupCall && groupLiveOn()
     // Which voice a group gets and why, while this is a prototype: the two sound alike from the outside.
     useEffect(() => {
         if (step === 'call' && grouped) console.info(`[huddle] group of ${groupAgents.length} on ${groupLive ? 'GPT-Live' : 'the speech loop'} (turned on: ${groupLiveOn()}, offered: ${liveReady}, failed to start: ${groupLiveFailed})`)
@@ -247,12 +253,38 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
             setStep('wrapup')
         })()
     }
+    const { confirm, dialog: costDialog } = useConfirm()
+    const start = async () => {
+        // Each agent is a GPT-Live call of its own, billed for the whole huddle (2026-12-23, Gagan: "when the
+        // no of agents go beyond 2, we give a small warning that this could cost more", "as a pop up").
+        const n = groupAgents.length
+        if (groupLive && n > 2 && !costNoteOff()) {
+            let never = false
+            const yes = await confirm({
+                title: 'More agents cost more',
+                description: `A huddle with ${n} agents uses about ${n} times the credits of one.`,
+                children: (
+                    <label className="flex cursor-pointer items-center gap-2.5 text-sm">
+                        <Checkbox onChange={(e) => { never = e.target.checked }} />
+                        Don’t show this again
+                    </label>
+                ),
+                confirmLabel: 'Start huddle',
+            })
+            if (!yes) return
+            // Kept only once they go ahead: a cancelled start has settled nothing.
+            if (never) try { localStorage.setItem(COST_NOTE_KEY, 'off') } catch { /* private mode: asked again */ }
+        }
+        setCard(huddleThread(orgId, spaceId, { id: agent.id, name: agent.name }))
+        setStep('call')
+    }
     const openThread = (thread: { spaceId: string; rootMessageId: string }) => {
         void window.ipc.invoke('huddle:openThread', { orgId, ...thread }).catch(() => toast.error('Couldn’t open the thread'))
     }
 
     return (
         <div className="huddle-agent contents" style={huddleAccent(agent.id)}>
+        {costDialog}
         <AnimatePresence mode="wait" initial={false}>
             {step === 'start' && (
                 <HuddleStep id="start">
@@ -328,7 +360,7 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
                                 </label>
                             </div>
                         )}
-                        <Button size="xl" pill className={wide ? 'w-[300px]' : 'w-full max-w-[344px]'} onClick={() => { setCard(huddleThread(orgId, spaceId, { id: agent.id, name: agent.name })); setStep('call') }} disabled={!canStart}>
+                        <Button size="xl" pill className={wide ? 'w-[300px]' : 'w-full max-w-[344px]'} onClick={() => void start()} disabled={!canStart}>
                             Start huddle
                         </Button>
                         {!canStart && liveOffered !== null && <p className="text-sm text-muted-foreground">Voice needs a Rowboat sign-in or a Deepgram key.</p>}

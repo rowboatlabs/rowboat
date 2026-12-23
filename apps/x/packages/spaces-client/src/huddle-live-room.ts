@@ -11,9 +11,6 @@ import { isBackchannel } from './huddle-voice.js'
 
 type Member = { id: string; name: string }
 
-/** The gateway allows a person this many calls at once, so the prototype's room is this big. */
-export const LIVE_ROOM_SIZE = 2
-
 /** A voice this quiet for this long has finished its turn; shorter is a breath between sentences. */
 export const TURN_QUIET_MS = 700
 /** An agent named late in a sentence may have heard none of it: asked to answer once the person has been quiet this long. */
@@ -155,6 +152,8 @@ export type FloorMove = {
     words: string
     /** When what they are to answer ended, for the wait. */
     since: number
+    /** The person asked all of them, and these haven't had the floor since. */
+    left?: string[]
 }
 export type FloorTick = { move: FloorMove } | { cue: { to: string; words: string } } | { wrapUp: string } | { kept: string } | null
 
@@ -170,6 +169,8 @@ export class RoomFloor {
     private voiceAt = -Infinity
     private exchange = 0
     private allowed = 0
+    /** Who hasn't had the floor since the person asked all of them something; empty when they didn't. */
+    private left: string[] = []
     private owed: { words: string; at: number; quiet: number } | null = null
     private open = false
     /** Who was last heard, and who that was when the person's words began: what "the other one" is other than. */
@@ -199,13 +200,21 @@ export class RoomFloor {
         this.exchange = 0
         const said = withFullNames(this.person, this.team)
         const to = namedByPerson(said, this.team) ?? otherMeant(said, this.team, this.talkedTo)
-        this.allowed = turnsBetween(said, this.team, to?.id ?? this.holder) ?? this.allowed
+        this.allow(said, to?.id ?? this.holder)
         this.open = !to && wordsOf(this.person).length >= MIN_OPEN_WORDS
         if (!to || to.id === this.holder) return null
         const words = this.person.trim()
         this.take(to.id)
         this.owed = { words, at: now, quiet: CUE_QUIET_MS }
         return { to: to.id, why: 'named', words, since: now }
+    }
+
+    /** What the agents may do among themselves about the person's words, once it is clear who has them. */
+    private allow(said: string, holder: string): void {
+        const turns = turnsBetween(said, this.team, holder)
+        if (turns === null) return
+        this.allowed = turns
+        this.left = turns < MAX_EXCHANGE && ALL_OF_THEM.test(said) ? this.team.filter((m) => m.id !== holder).map((m) => m.id) : []
     }
 
     /** True while the person's latest words name nobody, so who they are for is worth asking. */
@@ -223,6 +232,7 @@ export class RoomFloor {
             return null
         }
         const words = this.person.trim()
+        this.allow(withFullNames(this.person, this.team), id)
         this.take(id)
         this.owed = { words, at: now, quiet: CHOSEN_CUE_MS }
         return { to: id, why: 'chosen', words, since: this.personAt }
@@ -268,7 +278,8 @@ export class RoomFloor {
         }
         const since = this.voiceAt
         this.take(to.id)
-        return { move: { to: to.id, why: 'passed', words, since } }
+        this.left = this.left.filter((id) => id !== to.id)
+        return { move: { to: to.id, why: 'passed', words, since, ...(this.left.length > 0 ? { left: this.left } : {}) } }
     }
 
     /** Given to someone by hand: a tapped tile, or an answer that is theirs to tell. */
@@ -292,11 +303,13 @@ export function liveRoomInstructions(agent: Member & { briefing: string }, other
 This is a group call, and what follows comes before anything above it:
 You are ${agent.name}. Also on the call: ${list}. Each of you has your own voice, your own work and your own view. Never speak as another agent, and never say what another one thinks or has done unless they said it on this call.
 
+Your own checks: a question sent to ${agent.name}, and an answer from ${agent.name}, are you looking something up and what you found. Say "I'm looking into it" and "I found", never "I've asked ${agent.name}" or "${agent.name} says".
+
 The floor: only one of you has it at a time. Messages starting with [floor] tell you when you have it and when you don't; they are never read out or mentioned. Without the floor, say nothing at all, not even "mm-hm", whatever you are told. With it, talk as usual.
 
 What you missed is told to you when you get the floor, with who said it. Carry on from it; don't greet anyone again or repeat it.
 
-Who you talk to: the person. What they say to you, you answer yourself, and then you stop or ask the person something. Don't bring ${other} in: not for a second opinion, not to be polite, not to check you agree, and not for small talk or jokes.
+Who you talk to: the person. What they say to you, you answer yourself, and then you stop or ask the person something. Don't bring ${others.length > 1 ? 'another agent' : other} in: not for a second opinion, not to be polite, not to check you agree, and not for small talk or jokes.
 
 Turn to another agent only when one of these is true:
 - The person asked you all to talk something over, or asked all of you something.
@@ -304,7 +317,7 @@ Turn to another agent only when one of these is true:
 
 To turn to them, say your own part in a sentence or two; your last sentence then opens with their name and is said to them, like "${other}, how does that look from your side?" That is how they get the floor. Then stop. Never open or close a sentence with another agent's name otherwise.
 
-When another agent turns to you, answer what they asked and leave it there, for the person to say what's next. Only when the person asked you to talk it over do you carry on between you: react, agree or push back with a reason, and move it forward; no praise and no summing up. After a few turns each, or once you agree, turn to the person with what you landed on or a question for them.`
+When another agent turns to you, answer what they asked and leave it there, for the person to say what's next, unless you are told someone is still to be heard. Only when the person asked you to talk it over do you carry on between you: react, agree or push back with a reason, and move it forward; no praise and no summing up. After a few turns each, or once you agree, turn to the person with what you landed on or a question for them.`
 }
 
 const lineOf = (line: HuddleLine) => `${line.who === 'you' ? 'The person' : line.who === 'agent' ? line.speaker?.name ?? 'An agent' : 'An answer that came back'}: ${line.text.trim()}`
@@ -322,15 +335,15 @@ export function floorGiven(missed: readonly HuddleLine[], state = ''): string {
 export const floorTaken = (holder: string) => `[floor] ${holder} has the floor now. Stop talking and stay silent until you are told you have it.`
 
 /** Said to the agent another one turned to. */
-export const passedCue = (from: string, words: string) => `${from} just turned to you and said: "${words.slice(-900)}" Answer ${from} out loud now, as yourself.`
+export const passedCue = (from: string, words: string, left: readonly string[] = []) => `${from} just turned to you and said: "${words.slice(-900)}" Answer ${from} out loud now, as yourself.${left.length > 0 ? ` The person asked all of you, and ${left.join(' and ')} ${left.length > 1 ? 'are' : 'is'} still to be heard: when you have said your part, turn to ${left[0]} by name.` : ''}`
 
 /** Said to the agent the person named, when it hasn't answered by itself. */
 export const namedCue = (words: string) => `The person just said to you: "${words.slice(-900)}" Answer them now yourself, unless you already are.`
 
-export const WRAP_UP_CUE = 'You two have gone back and forth long enough. Turn to the person now: say in a sentence where you landed, and ask what they think. Don’t pass it to another agent.'
+export const WRAP_UP_CUE = 'You have all gone back and forth long enough. Turn to the person now: say in a sentence where you landed, and ask what they think. Don’t pass it to another agent.'
 
 /** Told, silently, to an agent that turned to another when nobody asked for it. */
-export const keptNote = (holder: string) => `[floor] You still have the floor, ${holder}: the person is talking to you, so the other agent wasn't brought in. Say nothing about it, wait for the person, and answer them yourself.`
+export const keptNote = (holder: string) => `[floor] You still have the floor, ${holder}: the person is talking to you, so no other agent was brought in. Say nothing about it, wait for the person, and answer them yourself.`
 
 const MAX_HISTORY_ITEMS = 100
 const MAX_HISTORY_CHARS = 18_000
