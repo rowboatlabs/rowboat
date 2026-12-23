@@ -1,5 +1,6 @@
 import {
   parseMentions,
+  resolveManagerAlias,
   stampsEqual,
   type Attribution,
   type Approval,
@@ -146,6 +147,16 @@ export class Feed {
   // The org stamps who a message addresses from its mention TOKENS alone —
   // never from names — and only ids that are members of the space. Every
   // consumer (unread, Activity, push, chips) reads the stamp.
+
+  /**
+   * `@manager` resolved as the message is written (protocol resolveManagerAlias, 2026-12-23): the body
+   * stored and stamped names the space's own agent by id, so nothing downstream knows the alias.
+   */
+  private async withManagerAlias(space: Space | string, body: string): Promise<string> {
+    if (!body.includes('](#manager)')) return body;
+    const agentId = typeof space === 'string' ? (await this.k.store.getSpace(space))?.agentId : space.agentId;
+    return resolveManagerAlias(body, agentId);
+  }
 
   private async stampsFor(spaceId: string, body: string): Promise<MentionStamps> {
     const parsed = parseMentions(body);
@@ -470,6 +481,7 @@ export class Feed {
   async postWithin(ctx: ActorCtx, space: Space, input: NewMessage, opts: PostOptions, batch: PostBatch): Promise<{ message: Message; invocations: Invocation[] }> {
     const spaceId = space.id;
     const author = this.k.attributionOf(ctx, input);
+    input = { ...input, body: await this.withManagerAlias(space, input.body) };
 
     const stamps = await this.stampsFor(spaceId, input.body);
     const secrets = await this.secretsFor(ctx, space, input, stamps.members);
@@ -718,6 +730,7 @@ export class Feed {
           root = active;
         }
       } else {
+        input = { ...input, body: await this.withManagerAlias(spaceId, input.body!) };
         const stamps = await this.stampsFor(spaceId, input.body!);
         root = {
           id: this.k.ulid(),
@@ -906,6 +919,7 @@ export class Feed {
     await this.k.requireMember(ctx, spaceId);
     this.k.guardWrite();
     const by = this.k.attributionOf(ctx, input);
+    input = { ...input, body: await this.withManagerAlias(spaceId, input.body) };
 
     const stamps = await this.stampsFor(spaceId, input.body);
     let edited: Message | undefined;

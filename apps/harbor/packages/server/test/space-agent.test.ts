@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { mentionToken, type CalendarEntry, type Member, type Message, type Space } from '@rowboat/spaces-protocol';
+import { MANAGER_ALIAS, MANAGER_TOKEN, mentionToken, type CalendarEntry, type Member, type Message, type Space } from '@rowboat/spaces-protocol';
 import type { IModelRegistry, LlmStreamEvent, ModelStreamRequest } from '@rowboat/agent-runtime/dist/runtime/model-registry.js';
 import type { BillingAccounts } from '../src/billing.js';
 import type { SpaceAgentModels } from '../src/connectors/space-agent/models.js';
@@ -199,6 +199,36 @@ describe('the agent stays in its space', () => {
     expect(added.body).toMatchObject({ memberships: [{ spaceId: otherSpaceId, memberId: agent.id, visitingFrom: spaceId }] });
     expect((await admin().post(`/v1/spaces/${otherSpaceId}/members/${agent.id}/remove`, { actingMode: 'direct' })).body).toMatchObject({ removed: true });
     expect((await admin().put(`/v1/agents/${agent.id}/personal`, { personal: true })).body).toMatchObject({ code: 'invalid_request' });
+  });
+});
+
+// `@manager` (2026-12-23, protocol resolveManagerAlias): the space agent's alias, resolved as the message is written.
+describe('@manager', () => {
+  it('is the space agent: the body names it by id, its stamp is the agent, and it answers', async () => {
+    models.script = [(req) => say(req, 'Here.'), end];
+    const posted = (await gagan().post(`/v1/spaces/${spaceId}/messages`, { body: `${MANAGER_TOKEN} who is on call? \`${MANAGER_TOKEN}\``, actingMode: 'direct' })).body as { message: Message };
+    const managerOf = mentionToken({ kind: 'member', id: agent.id, label: MANAGER_ALIAS });
+    // A token in code is a cite and stays as written.
+    expect(posted.message.body).toBe(`${managerOf} who is on call? \`${MANAGER_TOKEN}\``);
+    expect(posted.message.mentions).toEqual([agent.id]);
+    const reply = await until(async () => (await thread(posted.message.id)).find((m) => m.author.memberId === agent.id), 'the agent’s reply');
+    expect(reply.body).toBe('Here.');
+  });
+
+  it('is resolved on an edit, and through the agent face', async () => {
+    const posted = (await gagan().post(`/v1/spaces/${spaceId}/messages`, { body: 'a note', actingMode: 'direct' })).body as { message: Message };
+    // An edit stamps the agent (it invokes no one: an edit never does).
+    const edited = (await gagan().post(`/v1/spaces/${spaceId}/messages/${posted.message.id}/edit`, { body: `${MANAGER_TOKEN} a note`, actingMode: 'direct' })).body as { message: Message };
+    expect(edited.message).toMatchObject({ body: `${mentionToken({ kind: 'member', id: agent.id, label: MANAGER_ALIAS })} a note`, mentions: [agent.id] });
+    models.script = [(req) => say(req, 'Also here.'), end];
+    const viaMcp = await mcp.callTool({ name: 'post_message', arguments: { spaceId, body: `${MANAGER_TOKEN} over the agent face` } });
+    const id = (viaMcp.structuredContent as { messageId: string }).messageId;
+    await until(async () => (await thread(id)).find((m) => m.author.memberId === agent.id), 'the agent’s reply over the agent face');
+  });
+
+  it('in a space with no agent of its own is the plain word, and reaches nobody', async () => {
+    const posted = (await admin().post(`/v1/spaces/${otherSpaceId}/messages`, { body: `${MANAGER_TOKEN} anyone?`, actingMode: 'direct' })).body as { message: Message };
+    expect(posted.message).toMatchObject({ body: '@manager anyone?', mentions: [] });
   });
 });
 

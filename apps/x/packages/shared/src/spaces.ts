@@ -501,6 +501,7 @@ export function whiteboardPathForName(name: string): string | null {
 export {
   addressesRowboat,
   mapMentionTokens,
+  MANAGER_ALIAS,
   mentionToken,
   mentionsAsText,
   parseMentions,
