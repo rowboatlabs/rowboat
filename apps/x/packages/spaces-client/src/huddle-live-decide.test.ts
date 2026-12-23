@@ -73,9 +73,9 @@ describe('the floor', () => {
     it('goes to the one chosen, who is asked to answer soon after', () => {
         const floor = new RoomFloor(team, 'M')
         floor.heard('Why is the API slow?', 0)
-        expect(floor.chosen('S', 500)).toMatchObject({ to: 'S', why: 'chosen', since: 0 })
-        expect(floor.tick(600, false)).toBeNull()
-        expect(floor.tick(700, false)).toEqual({ cue: { to: 'S', words: 'Why is the API slow?' } })
+        expect(floor.chosen('S', 450)).toMatchObject({ to: 'S', why: 'chosen', since: 0 })
+        expect(floor.tick(499, false)).toBeNull()
+        expect(floor.tick(500, false)).toEqual({ cue: { to: 'S', words: 'Why is the API slow?' } })
     })
     it('stays once the one who has it is heard answering, but not for what it was saying before', () => {
         const late = new RoomFloor(team, 'M')

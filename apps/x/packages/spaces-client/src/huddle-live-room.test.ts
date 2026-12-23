@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { HuddleLine } from '@x/shared/dist/huddle.js'
 import { LiveTranscript } from './huddle-live-lines.js'
-import { CUE_QUIET_MS, MAX_EXCHANGE, RoomFloor, TURN_QUIET_MS, floorGiven, liveRoomHistory, liveRoomInstructions, liveRoomVoices, namedByPerson, passesTo, turnsBetween } from './huddle-live-room.js'
+import { CUE_QUIET_MS, MAX_EXCHANGE, RoomFloor, TURN_QUIET_MS, floorGiven, liveRoomHistory, liveRoomInstructions, liveRoomVoices, namedByPerson, passesTo, turnsBetween, withFullNames } from './huddle-live-room.js'
 
 // A group on GPT-Live (2026-12-23): who has the floor, from the words and the sound alone.
 
@@ -20,6 +20,26 @@ describe('who the person means', () => {
         ['It still flickers', null],
         ['I bought pearls', null],
     ])('%s', (text, id) => expect(who(text)).toBe(id))
+})
+
+describe('the first of a name', () => {
+    const bots = [{ id: 'S', name: 'sparta-cloud' }, { id: 'R', name: 'Release Bot' }, { id: 'M', name: 'Mimi' }]
+    it.each([
+        ['What about Sparta?', 'S'],
+        ['Hey Sparta how is it going', 'S'],
+        ['Sparta, any news?', 'S'],
+        ['Sparta can you check that', 'S'],
+        ["Yeah, you don't live anywhere, Sparta", 'S'],
+        ['sparta-cloud, any news?', 'S'],
+        ['Sparta Cloud, any news?', 'S'],
+        ['Release the build when it is ready', null],
+        ['When is the release', null],
+        ['We are spartan about it', null],
+    ])('%s', (text, id) => expect(new RoomFloor(bots, 'M').heard(text, 0)?.to ?? null).toBe(id))
+    it('is left alone when two agents share it, and lets one be asked about', () => {
+        expect(withFullNames('Ask Sparta', [{ id: '1', name: 'sparta-cloud' }, { id: '2', name: 'sparta-local' }])).toBe('Ask Sparta')
+        expect(withFullNames('Mimi, ask Sparta', bots)).toBe('Mimi, ask sparta-cloud')
+    })
 })
 
 describe('an agent turning to another', () => {
@@ -102,9 +122,6 @@ describe('agents turning to each other unasked', () => {
         ['Yeah, go on', null],
     ])('%s', (text, turns) => expect(turnsBetween(text, team, 'M')).toBe(turns))
 
-    it('goes by the first of a name, as people say it', () => {
-        expect(turnsBetween('Ask Sparta', [...team, { id: 'S', name: 'sparta-cloud' }], 'M')).toBe(1)
-    })
     it('keeps the floor where the person put it', () => {
         const floor = new RoomFloor(team, 'P')
         floor.heard('Mimi, getting back to you, what do you think?', 0)

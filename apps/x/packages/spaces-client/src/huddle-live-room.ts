@@ -18,8 +18,8 @@ export const LIVE_ROOM_SIZE = 2
 export const TURN_QUIET_MS = 700
 /** An agent named late in a sentence may have heard none of it: asked to answer once the person has been quiet this long. */
 export const CUE_QUIET_MS = 1200
-/** One chosen for them by the decision model heard none of it, and the choice came after a pause already. */
-const CHOSEN_CUE_MS = 700
+/** One chosen for them by the decision model heard none of it, and the choice came after a pause already: asked as good as at once. */
+const CHOSEN_CUE_MS = 500
 /** Agents talk among themselves for this many turns, then one turns back to the person. */
 export const MAX_EXCHANGE = 8
 /** Fewer words than this are an answer or a reaction to whoever just spoke. */
@@ -51,6 +51,28 @@ const ABOUT = new Set(['s', 'said', 'says', 'is', 'was', 'has', 'had', 'did', 'd
 
 const startsWith = (words: readonly string[], name: readonly string[], at = 0) => name.length > 0 && name.every((w, i) => words[at + i] === w)
 const mentions = (words: readonly string[], name: readonly string[]) => words.some((_, i) => startsWith(words, name, i))
+
+const startOf = (name: string) => /^[\p{L}\p{N}]+/u.exec(name.trim())?.[0] ?? ''
+/**
+ * The person's words with short names made whole, "Sparta" for sparta-cloud (2026-12-23): what the first
+ * of a name is worth depends on the name ("Release Bot"), so it counts only where it is written as one:
+ * a capital inside a sentence, or opening one and set off or asked something.
+ */
+export function withFullNames(text: string, team: readonly Member[]): string {
+    const starts = team.map((m) => startOf(m.name).toLowerCase())
+    return team.reduce((said, { name }, i) => {
+        const short = starts[i]!
+        if (short.length < 3 || short === wordsOf(name).join(' ') || starts.filter((s) => s === short).length > 1) return said
+        const rest = wordsOf(name).slice(1).join(' ')
+        return said.replace(new RegExp(`(?<![\\p{L}\\p{N}-])${short}(?![\\p{L}\\p{N}])`, 'giu'), (word: string, at: number) => {
+            const after = said.slice(at + word.length)
+            if (wordsOf(after).join(' ').startsWith(rest)) return word
+            const opens = /(?:^|[.?!])\s*$/.test(said.slice(0, at))
+            const named = opens ? /^(?:\s*[,?!]|\s+(?:can|could|would|you|are|do)\b)/i.test(after) : /^\p{Lu}/u.test(word)
+            return named ? name : word
+        })
+    }, text)
+}
 
 /** Who a sentence is said to by opening with their name: "Hey Pearl, how's it going". */
 function openedTo<M extends Member>(sentence: string, team: readonly M[]): M | null {
@@ -112,8 +134,7 @@ export function turnsBetween(text: string, team: readonly Member[], holder: stri
     if (GO_ON.test(text)) return null
     const words = wordsOf(text)
     const others = team.filter((m) => m.id !== holder)
-    // The first of a name is enough here: "sparta-cloud" is called Sparta.
-    const broughtUp = others.filter((m) => words.includes(wordsOf(m.name)[0] ?? '')).length
+    const broughtUp = others.filter((m) => mentions(words, wordsOf(m.name))).length
     if (AMONG_THEM.test(text) || (broughtUp > 0 && TALKS.test(text))) return MAX_EXCHANGE
     return ALL_OF_THEM.test(text) ? others.length : broughtUp
 }
@@ -176,8 +197,9 @@ export class RoomFloor {
         if (this.owed) this.owed.words = this.person.trim()
         if (isBackchannel(this.person)) return null
         this.exchange = 0
-        const to = namedByPerson(this.person, this.team) ?? otherMeant(this.person, this.team, this.talkedTo)
-        this.allowed = turnsBetween(this.person, this.team, to?.id ?? this.holder) ?? this.allowed
+        const said = withFullNames(this.person, this.team)
+        const to = namedByPerson(said, this.team) ?? otherMeant(said, this.team, this.talkedTo)
+        this.allowed = turnsBetween(said, this.team, to?.id ?? this.holder) ?? this.allowed
         this.open = !to && wordsOf(this.person).length >= MIN_OPEN_WORDS
         if (!to || to.id === this.holder) return null
         const words = this.person.trim()
