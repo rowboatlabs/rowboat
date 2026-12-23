@@ -1,5 +1,5 @@
 import type { ErrorCode, Invocation, InvocationRefusal, InvitePolicy, Member, MemberRole, Membership, Message, MessageSecrets, Space, Task } from '@rowboat/spaces-protocol';
-import { BUILT_IN_CONNECTION, isConnectionMember, isSpaceAgent } from '@rowboat/spaces-protocol';
+import { BUILT_IN_CONNECTION, FEEDBACK_CONNECTION, isConnectionMember, isSpaceAgent } from '@rowboat/spaces-protocol';
 import { HarborError } from './errors.js';
 
 // Who may do what. The service loads the facts (space, membership, message,
@@ -227,6 +227,12 @@ export function canOpenConnectionBrowser(member: { kind: string } | undefined, c
   return null;
 }
 
+/** Feedback is a person's own words to the people who run Rowboat (2026-12-22): an agent says it to its person instead. */
+export function canSendFeedback(member: { kind: string } | undefined, ctx: { agent?: boolean }): Decision {
+  if (!member || member.kind !== 'human' || ctx.agent) return { code: 'forbidden', message: 'only a person can send feedback' };
+  return null;
+}
+
 /**
  * A connection's member leaves its space when the app is disconnected, never
  * by removal: removed, the connection would keep receiving events it could
@@ -234,6 +240,8 @@ export function canOpenConnectionBrowser(member: { kind: string } | undefined, c
  */
 export function canRemoveConnectionMember(target: Member | undefined): Decision {
   if (!isConnectionMember(target)) return null;
+  // Nothing to disconnect (2026-12-22): the deployment's setting puts it here, and it would be back with the next note.
+  if (target!.agentConnection === FEEDBACK_CONNECTION) return { code: 'invalid_request', message: `${target!.displayName} posts feedback here: the server’s settings choose its space` };
   return { code: 'invalid_request', message: `${target!.displayName} is a connection: disconnect it in the space’s settings` };
 }
 

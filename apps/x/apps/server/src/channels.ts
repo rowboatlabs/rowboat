@@ -335,6 +335,7 @@ export const RPC_CHANNELS = [
   'spaces:setOrgModelKey',
   'spaces:clearOrgModelKey',
   'spaces:listOrgModels',
+  'spaces:sendFeedback',
 
   'spaces:openDirect',
   'spaces:listMembers',

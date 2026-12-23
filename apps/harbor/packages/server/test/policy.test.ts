@@ -175,6 +175,8 @@ describe('policy', () => {
     // It leaves by disconnecting, never by removal from its space or the org.
     expect(canRemoveConnectionMember(connection)).toMatchObject({ code: 'invalid_request' });
     expect(canRemoveConnectionMember(hermes)).toBeNull();
+    // The feedback poster has nothing to disconnect, so its refusal says what to do instead (2026-12-22).
+    expect(canRemoveConnectionMember({ ...connection, agentConnection: 'feedback' })?.message).toContain('server’s settings');
     expect(canRemoveConnectionMember(undefined)).toBeNull();
     expect(canRemoveFromOrg(adminRow, connection)).toMatchObject({ code: 'invalid_request' });
     // Its tools: the admin's setting decides for every member alike; a tool not marked read-only is a write (2026-12-01).

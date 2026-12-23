@@ -32,6 +32,7 @@ import { Kernel, type ActorCtx, type BindIdentity, type OrgInfo } from './core/k
 import { ReadState } from './core/read-state.js';
 import { Spaces } from './core/spaces.js';
 import { SuperAgents, type CompleteSetupInput } from './core/super-agents.js';
+import { Feedback, type FeedbackNote, type FeedbackSink } from './core/feedback.js';
 import { OrgModelKeys, type SetOrgModelKeyInput } from './core/model-key.js';
 import type { OpenRouterApi } from './openrouter.js';
 import type { AddMembersInput, ArchiveSpaceInput, CreateInviteInput, RemoveMemberInput, RenameSpaceInput, SetDefaultSpaceInput, SetMemberGuestInput, SetMemberRoleInput, SetSpaceVisibilityInput, UpdateOrgSettingsInput } from './core/spaces.js';
@@ -147,6 +148,7 @@ export class HarborService {
   private readonly connections: Connections;
   private readonly spaceAgents: SpaceAgents;
   private readonly orgModelKeys: OrgModelKeys;
+  private readonly feedback: Feedback;
 
   constructor(
     store: Store,
@@ -184,6 +186,7 @@ export class HarborService {
     this.connections = new Connections(this.k, this.spaces, this.feed, this.invocations);
     this.spaceAgents = new SpaceAgents(this.k, this.spaces, this.feed, this.reporting);
     this.orgModelKeys = new OrgModelKeys(this.k);
+    this.feedback = new Feedback(this.k, this.spaces, this.feed);
   }
 
   /** The kernel's clock, for code outside the core that stamps rows (connectors/host.ts). */
@@ -692,6 +695,17 @@ export class HarborService {
   }
   updateOrgSettings(ctx: ActorCtx, input: UpdateOrgSettingsInput): Promise<OrgSettings> {
     return this.spaces.updateOrgSettings(ctx, input);
+  }
+  /** /feedback (2026-12-22, core/feedback.ts): where this org's goes, when the deployment names a space for it. */
+  attachFeedback(sink: FeedbackSink): void {
+    this.feedback.attach(sink);
+  }
+  sendFeedback(ctx: ActorCtx, body: string): Promise<void> {
+    return this.feedback.send(ctx, body);
+  }
+  /** One note from any org on the deployment, posted in this org's feedback space. Reached from deployment.ts, never from a face. */
+  receiveFeedback(spaceId: string, note: FeedbackNote): Promise<void> {
+    return this.feedback.receive(spaceId, note);
   }
   /** The org's own model key (2026-12-20, core/model-key.ts): what holding one needs, from runtime.ts. */
   attachOrgModelKeys(deps: { orgId: string; openRouter: OpenRouterApi }): void {

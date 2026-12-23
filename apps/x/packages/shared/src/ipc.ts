@@ -4323,6 +4323,11 @@ export const ipcSchemas = {
     req: z.object({ orgId: z.string(), invitePolicy: z.enum(['members', 'admins']) }),
     res: z.object({ settings: z.custom<SpacesTypes.OrgSettings>() }),
   },
+  // /feedback (2026-12-22, harbor sendFeedback): a person's words to the people who run Rowboat.
+  'spaces:sendFeedback': {
+    req: z.object({ orgId: z.string(), body: z.string() }),
+    res: z.object({}),
+  },
   // The org's own OpenRouter key (2026-12-20, harbor spec §8 The space agent): admin only.
   // The key goes up once and never comes back: what is read is its last characters and the model.
   'spaces:getOrgModelKey': {

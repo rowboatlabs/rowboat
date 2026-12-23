@@ -303,6 +303,9 @@ export const ActivityPage = z.object({
 });
 export type ActivityPage = z.infer<typeof ActivityPage>;
 
+/** The longest /feedback, in characters (2026-12-22). */
+export const FEEDBACK_MAX = 10_000;
+
 export const routes = {
   // --- identity ------------------------------------------------------------
   /** Who am I on this org — the client's only source of its own memberId under OAuth. */
@@ -454,6 +457,19 @@ export const routes = {
     path: '/v1/link-preview',
     query: z.object({ url: z.string().max(2048) }),
     response: z.object({ preview: LinkPreview.nullable() }),
+  },
+  // --- feedback (2026-12-22) --------------------------------------------------
+  /**
+   * What a person tells the people who run this deployment (/feedback). It is
+   * posted in the deployment's feedback space, in another org, with the
+   * sender's name and their org's. Refused with `invalid_request` where the
+   * deployment names no such space; `rate_limited` past ten an hour.
+   */
+  sendFeedback: {
+    method: 'POST',
+    path: '/v1/feedback',
+    request: z.object({ body: z.string().trim().min(1).max(FEEDBACK_MAX) }),
+    response: z.object({}),
   },
   // --- spaces & membership -------------------------------------------------
   /**

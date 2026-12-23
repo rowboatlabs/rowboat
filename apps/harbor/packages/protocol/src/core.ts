@@ -353,6 +353,8 @@ export function isSpaceAgent(member: { kind?: string; agentKind?: string | undef
  */
 export const CONNECTION_KIND = 'connection';
 export const COMPOSIO_CONNECTION = 'composio';
+/** The connection member that posts what people send with /feedback, in the space the deployment names (2026-12-22). No app and no SpaceConnection behind it. */
+export const FEEDBACK_CONNECTION = 'feedback';
 /** Whether a member is a space connection's. */
 export function isConnectionMember(member: { kind?: string; agentKind?: string | undefined } | undefined): boolean {
   return member?.kind === 'agent' && member.agentKind === CONNECTION_KIND;

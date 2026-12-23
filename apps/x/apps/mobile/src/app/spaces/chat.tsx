@@ -49,6 +49,7 @@ import { DownloadPill, useDownload } from '@/components/download-progress';
 import { secretReaders, secretsPayload, withPendingSecrets } from '@/lib/spaces/message-secrets';
 import { foldLive, lastConfirmedOffset, pendingMessage, postMessageReliably, settlePending, withoutPending } from '@/lib/spaces/send';
 import { toggleSaved, useSaved } from '@/lib/spaces/saved';
+import { feedbackOf } from '@/lib/spaces/feedback';
 import { sessionTitleOf } from '@/lib/spaces/session';
 import { noteTasks } from '@/lib/spaces/tasks';
 import { noteProposals } from '@/lib/spaces/chart';
@@ -551,6 +552,25 @@ export default function SpaceChatScreen() {
 
   const send = async (body: string, extras: SendExtras = {}): Promise<boolean> => {
     if (sending) return false;
+    // `/feedback <message>` goes to the Rowboat team, not into this space, as on desktop.
+    const feedback = feedbackOf(body);
+    if (feedback === '') {
+      setError('Type your feedback after /feedback.');
+      return false;
+    }
+    if (feedback !== null) {
+      setSending(true);
+      try {
+        await client.sendFeedback(feedback);
+        Alert.alert('Thanks!', 'Your feedback went to the Rowboat team.');
+        return true;
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
+        return false;
+      } finally {
+        setSending(false);
+      }
+    }
     // `/session <title>` posts the title as a session's first message and opens it, as on desktop.
     const sessionTitle = sessionTitleOf(body);
     if (sessionTitle === '') {

@@ -47,6 +47,7 @@ import { FollowUpLine } from '@/components/spaces/follow-up-line'
 import { AutoBanner } from '@/components/spaces/auto-banner'
 import { ThreadPickerDialog } from '@/components/spaces/thread-picker-dialog'
 import { FindBanner } from '@/components/spaces/find-banner'
+import { feedbackCommand } from '@/components/spaces/feedback-command'
 import { sessionCommand } from '@/components/spaces/session-command'
 import { refreshMyThreads, sessionsOf, useMyThreads } from '@/lib/spaces-my-threads'
 import { runFind, searchInstead } from '@/lib/spaces-find'
@@ -1545,6 +1546,7 @@ export function GeneralStream({
                             toast.success('Marked read')
                         },
                     },
+                    feedbackCommand({ orgId: org.id, restore: (text) => setSeed({ text, nonce: Date.now(), append: true }) }),
                 ]}
             /> : <JoinSpacePrompt />}
         </section>
