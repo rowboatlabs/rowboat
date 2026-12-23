@@ -25,6 +25,8 @@ export function noteShortcuts(): NoteShortcut[] {
         { id: 'move', category: 'Note', label: 'Move the note to another folder (outside the text)', keys: [MOVE_NOTE_KEY], keywords: ['move', 'folder', 'file', 'organize'] },
         { id: 'find', category: 'Note', label: 'Find in the note', keys: keysOf('findInPage'), keywords: ['search', 'find'] },
         { id: 'link', category: 'Note', label: 'Link a note: type [[ and a name', keys: ['[['], keywords: ['wiki link', 'link', 'autocomplete'] },
+        // The editor's block menu (2026-12-23, sprint B6, lib/slash-commands.ts).
+        { id: 'slash', category: 'Note', label: 'Insert a block: type / on an empty line', keys: ['/'], keywords: ['slash', 'heading', 'list', 'table', 'quote', 'code', 'divider', 'callout', 'todo'] },
         { id: 'new-note', category: 'Brain', label: 'New note', keys: keysOf('newNote'), keywords: ['create', 'add', 'note'] },
         // Today's scratch note (2026-12-23, sprint B5): both work from anywhere, not only from a note.
         { id: 'daily-note', category: 'Brain', label: 'Open today’s note', keys: keysOf('openDailyNote'), keywords: ['daily', 'journal', 'scratch', 'today'] },
