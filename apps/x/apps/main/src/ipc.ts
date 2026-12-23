@@ -121,6 +121,7 @@ import * as composioHandler from '@x/core/dist/composio/flows.js';
 import { oauthConnectBus, composioConnectBus, chatgptStatusBus } from '@x/core/dist/auth/connector-events.js';
 import { subscribeTtsChunks } from '@x/core/dist/voice/tts-bus.js';
 import { formatDictation } from '@x/core/dist/voice/format_dictation.js';
+import { decideSpeaker } from '@x/core/dist/spaces/huddle.js';
 import { endLiveSession, liveAvailability, liveVoices, onLiveGatewayEnd, prepareLiveSession, startLiveSession } from '@x/core/dist/voice/live.js';
 import * as typesafeClient from '@x/core/dist/typesafe/client.js';
 import { routeSpaceMessage } from '@x/core/dist/typesafe/route_message.js';
@@ -1212,6 +1213,7 @@ export function setupIpcHandlers() {
       return {};
     },
     'huddle:liveSession': async (_event, args) => startLiveSession(args),
+    'huddle:decide': async (_event, args) => decideSpeaker(args),
     'huddle:liveEnd': async (_event, args) => {
       endLiveSession(args.sessionId);
       return {};

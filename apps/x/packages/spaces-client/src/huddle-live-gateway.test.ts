@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_VOICE, gatewayVoices, startGatewayCall, type GatewayEnd } from './huddle-live-gateway.js';
 
 // GPT-Live through Rowboat's gateway (2026-12-02): the client side of the
@@ -40,6 +40,31 @@ describe('startGatewayCall', () => {
         expect(answered).toMatchObject({ sessionId: 'live_1', sdp: 'answer' });
         answered.close();
         expect(ws.closed).toBe(true);
+    });
+
+    // Whose turn it is in a group (2026-12-23): asked on the call's own socket.
+    it('asks for a decision only where the gateway takes them, and gives up on one that never comes', async () => {
+        const answered = async (extra: object) => {
+            const call = start();
+            FakeSocket.last.emit('open');
+            await new Promise((r) => setTimeout(r, 0));
+            FakeSocket.last.say({ type: 'answer', sessionId: 'live_1', sdp: 'answer', ...extra });
+            return call;
+        };
+        expect((await answered({})).decide).toBeUndefined();
+        const call = await answered({ decisions: true });
+        const ws = FakeSocket.last;
+        const scores = call.decide!({ input: 'said', questions: ['Mimi?', 'Sparta?'] });
+        expect(JSON.parse(ws.sent.at(-1)!)).toEqual({ type: 'decide', id: 'd1', input: 'said', questions: ['Mimi?', 'Sparta?'] });
+        ws.say({ type: 'decision', id: 'd1', scores: [0.1, 0.9] });
+        expect(await scores).toEqual([0.1, 0.9]);
+        vi.useFakeTimers();
+        const never = call.decide!({ input: 'said', questions: ['Mimi?'] });
+        await vi.advanceTimersByTimeAsync(2_000);
+        vi.useRealTimers();
+        expect(await never).toBeNull();
+        call.close();
+        expect(await call.decide!({ input: 'said', questions: ['Mimi?'] })).toBeNull();
     });
 
     it('opens the socket before the offer is ready, and sends the start once both are', async () => {

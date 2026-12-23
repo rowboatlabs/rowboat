@@ -4684,6 +4684,13 @@ export const ipcSchemas = {
     req: z.object({ sessionId: z.string() }),
     res: z.object({}),
   },
+  // Who should speak next in a group on GPT-Live when the person names nobody (2026-12-23): yes/no
+  // questions, asked over the gateway's socket for that call, which main holds. `scores` is null when
+  // nothing could say in time.
+  'huddle:decide': {
+    req: z.object({ sessionId: z.string(), input: z.string().min(1).max(8000), questions: z.array(z.string().min(1).max(600)).min(1).max(8) }),
+    res: z.object({ scores: z.array(z.number().nullable()).nullable(), via: z.enum(['decisions', 'flash']) }),
+  },
   // The voices to pick from before a GPT-Live huddle, and each agent's default (2026-12-02).
   'huddle:liveVoices': {
     req: z.object({ agents: z.array(z.object({ id: z.string(), name: z.string() })).max(50) }),
