@@ -30,6 +30,7 @@ import { useSpaceProfiles } from '@/components/spaces/member-text'
 import { AgentStatus, CancelRequestItems, InvocationLines } from '@/components/spaces/invocation-lines'
 import { useThreadAtWork } from '@/hooks/use-message-invocations'
 import { MessageEditBox } from '@/components/spaces/edit-box'
+import { MessageTime } from '@/components/spaces/message-time'
 import { EmojiPickerPopover } from '@/components/spaces/emoji-picker'
 import { MessageLinkPreview } from '@/components/spaces/link-preview-card'
 import { MessageLinkCards } from '@/components/spaces/message-link'
@@ -45,7 +46,7 @@ import { isLongBody } from '@/lib/spaces-conventions'
 import { frequentEmoji, noteEmojiUsed } from '@/lib/emoji-data'
 import { PIN_EMOJI } from '@/lib/spaces-corpus'
 import {
-    blobAppUrl, formatClock, formatFeedTime, formatFullTimestamp, joinImageEmbeds,
+    blobAppUrl, formatClock, formatFeedTime, joinImageEmbeds,
     parseBlobAppUrl, resolveMentions, rewriteBlobLinks, splitImageEmbeds, type ImageEmbed,
 } from '@/lib/spaces-presentation'
 import { toast } from '@/components/kit/toast'
@@ -376,9 +377,11 @@ function MessageRowImpl({
             onAnimationEnd={arriving && !entered ? (e) => { if (e.target === e.currentTarget) setEntered(true) } : undefined}
         >
             {continuation ? (
-                <span title={formatFullTimestamp(message.postedAt)} className={cn('shrink-0 pt-1 text-right text-xs leading-[22px] tabular-nums text-transparent group-hover/msg:text-muted-foreground', gutter)}>
-                    {!timeAside && formatFeedTime(message.postedAt).replace(/^Yesterday /, '')}
-                </span>
+                timeAside ? <span className={cn('shrink-0', gutter)} /> : (
+                    <MessageTime at={message.postedAt} focusable className={cn('shrink-0 pt-1 text-right text-xs leading-[22px] tabular-nums text-transparent group-hover/msg:text-muted-foreground focus-visible:text-muted-foreground', gutter)}>
+                        {formatFeedTime(message.postedAt).replace(/^Yesterday /, '')}
+                    </MessageTime>
+                )
             ) : message.author.slack && !mappedSender ? <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-full bg-muted text-sm" title="Imported Slack profile">{name.slice(0, 1)}</span> : (
                 <MemberProfilePopover id={displayMemberId}>
                     {/* Exception (kit/button): the author's avatar, the picture is the button. */}
@@ -412,7 +415,7 @@ function MessageRowImpl({
                                 </span>
                             )
                         )}
-                        {!timeAside && <span title={formatFullTimestamp(message.postedAt)} className="text-muted-foreground">{formatFeedTime(message.postedAt)}</span>}
+                        {!timeAside && <MessageTime at={message.postedAt} focusable className="text-muted-foreground">{formatFeedTime(message.postedAt)}</MessageTime>}
                         {startsSession && <SessionPill orgId={orgId} message={message} />}
                     </div>
                 )}
@@ -512,7 +515,7 @@ function MessageRowImpl({
                             </TextButton>
                         )}
                         {message.editedAt && (
-                            <span title={formatFullTimestamp(message.editedAt)} className="ml-1 text-xs text-muted-foreground">(edited)</span>
+                            <MessageTime at={message.editedAt} prefix="Edited" className="ml-1 text-xs text-muted-foreground">(edited)</MessageTime>
                         )}
                         {!collapsed && !message.author.slack && <MessageLinkCards body={message.body} messageId={message.id} />}
                         {!collapsed && !message.author.slack && <MessageLinkPreview body={message.body} messageId={message.id} previews={message.linkPreviews} />}
@@ -572,7 +575,7 @@ function MessageRowImpl({
                         {atWork.length > 0
                             ? <><span aria-hidden="true" className="-mx-0.5 text-ink-faint">·</span><AgentStatus invocation={atWork[0]!} name={memberNames.get(atWork[0]!.agentId) ?? 'The agent'} more={atWork.length - 1} /></>
                             // Last reply only under the pointer, as Slack shows it (2026-12-12).
-                            : <span title={formatFullTimestamp(thread.lastActivityAt)} className="spaces-reply-last text-muted-foreground">Last reply {formatFeedTime(thread.lastActivityAt)}</span>}
+                            : <MessageTime at={thread.lastActivityAt} prefix="Last reply" className="spaces-reply-last text-muted-foreground">Last reply {formatFeedTime(thread.lastActivityAt)}</MessageTime>}
                         {thread.archived && <span className="text-muted-foreground">archived</span>}
                         {thread.workingAgents.length > 0 && (
                             <span className="inline-flex items-center gap-1 text-muted-foreground">
@@ -622,9 +625,9 @@ function MessageRowImpl({
                 )}
             </div>
             {timeAside && (
-                <span title={formatFullTimestamp(message.postedAt)} className="spaces-message-time shrink-0 text-sm leading-[22px] tabular-nums text-muted-foreground">
+                <MessageTime at={message.postedAt} focusable className="spaces-message-time shrink-0 text-sm leading-[22px] tabular-nums text-muted-foreground">
                     {formatClock(message.postedAt)}
-                </span>
+                </MessageTime>
             )}
             {showActions && (
                 <Card variant="toolbar" size="none" className={cn('spaces-message-actions absolute right-4 flex items-center gap-0.5 p-[3px]', (pickerOpen || menuOpen) && 'spaces-message-actions--open')}>
