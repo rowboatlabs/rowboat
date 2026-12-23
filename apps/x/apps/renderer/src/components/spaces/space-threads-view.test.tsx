@@ -12,12 +12,18 @@ vi.mock('@/hooks/use-spaces', () => ({ refreshSpaceFeed: vi.fn(async () => {}) }
 vi.mock('@/hooks/use-space-chat', () => ({ prefetchThread: vi.fn(), updateStreamMessage: vi.fn() }))
 vi.mock('@/lib/spaces-feed', () => ({ subscribeSpacesFeed: () => () => {} }))
 vi.mock('@/components/kit/toast', () => import('@/test/toast'))
+// Your threads from Harbor (the Threads tab's badge): empty unless a test says otherwise.
+let myThreads: spaces.ThreadListing[] = []
+vi.mock('@/lib/spaces-my-threads', async (importActual) => ({
+    ...await importActual<typeof import('@/lib/spaces-my-threads')>(),
+    useMyThreads: () => ({ threads: myThreads, loaded: true }),
+}))
 // The view fetches the archived unnamed threads on mount; every other channel answers {} unless a test says otherwise.
 let archivedThreads: spaces.Message[] = []
 const defaultInvoke = async (channel: string): Promise<unknown> => channel === 'spaces:listArchivedThreads' ? { threads: archivedThreads } : {}
 const invoke = vi.fn(defaultInvoke)
 beforeEach(() => { Object.defineProperty(window, 'ipc', { configurable: true, value: { invoke } }) })
-afterEach(() => { cleanup(); forgetOrg('org'); vi.clearAllMocks(); invoke.mockImplementation(defaultInvoke); archivedThreads = []; window.localStorage.clear(); resetFallbackReplyAuthors() })
+afterEach(() => { cleanup(); forgetOrg('org'); vi.clearAllMocks(); invoke.mockImplementation(defaultInvoke); archivedThreads = []; myThreads = []; window.localStorage.clear(); resetFallbackReplyAuthors() })
 const topics = [
     { id: 'live', rootMessageId: 'root-live', title: 'Launch', archived: false, lastActivityAt: '2026-09-15T10:00:00Z' },
     { id: 'archived', rootMessageId: 'root-archived', title: 'Old launch', archived: true, lastActivityAt: '2026-09-14T10:00:00Z' },
@@ -88,6 +94,25 @@ describe('threads view', () => {
         act(() => markThreadRead('org', 'dm', 'root-live', 20, { sync: false }))
         expect(screen.getAllByRole('button', { name: / replies/ }).map((row) => row.textContent)).toEqual([expect.stringMatching(/^Plan the release/)])
         act(() => markThreadRead('org', 'dm', 'root-theirs', 20, { sync: false }))
+        expect(screen.getByText('You’re all caught up')).toBeInTheDocument()
+    })
+    it('Unread lists the unread threads the tab badge counts, even ones older than the loaded stream', () => {
+        const old = root('root-old', 'ana', 'An old question', 3, '2026-09-17T10:00:00Z')
+        const listing = (r: spaces.Message, unreadReplies: number, spaceId = 'dm') =>
+            ({ spaceId, spaceName: 'dm', spaceKind: 'direct', root: r, status: 'idle', unreadReplies, unreadMentions: 0, lastActivityAt: r.lastReplyAt ?? r.postedAt }) as spaces.ThreadListing
+        myThreads = [
+            listing(old, 3),
+            listing(root('root-read', 'ana', 'Already read', 2, '2026-09-18T10:00:00Z'), 0),
+            listing(root('root-elsewhere', 'ana', 'Another space', 2, '2026-09-18T10:00:00Z'), 2, 'other'),
+            listing({ ...root('root-gone', 'ana', 'Archived since', 2, '2026-09-18T10:00:00Z'), archived: true }, 2),
+        ]
+        mount()
+        // All stays the stream's window; the old thread arrives there with Load older.
+        expect(screen.queryByText('An old question')).not.toBeInTheDocument()
+        fireEvent.click(screen.getByRole('button', { name: 'Unread' }))
+        expect(screen.getAllByRole('button', { name: / replies/ }).map((row) => row.textContent)).toEqual([expect.stringMatching(/^An old question Ana · 3 replies/)])
+        expect(screen.getByLabelText('3 unread · all for you')).toBeInTheDocument()
+        act(() => markThreadRead('org', 'dm', 'root-old', 20, { sync: false }))
         expect(screen.getByText('You’re all caught up')).toBeInTheDocument()
     })
     it('narrows to threads the reader started', () => {
