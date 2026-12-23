@@ -49,9 +49,8 @@ import { ThreadPickerDialog } from '@/components/spaces/thread-picker-dialog'
 import { FindBanner } from '@/components/spaces/find-banner'
 import { sessionCommand } from '@/components/spaces/session-command'
 import { refreshMyThreads, sessionsOf, useMyThreads } from '@/lib/spaces-my-threads'
-import { filterStream, parseStreamFilter, streamFilterKey } from '@/lib/spaces-stream-filter'
-import { StreamFilterBar } from '@/components/spaces/stream-filter-bar'
-import { useThreadsPreference } from '@/hooks/use-threads-view-memory'
+import { filterStream, setStreamFilter as setOrgStreamFilter, useStreamFilter } from '@/lib/spaces-stream-filter'
+import { StreamFilterStrip } from '@/components/spaces/stream-filter-bar'
 import { runFind, searchInstead } from '@/lib/spaces-find'
 import { toast } from '@/components/kit/toast'
 import { Button, IconButton, RowButton, TextButton } from '@/components/kit/button'
@@ -333,8 +332,9 @@ export function GeneralStream({
     // roots exist above it) has no tail to keep: every pin below is off
     // until the reader pages forward to the head or jumps back to it.
     const memoryKey = `${org.id}/${space.id}`
-    // The strip's filter (2026-12-23, lib/spaces-stream-filter.ts).
-    const [streamFilter, setStreamFilter] = useThreadsPreference(streamFilterKey(org.id, space.id), parseStreamFilter)
+    // The org's filter, set in the top bar (2026-12-23, lib/spaces-stream-filter.ts).
+    const streamFilter = useStreamFilter(org.id)
+    const setStreamFilter = (next: typeof streamFilter) => setOrgStreamFilter(org.id, next)
     const filtering = streamFilter !== 'all'
     const detached = stream.hasMoreAfter
     // For the observers created once (the ResizeObserver, the scroll handler's closures).
@@ -979,8 +979,9 @@ export function GeneralStream({
         setLastNewSince(newSince)
         setNewJumped(false)
     }
+    // Filtered (2026-12-23), only what the filter shows counts as new.
     const newCount = newSince
-        ? stream.messages.filter((m) => !m.deletedAt && !m.pending && !m.failed && m.offset > newSince && m.author.memberId !== org.memberId).length
+        ? (filtering ? visibleMessages : stream.messages).filter((m) => !m.deletedAt && !m.pending && !m.failed && m.offset > newSince && m.author.memberId !== org.memberId).length
         : 0
     const jumpToNew = () => {
         setRenderCap((c) => Math.max(c, stream.messages.length + 10))
@@ -1219,7 +1220,7 @@ export function GeneralStream({
                     </IconButton>
                 )}
             </PaneHeader>}
-            {stream.ready && <StreamFilterBar filter={streamFilter} onChange={setStreamFilter} count={filteredSessionCount} />}
+            {stream.ready && <StreamFilterStrip orgId={org.id} count={filteredSessionCount} />}
             <div className="relative flex-1 min-h-0 flex flex-col">
             <div
                 ref={scrollRef}

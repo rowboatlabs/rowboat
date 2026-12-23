@@ -47,6 +47,7 @@ import { getStreamView, setStreamView, useStreamView } from '@/lib/spaces-stream
 import { SpaceThreadsView } from '@/components/spaces/space-threads-view'
 import { SpaceFilesView } from '@/components/spaces/space-files-view'
 import { SpaceGraphView } from '@/components/spaces/space-graph-view'
+import { StreamFilterPicker } from '@/components/spaces/stream-filter-bar'
 import { SpacesSearchBar } from '@/components/spaces/spaces-search-bar'
 import { railKey, type RailSelection } from '@/lib/spaces-selection'
 import { ThreadPane } from '@/components/spaces/thread-pane'
@@ -332,7 +333,11 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
                         )}
                     </div>
                     <SpacesSearchBar org={selectedOrg} spaceId={selectedSpace?.id} active={active} onOpen={openFromSearch} className="spaces-topbar-search" />
-                    <div ref={setTopBarEnd} className="spaces-topbar-end flex items-center gap-1" />
+                    {/* What every channel shows (2026-12-23, "my sessions" in rowboat): beside search, Huddle still at the end. */}
+                    <div className="flex min-w-0 items-center justify-between gap-2">
+                        <StreamFilterPicker orgId={selectedOrg.id} />
+                        <div ref={setTopBarEnd} className="spaces-topbar-end flex items-center gap-1" />
+                    </div>
                 </div>
             )}
             <div className="flex min-h-0 flex-1">
@@ -1268,6 +1273,8 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                             placement="header" className={cn('spaces-header-search', headerCompact && 'is-compact')} />
                     </div>
                 )}
+                {/* The desktop has no top bar: the channel filter sits beside its header search (2026-12-23). */}
+                {headerSearch && <StreamFilterPicker orgId={org.id} />}
 
                 {/* Members and invites are one control: the face pile opens the roster with Invite on top (a DM's membership is fixed). */}
                 <SpacePeopleMenu org={org} space={space} members={members} hereSet={hereSet} facepile={facepile} isDirect={isDirect}
