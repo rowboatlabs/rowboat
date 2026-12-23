@@ -9,7 +9,7 @@ import { museAgent } from '@x/shared';
 import { Field, PersonalityFields } from '@/components/agent-form';
 import { Glyph, Group, PrimaryButton, Row, Tick } from '@/components/grouped';
 import { Image } from '@/components/sf-image';
-import { CONNECT_SETUPS, pickedTitle, routeText, shortened, type SetupStep, type SetupValue } from '@/lib/spaces/agent-setups';
+import { CONNECT_SETUPS, PICKABLE_SETUPS, pickedTitle, routeText, shortened, type SetupStep, type SetupValue } from '@/lib/spaces/agent-setups';
 import { kindLabel } from '@/lib/spaces/agents';
 import { friendlyError } from '@/lib/spaces/errors';
 import { markSpacesChanged, useOrgClient } from '@/lib/spaces/invites';
@@ -73,7 +73,7 @@ export default function ConnectAgentScreen() {
     };
   }, [client]);
 
-  const [setupId, setSetupId] = useState(pickedSetup?.id ?? CONNECT_SETUPS[0]!.id);
+  const [setupId, setSetupId] = useState(pickedSetup?.id ?? PICKABLE_SETUPS[0]!.id);
   const setup = CONNECT_SETUPS.find((s) => s.id === setupId) ?? CONNECT_SETUPS[0]!;
   const [chosenKind, setChosenKind] = useState<string | null>(pickedKind ?? null);
   const [credential, setCredential] = useState('');
@@ -222,7 +222,7 @@ export default function ConnectAgentScreen() {
       {pickedSetup ? (
         <Text style={{ ...type.caption, lineHeight: 18, color: colors.secondaryLabel, paddingHorizontal: 16 }}>{setup.description}. The steps to connect it come next, with its key.</Text>
       ) : <Group label="Where it runs" footer="Choose where it runs. The steps to connect it come next, with its key.">
-        {CONNECT_SETUPS.map((s, i) => (
+        {PICKABLE_SETUPS.map((s, i) => (
           <Row key={s.id} first={i === 0} onPress={() => pickSetup(s.id)}>
             <Glyph icon={s.id === 'custom' ? 'sf:puzzlepiece.extension' : 'sf:link'} />
             <Text style={{ flex: 1, paddingVertical: 10 }}>

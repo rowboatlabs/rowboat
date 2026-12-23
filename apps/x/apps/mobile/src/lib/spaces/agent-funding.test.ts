@@ -57,11 +57,12 @@ describe('New agent’s list', () => {
   it('lists each agent with the places it runs, Rowboat cloud first where the server creates agents', () => {
     const list = newAgentChoices(['hermes', 'claude-code', 'codex']);
     const places = Object.fromEntries(list.map((c) => [c.kind, c.places.map((p) => p.label)]));
-    expect(list.map((c) => c.kind)).toEqual(['hermes', 'claude-code', 'codex', 'muse', 'openclaw', 'cursor', 'opencode', 'pi', 'muse-code', 'custom']);
-    expect(places.hermes).toEqual(['Rowboat cloud', 'Your own server', 'Agent37', 'Maritime']);
-    expect(places['claude-code']).toEqual(['Rowboat cloud', 'Replicas', 'Maritime', 'Conductor']);
-    expect(places.codex).toEqual(['Rowboat cloud', 'Replicas', 'Maritime']);
-    expect(places.openclaw).toEqual(['Agent37']);
+    // Agent37, Maritime and Conductor left the pickers (desktop #1845), and OpenClaw ran only on Agent37.
+    expect(list.map((c) => c.kind)).toEqual(['hermes', 'claude-code', 'codex', 'muse', 'cursor', 'opencode', 'pi', 'muse-code', 'custom']);
+    expect(places.hermes).toEqual(['Rowboat cloud', 'Your own server']);
+    expect(places['claude-code']).toEqual(['Rowboat cloud', 'Replicas']);
+    expect(places.codex).toEqual(['Rowboat cloud', 'Replicas']);
+    expect(places.openclaw).toBeUndefined();
     expect(places.custom).toEqual(['Set up by hand']);
     expect(list.find((c) => c.kind === 'codex')!.tag).toBe('Bring your own subscription');
   });
