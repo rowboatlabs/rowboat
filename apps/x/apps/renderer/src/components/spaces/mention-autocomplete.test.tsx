@@ -151,6 +151,20 @@ describe('useMentionAutocomplete', () => {
         expect(composerMarkdown(editor)).toBe(`read [plan-brief.md](https://spaces.example.com/s/${DESIGN}/a/A-brief) `)
     })
 
+    it('@manager is this space’s own agent: a member node for it, labelled with the alias (2026-12-23)', async () => {
+        const general = listing.spaces[0] as { agentId?: string }
+        general.agentId = '01HREPL'
+        try {
+            const { result } = await mountAndType('ask @man')
+            await waitFor(() => expect(result.current.candidates[0]?.id).toBe('manager'))
+            expect(result.current.candidates[0]).toMatchObject({ label: 'manager', hint: 'Replicas · this space’s agent', alias: { memberId: '01HREPL' } })
+            act(() => result.current.pick(result.current.candidates[0]!))
+            expect(composerMarkdown(editor)).toBe('ask [@manager](#member:01HREPL) ')
+        } finally {
+            delete general.agentId
+        }
+    })
+
     it('picking a person outside this space still inserts a member node', async () => {
         const { result } = await mountAndType('cc @ada')
         await waitFor(() => expect(result.current.candidates[0]?.id).toBe('01HADA'))

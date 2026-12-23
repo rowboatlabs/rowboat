@@ -4,6 +4,7 @@
 //
 //   [@Ramnique Singh](#member:01J8KQ4T3M9V2B7XCH0RDQ5AEF)
 //   [@here](#here)          [@rowboat](#rowboat)
+//   [@manager](#manager)    (2026-12-23: rewritten on write to the space agent's member token)
 //   [#general](#space:01J8KQ4T3M9V2B7XCH0RDQ5AEG)          (2026-09-14)
 //
 // The href is what everything keys on; the label is re-resolved from the
@@ -101,6 +102,29 @@ export function parseMentions(body: string): MentionStamps {
   return { members, here, rowboat };
 }
 
+/**
+ * `@manager`, the alias of a space's own agent (2026-12-23, Arjun: "when someone mentions @manager in a
+ * space, it should invoke the space agent directly as an alias"). Written `[@manager](#manager)`, it is
+ * resolved once, as the message is written: Harbor rewrites it to the space agent's member token, so the
+ * stored body holds an ordinary mention and every reader, stamp and invocation treats it as one. In a
+ * space with no agent of its own it becomes the plain word, which reaches nobody. Never parsed out of
+ * prose, like every address, and a token inside code is a cite and stays as written.
+ */
+export const MANAGER_ALIAS = 'manager';
+export const MANAGER_TOKEN = `[@${MANAGER_ALIAS}](#${MANAGER_ALIAS})`;
+
+const MANAGER_TOKEN_RE = /\[@[^\]\n]*\]\(#manager\)/g;
+
+/** Every `[@…](#manager)` outside code regions, as the space agent's member token, or as plain `@manager` when there is none. */
+export function resolveManagerAlias(body: string, spaceAgentId: string | undefined): string {
+  if (!body.includes('](#manager)')) return body;
+  const to = spaceAgentId ? mentionToken({ kind: 'member', id: spaceAgentId, label: MANAGER_ALIAS }) : `@${MANAGER_ALIAS}`;
+  return body
+    .split(CODE_REGIONS)
+    .map((part, i) => (i % 2 === 1 ? part : part.replace(MANAGER_TOKEN_RE, to)))
+    .join('');
+}
+
 /** True when the body deliberately addresses @rowboat (a token, never the word). */
 export function addressesRowboat(body: string): boolean {
   return parseMentions(body).rowboat;
@@ -139,7 +163,7 @@ export function mentionsAsText(body: string, names: ReadonlyMap<string, string>,
 export const MENTION_GRAMMAR =
   'To mention someone, write a mention token — a markdown link whose href carries their member id: ' +
   '`[@Their Name](#member:<memberId>)` (ids come from list_members; the label is only a hint). ' +
-  '`[@here](#here)` addresses everyone in the space and `[@rowboat](#rowboat)` addresses the ' +
-  "reader's own agent. To point at a space, write `[#Space Name](#space:<spaceId>)` (ids from " +
+  '`[@here](#here)` addresses everyone in the space, `[@manager](#manager)` addresses the space\'s own agent, ' +
+  "and `[@rowboat](#rowboat)` addresses the reader's own agent. To point at a space, write `[#Space Name](#space:<spaceId>)` (ids from " +
   'list_spaces) — a reference that opens the space for readers who are in it and notifies nobody. ' +
   'A bare name, a bare @word, or a bare #word is prose, not a mention — it reaches nobody.';

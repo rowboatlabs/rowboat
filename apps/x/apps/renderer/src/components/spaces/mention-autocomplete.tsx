@@ -17,7 +17,7 @@ import { useSpacesOrgs } from '@/hooks/use-spaces'
 import { assetWireUrl } from '@/lib/spaces-presentation'
 import { byRank, matchRank } from '@/lib/mention-rank'
 import { isDeparted, isOthersPersonalAgent, isRetiredAgent } from '@/lib/spaces-direct'
-import { isConnectionMember } from '@x/shared/dist/spaces.js'
+import { isConnectionMember, MANAGER_ALIAS } from '@x/shared/dist/spaces.js'
 
 // The @ autocomplete behind every mention surface — the composer and the
 // inline message editor. The hook owns the popup's whole lifecycle off the
@@ -33,6 +33,8 @@ export interface MentionCandidate {
     hint?: string
     isAgent?: boolean
     isBroadcast?: boolean
+    /** An alias row (@manager, 2026-12-23): picked as a mention of this member, labelled with the alias. */
+    alias?: { memberId: string }
     /** A space suggestion — picking it inserts a `#Name` reference (a space mention node). */
     space?: { id: string; name: string }
     /** A file suggestion — picking it inserts a markdown link naming the file by id, on its own space. `spaceName` is set when that is not this space. */
@@ -108,6 +110,10 @@ export function useMentionAutocomplete(editor: Editor | null) {
         const people: MentionCandidate[] = []
         if (LOCAL_RUNTIME && LOCAL_AGENT_HANDLE.startsWith(q)) people.push({ id: 'rowboat', label: LOCAL_AGENT_HANDLE, hint: 'your agent — acts only when asked', isAgent: true })
         if ('here'.startsWith(q)) people.push({ id: 'here', label: 'here', hint: 'notify everyone online', isBroadcast: true })
+        // @manager, the space agent's alias (2026-12-23, Arjun; harbor spec §6 Mentions): picked here it is
+        // already the agent's member token, labelled "manager", so it reaches the agent on any Harbor.
+        const manager = spaceMembers.find((m) => m.id === org?.spaces.find((s) => s.id === spaceId)?.agentId && !isDeparted(m) && !isRetiredAgent(m))
+        if (manager && MANAGER_ALIAS.startsWith(q)) people.push({ id: MANAGER_ALIAS, label: MANAGER_ALIAS, hint: `${manager.displayName} · this space’s agent`, isAgent: true, alias: { memberId: manager.id } })
         // This space's people first, then the rest of the org. Someone not in
         // this space can be named but is not notified (the org drops their
         // stamp) — the hint says so.
@@ -196,6 +202,8 @@ export function useMentionAutocomplete(editor: Editor | null) {
             ]).run()
         } else if (c.space) {
             chain.insertContent([{ type: 'mention', attrs: { kind: 'space', id: c.space.id, label: c.space.name } }, { type: 'text', text: ' ' }]).run()
+        } else if (c.alias) {
+            chain.insertContent([{ type: 'mention', attrs: { kind: 'member', id: c.alias.memberId, label: c.label } }, { type: 'text', text: ' ' }]).run()
         } else if (c.isAgent || c.isBroadcast) {
             chain.insertContent([{ type: 'mention', attrs: { kind: c.id, id: null, label: c.id } }, { type: 'text', text: ' ' }]).run()
         } else {
