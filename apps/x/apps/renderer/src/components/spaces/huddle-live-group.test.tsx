@@ -10,6 +10,13 @@ type Sent = { id: string; type: string; content?: string; delegation_id?: string
 const h = vi.hoisted(() => ({ on: null as Handlers | null, sent: [] as Sent[], floors: [] as string[], level: 0, start: { result: 'ok' } as { result: string; error?: string }, connects: [] as string[], closed: 0, held: false }))
 
 vi.mock('@/components/kit/toast', () => import('@/test/toast'))
+vi.mock('@/lib/huddle-ask', () => ({
+    warmHuddleAgent: async () => { throw new Error('not in this test') },
+    spokenDoing: () => '',
+    stopHuddleQuestion: async () => {},
+    postHuddleQuestion: async () => ({ thread: { spaceId: 'S', rootMessageId: 'Q1' }, offset: 1, messageId: 'M1' }),
+    waitForHuddleAnswer: async () => 'One PR is open.',
+}))
 vi.mock('@/lib/huddle-live-room', () => ({
     ROOM_LOUD: 0.06,
     LiveRoom: class {
@@ -36,7 +43,7 @@ import { HuddleLiveGroup } from './huddle-live-group'
 beforeAll(() => { MotionGlobalConfig.skipAnimations = true })
 afterEach(cleanup)
 
-const turn = vi.fn<(args: Record<string, unknown>) => Promise<{ reply: string }>>(async () => ({ reply: 'Made the task.' }))
+const turn = vi.fn<(args: Record<string, unknown>) => Promise<{ reply: string; events?: unknown[] }>>(async () => ({ reply: 'Made the task.' }))
 const decide = vi.fn<(args: Record<string, unknown>) => Promise<{ scores: number[] | null; via: string }>>()
 beforeEach(() => {
     h.sent = []; h.floors = []; h.level = 0; h.start = { result: 'ok' }; h.connects = []; h.closed = 0; h.held = false
@@ -154,6 +161,18 @@ describe('HuddleLiveGroup', () => {
         expect(turn).toHaveBeenCalledTimes(1)
         expect(turn.mock.calls[0]![0]).toMatchObject({ agentName: 'Mimi', focus: 'M', backend: true })
     })
+
+    it('tells an agent the answer to its own check as its own finding', async () => {
+        await open()
+        turn.mockResolvedValueOnce({ reply: '', events: [{ id: 'e1', type: 'asked', question: 'Any open PRs?', agentId: 'M' }] })
+        you('M', 'Any open PRs?')
+        emit('M', 'session.delegation.created', { delegation: { id: 'd1' }, offset_ms: 0 })
+        await waitFor(() => expect(cues('M').some((c) => c.includes('One PR is open.'))).toBe(true), { timeout: 6000 })
+        const told = cues('M').find((c) => c.includes('One PR is open.'))!
+        expect(told).toContain('What you looked into "Any open PRs?" is in')
+        expect(told).toContain('in the first person')
+        expect(String(turn.mock.calls[0]![0].briefing)).toContain('never that Mimi was asked')
+    }, 10_000)
 
     it('starts a dropped call again, and leaves the group to the speech loop when it can’t start', async () => {
         await open()

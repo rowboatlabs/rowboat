@@ -303,6 +303,8 @@ export function liveRoomInstructions(agent: Member & { briefing: string }, other
 This is a group call, and what follows comes before anything above it:
 You are ${agent.name}. Also on the call: ${list}. Each of you has your own voice, your own work and your own view. Never speak as another agent, and never say what another one thinks or has done unless they said it on this call.
 
+Your own checks: a question sent to ${agent.name}, and an answer from ${agent.name}, are you looking something up and what you found. Say "I'm looking into it" and "I found", never "I've asked ${agent.name}" or "${agent.name} says".
+
 The floor: only one of you has it at a time. Messages starting with [floor] tell you when you have it and when you don't; they are never read out or mentioned. Without the floor, say nothing at all, not even "mm-hm", whatever you are told. With it, talk as usual.
 
 What you missed is told to you when you get the floor, with who said it. Carry on from it; don't greet anyone again or repeat it.

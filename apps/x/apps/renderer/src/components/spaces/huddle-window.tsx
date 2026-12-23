@@ -23,6 +23,8 @@ import { huddleAccent } from '@/lib/huddle-orb'
 import { cn } from '@/lib/utils'
 import { dropPrestarted, liveKey, prestartLive } from '@/lib/huddle-live-connection'
 import { LOCAL_RUNTIME } from '@/lib/feature-flags'
+import { Checkbox } from '@/components/kit/input'
+import { useConfirm } from '@/components/kit/use-confirm'
 import { MAX_ROOM } from '@x/spaces-client/dist/huddle-room.js'
 import { liveInstructions } from '@x/spaces-client/dist/huddle-live.js'
 import { buildGroupBriefing, huddleGroupName, huddleGroupTeam } from '@x/spaces-client/dist/huddle-briefing.js'
@@ -99,6 +101,12 @@ const groupLiveOn = (): boolean => {
         const set = localStorage.getItem(GROUP_LIVE_KEY)
         return LOCAL_RUNTIME && (set === null ? import.meta.env.MODE === 'development' : set === '1')
     } catch { return false }
+}
+
+// "Don't show this again" on the note that more agents cost more (2026-12-23, Gagan).
+const COST_NOTE_KEY = 'huddle:groupCostNote'
+const costNoteOff = (): boolean => {
+    try { return localStorage.getItem(COST_NOTE_KEY) === 'off' } catch { return false }
 }
 
 function Huddle({ payload }: { payload: HuddleWindowPayload }) {
@@ -245,12 +253,38 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
             setStep('wrapup')
         })()
     }
+    const { confirm, dialog: costDialog } = useConfirm()
+    const start = async () => {
+        // Each agent is a GPT-Live call of its own, billed for the whole huddle (2026-12-23, Gagan: "when the
+        // no of agents go beyond 2, we give a small warning that this could cost more", "as a pop up").
+        const n = groupAgents.length
+        if (groupLive && n > 2 && !costNoteOff()) {
+            let never = false
+            const yes = await confirm({
+                title: 'More agents cost more',
+                description: `A huddle with ${n} agents uses about ${n} times the credits of one.`,
+                children: (
+                    <label className="flex cursor-pointer items-center gap-2.5 text-sm">
+                        <Checkbox onChange={(e) => { never = e.target.checked }} />
+                        Don’t show this again
+                    </label>
+                ),
+                confirmLabel: 'Start huddle',
+            })
+            if (!yes) return
+            // Kept only once they go ahead: a cancelled start has settled nothing.
+            if (never) try { localStorage.setItem(COST_NOTE_KEY, 'off') } catch { /* private mode: asked again */ }
+        }
+        setCard(huddleThread(orgId, spaceId, { id: agent.id, name: agent.name }))
+        setStep('call')
+    }
     const openThread = (thread: { spaceId: string; rootMessageId: string }) => {
         void window.ipc.invoke('huddle:openThread', { orgId, ...thread }).catch(() => toast.error('Couldn’t open the thread'))
     }
 
     return (
         <div className="huddle-agent contents" style={huddleAccent(agent.id)}>
+        {costDialog}
         <AnimatePresence mode="wait" initial={false}>
             {step === 'start' && (
                 <HuddleStep id="start">
@@ -326,12 +360,7 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
                                 </label>
                             </div>
                         )}
-                        {/* Each agent is a GPT-Live call of its own, billed for the whole huddle (2026-12-23, Gagan: "when the
-                            no of agents go beyond 2, we give a small warning that this could cost more"). */}
-                        {groupLive && groupAgents.length > 2 && (
-                            <p role="status" className="text-center text-sm text-muted-foreground">More agents cost more: {groupAgents.length} use about {groupAgents.length} times the credits of one.</p>
-                        )}
-                        <Button size="xl" pill className={wide ? 'w-[300px]' : 'w-full max-w-[344px]'} onClick={() => { setCard(huddleThread(orgId, spaceId, { id: agent.id, name: agent.name })); setStep('call') }} disabled={!canStart}>
+                        <Button size="xl" pill className={wide ? 'w-[300px]' : 'w-full max-w-[344px]'} onClick={() => void start()} disabled={!canStart}>
                             Start huddle
                         </Button>
                         {!canStart && liveOffered !== null && <p className="text-sm text-muted-foreground">Voice needs a Rowboat sign-in or a Deepgram key.</p>}

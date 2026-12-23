@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MotionGlobalConfig } from 'motion/react'
 import type { spaces } from '@x/shared'
@@ -164,11 +164,40 @@ describe('HuddleWindow', () => {
         fireEvent.click(await screen.findByRole('button', { name: 'Group' }))
         fireEvent.click(screen.getByRole('checkbox', { name: 'Atlas' }))
         fireEvent.click(screen.getByRole('checkbox', { name: 'Scout' }))
-        expect(screen.queryByText(/cost more/)).toBeNull()
         fireEvent.click(screen.getByRole('checkbox', { name: 'Pearl' }))
-        expect(screen.getByText('More agents cost more: 3 use about 3 times the credits of one.')).toBeInTheDocument()
-        fireEvent.click(screen.getByRole('checkbox', { name: 'Pearl' }))
-        expect(screen.queryByText(/cost more/)).toBeNull()
+        await startHuddle()
+        const popup = await screen.findByRole('alertdialog', { name: 'More agents cost more' })
+        expect(popup).toHaveTextContent('A huddle with 3 agents uses about 3 times the credits of one.')
+        fireEvent.click(within(popup).getByRole('button', { name: 'Cancel' }))
+        await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+        expect(h.liveGroup).toBeNull()
+        await startHuddle()
+        fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Start huddle' }))
+        await waitFor(() => expect(h.liveGroup).not.toBeNull())
+        // Said every time, until they tick it away.
+        expect(localStorage.getItem('huddle:groupCostNote')).toBeNull()
+    })
+
+    it('stops saying so once "Don’t show this again" is ticked and the huddle started', async () => {
+        h.live = true
+        localStorage.setItem('huddle:groupLive', '1')
+        current = { ...payload, agents: [...payload.agents, { id: 'AGENT4', name: 'Pearl', briefing: '' }] }
+        const pick = async () => {
+            render(<HuddleWindow />)
+            fireEvent.click(await screen.findByRole('button', { name: 'Group' }))
+            for (const name of ['Atlas', 'Scout', 'Pearl']) fireEvent.click(screen.getByRole('checkbox', { name }))
+            await startHuddle()
+        }
+        await pick()
+        const popup = await screen.findByRole('alertdialog')
+        fireEvent.click(within(popup).getByRole('checkbox', { name: 'Don’t show this again' }))
+        fireEvent.click(within(popup).getByRole('button', { name: 'Start huddle' }))
+        await waitFor(() => expect(h.liveGroup).not.toBeNull())
+        cleanup()
+        h.liveGroup = null
+        await pick()
+        await waitFor(() => expect(h.liveGroup).not.toBeNull())
+        expect(screen.queryByRole('alertdialog')).toBeNull()
     })
 
     // GPT-Live's voice (2026-12-02): picked before the call, with a default, kept per agent.

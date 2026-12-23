@@ -143,11 +143,14 @@ export function HuddleLiveGroup({ orgId, spaceId, agentId, agentName, briefing, 
         transcript.addAnswer(answerLine(a).text, Date.now())
         syncLines()
         // Told by the agent it was asked of, in its own voice, at the next pause.
-        const id = members.find((m) => m.name === a.from)?.id ?? floor.holder
+        const own = members.find((m) => m.name === a.from)?.id
+        const id = own ?? floor.holder
+        const whose = own ? 'What you looked into' : `${a.from ?? 'The agent'}'s answer to`
+        const mine = own ? ' as what you found yourself, in the first person' : ''
         toSayRef.current.push({ id, content: a.state === 'failed'
-            ? `You couldn't find out "${a.question}": ${a.text}. Tell them in a sentence.`
-            : `Your answer to "${a.question}" is in: ${a.text}\nTell them the gist in a sentence or two.` })
-        tell(floor.holder, 'thinking', `${a.from ?? 'The agent'} has an answer to "${a.question}": ${a.text}\nIt is told at the next pause; if they ask before then, tell them this.`)
+            ? `${own ? 'You' : a.from ?? 'The agent'} couldn't find out "${a.question}": ${a.text}. Tell them in a sentence.`
+            : `${whose} "${a.question}" is in: ${a.text}\nTell them the gist${mine}, in a sentence or two.` })
+        tell(floor.holder, 'thinking', `${own === floor.holder ? 'You have your own' : `${a.from ?? 'The agent'} has an`} answer to "${a.question}": ${a.text}\nIt is told at the next pause; if they ask before then, tell them this.`)
     }, [transcript, syncLines, members, floor, tell])
     const work = useHuddleWork({ orgId, ...(spaceId ? { spaceId } : {}), ...(card ? { card } : {}), agentId, agentName, team, focus: holder, ...(warm === false ? { warm } : {}), linesRef, endedRef, onAnswer, onEndCall })
     const { turnState, onEvent: onToolEvent, stopAll } = work
@@ -243,7 +246,7 @@ export function HuddleLiveGroup({ orgId, spaceId, agentId, agentName, briefing, 
             if (endedRef.current) return
             const { reply, events } = await window.ipc.invoke('spaces:huddleTurn', {
                 agentName: nameOf(id),
-                briefing: withNames(`The voice that handed this over is ${nameOf(id)}, one of the agents on this group call and nobody's manager: "you" in what they ask means ${nameOf(id)}, and a question about its own work goes to ask_agent with its name.\n\n${briefing}`, keyterms),
+                briefing: withNames(`The voice that handed this over is ${nameOf(id)}, one of the agents on this group call and nobody's manager: "you" in what they ask means ${nameOf(id)}, and a question about its own work goes to ask_agent with its name. That is ${nameOf(id)} looking into it: return it as "you're looking into it", never that ${nameOf(id)} was asked.\n\n${briefing}`, keyterms),
                 turnId, backend: true, lines: transcript.final(),
                 ...(spaceId ? { where: { orgId, spaceId, agentId, ...(await cardRoot(card)) } } : {}),
                 ...turnState(Date.now()), focus: id,
@@ -268,7 +271,7 @@ export function HuddleLiveGroup({ orgId, spaceId, agentId, agentName, briefing, 
     }, [floor, tell, nameOf, briefing, keyterms, transcript, spaceId, orgId, agentId, card, turnState, onToolEvent])
     useEffect(() => window.ipc.on('huddle:tool', ({ turnId, event }) => {
         const turn = turnsRef.current.get(turnId)
-        const line = turn ? quickResult(event, nameOf) : null
+        const line = turn ? quickResult(event, nameOf, turn.id) : null
         if (turn && line && !turn.told && floor.holder === turn.id) turn.told = tell(turn.id, 'commentary', line, turn.delegation)
     }), [floor, tell, nameOf])
 
