@@ -69,6 +69,7 @@
     "mermaid": "^11.14.0",
     "motion": "^12.23.26",
     "nanoid": "^5.1.6",
+    "pdfjs-dist": "5.4.296",
     "posthog-js": "^1.332.0",
     "prosemirror-commands": "^1.7.1",
     "prosemirror-dropcursor": "^1.8.2",

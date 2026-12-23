@@ -514,6 +514,9 @@ importers:
       nanoid:
         specifier: ^5.1.6
         version: 5.1.6
+      pdfjs-dist:
+        specifier: 5.4.296
+        version: 5.4.296
       posthog-js:
         specifier: ^1.332.0
         version: 1.332.0
