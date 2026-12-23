@@ -4,7 +4,7 @@ import { liveOpener, withNames } from '@x/spaces-client/dist/huddle-live.js'
 import { LiveTranscript } from '@x/spaces-client/dist/huddle-live-lines.js'
 import { asksSomething, quickResult } from '@x/spaces-client/dist/huddle-live-results.js'
 import { speakerDecision, speakerFrom } from '@x/spaces-client/dist/huddle-live-decide.js'
-import { RoomFloor, WRAP_UP_CUE, floorGiven, floorTaken, liveRoomHistory, liveRoomInstructions, liveRoomVoices, namedCue, passedCue } from '@x/spaces-client/dist/huddle-live-room.js'
+import { RoomFloor, WRAP_UP_CUE, floorGiven, floorTaken, keptNote, liveRoomHistory, liveRoomInstructions, liveRoomVoices, namedCue, passedCue } from '@x/spaces-client/dist/huddle-live-room.js'
 import { callState } from '@x/spaces-client/dist/huddle-tools.js'
 import { HUDDLE_MAX_MS } from '@x/spaces-client/dist/huddle-voice.js'
 import { type HuddleSelf, HuddleStage, type HuddleStartedItem, type HuddleStatusName } from '@/components/spaces/huddle-stage'
@@ -474,6 +474,11 @@ export function HuddleLiveGroup({ orgId, spaceId, agentId, agentName, briefing, 
             }
             if (next && 'cue' in next) {
                 tell(next.cue.to, 'commentary', namedCue(next.cue.words))
+                return
+            }
+            if (next && 'kept' in next) {
+                console.info(`[huddle] group · ${nameOf(next.kept)} turned to the other one unasked, kept`)
+                tell(next.kept, 'thinking', keptNote(nameOf(next.kept)))
                 return
             }
             if (next) {

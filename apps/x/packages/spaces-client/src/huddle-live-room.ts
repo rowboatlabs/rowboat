@@ -97,6 +97,27 @@ export function otherMeant<M extends Member>(text: string, team: readonly M[], t
     return others.length === 1 && OTHER.test(text) ? others[0]! : null
 }
 
+const TALK = String.raw`(?:talk|speak|chat|discuss|debate|argue|brainstorm|decide|figure|sort)`
+const AMONG_THEM = new RegExp(String.raw`\b(?:each other|one another|among(?:st)? yourselves|between (?:yourselves|the two of you|you two)|talk (?:it|this|that) (?:over|through|out)|you (?:two|both|guys|all)\b.*\b${TALK})\b`, 'i')
+const TALKS = new RegExp(String.raw`\b${TALK}\b`, 'i')
+const ALL_OF_THEM = /\b(?:you (?:two|both|guys|all)|y'?all|both of you|(?:all|each) of you|everyone|everybody)\b/i
+const GO_ON = /^\W*(?:(?:yeah|yes|ok|okay|no|please)\W+)*(?:go on|go ahead|keep going|carry on|continue)\b/i
+/**
+ * How many times the agents may turn to each other over what the person said (2026-12-23, Gagan: "I
+ * wanted only Mimi to answer ... I don't want this unnecessary invocation"). None unless they asked for
+ * it: the lot when told to talk among themselves, once each when all of them or another one is brought
+ * up. Null leaves it as it was, for "go on". Held to here, since agents told not to still do.
+ */
+export function turnsBetween(text: string, team: readonly Member[], holder: string): number | null {
+    if (GO_ON.test(text)) return null
+    const words = wordsOf(text)
+    const others = team.filter((m) => m.id !== holder)
+    // The first of a name is enough here: "sparta-cloud" is called Sparta.
+    const broughtUp = others.filter((m) => words.includes(wordsOf(m.name)[0] ?? '')).length
+    if (AMONG_THEM.test(text) || (broughtUp > 0 && TALKS.test(text))) return MAX_EXCHANGE
+    return ALL_OF_THEM.test(text) ? others.length : broughtUp
+}
+
 /** The other agent an agent's turn ends by turning to. Mentioning one is not enough: its instructions say how. */
 export function passesTo<M extends Member>(text: string, team: readonly M[], self: string): M | null {
     const last = sentencesOf(text).at(-1)
@@ -114,7 +135,7 @@ export type FloorMove = {
     /** When what they are to answer ended, for the wait. */
     since: number
 }
-export type FloorTick = { move: FloorMove } | { cue: { to: string; words: string } } | { wrapUp: string } | null
+export type FloorTick = { move: FloorMove } | { cue: { to: string; words: string } } | { wrapUp: string } | { kept: string } | null
 
 /**
  * Who has the floor, decided from words and the sound of the agent's voice. It only decides: the call
@@ -127,6 +148,7 @@ export class RoomFloor {
     private turn: { startedAt: number } | null = null
     private voiceAt = -Infinity
     private exchange = 0
+    private allowed = 0
     private owed: { words: string; at: number; quiet: number } | null = null
     private open = false
     /** Who was last heard, and who that was when the person's words began: what "the other one" is other than. */
@@ -155,6 +177,7 @@ export class RoomFloor {
         if (isBackchannel(this.person)) return null
         this.exchange = 0
         const to = namedByPerson(this.person, this.team) ?? otherMeant(this.person, this.team, this.talkedTo)
+        this.allowed = turnsBetween(this.person, this.team, to?.id ?? this.holder) ?? this.allowed
         this.open = !to && wordsOf(this.person).length >= MIN_OPEN_WORDS
         if (!to || to.id === this.holder) return null
         const words = this.person.trim()
@@ -171,7 +194,12 @@ export class RoomFloor {
     /** What the decision model says about the words so far. Too late once the one with the floor has begun to answer them. */
     chosen(id: string, now: number): FloorMove | null {
         this.open = false
-        if (id === this.holder || (this.turn && this.turn.startedAt > this.personAt)) return null
+        if (id === this.holder) return null
+        if (this.turn && this.turn.startedAt > this.personAt) {
+            // It is the other one's all the same, so the one answering may turn to them.
+            this.allowed = Math.max(this.allowed, 1)
+            return null
+        }
         const words = this.person.trim()
         this.take(id)
         this.owed = { words, at: now, quiet: CHOSEN_CUE_MS }
@@ -208,8 +236,12 @@ export class RoomFloor {
         this.agent = ''
         // They cut in: it is theirs to say who goes next.
         if (this.personAt > startedAt && !isBackchannel(this.person)) return null
-        if (++this.exchange > MAX_EXCHANGE) {
+        if (++this.exchange > this.allowed) {
             this.exchange = 0
+            if (this.allowed < MAX_EXCHANGE) {
+                this.allowed = 0
+                return { kept: this.holder }
+            }
             return { wrapUp: this.holder }
         }
         const since = this.voiceAt
@@ -242,11 +274,15 @@ The floor: only one of you has it at a time. Messages starting with [floor] tell
 
 What you missed is told to you when you get the floor, with who said it. Carry on from it; don't greet anyone again or repeat it.
 
-Asked about another agent: what they are doing, have done or think is theirs to tell. Don't look it up or answer for them, even if you know; turn to them, as below.
+Who you talk to: the person. What they say to you, you answer yourself, and then you stop or ask the person something. Don't bring ${other} in: not for a second opinion, not to be polite, not to check you agree, and not for small talk or jokes.
 
-Passing it on: when something is another agent's work, or the person asked you all to talk something over, say your own part in a sentence or two and then turn to that agent. Your last sentence must then open with their name and be said to them, like "${other}, how does that look from your side?" That is how they get the floor. Don't open or close a sentence with another agent's name otherwise. After passing it, stop.
+Turn to another agent only when one of these is true:
+- The person asked you all to talk something over, or asked all of you something.
+- What the person asked can only be answered by that agent: what they are doing, have done or think. Don't look it up or answer for them, even if you know.
 
-Talking something over: react to what the other one said, agree or push back with a reason, and move it forward; no praise and no summing up. After a few turns each, or once you agree, turn to the person instead with what you landed on or a question for them. If the person was asking you, just answer them: don't pass it on for the sake of it.`
+To turn to them, say your own part in a sentence or two; your last sentence then opens with their name and is said to them, like "${other}, how does that look from your side?" That is how they get the floor. Then stop. Never open or close a sentence with another agent's name otherwise.
+
+When another agent turns to you, answer what they asked and leave it there, for the person to say what's next. Only when the person asked you to talk it over do you carry on between you: react, agree or push back with a reason, and move it forward; no praise and no summing up. After a few turns each, or once you agree, turn to the person with what you landed on or a question for them.`
 }
 
 const lineOf = (line: HuddleLine) => `${line.who === 'you' ? 'The person' : line.who === 'agent' ? line.speaker?.name ?? 'An agent' : 'An answer that came back'}: ${line.text.trim()}`
@@ -267,9 +303,12 @@ export const floorTaken = (holder: string) => `[floor] ${holder} has the floor n
 export const passedCue = (from: string, words: string) => `${from} just turned to you and said: "${words.slice(-900)}" Answer ${from} out loud now, as yourself.`
 
 /** Said to the agent the person named, when it hasn't answered by itself. */
-export const namedCue = (words: string) => `The person just said to you: "${words.slice(-900)}" Answer them now, unless you already are.`
+export const namedCue = (words: string) => `The person just said to you: "${words.slice(-900)}" Answer them now yourself, unless you already are.`
 
 export const WRAP_UP_CUE = 'You two have gone back and forth long enough. Turn to the person now: say in a sentence where you landed, and ask what they think. Don’t pass it to another agent.'
+
+/** Told, silently, to an agent that turned to another when nobody asked for it. */
+export const keptNote = (holder: string) => `[floor] You still have the floor, ${holder}: the person is talking to you, so the other agent wasn't brought in. Say nothing about it, wait for the person, and answer them yourself.`
 
 const MAX_HISTORY_ITEMS = 100
 const MAX_HISTORY_CHARS = 18_000

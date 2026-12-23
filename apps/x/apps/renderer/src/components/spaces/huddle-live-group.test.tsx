@@ -137,6 +137,15 @@ describe('HuddleLiveGroup', () => {
         expect(h.closed).toBeGreaterThan(0)
     })
 
+    it('does not bring the other one in when an agent turns to it unasked', async () => {
+        await open()
+        you('M', 'Mimi, what do you think?')
+        await sound(() => says('M', 'Keep it simple. Does that sound right, Pearl?'))
+        await waitFor(() => expect(h.sent.some((s) => JSON.stringify(s).includes('brought in'))).toBe(true), { timeout: 2000 })
+        expect(h.floors).toEqual([])
+        expect(cues('P')).toEqual([])
+    })
+
     it('runs a handover for the agent with the floor only, and gives it the result', async () => {
         await open()
         emit('P', 'session.delegation.created', { delegation: { id: 'd0' }, offset_ms: 0 })
