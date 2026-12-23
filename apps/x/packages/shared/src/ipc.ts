@@ -1492,6 +1492,8 @@ export const ipcSchemas = {
       z.object({ command: z.literal('new-chat') }),
       z.object({ command: z.literal('new-note') }),
       z.object({ command: z.literal('new-todo') }),
+      z.object({ command: z.literal('open-daily-note') }),
+      z.object({ command: z.literal('capture-daily-note') }),
       z.object({ command: z.literal('new-presentation') }),
       z.object({ command: z.literal('undo') }),
       z.object({ command: z.literal('redo') }),
@@ -2860,6 +2862,17 @@ export const ipcSchemas = {
   'knowledge:linkMention': {
     req: z.object({ path: z.string(), line: z.number(), col: z.number(), match: z.string(), target: z.string() }),
     res: z.object({ ok: z.boolean() }),
+  },
+  // Today's scratch note (B5, 2026-12-23): opened, made with its date heading
+  // on first use. The renderer names the day, its own, not main's UTC guess.
+  'knowledge:dailyNote': {
+    req: z.object({ date: z.string() }),
+    res: z.object({ path: z.string(), created: z.boolean() }),
+  },
+  // One capture added at the bottom of the day's note, made first if need be.
+  'knowledge:captureDaily': {
+    req: z.object({ date: z.string(), text: z.string(), time: z.string().optional() }),
+    res: z.object({ path: z.string(), created: z.boolean() }),
   },
   // Google Docs linked knowledge files
   'google-docs:getStatus': {

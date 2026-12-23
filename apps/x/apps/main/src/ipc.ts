@@ -155,6 +155,7 @@ import { readPrepNoteForEvent } from '@x/core/dist/knowledge/meeting_prep_brief.
 import { invalidateKnowledgeIndex } from '@x/core/dist/knowledge/knowledge_index.js';
 import { noteIndex, onNoteIndexChange } from '@x/core/dist/knowledge/note_index.js';
 import { diskReferencesIO, findReferences } from '@x/core/dist/knowledge/note_references.js';
+import { captureToDailyNote, ensureDailyNote, type DailyNoteIO } from '@x/core/dist/knowledge/daily_note.js';
 import { linkMentionIn } from '@x/shared/dist/note-references.js';
 import { versionHistory, voice } from '@x/core';
 import { classifySchedule, processRowboatInstruction } from '@x/core/dist/knowledge/inline_tasks.js';
@@ -859,6 +860,21 @@ let updateNoticeConsumed = false;
  * Register all IPC handlers
  * Add new handlers here as you add channels to IPCChannels
  */
+// The workspace's disk for today's note (B5): a missing note reads as null.
+const dailyNoteIO: DailyNoteIO = {
+  async read(p) {
+    try {
+      return (await workspace.readFile(p, 'utf8')).data;
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException)?.code === 'ENOENT') return null;
+      throw err;
+    }
+  },
+  async write(p, data) {
+    await workspace.writeFile(p, data, { encoding: 'utf8' });
+  },
+};
+
 export function setupIpcHandlers() {
   // Forward knowledge commit events to renderer for panel refresh
   versionHistory.onCommit(() => emitKnowledgeCommitEvent());
@@ -2743,6 +2759,14 @@ export function setupIpcHandlers() {
       if (next === null) return { ok: false };
       await workspace.writeFile(args.path, next, { encoding: 'utf8' });
       return { ok: true };
+    },
+    // Today's scratch note (B5, 2026-12-23): the read and write for a day run
+    // one at a time in core, so quick captures never drop one another.
+    'knowledge:dailyNote': async (_event, args) => {
+      return ensureDailyNote(dailyNoteIO, args.date);
+    },
+    'knowledge:captureDaily': async (_event, args) => {
+      return captureToDailyNote(dailyNoteIO, args.date, args.text, args.time);
     },
     // Search handler
     'search:query': async (_event, args) => {

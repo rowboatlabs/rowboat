@@ -73,7 +73,9 @@ import type { PaletteDestination, PaletteScope } from '@/lib/command-palette/des
 import { brainNotes } from '@/lib/command-palette/notes'
 import { useNoteIndex } from '@/lib/note-index-store'
 import { noteReferencesPanel, useNoteReferencesPanel } from '@/lib/note-references-panel'
-import { noteCommands } from '@/lib/note-shortcuts'
+import { dailyNoteCommands, noteCommands } from '@/lib/note-shortcuts'
+import { captureToDailyNote, openDailyNote } from '@/lib/daily-note'
+import { DailyCaptureDialog } from '@/components/daily-capture'
 import { isIndexedNote } from '@x/shared/dist/note-index.js'
 import { BackgroundTaskDetail } from '@/components/background-task-detail'
 import { BrowserPane } from '@/components/browser-pane/BrowserPane'
@@ -2733,6 +2735,22 @@ function App() {
     navigateToFile(path)
   }, [openEmailView, openMeetingsView, navigateToFile])
 
+  // Today's scratch note (2026-12-23, sprint B5): ⌘⇧J opens it, made on first use.
+  const goToDailyNote = useCallback(async () => {
+    const path = await openDailyNote()
+    if (path) navigateToFile(path)
+  }, [navigateToFile])
+  useShortcut('openDailyNote', () => { void goToDailyNote() })
+  // A capture goes into the editor when today's note is the one open (lib/daily-note.ts says why).
+  const { handleEditorChange } = editor
+  const captureDaily = useCallback((text: string) => {
+    const path = selectedPathRef.current
+    const open = path && editorPathRef.current === path
+      ? { path, content: editorContentRef.current, apply: (next: string) => handleEditorChange(path, next) }
+      : null
+    return captureToDailyNote(text, open)
+  }, [selectedPathRef, editorPathRef, editorContentRef, handleEditorChange])
+
   // Spaces owns ⌘B for its own rail (SpacesView); here it is Local's sidebar.
   useSidebarShortcut(appMode === 'local', toggleLocalSidebar)
   // In Spaces the title bar's ‹ › get the history menu beside them (2026-12-11, Slack's group).
@@ -2933,6 +2951,11 @@ function App() {
   const [quickAddOpen, setQuickAddOpen] = useState(false)
   useShortcut('quickAddTodo', () => setQuickAddOpen(true))
 
+  // ⌘⇧D: a line for today's note from anywhere, in the same kind of box
+  // (2026-12-23, sprint B5). ⌘⇧J opens the note itself (goToDailyNote, above).
+  const [dailyCaptureOpen, setDailyCaptureOpen] = useState(false)
+  useShortcut('captureDailyNote', () => setDailyCaptureOpen(true))
+
   // Load workspace root on mount
   useEffect(() => {
     window.ipc.invoke('workspace:getRoot', null).then(result => {
@@ -2998,6 +3021,12 @@ function App() {
           break
         case 'new-todo':
           setQuickAddOpen(true)
+          break
+        case 'open-daily-note':
+          void goToDailyNote()
+          break
+        case 'capture-daily-note':
+          setDailyCaptureOpen(true)
           break
         case 'new-presentation':
           knowledgeActions.createPresentation()
@@ -3125,6 +3154,8 @@ function App() {
           // The open note's commands (2026-12-22, sprint B4).
           if (dest.id === 'toggle-references') noteReferencesPanel.toggle()
           else if (dest.id === 'note-shortcuts') noteReferencesPanel.setSheetOpen(true)
+          else if (dest.id === 'open-daily-note') void goToDailyNote()
+          else if (dest.id === 'capture-daily-note') setDailyCaptureOpen(true)
           break
       }
     }
@@ -3296,7 +3327,11 @@ function App() {
   const { open: referencesOpen } = useNoteReferencesPanel()
   const noteOpen = activeMiddle === 'file' && !!selectedPath && isIndexedNote(selectedPath)
   const paletteCommands = React.useMemo(
-    () => (noteOpen ? noteCommands({ referencesOpen }) : undefined),
+    () => [
+      ...(noteOpen ? noteCommands({ referencesOpen }) : []),
+      // Today's note works from anywhere (2026-12-23, sprint B5).
+      ...dailyNoteCommands().map((c) => ({ ...c, group: 'brain' as const })),
+    ],
     [noteOpen, referencesOpen],
   )
   const keepAliveSection = activeMiddle
@@ -3875,6 +3910,12 @@ function App() {
           onNavigate={handlePaletteNavigate}
         />
         <TodoQuickAddDialog open={quickAddOpen} onOpenChange={setQuickAddOpen} />
+        <DailyCaptureDialog
+          open={dailyCaptureOpen}
+          onOpenChange={setDailyCaptureOpen}
+          onCapture={captureDaily}
+          onOpenNote={() => void goToDailyNote()}
+        />
       </SidebarSectionProvider>
       <Toaster />
       {confirmDialog}
