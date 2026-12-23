@@ -10,6 +10,7 @@ import { collectDirPaths, type useKnowledgeTree } from '@/app/use-knowledge-tree
 import type { useFileEditor } from '@/app/use-file-editor'
 import type { ViewState } from '@/app/view-state'
 import { useNoteIndex } from '@/lib/note-index-store'
+import { movedPath } from '@/lib/note-actions'
 
 // What the Brain's menus and its tree do (moved out of App.tsx, 2026-12-12,
 // "splitting App.tsx" step 2): new notes, folders, Google Docs and decks,
@@ -190,6 +191,19 @@ export function useKnowledgeActions({
         console.error('Failed to rename:', err)
         throw err
       }
+    },
+    // Move a note into another folder, keeping its name (2026-12-23, sprint B6:
+    // ⌘K's Move and `m`). workspace:rename rewrites the links to it elsewhere.
+    move: async (oldPath: string, folder: string): Promise<string> => {
+      const newPath = movedPath(oldPath, folder)
+      if (newPath === oldPath) return oldPath
+      const exists = await window.ipc.invoke('workspace:exists', { path: newPath })
+      if (exists.exists) throw new Error(`There is already a note named “${oldPath.split('/').pop()?.replace(/\.md$/i, '')}” there.`)
+      await window.ipc.invoke('workspace:rename', { from: oldPath, to: newPath })
+      moveEditorState(oldPath, newPath, false)
+      if (selectedPath === oldPath) setSelectedPath(newPath)
+      setExpandedPaths(prev => new Set([...prev, folder]))
+      return newPath
     },
     remove: async (path: string) => {
       try {
