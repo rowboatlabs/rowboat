@@ -204,6 +204,20 @@ function rebuildMenu(): void {
         click: () => sendCommand({ command: "new-todo" }),
       },
       {
+        // Today's scratch note and the box that adds to it (2026-12-23, sprint
+        // B5). The renderer binds both keys, as for New To-do….
+        label: "Today's Note",
+        accelerator: key("openDailyNote"),
+        registerAccelerator: false,
+        click: () => sendCommand({ command: "open-daily-note" }),
+      },
+      {
+        label: "Capture to Today's Note…",
+        accelerator: key("captureDailyNote"),
+        registerAccelerator: false,
+        click: () => sendCommand({ command: "capture-daily-note" }),
+      },
+      {
         label: "New Presentation…",
         click: () => sendCommand({ command: "new-presentation" }),
       },

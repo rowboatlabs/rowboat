@@ -243,6 +243,25 @@ describe('CommandPalette', () => {
         expect(onNavigate).toHaveBeenCalledWith({ kind: 'command', id: 'toggle-references' })
     })
 
+    it('finds today’s note’s commands from anywhere by typing, and lists them under Brain (B5)', async () => {
+        const commands = [
+            { id: 'open-daily-note', label: 'Open today’s note', keywords: ['daily note', 'journal'], keys: ['⌘', '⇧', 'J'], group: 'brain' as const },
+            { id: 'capture-daily-note', label: 'Capture to today’s note', keywords: ['daily note', 'append'], keys: ['⌘', '⇧', 'D'], group: 'brain' as const },
+        ]
+        const { input, onNavigate } = open({ commands })
+        // Not a "This note" row, and the empty palette stays as it was.
+        expect(screen.queryByText('This note', { selector: '[cmdk-group-heading]' })).toBeNull()
+        expect(screen.queryByText('Open today’s note')).toBeNull()
+        fireEvent.change(input, { target: { value: 'journal' } })
+        expect(optionTitles()[0]).toBe('Open today’s note')
+        fireEvent.change(input, { target: { value: 'append' } })
+        fireEvent.click(await screen.findByText('Capture to today’s note'))
+        expect(onNavigate).toHaveBeenCalledWith({ kind: 'command', id: 'capture-daily-note' })
+        cleanup()
+        open({ commands, defaultScope: 'brain' })
+        expect(groupTitles('Today’s note')).toEqual(['Open today’s note', 'Capture to today’s note'])
+    })
+
     it('has no note commands when no note is open', () => {
         open()
         expect(screen.queryByText('This note', { selector: '[cmdk-group-heading]' })).toBeNull()

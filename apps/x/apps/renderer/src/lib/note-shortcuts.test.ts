@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { filterEmailShortcuts } from './email-shortcuts'
-import { NOTE_SHORTCUT_CATEGORIES, noteCommands, noteShortcuts } from './note-shortcuts'
+import { NOTE_SHORTCUT_CATEGORIES, dailyNoteCommands, noteCommands, noteShortcuts } from './note-shortcuts'
 import { SHORTCUTS, keyLabel } from './shortcuts'
 
 // The notes' "?" sheet and their ⌘K commands are two lists of one set of keys
@@ -11,6 +11,21 @@ describe('noteShortcuts', () => {
         for (const command of noteCommands({ referencesOpen })) {
             expect(listed, `${command.id}: ${command.keys.join(' ')}`).toContain(command.keys.join(' '))
         }
+    })
+
+    it('lists today’s note’s ⌘K commands’ keys too (B5)', () => {
+        const listed = new Set(noteShortcuts().flatMap((s) => [s.keys, s.alt].filter(Boolean).map((k) => k!.join(' '))))
+        for (const command of dailyNoteCommands()) {
+            expect(listed, `${command.id}: ${command.keys.join(' ')}`).toContain(command.keys.join(' '))
+        }
+    })
+
+    it('shows today’s note’s keys the app binds, from the one registry (B5)', () => {
+        const sheet = noteShortcuts()
+        expect(sheet.find((s) => s.id === 'daily-note')!.keys).toEqual(SHORTCUTS.openDailyNote.map(keyLabel))
+        expect(sheet.find((s) => s.id === 'daily-capture')!.keys).toEqual(SHORTCUTS.captureDailyNote.map(keyLabel))
+        expect(SHORTCUTS.openDailyNote.at(-1)).toBe('J')
+        expect(filterEmailShortcuts(sheet, 'journal').map((s) => s.id)).toEqual(['daily-note', 'daily-capture'])
     })
 
     it('shows the backlinks key the app binds, from the one registry', () => {
