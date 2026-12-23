@@ -18,8 +18,12 @@ export const LIVE_ROOM_SIZE = 2
 export const TURN_QUIET_MS = 700
 /** An agent named late in a sentence may have heard none of it: asked to answer once the person has been quiet this long. */
 export const CUE_QUIET_MS = 1200
+/** One chosen for them by the decision model heard none of it, and the choice came after a pause already. */
+const CHOSEN_CUE_MS = 700
 /** Agents talk among themselves for this many turns, then one turns back to the person. */
 export const MAX_EXCHANGE = 8
+/** Fewer words than this are an answer or a reaction to whoever just spoke. */
+const MIN_OPEN_WORDS = 3
 /** Words this long after the last ones are something new, not more of the same. */
 const NEW_WORDS_MS = 1500
 
@@ -93,8 +97,8 @@ export function passesTo<M extends Member>(text: string, team: readonly M[], sel
 
 export type FloorMove = {
     to: string
-    /** named: the person named them; passed: the agent talking turned to them. */
-    why: 'named' | 'passed'
+    /** named: the person named them; chosen: they named nobody, and the decision model says it is theirs; passed: the agent talking turned to them. */
+    why: 'named' | 'chosen' | 'passed'
     /** What was said to them. */
     words: string
     /** When what they are to answer ended, for the wait. */
@@ -113,7 +117,8 @@ export class RoomFloor {
     private turn: { startedAt: number } | null = null
     private voiceAt = -Infinity
     private exchange = 0
-    private owed: { words: string; at: number } | null = null
+    private owed: { words: string; at: number; quiet: number } | null = null
+    private open = false
 
     constructor(private readonly team: readonly Member[], public holder: string) {}
 
@@ -131,11 +136,27 @@ export class RoomFloor {
         if (isBackchannel(this.person)) return null
         this.exchange = 0
         const to = namedByPerson(this.person, this.team)
+        this.open = !to && wordsOf(this.person).length >= MIN_OPEN_WORDS
         if (!to || to.id === this.holder) return null
         const words = this.person.trim()
         this.take(to.id)
-        this.owed = { words, at: now }
+        this.owed = { words, at: now, quiet: CUE_QUIET_MS }
         return { to: to.id, why: 'named', words, since: now }
+    }
+
+    /** True while the person's latest words name nobody, so who they are for is worth asking. */
+    get undecided(): boolean {
+        return this.open
+    }
+
+    /** What the decision model says about the words so far. Too late once the one with the floor has begun to answer them. */
+    chosen(id: string, now: number): FloorMove | null {
+        this.open = false
+        if (id === this.holder || (this.turn && this.turn.startedAt > this.personAt)) return null
+        const words = this.person.trim()
+        this.take(id)
+        this.owed = { words, at: now, quiet: CHOSEN_CUE_MS }
+        return { to: id, why: 'chosen', words, since: this.personAt }
     }
 
     /** More of an agent's words; false when it doesn't have the floor, so nobody hears them. */
@@ -153,7 +174,7 @@ export class RoomFloor {
             this.owed = null
             return null
         }
-        if (this.owed && now - Math.max(this.owed.at, this.personAt) >= CUE_QUIET_MS) {
+        if (this.owed && now - this.personAt >= this.owed.quiet) {
             const { words } = this.owed
             this.owed = null
             return { cue: { to: this.holder, words } }

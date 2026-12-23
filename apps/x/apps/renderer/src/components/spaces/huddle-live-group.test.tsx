@@ -7,7 +7,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 
 type Handlers = { event: (id: string, e: Record<string, unknown> & { type: string }) => void; down: (id: string, why: string) => void }
 type Sent = { id: string; type: string; content?: string; delegation_id?: string | null }
-const h = vi.hoisted(() => ({ on: null as Handlers | null, sent: [] as Sent[], floors: [] as string[], level: 0, start: { result: 'ok' } as { result: string; error?: string }, connects: [] as string[], closed: 0 }))
+const h = vi.hoisted(() => ({ on: null as Handlers | null, sent: [] as Sent[], floors: [] as string[], level: 0, start: { result: 'ok' } as { result: string; error?: string }, connects: [] as string[], closed: 0, held: false }))
 
 vi.mock('@/components/kit/toast', () => import('@/test/toast'))
 vi.mock('@/lib/huddle-live-room', () => ({
@@ -20,6 +20,9 @@ vi.mock('@/lib/huddle-live-room', () => ({
         isUp = () => true
         setFloor = (id: string) => { h.floors.push(id) }
         setMuted = () => {}
+        setHold = (on: boolean) => { h.held = on }
+        get held() { return h.held }
+        sessionId = (id: string) => `live-${id}`
         tick = () => ({ level: h.level, unheard: [] })
         getVoiceLevel = () => h.level
         getMicLevel = () => 0
@@ -34,12 +37,14 @@ beforeAll(() => { MotionGlobalConfig.skipAnimations = true })
 afterEach(cleanup)
 
 const turn = vi.fn<(args: Record<string, unknown>) => Promise<{ reply: string }>>(async () => ({ reply: 'Made the task.' }))
+const decide = vi.fn<(args: Record<string, unknown>) => Promise<{ scores: number[] | null; via: string }>>()
 beforeEach(() => {
-    h.sent = []; h.floors = []; h.level = 0; h.start = { result: 'ok' }; h.connects = []; h.closed = 0
+    h.sent = []; h.floors = []; h.level = 0; h.start = { result: 'ok' }; h.connects = []; h.closed = 0; h.held = false
+    decide.mockReset().mockResolvedValue({ scores: null, via: 'decisions' })
     turn.mockClear()
     vi.spyOn(console, 'info').mockImplementation(() => {})
     ;(window as unknown as { ipc: unknown }).ipc = {
-        invoke: async (channel: string, args: Record<string, unknown>) => (channel === 'spaces:huddleTurn' ? turn(args) : {}),
+        invoke: async (channel: string, args: Record<string, unknown>) => (channel === 'spaces:huddleTurn' ? turn(args) : channel === 'huddle:decide' ? decide(args) : {}),
         on: () => () => {},
     }
 })
@@ -83,6 +88,36 @@ describe('HuddleLiveGroup', () => {
         const told = h.sent.filter((s) => s.id === 'P').at(-1)!
         expect(told).toMatchObject({ type: 'session.thinking.append' })
         expect(told.content).toContain('The person: It flickers. Pearl, any idea?')
+    })
+
+    it('asks whose turn it is when nobody is named, and keeps what the wrong one began to say unheard', async () => {
+        decide.mockResolvedValue({ scores: [0.1, 0.9], via: 'decisions' })
+        const { onHangUp } = await open()
+        you('M', 'Why is the')
+        you('M', ' API slow?')
+        expect(h.held).toBe(true)
+        says('M', 'Let me')
+        await waitFor(() => expect(h.floors).toEqual(['P']))
+        expect(decide).toHaveBeenCalledTimes(1)
+        expect(decide.mock.calls[0]![0]).toMatchObject({ sessionId: 'live-M', input: expect.stringContaining('Person: Why is the API slow?') })
+        await waitFor(() => expect(cues('P').at(-1)).toContain('Why is the API slow?'), { timeout: 2000 })
+        fireEvent.click(screen.getByRole('button', { name: /hang up|end/i }))
+        expect(onHangUp.mock.calls[0]![0]).toEqual([{ who: 'you', text: 'Why is the API slow?' }])
+    })
+
+    it('leaves the floor where it is when it isn’t sure, or a name comes first', async () => {
+        await open()
+        you('M', 'That is good to know.')
+        says('M', 'Glad to')
+        await waitFor(() => expect(decide).toHaveBeenCalledTimes(1))
+        await waitFor(() => expect(h.held).toBe(false))
+        expect(h.floors).toEqual([])
+        expect(screen.getAllByText(/Glad to/).length).toBeGreaterThan(0)
+        you('M', ' What about it,')
+        you('M', ' Pearl?')
+        expect(h.floors).toEqual(['P'])
+        await act(() => new Promise((r) => setTimeout(r, 400)))
+        expect(decide).toHaveBeenCalledTimes(1)
     })
 
     it('passes the floor when an agent turns to the other and goes quiet, and keeps only what was heard', async () => {

@@ -20,6 +20,9 @@ const RETRY_MS = 2_500
 // Given the floor, an agent is let through once what it was still saying without it has died down.
 const HUSH_MS = 150
 const HUSH_MAX_MS = 1_200
+// While it is being decided whose turn it is, the one with the floor may have begun to answer: kept
+// unheard this long at most, since what it says meanwhile is lost, not delayed.
+export const HOLD_MAX_MS = 400
 export const ROOM_LOUD = 0.06
 
 type RoomHandlers = {
@@ -52,6 +55,7 @@ export class LiveRoom {
     private readonly buffer = new Float32Array(1024)
     private closed = false
     private muted = false
+    private hold: { voiceAt: number | null } | null = null
     private offEnd: (() => void) | null = null
 
     private readonly members: readonly RoomMember[]
@@ -159,6 +163,7 @@ export class LiveRoom {
     setFloor(id: string, now: number): void {
         if (id === this.floor) return
         this.floor = id
+        this.hold = null
         for (const [other, seat] of this.seats) {
             if (seat.track) seat.track.enabled = this.hears(other)
             this.send(other, { type: this.hears(other) ? 'session.input_audio.unmute' : 'session.input_audio.mute' })
@@ -167,6 +172,27 @@ export class LiveRoom {
                 seat.hushSince = null
             } else seat.hushSince = now
         }
+    }
+
+    /** Keeps the one with the floor unheard, until let go or for HOLD_MAX_MS of its voice. */
+    setHold(on: boolean): void {
+        if (on === (this.hold !== null)) return
+        this.hold = on ? { voiceAt: null } : null
+        this.openUp()
+    }
+
+    get held(): boolean {
+        return this.hold !== null
+    }
+
+    /** The gateway's name for an agent's call. */
+    sessionId(id: string): string | null {
+        return this.seats.get(id)?.conn?.sessionId ?? null
+    }
+
+    private openUp(): void {
+        const seat = this.seats.get(this.floor)
+        if (seat) seat.audio.muted = this.hold !== null || seat.hushSince !== null
     }
 
     setMuted(muted: boolean): void {
@@ -188,10 +214,15 @@ export class LiveRoom {
             if (loud) seat.loudAt = now
             if (id === this.floor && seat.hushSince !== null && (now - seat.loudAt >= HUSH_MS || now - seat.hushSince >= HUSH_MAX_MS)) {
                 seat.hushSince = null
-                seat.audio.muted = false
+                this.openUp()
             }
-            if (id === this.floor && seat.hushSince === null) level = own
-            else if (loud) unheard.push(id)
+            if (id === this.floor && this.hold && loud) {
+                this.hold.voiceAt ??= now
+                if (now - this.hold.voiceAt >= HOLD_MAX_MS) this.setHold(false)
+            }
+            if (id === this.floor) {
+                if (seat.hushSince === null && !this.hold) level = own
+            } else if (loud) unheard.push(id)
         }
         return { level, unheard }
     }

@@ -3,6 +3,7 @@ import type { HuddleLine, HuddleTeamMember } from '@x/shared/dist/huddle.js'
 import { liveOpener, withNames } from '@x/spaces-client/dist/huddle-live.js'
 import { LiveTranscript } from '@x/spaces-client/dist/huddle-live-lines.js'
 import { asksSomething, quickResult } from '@x/spaces-client/dist/huddle-live-results.js'
+import { speakerDecision, speakerFrom } from '@x/spaces-client/dist/huddle-live-decide.js'
 import { RoomFloor, WRAP_UP_CUE, floorGiven, floorTaken, liveRoomHistory, liveRoomInstructions, liveRoomVoices, namedCue, passedCue } from '@x/spaces-client/dist/huddle-live-room.js'
 import { callState } from '@x/spaces-client/dist/huddle-tools.js'
 import { HUDDLE_MAX_MS } from '@x/spaces-client/dist/huddle-voice.js'
@@ -31,6 +32,10 @@ const MAX_TRIES = 3
 const RETRY_MS = 1000
 // The call before still hears, and writes down, the last of the person's words after the floor moves.
 const LATE_WORDS_MS = 1000
+// Asked who the person's words are for once they have paused this long; more words, and it is asked again.
+const DECIDE_PAUSE_MS = 250
+// A handover waits this long at most for that to be settled.
+const DECIDE_WAIT_MS = 1500
 
 const clip = (text: string) => (text.length > MAX_SEND_CHARS ? `${text.slice(0, MAX_SEND_CHARS - 1)}…` : text)
 const median = (xs: readonly number[]) => (xs.length > 0 ? `${[...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)]}ms` : '–')
@@ -95,7 +100,11 @@ export function HuddleLiveGroup({ orgId, spaceId, agentId, agentName, briefing, 
     const failedRef = useRef(false)
     // For the log: numbers only, never what was said.
     const waitRef = useRef<{ why: string; since: number } | null>(null)
-    const waitsRef = useRef<Record<string, number[]>>({ named: [], passed: [] })
+    const waitsRef = useRef<Record<string, number[]>>({ named: [], chosen: [], passed: [] })
+    const decideMsRef = useRef<number[]>([])
+    // The latest question of whose turn it is: while it is out, the one with the floor is kept unheard.
+    const askRef = useRef({ n: 0, open: false, timer: undefined as ReturnType<typeof setTimeout> | undefined })
+    const heldWordsRef = useRef('')
     const unheardRef = useRef(new Map<string, { times: number; last: number }>())
     const billedRef = useRef(new Map<string, number>())
     const billedBeforeRef = useRef(0)
@@ -150,14 +159,65 @@ export function HuddleLiveGroup({ orgId, spaceId, agentId, agentName, briefing, 
         tell(to, 'thinking', floorGiven(linesRef.current.slice(seen), callState(turnState(now))))
     }, [tell, nameOf, turnState])
 
+    const giveFloorRef = useRef(giveFloor)
+    useEffect(() => { giveFloorRef.current = giveFloor }, [giveFloor])
+
+    /** An agent's words, once they are heard. */
+    const addSaid = useCallback((id: string, delta: string) => {
+        const now = Date.now()
+        if (delta && transcript.add('agent', delta, now, now, { id, name: nameOf(id) })) syncLines()
+    }, [transcript, nameOf, syncLines])
+    /** It is settled that the one with the floor answers, or it took too long: it is heard, with what it said meanwhile. */
+    const letHear = useCallback(() => {
+        roomRef.current?.setHold(false)
+        const words = heldWordsRef.current
+        heldWordsRef.current = ''
+        addSaid(floor.holder, words)
+    }, [addSaid, floor])
+    /** Drops the question of whose turn it is: a name answered it, or the call moved on. */
+    const settle = useCallback(() => {
+        clearTimeout(askRef.current.timer)
+        askRef.current = { n: askRef.current.n + 1, open: false, timer: undefined }
+    }, [])
     /** An agent takes the floor for its own reasons: a tapped tile, or something it is to say. */
     const takeFloor = useCallback((id: string) => {
         const from = floor.holder
         if (id === from || !startedRef.current || !roomRef.current?.isUp(id)) return
+        settle()
+        letHear()
         floor.take(id)
         waitRef.current = null
         giveFloor(from, id)
-    }, [floor, giveFloor])
+    }, [floor, giveFloor, settle, letHear])
+
+    /** They named nobody: once they pause, the decision model says whose turn it is. */
+    const askWhose = useCallback(() => {
+        settle()
+        const n = askRef.current.n
+        askRef.current.open = true
+        roomRef.current?.setHold(true)
+        askRef.current.timer = setTimeout(() => {
+            const at = Date.now()
+            const from = floor.holder
+            const sessionId = roomRef.current?.sessionId(from) ?? ''
+            void window.ipc.invoke('huddle:decide', { sessionId, ...speakerDecision(team, linesRef.current, from) })
+                .catch(() => ({ scores: null, via: 'none' as const }))
+                .then(({ scores, via }) => {
+                    // More was said meanwhile, or the floor moved: asked again, or no longer the question.
+                    if (n !== askRef.current.n || endedRef.current) return
+                    askRef.current.open = false
+                    const ms = Date.now() - at
+                    decideMsRef.current.push(ms)
+                    const to = scores ? speakerFrom(team, scores, from) : from
+                    const move = floor.chosen(to, Date.now())
+                    console.info(`[huddle] group · whose turn, in ${ms}ms by ${via}: ${scores ? team.map((m, i) => `${m.name} ${scores[i]?.toFixed(2) ?? '–'}`).join(', ') : 'no answer'} → ${move ? nameOf(to) : `stays with ${nameOf(from)}`}${to !== from && !move ? ' (too late)' : ''}`)
+                    if (!move) return letHear()
+                    heldWordsRef.current = ''
+                    waitRef.current = { why: 'chosen', since: move.since }
+                    giveFloorRef.current(from, to)
+                })
+        }, DECIDE_PAUSE_MS)
+    }, [settle, floor, team, nameOf, letHear])
 
     /** A handover: the backend turn does what was asked, and its words go back to the agent that asked. */
     const handOver = useCallback(async (id: string, delegation: string, offsetMs: number) => {
@@ -264,8 +324,20 @@ export function HuddleLiveGroup({ orgId, spaceId, agentId, agentName, briefing, 
                 const from = floor.holder
                 const move = floor.heard(delta, now)
                 // Their words can go on after the name: the wait is from the last of them.
-                if (waitRef.current?.why === 'named') waitRef.current.since = now
-                if (!move) return
+                if (waitRef.current && waitRef.current.why !== 'passed') waitRef.current.since = now
+                if (!move) {
+                    // Not for the last of what the one before heard: that was settled when the floor moved.
+                    if (id !== floor.holder) return
+                    if (floor.undecided) askWhose()
+                    // Named after all, and it is the one who has it.
+                    else if (askRef.current.open) {
+                        settle()
+                        letHear()
+                    }
+                    return
+                }
+                settle()
+                heldWordsRef.current = ''
                 waitRef.current = { why: 'named', since: now }
                 giveFloor(from, move.to)
                 return
@@ -274,14 +346,20 @@ export function HuddleLiveGroup({ orgId, spaceId, agentId, agentName, briefing, 
                 const delta = String(event.delta ?? '')
                 // Said without the floor: nobody heard it, so it was not said.
                 if (!floor.said(id, delta)) return
-                if (transcript.add('agent', delta, now, now, { id, name: nameOf(id) })) syncLines()
+                if (roomRef.current?.held) heldWordsRef.current += delta
+                else addSaid(id, delta)
                 return
             }
             case 'session.delegation.created': {
                 const delegation = (event.delegation as { id?: string } | undefined)?.id
                 if (!delegation) return
-                if (id === floor.holder) void handOver(id, delegation, Number(event.offset_ms ?? 0))
-                else tell(id, 'thinking', `${nameOf(floor.holder)} is taking care of that. Stay silent.`, delegation)
+                if (id === floor.holder) {
+                    // Not before it is settled whose it is, or two agents could do the same thing.
+                    void waitUntil(() => !askRef.current.open || endedRef.current, DECIDE_WAIT_MS).then(() => {
+                        if (id === floor.holder) void handOver(id, delegation, Number(event.offset_ms ?? 0))
+                        else tell(id, 'thinking', `${nameOf(floor.holder)} is taking care of that. Stay silent.`, delegation)
+                    })
+                } else tell(id, 'thinking', `${nameOf(floor.holder)} is taking care of that. Stay silent.`, delegation)
                 return
             }
             case 'session.closed': {
@@ -297,23 +375,24 @@ export function HuddleLiveGroup({ orgId, spaceId, agentId, agentName, briefing, 
                 console.warn(`[huddle] group · ${nameOf(id)} error ${error?.code ?? ''}: ${error?.message ?? ''}`)
             }
         }
-    }, [members, floor, tell, nameOf, turnState, transcript, syncLines, giveFloor, handOver])
+    }, [members, floor, tell, nameOf, turnState, transcript, syncLines, giveFloor, handOver, addSaid, askWhose, settle, letHear])
     const onEventRef = useRef(onEvent)
     useEffect(() => { onEventRef.current = onEvent }, [onEvent])
 
     const hangUp = useCallback(() => {
         if (endedRef.current) return
         endedRef.current = true
+        settle()
         for (const turnId of turnsRef.current.keys()) void window.ipc.invoke('huddle:cancelTurn', { turnId }).catch(() => { /* Best effort: a turn not cancelled ends on its own */ })
         stopAll()
         roomRef.current?.close()
         const waits = waitsRef.current
         const billed = billedBeforeRef.current + [...billedRef.current.values()].reduce((a, b) => a + b, 0)
         const unheard = [...unheardRef.current].map(([id, u]) => `${nameOf(id)} ${u.times}×`).join(', ') || 'never'
-        console.info(`[huddle] group on GPT-Live · named ${waits.named!.length}×, first sound after ${median(waits.named!)} · passed ${waits.passed!.length}×, first sound after ${median(waits.passed!)} · talked without the floor: ${unheard} · ${billed}s of calls`)
+        console.info(`[huddle] group on GPT-Live · named ${waits.named!.length}×, first sound after ${median(waits.named!)} · chosen ${waits.chosen!.length}× of ${decideMsRef.current.length} asked, decided in ${median(decideMsRef.current)}, first sound after ${median(waits.chosen!)} · passed ${waits.passed!.length}×, first sound after ${median(waits.passed!)} · talked without the floor: ${unheard} · ${billed}s of calls`)
         onHangUp(transcript.final(), work.itemsRef.current)
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [onHangUp, stopAll, nameOf, transcript])
+    }, [onHangUp, stopAll, nameOf, transcript, settle])
     useEffect(() => {
         hangUpRef.current = hangUp
         if (endRef) endRef.current = hangUp
@@ -360,7 +439,10 @@ export function HuddleLiveGroup({ orgId, spaceId, agentId, agentName, briefing, 
             const room = roomRef.current
             if (!room || endedRef.current) return
             const now = Date.now()
+            const wasHeld = room.held
             const { level, unheard } = room.tick(now)
+            // Held as long as it can be: it is heard from here, whatever comes of the question.
+            if (wasHeld && !room.held) letHear()
             for (const id of unheard) {
                 const u = unheardRef.current.get(id) ?? { times: 0, last: 0 }
                 if (now - u.last > VOICE_GAP_MS) u.times++
@@ -407,7 +489,7 @@ export function HuddleLiveGroup({ orgId, spaceId, agentId, agentName, briefing, 
             lastSaidRef.current = now
         }, 50)
         return () => clearInterval(timer)
-    }, [started, floor, giveFloor, takeFloor, tell, nameOf])
+    }, [started, floor, giveFloor, takeFloor, tell, nameOf, letHear])
 
     useEffect(() => {
         if (!started) return

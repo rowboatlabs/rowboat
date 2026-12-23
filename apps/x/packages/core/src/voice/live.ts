@@ -127,6 +127,14 @@ export function onLiveGatewayEnd(listener: GatewayEndListener): () => void {
     return () => { gatewayListeners.delete(listener); };
 }
 
+/**
+ * Asks the gateway's decision model on a call it runs (2026-12-23, a group huddle's next speaker).
+ * Undefined when this call has none: the local key's, or a gateway from before it had decisions.
+ */
+export async function decideOnLiveCall(sessionId: string, decision: { input: string; questions: string[] }): Promise<Array<number | null> | null | undefined> {
+    return gatewayCalls.get(sessionId)?.decide?.(decision);
+}
+
 /** Hangs up a call the gateway runs: its socket closes, and the gateway ends the call at OpenAI and bills it. */
 export function endLiveSession(sessionId: string): void {
     const call = gatewayCalls.get(sessionId);
