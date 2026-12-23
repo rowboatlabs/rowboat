@@ -218,7 +218,7 @@ Through the gateway (2026-12-02, its `/openai/live` handler run locally on the r
 
 ### A group on GPT-Live
 
-A prototype (2026-12-23, feat/group-huddles-gpt-live, Gagan: the group should have GPT-Live's more natural voice). On in the dev app; in a build, off unless `localStorage.setItem('huddle:groupLive', '1')` is run in the huddle window's console (`'0'` turns it off in dev). On the desktop only, for two to five agents. A group whose calls can't start is on the speech loop. Every agent's call is up, and billed at GPT-Live's price, for the whole huddle: muting one doesn't put it on standby, so five agents cost five times one.
+A prototype (2026-12-23, feat/group-huddles-gpt-live, Gagan: the group should have GPT-Live's more natural voice). On in the dev app; in a build, off unless `localStorage.setItem('huddle:groupLive', '1')` is run in the huddle window's console (`'0'` turns it off in dev). On the desktop only, for two to five agents. A group whose calls can't start is on the speech loop. Every agent's call is up, and billed at GPT-Live's price, for the whole huddle: muting one doesn't put it on standby, so five agents cost five times one. Past two, the start screen says so above Start huddle.
 
 - **A call per agent** (`lib/huddle-live-room.ts`), each with its own voice and briefing, since a call's voice is fixed when it starts.
 - **One has the floor.** It alone hears the person and is heard. The other is muted at GPT-Live and its microphone track is silent; muting only stops it hearing, so its sound is shut off in the window too, and what it says without the floor is not in the transcript.

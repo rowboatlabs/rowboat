@@ -156,6 +156,21 @@ describe('HuddleWindow', () => {
         await waitFor(() => expect(h.group).toEqual(['AGENT1', 'AGENT3']))
     })
 
+    it('says a group of more than two on GPT-Live costs more, before it starts', async () => {
+        h.live = true
+        localStorage.setItem('huddle:groupLive', '1')
+        current = { ...payload, agents: [...payload.agents, { id: 'AGENT4', name: 'Pearl', briefing: '' }] }
+        render(<HuddleWindow />)
+        fireEvent.click(await screen.findByRole('button', { name: 'Group' }))
+        fireEvent.click(screen.getByRole('checkbox', { name: 'Atlas' }))
+        fireEvent.click(screen.getByRole('checkbox', { name: 'Scout' }))
+        expect(screen.queryByText(/cost more/)).toBeNull()
+        fireEvent.click(screen.getByRole('checkbox', { name: 'Pearl' }))
+        expect(screen.getByText('More agents cost more: 3 use about 3 times the credits of one.')).toBeInTheDocument()
+        fireEvent.click(screen.getByRole('checkbox', { name: 'Pearl' }))
+        expect(screen.queryByText(/cost more/)).toBeNull()
+    })
+
     // GPT-Live's voice (2026-12-02): picked before the call, with a default, kept per agent.
     it('offers GPT-Live’s voices before the call, each agent’s default first chosen, and starts the call in the one picked', async () => {
         h.live = true

@@ -326,6 +326,11 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
                                 </label>
                             </div>
                         )}
+                        {/* Each agent is a GPT-Live call of its own, billed for the whole huddle (2026-12-23, Gagan: "when the
+                            no of agents go beyond 2, we give a small warning that this could cost more"). */}
+                        {groupLive && groupAgents.length > 2 && (
+                            <p role="status" className="text-center text-sm text-muted-foreground">More agents cost more: {groupAgents.length} use about {groupAgents.length} times the credits of one.</p>
+                        )}
                         <Button size="xl" pill className={wide ? 'w-[300px]' : 'w-full max-w-[344px]'} onClick={() => { setCard(huddleThread(orgId, spaceId, { id: agent.id, name: agent.name })); setStep('call') }} disabled={!canStart}>
                             Start huddle
                         </Button>
