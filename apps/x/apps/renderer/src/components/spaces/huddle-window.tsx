@@ -22,7 +22,6 @@ import { huddleThread, type HuddleThread } from '@/lib/huddle-thread'
 import { huddleAccent } from '@/lib/huddle-orb'
 import { cn } from '@/lib/utils'
 import { dropPrestarted, liveKey, prestartLive } from '@/lib/huddle-live-connection'
-import { LOCAL_RUNTIME } from '@/lib/feature-flags'
 import { Checkbox } from '@/components/kit/input'
 import { useConfirm } from '@/components/kit/use-confirm'
 import { MAX_ROOM } from '@x/spaces-client/dist/huddle-room.js'
@@ -94,13 +93,10 @@ const MANAGER_ID = 'huddle-manager'
 // id is the call's, for its colours; each agent keeps its own.
 const GROUP_ID = 'huddle-group'
 
-// A group on GPT-Live (2026-12-23, feat/group-huddles-gpt-live): a prototype, so only on the desktop. On in the dev app; in a build, for whoever sets localStorage 'huddle:groupLive' to '1' ('0' turns it off in dev).
-const GROUP_LIVE_KEY = 'huddle:groupLive'
+// A group on GPT-Live (2026-12-23; for everyone, on the desktop and the web, since 2026-12-24, Gagan: "turn it on
+// for both now"). localStorage 'huddle:groupLive' = '0' puts this machine's groups back on the speech loop.
 const groupLiveOn = (): boolean => {
-    try {
-        const set = localStorage.getItem(GROUP_LIVE_KEY)
-        return LOCAL_RUNTIME && (set === null ? import.meta.env.MODE === 'development' : set === '1')
-    } catch { return false }
+    try { return localStorage.getItem('huddle:groupLive') !== '0' } catch { return true }
 }
 
 // "Don't show this again" on the note that more agents cost more (2026-12-23, Gagan).
@@ -148,10 +144,10 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
     const liveReady = liveOffered === true
     // A group is always on our own speech loop, where each agent has its voice and they take turns (huddle-room.ts).
     const engine: Voice = liveReady && !grouped ? 'live' : 'classic'
-    // The prototype, until it fails to start once: the group then goes to the speech loop.
+    // Until it fails to start once: the group then goes to the speech loop.
     const [groupLiveFailed, setGroupLiveFailed] = useState(false)
     const groupLive = liveReady && !groupLiveFailed && !!groupCall && groupLiveOn()
-    // Which voice a group gets and why, while this is a prototype: the two sound alike from the outside.
+    // Which voice a group gets and why: the two sound alike from the outside.
     useEffect(() => {
         if (step === 'call' && grouped) console.info(`[huddle] group of ${groupAgents.length} on ${groupLive ? 'GPT-Live' : 'the speech loop'} (turned on: ${groupLiveOn()}, offered: ${liveReady}, failed to start: ${groupLiveFailed})`)
     }, [step, grouped, groupAgents.length, groupLive, liveReady, groupLiveFailed])

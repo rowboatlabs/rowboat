@@ -122,6 +122,8 @@ describe('HuddleWindow', () => {
 
     // A group is on our own voices even where GPT-Live is offered (2026-12-20), and ends in one recap that names them all.
     it('starts a group of the agents picked, and posts one recap for all of them', async () => {
+        // On our own voices, where this machine has GPT-Live groups turned off.
+        localStorage.setItem('huddle:groupLive', '0')
         h.live = true
         render(<HuddleWindow />)
         fireEvent.click(await screen.findByRole('button', { name: 'Group' }))
@@ -140,10 +142,8 @@ describe('HuddleWindow', () => {
         expect(posts[0]!.body).toMatch(/^\*\*Huddle with Atlas and Scout\*\*/)
     })
 
-    // The prototype (2026-12-23): only once it is turned on, and the speech loop if it can't start.
-    it('runs a group of two on GPT-Live when that is turned on, and on our own voices when it cannot start', async () => {
+    it('runs a group on GPT-Live, and on our own voices when it cannot start', async () => {
         h.live = true
-        localStorage.setItem('huddle:groupLive', '1')
         vi.spyOn(console, 'warn').mockImplementation(() => {})
         render(<HuddleWindow />)
         fireEvent.click(await screen.findByRole('button', { name: 'Group' }))
@@ -158,7 +158,6 @@ describe('HuddleWindow', () => {
 
     it('says a group of more than two on GPT-Live costs more, before it starts', async () => {
         h.live = true
-        localStorage.setItem('huddle:groupLive', '1')
         current = { ...payload, agents: [...payload.agents, { id: 'AGENT4', name: 'Pearl', briefing: '' }] }
         render(<HuddleWindow />)
         fireEvent.click(await screen.findByRole('button', { name: 'Group' }))
@@ -180,7 +179,6 @@ describe('HuddleWindow', () => {
 
     it('stops saying so once "Don’t show this again" is ticked and the huddle started', async () => {
         h.live = true
-        localStorage.setItem('huddle:groupLive', '1')
         current = { ...payload, agents: [...payload.agents, { id: 'AGENT4', name: 'Pearl', briefing: '' }] }
         const pick = async () => {
             render(<HuddleWindow />)

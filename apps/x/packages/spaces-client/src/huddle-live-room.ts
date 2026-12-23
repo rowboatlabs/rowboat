@@ -3,7 +3,7 @@ import { LIVE_VOICES, isBuiltInVoice, type BuiltInVoice } from './huddle-live-ga
 import { liveInstructions, type LiveHistoryItem } from './huddle-live.js'
 import { isBackchannel } from './huddle-voice.js'
 
-// A group huddle on GPT-Live (2026-12-23, feat/group-huddles-gpt-live, a prototype behind a flag;
+// A group huddle on GPT-Live (2026-12-23, feat/group-huddles-gpt-live;
 // docs/huddles.md, "A group on GPT-Live"): one GPT-Live call per agent, since a call's voice is fixed
 // when it starts. Only one of them has the floor: it alone hears the person and is heard. Who that is
 // is decided here, from the words: the person names an agent, or the agent talking turns to another by

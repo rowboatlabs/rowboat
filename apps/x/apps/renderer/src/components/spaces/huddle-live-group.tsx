@@ -16,7 +16,7 @@ import { humanizeModelError } from '@/lib/billing-error'
 import { toast } from '@/components/kit/toast'
 import { waitUntil } from '@/lib/wait-until'
 
-// A group huddle on GPT-Live (2026-12-23, feat/group-huddles-gpt-live): a prototype behind a flag, for
+// A group huddle on GPT-Live (2026-12-23, feat/group-huddles-gpt-live): for
 // two to five agents, on the desktop (docs/huddles.md, "A group on GPT-Live"). Each agent has a GPT-Live call of
 // its own (lib/huddle-live-room.ts) and one at a time has the floor (spaces-client's huddle-live-room.ts).
 // The rest is the one-agent call's (huddle-live-call.tsx): handovers run the backend turn, and the
