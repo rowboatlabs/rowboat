@@ -174,7 +174,7 @@ export function FilePage({ selectedPath, editor, wikiLinkConfig, markdownEditorR
           })()}
           {/* eslint-enable react-hooks/refs */}
         </div>
-        {isIndexedNote(selectedPath) ? <NoteKeyboard /> : null}
+        {isIndexedNote(selectedPath) ? <NoteKeyboard path={selectedPath} /> : null}
         <LiveNoteSidebar
           filePath={liveNotePanelPath}
           onClose={() => setLiveNotePanelPath(null)}
