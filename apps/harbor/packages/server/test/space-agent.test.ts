@@ -34,7 +34,8 @@ class FakeBilling implements Pick<BillingAccounts, 'accountFor' | 'mintGatewayKe
   }
 }
 
-type Step = (request: ModelStreamRequest) => { text?: string; calls?: Array<{ name: string; args: unknown }>; usage?: { inputTokens?: number; cachedInputTokens?: number; outputTokens?: number } };
+type StepAnswer = { text?: string; calls?: Array<{ name: string; args: unknown }>; usage?: { inputTokens?: number; cachedInputTokens?: number; outputTokens?: number }; finishReason?: string };
+type Step = (request: ModelStreamRequest) => StepAnswer | Promise<StepAnswer>;
 
 /** The model: each step answers from the script, and every request is kept to read what the agent was told. */
 class ScriptedModels implements SpaceAgentModels {
@@ -59,12 +60,12 @@ class ScriptedModels implements SpaceAgentModels {
     this.requests.push({ key, request });
     const next = this.script.shift();
     if (!next) throw new Error('the script ran out');
-    const { text, calls, usage } = next(request);
+    const { text, calls, usage, finishReason } = await next(request);
     const content = [
       ...(text ? [{ type: 'text' as const, text }] : []),
       ...(calls ?? []).map((c, i) => ({ type: 'tool-call' as const, toolCallId: `call-${this.requests.length}-${i}`, toolName: c.name, arguments: c.args })),
     ];
-    yield { type: 'completed', message: { role: 'assistant', content }, finishReason: calls?.length ? 'tool-calls' : 'stop', usage: usage ?? {} };
+    yield { type: 'completed', message: { role: 'assistant', content }, finishReason: finishReason ?? (calls?.length ? 'tool-calls' : 'stop'), usage: usage ?? {} };
   }
 }
 
@@ -501,6 +502,172 @@ describe('uploaded documents (2026-12-18)', () => {
     expect(seen[5]).toBe('no file at nope.pdf');
     expect(seen[6]).toMatch(/^(forbidden|not_found|not_a_member)/);
     expect(seen[6]).not.toContain('Board only');
+  });
+});
+
+describe('a long thread is compacted, not forgotten (2026-12-23)', () => {
+  const mention = () => mentionToken({ kind: 'member', id: agent.id, label: agent.displayName });
+  const start = async (text: string): Promise<string> => ((await gagan().post(`/v1/spaces/${spaceId}/messages`, { body: `${mention()} ${text}`, actingMode: 'direct' })).body as { message: Message }).message.id;
+  const replies = async (root: string) => (await thread(root)).filter((m) => m.author.memberId === agent.id).length;
+  /** One more mention in a thread, answered by the script, waited for to its reply. */
+  const ask = async (root: string, text: string, script: Step[], n: number) => {
+    models.script = script;
+    await gagan().post(`/v1/spaces/${spaceId}/messages`, { body: `${mention()} ${text}`, threadRoot: root, actingMode: 'direct' });
+    await until(async () => (await replies(root)) === n, `reply ${n}`);
+  };
+  const first = async (text: string, script: Step[]): Promise<string> => {
+    models.script = script;
+    const root = await start(text);
+    await until(async () => (await replies(root)) === 1, 'the first reply');
+    return root;
+  };
+  const sent = (req: ModelStreamRequest) => req.messages as unknown as Array<{ role: string; content: unknown; toolName?: string }>;
+  // Over pi's trigger for the window Harbor assumes: 200,000 less 16,384.
+  const FULL = { inputTokens: 190_000, outputTokens: 50 };
+  // A turn that writes a note of about 12,000 tokens and says so: three of them are more than the 20,000 kept.
+  const writes = (n: number, last?: StepAnswer['usage']): Step[] => [
+    () => ({ calls: [{ name: 'file_write', args: { path: `notes/long-${n}.md`, content: `${n}`.repeat(48_000), reason: 'a long note' } }] }),
+    (req) => say(req, `Wrote note ${n}.`),
+    () => ({ text: 'Done.', ...(last ? { usage: last } : {}) }),
+  ];
+  const isSummaryCall = (req: ModelStreamRequest) => req.tools.length === 0 && req.systemPrompt.includes('Do NOT continue the conversation');
+
+  it('past the window, the older part becomes a summary once the reply is posted, and the next turn starts from it', async () => {
+    const logged = vi.spyOn(console, 'log').mockImplementation(() => {});
+    try {
+      const root = await first('remember the launch word is HERON. Write note 1.', writes(1));
+      await ask(root, 'write note 2', writes(2), 2);
+      const summaries: string[] = [];
+      await ask(root, 'write note 3', [
+        ...writes(3, FULL),
+        // The summary of what is older than the cut, then of the earlier part of the request the cut fell in: pi's two calls.
+        (req) => {
+          expect(isSummaryCall(req)).toBe(true);
+          summaries.push(JSON.stringify(req.messages));
+          return { text: '## Goal\nKeep three long notes. The launch word is HERON.' };
+        },
+        (req) => {
+          expect(isSummaryCall(req)).toBe(true);
+          summaries.push(JSON.stringify(req.messages));
+          return { text: '## Original Request\nWrite note 2.' };
+        },
+      ], 3);
+      // The reply was posted before either summary was asked for; the summaries follow it.
+      const line = await until(async () => logged.mock.calls.find((args) => args[1] === 'compacted'), 'the compaction’s line in the log');
+      expect(line[2]).toMatchObject({ spaceId, threadRootId: root, tokensBefore: 190_050, summarized: true });
+      expect(summaries[0]).toContain('remember the launch word is HERON');
+      expect(summaries[0]).toContain('<conversation>');
+      expect(summaries[1]).toContain('write note 2');
+      expect(summaries[1]).not.toContain('HERON');
+
+      // The next turn: the summary, then the newest messages as they were, then the new request.
+      let told: ReturnType<typeof sent> = [];
+      let firstCall = '';
+      await ask(root, 'what is the launch word?', [
+        (req) => {
+          told = sent(req);
+          firstCall = JSON.stringify(models.requests.find((r) => JSON.stringify(r.request.messages).includes('notes/long-1.md'))!.request.messages).match(/"toolCallId":"([^"]+)"/)![1]!;
+          // A result from before the compaction is still read by its id.
+          return { calls: [{ name: 'read_tool_result', args: { toolCallId: firstCall } }] };
+        },
+        (req) => {
+          expect(String(sent(req).at(-1)!.content)).toContain('notes/long-1.md');
+          return say(req, 'HERON.');
+        },
+        end,
+      ], 4);
+      expect(told[0]).toMatchObject({ role: 'user' });
+      expect(String(told[0]!.content)).toBe(
+        'The conversation history before this point was compacted into the following summary:\n\n<summary>\n' +
+          '## Goal\nKeep three long notes. The launch word is HERON.\n\n---\n\n**Turn Context (split turn):**\n\n## Original Request\nWrite note 2.' +
+          '\n\n<modified-files>\nnotes/long-1.md\n</modified-files>\n</summary>',
+      );
+      const rest = JSON.stringify(told.slice(1));
+      // Kept: note 2's write on, and all of note 3's turn. Gone from context: the first request and note 1.
+      expect(told[1]).toMatchObject({ role: 'assistant' });
+      expect(rest).toContain('notes/long-2.md');
+      expect(rest).toContain('write note 3');
+      expect(rest).toContain('what is the launch word?');
+      expect(rest).not.toContain('remember the launch word');
+      expect(rest).not.toContain('notes/long-1.md');
+    } finally {
+      logged.mockRestore();
+    }
+  });
+
+  it('after twenty turns the chain is ended, and the next turn starts from all of it with no summary', async () => {
+    const logged = vi.spyOn(console, 'log').mockImplementation(() => {});
+    try {
+      const root = await first('the door code is 4471. Say ok.', [(req) => say(req, 'ok 1'), end]);
+      for (let n = 2; n <= 20; n++) await ask(root, `say ok ${n}`, [(req) => say(req, `ok ${n}`), end], n);
+      const line = await until(async () => logged.mock.calls.find((args) => args[1] === 'compacted'), 'the line in the log');
+      expect(line[2]).toMatchObject({ threadRootId: root, summarized: false });
+      // No model was asked for a summary: the script is spent by the turns alone.
+      expect(models.script).toHaveLength(0);
+      let told = '';
+      await ask(root, 'what is the door code?', [(req) => ((told = JSON.stringify(req.messages)), say(req, '4471')), end], 21);
+      // Until 2026-12-23 this turn began with nothing. It is told the first message still, word for word.
+      expect(told).toContain('the door code is 4471');
+      expect(told).toContain('say ok 20');
+      expect(told).not.toContain('compacted into the following summary');
+      // And the thread goes on from there.
+      await ask(root, 'and again?', [(req) => ((told = JSON.stringify(req.messages)), say(req, '4471')), end], 22);
+      expect(told).toContain('the door code is 4471');
+      expect(told).toContain('what is the door code?');
+    } finally {
+      logged.mockRestore();
+    }
+  });
+
+  it('a summary that fails leaves the thread as it was', async () => {
+    const logged = vi.spyOn(console, 'log').mockImplementation(() => {});
+    try {
+      const root = await first('the colour is TEAL. Write note 1.', writes(1));
+      await ask(root, 'write note 2', writes(2), 2);
+      // The summary stops at the model's length limit: partial, so it is not kept.
+      await ask(root, 'write note 3', [...writes(3, FULL), () => ({ text: '## Goal\nKeep thr', finishReason: 'length' })], 3);
+      const line = await until(async () => logged.mock.calls.find((args) => args[1] === 'compaction failed'), 'the failure’s line in the log');
+      expect(line[2]).toMatchObject({ threadRootId: root, error: expect.stringContaining('length limit') });
+      let told = '';
+      await ask(root, 'what colour?', [(req) => ((told = JSON.stringify(req.messages)), say(req, 'TEAL')), end], 4);
+      expect(told).toContain('the colour is TEAL');
+      expect(told).not.toContain('compacted into the following summary');
+    } finally {
+      logged.mockRestore();
+    }
+  });
+
+  it('a message that arrives while the summary is being written does not wait for it, and the stale summary is dropped', async () => {
+    const root = await first('the animal is OTTER. Write note 1.', writes(1));
+    await ask(root, 'write note 2', writes(2), 2);
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let asked = false;
+    await ask(root, 'write note 3', [
+      ...writes(3, FULL),
+      async () => {
+        asked = true;
+        await held;
+        return { text: '## Goal\nlate' };
+      },
+      () => ({ text: '## Original Request\nlate' }),
+    ], 3);
+    await until(async () => asked, 'the summary call');
+    // The summary is still being written: the next mention is answered from the chain as it is.
+    const waiting = models.script;
+    let told = '';
+    models.script = [(req) => ((told = JSON.stringify(req.messages)), say(req, 'OTTER')), end];
+    await gagan().post(`/v1/spaces/${spaceId}/messages`, { body: `${mention()} which animal?`, threadRoot: root, actingMode: 'direct' });
+    await until(async () => (await replies(root)) === 4, 'the reply, with the summary unfinished');
+    expect(told).toContain('the animal is OTTER');
+    // The summary finishes, for a chain that has moved on, and is dropped: the turn after starts from the chain.
+    models.script = waiting;
+    release();
+    await new Promise((r) => setTimeout(r, 100));
+    await ask(root, 'and again?', [(req) => ((told = JSON.stringify(req.messages)), say(req, 'OTTER')), end], 5);
+    expect(told).toContain('the animal is OTTER');
+    expect(told).toContain('which animal?');
+    expect(told).not.toContain('compacted into the following summary');
   });
 });
 

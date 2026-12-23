@@ -62,6 +62,8 @@ export interface SpaceAgentToolsInput {
   filesSpaceId?: string;
   /** The space's turns, which read_tool_result reads a stored result from. */
   turnRepo: ITurnRepo;
+  /** The last turns of chains a compaction replaced (compaction.ts), whose results read_tool_result reads too. */
+  earlierTurns?: string[];
   /** The thread the turn is in; none on a wake-up (2026-12-05), which no thread asked for. */
   threadRootId?: string;
   /** Web search on the agent's key, where the deployment has it (2026-12-17); no web_search tool without. */
@@ -237,7 +239,7 @@ export function spaceAgentTools(input: SpaceAgentToolsInput): { descriptors: Des
 
   // --- its own earlier tool results ----------------------------------------------------
   add(READ_TOOL_RESULT_TOOL_NAME, READ_TOOL_RESULT_DESCRIPTION, ReadToolResultInput,
-    async (args: z.infer<typeof ReadToolResultInput>, c) => readToolResult(input.turnRepo, c.turnId, args));
+    async (args: z.infer<typeof ReadToolResultInput>, c) => readToolResult(input.turnRepo, c.turnId, args, input.earlierTurns));
 
   // --- the web (2026-12-17) ------------------------------------------------------------
   const search = input.search;

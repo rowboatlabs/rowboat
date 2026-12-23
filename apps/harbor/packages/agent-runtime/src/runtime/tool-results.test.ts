@@ -74,7 +74,7 @@ function toolTurnLog(
             modelCallIndex: 0,
             request: {
                 ...(Array.isArray(context) ? {} : { contextRef: context }),
-                messages: ["input"],
+                messages: Array.isArray(context) && context.length > 0 ? ["context", "input"] : ["input"],
                 parameters: {},
             },
         },
@@ -236,6 +236,16 @@ describe("readToolResult", () => {
         repo.seed(toolTurnLog("t2", { previousTurnId: "t1" }, "new", "from the second"));
         expect((await readToolResult(repo, "t2", { toolCallId: "old" })).output).toContain("from the first turn");
         expect((await readToolResult(repo, "t2", { toolCallId: "new" })).output).toContain("from the second");
+    });
+
+    it("finds a result in a chain a compaction left behind, when told where that chain ended", async () => {
+        const repo = new InMemoryTurnRepo();
+        repo.seed(toolTurnLog("t1", [], "old", "from before the compaction"));
+        // t2 starts from a summary: its chain does not reach t1.
+        repo.seed(toolTurnLog("t2", [{ role: "user", content: "summary" }], "new", "after it"));
+        expect((await readToolResult(repo, "t2", { toolCallId: "old" })).isError).toBe(true);
+        expect((await readToolResult(repo, "t2", { toolCallId: "old" }, ["t1"])).output).toContain("from before the compaction");
+        expect((await readToolResult(repo, "t2", { toolCallId: "new" }, ["t1"])).output).toContain("after it");
     });
 
     it("says so when there is no such result", async () => {
