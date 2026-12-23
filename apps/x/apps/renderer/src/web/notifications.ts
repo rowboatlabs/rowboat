@@ -1,4 +1,6 @@
 import type { spaces } from '@x/shared'
+import { isHuddleWarmReply } from '@x/spaces-client/dist/huddle-ask.js'
+import { isReadyToHuddle } from '@/lib/huddle-ready'
 import { onMemberFrame } from './orgs'
 
 // The web app's notifications (2026-10-15). The org decides who is told: a
@@ -80,11 +82,16 @@ export function startNotifications(open: (orgId: string, frame: NotifyFrame) => 
     return onMemberFrame((orgId, frame) => {
         if (frame.kind !== 'notify' || notificationState() !== 'on') return
         if (document.visibilityState === 'visible' && document.hasFocus()) return
-        const notification = new Notification(frame.title, { body: frame.body, tag: `${orgId}/${frame.messageId}`, icon: '/logo-only.png' })
-        notification.onclick = () => {
-            window.focus()
-            notification.close()
-            open(orgId, frame)
+        const show = () => {
+            const notification = new Notification(frame.title, { body: frame.body, tag: `${orgId}/${frame.messageId}`, icon: '/logo-only.png' })
+            notification.onclick = () => {
+                window.focus()
+                notification.close()
+                open(orgId, frame)
+            }
         }
+        if (!frame.threadRootId || !isHuddleWarmReply(frame.body)) return show()
+        // An agent's "Ready." to a huddle starting gets no notification (2026-12-20).
+        void isReadyToHuddle(orgId, frame.spaceId, frame.threadRootId, frame.body).then((ready) => { if (!ready) show() })
     })
 }

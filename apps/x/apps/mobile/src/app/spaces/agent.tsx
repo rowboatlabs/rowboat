@@ -1,9 +1,11 @@
 import { Stack, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
-import type { AgentListing, Space, Member } from '@rowboat/spaces-protocol';
+import { isSpaceAgent, type AgentListing, type Space, type Member } from '@rowboat/spaces-protocol';
+import { museAgent } from '@x/shared';
 
 import { Field, PersonalityFields } from '@/components/agent-form';
+import { MuseConnection } from '@/components/muse-connection';
 import { Avatar } from '@/components/avatar';
 import { isAgentFace } from '@/lib/spaces/member-faces';
 import { Chevron, Glyph, Group, Row } from '@/components/grouped';
@@ -12,6 +14,7 @@ import { HOSTING_POLL_MS, LOCAL_CONNECTION, MOVING_HOSTING, agentLabel, fundingL
 import { saveRoster } from '@/lib/spaces/cache';
 import { friendlyError } from '@/lib/spaces/errors';
 import { markSpacesChanged, useOrg, useOrgClient } from '@/lib/spaces/invites';
+import { homeLine } from '@/lib/spaces/reporting';
 import { useColors } from '@/theme/colors';
 import { type } from '@/theme/type';
 import { SkeletonDetail, SkeletonRows } from '@/components/skeleton';
@@ -165,8 +168,12 @@ function AgentPage({ org, me, client, listing, ownerName, places, error, onChang
   const local = agent.agentConnection === LOCAL_CONNECTION;
   const moving = hosting ? MOVING_HOSTING.has(hosting.status) : false;
   const owner = mine ? 'you' : (ownerName ?? 'its owner');
+  // A Muse's sign-in is its key's last use (desktop agent-page.tsx lastUsed).
+  const lastSignedIn = museAgent.lastSignedIn(listing.keys);
   // Someone else's lists only the spaces you share with it.
   const shownPlaces = mine ? places : (places?.filter((p) => p.joined) ?? null);
+  // A space's own agent says whose it is (2026-12-22, #1774; desktop #1764): anywhere but there it is a visitor.
+  const home = isSpaceAgent(agent) && places ? (homeLine(agent.id, places.map((p) => p.space)) ?? 'The agent of a space you’re not in') : undefined;
 
   const [name, setName] = useState(agent.displayName);
   const [title, setTitle] = useState(agent.title ?? '');
@@ -274,6 +281,7 @@ function AgentPage({ org, me, client, listing, ownerName, places, error, onChang
           {agentLabel(agent)}
           {hosting ? ' · Run by Rowboat' : ''}
         </Text>
+        {home ? <Text style={{ ...type.caption, color: colors.secondaryLabel, textAlign: 'center' }}>{home}</Text> : null}
       </View>
 
       {hosting ? (
@@ -289,6 +297,11 @@ function AgentPage({ org, me, client, listing, ownerName, places, error, onChang
             </Row>
           ) : null}
         </Group>
+      ) : null}
+
+      {/* A Muse's connection (2026-12-21, #1808): its owner's to read, as on the desktop. */}
+      {mine && !gone && agent.agentConnection === museAgent.WATCH_CONNECTION ? (
+        <MuseConnection client={client} orgUrl={`https://${org}`} agentId={agent.id} lastSignedIn={lastSignedIn} />
       ) : null}
 
       {(mine || orgAdmin) && !gone && !local && <Group label="Access">

@@ -1,4 +1,5 @@
 import { SpaceSettings } from '@/components/spaces/space-settings'
+import { useFileViewers } from '@/hooks/use-file-viewers'
 import { SpacesSkeleton } from '@/components/spaces/spaces-skeleton'
 import { SpacePeopleMenu, SpaceTitleMenu } from '@/components/spaces/space-header-menus'
 import { invokeSpace } from '@/lib/spaces-invoke'
@@ -8,8 +9,7 @@ import { SpaceBrowser } from '@/components/spaces/space-browser'
 import '@/styles/spaces.css'
 import '@/styles/spaces-header.css'
 import { ThreadResizeHandle, THREAD_DEFAULT_WIDTH, THREAD_MIN_WIDTH, THREAD_DIVIDER_WIDTH, STREAM_MIN_WIDTH } from '@/components/spaces/thread-resize-handle'
-import { getViewerType } from '@/lib/file-types'
-import { isTodoListPath, NEW_TODO_LIST_CONTENT } from '@/lib/todo-list'
+import { NEW_TODO_LIST_CONTENT } from '@/lib/todo-list'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import type { SecondaryRailPeek } from '@/components/secondary-rail'
@@ -19,10 +19,10 @@ import { spaces } from '@x/shared'
 import { SpacesNavGroup } from '@/components/spaces/nav-history'
 import { Button, IconButton, TextButton } from '@/components/kit/button'
 import { openServerDialog } from '@/lib/server-dialog'
-import { type OrgView } from '@/lib/spaces-navigation'
+import { activitySectionOf, type ActivitySection, type OrgView } from '@/lib/spaces-navigation'
 import { AgentsView } from '@/components/spaces/agents-view'
-import { FileColumn, FileTree, TrashDialog, UploadFilesDialog } from '@/components/spaces/files-tab'
-import { setFilesFolder } from '@/lib/spaces-files-browse'
+import { FileColumn, TrashDialog, UploadFilesDialog } from '@/components/spaces/files-tab'
+import { folderOf } from '@/lib/spaces-files-browse'
 import { GeneralStream } from '@/components/spaces/general-stream'
 import { ScheduledDialog } from '@/components/spaces/scheduled-dialog'
 import { MANAGER_NAME, buildManagerBriefing, huddleKeyterms, huddleSpaceApps, huddleTeam, huddleWindowAgents } from '@/lib/huddle-briefing'
@@ -36,8 +36,9 @@ import { SpaceInvocationsProvider } from '@/components/spaces/invocation-lines'
 import { useSpaceInvocations } from '@/hooks/use-space-invocations'
 import { SelectionCopy } from '@/components/spaces/selection-copy'
 import { ActivityView, type ActivityTarget } from '@/components/spaces/activity-view'
-import { MyThreadsView } from '@/components/spaces/my-threads-view'
-import { MyTasksView } from '@/components/spaces/my-tasks-view'
+import { ActivityTasks } from '@/components/spaces/activity-tasks'
+import { ActivityCalendar } from '@/components/spaces/activity-calendar'
+import { ActivityTabs } from '@/components/spaces/activity-tabs'
 import { ChartView } from '@/components/spaces/chart-view'
 import { SpaceTasksView } from '@/components/spaces/space-tasks-view'
 import { SpaceRail } from '@/components/spaces/space-rail'
@@ -146,7 +147,7 @@ const SpaceCalendarView = lazy(() => import('@/components/spaces/space-calendar-
 // Root view: the selected space (the org/space list lives in the app sidebar)
 // ---------------------------------------------------------------------------
 
-export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, onRailSelect, onOpenSession, onOpenMessage, onOpenActivity, onOpenBrowse, onOpenAgents, onOpenThreads, onOpenChart, active = true, accountMenu, searchAtTop = false, navigation }: {
+export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, onRailSelect, onOpenSession, onOpenMessage, onOpenActivity, onOpenBrowse, onOpenAgents, onOpenChart, active = true, accountMenu, searchAtTop = false, navigation }: {
     selection: SpaceSelection
     onSelect: (selection: SpaceSelection) => void
     /** Navigate to the destination and its rail together, without using the current space's selection. */
@@ -162,10 +163,10 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
     /** Every agent in the org (2026-10-21). */
     onOpenAgents?: (orgId: string) => void
     /** Your threads across the org, sessions among them (2026-11-05); absent = no row. */
-    onOpenThreads?: (orgId: string) => void
     /** The org chart (2026-12-01), opened from a chart proposal's card; no longer a sidebar row (2026-12-07). */
     onOpenChart?: (orgId: string) => void
-    onOpenActivity?: (orgId: string) => void
+    /** The Activity page, on one of its tabs (2026-12-19, "common cal and tasks"): Messages unless named. */
+    onOpenActivity?: (orgId: string, section?: ActivitySection) => void
     /**
      * False while the view is kept mounted but hidden (the app shows another
      * section). Gates presence and read marks — a hidden pane must not report
@@ -227,6 +228,11 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
     // with no selection, and a new account has nothing to land on (found the same
     // evening: a wall that said "start a chat from the sidebar" with no sidebar).
     const selectedOrg = selection ? (orgs.find((o) => o.id === selection.orgId) ?? null) : (orgs[0] ?? null)
+    // The Activity page's tabs (2026-12-19, "common cal and tasks"): each of its three pages draws this row.
+    const activitySection = activitySectionOf(selection?.view)
+    const activityTabs = selectedOrg && activitySection && onOpenActivity
+        ? <ActivityTabs value={activitySection} onChange={(next) => onOpenActivity(selectedOrg.id, next)} />
+        : undefined
     const joinedSpace = selection && selectedOrg ? findSpace(selectedOrg, selection.spaceId) : undefined
     const directory = useSpaceDirectory(selectedOrg?.id ?? null, active && !!selection?.spaceId && !joinedSpace)
     const discovered = directory.entries.find(e => e.space.id === selection?.spaceId)
@@ -351,9 +357,8 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
                     else onSwitchSpace(selectedOrg.id, spaceId, { kind: 'discussions' })
                 }}
                 selectedThreadId={selectedSpace && railSelection.kind === 'thread' && railSelection.focus ? railSelection.rootMessageId : undefined}
-                onOpenThreads={onOpenThreads} threadsActive={selection?.view === 'threads'}
                 onOpenAgents={onOpenAgents} agentsActive={selection?.view === 'agents'}
-                onOpenActivity={onOpenActivity} activityActive={selection?.view === 'activity'}
+                onOpenActivity={onOpenActivity} activityActive={activitySectionOf(selection?.view) !== null}
                 open={railPinned}
                 onTogglePin={toggleRailPin}
                 peekRef={railPeekRef}
@@ -398,20 +403,29 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
             ) : selection?.view === 'browse' ? (
                 <SpaceBrowser orgId={selectedOrg.id} active={active} onOpenSpace={onSwitchSpace} />
             ) : selection?.view === 'agents' ? (
-                <AgentsView key={selectedOrg.id} org={selectedOrg} />
-            ) : selection?.view === 'threads' ? (
-                <MyThreadsView key={selectedOrg.id} org={selectedOrg} active={active}
-                    onOpenThread={(spaceId, rootMessageId) => onSwitchSpace(selectedOrg.id, spaceId, { kind: 'thread', rootMessageId })} />
+                <AgentsView key={selectedOrg.id} org={selectedOrg}
+                    // The DM is made on first use, the listing learns it, then it opens (as a person's link does, below).
+                    onMessageAgent={(agentId) => void invokeSpace('spaces:openDirect', { orgId: selectedOrg.id, memberId: agentId })
+                        .then(async ({ space: dm }) => { await refreshSpacesOrgs(); onSwitchSpace(selectedOrg.id, dm.id) })
+                        .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not open the conversation'))}
+                    onOpenSpace={(spaceId) => onSwitchSpace(selectedOrg.id, spaceId)}
+                    onOpenSpaceSettings={(spaceId) => onSwitchSpace(selectedOrg.id, spaceId, { kind: 'settings' })} />
             ) : selection?.view === 'tasks' ? (
-                <MyTasksView key={selectedOrg.id} org={selectedOrg} active={active}
+                // The Activity page's Tasks tab (2026-12-19); it was the My tasks page, and its links land here.
+                <ActivityTasks key={selectedOrg.id} org={selectedOrg} active={active} tabs={activityTabs}
                     onOpenTask={(spaceId, taskId) => onSwitchSpace(selectedOrg.id, spaceId, { kind: 'tasks', taskId })}
-                    onOpenSpaceTasks={(spaceId) => onSwitchSpace(selectedOrg.id, spaceId, { kind: 'tasks' })} />
+                    onOpenThread={(spaceId, rootMessageId) => onSwitchSpace(selectedOrg.id, spaceId, { kind: 'thread', rootMessageId, focus: true })} />
+            ) : selection?.view === 'calendar' ? (
+                <ActivityCalendar key={selectedOrg.id} org={selectedOrg} active={active} tabs={activityTabs}
+                    onOpenEntry={(spaceId, entryId) => onSwitchSpace(selectedOrg.id, spaceId, { kind: 'calendar', entryId })}
+                    onOpenThread={(spaceId, rootMessageId) => onSwitchSpace(selectedOrg.id, spaceId, { kind: 'thread', rootMessageId, focus: true })} />
             ) : selection?.view === 'chart' ? (
                 <ChartView key={selectedOrg.id} org={selectedOrg} active={active}
                     onOpenSpace={(spaceId, rail) => onSwitchSpace(selectedOrg.id, spaceId, rail)}
                     onOpenAgents={onOpenAgents ? () => onOpenAgents(selectedOrg.id) : undefined} />
-            ) : selection?.view === 'activity' && onOpenMessage ? (
-                <ActivityView org={selectedOrg} active={active} onOpenMessage={onOpenMessage} />
+            ) : (selection?.view === 'activity' || selection?.view === 'threads') && onOpenMessage ? (
+                // `threads` was the Threads page (2026-11-05); its threads are rows of Activity since 2026-12-18, and old links land here.
+                <ActivityView org={selectedOrg} active={active} tabs={activityTabs} onOpenMessage={onOpenMessage} />
             ) : (
                 <div className="flex flex-1 items-center justify-center p-8 text-base text-muted-foreground">
                     {selectedOrg.error ? 'This server is unreachable. Retry or sign in from the server options.' : <Button variant="outline" onClick={() => onOpenBrowse?.(selectedOrg.id)}>Browse spaces</Button>}
@@ -586,7 +600,8 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
         if (frame.kind !== 'event' && frame.kind !== 'subscribed') return
         refreshMembers(org.id, space.id)
         setRefreshTick((t) => t + 1)
-        if (frame.kind === 'subscribed' || frame.event.type === 'change') setFilesTick((t) => t + 1)
+        // A pin is a property of a file, not a change to it, but the listing carries it (2026-12-21).
+        if (frame.kind === 'subscribed' || frame.event.type === 'change' || frame.event.type === 'asset_pinned') setFilesTick((t) => t + 1)
     })
 
     const invite = async () => {
@@ -612,15 +627,17 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
             loadSpaceConnections(org.id, space.id).catch(() => null),
             new Promise<null>((resolve) => setTimeout(() => resolve(null), 1500)),
         ])
-        const agents = huddleWindowAgents({ members, selfMemberId: org.memberId, roots: stream.messages, label: memberLabel, departed: isDeparted, spaceApps: huddleSpaceApps(listed?.connections) })
+        const agents = huddleWindowAgents({ members, selfMemberId: org.memberId, roots: stream.messages, spaceName: spaceTitle, label: memberLabel, departed: isDeparted, spaceApps: huddleSpaceApps(listed?.connections) })
         if (agents.length === 0) {
             toast('Add an agent to this space to huddle with it')
             return
         }
         // The manager (exp/huddle-manager): offered when there is a team of cloud agents to manage.
         const team = huddleTeam({ members, selfMemberId: org.memberId, label: memberLabel, departed: isDeparted })
-        const manager = team.length > 0 ? { name: MANAGER_NAME, team, briefing: buildManagerBriefing({ team, roots: stream.messages, spaceApps: huddleSpaceApps(listed?.connections) }) } : undefined
-        void window.ipc.invoke('huddle:open', { orgId: org.id, selfMemberId: org.memberId, spaceId: space.id, spaceName: spaceTitle, agents, ...(manager ? { manager } : {}), keyterms: cleanKeyterms(huddleKeyterms({ agents: [...agents, ...team, { name: MANAGER_NAME }], members, roots: stream.messages, spaceName: spaceTitle, departed: isDeparted })) })
+        const manager = team.length > 0 ? { name: MANAGER_NAME, team, briefing: buildManagerBriefing({ team, roots: stream.messages, spaceName: spaceTitle, spaceApps: huddleSpaceApps(listed?.connections) }) } : undefined
+        const me = profiles.find((m) => m.id === org.memberId)
+        const self = me ? { name: memberLabel(me), ...(me.avatarUrl ? { avatarUrl: me.avatarUrl } : {}) } : undefined
+        void window.ipc.invoke('huddle:open', { orgId: org.id, selfMemberId: org.memberId, ...(self ? { self } : {}), spaceId: space.id, spaceName: spaceTitle, agents, ...(manager ? { manager } : {}), keyterms: cleanKeyterms(huddleKeyterms({ agents: [...agents, ...team, { name: MANAGER_NAME }], members, roots: stream.messages, spaceName: spaceTitle, departed: isDeparted })) })
             .catch(() => toast.error('Couldn’t open the huddle'))
     }
 
@@ -636,10 +653,11 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
     // Files (by id) changed by someone else since the read mark. Boards are
     // excluded: their saves are throttled snapshots, not reading material —
     // the boards rail is their surface, not the files tree.
-    const unreadAssetIds = useMemo(
-        () => new Set(feed.changeSets.filter((c) => member && isUnreadChange(c, readOffset, org.memberId) && !spaces.isWhiteboardPath(c.assetPath)).map((c) => c.assetId)),
+    const unreadChanges = useMemo(
+        () => feed.changeSets.filter((c) => member && isUnreadChange(c, readOffset, org.memberId) && !spaces.isWhiteboardPath(c.assetPath)),
         [feed.changeSets, readOffset, org.memberId, member],
     )
+    const unreadAssetIds = useMemo(() => new Set(unreadChanges.map((c) => c.assetId)), [unreadChanges])
 
     // ------------------------------------------------------------------
     // Columns. The chat (stream or thread) sits on the left; an open file or
@@ -657,7 +675,9 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
     // Whether the remembered key is a board — known synchronously, so a
     // remembered board never mounts as a file column while the listing loads.
     const [docIsBoard, setDocIsBoard] = useState<boolean>(() => selection.kind === 'whiteboard' || (columnMemory.get(memoryKey)?.docIsBoard ?? false))
-    const [chatOpen, setChatOpen] = useState(() => selection.kind === 'attachment' || (columnMemory.get(memoryKey)?.chatOpen ?? true))
+    // File mode holds the tree where the chat would be, even on a reload (2026-12-17).
+    const [chatOpen, setChatOpen] = useState(() => selection.kind === 'file' && selection.inFiles ? false
+        : selection.kind === 'attachment' || (columnMemory.get(memoryKey)?.chatOpen ?? true))
     useEffect(() => {
         columnMemory.set(memoryKey, { docKey, docIsBoard, chatOpen })
     }, [memoryKey, docKey, chatOpen])
@@ -802,6 +822,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
     const placeSelection = (next: RailSelection) => {
         if (next.kind === 'discussions' || next.kind === 'files' || next.kind === 'graph' || next.kind === 'calendar' || next.kind === 'tasks') return
         if (next.kind === 'file' || next.kind === 'whiteboard') {
+            if (next.kind === 'file' && next.inFiles) setChatOpen(false)
             setDocKey(next.assetId)
             setDocIsBoard(next.kind === 'whiteboard' || spaces.isWhiteboardPath(entryById.get(next.assetId)?.path ?? ''))
         } else if (next.kind === 'attachment') {
@@ -896,22 +917,30 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
         placeSelection(next)
     }
     const openFile = (assetId: string) => select({ kind: 'file', assetId })
-    // A file opened from Files keeps the tree beside it instead of the chat
-    // (2026-12-17, spaces-ux "improve files view"): the next file in the folder
-    // is one click away, and its breadcrumb leads back to the folder. Anything
-    // else that opens a file (a thread's link, a search hit) leaves the chat as it was.
-    const [filesBeside, setFilesBeside] = useState(false)
-    const openFileFromFiles = (assetId: string) => {
-        setFilesBeside(true)
-        setChatOpen(false)
-        select({ kind: 'file', assetId })
-    }
-    const treeBesideFile = filesBeside && selection.kind === 'file' && !selection.fromThreadRootId
-    if (filesBeside && selection.kind !== 'file' && selection.kind !== 'files') setFilesBeside(false)
-    const openFilesFolder = (folder: string) => {
-        setFilesFolder(space.id, folder)
-        select({ kind: 'files' })
-    }
+    // File mode (2026-12-17, Arjun's spec in spaces-ux): a file opened from
+    // Files has the tree beside it instead of the chat, folded to the way to
+    // that file; another file in the tree opens in place, and the breadcrumb
+    // goes back to browsing that folder. The tree can be folded away, and stays
+    // so. Anything else that opens a file (a thread's link, a search hit) and
+    // boards (their own pane) are as they were.
+    const openFileFromFiles = (assetId: string) => select({ kind: 'file', assetId, inFiles: true })
+    const treeBesideFile = selection.kind === 'file' && !!selection.inFiles
+    // The files either side of the open one in its folder, by name as the tree lists them, for the
+    // file's ← and → (2026-12-21, the Files redesign). Boards open in their own pane, so they are skipped.
+    const fileNeighbours = useMemo(() => {
+        if (!treeBesideFile) return undefined
+        const open = entries.find((e) => e.id === selection.assetId)
+        if (!open) return undefined
+        const folder = folderOf(open.path)
+        const siblings = entries
+            .filter((e) => !e.state && folderOf(e.path) === folder && !spaces.isWhiteboardPath(e.path))
+            .sort((a, b) => a.path.localeCompare(b.path, undefined, { numeric: true, sensitivity: 'base' }))
+        const at = siblings.findIndex((e) => e.id === open.id)
+        return { prev: siblings[at - 1]?.id ?? null, next: siblings[at + 1]?.id ?? null, index: at + 1, total: siblings.length }
+    }, [treeBesideFile, entries, selection])
+    // Who else has the open file open; this app says it has it (2026-12-21, "viewing" in its bar).
+    const fileViewers = useFileViewers(org.id, space.id, selection.kind === 'file' ? selection.assetId : null, org.memberId)
+    const openFilesFolder = (folder: string) => select(folder ? { kind: 'files', folder } : { kind: 'files' })
     // A thread anywhere in the org (sessions, 2026-11-05): here it is a
     // selection, elsewhere a switch of space that lands on the thread.
     const openThreadIn = (spaceId: string, rootMessageId: string) => {
@@ -933,22 +962,22 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
     const createNamedFile = (path: string) => {
         const existing = entries.find((e) => e.path === path && !e.state)
         if (existing) {
-            openFile(existing.id)
+            openFileFromFiles(existing.id)
             return
         }
         createFile({ path, newContent: '', reason: 'new file' })
-            .then((asset) => openFile(asset.id))
+            .then((asset) => openFileFromFiles(asset.id))
             .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not create the file'))
     }
     /** "New todo list": born with one section, opens in the todo editor (a taken name opens that list). */
     const createTodoList = (path: string) => {
         const existing = entries.find((e) => e.path === path && !e.state)
         if (existing) {
-            openFile(existing.id)
+            openFileFromFiles(existing.id)
             return
         }
         createFile({ path, newContent: NEW_TODO_LIST_CONTENT, reason: 'new todo list' })
-            .then((asset) => openFile(asset.id))
+            .then((asset) => openFileFromFiles(asset.id))
             .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not create the todo list'))
     }
     /**
@@ -1081,6 +1110,15 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
     // A thread opened from the rail's tree (2026-12-07) is the main pane on its own.
     const threadFocused = selection.kind === 'thread' && !!selection.focus
     const threadBesideStream = !!chatRootId && !docOpen && !threadExpanded && !threadFocused && conversationWidth >= 840
+    // "Show in channel" only where the channel can sit beside the thread: the
+    // stream consumes its jump once visible, and a thread that would take the
+    // whole width (a file open, expanded, narrow) would hide it.
+    const showInChannelFits = !docOpen && !threadExpanded && conversationWidth >= 840
+    const showInChannel = (rootMessageId: string) => {
+        const root = stream.messages.find((m) => m.id === rootMessageId)
+        requestJump({ topicId: STREAM_READ_KEY, messageId: rootMessageId, ...(root ? { offset: root.offset } : {}) })
+        select({ kind: 'thread', rootMessageId })
+    }
     const selectedTopic = chatRootId ? feed.topics.find((t) => t.rootMessageId === chatRootId) : undefined
     const selectedGroups = chatRootId ? artifactsForThread(feed.changeSets, chatRootId) : []
     const filesPaneOpen = !!chatRootId && filesPaneFor === chatRootId
@@ -1120,6 +1158,8 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
     // Files picked (rail Upload button) or dropped on the tree, awaiting the
     // upload confirmation. Default to Space files; choosing a folder is optional.
     const [uploadFiles, setUploadFiles] = useState<File[] | null>(null)
+    /** Where an upload lands unless the dialog changes it: the folder being browsed (2026-12-17). */
+    const [uploadFolder, setUploadFolder] = useState('')
     const [trashOpen, setTrashOpen] = useState(false)
     const [addMembersOpen, setAddMembersOpen] = useState(false)
     // The title stops short of the desktop's centred Spaces | Local tabs (2026-11-13).
@@ -1132,7 +1172,9 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
     const canAdminSpace = selfIsAdmin && !isDirect
     // Anyone in a space invites to it (2026-11-09): no policy knob.
     const inviteSettings = useOrgSettings(org.id)
-    const mayInvite = member && !isDirect && canInvite(inviteSettings, selfIsAdmin)
+    // A guest brings nobody in (harbor spec §4 Guests, 2026-12-10): no invite, and no adding people or agents either.
+    const selfIsGuest = profiles.find((m) => m.id === org.memberId)?.guest === true
+    const mayInvite = member && !isDirect && !selfIsGuest && canInvite(inviteSettings, selfIsAdmin)
     const [unarchiving, setUnarchiving] = useState(false)
     const unarchive = async () => {
         setUnarchiving(true)
@@ -1229,7 +1271,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
 
                 {/* Members and invites are one control: the face pile opens the roster with Invite on top (a DM's membership is fixed). */}
                 <SpacePeopleMenu org={org} space={space} members={members} hereSet={hereSet} facepile={facepile} isDirect={isDirect}
-                    writable={writable} mayInvite={!!mayInvite} onAddMembers={() => setAddMembersOpen(true)} onCopyInvite={invite} />
+                    writable={writable} mayInvite={!!mayInvite} mayAdd={!selfIsGuest} onAddMembers={() => setAddMembersOpen(true)} onCopyInvite={invite} />
                 {!docOpen && lastDocEntry && !lastDocEntry.state && (
                     <Button
                         type="button"
@@ -1346,7 +1388,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                         <SpaceFilesView orgId={org.id} orgAddress={org.address} spaceId={space.id} entries={entries} draftFolders={draftFolders}
                             unreadAssetIds={unreadAssetIds} memberNames={memberNames} selection={selection}
                             onSelect={(next) => (next.kind === 'file' ? openFileFromFiles(next.assetId) : select(next))} onCreateFile={createNamedFile}
-                            onCreateBoard={createBoard} onCreateTodoList={createTodoList} onUploadFiles={setUploadFiles} onOpenTrash={() => setTrashOpen(true)}
+                            onCreateBoard={createBoard} onCreateTodoList={createTodoList} onUploadFiles={(files, folder) => { setUploadFolder(folder); setUploadFiles(files) }} onOpenTrash={() => setTrashOpen(true)}
                             onAddFolder={addFolder} onRemoveFolder={removeFolder} />
                     </>}
                 {/* The columns. Chat on the left — the stream, or an open
@@ -1434,6 +1476,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                                     : threadFocused ? (conversationWidth >= 840 ? () => { if (threadExpanded) toggleThreadExpanded(); select({ kind: 'thread', rootMessageId: chatRootId }) } : undefined)
                                     : conversationWidth >= 840 || threadExpanded ? toggleThreadExpanded : undefined}
                                 onBack={() => select(threadsListOpen ? { kind: 'discussions' } : { kind: 'general' })}
+                                onShowInChannel={showInChannelFits && (threadsListOpen || threadFocused) ? () => showInChannel(chatRootId) : undefined}
                                 onCloseColumn={split ? closeChat : undefined}
                                 onOpenFile={openFileFromThread(chatRootId)}
                                 onOpenSession={onOpenSession}
@@ -1493,29 +1536,12 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                                 />
                             </Suspense>
                         ) : centerAssetId ? (<>
-                            {treeBesideFile && !split && (
-                                <nav aria-label="Files" className="w-60 shrink-0 overflow-y-auto border-r border-border px-2 py-3 max-md:hidden">
-                                    <FileTree
-                                        orgId={org.id}
-                                        orgAddress={org.address}
-                                        spaceId={space.id}
-                                        entries={entries}
-                                        draftFolders={draftFolders}
-                                        selectedAssetId={centerAssetId}
-                                        unreadAssetIds={unreadAssetIds}
-                                        onOpenFile={(assetId) => {
-                                            const entry = entryById.get(assetId)
-                                            if (entry && spaces.isWhiteboardPath(entry.path)) select({ kind: 'whiteboard', assetId })
-                                            else openFileFromFiles(assetId)
-                                        }}
-                                        creating={null}
-                                        onCreateFile={() => {}}
-                                        onCancelCreate={() => {}}
-                                    />
-                                </nav>
-                            )}
+                            {/* No tree beside a file opened from Files (2026-12-21, Gagan in rowboat: "no need of the
+                                left sidebar to show the files"): its bar leads back to Files, and ← → step through. */}
                             <div
-                                className={cn('flex min-w-0 min-h-0 flex-1', !split && !getViewerType(entryById.get(centerAssetId)?.path ?? '') && !isTodoListPath(entryById.get(centerAssetId)?.path ?? '') && 'mx-auto max-w-[880px]')}
+                                // The reading column caps its own width now (2026-12-21), so the details panel
+                                // sits at the pane's edge rather than inside an 880px box.
+                                className="flex min-w-0 min-h-0 flex-1"
                                 // Beside the stream the markdown editor steps its headings
                                 // down to the compact scale (see editor.css).
                                 data-split-pane={split ? '' : undefined}
@@ -1529,7 +1555,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                                     memberNames={memberNames}
                                     refreshTick={filesTick}
                                     onChanged={() => setFilesTick((t) => t + 1)}
-                                    onOpenFile={openFile}
+                                    onOpenFile={treeBesideFile ? openFileFromFiles : openFile}
                                     onOpenSpaceFile={(orgAddress, spaceId, assetId) => {
                                         const orgId = resolveSpace(orgAddress, spaceId)
                                         if (orgId) openSpaceFile(orgId, spaceId, assetId)
@@ -1542,6 +1568,10 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                                         onBack: () => { closeDoc(); select({ kind: 'thread', rootMessageId: crumbRootId }) },
                                     } : null}
                                     onDismiss={closeDoc}
+                                    unreadChanges={unreadChanges}
+                                    neighbours={fileNeighbours}
+                                    viewers={fileViewers}
+                                    compact={split}
                                     {...(treeBesideFile ? { onOpenFolder: openFilesFolder } : {})}
                                 />
                             </div>
@@ -1564,6 +1594,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                     org={org}
                     space={space}
                     files={uploadFiles}
+                    defaultFolder={uploadFolder}
                     entries={entries}
                     onClose={() => setUploadFiles(null)}
                     onDone={() => setFilesTick((t) => t + 1)}

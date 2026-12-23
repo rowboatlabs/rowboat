@@ -5,6 +5,8 @@ import { runRetentionSweep } from '../runtime/sessions/retention.js';
 import { loadRetentionSettings } from '../config/retention.js';
 import { init as initGmailSync } from '../knowledge/sync_gmail.js';
 import { init as initOutlookSync } from '../knowledge/sync_outlook.js';
+import { init as initScheduledSend } from '../knowledge/email/scheduled.js';
+import { init as initOutbox } from '../knowledge/email/outbox.js';
 import { init as initCalendarSync } from '../knowledge/sync_calendar.js';
 import { init as initOutlookCalendarSync } from '../knowledge/sync_outlook_calendar.js';
 import { init as initFirefliesSync } from '../knowledge/sync_fireflies.js';
@@ -134,6 +136,8 @@ export async function initCoreServices(): Promise<void> {
     .then((m) => m.repairCommandCenterSession())
     .catch(() => {});
   void import('../todo/planner-task.js').then((m) => m.ensureMorningPlannerTask());
+  // Hand edits to todo.md reach the open list (2026-12-21, sprint T2).
+  void import('../todo/watch.js').then((m) => m.startTodoFileWatcher());
 
   initLiveNoteScheduler();
   initBackgroundTaskScheduler();
@@ -147,6 +151,8 @@ export async function initCoreServices(): Promise<void> {
 
   initGmailSync();
   initOutlookSync();
+  initScheduledSend();
+  initOutbox();
   initCalendarSync();
   initOutlookCalendarSync();
   initFirefliesSync();

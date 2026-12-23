@@ -10,7 +10,8 @@ import { EmptyState, Page, PaneHeader, SectionTitle } from '@/components/kit/pag
 import { Switch } from '@/components/kit/switch'
 import { type OrgWithSpaces, refreshSpacesOrgs } from '@/hooks/use-spaces'
 import { defaultSpaceAgentName, isConnectionMember } from '@x/shared/dist/spaces.js'
-import { refreshMembers, useOrgRoster } from '@/hooks/use-space-members'
+import { refreshMembers, useOrgRoster, useSpaceMembers } from '@/hooks/use-space-members'
+import { reportingHere, reportsToAgentChoices, reportsToChoices, visitingFrom } from '@/lib/spaces-reporting'
 import { useSpaceConnections } from '@/hooks/use-space-connections'
 import { memberLabel } from '@/lib/spaces-direct'
 import { copySpacesLink } from '@/lib/spaces-copy-link'
@@ -21,7 +22,7 @@ import { SpaceConnectionsPanel } from './space-connections'
 import { ArchiveSpaceDialog, DeleteSpaceDialog, SpaceVisibilityDialog } from './space-admin-dialogs'
 import { MemberPicker } from './task-pickers'
 import { MemberAvatar } from './atoms'
-import { driChoices, setAutonomy } from '@/lib/spaces-chart'
+import { setAutonomy } from '@/lib/spaces-chart'
 import { ConfirmDialog } from '@/components/kit/confirm-dialog'
 import { SearchField } from '@/components/kit/search-field'
 
@@ -56,6 +57,12 @@ export function SpaceSettings({ org, space, members, onBack, onShowSidebar }: {
     const names = useMemo(() => new Map([...orgRoster, ...members].map(m => [m.id, memberLabel(m)])), [orgRoster, members])
     const adminCount = orgRoster.filter(m => m.role === 'admin' && !m.removedAt && !m.deactivatedAt).length
     const writable = !!self && !space.archived
+    // Who it reports to (2026-12-18, harbor spec §5 Spaces that report to spaces). The spaces listed are the ones this admin is in, which is whom Harbor lets set it.
+    const above = space.reportsTo ? org.spaces.find(s => s.id === space.reportsTo?.spaceId) : undefined
+    const aboveMembers = useSpaceMembers(org.id, space.reportsTo?.spaceId ?? space.id)
+    const reportsTo = space.reportsTo ? spaces.reportsToAgent(space.reportsTo, above ?? {}, id => aboveMembers.some(m => m.id === id && visitingFrom(m, above ?? {}, org.spaces) === undefined)) : undefined
+    const below = reportingHere(org.spaces, space)
+    const setReportsTo = (reportsToId: string | null, agent?: string) => window.ipc.invoke('spaces:setReportsTo', { orgId: org.id, spaceId: space.id, reportsTo: reportsToId, ...(agent ? { agent } : {}) })
     const perform = async (run: () => Promise<unknown>, message: string) => {
         if (busy) return
         setBusy(true)
@@ -101,30 +108,67 @@ export function SpaceSettings({ org, space, members, onBack, onShowSidebar }: {
                 {!space.isDefault && <Button variant="outline" disabled={!writable || busy} onClick={() => setEditingVisibility(true)}>Make {space.visibility === 'open' ? 'private' : 'open'}</Button>}
                 <SpaceVisibilityDialog orgId={org.id} orgName={org.name} space={space} open={editingVisibility} onOpenChange={setEditingVisibility} />
             </section>
-            {/* Autonomous spaces (2026-12-02, "autonomous channels"; harbor spec §5): an agent, the DRI, runs the space. Any member may change it. */}
+            {/* Spaces that report to spaces (2026-12-18, "channel agents joining other channels"; harbor spec §5): one optional setting, an org admin's. */}
             {space.kind === 'shared' && <section className="border-t border-border pt-7">
-                <SectionTitle>Who runs it</SectionTitle>
-                <p className="my-2 text-base text-muted-foreground">{space.autonomous
-                    ? (space.dri ? `Autonomous: ${names.get(space.dri) ?? 'an agent'} is its DRI. It hears whatever is asked of no one here and turns it into tasks for the members. Its charter is ${spaces.CHARTER_PATH} in Files.` : 'Autonomous, but its DRI left: pick an agent to run it.')
-                    : 'Regular: agents here work when they are asked. Make it autonomous to have an agent run it.'}</p>
+                <SectionTitle id="space-reports-to">Reports to</SectionTitle>
+                <p className="my-2 max-w-xl text-base text-muted-foreground">{space.reportsTo
+                    ? <>This space reports to <span className="font-medium text-foreground">{above ? above.name : 'a space you are not in'}</span>.{' '}
+                        {space.agentId ? `${names.get(space.agentId) ?? 'Its agent'} is a visitor there: it posts what this space finished, and mentions ${reportsTo ? (names.get(reportsTo) ?? aboveMembers.find(m => m.id === reportsTo)?.displayName ?? 'the agent there') : 'no agent, since none hears reports there'} when it needs something.` : 'This space has no agent of its own, so nothing is reported from it.'}{' '}
+                        As a visitor it is there to report and to answer, and does its own work in this space. No agent from {above ? above.name : 'that space'} joins this one.</>
+                    : 'Optional. Pick a space, and this space’s agent joins it as a visitor: it posts its updates there and asks that space’s agent for what it needs. As a visitor it is there to report and to answer, and does its own work here. No agent from that space joins this one.'}</p>
                 <div className="flex flex-wrap items-center gap-2">
-                    <MemberPicker orgId={org.id} members={driChoices(orgRoster, space)} value={space.dri} label="DRI" placeholder="Pick an agent" clearLabel={null} searchLabel="Search agents" disabled={!writable || busy}
-                        onChange={(id) => { if (id && id !== space.dri) void perform(() => setAutonomy(org.id, space.id, id), space.autonomous ? 'DRI changed' : 'Space is now autonomous') }} />
-                    {space.autonomous && <Button variant="outline" disabled={!writable || busy} onClick={() => setConfirmation({ title: 'Make this a regular space?', description: 'No agent will run it: messages that mention no one, and tasks for no one, will reach no one. The charter file stays.', confirmLabel: 'Make regular', done: 'This is now a regular space', run: () => setAutonomy(org.id, space.id, null) })}>Make regular</Button>}
+                    <NativeSelect aria-labelledby="space-reports-to" className="max-w-xs" value={space.reportsTo?.spaceId ?? ''} disabled={!writable || busy}
+                        onChange={e => {
+                            const id = e.target.value
+                            if (id === (space.reportsTo?.spaceId ?? '')) return
+                            if (id === '') return setConfirmation({ title: 'Stop reporting?', description: `${space.name} will report to no space. Its agent leaves the space it reported to; the messages it posted there stay.`, confirmLabel: 'Stop reporting', done: `${space.name} reports to no space`, run: () => setReportsTo(null) })
+                            const to = org.spaces.find(s => s.id === id)
+                            setConfirmation({ title: `Report to ${to?.name ?? 'this space'}?`, description: `The agent of ${space.name} joins ${to?.name ?? 'that space'} as a visitor, and will be able to read everything there. No agent from ${to?.name ?? 'that space'} joins ${space.name}.`, confirmLabel: 'Report to it', done: `${space.name} now reports to ${to?.name ?? 'it'}`, run: () => setReportsTo(id) })
+                        }}>
+                        <option value="">No space</option>
+                        {space.reportsTo && !above && <option value={space.reportsTo.spaceId}>A space you are not in</option>}
+                        {reportsToChoices(org.spaces, space).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+                    </NativeSelect>
+                    {space.reportsTo && above && <MemberPicker orgId={org.id} members={reportsToAgentChoices(aboveMembers)} value={space.reportsTo.agent && reportsTo === space.reportsTo.agent ? space.reportsTo.agent : undefined} label="Agent to report to"
+                        placeholder={above.agentId ? `${aboveMembers.find(m => m.id === above.agentId)?.displayName ?? 'Its own agent'} (default)` : 'Its own agent (default)'} clearLabel="Its own agent (default)" searchLabel={`Search agents in ${above.name}`} disabled={!writable || busy}
+                        onChange={(id) => { if (id !== space.reportsTo?.agent) void perform(() => setReportsTo(above.id, id), id ? 'Reports go to the agent you picked' : 'Reports go to that space’s own agent') }} />}
                 </div>
+                {below.length > 0 && <p className="mt-4 text-base text-muted-foreground">Reporting to this space: <span className="text-foreground">{below.map(s => s.name).join(', ')}</span>. {space.agentId ? `${below.length === 1 ? 'Its agent posts its' : 'Their agents post their'} updates here, so ask ${names.get(space.agentId) ?? 'this space’s agent'} how the work stands.` : ''}</p>}
             </section>}<section className="border-t border-border pt-7"><SectionTitle>Space link</SectionTitle><p className="mt-1 mb-4 text-base text-muted-foreground">A direct link for people who already have access.</p><Button variant="outline" onClick={() => void copySpacesLink(spaces.spaceUrl(org.address,space.id))}>Copy space link</Button></section>
             {/* The space's own agent (2026-12-02, harbor spec §8 The space agent): an org admin's switch; it bills to whoever turns it on, so it says so. */}
             <section className="flex flex-wrap items-center justify-between gap-4 border-t border-border pt-7"><div className="max-w-xl"><SectionTitle id="space-agent-setting">Space agent</SectionTitle><p className="mt-1 text-base text-muted-foreground">An agent for this space that anyone here can mention. It reads the space’s threads, files and connected apps, keeps notes and task lists in its files, works with the other agents here and can set up new ones. Rowboat runs it, on your account: you own it and its use bills to you. Turning it off deletes it.</p>{space.agentId ? <p className="mt-2 text-base">{members.find(m => m.id === space.agentId)?.displayName ?? 'The space agent'} is on. Rename it from Agent settings.</p>
                     : <><label htmlFor="space-agent-name" className="mt-4 mb-2 block text-base">Name</label><Input id="space-agent-name" className="max-w-sm" value={agentName} onChange={e => setAgentName(e.target.value)} placeholder={defaultSpaceAgentName(space.name)} maxLength={128} disabled={busy || !writable} /><p className="mt-1 text-sm text-muted-foreground">Left blank, it is named after the space and follows its renames.</p></>}</div>
-                <Switch aria-labelledby="space-agent-setting" checked={space.agentId !== undefined} disabled={busy || (!space.agentId && !writable)} onCheckedChange={(enabled) => void perform(() => window.ipc.invoke('spaces:setSpaceAgent',{orgId:org.id,spaceId:space.id,enabled,...(enabled && agentName.trim() ? { name: agentName.trim() } : {})}), enabled ? 'Space agent turned on' : 'Space agent turned off')} /></section>
+                <div className="flex flex-col items-end gap-4"><Switch aria-labelledby="space-agent-setting" checked={space.agentId !== undefined} disabled={busy || (!space.agentId && !writable)} onCheckedChange={(enabled) => void perform(() => window.ipc.invoke('spaces:setSpaceAgent',{orgId:org.id,spaceId:space.id,enabled,...(enabled && agentName.trim() ? { name: agentName.trim() } : {})}), enabled ? 'Space agent turned on' : 'Space agent turned off')} /></div>
+                {/* Proactive (Arjun, 2026-12-21: "every channel should have the channel agent on by default, and maybe the switch is more about
+                    whether it should be proactive or not"): the switch is the space's autonomy (harbor spec §5) with its own agent as DRI, so the
+                    words autonomous and DRI leave the settings. On, Harbor invokes it for what is asked of no one. */}
+                {space.agentId && <div className="flex w-full flex-wrap items-center justify-between gap-4"><p id="space-agent-proactive" className="max-w-xl text-base text-muted-foreground"><span className="text-foreground">Proactive.</span> It picks up messages and tasks that aren’t addressed to anyone, and follows tasks through as they finish or get stuck. Off, it replies only when mentioned.{space.autonomous && space.dri !== space.agentId && <> {space.dri ? `${names.get(space.dri) ?? 'Another agent'} picks them up now; turning this on hands that to this space’s agent.` : 'The agent that picked them up left this space.'}</>}</p>
+                    <Switch aria-labelledby="space-agent-proactive" checked={space.autonomous === true && space.dri === space.agentId} disabled={busy || !writable}
+                        onCheckedChange={(on) => void perform(() => setAutonomy(org.id, space.id, on ? space.agentId! : null), on ? 'The space agent is proactive' : 'The space agent replies only when mentioned')} /></div>}
+                {/* Another agent picks up what is asked of no one, and this space has no agent of its own to hand that to: it can still be stopped. */}
+                {!space.agentId && space.autonomous && <div className="flex w-full flex-wrap items-center justify-between gap-4"><p className="max-w-xl text-base text-muted-foreground">{space.dri ? `${names.get(space.dri) ?? 'An agent'} picks up messages and tasks that aren’t addressed to anyone here.` : 'The agent that picked up messages and tasks addressed to no one left this space.'}</p>
+                    <Button variant="outline" disabled={!writable || busy} onClick={() => void perform(() => setAutonomy(org.id, space.id, null), 'Nothing here picks up unaddressed messages now')}>Stop</Button></div>}
+                {/* Who may ask it outside this space (2026-12-19, harbor Space.agentHomeOnly): it bills to whoever turned it on. */}
+                {space.agentId && <div className="flex w-full flex-wrap items-center justify-between gap-4"><p id="space-agent-home-only" className="max-w-xl text-base text-muted-foreground"><span className="text-foreground">Only this space’s people can ask it elsewhere.</span> When it is added to another space, or reports to one, only its owner, the members of {space.name} and the agent it reports to can ask it for something there. Off, anyone in a space it is in can.</p>
+                    <Switch aria-labelledby="space-agent-home-only" checked={space.agentHomeOnly === true} disabled={busy || !writable} onCheckedChange={(homeOnly) => void perform(() => window.ipc.invoke('spaces:setSpaceAgent',{orgId:org.id,spaceId:space.id,enabled:true,homeOnly}), homeOnly ? 'Only this space’s people can ask it elsewhere' : 'Anyone in a space it is in can ask it')} /></div>}</section>
             {/* The space graph (2026-11-12, harbor spec §8 Space graph): the space's call, so an admin's switch, and it says what turning it on sends. */}
             <section className="flex flex-wrap items-center justify-between gap-4 border-t border-border pt-7"><div className="max-w-xl"><SectionTitle id="space-graph-setting">Knowledge graph</SectionTitle><p className="mt-1 text-base text-muted-foreground">A map of what this space’s threads are about, for people to look through and for agents to ask. While it is on, this space’s messages are sent to Jev, a decision model from TypeSafe, to be classified. Turning it off deletes the map.</p></div>
                 <Switch aria-labelledby="space-graph-setting" checked={space.graph === true} disabled={busy} onCheckedChange={(enabled) => void perform(() => window.ipc.invoke('spaces:setSpaceGraph',{orgId:org.id,spaceId:space.id,enabled}), enabled ? 'Knowledge graph turned on' : 'Knowledge graph turned off')} /></section></div></TabsContent>
             {(['people', 'agents'] as const).map((t) => <TabsContent key={t} value={t}><section className="py-7"><div className="flex flex-wrap items-start justify-between gap-4"><div><SectionTitle>{tab === 'people' ? 'People' : 'Agents'}</SectionTitle><p className="mt-1 text-base text-muted-foreground">{tab === 'people' ? 'Manage membership and who can administer this space.' : 'Manage the agents here and who can ask them to work.'}</p></div><div className="flex flex-wrap gap-2">{tab === 'agents' && <Button variant="outline" disabled={!writable} onClick={() => setAgentDialog({ name: 'choose' })}>Connect an agent</Button>}<Button disabled={!writable} onClick={() => setAdding(true)}>{tab === 'people' ? 'Add people' : 'Add agents'}</Button></div></div>
                 <SearchField aria-label={`Search ${tab}`} placeholder={`Search ${tab}…`} value={query} onChange={e => setQuery(e.target.value)} onClear={() => setQuery('')} className="mt-6 max-w-sm" /><p className="mt-4 text-sm text-muted-foreground">{tab === 'people' ? 'Only admins can change roles or remove members. The organization must keep at least one admin.' : 'Open Agent settings to manage an agent using its existing controls.'}</p>
-                <div className="mt-3 divide-y divide-border">{roster.map(m => <div key={m.id} className="flex flex-wrap items-center gap-3 py-5"><MemberAvatar id={m.id} name={m.displayName} size="xl" agent={m.kind === 'agent'} agentKind={m.agentKind} avatarUrl={m.avatarUrl} /><div className="min-w-0 flex-1 basis-40"><div className="truncate text-base font-medium">{m.displayName}{m.id === org.memberId && <span className="text-muted-foreground"> (you)</span>}</div><p className="mt-1 text-sm text-muted-foreground">{m.kind === 'agent' ? `Owned by ${members.find(p => p.id === m.ownerId)?.displayName ?? 'another member'}` : m.role === 'admin' ? 'Organization admin' : 'Member'}</p></div>
+                <div className="mt-3 divide-y divide-border">{roster.map(m => <div key={m.id} className="flex flex-wrap items-center gap-3 py-5"><MemberAvatar id={m.id} name={m.displayName} size="xl" agent={m.kind === 'agent'} agentKind={m.agentKind} avatarUrl={m.avatarUrl} /><div className="min-w-0 flex-1 basis-40"><div className="truncate text-base font-medium">{m.displayName}{m.id === org.memberId && <span className="text-muted-foreground"> (you)</span>}</div><p className="mt-1 text-sm text-muted-foreground">{m.kind === 'agent' ? (visitingFrom(m, space, org.spaces) !== undefined ? (visitingFrom(m, space, org.spaces)?.reportsTo?.spaceId === space.id ? `The agent of ${visitingFrom(m, space, org.spaces)?.name}, which reports to this space` : `The agent of ${visitingFrom(m, space, org.spaces)?.name ?? 'another space'}, added here as a member`) : `Owned by ${members.find(p => p.id === m.ownerId)?.displayName ?? 'another member'}`) : m.role === 'admin' ? 'Organization admin' : m.guest ? 'Guest' : 'Member'}</p></div>
                     {m.kind === 'agent' ? <Button variant="outline" size="sm" onClick={() => setAgentDialog({ name: 'agent', agentId: m.id })}>Agent settings</Button>
-                    : <NativeSelect size="sm" aria-label={`Role for ${m.displayName}`} value={m.role} disabled={busy || !writable || !admin || (m.role === 'admin' && adminCount === 1)} onChange={e => {const role=e.target.value as 'admin'|'member';setConfirmation({title:`Make ${m.displayName} ${role === 'admin' ? 'an admin' : 'a member'}?`,description:'This changes their role across the organization.',confirmLabel: role === 'admin' ? 'Make admin' : 'Make member',done:`${m.displayName} is now ${role === 'admin' ? 'an admin' : 'a member'}`,run:() => window.ipc.invoke('spaces:setMemberRole',{orgId:org.id,memberId:m.id,role})})}}><option value="member">Member</option><option value="admin">Admin</option></NativeSelect>}
+                    : <NativeSelect size="sm" aria-label={`Role for ${m.displayName}`} value={m.guest ? 'guest' : m.role} disabled={busy || !writable || !admin || (m.role === 'admin' && adminCount === 1)} onChange={e => {
+                        // Guest is a third standing in the same list (harbor spec §4 Guests, 2026-12-10). It never
+                        // meets admin in one step, so each of those two options is off for the other.
+                        const next = e.target.value as 'admin' | 'member' | 'guest'
+                        if (next === 'guest' || m.guest) {
+                            const guest = next === 'guest'
+                            setConfirmation({title: guest ? `Make ${m.displayName} a guest?` : `Make ${m.displayName} a full member?`, description: guest ? 'They keep the spaces they are in, and stop seeing the rest of the organization: its other spaces and people.' : 'They can browse open spaces and see everyone in the organization.', confirmLabel: guest ? 'Make guest' : 'Make full member', done: `${m.displayName} is now ${guest ? 'a guest' : 'a full member'}`, run: () => window.ipc.invoke('spaces:setMemberGuest', {orgId: org.id, memberId: m.id, guest})})
+                            return
+                        }
+                        const role = next
+                        setConfirmation({title:`Make ${m.displayName} ${role === 'admin' ? 'an admin' : 'a member'}?`,description:'This changes their role across the organization.',confirmLabel: role === 'admin' ? 'Make admin' : 'Make member',done:`${m.displayName} is now ${role === 'admin' ? 'an admin' : 'a member'}`,run:() => window.ipc.invoke('spaces:setMemberRole',{orgId:org.id,memberId:m.id,role})})}}><option value="member">Member</option><option value="admin" disabled={m.guest === true}>Admin</option><option value="guest" disabled={m.role === 'admin'}>Guest</option></NativeSelect>}
                     {m.kind !== 'agent' && <Button variant="destructive-ghost" size="sm" disabled={busy || !writable || !admin || m.id === org.memberId} onClick={() => setConfirmation({title:`Remove ${m.displayName} from ${space.name}?`,description:'They leave this space. Their existing messages stay.',confirmLabel:'Remove',destructive:true,done:`Removed ${m.displayName} from ${space.name}`,run:() => window.ipc.invoke('spaces:removeMember',{orgId:org.id,spaceId:space.id,memberId:m.id})})}>Remove</Button>}
                 </div>)}{roster.length === 0 && <EmptyState title={query ? 'No matches' : `No ${tab} in this space`} />}</div>
             </section></TabsContent>)}

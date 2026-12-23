@@ -103,7 +103,7 @@ describe('restoring from the history panel', () => {
                 onChanged={vi.fn()}
             />,
         )
-        fireEvent.click(await screen.findByRole('button', { name: /History/ }))
+        await screen.findByRole('complementary', { name: 'Details' })
         return screen.findByRole('button', { name: 'Restore to v2' })
     }
 
@@ -135,7 +135,7 @@ describe('restoring from the history panel', () => {
         render(
             <FileColumn org={org} space={space} assetId={ASSET_ID} memberNames={new Map()} refreshTick={0} onChanged={vi.fn()} />,
         )
-        fireEvent.click(await screen.findByRole('button', { name: /History/ }))
+        await screen.findByRole('complementary', { name: 'Details' })
         // The row body opens the diff; the diff offers the same going-back action.
         fireEvent.click(await screen.findByText('v2', { exact: false, selector: 'div' }))
         const diff = await screen.findByRole('dialog')
@@ -144,12 +144,25 @@ describe('restoring from the history panel', () => {
         expect(await screen.findByRole('button', { name: 'Restore v2' })).toBeVisible()
     })
 
+    it('opens the details panel until it is closed, then keeps it closed for the next file', async () => {
+        const { unmount } = render(
+            <FileColumn org={org} space={space} assetId={ASSET_ID} memberNames={new Map()} refreshTick={0} onChanged={vi.fn()} />,
+        )
+        await screen.findByRole('complementary', { name: 'Details' })
+        fireEvent.click(screen.getByRole('button', { name: 'Hide details and history' }))
+        expect(screen.queryByRole('complementary', { name: 'Details' })).not.toBeInTheDocument()
+        unmount()
+        render(<FileColumn org={org} space={space} assetId={ASSET_ID} memberNames={new Map()} refreshTick={0} onChanged={vi.fn()} />)
+        fireEvent.click(await screen.findByRole('button', { name: 'Show details and history' }))
+        expect(await screen.findByRole('complementary', { name: 'Details' })).toBeInTheDocument()
+    })
+
     it('keeps an op change-set out of the diff’s restore action too', async () => {
         history = [changeSet({ resultVersion: 3 }), changeSet({ resultVersion: 2, baseVersion: 2, op: 'move', movedFrom: 'old.md' }), changeSet({ resultVersion: 1, baseVersion: 0 })]
         render(
             <FileColumn org={org} space={space} assetId={ASSET_ID} memberNames={new Map()} refreshTick={0} onChanged={vi.fn()} />,
         )
-        fireEvent.click(await screen.findByRole('button', { name: /History/ }))
+        await screen.findByRole('complementary', { name: 'Details' })
         fireEvent.click(await screen.findByText('moved from old.md'))
         const diff = await screen.findByRole('dialog')
         expect(within(diff).queryByRole('button', { name: /^Restore to v/ })).not.toBeInTheDocument()

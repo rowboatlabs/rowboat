@@ -36,27 +36,28 @@ const lines = [{ who: 'you' as const, text: 'Make the settings page scroll, and 
 describe('the talker on the real SDK', () => {
   it('speaks, uses tools, and answers in one turn', async () => {
     const prompts = steps(
-      [...text('1', 'Sure, let me', ' look'), call('add_task', { kind: 'pr', title: 'Scroll the settings page', quote: 'make the settings page scroll' }), finish('tool-calls')],
-      [call('ask_agent', { question: 'Why does the pane flicker?' }), finish('tool-calls')],
-      [...text('2', 'Added. ', 'Checking the flicker now.'), finish('stop')],
+      [...text('1', 'Sure, let me', ' look'), call('ask_agent', { question: 'Why does the pane flicker?' }), finish('tool-calls')],
+      [call('cancel_question', { id: 'q9' }), finish('tool-calls')],
+      [...text('2', 'On it. ', 'Checking the flicker now.'), finish('stop')],
     );
     const order: string[] = [];
     const out = await huddleTurn({ agentName: 'Atlas', briefing: '', lines, turnId: 'T' }, { onSentence: (s) => order.push(s), onEvent: (e) => order.push(e.type) });
-    expect(order).toEqual(['Sure, let me look', 'task_added', 'asked', 'Added.', 'Checking the flicker now.']);
-    expect(out.events?.map((e) => e.id)).toEqual(['T:0', 'T:1']);
+    expect(order).toEqual(['Sure, let me look', 'asked', 'On it.', 'Checking the flicker now.']);
+    expect(out.events?.map((e) => e.id)).toEqual(['T:0']);
     expect(prompts).toHaveLength(3);
-    expect(JSON.stringify(prompts[1])).toContain('Added as t1');
+    expect(JSON.stringify(prompts[1])).toContain('Being checked');
+    expect(JSON.stringify(prompts[2])).toContain('No question q9 is out');
   });
 
   it('stops after six steps however often the model calls', async () => {
-    const again = [call('remove_task', { id: 't1' }), finish('tool-calls')];
+    const again = [call('cancel_question', { id: 'q1' }), finish('tool-calls')];
     const prompts = steps(again, again, again, again, again, again, again, again);
     await huddleTurn({ agentName: 'Atlas', briefing: '', lines });
     expect(prompts).toHaveLength(6);
   });
 
   it('survives a call the model got wrong', async () => {
-    const prompts = steps([call('add_task', { nope: true }), finish('tool-calls')], [...text('1', 'Sorry, say that again?'), finish('stop')]);
+    const prompts = steps([call('ask_agent', { nope: true }), finish('tool-calls')], [...text('1', 'Sorry, say that again?'), finish('stop')]);
     expect(await huddleTurn({ agentName: 'Atlas', briefing: '', lines })).toEqual({ reply: 'Sorry, say that again?' });
     expect(prompts).toHaveLength(2);
   });

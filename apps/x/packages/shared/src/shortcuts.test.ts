@@ -10,7 +10,9 @@ describe('shortcuts', () => {
             expect(accelerator('spaces', isMac)).toBe('CmdOrCtrl+9')
             expect(accelerator('settings', isMac)).toBe('CmdOrCtrl+,')
             expect(accelerator('newNote', isMac)).toBe('CmdOrCtrl+Shift+N')
+            expect(accelerator('quickAddTodo', isMac)).toBe('CmdOrCtrl+Shift+T')
             expect(accelerator('zoomIn', isMac)).toBe('CmdOrCtrl+Plus')
+            expect(accelerator('toggleBacklinks', isMac)).toBe('CmdOrCtrl+Shift+L')
         }
         expect(accelerator('goBack', true)).toBe('Cmd+[')
         expect(accelerator('goBack', false)).toBe('Alt+Left')

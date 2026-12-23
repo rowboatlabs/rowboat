@@ -12,7 +12,7 @@ import { SPACES_ENABLED } from '@/lib/feature-flags'
 import { openServerDialog } from '@/lib/server-dialog'
 import { spaceDisplayName } from '@/lib/spaces-direct'
 import { resolveSpacesLink } from '@/lib/spaces-link-open'
-import { parseSpacesLink, readLastSpace, resolveSpacesLocation, type SpacesLinkTarget } from '@/lib/spaces-navigation'
+import { parseSpacesLink, readLastSpace, resolveSpacesLocation, type ActivitySection, type SpacesLinkTarget } from '@/lib/spaces-navigation'
 import { railForOpening, rememberRail } from '@/lib/spaces-rail-memory'
 import { notePlaceVisit } from '@/lib/spaces-recents'
 import { readRailSelection, type RailSelection } from '@/lib/spaces-selection'
@@ -109,7 +109,7 @@ export function useNavigation({
       case 'apps': return 'Apps'
       case 'spaces': {
         const org = spacesOrgs.find((o) => o.id === currentViewState.orgId)
-        if (org && currentViewState.view) return currentViewState.view === 'browse' ? 'Browse spaces' : currentViewState.view === 'agents' ? 'Agents' : currentViewState.view === 'threads' ? 'Threads' : currentViewState.view === 'tasks' ? 'My tasks' : currentViewState.view === 'chart' ? 'Org chart' : 'Activity'
+        if (org && currentViewState.view) return currentViewState.view === 'browse' ? 'Browse spaces' : currentViewState.view === 'agents' ? 'Agents' : currentViewState.view === 'chart' ? 'Org chart' : 'Activity'
         const space = org ? findSpace(org, currentViewState.spaceId) : undefined
         return org && space ? spaceDisplayName(org, space) : 'Spaces'
       }
@@ -348,18 +348,14 @@ export function useNavigation({
     void navigateToView({ type: 'spaces', orgId, view: 'browse' })
   }, [navigateToView])
 
-  const openActivity = useCallback((orgId: string) => {
-    void navigateToView({ type: 'spaces', orgId, view: 'activity' })
+  // `section` is one of the page's tabs (2026-12-19, "common cal and tasks"): Messages unless named.
+  const openActivity = useCallback((orgId: string, section: ActivitySection = 'activity') => {
+    void navigateToView({ type: 'spaces', orgId, view: section })
   }, [navigateToView])
 
   /** Every agent in the org (2026-10-21). */
   const openAgents = useCallback((orgId: string) => {
     void navigateToView({ type: 'spaces', orgId, view: 'agents' })
-  }, [navigateToView])
-
-  /** Your threads across the org, sessions among them (2026-11-05). */
-  const openThreads = useCallback((orgId: string) => {
-    void navigateToView({ type: 'spaces', orgId, view: 'threads' })
   }, [navigateToView])
 
   /** The org chart (2026-12-01, "pods, org charts and tasks"). */
@@ -557,7 +553,7 @@ export function useNavigation({
     currentViewState, currentViewTitle, navigateToView, navigateToViewRef, navigateBack, navigateForward,
     canNavigateBack, canNavigateForward, navigateToFile, switchFileTab, closeFileTabs, openNoteFromEmail,
     openAssistantRun, openAssistant, openProjects, openEmailView, openBgTasksView, openAppsView, openAppsGrid,
-    openSpace, openBrowse, openActivity, openAgents, openThreads, openChart, openSpaces, openMeetingsView, openCodeView,
+    openSpace, openBrowse, openActivity, openAgents, openChart, openSpaces, openMeetingsView, openCodeView,
     appMode, selectAppMode,
   }
 }

@@ -1,6 +1,7 @@
 import type { spaces } from '@x/shared'
 import { blobAppUrl } from './spaces-presentation'
 import { toast } from '@/components/kit/toast'
+import { invokeSpace } from './spaces-invoke'
 
 type FileInfo = Pick<spaces.SpacesAssetEntry, 'path' | 'blob'>
 type FileRef = { orgId: string; spaceId: string; assetId: string }
@@ -54,5 +55,24 @@ export async function downloadSpaceFile(ref: FileRef): Promise<void> {
     if (result.saved) toast.success('Saved')
   } catch (err) {
     toast.error(err instanceof Error ? err.message : 'Could not download')
+  }
+}
+
+/** What a dragged file row carries: its asset id. The tree, the Files list and the gallery share it. */
+export const ASSET_DRAG_MIME = 'application/x-rowboat-asset-id'
+
+/**
+ * Move or rename a space file by giving it a new full path (folders are path
+ * prefixes). The file keeps its id, so whatever has it open stays open. Shared
+ * by the tree, the Files list and the gallery (2026-12-17).
+ */
+export async function moveSpaceFile(ref: { orgId: string; spaceId: string }, entry: Pick<spaces.SpacesAssetEntry, 'id' | 'path' | 'version'>, toPath: string): Promise<void> {
+  if (!toPath || toPath === entry.path) return
+  try {
+    const res = await invokeSpace('spaces:moveAsset', { orgId: ref.orgId, spaceId: ref.spaceId, assetId: entry.id, toPath, baseVersion: entry.version })
+    if (res.outcome === 'conflict') toast.error(`${entry.path} changed meanwhile — try again`)
+    else toast.success(`Moved to ${toPath}`)
+  } catch (err) {
+    toast.error(err instanceof Error ? err.message : 'Could not move')
   }
 }

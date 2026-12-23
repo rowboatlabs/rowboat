@@ -26,15 +26,87 @@ export function canAccessSpace(space: Space, membership: Membership | undefined)
   };
 }
 
-/** Browsing never grants acting rights, and never opens a DM (spec §5, 2026-09-22). */
-export function canReadSpace(space: Space, membership: Membership | undefined, orgMember: boolean): Decision {
-  if (membership || (orgMember && space.kind === 'shared' && space.visibility === 'open')) return null;
+/**
+ * Browsing never grants acting rights, and never opens a DM (spec §5,
+ * 2026-09-22). `browses` is "an active org member and not a guest" (spec §4
+ * Guests, 2026-12-10): a guest reads the spaces they are in and no others.
+ */
+export function canReadSpace(space: Space, membership: Membership | undefined, browses: boolean): Decision {
+  if (membership || (browses && space.kind === 'shared' && space.visibility === 'open')) return null;
   return { code: 'forbidden', message: 'you are not a member of this space' };
 }
 
 export function canJoinSpace(space: Space): Decision {
   if (space.kind === 'shared' && space.visibility === 'open') return null;
   return { code: 'forbidden', message: 'only shared open spaces can be self-joined' };
+}
+
+// --- guests (spec §4 Guests, built 2026-12-10) --------------------------------
+// A guest is in the spaces they were invited to and nowhere else. Inside a
+// space they write as anyone does (the content plane is role-flat); what they
+// lose is every way to see or grow the org around it.
+
+/** Whether the actor sees the org beyond their own spaces: open spaces, the whole roster. */
+export function browsesOrg(actor: Member | undefined): boolean {
+  return !!actor && actor.deactivatedAt === undefined && actor.removedAt === undefined && actor.guest !== true;
+}
+
+/** A guest joins a space when someone in it adds them, never on their own. */
+export function canSelfJoin(actor: Member): Decision {
+  if (!actor.guest) return null;
+  return { code: 'forbidden', message: 'a guest joins a space by invitation: ask someone in it to add you' };
+}
+
+/** Making a space grows the org, and bills its creator for the space's agent. */
+export function canCreateSpace(actor: Member | undefined): Decision {
+  if (!actor?.guest) return null;
+  return { code: 'forbidden', message: 'a guest can’t create spaces' };
+}
+
+/** Who is in a space is its members' to decide, not a guest's: a guest can leave, and add nobody. */
+export function canAddMembers(actor: Member | undefined): Decision {
+  if (!actor?.guest) return null;
+  return { code: 'forbidden', message: 'a guest can’t add people to a space' };
+}
+
+/**
+ * Putting a guest in a space, Slack's rule (Arjun, 2026-12-18: "just make it
+ * match"): any member of a private space may add a guest to it, and only an
+ * admin puts one in an open space. An open space is the team's, a private one
+ * its members'. Anyone who is not a guest is added as before.
+ */
+export function canAddToSpace(actor: Member | undefined, space: Space, target: Member): Decision {
+  if (!target.guest || space.visibility !== 'open' || actor?.role === 'admin') return null;
+  return { code: 'forbidden', message: `${target.displayName} is a guest: only an admin can add a guest to an open space` };
+}
+
+/** The chart shows the whole org's people and teams. */
+export function canUseChart(actor: Member | undefined): Decision {
+  if (!actor?.guest) return null;
+  return { code: 'forbidden', message: 'the org chart isn’t open to guests' };
+}
+
+/** Inviting a guest is an admin's act (spec §4 Invites, 2026-09-22), and names the spaces: a guest has no others. */
+export function canInviteGuest(actor: Member, spaces: number): Decision {
+  if (actor.role !== 'admin') return { code: 'forbidden', message: 'only an admin can invite a guest' };
+  if (spaces === 0) return { code: 'invalid_request', message: 'a guest invite lists at least one space: a guest is only in the spaces they are invited to' };
+  return null;
+}
+
+/**
+ * Turning a person into a guest or a full member: an admin act on an active
+ * person. An admin is demoted first, deliberately, so the org never has a
+ * guest who administers it; an agent is its owner's and never a guest.
+ */
+export function canSetGuest(actor: Member, target: Member, guest: boolean): Decision {
+  if (actor.role !== 'admin') return { code: 'forbidden', message: 'only an admin can change who is a guest' };
+  if (target.removedAt !== undefined || target.deactivatedAt !== undefined) {
+    return { code: 'invalid_request', message: `${target.displayName} is no longer in the org` };
+  }
+  if (!guest) return null;
+  if (target.kind === 'agent') return { code: 'invalid_request', message: 'an agent can’t be a guest' };
+  if (target.role === 'admin') return { code: 'invalid_request', message: `${target.displayName} is an admin: make them a member first` };
+  return null;
 }
 
 /**
@@ -168,10 +240,11 @@ export function canRemoveConnectionMember(target: Member | undefined): Decision 
 /**
  * A space's own agent leaves its space only through the space's switch (spec
  * §8 The space agent, 2026-12-02): removed or deleted any other way, the
- * space would still name an agent that is gone.
+ * space would still name an agent that is gone. In any other space it is a
+ * visitor, removed as any member is (2026-12-19).
  */
-export function canRemoveSpaceAgent(target: Member | undefined): Decision {
-  if (!isSpaceAgent(target)) return null;
+export function canRemoveSpaceAgent(target: Member | undefined, space: Pick<Space, 'agentId'>): Decision {
+  if (!isSpaceAgent(target) || space.agentId !== target!.id) return null;
   return { code: 'invalid_request', message: `${target!.displayName} is this space’s own agent: turn it off in the space’s settings` };
 }
 
@@ -210,7 +283,8 @@ export function canSetSpaceVisibility(actor: Member, space: Space): Decision {
 export function canRemoveFromOrg(actor: Member, target: Member): Decision {
   if (actor.role !== 'admin') return { code: 'forbidden', message: 'only an admin can remove someone from the org' };
   if (target.id === actor.id) return { code: 'invalid_request', message: 'you can’t remove yourself from the org' };
-  if (isSpaceAgent(target)) return canRemoveSpaceAgent(target);
+  // Out of the org is out of its own space too, which only the space's switch does.
+  if (isSpaceAgent(target)) return canRemoveSpaceAgent(target, { agentId: target.id });
   if (target.agentConnection === BUILT_IN_CONNECTION) return { code: 'invalid_request', message: `${target.displayName} is built into the org and can’t be removed` };
   return canRemoveConnectionMember(target);
 }
@@ -237,6 +311,8 @@ export function canSetDefaultSpace(actor: Member, space: Space, isDefault: boole
 export function canSetRole(actor: Member, target: Member, role: MemberRole): Decision {
   if (actor.role !== 'admin') return { code: 'forbidden', message: 'only an admin can change who is an admin' };
   if (target.kind === 'agent' && role === 'admin') return { code: 'invalid_request', message: 'an agent can’t be an admin' };
+  // A guest is outside the team (spec §4 Guests, 2026-12-10): made a full member first, deliberately.
+  if (target.guest && role === 'admin') return { code: 'invalid_request', message: `${target.displayName} is a guest: make them a full member first` };
   if (target.removedAt !== undefined || target.deactivatedAt !== undefined) {
     return { code: 'invalid_request', message: `${target.displayName} is no longer in the org` };
   }
@@ -251,6 +327,8 @@ export function canSetOrgSettings(actor: Member): Decision {
 
 /** Creating an invite, under the org's policy (spec §4 Invites, built 2026-10-19). */
 export function canInvite(actor: Member, policy: InvitePolicy): Decision {
+  // Whatever the policy, a guest brings nobody in (spec §4 Guests, 2026-12-10).
+  if (actor.guest) return { code: 'forbidden', message: 'a guest can’t invite people to this org' };
   if (policy === 'members' || actor.role === 'admin') return null;
   return { code: 'forbidden', message: 'only admins can invite people to this org' };
 }
@@ -263,6 +341,50 @@ export function canInvite(actor: Member, policy: InvitePolicy): Decision {
  */
 export function canListOnInvite(space: Space, membership: Membership | undefined): Decision {
   return canChangeMembership(space, 'invite') ?? canAccessSpace(space, membership);
+}
+
+// --- spaces that report to spaces (spec §5 Spaces that report to spaces, 2026-12-18) ---
+
+/**
+ * Who says which space a space reports to: a person who is an org admin and
+ * a member of both (2026-12-18). It puts the reporting space's own agent in
+ * the space reported to, to read it, and an admin already decides whether a space has an agent at
+ * all (canSetSpaceAgent); being in both, they open nothing they cannot read
+ * themselves. Clearing asks for the reporting space alone, since the admin
+ * may have left the other. `target` is the space to report to, absent when
+ * clearing.
+ */
+export function canSetReportsTo(
+  actor: Member | undefined,
+  space: Space,
+  target?: { space: Space; membership: Membership | undefined },
+): Decision {
+  if (space.kind === 'direct') return { code: 'invalid_request', message: 'a direct message reports to no space' };
+  if (actor?.kind !== 'human' || actor.role !== 'admin') return { code: 'forbidden', message: 'only an org admin can say which space a space reports to' };
+  if (!target) return null;
+  if (space.archived) return { code: 'invalid_request', message: 'this space is archived' };
+  if (target.space.id === space.id) return { code: 'invalid_request', message: 'a space does not report to itself' };
+  if (target.space.kind === 'direct') return { code: 'invalid_request', message: 'a space reports to a shared space, not a direct message' };
+  if (target.space.archived) return { code: 'invalid_request', message: `${target.space.name} is archived` };
+  if (!target.membership) return { code: 'forbidden', message: 'you are not a member of the space to report to: an admin in both spaces sets this' };
+  return null;
+}
+
+/**
+ * The agent a space's reports go to, when one is picked (2026-12-18, Arjun:
+ * "optionally an agent within the channel to report to"): a member of the
+ * space reported to that anyone there can ask. Not a personal agent, which
+ * answers only its owner; not a connection, which takes no requests; not a
+ * visitor, which is there to report; and not the reporting space's own agent.
+ */
+export function canBeReportedTo(agent: Member | undefined, agentId: string, membership: Membership | undefined, reporting: Pick<Space, 'agentId'>): Decision {
+  if (!agent || agent.removedAt || agent.deactivatedAt) return { code: 'invalid_request', message: `no member ${agentId} in this org` };
+  if (agent.kind !== 'agent') return { code: 'invalid_request', message: `${agent.displayName} is a person: a space reports to an agent` };
+  if (agent.personal === true) return { code: 'invalid_request', message: `${agent.displayName} is a personal agent: it answers only its owner` };
+  if (isConnectionMember(agent)) return { code: 'invalid_request', message: `${agent.displayName} is a connection: it only posts updates` };
+  if (agent.id === reporting.agentId) return { code: 'invalid_request', message: `${agent.displayName} is this space’s own agent: it reports, it is not reported to` };
+  if (!membership || membership.visitingFrom !== undefined) return { code: 'invalid_request', message: `${agent.displayName} is not a member of the space to report to` };
+  return null;
 }
 
 /**
@@ -321,14 +443,20 @@ export function canSignIn(member: Member): Decision {
   return null;
 }
 
-/** Nobody adds, or opens a DM with, a deactivated or removed member (2026-10-13, 2026-10-19). */
-export function canReachMember(member: Member): Decision {
+/**
+ * Nobody adds, or opens a DM with, a deactivated or removed member
+ * (2026-10-13, 2026-10-19). `how` says which: a space's own agent can be
+ * added to another shared space, where it is a visitor (2026-12-19), and
+ * still takes no DM.
+ */
+export function canReachMember(member: Member, how: 'add' | 'direct' = 'direct'): Decision {
   if (member.deactivatedAt !== undefined) return { code: 'invalid_request', message: `${member.displayName} has deleted their account` };
   if (member.removedAt !== undefined) return { code: 'invalid_request', message: `${member.displayName} is no longer in this org` };
   // A space connection's member posts in the one space its app was connected to (spec §8 Space connections, 2026-11-28).
   if (isConnectionMember(member)) return { code: 'invalid_request', message: `${member.displayName} is a connection: it only posts updates in its own space` };
-  // A space's own agent works in its space, on its context, billed for it (spec §8 The space agent, 2026-12-02): no DM, no other space.
-  if (isSpaceAgent(member)) return { code: 'invalid_request', message: `${member.displayName} is a space’s own agent: it works only in its space` };
+  // A space's own agent works on its space's context, billed for it (spec §8 The space agent, 2026-12-02): no DM. Since 2026-12-19 it may be
+  // added to another space (Arjun: "you should be able to do both"), where it is a visitor (spec §5 Spaces that report to spaces).
+  if (how === 'direct' && isSpaceAgent(member)) return { code: 'invalid_request', message: `${member.displayName} is a space’s own agent: mention it in a space it is in` };
   return null;
 }
 
@@ -352,6 +480,8 @@ export function canEditProfile(actor: Member): Decision {
 
 /** Any person may add an agent and becomes its owner. An agent may not: one agent minting others escapes every owner. */
 export function canAddAgent(actor: Member): Decision {
+  // An agent is an org member anyone can reach; a guest adds none (spec §4 Guests, 2026-12-10).
+  if (actor.guest) return { code: 'forbidden', message: 'a guest can’t add agents' };
   if (actor.kind === 'human') return null;
   return { code: 'forbidden', message: 'only a person can add an agent' };
 }
@@ -633,7 +763,8 @@ export const AGENT_HOP_LIMIT = 20;
 export function invocationRefusal(
   sharesSharedSpace: boolean,
   depth: number,
-  invoked: { agent: Member; authorId: string },
+  /** `homeOnly`: the name of the agent's own space, when the agent answers only its people outside it and the author is not one (homeOnlyFor). */
+  invoked: { agent: Member; authorId: string; homeOnly?: string | undefined },
 ): InvocationRefusal | null {
   // A space connection's member only posts what its app sends (spec §8 Space connections, 2026-11-28): nothing answers a mention of it.
   if (isConnectionMember(invoked.agent)) {
@@ -641,6 +772,10 @@ export function invocationRefusal(
   }
   if (invoked.agent.personal === true && invoked.agent.ownerId !== invoked.authorId) {
     return { reason: 'not_permitted', message: `${invoked.agent.displayName} is a personal agent: only its owner can ask it for something.` };
+  }
+  // A space's own agent that keeps to its people outside its space (2026-12-19, Space.agentHomeOnly): it bills to whoever turned it on.
+  if (invoked.homeOnly !== undefined) {
+    return { reason: 'not_permitted', message: `${invoked.agent.displayName} is the agent of ${invoked.homeOnly}: here only its owner and the members of ${invoked.homeOnly} can ask it for something.` };
   }
   if (!sharesSharedSpace) {
     return { reason: 'not_permitted', message: 'You need to share a space with this agent to ask it for something.' };

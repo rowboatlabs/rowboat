@@ -13,10 +13,11 @@ describe('what a Rowboat cloud agent runs on', () => {
     expect(ways('codex', true)).toEqual(['chatgpt', 'key']);
   });
 
-  it('offers Hermes Rowboat credits or the trial, then its own key', () => {
-    expect(fundingChoices('hermes', true)[0]!.title).toBe('Rowboat credits');
-    expect(fundingChoices('hermes', false)[0]!.title).toBe('Free trial credit');
-    expect(ways('hermes', true)).toEqual(['default', 'key']);
+  it('offers Hermes its owner’s ChatGPT plan (2026-12-22), Rowboat credits or the trial, then its own key', () => {
+    expect(fundingChoices('hermes', true)[0]!.title).toBe('My ChatGPT subscription');
+    expect(fundingChoices('hermes', true)[1]!.title).toBe('Rowboat credits');
+    expect(fundingChoices('hermes', false)[1]!.title).toBe('Free trial credit');
+    expect(ways('hermes', true)).toEqual(['chatgpt', 'default', 'key']);
   });
 
   it('runs Claude Code only on an Anthropic key, picked for you', () => {
@@ -56,7 +57,7 @@ describe('New agent’s list', () => {
   it('lists each agent with the places it runs, Rowboat cloud first where the server creates agents', () => {
     const list = newAgentChoices(['hermes', 'claude-code', 'codex']);
     const places = Object.fromEntries(list.map((c) => [c.kind, c.places.map((p) => p.label)]));
-    expect(list.map((c) => c.kind)).toEqual(['hermes', 'claude-code', 'codex', 'openclaw', 'cursor', 'opencode', 'pi', 'muse-code', 'custom']);
+    expect(list.map((c) => c.kind)).toEqual(['hermes', 'claude-code', 'codex', 'muse', 'openclaw', 'cursor', 'opencode', 'pi', 'muse-code', 'custom']);
     expect(places.hermes).toEqual(['Rowboat cloud', 'Your own server', 'Agent37', 'Maritime']);
     expect(places['claude-code']).toEqual(['Rowboat cloud', 'Replicas', 'Maritime', 'Conductor']);
     expect(places.codex).toEqual(['Rowboat cloud', 'Replicas', 'Maritime']);

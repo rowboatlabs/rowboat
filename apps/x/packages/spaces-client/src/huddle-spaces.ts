@@ -2,7 +2,7 @@ import type { Invocation, Message } from '@rowboat/spaces-protocol';
 import type { SpacesClient } from './client.js';
 
 // What a huddle needs of the org outside the talker's tools (2026-12-12): post
-// the hand-off, ask the agent in a DM, and read its answer. The desktop reaches
+// the hand-off, ask the agent (in the huddle's thread, or a DM), and read its answer. The desktop reaches
 // its org through IPC and the phone through its own SpacesClient, so the shared
 // huddle code takes this, and each app hands it one (the phone: huddleSpacesOf).
 

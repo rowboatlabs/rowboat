@@ -16,12 +16,30 @@ export const LAST_SPACE_STORAGE_KEY = 'x:last-space'
  * (2026-11-05, every thread you are in, sessions among them), My tasks
  * (2026-12-01, "pods, org charts and tasks": the tasks that are yours to do
  * or to review, in every space), and the org chart (2026-12-01: the pods,
- * and the positions people and agents hold in them).
+ * and the positions people and agents hold in them). `calendar`
+ * (2026-12-19, "common cal and tasks": one calendar of every space you are
+ * in) and `tasks` are tabs of the Activity page since then.
  */
-export type OrgView = 'activity' | 'browse' | 'agents' | 'threads' | 'tasks' | 'chart'
+export type OrgView = 'activity' | 'browse' | 'agents' | 'threads' | 'tasks' | 'calendar' | 'chart'
 
 export function isOrgView(value: unknown): value is OrgView {
-    return value === 'activity' || value === 'browse' || value === 'agents' || value === 'threads' || value === 'tasks' || value === 'chart'
+    return value === 'activity' || value === 'browse' || value === 'agents' || value === 'threads' || value === 'tasks' || value === 'calendar' || value === 'chart'
+}
+
+/**
+ * The Activity page's tabs (2026-12-19, Arjun in rowboat, "common cal and
+ * tasks": "to the common Activity in the side bar can you add a common
+ * calendar and tasks view as well… tabs inside activity"): Messages, the
+ * conversations you are in, then one calendar and one task list across every
+ * space. Each is an org view of its own, so Back, a link and a restored
+ * location land on the tab that was open.
+ */
+export type ActivitySection = 'activity' | 'calendar' | 'tasks'
+
+/** The tab of the Activity page an org view shows, or null when it is another page. `threads` was the Threads page, now rows of Messages. */
+export function activitySectionOf(view: OrgView | undefined): ActivitySection | null {
+    if (view === 'activity' || view === 'threads') return 'activity'
+    return view === 'calendar' || view === 'tasks' ? view : null
 }
 
 export type SpaceLocation = {

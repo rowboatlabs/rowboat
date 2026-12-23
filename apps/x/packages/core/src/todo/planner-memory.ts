@@ -5,6 +5,7 @@ import { WorkDir } from '../config/config.js';
 import { withFileLock } from '../knowledge/file-lock.js';
 import { PrefixLogger } from '@x/shared/dist/prefix-logger.js';
 import { normalizeKey } from './fileops.js';
+import { splitTodoSource } from '@x/shared/dist/todo.js';
 
 const log = new PrefixLogger('Todo:PlannerMemory');
 
@@ -69,6 +70,8 @@ async function readFeedback(): Promise<PlannerFeedback> {
 }
 
 export async function recordPlannerSignal(kind: PlannerSignalKind, itemText: string): Promise<void> {
+    // A suggestion's source token is where it came from, not what it says (sprint T6).
+    itemText = splitTodoSource(itemText).text;
     await withFileLock(FEEDBACK_PATH, async () => {
         const feedback = await readFeedback();
         feedback.signals.push({ kind, itemText, key: normalizeKey(itemText), at: new Date().toISOString() });
@@ -129,12 +132,14 @@ async function writeSuggestions(texts: string[]): Promise<void> {
 export async function addSuggestions(texts: string[]): Promise<string[]> {
     return withFileLock(SUGGESTIONS_PATH, async () => {
         const current = await listSuggestions();
-        const have = new Set(current.map(normalizeKey));
+        // A source token is not part of what a suggestion says (sprint T6).
+        const sayKey = (t: string) => normalizeKey(splitTodoSource(t).text);
+        const have = new Set(current.map(sayKey));
         const added: string[] = [];
         for (const raw of texts) {
             const text = raw.replace(/\s+/g, ' ').trim();
-            if (!text || have.has(normalizeKey(text))) continue;
-            have.add(normalizeKey(text));
+            if (!text || have.has(sayKey(text))) continue;
+            have.add(sayKey(text));
             current.push(text);
             added.push(text);
         }

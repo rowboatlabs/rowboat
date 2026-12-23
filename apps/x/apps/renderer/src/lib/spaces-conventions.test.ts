@@ -121,6 +121,13 @@ describe('stream helpers', () => {
         expect(isContinuation(b, c)).toBe(false)
         expect(isContinuation(a, viaAgent)).toBe(false)
     })
+    it('starts a new run after a message with replies or a session root', () => {
+        const threaded = msg({ id: 'a', replyCount: 6 })
+        const next = msg({ id: 'b', postedAt: '2026-08-19T10:24:00Z' })
+        expect(isContinuation(threaded, next)).toBe(false)
+        const session = msg({ id: 's', session: { title: 'shifting sidebar' } })
+        expect(isContinuation(session, next)).toBe(false)
+    })
     it('never groups live messages under an imported Slack author', () => {
         const live = msg({ id: 'live' })
         const imported = msg({ id: 'imported', author: { ...live.author, slack: { workspace: 'team.slack.com', channelId: 'C1', userId: 'U1', name: 'Alex', timestamp: '1.000001' } } })

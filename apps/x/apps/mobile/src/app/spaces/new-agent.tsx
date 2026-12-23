@@ -35,6 +35,7 @@ type Funding = agentOnboarding.Funding;
 type PendingKey = agentOnboarding.PendingKey;
 type KeyProvider = Exclude<LlmProvider, 'chatgpt'>;
 
+const MUSE_MARK = require('@/assets/images/agents/muse.png');
 const MONO = Platform.select({ ios: 'Menlo', default: 'monospace' });
 
 export default function NewAgentScreen() {
@@ -59,7 +60,8 @@ function KindMark({ kind }: { kind: string }) {
   if (!logo) {
     return (
       <View style={{ width: 32, height: 32, borderRadius: 8, borderCurve: 'continuous', alignItems: 'center', justifyContent: 'center', backgroundColor: colors.secondaryBackground }}>
-        <Image source={kindIcon(kind)} style={{ width: 16, height: 16 }} tintColor={colors.secondaryLabel} />
+        {/* Muse's own mark (2026-12-22, #1854): as a coding agent's </> it read as Muse Code's twin. */}
+        {kind === 'muse' ? <Image source={MUSE_MARK} style={{ width: 17, height: 17 }} accessibilityIgnoresInvertColors /> : <Image source={kindIcon(kind)} style={{ width: 16, height: 16 }} tintColor={colors.secondaryLabel} />}
       </View>
     );
   }
@@ -704,7 +706,7 @@ function ChatGptSignIn({ agentId, name, onSignedIn }: { agentId: string; name: s
   }
 
   return (
-    <Group label="Sign in with ChatGPT" footer={`Rather use an OpenAI API key? Add it from the desktop app. ${name} switches to your plan on its own once you finish.`}>
+    <Group label="Sign in with ChatGPT" footer={`Rather use an API key? Add it from the desktop app. ${name} switches to your plan on its own once you finish.`}>
       <View style={{ alignItems: 'center', gap: 10, paddingVertical: 18, paddingHorizontal: 14 }}>
         <Text style={{ ...type.caption, color: colors.secondaryLabel }}>Enter this code on the ChatGPT page</Text>
         <Text selectable accessibilityLabel={`Sign-in code ${device.code.split('').join(' ')}`} style={{ fontFamily: MONO, fontSize: 28, fontWeight: '600', letterSpacing: 4, color: colors.label }}>

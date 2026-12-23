@@ -13,13 +13,13 @@ import { useColors } from '@/theme/colors';
 // A first huddle's intro (2026-12-14, huddle onboarding): two steps in a sheet before the start
 // screen, shown once (lib/huddle/intro.ts). More picture than words. The copy is v1's truth
 // (docs/huddles.md): one person talking live with one agent, which answers and looks things up
-// while they talk; tasks agreed in the call, approved by the person, then posted to the space for
-// the agent to work through. Finishing or skipping goes on to the start screen, which makes its call
+// while they talk; a thread or a task asked for in the call is started in the space right away
+// (2026-12-19: nothing is approved after the call any more). Finishing or skipping goes on to the start screen, which makes its call
 // ahead when it appears (#1658), so nothing connects while this shows.
 
 const STEPS = [
   { title: 'Talk it through in real time', caption: 'Talk live with an agent. It listens, answers, and looks things up while you talk.' },
-  { title: 'From conversation to action', caption: 'Agree on tasks as you talk. Approve them, and the agent gets to work.' },
+  { title: 'From conversation to action', caption: 'Ask for a thread or a task as you talk. It’s started in the space right away.' },
 ] as const;
 
 export default function HuddleIntroScreen() {

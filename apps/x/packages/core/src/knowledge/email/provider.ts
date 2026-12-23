@@ -28,13 +28,24 @@ export interface SendReplyOptions {
      */
     inReplyTo?: string;
     references?: string;
+    /**
+     * Message-ID the outbox gives a send (2026-12-19), so a retry after a
+     * timeout can ask the mailbox whether the first try went (findSentMessage).
+     */
+    clientMessageId?: string;
     /** Files to attach. contentBase64 is the raw (unwrapped) base64 of the file bytes. */
     attachments?: Array<{ filename: string; mimeType: string; contentBase64: string }>;
 }
 
 export interface SendReplyResult {
     messageId?: string;
+    /** The thread the message went into, new or not (follow-up reminders key on it). */
+    threadId?: string;
     error?: string;
+    /** HTTP status of a failed send, when there was one (send-errors.ts sorts these). */
+    errorStatus?: number;
+    /** Network error code of a failed send (ENOTFOUND, ECONNRESET, …). */
+    errorCode?: string;
 }
 
 export interface SaveDraftOptions extends Omit<SendReplyOptions, 'to'> {
@@ -84,6 +95,11 @@ export interface EmailProvider {
     /** Wake the provider's background sync loop for an immediate pass. */
     triggerSync(): void;
     sendThreadReply(opts: SendReplyOptions): Promise<SendReplyResult>;
+    /**
+     * Whether a message with this Message-ID is in Sent: true or false, or null
+     * when the mailbox can't say (offline, or the provider can't look it up).
+     */
+    findSentMessage?(clientMessageId: string): Promise<boolean | null>;
     saveThreadDraft(opts: SaveDraftOptions): Promise<SaveDraftResult>;
     deleteThreadDraft(draftId: string): Promise<{ ok: boolean; error?: string }>;
     listDraftThreads(): Promise<{ threads: EmailThreadSnapshot[]; error?: string }>;

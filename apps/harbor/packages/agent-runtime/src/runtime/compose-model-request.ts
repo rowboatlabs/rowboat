@@ -9,6 +9,7 @@ import {
     requestMessagesFor,
 } from "../turns.js";
 import type { IContextResolver } from "./context-resolver.js";
+import { canReadToolResults, capToolResults } from "./tool-results.js";
 
 // The exact provider payload for one model call, rebuilt deterministically
 // from durable state (turn-runtime-design.md §8.3):
@@ -16,7 +17,10 @@ import type { IContextResolver } from "./context-resolver.js";
 //     (their single canonical copy in turn_created); tools_extended events
 //     add descriptors for the calls requested after them,
 //   - messages are the cross-turn prefix plus every request's reference list
-//     resolved against the turn's own events, encoded to wire form.
+//     resolved against the turn's own events, encoded to wire form. A tool
+//     result over the cap is sent as its head and tail when the agent has
+//     read_tool_result to read the rest (tool-results.ts, 2026-12-17): a
+//     pure function of the message, so the bytes are the same on every call.
 // This is the SAME code path the loop sends through, so the debug view and
 // the transmitted bytes cannot diverge.
 export interface ComposedModelRequest {
@@ -46,12 +50,15 @@ export function composeModelRequest(
     for (let index = 0; index <= modelCallIndex; index++) {
         structural.push(...requestMessagesFor(state, index));
     }
+    // The snapshot's base tools plus any durable mid-turn extensions
+    // recorded before this call (tools_extended events).
+    const tools = effectiveTools(state, modelCallIndex, agent.tools);
     return {
         systemPrompt: agent.systemPrompt,
-        messages: encode(structural),
-        // The snapshot's base tools plus any durable mid-turn extensions
-        // recorded before this call (tools_extended events).
-        tools: effectiveTools(state, modelCallIndex, agent.tools),
+        messages: encode(
+            canReadToolResults(tools) ? capToolResults(structural) : structural,
+        ),
+        tools,
         parameters: call.request.parameters,
     };
 }

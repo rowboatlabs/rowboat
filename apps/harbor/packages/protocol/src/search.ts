@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { Asset } from './changeset.js';
 import { Attribution, Topic } from './core.js';
-import { MessageId, SpaceId, StreamOffset } from './ids.js';
+import { MemberId, MessageId, SpaceId, StreamOffset } from './ids.js';
 
 // Space search (2026-09-02): one contract, served identically on both faces
 // (GET /v1/spaces/:spaceId/search and the search_space MCP tool). Results come
@@ -85,6 +85,12 @@ export const ThreadSearchHit = z.object({
   /** The root's raw text from its start, for naming an untitled thread; absent when the root was deleted. */
   rootText: z.string().optional(),
   replyCount: z.number().int().nonnegative(),
+  /**
+   * Who is in the thread (2026-12-17, "search2" in rowboat): the root's author,
+   * then the distinct authors of its live replies in first-reply order, as the
+   * root's `replyAuthors`. Absent from servers before it.
+   */
+  participants: z.array(MemberId).optional(),
   /** How many of the thread's messages matched; 0 when only the name did. */
   matches: z.number().int().nonnegative(),
   /** The newest matching message; absent when only the name matched. */

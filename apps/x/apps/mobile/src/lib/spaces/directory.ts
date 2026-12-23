@@ -66,6 +66,17 @@ export function useDirectory(org: string): Directory {
   );
 }
 
+/** Every org's directory at once, for a screen across orgs (Activity's Calendar and Tasks, 2026-12-22, #1777): read one with `.get(org)`. */
+export function useDirectories(): ReadonlyMap<string, Directory> {
+  return useSyncExternalStore(
+    (l) => {
+      listeners.add(l);
+      return () => listeners.delete(l);
+    },
+    () => byOrg,
+  );
+}
+
 /** A tab coming up this soon after another one read the org has what it needs. */
 const FRESH_MS = 60_000;
 

@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
+import { AudioLines } from 'lucide-react'
 import { TextButton } from '@/components/kit/button'
 import { SectionTitle } from '@/components/kit/page'
-import { HuddleOrb } from '@/components/spaces/huddle-orb'
-import type { HuddleCardContent, HuddleQuestion, HuddleRecap } from '@/lib/huddle-message'
+import { HuddleOrb, OrbFace } from '@/components/spaces/huddle-orb'
+import { huddleRecapAgents, type HuddleCardContent, type HuddleQuestion, type HuddleRecap } from '@/lib/huddle-message'
 import { cn } from '@/lib/utils'
 
 // A huddle's own messages as cards (2026-12-01, the design canvas): the
@@ -10,6 +11,7 @@ import { cn } from '@/lib/utils'
 // went on. The text stays underneath (lib/huddle-message.ts).
 
 export function HuddleMessageCard({ card, memberNames, className }: { card: HuddleCardContent; memberNames: Map<string, string>; className?: string }) {
+    if (card.kind === 'started') return <p className={cn('flex items-center gap-1.5 text-base leading-[22px] text-muted-foreground', className)}><AudioLines className="size-4 shrink-0" />Huddle started</p>
     return (
         <div className={cn('mt-2 max-w-[560px] rounded-2xl bg-card px-5 py-4 text-foreground shadow-[inset_0_0_0_1px_var(--border)]', className)}>
             {card.kind === 'recap' ? <Recap recap={card.recap} memberNames={memberNames} /> : <Question question={card.question} memberNames={memberNames} />}
@@ -17,13 +19,19 @@ export function HuddleMessageCard({ card, memberNames, className }: { card: Hudd
     )
 }
 
+/** At most this many of a group's orbs; the title names them all (2026-12-20, Gagan). */
+const MAX_ORBS = 3
+
 function Recap({ recap, memberNames }: { recap: HuddleRecap; memberNames: Map<string, string> }) {
-    // The summary names the agent and nothing else; its orb takes the colour of the member by that name.
-    const id = [...memberNames].find(([, name]) => name === recap.agentName)?.[0] ?? recap.agentName
+    const agents = useMemo(() => huddleRecapAgents(recap.agentName, memberNames), [recap.agentName, memberNames])
     return (
         <>
             <div className="flex items-center gap-2">
-                <HuddleOrb id={id} name={recap.agentName} live={false} className="-my-2 -ml-2.5 w-[60px] shrink-0" />
+                {agents.length > 1 ? (
+                    <span className="mr-1 flex shrink-0 -space-x-2.5" aria-hidden="true">
+                        {agents.slice(0, MAX_ORBS).map((a) => <OrbFace key={a.id} id={a.id} name={a.name} className="size-9 bg-card ring-2 ring-card" />)}
+                    </span>
+                ) : <HuddleOrb id={agents[0]!.id} name={agents[0]!.name} live={false} className="-my-2 -ml-2.5 w-[60px] shrink-0" />}
                 <SectionTitle as="h3" className="break-words">Huddle with {recap.agentName}</SectionTitle>
             </div>
             {recap.sections.length > 0 && (

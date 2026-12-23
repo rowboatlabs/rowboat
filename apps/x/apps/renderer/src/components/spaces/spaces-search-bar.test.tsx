@@ -22,6 +22,12 @@ vi.mock('./atoms', () => ({ MemberAvatar: ({ name }: { name: string }) => <span 
 vi.mock('@/lib/spaces-jump', () => ({ requestJump: vi.fn() }))
 vi.mock('@/lib/spaces-visits', () => ({ spaceVisitedAt: () => null }))
 vi.mock('@/hooks/use-debounce', () => ({ useDebounce: <T,>(v: T) => v }))
+// The reader's threads (the rail's Threads list): set per test.
+let myThreads: spaces.ThreadListing[] = []
+vi.mock('@/lib/spaces-my-threads', () => ({
+    useMyThreads: () => ({ threads: myThreads }),
+    hasUnread: (_orgId: string, t: spaces.ThreadListing) => t.unreadReplies > 0,
+}))
 
 const space = (id: string, name: string, extra: Partial<spaces.Space> = {}) =>
     ({ id, name, createdAt: '2026-11-01T00:00:00.000Z', kind: 'shared', visibility: 'open', archived: false, ...extra }) as spaces.Space
@@ -54,6 +60,7 @@ const invoke = vi.fn(async (_channel: string, _args: Record<string, unknown>): P
 import { serverQueryOf, SpacesSearchBar } from './spaces-search-bar'
 
 beforeEach(() => {
+    myThreads = []
     invoke.mockClear()
     localStorage.clear()
     // jsdom has no layout: the selected row scrolls itself into view.
@@ -126,12 +133,25 @@ describe('SpacesSearchBar', () => {
         ] })
         const input = mount()
         fireEvent.change(input, { target: { value: 'budget' } })
-        // The conversation leads with its name; how many of its messages matched rides beside it.
-        expect(await screen.findByText('4 matches')).toBeTruthy()
+        // The conversation leads with its name; how many of its messages matched, and how long it is, read under it (the Activity row's shape, 2026-12-17).
+        expect(await screen.findByText('4 matches · 6 replies')).toBeTruthy()
         expect(screen.getByText('Planning the offsite')).toBeTruthy()
-        expect(screen.getByText('2 replies')).toBeTruthy()
+        expect(screen.getByText('Name matches · 2 replies')).toBeTruthy()
         fireEvent.click(screen.getByText('Review', { exact: false }))
         expect(onOpen).toHaveBeenCalledWith('S2', { kind: 'thread', rootMessageId: 'r2' })
+        invoke.mockResolvedValue(EMPTY)
+    })
+
+    // Who else is in a thread (2026-12-17, "search2"): its people lead the counts line, less the face the row leads with.
+    it('shows the other people in a thread beside its counts', async () => {
+        const reply = { ...hit('S1', 'm9', 'the budget for Q3'), threadRootId: 'r1' }
+        invoke.mockResolvedValue({ ...EMPTY, threads: [
+            lone(reply, { threadRootId: 'r1', rootText: 'Planning', replyCount: 3, matches: 2, participants: ['me1', 'harsh', 'arjun'] }),
+        ] })
+        const input = mount()
+        fireEvent.change(input, { target: { value: 'budget' } })
+        const people = await screen.findByTitle('Ramnique Singh, Arjun Maheswaran')
+        expect(people).toBeTruthy()
         invoke.mockResolvedValue(EMPTY)
     })
 
@@ -181,6 +201,40 @@ describe('SpacesSearchBar', () => {
         expect(screen.getByText('Recent searches')).toBeTruthy()
         fireEvent.click(screen.getByText('budget'))
         expect((screen.getByRole('textbox', { name: 'Search' }) as HTMLInputElement).value).toBe('budget')
+    })
+
+    it('leads the empty panel with your threads, newest first, and opens one', () => {
+        const listing = (spaceId: string, id: string, body: string, at: string, unreadReplies = 0, title?: string) => ({
+            spaceId, spaceName: 'x', spaceKind: 'shared',
+            root: { id, body, author: { memberId: 'harsh', actingMode: 'direct' } },
+            ...(title ? { topic: { title } } : {}),
+            status: 'idle', unreadReplies, unreadMentions: 0, lastActivityAt: at,
+        }) as unknown as spaces.ThreadListing
+        myThreads = [
+            listing('S1', 'r1', 'older plan', '2026-12-01T00:00:00.000Z'),
+            listing('S2', 'r2', 'ignored first line', '2026-12-18T00:00:00.000Z', 2, 'Launch cut'),
+        ]
+        localStorage.setItem('spaces:recentSearches:org-1', JSON.stringify(['budget']))
+        mount()
+        const headings = screen.getAllByRole('heading').map((h) => h.textContent)
+        expect(headings.indexOf('Recent threads')).toBeLessThan(headings.indexOf('Recent searches'))
+        const rows = screen.getByRole('region', { name: 'Recent threads' }).textContent ?? ''
+        expect(rows.indexOf('Launch cut')).toBeLessThan(rows.indexOf('older plan'))
+        fireEvent.click(screen.getByText('Launch cut'))
+        expect(onOpen).toHaveBeenCalledWith('S2', { kind: 'thread', rootMessageId: 'r2' })
+    })
+
+    it('narrows your threads to the space the bar is scoped to', () => {
+        const listing = (spaceId: string, id: string, body: string) => ({
+            spaceId, spaceName: 'x', spaceKind: 'shared',
+            root: { id, body, author: { memberId: 'harsh', actingMode: 'direct' } },
+            status: 'idle', unreadReplies: 0, unreadMentions: 0, lastActivityAt: '2026-12-01T00:00:00.000Z',
+        }) as unknown as spaces.ThreadListing
+        myThreads = [listing('S1', 'r1', 'in general'), listing('S2', 'r2', 'in design')]
+        const input = mount()
+        fireEvent.keyDown(input, { key: 'Tab' })
+        expect(screen.getByText('in general')).toBeTruthy()
+        expect(screen.queryByText('in design')).toBeNull()
     })
 
     it("offers a half-typed from:'s people from the whole org, and completes on Enter", () => {

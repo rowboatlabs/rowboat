@@ -10,6 +10,8 @@ import cursorLogo from '@/assets/agents/cursor/logo.png'
 import cursorLogoDark from '@/assets/agents/cursor/logo-dark.png'
 import grokLogo from '@/assets/agents/grok/logo.png'
 import grokLogoDark from '@/assets/agents/grok/logo-dark.png'
+import museLogo from '@/assets/agents/muse/logo.png'
+import museLogoDark from '@/assets/agents/muse/logo-dark.png'
 import hermesLogo from '@/assets/agents/hermes/logo.png'
 import hermesLogoDark from '@/assets/agents/hermes/logo-dark.png'
 import openclawLogo from '@/assets/agents/openclaw/logo.png'
@@ -21,6 +23,7 @@ import piLogoDark from '@/assets/agents/pi/logo-dark.png'
 import replicasLogo from '@/assets/agents/replicas/logo.png'
 import replicasLogoDark from '@/assets/agents/replicas/logo-dark.png'
 import { agentChoices as sharedAgentChoices, type AgentChoice } from '@x/shared/dist/agent-onboarding.js'
+import { museSetupMessage, SIGNAL_PLACEHOLDER } from '@x/shared/dist/muse-agent.js'
 
 // What an agent is, how Harbor reaches it, and how you set one up (Harbor spec
 // §4 Agent members and §8 Connectors, 2026-09-30). Harbor stores every agent's
@@ -59,6 +62,8 @@ export const KINDS: Record<string, { label: string; logo?: Logo; bot?: boolean }
     'muse-code': { label: 'Muse Code' },
     // Grok Bot (2026-12-09; its mark 2026-12-16, assets/agents/grok/SOURCE.md).
     grok: { label: 'Grok Bot', logo: { light: grokLogo, dark: grokLogoDark } },
+    // Muse, Meta's personal agent (2026-12-17; its mark 2026-12-21, assets/agents/muse/SOURCE.md).
+    muse: { label: 'Muse', logo: { light: museLogo, dark: museLogoDark } },
     // Integrations (2026-10-03) show the generic mark until their official ones are added.
     posthog: { label: 'PostHog', bot: true },
     cal: { label: 'Cal.com', bot: true },
@@ -181,6 +186,8 @@ export interface SetupContext {
     instance?: string
     /** The owner's direct messages with the agent, when the kind wants a home for unprompted messages. */
     homeChannel?: string
+    /** The public address a Muse checks for work (2026-12-17), when its owner is the one reading. */
+    signalUrl?: string
 }
 
 /** A way to connect an agent: one tile on the Add screen. */
@@ -208,6 +215,11 @@ export interface AgentSetup {
     wantsHomeChannel?: boolean
     /** A bot rather than an agent (KINDS `bot`): offered under Add bot. */
     bot?: boolean
+    /**
+     * Left out of the Agents view's pickers (2026-12-22, Arjun): agents already
+     * set up this way still show and work as before; only adding new ones is gone.
+     */
+    hidden?: boolean
     /**
      * Runs on its owner's own computer (local agents, 2026-10-28): this app is its
      * connector, so there is nothing to connect by hand, it is always personal,
@@ -621,6 +633,38 @@ function grokSetup({ orgUrl, agentKey }: SetupContext): SetupRoute[] {
     ]
 }
 
+// Muse's setup message lives in @x/shared (2026-12-21, #1808) so the phone sends the same one.
+export { museSetupMessage }
+
+function museSetup({ orgUrl, agentKey, signalUrl }: SetupContext): SetupRoute[] {
+    return [
+        {
+            id: 'muse',
+            label: 'Muse',
+            steps: [
+                {
+                    title: 'Send Muse this message',
+                    note: 'In a new Muse chat, and keep that chat: Rowboat’s messages to Muse land there. Muse connects to Rowboat, then sets up its own check for work every 5 seconds.',
+                    code: {
+                        caption: 'Message to Muse',
+                        copyLabel: 'Copy the message',
+                        text: museSetupMessage(orgUrl, signalUrl ?? SIGNAL_PLACEHOLDER),
+                    },
+                },
+                {
+                    title: 'Paste the key where Muse asks',
+                    note: 'Muse asks for it in the connector’s secure field. Never paste it into the chat itself.',
+                    values: [{ label: 'Key', text: agentKey, secret: true }],
+                },
+                {
+                    title: 'Check it on the agent’s page',
+                    note: 'Press Test under Connection. Once Muse answers, the page says Rowboat can reach Muse.',
+                },
+            ],
+        },
+    ]
+}
+
 export const AGENT_SETUPS: readonly AgentSetup[] = [
     {
         id: 'local',
@@ -665,6 +709,7 @@ export const AGENT_SETUPS: readonly AgentSetup[] = [
     },
     {
         id: 'agent37',
+        hidden: true,
         label: 'Agent37',
         description: 'Hermes or OpenClaw on an Agent37 instance, on your Agent37 account',
         logo: { light: agent37Logo, dark: agent37LogoDark },
@@ -682,6 +727,7 @@ export const AGENT_SETUPS: readonly AgentSetup[] = [
     },
     {
         id: 'maritime',
+        hidden: true,
         label: 'Maritime',
         description: 'Hermes, Claude Code or Codex in a Maritime VM, on your Maritime account',
         connection: 'maritime',
@@ -698,6 +744,7 @@ export const AGENT_SETUPS: readonly AgentSetup[] = [
     },
     {
         id: 'conductor',
+        hidden: true,
         label: 'Conductor',
         description: 'Claude Code in a Conductor cloud workspace, on your Conductor account',
         logo: { light: conductorLogo, dark: conductorLogoDark },
@@ -794,6 +841,16 @@ export const AGENT_SETUPS: readonly AgentSetup[] = [
         setup: grokSetup,
     },
     {
+        id: 'muse',
+        label: 'Muse',
+        description: 'Your Muse, checking for work every few seconds; it answers in the thread',
+        logo: { light: museLogo, dark: museLogoDark },
+        connection: 'watch',
+        kinds: ['muse'],
+        defaultName: 'Muse',
+        setup: museSetup,
+    },
+    {
         id: 'custom',
         label: 'Custom',
         description: 'Anything that speaks the agent contract, set up by hand with its key',
@@ -824,5 +881,5 @@ export { ROWBOAT_RUNS_IT, type AgentChoice } from '@x/shared/dist/agent-onboardi
 
 /** The picker's agents, in order, each with the places it runs; an agent with none here is left out. */
 export function agentChoices({ managedKinds, local }: { managedKinds: readonly string[]; local: boolean }): AgentChoice[] {
-    return sharedAgentChoices({ managedKinds, local, setups: AGENT_SETUPS, kindLabel: (kind) => kindInfo(kind).label })
+    return sharedAgentChoices({ managedKinds, local, setups: AGENT_SETUPS.filter((setup) => !setup.hidden), kindLabel: (kind) => kindInfo(kind).label })
 }
