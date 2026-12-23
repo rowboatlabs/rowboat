@@ -8,6 +8,8 @@ import { SpaceDocumentViewer } from './document-viewer'
 import { getViewerType } from '@/lib/file-types'
 import { isTodoListPath } from '@/lib/todo-list'
 import { TodoListView } from './todo-list-view'
+import { SpaceCodeFileView } from './code-file-view'
+import { isCodePath, isTextMime } from '@/lib/code-file'
 import { spaceFileKind, spaceFileKindLabel, spaceFileTitle } from '@/lib/spaces-file-kind'
 import { folderOf, useFilesDetailsOpen } from '@/lib/spaces-files-browse'
 import { FileGlyph } from './file-glyph'
@@ -724,6 +726,8 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
                             asset={asset}
                             onChanged={onChanged}
                         />
+                    ) : asset && isCodePath(path) && (!blob || isTextMime(blob.mime)) ? (
+                        <SpaceCodeFileView orgId={org.id} spaceId={space.id} path={path} content={asset.content} blob={blob} />
                     ) : blob ? (
                         isImageMime(blob.mime) ? (
                             // An image sits on a quiet ground in the middle of the pane, as a viewer shows one (2026-12-21).

@@ -8,6 +8,7 @@ import { openHuddleWindow } from './huddle-window'
 import { inviteOpenPath, rememberJoinClick } from './links'
 import * as orgs from './orgs'
 import { harborSession } from './session'
+import { findInSheet, loadSheet } from './spreadsheet'
 
 // The Spaces channels, served in the tab: the shared table for everything
 // that is one Harbor call, and the few the browser answers its own way. What
@@ -132,6 +133,9 @@ export function webChannelHandlers(emit: (event: spaces.SpacesBusEvent) => void)
             download(blobDownloadUrl(args.orgId, args.spaceId, args.hash, args.suggestedName ?? args.hash.slice(0, 12)))
             return { saved: true }
         },
+        // A sheet parses in the page (2026-12-23); the desktop's core does it there.
+        'spreadsheet:load': loadSheet,
+        'spreadsheet:find': findInSheet,
         'spaces:saveAsset': async (args) => {
             const asset = await orgs.getClient(args.orgId).readAsset(args.spaceId, args.assetId)
             const name = asset.path.split('/').pop() || asset.path

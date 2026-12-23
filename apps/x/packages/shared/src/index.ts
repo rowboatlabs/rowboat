@@ -46,3 +46,4 @@ export * as find from './find.js';
 export * as huddle from './huddle.js';
 export * as huddleTasks from './huddle-tasks.js';
 export { PrefixLogger };
+export * as spreadsheetWindow from './spreadsheet-window.js';
