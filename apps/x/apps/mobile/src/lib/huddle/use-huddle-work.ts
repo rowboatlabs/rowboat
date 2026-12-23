@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react';
 import type { HuddleLine, HuddleTeamMember, HuddleToolEvent, HuddleTurnRequest } from '@x/shared/dist/huddle.js';
+import type { HuddleThread } from '@x/spaces-client/dist/huddle-thread.js';
 import { postHuddleQuestion, stopHuddleQuestion, waitForHuddleAnswer, type HuddleQuestionThread } from '@x/spaces-client/dist/huddle-ask.js';
 import type { HuddleAnswer } from '@x/spaces-client/dist/huddle-live-tasks.js';
 import type { HuddleSpaces } from '@x/spaces-client/dist/huddle-spaces.js';
@@ -25,6 +26,8 @@ export type HuddleCheck = { id: string; question: string; agent: Agent; askedAt:
 export function useHuddleWork(input: {
   spaces: HuddleSpaces;
   spaceId: string;
+  /** The huddle's card (2026-12-23, Gagan: everything "under a single huddle card"): questions reply under it. */
+  card?: HuddleThread;
   agent: Agent;
   /** The manager's team, or a group's agents: questions go to the agent each names. */
   team?: readonly HuddleTeamMember[];
@@ -91,7 +94,10 @@ export function useHuddleWork(input: {
     const signal = check.stop.signal;
     // One thread for the whole huddle, so one agent session (2026-11-25): in the call's Space, the same
     // thread for every agent asked (2026-12-20).
-    const prior = threadsRef.current.get('') ?? null;
+    const card = input.card;
+    const prior = card
+      ? card.root().then((rootMessageId) => ({ spaceId: card.spaceId, rootMessageId }))
+      : threadsRef.current.get('') ?? null;
     const posted = (async () => {
       const thread = (await prior?.catch(() => undefined)) ?? undefined;
       if (signal.aborted) throw new Error('Stopped');

@@ -7,14 +7,14 @@ import { callState, huddleTools, teamMember } from './huddle-tools.js';
 const NOW = Date.parse('2026-11-30T12:00:00Z');
 const msg = (id: string, offset: number, author: string, body: string, extra: object = {}) => ({ id, offset, author: { memberId: author }, body, postedAt: '2026-11-30T11:30:00Z', ...extra });
 
-function setup(opts: { lines?: HuddleLine[]; checks?: Array<{ id: string; question: string; seconds: number }>; done?: HuddleTurnRequest['done']; client?: Record<string, unknown>; team?: HuddleTeamMember[]; focus?: string } = {}) {
+function setup(opts: { lines?: HuddleLine[]; checks?: Array<{ id: string; question: string; seconds: number }>; done?: HuddleTurnRequest['done']; client?: Record<string, unknown>; team?: HuddleTeamMember[]; focus?: string; card?: string } = {}) {
   const events: Array<Record<string, unknown>> = [];
   const lines = opts.lines ?? [
     { who: 'agent', text: 'Last time Arjun flagged that people are not showing up in DMs.' },
     { who: 'you', text: 'That is resolved. Can you make the settings page scroll, and yes, look at the icons.' },
   ];
   const tools = huddleTools({
-    input: { agentName: 'Atlas', briefing: '', lines, where: { orgId: 'O', spaceId: 'S', agentId: 'A' }, checks: opts.checks, ...(opts.done ? { done: opts.done } : {}), ...(opts.team ? { team: opts.team } : {}), ...(opts.focus ? { focus: opts.focus } : {}) },
+    input: { agentName: 'Atlas', briefing: '', lines, where: { orgId: 'O', spaceId: 'S', agentId: 'A', ...(opts.card ? { threadRoot: opts.card } : {}) }, checks: opts.checks, ...(opts.done ? { done: opts.done } : {}), ...(opts.team ? { team: opts.team } : {}), ...(opts.focus ? { focus: opts.focus } : {}) },
     lines,
     client: opts.client === undefined ? undefined : { listMembers: async () => [{ id: 'M', displayName: 'Arjun' }], ...opts.client } as never,
     emit: (e) => events.push(e),
@@ -330,6 +330,25 @@ describe("the space agent's tools (2026-12-10)", () => {
     expect(await run('list_tasks', {})).toBe('{"tasks":[]}');
     expect(callTool).toHaveBeenCalledWith('list_tasks', { spaceId: 'S' }, { agentName: 'Huddle' });
     expect(events).toEqual([{ type: 'lookup', label: 'List tasks' }]);
+  });
+
+  // 2026-12-23, Gagan: everything a call starts in its Space goes under the huddle's card.
+  it('starts threads, tasks and calendar entries under the huddle’s card, and leaves a named place alone', async () => {
+    const lines: HuddleLine[] = [{ who: 'you', text: 'start a thread for the login bug and make a task for the icons and post in the deploy thread' }];
+    const callTool = vi.fn(async (name: string, args: Record<string, unknown>) => ({ text: JSON.stringify(name === 'create_task' ? { task: { title: args['title'], spaceId: 'S' } } : { messageId: 'M9' }), isError: false }));
+    const { run, events } = setup({ lines, card: 'CARD', client: { callTool } });
+    const quote = lines[0]!.text;
+    await run('post_message', { body: 'The login bug', quote: 'start a thread for the login bug' });
+    await run('create_task', { title: 'Fix the icons', quote: 'make a task for the icons' });
+    await run('post_message', { body: 'Deployed', threadRoot: 'DEPLOY', quote });
+    await run('post_message', { body: 'Hi there', spaceId: 'OTHER', quote: 'and post' });
+    expect(callTool.mock.calls.map(([name, args]) => [name, args['threadRoot'], args['spaceId']])).toEqual([
+      ['post_message', 'CARD', 'S'],
+      ['create_task', 'CARD', 'S'],
+      ['post_message', 'DEPLOY', 'S'],
+      ['post_message', undefined, 'OTHER'],
+    ]);
+    expect(events.find((e) => e['type'] === 'did' && (e['item'] as { kind?: string } | undefined)?.kind === 'thread')).toMatchObject({ item: { rootMessageId: 'CARD' } });
   });
 
   // 2026-12-10: searching Discord's tools over and over left no step to answer in.
