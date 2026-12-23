@@ -163,7 +163,7 @@ Full view is the expand button or maximizing the window: past 880 px wide the sa
 **A group** (2026-12-17; a room since 2026-12-20, Gagan: no calling on each agent by name, agents that talk to each other out loud, and "a Google Meet kind of UI"). With two or more agents, the picker's One agent / Group switch lets the person pick two to five of them (their own and channel agents, not the manager) for one call.
 
 - **One turn writes for everyone.** The talker returns a short script, each part opened by its speaker's name (`[mimi] …`), and the call says each in that agent's voice (`roomParts`, `roomVoices` in spaces-client's `huddle-room.ts`). Usually that is one agent in a sentence: the one named, else whose work it is, else the one last talked to. Asked to talk something over, they do it there and then, in four to eight turns, and end by turning to the person. One model speaks for all of them, each from its own briefing; what only the real agent knows still comes through `ask_agent`, and they carry on from the answer.
-- **Always the speech loop above, never GPT-Live.** GPT-Live can't be kept quiet, never says when a turn has ended, puts what it is told in its own words, and the gateway allows two calls a person, so it can't take turns with others. The cost is its more natural voice.
+- **The speech loop above, not GPT-Live**, outside the prototype below ([A group on GPT-Live](#a-group-on-gpt-live)). GPT-Live can't be kept quiet, never says when a turn has ended, puts what it is told in its own words, and the gateway allows two calls a person, so it can't take turns with others. The cost is its more natural voice.
 - **The transcript is what was heard.** A line goes in as it starts to sound, with who said it (`HuddleLine.speaker`), so cutting in on a long exchange leaves nothing in it that wasn't said. Echo is judged against what is sounding about then, not the whole exchange.
 - **On screen** everyone is a tile, the person too, with their own photo and a ring that moves with their voice; whoever is talking is lit, and an agent with a question out says it is checking. Tapping a tile makes that agent the one talked to next (`focus`), who also gets a question that names no one.
 - **The summary's card** shows the orbs of up to three of the agents, found by the names in its text (`huddleRecapAgents`), and names them all.
@@ -211,6 +211,17 @@ First checks against the API (2026-12-02, synthesized speech, quiet-room noise):
 
 Through the gateway (2026-12-02, its `/openai/live` handler run locally on the real OpenAI API, driven by Chromium's WebRTC with a recorded request as the microphone): the offer was answered in 0.6–2.9 s, the request was heard and handed over, the result was spoken ("Got it, 'Fix the Safari login bug' is on the list."), an event outside the allowed five was refused (`event_not_allowed`), hanging up billed OpenAI's 18 s, and dropping the gateway's socket mid-call ended the call within half a second.
 
+
+### A group on GPT-Live
+
+A prototype (2026-12-23, feat/group-huddles-gpt-live, Gagan: the group should have GPT-Live's more natural voice). On in the dev app; in a build, off unless `localStorage.setItem('huddle:groupLive', '1')` is run in the huddle window's console (`'0'` turns it off in dev). On the desktop only, and only for two agents, which is how many calls the gateway allows a person. Any other group, and one whose calls can't start, is on the speech loop.
+
+- **A call per agent** (`lib/huddle-live-room.ts`), each with its own voice and briefing, since a call's voice is fixed when it starts.
+- **One has the floor.** It alone hears the person and is heard. The other is muted at GPT-Live and its microphone track is silent; muting only stops it hearing, so its sound is shut off in the window too, and what it says without the floor is not in the transcript.
+- **Who has it** (`RoomFloor` in spaces-client's `huddle-live-room.ts`): the agent the person names, as soon as the name is heard, so that one hears the rest; else whoever has it. An agent passes it by turning to the other by name in its last sentence, which is how they talk something over and how work that is the other's gets to it. No model picks the speaker. After eight passes with nothing from the person, the one talking turns back to them.
+- **The end of a turn** is the voice quiet for 0.7 s, as GPT-Live doesn't say. An agent named at the end of a sentence heard none of it, so it is asked to answer once the person has been quiet for 1.2 s.
+- **What was missed** is told to an agent as it gets the floor, with who said it. An answer from `ask_agent` is told by the agent it was asked of, at a pause.
+- **Measuring.** Hanging up logs how long after a turn the next voice was heard, for a named agent and for a pass, and how often one talked without the floor.
 
 ## On the phone
 

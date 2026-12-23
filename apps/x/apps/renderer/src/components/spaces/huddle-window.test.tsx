@@ -19,6 +19,12 @@ vi.mock('./huddle-live-call', () => ({
         return null
     },
 }))
+vi.mock('./huddle-live-group', () => ({
+    HuddleLiveGroup: (props: { onUnavailable: (why: string) => void }) => {
+        h.liveGroup = props.onUnavailable
+        return null
+    },
+}))
 vi.mock('@/lib/huddle-live-connection', () => ({
     liveKey: (agentId: string, voice: string) => `${agentId}:${voice}`,
     prestartLive: (key: string) => { h.prestarts.push(key) },
@@ -30,7 +36,7 @@ vi.mock('@/hooks/use-space-invocations', () => ({ noteInvocations: vi.fn() }))
 vi.mock('@/lib/spaces-read-state', () => ({ noteThread: vi.fn() }))
 vi.mock('@/lib/spaces-my-threads', () => ({ refreshMyThreads: vi.fn(async () => {}) }))
 
-const h = vi.hoisted(() => ({ prestarts: [] as string[], drops: 0, live: false, liveCall: null as null | { voice?: string; agentId: string }, voice: true, callSpace: '', group: null as null | string[], hangUp: null as null | ((lines: unknown[], items?: unknown[]) => void), extract: null as null | (() => Promise<unknown>) }))
+const h = vi.hoisted(() => ({ prestarts: [] as string[], drops: 0, live: false, liveCall: null as null | { voice?: string; agentId: string }, voice: true, callSpace: '', group: null as null | string[], liveGroup: null as null | ((why: string) => void), hangUp: null as null | ((lines: unknown[], items?: unknown[]) => void), extract: null as null | (() => Promise<unknown>) }))
 
 import { HuddleWindow } from './huddle-window'
 import { huddleWindowAgents } from '@/lib/huddle-briefing'
@@ -82,6 +88,7 @@ beforeEach(() => {
     h.extract = null
     h.hangUp = null
     h.group = null
+    h.liveGroup = null
     ;(window as unknown as { ipc: unknown }).ipc = { invoke, on: () => () => {} }
     closed.mockClear()
     window.close = closed
@@ -131,6 +138,22 @@ describe('HuddleWindow', () => {
         expect(invoke).toHaveBeenCalledWith('spaces:extractHuddle', { agentName: 'Atlas and Scout', transcript: 'You: Morning. It flickers.\nScout: I have it.' })
         expect(posts).toHaveLength(1)
         expect(posts[0]!.body).toMatch(/^\*\*Huddle with Atlas and Scout\*\*/)
+    })
+
+    // The prototype (2026-12-23): two agents, only once it is turned on, and the speech loop if it can't start.
+    it('runs a group of two on GPT-Live when that is turned on, and on our own voices when it cannot start', async () => {
+        h.live = true
+        localStorage.setItem('huddle:groupLive', '1')
+        vi.spyOn(console, 'warn').mockImplementation(() => {})
+        render(<HuddleWindow />)
+        fireEvent.click(await screen.findByRole('button', { name: 'Group' }))
+        fireEvent.click(screen.getByRole('checkbox', { name: 'Atlas' }))
+        fireEvent.click(screen.getByRole('checkbox', { name: 'Scout' }))
+        await startHuddle()
+        await waitFor(() => expect(h.liveGroup).not.toBeNull())
+        expect(h.group).toBeNull()
+        act(() => h.liveGroup!('busy'))
+        await waitFor(() => expect(h.group).toEqual(['AGENT1', 'AGENT3']))
     })
 
     // GPT-Live's voice (2026-12-02): picked before the call, with a default, kept per agent.

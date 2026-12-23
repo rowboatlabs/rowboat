@@ -25,11 +25,14 @@ export class LiveTranscript {
         return [...this.all]
     }
 
-    /** Adds a piece of one side's words; true when it changed the lines. */
-    add(who: LiveSpeaker, delta: string, startMs: number, endMs: number): boolean {
+    /**
+     * Adds a piece of one side's words; true when it changed the lines. `speaker`: which agent, in a
+     * group (2026-12-23); another one's words are always a new line.
+     */
+    add(who: LiveSpeaker, delta: string, startMs: number, endMs: number, speaker?: { id: string; name: string }): boolean {
         if (!delta) return false
         const open = this.open[who]
-        if (open && this.continues(who, open, startMs)) {
+        if (open && this.all[open.line]!.speaker?.id === speaker?.id && this.continues(who, open, startMs)) {
             const line = this.all[open.line]!
             this.all[open.line] = { ...line, text: line.text + delta }
             open.endMs = Math.max(open.endMs, endMs)
@@ -39,7 +42,7 @@ export class LiveTranscript {
         const text = delta.trimStart()
         if (!text) return false
         this.open[who] = { line: this.all.length, endMs }
-        this.all.push({ who, text })
+        this.all.push({ who, text, ...(speaker ? { speaker } : {}) })
         this.startsAt.push(startMs)
         return true
     }
