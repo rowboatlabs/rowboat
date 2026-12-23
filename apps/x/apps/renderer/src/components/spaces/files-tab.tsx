@@ -1182,6 +1182,7 @@ export function DeleteFolderDialog({ orgId, spaceId, folder, entries, onClose, o
                 if (res.outcome === 'conflict') kept.push(entry.path)
                 else moved += 1
             } catch {
+                // Quiet: a refused delete is counted in kept and said by the toast below.
                 kept.push(entry.path)
             }
         }
