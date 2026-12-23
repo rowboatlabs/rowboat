@@ -38,6 +38,7 @@ import { copySpaceFile, downloadSpaceFile, spaceFileCopyLabel } from '@/lib/spac
 import { readSpaceDraft, writeSpaceDraft, type SpaceDraft } from '@/lib/space-drafts'
 import { MemberAvatar } from '@/components/spaces/atoms'
 import { uploadInputFor } from '@/lib/spaces-upload'
+import { peekSpaceAsset, readSpaceAsset } from '@/lib/space-asset-cache'
 import { EmptyState, LoadingState, PaneFooter, PaneHeader, Spinner } from '@/components/kit/page'
 import { KeyHints } from '@/components/keys'
 import { List, ListRow, ListRowActions, ListRowTarget } from '@/components/kit/list'
@@ -89,7 +90,12 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
 }) {
     const { writable } = useSpaceAccess()
     const draftRef = { orgId: org.id, spaceId: space.id, assetId }
-    const [asset, setAsset] = useState<spaces.ReadAssetResult | null>(null)
+    // A file this session read before paints at once, from that read, while the open reads it again
+    // (2026-12-23). Only the version the listing names counts, so a stale read never shows.
+    const [asset, setAsset] = useState<spaces.ReadAssetResult | null>(() => {
+        const listed = entries.find((e) => e.id === assetId)
+        return listed ? peekSpaceAsset(org.id, space.id, assetId, listed.version) : null
+    })
     const [missing, setMissing] = useState(false)
     // A draft left open on an earlier mount resumes here — the column paints in
     // edit mode, on that text, before the read comes back.
@@ -110,9 +116,14 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
     /** The older version the reader asked to bring back (confirmed in a dialog). */
     const [restoreTarget, setRestoreTarget] = useState<number | null>(null)
 
+    // The first read of an open takes the row's prefetch if one is on its way; every later one
+    // (after a change, an apply, a restore) reads afresh.
+    const opened = useRef<string | null>(null)
     const load = useCallback(async () => {
+        const share = opened.current !== assetId
+        opened.current = assetId
         try {
-            const res = await invokeSpace('spaces:readAsset', { orgId: org.id, spaceId: space.id, assetId })
+            const res = await readSpaceAsset(org.id, space.id, assetId, { share })
             setAsset(res)
             setMissing(false)
         } catch {
@@ -1136,6 +1147,67 @@ export function DeleteAssetDialog({ orgId, spaceId, entry, onClose, onDeleted }:
                     <div className="flex justify-end gap-2">
                         <Button variant="outline" size="sm" disabled={busy} onClick={onClose}>Cancel</Button>
                         <Button variant="destructive" size="sm" disabled={busy} onClick={() => void confirm()}>
+                            {busy ? <Spinner size="xs" className="mr-1" /> : <Trash2 className="size-3 mr-1" />} Move to Trash
+                        </Button>
+                    </div>
+                </div>
+            </DialogContent>
+        </Dialog>
+    )
+}
+
+// A folder is the paths under it, so deleting one moves each of its files to Trash
+// (2026-12-23, Gagan in rowboat: there was no way to delete a folder with files in it).
+// Harbor deletes one file at a time; a file changed meanwhile is left where it is and
+// said, as a single file's delete does.
+export function DeleteFolderDialog({ orgId, spaceId, folder, entries, onClose, onDeleted }: {
+    orgId: string
+    spaceId: string
+    folder: string
+    /** The live files under the folder, at any depth. */
+    entries: spaces.SpacesAssetEntry[]
+    onClose: () => void
+    onDeleted?: () => void
+}) {
+    const [busy, setBusy] = useState(false)
+    const count = entries.length
+    const files = count === 1 ? '1 file' : `${count} files`
+    const confirm = async () => {
+        setBusy(true)
+        let moved = 0
+        const kept: string[] = []
+        for (const entry of entries) {
+            try {
+                const res = await invokeSpace('spaces:deleteAsset', { orgId, spaceId, assetId: entry.id, baseVersion: entry.version })
+                if (res.outcome === 'conflict') kept.push(entry.path)
+                else moved += 1
+            } catch {
+                // Quiet: a refused delete is counted in kept and said by the toast below.
+                kept.push(entry.path)
+            }
+        }
+        setBusy(false)
+        if (kept.length === 0) {
+            toast.success(`Moved ${moved === 1 ? '1 file' : `${moved} files`} to Trash — restorable any time`)
+            onDeleted?.()
+        } else {
+            toast.error(`${kept.length === 1 ? `${kept[0]} wasn't` : `${kept.length} files weren't`} deleted: changed meanwhile or refused. Try again.`)
+        }
+        onClose()
+    }
+    return (
+        <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
+            <DialogContent size="sm">
+                <DialogHeader>
+                    <DialogTitle className="break-words text-base">Move “{folder}” and its {files} to Trash?</DialogTitle>
+                </DialogHeader>
+                <div className="space-y-3">
+                    <p className="text-sm text-muted-foreground">
+                        This removes the folder and everything in it from Space files for everyone. Each file can be restored from Trash.
+                    </p>
+                    <div className="flex justify-end gap-2">
+                        <Button variant="outline" size="sm" disabled={busy} onClick={onClose}>Cancel</Button>
+                        <Button variant="destructive" size="sm" disabled={busy || count === 0} onClick={() => void confirm()}>
                             {busy ? <Spinner size="xs" className="mr-1" /> : <Trash2 className="size-3 mr-1" />} Move to Trash
                         </Button>
                     </div>
