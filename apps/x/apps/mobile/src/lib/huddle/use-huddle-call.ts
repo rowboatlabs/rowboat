@@ -1,3 +1,4 @@
+import { HuddleThread } from '@x/spaces-client/dist/huddle-thread.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { HuddleLine, HuddleTeamMember } from '@x/shared/dist/huddle.js';
 import { liveHistory, liveInstructions, liveOpener, withNames } from '@x/spaces-client/dist/huddle-live.js';
@@ -65,7 +66,8 @@ export type HuddleStatus = 'starting' | 'listening' | 'thinking' | 'speaking';
 export type { HuddleAnswered, HuddleCheckView, HuddleNote };
 /** How the call ended, for the screen: `error` says why when it ended on its own. */
 /** `items`: what the call started in the Space, for the wrap-up (2026-12-21). */
-export type HuddleEnded = { lines: HuddleLine[]; items?: StartedItem[]; error?: string };
+/** `card`: the huddle's one thread in the Space (2026-12-23), whose card becomes the recap. */
+export type HuddleEnded = { lines: HuddleLine[]; items?: StartedItem[]; error?: string; card?: HuddleThread };
 
 type Agent = { id: string; name: string };
 
@@ -87,6 +89,8 @@ export function useHuddleCall(input: {
 }) {
   const { client, getToken, websocketApiUrl, spaceId, agent, briefing, keyterms, team } = input;
   const spaces = useMemo(() => huddleSpacesOf(client), [client]);
+  // The call's one thread in the Space (2026-12-23): posted when first needed, its recap at hang-up.
+  const [card] = useState(() => new HuddleThread(spaces, spaceId, agent));
   const voice = isBuiltInVoice(input.voice) ? input.voice : DEFAULT_VOICE;
   const managed = !!team && team.length > 0;
   const instructions = useMemo(() => liveInstructions(agent.name, briefing, keyterms, managed), [agent.name, briefing, keyterms, managed]);
@@ -174,7 +178,7 @@ export function useHuddleCall(input: {
 
   // The questions out, what the call did in the Space and what it started (use-huddle-work.ts).
   const work = useHuddleWork({
-    spaces, spaceId, agent, ...(team ? { team } : {}), linesRef, endedRef, onAnswer, onEndCall,
+    spaces, spaceId, card, agent, ...(team ? { team } : {}), linesRef, endedRef, onAnswer, onEndCall,
     onDoing: (check, doing) => {
       const now = Date.now();
       if (now - (doingSentRef.current.get(check.id) ?? 0) < DOING_EVERY_MS) return;
@@ -208,7 +212,7 @@ export function useHuddleCall(input: {
       const { reply, events } = await huddleTurn(getToken, {
         agentName: agent.name, briefing: backendBriefing, turnId, backend: true,
         lines: transcriptRef.current.final(),
-        where: { orgId: input.orgId, spaceId, agentId: agent.id },
+        where: { orgId: input.orgId, spaceId, agentId: agent.id, ...(await card.root().then((threadRoot) => ({ threadRoot }), () => ({}))) },
         ...turnState(Date.now()),
       }, {
         client,
@@ -402,7 +406,7 @@ export function useHuddleCall(input: {
     connRef.current?.close();
     connRef.current = null;
     setConnected(false);
-    onEndedRef.current({ lines: transcriptRef.current.final(), items: itemsRef.current, ...(error ? { error } : {}) });
+    onEndedRef.current({ card, lines: transcriptRef.current.final(), items: itemsRef.current, ...(error ? { error } : {}) });
   }, [stopAll, itemsRef]);
   useEffect(() => {
     hangUpRef.current = hangUp;

@@ -9,6 +9,7 @@ import { callState } from '@x/spaces-client/dist/huddle-tools.js'
 import { HUDDLE_MAX_MS } from '@x/spaces-client/dist/huddle-voice.js'
 import { type HuddleSelf, HuddleStage, type HuddleStartedItem, type HuddleStatusName } from '@/components/spaces/huddle-stage'
 import { answerLine, useHuddleWork, type HuddleAnswer } from '@/hooks/use-huddle-work'
+import { cardRoot, type HuddleThread } from '@/lib/huddle-thread'
 import type { LiveServerEvent } from '@/lib/huddle-live-connection'
 import { LiveRoom, ROOM_LOUD } from '@/lib/huddle-live-room'
 import { humanizeModelError } from '@/lib/billing-error'
@@ -33,7 +34,7 @@ const RETRY_MS = 1000
 // The call before still hears, and writes down, the last of the person's words after the floor moves.
 const LATE_WORDS_MS = 1000
 // Asked who the person's words are for once they have paused this long; more words, and it is asked again.
-const DECIDE_PAUSE_MS = 250
+const DECIDE_PAUSE_MS = 150
 // A handover waits this long at most for that to be settled.
 const DECIDE_WAIT_MS = 1500
 
@@ -44,7 +45,7 @@ type Agent = { id: string; name: string; briefing: string }
 /** Something one agent is to say at the next pause: an answer that came back, or a result it lost the floor waiting for. */
 type ToSay = { id: string; content: string }
 
-export function HuddleLiveGroup({ orgId, spaceId, agentId, agentName, briefing, agents, team, keyterms, picks, self, warm, onHangUp, onUnavailable, endRef }: {
+export function HuddleLiveGroup({ orgId, spaceId, agentId, agentName, briefing, agents, team, keyterms, picks, self, warm, card, onHangUp, onUnavailable, endRef }: {
     orgId: string
     spaceId?: string
     /** The group as one: its id, its name and the briefing the backend works from. */
@@ -59,6 +60,8 @@ export function HuddleLiveGroup({ orgId, spaceId, agentId, agentName, briefing, 
     picks?: Readonly<Record<string, string>>
     self?: HuddleSelf
     warm?: boolean
+    /** The huddle's card in its Space (2026-12-23): what the call posts there goes under it. */
+    card?: HuddleThread
     onHangUp: (lines: HuddleLine[], items?: HuddleStartedItem[]) => void
     /** It couldn't start: the group goes to the speech loop. */
     onUnavailable: (why: string) => void
@@ -79,6 +82,9 @@ export function HuddleLiveGroup({ orgId, spaceId, agentId, agentName, briefing, 
     const [transcript] = useState(() => new LiveTranscript())
     const [lines, setLines] = useState<HuddleLine[]>([])
     const linesRef = useRef<HuddleLine[]>([])
+    // Posted as they start talking, so a handover doesn't wait for it (2026-12-23).
+    const talked = lines.some((l) => l.who === 'you')
+    useEffect(() => { if (talked) void card?.root().catch(() => {}) }, [talked, card])
     // How much of the transcript each agent has been there for.
     const seenRef = useRef(new Map<string, number>())
     const endedRef = useRef(false)
@@ -143,7 +149,7 @@ export function HuddleLiveGroup({ orgId, spaceId, agentId, agentName, briefing, 
             : `Your answer to "${a.question}" is in: ${a.text}\nTell them the gist in a sentence or two.` })
         tell(floor.holder, 'thinking', `${a.from ?? 'The agent'} has an answer to "${a.question}": ${a.text}\nIt is told at the next pause; if they ask before then, tell them this.`)
     }, [transcript, syncLines, members, floor, tell])
-    const work = useHuddleWork({ orgId, ...(spaceId ? { spaceId } : {}), agentId, agentName, team, focus: holder, ...(warm === false ? { warm } : {}), linesRef, endedRef, onAnswer, onEndCall })
+    const work = useHuddleWork({ orgId, ...(spaceId ? { spaceId } : {}), ...(card ? { card } : {}), agentId, agentName, team, focus: holder, ...(warm === false ? { warm } : {}), linesRef, endedRef, onAnswer, onEndCall })
     const { turnState, onEvent: onToolEvent, stopAll } = work
 
     /** Gives an agent the floor: the microphone, the speakers, and what it missed. `RoomFloor` has already moved. */
@@ -239,7 +245,7 @@ export function HuddleLiveGroup({ orgId, spaceId, agentId, agentName, briefing, 
                 agentName: nameOf(id),
                 briefing: withNames(`The voice that handed this over is ${nameOf(id)}, one of the agents on this group call and nobody's manager: "you" in what they ask means ${nameOf(id)}, and a question about its own work goes to ask_agent with its name.\n\n${briefing}`, keyterms),
                 turnId, backend: true, lines: transcript.final(),
-                ...(spaceId ? { where: { orgId, spaceId, agentId } } : {}),
+                ...(spaceId ? { where: { orgId, spaceId, agentId, ...(await cardRoot(card)) } } : {}),
                 ...turnState(Date.now()), focus: id,
             })
             for (const event of events ?? []) onToolEvent(event)
@@ -259,7 +265,7 @@ export function HuddleLiveGroup({ orgId, spaceId, agentId, agentName, briefing, 
             turnsRef.current.delete(turnId)
             setWorking((n) => n - 1)
         }
-    }, [floor, tell, nameOf, briefing, keyterms, transcript, spaceId, orgId, agentId, turnState, onToolEvent])
+    }, [floor, tell, nameOf, briefing, keyterms, transcript, spaceId, orgId, agentId, card, turnState, onToolEvent])
     useEffect(() => window.ipc.on('huddle:tool', ({ turnId, event }) => {
         const turn = turnsRef.current.get(turnId)
         const line = turn ? quickResult(event, nameOf) : null
