@@ -240,6 +240,8 @@ describe('SpacesClient', () => {
     const read = await gagan.listCalendarEntries(spaceId, '2026-12-01T00:00:00Z', '2026-12-15T00:00:00Z');
     expect(read.entries.map((e) => e.id)).toEqual([written.entry.id]);
     expect(read.occurrences.map((o) => o.start)).toEqual(['2026-12-01T15:00:00.000Z', '2026-12-08T15:00:00.000Z']);
+    // Every space she is in, as one calendar (2026-12-19): the entry names its space.
+    expect((await gagan.allCalendarEntries('2026-12-01T00:00:00Z', '2026-12-15T00:00:00Z')).entries).toMatchObject([{ id: written.entry.id, spaceId }]);
 
     const moved = await gagan.updateCalendarEntry(spaceId, written.entry.id, { start: '2026-12-02T15:00:00Z', end: '2026-12-02T16:00:00Z', recurrence: null });
     expect(moved.entry).toMatchObject({ start: '2026-12-02T15:00:00.000Z', updatedBy: { memberId: 'gagan' } });
@@ -304,9 +306,14 @@ describe('SpacesClient', () => {
 
     // Mine: what I have, and what waits for my review.
     expect((await ramnique.myTasks()).tasks.map((t) => t.id).sort()).toEqual([given.task.id, open.task.id].sort());
+    // Everyone's (2026-12-19): the live ones in every space I am in, whoever has them.
+    expect((await gagan.allTasks()).tasks.map((t) => t.id)).toEqual(expect.arrayContaining([given.task.id, open.task.id]));
 
     const done = await ramnique.updateTask(spaceId, given.task.id, { status: 'done', result: 'shipped' });
     expect(done.task).toMatchObject({ status: 'done', result: 'shipped' });
+    // Finished ones come only when asked for since a time (2026-12-20).
+    expect((await gagan.allTasks()).tasks.map((t) => t.id)).not.toContain(given.task.id);
+    expect((await gagan.allTasks({ finishedSince: '2020-01-01T00:00:00Z' })).tasks.map((t) => t.id)).toContain(given.task.id);
 
     const read = await gagan.getTask(spaceId, open.task.id);
     expect(read.task.id).toBe(open.task.id);
@@ -612,7 +619,9 @@ describe('SpacesLive liveness', () => {
     } finally {
       await silent.close();
     }
-  });
+    // Its own Harbor, a bounce and two waits of up to 5s each don't fit vitest's 5s default:
+    // the test timed out on CI with nothing wrong (2026-12-21, PR #1825).
+  }, 20_000);
 });
 
 async function waitFor(pred: () => boolean, label: string, timeoutMs = 3000): Promise<void> {

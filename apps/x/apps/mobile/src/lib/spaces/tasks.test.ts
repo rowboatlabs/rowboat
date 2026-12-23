@@ -7,13 +7,18 @@ import {
   dateOf,
   dueAsDate,
   dueLabel,
+  FINISHED_DAYS,
   filterTasks,
+  finishedSince,
   finishedByLine,
   finishedStamp,
   finishedWhen,
   groupTasks,
+  isMine,
   isToReview,
   knownTask,
+  latestTasks,
+  listedTasks,
   loadSpaceTasks,
   loadTask,
   maySetReviewer,
@@ -27,6 +32,7 @@ import {
   promptPicksMember,
   promptReady,
   readForCards,
+  refreshAllTasks,
   refreshMyTasks,
   refsCover,
   reopenedStatus,
@@ -34,6 +40,7 @@ import {
   spaceTasks,
   takeTask,
   taskActions,
+  taskList,
   taskCandidates,
   taskPromptCopy,
   taskRefs,
@@ -421,6 +428,7 @@ describe('reading and writing through Harbor', () => {
       updateTask: vi.fn(),
       takeTask: vi.fn(),
       myTasks: vi.fn(),
+      allTasks: vi.fn(),
       ...over,
     } as unknown as Parameters<typeof loadSpaceTasks>[0] & Record<string, ReturnType<typeof vi.fn>>;
   }
@@ -511,5 +519,60 @@ describe('reading and writing through Harbor', () => {
     // And the next ask is a new request, not the failed one.
     await expect(refreshMyTasks(failing, ORG)).rejects.toThrow('Network request failed');
     expect(failing.myTasks).toHaveBeenCalledTimes(2);
+  });
+});
+
+// Activity's Tasks across spaces (2026-12-22, #1786; the desktop's #1783).
+describe('everyone’s tasks', () => {
+  function allClient(allTasks: ReturnType<typeof vi.fn>) {
+    return { listTasks: vi.fn(), getTask: vi.fn(), createTask: vi.fn(), updateTask: vi.fn(), takeTask: vi.fn(), myTasks: vi.fn(), allTasks } as unknown as Parameters<typeof refreshAllTasks>[0];
+  }
+
+  it('asks for the finished ones since the start of the day FINISHED_DAYS ago', () => {
+    process.env.TZ = 'UTC';
+    expect(FINISHED_DAYS).toBe(30);
+    expect(finishedSince(new Date('2026-12-22T15:30:00.000Z'))).toBe('2026-11-22T00:00:00.000Z');
+  });
+
+  it('reads everyone’s list into its own slot and the store, one request at a time', async () => {
+    const task = aTask({ assignee: BO });
+    let answer!: (read: unknown) => void;
+    const allTasks = vi.fn().mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const client = allClient(allTasks);
+    const first = refreshAllTasks(client, ORG, new Date('2026-12-22T12:00:00.000Z'));
+    expect(refreshAllTasks(client, ORG)).toBe(first);
+    expect(allTasks).toHaveBeenCalledWith({ finishedSince: finishedSince(new Date('2026-12-22T12:00:00.000Z')) });
+    answer({ tasks: [task], refs: [] });
+    await first;
+    const lists = new Map([[`all:${ORG}`, { tasks: [task], loaded: true }]]);
+    expect(taskList(lists, 'all', ORG)).toEqual({ tasks: [task], loaded: true });
+    // Mine is its own list, not read yet.
+    expect(taskList(lists, 'mine', ORG)).toEqual({ tasks: [], loaded: false });
+    expect(knownTask(ORG, SPACE, task.id)).toEqual(task);
+
+    const failing = allClient(vi.fn().mockRejectedValue(new Error('Not found')));
+    await expect(refreshAllTasks(failing, 'older.org')).rejects.toThrow('Not found');
+  });
+
+  it('folds yours into everyone’s, which Harbor caps, without listing one twice', () => {
+    const shared = aTask();
+    const onlyMine = aTask();
+    const other = aTask();
+    expect(listedTasks([shared, other], [shared, onlyMine]).map((t) => t.id)).toEqual([shared.id, other.id, onlyMine.id]);
+  });
+
+  it('draws each task as the store has it now', () => {
+    const listed = aTask();
+    const taken: Task = { ...listed, assignee: ANA, status: 'in_progress', updatedAt: '2026-12-02T10:00:00.000Z' };
+    noteTasks(ORG, [taken]);
+    const other = aTask({ spaceId: OTHER });
+    expect(latestTasks(ORG, [listed, other])).toEqual([taken, other]);
+  });
+
+  it('counts as mine what is mine to do or to review', () => {
+    expect(isMine(aTask({ assignee: ANA }), ANA)).toBe(true);
+    expect(isMine(aTask({ assignee: BO, reviewer: ANA }), ANA)).toBe(true);
+    expect(isMine(aTask({ assignee: BO, reviewer: CY }), ANA)).toBe(false);
+    expect(isMine(aTask(), ANA)).toBe(false);
   });
 });

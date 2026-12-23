@@ -6,7 +6,7 @@ import z from 'zod';
 //
 // One rolling markdown file at `~/.rowboat/todo.md` shared between the user
 // and @rowboat. Everything durable lives in the file — there is no sidecar
-// state, no hidden anchors. GFM task lines are items; typing `@rowboat` in a
+// state. GFM task lines are items; typing `@rowboat` in a
 // line delegates it; when a run finishes, the agent's outcome is appended as
 // an indented "receipt" line under the item:
 //
@@ -15,10 +15,17 @@ import z from 'zod';
 //   - [ ] @rowboat draft replies to investor emails
 //     - → needs you: reply to Maya first, or wait for the call?
 //
-// Items are identified by their normalized line text (`key`) — good enough
-// for the short window of a run; if the user deletes or rewrites a line
-// mid-run, the receipt is dropped (delete = dismiss). Completed items are
-// archived to `todo/archive/<YYYY-MM>.md` with receipts intact.
+// Each line ends with a stable id in an HTML comment, after any metadata
+// tokens, all of which markdown renderers hide or show as plain text:
+//
+//   - [ ] call Sam due:2026-12-22 !1 <!-- id:t8k2m4q9z -->
+//
+// (2026-12-21, Brain & Todo sprint T1: the id replaced the normalized line
+// text as `key`, so renaming an item keeps its agent thread and two items
+// with the same text no longer collide. Lines without an id — hand-written,
+// or from before T1 — get one the first time core reads the file. Archived
+// items from before T1 keep their text key.) Completed items are archived
+// to `todo/archive/<YYYY-MM>.md` with receipts intact.
 //
 // Ephemeral run state (working spinners) is never written to the file — the
 // renderer overlays it from push events.
@@ -50,12 +57,30 @@ export type TodoReceipt = {
     links: TodoLink[];
 };
 
+/** Priority token on a line: `!1` (highest) to `!3`. */
+export type TodoPriority = 1 | 2 | 3;
+
 export type TodoItem = {
-    /** Normalized line text — the item's identity for runs and push events.
-     * Sub-items are scoped: `<parent key> :: <normalized sub text>`. */
+    /** The item's identity for runs, sessions and push events: its stable id
+     * (`t` + 8 base-36 chars, from `<!-- id:… -->`). An archived item from
+     * before ids has its normalized line text instead (sub-items scoped as
+     * `<parent text> :: <sub text>`). */
     key: string;
-    /** Raw line text after the checkbox (includes any @rowboat mention). */
+    /** Line text after the checkbox (includes any @rowboat mention), without
+     * the trailing metadata tokens, provenance marker and id. */
     text: string;
+    /** `due:YYYY-MM-DD`, or `due:YYYY-MM-DDTHH:mm` with a local time
+     * (2026-12-22, sprint T5; day-only tokens read as before). */
+    due?: string;
+    /** `snooze:` in the same two forms — in Upcoming until then, back in
+     * Today from then on. */
+    snoozeUntil?: string;
+    /** `!1`–`!3` token. */
+    priority?: TodoPriority;
+    /** Where the item came from — the email thread, meeting or note the
+     * planner found it in (`from:[label](target)` token; 2026-12-22, sprint
+     * T6). A text edit keeps it: the edit draft never shows it. */
+    source?: TodoLink;
     checked: boolean;
     /** True when the text mentions @rowboat. */
     delegated: boolean;
@@ -68,6 +93,100 @@ export type TodoItem = {
      * Each is a full item: own thread, receipts, delegation. */
     children: TodoItem[];
 };
+
+/** A due or snooze value: a local day, `YYYY-MM-DD`, or a day and a local
+ * time, `YYYY-MM-DDTHH:mm` (2026-12-22, sprint T5). Anything else — a
+ * malformed or impossible date — is not a token and stays line text. */
+export function isTodoDate(value: string): boolean {
+    const m = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?$/.exec(value);
+    if (!m) return false;
+    const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+    const date = new Date(y, mo - 1, d);
+    if (date.getFullYear() !== y || date.getMonth() !== mo - 1 || date.getDate() !== d) return false;
+    return m[4] === undefined || (Number(m[4]) < 24 && Number(m[5]) < 60);
+}
+
+/** The day of a due or snooze value. */
+export function todoDateDay(value: string): string {
+    return value.slice(0, 10);
+}
+
+/** The `HH:mm` time of a due or snooze value, or null for a whole day. */
+export function todoDateTime(value: string): string | null {
+    return value.length > 10 ? value.slice(11, 16) : null;
+}
+
+/** An item's metadata as the tokens that end its line in todo.md
+ * (` due:2026-12-22 snooze:2026-12-21 !1`), or '' — what an inline edit
+ * shows after the text so the tokens can be changed by typing. */
+export function todoTokenSuffix(item: Pick<TodoItem, 'due' | 'snoozeUntil' | 'priority'>): string {
+    let s = '';
+    if (item.due) s += ` due:${item.due}`;
+    if (item.snoozeUntil) s += ` snooze:${item.snoozeUntil}`;
+    if (item.priority) s += ` !${item.priority}`;
+    return s;
+}
+
+// ---------------------------------------------------------------------------
+// Source links (2026-12-22, Brain & Todo sprint T6). A planner suggestion
+// remembers the synced file it came from as a trailing token that is an
+// ordinary markdown link, so todo.md still reads as plain markdown:
+//
+//   - [ ] send Maya the deck from:[Re: Q3 pricing](gmail_sync/18c3f.md) (via rowboat)
+//
+// The target is a workspace path or a URL; its folder says what it is.
+// ---------------------------------------------------------------------------
+
+export type TodoSourceKind = 'email' | 'meeting' | 'note' | 'web';
+
+const SOURCE_TOKEN_RE = /\s+from:\[([^\]\n]+)\]\(([^()\s]+)\)$/;
+const URL_RE = /^[a-z][a-z0-9+.-]*:\/\//i;
+
+/** A source link's label as it can sit inside `[…]`: one line, no brackets. */
+function cleanSourceLabel(label: string): string {
+    return label.replace(/[[\]]/g, '').replace(/\s+/g, ' ').trim();
+}
+
+/** A source from a label and a path or URL, or null when either is unusable
+ * (a target with spaces or parentheses would not survive as a link). */
+export function todoSource(label: string, target: string): TodoLink | null {
+    const clean = cleanSourceLabel(label);
+    const t = target.trim();
+    if (!clean || !t || /[()\s]/.test(t)) return null;
+    return URL_RE.test(t) ? { label: clean, url: t } : { label: clean, path: t.replace(/^\.?\/+/, '') };
+}
+
+/** The ` from:[label](target)` token for a source. */
+export function todoSourceToken(source: TodoLink): string {
+    return ` from:[${cleanSourceLabel(source.label)}](${source.url ?? source.path ?? ''})`;
+}
+
+/** Split a trailing source token off a line: what the suggestion tray and
+ * the line parser both read. The text is unchanged when there is none. */
+export function splitTodoSource(text: string): { text: string; source?: TodoLink } {
+    const m = SOURCE_TOKEN_RE.exec(' ' + text);
+    if (!m) return { text };
+    const source = todoSource(m[1], m[2]);
+    const rest = (' ' + text).slice(0, m.index).trim();
+    if (!source || !rest) return { text };
+    return { text: rest, source };
+}
+
+/** What a source is, by where it lives: gmail_sync/ is an email thread;
+ * calendar_sync/ and the meeting-notes syncs are meetings. */
+export function todoSourceKind(source: TodoLink): TodoSourceKind {
+    if (source.url) return 'web';
+    const p = source.path ?? '';
+    if (p.startsWith('gmail_sync/')) return 'email';
+    if (/^(calendar_sync|granola_sync|fireflies_sync)\//.test(p) || p.startsWith('knowledge/Meetings/')) return 'meeting';
+    return 'note';
+}
+
+/** The Gmail thread id of an email source (`gmail_sync/<id>.md`), else null. */
+export function todoSourceThreadId(source: TodoLink): string | null {
+    const m = /^gmail_sync\/([^/]+)\.md$/.exec(source.path ?? '');
+    return m ? m[1] : null;
+}
 
 /** The file, block by block: task items (with their receipts) plus every
  * other line preserved verbatim so hand edits survive round-trips. */
@@ -120,6 +239,10 @@ export const TodoReceiptSchema = z.object({
 export const TodoItemSchema: z.ZodType<TodoItem> = z.lazy(() => z.object({
     key: z.string(),
     text: z.string(),
+    due: z.string().optional(),
+    snoozeUntil: z.string().optional(),
+    priority: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional(),
+    source: TodoLinkSchema.optional(),
     checked: z.boolean(),
     delegated: z.boolean(),
     proposed: z.boolean().optional(),

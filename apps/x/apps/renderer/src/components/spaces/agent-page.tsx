@@ -12,6 +12,8 @@ import { AccessChoice } from '@/components/spaces/agent-access'
 import { ConnectAgent, CopyField } from '@/components/spaces/agent-setup'
 import { WakeUrlForm } from '@/components/spaces/agent-wake-url'
 import { WEBHOOK_CONNECTION } from '@/lib/agent-wake'
+import { WATCH_CONNECTION } from '@/lib/agent-signal'
+import { MuseConnection } from '@/components/spaces/agent-signal'
 import { AgentTabs, ConfirmButton, Sections, FormCard, Row, Rows, ScreenHeader, Tag, type AgentTab } from '@/components/spaces/agent-tabs'
 import { refreshAgentCapabilities } from '@/hooks/use-space-invocations'
 import { refreshOrgRoster, useOrgRoster } from '@/hooks/use-space-members'
@@ -166,6 +168,8 @@ export function AgentPage({ org, listing, isAdmin, onChanged }: {
                     {isLocal && (
                         <ScreenHeader title="Who can use it" note={`Personal: it runs on ${mine ? 'your' : `${ownerName}’s`} computer, so only ${mine ? 'you' : ownerName} can mention it or DM it. Everyone sees it and its replies.`} />
                     )}
+                    {/* A Muse's connection (2026-12-17): can it talk to Rowboat, can Rowboat reach it. */}
+                    {agent.agentConnection === WATCH_CONNECTION && <MuseConnection orgId={org.id} agentId={agent.id} lastSignedIn={lastUsed} mine={mine} />}
                     {/* A Grok Bot's webhook (2026-12-15): its own section, the one to finish setup in. */}
                     {wakes && (
                         <div id={`wake-${agent.id}`} className="flex flex-col gap-2">
@@ -410,8 +414,10 @@ function FundingBlock({ orgId, agent, hosting, state, canManage, onChanged }: {
 }) {
     const kind = agent.agentKind ?? ''
     const providers = LLM_PROVIDERS_FOR_KIND[kind] ?? []
-    // A ChatGPT sign-in (2026-10-30; one click on this block since 2026-12-05), Codex only.
-    const signInKind = kind === 'codex'
+    // A ChatGPT sign-in (2026-10-30; one click on this block since 2026-12-05): Codex, and Hermes since 2026-12-22.
+    const signInKind = kind === 'codex' || kind === 'hermes'
+    // What else the agent takes: Codex an OpenAI key, Hermes any of its providers' keys.
+    const otherKey = kind === 'codex' ? 'an OpenAI key' : 'your own API key'
     const llm = hosting.llm
     const plan = llm?.provider === 'chatgpt'
     const [editing, setEditing] = useState(false)
@@ -505,7 +511,7 @@ function FundingBlock({ orgId, agent, hosting, state, canManage, onChanged }: {
                                 : llm
                                   ? `${llm.model ? `Model ${llm.model}. ` : ''}You pay the provider; ${machinePays}.${thisMonth}`
                                   : signInKind
-                                    ? `${agent.displayName} answers nothing until you sign in with ChatGPT or add an OpenAI key.`
+                                    ? `${agent.displayName} answers nothing until you sign in with ChatGPT or add ${otherKey}.`
                                     : `${agent.displayName} answers nothing until you add your own API key.`}
                         </p>
                     </div>
@@ -515,7 +521,7 @@ function FundingBlock({ orgId, agent, hosting, state, canManage, onChanged }: {
                             {plan ? 'Use a key instead' : llm ? 'Replace key' : signInKind ? 'Use an API key' : 'Add your API key'}
                         </Button>
                     )}
-                    {canManage && !editing && plan && ready && <SignOutButton orgId={orgId} agent={agent} onChanged={onChanged} />}
+                    {canManage && !editing && plan && ready && <SignOutButton orgId={orgId} agent={agent} toCredits={kind === 'hermes' && !!hosting.billed} onChanged={onChanged} />}
                     {!canManage && !llm && <Tag tone="warn">owner needed</Tag>}
                 </Card>
                 {form}
@@ -530,9 +536,10 @@ function FundingBlock({ orgId, agent, hosting, state, canManage, onChanged }: {
                     <div className="min-w-0 flex-1 basis-56">
                         <p className="text-base font-semibold text-foreground">Runs on your Rowboat credits</p>
                         <p className="text-xs text-muted-foreground">
-                            Model calls and the machine draw from your Rowboat plan, the same credits as the desktop app.{thisMonth} Add your own key and the model is on your provider instead.
+                            Model calls and the machine draw from your Rowboat plan, the same credits as the desktop app.{thisMonth} {signInKind ? 'Sign in with ChatGPT or add your own key and the model is on your plan or provider instead.' : 'Add your own key and the model is on your provider instead.'}
                         </p>
                     </div>
+                    {signInButton}
                     {canManage && !editing && (
                         <Button size="sm" variant="outline" disabled={!ready} onClick={() => setEditing(true)}>
                             <KeyRound className="size-3.5" /> Use your own key
@@ -553,7 +560,7 @@ function FundingBlock({ orgId, agent, hosting, state, canManage, onChanged }: {
                     <p className="text-base font-semibold text-foreground">{closed === 'exhausted' ? 'Trial credit used up' : closed === 'expired' ? 'Trial ended' : "On Rowboat's trial credit"}</p>
                     <p className="text-xs text-muted-foreground">
                         {closed
-                            ? `${agent.displayName} answers nothing until you ${signInKind ? 'sign in with ChatGPT or add an OpenAI key' : 'add your own API key'}.`
+                            ? `${agent.displayName} answers nothing until you ${signInKind ? `sign in with ChatGPT or add ${otherKey}` : 'add your own API key'}.`
                             : `${spend ? `${money(spend.spentCents)}${limit ? ` of ${money(limit)}` : ''} used this month. ` : ''}Ends ${when(hosting.trial?.endsAt)}, or the moment you ${signInKind ? 'sign in with ChatGPT or add your own key' : 'add your own key'}. There to try ${agent.displayName}; it runs on your ${signInKind ? 'key or plan' : 'key'} from then on.`}
                     </p>
                     {pct !== undefined && !closed && (
@@ -576,14 +583,14 @@ function FundingBlock({ orgId, agent, hosting, state, canManage, onChanged }: {
 }
 
 /** Sign a Codex out of its owner's ChatGPT plan (codex logout on the VM): it answers nothing until a key or a new sign-in. */
-function SignOutButton({ orgId, agent, onChanged }: { orgId: string; agent: spaces.Member; onChanged: () => Promise<void> }) {
+function SignOutButton({ orgId, agent, toCredits = false, onChanged }: { orgId: string; agent: spaces.Member; toCredits?: boolean; onChanged: () => Promise<void> }) {
     const [busy, setBusy] = useState(false)
     const signOut = async () => {
         if (busy) return
         setBusy(true)
         try {
             await window.ipc.invoke('spaces:revokeHostingSignIn', { orgId, agentId: agent.id })
-            toast.success(`${agent.displayName} is signed out of ChatGPT`)
+            toast.success(toCredits ? `${agent.displayName} is signed out of ChatGPT and back on your Rowboat credits` : `${agent.displayName} is signed out of ChatGPT`)
             await onChanged()
         } catch (err) {
             toast.error(err instanceof Error ? err.message : 'Could not sign out')
@@ -591,7 +598,7 @@ function SignOutButton({ orgId, agent, onChanged }: { orgId: string; agent: spac
             setBusy(false)
         }
     }
-    return <ConfirmButton label="Sign out" question={`Sign ${agent.displayName} out of ChatGPT?`} description="It answers nothing until it has an API key or is signed in again." busy={busy} onConfirm={() => void signOut()} />
+    return <ConfirmButton label="Sign out" question={`Sign ${agent.displayName} out of ChatGPT?`} description={toCredits ? 'It goes back to your Rowboat credits.' : 'It answers nothing until it has an API key or is signed in again.'} busy={busy} onConfirm={() => void signOut()} />
 }
 
 /**

@@ -28,6 +28,7 @@ const UPGRADE = 'https://app.rowboat.test?intent=upgrade';
 class FakeBilling implements BillingAccounts {
   readonly gatewayUrl = 'https://api.rowboat.test/v1/llm';
   readonly composioMcpUrl = 'https://api.rowboat.test/v1/composio/mcp';
+  readonly searchUrl = 'https://api.rowboat.test/v1/search/exa';
   readonly limits = new Map<string, number>();
   readonly registered = new Map<string, Map<string, RegisterAgentInput>>();
   readonly keys = new Map<string, { customer: string; key: string; revoked: boolean }>();
@@ -223,6 +224,35 @@ describe('managed agents on a deployment that bills', () => {
     expect(fake.usageReads.some((r) => r.externalUserId === ref)).toBe(true);
     const page = await as('dev-ramnique').get(`/v1/agents/${hermes.id}/hosting`);
     expect(page.body.usage).toMatchObject({ machineCents: 3, llmCents: 0.25 });
+  });
+
+  // Hermes's ChatGPT sign-in (2026-12-22): the plan covers the model, and signing out goes back to the owner's credits.
+  it('runs a billed Hermes on its owner’s ChatGPT plan once signed in, and back on their credits once signed out', async () => {
+    const vm = hermes.agentInstance!;
+    const started = await as('dev-ramnique').post(`/v1/agents/${hermes.id}/hosting/sign-in/device`);
+    expect(started.status).toBe(200);
+    expect(started.body.signIn.code).toBe('HRMS-34XYZ');
+    fake.signIns.add(vm);
+    const found = await as('dev-ramnique').post(`/v1/agents/${hermes.id}/hosting/sign-in`);
+    expect(found.body).toMatchObject({ signedIn: true, hosting: { funding: 'own', billed: true, llm: { provider: 'chatgpt' } } });
+    expect(envOf(hermes).get('ROWBOAT_LLM_PROVIDER')?.value).toBe('chatgpt');
+    const before = billing.keys.get(refOf(hermes))!.key;
+    expect(envOf(hermes).get('ROWBOAT_GATEWAY_KEY')).toEqual({ value: before, isSecret: true });
+    const out = await as('dev-ramnique').delete(`/v1/agents/${hermes.id}/hosting/sign-in`);
+    expect(out.status).toBe(200);
+    expect(out.body.hosting).toMatchObject({ funding: 'credits', billed: true });
+    expect(out.body.hosting.llm).toBeUndefined();
+    expect(fake.signIns.has(vm)).toBe(false);
+    // Set up for credits as at creation: a fresh gateway key for the model and for Composio alike.
+    const key = billing.keys.get(refOf(hermes))!;
+    expect(key).toMatchObject({ customer: RAMNIQUE, revoked: false });
+    const env = envOf(hermes);
+    expect(env.get('ROWBOAT_LLM_PROVIDER')?.value).toBe('rowboat');
+    expect(env.get('ROWBOAT_LLM_BASE_URL')?.value).toBe(billing.gatewayUrl);
+    expect(env.get('ROWBOAT_LLM_MODEL')?.value).toBe('Auto');
+    expect(env.get('OPENROUTER_API_KEY')).toEqual({ value: key.key, isSecret: true });
+    expect(env.get('ROWBOAT_GATEWAY_KEY')).toEqual({ value: key.key, isSecret: true });
+    expect((await as('dev-ramnique').get(`/v1/agents/${hermes.id}/hosting`)).body.hosting.funding).toBe('credits');
   });
 
   it('changes model configuration without revoking or rotating the agent’s gateway key', async () => {

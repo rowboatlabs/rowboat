@@ -1,6 +1,7 @@
 import type { Message, ThreadListing, ThreadStatus, Topic, TopicListing } from '@rowboat/spaces-protocol';
 
 import { loadValue, saveValue } from '@/lib/spaces/cache';
+import { isHuddleWarm } from '@/lib/spaces/huddle';
 
 // The threads lists' rules (2026-11-13, the web's Threads tab and Your
 // threads page, space-threads-view.tsx / my-threads-view.tsx): which threads
@@ -19,6 +20,8 @@ export const THREAD_KINDS: { key: ThreadsKind; label: string }[] = [
 
 /** A thread's name when nobody gave it one: the root's first line, without markdown leaders or images. */
 export function threadLabelOf(rootBody: string, max = 80): string {
+  // The message that wakes a huddle's agent is named for what it is (2026-12-22, desktop #1724).
+  if (isHuddleWarm(rootBody)) return 'Huddle started';
   const firstLine = rootBody
     .split('\n')
     .map((l) => l.trim())

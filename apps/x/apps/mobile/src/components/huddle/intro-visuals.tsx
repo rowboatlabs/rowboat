@@ -5,7 +5,6 @@ import Animated, {
   Extrapolation,
   cancelAnimation,
   interpolate,
-  interpolateColor,
   useAnimatedStyle,
   useSharedValue,
   withDelay,
@@ -103,17 +102,19 @@ function Ripple({ index, size, color, reduce }: { index: number; size: number; c
 }
 
 // ---------------------------------------------------------------------------------------------
-// Step 2: action. A call in one card: you say a thing, it becomes a task on the list; you ask the
-// agent, the question goes to it; then the list is approved and posted to the space. One timeline
-// `t` (0 to 1) drives every piece; each piece reads its own stretch of it.
+// Step 2: action. A call in one card: you ask for a thread, it is started; you ask the agent, the
+// question goes to it; then where the thread went, the space. One timeline `t` (0 to 1) drives
+// every piece; each piece reads its own stretch of it.
+// 2026-12-19: the task list and its approval went (docs/huddles.md); what is asked for is done
+// in the Space during the call, so the card shows a thread started and nothing to approve.
 
 const LOOP_MS = 9500;
-/** Where a still frame stops: everything shown, and posted. */
+/** Where a still frame stops: everything shown, and started. */
 const STILL = 0.9;
 const AGENT = 'Atlas';
 const AGENT_METAL = 7; // sapphire: a coding agent beside Rowboat's amethyst
 
-const LINE_1 = ['Let’s', 'fix', 'the', 'Safari', 'login', 'bug', 'today.'];
+const LINE_1 = ['Start', 'a', 'thread', 'on', 'the', 'Safari', 'login', 'bug.'];
 const LINE_2 = ['what', 'shipped', 'yesterday?'];
 
 /** 0 before `a`, 1 after `b`, eased between. */
@@ -176,10 +177,10 @@ export function ActionVisual({ width, active, reduce }: { width: number; active:
       </View>
 
       <Words t={t} words={LINE_1} from={0.03} to={0.15} colors={colors} />
-      <TaskRow t={t} colors={colors} />
+      <ThreadRow t={t} colors={colors} />
       <Words t={t} words={LINE_2} from={0.33} to={0.41} colors={colors} badge={`@${AGENT}`} />
       <AskRow t={t} colors={colors} />
-      <PostButton t={t} colors={colors} />
+      <StartedPill t={t} colors={colors} />
     </View>
   );
 }
@@ -235,8 +236,8 @@ function Word({ t, a, b, colors, badge, children }: { t: SharedValue<number>; a:
   );
 }
 
-/** What you said, on the call's list: a task, ticked as it lands. */
-function TaskRow({ t, colors }: { t: SharedValue<number>; colors: Colors }) {
+/** What you asked for, done: a thread, ticked as it lands. */
+function ThreadRow({ t, colors }: { t: SharedValue<number>; colors: Colors }) {
   const row = useAnimatedStyle(() => {
     const v = seg(t.value, 0.17, 0.23);
     return { opacity: v * out(t.value), transform: [{ translateY: (1 - v) * 10 }, { scale: 0.96 + v * 0.04 }] };
@@ -254,11 +255,8 @@ function TaskRow({ t, colors }: { t: SharedValue<number>; colors: Colors }) {
         </Animated.View>
       </View>
       <View style={{ flex: 1 }}>
-        <Animated.Text allowFontScaling={false} style={[{ fontSize: 11, fontWeight: '600', color: colors.success, letterSpacing: 0.2 }, label]}>Task added</Animated.Text>
-        <Text allowFontScaling={false} numberOfLines={1} style={{ fontSize: 15, fontWeight: '600', color: colors.label }}>Fix the Safari login bug</Text>
-      </View>
-      <View style={{ paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6, backgroundColor: colors.isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.05)' }}>
-        <Text allowFontScaling={false} style={{ fontSize: 11, fontWeight: '700', color: colors.secondaryLabel }}>PR</Text>
+        <Animated.Text allowFontScaling={false} style={[{ fontSize: 11, fontWeight: '600', color: colors.success, letterSpacing: 0.2 }, label]}>New thread</Animated.Text>
+        <Text allowFontScaling={false} numberOfLines={1} style={{ fontSize: 15, fontWeight: '600', color: colors.label }}>Safari login bug</Text>
       </View>
     </Animated.View>
   );
@@ -290,32 +288,16 @@ function Dot({ t, i, color }: { t: SharedValue<number>; i: number; color: string
   return <Animated.View style={[{ width: 4, height: 4, borderRadius: 2, backgroundColor: color }, style]} />;
 }
 
-/** The review, in one button: approved, then posted to the space. */
-function PostButton({ t, colors }: { t: SharedValue<number>; colors: Colors }) {
+/** Where it went, with nothing to approve: started in the space. */
+function StartedPill({ t, colors }: { t: SharedValue<number>; colors: Colors }) {
   const wrap = useAnimatedStyle(() => {
     const v = seg(t.value, 0.58, 0.64);
-    const press = seg(t.value, 0.68, 0.7) - seg(t.value, 0.7, 0.73);
-    return {
-      opacity: v * out(t.value),
-      transform: [{ translateY: (1 - v) * 10 }, { scale: 1 - press * 0.05 }],
-      backgroundColor: interpolateColor(seg(t.value, 0.71, 0.76), [0, 1], [colors.accent, colors.success]),
-    };
-  });
-  const before = useAnimatedStyle(() => {
-    const v = seg(t.value, 0.71, 0.74);
-    return { opacity: 1 - v, transform: [{ translateY: -v * 8 }] };
-  });
-  const after = useAnimatedStyle(() => {
-    const v = seg(t.value, 0.73, 0.78);
-    return { opacity: v, transform: [{ translateY: (1 - v) * 8 }] };
+    return { opacity: v * out(t.value), transform: [{ translateY: (1 - v) * 10 }] };
   });
   return (
-    <Animated.View style={[{ height: 42, marginTop: 2, borderRadius: 21, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }, wrap]}>
-      <Animated.Text allowFontScaling={false} style={[{ position: 'absolute', fontSize: 15, fontWeight: '600', color: colors.onAccent }, before]}>Approve 1 task</Animated.Text>
-      <Animated.View style={[{ position: 'absolute', flexDirection: 'row', alignItems: 'center', gap: 6 }, after]}>
-        <Image source="sf:checkmark.circle.fill" style={{ width: 16, height: 16 }} tintColor="#ffffff" />
-        <Text allowFontScaling={false} style={{ fontSize: 15, fontWeight: '600', color: '#ffffff' }}>Posted to the space</Text>
-      </Animated.View>
+    <Animated.View style={[{ height: 42, marginTop: 2, borderRadius: 21, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: colors.success }, wrap]}>
+      <Image source="sf:checkmark.circle.fill" style={{ width: 16, height: 16 }} tintColor="#ffffff" />
+      <Text allowFontScaling={false} style={{ fontSize: 15, fontWeight: '600', color: '#ffffff' }}>Started a thread in the space</Text>
     </Animated.View>
   );
 }

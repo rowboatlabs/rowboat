@@ -13,7 +13,7 @@ export { HUDDLE_QUESTION_OPTION, WAITING_FOR_OK, huddleQuestionBody, huddleWarmB
 type ByOrg<T> = Omit<T, 'spaces'> & { orgId: string }
 const on = <T extends { orgId: string }>({ orgId, ...rest }: T) => ({ ...rest, spaces: ipcHuddleSpaces(orgId) })
 
-export const postHuddleQuestion = (input: { orgId: string; agent: HuddleAgentRef; question: string; lines?: readonly HuddleLine[]; thread?: HuddleQuestionThread }) => shared.postHuddleQuestion(on(input))
+export const postHuddleQuestion = (input: { orgId: string; agent: HuddleAgentRef; question: string; lines?: readonly HuddleLine[]; thread?: HuddleQuestionThread; spaceId?: string }) => shared.postHuddleQuestion(on(input))
 export const warmHuddleAgent = (input: { orgId: string; agent: HuddleAgentRef }) => shared.warmHuddleAgent(on(input))
 export const waitForHuddleAnswer = (input: ByOrg<Parameters<typeof shared.waitForHuddleAnswer>[0]>) => shared.waitForHuddleAnswer(on(input))
 export const stopHuddleQuestion = (input: ByOrg<Parameters<typeof shared.stopHuddleQuestion>[0]>) => shared.stopHuddleQuestion(on(input))

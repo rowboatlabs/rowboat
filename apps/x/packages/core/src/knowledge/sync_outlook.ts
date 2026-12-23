@@ -1,4 +1,6 @@
 import fs from 'fs';
+import { sendFailure } from './email/send-errors.js';
+import { rearchiveMutedThreads, unmuteDirectlyAddressed } from './email/mute.js';
 import path from 'path';
 import crypto from 'crypto';
 import { WorkDir } from '../config/config.js';
@@ -103,7 +105,21 @@ interface GraphMessage {
     /** Plain-text preview of the body — what Outlook's own list rows show. */
     bodyPreview?: string;
     webLink?: string;
+    /** Only the headers Graph keeps; read for List-Unsubscribe (2026-12-20). */
+    internetMessageHeaders?: Array<{ name?: string; value?: string }>;
     '@removed'?: { reason?: string };
+}
+
+// A reply moves a muted conversation back to the Inbox; move it out again
+// (email/mute.ts) before the digest goes out.
+async function publishOutlookSyncEvent(threads: SyncedThread[]): Promise<void> {
+    await rearchiveMutedThreads(threads.map((t) => t.threadId), archiveThread);
+    await publishEmailSyncEvent(threads);
+}
+
+function graphHeader(msg: GraphMessage, name: string): string | undefined {
+    const wanted = name.toLowerCase();
+    return msg.internetMessageHeaders?.find((h) => h.name?.toLowerCase() === wanted)?.value || undefined;
 }
 
 interface GraphAttachment {
@@ -123,7 +139,7 @@ interface GraphListResponse<T> {
     '@odata.deltaLink'?: string;
 }
 
-const MESSAGE_SELECT = 'id,conversationId,parentFolderId,isRead,isDraft,receivedDateTime,lastModifiedDateTime,subject,from,toRecipients,ccRecipients,internetMessageId,hasAttachments,body,bodyPreview,webLink';
+const MESSAGE_SELECT = 'id,conversationId,parentFolderId,isRead,isDraft,receivedDateTime,lastModifiedDateTime,subject,from,toRecipients,ccRecipients,internetMessageId,internetMessageHeaders,hasAttachments,body,bodyPreview,webLink';
 const LIST_SELECT = 'id,conversationId,parentFolderId,isRead,isDraft,receivedDateTime,lastModifiedDateTime,subject';
 const HTML_BODY_PREFER = 'outlook.body-content-type="html"';
 
@@ -408,6 +424,8 @@ async function parseConversationSnapshot(
             unread: msg.isRead === false,
             bodyHeight: msg.id ? heightCarryover.get(msg.id) : undefined,
             messageIdHeader: msg.internetMessageId ?? undefined,
+            listUnsubscribe: graphHeader(msg, 'List-Unsubscribe'),
+            listUnsubscribePost: graphHeader(msg, 'List-Unsubscribe-Post'),
             attachments: attachments.length > 0 ? attachments : undefined,
         });
     }
@@ -758,7 +776,7 @@ async function fullSync(): Promise<void> {
             if (result) synced.push(result);
         }
 
-        await publishEmailSyncEvent(synced);
+        await publishOutlookSyncEvent(synced);
         saveState({ ...loadState(), deltaLink: await fetchLatestDeltaLink(), last_sync: new Date().toISOString() });
 
         await serviceLogger.log({
@@ -876,7 +894,7 @@ async function deltaSync(deltaLink: string): Promise<void> {
 
         if (touched.size === 0) {
             const backfilled = await backfillMissingRecentConversations(2);
-            await publishEmailSyncEvent(backfilled);
+            await publishOutlookSyncEvent(backfilled);
             saveState({ ...loadState(), deltaLink: newDeltaLink ?? deltaLink, last_sync: new Date().toISOString() });
             return;
         }
@@ -902,11 +920,13 @@ async function deltaSync(deltaLink: string): Promise<void> {
         }
         // Notify for the delta-derived threads only — the older backfilled
         // threads merged below stay silent.
+        // Mail to the user directly unmutes a muted thread first, so it notifies (email/mute.ts).
+        await unmuteDirectlyAddressed(synced.map((t) => t.threadId));
         notifyNewEmailThreads(synced.map((t) => t.threadId));
         const backfilled = await backfillMissingRecentConversations(2);
         synced.push(...backfilled);
 
-        await publishEmailSyncEvent(synced);
+        await publishOutlookSyncEvent(synced);
         saveState({ ...loadState(), deltaLink: newDeltaLink ?? deltaLink, last_sync: new Date().toISOString() });
 
         await serviceLogger.log({
@@ -1479,6 +1499,8 @@ export async function sendThreadReply(opts: SendReplyOptions): Promise<SendReply
         // One code path for replies and new mail: create a draft, PATCH the
         // content, attach files (upload sessions above 3 MB), then send.
         let draftId: string | null = null;
+        // The conversation it goes into: a new message's starts with its draft.
+        let conversationId = opts.threadId;
         if (opts.threadId) {
             draftId = await findExistingConversationDraftId(opts.threadId)
                 ?? await createConversationDraft(opts.threadId);
@@ -1490,6 +1512,7 @@ export async function sendThreadReply(opts: SendReplyOptions): Promise<SendReply
             });
             draftId = created?.id ?? null;
             if (!draftId) return { error: 'Failed to create outgoing message.' };
+            conversationId = conversationId ?? created?.conversationId;
         } else {
             await OutlookClientFactory.graphFetch(`/me/messages/${encodeURIComponent(draftId)}`, {
                 method: 'PATCH',
@@ -1513,9 +1536,10 @@ export async function sendThreadReply(opts: SendReplyOptions): Promise<SendReply
 
         // /send returns 202 with no body; the draft id is the best stable
         // reference we have (callers only check truthiness).
-        return { messageId: draftId };
+        return { messageId: draftId, threadId: conversationId };
     } catch (err) {
-        return { error: err instanceof Error ? err.message : String(err) };
+        // GraphError carries the HTTP status the outbox sorts on (email/send-errors.ts).
+        return sendFailure(err);
     }
 }
 

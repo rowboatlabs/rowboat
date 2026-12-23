@@ -10,7 +10,7 @@ import type { OrgWithSpaces } from '@/hooks/use-spaces'
 
 // The sidebar (spec §10, 2026-11-09, sections since the evening's design
 // pass): New space leads, Activity and Threads above, then Spaces, Agents
-// (highlighted, five at most then View all) and People (2026-12-01: Spaces first), each newest first with its own +; your link at the foot.
+// (highlighted, five at most then View all) and People (2026-12-01: Spaces first), spaces by name, chats newest first, each with its own +; your link at the foot.
 
 const { org, other, topics, activity, permissions, stream } = vi.hoisted(() => ({
     stream: { messages: [] as unknown[], threadRoots: new Map<string, unknown>() },
@@ -97,12 +97,17 @@ describe('the chat list', () => {
         expect(screen.queryByRole('button', { name: 'Import from Slack' })).toBeNull()
     })
 
-    it('splits chats into Spaces, Agents and People, each newest activity first, the self row last among people', () => {
+    it('splits chats into Spaces (by name), Agents and People (newest activity first), the self row last among people', () => {
         activity.dm1 = '2026-10-03'
         activity.founders = '2026-10-02'
         activity.main = '2026-10-01'
         nav({ onOpenAgents: vi.fn() })
         expect(names('Agents')).toEqual(['Claude', 'Add an agent'])
+        expect(names('Spaces')).toEqual(['founders', 'main', 'New space'])
+        // A space with newer activity keeps its place (2026-12-21): spaces sort by name.
+        activity.main = '2026-10-09'
+        cleanup()
+        nav({ onOpenAgents: vi.fn() })
         expect(names('Spaces')).toEqual(['founders', 'main', 'New space'])
         expect(names('People')).toEqual(['Person 1', 'Person 0', 'Me', 'New message'])
         expect(screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'))).toEqual(['Spaces', 'Agents', 'People'])
@@ -131,11 +136,14 @@ describe('the chat list', () => {
         expect(names('People')).not.toContain(gone.name)
     })
 
-    it('leads with Activity and Threads, then the Agents section, and pins your link to the foot (2026-12-07: no New space button)', () => {
+    it('leads with Activity, then the Agents section, and pins your link to the foot (2026-12-07: no New space button)', () => {
         const openActivity = vi.fn()
         const openAgents = vi.fn()
-        nav({ onOpenActivity: openActivity, onOpenAgents: openAgents, onOpenThreads: vi.fn() })
-        const order = ['Activity', 'Threads', 'View all agents', 'Invite people'].map((name) => screen.getAllByRole('button', { name })[0])
+        nav({ onOpenActivity: openActivity, onOpenAgents: openAgents })
+        // Activity and Threads are one row (2026-12-18).
+        expect(screen.queryByRole('button', { name: 'Threads' })).toBeNull()
+        // Agents sits right under Activity since 2026-12-20, and opens the Agents page.
+        const order = ['Activity', 'Agents', 'View all agents', 'Invite people'].map((name) => screen.getAllByRole('button', { name })[0])
         for (let i = 1; i < order.length; i++) expect(order[i - 1].compareDocumentPosition(order[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
         // New space and New message are their sections' last rows, once each; the button above and its "…" went.
         expect(screen.getAllByRole('button', { name: /New space/ })).toHaveLength(1)
@@ -143,10 +151,13 @@ describe('the chat list', () => {
         expect(screen.getByRole('region', { name: 'Spaces' })).toContainElement(screen.getByRole('button', { name: /New space/ }))
         fireEvent.click(order[0])
         expect(openActivity).toHaveBeenCalledWith(org.id)
-        fireEvent.click(order[2])
+        fireEvent.click(order[1])
         expect(openAgents).toHaveBeenCalledWith(org.id)
         fireEvent.click(screen.getByRole('button', { name: 'Add an agent' }))
         expect(openAgents).toHaveBeenCalledTimes(2)
+        // "View all" under the agent chats still opens it too.
+        fireEvent.click(order[2])
+        expect(openAgents).toHaveBeenCalledTimes(3)
     })
 
     it('puts Browse on the Spaces heading, always shown (2026-12-07)', () => {
@@ -190,32 +201,24 @@ describe('the chat list', () => {
     })
 
     it('has no My tasks or Org chart rows (2026-12-07): those views open from their cards', () => {
-        nav({ onOpenActivity: vi.fn(), onOpenThreads: vi.fn() })
+        nav({ onOpenActivity: vi.fn() })
         expect(screen.queryByRole('button', { name: /My tasks/ })).toBeNull()
         expect(screen.queryByRole('button', { name: 'Org chart' })).toBeNull()
     })
 
-    it('makes a space regular or autonomous, and an autonomous one is not made without its DRI (2026-12-02)', () => {
+    it('asks only a name and who sees it: nothing about agents, which are the space\'s settings (2026-12-21)', () => {
         nav()
         fireEvent.click(screen.getAllByRole('button', { name: /^New space$/ })[0])
         const dialog = screen.getByRole('dialog', { name: 'Create a space' })
-        expect(within(dialog).getByRole('radio', { name: /^Regular/ })).toBeChecked()
-        fireEvent.change(within(dialog).getByPlaceholderText('Space name'), { target: { value: 'growth' } })
-        fireEvent.click(within(dialog).getByRole('radio', { name: /^Autonomous/ }))
-        expect(within(dialog).getByRole('button', { name: 'DRI' })).toBeInTheDocument()
-        expect(within(dialog).getByLabelText('Charter')).toBeInTheDocument()
-        // An admin's default DRI is the space's own agent, turned on with the space (2026-12-02).
-        expect(within(dialog).getByRole('button', { name: 'DRI' })).toHaveTextContent('This space’s own agent')
-        expect(within(dialog).getByRole('button', { name: 'Create autonomous space' })).toBeEnabled()
-        cleanup()
-        // Anyone else picks a team agent: nothing is picked for them.
-        permissions.role = 'member'
-        nav()
-        fireEvent.click(screen.getAllByRole('button', { name: /^New space$/ })[0])
-        const theirs = screen.getByRole('dialog', { name: 'Create a space' })
-        fireEvent.change(within(theirs).getByPlaceholderText('Space name'), { target: { value: 'growth' } })
-        fireEvent.click(within(theirs).getByRole('radio', { name: /^Autonomous/ }))
-        expect(within(theirs).getByRole('button', { name: 'Create autonomous space' })).toBeDisabled()
+        // Step 1 is the name alone (2026-12-21, Slack's steps); visibility follows.
+        fireEvent.change(within(dialog).getByRole('textbox', { name: 'Name' }), { target: { value: 'growth' } })
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Next' }))
+        expect(within(dialog).getByRole('radio', { name: /^Private/ })).toBeChecked()
+        expect(within(dialog).getByRole('radio', { name: /^Open/ })).toBeInTheDocument()
+        expect(within(dialog).queryByRole('radio', { name: /^Autonomous/ })).toBeNull()
+        expect(within(dialog).queryByLabelText('Charter')).toBeNull()
+        expect(within(dialog).queryByRole('combobox', { name: 'Reports to' })).toBeNull()
+        expect(within(dialog).getByRole('button', { name: 'Create' })).toBeEnabled()
     })
 
     it('opens the new-chat sheet on the screen the click meant: New space on the space form, New message on the picker', () => {

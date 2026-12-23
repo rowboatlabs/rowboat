@@ -1,4 +1,4 @@
-import { agentOnboarding } from '@x/shared';
+import { agentOnboarding, museAgent } from '@x/shared';
 
 import { kindLabel } from './agents';
 
@@ -9,7 +9,8 @@ import { kindLabel } from './agents';
 // file imports web logo assets, so the phone can't import it; keep the two in
 // step when a platform or its steps change. Left out: "On this computer"
 // (the desktop app runs it) and the bots (PostHog, Cal.com, Attio), which the
-// desktop adds under Add bot, not New agent.
+// desktop adds under Add bot, not New agent. Grok Bot is left out too: its
+// setup is a webhook form the phone doesn't have yet.
 
 /** Something to paste, with Copy. `secret` values read as their ends on screen and copy whole. */
 export interface SetupValue {
@@ -43,6 +44,8 @@ export interface SetupContext {
   instance?: string;
   /** The owner's DM with the agent, when the kind wants a home for unprompted messages (Hermes). */
   homeChannel?: string;
+  /** The public address a Muse checks for work (2026-12-21, #1808), read by its owner once it is added. */
+  signalUrl?: string;
 }
 
 export interface AgentSetup {
@@ -337,6 +340,34 @@ function maritimeSetup({ kind }: SetupContext): SetupRoute[] {
   ];
 }
 
+// Muse (2026-12-21, #1808; desktop #1748): one message to send Muse, then the
+// key where Muse asks for it. The message is @x/shared's, the desktop's own,
+// and never holds the key.
+function museSetup({ orgUrl, agentKey, signalUrl }: SetupContext): SetupRoute[] {
+  return [
+    {
+      id: 'muse',
+      label: 'Muse',
+      steps: [
+        {
+          title: 'Send Muse this message',
+          note: 'In a new Muse chat, and keep that chat: Rowboat’s messages to Muse land there. Muse connects to Rowboat, then sets up its own check for work every 5 seconds.',
+          code: { caption: 'Message to Muse', text: museAgent.museSetupMessage(orgUrl, signalUrl ?? museAgent.SIGNAL_PLACEHOLDER) },
+        },
+        {
+          title: 'Paste the key where Muse asks',
+          note: 'Muse asks for it in the connector’s secure field. Never paste it into the chat itself.',
+          values: [{ label: 'Key', text: agentKey, secret: true }],
+        },
+        {
+          title: 'Check it on the agent’s page',
+          note: 'Press Test under Connection. Once Muse answers, the page says Rowboat can reach Muse.',
+        },
+      ],
+    },
+  ];
+}
+
 /** The desktop's "Connect one you already run" tiles, in its order. */
 export const CONNECT_SETUPS: readonly AgentSetup[] = [
   {
@@ -414,6 +445,15 @@ export const CONNECT_SETUPS: readonly AgentSetup[] = [
     setup: conductorSetup,
   },
   {
+    id: 'muse',
+    label: 'Muse',
+    description: 'Your Muse, checking for work every few seconds; it answers in the thread',
+    connection: museAgent.WATCH_CONNECTION,
+    kinds: ['muse'],
+    defaultName: 'Muse',
+    setup: museSetup,
+  },
+  {
     id: 'custom',
     label: 'Custom',
     description: 'Anything that speaks the agent contract, set up by hand with its key',
@@ -460,6 +500,8 @@ export function newAgentChoices(managedKinds: readonly string[]): agentOnboardin
 /** The form's title for an agent picked with its place (desktop agents-dialog.tsx `picked`): "Claude Code on Replicas". */
 export function pickedTitle(kind: string, setupId: string): string {
   if (setupId === 'custom') return 'Custom agent';
+  // Muse runs only as itself (2026-12-21, #1808): “Muse on Muse” says nothing.
+  if (setupId === 'muse') return 'Your Muse';
   const where = setupId === agentOnboarding.ROWBOAT_RUNS_IT ? 'Rowboat cloud' : setupId === 'hermes' ? 'your own server' : CONNECT_SETUPS.find((s) => s.id === setupId)?.label ?? setupId;
   return `${kindLabel(kind)} on ${where}`;
 }

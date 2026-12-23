@@ -995,7 +995,8 @@ export function useSpacePresence(orgId: string, spaceId: string, selfMemberId: s
         // Human and agent leases are independent per (member, thread) — the frame's
         // state says which one this is (agent_working/agent_idle vs the rest).
         const agent = frame.state === 'agent_working' || frame.state === 'agent_idle'
-        const k = `${frame.memberId}|${frame.threadRootId ?? ''}|${agent ? 'agent' : 'human'}`
+        // A file's viewing lease is its own too (2026-12-21): leaving a file must not end the stream's.
+        const k = `${frame.memberId}|${frame.threadRootId ?? ''}|${frame.assetId ?? ''}|${agent ? 'agent' : 'human'}`
         if (frame.state === 'idle' || frame.state === 'agent_idle') leases.delete(k)
         else leases.set(k, { state: frame.state, threadRootId: frame.threadRootId ?? '', at: Date.now() })
         setPresence(foldLeases(leases, selfMemberId))

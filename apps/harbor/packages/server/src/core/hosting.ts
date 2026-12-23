@@ -193,8 +193,8 @@ const CHECK_TIMEOUT_MS = 10 * 60_000;
 const DEFAULT_TICK_MS = 10_000;
 /** What a Codex on its owner's ChatGPT plan answers, as a failed turn, when the sign-in is found gone. */
 export const SIGN_IN_GONE_MESSAGE = "My owner's ChatGPT sign-in is gone. My owner can press Sign in with ChatGPT on my page again, or add an API key there.";
-/** The kinds whose owner can sign in to a plan from the Terminal (2026-10-30): Codex's `codex login`. */
-const SIGN_IN_KINDS: ReadonlySet<string> = new Set(['codex']);
+/** The kinds whose owner can sign in to a plan (2026-10-30): Codex's `codex login`; Hermes's `openai-codex` provider since 2026-12-22. */
+const SIGN_IN_KINDS: ReadonlySet<string> = new Set(['codex', 'hermes']);
 
 /** What a billed Codex answers, as a failed turn, until its owner signs it in or adds a key (2026-11-04). */
 export const NEEDS_OWN_LLM_MESSAGE = 'I run on my owner\'s ChatGPT plan or OpenAI key. My owner can press Sign in with ChatGPT on my page, or add an OpenAI key there.';
@@ -732,13 +732,24 @@ export class Hosting {
     return false;
   }
 
-  /** The owner signs the agent out: the sign-in goes from the VM, and the agent answers nothing until a key or a new sign-in. */
+  /**
+   * The owner signs the agent out: the sign-in goes from the VM, and the agent answers nothing until a key or a new
+   * sign-in. A billed Hermes (2026-12-22) goes back to its owner's Rowboat credits instead, set up as at creation.
+   */
   async revokeSignIn(ctx: ActorCtx, agentId: string): Promise<AgentHosting> {
     const { row, ops } = await this.managed(ctx, agentId);
     if (!SIGN_IN_KINDS.has(row.kind)) throw new HarborError('invalid_request', `${row.kind} has no sign-in to a plan; it takes a key`);
     this.k.guardWrite();
     await this.platform(() => ops.signOut(row.kind));
-    return publicShape(await this.recordSignIn(row, ops, ctx.memberId, undefined));
+    const next = await this.recordSignIn(row, ops, ctx.memberId, undefined);
+    if (row.kind === 'hermes' && row.billingCustomer && this.billing && this.provider && row.llm?.provider === 'chatgpt') {
+      const credits: StoredAgentHosting = { ...next, funding: 'credits', updatedAt: this.k.now() };
+      this.composioConfigured.delete(row.id);
+      await this.platform(() => this.prepareComposio(this.provider!, credits, true));
+      await this.k.store.putHosting(credits);
+      return publicShape(credits);
+    }
+    return publicShape(next);
   }
 
   /** The connector saw the turn script's own answer on the sign-in: the record follows it, and says whether it moved. */

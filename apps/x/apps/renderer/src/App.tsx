@@ -33,7 +33,8 @@ import { EmailView } from '@/components/email-view';
 import { GoogleDocPickerDialog } from '@/components/google-doc-picker-dialog';
 import { NewPresentationDialog } from '@/components/new-presentation-dialog';
 import { TodoView } from '@/components/todo-view';
-import { MeetingsView } from '@/components/meetings-view';
+import { MeetingsView, type MeetingFocus } from '@/components/meetings-view';
+import { todoSourceThreadId, type TodoLink } from '@x/shared/dist/todo.js';
 import { CodeView, type ActiveCodeSession } from '@/components/code/code-view';
 import { CodeWorkspaceDrawer } from '@/components/code/workspace-drawer';
 import type { CodePanel } from '@/components/code/code-panels';
@@ -67,8 +68,13 @@ import { OnboardingModal } from '@/components/onboarding'
 import { ComposioGoogleMigrationModal } from '@/components/composio-google-migration-modal'
 import { ModelRecommendationUpdateModal } from '@/components/model-recommendation-update-modal'
 import { CommandPalette, type CommandPaletteMention } from '@/components/command-palette'
+import { TodoQuickAddDialog } from '@/components/todo-quick-add'
 import type { PaletteDestination, PaletteScope } from '@/lib/command-palette/destinations'
 import { brainNotes } from '@/lib/command-palette/notes'
+import { useNoteIndex } from '@/lib/note-index-store'
+import { noteReferencesPanel, useNoteReferencesPanel } from '@/lib/note-references-panel'
+import { noteCommands } from '@/lib/note-shortcuts'
+import { isIndexedNote } from '@x/shared/dist/note-index.js'
 import { BackgroundTaskDetail } from '@/components/background-task-detail'
 import { BrowserPane } from '@/components/browser-pane/BrowserPane'
 import { CaffeinateToggle } from '@/components/caffeinate-toggle'
@@ -2011,7 +2017,7 @@ function App() {
 
   // The Brain's file tree: loading, expansion, and the note lists built from it (app/use-knowledge-tree.ts).
   const knowledgeTree = useKnowledgeTree({ selectedPath })
-  const { tree, setTree, setExpandedPaths, recentWikiFiles, loadDirectory, mentionableFiles,
+  const { tree, setTree, setExpandedPaths, recentWikiFiles, loadDirectory, applyWorkspaceChange, mentionableFiles,
     knowledgeFilePaths, knowledgeFilePathsKey, visibleKnowledgeFiles } = knowledgeTree
 
   // The chat tabs, their per-chat state, and the sessions list (app/use-chat-tabs.ts).
@@ -2031,7 +2037,7 @@ function App() {
   // The open file's editor: load, auto-save, external changes, Google Doc sync, versions, bases (app/use-file-editor.ts).
   const editor = useFileEditor({
     selectedPath, selectedPathRef, setSelectedPath, setPage, setOpenFilePaths, setHistory, historyRef, confirm,
-    loadDirectory, setTree, loadBackgroundTasks, loadBgTaskSummaries,
+    applyWorkspaceChange, loadBackgroundTasks, loadBgTaskSummaries,
   })
   const {
     editorContent, editorContentByPath, editorContentRef, editorPathRef, fileHistoryHandlersRef,
@@ -2706,9 +2712,26 @@ function App() {
     currentViewState, currentViewTitle, navigateToView, navigateToViewRef, navigateBack, navigateForward,
     canNavigateBack, canNavigateForward, navigateToFile, switchFileTab, closeFileTabs, openNoteFromEmail,
     openAssistantRun, openAssistant, openProjects, openEmailView, openBgTasksView, openAppsView, openAppsGrid,
-    openSpace, openBrowse, openActivity, openAgents, openThreads, openChart, openSpaces, openMeetingsView, openCodeView,
+    openSpace, openBrowse, openActivity, openAgents, openChart, openSpaces, openMeetingsView, openCodeView,
     appMode, selectAppMode,
   } = navigation
+
+  // A to-do's source chip (2026-12-22, sprint T6): an email source opens its
+  // thread, a calendar one its meeting in Meetings, anything else the file.
+  const [meetingFocus, setMeetingFocus] = useState<MeetingFocus | null>(null)
+  const openTodoSource = useCallback((source: TodoLink) => {
+    if (source.url) { window.open(source.url, '_blank'); return }
+    const path = source.path
+    if (!path) return
+    const threadId = todoSourceThreadId(source)
+    if (threadId) { openEmailView(threadId); return }
+    if (path.startsWith('calendar_sync/')) {
+      setMeetingFocus((f) => ({ source: path, n: (f?.n ?? 0) + 1 }))
+      openMeetingsView()
+      return
+    }
+    navigateToFile(path)
+  }, [openEmailView, openMeetingsView, navigateToFile])
 
   // Spaces owns ⌘B for its own rail (SpacesView); here it is Local's sidebar.
   useSidebarShortcut(appMode === 'local', toggleLocalSidebar)
@@ -2905,6 +2928,11 @@ function App() {
   // Keyboard shortcut: Cmd+N / Ctrl+N opens a new chat tab.
   useShortcut('newChat', () => handleNewChatTab())
 
+  // ⌘⇧T: a to-do from anywhere, in a small box (2026-12-22, sprint T4). The
+  // File menu's New To-do… opens the same box.
+  const [quickAddOpen, setQuickAddOpen] = useState(false)
+  useShortcut('quickAddTodo', () => setQuickAddOpen(true))
+
   // Load workspace root on mount
   useEffect(() => {
     window.ipc.invoke('workspace:getRoot', null).then(result => {
@@ -2967,6 +2995,9 @@ function App() {
           break
         case 'new-note':
           void knowledgeActions.createNote()
+          break
+        case 'new-todo':
+          setQuickAddOpen(true)
           break
         case 'new-presentation':
           knowledgeActions.createPresentation()
@@ -3090,13 +3121,19 @@ function App() {
         case 'note':
           navigateToFile(dest.path)
           break
+        case 'command':
+          // The open note's commands (2026-12-22, sprint B4).
+          if (dest.id === 'toggle-references') noteReferencesPanel.toggle()
+          else if (dest.id === 'note-shortcuts') noteReferencesPanel.setSheetOpen(true)
+          break
       }
     }
   })
   const handlePaletteNavigate = useCallback((dest: PaletteDestination) => paletteNavigateRef.current(dest), [])
   // Brain notes for the palette's Notes scope and its "jump to a note" rows,
   // off the same tree the Brain view renders.
-  const paletteNotes = React.useMemo(() => brainNotes(tree), [tree])
+  const { notes: indexedNotes } = useNoteIndex()
+  const paletteNotes = React.useMemo(() => brainNotes(tree, indexedNotes), [tree, indexedNotes])
 
   // Drives the mascot product tour through the app's main sections
   const handleTourNavigate = useCallback((target: TourNavTarget) => {
@@ -3255,6 +3292,13 @@ function App() {
     : page?.kind === 'file' ? (isBaseFilePath(page.path) ? 'bases' : 'file')
     : selectedTask ? 'task'
     : 'chat'
+  // A note's own commands lead the palette while one is open (2026-12-22, sprint B4).
+  const { open: referencesOpen } = useNoteReferencesPanel()
+  const noteOpen = activeMiddle === 'file' && !!selectedPath && isIndexedNote(selectedPath)
+  const paletteCommands = React.useMemo(
+    () => (noteOpen ? noteCommands({ referencesOpen }) : undefined),
+    [noteOpen, referencesOpen],
+  )
   const keepAliveSection = activeMiddle
   const [visitedSections, setVisitedSections] = useState<ReadonlySet<MiddleView>>(() => new Set())
   useEffect(() => {
@@ -3483,8 +3527,10 @@ function App() {
                       getRunModel={() => homeSelectionRef.current ?? undefined}
                       onFocusComposer={() => setHomeComposerFocusSignal((n) => n + 1)}
                       onOpenNote={(path) => navigateToFile(path)}
+                      onOpenSource={openTodoSource}
                       // The item's session in the sidebar, not the full page.
                       onOpenInChat={openRunInSidebar}
+                      onOpenAppSearch={() => setIsSearchOpen(true)}
                       onOpenCodeSession={(sessionId) => {
                         // A code strip's door: the Code section (diffs,
                         // terminal, worktree), focused on this session.
@@ -3514,6 +3560,7 @@ function App() {
                     onTakeMeetingNotes={() => { void handleToggleMeeting() }}
                     meetingState={meetingTranscription.state}
                     meetingSummarizing={meetingSummarizing}
+                    focusEvent={meetingFocus}
                   />
                 </div>
                 </KeepAliveSection>
@@ -3571,13 +3618,13 @@ function App() {
               )}
               {sectionMounted('spaces') && (
                 <KeepAliveSection visible={activeMiddle === 'spaces'}>
-                <SpacesPage {...{ active: activeMiddle === 'spaces', setMenuSettings, spaceSelection, selectSpace, railSelection, setRailSelection, navigateToView, openSpace, openBrowse, openAgents, openThreads, openChart, openActivity, openAssistantRun }} />
+                <SpacesPage {...{ active: activeMiddle === 'spaces', setMenuSettings, spaceSelection, selectSpace, railSelection, setRailSelection, navigateToView, openSpace, openBrowse, openAgents, openChart, openActivity, openAssistantRun }} />
                 </KeepAliveSection>
               )}
               {sectionMounted('email') && (
                 <KeepAliveSection visible={activeMiddle === 'email'}>
                 <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-                  <EmailView initialThreadId={emailInitialThreadId} threadIdVersion={emailThreadIdVersion} initialSearchQuery={emailInitialSearchQuery} searchQueryVersion={emailSearchQueryVersion} onOpenNote={openNoteFromEmail} />
+                  <EmailView initialThreadId={emailInitialThreadId} threadIdVersion={emailThreadIdVersion} initialSearchQuery={emailInitialSearchQuery} searchQueryVersion={emailSearchQueryVersion} onOpenNote={openNoteFromEmail} onOpenAppSearch={() => setIsSearchOpen(true)} />
                 </div>
                 </KeepAliveSection>
               )}
@@ -3824,8 +3871,10 @@ function App() {
           defaultScope={searchDefaultScope}
           chats={chatRuns}
           notes={paletteNotes}
+          commands={paletteCommands}
           onNavigate={handlePaletteNavigate}
         />
+        <TodoQuickAddDialog open={quickAddOpen} onOpenChange={setQuickAddOpen} />
       </SidebarSectionProvider>
       <Toaster />
       {confirmDialog}

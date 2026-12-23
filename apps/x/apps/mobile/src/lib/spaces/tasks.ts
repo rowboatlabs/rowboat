@@ -20,7 +20,7 @@ import type { SpacesClient } from '@x/spaces-client';
 
 type Ref = TaskRefInfo;
 /** The task routes of the shared client, which is all this file asks of one. */
-type TasksClient = Pick<SpacesClient, 'listTasks' | 'getTask' | 'createTask' | 'updateTask' | 'takeTask' | 'myTasks'>;
+type TasksClient = Pick<SpacesClient, 'listTasks' | 'getTask' | 'createTask' | 'updateTask' | 'takeTask' | 'myTasks' | 'allTasks'>;
 
 const bySpace = new Map<string, Map<string, Task>>();
 const listSnapshots = new Map<string, Task[]>();
@@ -28,6 +28,8 @@ const listSnapshots = new Map<string, Task[]>();
 const readRefs = new Map<string, Map<string, Ref>>();
 const refSnapshots = new Map<string, Ref[]>();
 const listeners = new Set<() => void>();
+/** Moves on with every change, so a screen drawing tasks from several orgs at once knows to look again. */
+let storeVersion = 0;
 const EMPTY: Task[] = [];
 const NO_REFS: Ref[] = [];
 
@@ -62,6 +64,7 @@ export function newerTask(a: Task, b: Task): Task {
 }
 
 function changed(org: string, spaceKeys: Iterable<string>): void {
+  storeVersion += 1;
   for (const key of spaceKeys) listSnapshots.delete(key);
   refSnapshots.delete(org);
   for (const listener of listeners) listener();
@@ -508,7 +511,7 @@ export async function takeTask(client: TasksClient, org: string, task: Pick<Task
   return { task: answer.task, taken: answer.taken };
 }
 
-// --- your tasks -------------------------------------------------------------------------
+// --- your tasks, and everyone's ---------------------------------------------------------
 
 // Your tasks in an org (harbor myTasks; the desktop's lib/spaces-my-tasks.ts):
 // the live tasks you have, and the ones waiting for your review, in every
@@ -516,45 +519,117 @@ export async function takeTask(client: TasksClient, org: string, task: Pick<Task
 // answered it and asked for again when something may have moved; the store
 // above only gets the tasks folded in, so one opened from the list is drawn
 // before its space has been asked.
+//
+// Everyone's since 2026-12-22 (#1777, #1786; the desktop's Activity Tasks tab
+// from #1776 and #1783): `all` is harbor allTasks, every task still to be done
+// in the spaces you are in, whoever has it, and the ones finished in the last
+// FINISHED_DAYS. Activity's Tasks tab draws it, Everyone or Mine. One store,
+// keyed by which list and org.
+
+export type TaskScope = 'mine' | 'all';
 
 export interface MyTasks {
   tasks: Task[];
   loaded: boolean;
 }
 
-const NONE: MyTasks = { tasks: [], loaded: false };
-const mine = new Map<string, MyTasks>();
-const mineListeners = new Set<() => void>();
-const mineInFlight = new Map<string, Promise<void>>();
+/**
+ * How far back Everyone's finished tasks are read (the desktop's FINISHED_DAYS,
+ * #1783): enough for Done to say what got done lately without asking Harbor
+ * for every task ever closed. Older ones are in their own space's Tasks.
+ */
+export const FINISHED_DAYS = 30;
 
-/** Ask Harbor for your tasks. One request per org at a time; a failure is thrown for the screen to say. */
-export function refreshMyTasks(client: TasksClient, org: string): Promise<void> {
-  const running = mineInFlight.get(org);
+/** The start of the day FINISHED_DAYS ago, on this phone's clock. */
+export function finishedSince(now = new Date()): string {
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate() - FINISHED_DAYS).toISOString();
+}
+
+const NONE: MyTasks = { tasks: [], loaded: false };
+/** Replaced, never changed in place, so it is its own snapshot for a screen across orgs. */
+let lists = new Map<string, MyTasks>();
+const listsListeners = new Set<() => void>();
+const listsInFlight = new Map<string, Promise<void>>();
+const listKey = (scope: TaskScope, org: string): string => `${scope}:${org}`;
+
+function setList(scope: TaskScope, org: string, list: MyTasks): void {
+  lists = new Map(lists).set(listKey(scope, org), list);
+  for (const listener of listsListeners) listener();
+}
+
+function refreshList(scope: TaskScope, client: TasksClient, org: string, now?: Date): Promise<void> {
+  const key = listKey(scope, org);
+  const running = listsInFlight.get(key);
   if (running) return running;
-  const run = client
-    .myTasks()
+  const run = (scope === 'all' ? client.allTasks({ finishedSince: finishedSince(now) }) : client.myTasks())
     .then(({ tasks, refs }) => {
       noteTasks(org, tasks);
       noteTaskRefs(org, refs);
-      mine.set(org, { tasks, loaded: true });
-      for (const listener of mineListeners) listener();
+      setList(scope, org, { tasks, loaded: true });
     })
-    .finally(() => mineInFlight.delete(org));
-  mineInFlight.set(org, run);
+    .finally(() => listsInFlight.delete(key));
+  listsInFlight.set(key, run);
   return run;
 }
 
+/** Ask Harbor for your tasks. One request per org at a time; a failure is thrown for the screen to say. */
+export function refreshMyTasks(client: TasksClient, org: string): Promise<void> {
+  return refreshList('mine', client, org);
+}
+
+/** Ask Harbor for everyone's tasks across the org's spaces, finished ones since FINISHED_DAYS ago included. As `refreshMyTasks`. */
+export function refreshAllTasks(client: TasksClient, org: string, now?: Date): Promise<void> {
+  return refreshList('all', client, org, now);
+}
+
+const subscribeLists = (listener: () => void) => {
+  listsListeners.add(listener);
+  return () => {
+    listsListeners.delete(listener);
+  };
+};
+
 /** Your tasks as Harbor last answered them. */
 export function useMyTasks(org: string | undefined): MyTasks {
-  return useSyncExternalStore(
-    (listener) => {
-      mineListeners.add(listener);
-      return () => {
-        mineListeners.delete(listener);
-      };
-    },
-    () => (org ? mine.get(org) ?? NONE : NONE),
-  );
+  return useSyncExternalStore(subscribeLists, () => (org ? lists.get(listKey('mine', org)) ?? NONE : NONE));
+}
+
+/** Both lists of every org as Harbor last answered them, for a screen across orgs: read one with `taskList`. */
+export function useTaskLists(): ReadonlyMap<string, MyTasks> {
+  return useSyncExternalStore(subscribeLists, () => lists);
+}
+
+/** One list out of `useTaskLists`. */
+export function taskList(all: ReadonlyMap<string, MyTasks>, scope: TaskScope, org: string): MyTasks {
+  return all.get(listKey(scope, org)) ?? NONE;
+}
+
+/** Moves on with every change to the task store, in any org. */
+export function useTaskStoreVersion(): number {
+  return useSyncExternalStore(subscribe, () => storeVersion);
+}
+
+/**
+ * Everyone's list with yours folded in: Harbor lists at most 500 of
+ * everyone's, so one of yours may be missing from it (the desktop's
+ * Activity Tasks, #1783).
+ */
+export function listedTasks(all: readonly Task[], mine: readonly Task[]): Task[] {
+  const seen = new Set(all.map((t) => t.id));
+  return [...all, ...mine.filter((t) => !seen.has(t.id))];
+}
+
+/** Each task as the store has it now, so one changed here, or by anyone, moves at once. */
+export function latestTasks(org: string, tasks: readonly Task[]): Task[] {
+  return tasks.map((task) => {
+    const known = knownTask(org, task.spaceId, task.id);
+    return known ? newerTask(known, task) : task;
+  });
+}
+
+/** Mine across spaces: what is yours to do or to check, as a space's Mine is (the desktop's Activity Tasks, #1783). */
+export function isMine(task: Pick<Task, 'assignee' | 'reviewer'>, me: string): boolean {
+  return task.assignee === me || task.reviewer === me;
 }
 
 /** Forget everything: on sign-out (the store holds task titles and texts), and in tests. */
@@ -563,9 +638,10 @@ export function resetTaskStore(): void {
   listSnapshots.clear();
   readRefs.clear();
   refSnapshots.clear();
-  mine.clear();
-  mineInFlight.clear();
+  lists = new Map();
+  listsInFlight.clear();
   cardReads.clear();
+  storeVersion += 1;
   for (const listener of listeners) listener();
-  for (const listener of mineListeners) listener();
+  for (const listener of listsListeners) listener();
 }

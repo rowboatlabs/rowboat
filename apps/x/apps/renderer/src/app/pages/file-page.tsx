@@ -2,6 +2,9 @@ import type { Dispatch, RefObject, SetStateAction } from 'react'
 import { DocumentFileViewer } from '@/components/document-file-viewer'
 import { LiveNoteSidebar } from '@/components/live-note-sidebar'
 import { MarkdownEditor, type MarkdownEditorHandle } from '@/components/markdown-editor'
+import { NoteKeyboard, NoteReferencesPanel } from '@/components/note-references-panel'
+import { stripKnowledgePrefix } from '@/lib/wiki-links'
+import { isIndexedNote } from '@x/shared/dist/note-index.js'
 import { PersistentViewerCache } from '@/components/persistent-viewer-cache'
 import { VersionHistoryPanel } from '@/components/version-history-panel'
 import * as analytics from '@/lib/analytics'
@@ -152,6 +155,9 @@ export function FilePage({ selectedPath, editor, wikiLinkConfig, markdownEditorR
                     onSyncDown: () => { void syncGoogleDocDown(notePath) },
                     onSyncUp: () => { void syncGoogleDocUp(notePath) },
                   } : undefined}
+                  footer={isIndexedNote(notePath) && !isViewingHistory ? (
+                    <NoteReferencesPanel path={notePath} onOpenNote={(p) => wikiLinkConfig.onOpen(stripKnowledgePrefix(p))} />
+                  ) : undefined}
                   onExport={async (format) => {
                     const markdown = noteContent
                     const title = getBaseName(notePath)
@@ -168,6 +174,7 @@ export function FilePage({ selectedPath, editor, wikiLinkConfig, markdownEditorR
           })()}
           {/* eslint-enable react-hooks/refs */}
         </div>
+        {isIndexedNote(selectedPath) ? <NoteKeyboard /> : null}
         <LiveNoteSidebar
           filePath={liveNotePanelPath}
           onClose={() => setLiveNotePanelPath(null)}

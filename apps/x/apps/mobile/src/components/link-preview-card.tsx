@@ -2,7 +2,7 @@ import { Image } from 'expo-image';
 import { memo, useEffect, useState } from 'react';
 import { Linking, Pressable, Text, View } from 'react-native';
 
-import { fetchLinkPreview, peekLinkPreview, previewUrls, type LinkPreview } from '@/lib/spaces/link-preview';
+import { declaredShape, fetchLinkPreview, noteImageShape, peekCard, peekImageShape, previewUrls, primeLinkPreviews, type ImageShape, type LinkPreview } from '@/lib/spaces/link-preview';
 import { cleanTitle, imageShape, siteOf } from '@/lib/spaces/unfurl';
 import { useColors, type Colors } from '@/theme/colors';
 
@@ -14,38 +14,42 @@ import { useColors, type Colors } from '@/theme/colors';
 // (GitHub's card, an article's banner) under the text instead of cropped.
 // Before that (2026-12-11, #1649) it was a one-row bordered card that cut the
 // description after the site name. Tap opens the link. Nothing renders until
-// the fetch answers with something card-worthy.
+// the fetch answers with something card-worthy. Since 2026-12-20 a message
+// read from Harbor carries the cards it already has (`linkPreviews`) with
+// their image's size, so the row is drawn whole; the fetch is for the rest.
 
 /** iOS's link blue, as the composer's mention pills use it. */
 const LINK = { light: '#007aff', dark: '#0a84ff' };
 
-/** An image's shape, once known, per address: a recycled row places it at once instead of measuring again. */
-const shapes = new Map<string, 'wide' | 'thumb' | 'failed'>();
-
-export const MessageLinkPreviews = memo(function MessageLinkPreviews({ body }: { body: string }) {
+export const MessageLinkPreviews = memo(function MessageLinkPreviews({ body, previews }: { body: string; previews?: readonly LinkPreview[] }) {
   const urls = previewUrls(body);
   if (urls.length === 0) return null;
   return (
     <View style={{ gap: 10, marginTop: 6 }}>
       {urls.map((url) => (
-        <LinkPreviewCard key={url} url={url} />
+        <LinkPreviewCard key={url} url={url} given={previews?.find((p) => p.url === url)} />
       ))}
     </View>
   );
 });
 
-/** The preview for `url`: the cache at once, then the fetch. */
-export function useLinkPreview(url: string): LinkPreview | null {
-  const [preview, setPreview] = useState<LinkPreview | null>(() => peekLinkPreview(url) ?? null);
+/** The preview for `url`: the card the message carries, else the cache at once when it is whole (peekCard), then the fetch. */
+export function useLinkPreview(url: string, given?: LinkPreview): LinkPreview | null {
+  const [preview, setPreview] = useState<LinkPreview | null>(() => given ?? peekCard(url) ?? null);
   useEffect(() => {
+    if (given) {
+      // Kept for the composer and other rows; nothing to fetch.
+      primeLinkPreviews([given]);
+      return;
+    }
     let cancelled = false;
-    setPreview(peekLinkPreview(url) ?? null);
+    setPreview(peekCard(url) ?? null);
     fetchLinkPreview(url).then((p) => !cancelled && p && setPreview(p));
     return () => {
       cancelled = true;
     };
-  }, [url]);
-  return preview;
+  }, [url, given]);
+  return given ?? preview;
 }
 
 /** The favicon, or a globe when the site has none. In dark mode it sits on a light
@@ -62,21 +66,24 @@ export function SiteIcon({ favicon, colors }: { favicon?: string; colors: Colors
   );
 }
 
-function LinkPreviewCard({ url }: { url: string }) {
+function LinkPreviewCard({ url, given }: { url: string; given?: LinkPreview }) {
   const colors = useColors();
-  const preview = useLinkPreview(url);
+  const preview = useLinkPreview(url, given);
   const src = preview?.imageUrl;
-  const [shape, setShape] = useState(() => (src ? shapes.get(src) : undefined));
-  useEffect(() => setShape(src ? shapes.get(src) : undefined), [src]);
+  // Read from the cache each draw, so it is there on the same frame as the preview; set here only when this card measured it.
+  // A size the card carries decides it without loading the image (2026-12-20).
+  const [measuredHere, setMeasuredHere] = useState<{ src: string; shape: ImageShape } | null>(null);
+  const shape = !src ? undefined : measuredHere?.src === src ? measuredHere.shape : (declaredShape(preview) ?? peekImageShape(url));
 
   if (!preview) return null;
   const site = siteOf(preview);
   const title = preview.title ? cleanTitle(preview.title, site) : site;
   const linkColor = colors.isDark ? LINK.dark : LINK.light;
-  const measured = (next: 'wide' | 'thumb' | 'failed') => {
+  // Only when the fetch's own measure ran out of time.
+  const measured = (next: ImageShape) => {
     if (!src) return;
-    shapes.set(src, next);
-    setShape(next);
+    noteImageShape(url, next);
+    setMeasuredHere({ src, shape: next });
   };
   const image = src && shape !== 'failed' ? src : undefined;
 

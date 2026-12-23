@@ -5,11 +5,13 @@ import { DeckOutline, DeckOutlineSlide, EditSlideRequest, GenerateDeckOutlineReq
 import { RelPath, Encoding, Stat, DirEntry, ReaddirOptions, ReadFileResult, WorkspaceChangeEvent, WriteFileOptions, WriteFileResult, RemoveOptions } from './workspace.js';
 import { ListToolsResponse } from './mcp.js';
 import { LlmProvider, ModelRef, ModelSelection, ReasoningEffort } from './models.js';
-import { HuddleExtract, HuddleLiveTask, HuddleToolEvent, HuddleTurnRequest, HuddleTurnResult, HuddleWindowPayload } from './huddle.js';
+import { HuddleSummary, HuddleToolEvent, HuddleTurnRequest, HuddleTurnResult, HuddleWindowPayload } from './huddle.js';
 import { AgentScheduleConfig, AgentScheduleEntry } from './agent-schedule.js';
 import { AgentScheduleState } from './agent-schedule-state.js';
 import { ServiceEvent } from './service-events.js';
 import { LiveNoteAgentEvent, LiveNoteSchema } from './live-note.js';
+import { NoteIndexCursor, NoteIndexDelta } from './note-index.js';
+import { NoteReferences } from './note-references.js';
 import { TodoChatBubbleSchema, TodoEvent, TodoItemSchema, TodoListSchema } from './todo.js';
 import { HomeThreadSchema } from './home-threads.js';
 import {
@@ -30,7 +32,8 @@ import { AppSummarySchema, RegistryRecordSchema, RowboatAppManifestSchema } from
 import { BrowserStateSchema, DisplayMediaRequestSchema, HttpAuthRequestSchema } from './browser-control.js';
 import { BillingInfoSchema } from './billing.js';
 import { CreditActivatedEventSchema, CreditsStateSchema, ReferralClaimResultSchema } from './credits.js';
-import { GmailThreadSchema } from './blocks.js';
+import { EmailSnippetSchema, GmailThreadSchema } from './blocks.js';
+import { EmailSplitSchema } from './email-splits.js';
 import { PermissionDecision, ApprovalPolicy, CodingAgent, type CodeRunFeedEvent } from './code-mode.js';
 import { NotificationSettingsSchema } from './notification-settings.js';
 import { SidebarSectionIdSchema, SidebarSectionsSchema } from './sidebar-sections.js';
@@ -181,6 +184,50 @@ const UpdaterStatusSchema = z.object({
   lastCheckedAt: z.number().optional(),
 });
 
+// Follow-up reminders: `no_reply` only if nobody else writes first.
+const ReminderTrigger = z.enum(['no_reply', 'always']);
+
+// One email to send: gmail:sendReply's request, and what gmail:scheduleSend
+// queues to send later.
+const SendReplyRequest = z.object({
+  threadId: z.string().min(1).optional(),
+  to: z.string().min(1),
+  cc: z.string().optional(),
+  bcc: z.string().optional(),
+  subject: z.string(),
+  bodyHtml: z.string(),
+  bodyText: z.string(),
+  inReplyTo: z.string().optional(),
+  references: z.string().optional(),
+  attachments: z
+    .array(
+      z.object({
+        filename: z.string(),
+        mimeType: z.string(),
+        contentBase64: z.string(),
+      }),
+    )
+    .optional(),
+});
+
+// One queued send as the outbox view and the thread show it (no attachment bytes).
+const OutboxItemInfo = z.object({
+  queueId: z.string(),
+  threadId: z.string().optional(),
+  to: z.string(),
+  cc: z.string().optional(),
+  subject: z.string(),
+  bodyHtml: z.string(),
+  bodyText: z.string(),
+  attachmentCount: z.number(),
+  queuedAt: z.string(),
+  attempts: z.number(),
+  lastError: z.string().optional(),
+  lastErrorKind: z.enum(['offline', 'transient', 'ambiguous', 'permanent']).optional(),
+  status: z.enum(['queued', 'sending', 'failed', 'editing']),
+  nextAttemptAt: z.string(),
+});
+
 export const ipcSchemas = {
   'app:getVersions': {
     req: z.null(),
@@ -297,11 +344,28 @@ export const ipcSchemas = {
   'workspace:exportCopy': {
     req: z.object({
       path: RelPath,
+      // The name the save dialog suggests, when the file on disk carries a
+      // prefix the user never chose (email attachments, 2026-12-19).
+      name: z.string().optional(),
     }),
     res: z.object({
       saved: z.boolean(),
       dest: z.string().optional(),
       error: z.string().optional(),
+    }),
+  },
+  // Copy several workspace files OUT into one folder the user picks, each
+  // under its own name; a name already taken there gets " (2)" (the email
+  // reader's "Save all attachments", 2026-12-19).
+  'workspace:exportCopies': {
+    req: z.object({
+      files: z.array(z.object({ path: RelPath, name: z.string().min(1) })).min(1),
+      title: z.string().optional(),
+    }),
+    res: z.object({
+      saved: z.number(),
+      dest: z.string().optional(),
+      errors: z.array(z.string()),
     }),
   },
   'workspace:didChange': {
@@ -345,6 +409,10 @@ export const ipcSchemas = {
       threads: z.array(GmailThreadSchema),
       nextCursor: z.string().nullable(),
       categoryCounts: z.record(z.string(), z.number()).optional(),
+      // Unread VIP threads across the whole section (core email/vip.ts).
+      vipUnreadIds: z.array(z.string()).optional(),
+      // Unread ids per custom split, across the whole inbox (core email/splits.ts).
+      splitUnreadIds: z.record(z.string(), z.array(z.string())).optional(),
     }),
   },
   'gmail:getEverythingElse': {
@@ -366,28 +434,11 @@ export const ipcSchemas = {
     res: z.object({}),
   },
   'gmail:sendReply': {
-    req: z.object({
-      threadId: z.string().min(1).optional(),
-      to: z.string().min(1),
-      cc: z.string().optional(),
-      bcc: z.string().optional(),
-      subject: z.string(),
-      bodyHtml: z.string(),
-      bodyText: z.string(),
-      inReplyTo: z.string().optional(),
-      references: z.string().optional(),
-      attachments: z
-        .array(
-          z.object({
-            filename: z.string(),
-            mimeType: z.string(),
-            contentBase64: z.string(),
-          }),
-        )
-        .optional(),
-    }),
+    req: SendReplyRequest,
     res: z.object({
       messageId: z.string().optional(),
+      // The thread it went into, new or not: a follow-up reminder keys on it.
+      threadId: z.string().optional(),
       error: z.string().optional(),
     }),
   },
@@ -530,6 +581,219 @@ export const ipcSchemas = {
   'gmail:trashThread': {
     req: z.object({ threadId: z.string().min(1) }),
     res: z.object({ ok: z.boolean(), error: z.string().optional() }),
+  },
+  // Snooze is local to this machine (core knowledge/email/snooze.ts): the
+  // thread leaves the inbox until `until` (ISO), then returns on top.
+  'gmail:snoozeThread': {
+    req: z.object({ threadId: z.string().min(1), until: z.string().min(1) }),
+    res: z.object({ ok: z.boolean(), error: z.string().optional() }),
+  },
+  'gmail:unsnoozeThread': {
+    req: z.object({ threadId: z.string().min(1) }),
+    res: z.object({ ok: z.boolean(), error: z.string().optional() }),
+  },
+  'gmail:getSnoozed': {
+    req: z.object({}),
+    res: z.object({ threads: z.array(GmailThreadSchema) }),
+  },
+  // Mute (2026-12-20, core knowledge/email/mute.ts): local list of threads
+  // kept out of the inbox; the renderer archives on mute.
+  'gmail:muteThread': {
+    req: z.object({ threadId: z.string().min(1) }),
+    res: z.object({ ok: z.boolean(), error: z.string().optional() }),
+  },
+  // Flush on quit (2026-12-21): undo holds archive/trash/snooze/mute in the
+  // renderer for a few seconds, so a quit inside that window would drop them.
+  // The email view reports how much it is holding or still sending; while
+  // that is non-zero, before-quit asks it to send everything now (main →
+  // renderer flushPending) and waits for its pendingFlushed reply.
+  'email:heldCount': {
+    req: z.object({ count: z.number().int().nonnegative() }),
+    res: z.object({}),
+  },
+  'email:flushPending': {
+    req: z.object({ requestId: z.string() }),
+    res: z.null(),
+  },
+  'email:pendingFlushed': {
+    req: z.object({ requestId: z.string() }),
+    res: z.object({}),
+  },
+  'gmail:unmuteThread': {
+    req: z.object({ threadId: z.string().min(1) }),
+    res: z.object({ ok: z.boolean(), error: z.string().optional() }),
+  },
+  'gmail:getMutedIds': {
+    req: z.object({}),
+    res: z.object({ threadIds: z.array(z.string()) }),
+  },
+  // The Muted view (2026-12-20, `g m`): muted threads with their kept copy,
+  // most recently muted first.
+  'gmail:getMuted': {
+    req: z.object({}),
+    res: z.object({ threads: z.array(GmailThreadSchema) }),
+  },
+  // One-click unsubscribe (2026-12-20, core knowledge/email/unsubscribe.ts).
+  // 'browser' hands back the page for the renderer to open.
+  'gmail:unsubscribe': {
+    req: z.object({ threadId: z.string().min(1) }),
+    res: z.object({
+      ok: z.boolean(),
+      method: z.enum(['one-click', 'mailto', 'browser']).optional(),
+      url: z.string().optional(),
+      error: z.string().optional(),
+    }),
+  },
+  // Snippets: the composer's quick templates, local to this machine (core
+  // knowledge/email/snippets.ts).
+  'gmail:getSnippets': {
+    req: z.object({}),
+    res: z.object({ snippets: z.array(EmailSnippetSchema) }),
+  },
+  'gmail:saveSnippet': {
+    req: z.object({ id: z.string().optional(), name: z.string(), body: z.string() }),
+    res: z.object({ ok: z.boolean(), snippet: EmailSnippetSchema.optional(), error: z.string().optional() }),
+  },
+  'gmail:deleteSnippet': {
+    req: z.object({ id: z.string().min(1) }),
+    res: z.object({ ok: z.boolean(), error: z.string().optional() }),
+  },
+  // VIP senders: addresses and @domains whose threads are always Important,
+  // local to this machine (core knowledge/email/vip.ts).
+  'gmail:getVips': {
+    req: z.object({}),
+    res: z.object({ entries: z.array(z.string()) }),
+  },
+  'gmail:setVip': {
+    req: z.object({ entry: z.string().min(1), vip: z.boolean() }),
+    res: z.object({ ok: z.boolean(), entries: z.array(z.string()).optional(), error: z.string().optional() }),
+  },
+  // Custom split inboxes: saved filters shown as tabs after VIP, local to
+  // this machine (core knowledge/email/splits.ts, shared email-splits).
+  'gmail:getSplits': {
+    req: z.object({}),
+    res: z.object({ splits: z.array(EmailSplitSchema) }),
+  },
+  'gmail:saveSplit': {
+    req: EmailSplitSchema.partial().extend({ name: z.string() }),
+    res: z.object({ ok: z.boolean(), splits: z.array(EmailSplitSchema).optional(), error: z.string().optional() }),
+  },
+  'gmail:deleteSplit': {
+    req: z.object({ id: z.string().min(1) }),
+    res: z.object({ ok: z.boolean(), splits: z.array(EmailSplitSchema).optional(), error: z.string().optional() }),
+  },
+  // Replace the whole list: reorder, move a sender, and their undo.
+  'gmail:setSplits': {
+    req: z.object({ splits: z.array(EmailSplitSchema) }),
+    res: z.object({ ok: z.boolean(), splits: z.array(EmailSplitSchema).optional(), error: z.string().optional() }),
+  },
+  // Every inbox thread a split claims, for its Archive all (Shift+E).
+  'gmail:getSplitThreadIds': {
+    req: z.object({ id: z.string().min(1) }),
+    res: z.object({ threadIds: z.array(z.string()) }),
+  },
+  // Schedule send: a local queue that this machine sends from (core
+  // knowledge/email/scheduled.ts). `payload` is what gmail:sendReply takes.
+  // Outbox (2026-12-19): the composer's send. Sent at once when it can be;
+  // offline or a temporary failure leaves it queued on this machine (core
+  // knowledge/email/outbox.ts, email_outbox.json) to go when the network is back.
+  'gmail:outboxSend': {
+    req: z.object({
+      payload: SendReplyRequest,
+      draftId: z.string().optional(),
+      reminder: z.object({ afterMs: z.number().int().positive(), trigger: ReminderTrigger }).optional(),
+      /** The renderer knows it is offline (navigator.onLine): queue without trying. */
+      offline: z.boolean().optional(),
+      /** The outbox item an edited copy replaces. */
+      replaces: z.string().optional(),
+    }),
+    res: z.object({
+      status: z.enum(['sent', 'queued', 'failed']),
+      messageId: z.string().optional(),
+      threadId: z.string().optional(),
+      queueId: z.string().optional(),
+      error: z.string().optional(),
+    }),
+  },
+  'gmail:getOutbox': {
+    req: z.object({}),
+    res: z.object({ items: z.array(OutboxItemInfo) }),
+  },
+  'gmail:outboxRetry': {
+    req: z.object({ queueId: z.string().min(1) }),
+    res: z.object({ ok: z.boolean(), error: z.string().optional() }),
+  },
+  'gmail:outboxCancel': {
+    req: z.object({ queueId: z.string().min(1) }),
+    res: z.object({ ok: z.boolean(), error: z.string().optional() }),
+  },
+  // Edit draft: holds the item and hands its message back for the composer.
+  'gmail:outboxEdit': {
+    req: z.object({ queueId: z.string().min(1) }),
+    res: z.object({
+      ok: z.boolean(),
+      error: z.string().optional(),
+      item: z.object({ queueId: z.string(), payload: SendReplyRequest, draftId: z.string().optional() }).optional(),
+    }),
+  },
+  // Try what is queued now: the network came back, or Retry all.
+  'gmail:outboxDrain': {
+    req: z.object({ force: z.boolean().optional() }),
+    res: z.object({ sent: z.number() }),
+  },
+  'gmail:scheduleSend': {
+    req: z.object({
+      payload: SendReplyRequest,
+      sendAt: z.string().min(1),
+      draftId: z.string().optional(),
+      // "Remind me if no reply", counted from when it actually sends.
+      reminder: z.object({ afterMs: z.number().int().positive(), trigger: ReminderTrigger }).optional(),
+    }),
+    res: z.object({ ok: z.boolean(), id: z.string().optional(), error: z.string().optional() }),
+  },
+  'gmail:getScheduled': {
+    req: z.object({}),
+    res: z.object({
+      sends: z.array(z.object({
+        id: z.string(),
+        sendAt: z.string(),
+        draftId: z.string().optional(),
+        to: z.string(),
+        subject: z.string(),
+        status: z.enum(['scheduled', 'sending', 'failed']),
+        error: z.string().optional(),
+      })),
+    }),
+  },
+  'gmail:cancelScheduled': {
+    req: z.object({ id: z.string().min(1) }),
+    res: z.object({ ok: z.boolean(), error: z.string().optional() }),
+  },
+  'gmail:retryScheduled': {
+    req: z.object({ id: z.string().min(1) }),
+    res: z.object({ ok: z.boolean(), error: z.string().optional() }),
+  },
+  // Follow-up reminders, local to this machine (core knowledge/email/
+  // reminders.ts): the thread comes back on top of Important at `remindAt`
+  // unless someone else writes first. `thread` and `sent` give the kept copy
+  // for a thread the inbox cache does not hold.
+  'gmail:setReminder': {
+    req: z.object({
+      threadId: z.string().min(1),
+      remindAt: z.string().min(1),
+      trigger: ReminderTrigger,
+      thread: GmailThreadSchema.optional(),
+      sent: z.object({ to: z.string(), cc: z.string().optional(), subject: z.string(), bodyText: z.string() }).optional(),
+    }),
+    res: z.object({ ok: z.boolean(), error: z.string().optional() }),
+  },
+  'gmail:clearReminder': {
+    req: z.object({ threadId: z.string().min(1), onlyIfDue: z.boolean().optional() }),
+    res: z.object({ ok: z.boolean(), error: z.string().optional() }),
+  },
+  'gmail:getReminders': {
+    req: z.object({}),
+    res: z.object({ threads: z.array(GmailThreadSchema) }),
   },
   'gmail:markThreadRead': {
     req: z.object({ threadId: z.string().min(1), read: z.boolean().optional() }),
@@ -1227,6 +1491,7 @@ export const ipcSchemas = {
     req: z.discriminatedUnion('command', [
       z.object({ command: z.literal('new-chat') }),
       z.object({ command: z.literal('new-note') }),
+      z.object({ command: z.literal('new-todo') }),
       z.object({ command: z.literal('new-presentation') }),
       z.object({ command: z.literal('undo') }),
       z.object({ command: z.literal('redo') }),
@@ -2574,6 +2839,28 @@ export const ipcSchemas = {
     req: z.object({}),
     res: z.null(),
   },
+  // The Brain's note index (B3, 2026-12-22): the whole index on first read,
+  // then only what changed since the cursor the window holds.
+  'knowledge:noteIndex': {
+    req: z.object({ since: NoteIndexCursor.nullable().optional() }),
+    res: NoteIndexDelta,
+  },
+  // Pushed when the index moves on, so windows ask for the delta.
+  'knowledge:noteIndexChanged': {
+    req: NoteIndexCursor,
+    res: z.null(),
+  },
+  // A note's backlinks and unlinked mentions (B4, 2026-12-22).
+  'knowledge:references': {
+    req: z.object({ path: z.string() }),
+    res: NoteReferences,
+  },
+  // Turn one unlinked mention into a [[link]] in the note that holds it. Refused
+  // (ok: false) when the text at line:col is no longer the mention.
+  'knowledge:linkMention': {
+    req: z.object({ path: z.string(), line: z.number(), col: z.number(), match: z.string(), target: z.string() }),
+    res: z.object({ ok: z.boolean() }),
+  },
   // Google Docs linked knowledge files
   'google-docs:getStatus': {
     req: z.null(),
@@ -2684,6 +2971,8 @@ export const ipcSchemas = {
   'voice:synthesize': {
     req: z.object({
       text: z.string(),
+      /** Whose voice, in a group huddle (2026-12-20); absent, the one voice everything else uses. */
+      voiceId: z.string().regex(/^[A-Za-z0-9]{1,64}$/).optional(),
     }),
     res: z.object({
       audioBase64: z.string(),
@@ -2699,6 +2988,8 @@ export const ipcSchemas = {
       text: z.string(),
       // A live call (huddles, 2026-11-30): Rowboat's streaming voice route.
       live: z.boolean().optional(),
+      /** Whose voice, in a group huddle (2026-12-20); absent, the one voice everything else uses. */
+      voiceId: z.string().regex(/^[A-Za-z0-9]{1,64}$/).optional(),
     }),
     res: z.object({
       ok: z.boolean(),
@@ -3097,18 +3388,35 @@ export const ipcSchemas = {
       suggestions: z.array(z.string()),
     }),
   },
-  // Full-model save from the renderer. Core re-normalizes keys and merges
-  // against disk so receipts that landed after the renderer's last read
-  // survive stale saves.
-  'todo:save': {
+  // Targeted edits by item id (2026-12-21, sprint T2). They replaced
+  // todo:save, which sent the whole list on every edit.
+  'todo:update': {
     req: z.object({
-      list: TodoListSchema,
+      key: z.string(),
+      // Line text; its trailing tokens set due/snooze/priority and a
+      // missing token clears that field.
+      text: z.string().optional(),
+      due: z.string().nullable().optional(),
+      snoozeUntil: z.string().nullable().optional(),
+      priority: z.union([z.literal(1), z.literal(2), z.literal(3)]).nullable().optional(),
     }),
     res: z.object({
       success: z.boolean(),
-      list: TodoListSchema.optional(),
+      item: TodoItemSchema.optional(),
       error: z.string().optional(),
     }),
+  },
+  'todo:toggle': {
+    req: z.object({ key: z.string(), checked: z.boolean() }),
+    res: z.object({ success: z.boolean(), error: z.string().optional() }),
+  },
+  'todo:remove': {
+    req: z.object({ key: z.string() }),
+    res: z.object({ success: z.boolean(), error: z.string().optional() }),
+  },
+  'todo:move': {
+    req: z.object({ key: z.string(), targetKey: z.string(), position: z.enum(['before', 'after']) }),
+    res: z.object({ success: z.boolean(), error: z.string().optional() }),
   },
   'todo:addItem': {
     req: z.object({
@@ -3869,7 +4177,8 @@ export const ipcSchemas = {
   // The space's own agent (2026-12-02, harbor spec §8 The space agent): an org
   // admin turns it on or off; Harbor runs it.
   'spaces:setSpaceAgent': {
-    req: z.object({ orgId: z.string(), spaceId: z.string(), enabled: z.boolean(), name: z.string().optional() }),
+    // `homeOnly` (2026-12-19): who may ask the agent outside its own space (harbor Space.agentHomeOnly).
+    req: z.object({ orgId: z.string(), spaceId: z.string(), enabled: z.boolean(), name: z.string().optional(), homeOnly: z.boolean().optional() }),
     res: z.object({ space: z.custom<SpacesTypes.Space>() }),
   },
   // The space graph (2026-11-12, harbor spec §8 Space graph): an admin turns
@@ -3988,6 +4297,11 @@ export const ipcSchemas = {
     req: z.object({ orgId: z.string(), memberId: z.string(), role: z.enum(['admin', 'member']) }),
     res: z.object({ member: z.custom<SpacesTypes.Member>() }),
   },
+  // A guest or a full member again (2026-12-10, harbor spec §4 Guests): admin only.
+  'spaces:setMemberGuest': {
+    req: z.object({ orgId: z.string(), memberId: z.string(), guest: z.boolean() }),
+    res: z.object({ member: z.custom<SpacesTypes.Member>() }),
+  },
   'spaces:getOrgSettings': {
     req: z.object({ orgId: z.string() }),
     res: z.object({ settings: z.custom<SpacesTypes.OrgSettings>() }),
@@ -3995,6 +4309,24 @@ export const ipcSchemas = {
   'spaces:setInvitePolicy': {
     req: z.object({ orgId: z.string(), invitePolicy: z.enum(['members', 'admins']) }),
     res: z.object({ settings: z.custom<SpacesTypes.OrgSettings>() }),
+  },
+  // The org's own OpenRouter key (2026-12-20, harbor spec §8 The space agent): admin only.
+  // The key goes up once and never comes back: what is read is its last characters and the model.
+  'spaces:getOrgModelKey': {
+    req: z.object({ orgId: z.string() }),
+    res: z.object({ modelKey: z.custom<SpacesTypes.OrgModelKey>().optional() }),
+  },
+  'spaces:setOrgModelKey': {
+    req: z.object({ orgId: z.string(), key: z.string().optional(), model: z.string().optional() }),
+    res: z.object({ modelKey: z.custom<SpacesTypes.OrgModelKey>() }),
+  },
+  'spaces:clearOrgModelKey': {
+    req: z.object({ orgId: z.string() }),
+    res: z.object({}),
+  },
+  'spaces:listOrgModels': {
+    req: z.object({ orgId: z.string() }),
+    res: z.object({ models: z.array(z.custom<SpacesTypes.OrgModel>()) }),
   },
   // Ro on or off for the org (2026-10-30, harbor spec §8 Jev): admin only.
   // Default spaces (2026-10-19, harbor setDefaultSpace): admin only, open
@@ -4195,6 +4527,19 @@ export const ipcSchemas = {
     req: z.object({ orgId: z.string(), agentId: z.string() }),
     res: z.object({ ok: z.literal(true) }),
   },
+  // A Muse's signal (2026-12-17): the public address it checks for work, for its owner's page.
+  'spaces:getAgentSignal': {
+    req: z.object({ orgId: z.string(), agentId: z.string() }),
+    res: z.object({ signal: z.custom<SpacesTypes.AgentSignal>() }),
+  },
+  'spaces:replaceAgentSignal': {
+    req: z.object({ orgId: z.string(), agentId: z.string() }),
+    res: z.object({ signal: z.custom<SpacesTypes.AgentSignal>() }),
+  },
+  'spaces:testAgentSignal': {
+    req: z.object({ orgId: z.string(), agentId: z.string() }),
+    res: z.object({ signal: z.custom<SpacesTypes.AgentSignal>() }),
+  },
   // A platform agent's alerts (2026-10-03): the address crosses IPC once, on its way to the screen.
   'spaces:setAgentHook': {
     req: z.object({ orgId: z.string(), agentId: z.string(), spaceId: z.string() }),
@@ -4268,12 +4613,11 @@ export const ipcSchemas = {
     req: z.object({ orgId: z.string(), agentId: z.string(), personal: z.boolean() }),
     res: z.object({ agent: z.custom<SpacesTypes.Member>() }),
   },
-  // Huddles phase 1 (2026-11-24, docs/huddles.md): a standup transcript → summary + tasks, on GPT 5.6 Terra
-  // through Rowboat's gateway. Desktop only: it runs in core, on the app's own models.
+  // A huddle's recap (docs/huddles.md): the call's transcript → what was done, is broken and was asked for,
+  // on GPT 5.6 Terra through Rowboat's gateway. The recap alone since 2026-12-19; it used to return tasks to approve.
   'spaces:extractHuddle': {
-    // `tasks`: the list agreed in the call (2026-11-30); what comes back is only what it missed.
-    req: z.object({ agentName: z.string(), transcript: z.string(), tasks: z.array(HuddleLiveTask).optional() }),
-    res: HuddleExtract,
+    req: z.object({ agentName: z.string(), transcript: z.string() }),
+    res: HuddleSummary,
   },
   // Huddles phase 2 (2026-11-24): one turn of the talker in a voice huddle, on the newest Gemini Flash
   // through Rowboat's gateway. Empty reply = it stays quiet. Desktop only.
@@ -4363,16 +4707,12 @@ export const ipcSchemas = {
     res: z.object({ payload: HuddleWindowPayload.nullable() }),
   },
   'huddle:setLayout': {
-    req: z.object({ layout: z.enum(['lobby', 'call', 'review']) }),
+    req: z.object({ layout: z.enum(['lobby', 'call']) }),
     res: z.object({}),
   },
   // Full view (2026-11-25): maximize the huddle window, or back to the floating call.
   'huddle:setExpanded': {
     req: z.object({ expanded: z.boolean() }),
-    res: z.object({}),
-  },
-  'huddle:posted': {
-    req: z.object({ orgId: z.string(), spaceId: z.string(), rootMessageId: z.string() }),
     res: z.object({}),
   },
   // A thread opened from the call (2026-11-30): in the main window, with the huddle left as it is.
@@ -4413,7 +4753,8 @@ export const ipcSchemas = {
   // An invite to the org (2026-10-19): it lists spaces the caller is in, or
   // none, and accepting also joins the org's default spaces.
   'spaces:createInvite': {
-    req: z.object({ orgId: z.string(), spaceIds: z.array(z.string()).optional(), expiresInHours: z.number().optional() }),
+    // `guest` (2026-12-10): an admin's invite for someone outside the team, who joins the listed spaces only.
+    req: z.object({ orgId: z.string(), spaceIds: z.array(z.string()).optional(), expiresInHours: z.number().optional(), guest: z.boolean().optional() }),
     res: z.custom<SpacesTypes.CreateInviteResult>(),
   },
   // Pre-auth by design (spec §4): resolvable before the org has been added,
@@ -4461,6 +4802,11 @@ export const ipcSchemas = {
   'spaces:restoreAsset': {
     req: z.object({ orgId: z.string(), spaceId: z.string(), assetId: z.string() }),
     res: z.custom<SpacesTypes.RestoreAssetResult>(),
+  },
+  // Pin a file to the top of the space's Files, or unpin it (2026-12-21): one shared list.
+  'spaces:pinAsset': {
+    req: z.object({ orgId: z.string(), spaceId: z.string(), assetId: z.string(), pinned: z.boolean() }),
+    res: z.object({ assetId: z.string(), pinned: z.boolean() }),
   },
   'spaces:readAsset': {
     req: z.object({
@@ -4604,6 +4950,11 @@ export const ipcSchemas = {
     req: z.object({ orgId: z.string(), spaceId: z.string(), from: z.string(), to: z.string() }),
     res: z.object({ entries: z.array(z.custom<SpacesTypes.CalendarEntry>()), occurrences: z.array(z.custom<SpacesTypes.CalendarOccurrence>()) }),
   },
+  // One calendar of every space the member is in (harbor allCalendarEntries, 2026-12-19, "common cal and tasks").
+  'spaces:allCalendar': {
+    req: z.object({ orgId: z.string(), from: z.string(), to: z.string() }),
+    res: z.object({ entries: z.array(z.custom<SpacesTypes.CalendarEntry>()), occurrences: z.array(z.custom<SpacesTypes.CalendarOccurrence>()) }),
+  },
   'spaces:createCalendarEntry': {
     req: z.object({
       orgId: z.string(),
@@ -4701,6 +5052,12 @@ export const ipcSchemas = {
     req: z.object({ orgId: z.string() }),
     res: z.custom<SpacesTaskList>(),
   },
+  // Everyone's tasks still to be done, in every space the member is in (harbor allTasks, 2026-12-19, "common cal and tasks").
+  // `finishedSince` (an ISO instant, 2026-12-20) adds the ones finished or cancelled since then.
+  'spaces:allTasks': {
+    req: z.object({ orgId: z.string(), finishedSince: z.string().optional() }),
+    res: z.custom<SpacesTaskList>(),
+  },
   // The org chart (harbor spec §5 The org chart and teams, 2026-12-01): the
   // positions and named teams this member may see, each team with its
   // channel's autonomy and DRI (2026-12-02). Read it again on `chart_changed`.
@@ -4740,6 +5097,13 @@ export const ipcSchemas = {
   },
   'spaces:setAutonomy': {
     req: z.object({ orgId: z.string(), spaceId: z.string(), dri: z.string().nullable(), charter: z.string().optional() }),
+    res: z.object({ space: z.custom<SpacesTypes.Space>() }),
+  },
+  // Spaces that report to spaces (harbor spec §5, 2026-12-18): name the space
+  // a space reports to and the agent there its reports go to, or (`null`)
+  // report to none.
+  'spaces:setReportsTo': {
+    req: z.object({ orgId: z.string(), spaceId: z.string(), reportsTo: z.string().nullable(), agent: z.string().optional() }),
     res: z.object({ space: z.custom<SpacesTypes.Space>() }),
   },
   // Agent invocations (Harbor spec §8, 2026-09-30): a space's, newest first,
@@ -5119,6 +5483,8 @@ export const ipcSchemas = {
       spaceId: z.string(),
       state: z.enum(['viewing', 'typing', 'idle']),
       threadRootId: z.string().optional(),
+      /** The file open in front of the member (2026-12-21). */
+      assetId: z.string().optional(),
     }),
     res: z.object({ success: z.literal(true) }),
   },

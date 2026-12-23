@@ -118,6 +118,39 @@ export function reconcileCalendarRange(orgId: string, spaceId: string, from: Dat
     for (const listener of listeners) listener()
 }
 
+// --- one calendar across spaces (2026-12-19, "common cal and tasks" in rowboat) ----
+// The Activity page's Calendar tab shows every space you are in at once. It
+// reads the same per-space stores, so an event moved in its own space's
+// calendar has moved here too, and a card anywhere shows what this read.
+
+const across = new Map<string, { of: Array<Entry[]>; list: Entry[] }>()
+
+/** Every entry the store knows in these spaces, deleted ones included. The same array until one of the spaces changes. */
+export function useCalendarEntriesAcross(orgId: string, spaceIds: readonly string[]): Entry[] {
+    return useSyncExternalStore(subscribe, () => {
+        const key = `${orgId}|${spaceIds.join(',')}`
+        const of = spaceIds.map((spaceId) => snapshot(orgId, spaceId))
+        const cached = across.get(key)
+        if (cached && cached.of.length === of.length && cached.of.every((list, i) => list === of[i])) return cached.list
+        const list = of.flat()
+        across.set(key, { of, list: list.length > 0 ? list : EMPTY })
+        return across.get(key)!.list
+    })
+}
+
+/**
+ * What a read across spaces (harbor allCalendarEntries) says about the
+ * store: `reconcileCalendarRange` for each space it covered, so an entry
+ * deleted in any of them while nobody here was listening goes. `spaceIds`
+ * are the spaces the reader is in; a space the answer names beyond them is
+ * folded in too.
+ */
+export function reconcileCalendarAcross(orgId: string, spaceIds: readonly string[], from: Date, to: Date, askedAt: string, entries: readonly Entry[]): void {
+    const bySpaceId = new Map<string, Entry[]>(spaceIds.map((id) => [id, []]))
+    for (const entry of entries) bySpaceId.set(entry.spaceId, [...(bySpaceId.get(entry.spaceId) ?? []), entry])
+    for (const [spaceId, list] of bySpaceId) reconcileCalendarRange(orgId, spaceId, from, to, askedAt, list)
+}
+
 /** The entry with no end: one that only starts at a time (2026-11-30). */
 export function withoutEnd(entry: Entry): Entry {
     const copy = { ...entry }
@@ -129,6 +162,7 @@ export function withoutEnd(entry: Entry): Entry {
 export function resetCalendarStore(): void {
     bySpace.clear()
     snapshots.clear()
+    across.clear()
 }
 
 // --- the grid --------------------------------------------------------------------

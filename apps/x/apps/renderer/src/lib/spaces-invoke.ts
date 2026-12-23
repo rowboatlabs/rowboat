@@ -5,12 +5,12 @@ const memberActions = new Set<InvokeChannels>([
     'spaces:postMessage', 'spaces:editMessage', 'spaces:deleteMessage', 'spaces:reactToMessage',
     'spaces:votePoll', 'spaces:endPoll', 'spaces:createTopic', 'spaces:manageTopic', 'spaces:archiveThread', 'spaces:setSession',
     'spaces:createAsset', 'spaces:proposeChange', 'spaces:moveAsset', 'spaces:deleteAsset',
-    'spaces:restoreAsset', 'spaces:uploadBlob', 'spaces:renameSpace', 'spaces:createInvite',
+    'spaces:restoreAsset', 'spaces:pinAsset', 'spaces:uploadBlob', 'spaces:renameSpace', 'spaces:createInvite',
     'spaces:markRead', 'spaces:followThread', 'spaces:presence', 'spaces:whiteboard',
     'spaces:invokeRowboat', 'spaces:stopRowboat', 'spaces:schedule', 'spaces:addMembers',
     'spaces:createCalendarEntry', 'spaces:updateCalendarEntry', 'spaces:deleteCalendarEntry',
     'spaces:createTask', 'spaces:updateTask', 'spaces:takeTask',
-    'spaces:proposeChart', 'spaces:dismissChartProposal', 'spaces:setAutonomy',
+    'spaces:proposeChart', 'spaces:dismissChartProposal', 'spaces:setAutonomy', 'spaces:setReportsTo',
 ])
 
 // What an archived space still allows its members (harbor #1186, 2026-10-14):

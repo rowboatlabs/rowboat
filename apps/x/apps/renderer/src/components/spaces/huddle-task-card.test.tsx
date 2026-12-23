@@ -12,7 +12,8 @@ vi.mock('@/lib/spaces-my-threads', () => ({ refreshMyThreads: vi.fn(async () => 
 
 import { SpaceInvocationsProvider } from './invocation-lines'
 import { HuddleDoneLine, HuddleMoreLine, HuddleTaskCard } from './huddle-task-card'
-import { huddleMoreBody, huddleTasksBody } from '@/lib/huddle-post'
+import { huddleMoreBody } from '@/lib/huddle-post'
+import { oldHuddleTasksBody as huddleTasksBody } from '@/lib/huddle-old-tasks.fixture'
 import { HUDDLE_CARRY_ON } from '@/lib/huddle-tasks'
 
 afterEach(cleanup)

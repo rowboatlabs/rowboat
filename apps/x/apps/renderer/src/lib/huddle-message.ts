@@ -1,5 +1,7 @@
 import type { spaces } from '@x/shared'
 import { HUDDLE_RECAP_HEADINGS } from '@x/shared/dist/huddle-tasks.js'
+import { isHuddleWarm, isHuddleWarmReply } from '@x/spaces-client/dist/huddle-ask.js'
+import { huddleRecapAgents } from '@x/spaces-client/dist/huddle-post.js'
 import { isHuddleSession } from '@/lib/huddle-session'
 
 // A huddle's messages read back into their parts (2026-12-01), so the app can
@@ -13,7 +15,8 @@ export { HUDDLE_RECAP_HEADINGS }
 export type HuddleRecap = { agentName: string; sections: Array<{ label: string; lines: string[] }> }
 export type HuddleQuestion = { agentId: string; question: string; said: Array<{ who: 'me' | 'agent'; text: string }> }
 
-export type HuddleCardContent = { kind: 'recap'; recap: HuddleRecap } | { kind: 'question'; question: HuddleQuestion }
+/** `started`: the message that wakes the agent (2026-12-20). */
+export type HuddleCardContent = { kind: 'started' } | { kind: 'recap'; recap: HuddleRecap } | { kind: 'question'; question: HuddleQuestion }
 
 /** The summary that starts a huddle's thread (lib/huddle-post.ts, huddleRootBody). */
 export function parseHuddleRecap(message: Pick<spaces.Message, 'body' | 'session'>): HuddleRecap | null {
@@ -29,6 +32,21 @@ export function parseHuddleRecap(message: Pick<spaces.Message, 'body' | 'session
         sections.push({ label, lines: items.map((l) => l.slice(2)) })
     }
     return { agentName, sections }
+}
+
+// In spaces-client since 2026-12-22 (#1798): the phone's recap card reads it too.
+export { huddleRecapAgents }
+
+type Said = Pick<spaces.Message, 'body' | 'author' | 'reactions'>
+
+/** An agent's "Ready." to the message that woke it, which there is nothing to read in (2026-12-20). One someone reacted to stays. */
+export function isHuddleReady(root: Said | null | undefined, reply: Said): boolean {
+    return !!root && isHuddleWarm(root.body) && reply.author.memberId !== root.author.memberId && !reply.reactions?.length && isHuddleWarmReply(reply.body)
+}
+
+/** A huddle nobody asked the agent anything in: its thread holds the agent's "Ready." and nothing else. */
+export function isHuddleQuiet(root: Pick<spaces.Message, 'body' | 'author' | 'replyCount' | 'replyAuthors'>): boolean {
+    return root.replyCount === 1 && isHuddleWarm(root.body) && !root.replyAuthors?.includes(root.author.memberId)
 }
 
 const QUESTION_RE = /^\[@[^\]]+\]\(#member:([^)]+)\) a question from our huddle\. Answer in a few plain sentences\.$/

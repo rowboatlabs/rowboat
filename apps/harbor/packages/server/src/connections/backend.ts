@@ -46,7 +46,7 @@ export interface ConnectionsBackend {
   apps(opts?: { search?: string; cursor?: string; limit?: number }): Promise<{ items: BackendApp[]; nextCursor?: string }>;
   triggerTypes(app: string): Promise<ConnectionTriggerType[]>;
   /** A hosted address where a person authorises the app for this connection. Billed to `customer`, so refused without credits. */
-  link(ref: string, input: { customer: string; app: string }): Promise<{ accountId: string; redirectUrl: string }>;
+  link(ref: string, input: { customer: string; app: string; mailbox?: { org: string; orgName: string; channel: string } }): Promise<{ accountId: string; redirectUrl: string; address?: string }>;
   /** The account's status in Composio's words (INITIATED, ACTIVE, FAILED, EXPIRED, …); undefined when it is gone. */
   account(ref: string, accountId: string): Promise<{ status: string } | undefined>;
   createTrigger(ref: string, input: { customer: string; accountId: string; slug: string; config: Record<string, unknown>; deliverUrl: string }): Promise<{ triggerId: string }>;
@@ -128,8 +128,8 @@ export function httpConnectionsBackend(options: { url: string; key: string; fetc
       return data.items ?? [];
     },
     async link(ref, input) {
-      const { data } = await call<{ accountId: string; redirectUrl: string }>('POST', `${connection(ref)}/link`, input);
-      return { accountId: data.accountId, redirectUrl: data.redirectUrl };
+      const { data } = await call<{ accountId: string; redirectUrl: string; address?: unknown }>('POST', `${connection(ref)}/link`, input);
+      return { accountId: data.accountId, redirectUrl: data.redirectUrl, ...(typeof data.address === 'string' && data.address ? { address: data.address.slice(0, 320) } : {}) };
     },
     async account(ref, accountId) {
       const { status, data } = await call<{ status?: string }>('GET', `${connection(ref)}/accounts/${encodeURIComponent(accountId)}`, undefined, [404]);

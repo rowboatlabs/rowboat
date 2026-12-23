@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { CalendarEntry } from '@rowboat/spaces-protocol';
 
-import { addDays, agendaDays, atOccurrence, dayLabel, itemTimes, landingOccurrence, noteCalendarEntries, reconcileCalendarRange, resetCalendarStore, spaceCalendar, startOfDate } from './calendar';
+import { addDays, agendaDays, atOccurrence, dayLabel, inSpaces, itemTimes, landingOccurrence, noteCalendarEntries, orgCalendar, reconcileCalendarAcross, reconcileCalendarRange, resetCalendarStore, spaceCalendar, startOfDate } from './calendar';
 
 // The list runs on the phone's clock; the tests pin it to UTC (vitest: TZ below).
 process.env.TZ = 'UTC';
@@ -74,5 +74,27 @@ describe('the calendar list', () => {
     noteCalendarEntries('org', [entry({ id: 'elsewhere', spaceId: 'T' })]);
     reconcileCalendarRange('org', 'S', from, to, '2026-12-12T09:00:00.000Z', []);
     expect(spaceCalendar('org', 'T')).toHaveLength(1);
+  });
+});
+
+// Activity's calendar across spaces (2026-12-22, #1777).
+describe('the calendar across spaces', () => {
+  it('drops what a read across spaces left out, only in the spaces it covered', () => {
+    const gone = entry({ id: 'gone' });
+    const goneToo = entry({ id: 'gone-too', spaceId: 'T' });
+    const archived = entry({ id: 'archived', spaceId: 'A' });
+    const answered = entry({ id: 'answered', spaceId: 'T' });
+    noteCalendarEntries('org', [gone, goneToo, archived]);
+    reconcileCalendarAcross('org', ['S', 'T'], from, to, '2026-12-12T09:00:00.000Z', [answered]);
+    // An archived space's entry was not this read's to judge: Harbor leaves archived spaces out.
+    expect(orgCalendar('org').map((e) => e.id).sort()).toEqual(['answered', 'archived']);
+    expect(orgCalendar('another.org')).toEqual([]);
+  });
+
+  it('narrows to the spaces picked, and none picked is every space', () => {
+    const list = [entry({ id: 'a', spaceId: 'S' }), entry({ id: 'b', spaceId: 'T' }), entry({ id: 'c', spaceId: 'U' })];
+    expect(inSpaces(list, []).map((e) => e.id)).toEqual(['a', 'b', 'c']);
+    expect(inSpaces(list, ['T', 'U']).map((e) => e.id)).toEqual(['b', 'c']);
+    expect(inSpaces(list, ['gone'])).toEqual([]);
   });
 });

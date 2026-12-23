@@ -165,7 +165,7 @@ export function GettingReady({ orgId, agent, hosting, funding, pendingKey, space
                 <div className="flex flex-wrap items-center gap-2">
                     <ChatGptSignIn orgId={orgId} agent={agent} plan={false} ready autoStart onSignedIn={onChanged} />
                 </div>
-                <p className="text-xs text-muted-foreground">Rather use an OpenAI API key? Add it on {pageLink(`${agent.displayName}'s page`)}.</p>
+                <p className="text-xs text-muted-foreground">Rather use {agent.agentKind === 'codex' ? 'an OpenAI API key' : 'an API key'}? Add it on {pageLink(`${agent.displayName}'s page`)}.</p>
             </div>
         )
     }

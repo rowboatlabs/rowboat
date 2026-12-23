@@ -49,3 +49,31 @@ it('offers the spaces you are in, names the defaults, and mints the link with yo
     fireEvent.click(screen.getByRole('checkbox', { name: /launch/ }))
     expect(screen.getByRole('button', { name: 'Create invite link' })).toBeInTheDocument()
 })
+
+// A guest invite (harbor spec §4 Guests, 2026-12-10): an admin's, and it names its spaces.
+it('offers an admin a guest invite: the defaults become a choice, and it needs a space', async () => {
+    const invoke = vi.fn(async (channel: string, args?: unknown) => {
+        if (channel === 'spaces:browseSpaces') return { supported: true, spaces: [] }
+        if (channel === 'spaces:createInvite') return { token: 't'.repeat(32), link: `https://acme.test/join/${'t'.repeat(32)}` }
+        if (channel === 'spaces:resolveInviteLink') return { baseUrl: 'https://acme.test', resolved: { state: 'ok', org: { name: 'Acme' }, spaces: [{ name: 'ops' }], guest: true } }
+        return { args }
+    })
+    vi.stubGlobal('ipc', { invoke })
+    await act(async () => { render(<InviteDialog org={org} open onOpenChange={vi.fn()} selfIsAdmin />) })
+
+    fireEvent.click(screen.getByRole('checkbox', { name: /Invite as a guest/ }))
+    expect(screen.getByText(/A guest joins only the spaces you pick/)).toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: /lobby/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Create invite link' })).toBeDisabled()
+
+    fireEvent.click(screen.getByRole('checkbox', { name: /ops/ }))
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Create invite link' })) })
+    expect(invoke).toHaveBeenCalledWith('spaces:createInvite', { orgId: 'o', spaceIds: ['ops'], guest: true })
+    expect(await screen.findByText('Anyone with it joins #ops as a guest, and sees nothing else of Acme.')).toBeInTheDocument()
+})
+
+it('does not offer a member the guest invite', async () => {
+    vi.stubGlobal('ipc', { invoke: vi.fn(async () => ({ supported: true, spaces: [] })) })
+    await act(async () => { render(<InviteDialog org={org} open onOpenChange={vi.fn()} />) })
+    expect(screen.queryByRole('checkbox', { name: /Invite as a guest/ })).toBeNull()
+})

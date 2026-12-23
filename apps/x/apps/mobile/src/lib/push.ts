@@ -30,12 +30,23 @@ export function setActiveSpace(spaceId: string | null): void {
   activeSpaceId = spaceId;
 }
 
+// A push the app knows is nothing to tell (2026-12-22, desktop #1806 on the
+// phone: an agent's "Ready." to a huddle starting). Set by the in-app banners,
+// which hold the orgs' clients; a push while the app is open is rare, since
+// Harbor skips one for a member connected anywhere, but a socket can lag it.
+type QuietPush = (data: { orgId?: string; spaceId?: string; threadRootId?: string }, body: string) => Promise<boolean>;
+let quietPush: QuietPush | null = null;
+export function setQuietPush(check: QuietPush | null): void {
+  quietPush = check;
+}
+
 // Foreground presentation: banners while the app is open, except for the
 // space on screen.
 Notifications.setNotificationHandler({
   handleNotification: async (notification) => {
-    const data = notification.request.content.data as { spaceId?: string } | undefined;
-    const suppress = Boolean(activeSpaceId && data?.spaceId === activeSpaceId);
+    const data = notification.request.content.data as { orgId?: string; spaceId?: string; threadRootId?: string } | undefined;
+    const quiet = !!data && !!quietPush && (await quietPush(data, notification.request.content.body ?? '').catch(() => false));
+    const suppress = quiet || Boolean(activeSpaceId && data?.spaceId === activeSpaceId);
     return {
       shouldShowBanner: !suppress,
       shouldShowList: !suppress,

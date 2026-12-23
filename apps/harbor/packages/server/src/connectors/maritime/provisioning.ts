@@ -47,11 +47,43 @@ const CODEX_SIGNED_IN = /Logged in using ChatGPT/;
 const CODEX_CONFIG_OWN_PROVIDER = `f=/data/.codex/config.toml; if [ -f "$f" ] && head -n 1 "$f" | grep -q 'managed-by: maritime'; then sed -i '/^model_provider = /d; /^model = /d' "$f"; fi; true`;
 const CODEX_SIGN_OUT = 'CODEX_HOME=/data/.codex codex logout 2>&1; true';
 // One-click sign-in (2026-12-05): Codex's device login run on the VM, detached, its output in a file Harbor reads for
-// the page and the code. A login already waiting is ended first, so pressing the button again starts afresh; `[l]`
-// keeps pkill from matching its own shell. Codex's device codes last fifteen minutes, and so does the execution.
+// the page and the code. A login already waiting is ended first, so pressing the button again starts afresh. The
+// pattern is anchored at the end of the command line (2026-12-22): this script's own shell has `codex login
+// --device-auth` in its command line too, followed by the redirect, and an unanchored pattern had pkill kill that shell
+// before Codex ever ran (an empty log, "Codex did not give a sign-in code"). Codex's device codes last fifteen
+// minutes, and so does the execution.
 export const CODEX_LOGIN_LOG = '/data/rowboat/codex-login.log';
 const DEVICE_SIGN_IN_S = 15 * 60;
-const CODEX_DEVICE_LOGIN = `mkdir -p /data/rowboat; pkill -f 'codex [l]ogin --device-auth' 2>/dev/null; : > ${CODEX_LOGIN_LOG}; CODEX_HOME=/data/.codex codex login --device-auth > ${CODEX_LOGIN_LOG} 2>&1`;
+export const CODEX_DEVICE_LOGIN = `mkdir -p /data/rowboat; pkill -f 'codex login --device-auth$' 2>/dev/null; : > ${CODEX_LOGIN_LOG}; CODEX_HOME=/data/.codex codex login --device-auth > ${CODEX_LOGIN_LOG} 2>&1`;
+// Hermes's own ChatGPT sign-in (2026-12-22): its `openai-codex` provider, signed in by Hermes's device login
+// (hermes_cli/auth_codex.py in Hermes 0.22.5), the same page and code as Codex's. Run as the hermes user with the
+// gateway's home, so the auth store is the one the gateway reads; `-u` so the code reaches the log while the login
+// waits. The marker ends Python's command line and only Python's, as the pattern above is anchored for Codex.
+export const HERMES_LOGIN_LOG = '/data/rowboat/hermes-chatgpt-login.log';
+const HERMES_LOGIN_MARK = 'rowboat-hermes-chatgpt-login';
+const AS_HERMES = 'if [ "$(id -u)" = 0 ] && [ -x /command/s6-setuidgid ]; then run() { /command/s6-setuidgid hermes env HOME=/data HERMES_HOME=/data PATH="/opt/hermes/bin:/opt/hermes/.venv/bin:$PATH" "$@"; }; else run() { env HOME=/data HERMES_HOME=/data PATH="/opt/hermes/bin:/opt/hermes/.venv/bin:$PATH" "$@"; }; fi';
+const HERMES_LOGIN_PY = `from hermes_cli.auth import _codex_device_code_login, _save_codex_tokens; c = _codex_device_code_login(); _save_codex_tokens(c["tokens"], c.get("last_refresh")); print("Login successful!")  # ${HERMES_LOGIN_MARK}`;
+export const HERMES_DEVICE_LOGIN = `${AS_HERMES}; mkdir -p /data/rowboat; pkill -f '${HERMES_LOGIN_MARK}$' 2>/dev/null; : > ${HERMES_LOGIN_LOG}; run python -u -c '${HERMES_LOGIN_PY}' > ${HERMES_LOGIN_LOG} 2>&1`;
+const HERMES_SIGN_IN_STATUS = `${AS_HERMES}; run hermes auth status openai-codex 2>&1`;
+const HERMES_SIGNED_IN = /^openai-codex: logged in/m;
+const HERMES_SIGN_OUT = `${AS_HERMES}; run hermes auth logout openai-codex 2>&1; true`;
+/** The first image whose boot configuration knows a ChatGPT sign-in (managed.py, 2026-12-22). */
+const HERMES_SIGN_IN_SINCE = [0, 22, 5, 9];
+/** Whether a Hermes VM's image can run on a ChatGPT sign-in: Maritime does not move a VM to a newer image. */
+export function hermesImageSignsIn(imageName: string | null | undefined): boolean {
+  const tag = imageName?.split(':').at(-1);
+  if (!tag || !/^\d+(\.\d+)*(-\d+)?$/.test(tag)) return false;
+  const parts = tag.split(/[.-]/).map(Number);
+  for (let i = 0; i < HERMES_SIGN_IN_SINCE.length; i++) {
+    const a = parts[i] ?? 0;
+    const b = HERMES_SIGN_IN_SINCE[i]!;
+    if (a !== b) return a > b;
+  }
+  return true;
+}
+/** What an older Hermes says when asked to sign in. */
+export const HERMES_IMAGE_TOO_OLD = 'This Hermes was created before ChatGPT sign-in; create a new Hermes to sign in with ChatGPT, or add an API key';
+
 /** How long Harbor waits for Codex to print its code, and how often it looks. */
 const DEVICE_CODE_WAIT_MS = 30_000;
 const DEVICE_CODE_POLL_MS = 1_000;
@@ -341,18 +373,22 @@ export function maritimeOps(api: MaritimeApi, agentId: string, externalUserId: s
     // script, and the template's config pointed at Codex's own provider so the Terminal's Codex uses the sign-in too.
     signIn: (kind) =>
       refusing(async () => {
-        if (kind !== 'codex') return undefined;
-        const run = await api.exec(agentId, ['sh', '-c', CODEX_SIGN_IN_STATUS], { detached: false, timeoutSeconds: SIGN_IN_TIMEOUT_S });
-        return CODEX_SIGNED_IN.test(`${run.stdout ?? ''}\n${run.stderr ?? ''}`) ? 'chatgpt' : undefined;
+        const status = kind === 'codex' ? CODEX_SIGN_IN_STATUS : kind === 'hermes' ? HERMES_SIGN_IN_STATUS : undefined;
+        if (!status) return undefined;
+        const run = await api.exec(agentId, ['sh', '-c', status], { detached: false, timeoutSeconds: SIGN_IN_TIMEOUT_S });
+        const said = `${run.stdout ?? ''}\n${run.stderr ?? ''}`;
+        return (kind === 'codex' ? CODEX_SIGNED_IN : HERMES_SIGNED_IN).test(said) ? 'chatgpt' : undefined;
       }),
     startSignIn: (kind) =>
       refusing(async () => {
-        if (kind !== 'codex') throw new PlatformRefusal(`${kind} has no device sign-in`);
+        if (kind !== 'codex' && kind !== 'hermes') throw new PlatformRefusal(`${kind} has no device sign-in`);
+        if (kind === 'hermes' && !hermesImageSignsIn((await api.agent(agentId)).imageName)) throw new PlatformRefusal(HERMES_IMAGE_TOO_OLD);
+        const [script, log, who] = kind === 'codex' ? [CODEX_DEVICE_LOGIN, CODEX_LOGIN_LOG, 'Codex'] : [HERMES_DEVICE_LOGIN, HERMES_LOGIN_LOG, 'Hermes'];
         const started = Date.now();
-        const run = await api.exec(agentId, ['sh', '-c', CODEX_DEVICE_LOGIN], { detached: true, timeoutSeconds: DEVICE_SIGN_IN_S });
+        const run = await api.exec(agentId, ['sh', '-c', script], { detached: true, timeoutSeconds: DEVICE_SIGN_IN_S });
         let output = '';
         for (;;) {
-          output = (await api.readFile(agentId, CODEX_LOGIN_LOG).catch(() => undefined)) ?? '';
+          output = (await api.readFile(agentId, log).catch(() => undefined)) ?? '';
           const found = readDeviceSignIn(output);
           if (found) return { ...found, expiresAt: new Date(started + DEVICE_SIGN_IN_S * 1000).toISOString() };
           const state = await api.execution(agentId, run.executionId).catch(() => undefined);
@@ -361,7 +397,7 @@ export function maritimeOps(api: MaritimeApi, agentId: string, externalUserId: s
           await new Promise((r) => setTimeout(r, DEVICE_CODE_POLL_MS));
         }
         const said = output.trim().split('\n').slice(-3).join(' ').slice(0, 300);
-        throw new PlatformRefusal(`Codex did not give a sign-in code${said ? `: ${said}` : ''}`);
+        throw new PlatformRefusal(`${who} did not give a sign-in code${said ? `: ${said}` : ''}`);
       }),
     useSignIn: ({ kind }) =>
       refusing(async () => {
@@ -376,6 +412,7 @@ export function maritimeOps(api: MaritimeApi, agentId: string, externalUserId: s
     signOut: (kind) =>
       refusing(async () => {
         if (kind === 'codex') await api.exec(agentId, ['sh', '-c', CODEX_SIGN_OUT], { detached: false, timeoutSeconds: SIGN_IN_TIMEOUT_S });
+        if (kind === 'hermes') await api.exec(agentId, ['sh', '-c', HERMES_SIGN_OUT], { detached: false, timeoutSeconds: SIGN_IN_TIMEOUT_S });
         const put = await environmentWriter(api, agentId);
         await put('ROWBOAT_LLM_PROVIDER', '', false);
         await reload();

@@ -7,6 +7,7 @@ import { SessionPill } from '@/components/spaces/session-status'
 import { useReactionReadMark } from '@/hooks/use-reaction-read-mark'
 import { MESSAGE_PROSE } from '@/components/spaces/message-prose'
 import { HuddleMessageCard } from '@/components/spaces/huddle-message'
+import { isHuddleQuiet } from '@/lib/huddle-message'
 import { useHuddleCard } from '@/hooks/use-huddle-card'
 import { memo, useEffect, useState, type ReactNode, type RefObject } from 'react'
 import { Bot, MessageSquareText, Square, X } from 'lucide-react'
@@ -514,7 +515,7 @@ function MessageRowImpl({
                             <span title={formatFullTimestamp(message.editedAt)} className="ml-1 text-xs text-muted-foreground">(edited)</span>
                         )}
                         {!collapsed && !message.author.slack && <MessageLinkCards body={message.body} messageId={message.id} />}
-                        {!collapsed && !message.author.slack && <MessageLinkPreview body={message.body} messageId={message.id} />}
+                        {!collapsed && !message.author.slack && <MessageLinkPreview body={message.body} messageId={message.id} previews={message.linkPreviews} />}
                     </div>
                 )}
                 {!deleted && <MessageSecretsCard orgId={orgId} message={message} memberNames={memberNames} selfMemberId={selfMemberId} />}
@@ -546,7 +547,7 @@ function MessageRowImpl({
                         visible={visible}
                     />
                 )}
-                {thread && thread.replyCount > 0 && onOpenThread && (
+                {thread && thread.replyCount > 0 && onOpenThread && !isHuddleQuiet(message) && (
                     // An explicit reply summary preserves the message as a reading surface.
                     <RowButton
                         selected={threadOpen}
@@ -833,8 +834,11 @@ function threadRowEqual(a: ThreadRowData | null | undefined, b: ThreadRowData | 
  * compared prop — a thread index change reaches the row as a new `thread`
  * object, which re-renders it with fresh closures.
  */
-/** Up to three faces of the people and agents who replied, side by side as Slack has them; an agent is its orb. */
-function ReplyFaces({ ids, nameOf }: { ids: readonly string[]; nameOf: (id: string) => string }) {
+/**
+ * Up to three faces of the people and agents who replied, side by side as Slack has them; an agent is its orb.
+ * Search draws a thread's people with it too (2026-12-17, "search2" in rowboat).
+ */
+export function ReplyFaces({ ids, nameOf }: { ids: readonly string[]; nameOf: (id: string) => string }) {
     const { byId } = useSpaceProfiles()
     if (ids.length === 0) return <ChatCircleText className="size-4 text-muted-foreground" />
     return (

@@ -154,6 +154,7 @@ export function buildHttpApp(deps: {
     // RFC 9728: 401s point clients at the resource metadata so any MCP-style
     // client can find the OAuth dance mechanically.
     if (e.code === 'unauthorized' && auth.metadata()) c.header('WWW-Authenticate', wwwAuthenticate(publicOrigin(c)));
+    if (e.retryAfter !== undefined) c.header('Retry-After', String(e.retryAfter));
     return c.json(e.toBody(), e.status as 400);
   });
 
@@ -189,6 +190,8 @@ export function buildHttpApp(deps: {
     if (c.req.path === routes.resolveInvite.path || c.req.path === '/v1/health' || c.req.path === routes.createSession.path) return next();
     // A service's alert carries no bearer: the secret in its address is the credential (spec §8 Alerts, 2026-10-03).
     if (c.req.path.startsWith('/v1/hooks/')) return next();
+    // An agent's signal is read without a bearer: the token in its address is the credential (2026-12-17, Muse).
+    if (c.req.path.startsWith('/v1/signals/')) return next();
     // The control plane's delivery of a connection's event is signed, not bearer-authenticated (spec §8 Space connections, 2026-11-28).
     if (c.req.path === routes.receiveConnectionEvent.path) return next();
     const authorization = c.req.header('authorization');
@@ -467,6 +470,11 @@ export function buildHttpApp(deps: {
     return reply(c, routes.removeOrgMember.response, { member: await service.removeOrgMember(actor(c), memberId, input) });
   });
 
+  app.post(routes.setMemberGuest.path, async (c) => {
+    const { memberId } = parseWith(routes.setMemberGuest.params, c.req.param());
+    const input = await body(c, routes.setMemberGuest.request);
+    return reply(c, routes.setMemberGuest.response, { member: await service.setMemberGuest(actor(c), memberId, input) });
+  });
   app.post(routes.setMemberRole.path, async (c) => {
     const { memberId } = parseWith(routes.setMemberRole.params, c.req.param());
     const input = await body(c, routes.setMemberRole.request);
@@ -485,6 +493,23 @@ export function buildHttpApp(deps: {
   app.patch(routes.updateOrgSettings.path, async (c) => {
     const input = await body(c, routes.updateOrgSettings.request);
     return reply(c, routes.updateOrgSettings.response, { settings: await service.updateOrgSettings(actor(c), input) });
+  });
+
+  // The org's own model key (2026-12-20): admins only, and never on the agent face, since a secret passes through no tool.
+  app.get(routes.getOrgModelKey.path, async (c) => {
+    const modelKey = await service.getOrgModelKey(actor(c));
+    return reply(c, routes.getOrgModelKey.response, modelKey ? { modelKey } : {});
+  });
+  app.put(routes.setOrgModelKey.path, async (c) => {
+    const input = await body(c, routes.setOrgModelKey.request);
+    return reply(c, routes.setOrgModelKey.response, { modelKey: await service.setOrgModelKey(actor(c), input) });
+  });
+  app.delete(routes.clearOrgModelKey.path, async (c) => {
+    await service.clearOrgModelKey(actor(c));
+    return reply(c, routes.clearOrgModelKey.response, {});
+  });
+  app.get(routes.listOrgModels.path, async (c) => {
+    return reply(c, routes.listOrgModels.response, { models: await service.listOrgModels(actor(c)) });
   });
 
   app.get(routes.listOrgMembers.path, async (c) => {
@@ -825,6 +850,33 @@ export function buildHttpApp(deps: {
     return reply(c, routes.clearAgentHook.response, {});
   });
 
+  // --- an agent's signal (2026-12-17, Muse as an agent) ---------------------------
+  const signalView = (c: Parameters<typeof publicOrigin>[0], s: { token: string; polledAt?: string; testedAt?: string; testAnsweredAt?: string }) => ({
+    url: `${publicOrigin(c)}/v1/signals/${s.token}`,
+    ...(s.polledAt ? { polledAt: s.polledAt } : {}),
+    ...(s.testedAt ? { testedAt: s.testedAt } : {}),
+    ...(s.testAnsweredAt ? { testAnsweredAt: s.testAnsweredAt } : {}),
+  });
+  app.get(routes.getAgentSignal.path, async (c) => {
+    const { agentId } = parseWith(routes.getAgentSignal.params, c.req.param());
+    return reply(c, routes.getAgentSignal.response, { signal: signalView(c, await service.agentSignal(actor(c), agentId)) });
+  });
+  app.post(routes.replaceAgentSignal.path, async (c) => {
+    const { agentId } = parseWith(routes.replaceAgentSignal.params, c.req.param());
+    return reply(c, routes.replaceAgentSignal.response, { signal: signalView(c, await service.replaceAgentSignal(actor(c), agentId)) });
+  });
+  app.post(routes.testAgentSignal.path, async (c) => {
+    const { agentId } = parseWith(routes.testAgentSignal.params, c.req.param());
+    return reply(c, routes.testAgentSignal.response, { signal: signalView(c, await service.testAgentSignal(actor(c), agentId)) });
+  });
+  app.get(routes.readSignal.path, async (c) => {
+    const { token } = parseWith(routes.readSignal.params, c.req.param());
+    const { since } = parseWith(routes.readSignal.query, c.req.query());
+    // Never cached between checks: the note is only worth what it says now.
+    c.header('cache-control', 'no-store');
+    return reply(c, routes.readSignal.response, await service.readSignal(token, since));
+  });
+
   app.post(routes.receiveAgentHook.path, async (c) => {
     const { agentId, token } = parseWith(routes.receiveAgentHook.params, c.req.param());
     if (Number(c.req.header('content-length') ?? '0') > MAX_HOOK_BYTES) throw new HarborError('payload_too_large', `alerts are limited to ${MAX_HOOK_BYTES} bytes`);
@@ -1075,6 +1127,12 @@ export function buildHttpApp(deps: {
     return reply(c, routes.deleteAsset.response, await service.deleteAsset(actor(c), spaceId, input));
   });
 
+  app.post('/v1/spaces/:spaceId/assets/pin', async (c) => {
+    const { spaceId } = parseWith(routes.pinAsset.params, c.req.param());
+    const input = await body(c, routes.pinAsset.request);
+    return reply(c, routes.pinAsset.response, await service.pinAsset(actor(c), spaceId, input));
+  });
+
   app.post('/v1/spaces/:spaceId/assets/restore', async (c) => {
     const { spaceId } = parseWith(routes.restoreAsset.params, c.req.param());
     const input = await body(c, routes.restoreAsset.request);
@@ -1312,6 +1370,10 @@ export function buildHttpApp(deps: {
   // --- tasks (2026-12-01, "pods, org charts and tasks" in rowboat) ----------------
 
   app.get(routes.myTasks.path, async (c) => reply(c, routes.myTasks.response, await service.myTasks(actor(c))));
+  app.get(routes.allTasks.path, async (c) => {
+    const { finishedSince } = parseWith(routes.allTasks.query, c.req.query());
+    return reply(c, routes.allTasks.response, await service.allTasks(actor(c), finishedSince ? { finishedSince } : {}));
+  });
 
   app.get('/v1/spaces/:spaceId/tasks', async (c) => {
     const { spaceId } = parseWith(routes.listTasks.params, c.req.param());
@@ -1371,7 +1433,23 @@ export function buildHttpApp(deps: {
     return reply(c, routes.setAutonomy.response, { space: await service.setAutonomy(actor(c), spaceId, input) });
   });
 
+  app.put(routes.setReportsTo.path, async (c) => {
+    const { spaceId } = parseWith(routes.setReportsTo.params, c.req.param());
+    const input = await body(c, routes.setReportsTo.request);
+    return reply(c, routes.setReportsTo.response, { space: await service.setReportsTo(actor(c), spaceId, input) });
+  });
+
+  app.get(routes.getReporting.path, async (c) => {
+    const { spaceId } = parseWith(routes.getReporting.params, c.req.param());
+    return reply(c, routes.getReporting.response, await service.getReporting(actor(c), spaceId));
+  });
+
   // --- the space calendar (2026-11-28, "channel calendar" in rowboat) -----------
+
+  app.get(routes.allCalendarEntries.path, async (c) => {
+    const range = parseWith(routes.allCalendarEntries.query, c.req.query());
+    return reply(c, routes.allCalendarEntries.response, await service.allCalendarEntries(actor(c), range));
+  });
 
   app.get('/v1/spaces/:spaceId/calendar', async (c) => {
     const { spaceId } = parseWith(routes.listCalendarEntries.params, c.req.param());

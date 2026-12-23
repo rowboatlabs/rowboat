@@ -52,7 +52,7 @@ export class FakeMaritime {
   readonly executions = new Map<string, FakeExecution>();
   agent: { id: string; name: string; framework: string; templateId: string | null; status: string; imageName?: string } = { id: AGENT_ID, name: 'Scout', framework: 'hermes', templateId: 'hermes', status: 'sleeping' };
   /** Agents created through the end-user route (managed agents), by id; each deploys for two reads, then sleeps. */
-  readonly created = new Map<string, { id: string; name: string; framework: string; templateId: string | null; status: string; reads: number; endUser: string }>();
+  readonly created = new Map<string, { id: string; name: string; framework: string; templateId: string | null; imageName?: string; status: string; reads: number; endUser: string }>();
   /** The management area (2026-10-27), per agent id: environment variables, skills, triggers; logs are canned. */
   readonly env = new Map<string, Map<string, { value: string; isSecret: boolean }>>();
   readonly skills = new Map<string, Set<string>>();
@@ -65,6 +65,8 @@ export class FakeMaritime {
   readonly signIns = new Set<string>();
   /** Device logins started on a VM, and what Codex prints for one (2026-12-05). */
   deviceLogins = 0;
+  /** What Hermes's own device login prints (2026-12-22, hermes_cli/auth_codex.py): the same page, its own code. */
+  hermesLoginOutput = 'Signing in to OpenAI Codex...\n(Hermes creates its own session — won\'t affect Codex CLI or VS Code)\n\nTo continue, follow these steps:\n\n  1. Open this URL in your browser:\n     \x1b[94mhttps://auth.openai.com/codex/device\x1b[0m\n\n  2. Enter this code:\n     \x1b[94mHRMS-34XYZ\x1b[0m\n\nWaiting for sign-in... (press Ctrl+C to cancel)\n';
   deviceLoginOutput = '\x1b[1mWelcome to Codex\x1b[0m\n1. Open this link in your browser and sign in to your account\n   \x1b[94mhttps://auth.openai.com/codex/device\x1b[0m\n2. Enter this one-time code (expires in 15 minutes)\n   \x1b[94mABCD-12EFG\x1b[0m\n';
   /** End users by external id, with what was last put and whether a policy was set. */
   readonly endUsers = new Map<string, { body: Record<string, unknown>; policy?: Record<string, unknown>; agentId?: string }>();
@@ -225,6 +227,7 @@ export class FakeMaritime {
           name: String(body?.name ?? ''),
           framework: String(body?.framework ?? (body?.templateId ? 'custom' : 'custom')),
           templateId: typeof body?.templateId === 'string' ? body.templateId : null,
+          ...(typeof body?.imageName === 'string' ? { imageName: body.imageName } : {}),
           status: 'deploying',
           reads: 0,
           endUser: externalId!,
@@ -488,6 +491,17 @@ export class FakeMaritime {
           this.deviceLogins++;
           this.files.set('/data/rowboat/codex-login.log', this.deviceLoginOutput);
           Object.assign(execution, { status: 'running', exitCode: null, stdout: '', stderr: '' });
+        } else if (/hermes auth status openai-codex/.test(script)) {
+          // Hermes's own words on its `openai-codex` sign-in (2026-12-22).
+          const signedIn = this.signIns.has(agentId!);
+          Object.assign(execution, { status: 'completed', exitCode: 0, stdout: signedIn ? 'openai-codex: logged in\n' : 'openai-codex: logged out\n', stderr: '' });
+        } else if (/_codex_device_code_login/.test(script)) {
+          this.deviceLogins++;
+          this.files.set('/data/rowboat/hermes-chatgpt-login.log', this.hermesLoginOutput);
+          Object.assign(execution, { status: 'running', exitCode: null, stdout: '', stderr: '' });
+        } else if (/hermes auth logout openai-codex/.test(script)) {
+          this.signIns.delete(agentId!);
+          Object.assign(execution, { status: 'completed', exitCode: 0, stdout: 'Logged out of OpenAI Codex.\n', stderr: '' });
         } else if (/codex logout/.test(script)) {
           this.signIns.delete(agentId!);
           Object.assign(execution, { status: 'completed', exitCode: 0, stdout: 'Successfully logged out\n', stderr: '' });

@@ -187,10 +187,9 @@ export function WebApp({ signInError }: { signInError: string | null }) {
                                 railSelection={rail}
                                 onRailSelect={(next) => { if (selection?.spaceId) go(selection.orgId, { spaceId: selection.spaceId, rail: next }) }}
                                 onOpenMessage={onOpenMessage}
-                                onOpenActivity={(id) => go(id, { view: 'activity' })}
+                                onOpenActivity={(id, section = 'activity') => go(id, { view: section })}
                                 onOpenBrowse={(id) => go(id, { view: 'browse' })}
                                 onOpenAgents={(id) => go(id, { view: 'agents' })}
-                                onOpenThreads={(id) => go(id, { view: 'threads' })}
                                 onOpenChart={(id) => go(id, { view: 'chart' })}
                                 navigation={{
                                     canBack: location.canBack,

@@ -11,6 +11,9 @@ import { useSpacesAccount, type SpacesOrg } from '@/lib/spaces/account';
 import { SpacesClient } from '@/lib/spaces/client';
 import { loadOrgFaces } from '@/lib/spaces/profiles';
 import { StatusBanner } from '@/components/status-banner';
+import { ActivityCalendar } from '@/components/activity-calendar';
+import { ActivityTabs, type ActivityTab } from '@/components/activity-tabs';
+import { ActivityTasks } from '@/components/activity-tasks';
 import { Avatar, useIsAgent } from '@/components/avatar';
 import { useColors } from '@/theme/colors';
 import { SkeletonRows } from '@/components/skeleton';
@@ -20,6 +23,11 @@ import { SkeletonRows } from '@/components/skeleton';
 // follow, reactions on your messages — newest first, from GET /v1/activity.
 // The page carries names for everyone on it, so no roster calls. Tap opens
 // the conversation; reading there clears the unread mark.
+//
+// Messages | Calendar | Tasks since 2026-12-22 (#1777, #1786; the desktop's
+// #1776 and #1783): the list above is Messages; Calendar and Tasks are every
+// space's events and tasks (components/activity-calendar.tsx and
+// activity-tasks.tsx).
 
 
 type Filter = 'all' | 'mentions' | 'threads' | 'reactions';
@@ -44,6 +52,7 @@ export default function ActivityScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [filter, setFilter] = useState<Filter>('all');
   const [clearing, setClearing] = useState(false);
+  const [tab, setTab] = useState<ActivityTab>('messages');
   // Items from people you blocked (2026-10-20) stay out of the feed.
   const blocked = useBlocked();
   const visible = useMemo(
@@ -107,6 +116,10 @@ export default function ActivityScreen() {
     }
   };
 
+  const tabs = <ActivityTabs value={tab} onChange={setTab} />;
+  if (tab === 'calendar') return <><Stack.Screen options={{ headerRight: () => null }} /><ActivityCalendar header={tabs} /></>;
+  if (tab === 'tasks') return <><Stack.Screen options={{ headerRight: () => null }} /><ActivityTasks header={tabs} /></>;
+
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: colors.background }}
@@ -132,6 +145,7 @@ export default function ActivityScreen() {
             ) : null,
         }}
       />
+      <View style={{ paddingBottom: 12 }}>{tabs}</View>
       {/* Slack's filter chips */}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, gap: 8, paddingBottom: 8 }}>
         {FILTERS.map((f) => {

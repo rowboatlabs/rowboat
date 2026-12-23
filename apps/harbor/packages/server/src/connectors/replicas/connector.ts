@@ -45,9 +45,6 @@ import { activityOf, failureOf } from '../common/agent-events.js';
 //   the same invocation. The ownership lease that fixes it is on the list in
 //   SPEC.md §4 "Running more than one instance".
 
-/** What a turn that posted nothing in Spaces ends with: what to check, for whoever sees it. */
-export const SILENT_TURN = 'Finished without posting a reply in Spaces. Check that this agent’s Replicas environment has the rowboat MCP server set to Workspace identity, and no ROWBOAT_AGENT_KEY from another agent.';
-
 const LIST_EVERY_MS = 60_000;
 const CAPABILITIES_EVERY_MS = 10 * 60_000;
 /** Report working at least this often: Harbor fails a silent turn after 30 minutes. */
@@ -639,28 +636,13 @@ export class ReplicasConnector implements RunningConnector {
       const work = backgroundWork(events, previous);
       if (work.tasks.length || work.awaitingReply) return work;
     }
-    // A turn that said nothing in Spaces is not done (2026-12-10): replies go only through post_message
-    // (2026-12-03), so silence means the environment's Spaces tools are missing or act as another agent,
-    // which a DM refuses. A plain done hid it, and a huddle question waited 5 minutes for nothing.
-    if (!(await this.spoke(invocation))) {
-      await this.fail(invocation, SILENT_TURN);
-      return;
-    }
+    // Done means the agent stopped, not that it answered (2026-12-21, Ramnique, "harness matrix" in rowboat).
+    // From 2026-12-10 a turn with no message from the agent in this space ended failed, to catch an
+    // environment whose Spaces tools were missing. That also failed an agent that did what it was asked
+    // without a message here: a reaction, or a chat started in another space. A quiet agent can't be told
+    // from a broken one in the turn itself, so chat fails a turn only on what Replicas or the coding agent
+    // reported (above). Whether the agent is set up right is a separate question from how a turn ended (spec §8).
     await this.env.service.updateInvocation(this.env.ctx, invocation.id, { state: 'done' });
-  }
-
-  /** Whether this agent posted anywhere in the invocation's space since its trigger. Unsure counts as yes: a broken read never fails a turn. */
-  private async spoke(invocation: Invocation): Promise<boolean> {
-    const { spaceId } = invocation.conversation;
-    return this.safe(async () => {
-      let after = (await this.env.service.getMessage(this.env.ctx, spaceId, invocation.trigger.messageId)).offset;
-      for (;;) {
-        const page = await this.env.service.listStream(this.env.ctx, spaceId, { replies: true, afterOffset: after, limit: 100 });
-        if (page.messages.some((m) => m.author.memberId === this.env.agent.id)) return true;
-        if (!page.hasMoreAfter || page.messages.length === 0) return false;
-        after = Math.max(...page.messages.map((m) => m.offset));
-      }
-    }, true);
   }
 
   // --- recovery -------------------------------------------------------------------------------

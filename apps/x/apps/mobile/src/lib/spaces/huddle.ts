@@ -1,5 +1,6 @@
-import type { Invocation, Message } from '@rowboat/spaces-protocol';
+import type { Invocation, Message, UnreadSnapshot } from '@rowboat/spaces-protocol';
 import { huddleTasks } from '@x/shared';
+import { isHuddleReadyReply, isHuddleWarm, isHuddleWarmReply } from '@x/spaces-client/dist/huddle-ask.js';
 
 // A huddle's messages as cards on the phone (2026-12-10, desktop #1455's
 // phone follow-up; what a huddle is: docs/huddles.md). The messages stay
@@ -36,6 +37,64 @@ export function parseHuddleRecap(message: Pick<Message, 'body' | 'session' | 'ed
     sections.push({ label, lines: items.map((l) => l.slice(2)) });
   }
   return { agentName, sections };
+}
+
+// The message that wakes the agent when a huddle starts, and its "Ready."
+// (2026-12-22, desktop #1724 and #1806 on the phone, issue #1807): nobody has
+// to read either, so the wake-up shows as "Huddle started", the "Ready." is
+// left out, gets no banner, and is marked read as it lands. The words are
+// spaces-client's (huddle-ask.ts), which posts them; the rules are the
+// renderer's (lib/huddle-message.ts, lib/huddle-ready.ts).
+export { isHuddleWarm, isHuddleWarmReply };
+
+type Said = Pick<Message, 'body' | 'author' | 'reactions'>;
+
+/** An agent's "Ready." to the message that woke it. One someone reacted to stays. */
+export function isHuddleReady(root: Said | null | undefined, reply: Said): boolean {
+  return !!root && isHuddleWarm(root.body) && reply.author.memberId !== root.author.memberId && !reply.reactions?.length && isHuddleWarmReply(reply.body);
+}
+
+/** A huddle nobody asked the agent anything in: its thread holds the agent's "Ready." and nothing else, so there is nothing to open. */
+export function isHuddleQuiet(root: Pick<Message, 'body' | 'author' | 'replyCount' | 'replyAuthors'>): boolean {
+  return root.replyCount === 1 && isHuddleWarm(root.body) && !root.replyAuthors?.includes(root.author.memberId);
+}
+
+type ThreadReader = { listThread(spaceId: string, rootMessageId: string, opts?: { limit?: number }): Promise<{ root: Pick<Message, 'body'> }> };
+
+// A thread's first message, read once per thread for however many relays of its reply ask.
+const roots = new Map<string, Promise<string>>();
+
+/**
+ * Whether a reply is an agent's "Ready." to a huddle starting. A "Ready." to anything else is news, so the
+ * thread's first message decides; one that can't be read counts as news (spaces-client's isHuddleReadyReply).
+ */
+export function isReadyToHuddle(client: ThreadReader, org: string, spaceId: string, threadRootId: string, body: string): Promise<boolean> {
+  return isHuddleReadyReply(body, () => {
+    const key = `${org}/${spaceId}/${threadRootId}`;
+    let root = roots.get(key);
+    if (!root) {
+      root = client.listThread(spaceId, threadRootId, { limit: 1 }).then((page) => page.root.body);
+      roots.set(key, root);
+      root.catch(() => roots.delete(key));
+    }
+    return root;
+  });
+}
+
+/**
+ * The quiet huddles' threads the org still counts unread, with the mark that clears each: a "Ready." counted
+ * before the phone read it as it landed (the app was closed, or older), which has nothing to open.
+ */
+export function stuckHuddleThreads(roots: readonly Message[], unread: UnreadSnapshot | null, spaceId: string): { threadRootId: string; offset: number }[] {
+  const threads = unread?.spaces.find((u) => u.spaceId === spaceId)?.threads ?? [];
+  return threads
+    .filter((t) => roots.some((m) => m.id === t.rootMessageId && !m.threadRoot && isHuddleQuiet(m)))
+    .map((t) => ({ threadRootId: t.rootMessageId, offset: t.lastReplyOffset }));
+}
+
+/** Tests only. */
+export function resetHuddleRoots(): void {
+  roots.clear();
 }
 
 /** The tasks message's list with each task's status, read from the thread, or null for any other message. */

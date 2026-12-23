@@ -1,7 +1,7 @@
 import { createOpenRouter } from '@openrouter/ai-sdk-provider'
 import { generateObject, isStepCount, NoObjectGeneratedError, streamText, type LanguageModel, type ToolSet } from 'ai'
-import { HuddleExtract, type HuddleExtract as HuddleExtractT, type HuddleLiveTask, type HuddleToolEvent, type HuddleTurnRequest, type HuddleTurnResult } from '@x/shared/dist/huddle.js'
-import { EXTRACTOR_SYSTEM, MAX_STEPS, TALKER_MAX_TOKENS, TalkerStream, extracted, extractorPrompt, pickExtractor, pickFlash, talkerTurn } from '@x/spaces-client/dist/huddle-talker.js'
+import { HuddleSummary, type HuddleSummary as HuddleSummaryT, type HuddleToolEvent, type HuddleTurnRequest, type HuddleTurnResult } from '@x/shared/dist/huddle.js'
+import { EXTRACTOR_SYSTEM, MAX_STEPS, TalkerStream, extractorPrompt, recapOf, pickExtractor, pickFlash, talkerTurn } from '@x/spaces-client/dist/huddle-talker.js'
 import { huddleTools } from '@x/spaces-client/dist/huddle-tools.js'
 import { getClient } from './orgs'
 import { ROWBOAT_API, apiError, isPage, rowboatFetch } from './rowboat-api'
@@ -78,7 +78,7 @@ export async function huddleTurn(
         messages: turn.messages,
         tools,
         stopWhen: isStepCount(MAX_STEPS),
-        maxOutputTokens: TALKER_MAX_TOKENS,
+        maxOutputTokens: turn.maxTokens,
         ...(opts.signal ? { abortSignal: opts.signal } : {}),
         providerOptions: LOW_EFFORT,
         // Errors are read off the stream below; the default prints them.
@@ -105,13 +105,13 @@ function clientOf(orgId: string): ReturnType<typeof getClient> | undefined {
     }
 }
 
-/** The summary and the tasks the call's own list missed. */
-export async function extractHuddle(input: { agentName: string; transcript: string; tasks?: readonly HuddleLiveTask[] }): Promise<HuddleExtractT> {
+/** The call's recap. */
+export async function extractHuddle(input: { agentName: string; transcript: string }): Promise<HuddleSummaryT> {
     const asked = extractorPrompt(input)
     if (!asked) throw new Error('There is nothing to read.')
     const model = await models.get('huddle_extract', pickExtractor)
-    const read = async (instructions: string) => (await generateObject({ model, instructions, prompt: asked.prompt, schema: HuddleExtract, providerOptions: LOW_EFFORT })).object
-    let object: HuddleExtractT
+    const read = async (instructions: string) => (await generateObject({ model, instructions, prompt: asked.prompt, schema: HuddleSummary, providerOptions: LOW_EFFORT })).object
+    let object: HuddleSummaryT
     try {
         object = await read(EXTRACTOR_SYSTEM)
     } catch (err) {
@@ -119,5 +119,5 @@ export async function extractHuddle(input: { agentName: string; transcript: stri
         if (!NoObjectGeneratedError.isInstance(err)) throw err
         object = await read(`${EXTRACTOR_SYSTEM}\n\nReturn ONLY a single valid JSON value that matches the requested schema. No prose, no markdown fences, no explanations.`)
     }
-    return extracted(object, asked.transcript, input.tasks)
+    return recapOf(object)
 }

@@ -38,7 +38,7 @@ export interface Turn {
   early?: boolean;
   /** Stop before event `at` until `until` resolves: the turn stays running while the test acts. */
   gate?: { at: number; until: Promise<void> };
-  /** The agent posts nothing in Spaces this turn, as one without working Spaces tools does. */
+  /** The agent posts nothing in Spaces this turn: it had nothing to say here, or its Spaces tools don't work. */
   silent?: boolean;
 }
 
@@ -120,7 +120,7 @@ export class FakeReplicas {
   turns = 0;
   /**
    * The agent's reply in Spaces, as its post_message call: given everything the workspace's chat has
-   * been told, as each turn that is not `silent` starts (2026-12-10: a turn that posts nothing fails).
+   * been told, as each turn that is not `silent` starts.
    */
   speak: ((told: string) => Promise<void>) | undefined;
   /** Workspaces whose turn is stopped at its gate. */

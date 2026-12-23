@@ -4,6 +4,7 @@ import { Attribution, CalendarEntry, ChartProposal, Member, Membership, Message,
 import { AssetId, MemberId, MessageId, SpaceId, StreamOffset } from './ids.js';
 import { Approval } from './approval.js';
 import { Invocation, InvocationActivity, InvocationId } from './invocation.js';
+import { LinkPreview } from './link-preview.js';
 
 // Decision 2 (CONTRACT.md): one WebSocket per org, per-space subscriptions,
 // offset-based catch-up. Subscribing with `afterOffset` replays durable events
@@ -180,6 +181,13 @@ export const SpaceEvent = z.discriminatedUnion('type', [
    * attributed "renamed the space" line. Identical-name renames emit nothing.
    */
   z.object({ type: z.literal('slack_profile_linked'), workspace: z.string(), userId: z.string(), memberId: z.string().nullable(), by: Attribution }),
+  /** A file pinned to the top of Files, or unpinned (api.ts pinAsset, 2026-12-21). */
+  z.object({
+    type: z.literal('asset_pinned'),
+    assetId: AssetId,
+    pinned: z.boolean(),
+    by: Attribution,
+  }),
   z.object({
     type: z.literal('space_renamed'),
     space: Space,
@@ -251,6 +259,19 @@ export const SpaceEvent = z.discriminatedUnion('type', [
     space: Space,
     by: Attribution.optional(),
   }),
+  /**
+   * The space was told which space it reports to, or to report to none
+   * (api.ts setReportsTo, 2026-12-18): the full row, whose `reportsTo` says
+   * which, plus who did it. `by` is absent when Harbor cleared it because
+   * the space it reported to was deleted. The visitors it brings or sends
+   * away are `membership` events of their own. Clients older than it skip
+   * the event.
+   */
+  z.object({
+    type: z.literal('space_reports_to_changed'),
+    space: Space,
+    by: Attribution.optional(),
+  }),
   // November 9–24 logs retain their offsets on replay after orgs return.
   z.object({ type: z.literal('role_changed'), membership: Membership, by: Attribution }),
   z.object({ type: z.literal('agent_access_changed'), membership: Membership, by: Attribution }),
@@ -293,6 +314,8 @@ export const ServerFrame = z.discriminatedUnion('kind', [
     state: PresenceState,
     /** Scopes the state to one thread (its root message id); absent = the stream / space-wide. */
     threadRootId: MessageId.optional(),
+    /** Scopes the state to one open file (2026-12-21, "viewing" in a file's bar); absent = not a file. */
+    assetId: AssetId.optional(),
     at: z.iso.datetime(),
   }),
   /** Acknowledges a subscription; replay (if any) starts immediately after this frame. */
@@ -459,6 +482,24 @@ export const ServerFrame = z.discriminatedUnion('kind', [
    * clients ignore unknown frame kinds by contract.
    */
   z.object({ kind: z.literal('agent_presence'), agentId: MemberId, online: z.boolean(), at: z.iso.datetime() }),
+  /**
+   * To a space's subscribers (2026-12-20): Harbor fetched the cards for a
+   * message's links after the post (or an edit) committed. `previews` is the
+   * whole set, in the body's order, and replaces any the message carried, so
+   * a client patches the message in place. Ephemeral, never replayed, no
+   * offset, and the log is untouched: a read (Message.linkPreviews) is the
+   * snapshot. Sent only when there is at least one card. Older clients ignore
+   * unknown frame kinds by contract.
+   */
+  z.object({
+    kind: z.literal('link_previews'),
+    spaceId: SpaceId,
+    messageId: MessageId,
+    /** The thread the message lives in (absent = a stream root). */
+    threadRootId: MessageId.optional(),
+    previews: z.array(LinkPreview),
+    at: z.iso.datetime(),
+  }),
   /** Human activity status, org-wide; snapshot is listOrgMembers.onlinePeople (2026-11-05). */
   z.object({ kind: z.literal('member_presence'), memberId: MemberId, online: z.boolean(), at: z.iso.datetime() }),
 ]);
@@ -479,6 +520,8 @@ export const ClientFrame = z.discriminatedUnion('kind', [
     spaceId: SpaceId,
     state: PresenceState,
     threadRootId: MessageId.optional(),
+    /** The file being viewed (2026-12-21). */
+    assetId: AssetId.optional(),
   }),
   /** Ephemeral whiteboard traffic; relayed to the space's subscribers with the sender stamped on. */
   z.object({
