@@ -200,6 +200,8 @@ describe('what they are told', () => {
     })
     it('names the others, and ends on the group rules', () => {
         const text = liveRoomInstructions({ ...team[0]!, briefing: 'Merged it.' }, [{ ...team[1]!, about: 'design' }])
+        // Said by every agent when it was the example of small talk (2026-12-24).
+        expect(text).not.toContain('login')
         expect(text.indexOf('Merged it.')).toBeLessThan(text.indexOf('Also on the call: Pearl (design)'))
     })
 })
