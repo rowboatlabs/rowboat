@@ -337,6 +337,7 @@ export const RPC_CHANNELS = [
   'spaces:listOrgModels',
 
   'spaces:openDirect',
+  'spaces:openHome',
   'spaces:listMembers',
   'spaces:createInvite',
   'spaces:resolveInvite',

@@ -105,7 +105,7 @@ const ROWBOAT_TOOLS: Record<string, string> = {
     create_task: 'Opening a task', update_task: 'Updating a task', take_task: 'Taking a task', read_task: 'Reading a task', list_tasks: 'Looking at tasks', list_my_tasks: 'Looking at its tasks',
     create_calendar_entry: 'Adding to the calendar', update_calendar_entry: 'Updating the calendar', list_calendar_entries: 'Checking the calendar',
     create_topic: 'Naming the thread', manage_topic: 'Renaming the thread',
-    list_members: 'Looking up people', list_spaces: 'Looking up spaces', open_direct: 'Opening a DM',
+    list_members: 'Looking up people', list_spaces: 'Looking up spaces', open_direct: 'Opening a DM', open_home: 'Opening Home',
 }
 
 /** "Using mcp__rowboat__post_message" → "Writing a reply"; another server's tool → "Using Linear". */

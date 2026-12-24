@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ServerSpaceNavigation } from './spaces-sidebar-section'
-import { useSpacesOrgs } from '@/hooks/use-spaces'
+import { openHome, useSpacesOrgs } from '@/hooks/use-spaces'
 import { SidebarProvider } from '@/components/kit/sidebar'
 import { forgetOrg } from '@/lib/spaces-read-state'
 import { applyMemberPresence } from '@/hooks/use-space-members'
@@ -27,7 +27,7 @@ const { org, other, topics, activity, permissions, stream } = vi.hoisted(() => (
     activity: {} as Record<string, string>,
     permissions: { role: 'admin' },
 }))
-vi.mock('@/hooks/use-spaces', () => ({ useSpacesOrgs: vi.fn(() => ({ orgs: [org], loading: false, refresh: vi.fn() })), useSpaceFeed: () => ({ topics, loaded: true }), useSpaceNames: () => new Map(), openSelfDirect: vi.fn() }))
+vi.mock('@/hooks/use-spaces', () => ({ useSpacesOrgs: vi.fn(() => ({ orgs: [org], loading: false, refresh: vi.fn() })), useSpaceFeed: () => ({ topics, loaded: true }), useSpaceNames: () => new Map(), openSelfDirect: vi.fn(), openHome: vi.fn(async () => 'home') }))
 // The unread map is the ONE thing both surfaces read; here it is built from the
 // real org-owned read state, so a mark moving in the store must move both.
 vi.mock('@/hooks/use-space-chat', async () => {
@@ -134,6 +134,26 @@ describe('the chat list', () => {
         nav({ org: { ...org, directs: [...org.directs, gone], directKinds: { [gone.id]: 'agent' } } as unknown as OrgWithSpaces })
         expect(names('Agents')).toContain(gone.name)
         expect(names('People')).not.toContain(gone.name)
+    })
+
+    // Home (harbor spec §5 Home, 2026-12-24): the rail's first row, and like "You" there before the space is.
+    it('leads with Home: the first click makes it, and once it exists it is that row and not one of the spaces', async () => {
+        const openSpace = vi.fn()
+        nav({ onOpenSpace: openSpace, onOpenActivity: vi.fn() })
+        const row = screen.getByRole('button', { name: 'Home' })
+        expect(row.compareDocumentPosition(screen.getByRole('button', { name: 'Activity' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+        await act(async () => { fireEvent.click(row) })
+        expect(openHome).toHaveBeenCalledWith(org.id)
+        expect(openSpace).toHaveBeenCalledWith(org.id, 'home')
+        cleanup()
+        vi.mocked(openHome).mockClear()
+        // A space named Home that is nobody's Home is a space like any other.
+        const withHome = { ...org, spaces: [...org.spaces, { id: 'home', name: 'Home', createdAt: '2026-12-24', homeOf: 'me' }, { id: 'house', name: 'Home', createdAt: '2026-12-24' }] }
+        nav({ org: withHome as unknown as OrgWithSpaces, onOpenSpace: openSpace })
+        expect(names('Spaces')).toEqual(['founders', 'Home', 'main', 'New space'])
+        fireEvent.click(screen.getAllByRole('button', { name: 'Home' })[0])
+        expect(openHome).not.toHaveBeenCalled()
+        expect(openSpace).toHaveBeenLastCalledWith(org.id, 'home')
     })
 
     it('leads with Activity, then the Agents section, and pins your link to the foot (2026-12-07: no New space button)', () => {

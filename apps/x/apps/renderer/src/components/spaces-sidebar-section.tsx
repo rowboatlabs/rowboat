@@ -1,7 +1,7 @@
 import { SlackImportDialog } from './spaces/slack-import-preview'
 import { canInvite, useOrgSettings } from '@/hooks/use-org-settings'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Archive, Bell, Bot, ChevronDown, ChevronRight, CornerDownRight, Hash, LogIn, MoreHorizontal, Settings, Pencil, Plus, RotateCw, UserPlus, Lock } from 'lucide-react'
+import { Archive, Bell, Bot, ChevronDown, ChevronRight, CornerDownRight, Hash, House, LogIn, MoreHorizontal, Settings, Pencil, Plus, RotateCw, UserPlus, Lock } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button, IconButton, RowButton, TextButton } from '@/components/kit/button'
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/kit/sidebar'
@@ -12,7 +12,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Input } from '@/components/kit/input'
 import { Tabs, TabsList, TabsTrigger } from '@/components/kit/tabs'
 import { type SpaceSelection } from '@/components/spaces-view'
-import { openSelfDirect, useSpaceFeed, useSpaceNames, useSpacesOrgs, type OrgWithSpaces } from '@/hooks/use-spaces'
+import { openHome, openSelfDirect, useSpaceFeed, useSpaceNames, useSpacesOrgs, type OrgWithSpaces } from '@/hooks/use-spaces'
 import { threadRows } from '@/components/spaces/space-threads-view'
 import { threadTitleOf } from '@/lib/spaces-conventions'
 import { resolveMentions } from '@/lib/spaces-presentation'
@@ -168,6 +168,27 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
         }
     }
 
+    // Home (harbor spec §5 Home, 2026-12-24, "Home" in rowboat, Arjun): your own
+    // private space, where the agent of each space you are in tells you what
+    // changed and what waits on you. It is the rail's first row and not one of
+    // the spaces below, and like "You" it shows before it exists.
+    const home = org.spaces.find((space) => space.homeOf === org.memberId && !space.archived)
+    const homeActive = !!home && activeSpace?.orgId === org.id && activeSpace.spaceId === home.id
+    const homeBadge = (home && unread.get(`${org.id}/${home.id}`)) ?? NO_BADGE
+    const [openingHome, setOpeningHome] = useState(false)
+    const openHomeRow = async () => {
+        if (home) return onOpenSpace(org.id, home.id)
+        if (openingHome) return
+        setOpeningHome(true)
+        try {
+            onOpenSpace(org.id, await openHome(org.id))
+        } catch (err) {
+            toast.error(err instanceof Error ? err.message : 'Could not open Home')
+        } finally {
+            setOpeningHome(false)
+        }
+    }
+
     // Spaces keep one place, by name (2026-12-21, "shifting sidebar channel
     // positions" in rowboat): sorted by activity, a row jumped to the top under
     // the pointer whenever someone posted. Unread is the bold row and its badge,
@@ -178,7 +199,7 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
     type Direct = { space: OrgWithSpaces['directs'][number]; otherId: string; agent: boolean }
     const lastActivity = (space: { id: string; createdAt: string }) => spaceLastActivityAt(org.id, space.id) ?? space.createdAt
     const byActivity = <T extends { space: { id: string; createdAt: string } }>(a: T, b: T) => lastActivity(b.space).localeCompare(lastActivity(a.space))
-    const groups = org.spaces.filter((space) => !space.archived).sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
+    const groups = org.spaces.filter((space) => !space.archived && space.id !== home?.id).sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
     const directs: Direct[] = org.directs.map((space) => {
         const otherId = directAvatarId(space, org.memberId)
         return { space, otherId, agent: (org.directKinds?.[space.id] ?? profileRoster.find((m) => m.id === otherId)?.kind) === 'agent' }
@@ -330,7 +351,8 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
     const railTab = sessionsTab ? savedRailTab : 'channels'
     const railSessions = useRailSessions(org.id).shown
     const sessionsUnread = railSessions.filter((t) => hasUnread(org.id, t)).length
-    const navRows = !!(onOpenActivity || onOpenAgents || needsSignIn || org.error)
+    const homeRow = !needsSignIn && !org.error
+    const navRows = !!(homeRow || onOpenActivity || onOpenAgents || needsSignIn || org.error)
     return (
         <>
             {/* The rail starts with its navigation (2026-12-07, "clean up the sidebar" in
@@ -355,6 +377,18 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
                         </SidebarMenuButton>
                     </SidebarMenuItem>
                 ) : null}
+                {homeRow && (
+                    <SidebarMenuItem>
+                        <SidebarMenuButton isActive={homeActive} onClick={() => void openHomeRow()} className="spaces-rail-row"
+                            title="Home: the agent of each space you are in tells you what changed and what waits on you"
+                            data-rail-unread={railUnread(homeBadge, homeActive)}>
+                            <House className="size-4 shrink-0 text-muted-foreground" />
+                            <span className={cn('flex-1 truncate', homeBadge.unread > 0 && !homeActive && 'font-semibold text-foreground')}>Home</span>
+                            {openingHome && <span className="text-sm text-muted-foreground">opening…</span>}
+                            {!homeActive && <UnreadBadge badge={homeBadge} />}
+                        </SidebarMenuButton>
+                    </SidebarMenuItem>
+                )}
                 {onOpenActivity && <ActivityRow orgId={org.id} forYou={forYou} active={activityActive} onOpen={() => onOpenActivity(org.id)} />}
                 {/* The Agents page, one click from the top (2026-12-20, Arjun in rowboat): it is the chart of spaces and who reports to whom
                     now, not only a list, and its only way in was "View all" under five agent chats. That row stays, for the chats it counts. */}

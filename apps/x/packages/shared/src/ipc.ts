@@ -4803,6 +4803,12 @@ export const ipcSchemas = {
     req: z.object({ orgId: z.string(), memberId: z.string() }),
     res: z.object({ space: z.custom<SpacesTypes.Space>(), created: z.boolean() }),
   },
+  // Home (harbor spec §5 Home, 2026-12-24): get-or-create your own private
+  // space, where the agent of each space you are in tells you what changed.
+  'spaces:openHome': {
+    req: z.object({ orgId: z.string() }),
+    res: z.object({ space: z.custom<SpacesTypes.Space>(), created: z.boolean() }),
+  },
   'spaces:listMembers': {
     req: z.object({ orgId: z.string(), spaceId: z.string() }),
     res: z.object({ members: z.array(z.custom<SpacesTypes.Member>()) }),
