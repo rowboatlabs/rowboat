@@ -6,6 +6,7 @@ import { LinkCards } from './core/link-cards.js';
 import { Graph, type GraphOptions, type SetSpaceGraphInput } from './core/graph.js';
 import { SpaceAgents, type SetSpaceAgentInput, type SpaceAgentDeps } from './core/space-agent.js';
 import { Connections, type ConnectionsDeps, type ConnectionsOptions } from './core/connections.js';
+import { Slack, type SlackDeps, type SlackOptions } from './core/slack.js';
 import type { ConnectionApp, ConnectionCall, ConnectionTool, ConnectionEvent, ConnectionEventOutcome, ConnectionTriggerType, SpaceConnection, routes as protocolRoutes } from '@rowboat/spaces-protocol';
 import type { JevApi } from './jev.js';
 import type { SpaceGraph, ThreadFollowState } from '@rowboat/spaces-protocol';
@@ -145,6 +146,7 @@ export class HarborService {
   private readonly superAgents: SuperAgents;
   private readonly graph: Graph;
   private readonly connections: Connections;
+  private readonly slack: Slack;
   private readonly spaceAgents: SpaceAgents;
   private readonly orgModelKeys: OrgModelKeys;
 
@@ -182,6 +184,7 @@ export class HarborService {
     this.superAgents = new SuperAgents(this.k, this.hosting, this.spaces, this.feed, this.invocations, this.agents);
     this.graph = new Graph(this.k);
     this.connections = new Connections(this.k, this.spaces, this.feed, this.invocations);
+    this.slack = new Slack(this.k, this.spaces, this.feed, this.imports, this.assets);
     this.spaceAgents = new SpaceAgents(this.k, this.spaces, this.feed, this.reporting);
     this.orgModelKeys = new OrgModelKeys(this.k);
   }
@@ -265,6 +268,53 @@ export class HarborService {
   /** One event from the control plane (pre-auth: its signature is the credential). */
   receiveConnectionEvent(delivery: { timestamp: string | undefined; signature: string | undefined; body: string }): Promise<boolean> {
     return this.connections.receive(delivery);
+  }
+
+  // --- Slack channels (spec §8 Slack channels, 2026-12-10) ---------------------------
+  attachSlack(deps: SlackDeps, options: SlackOptions = {}): void {
+    this.slack.attach(deps, options);
+  }
+  /** The Slack worker: sends what mirrored spaces queued. */
+  startSlack(): Promise<void> {
+    return this.slack.start();
+  }
+  stopSlack(): Promise<void> {
+    return this.slack.stop();
+  }
+  getSlack(ctx: ActorCtx) {
+    return this.slack.status(ctx);
+  }
+  connectSlack(ctx: ActorCtx) {
+    return this.slack.connect(ctx);
+  }
+  installSlack(ctx: ActorCtx) {
+    return this.slack.install(ctx);
+  }
+  /** Slack sent the browser back (pre-auth: the signed state is the credential). */
+  completeSlackSignIn(query: { code?: string; state?: string; error?: string }) {
+    return this.slack.complete(query);
+  }
+  disconnectSlack(ctx: ActorCtx, workspaceId: string) {
+    return this.slack.disconnect(ctx, workspaceId);
+  }
+  removeSlackInstall(ctx: ActorCtx, workspaceId: string) {
+    return this.slack.removeInstall(ctx, workspaceId);
+  }
+  listSlackChannels(ctx: ActorCtx, workspaceId: string, search?: string) {
+    return this.slack.channels(ctx, workspaceId, search);
+  }
+  /** A request to Slack's events address, as sent (pre-auth: Slack's signature is the credential). */
+  receiveSlackEvent(raw: { timestamp: string | undefined; signature: string | undefined; body: string }): Promise<{ ok: true } | { challenge: string }> {
+    return this.slack.request(raw);
+  }
+  getSlackMirror(ctx: ActorCtx, spaceId: string) {
+    return this.slack.getMirror(ctx, spaceId);
+  }
+  setSlackMirror(ctx: ActorCtx, spaceId: string, input: { workspaceId: string; channelId: string; actingMode: ActingMode; agentName?: string }) {
+    return this.slack.setMirror(ctx, spaceId, input);
+  }
+  removeSlackMirror(ctx: ActorCtx, spaceId: string) {
+    return this.slack.removeMirror(ctx, spaceId);
   }
   /** The graph worker: keeps every graph space's judgments current. */
   startGraph(): void {
@@ -664,8 +714,11 @@ export class HarborService {
   async deleteSpace(ctx: ActorCtx, spaceId: string): Promise<void> {
     // A space's connections hold an authorisation and triggers outside Harbor, which no cascade reaches (spec §8 Space connections, 2026-11-28).
     const connections = await this.connections.forSpace(spaceId);
+    // A mirror's member outlives the cascade that removes its row (spec §8 Slack channels, 2026-12-10).
+    const mirror = await this.slack.forSpace(spaceId);
     await this.spaces.deleteSpace(ctx, spaceId);
     await this.connections.cleanUp(connections);
+    await this.slack.cleanUp(mirror);
   }
   setSpaceVisibility(ctx: ActorCtx, spaceId: string, input: SetSpaceVisibilityInput): Promise<Space> {
     return this.spaces.setSpaceVisibility(ctx, spaceId, input);

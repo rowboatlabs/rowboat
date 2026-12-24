@@ -51,7 +51,8 @@ export function SlackProfile({ message, orgId, selfMemberId, mappedMemberId, map
         </TextButton>
         <Dialog open={open} onOpenChange={setOpen}><DialogContent size="lg">
             <DialogHeader><DialogTitle className="flex items-center gap-2"><SlackIcon className="size-5" />{source.name}</DialogTitle>
-                <DialogDescription>Imported Slack profile · {source.workspace}</DialogDescription></DialogHeader>
+                {/* A mirrored channel's sender arrives live, not imported (harbor spec §8 Slack channels, 2026-12-10). */}
+                <DialogDescription>{message.slackSource ? 'Slack profile' : 'Imported Slack profile'} · {source.workspace}</DialogDescription></DialogHeader>
             <p className="text-xs text-muted-foreground">Slack ID: {source.userId}</p>
             {busy && <LoadingState size="sm" />}
             {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
