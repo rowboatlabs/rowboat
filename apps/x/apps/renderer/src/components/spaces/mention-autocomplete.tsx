@@ -17,7 +17,7 @@ import { useSpacesOrgs } from '@/hooks/use-spaces'
 import { assetWireUrl } from '@/lib/spaces-presentation'
 import { byRank, matchRank } from '@/lib/mention-rank'
 import { isDeparted, isOthersPersonalAgent, isRetiredAgent } from '@/lib/spaces-direct'
-import { isConnectionMember } from '@x/shared/dist/spaces.js'
+import { isConnectionMember, MANAGER_HANDLE, queriesManager } from '@x/shared/dist/spaces.js'
 
 // The @ autocomplete behind every mention surface — the composer and the
 // inline message editor. The hook owns the popup's whole lifecycle off the
@@ -121,10 +121,19 @@ export function useMentionAutocomplete(editor: Editor | null) {
         // So is Ro while an admin has it off (2026-10-30).
         // And a space connection's member (harbor spec §8 Space connections, 2026-11-28): it posts what its app sends, and nothing answers a mention of it.
         const pickable = (m: spaces.Member) => !isDeparted(m) && !isOthersPersonalAgent(m, selfMemberId) && !isRetiredAgent(m) && !isConnectionMember(m)
-        people.push(...byRank(spaceMembers.filter(pickable).map((m) => {
-            const hint = m.id === selfMemberId ? 'you' : m.kind === 'agent' ? agentHint(m) : undefined
-            return { row: { id: m.id, label: m.displayName, ...(hint ? { hint } : {}) }, rank: rank(m) }
-        })))
+        // @manager is this space's own agent (2026-12-24, Arjun): a query
+        // heading for it puts that agent first, and its row always says so,
+        // so the alias is learnt from the menu. Picking it inserts the agent's
+        // own member token (@x/shared MANAGER_HANDLE).
+        const managerId = org?.spaces.find((s) => s.id === spaceId)?.agentId
+        const manager = managerId ? spaceMembers.find((m) => m.id === managerId && pickable(m)) : undefined
+        const memberRow = (m: spaces.Member): MentionCandidate => {
+            const hint = m.id === selfMemberId ? 'you' : m.kind === 'agent' ? (m.id === manager?.id ? `@${MANAGER_HANDLE} · ${agentHint(m)}` : agentHint(m)) : undefined
+            return { id: m.id, label: m.displayName, ...(hint ? { hint } : {}) }
+        }
+        const managerFirst = manager !== undefined && queriesManager(q)
+        if (managerFirst && manager) people.push(memberRow(manager))
+        people.push(...byRank(spaceMembers.filter((m) => pickable(m) && !(managerFirst && m.id === manager?.id)).map((m) => ({ row: memberRow(m), rank: rank(m) }))))
         people.push(...byRank(orgRoster.filter((m) => !inSpace.has(m.id) && pickable(m)).map((m) => {
             const hint = m.kind === 'agent' ? `${agentHint(m)} · not in this space` : 'not in this space'
             return { row: { id: m.id, label: m.displayName, hint }, rank: rank(m) }

@@ -39,3 +39,8 @@ export function useVisitorCaptions(client: SpacesClient, org: string, space: str
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the visitors by id, and the space as saved; `all` is a fresh array each render
   }, [key, here?.agentId, view, org]);
 }
+
+/** This space's own agent, as the spaces Home saved it: the member `@manager` names (2026-12-24). */
+export function useSpaceAgentId(org: string, space: string): string | undefined {
+  return peekValue<Space[]>(`spaces:${org}`)?.find((s) => s.id === space)?.agentId;
+}
