@@ -221,6 +221,21 @@ describe('asking it', () => {
     expect(models.keys.slice(before)).toEqual(['rbg_gagan', 'rbg_gagan']);
   });
 
+  it('answers in a direct message too, and in its person’s notes to self', async () => {
+    const dm = ((await ramnique().post('/v1/direct', { memberId: 'gagan' })).body as { space: Space }).space;
+    models.script = [say(dm.id, 'Here, between the two of you.'), end];
+    const asked = await post(ramnique(), dm.id, `${SERVER_ROWBOAT_TOKEN} what did Gagan ask me for?`);
+    expect((await ended(dm.id, asked.id)).state).toBe('done');
+    expect((await thread(dm.id, asked.id))[0]).toMatchObject({ body: 'Here, between the two of you.', author: { memberId: 'ramnique', actingMode: 'agent' } });
+
+    const notes = ((await ramnique().post('/v1/direct', { memberId: 'ramnique' })).body as { space: Space }).space;
+    const before = models.requests.length;
+    models.script = [say(notes.id, 'Noted.'), end];
+    const noted = await post(ramnique(), notes.id, `${SERVER_ROWBOAT_TOKEN} remember the release is Friday`);
+    expect((await ended(notes.id, noted.id)).state).toBe('done');
+    expect(told(models.requests[before]!)).toContain('a direct message with themselves');
+  });
+
   it('says why when its person has no account to bill', async () => {
     const lobby = await lobbyOf();
     await ramnique().post(`/v1/spaces/${lobby.id}/members`, { memberIds: ['harsh'], actingMode: 'direct' });
