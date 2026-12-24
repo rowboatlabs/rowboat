@@ -33,6 +33,8 @@ import { RailSessions } from '@/components/spaces/rail-sessions'
 import { NewSessionDialog } from '@/components/spaces/new-session-dialog'
 import { useRailSessions, useSessionsTabEnabled } from '@/lib/spaces-session-mute'
 import { useThreadsPreference } from '@/hooks/use-threads-view-memory'
+import { ExperimentsRow } from '@/components/spaces/experiments'
+import { useHomeRowEnabled } from '@/lib/spaces-experiments'
 
 
 
@@ -171,8 +173,12 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
     // Home (harbor spec §5 Home, 2026-12-24, "Home" in rowboat, Arjun): your own
     // private space, where the agent of each space you are in tells you what
     // changed and what waits on you. It is the rail's first row and not one of
-    // the spaces below, and like "You" it shows before it exists.
-    const home = org.spaces.find((space) => space.homeOf === org.memberId && !space.archived)
+    // the spaces below, and like "You" it shows before it exists. The row is an
+    // experiment, off until its person turns it on (Experiments, at the rail's
+    // foot); off, a Home that exists is listed with the spaces, as the private
+    // space it is.
+    const homeRowOn = useHomeRowEnabled()
+    const home = homeRowOn ? org.spaces.find((space) => space.homeOf === org.memberId && !space.archived) : undefined
     const homeActive = !!home && activeSpace?.orgId === org.id && activeSpace.spaceId === home.id
     const homeBadge = (home && unread.get(`${org.id}/${home.id}`)) ?? NO_BADGE
     const [openingHome, setOpeningHome] = useState(false)
@@ -351,7 +357,7 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
     const railTab = sessionsTab ? savedRailTab : 'channels'
     const railSessions = useRailSessions(org.id).shown
     const sessionsUnread = railSessions.filter((t) => hasUnread(org.id, t)).length
-    const homeRow = !needsSignIn && !org.error
+    const homeRow = homeRowOn && !needsSignIn && !org.error
     const navRows = !!(homeRow || onOpenActivity || onOpenAgents || needsSignIn || org.error)
     return (
         <>
@@ -496,16 +502,17 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
                     {actionRow('New message', 'Someone you share a space with, or one of your agents', () => setNewDirectOpen(true))}
                 </SidebarMenu>
             </section>
-            {/* Your personal link (spec §4 Invites, 2026-11-09): how someone outside your groups reaches you. A full row pinned to the rail's foot. */}
-            {mayInvite && !needsSignIn && !org.error && (
+            {/* The rail's foot, pinned: Experiments (2026-12-24), then your personal link (spec §4 Invites, 2026-11-09), how someone outside your groups reaches you. */}
+            {!needsSignIn && !org.error && (
                 <div data-rail-foot className="sticky bottom-0 mt-auto bg-[var(--rowboat-floating-bg,var(--ground-soft))] pb-1 pt-3" title={`You are ${org.memberId}`}>
-                    <SidebarMenu>
-                        <SidebarMenuItem>
+                    <SidebarMenu className="gap-0.5">
+                        <ExperimentsRow />
+                        {mayInvite && <SidebarMenuItem>
                             <SidebarMenuButton onClick={() => setInviteOpen(true)} title={`Invite people to ${org.name}`} className="spaces-rail-row text-muted-foreground">
                                 <UserPlus className="size-4 shrink-0" />
                                 <span className="flex-1 truncate">Invite people</span>
                             </SidebarMenuButton>
-                        </SidebarMenuItem>
+                        </SidebarMenuItem>}
                     </SidebarMenu>
                 </div>
             )}

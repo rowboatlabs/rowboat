@@ -6,6 +6,8 @@ import { SidebarProvider } from '@/components/kit/sidebar'
 import { forgetOrg } from '@/lib/spaces-read-state'
 import { applyMemberPresence } from '@/hooks/use-space-members'
 import { resetChartStore } from '@/lib/spaces-chart'
+import { setHomeRowEnabled } from '@/lib/spaces-experiments'
+import { sessionsTabEnabled, setSessionsTabEnabled } from '@/lib/spaces-session-mute'
 import type { OrgWithSpaces } from '@/hooks/use-spaces'
 
 // The sidebar (spec §10, 2026-11-09, sections since the evening's design
@@ -73,6 +75,8 @@ beforeEach(() => {
 afterEach(() => {
     cleanup()
     resetChartStore()
+    setHomeRowEnabled(false)
+    setSessionsTabEnabled(false)
     sessionStorage.clear()
     localStorage.clear()
     forgetOrg(org.id)
@@ -137,8 +141,10 @@ describe('the chat list', () => {
     })
 
     // Home (harbor spec §5 Home, 2026-12-24): the rail's first row, and like "You" there before the space is.
-    it('leads with Home: the first click makes it, and once it exists it is that row and not one of the spaces', async () => {
+    // An experiment (2026-12-24): the row is there once its person turns it on.
+    it('leads with Home once its experiment is on: the first click makes it, and once it exists it is that row and not one of the spaces', async () => {
         const openSpace = vi.fn()
+        setHomeRowEnabled(true)
         nav({ onOpenSpace: openSpace, onOpenActivity: vi.fn() })
         const row = screen.getByRole('button', { name: 'Home' })
         expect(row.compareDocumentPosition(screen.getByRole('button', { name: 'Activity' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
@@ -154,6 +160,34 @@ describe('the chat list', () => {
         fireEvent.click(screen.getAllByRole('button', { name: 'Home' })[0])
         expect(openHome).not.toHaveBeenCalled()
         expect(openSpace).toHaveBeenLastCalledWith(org.id, 'home')
+    })
+
+    // Experiments (2026-12-24, Arjun): one button at the rail's foot, a switch each, off by default, kept on this device.
+    it('keeps Sessions in sidebar and the Home row under Experiments, both off until switched on', () => {
+        const withHome = { ...org, spaces: [...org.spaces, { id: 'home', name: 'Home', createdAt: '2026-12-24', homeOf: 'me' }] }
+        nav({ org: withHome as unknown as OrgWithSpaces, onOpenActivity: vi.fn() })
+        // Off: no Home row, no tabs, and a Home that exists is listed as the private space it is.
+        expect(screen.queryByRole('tab', { name: /Sessions/ })).toBeNull()
+        expect(names('Spaces')).toEqual(['founders', 'Home', 'main', 'New space'])
+        expect(screen.getByRole('button', { name: 'Home' }).compareDocumentPosition(screen.getByRole('button', { name: 'Activity' })) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy()
+        const button = screen.getByRole('button', { name: 'Experiments' })
+        expect(button.compareDocumentPosition(screen.getByRole('button', { name: 'Invite people' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+        fireEvent.click(button)
+        const home = screen.getByRole('switch', { name: 'Home row' })
+        const sessions = screen.getByRole('switch', { name: 'Sessions in sidebar' })
+        expect(home).not.toBeChecked()
+        expect(sessions).not.toBeChecked()
+        fireEvent.click(home)
+        expect(localStorage.getItem('spaces:home-row')).toBe('1')
+        expect(names('Spaces')).toEqual(['founders', 'main', 'New space'])
+        expect(screen.getByRole('button', { name: 'Home' }).compareDocumentPosition(screen.getByRole('button', { name: 'Activity' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+        fireEvent.click(sessions)
+        expect(sessionsTabEnabled()).toBe(true)
+        expect(screen.getByRole('tab', { name: /Sessions/ })).toBeTruthy()
+        // And off again.
+        fireEvent.click(home)
+        expect(localStorage.getItem('spaces:home-row')).toBeNull()
+        expect(names('Spaces')).toEqual(['founders', 'Home', 'main', 'New space'])
     })
 
     it('leads with Activity, then the Agents section, and pins your link to the foot (2026-12-07: no New space button)', () => {

@@ -96,9 +96,10 @@ export function useRailSessions(orgId: string) {
 
 // The Sessions tab is opt-in (2026-12-24, "my sessions" in rowboat, Arjun:
 // "a toggle in the settings to enable the sessions in sidebar and this is
-// not on by default"). One switch on this device, for every org: Settings →
-// Sidebar on the desktop, the account menu on the web. Off, the rail's
-// section is Spaces as it was.
+// not on by default"). One switch on this device, for every org, under the
+// rail's Experiments button since later that day (components/spaces/experiments.tsx;
+// it was in Settings → Sidebar on the desktop and the account menu on the web).
+// Off, the rail's section is Spaces as it was.
 const TAB_KEY = 'spaces:sessions-tab'
 const tabListeners = new Set<() => void>()
 let tabOn: boolean | undefined
