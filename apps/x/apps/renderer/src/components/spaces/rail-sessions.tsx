@@ -2,6 +2,7 @@ import { BellOff, ChevronDown } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { IconButton, RowButton } from '@/components/kit/button'
 import { toast } from '@/components/kit/toast'
+import { Reveal } from '@/components/kit/reveal'
 import { useSpaceNames, type OrgWithSpaces } from '@/hooks/use-spaces'
 import { ThreadStatusDot } from '@/components/spaces/session-status'
 import { UnreadBadge } from '@/components/spaces/unread-badge'
@@ -69,7 +70,7 @@ function SessionRow({ org, t, on, dim = false, onOpen, action }: {
     const where = space ? (space.kind === 'direct' ? spaceDisplayName(org, space) : `#${space.name}`) : t.spaceKind === 'direct' ? t.spaceName : `#${t.spaceName}`
     const unread = !on && hasUnread(org.id, t)
     const badge = threadBadge(org.id, t.spaceId, t.root.id, t.spaceKind === 'direct')
-    return <div className="group/session relative">
+    return <div data-reveal-host className="group/session relative">
         <RowButton title={`${title} — ${where}`} selected={on} aria-current={on ? 'page' : undefined} onClick={onOpen}
             className={cn('flex items-center gap-2 py-1.5 pl-2 pr-8', dim && 'opacity-60')}>
             <ThreadStatusDot status={t.status} />
@@ -79,9 +80,11 @@ function SessionRow({ org, t, on, dim = false, onOpen, action }: {
             </span>
             {!on && <span className="group-hover/session:invisible group-focus-within/session:invisible"><UnreadBadge badge={badge} /></span>}
         </RowButton>
-        <IconButton size="sm" label={action.label} tooltip={action.label} onClick={action.onClick}
-            className="absolute right-1 top-1/2 -translate-y-1/2 opacity-0 focus-visible:opacity-100 group-hover/session:opacity-100">
-            <BellOff />
-        </IconButton>
+        <Reveal asChild>
+            <IconButton size="sm" label={action.label} tooltip={action.label} onClick={action.onClick}
+                className="absolute right-1 top-1/2 -translate-y-1/2">
+                <BellOff />
+            </IconButton>
+        </Reveal>
     </div>
 }

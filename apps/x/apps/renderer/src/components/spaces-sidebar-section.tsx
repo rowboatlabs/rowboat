@@ -10,6 +10,7 @@ import {
 } from '@/components/kit/context-menu'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/kit/dropdown-menu'
 import { Input } from '@/components/kit/input'
+import { Tabs, TabsList, TabsTrigger } from '@/components/kit/tabs'
 import { type SpaceSelection } from '@/components/spaces-view'
 import { openSelfDirect, useSpaceFeed, useSpaceNames, useSpacesOrgs, type OrgWithSpaces } from '@/hooks/use-spaces'
 import { threadRows } from '@/components/spaces/space-threads-view'
@@ -367,16 +368,17 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
                 {/* Channels | Sessions (2026-12-23, "my sessions" in rowboat, Arjun): the section's heading is its two tabs;
                     Browse belongs to Channels. Kept per org on this device. */}
                 <div className="flex items-center gap-0.5">
-                    <div role="tablist" aria-label="Show in the sidebar" className="flex h-6.5 min-w-0 flex-1 items-center gap-3 pl-1.5 pr-1">
-                        {(['channels', 'sessions'] as const).map((tab) => (
-                            <button key={tab} type="button" role="tab" aria-selected={railTab === tab} onClick={() => setRailTab(tab)}
-                                className={cn('flex items-center gap-1 rounded-xs text-xs font-semibold uppercase tracking-wide outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                                    railTab === tab ? 'text-foreground underline decoration-2 underline-offset-[6px]' : 'text-muted-foreground hover:text-foreground')}>
-                                {tab === 'channels' ? 'Channels' : 'Sessions'}
-                                {tab === 'sessions' && sessionsUnread > 0 && <span aria-label={`${sessionsUnread} unread`} className="size-1.5 rounded-full bg-foreground" />}
-                            </button>
-                        ))}
-                    </div>
+                    <Tabs value={railTab} onValueChange={(v) => setRailTab(v as typeof railTab)} className="min-w-0 flex-1">
+                        <TabsList size="sm" aria-label="Show in the sidebar" className="h-6.5 gap-3 overflow-visible border-b-0 pl-1.5 pr-1">
+                            {(['channels', 'sessions'] as const).map((tab) => (
+                                <TabsTrigger key={tab} value={tab}
+                                    className="gap-1 py-0.5 text-xs font-semibold uppercase tracking-wide data-[state=active]:border-foreground">
+                                    {tab === 'channels' ? 'Channels' : 'Sessions'}
+                                    {tab === 'sessions' && sessionsUnread > 0 && <span aria-label={`${sessionsUnread} unread`} className="size-1.5 rounded-full bg-foreground" />}
+                                </TabsTrigger>
+                            ))}
+                        </TabsList>
+                    </Tabs>
                     {railTab === 'channels' && onOpenBrowse && !selfIsGuest && <TextButton variant="muted" onClick={() => onOpenBrowse(org.id)} aria-label="Browse spaces" tooltip="Browse spaces" data-always
                         className="spaces-sec-add mr-1.5 shrink-0 text-xs">Browse</TextButton>}
                 </div>
