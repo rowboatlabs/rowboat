@@ -90,6 +90,19 @@ const names = (section: string) => within(screen.getByRole('region', { name: sec
 
 
 describe('the chat list', () => {
+    // 2026-12-24, plans/spaces-rail-draft-indicator.md.
+    it('marks rows whose stream or threads hold an unsent draft, but not the open one', () => {
+        localStorage.setItem(`spaces:draft:${org.id}/founders/root9`, 'half a reply')
+        localStorage.setItem(`spaces:draft:${org.id}/dm1`, 'see you at')
+        localStorage.setItem(`spaces:draft:${org.id}/main`, 'right here')
+        nav()
+        const row = (section: string, name: string) => within(screen.getByRole('region', { name: section })).getAllByRole('button').find((b) => b.textContent?.includes(name))!
+        expect(row('Spaces', 'founders')).toHaveAccessibleName(/, draft$/)
+        expect(row('People', 'Person 1')).toHaveAccessibleName(/, draft$/)
+        expect(row('Spaces', 'main')).not.toHaveAccessibleName(/draft/)
+        expect(row('People', 'Person 0')).not.toHaveAccessibleName(/draft/)
+    })
+
     it('hides Slack import from ordinary members creating a space', () => {
         permissions.role = 'member'
         nav()
