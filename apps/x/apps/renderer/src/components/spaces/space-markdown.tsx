@@ -4,6 +4,7 @@ import { FileConflictNotice, useSpaceFileSave, type SavedSpaceFile } from './fil
 import { Children, createContext, isValidElement, memo, useContext, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode } from 'react'
 import type { spaces } from '@x/shared'
 import { BlobPreview } from '@/components/spaces/blob-preview'
+import { BlobPdfThumbnail } from '@/components/spaces/blob-pdf-thumbnail'
 import { getViewerType } from '@/lib/file-types'
 import { Streamdown } from '@/components/streamdown'
 import { Eye, FileDown, FilePlus2, FileText, X } from 'lucide-react'
@@ -206,6 +207,23 @@ function BlobVideo({ src, name }: { src: string; name: string }) {
                     className="dark max-h-[360px] w-full rounded-lg bg-background"
                 />
             )}
+            <BlobLinkCard href={src}>{name}</BlobLinkCard>
+        </span>
+    )
+}
+
+/** Whether a blob link names a PDF: by its file name, as for video. */
+function isPdfBlobLink(href: string, label?: string): boolean {
+    const name = blobLinkName(href, label)
+    return !!name && getViewerType(name) === 'pdf'
+}
+
+/** A PDF shared in a message: its first page above its card (2026-12-24). */
+function BlobPdf({ src, name }: { src: string; name: string }) {
+    const openAttachment = useContext(AttachmentNavContext)
+    return (
+        <span className="my-1 flex max-w-xl flex-col items-start gap-1">
+            <BlobPdfThumbnail src={src} name={name} onOpen={openAttachment ? () => openAttachment(src, name) : undefined} />
             <BlobLinkCard href={src}>{name}</BlobLinkCard>
         </span>
     )
@@ -865,6 +883,7 @@ function SpaceAnchor({ href, title, children }: ComponentProps<'a'>) {
     if (isBlobAppUrl(url)) {
         const label = plainLabel(children) ?? undefined
         if (isVideoBlobLink(url, label)) return <BlobVideo src={url} name={blobLinkName(url, label)!} />
+        if (isPdfBlobLink(url, label)) return <BlobPdf src={url} name={blobLinkName(url, label)!} />
         return <BlobLinkCard href={url}>{children}</BlobLinkCard>
     }
     const target = fileLinkTarget(url, refs, assets, nav)

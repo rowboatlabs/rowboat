@@ -3,6 +3,7 @@ import { Minus, Plus } from 'lucide-react'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { IconButton } from '@/components/kit/button'
 import { LoadingState } from '@/components/kit/page'
+import { loadPdfJs } from '@/lib/pdfjs'
 
 /**
  * A PDF drawn in the page with pdf.js (2026-12-23, Gagan in rowboat: "This content is blocked"
@@ -11,15 +12,6 @@ import { LoadingState } from '@/components/kit/page'
  * does) is refused by the page's `frame-src blob:`. Canvases need nothing the policy forbids:
  * the worker is one of the page's own scripts. Pages draw as they come into view.
  */
-
-async function loadPdfJs() {
-    const [pdfjs, worker] = await Promise.all([
-        import('pdfjs-dist'),
-        import('pdfjs-dist/build/pdf.worker.min.mjs?url'),
-    ])
-    pdfjs.GlobalWorkerOptions.workerSrc = worker.default
-    return pdfjs
-}
 
 const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 2, 3]
 
