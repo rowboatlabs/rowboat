@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import type { ModelSelection } from '@/hooks/use-models'
+import { noteDraftWritten } from '@/lib/spaces-rail-drafts'
 
 // Staging a draft into a thread's composer (2026-09-23): the stream composer's
 // Auto toggle in Preview mode hands the reply Jev routed to the thread it
@@ -93,6 +94,7 @@ function writeThreadDraft(draftKey: string, text: string): void {
     } catch {
         // Quota/private mode: a mounted pane still gets it through the bus.
     }
+    noteDraftWritten()
 }
 
 function join(current: string, text: string): string {
