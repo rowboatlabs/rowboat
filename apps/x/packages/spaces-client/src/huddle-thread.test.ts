@@ -26,7 +26,7 @@ describe('a huddle’s card', () => {
         expect(a).toBe('m1');
         expect(b).toBe('m1');
         expect(spaces.postMessage).toHaveBeenCalledTimes(1);
-        expect(spaces.postMessage).toHaveBeenCalledWith('S', { body: '**Huddle with Atlas**', session: { title: expect.stringMatching(/^Huddle with Atlas · /) } });
+        expect(spaces.postMessage).toHaveBeenCalledWith('S', { body: '**Huddle with Atlas**', session: { title: expect.stringMatching(/^Huddle with Atlas · /), kind: 'huddle' } });
     });
 
     it('tries again after a post that failed', async () => {

@@ -20,7 +20,7 @@ export type HuddleRecap = { agentName: string; sections: { label: string; lines:
 
 /** A huddle's thread is a Session titled "Huddle with <agent>". */
 export function isHuddleSession(session: Message['session']): boolean {
-  return !!session?.title.startsWith(huddleTasks.HUDDLE_TITLE_PREFIX);
+  return huddleTasks.isHuddleSessionMark(session);
 }
 
 /** The summary that starts a huddle's thread, or null for any other message. */

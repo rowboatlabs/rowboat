@@ -2255,6 +2255,15 @@ export const MIGRATIONS: Migration[] = [
       )`,
     ],
   },
+  {
+    // A session's kind (2026-12-24, "my sessions" in rowboat): a huddle's thread says so on its mark
+    // instead of in its title. The huddles already there are the sessions titled "Huddle with …".
+    id: '095-session-kind',
+    statements: [
+      `alter table messages add column session_kind text`,
+      `update messages set session_kind = 'huddle' where session_title like 'Huddle with %'`,
+    ],
+  },
 ];
 
 /**

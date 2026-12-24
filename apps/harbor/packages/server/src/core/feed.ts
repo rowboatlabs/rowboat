@@ -28,7 +28,7 @@ import {
   type TopicListing,
   type TopicRemoval,
 } from '@rowboat/spaces-protocol';
-import type { SlackSource } from '@rowboat/spaces-protocol';
+import type { SessionMark, SlackSource } from '@rowboat/spaces-protocol';
 import type { z } from 'zod';
 import { HarborError } from '../errors.js';
 import { legacyToTokens } from '../mentions-backfill.js';
@@ -1197,12 +1197,15 @@ export class Feed {
       }
       const topic = await this.k.store.getTopicByRoot(spaceId, root.id);
       if (topic) throw new HarborError('invalid_request', `this thread has a topic, and a discussion is never a session (${topic.id})`);
-      const title = input.session?.title ?? null;
-      if ((root.session?.title ?? null) === title) return this.foldLive(spaceId, root); // idempotent, no event
-      await this.k.store.setThreadSession(spaceId, root.id, title);
-      await this.k.appendNext(spaceId, this.k.now(), { type: 'thread_session', rootMessageId: root.id, session: input.session, by });
+      // A retitle that names no kind keeps the one the root has (2026-12-24): set_session takes a title only,
+      // and an agent renaming a huddle's thread must not make it a plain session. Unmarking clears both.
+      const kind = input.session ? (input.session.kind ?? root.session?.kind) : undefined;
+      const next: SessionMark | null = input.session ? { title: input.session.title, ...(kind ? { kind } : {}) } : null;
+      if ((root.session?.title ?? null) === (next?.title ?? null) && root.session?.kind === next?.kind) return this.foldLive(spaceId, root); // idempotent, no event
+      await this.k.store.setThreadSession(spaceId, root.id, next);
+      await this.k.appendNext(spaceId, this.k.now(), { type: 'thread_session', rootMessageId: root.id, session: next, by });
       const { session: _was, ...rest } = root;
-      return this.foldLive(spaceId, input.session ? { ...rest, session: input.session } : rest);
+      return this.foldLive(spaceId, next ? { ...rest, session: next } : rest);
     });
   }
 
