@@ -2954,7 +2954,7 @@ export class PgStore implements Store {
       `select data->'trigger'->>'authorId' as from_id, agent_id, count(*)::int as count, max(created_at) as last_at
        from invocations
        where space_id = $1 and org_id = $2 and created_at >= $3 and state <> 'refused'
-         -- A person asking their own agent (2026-12-25) is no link between a person and an agent of the space.
+         -- A person asking their own agent (2026-12-24) is no link between a person and an agent of the space.
          and data->>'ownAgent' is distinct from 'true'
        group by 1, 2
        order by count desc, from_id, agent_id`,

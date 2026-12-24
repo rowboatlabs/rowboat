@@ -553,7 +553,7 @@ export function containsRowboatAddress(body: string): boolean {
 
 /**
  * What people see and type for the author's own agent on the server
- * (2026-12-25, harbor spec §8 Your Rowboat on the server; wire token
+ * (2026-12-24, harbor spec §8 Your Rowboat on the server; wire token
  * `[@rowboat](#rowboat-server)`): plain `rowboat`, beside `rowboat-local`,
  * the one on their computer. Here so the desktop, the web app and the phone
  * say the same.

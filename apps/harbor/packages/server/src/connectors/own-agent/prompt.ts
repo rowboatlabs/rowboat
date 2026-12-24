@@ -1,7 +1,7 @@
 import { isConnectionMember, mentionToken, type Member, type Space } from '@rowboat/spaces-protocol';
 
 // What a person's own agent is told (spec §8 Your Rowboat on the server,
-// 2026-12-25). The system prompt is whose agent it is, that everything it
+// 2026-12-24). The system prompt is whose agent it is, that everything it
 // does is that person's, and where it was asked: the space, and who is in it
 // (Arjun: "it should be told in which space is it being asked and who asked
 // it"). The turn's message is the request, written as the space agent's is

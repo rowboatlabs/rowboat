@@ -22,7 +22,7 @@ describe('containsRowboatAddress', () => {
     })
 })
 
-// Your agent on the server (2026-12-25) has its own token: this computer's
+// Your agent on the server (2026-12-24) has its own token: this computer's
 // agent is asked by one, Harbor by the other, and never both by either.
 describe('containsServerRowboatAddress', () => {
     it('is its own token, and the local one is not it', () => {

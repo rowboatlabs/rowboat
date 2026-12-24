@@ -57,10 +57,10 @@ const documentTexts = new DocumentTexts();
 const BLOB_LINK = /^https?:\/\/[^/\s]+\/s\/([0-9A-HJKMNP-TV-Z]{26})\/b\/([0-9a-f]{64})(?:\?([^#\s]*))?/;
 
 export interface SpaceAgentToolsInput {
-  /** The agent, and how Harbor is called as it. A person's own agent (2026-12-25, ../own-agent/) has no connector's storage or key, so only these. */
+  /** The agent, and how Harbor is called as it. A person's own agent (2026-12-24, ../own-agent/) has no connector's storage or key, so only these. */
   env: Pick<ConnectorEnv, 'agent' | 'ctx' | 'service' | 'orgUrl'>;
   /**
-   * Set for a person's own agent (2026-12-25): the tools act as that person
+   * Set for a person's own agent (2026-12-24): the tools act as that person
    * through their agent, so what it posts and writes is theirs, "via
    * Rowboat". Absent, they act as the agent member itself, directly.
    */

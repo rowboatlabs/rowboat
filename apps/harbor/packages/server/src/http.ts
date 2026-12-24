@@ -244,7 +244,7 @@ export function buildHttpApp(deps: {
 
   app.get(routes.me.path, async (c) => {
     const member = await service.me(actor(c));
-    // Where this server runs a person's own agent (2026-12-25), the app offers its address.
+    // Where this server runs a person's own agent (2026-12-24), the app offers its address.
     return reply(c, routes.me.response, { member, ...(member.kind === 'human' && service.ownAgentsAvailable ? { serverRowboat: true } : {}) });
   });
 

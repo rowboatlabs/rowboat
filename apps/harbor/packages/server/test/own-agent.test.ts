@@ -19,7 +19,7 @@ import type { RunningHarbor } from '../src/server.js';
 import { agentClient, callStructured, restClient, startTestHarbor } from './helpers.js';
 
 // A person's own agent, run by Harbor (spec §8 Your Rowboat on the server,
-// 2026-12-25), over the wire with a scripted model: the address that starts
+// 2026-12-24), over the wire with a scripted model: the address that starts
 // it, the turn run as the person, and what never starts it.
 
 const ISSUER = 'https://auth.example.com';

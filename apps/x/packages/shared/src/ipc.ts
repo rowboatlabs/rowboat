@@ -4618,7 +4618,7 @@ export const ipcSchemas = {
   // Profile bytes use base64 across the JSON RPC boundary (2026-10-22, Spaces profiles).
   'spaces:getProfile': {
     req: z.object({ orgId: z.string() }),
-    // `serverRowboat` (2026-12-25): the org runs a person's own agent, so the composer offers `@rowboat` (harbor spec §8 Your Rowboat on the server).
+    // `serverRowboat` (2026-12-24): the org runs a person's own agent, so the composer offers `@rowboat` (harbor spec §8 Your Rowboat on the server).
     res: z.object({ member: z.custom<SpacesTypes.Member>(), serverRowboat: z.boolean().optional() }),
   },
   'spaces:updateProfile': {

@@ -6,7 +6,7 @@
 import { LOCAL_AGENT_HANDLE, SERVER_AGENT_HANDLE } from '@x/shared/dist/spaces.js'
 export { LOCAL_AGENT_HANDLE, SERVER_AGENT_HANDLE }
 
-// `rowboat-server` (2026-12-25): the author's own agent run by the org, shown as plain `@rowboat`
+// `rowboat-server` (2026-12-24): the author's own agent run by the org, shown as plain `@rowboat`
 // beside `@rowboat-local`, the one on their computer (harbor spec §8 Your Rowboat on the server).
 export type MentionKind = 'member' | 'space' | 'here' | 'rowboat' | 'rowboat-server'
 

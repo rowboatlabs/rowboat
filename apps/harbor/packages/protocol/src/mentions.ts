@@ -5,7 +5,7 @@
 //   [@Ramnique Singh](#member:01J8KQ4T3M9V2B7XCH0RDQ5AEF)
 //   [@here](#here)          [@rowboat](#rowboat)
 //   [#general](#space:01J8KQ4T3M9V2B7XCH0RDQ5AEG)          (2026-09-14)
-//   [@rowboat](#rowboat-server)                            (2026-12-25)
+//   [@rowboat](#rowboat-server)                            (2026-12-24)
 //
 // The href is what everything keys on; the label is re-resolved from the
 // roster (or the space listing) at render and never parsed. The fixed
@@ -18,7 +18,7 @@
 // address: it renders as a chip that opens the space for readers who are in
 // it, and it never stamps, follows, or notifies anyone.
 //
-// @rowboat has two addresses since 2026-12-25 ("Home" in rowboat, Arjun:
+// @rowboat has two addresses since 2026-12-24 ("Home" in rowboat, Arjun:
 // "when I say @Rowboat, then my personal agent gets invoked"). Both mean the
 // author's own agent, and both stamp `mentionsRowboat`; the href says where
 // it runs. `#rowboat` is the Rowboat app on the author's computer, which that
@@ -31,7 +31,7 @@ export type MentionRef =
   | { kind: 'member'; id: string; label: string }
   | { kind: 'space'; id: string; label: string }
   | { kind: 'here' }
-  /** The author's own agent: on their computer, or with `on: 'server'` run by the org (2026-12-25). */
+  /** The author's own agent: on their computer, or with `on: 'server'` run by the org (2026-12-24). */
   | { kind: 'rowboat'; on?: 'server' };
 
 /** What the org stamps on a message from its tokens (core.ts Message). */
@@ -61,7 +61,7 @@ const CODE_REGIONS = /(```[\s\S]*?(?:```|$)|`[^`\n]*`)/g;
  * One token: label = anything but "]" or a newline; an id = anything but ")"
  * or whitespace. Two spellings, told apart by the sigil AND the href kind —
  * `[@…](#member:…)` / `[@here](#here)` / `[@rowboat](#rowboat)` address;
- * `[#…](#space:…)` refers. The server's @rowboat (2026-12-25) is the last
+ * `[#…](#space:…)` refers. The server's @rowboat (2026-12-24) is the last
  * group, so the groups before it stay where every reader of them expects.
  */
 export const MENTION_TOKEN_RE = /\[@([^\]\n]*)\]\(#(?:member:([^)\s]+)|(here)|(rowboat))\)|\[#([^\]\n]*)\]\(#space:([^)\s]+)\)|\[@[^\]\n]*\]\(#(rowboat-server)\)/g;
@@ -132,7 +132,7 @@ export function addressesRowboat(body: string): boolean {
   return local;
 }
 
-/** True when the body deliberately addresses the author's own agent on the server (2026-12-25, `[@rowboat](#rowboat-server)`). */
+/** True when the body deliberately addresses the author's own agent on the server (2026-12-24, `[@rowboat](#rowboat-server)`). */
 export function addressesServerRowboat(body: string): boolean {
   let server = false;
   mapMentionTokens(body, (ref, raw) => {

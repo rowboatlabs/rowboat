@@ -48,7 +48,7 @@ export interface McpActor {
   agentName?: string;
   /** An agent member on its own key (2026-09-29): acts as itself, so always direct. */
   agent?: boolean;
-  /** Harbor running this person's own agent (2026-12-25, ActorCtx.ownAgent): never set from a request. */
+  /** Harbor running this person's own agent (2026-12-24, ActorCtx.ownAgent): never set from a request. */
   ownAgent?: boolean;
 }
 

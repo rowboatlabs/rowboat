@@ -48,7 +48,7 @@ const files: Record<string, unknown[]> = {
     [DESIGN]: [{ id: 'A-brief', path: 'briefs/plan-brief.md', version: 1, updatedAt: '' }],
     [DM]: [{ id: 'A-dm', path: 'dm-plan.md', version: 1, updatedAt: '' }],
 }
-// Whether this org runs people's own agents on its server (2026-12-25): `me` says so.
+// Whether this org runs people's own agents on its server (2026-12-24): `me` says so.
 let serverRowboat = false
 const invoke = vi.fn(async (channel: string, args: { spaceId?: string }) => {
     if (channel === 'spaces:getProfile') return { member: here[0], ...(serverRowboat ? { serverRowboat: true } : {}) }
@@ -159,7 +159,7 @@ describe('useMentionAutocomplete', () => {
         expect(composerMarkdown(editor)).toBe(`read [plan-brief.md](https://spaces.example.com/s/${DESIGN}/a/A-brief) `)
     })
 
-    it('an org that runs your agent on its server offers @rowboat ahead of the one on this computer, each said apart (2026-12-25)', async () => {
+    it('an org that runs your agent on its server offers @rowboat ahead of the one on this computer, each said apart (2026-12-24)', async () => {
         serverRowboat = true
         const { result } = await mountAndType('hey @')
         await waitFor(() => expect(result.current.candidates[0]?.id).toBe('rowboat-server'))

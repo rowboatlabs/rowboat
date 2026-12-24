@@ -813,7 +813,7 @@ export class HarborService {
   startInvocations(everyMs?: number): void {
     this.invocations.start(everyMs);
   }
-  /** People's own agents (spec §8 Your Rowboat on the server, 2026-12-25): what runs them, where the deployment has a model for it (runtime.ts). */
+  /** People's own agents (spec §8 Your Rowboat on the server, 2026-12-24): what runs them, where the deployment has a model for it (runtime.ts). */
   attachOwnAgents(runner: OwnAgentRunner): void {
     this.invocations.attachOwnAgents(runner);
   }

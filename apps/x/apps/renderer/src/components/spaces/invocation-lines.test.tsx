@@ -111,7 +111,7 @@ describe('InvocationLines', () => {
         expect(screen.queryByText(/folded|will get to this|Running tests/)).toBeNull()
     })
 
-    it('names a person’s own agent as theirs when it couldn’t finish (2026-12-25)', () => {
+    it('names a person’s own agent as theirs when it couldn’t finish (2026-12-24)', () => {
         lines([invocation('o', 'failed', { agentId: 'harsh', ownAgent: true, error: 'no Rowboat account here' })], { selfId: 'harsh' })
         expect(screen.getByText('Harsh’s Rowboat couldn’t finish: no Rowboat account here')).toBeInTheDocument()
     })
@@ -148,7 +148,7 @@ describe('AgentActivity', () => {
         expect(said(rows[1]!)).toBe('Claude is starting')
     })
 
-    it('a person’s own agent reads as theirs, never as the person at work (2026-12-25)', () => {
+    it('a person’s own agent reads as theirs, never as the person at work (2026-12-24)', () => {
         // Its invocation names the person as `agentId`: there is no agent member to name.
         const { container } = lines([invocation('o', 'working', { agentId: 'harsh', ownAgent: true })], { selfId: 'gagan' }, undefined, atEnd)
         const row = container.querySelector('[data-agent-at-work]')!

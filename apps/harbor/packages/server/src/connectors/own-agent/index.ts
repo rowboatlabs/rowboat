@@ -14,7 +14,7 @@ import { failureLine, runHostedTurn } from '../space-agent/turn.js';
 import { ownAgentPrompt } from './prompt.js';
 
 // People's own agents, run by Harbor (spec §8 Your Rowboat on the server,
-// 2026-12-25, "Home" in rowboat; Arjun: "it's essentially a proxy for me ...
+// 2026-12-24, "Home" in rowboat; Arjun: "it's essentially a proxy for me ...
 // it's not a separate member that everyone sees"). A person addresses theirs
 // with `[@rowboat](#rowboat-server)` and Harbor runs one turn of the agent
 // loop as that person: it reads with their access and what it posts is

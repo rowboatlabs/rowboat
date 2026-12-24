@@ -108,7 +108,7 @@ describe('formatting commands produce wire markdown', () => {
             { kind: 'member', id: '01HADA', label: 'Ada Lovelace' },
             { kind: 'here', id: null, label: 'here' },
             { kind: 'rowboat', id: null, label: 'rowboat' },
-            // Your agent on the server (2026-12-25) is its own kind, so the two never serialize as each other.
+            // Your agent on the server (2026-12-24) is its own kind, so the two never serialize as each other.
             { kind: 'rowboat-server', id: null, label: 'rowboat' },
         ])
         expect(composerMarkdown(editor)).toBe(body)

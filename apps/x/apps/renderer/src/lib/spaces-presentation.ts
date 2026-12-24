@@ -305,7 +305,7 @@ export function rewriteMentionLinks(body: string): string {
 
 export const HERE_APP_URL = 'app://space-mention/here'
 export const ROWBOAT_APP_URL = 'app://space-mention/rowboat'
-/** The author's own agent on the server (2026-12-25): its own chip, reading `@rowboat`. */
+/** The author's own agent on the server (2026-12-24): its own chip, reading `@rowboat`. */
 export const SERVER_ROWBOAT_APP_URL = 'app://space-mention/rowboat-server'
 
 export function spaceMemberAppUrl(memberId: string): string {

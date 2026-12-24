@@ -74,12 +74,12 @@ export function applicableDefaults(capabilities: ConnectorCapabilities, defaults
 
 /** Frames to send once the lock — the transaction — has returned. */
 export type InvocationOutbox = Array<
-  // `ownAgent`: the work is a person's own agent's (2026-12-25), so the frame goes to Harbor's runner and never to that person's connections.
+  // `ownAgent`: the work is a person's own agent's (2026-12-24), so the frame goes to Harbor's runner and never to that person's connections.
   { to: 'agent'; memberId: string; frame: ServerFrame; ownAgent?: boolean } | { to: 'space'; spaceId: string; frame: ServerFrame }
 >;
 
 /**
- * What runs people's own agents (2026-12-25, spec §8 Your Rowboat on the
+ * What runs people's own agents (2026-12-24, spec §8 Your Rowboat on the
  * server; connectors/own-agent/): handed each such invocation as it becomes
  * pending, and a stop. Attached by the runtime where the deployment has a
  * model for it; absent, the address invokes nothing.
@@ -245,7 +245,7 @@ export class Invocations {
   }
 
   /**
-   * A person addressed their own agent on the server (2026-12-25, spec §8
+   * A person addressed their own agent on the server (2026-12-24, spec §8
    * Your Rowboat on the server; `[@rowboat](#rowboat-server)`, Arjun: "when I
    * say @Rowboat, then my personal agent gets invoked"). The work is an
    * invocation like any agent's, so it shows as working, queues behind a
@@ -310,7 +310,7 @@ export class Invocations {
     const invocations = await this.k.store.listSpaceInvocations(spaceId, message.threadRoot, LIST_LIMIT);
     let agentId: string | undefined;
     for (const i of invocations) {
-      // The author's own agent (2026-12-25) is addressed each time, so a reply it is not named in is not to it.
+      // The author's own agent (2026-12-24) is addressed each time, so a reply it is not named in is not to it.
       if (i.trigger.authorId !== authorId || i.state === 'refused' || i.ownAgent) continue;
       if ((await this.k.store.getMember(i.agentId))?.agentKind === JEV_KIND) continue;
       agentId = i.agentId;
@@ -590,7 +590,7 @@ export class Invocations {
   /** Any org member may read an agent's capabilities: the composer shows its options, the thread its Stop. */
   async capabilities(agentId: string): Promise<ConnectorCapabilities> {
     const agent = await this.k.store.getMember(agentId);
-    // A person's own agent (2026-12-25) is Harbor's to run, and its runner always stops a turn when asked.
+    // A person's own agent (2026-12-24) is Harbor's to run, and its runner always stops a turn when asked.
     if (agent?.kind === 'human' && this.ownAgents) return ConnectorCapabilities.parse({ stop: true });
     if (agent?.kind !== 'agent') throw new HarborError('not_found', 'no such agent');
     return (await this.k.store.getAgentCapabilities(agentId)) ?? ConnectorCapabilities.parse({});
@@ -938,7 +938,7 @@ export class Invocations {
    */
   async handOffDepth(ctx: ActorCtx, spaceId: string, relayOf?: string): Promise<number> {
     if (relayOf) return this.k.store.getMessageHops(spaceId, relayOf);
-    // A person's own agent (2026-12-25) hands work on as an agent does, one hop deeper than its own turn.
+    // A person's own agent (2026-12-24) hands work on as an agent does, one hop deeper than its own turn.
     if (!ctx.agent && !ctx.ownAgent) return 0;
     const live = (await this.k.store.listInvocationsForAgent(ctx.memberId, LIVE)).filter((i) => (i.ownAgent === true) === (ctx.ownAgent === true));
     return 1 + live.reduce((max, i) => Math.max(max, i.depth), 0);
@@ -949,7 +949,7 @@ export class Invocations {
     return this.own(ctx, id);
   }
 
-  /** A connector: an agent on its own key, or Harbor's runner of a person's own agent (2026-12-25), which no request can claim to be. */
+  /** A connector: an agent on its own key, or Harbor's runner of a person's own agent (2026-12-24), which no request can claim to be. */
   private requireConnector(ctx: ActorCtx): void {
     if (!ctx.agent && !ctx.ownAgent) throw new HarborError('forbidden', 'only an agent, on its own key, can do this');
   }
@@ -962,7 +962,7 @@ export class Invocations {
     return found;
   }
 
-  /** Every person's own agent's delivered, unfinished work (2026-12-25): what Harbor's runner picks up when it starts, and on its list. */
+  /** Every person's own agent's delivered, unfinished work (2026-12-24): what Harbor's runner picks up when it starts, and on its list. */
   listForOwnAgents(): Promise<Invocation[]> {
     return this.k.store.listOwnAgentInvocations(LIVE);
   }

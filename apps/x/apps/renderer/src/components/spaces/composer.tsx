@@ -490,7 +490,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
     // Spaces redesign (2026-10-21): a draft addressing @rowboat puts the whole
     // frame in an "asking" state (accent border + one-line hint). Desktop only —
     // a browser has no Rowboat to invoke (maybeInvokeRowboat), so nothing to signal.
-    // 2026-12-25: the same for @rowboat on the server, which the org runs for a browser too (harbor spec §8 Your Rowboat on the server).
+    // 2026-12-24: the same for @rowboat on the server, which the org runs for a browser too (harbor spec §8 Your Rowboat on the server).
     const asking = (LOCAL_RUNTIME && mentioned) || containsServerRowboatAddress(draft)
     // The hint names where the ask is posted: the team sees it, and the agent's
     // answer lands as a reply in the thread under it (lib/spaces-rowboat.ts).

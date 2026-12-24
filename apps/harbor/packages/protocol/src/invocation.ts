@@ -70,7 +70,7 @@ export const Invocation = z.object({
   /** The agent member invoked. With `ownAgent`, the person whose own agent it is. */
   agentId: MemberId,
   /**
-   * The work is for a person's own agent, run by the org (2026-12-25, spec §8
+   * The work is for a person's own agent, run by the org (2026-12-24, spec §8
    * Your Rowboat on the server): `agentId` is that person, not an agent
    * member, and what the turn posts is theirs, attributed "via Rowboat". No
    * connector outside Harbor is ever sent one. A client that does not know

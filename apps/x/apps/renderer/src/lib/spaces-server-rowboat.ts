@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 
-// Whether an org runs a person's own agent on its server (2026-12-25, harbor
+// Whether an org runs a person's own agent on its server (2026-12-24, harbor
 // spec §8 Your Rowboat on the server): `me` says so, and the composer offers
 // `@rowboat` only where posting it starts a turn. Asked once per org for the
 // life of the window: it is a fact about the deployment, not about a space.

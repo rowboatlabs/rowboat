@@ -108,7 +108,7 @@ export function useMentionAutocomplete(editor: Editor | null) {
         if (!match) return []
         const q = match.query
         const people: MentionCandidate[] = []
-        // Your own agent on the server (2026-12-25, harbor spec §8 Your Rowboat on the server): offered where the org runs it,
+        // Your own agent on the server (2026-12-24, harbor spec §8 Your Rowboat on the server): offered where the org runs it,
         // in a browser too, and ahead of the one on this computer, which keeps its own name.
         if (serverRowboat && SERVER_AGENT_HANDLE.startsWith(q)) people.push({ id: 'rowboat-server', label: SERVER_AGENT_HANDLE, hint: 'your agent on the server', isAgent: true })
         if (LOCAL_RUNTIME && LOCAL_AGENT_HANDLE.startsWith(q)) people.push({ id: 'rowboat', label: LOCAL_AGENT_HANDLE, hint: serverRowboat ? 'your agent on this computer' : 'your agent — acts only when asked', isAgent: true })

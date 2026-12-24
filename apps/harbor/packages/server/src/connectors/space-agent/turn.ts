@@ -15,7 +15,7 @@ import type { Store } from '../../store.js';
 import { StoreTurnRepo } from './turn-store.js';
 
 // One turn of the agent loop, run by Harbor to its end (spec §8 The space
-// agent, 2026-12-02). Here since 2026-12-25 so the two agents Harbor runs on
+// agent, 2026-12-02). Here since 2026-12-24 so the two agents Harbor runs on
 // the loop share it: a space's own agent (index.ts) and a person's own agent
 // (../own-agent/, spec §8 Your Rowboat on the server). Who the agent is, what
 // it is told and what its tools act as are the caller's; the loop, its

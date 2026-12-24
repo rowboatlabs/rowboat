@@ -200,7 +200,7 @@ export async function buildOrgRuntime(input: OrgRuntimeInput): Promise<OrgRuntim
       stop: (agentId) => connectors.stop(agentId),
     });
   }
-  // People's own agents (spec §8 Your Rowboat on the server, 2026-12-25): run on the model a space's agent runs on,
+  // People's own agents (spec §8 Your Rowboat on the server, 2026-12-24): run on the model a space's agent runs on,
   // so where the deployment has that. A read-only org takes no message, so none is ever asked there.
   const ownAgents = spaceAgent
     ? new OwnAgents({
