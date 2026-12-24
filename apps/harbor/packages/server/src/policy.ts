@@ -119,8 +119,37 @@ export function canWrite(org: { readOnly: boolean }): Decision {
   return { code: 'read_only_limit', message: 'org is over its plan limit: writes are paused, reads still work' };
 }
 
-/** A direct space has a fixed membership: nobody is invited, nobody leaves. */
+// --- a person's Home (spec §5 Home, 2026-12-24) --------------------------------
+// A Home is a shared private space whose members Harbor keeps: its owner and
+// the own agents of the spaces the owner is in. It stays what it is, so the
+// settings a space's members and admins otherwise change are refused on it.
+
+/** Whether the space is someone's Home (Space.homeOf). */
+export function isHome(space: Pick<Space, 'homeOf'>): boolean {
+  return space.homeOf !== undefined;
+}
+
+/**
+ * A Home is a person's own: an agent member has none, since it is where
+ * agents report to a person. A guest may have one. It shows them nothing
+ * beyond the spaces they are already in.
+ */
+export function canOpenHome(ctx: { agent?: boolean }, actor: Member | undefined): Decision {
+  if (ctx.agent || actor?.kind !== 'human') return { code: 'forbidden', message: 'only a person has a Home' };
+  if (actor.removedAt !== undefined || actor.deactivatedAt !== undefined) return { code: 'not_a_member', message: 'you are not a member of this org' };
+  return null;
+}
+
+/** What a Home refuses of the settings any other shared space takes. */
+function fixedHome(space: Space, what: string): Decision {
+  return isHome(space) ? { code: 'invalid_request', message: `this is a Home: ${what}` } : null;
+}
+
+/** A direct space has a fixed membership: nobody is invited, nobody leaves. A Home's follows the spaces its owner is in. */
 export function canChangeMembership(space: Space, act: 'invite' | 'add' | 'leave'): Decision {
+  if (isHome(space)) {
+    return fixedHome(space, act === 'leave' ? 'delete it to stop its updates' : 'its members are the agents of the spaces its owner is in, and nobody is added by hand');
+  }
   if (space.kind !== 'direct') return null;
   return {
     code: 'invalid_request',
@@ -136,6 +165,7 @@ export function canChangeMembership(space: Space, act: 'invite' | 'add' | 'leave
 /** A direct space is named by its other participant, never by a stored name. */
 export function canRenameSpace(space: Space): Decision {
   if (space.isDefault) return { code: 'invalid_request', message: 'general cannot be renamed' };
+  if (isHome(space)) return fixedHome(space, 'it is always called Home');
   if (space.kind !== 'direct') return null;
   return { code: 'invalid_request', message: 'a direct message cannot be renamed — its name is the other person' };
 }
@@ -147,6 +177,7 @@ export function canRenameSpace(space: Space): Decision {
 export function canArchiveSpace(actor: Member, space: Space, act: 'archive' | 'unarchive'): Decision {
   if (space.isDefault && act === 'archive') return { code: 'invalid_request', message: 'general cannot be archived' };
   if (space.kind === 'direct') return { code: 'invalid_request', message: `a direct message cannot be ${act}d` };
+  if (isHome(space)) return fixedHome(space, 'delete it to stop its updates');
   if (actor.role === 'admin') return null;
   return { code: 'forbidden', message: `only an admin can ${act} a space` };
 }
@@ -178,12 +209,14 @@ export function canSetSpaceGraph(actor: Member | undefined, space: Space): Decis
  */
 export function canGiveNewSpaceAgent(actor: Member | undefined, space: Space): Decision {
   if (space.kind === 'direct') return { code: 'invalid_request', message: 'a direct message has no agent of its own' };
+  if (isHome(space)) return fixedHome(space, 'it has no agent of its own');
   if (actor?.kind !== 'human') return { code: 'forbidden', message: 'only a person’s new space gets its agent' };
   return null;
 }
 
 export function canSetSpaceAgent(actor: Member | undefined, space: Space, enabled: boolean): Decision {
   if (space.kind === 'direct') return { code: 'invalid_request', message: 'a direct message has no agent of its own' };
+  if (isHome(space)) return fixedHome(space, 'it has no agent of its own');
   if (actor?.kind !== 'human' || actor.role !== 'admin') return { code: 'forbidden', message: 'only an org admin can turn a space’s agent on or off' };
   if (enabled && space.archived) return { code: 'invalid_request', message: 'this space is archived' };
   return null;
@@ -270,9 +303,13 @@ export function canRemoveSpaceAgent(target: Member | undefined, space: Pick<Spac
   return { code: 'invalid_request', message: `${target!.displayName} is this space’s own agent: turn it off in the space’s settings` };
 }
 
-/** Deleting a space is an admin act too, on the same terms as archiving it (spec §6, built 2026-10-14). */
+/**
+ * Deleting a space is an admin act too, on the same terms as archiving it (spec §6, built 2026-10-14).
+ * A Home is its owner's to delete, admin or not (2026-12-24): that is how a person stops its updates.
+ */
 export function canDeleteSpace(actor: Member, space: Space): Decision {
   if (space.isDefault) return { code: 'invalid_request', message: 'general cannot be deleted' };
+  if (isHome(space)) return space.homeOf === actor.id ? null : { code: 'forbidden', message: 'only its owner can delete a Home' };
   if (space.kind === 'direct') return { code: 'invalid_request', message: 'a direct message cannot be deleted' };
   if (actor.role === 'admin') return null;
   return { code: 'forbidden', message: 'only an admin can delete a space' };
@@ -284,6 +321,7 @@ export function canDeleteSpace(actor: Member, space: Space): Decision {
  */
 export function canRemoveFromSpace(actor: Member, space: Space, targetId: string): Decision {
   if (space.kind === 'direct') return { code: 'invalid_request', message: 'a direct message has a fixed membership — nobody can be removed' };
+  if (isHome(space)) return fixedHome(space, 'its members follow the spaces its owner is in, and nobody is removed by hand');
   if (actor.role !== 'admin') return { code: 'forbidden', message: 'only an admin can remove someone from a space' };
   if (targetId === actor.id) return { code: 'invalid_request', message: 'to take yourself out of a space, leave it' };
   return null;
@@ -292,6 +330,7 @@ export function canRemoveFromSpace(actor: Member, space: Space, targetId: string
 /** Changing who may find a space is an admin act on a shared space (spec §4 Roles, 2026-10-19); a DM is private forever. */
 export function canSetSpaceVisibility(actor: Member, space: Space): Decision {
   if (space.kind === 'direct') return { code: 'invalid_request', message: 'a direct message is always private' };
+  if (isHome(space)) return fixedHome(space, 'it is always private');
   if (actor.role === 'admin') return null;
   return { code: 'forbidden', message: 'only an admin can change who can see a space' };
 }
@@ -382,11 +421,13 @@ export function canSetReportsTo(
   target?: { space: Space; membership: Membership | undefined },
 ): Decision {
   if (space.kind === 'direct') return { code: 'invalid_request', message: 'a direct message reports to no space' };
+  if (isHome(space)) return fixedHome(space, 'it reports to no space');
   if (actor?.kind !== 'human' || actor.role !== 'admin') return { code: 'forbidden', message: 'only an org admin can say which space a space reports to' };
   if (!target) return null;
   if (space.archived) return { code: 'invalid_request', message: 'this space is archived' };
   if (target.space.id === space.id) return { code: 'invalid_request', message: 'a space does not report to itself' };
   if (target.space.kind === 'direct') return { code: 'invalid_request', message: 'a space reports to a shared space, not a direct message' };
+  if (isHome(target.space)) return { code: 'invalid_request', message: 'a space reports to a shared space, not a Home' };
   if (target.space.archived) return { code: 'invalid_request', message: `${target.space.name} is archived` };
   if (!target.membership) return { code: 'forbidden', message: 'you are not a member of the space to report to: an admin in both spaces sets this' };
   return null;
@@ -712,6 +753,7 @@ export function canManagePosition(actor: Member, above: boolean, what: string): 
  * Putting a team in a space that already exists, to share it, is the same act.
  */
 export function canChangeChartIn(space: Space, membership: Membership | undefined): Decision {
+  if (isHome(space)) return fixedHome(space, 'it is no team’s channel');
   if (membership) return null;
   return { code: 'forbidden', message: `join ${space.name} to change it on the chart: a change to the chart is an act in its channel` };
 }
@@ -761,6 +803,7 @@ export function canBeDri(member: Member | undefined, memberId: string, space?: P
 
 /** Only a shared space can be autonomous: a DM is two members talking, and has no one to run it for. */
 export function canBeAutonomous(space: Space): Decision {
+  if (isHome(space)) return fixedHome(space, 'no agent runs it');
   if (space.kind === 'shared') return null;
   return { code: 'invalid_request', message: 'a direct message cannot be an autonomous space' };
 }

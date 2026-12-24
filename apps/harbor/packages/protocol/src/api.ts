@@ -496,6 +496,20 @@ export const routes = {
     response: z.object({ space: Space, created: z.boolean() }),
   },
   /**
+   * A person's Home (2026-12-24, "Home" in rowboat; Space.homeOf): the one
+   * private space where the own agents of the spaces they are in report to
+   * them. Get-or-create and idempotent, as `openDirect` is: a person has at
+   * most one, `created` says whether this call made it, and either way its
+   * agents are brought in line with the spaces the person is in now. A
+   * person's own act: an agent member has no Home (`forbidden`).
+   */
+  openHome: {
+    method: 'POST',
+    path: '/v1/home',
+    request: z.object({}),
+    response: z.object({ space: Space, created: z.boolean() }),
+  },
+  /**
    * Push notifications (2026-09-07; CONTRACT.md, the push bullet): a member's device
    * registers its Expo push token and the member's notify level in one
    * idempotent call — the phone re-registers on every start and on every

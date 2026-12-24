@@ -451,6 +451,11 @@ export function buildHttpApp(deps: {
     return reply(c, routes.openDirect.response, await service.openDirect(actor(c), input.memberId));
   });
 
+  app.post(routes.openHome.path, async (c) => {
+    await body(c, routes.openHome.request);
+    return reply(c, routes.openHome.response, await service.openHome(actor(c)));
+  });
+
   app.post(routes.registerPush.path, async (c) => {
     const input = await body(c, routes.registerPush.request);
     return reply(c, routes.registerPush.response, await service.registerPush(actor(c), input));

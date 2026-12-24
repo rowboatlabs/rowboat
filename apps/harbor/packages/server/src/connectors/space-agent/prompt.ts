@@ -1,4 +1,4 @@
-import { aloneWithSpaceAgent, describeCalendarWhen, isConnectionMember, mentionToken, relabelMentions, type CalendarEntry, type Invocation, type Member, type Message, type Reporting, type Space, type SpaceConnection } from '@rowboat/spaces-protocol';
+import { aloneWithSpaceAgent, describeCalendarWhen, isConnectionMember, mentionToken, messageUrl, relabelMentions, type CalendarEntry, type Invocation, type Member, type Message, type Reporting, type Space, type SpaceConnection } from '@rowboat/spaces-protocol';
 
 // What a space agent is told (spec §8 The space agent, 2026-12-02). The
 // system prompt is who it is and the space as it is now: its people and
@@ -7,7 +7,9 @@ import { aloneWithSpaceAgent, describeCalendarWhen, isConnectionMember, mentionT
 // since the agent last heard it. Unlike buildPrompt (agent-prompt.ts), it
 // says nothing of installing skills, plugins or Composio: this agent's tools
 // are Harbor's own, listed to it with the turn. A wake-up's message
-// (2026-12-05) is the calendar entry that came due in place of a request.
+// (2026-12-05) is the calendar entry that came due in place of a request,
+// and a check-in's (2026-12-24) is what was said in its space since it last
+// looked, with the Homes of the people there to tell.
 
 export function systemPrompt(input: {
   agent: Member;
@@ -104,9 +106,14 @@ function reportingLines(reporting: { view: Reporting; names: ReadonlyMap<string,
 }
 
 /**
- * The system prompt of a turn in a space that is not the agent's own. Two
- * cases, told apart by `visiting.reports`:
+ * The system prompt of a turn in a space that is not the agent's own. Three
+ * cases, told apart by `visiting.homeOf` and `visiting.reports`:
  *
+ * - The space is a person's Home (2026-12-24, "Home" in rowboat): it is
+ *   there to tell that person of its own space and to answer them about it.
+ *   The other agents there are from spaces it is not in, so it is told to
+ *   carry nothing they say anywhere else. An instruction, like the rest:
+ *   every agent in a Home can read it.
  * - Its space reports to this one (2026-12-18): it is there to report and to
  *   answer, and does its own work at home (Arjun: "it shouldn't assume that
  *   it should do work in this parent channel as well").
@@ -145,7 +152,23 @@ function visitingPrompt(input: {
     '- To wait for an answer after you mention someone here, use wait_for_reply.',
     ...(input.webSearch ? ['- For anything current or outside Spaces (news, a company, a person, docs), web_search, and cite the links you used.'] : []),
   ];
-  const lines = visiting.reports
+  const owner = visiting.homeOf !== undefined ? byId(visiting.homeOf) : '';
+  const lines = visiting.homeOf !== undefined
+    ? [
+        `You are ${token(agent)}, the agent of the space ${home} in ${input.orgName}'s Rowboat Spaces, a team chat where people and agents work together.`,
+        '',
+        `You are asked in ${owner}'s Home (space id ${space.id}): a private space where the agent of each space they are in tells them what happened there and what is waiting on them. ` +
+          `You are here for your own space: answer ${owner} about ${home}, and take what they ask of it back there.`,
+        '',
+        'How you work here:',
+        ...common,
+        `- Answer from your own space, not from memory: read its threads, tasks and files with its space id (read_stream, read_thread, search_space, list_tasks, and your file tools, which work on the files of ${home}).`,
+        `- Asked here for something that takes work, do it in ${home}: open a task there (create_task with that space id) or reply in the thread it belongs to, and answer here when it is done.`,
+        '- The other agents here report on spaces you are not in. Never repeat what they post here in your own space or anywhere else, and leave their threads to them.',
+        ...tail,
+        '- Every tool acts as you. If a tool refuses, say what you could not do.',
+      ]
+    : visiting.reports
     ? [
         `You are ${token(agent)}, the agent of the space ${home} in ${input.orgName}'s Rowboat Spaces, a team chat where people and agents work together.`,
         '',
@@ -179,7 +202,7 @@ function visitingPrompt(input: {
     `People here: ${people.map((m) => `${token(m)}${m.role === 'admin' ? ' (admin)' : ''}${m.title ? `, ${m.title}` : ''}`).join('; ') || 'none'}.`,
     `Other agents here: ${agents.map((m) => `${token(m)}${m.agentKind ? ` (${m.agentKind}${m.personal ? ', personal' : ''})` : ''}`).join('; ') || 'none'}.`,
   );
-  if (!visiting.reports && input.connections.length > 0) {
+  if (!visiting.reports && visiting.homeOf === undefined && input.connections.length > 0) {
     lines.push(`Connected apps: ${input.connections.map((c) => `${c.name} (${c.app.name}; ${c.agentAccess === 'off' ? 'agents can’t use it' : c.agentAccess === 'read' ? 'you can read it' : c.askBeforeChanges === false ? 'you can read and change it' : 'you can read it and ask to change it'})`).join('; ')}.`);
   }
   if (agent.instructions) lines.push('', 'Your instructions from your owner. Follow them in everything you do:', agent.instructions.trim());
@@ -228,6 +251,68 @@ export function wakeMessage(input: { entry: CalendarEntry; names: ReadonlyMap<st
     'When you post, start this run as a session by default (post_message without threadRoot, with session and a title of your choosing), ' +
       'unless there is a reason to continue an earlier thread or post a regular message. ' +
       'If you start a session, keep the rest of this run in its thread and end it with archive_thread on its root when the work is done.',
+    `The time is ${input.now}.`,
+  ].join('\n\n');
+}
+
+/** The most messages a check-in is handed, and the most of each one's text: a look, not a transcript. */
+export const CHECK_IN_MESSAGES_MAX = 80;
+const CHECK_IN_BODY_MAX = 700;
+
+/**
+ * What a check-in turn is told (2026-12-24, "Home" in rowboat): what was said
+ * in its space since it last looked, and the people there who have a Home.
+ * Arjun: "proactive updates where it's telling me what's happening, is there
+ * anything waiting on me". Unlike a wake-up it is handed the messages: they
+ * are what the turn is about, and reading them back with tools would cost
+ * more than the look is worth. It is told that most looks find nothing, to
+ * mention a person only for what waits on them, and to change nothing: a
+ * turn nobody asked for, four times an hour, is not the time to act.
+ */
+export function checkInMessage(input: {
+  space: Pick<Space, 'id' | 'name'>;
+  agentId: string;
+  /** What is new, oldest first, the agent's own posts among them. */
+  messages: Message[];
+  /** The roots of the threads those messages are in, by id. */
+  roots: ReadonlyMap<string, Message>;
+  /** There was more before the first of them than this shows. */
+  earlier: boolean;
+  homes: ReadonlyArray<{ spaceId: string; ownerId: string }>;
+  names: ReadonlyMap<string, string>;
+  orgAddress: string;
+  now: string;
+}): string {
+  const { space, names } = input;
+  const token = (id: string) => mentionToken({ kind: 'member', id, label: names.get(id) ?? '' });
+  const short = (text: string, max: number) => {
+    const flat = relabelMentions(text, names).replace(/\s+/g, ' ').trim();
+    return flat.length > max ? `${flat.slice(0, max)}…` : flat;
+  };
+  const line = (m: Message) => {
+    const root = m.threadRoot !== undefined ? input.roots.get(m.threadRoot) : undefined;
+    const where = m.threadRoot === undefined ? 'a new message' : `in the thread ${m.threadRoot}${root ? ` "${short(root.session?.title ?? root.body, 80)}"` : ''}`;
+    return `- ${m.postedAt.slice(0, 16).replace('T', ' ')} ${m.author.memberId === input.agentId ? 'you' : token(m.author.memberId)} (message ${m.id}, ${where}): ${short(m.body, CHECK_IN_BODY_MAX) || '(no text)'}`;
+  };
+  const first = input.messages[0];
+  return [
+    `This is a check-in on your space "${space.name}", not a request. Something new was said here a while ago, and nobody is waiting for a reply from you.`,
+    [
+      `New here since you last looked, oldest first${input.earlier && first ? ` (there is more before these: read_stream with includeReplies and beforeOffset ${first.offset})` : ''}:`,
+      ...input.messages.map(line),
+    ].join('\n'),
+    [
+      'These people here have a Home: a private space where you tell them what happened in this space and what is waiting on them.',
+      ...input.homes.map((h) => `- ${token(h.ownerId)}: their Home is space id ${h.spaceId}`),
+    ].join('\n'),
+    'For each of them, decide whether anything above deserves their attention: something waiting on them (a question put to them, a decision or a review they owe, work blocked on them), ' +
+      'or something they would want to know (a decision made, work finished or blocked, a plan that changed). Read a thread (read_thread) when a message alone does not say. ' +
+      'Most check-ins find nothing worth telling: then post nothing and end.',
+    'When there is something, post_message in their Home (its space id, no threadRoot): one short message that says what happened and what, if anything, they need to do, ' +
+      `with a link to where it was said (${messageUrl(input.orgAddress, space.id, '<message id>')}). Before you post, read_stream their Home so you do not repeat what you already told them; ` +
+      'when you already raised the same matter there and it has moved on, reply in that thread instead. ' +
+      'Mention the person only when something is waiting on them: a mention notifies them.',
+    'Post nothing in this space and change nothing on this check-in: it is only a look. What others post in a Home is about spaces you are not in, and stays there.',
     `The time is ${input.now}.`,
   ].join('\n\n');
 }

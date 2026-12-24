@@ -173,14 +173,14 @@ export async function joinAsVisitor(k: Kernel, spaceId: string, memberId: string
 }
 
 /** Inside the space lock: the agent visits the space, unless it is in it already (added by hand, or by the chart). */
-async function beginVisit(k: Kernel, spaceId: string, agentId: string, home: string, by: Attribution | undefined, at: string): Promise<VisitChange[]> {
+export async function beginVisit(k: Kernel, spaceId: string, agentId: string, home: string, by: Attribution | undefined, at: string): Promise<VisitChange[]> {
   if (!(await k.store.getSpace(spaceId)) || (await k.store.getMembership(spaceId, agentId))) return [];
   await joinAsVisitor(k, spaceId, agentId, home, by, at);
   return [{ spaceId, memberId: agentId, action: 'joined' }];
 }
 
 /** Inside the space lock: the agent's visit to the space ends. A membership that is no visit is left alone. */
-async function endVisit(k: Kernel, spaceId: string, agentId: string, by: Attribution | undefined, at: string): Promise<VisitChange[]> {
+export async function endVisit(k: Kernel, spaceId: string, agentId: string, by: Attribution | undefined, at: string): Promise<VisitChange[]> {
   const membership = await k.store.getMembership(spaceId, agentId);
   if (membership?.visitingFrom === undefined) return [];
   await k.store.deleteMembership(spaceId, agentId);
@@ -246,7 +246,8 @@ export async function visitOf(k: Kernel, space: Space, agentId: string): Promise
   if (!home) return {};
   const reports = home.reportsTo?.spaceId === space.id;
   const to = reports ? await reportsToIn(k, home.reportsTo!, space) : undefined;
-  return { visiting: { home: { spaceId: home.id, name: home.name }, reports, ...(to ? { reportsTo: to } : {}) } };
+  // In a person's Home (2026-12-24, core/home.ts) it is told whose, and what it is there for.
+  return { visiting: { home: { spaceId: home.id, name: home.name }, reports, ...(to ? { reportsTo: to } : {}), ...(space.homeOf ? { homeOf: space.homeOf } : {}) } };
 }
 
 /**

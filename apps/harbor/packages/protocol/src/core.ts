@@ -827,8 +827,21 @@ export const Space = z.object({
    * space before it. A reader who is not in that space is told its id alone.
    */
   reportsTo: z.object({ spaceId: SpaceId, agent: MemberId.optional() }).optional(),
+  /**
+   * A person's Home (2026-12-24, "Home" in rowboat; home.ts): the one private
+   * space where the own agents of the spaces this member is in tell them
+   * what happened there and what waits on them. Its members are that person
+   * and those agents, each a visitor (Membership.visitingFrom), kept by
+   * Harbor as the person joins and leaves spaces; nobody is added by hand.
+   * Absent on every other space. A client that does not know the field shows
+   * a private space named Home.
+   */
+  homeOf: MemberId.optional(),
 });
 export type Space = z.infer<typeof Space>;
+
+/** What a person's Home is called (Space.homeOf): fixed, as a DM's label is. */
+export const HOME_SPACE_NAME = 'Home';
 
 export const Membership = z.object({
   spaceId: SpaceId,

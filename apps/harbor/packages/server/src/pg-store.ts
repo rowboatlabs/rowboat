@@ -257,6 +257,7 @@ interface SpaceRow {
   reports_to: string | null;
   reports_to_agent: string | null;
   agent_home_only: boolean;
+  home_of: string | null;
 }
 
 interface MembershipRow {
@@ -284,6 +285,7 @@ function rowToSpace(r: SpaceRow): Space {
     ...(r.dri !== null ? { dri: r.dri } : {}),
     ...(r.agent_id !== null ? { agentId: r.agent_id } : {}),
     ...(r.agent_home_only ? { agentHomeOnly: true } : {}),
+    ...(r.home_of !== null ? { homeOf: r.home_of } : {}),
     ...(r.reports_to !== null ? { reportsTo: { spaceId: r.reports_to, ...(r.reports_to_agent !== null ? { agent: r.reports_to_agent } : {}) } } : {}),
     ...(r.kind === 'direct' && r.direct_key !== null ? { participants: JSON.parse(r.direct_key) as string[] } : {}),
   };
@@ -1030,7 +1032,7 @@ export class PgStore implements Store {
     // archive and visibility (2026-10-19) change; kind never does, and the
     // schema keeps a DM private.
     await this.sql.query(
-      `insert into spaces (org_id, id, name, created_at, kind, visibility, direct_key, archived, is_default, graph, autonomous, dri, agent_id, reports_to, reports_to_agent, agent_home_only) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+      `insert into spaces (org_id, id, name, created_at, kind, visibility, direct_key, archived, is_default, graph, autonomous, dri, agent_id, reports_to, reports_to_agent, agent_home_only, home_of) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
        on conflict (id) do update set name = excluded.name, archived = excluded.archived, graph = excluded.graph, is_default = excluded.is_default, visibility = excluded.visibility,
          autonomous = excluded.autonomous, dri = excluded.dri, agent_id = excluded.agent_id,
          reports_to = excluded.reports_to, reports_to_agent = excluded.reports_to_agent, agent_home_only = excluded.agent_home_only`,
@@ -1046,6 +1048,8 @@ export class PgStore implements Store {
         space.isDefault === true, space.graph === true,
         space.autonomous === true, space.dri ?? null, space.agentId ?? null,
         space.reportsTo?.spaceId ?? null, space.reportsTo?.agent ?? null, space.agentHomeOnly === true,
+        // Written once, when the Home is made: the update below leaves it alone, as it leaves `kind`.
+        space.homeOf ?? null,
       ],
     );
   }
@@ -1054,7 +1058,7 @@ export class PgStore implements Store {
     // Org-scoped on purpose: this is what makes a foreign org's space ids
     // (and invite tokens, which resolve through here) not_found.
     const rows = await this.sql.query<SpaceRow>(
-      'select id, name, created_at, kind, visibility, direct_key, archived, graph, is_default, autonomous, dri, agent_id, reports_to, reports_to_agent, agent_home_only from spaces where org_id = $1 and id = $2',
+      'select id, name, created_at, kind, visibility, direct_key, archived, graph, is_default, autonomous, dri, agent_id, reports_to, reports_to_agent, agent_home_only, home_of from spaces where org_id = $1 and id = $2',
       [this.orgId, id],
     );
     return rows[0] ? rowToSpace(rows[0]) : undefined;
@@ -1062,7 +1066,7 @@ export class PgStore implements Store {
 
   async browseSpaces(memberId: string): Promise<Array<{ space: Space; joined: boolean }>> {
     const rows = await this.sql.query<SpaceRow & { joined: boolean }>(
-      `select s.id, s.name, s.created_at, s.kind, s.visibility, s.direct_key, s.archived, s.graph, s.is_default, s.autonomous, s.dri, s.agent_id, s.reports_to, s.reports_to_agent, s.agent_home_only,
+      `select s.id, s.name, s.created_at, s.kind, s.visibility, s.direct_key, s.archived, s.graph, s.is_default, s.autonomous, s.dri, s.agent_id, s.reports_to, s.reports_to_agent, s.agent_home_only, s.home_of,
         exists (select 1 from memberships m where m.space_id = s.id and m.member_id = $2) as joined
        from spaces s where s.org_id = $1 and s.kind = 'shared' and s.visibility = 'open'
        order by lower(s.name), s.id`,
@@ -1073,7 +1077,7 @@ export class PgStore implements Store {
 
   async listSpacesFor(memberId: string, opts: { includeDirect?: boolean } = {}): Promise<Space[]> {
     const rows = await this.sql.query<SpaceRow>(
-      `select s.id, s.name, s.created_at, s.kind, s.visibility, s.direct_key, s.archived, s.graph, s.is_default, s.autonomous, s.dri, s.agent_id, s.reports_to, s.reports_to_agent, s.agent_home_only from spaces s
+      `select s.id, s.name, s.created_at, s.kind, s.visibility, s.direct_key, s.archived, s.graph, s.is_default, s.autonomous, s.dri, s.agent_id, s.reports_to, s.reports_to_agent, s.agent_home_only, s.home_of from spaces s
        join memberships m on m.space_id = s.id
        where s.org_id = $1 and m.member_id = $2 and ($3::boolean or s.kind <> 'direct')
        order by s.created_at, s.id`,
@@ -1084,7 +1088,7 @@ export class PgStore implements Store {
 
   async listAllSpaces(): Promise<Space[]> {
     const rows = await this.sql.query<SpaceRow>(
-      'select id, name, created_at, kind, visibility, direct_key, archived, graph, is_default, autonomous, dri, agent_id, reports_to, reports_to_agent, agent_home_only from spaces where org_id = $1 order by created_at, id',
+      'select id, name, created_at, kind, visibility, direct_key, archived, graph, is_default, autonomous, dri, agent_id, reports_to, reports_to_agent, agent_home_only, home_of from spaces where org_id = $1 order by created_at, id',
       [this.orgId],
     );
     return rows.map(rowToSpace);
@@ -1092,7 +1096,7 @@ export class PgStore implements Store {
 
   async listDefaultSpaces(): Promise<Space[]> {
     const rows = await this.sql.query<SpaceRow>(
-      'select id, name, created_at, kind, visibility, direct_key, archived, graph, is_default, autonomous, dri, agent_id, reports_to, reports_to_agent, agent_home_only from spaces where org_id = $1 and is_default order by created_at, id',
+      'select id, name, created_at, kind, visibility, direct_key, archived, graph, is_default, autonomous, dri, agent_id, reports_to, reports_to_agent, agent_home_only, home_of from spaces where org_id = $1 and is_default order by created_at, id',
       [this.orgId],
     );
     return rows.map(rowToSpace);
@@ -1109,15 +1113,36 @@ export class PgStore implements Store {
 
   async getSpaceOfAgent(agentId: string): Promise<Space | undefined> {
     const rows = await this.sql.query<SpaceRow>(
-      'select id, name, created_at, kind, visibility, direct_key, archived, graph, is_default, autonomous, dri, agent_id, reports_to, reports_to_agent, agent_home_only from spaces where org_id = $1 and agent_id = $2',
+      'select id, name, created_at, kind, visibility, direct_key, archived, graph, is_default, autonomous, dri, agent_id, reports_to, reports_to_agent, agent_home_only, home_of from spaces where org_id = $1 and agent_id = $2',
       [this.orgId, agentId],
     );
     return rows[0] ? rowToSpace(rows[0]) : undefined;
   }
 
+  async getHomeSpace(ownerId: string): Promise<Space | undefined> {
+    const rows = await this.sql.query<SpaceRow>(
+      'select id, name, created_at, kind, visibility, direct_key, archived, graph, is_default, autonomous, dri, agent_id, reports_to, reports_to_agent, agent_home_only, home_of from spaces where org_id = $1 and home_of = $2',
+      [this.orgId, ownerId],
+    );
+    return rows[0] ? rowToSpace(rows[0]) : undefined;
+  }
+
+  async listHomesOfPeopleIn(spaceId: string): Promise<Space[]> {
+    const rows = await this.sql.query<SpaceRow>(
+      `select h.id, h.name, h.created_at, h.kind, h.visibility, h.direct_key, h.archived, h.graph, h.is_default, h.autonomous, h.dri, h.agent_id, h.reports_to, h.reports_to_agent, h.agent_home_only, h.home_of from spaces h
+       join memberships m on m.space_id = $2 and m.member_id = h.home_of and m.visiting_from is null
+       join memberships own on own.space_id = h.id and own.member_id = h.home_of
+       join members p on p.org_id = h.org_id and p.id = h.home_of and p.removed_at is null and p.deactivated_at is null
+       where h.org_id = $1 and h.home_of is not null and not h.archived
+       order by h.created_at, h.id`,
+      [this.orgId, spaceId],
+    );
+    return rows.map(rowToSpace);
+  }
+
   async getDirectSpace(directKey: string): Promise<Space | undefined> {
     const rows = await this.sql.query<SpaceRow>(
-      `select id, name, created_at, kind, visibility, direct_key, archived, graph, is_default, autonomous, dri, agent_id, reports_to, reports_to_agent, agent_home_only from spaces
+      `select id, name, created_at, kind, visibility, direct_key, archived, graph, is_default, autonomous, dri, agent_id, reports_to, reports_to_agent, agent_home_only, home_of from spaces
        where org_id = $1 and kind = 'direct' and direct_key = $2`,
       [this.orgId, directKey],
     );
@@ -1144,7 +1169,7 @@ export class PgStore implements Store {
 
   async listSpacesReportingTo(spaceId: string): Promise<Space[]> {
     const rows = await this.sql.query<SpaceRow>(
-      'select id, name, created_at, kind, visibility, direct_key, archived, graph, is_default, autonomous, dri, agent_id, reports_to, reports_to_agent, agent_home_only from spaces where org_id = $1 and reports_to = $2 order by created_at, id',
+      'select id, name, created_at, kind, visibility, direct_key, archived, graph, is_default, autonomous, dri, agent_id, reports_to, reports_to_agent, agent_home_only, home_of from spaces where org_id = $1 and reports_to = $2 order by created_at, id',
       [this.orgId, spaceId],
     );
     return rows.map(rowToSpace);
@@ -3021,6 +3046,59 @@ export class PgStore implements Store {
       [spaceId, this.orgId, messageIds],
     );
     return rows.map((r) => r.data);
+  }
+
+  // --- the space agents' check-ins (2026-12-24, "Home" in rowboat) ---
+
+  async noteCheckInActivity(input: { spaceId: string; authorId: string; offset: number; dueAt: string; at: string }): Promise<void> {
+    // One statement in the message's own transaction. It writes only where a check has someone to tell: the
+    // space has its own agent, the author is not that agent, and someone in the space has a Home. A row that
+    // is already due keeps its time, so a burst of messages is one check, a quarter of an hour after its first.
+    await this.sql.query(
+      `insert into space_agent_check_ins (org_id, space_id, due_at, since_offset, updated_at)
+       select $1, s.id, $4, $3 - 1, $5 from spaces s
+       where s.id = $2 and s.org_id = $1 and s.agent_id is not null and s.agent_id <> $6 and not s.archived
+         and exists (
+           select 1 from spaces h
+           join memberships m on m.space_id = s.id and m.member_id = h.home_of and m.visiting_from is null
+           where h.org_id = $1 and h.home_of is not null and not h.archived)
+       on conflict (space_id) do update set due_at = excluded.due_at, updated_at = excluded.updated_at
+         where space_agent_check_ins.due_at is null`,
+      [this.orgId, input.spaceId, input.offset, input.dueAt, input.at, input.authorId],
+    );
+  }
+  async listDueCheckIns(now: string, lockedBefore: string, limit: number): Promise<Array<{ spaceId: string; dueAt: string }>> {
+    const rows = await this.sql.query<{ space_id: string; due_at: string }>(
+      `select space_id, due_at from space_agent_check_ins
+       where org_id = $1 and due_at is not null and due_at <= $2 and (locked_at is null or locked_at < $3)
+       order by due_at limit $4`,
+      [this.orgId, now, lockedBefore, limit],
+    );
+    return rows.map((r) => ({ spaceId: r.space_id, dueAt: r.due_at }));
+  }
+  async claimCheckIn(input: { spaceId: string; expected: string; lockedBefore: string; at: string }): Promise<{ sinceOffset: number } | undefined> {
+    const rows = await this.sql.query<{ since_offset: string | number }>(
+      `update space_agent_check_ins set due_at = null, locked_at = $4, updated_at = $4
+       where space_id = $1 and org_id = $5 and due_at = $2 and (locked_at is null or locked_at < $3)
+       returning since_offset`,
+      [input.spaceId, input.expected, input.lockedBefore, input.at, this.orgId],
+    );
+    return rows[0] ? { sinceOffset: Number(rows[0].since_offset) } : undefined;
+  }
+  async settleCheckIn(input: { spaceId: string; lockedAt: string; readTo?: number; at: string }): Promise<void> {
+    await this.sql.query(
+      `update space_agent_check_ins set locked_at = null, since_offset = greatest(since_offset, coalesce($3::bigint, since_offset)), updated_at = $4
+       where space_id = $1 and org_id = $5 and locked_at = $2`,
+      [input.spaceId, input.lockedAt, input.readTo ?? null, input.at, this.orgId],
+    );
+  }
+  async getCheckIn(spaceId: string): Promise<{ dueAt?: string; sinceOffset: number; lockedAt?: string } | undefined> {
+    const rows = await this.sql.query<{ due_at: string | null; since_offset: string | number; locked_at: string | null }>(
+      'select due_at, since_offset, locked_at from space_agent_check_ins where space_id = $1 and org_id = $2',
+      [spaceId, this.orgId],
+    );
+    const r = rows[0];
+    return r ? { ...(r.due_at ? { dueAt: r.due_at } : {}), sinceOffset: Number(r.since_offset), ...(r.locked_at ? { lockedAt: r.locked_at } : {}) } : undefined;
   }
 
   // --- the space agent's wake-ups (2026-12-05; rules and runs since 2026-12-07) ---

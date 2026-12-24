@@ -235,6 +235,8 @@ async function dispatch(
       const a = args as { memberId: string };
       return service.openDirect(ctx, a.memberId);
     }
+    case 'open_home':
+      return service.openHome(ctx);
     case 'list_assets': {
       const a = args as { spaceId: string; includeDeleted?: boolean };
       return { entries: await service.listAssets(ctx, a.spaceId, a.includeDeleted) };

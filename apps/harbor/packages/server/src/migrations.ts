@@ -2264,6 +2264,28 @@ export const MIGRATIONS: Migration[] = [
       `update messages set session_kind = 'huddle' where session_title like 'Huddle with %'`,
     ],
   },
+  {
+    // A person's Home (2026-12-24, "Home" in rowboat; Space.homeOf): the member a space is the Home of, at most
+    // one space per member. And the space agents' check-ins (connectors/space-agent/check-ins.ts): one row per
+    // space whose agent has something new to look at, or has looked before. `due_at` is when it looks next, null
+    // when nothing new has been said since it last did; `since_offset` is how far it has read; `locked_at` is set
+    // while a check runs, so a space never has two.
+    id: '096-home-spaces',
+    statements: [
+      `alter table spaces add column home_of text`,
+      `create unique index spaces_home_of on spaces (org_id, home_of) where home_of is not null`,
+      `create table space_agent_check_ins (
+        org_id text not null,
+        space_id text primary key,
+        due_at text,
+        since_offset bigint not null,
+        locked_at text,
+        updated_at text not null,
+        constraint space_agent_check_ins_space_fk foreign key (space_id) references spaces(id) on delete cascade
+      )`,
+      `create index space_agent_check_ins_due on space_agent_check_ins (org_id, due_at) where due_at is not null`,
+    ],
+  },
 ];
 
 /**

@@ -24,6 +24,7 @@ import { Calendar, type CalendarWrite, type DeleteCalendarEntryInput } from './c
 import { Tasks, type TakeTaskInput, type TaskWrite } from './core/tasks.js';
 import { Autonomy, checkDri } from './core/autonomy.js';
 import { Reporting } from './core/reporting.js';
+import { Homes } from './core/home.js';
 import { OrgChart, type ApplyChartResult, type DismissChartProposalInput } from './core/chart.js';
 import { HarborError } from './errors.js';
 import { canGiveNewSpaceAgent, enforce } from './policy.js';
@@ -136,6 +137,8 @@ export class HarborService {
   private readonly tasks: Tasks;
   private readonly autonomy: Autonomy;
   private readonly reporting: Reporting;
+  private readonly homes: Homes;
+  private readonly unwatchHomes: () => void;
   private readonly chart: OrgChart;
   private readonly readState: ReadState;
   private readonly agents: Agents;
@@ -159,7 +162,7 @@ export class HarborService {
     /** Absent = no notifications on this org (notify.ts: frames + push). */
     notifier?: Notifier,
     /** Test knob: how long an agent may be away before it is announced offline (default 15s). */
-    options: { presenceGraceMs?: number; linkPreviews?: LinkPreviews } = {},
+    options: { presenceGraceMs?: number; linkPreviews?: LinkPreviews; checkInAfterMs?: number } = {},
   ) {
     this.k = new Kernel(store, hub, org);
     this.imports = new Imports(this.k);
@@ -174,6 +177,10 @@ export class HarborService {
     this.tasks = new Tasks(this.k, this.feed);
     this.autonomy = new Autonomy(this.k, this.assets);
     this.reporting = new Reporting(this.k);
+    // A person's Home (spec §5 Home, 2026-12-24): its members follow the hub, and each message makes its space's check-in due.
+    this.homes = new Homes(this.k, options.checkInAfterMs !== undefined ? { checkInAfterMs: options.checkInAfterMs } : {});
+    this.feed.attachCheckIns(this.homes);
+    this.unwatchHomes = this.homes.watch();
     this.chart = new OrgChart(this.k, this.feed, this.assets);
     this.readState = new ReadState(this.k, this.spaces, this.feed);
     this.agents = new Agents(this.k, this.spaces);
@@ -769,6 +776,14 @@ export class HarborService {
   openDirect(ctx: ActorCtx, otherMemberId: string): Promise<{ space: Space; created: boolean }> {
     return this.spaces.openDirect(ctx, otherMemberId);
   }
+  /** A person's Home (spec §5 Home, 2026-12-24): get or make the caller's, with the agents of the spaces they are in. */
+  openHome(ctx: ActorCtx): Promise<{ space: Space; created: boolean }> {
+    return this.homes.open(ctx);
+  }
+  /** The Homes a space's agent tells at a check-in (connectors/space-agent/check-ins.ts), each with that agent in it. */
+  async homesForCheckIn(spaceId: string): Promise<Array<{ spaceId: string; ownerId: string }>> {
+    return (await this.homes.forCheckIn(spaceId)).map((home) => ({ spaceId: home.id, ownerId: home.homeOf! }));
+  }
   listMembers(ctx: ActorCtx, spaceId: string): Promise<Member[]> {
     return this.spaces.listMembers(ctx, spaceId);
   }
@@ -814,6 +829,10 @@ export class HarborService {
   }
   stopInvocations(): Promise<void> {
     return this.invocations.stop();
+  }
+  /** Stop following the hub for Homes (runtime.ts close): nothing syncs against a store that is closing. */
+  stopHomes(): void {
+    this.unwatchHomes();
   }
   closePresence(): void {
     this.presence.close();
