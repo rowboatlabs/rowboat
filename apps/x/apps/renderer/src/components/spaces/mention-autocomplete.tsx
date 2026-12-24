@@ -4,8 +4,10 @@ import { createPortal } from 'react-dom'
 import type { Editor } from '@tiptap/core'
 import { Bot, FileText, Hash, Megaphone } from 'lucide-react'
 import type { spaces } from '@x/shared'
-import { RowButton } from '@/components/kit/button'
+import { RowButton, TextButton } from '@/components/kit/button'
+import { cn } from '@/lib/utils'
 import { Card } from '@/components/kit/card'
+import { Reveal } from '@/components/kit/reveal'
 import { agentLabel } from '@/lib/agent-kinds'
 import { MemberAvatar } from '@/components/spaces/atoms'
 import { caretContext, type CaretContext } from '@/components/spaces/composer-editor'
@@ -33,6 +35,11 @@ export interface MentionCandidate {
     hint?: string
     isAgent?: boolean
     isBroadcast?: boolean
+    /**
+     * An agent member (2026-12-17, Arjun: "a way to mention an agent in a chat without invoking it"):
+     * the row also offers a tag, `[@Name](#member:<id>?tag)`, which names it and starts no turn.
+     */
+    taggable?: boolean
     /** A space suggestion — picking it inserts a `#Name` reference (a space mention node). */
     space?: { id: string; name: string }
     /** A file suggestion — picking it inserts a markdown link naming the file by id, on its own space. `spaceName` is set when that is not this space. */
@@ -121,13 +128,14 @@ export function useMentionAutocomplete(editor: Editor | null) {
         // So is Ro while an admin has it off (2026-10-30).
         // And a space connection's member (harbor spec §8 Space connections, 2026-11-28): it posts what its app sends, and nothing answers a mention of it.
         const pickable = (m: spaces.Member) => !isDeparted(m) && !isOthersPersonalAgent(m, selfMemberId) && !isRetiredAgent(m) && !isConnectionMember(m)
+        const taggable = (m: spaces.Member) => (m.kind === 'agent' && m.id !== selfMemberId ? { taggable: true } : {})
         people.push(...byRank(spaceMembers.filter(pickable).map((m) => {
             const hint = m.id === selfMemberId ? 'you' : m.kind === 'agent' ? agentHint(m) : undefined
-            return { row: { id: m.id, label: m.displayName, ...(hint ? { hint } : {}) }, rank: rank(m) }
+            return { row: { id: m.id, label: m.displayName, ...(hint ? { hint } : {}), ...taggable(m) }, rank: rank(m) }
         })))
         people.push(...byRank(orgRoster.filter((m) => !inSpace.has(m.id) && pickable(m)).map((m) => {
             const hint = m.kind === 'agent' ? `${agentHint(m)} · not in this space` : 'not in this space'
-            return { row: { id: m.id, label: m.displayName, hint }, rank: rank(m) }
+            return { row: { id: m.id, label: m.displayName, hint, ...taggable(m) }, rank: rank(m) }
         })))
         // Shared spaces, as #Name references (a DM is nobody's to point at).
         const spaceRows = byRank<MentionCandidate>((org?.spaces ?? []).map((s) => ({
@@ -183,7 +191,8 @@ export function useMentionAutocomplete(editor: Editor | null) {
     // renames; the anchor opens another space's file there), labelled with
     // its name; standard markdown on the wire. Inserted as literal nodes,
     // never re-parsed as markdown.
-    const pick = (c: MentionCandidate) => {
+    // `tag` (an agent row's Tag, or ⇧↵ on it; 2026-12-17) inserts the member as a tag: named, not asked.
+    const pick = (c: MentionCandidate, tag = false) => {
         if (!match || !editor) return
         const chain = editor.chain().focus().deleteRange({ from: match.from, to: match.to })
         if (c.file) {
@@ -199,7 +208,7 @@ export function useMentionAutocomplete(editor: Editor | null) {
         } else if (c.isAgent || c.isBroadcast) {
             chain.insertContent([{ type: 'mention', attrs: { kind: c.id, id: null, label: c.id } }, { type: 'text', text: ' ' }]).run()
         } else {
-            chain.insertContent([{ type: 'mention', attrs: { kind: 'member', id: c.id, label: c.label } }, { type: 'text', text: ' ' }]).run()
+            chain.insertContent([{ type: 'mention', attrs: { kind: 'member', id: c.id, label: c.label, tag: tag && !!c.taggable } }, { type: 'text', text: ' ' }]).run()
         }
         setOpen(false)
     }
@@ -217,7 +226,8 @@ export function useMentionAutocomplete(editor: Editor | null) {
         }
         if (e.key === 'Enter' || e.key === 'Tab') {
             const c = candidates[index]
-            if (c) pick(c)
+            // ⇧↵ on an agent tags it (2026-12-17); elsewhere it picks as ↵ does.
+            if (c) pick(c, e.key === 'Enter' && e.shiftKey)
             return true
         }
         if (e.key === 'Escape') {
@@ -241,7 +251,7 @@ export function MentionMenu({ anchor, candidates, index, onPick }: {
     anchor: HTMLElement | null
     candidates: readonly MentionCandidate[]
     index: number
-    onPick: (c: MentionCandidate) => void
+    onPick: (c: MentionCandidate, tag?: boolean) => void
 }) {
     const menuRef = useRef<HTMLDivElement | null>(null)
     // Placement writes straight to the node instead of going through state:
@@ -293,32 +303,50 @@ export function MentionMenu({ anchor, candidates, index, onPick }: {
             className="z-50 max-h-80 w-72 overflow-y-auto p-1.5"
         >
             {candidates.map((c, i) => (
-                <RowButton
-                    key={c.id}
-                    selected={i === index}
-                    data-active={i === index ? '' : undefined}
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => onPick(c)}
-                    className="flex items-center gap-2 px-2 py-1.5"
-                >
-                    {c.isAgent ? (
-                        <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-foreground text-background"><Bot className="size-3.5" /></span>
-                    ) : c.isBroadcast ? (
-                        <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground"><Megaphone className="size-3.5" /></span>
-                    ) : c.file ? (
-                        <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground"><FileText className="size-3.5" /></span>
-                    ) : c.space ? (
-                        <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground"><Hash className="size-3.5" /></span>
-                    ) : (
-                        <MemberAvatar id={c.id} name={c.label} size="sm" className="size-6 text-2xs" />
+                <div key={c.id} data-reveal-host className="relative">
+                    <RowButton
+                        selected={i === index}
+                        data-active={i === index ? '' : undefined}
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => onPick(c)}
+                        className={cn('flex w-full items-center gap-2 px-2 py-1.5', c.taggable && 'pr-14')}
+                    >
+                        {c.isAgent ? (
+                            <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-foreground text-background"><Bot className="size-3.5" /></span>
+                        ) : c.isBroadcast ? (
+                            <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground"><Megaphone className="size-3.5" /></span>
+                        ) : c.file ? (
+                            <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground"><FileText className="size-3.5" /></span>
+                        ) : c.space ? (
+                            <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground"><Hash className="size-3.5" /></span>
+                        ) : (
+                            <MemberAvatar id={c.id} name={c.label} size="sm" className="size-6 text-2xs" />
+                        )}
+                        <span className="min-w-0 flex-1">
+                            <span className="block truncate text-sm font-medium">{c.label}</span>
+                            {c.hint && <span className="block truncate text-xs text-muted-foreground">{c.hint}</span>}
+                        </span>
+                    </RowButton>
+                    {/* A sibling, not inside the row: a button can't hold a button. Shown on the hovered or arrowed-to row. */}
+                    {c.taggable && (
+                        <Reveal asChild shown={i === index}>
+                            <TextButton
+                                variant="muted"
+                                data-slot="mention-tag"
+                                onMouseDown={(e) => e.preventDefault()}
+                                onClick={() => onPick(c, true)}
+                                tooltip="Mention without asking it to act (⇧↵)"
+                                className="absolute right-3 top-1/2 -translate-y-1/2 text-xs"
+                            >
+                                Tag
+                            </TextButton>
+                        </Reveal>
                     )}
-                    <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-medium">{c.label}</span>
-                        {c.hint && <span className="block truncate text-xs text-muted-foreground">{c.hint}</span>}
-                    </span>
-                </RowButton>
+                </div>
             ))}
-            <div className="px-2 pb-0.5 pt-1 text-xs text-muted-foreground">↑↓ · ↵ or ⇥ to pick · esc</div>
+            <div className="px-2 pb-0.5 pt-1 text-xs text-muted-foreground">
+                ↑↓ · ↵ or ⇥ to pick{candidates[index]?.taggable ? ' · ⇧↵ to tag without asking' : ''} · esc
+            </div>
         </Card>,
         document.body,
     )

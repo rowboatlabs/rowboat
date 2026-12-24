@@ -508,6 +508,7 @@ export {
   mentionsAsText,
   parseMentions,
   relabelMentions,
+  taggedOnly,
   MENTION_TOKEN_RE,
   // The org link grammar (protocol ids.ts): builders and the one parser.
   orgUrl,

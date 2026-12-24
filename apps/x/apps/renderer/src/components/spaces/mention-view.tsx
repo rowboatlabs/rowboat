@@ -10,10 +10,17 @@ export function MentionView({ node, editor }: ReactNodeViewProps) {
     const attrs = node.attrs as MentionAttrs
     return (
         <NodeViewWrapper as="span" className="composer-mention-chip" contentEditable={false}>
-            <span className="composer-mention" data-mention={attrs.kind} data-id={attrs.id ?? ''} data-label={pillText(attrs).slice(1)}>
+            <span
+                className="composer-mention"
+                data-mention={attrs.kind}
+                data-id={attrs.id ?? ''}
+                data-label={pillText(attrs).slice(1)}
+                {...(attrs.tag ? { 'data-tag': '', title: 'Tagged: named, not asked to act' } : {})}
+            >
                 {pillText(attrs)}
             </span>
-            {attrs.kind === 'member' && attrs.id ? <AgentOptionsCaret agentId={attrs.id} onDone={() => editor.commands.focus()} /> : null}
+            {/* A tag asks nothing (2026-12-17), so it has no options to pick. */}
+            {attrs.kind === 'member' && attrs.id && !attrs.tag ? <AgentOptionsCaret agentId={attrs.id} onDone={() => editor.commands.focus()} /> : null}
         </NodeViewWrapper>
     )
 }

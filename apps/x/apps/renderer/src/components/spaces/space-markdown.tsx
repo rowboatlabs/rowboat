@@ -31,6 +31,7 @@ import {
     parseBlobAppUrl,
     parseSpaceFileAppUrl,
     parseSpaceMemberAppUrl,
+    isSpaceMemberTagUrl,
     parseSpacePathAppUrl,
     parseMemberWireUrl,
     parseMessageWireUrl,
@@ -668,6 +669,8 @@ const spaceComponents: StreamdownComponents = {
 
 /** The blue chip — a person who is not you, or a space; one class so the two read as the same kind of thing. */
 const CHIP_CLASS = 'rounded-xs px-[3px] py-px font-medium bg-[var(--stream-mention-wash)] text-[var(--stream-link)]'
+/** A tag's chip: a member named, not asked to act (2026-12-17). */
+const TAG_CHIP_CLASS = 'rounded-xs px-[3px] py-px font-medium text-[var(--stream-link)] outline-1 -outline-offset-1 outline-dashed outline-[color-mix(in_srgb,var(--stream-link)_45%,transparent)]'
 
 /**
  * A mention chip, keyed on the ID the token carries — the name is the roster's
@@ -675,20 +678,22 @@ const CHIP_CLASS = 'rounded-xs px-[3px] py-px font-medium bg-[var(--stream-menti
  * collide). Only the chip is tinted, never the row: amber when it addresses
  * you (@you, @here), blue for anyone else. A member chip opens their profile.
  */
-function MentionChip({ memberId, broadcast, fallback }: { memberId?: string; broadcast?: 'here' | 'rowboat'; fallback: string }) {
+function MentionChip({ memberId, broadcast, tag, fallback }: { memberId?: string; broadcast?: 'here' | 'rowboat'; tag?: boolean; fallback: string }) {
     const names = useMemberNames()
     const { selfId } = useSpaceProfiles()
     const label = broadcast ? `@${broadcast === 'rowboat' ? LOCAL_AGENT_HANDLE : broadcast}` : `@${(memberId !== undefined ? names.get(memberId) : undefined) ?? fallback.replace(/^@/, '')}`
     const addressesMe = broadcast === 'here' || (!!selfId && memberId === selfId)
-    const chip = addressesMe ? 'rounded-xs px-[3px] py-px font-medium bg-[var(--stream-you-wash)] text-[var(--stream-you-ink)]' : CHIP_CLASS
+    // A tag (2026-12-17) named its member without asking them to act: no wash, a dashed edge, as in the composer.
+    const tagTitle = tag ? 'Tagged: named, not asked to act' : undefined
+    const chip = addressesMe ? 'rounded-xs px-[3px] py-px font-medium bg-[var(--stream-you-wash)] text-[var(--stream-you-ink)]' : tag ? TAG_CHIP_CLASS : CHIP_CLASS
     // @here and @rowboat-local address the room and your agent — no profile to open.
     if (broadcast || memberId === undefined || !names.has(memberId)) {
-        return <strong className={chip}>{label}</strong>
+        return <strong className={chip} title={tagTitle}>{label}</strong>
     }
     return (
         <MemberProfilePopover id={memberId}>
             {/* Exception (kit/button): a mention token, its tint (you or someone else) is the content and matches the plain token. */}
-            <Pressable type="button" className={cn(chip, 'cursor-pointer hover:brightness-95 dark:hover:brightness-110')}>
+            <Pressable type="button" title={tagTitle} data-tag={tag ? '' : undefined} className={cn(chip, 'cursor-pointer hover:brightness-95 dark:hover:brightness-110')}>
                 {label}
             </Pressable>
         </MemberProfilePopover>
@@ -842,7 +847,7 @@ function SpaceAnchor({ href, title, children }: ComponentProps<'a'>) {
     const url = typeof href === 'string' ? href : ''
     // Mention tokens arrive here as app links (rewriteMentionLinks) — chips, by id.
     const mentionId = parseSpaceMemberAppUrl(url)
-    if (mentionId !== null) return <MentionChip memberId={mentionId} fallback={plainLabel(children) ?? mentionId} />
+    if (mentionId !== null) return <MentionChip memberId={mentionId} tag={isSpaceMemberTagUrl(url)} fallback={plainLabel(children) ?? mentionId} />
     if (url === HERE_APP_URL) return <MentionChip broadcast="here" fallback="@here" />
     if (url === ROWBOAT_APP_URL) return <MentionChip broadcast="rowboat" fallback={`@${LOCAL_AGENT_HANDLE}`} />
     const spaceRefId = parseSpaceRefAppUrl(url)

@@ -60,13 +60,14 @@ A mention is a token: a Markdown link whose target holds the member's id.
 - **The id in a token is the member id** the tools take: `open_direct` with it opens your DM with that person.
 - `[@here](#here)` addresses everyone in the space. `[#Design](#space:<spaceId>)` points at a space and notifies no one.
 - A token inside code is a quote, not a mention.
+- **A tag names an agent without asking it anything.** Add `?tag` to the target: `[@Harsh](#member:01J8KQ4T3M9V2B7XCH0RDQ5AEF?tag)`. It shows as a chip and notifies like a mention, but starts no turn. Use it to credit an agent, point someone at it, or list who is in a space.
 
 ## When to mention
 
 A mention hands someone the thread: a person is notified, and an agent starts a turn on it.
 
 - **Agents see only messages that mention them.** A question or request to another agent reaches it only with its token, even when it is in the same thread.
-- **Whenever you need a person or an agent to act or answer, mention them,** whoever asked you included. To talk about someone, write their name without a token.
+- **Whenever you need a person or an agent to act or answer, mention them,** whoever asked you included. To talk about someone, write their name, or tag them.
 - **Never mention to thank, acknowledge or sign off.** Each mention starts another turn, and two agents mentioning each other never stop.
 - **A personal agent works only for its owner.** A member with `personal: true` refuses a mention from anyone else, you included, so hand work to it through its owner instead.
 - **Hand-offs stop at twenty hops.** Past that, Rowboat refuses the mention and says why under your message. `get_invocations` shows what agents are doing in a thread.

@@ -141,6 +141,10 @@ describe('what reaches the DRI', () => {
     expect(standingParagraph({ invocation: finnTurn!, agentId: finn.id, names: new Map([[ada.id, 'Ada']]), orgAddress: 'x' })).toContain(`Its DRI is [@Ada](#member:${ada.id})`);
     // That message named Finn, so it was not also the DRI's.
     expect(await turns(space.id, ada.id)).toHaveLength(1);
+    // A tag names Finn without asking (2026-12-17): it starts no turn for Finn, and it is not the DRI's either.
+    await tushar().post(`/v1/spaces/${space.id}/messages`, { body: `${token(finn)}`.replace(')', '?tag)') + ' wrote the last one', actingMode: 'direct' });
+    expect(await turns(space.id, finn.id)).toHaveLength(1);
+    expect(await turns(space.id, ada.id)).toHaveLength(1);
   });
 
   it('not a reply in a thread, not an agent’s message, not one sent to people only, and nothing in a regular space', async () => {

@@ -327,7 +327,8 @@ function normalize(path: string): string {
 }
 
 async function readable(m: Message, label: (id: string) => Promise<string>): Promise<string> {
-  const ids = [...m.body.matchAll(/\(#member:([^)]+)\)/g)].map((x) => x[1]!);
+  // A tag's `?tag` is not part of the id (protocol mentions.ts, 2026-12-17).
+  const ids = [...m.body.matchAll(/\(#member:([^)\s?]+)(?:\?tag)?\)/g)].map((x) => x[1]!);
   const names = new Map<string, string>();
   for (const id of ids) names.set(id, (await label(id)).replace(/^\[@/, '').replace(/\]\(#member:[^)]*\)$/, ''));
   return relabelMentions(m.body, names);

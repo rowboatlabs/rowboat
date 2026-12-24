@@ -22,7 +22,7 @@ import { keepRows, rowNodes, useRowNode } from '@/lib/spaces/row-nodes';
 import { screenfulAt, waitLeft, type ThreadLandingSpot } from '@/lib/spaces/thread-reveal';
 import { MessageLinkCards } from '@/components/message-link';
 import { SpaceBlobImage, parseBlobLink } from '@/components/space-blob-image';
-import { DayHeader, MessageActionSheet, MessageBody, MEMBER_HREF, MessageRow, SessionPill, dayKey, applyReaction, chipMentions, fileLinkRule, nameFileLinks, parseAssetLink } from '@/components/space-message';
+import { DayHeader, MessageActionSheet, MessageBody, MEMBER_HREF, MessageRow, memberOfHref, SessionPill, dayKey, applyReaction, chipMentions, fileLinkRule, nameFileLinks, parseAssetLink } from '@/components/space-message';
 import { SpaceComposer, type SendExtras, type SpaceComposerHandle } from '@/components/space-composer';
 import { PollCard, applyPollVote } from '@/components/poll-card';
 import { ApprovalCard } from '@/components/approval-card';
@@ -1494,7 +1494,7 @@ const RootMessage = memo(function RootMessage({ message, org, member, memberName
             rules={imageRule}
             onLinkPress={(url) => {
               if (url.startsWith(MEMBER_HREF)) {
-                onOpenMember(url.slice(MEMBER_HREF.length));
+                onOpenMember(memberOfHref(url));
                 return false;
               }
               const blob = parseBlobLink(url);

@@ -13,6 +13,7 @@ let harbor: RunningHarbor;
 let spaceId: string;
 const as = (token: string) => restClient(harbor, token);
 const mention = (agent: Member) => `[@${agent.displayName}](#member:${agent.id})`;
+const tag = (agent: Member) => `[@${agent.displayName}](#member:${agent.id}?tag)`;
 
 /** The reference connector: one agent's key, its live connection, and the connector operations. */
 class Connector {
@@ -108,6 +109,42 @@ describe('the trigger', () => {
   it('no mention, no invocation; an agent’s own post never invokes itself', async () => {
     expect((await post('dev-harsh', 'just chatting')).invocations).toEqual([]);
     expect((await post(hermes.key, `note to ${mention(hermes.agent)}`)).invocations).toEqual([]);
+  });
+});
+
+// A tag names an agent without asking it (2026-12-17, Arjun: "a way to mention an agent in a chat without invoking it").
+describe('a tag', () => {
+  it('stamps the agent like a mention and invokes no one; a plain token beside it still asks', async () => {
+    const tagged = await post('dev-harsh', `${tag(hermes.agent)} wrote the parser, have a look`);
+    expect(tagged.invocations).toEqual([]);
+    expect(tagged.message.mentions).toEqual([hermes.agent.id]);
+    const asked = await post('dev-harsh', `${tag(hermes.agent)} wrote it; ${mention(hermes.agent)} fix it`);
+    expect(asked.invocations.map((i) => i.agentId)).toEqual([hermes.agent.id]);
+    await hermes.report(asked.invocations[0]!.id, { state: 'done' });
+  });
+
+  it('from an agent, names another agent without handing it work', async () => {
+    const other = await addAgent('ramnique', 'Scout');
+    const started = await post('dev-harsh', `${mention(hermes.agent)} who reviews this?`);
+    const answer = await post(hermes.key, `${tag(other.agent)} does; I'll leave it to them`, { threadRoot: started.message.id });
+    expect(answer.invocations).toEqual([]);
+    expect(answer.message.mentions).toEqual([other.agent.id]);
+    await hermes.report(started.invocations[0]!.id, { state: 'done' });
+  });
+
+  it('counts as naming someone, so a reply that tags the agent is not a follow-up to it', async () => {
+    const asked = await post('dev-harsh', `${mention(hermes.agent)} look at the logs`);
+    await hermes.report(asked.invocations[0]!.id, { state: 'done' });
+    const root = asked.message.id;
+    await post(hermes.key, 'two errors', { threadRoot: root });
+    expect((await post('dev-harsh', `thanks ${tag(hermes.agent)}`, { threadRoot: root })).invocations).toEqual([]);
+  });
+
+  it('in a DM the agent is still invoked: the DM asks, not the token', async () => {
+    const dm = (await as('dev-ramnique').post('/v1/direct', { memberId: hermes.agent.id })).body.space.id;
+    const r = await as('dev-ramnique').post(`/v1/spaces/${dm}/messages`, { body: `hi ${tag(hermes.agent)}`, actingMode: 'direct' });
+    expect(r.body.invocations.map((i: Invocation) => i.agentId)).toEqual([hermes.agent.id]);
+    await hermes.report(r.body.invocations[0].id, { state: 'done' });
   });
 });
 

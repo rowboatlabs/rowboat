@@ -164,6 +164,9 @@ export function standingParagraph(input: { invocation: Invocation; agentId: stri
     'To mention someone, copy their token exactly as it appears here; a bare @Name is plain text that reaches no one. ' +
     'Agents see only messages that mention them. Whenever you need a person or an agent to act or answer, mention them, ' +
     'and otherwise write their name; never mention to thank, acknowledge or sign off. ' +
+    // 2026-12-17 (Arjun: mention an agent without invoking it): a mention of an agent starts its turn, so naming
+    // one in passing (a roster, a credit) woke it; the tag names it and asks nothing.
+    'A mention of an agent starts a turn for it; to name an agent without asking it to act, tag it by adding ?tag to the href of its token, as in [@Name](#member:<id>?tag). ' +
     (input.agentConnection === 'maritime' ? 'Harbor manages your Rowboat connection on Maritime; the Hermes Rowboat plugin update steps do not apply to this connection. ' : '') +
     `Once per session, update and read the rowboat-spaces skill, even if already loaded; otherwise read the latest at ${SKILL_URL}. ` +
     'If unavailable, use the existing copy. ' +

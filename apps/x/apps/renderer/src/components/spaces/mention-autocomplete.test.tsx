@@ -1,9 +1,9 @@
-import { act, renderHook, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Editor } from '@tiptap/core'
 import type { ReactNode } from 'react'
 import { composerExtensions, composerMarkdown } from './composer-editor'
-import { useMentionAutocomplete, type MentionCandidate } from './mention-autocomplete'
+import { MentionMenu, useMentionAutocomplete, type MentionCandidate } from './mention-autocomplete'
 import { matchRank } from '@/lib/mention-rank'
 import { SpaceRefsProvider } from './space-markdown'
 
@@ -59,7 +59,10 @@ beforeEach(() => {
     ;(window as unknown as { ipc: unknown }).ipc = { invoke, on: () => () => {} }
     editor = new Editor({ element: document.createElement('div'), extensions: composerExtensions(() => '') })
 })
-afterEach(() => editor.destroy())
+afterEach(() => {
+    editor.destroy()
+    cleanup()
+})
 
 const wrapper = ({ children }: { children: ReactNode }) => <SpaceRefsProvider refs={refs}>{children}</SpaceRefsProvider>
 
@@ -156,5 +159,49 @@ describe('useMentionAutocomplete', () => {
         await waitFor(() => expect(result.current.candidates[0]?.id).toBe('01HADA'))
         act(() => result.current.pick(result.current.candidates[0]!))
         expect(composerMarkdown(editor)).toBe('cc [@Ada Lovelace](#member:01HADA) ')
+    })
+
+    // 2026-12-17 (Arjun: "a way to mention an agent in a chat without invoking it").
+    it('offers a tag on agent rows only, and picking one as a tag inserts `?tag`', async () => {
+        const { result } = await mountAndType('thanks @rep')
+        await waitFor(() => expect(result.current.candidates[0]?.id).toBe('01HREPL'))
+        expect(result.current.candidates[0]?.taggable).toBe(true)
+        act(() => result.current.pick(result.current.candidates[0]!, true))
+        expect(composerMarkdown(editor)).toBe('thanks [@Replicas](#member:01HREPL?tag) ')
+    })
+
+    it('⇧↵ on an agent row tags it; a person is never a tag', async () => {
+        const { result } = await mountAndType('by @rep')
+        await waitFor(() => expect(result.current.candidates[0]?.id).toBe('01HREPL'))
+        act(() => {
+            result.current.onKeyDown(new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true }))
+        })
+        expect(composerMarkdown(editor)).toBe('by [@Replicas](#member:01HREPL?tag) ')
+        const byId = new Map((await mountAndType('@')).result.current.candidates.map((c) => [c.id, c]))
+        expect(byId.get('01HHARSH')?.taggable).toBeUndefined()
+        expect(byId.get('me')?.taggable).toBeUndefined()
+        expect(byId.get('01HBOT')?.taggable).toBe(true)
+    })
+})
+
+describe('MentionMenu', () => {
+    const agent: MentionCandidate = { id: '01HREPL', label: 'Replicas', hint: 'Claude Code', taggable: true }
+    const person: MentionCandidate = { id: '01HHARSH', label: 'Harsh' }
+
+    it('an agent row has a Tag action beside it that picks as a tag; the row itself asks (2026-12-17)', () => {
+        const onPick = vi.fn()
+        render(<MentionMenu anchor={document.body} candidates={[agent, person]} index={0} onPick={onPick} />)
+        const tags = screen.getAllByRole('button', { name: 'Tag' })
+        expect(tags).toHaveLength(1)
+        fireEvent.click(tags[0]!)
+        expect(onPick).toHaveBeenLastCalledWith(agent, true)
+        fireEvent.click(screen.getByRole('button', { name: /Replicas/ }))
+        expect(onPick).toHaveBeenLastCalledWith(agent)
+        expect(screen.getByText(/⇧↵ to tag without asking/)).toBeInTheDocument()
+    })
+
+    it('says nothing of tags while a person is highlighted', () => {
+        render(<MentionMenu anchor={document.body} candidates={[agent, person]} index={1} onPick={vi.fn()} />)
+        expect(screen.queryByText(/⇧↵/)).not.toBeInTheDocument()
     })
 })
