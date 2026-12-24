@@ -2906,6 +2906,14 @@ export class PgStore implements Store {
     return rows.map((r) => r.data);
   }
 
+  async listOwnAgentInvocations(states: InvocationState[]): Promise<Invocation[]> {
+    const rows = await this.sql.query<{ data: Invocation }>(
+      `select data from invocations where org_id = $1 and state = any($2::text[]) and data->>'ownAgent' = 'true' order by created_at, id`,
+      [this.orgId, states],
+    );
+    return rows.map((r) => r.data);
+  }
+
   async listConversationInvocations(agentId: string, spaceId: string, threadRootId: string): Promise<Invocation[]> {
     const rows = await this.sql.query<{ data: Invocation }>(
       `select data from invocations
@@ -2946,6 +2954,8 @@ export class PgStore implements Store {
       `select data->'trigger'->>'authorId' as from_id, agent_id, count(*)::int as count, max(created_at) as last_at
        from invocations
        where space_id = $1 and org_id = $2 and created_at >= $3 and state <> 'refused'
+         -- A person asking their own agent (2026-12-25) is no link between a person and an agent of the space.
+         and data->>'ownAgent' is distinct from 'true'
        group by 1, 2
        order by count desc, from_id, agent_id`,
       [spaceId, this.orgId, since],

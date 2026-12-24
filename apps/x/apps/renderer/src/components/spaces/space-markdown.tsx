@@ -22,7 +22,7 @@ import { toast } from '@/components/kit/toast'
 import { MemberProfilePopover } from '@/components/spaces/atoms'
 import { SpacePre } from '@/components/spaces/space-mermaid'
 import { MessageLinkChip } from '@/components/spaces/message-link'
-import { LOCAL_AGENT_HANDLE } from '@/components/spaces/composer-mention'
+import { LOCAL_AGENT_HANDLE, SERVER_AGENT_HANDLE } from '@/components/spaces/composer-mention'
 import { SpaceNavContext, SpaceRefsContext, SpaceRefsProvider, useSpaceNav, useSpaceRefs, type SpaceNav } from '@/components/spaces/space-nav'
 export { SpaceRefsProvider, useSpaceNav, useSpaceRefs, type SpaceNav }
 import { useMemberNames, useSpaceProfiles } from '@/components/spaces/member-text'
@@ -46,6 +46,7 @@ import {
     isBlobAppUrl,
     HERE_APP_URL,
     ROWBOAT_APP_URL,
+    SERVER_ROWBOAT_APP_URL,
     type SpaceRefs,
 } from '@/lib/spaces-presentation'
 import { isInviteUrl, openServerDialog } from '@/lib/server-dialog'
@@ -722,10 +723,10 @@ const CHIP_CLASS = 'rounded-xs px-[3px] py-px font-medium bg-[var(--stream-menti
  * collide). Only the chip is tinted, never the row: amber when it addresses
  * you (@you, @here), blue for anyone else. A member chip opens their profile.
  */
-function MentionChip({ memberId, broadcast, fallback }: { memberId?: string; broadcast?: 'here' | 'rowboat'; fallback: string }) {
+function MentionChip({ memberId, broadcast, fallback }: { memberId?: string; broadcast?: 'here' | 'rowboat' | 'rowboat-server'; fallback: string }) {
     const names = useMemberNames()
     const { selfId } = useSpaceProfiles()
-    const label = broadcast ? `@${broadcast === 'rowboat' ? LOCAL_AGENT_HANDLE : broadcast}` : `@${(memberId !== undefined ? names.get(memberId) : undefined) ?? fallback.replace(/^@/, '')}`
+    const label = broadcast ? `@${broadcast === 'rowboat' ? LOCAL_AGENT_HANDLE : broadcast === 'rowboat-server' ? SERVER_AGENT_HANDLE : broadcast}` : `@${(memberId !== undefined ? names.get(memberId) : undefined) ?? fallback.replace(/^@/, '')}`
     const addressesMe = broadcast === 'here' || (!!selfId && memberId === selfId)
     const chip = addressesMe ? 'rounded-xs px-[3px] py-px font-medium bg-[var(--stream-you-wash)] text-[var(--stream-you-ink)]' : CHIP_CLASS
     // @here and @rowboat-local address the room and your agent — no profile to open.
@@ -892,6 +893,7 @@ function SpaceAnchor({ href, title, children }: ComponentProps<'a'>) {
     if (mentionId !== null) return <MentionChip memberId={mentionId} fallback={plainLabel(children) ?? mentionId} />
     if (url === HERE_APP_URL) return <MentionChip broadcast="here" fallback="@here" />
     if (url === ROWBOAT_APP_URL) return <MentionChip broadcast="rowboat" fallback={`@${LOCAL_AGENT_HANDLE}`} />
+    if (url === SERVER_ROWBOAT_APP_URL) return <MentionChip broadcast="rowboat-server" fallback={`@${SERVER_AGENT_HANDLE}`} />
     const spaceRefId = parseSpaceRefAppUrl(url)
     if (spaceRefId !== null) return <SpaceChip spaceId={spaceRefId} fallback={plainLabel(children) ?? spaceRefId} />
     const person = parseMemberWireUrl(url)

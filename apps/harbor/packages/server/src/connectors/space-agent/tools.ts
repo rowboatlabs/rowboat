@@ -6,6 +6,7 @@ import type { JsonValue, ToolDescriptor } from '@rowboat/agent-runtime/dist/turn
 import { z } from 'zod';
 import { HarborError } from '../../errors.js';
 import { runMcpTool, type McpActor } from '../../mcp.js';
+import type { ActorCtx } from '../../core/kernel.js';
 import type { ConnectorEnv } from '../platforms.js';
 import { DocumentError, DocumentTexts, MAX_DOCUMENT_BYTES, documentFormat, drain, extractDocument, tooLarge, type DocumentText } from './documents.js';
 import { WEB_SEARCH_CATEGORIES, type WebSearchRequest, type WebSearchResult } from './models.js';
@@ -56,7 +57,14 @@ const documentTexts = new DocumentTexts();
 const BLOB_LINK = /^https?:\/\/[^/\s]+\/s\/([0-9A-HJKMNP-TV-Z]{26})\/b\/([0-9a-f]{64})(?:\?([^#\s]*))?/;
 
 export interface SpaceAgentToolsInput {
-  env: ConnectorEnv;
+  /** The agent, and how Harbor is called as it. A person's own agent (2026-12-25, ../own-agent/) has no connector's storage or key, so only these. */
+  env: Pick<ConnectorEnv, 'agent' | 'ctx' | 'service' | 'orgUrl'>;
+  /**
+   * Set for a person's own agent (2026-12-25): the tools act as that person
+   * through their agent, so what it posts and writes is theirs, "via
+   * Rowboat". Absent, they act as the agent member itself, directly.
+   */
+  asPerson?: { ctx: ActorCtx };
   spaceId: string;
   /** The space whose files the file tools work on, when it is not the turn's: the agent's own, on a visit (2026-12-18). */
   filesSpaceId?: string;
@@ -74,8 +82,11 @@ export interface SpaceAgentToolsInput {
 
 export function spaceAgentTools(input: SpaceAgentToolsInput): { descriptors: Descriptor[]; registry: IToolRegistry } {
   const { env, spaceId, threadRootId } = input;
-  const actor: McpActor = { memberId: env.agent.id, actingMode: 'direct', agent: true };
-  const ctx = env.ctx;
+  const actingMode = input.asPerson ? 'agent' as const : 'direct' as const;
+  const actor: McpActor = input.asPerson ? { memberId: input.asPerson.ctx.memberId, actingMode, ownAgent: true } : { memberId: env.agent.id, actingMode, agent: true };
+  const ctx = input.asPerson?.ctx ?? env.ctx;
+  // Its own posts, which a wait never returns: an agent member's are all its own; a person's own agent's are that person's made through an agent.
+  const ownPost = (m: Message) => m.author.memberId === env.agent.id && (!input.asPerson || m.author.actingMode !== 'direct');
   const tools = new Map<string, SyncRuntimeTool>();
   const add = (name: string, description: string, schema: z.ZodType, run: (args: never, c: ToolExecutionContext) => Promise<ToolResult>) => {
     const descriptor = { toolId: `space-agent:${name}`, name, description, // Round-tripped: toJSONSchema builds null-prototype objects, which the turn's JSON schema refuses.
@@ -113,7 +124,7 @@ export function spaceAgentTools(input: SpaceAgentToolsInput): { descriptors: Des
   const live = async (): Promise<Asset[]> => (await env.service.listAssets(ctx, files)).filter((a) => a.state !== 'deleted');
   const byPath = async (path: string): Promise<Asset | undefined> => (await live()).find((a) => a.path === normalize(path));
   // A change is tied to the thread that asked for it only when that thread is in the files' own space.
-  const attribution = { actingMode: 'direct' as const, ...(threadRootId && files === spaceId ? { threadRootId } : {}) };
+  const attribution = { actingMode, ...(threadRootId && files === spaceId ? { threadRootId } : {}) };
 
   add('file_list', `List the files in ${where}, optionally under a folder (a path prefix such as "reports/"). Folders are just path prefixes.`,
     z.object({ prefix: z.string().max(512).optional() }),
@@ -281,7 +292,7 @@ export function spaceAgentTools(input: SpaceAgentToolsInput): { descriptors: Des
         const next = await env.service.listThread(ctx, spaceId, threadRootId, { afterOffset: after, limit: 50 });
         const fresh = next.messages.filter((m) => m.offset > after && !m.deletedAt);
         if (fresh.length > 0) after = Math.max(after, ...fresh.map((m) => m.offset));
-        const replies = fresh.filter((m) => m.author.memberId !== env.agent.id && (!memberId || m.author.memberId === memberId));
+        const replies = fresh.filter((m) => !ownPost(m) && (!memberId || m.author.memberId === memberId));
         if (replies.length > 0) return { output: { messages: await Promise.all(replies.map(async (m) => ({ from: await label(m.author.memberId), body: await readable(m, label) }))) } as JsonValue, isError: false };
       }
       return { output: { timedOut: true } as JsonValue, isError: false };

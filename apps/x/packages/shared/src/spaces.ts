@@ -3,7 +3,7 @@ export { blobDownloadName } from '@rowboat/spaces-protocol';
 // Which links in a message get a card (2026-12-20): the one rule, shared with Harbor, which fetches a message's cards when it is posted.
 export { MAX_UNFURLS, previewUrls } from '@rowboat/spaces-protocol';
 import { z } from 'zod';
-import { JEV_KIND, addressesRowboat, aloneWithSpaceAgent, mapMentionTokens, mentionsAsText, parseMentions, parseOrgUrl, takesUnaddressed } from '@rowboat/spaces-protocol';
+import { JEV_KIND, addressesRowboat, addressesServerRowboat, aloneWithSpaceAgent, mapMentionTokens, mentionsAsText, parseMentions, parseOrgUrl, takesUnaddressed } from '@rowboat/spaces-protocol';
 export { aloneWithSpaceAgent, takesUnaddressed } from '@rowboat/spaces-protocol';
 export { Availability, NotificationSchedule, currentStatus, notificationsPaused } from '@rowboat/spaces-protocol';
 export { LLM_PROVIDERS, ownerSetsUp, setupTakesKeyInChat } from '@rowboat/spaces-protocol';
@@ -503,6 +503,8 @@ export function whiteboardPathForName(name: string): string | null {
 
 export {
   addressesRowboat,
+  addressesServerRowboat,
+  SERVER_ROWBOAT_TOKEN,
   mapMentionTokens,
   mentionToken,
   mentionsAsText,
@@ -544,9 +546,23 @@ export function queriesManager(query: string): boolean {
   return q.length > 0 && MANAGER_HANDLE.startsWith(q);
 }
 
-/** Does the body deliberately address @rowboat — a token, never the bare word (spec §8)? */
+/** Does the body deliberately address @rowboat — a token, never the bare word (spec §8)? The one on the author's computer: the server's is the org's to answer. */
 export function containsRowboatAddress(body: string): boolean {
   return addressesRowboat(body);
+}
+
+/**
+ * What people see and type for the author's own agent on the server
+ * (2026-12-25, harbor spec §8 Your Rowboat on the server; wire token
+ * `[@rowboat](#rowboat-server)`): plain `rowboat`, beside `rowboat-local`,
+ * the one on their computer. Here so the desktop, the web app and the phone
+ * say the same.
+ */
+export const SERVER_AGENT_HANDLE = 'rowboat';
+
+/** Does the body deliberately address the author's own agent on the server? */
+export function containsServerRowboatAddress(body: string): boolean {
+  return addressesServerRowboat(body);
 }
 
 /** Does the body mention anyone: a member, @here or Ro? A reply that does follows up no agent (Harbor spec §8, 2026-10-27). */

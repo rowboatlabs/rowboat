@@ -1,12 +1,3 @@
-import { TurnRuntime } from '@rowboat/agent-runtime/dist/runtime/runtime.js';
-import { DEFAULT_ELISION_POLICY, ElidingContextResolver, OPENCODE_TOOL_RESULT_WINDOW } from '@rowboat/agent-runtime/dist/runtime/context-elision.js';
-import { TurnRepoContextResolver } from '@rowboat/agent-runtime/dist/runtime/context-resolver.js';
-import { turnContextStats } from '@rowboat/agent-runtime/dist/runtime/context-stats.js';
-import { EmitterTurnLifecycleBus } from '@rowboat/agent-runtime/dist/runtime/bus.js';
-import { TurnEventHub } from '@rowboat/agent-runtime/dist/runtime/event-hub.js';
-import { NoopUsageReporter } from '@rowboat/agent-runtime/dist/runtime/usage-reporter.js';
-import { SystemClock } from '@rowboat/agent-runtime/dist/runtime/clock.js';
-import { MODEL_CALL_LIMIT_ERROR_CODE, reduceTurn } from '@rowboat/agent-runtime/dist/turns.js';
 import type { CalendarEntry, ConnectorCapabilities, Invocation, Member, Message, Reporting, ServerFrame, Space, SpaceConnection } from '@rowboat/spaces-protocol';
 import { monotonicFactory } from 'ulid';
 import { HarborError } from '../../errors.js';
@@ -17,7 +8,7 @@ import type { WakeUpOutcome } from './wake-ups.js';
 import type { CheckInInput, CheckInOutcome } from './check-ins.js';
 import { CHECK_IN_MESSAGES_MAX, checkInMessage, requestMessage, systemPrompt, wakeMessage } from './prompt.js';
 import { spaceAgentTools } from './tools.js';
-import { StoreTurnRepo } from './turn-store.js';
+import { failureLine, runHostedTurn, type TurnOutcome } from './turn.js';
 
 // The space agent's connector (spec §8 The space agent, 2026-12-02): Harbor
 // runs a space's own agent itself, on the agent loop the desktop app runs
@@ -57,12 +48,7 @@ import { StoreTurnRepo } from './turn-store.js';
 
 const LIST_EVERY_MS = 60_000;
 const MAX_CHAINED_TURNS = 20;
-const MAX_MODEL_CALLS = 50;
 const ACTIVITY_EVERY_MS = 5_000;
-// Which earlier tool results are trimmed is opencode's rule (2026-12-18, Arjun: "why not just match
-// hermes (or opencode)?"): the last two turns' stay whole, then the newest 40,000 tokens of output,
-// and older ones go in batches. A trimmed one's note points at read_tool_result, which this agent always has.
-const ELISION = { ...DEFAULT_ELISION_POLICY, toolResultsReadable: true, toolResultWindow: OPENCODE_TOOL_RESULT_WINDOW };
 
 interface ThreadRecord {
   lastTurnId?: string;
@@ -240,76 +226,42 @@ class SpaceAgentConnector implements RunningConnector {
     return { view, names };
   }
 
-  /** One turn of the loop, run to its end: a mention's in its thread, or a wake-up's in none. */
+  /** One turn of the loop (turn.ts), run to its end: a mention's in its thread, or a wake-up's in none. */
   private async turn(
     scene: Scene,
     input: { threadRootId?: string; input: string; previousTurnId?: string; activity(line: string): void; signal: AbortSignal },
-  ): Promise<{ turnId: string; outcome: Awaited<ReturnType<TurnRuntime['advanceTurn']>['outcome']>; ownKey: boolean }> {
+  ): Promise<{ turnId: string; outcome: TurnOutcome; ownKey: boolean }> {
     const { env } = this;
     const { space, members, connections, owner, agent, visiting, reporting } = scene;
-    const repo = new StoreTurnRepo(this.store, space.id);
     const credential = await env.credential().catch(() => undefined);
     // The org's own key (2026-12-20, core/model-key.ts), read as the turn starts: with one, the model calls are
     // OpenRouter's on it, and the gateway is asked for nothing but web search, which stays on the agent's own key.
     const orgModel = await env.service.orgModelForTurn();
     const own = orgModel ? ownKeyModels({ baseUrl: orgModel.baseUrl, apiKey: orgModel.key, model: orgModel.model }) : undefined;
     const search = this.models.search?.bind(this.models);
-    const tools = spaceAgentTools({
-      env,
+    const { turnId, outcome } = await runHostedTurn({
+      store: this.store,
       spaceId: space.id,
-      // Reporting to this space, its file tools stay on its own space's files; added here as a member, they are this space's (2026-12-19).
-      ...(visiting?.reports ? { filesSpaceId: visiting.home.spaceId } : {}),
-      turnRepo: repo,
-      ...(search ? { search: (request: WebSearchRequest, signal: AbortSignal) => search(credential, request, signal) } : {}),
-      ...(input.threadRootId ? { threadRootId: input.threadRootId } : {}),
-      ...(this.options.pollMs !== undefined ? { pollMs: this.options.pollMs } : {}),
-      activity: input.activity,
+      agentId: agent.id,
+      systemPrompt: systemPrompt({ agent, space, orgName: env.service.org.name, members, connections, ...(owner ? { owner } : {}), webSearch: search !== undefined, ...(visiting ? { visiting } : {}), ...(reporting ? { reporting } : {}) }),
+      model: { descriptor: own?.descriptor ?? this.models.descriptor, registry: own?.registry ?? this.models.registry(credential) },
+      tools: (repo) => spaceAgentTools({
+        env,
+        spaceId: space.id,
+        // Reporting to this space, its file tools stay on its own space's files; added here as a member, they are this space's (2026-12-19).
+        ...(visiting?.reports ? { filesSpaceId: visiting.home.spaceId } : {}),
+        turnRepo: repo,
+        ...(search ? { search: (request: WebSearchRequest, signal: AbortSignal) => search(credential, request, signal) } : {}),
+        ...(input.threadRootId ? { threadRootId: input.threadRootId } : {}),
+        ...(this.options.pollMs !== undefined ? { pollMs: this.options.pollMs } : {}),
+        activity: input.activity,
+      }),
+      input: input.input,
+      ...(input.previousTurnId ? { previousTurnId: input.previousTurnId } : {}),
+      nextId: () => this.ids(),
+      signal: input.signal,
+      log: env.log,
     });
-    const runtime = new TurnRuntime({
-      turnRepo: repo,
-      idGenerator: { next: async () => this.ids() },
-      clock: new SystemClock(),
-      agentResolver: {
-        resolve: async () => ({
-          agentId: agent.id,
-          systemPrompt: systemPrompt({ agent, space, orgName: env.service.org.name, members, connections, ...(owner ? { owner } : {}), webSearch: search !== undefined, ...(visiting ? { visiting } : {}), ...(reporting ? { reporting } : {}) }),
-          model: own?.descriptor ?? this.models.descriptor,
-          tools: tools.descriptors,
-        }),
-      },
-      modelRegistry: own?.registry ?? this.models.registry(credential),
-      toolRegistry: tools.registry,
-      // Harbor keeps no compacted context: the chain is cut instead (MAX_CHAINED_TURNS).
-      // Older turns' large tool results are trimmed on the way in (2026-12-17; by opencode's rule since 2026-12-18).
-      contextResolver: new ElidingContextResolver({ inner: new TurnRepoContextResolver({ turnRepo: repo }), loadPolicy: () => ELISION }),
-      // Every tool already answers to Harbor's policy as this agent, and a change to the world
-      // outside (a connected app, a new agent) raises its own card for a person: nothing more to ask.
-      permissionChecker: { check: async () => ({ required: false }) },
-      permissionClassifier: { classify: async () => [] },
-      lifecycleBus: new EmitterTurnLifecycleBus(),
-      turnEventBus: new TurnEventHub(),
-      usageReporter: new NoopUsageReporter(),
-      defaultMaxModelCalls: async () => MAX_MODEL_CALLS,
-    });
-    const turnId = await runtime.createTurn({
-      agent: { agentId: agent.id },
-      context: input.previousTurnId ? { previousTurnId: input.previousTurnId } : [],
-      input: { role: 'user', content: input.input },
-      analytics: { useCase: 'copilot_chat', subUseCase: 'space_agent' },
-      config: { autoPermission: true, humanAvailable: false, maxModelCalls: MAX_MODEL_CALLS },
-    });
-    const execution = runtime.advanceTurn(turnId, undefined, { signal: input.signal });
-    // Drained so the loop never waits on a reader; what it is doing is reported by the tools themselves.
-    for await (const _event of execution.events) { /* drain */ }
-    const outcome = await execution.outcome;
-    // What the turn cost in context, one line in the instance's log (2026-12-17, "rowboat harness"
-    // in rowboat): model calls, the fullest call's input tokens, how much was read from the
-    // provider's cache, the largest tool result. The turn's record keeps it all; this is to see
-    // it without a query. scripts/space-agent-context.ts reads the same over stored turns.
-    await this.quietly(async () => {
-      const { error, ...stats } = turnContextStats(reduceTurn(await repo.read(turnId)));
-      env.log('turn', { spaceId: space.id, turnId, ...stats, ...(error ? { error: error.slice(0, 200) } : {}) });
-    }, undefined);
     return { turnId, outcome, ownKey: own !== undefined };
   }
 
@@ -423,17 +375,4 @@ class SpaceAgentConnector implements RunningConnector {
       return fallback;
     }
   }
-}
-
-/**
- * A failure in words for the thread: the gateway's refusal for credits says so. On the org's own key
- * (2026-12-20) the same refusals are OpenRouter's, about the org's account, and say who can put them right.
- */
-function failureLine(error: string, code: string | undefined, ownKey = false): string {
-  if (ownKey && /401|403|unauthorized|user not found|invalid.*key|no auth/i.test(error)) return 'I could not run: OpenRouter refused this org’s key. An admin can replace it in the org’s settings.';
-  if (/402|credit|insufficient/i.test(error)) {
-    return ownKey ? 'I could not run: this org’s OpenRouter account is out of credits.' : 'I could not run: the Rowboat account this agent bills to is out of credits.';
-  }
-  if (code === MODEL_CALL_LIMIT_ERROR_CODE) return 'I stopped: this took more steps than I am allowed in one turn. Ask me to carry on.';
-  return `I could not finish: ${error}`.slice(0, 1000);
 }

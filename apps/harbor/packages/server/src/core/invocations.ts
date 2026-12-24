@@ -6,6 +6,7 @@ import {
   TEAM_DAYS_DEFAULT,
   aloneWithSpaceAgent,
   takesUnaddressed,
+  addressesServerRowboat,
   type ActingMode,
   type Approval,
   type ApprovalClose,
@@ -73,8 +74,19 @@ export function applicableDefaults(capabilities: ConnectorCapabilities, defaults
 
 /** Frames to send once the lock — the transaction — has returned. */
 export type InvocationOutbox = Array<
-  { to: 'agent'; memberId: string; frame: ServerFrame } | { to: 'space'; spaceId: string; frame: ServerFrame }
+  // `ownAgent`: the work is a person's own agent's (2026-12-25), so the frame goes to Harbor's runner and never to that person's connections.
+  { to: 'agent'; memberId: string; frame: ServerFrame; ownAgent?: boolean } | { to: 'space'; spaceId: string; frame: ServerFrame }
 >;
+
+/**
+ * What runs people's own agents (2026-12-25, spec §8 Your Rowboat on the
+ * server; connectors/own-agent/): handed each such invocation as it becomes
+ * pending, and a stop. Attached by the runtime where the deployment has a
+ * model for it; absent, the address invokes nothing.
+ */
+export interface OwnAgentRunner {
+  deliver(frame: ServerFrame): void;
+}
 
 /**
  * An invocation as people see it (2026-10-29): without its agent's
@@ -95,7 +107,18 @@ export class Invocations {
   private timer: NodeJS.Timeout | undefined;
   private checking: Promise<void> | undefined;
 
+  private ownAgents: OwnAgentRunner | undefined;
+
   constructor(private readonly k: Kernel) {}
+
+  attachOwnAgents(runner: OwnAgentRunner): void {
+    this.ownAgents = runner;
+  }
+
+  /** Whether this server runs a person's own agent (the `me` route tells clients, so they offer its address only then). */
+  get ownAgentsAvailable(): boolean {
+    return this.ownAgents !== undefined;
+  }
 
   // --- turns gone silent ---------------------------------------------------------
 
@@ -216,7 +239,46 @@ export class Invocations {
       this.announce(invocation, out);
       created.push(invocation);
     }
+    const own = await this.ownAgentAsked(ctx, space, message, depth, out);
+    if (own) created.push(own);
     return created;
+  }
+
+  /**
+   * A person addressed their own agent on the server (2026-12-25, spec §8
+   * Your Rowboat on the server; `[@rowboat](#rowboat-server)`, Arjun: "when I
+   * say @Rowboat, then my personal agent gets invoked"). The work is an
+   * invocation like any agent's, so it shows as working, queues behind a
+   * turn already running in the thread, can be stopped and says why it
+   * failed; but its `agentId` is the author, since the agent is no member:
+   * what it does is theirs. Only a person's own message, typed by them,
+   * starts it: never an agent's post, and never the person's agent's own
+   * (acting mode `agent`), so it cannot start itself. Nothing refuses it,
+   * since nobody but its person can address it.
+   */
+  private async ownAgentAsked(ctx: ActorCtx, space: Space, message: Message, depth: number, out: InvocationOutbox): Promise<Invocation | undefined> {
+    if (!this.ownAgents || ctx.agent || ctx.ownAgent || message.author.actingMode !== 'direct') return undefined;
+    if (!addressesServerRowboat(message.body)) return undefined;
+    const authorId = message.author.memberId;
+    if ((await this.k.store.getMember(authorId))?.kind !== 'human') return undefined;
+    const threadRootId = message.threadRoot ?? message.id;
+    const now = this.k.now();
+    const invocation: Invocation = {
+      id: this.k.ulid(),
+      agentId: authorId,
+      ownAgent: true,
+      conversation: { spaceId: space.id, threadRootId },
+      trigger: { messageId: message.id, authorId, body: message.body },
+      where: { spaceKind: space.kind, spaceName: space.name, ...(await this.autonomyOf(space)), ...(await this.slackOf(space)) },
+      depth,
+      // One turn at a time in a thread: a second ask waits for the first to end (no steering, as for a space's agent).
+      state: (await this.settle(authorId, space.id, threadRootId, out)).some((i) => !i.answers && !i.steers) ? 'queued' : 'pending',
+      createdAt: now,
+      updatedAt: now,
+    };
+    await this.k.store.insertInvocation(invocation, message.offset);
+    this.announce(invocation, out);
+    return invocation;
   }
 
   /**
@@ -248,7 +310,8 @@ export class Invocations {
     const invocations = await this.k.store.listSpaceInvocations(spaceId, message.threadRoot, LIST_LIMIT);
     let agentId: string | undefined;
     for (const i of invocations) {
-      if (i.trigger.authorId !== authorId || i.state === 'refused') continue;
+      // The author's own agent (2026-12-25) is addressed each time, so a reply it is not named in is not to it.
+      if (i.trigger.authorId !== authorId || i.state === 'refused' || i.ownAgent) continue;
       if ((await this.k.store.getMember(i.agentId))?.agentKind === JEV_KIND) continue;
       agentId = i.agentId;
       break;
@@ -274,8 +337,11 @@ export class Invocations {
   /** Send what the lock held back. */
   flush(out: InvocationOutbox): void {
     for (const item of out) {
-      if (item.to === 'agent') this.k.hub.publishToMember(item.memberId, item.frame);
-      else {
+      if (item.to === 'agent') {
+        // A person's own agent is run here: its frames never go to that person's own connections.
+        if (item.ownAgent) this.ownAgents?.deliver(item.frame);
+        else this.k.hub.publishToMember(item.memberId, item.frame);
+      } else {
         if (item.frame.kind === 'invocation_state') {
           const entry = this.recordActivity(item.frame.invocation);
           this.k.hub.publish(item.spaceId, { ...item.frame, ...(entry ? { activityEntry: entry } : {}) });
@@ -524,6 +590,8 @@ export class Invocations {
   /** Any org member may read an agent's capabilities: the composer shows its options, the thread its Stop. */
   async capabilities(agentId: string): Promise<ConnectorCapabilities> {
     const agent = await this.k.store.getMember(agentId);
+    // A person's own agent (2026-12-25) is Harbor's to run, and its runner always stops a turn when asked.
+    if (agent?.kind === 'human' && this.ownAgents) return ConnectorCapabilities.parse({ stop: true });
     if (agent?.kind !== 'agent') throw new HarborError('not_found', 'no such agent');
     return (await this.k.store.getAgentCapabilities(agentId)) ?? ConnectorCapabilities.parse({});
   }
@@ -577,7 +645,7 @@ export class Invocations {
       const next: Invocation = { ...current, stopRequested: true, updatedAt: this.k.now() };
       await this.k.store.putInvocation(next);
       this.announce(next, out);
-      out.push({ to: 'agent', memberId: next.agentId, frame: { kind: 'invocation_stop', invocationId: next.id } });
+      out.push({ to: 'agent', memberId: next.agentId, frame: { kind: 'invocation_stop', invocationId: next.id }, ...(next.ownAgent ? { ownAgent: true } : {}) });
       return next;
     });
     this.flush(out);
@@ -857,7 +925,7 @@ export class Invocations {
   private announce(invocation: Invocation, out: InvocationOutbox): void {
     const spaceId = invocation.conversation.spaceId;
     out.push({ to: 'space', spaceId, frame: { kind: 'invocation_state', spaceId, invocation: forPeople(invocation) } });
-    if (invocation.state === 'pending') out.push({ to: 'agent', memberId: invocation.agentId, frame: { kind: 'invocation', invocation } });
+    if (invocation.state === 'pending') out.push({ to: 'agent', memberId: invocation.agentId, frame: { kind: 'invocation', invocation }, ...(invocation.ownAgent ? { ownAgent: true } : {}) });
   }
 
   /**
@@ -870,8 +938,9 @@ export class Invocations {
    */
   async handOffDepth(ctx: ActorCtx, spaceId: string, relayOf?: string): Promise<number> {
     if (relayOf) return this.k.store.getMessageHops(spaceId, relayOf);
-    if (!ctx.agent) return 0;
-    const live = await this.k.store.listInvocationsForAgent(ctx.memberId, LIVE);
+    // A person's own agent (2026-12-25) hands work on as an agent does, one hop deeper than its own turn.
+    if (!ctx.agent && !ctx.ownAgent) return 0;
+    const live = (await this.k.store.listInvocationsForAgent(ctx.memberId, LIVE)).filter((i) => (i.ownAgent === true) === (ctx.ownAgent === true));
     return 1 + live.reduce((max, i) => Math.max(max, i.depth), 0);
   }
 
@@ -880,14 +949,21 @@ export class Invocations {
     return this.own(ctx, id);
   }
 
+  /** A connector: an agent on its own key, or Harbor's runner of a person's own agent (2026-12-25), which no request can claim to be. */
   private requireConnector(ctx: ActorCtx): void {
-    if (!ctx.agent) throw new HarborError('forbidden', 'only an agent, on its own key, can do this');
+    if (!ctx.agent && !ctx.ownAgent) throw new HarborError('forbidden', 'only an agent, on its own key, can do this');
   }
 
   private async own(ctx: ActorCtx, id: string): Promise<Invocation> {
     this.requireConnector(ctx);
     const found = await this.k.store.getInvocation(id);
-    if (!found || found.agentId !== ctx.memberId) throw new HarborError('not_found', 'no such invocation for this agent');
+    // An agent's key reaches only an agent member's work, and the runner only a person's own agent's.
+    if (!found || found.agentId !== ctx.memberId || (found.ownAgent === true) !== (ctx.ownAgent === true)) throw new HarborError('not_found', 'no such invocation for this agent');
     return found;
+  }
+
+  /** Every person's own agent's delivered, unfinished work (2026-12-25): what Harbor's runner picks up when it starts, and on its list. */
+  listForOwnAgents(): Promise<Invocation[]> {
+    return this.k.store.listOwnAgentInvocations(LIVE);
   }
 }

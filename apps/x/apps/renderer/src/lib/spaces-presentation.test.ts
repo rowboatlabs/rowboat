@@ -215,6 +215,8 @@ describe('mentions — tokens carry ids, the roster supplies names', () => {
         expect(rewriteMentionLinks(`ping ${tok('01HXAMPLEULIDHARSH000000', 'Harsh')} [@here](#here) [@rowboat](#rowboat)`))
             .toBe('ping [@Harsh](app://space-member/01HXAMPLEULIDHARSH000000) [@here](app://space-mention/here) [@rowboat](app://space-mention/rowboat)')
         expect(rewriteMentionLinks('`' + tok('x', 'X') + '` stays')).toBe('`' + tok('x', 'X') + '` stays')
+        // Your agent on the server (2026-12-25) has its own link, so its chip is not the local agent's.
+        expect(rewriteMentionLinks('[@rowboat](#rowboat-server) look')).toBe('[@rowboat](app://space-mention/rowboat-server) look')
         expect(parseSpaceMemberAppUrl('app://space-member/01HXAMPLEULIDHARSH000000')).toBe('01HXAMPLEULIDHARSH000000')
         expect(parseSpaceMemberAppUrl('app://space-file/o/s/a.md')).toBeNull()
     })

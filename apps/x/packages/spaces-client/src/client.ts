@@ -329,7 +329,7 @@ export class SpacesClient {
   // --- identity -------------------------------------------------------------
 
   /** Who this token is on the org — the only client-side source of our memberId under OAuth. */
-  async me(): Promise<{ member: Member }> {
+  async me(): Promise<{ member: Member; serverRowboat?: boolean }> {
     return this.request('GET', routes.me.path, routes.me.response);
   }
 

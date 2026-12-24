@@ -48,6 +48,8 @@ export interface McpActor {
   agentName?: string;
   /** An agent member on its own key (2026-09-29): acts as itself, so always direct. */
   agent?: boolean;
+  /** Harbor running this person's own agent (2026-12-25, ActorCtx.ownAgent): never set from a request. */
+  ownAgent?: boolean;
 }
 
 export async function handleMcpRequest(req: IncomingMessage, res: ServerResponse, deps: Deps): Promise<void> {
@@ -208,7 +210,7 @@ async function dispatch(
   name: string,
   args: unknown,
 ): Promise<unknown> {
-  const ctx = { memberId: actor.memberId, ...(actor.agent ? { agent: true } : {}) };
+  const ctx = { memberId: actor.memberId, ...(actor.agent ? { agent: true } : {}), ...(actor.ownAgent ? { ownAgent: true } : {}) };
   // Every write is attributed as the token's member acting in the declared
   // mode (PARITY 2026-09-09: an agent's vote/reaction/edit is the member's act).
   const attribution = {

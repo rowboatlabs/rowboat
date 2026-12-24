@@ -975,6 +975,8 @@ export interface Store {
   getInvocation(id: string): Promise<Invocation | undefined>;
   /** One agent's invocations in the given states, oldest first. */
   listInvocationsForAgent(agentId: string, states: InvocationState[]): Promise<Invocation[]>;
+  /** Every person's own agent's invocations in these states (2026-12-25, Invocation.ownAgent), oldest first: what Harbor's runner of them picks up. */
+  listOwnAgentInvocations(states: InvocationState[]): Promise<Invocation[]>;
   /** One agent's invocations in one conversation, in the order their messages were posted. */
   listConversationInvocations(agentId: string, spaceId: string, threadRootId: string): Promise<Invocation[]>;
   /** Conversations where a message is queued behind a working turn last heard from before `before`. */

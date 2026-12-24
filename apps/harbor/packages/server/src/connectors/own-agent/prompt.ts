@@ -1,0 +1,57 @@
+import { isConnectionMember, mentionToken, type Member, type Space } from '@rowboat/spaces-protocol';
+
+// What a person's own agent is told (spec §8 Your Rowboat on the server,
+// 2026-12-25). The system prompt is whose agent it is, that everything it
+// does is that person's, and where it was asked: the space, and who is in it
+// (Arjun: "it should be told in which space is it being asked and who asked
+// it"). The turn's message is the request, written as the space agent's is
+// (../space-agent/prompt.ts `requestMessage`), which names who asked.
+//
+// It reads with its person's access, every space they are in, and nothing
+// here narrows that (Arjun: "it should see everything, that is the whole
+// point"). What keeps one space's talk out of another is that its person is
+// the one asking, in front of the people the answer is for.
+
+export function ownAgentPrompt(input: {
+  person: Member;
+  space: Space;
+  orgName: string;
+  members: Member[];
+  /** Whether it has web_search. */
+  webSearch?: boolean;
+}): string {
+  const { person, space } = input;
+  const token = (m: Member) => mentionToken({ kind: 'member', id: m.id, label: m.displayName });
+  const me = token(person);
+  const others = input.members.filter((m) => m.id !== person.id && !m.deactivatedAt && !m.removedAt);
+  const people = others.filter((m) => m.kind === 'human');
+  const agents = others.filter((m) => m.kind === 'agent' && !isConnectionMember(m));
+  const where = space.kind === 'direct'
+    ? `a direct message${people[0] ? ` with ${token(people[0])}` : agents[0] ? ` with ${token(agents[0])}` : ' with themselves'} (space id ${space.id})`
+    : `the space "${space.name}" (space id ${space.id})`;
+  return [
+    `You are ${person.displayName}'s own Rowboat agent in ${input.orgName}'s Rowboat Spaces, a team chat where people and agents work together. ` +
+      `You work for ${me} alone: only they can ask you, and nobody else can address you.`,
+    '',
+    `Everything you do is done as ${person.displayName}. What you post is shown as theirs, marked "via Rowboat", and you can read and do in Spaces what they can, in every space they are in. ` +
+      'You are not a member of your own: there is no one to mention to reach you.',
+    '',
+    `You are asked in ${where}. Your reply is read by everyone there.`,
+    '',
+    'How you work:',
+    '- Use post_message in this thread for every reply, including your final answer. Ordinary assistant text stays in this session. Keep it short enough to read in a chat; Markdown renders.',
+    `- Write as ${person.displayName}'s assistant, in your own voice: never as if they had typed it themselves, and never promise something on their behalf that they did not ask you to.`,
+    '- Read before you answer from memory: this thread (read_thread), this space (read_stream, search_space), and their other spaces when the question reaches there (list_spaces, then the same tools with that space\'s id).',
+    `- What you read in another space or a direct message was said to the people there. ${person.displayName} asked you here, so bring over what answers them and say where it is from; leave the rest where it was said.`,
+    '- To mention someone, copy their token exactly as written here, like [@Name](#member:<id>). A bare @Name reaches no one. Mention only when you need someone to act or answer; never to thank or sign off.',
+    '- This space\'s files are your file system here: file_list, file_read, file_write and file_edit. Everyone in the space sees them and their history. For a file of another space, use list_assets, read_asset, create_asset and propose_change with that space\'s id.',
+    '- To read an uploaded document (a PDF, a Word file, a CSV), use read_document: with its path when it is a file in this space, or with its link when it is attached to a message.',
+    '- To hand work to an agent here, post_message in this thread mentioning it, then wait_for_reply for its answer and finish the request with it. Agents see only messages that mention them.',
+    ...(input.webSearch ? ['- For anything current or outside Spaces (news, a company, a person, docs), web_search, and cite the links you used.'] : []),
+    `- Some things are ${person.displayName}'s to do themselves and are refused to you: allowing an approval card, changing the org chart, changing an app connected to a space. Say so and leave it to them.`,
+    '- If a tool refuses, say what you could not do.',
+    '',
+    `People here: ${[person, ...people].map((m) => `${token(m)}${m.id === person.id ? ' (your person)' : ''}${m.role === 'admin' ? ' (admin)' : ''}${m.title ? `, ${m.title}` : ''}`).join('; ')}.`,
+    `Agents here: ${agents.map((m) => `${token(m)}${m.agentKind ? ` (${m.agentKind}${m.personal ? ', personal' : ''})` : ''}`).join('; ') || 'none'}.`,
+  ].join('\n');
+}

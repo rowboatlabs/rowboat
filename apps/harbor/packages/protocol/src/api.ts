@@ -326,10 +326,17 @@ export const routes = {
     path: '/v1/session',
     response: z.object({ ok: z.literal(true) }),
   },
+  /**
+   * Who the caller is. `serverRowboat` (2026-12-25, spec §8 Your Rowboat on
+   * the server) is true where this server runs a person's own agent, so a
+   * client offers its address (`[@rowboat](#rowboat-server)`) only where
+   * posting it starts a turn. Absent on a server that has no model for it,
+   * and for an agent member, which has no agent of its own.
+   */
   me: {
     method: 'GET',
     path: '/v1/me',
-    response: z.object({ member: Member }),
+    response: z.object({ member: Member, serverRowboat: z.boolean().optional() }),
   },
   /**
    * Your own display name and title (spec §4 Member profile, 2026-10-19).

@@ -6,6 +6,7 @@ import { composerExtensions, composerMarkdown } from './composer-editor'
 import { useMentionAutocomplete, type MentionCandidate } from './mention-autocomplete'
 import { matchRank } from '@/lib/mention-rank'
 import { SpaceRefsProvider } from './space-markdown'
+import { resetServerRowboat } from '@/lib/spaces-server-rowboat'
 
 // The @ picker's sources (2026-09-14): the whole org's people (this space's
 // first, the rest hinted), the org's shared spaces, and — with a query — the
@@ -47,7 +48,10 @@ const files: Record<string, unknown[]> = {
     [DESIGN]: [{ id: 'A-brief', path: 'briefs/plan-brief.md', version: 1, updatedAt: '' }],
     [DM]: [{ id: 'A-dm', path: 'dm-plan.md', version: 1, updatedAt: '' }],
 }
+// Whether this org runs people's own agents on its server (2026-12-25): `me` says so.
+let serverRowboat = false
 const invoke = vi.fn(async (channel: string, args: { spaceId?: string }) => {
+    if (channel === 'spaces:getProfile') return { member: here[0], ...(serverRowboat ? { serverRowboat: true } : {}) }
     if (channel === 'spaces:listMembers') return { members: here }
     if (channel === 'spaces:listOrgMembers') return { members: org }
     if (channel === 'spaces:listAssets') return { entries: files[args.spaceId ?? ''] ?? [] }
@@ -59,7 +63,11 @@ beforeEach(() => {
     ;(window as unknown as { ipc: unknown }).ipc = { invoke, on: () => () => {} }
     editor = new Editor({ element: document.createElement('div'), extensions: composerExtensions(() => '') })
 })
-afterEach(() => editor.destroy())
+afterEach(() => {
+    editor.destroy()
+    serverRowboat = false
+    resetServerRowboat()
+})
 
 const wrapper = ({ children }: { children: ReactNode }) => <SpaceRefsProvider refs={refs}>{children}</SpaceRefsProvider>
 
@@ -149,6 +157,26 @@ describe('useMentionAutocomplete', () => {
         await waitFor(() => expect(result.current.candidates[0]?.file?.spaceId).toBe(DESIGN))
         act(() => result.current.pick(result.current.candidates[0]!))
         expect(composerMarkdown(editor)).toBe(`read [plan-brief.md](https://spaces.example.com/s/${DESIGN}/a/A-brief) `)
+    })
+
+    it('an org that runs your agent on its server offers @rowboat ahead of the one on this computer, each said apart (2026-12-25)', async () => {
+        serverRowboat = true
+        const { result } = await mountAndType('hey @')
+        await waitFor(() => expect(result.current.candidates[0]?.id).toBe('rowboat-server'))
+        expect(result.current.candidates.slice(0, 2)).toMatchObject([
+            { id: 'rowboat-server', label: 'rowboat', hint: 'your agent on the server', isAgent: true },
+            { id: 'rowboat', hint: 'your agent on this computer', isAgent: true },
+        ])
+        act(() => result.current.pick(result.current.candidates[0]!))
+        // Its own token: Harbor starts the turn, and this computer's agent is not asked.
+        expect(composerMarkdown(editor)).toBe('hey [@rowboat](#rowboat-server) ')
+    })
+
+    it('an org that does not is never offered it, and the one here keeps its line', async () => {
+        const { result } = await mountAndType('hey @')
+        await waitFor(() => expect(result.current.candidates.length).toBe(10))
+        expect(ids(result.current.candidates)).not.toContain('rowboat-server')
+        expect(result.current.candidates[0]).toMatchObject({ id: 'rowboat', hint: 'your agent — acts only when asked' })
     })
 
     it('picking a person outside this space still inserts a member node', async () => {

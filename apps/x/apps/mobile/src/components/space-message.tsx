@@ -172,13 +172,15 @@ export function chipMentions(body: string, memberNames: ReadonlyMap<string, stri
     if (ref.kind === 'space') return `**#${ref.label}**`;
     if (ref.kind === 'member') return `[@${(memberNames.get(ref.id) ?? ref.label).replace(/[[\]\n]/g, ' ').trim() || ref.id}](#member:${ref.id})`;
     // The author's own Rowboat on their computer, named as the desktop names it (2026-12-12, desktop #1614).
+    // The author's own agent on the server reads as plain @rowboat (2026-12-25, harbor spec §8 Your Rowboat on the server).
+    if (ref.kind === 'rowboat' && ref.on === 'server') return `[@${spaces.SERVER_AGENT_HANDLE}](#rowboat-server)`;
     if (ref.kind === 'rowboat') return `[@${spaces.LOCAL_AGENT_HANDLE}](#rowboat)`;
     return `[@${ref.kind}](#${ref.kind})`;
   });
 }
 
 const orgLink = remember(spaces.parseOrgUrl);
-const MENTION_HREF_RE = /^#(member:|here$|rowboat$)/;
+const MENTION_HREF_RE = /^#(member:|here$|rowboat$|rowboat-server$)/;
 export const MEMBER_HREF = '#member:';
 // The link blue the reply chips already use, and a faint wash of it behind mentions.
 const LINK_BLUE = '#0a84ff';

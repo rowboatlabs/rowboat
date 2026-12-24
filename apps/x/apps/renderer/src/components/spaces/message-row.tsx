@@ -31,7 +31,7 @@ import { AgentMark, MemberAvatar, MemberProfilePopover } from '@/components/spac
 import { OrbFace } from '@/components/spaces/huddle-orb'
 import { useSpaceProfiles } from '@/components/spaces/member-text'
 import { AgentStatus, CancelRequestItems, InvocationLines } from '@/components/spaces/invocation-lines'
-import { useThreadAtWork } from '@/hooks/use-message-invocations'
+import { invocationAgentName, useThreadAtWork } from '@/hooks/use-message-invocations'
 import { MessageEditBox } from '@/components/spaces/edit-box'
 import { EmojiPickerPopover } from '@/components/spaces/emoji-picker'
 import { MessageLinkPreview } from '@/components/spaces/link-preview-card'
@@ -578,7 +578,7 @@ function MessageRowImpl({
                         </span>
                         {/* While an agent works in the thread, its status takes Last reply's place (2026-12-12, C2a in rowboat): one line, the message keeps its height. */}
                         {atWork.length > 0
-                            ? <><span aria-hidden="true" className="-mx-0.5 text-ink-faint">·</span><AgentStatus invocation={atWork[0]!} name={memberNames.get(atWork[0]!.agentId) ?? 'The agent'} more={atWork.length - 1} /></>
+                            ? <><span aria-hidden="true" className="-mx-0.5 text-ink-faint">·</span><AgentStatus invocation={atWork[0]!} name={invocationAgentName(atWork[0]!, memberNames)} more={atWork.length - 1} /></>
                             // Last reply only under the pointer, as Slack shows it (2026-12-12).
                             : <span title={formatFullTimestamp(thread.lastActivityAt)} className="spaces-reply-last text-muted-foreground">Last reply {formatFeedTime(thread.lastActivityAt)}</span>}
                         {thread.archived && <span className="text-muted-foreground">archived</span>}

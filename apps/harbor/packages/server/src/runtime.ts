@@ -19,6 +19,7 @@ import { openRouterApi, type OpenRouterApi } from './openrouter.js';
 import { spaceAgentModelsFromEnv, type SpaceAgentModels } from './connectors/space-agent/models.js';
 import { WakeUps, wakeUpFailedBody } from './connectors/space-agent/wake-ups.js';
 import { CheckIns } from './connectors/space-agent/check-ins.js';
+import { OwnAgents } from './connectors/own-agent/index.js';
 import { maritimeProvisioner } from './connectors/maritime/provisioning.js';
 import type { HostingProvider } from './core/hosting.js';
 import { buildHttpApp } from './http.js';
@@ -199,7 +200,20 @@ export async function buildOrgRuntime(input: OrgRuntimeInput): Promise<OrgRuntim
       stop: (agentId) => connectors.stop(agentId),
     });
   }
+  // People's own agents (spec §8 Your Rowboat on the server, 2026-12-25): run on the model a space's agent runs on,
+  // so where the deployment has that. A read-only org takes no message, so none is ever asked there.
+  const ownAgents = spaceAgent
+    ? new OwnAgents({
+        store, service, orgId: input.orgId,
+        orgUrl: () => orgUrl(service.org.address),
+        models: spaceAgent.models,
+        ...(spaceAgent.billing ? { billing: spaceAgent.billing } : {}),
+        ...(spaceAgent.pollMs !== undefined ? { pollMs: spaceAgent.pollMs } : {}),
+      })
+    : undefined;
+  if (ownAgents) service.attachOwnAgents(ownAgents);
   await connectors.startAll();
+  ownAgents?.start();
   service.startImports();
   service.startInvocations(input.silentCheckMs);
   // The space agents' wake-ups (spec §8 The space agent, 2026-12-05): one scheduler for the org, where it can run a space agent at all.
@@ -309,6 +323,7 @@ export async function buildOrgRuntime(input: OrgRuntimeInput): Promise<OrgRuntim
       const wakeUpsStopped = wakeUps?.stop();
       const checkInsStopped = checkIns?.stop();
       await connectors.stopAll();
+      await ownAgents?.stop();
       await wakeUpsStopped;
       await checkInsStopped;
     },

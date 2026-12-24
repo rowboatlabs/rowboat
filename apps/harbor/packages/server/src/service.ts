@@ -28,7 +28,7 @@ import { OrgChart, type ApplyChartResult, type DismissChartProposalInput } from 
 import { HarborError } from './errors.js';
 import { canGiveNewSpaceAgent, enforce } from './policy.js';
 import { approvalCardBody } from './core/approval-card.js';
-import { Invocations } from './core/invocations.js';
+import { Invocations, type OwnAgentRunner } from './core/invocations.js';
 import { Kernel, type ActorCtx, type BindIdentity, type OrgInfo } from './core/kernel.js';
 import { ReadState } from './core/read-state.js';
 import { Spaces } from './core/spaces.js';
@@ -812,6 +812,18 @@ export class HarborService {
   /** The minute check for turns gone silent (core/invocations.ts). */
   startInvocations(everyMs?: number): void {
     this.invocations.start(everyMs);
+  }
+  /** People's own agents (spec §8 Your Rowboat on the server, 2026-12-25): what runs them, where the deployment has a model for it (runtime.ts). */
+  attachOwnAgents(runner: OwnAgentRunner): void {
+    this.invocations.attachOwnAgents(runner);
+  }
+  /** Whether a person's own agent runs here: what `me` tells a client, so it offers the address only where it starts a turn. */
+  get ownAgentsAvailable(): boolean {
+    return this.invocations.ownAgentsAvailable;
+  }
+  /** Every person's own agent's unfinished work, for Harbor's runner of them alone: no face calls this. */
+  listOwnAgentInvocations(): Promise<Invocation[]> {
+    return this.invocations.listForOwnAgents();
   }
   stopInvocations(): Promise<void> {
     return this.invocations.stop();
