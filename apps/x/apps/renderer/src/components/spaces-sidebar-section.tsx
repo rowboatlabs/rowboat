@@ -389,7 +389,7 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
                         className="spaces-sec-add mr-1.5 shrink-0 text-xs">Browse</TextButton>}
                     {/* New session (2026-12-24, Arjun): pick the channel and the title here, without opening the channel first. */}
                     {railTab === 'sessions' && onOpenThread && <IconButton size="xs" variant="ghost" label="New session" tooltip="New session"
-                        onClick={() => setStartingSession(true)} className="mr-1.5 shrink-0 text-muted-foreground"><Plus /></IconButton>}
+                        onClick={() => setStartingSession(true)} className="mr-1.5 shrink-0"><Plus /></IconButton>}
                 </div>}
                 {startingSession && onOpenThread && <NewSessionDialog org={org} onClose={() => setStartingSession(false)} onStarted={onOpenThread}
                     defaultSpaceId={activeSpace?.orgId === org.id ? activeSpace.spaceId : undefined} />}
