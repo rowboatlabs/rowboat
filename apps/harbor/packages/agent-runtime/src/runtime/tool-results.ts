@@ -231,8 +231,19 @@ export async function readToolResult(
     turnRepo: ITurnRepo,
     turnId: string,
     input: z.infer<typeof ReadToolResultInput>,
+    // The last turns of chains a compaction replaced (compaction.ts,
+    // 2026-12-23), newest first. A message kept through a compaction may
+    // carry a note about a result from before it, and the running turn's
+    // own chain now starts at the compaction.
+    earlier: readonly string[] = [],
 ): Promise<z.infer<typeof ToolResultData>> {
-    const found = await findToolResult(turnRepo, turnId, input.toolCallId);
+    let found: Awaited<ReturnType<typeof findToolResult>>;
+    for (const head of [turnId, ...earlier]) {
+        found = await findToolResult(turnRepo, head, input.toolCallId);
+        if (found) {
+            break;
+        }
+    }
     if (!found) {
         return {
             output: `No stored result for toolCallId "${input.toolCallId}" in this conversation. Use the id exactly as the note gives it.`,

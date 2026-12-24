@@ -31,7 +31,8 @@ The session layer must:
   12.4.
 - Session-scoped permission grants ("always allow for this chat"); every
   applicable tool call prompts in v1 (section 12.2).
-- Context compaction; a viable mechanism sketch is recorded in section 12.3.
+- Context compaction; a viable mechanism sketch is recorded in section 12.3
+  (built for Harbor's space agent since 2026-12-23, not for desktop sessions).
   V1 behavior on context overflow is the turn-level model failure.
 - LLM auto-titling (section 12.6).
 - A persisted index cache; startup always scans (section 12.5).
@@ -531,6 +532,17 @@ event records `{ compactionId, summary, firstKeptTurnId }`; the next turn
 after a compaction uses **inline** context (summary message + kept
 transcript), which restarts the reference chain and bounds resolution depth
 by construction. Trigger policy and summarizer design are unspecified.
+
+Built for Harbor's space agent, 2026-12-23, on this sketch. The trigger, the
+cut and the summarizer are pi's, in `@rowboat/agent-runtime`'s
+`runtime/compaction.ts`, which says rule for rule what is taken from it; the
+desktop's session layer can call the same module. Two things the sketch did
+not foresee, both from pi: the cut usually falls inside a turn, not between
+turns, so what is kept is recorded as the inline context itself (the summary
+message and the kept messages as they were last transmitted) and not as a
+`firstKeptTurnId`; and a turn so split gets a second, shorter summary of its
+earlier part. `read_tool_result` is told the chains a compaction replaced, so
+a kept message's note about an earlier result still resolves.
 
 ### 12.4 Steering (implemented)
 

@@ -15,6 +15,7 @@ import type { ConnectorEnv, ConnectorPlatform, RunningConnector } from '../platf
 import { ownKeyModels, type SpaceAgentModels, type WebSearchRequest } from './models.js';
 import type { WakeUpOutcome } from './wake-ups.js';
 import { requestMessage, systemPrompt, wakeMessage } from './prompt.js';
+import { compactThread, type CompactInput, type Compacted } from './compaction.js';
 import { spaceAgentTools } from './tools.js';
 import { StoreTurnRepo } from './turn-store.js';
 
@@ -27,9 +28,11 @@ import { StoreTurnRepo } from './turn-store.js';
 //
 // One conversation is one thread. Each thread keeps the id of its last turn
 // (the connector's thread record), and the next turn's context is that turn,
-// so the agent remembers the conversation. A chain is cut after
-// MAX_CHAINED_TURNS: the agent rereads the thread with its tools rather than
-// carrying an ever longer transcript.
+// so the agent remembers the conversation. A thread that grows long is
+// compacted (compaction.ts, 2026-12-23): once a turn has ended, its older
+// part becomes a summary when the model's window is near, and the next turn
+// starts from that. Until then a chain was cut after twenty turns and the
+// agent began again with nothing.
 //
 // What a turn carries of its tool results is bounded (2026-12-17, "rowboat
 // harness" in rowboat): a long result is sent as its head and tail, and
@@ -48,7 +51,6 @@ import { StoreTurnRepo } from './turn-store.js';
 // wrote before with its tools.
 
 const LIST_EVERY_MS = 60_000;
-const MAX_CHAINED_TURNS = 20;
 const MAX_MODEL_CALLS = 50;
 const ACTIVITY_EVERY_MS = 5_000;
 // Which earlier tool results are trimmed is opencode's rule (2026-12-18, Arjun: "why not just match
@@ -59,9 +61,16 @@ const ELISION = { ...DEFAULT_ELISION_POLICY, toolResultsReadable: true, toolResu
 interface ThreadRecord {
   lastTurnId?: string;
   chained?: number;
+  /** What the next turn starts from in place of the chain (compaction.ts), while `lastTurnId` is still the turn it replaces. */
+  compacted?: Compacted;
+  /** The last turns of chains a compaction replaced, newest first: read_tool_result still reads their results. */
+  earlier?: string[];
   /** The last offset this agent was told about, so the next turn hears only what is new. */
   deliveredOffset?: number;
 }
+
+/** What a turn ran on, kept for the compaction check that follows it: the same turns, model and view of earlier turns. */
+type TurnSession = Pick<CompactInput, 'repo' | 'model' | 'registry' | 'resolver' | 'contextWindow'>;
 
 /** What a turn needs to know of the space, read fresh for each one. */
 interface Scene {
@@ -173,11 +182,14 @@ class SpaceAgentConnector implements RunningConnector {
     const context = await this.unheard(invocation, trigger, record.deliveredOffset);
 
     let lastActivity = 0;
-    const chained = record.lastTurnId && (record.chained ?? 0) < MAX_CHAINED_TURNS;
-    const { turnId, outcome, ownKey } = await this.turn(scene, {
+    // A compaction made after the last turn stands in for the chain; one made for an earlier turn is stale.
+    const compacted = record.compacted && record.compacted.replaces === record.lastTurnId ? record.compacted : undefined;
+    const earlier = compacted ? [compacted.replaces, ...(record.earlier ?? [])] : record.earlier ?? [];
+    const { turnId, outcome, ownKey, session } = await this.turn(scene, {
       threadRootId,
       input: requestMessage({ invocation, agentId: scene.agent.id, context, names, now: new Date().toISOString() }),
-      ...(chained ? { previousTurnId: record.lastTurnId! } : {}),
+      ...(compacted ? { context: compacted.context } : record.lastTurnId ? { previousTurnId: record.lastTurnId } : {}),
+      earlier,
       activity: (line) => {
         if (Date.now() - lastActivity < ACTIVITY_EVERY_MS) return;
         lastActivity = Date.now();
@@ -185,23 +197,51 @@ class SpaceAgentConnector implements RunningConnector {
       },
       signal,
     });
+    const chained = compacted || !record.lastTurnId ? 1 : (record.chained ?? 0) + 1;
     await env.thread.put(spaceId, threadRootId, {
       lastTurnId: turnId,
-      chained: chained ? (record.chained ?? 0) + 1 : 1,
+      chained,
+      ...(earlier.length > 0 ? { earlier } : {}),
       deliveredOffset: Math.max(record.deliveredOffset ?? 0, trigger?.offset ?? 0),
     } satisfies ThreadRecord);
 
-    if (outcome.status === 'completed') {
-      await env.service.updateInvocation(env.ctx, invocation.id, { state: 'done' });
-      return;
-    }
-    if (outcome.status === 'cancelled') {
-      await this.quietly(() => env.service.updateInvocation(env.ctx, invocation.id, { state: 'cancelled' }), undefined);
-      return;
-    }
-    if (outcome.status === 'failed') return this.fail(invocation, failureLine(outcome.error, outcome.code, ownKey));
+    if (outcome.status === 'completed') await env.service.updateInvocation(env.ctx, invocation.id, { state: 'done' });
+    else if (outcome.status === 'cancelled') await this.quietly(() => env.service.updateInvocation(env.ctx, invocation.id, { state: 'cancelled' }), undefined);
+    else if (outcome.status === 'failed') await this.fail(invocation, failureLine(outcome.error, outcome.code, ownKey));
     // Suspended: no tool of this agent waits on a person inside the loop, so this is not expected.
-    return this.fail(invocation, 'I stopped waiting on something I cannot ask for here. Mention me again.');
+    else await this.fail(invocation, 'I stopped waiting on something I cannot ask for here. Mention me again.');
+    // The reply is posted and the invocation settled: nobody waits on what follows.
+    this.compactLater(spaceId, threadRootId, turnId, chained, session);
+  }
+
+  /**
+   * Once a turn has ended, looks at whether its thread should be compacted and, if so, writes what
+   * its next turn will start from (compaction.ts). Never awaited by a turn: a message that arrives
+   * meanwhile starts from the chain as it is, what was being written for the older chain is stopped
+   * or dropped, and the check is made afresh when that turn ends.
+   */
+  private compactLater(spaceId: string, threadRootId: string, lastTurnId: string, chained: number, session: TurnSession): void {
+    const key = `compact:${spaceId}:${threadRootId}`;
+    if (this.stopped) return;
+    // One still at work is for an older turn, and what it writes would be dropped: the latest turn's check takes its place.
+    this.running.get(key)?.abort.abort();
+    const abort = new AbortController();
+    const done = (async () => {
+      const compacted = await compactThread({ ...session, lastTurnId, chained, signal: abort.signal });
+      if (!compacted || abort.signal.aborted) return;
+      const record = ((await this.env.thread.get(spaceId, threadRootId)) ?? {}) as ThreadRecord;
+      if (record.lastTurnId !== lastTurnId) return;
+      await this.env.thread.put(spaceId, threadRootId, { ...record, compacted } satisfies ThreadRecord);
+      this.env.log('compacted', { spaceId, threadRootId, tokensBefore: compacted.tokensBefore, summarized: compacted.summarized, messages: compacted.context.length });
+    })()
+      // A summary that could not be written leaves the thread as it was; the check is made again after its next turn.
+      .catch((err) => {
+        if (!abort.signal.aborted) this.env.log('compaction failed', { spaceId, threadRootId, error: (err as Error).message.slice(0, 200) });
+      })
+      .finally(() => {
+        if (this.running.get(key)?.abort === abort) this.running.delete(key);
+      });
+    this.running.set(key, { done, abort });
   }
 
   private async scene(spaceId: string, visiting?: NonNullable<Invocation['where']['visiting']>): Promise<Scene | undefined> {
@@ -235,8 +275,8 @@ class SpaceAgentConnector implements RunningConnector {
   /** One turn of the loop, run to its end: a mention's in its thread, or a wake-up's in none. */
   private async turn(
     scene: Scene,
-    input: { threadRootId?: string; input: string; previousTurnId?: string; activity(line: string): void; signal: AbortSignal },
-  ): Promise<{ turnId: string; outcome: Awaited<ReturnType<TurnRuntime['advanceTurn']>['outcome']>; ownKey: boolean }> {
+    input: { threadRootId?: string; input: string; previousTurnId?: string; context?: Compacted['context']; earlier?: string[]; activity(line: string): void; signal: AbortSignal },
+  ): Promise<{ turnId: string; outcome: Awaited<ReturnType<TurnRuntime['advanceTurn']>['outcome']>; ownKey: boolean; session: TurnSession }> {
     const { env } = this;
     const { space, members, connections, owner, agent, visiting, reporting } = scene;
     const repo = new StoreTurnRepo(this.store, space.id);
@@ -252,11 +292,15 @@ class SpaceAgentConnector implements RunningConnector {
       // Reporting to this space, its file tools stay on its own space's files; added here as a member, they are this space's (2026-12-19).
       ...(visiting?.reports ? { filesSpaceId: visiting.home.spaceId } : {}),
       turnRepo: repo,
+      ...(input.earlier?.length ? { earlierTurns: input.earlier } : {}),
       ...(search ? { search: (request: WebSearchRequest, signal: AbortSignal) => search(credential, request, signal) } : {}),
       ...(input.threadRootId ? { threadRootId: input.threadRootId } : {}),
       ...(this.options.pollMs !== undefined ? { pollMs: this.options.pollMs } : {}),
       activity: input.activity,
     });
+    const contextResolver = new ElidingContextResolver({ inner: new TurnRepoContextResolver({ turnRepo: repo }), loadPolicy: () => ELISION });
+    const model = own?.descriptor ?? this.models.descriptor;
+    const registry = own?.registry ?? this.models.registry(credential);
     const runtime = new TurnRuntime({
       turnRepo: repo,
       idGenerator: { next: async () => this.ids() },
@@ -265,15 +309,14 @@ class SpaceAgentConnector implements RunningConnector {
         resolve: async () => ({
           agentId: agent.id,
           systemPrompt: systemPrompt({ agent, space, orgName: env.service.org.name, members, connections, ...(owner ? { owner } : {}), webSearch: search !== undefined, ...(visiting ? { visiting } : {}), ...(reporting ? { reporting } : {}) }),
-          model: own?.descriptor ?? this.models.descriptor,
+          model,
           tools: tools.descriptors,
         }),
       },
-      modelRegistry: own?.registry ?? this.models.registry(credential),
+      modelRegistry: registry,
       toolRegistry: tools.registry,
-      // Harbor keeps no compacted context: the chain is cut instead (MAX_CHAINED_TURNS).
       // Older turns' large tool results are trimmed on the way in (2026-12-17; by opencode's rule since 2026-12-18).
-      contextResolver: new ElidingContextResolver({ inner: new TurnRepoContextResolver({ turnRepo: repo }), loadPolicy: () => ELISION }),
+      contextResolver,
       // Every tool already answers to Harbor's policy as this agent, and a change to the world
       // outside (a connected app, a new agent) raises its own card for a person: nothing more to ask.
       permissionChecker: { check: async () => ({ required: false }) },
@@ -285,7 +328,8 @@ class SpaceAgentConnector implements RunningConnector {
     });
     const turnId = await runtime.createTurn({
       agent: { agentId: agent.id },
-      context: input.previousTurnId ? { previousTurnId: input.previousTurnId } : [],
+      // A compaction's summary and kept messages, or the thread's last turn, or nothing.
+      context: input.context ?? (input.previousTurnId ? { previousTurnId: input.previousTurnId } : []),
       input: { role: 'user', content: input.input },
       analytics: { useCase: 'copilot_chat', subUseCase: 'space_agent' },
       config: { autoPermission: true, humanAvailable: false, maxModelCalls: MAX_MODEL_CALLS },
@@ -302,7 +346,7 @@ class SpaceAgentConnector implements RunningConnector {
       const { error, ...stats } = turnContextStats(reduceTurn(await repo.read(turnId)));
       env.log('turn', { spaceId: space.id, turnId, ...stats, ...(error ? { error: error.slice(0, 200) } : {}) });
     }, undefined);
-    return { turnId, outcome, ownKey: own !== undefined };
+    return { turnId, outcome, ownKey: own !== undefined, session: { repo, model, registry, resolver: contextResolver, ...(!own && this.models.contextWindow ? { contextWindow: this.models.contextWindow } : {}) } };
   }
 
   /**

@@ -389,7 +389,8 @@ type TurnContext =
   followed by its input and every message it produced, including synthetic
   closure results for failed, cancelled, or interrupted work.
 - Inline arrays are used by standalone turns and by callers that assemble
-  context themselves (for example after a future compaction).
+  context themselves (for example after a compaction: Harbor's space agent
+  since 2026-12-23, session-design.md §12.3).
 
 Materialization is performed by an injected resolver:
 

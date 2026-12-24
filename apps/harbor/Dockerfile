@@ -32,7 +32,9 @@
 #     The same two give each space's own agent its model (2026-12-02).
 #   HARBOR_SPACE_AGENT_MODEL_URL and HARBOR_SPACE_AGENT_MODEL_KEY (optional,
 #     without billing: an OpenAI-format endpoint the deployment pays for, for
-#     space agents; HARBOR_SPACE_AGENT_MODEL names its model, else "Auto")
+#     space agents; HARBOR_SPACE_AGENT_MODEL names its model, else "Auto",
+#     and HARBOR_SPACE_AGENT_MODEL_WINDOW its context window in tokens,
+#     else 200000)
 #   HARBOR_SLACK_CLIENT_ID, HARBOR_SLACK_CLIENT_SECRET and
 #     HARBOR_SLACK_SIGNING_SECRET (optional, all or none; Rowboat's own Slack
 #     app — with them people connect their Slack identity and spaces mirror
