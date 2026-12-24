@@ -323,3 +323,19 @@ describe('stream store — the inline view (2026-10-25)', () => {
         expect(ids(hook.result.current.messages)).toEqual(ids(range(91, 100)))
     })
 })
+
+describe('stream store — Slack counterparts (harbor spec §8 Slack channels, 2026-12-10)', () => {
+    const source: spaces.SlackSource = { direction: 'out', workspace: { id: 'T0123ACME', domain: 'acme.slack.com' }, channelId: 'C0456SUPPORT', ts: '1765360000.000100', permalink: 'https://acme.slack.com/archives/C0456SUPPORT/p1765360000000100' }
+
+    it('folds a slack_source frame into the message it names, in the window and in a cached thread', async () => {
+        const { mod, hook } = await open()
+        mod.putThreadSnapshot('org', 'space', 'm95', { root: msg(95), topic: null, messages: [{ ...msg(96), id: 'r96', threadRoot: 'm95' }], hasMore: false })
+        act(() => emit({ orgId: 'org', frame: { kind: 'slack_source', spaceId: 'space', messageId: 'm100', slackSource: source } }))
+        expect(hook.result.current.messages.find((m) => m.id === 'm100')?.slackSource).toEqual(source)
+        expect(hook.result.current.messages.find((m) => m.id === 'm99')).not.toHaveProperty('slackSource')
+
+        act(() => emit({ orgId: 'org', frame: { kind: 'slack_source', spaceId: 'space', messageId: 'r96', slackSource: source } }))
+        expect(mod.getThreadSnapshot('org', 'space', 'm95')?.messages[0]?.slackSource).toEqual(source)
+        expect(mod.getThreadSnapshot('org', 'space', 'm95')?.root).not.toHaveProperty('slackSource')
+    })
+})

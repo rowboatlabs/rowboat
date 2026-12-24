@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MotionGlobalConfig } from 'motion/react'
 import type { spaces } from '@x/shared'
@@ -19,6 +19,12 @@ vi.mock('./huddle-live-call', () => ({
         return null
     },
 }))
+vi.mock('./huddle-live-group', () => ({
+    HuddleLiveGroup: (props: { onUnavailable: (why: string) => void }) => {
+        h.liveGroup = props.onUnavailable
+        return null
+    },
+}))
 vi.mock('@/lib/huddle-live-connection', () => ({
     liveKey: (agentId: string, voice: string) => `${agentId}:${voice}`,
     prestartLive: (key: string) => { h.prestarts.push(key) },
@@ -30,7 +36,7 @@ vi.mock('@/hooks/use-space-invocations', () => ({ noteInvocations: vi.fn() }))
 vi.mock('@/lib/spaces-read-state', () => ({ noteThread: vi.fn() }))
 vi.mock('@/lib/spaces-my-threads', () => ({ refreshMyThreads: vi.fn(async () => {}) }))
 
-const h = vi.hoisted(() => ({ prestarts: [] as string[], drops: 0, live: false, liveCall: null as null | { voice?: string; agentId: string }, voice: true, callSpace: '', group: null as null | string[], hangUp: null as null | ((lines: unknown[], items?: unknown[]) => void), extract: null as null | (() => Promise<unknown>) }))
+const h = vi.hoisted(() => ({ prestarts: [] as string[], drops: 0, live: false, liveCall: null as null | { voice?: string; agentId: string }, voice: true, callSpace: '', group: null as null | string[], liveGroup: null as null | ((why: string) => void), hangUp: null as null | ((lines: unknown[], items?: unknown[]) => void), extract: null as null | (() => Promise<unknown>) }))
 
 import { HuddleWindow } from './huddle-window'
 import { huddleWindowAgents } from '@/lib/huddle-briefing'
@@ -82,6 +88,7 @@ beforeEach(() => {
     h.extract = null
     h.hangUp = null
     h.group = null
+    h.liveGroup = null
     ;(window as unknown as { ipc: unknown }).ipc = { invoke, on: () => () => {} }
     closed.mockClear()
     window.close = closed
@@ -115,6 +122,8 @@ describe('HuddleWindow', () => {
 
     // A group is on our own voices even where GPT-Live is offered (2026-12-20), and ends in one recap that names them all.
     it('starts a group of the agents picked, and posts one recap for all of them', async () => {
+        // On our own voices, where this machine has GPT-Live groups turned off.
+        localStorage.setItem('huddle:groupLive', '0')
         h.live = true
         render(<HuddleWindow />)
         fireEvent.click(await screen.findByRole('button', { name: 'Group' }))
@@ -131,6 +140,62 @@ describe('HuddleWindow', () => {
         expect(invoke).toHaveBeenCalledWith('spaces:extractHuddle', { agentName: 'Atlas and Scout', transcript: 'You: Morning. It flickers.\nScout: I have it.' })
         expect(posts).toHaveLength(1)
         expect(posts[0]!.body).toMatch(/^\*\*Huddle with Atlas and Scout\*\*/)
+    })
+
+    it('runs a group on GPT-Live, and on our own voices when it cannot start', async () => {
+        h.live = true
+        vi.spyOn(console, 'warn').mockImplementation(() => {})
+        render(<HuddleWindow />)
+        fireEvent.click(await screen.findByRole('button', { name: 'Group' }))
+        fireEvent.click(screen.getByRole('checkbox', { name: 'Atlas' }))
+        fireEvent.click(screen.getByRole('checkbox', { name: 'Scout' }))
+        await startHuddle()
+        await waitFor(() => expect(h.liveGroup).not.toBeNull())
+        expect(h.group).toBeNull()
+        act(() => h.liveGroup!('busy'))
+        await waitFor(() => expect(h.group).toEqual(['AGENT1', 'AGENT3']))
+    })
+
+    it('says a group of more than two on GPT-Live costs more, before it starts', async () => {
+        h.live = true
+        current = { ...payload, agents: [...payload.agents, { id: 'AGENT4', name: 'Pearl', briefing: '' }] }
+        render(<HuddleWindow />)
+        fireEvent.click(await screen.findByRole('button', { name: 'Group' }))
+        fireEvent.click(screen.getByRole('checkbox', { name: 'Atlas' }))
+        fireEvent.click(screen.getByRole('checkbox', { name: 'Scout' }))
+        fireEvent.click(screen.getByRole('checkbox', { name: 'Pearl' }))
+        await startHuddle()
+        const popup = await screen.findByRole('alertdialog', { name: 'More agents cost more' })
+        expect(popup).toHaveTextContent('A huddle with 3 agents uses about 3 times the credits of one.')
+        fireEvent.click(within(popup).getByRole('button', { name: 'Cancel' }))
+        await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+        expect(h.liveGroup).toBeNull()
+        await startHuddle()
+        fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Start huddle' }))
+        await waitFor(() => expect(h.liveGroup).not.toBeNull())
+        // Said every time, until they tick it away.
+        expect(localStorage.getItem('huddle:groupCostNote')).toBeNull()
+    })
+
+    it('stops saying so once "Don’t show this again" is ticked and the huddle started', async () => {
+        h.live = true
+        current = { ...payload, agents: [...payload.agents, { id: 'AGENT4', name: 'Pearl', briefing: '' }] }
+        const pick = async () => {
+            render(<HuddleWindow />)
+            fireEvent.click(await screen.findByRole('button', { name: 'Group' }))
+            for (const name of ['Atlas', 'Scout', 'Pearl']) fireEvent.click(screen.getByRole('checkbox', { name }))
+            await startHuddle()
+        }
+        await pick()
+        const popup = await screen.findByRole('alertdialog')
+        fireEvent.click(within(popup).getByRole('checkbox', { name: 'Don’t show this again' }))
+        fireEvent.click(within(popup).getByRole('button', { name: 'Start huddle' }))
+        await waitFor(() => expect(h.liveGroup).not.toBeNull())
+        cleanup()
+        h.liveGroup = null
+        await pick()
+        await waitFor(() => expect(h.liveGroup).not.toBeNull())
+        expect(screen.queryByRole('alertdialog')).toBeNull()
     })
 
     // GPT-Live's voice (2026-12-02): picked before the call, with a default, kept per agent.

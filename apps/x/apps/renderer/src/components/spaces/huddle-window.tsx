@@ -11,6 +11,7 @@ import { Toaster, toast } from '@/components/kit/toast'
 import { Shimmer } from '@/components/ai-elements/shimmer'
 import { HuddleCall } from '@/components/spaces/huddle-call'
 import { HuddleLiveCall } from '@/components/spaces/huddle-live-call'
+import { HuddleLiveGroup } from '@/components/spaces/huddle-live-group'
 import { HuddleOrb, OrbFace } from '@/components/spaces/huddle-orb'
 import { HuddleStep, HuddleTitleBar } from '@/components/spaces/huddle-parts'
 import type { HuddleStartedItem } from '@/components/spaces/huddle-stage'
@@ -21,6 +22,8 @@ import { huddleThread, type HuddleThread } from '@/lib/huddle-thread'
 import { huddleAccent } from '@/lib/huddle-orb'
 import { cn } from '@/lib/utils'
 import { dropPrestarted, liveKey, prestartLive } from '@/lib/huddle-live-connection'
+import { Checkbox } from '@/components/kit/input'
+import { useConfirm } from '@/components/kit/use-confirm'
 import { MAX_ROOM } from '@x/spaces-client/dist/huddle-room.js'
 import { liveInstructions } from '@x/spaces-client/dist/huddle-live.js'
 import { buildGroupBriefing, huddleGroupName, huddleGroupTeam } from '@x/spaces-client/dist/huddle-briefing.js'
@@ -90,6 +93,18 @@ const MANAGER_ID = 'huddle-manager'
 // id is the call's, for its colours; each agent keeps its own.
 const GROUP_ID = 'huddle-group'
 
+// A group on GPT-Live (2026-12-23; for everyone, on the desktop and the web, since 2026-12-24, Gagan: "turn it on
+// for both now"). localStorage 'huddle:groupLive' = '0' puts this machine's groups back on the speech loop.
+const groupLiveOn = (): boolean => {
+    try { return localStorage.getItem('huddle:groupLive') !== '0' } catch { return true }
+}
+
+// "Don't show this again" on the note that more agents cost more (2026-12-23, Gagan).
+const COST_NOTE_KEY = 'huddle:groupCostNote'
+const costNoteOff = (): boolean => {
+    try { return localStorage.getItem(COST_NOTE_KEY) === 'off' } catch { return false }
+}
+
 function Huddle({ payload }: { payload: HuddleWindowPayload }) {
     const { orgId, spaceId, spaceName, manager } = payload
     const agents = useMemo(() => (manager ? [{ id: MANAGER_ID, name: manager.name, briefing: manager.briefing }, ...payload.agents] : payload.agents), [manager, payload.agents])
@@ -129,6 +144,13 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
     const liveReady = liveOffered === true
     // A group is always on our own speech loop, where each agent has its voice and they take turns (huddle-room.ts).
     const engine: Voice = liveReady && !grouped ? 'live' : 'classic'
+    // Until it fails to start once: the group then goes to the speech loop.
+    const [groupLiveFailed, setGroupLiveFailed] = useState(false)
+    const groupLive = liveReady && !groupLiveFailed && !!groupCall && groupLiveOn()
+    // Which voice a group gets and why: the two sound alike from the outside.
+    useEffect(() => {
+        if (step === 'call' && grouped) console.info(`[huddle] group of ${groupAgents.length} on ${groupLive ? 'GPT-Live' : 'the speech loop'} (turned on: ${groupLiveOn()}, offered: ${liveReady}, failed to start: ${groupLiveFailed})`)
+    }, [step, grouped, groupAgents.length, groupLive, liveReady, groupLiveFailed])
     const canGroup = voice && payload.agents.length >= 2
     const canStart = liveOffered !== null && (engine === 'live' || voice) && (!grouped || !!groupCall)
     const [voiceList, setVoiceList] = useState<VoiceList | null>(null)
@@ -227,12 +249,38 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
             setStep('wrapup')
         })()
     }
+    const { confirm, dialog: costDialog } = useConfirm()
+    const start = async () => {
+        // Each agent is a GPT-Live call of its own, billed for the whole huddle (2026-12-23, Gagan: "when the
+        // no of agents go beyond 2, we give a small warning that this could cost more", "as a pop up").
+        const n = groupAgents.length
+        if (groupLive && n > 2 && !costNoteOff()) {
+            let never = false
+            const yes = await confirm({
+                title: 'More agents cost more',
+                description: `A huddle with ${n} agents uses about ${n} times the credits of one.`,
+                children: (
+                    <label className="flex cursor-pointer items-center gap-2.5 text-sm">
+                        <Checkbox onChange={(e) => { never = e.target.checked }} />
+                        Don’t show this again
+                    </label>
+                ),
+                confirmLabel: 'Start huddle',
+            })
+            if (!yes) return
+            // Kept only once they go ahead: a cancelled start has settled nothing.
+            if (never) try { localStorage.setItem(COST_NOTE_KEY, 'off') } catch { /* private mode: asked again */ }
+        }
+        setCard(huddleThread(orgId, spaceId, { id: agent.id, name: agent.name }))
+        setStep('call')
+    }
     const openThread = (thread: { spaceId: string; rootMessageId: string }) => {
         void window.ipc.invoke('huddle:openThread', { orgId, ...thread }).catch(() => toast.error('Couldn’t open the thread'))
     }
 
     return (
         <div className="huddle-agent contents" style={huddleAccent(agent.id)}>
+        {costDialog}
         <AnimatePresence mode="wait" initial={false}>
             {step === 'start' && (
                 <HuddleStep id="start">
@@ -308,7 +356,7 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
                                 </label>
                             </div>
                         )}
-                        <Button size="xl" pill className={wide ? 'w-[300px]' : 'w-full max-w-[344px]'} onClick={() => { setCard(huddleThread(orgId, spaceId, { id: agent.id, name: agent.name })); setStep('call') }} disabled={!canStart}>
+                        <Button size="xl" pill className={wide ? 'w-[300px]' : 'w-full max-w-[344px]'} onClick={() => void start()} disabled={!canStart}>
                             Start huddle
                         </Button>
                         {!canStart && liveOffered !== null && <p className="text-sm text-muted-foreground">Voice needs a Rowboat sign-in or a Deepgram key.</p>}
@@ -318,7 +366,10 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
 
             {step === 'call' && (
                 <HuddleStep id="call">
-                    {engine === 'live'
+                    {groupLive
+                        ? <HuddleLiveGroup orgId={orgId} spaceId={spaceId} agentId={agent.id} agentName={agent.name} briefing={agent.briefing} agents={groupAgents} team={groupCall.team} keyterms={payload.keyterms} picks={picks} self={{ id: payload.selfMemberId, name: payload.self?.name ?? 'You', avatarUrl: payload.self?.avatarUrl }} warm={warm} {...(card ? { card } : {})} onHangUp={hungUp}
+                            onUnavailable={(why) => { console.warn(`[huddle] group on GPT-Live didn't start, on the speech loop instead: ${why}`); setGroupLiveFailed(true) }} endRef={endCallRef} />
+                        : engine === 'live'
                         ? <HuddleLiveCall orgId={orgId} spaceId={spaceId} agentId={agent.id} agentName={agent.name} briefing={agent.briefing} keyterms={payload.keyterms} {...(team ? { team } : {})} warm={warm} {...(card ? { card } : {})} {...(liveVoice ? { voice: liveVoice } : {})} onHangUp={hungUp} endRef={endCallRef} />
                         : <HuddleCall orgId={orgId} spaceId={spaceId} agentId={agent.id} agentName={agent.name} briefing={agent.briefing} keyterms={payload.keyterms} {...(team ? { team } : {})} {...(groupCall ? { group: true, self: { id: payload.selfMemberId, name: payload.self?.name ?? 'You', avatarUrl: payload.self?.avatarUrl } } : {})} warm={warm} {...(card ? { card } : {})} onHangUp={hungUp} endRef={endCallRef} />}
                 </HuddleStep>

@@ -63,6 +63,25 @@ export class Imports {
       kind: 'space_added', spaceId: joined.spaceId, spaceKind: 'shared', by: ctx.memberId, at: joined.joinedAt,
     });
   }
+  /**
+   * A member connected their Slack identity (spec §13 Slack identity linking,
+   * amended 2026-12-10): that Slack user's history in every space imported
+   * from the workspace is theirs, with no suggestion to review, since they
+   * proved the account is theirs. A sender an admin already linked, to them or
+   * to anyone else, is left as it is. Membership follows the channel's list.
+   */
+  async linkConnected(memberId: string, workspace: string, userId: string): Promise<void> {
+    if (this.k.readOnly) return;
+    const ctx: ActorCtx = { memberId };
+    for (const spaceId of await this.k.store.listSlackImportSpaces(workspace)) {
+      const joined = await this.k.locked(spaceId, async () => {
+        if (await this.k.store.getSlackProfileLink(spaceId, workspace, userId)) return undefined;
+        const onRoster = await this.k.store.onSlackRoster(spaceId, workspace, userId);
+        return this.setLink(ctx, spaceId, workspace, userId, memberId, onRoster);
+      });
+      this.publishJoined(ctx, joined);
+    }
+  }
   async linkProfile(ctx: ActorCtx, spaceId: string, messageId: string, memberId: string | null) {
     this.k.guardWrite();
     const { profile, joined } = await this.k.lockedAs(ctx, spaceId, async () => {
