@@ -91,3 +91,38 @@ export function useRailSessions(orgId: string) {
     const sessions = sessionsOf(useMyThreads(orgId).threads)
     return splitMuted(orgId, sessions, useSessionMutes(orgId))
 }
+
+// The Sessions tab is opt-in (2026-12-24, "my sessions" in rowboat, Arjun:
+// "a toggle in the settings to enable the sessions in sidebar and this is
+// not on by default"). One switch on this device, for every org: Settings →
+// Sidebar on the desktop, the account menu on the web. Off, the rail's
+// section is Spaces as it was.
+const TAB_KEY = 'spaces:sessions-tab'
+const tabListeners = new Set<() => void>()
+let tabOn: boolean | undefined
+
+export function sessionsTabEnabled(): boolean {
+    if (tabOn === undefined) {
+        try { tabOn = window.localStorage.getItem(TAB_KEY) === '1' } catch { tabOn = false }
+    }
+    return tabOn
+}
+
+export function setSessionsTabEnabled(next: boolean): void {
+    tabOn = next
+    try {
+        if (next) window.localStorage.setItem(TAB_KEY, '1')
+        else window.localStorage.removeItem(TAB_KEY)
+    } catch { /* Storage unavailable: the switch holds for this visit. */ }
+    for (const l of tabListeners) l()
+}
+
+export function useSessionsTabEnabled(): boolean {
+    return useSyncExternalStore(
+        (l) => {
+            tabListeners.add(l)
+            return () => tabListeners.delete(l)
+        },
+        sessionsTabEnabled,
+    )
+}

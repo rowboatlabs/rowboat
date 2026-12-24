@@ -30,7 +30,7 @@ import { toast } from '@/components/kit/toast'
 import { hasUnread, unreadThreadCount, useMyThreads } from '@/lib/spaces-my-threads'
 import { NewSpaceDialog } from '@/components/spaces/new-space-dialog'
 import { RailSessions } from '@/components/spaces/rail-sessions'
-import { useRailSessions } from '@/lib/spaces-session-mute'
+import { useRailSessions, useSessionsTabEnabled } from '@/lib/spaces-session-mute'
 import { useThreadsPreference } from '@/hooks/use-threads-view-memory'
 
 
@@ -322,7 +322,10 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
             </SidebarMenuButton>
         </SidebarMenuItem>
     )
-    const [railTab, setRailTab] = useThreadsPreference<'channels' | 'sessions'>(`spaces:rail-tab:${org.id}`, (raw) => (raw === 'sessions' ? 'sessions' : 'channels'))
+    const sessionsTab = useSessionsTabEnabled()
+    const [savedRailTab, setRailTab] = useThreadsPreference<'channels' | 'sessions'>(`spaces:rail-tab:${org.id}`, (raw) => (raw === 'sessions' ? 'sessions' : 'channels'))
+    // Off in settings (2026-12-24): Channels only, under its old heading.
+    const railTab = sessionsTab ? savedRailTab : 'channels'
     const railSessions = useRailSessions(org.id).shown
     const sessionsUnread = railSessions.filter((t) => hasUnread(org.id, t)).length
     const navRows = !!(onOpenActivity || onOpenAgents || needsSignIn || org.error)
@@ -367,7 +370,8 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
             <section aria-label="Spaces" className="spaces-sec mt-3.5">
                 {/* Channels | Sessions (2026-12-23, "my sessions" in rowboat, Arjun): the section's heading is its two tabs;
                     Browse belongs to Channels. Kept per org on this device. */}
-                <div className="flex items-center gap-0.5">
+                {!sessionsTab && sectionHead('Spaces', onOpenBrowse && !selfIsGuest ? { label: 'Browse spaces', text: 'Browse', onClick: () => onOpenBrowse(org.id), always: true } : undefined)}
+                {sessionsTab && <div className="flex items-center gap-0.5">
                     <Tabs value={railTab} onValueChange={(v) => setRailTab(v as typeof railTab)} className="min-w-0 flex-1">
                         <TabsList size="sm" aria-label="Show in the sidebar" className="h-6.5 gap-3 overflow-visible border-b-0 pl-1.5 pr-1">
                             {(['channels', 'sessions'] as const).map((tab) => (
@@ -381,7 +385,7 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
                     </Tabs>
                     {railTab === 'channels' && onOpenBrowse && !selfIsGuest && <TextButton variant="muted" onClick={() => onOpenBrowse(org.id)} aria-label="Browse spaces" tooltip="Browse spaces" data-always
                         className="spaces-sec-add mr-1.5 shrink-0 text-xs">Browse</TextButton>}
-                </div>
+                </div>}
                 {railTab === 'sessions' && onOpenThread && <RailSessions org={org} selectedThreadId={selectedThreadId} onOpenThread={onOpenThread} />}
                 {railTab === 'channels' && <>
                 <SidebarMenu className="mt-0.5 gap-0.5">
