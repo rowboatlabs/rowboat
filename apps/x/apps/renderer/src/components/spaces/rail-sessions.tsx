@@ -106,7 +106,7 @@ function SessionRow({ org, t, on, dim = false, onOpen, onOpenChannel, mute }: {
                         <span className="min-w-0 truncate text-xs text-muted-foreground">{where}</span>
                         {people.length > 0 && <span aria-label={`With ${people.map(nameOf).join(', ')}`} title={people.map(nameOf).join(', ')}
                             className="flex shrink-0 items-center -space-x-1">
-                            {people.slice(0, 3).map((id) => <MemberAvatar key={id} id={id} name={nameOf(id)} size="sm" className="size-4 text-[7px] ring-1 ring-sidebar" />)}
+                            {people.slice(0, 3).map((id) => <MemberAvatar key={id} id={id} name={nameOf(id)} size="sm" className="size-4 text-2xs ring-1 ring-sidebar" />)}
                             {people.length > 3 && <span className="pl-1.5 text-2xs text-muted-foreground">+{people.length - 3}</span>}
                         </span>}
                         <span className="flex-1" />
