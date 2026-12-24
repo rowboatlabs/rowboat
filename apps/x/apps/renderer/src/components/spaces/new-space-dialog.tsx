@@ -251,7 +251,7 @@ function AddPeopleStep({ org, space, selfIsAdmin, onDone }: {
                     <MemberAvatar orgId={org.id} avatarUrl={channelAgent.avatarUrl} id={channelAgent.id} name={channelAgent.displayName} size="md" agent agentKind={channelAgent.agentKind} />
                     <span className="flex min-w-0 flex-col">
                         <span className="truncate text-base">{channelAgent.displayName}</span>
-                        <span className="text-sm text-muted-foreground">Channel agent · {space.autonomous && space.dri === space.agentId ? 'proactive' : 'answers when mentioned'}</span>
+                        <span className="text-sm text-muted-foreground">Channel agent · {space.autonomous && space.dri === space.agentId ? 'runs the space' : 'answers when mentioned'}</span>
                     </span>
                     <span className="flex-1" />
                     <span className="flex shrink-0 items-center gap-1 text-sm text-muted-foreground"><Check aria-hidden className="size-3.5" />Already here</span>

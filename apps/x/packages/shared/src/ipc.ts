@@ -4191,7 +4191,8 @@ export const ipcSchemas = {
   // admin turns it on or off; Harbor runs it.
   'spaces:setSpaceAgent': {
     // `homeOnly` (2026-12-19): who may ask the agent outside its own space (harbor Space.agentHomeOnly).
-    req: z.object({ orgId: z.string(), spaceId: z.string(), enabled: z.boolean(), name: z.string().optional(), homeOnly: z.boolean().optional() }),
+    // `proactive` (2026-12-24): whether it looks in after something is said (harbor Space.agentProactive).
+    req: z.object({ orgId: z.string(), spaceId: z.string(), enabled: z.boolean(), name: z.string().optional(), homeOnly: z.boolean().optional(), proactive: z.boolean().optional() }),
     res: z.object({ space: z.custom<SpacesTypes.Space>() }),
   },
   // The space graph (2026-11-12, harbor spec §8 Space graph): an admin turns

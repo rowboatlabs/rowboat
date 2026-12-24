@@ -159,7 +159,7 @@ export class HarborService {
     /** Absent = no notifications on this org (notify.ts: frames + push). */
     notifier?: Notifier,
     /** Test knob: how long an agent may be away before it is announced offline (default 15s). */
-    options: { presenceGraceMs?: number; linkPreviews?: LinkPreviews } = {},
+    options: { presenceGraceMs?: number; linkPreviews?: LinkPreviews; checkInAfterMs?: number } = {},
   ) {
     this.k = new Kernel(store, hub, org);
     this.imports = new Imports(this.k);
@@ -185,7 +185,8 @@ export class HarborService {
     this.graph = new Graph(this.k);
     this.connections = new Connections(this.k, this.spaces, this.feed, this.invocations);
     this.slack = new Slack(this.k, this.spaces, this.feed, this.imports, this.assets);
-    this.spaceAgents = new SpaceAgents(this.k, this.spaces, this.feed, this.reporting);
+    this.spaceAgents = new SpaceAgents(this.k, this.spaces, this.feed, this.reporting, options.checkInAfterMs !== undefined ? { checkInAfterMs: options.checkInAfterMs } : {});
+    this.feed.attachCheckIns(this.spaceAgents);
     this.orgModelKeys = new OrgModelKeys(this.k);
   }
 

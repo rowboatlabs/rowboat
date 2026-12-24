@@ -1,4 +1,4 @@
-import { BUILT_IN_CONNECTION, SPACE_AGENT_KIND, aloneWithSpaceAgent, defaultSpaceAgentName, mentionToken, type AgentCredential, type Member, type Routes, type Space } from '@rowboat/spaces-protocol';
+import { BUILT_IN_CONNECTION, SPACE_AGENT_KIND, aloneWithSpaceAgent, defaultSpaceAgentName, mentionToken, type AgentCredential, type Member, type Message, type Routes, type Space } from '@rowboat/spaces-protocol';
 import type { z } from 'zod';
 import type { BillingAccounts } from '../billing.js';
 import { HarborError } from '../errors.js';
@@ -22,6 +22,14 @@ import type { Spaces } from './spaces.js';
 // names its own model (HARBOR_SPACE_AGENT_MODEL_URL), that deployment's key,
 // which is never stored per agent.
 
+/**
+ * How long after something is said a proactive space's agent looks (Arjun,
+ * 2026-12-24: "every 15 minutes when there is any activity in the channel").
+ * Counted from the first new message, not on the clock, so a burst is read
+ * once, after it has settled.
+ */
+export const CHECK_IN_AFTER_MS = 15 * 60_000;
+
 export type SetSpaceAgentInput = z.infer<Routes['setSpaceAgent']['request']>;
 
 /** What the switch needs from outside the core (runtime.ts). */
@@ -44,7 +52,28 @@ export class SpaceAgents {
     private readonly spaces: Spaces,
     private readonly feed: Feed,
     private readonly reporting: Reporting,
+    /** Test knob: the wait before a check-in, in place of the quarter hour. */
+    private readonly options: { checkInAfterMs?: number } = {},
   ) {}
+
+  /**
+   * Something was said in a space, inside that message's transaction
+   * (Feed.postWithin): where the space's own agent is proactive
+   * (Space.agentProactive, off by default), it is owed a look, a quarter of
+   * an hour on. The store keeps a time already owed. The agent's own posts
+   * make nothing due, or it would wake itself. What carries the look out is
+   * connectors/space-agent/check-ins.ts.
+   */
+  async said(space: Space, message: Message): Promise<void> {
+    if (!space.agentId || !space.agentProactive || space.archived || space.agentId === message.author.memberId) return;
+    const at = Date.parse(message.postedAt);
+    await this.k.store.noteCheckInActivity({
+      spaceId: space.id,
+      offset: message.offset,
+      dueAt: new Date(at + (this.options.checkInAfterMs ?? CHECK_IN_AFTER_MS)).toISOString(),
+      at: message.postedAt,
+    });
+  }
 
   attach(deps: SpaceAgentDeps): void {
     this.deps = deps;
@@ -63,7 +92,8 @@ export class SpaceAgents {
     const by = this.k.attributionOf(ctx, input);
     if (!input.enabled) return this.turnOff(ctx, space, by);
     const on = await this.turnOn(ctx, space, by, input);
-    return input.homeOnly === undefined ? on : this.setHomeOnly(ctx, on, input.homeOnly, by);
+    const homed = input.homeOnly === undefined ? on : await this.setHomeOnly(ctx, on, input.homeOnly, by);
+    return input.proactive === undefined ? homed : this.setProactive(ctx, homed, input.proactive, by);
   }
 
   /**
@@ -88,6 +118,24 @@ export class SpaceAgents {
       if (!current.agentId || (current.agentHomeOnly === true) === homeOnly) return current;
       const { agentHomeOnly: _was, ...rest } = current;
       const next: Space = homeOnly ? { ...rest, agentHomeOnly: true } : rest;
+      await this.k.store.putSpace(next);
+      await this.k.appendNext(space.id, this.k.now(), { type: 'space_agent_changed', space: next, by });
+      return next;
+    });
+  }
+
+  /**
+   * Whether the agent looks in on its space after something is said (2026-12-24, Space.agentProactive; spec §8 The space agent):
+   * the same admin's call as the switch, since each look bills to whoever turned the agent on. Unchanged is a no-op
+   * with no event. Turning it on makes nothing due: the next thing said does (`said`).
+   */
+  private async setProactive(ctx: ActorCtx, space: Space, proactive: boolean, by: ReturnType<Kernel['attributionOf']>): Promise<Space> {
+    if (!space.agentId || (space.agentProactive === true) === proactive) return space;
+    return this.k.lockedAs(ctx, space.id, async () => {
+      const current = (await this.k.store.getSpace(space.id)) ?? space;
+      if (!current.agentId || (current.agentProactive === true) === proactive) return current;
+      const { agentProactive: _was, ...rest } = current;
+      const next: Space = proactive ? { ...rest, agentProactive: true } : rest;
       await this.k.store.putSpace(next);
       await this.k.appendNext(space.id, this.k.now(), { type: 'space_agent_changed', space: next, by });
       return next;
@@ -168,7 +216,7 @@ export class SpaceAgents {
     const updated = await this.k.lockedAs(ctx, space.id, async () => {
       const current = (await this.k.store.getSpace(space.id)) ?? space;
       if (!current.agentId) return current;
-      const { agentId: _gone, agentHomeOnly: _only, ...rest } = current;
+      const { agentId: _gone, agentHomeOnly: _only, agentProactive: _looks, ...rest } = current;
       const next: Space = rest;
       await this.k.store.putSpace(next);
       await this.k.appendNext(space.id, this.k.now(), { type: 'space_agent_changed', space: next, by });

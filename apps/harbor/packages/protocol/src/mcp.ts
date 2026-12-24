@@ -256,8 +256,11 @@ export const setSpaceAgent = tool({
     'whoever turned it on. `name` names it when turning it on (default: the space\'s name plus "agent"). ' +
     'Turning it off deletes that agent. `homeOnly`, with enabled true, says who may ask it in a space that is not its ' +
     'own: true for only its owner, this space\'s members and the agent it reports to; false for anyone there. ' +
+    '`proactive`, with enabled true, says whether it looks in on the space on its own: true and, fifteen minutes after ' +
+    'something new is said there, it reads it and does what it finds needs doing, often nothing; ' +
+    'false (the default) and it works only when asked. ' +
     'Only when your person asked for it.',
-  input: z.object({ spaceId: SpaceId, enabled: z.boolean(), name: z.string().max(128).optional(), homeOnly: z.boolean().optional() }),
+  input: z.object({ spaceId: SpaceId, enabled: z.boolean(), name: z.string().max(128).optional(), homeOnly: z.boolean().optional(), proactive: z.boolean().optional() }),
   output: z.object({ space: Space }),
 });
 

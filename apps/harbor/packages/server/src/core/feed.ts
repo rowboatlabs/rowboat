@@ -113,6 +113,11 @@ export interface PostOptions {
   slack?: { source: SlackSource; author?: NonNullable<Attribution['slack']> };
 }
 
+/** What a posted message owes the space's agent (core/space-agent.ts `said`), inside the message's transaction. */
+export interface CheckInHook {
+  said(space: Space, message: Message): Promise<void>;
+}
+
 /** What a mirrored space's posts are handed to (core/slack.ts): queued in the post's transaction, sent after it commits. */
 export interface MirrorHook {
   /** Queues the message for its space's Slack channel when the space mirrors one; true if queued. */
@@ -180,6 +185,12 @@ export class Feed {
   ) {}
 
   private mirror: MirrorHook | undefined;
+  private checkIns: CheckInHook | undefined;
+
+  /** Check-ins (spec §8 The space agent, 2026-12-24): what is said in a proactive space makes its agent's next look due. */
+  attachCheckIns(hook: CheckInHook): void {
+    this.checkIns = hook;
+  }
 
   /** Slack channels (spec §8 Slack channels, 2026-12-10): a mirrored space's posts are queued for Slack. */
   attachMirror(hook: MirrorHook): void {
@@ -551,6 +562,8 @@ export class Feed {
       } else if (this.mirror && (await this.mirror.queue(space, message))) batch.mirrored = true;
       if (opts.quiet) return { message, invocations: [] };
       batch.posted.push(message);
+      // In the message's own transaction, so what is said is never missed by the look it is owed (core/space-agent.ts).
+      await this.checkIns?.said(space, message);
       // What arrives from Slack addresses no one (spec §8 Slack channels): it notifies as any message does, and wakes
       // no agent, even one a person was talking to in that thread or an autonomous space's DRI (Ramnique's review, 2026-12-10).
       if (opts.slack) return { message, invocations: [] };

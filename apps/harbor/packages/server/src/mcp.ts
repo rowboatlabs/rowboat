@@ -271,8 +271,8 @@ async function dispatch(
       return { space: await service.renameSpace(ctx, a.spaceId, { name: a.name, ...attribution }) };
     }
     case 'set_space_agent': {
-      const a = args as { spaceId: string; enabled: boolean; name?: string; homeOnly?: boolean };
-      return { space: await service.setSpaceAgent(ctx, a.spaceId, { enabled: a.enabled, ...(a.name !== undefined ? { name: a.name } : {}), ...(a.homeOnly !== undefined ? { homeOnly: a.homeOnly } : {}), ...attribution }) };
+      const a = args as { spaceId: string; enabled: boolean; name?: string; homeOnly?: boolean; proactive?: boolean };
+      return { space: await service.setSpaceAgent(ctx, a.spaceId, { enabled: a.enabled, ...(a.name !== undefined ? { name: a.name } : {}), ...(a.homeOnly !== undefined ? { homeOnly: a.homeOnly } : {}), ...(a.proactive !== undefined ? { proactive: a.proactive } : {}), ...attribution }) };
     }
     case 'set_space_graph': {
       const a = args as { spaceId: string; enabled: boolean };
