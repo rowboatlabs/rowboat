@@ -48,10 +48,6 @@
 /* A match in a hit: the wash the stream gives your own mentions. */
 .search-hit-mark { border-radius: var(--radius-xs); padding: 0 1px; background: var(--stream-you-wash); color: inherit; font-weight: 500; }
 
-/* The members face pile: each face ringed in the header's background, overlapping. */
-.spaces-facepile > * { box-shadow: 0 0 0 2px var(--background); }
-.spaces-facepile > * + * { margin-left: -6px; }
-
 /* "Show sidebar" fades in when the rail is tucked away (2026-10-22). */
 @keyframes spaces-rail-reveal-in {
   from { opacity: 0; transform: translateX(-4px); }
