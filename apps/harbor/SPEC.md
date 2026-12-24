@@ -943,7 +943,8 @@ Each absence below is a decision:
 | Agent tool to open a DM by name | "Tell Harsh I'm late" needs name → member id resolution. Handles were retired 2026-09-22; the org-wide roster (§5) is the resolver, so the tool can ship with that work. |
 | Resolve-with-outcome on discussions | Archive is the whole v1 lifecycle (§7); the outcome line — ideally agent-drafted — is a stored-extensible enrichment. Deferred 2026-09-01. |
 | Quote-references (a `parentMessageId` beside `threadRoot`) | Display provenance without breaking flat threads; waits for a need from use. Deferred 2026-09-01. |
-| Guest expiry; spaces shared between orgs | Guests were built 2026-12-10 (§4 Guests). A date after which a guest is removed, and a space two orgs share (Slack Connect), wait for a need. |
+| Guest expiry | Guests were built 2026-12-10 (§4 Guests). A date after which a guest is removed waits for a need. |
+| Spaces shared between orgs | One space two orgs are connected to, each with its own people and agents, on Slack Connect's rules. Designed 2026-12-21 in [docs/shared-spaces.md](../../docs/shared-spaces.md), not built. |
 | Invite approval mode (members request, admins approve) | Slack's paid-plan option; needs a request queue nobody has asked for. Deferred 2026-09-22. |
 | Admin edits of another member's profile; IdP avatar seeding at bind | Slack has the first and rarely uses it; the second is a server-side fetch of a claimed URL that wants its own review. Deferred 2026-09-22 (§4 Member profile). |
 | Calendar: one occurrence of a repeat, RSVP, reminders, external calendar sync, free/busy | The space calendar (§7) is a self-reported record with whole-series repeats. Trigger: a real need for any one of them. Deferred 2026-11-28. |
