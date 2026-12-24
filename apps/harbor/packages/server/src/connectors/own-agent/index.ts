@@ -11,7 +11,8 @@ import { ownKeyModels, type SpaceAgentModels, type WebSearchRequest } from '../s
 import { requestMessage } from '../space-agent/prompt.js';
 import { spaceAgentTools } from '../space-agent/tools.js';
 import { failureLine, runHostedTurn } from '../space-agent/turn.js';
-import { ownAgentPrompt } from './prompt.js';
+import type { LookInput, LookOutcome } from './looks.js';
+import { LOOK_MESSAGES_MAX, lookMessage, ownAgentPrompt } from './prompt.js';
 
 // People's own agents, run by Harbor (spec §8 Your Rowboat on the server,
 // 2026-12-24, "Home" in rowboat; Arjun: "it's essentially a proxy for me ...
@@ -167,18 +168,15 @@ export class OwnAgents implements OwnAgentRunner {
     const trigger = await this.quietly(() => service.getMessage(ctx, spaceId, invocation.trigger.messageId), undefined);
     const context = await this.unheard(ctx, invocation, trigger, record.deliveredOffset);
 
-    // The org's own key (2026-12-20, core/model-key.ts), read as the turn starts: with one, the model calls are the
-    // org's, as its space agents' are, and no key is minted for the person.
-    const orgModel = await service.orgModelForTurn();
-    const own = orgModel ? ownKeyModels({ baseUrl: orgModel.baseUrl, apiKey: orgModel.key, model: orgModel.model }) : undefined;
-    let credential: string | undefined;
+    let funds: Awaited<ReturnType<OwnAgents['funding']>>;
     try {
-      credential = own ? await this.kept(person.id) : await this.credential(person);
+      funds = await this.funding(person);
     } catch (err) {
       return this.fail(invocation, err instanceof HarborError ? err.message : `I could not run: ${(err as Error).message}`);
     }
-    // Web search is the backend's, on the person's gateway key (2026-12-17): offered where there is one to bill.
-    const search = credential !== undefined || !this.deps.billing ? this.deps.models.search?.bind(this.deps.models) : undefined;
+    const { own, credential, search } = funds;
+    // In their Home (2026-12-24), where everything they type reaches it.
+    const home = person.home === true && space.kind === 'direct' && space.participants?.length === 1;
 
     let lastActivity = 0;
     const activity = (line: string) => {
@@ -191,7 +189,7 @@ export class OwnAgents implements OwnAgentRunner {
       store,
       spaceId,
       agentId: person.id,
-      systemPrompt: ownAgentPrompt({ person, space, orgName: service.org.name, members, webSearch: search !== undefined, ...(askedBy ? { askedBy } : {}) }),
+      systemPrompt: ownAgentPrompt({ person, space, orgName: service.org.name, members, webSearch: search !== undefined, ...(askedBy ? { askedBy } : {}), ...(home ? { home } : {}) }),
       model: { descriptor: own?.descriptor ?? this.deps.models.descriptor, registry: own?.registry ?? this.deps.models.registry(credential) },
       tools: (repo) => spaceAgentTools({
         env: { agent: person, ctx, service, orgUrl: this.deps.orgUrl() },
@@ -226,6 +224,92 @@ export class OwnAgents implements OwnAgentRunner {
     if (outcome.status === 'failed') return this.fail(invocation, failureLine(outcome.error, outcome.code, own !== undefined).replace('the Rowboat account this agent bills to', 'your Rowboat account'));
     // Suspended: no tool of this agent waits on a person inside the loop, so this is not expected.
     return this.fail(invocation, 'I stopped waiting on something I cannot ask for here. Ask me again.');
+  }
+
+  /**
+   * A look across its person's spaces (looks.ts, 2026-12-24): a turn nobody
+   * asked for, with no invocation, kept with their Home. It is handed what
+   * was said in the stretch by anyone but its person, the newest of it, and
+   * runs only when there is something: a look that finds nothing new costs
+   * no model call.
+   */
+  async look(memberId: string, input: LookInput, signal: AbortSignal): Promise<LookOutcome> {
+    if (this.stopped) return { status: 'cancelled' };
+    const { store, service } = this.deps;
+    const person = await store.getMember(memberId);
+    // Its person turned Home off, or left: what was said is not kept for a later look.
+    if (!person || person.kind !== 'human' || !person.home || person.removedAt || person.deactivatedAt) return { status: 'nothing' };
+    const ctx: ActorCtx = { memberId, ownAgent: true };
+    // Home is their notes to self, made now if they never opened it.
+    const home = (await service.openDirect(ctx, memberId)).space;
+    const spaces = (await service.listSpaces(ctx, { includeDirect: true })).filter((s) => s.id !== home.id && !s.archived);
+    const found = await store.listMessagesSaidSince({ spaceIds: spaces.map((s) => s.id), after: input.since, upTo: input.upTo, exceptAuthor: memberId, limit: LOOK_MESSAGES_MAX + 1 });
+    if (found.length === 0) return { status: 'nothing' };
+    const fresh = found.slice(0, LOOK_MESSAGES_MAX).reverse();
+    const bySpace = spaces
+      .map((space) => ({ space, messages: fresh.filter((m) => m.spaceId === space.id) }))
+      .filter((s) => s.messages.length > 0);
+
+    let funds: Awaited<ReturnType<OwnAgents['funding']>>;
+    try {
+      funds = await this.funding(person);
+    } catch (err) {
+      return { status: 'failed', error: (err as Error).message };
+    }
+    const { own, credential, search } = funds;
+    const names = new Map((await service.listOrgMembers(ctx)).map((m) => [m.id, m.displayName]));
+
+    const abort = new AbortController();
+    const stop = () => abort.abort();
+    signal.addEventListener('abort', stop, { once: true });
+    let settle!: () => void;
+    const key = `look:${memberId}:${this.ids()}`;
+    this.running.set(key, { done: new Promise<void>((resolve) => (settle = resolve)), abort });
+    try {
+      const { turnId, outcome } = await runHostedTurn({
+        store,
+        spaceId: home.id,
+        agentId: person.id,
+        systemPrompt: ownAgentPrompt({ person, space: home, orgName: service.org.name, members: [person], webSearch: search !== undefined, home: true }),
+        model: { descriptor: own?.descriptor ?? this.deps.models.descriptor, registry: own?.registry ?? this.deps.models.registry(credential) },
+        tools: (repo) => spaceAgentTools({
+          env: { agent: person, ctx, service, orgUrl: this.deps.orgUrl() },
+          asPerson: { ctx },
+          spaceId: home.id,
+          turnRepo: repo,
+          ...(search ? { search: (request: WebSearchRequest, halt: AbortSignal) => search(credential, request, halt) } : {}),
+          ...(this.deps.pollMs !== undefined ? { pollMs: this.deps.pollMs } : {}),
+          activity: () => {},
+        }),
+        input: lookMessage({ person, home, spaces: bySpace, more: found.length > LOOK_MESSAGES_MAX, names, orgAddress: service.org.address, now: new Date().toISOString() }),
+        nextId: () => this.ids(),
+        signal: abort.signal,
+        log: (message, detail) => this.log(message, detail),
+      });
+      if (outcome.status === 'completed') return { status: 'completed', turnId };
+      if (outcome.status === 'cancelled') return signal.aborted ? { status: 'failed', turnId, error: 'the look took longer than it may' } : { status: 'cancelled', turnId };
+      if (outcome.status === 'failed') return { status: 'failed', turnId, error: failureLine(outcome.error, outcome.code, own !== undefined) };
+      return { status: 'failed', turnId, error: 'the look stopped waiting on something it cannot ask for' };
+    } finally {
+      signal.removeEventListener('abort', stop);
+      this.running.delete(key);
+      settle();
+    }
+  }
+
+  /**
+   * What a turn for this person runs on and who pays (the header above): the
+   * org's own model where it has one (2026-12-20, core/model-key.ts), read as
+   * the turn starts, with no key minted for the person; else their gateway
+   * key. Throws a HarborError saying why when there is no way to pay.
+   */
+  private async funding(person: Member): Promise<{ own?: ReturnType<typeof ownKeyModels>; credential?: string; search?: NonNullable<SpaceAgentModels['search']> }> {
+    const orgModel = await this.deps.service.orgModelForTurn();
+    const own = orgModel ? ownKeyModels({ baseUrl: orgModel.baseUrl, apiKey: orgModel.key, model: orgModel.model }) : undefined;
+    const credential = own ? await this.kept(person.id) : await this.credential(person);
+    // Web search is the backend's, on the person's gateway key (2026-12-17): offered where there is one to bill.
+    const search = credential !== undefined || !this.deps.billing ? this.deps.models.search?.bind(this.deps.models) : undefined;
+    return { ...(own ? { own } : {}), ...(credential !== undefined ? { credential } : {}), ...(search ? { search } : {}) };
   }
 
   /** The person's gateway key if one was ever minted, unsealed for one call. */

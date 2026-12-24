@@ -4625,9 +4625,10 @@ export const ipcSchemas = {
     req: z.object({ orgId: z.string(), displayName: z.string().max(128).optional(), title: z.string().max(128).optional(), availability: Availability.optional() }),
     res: z.object({ member: z.custom<SpacesTypes.Member>() }),
   },
-  // Whether your own agent on the server answers when someone mentions you (2026-12-24, harbor spec §8 Your Rowboat on the server).
+  // What your own agent on the server does without being asked (2026-12-24, harbor spec §8 Your Rowboat on the server):
+  // answers when someone mentions you, and keeps your Home. A switch left out stays as it is.
   'spaces:setOwnAgent': {
-    req: z.object({ orgId: z.string(), answersMentions: z.boolean() }),
+    req: z.object({ orgId: z.string(), answersMentions: z.boolean().optional(), home: z.boolean().optional() }),
     res: z.object({ member: z.custom<SpacesTypes.Member>() }),
   },
   'spaces:setAvatar': {

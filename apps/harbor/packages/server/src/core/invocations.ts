@@ -73,6 +73,12 @@ export function applicableDefaults(capabilities: ConnectorCapabilities, defaults
   return fit;
 }
 
+/** How long after something is said a person's own agent looks across their spaces (2026-12-24): the space agent's quarter hour. */
+const LOOK_AFTER_MS = 15 * 60_000;
+
+/** A person's notes-to-self space, which is their Home when they turn that on (2026-12-24). */
+const isOwnSpace = (space: Space, memberId: string) => space.kind === 'direct' && space.participants?.length === 1 && space.participants[0] === memberId;
+
 /** Frames to send once the lock — the transaction — has returned. */
 export type InvocationOutbox = Array<
   // `ownAgent`: the work is a person's own agent's (2026-12-24), so the frame goes to Harbor's runner and never to that person's connections.
@@ -111,11 +117,16 @@ export class Invocations {
   private checking: Promise<void> | undefined;
 
   private ownAgents: OwnAgentRunner | undefined;
+  private lookAfterMs = LOOK_AFTER_MS;
+  private openHome: ((ctx: ActorCtx) => Promise<unknown>) | undefined;
 
   constructor(private readonly k: Kernel) {}
 
-  attachOwnAgents(runner: OwnAgentRunner): void {
+  /** `openHome` opens a person's notes to self, which is Spaces' to do: the facade passes it in. */
+  attachOwnAgents(runner: OwnAgentRunner, options: { lookAfterMs?: number; openHome?: (ctx: ActorCtx) => Promise<unknown> } = {}): void {
     this.ownAgents = runner;
+    if (options.lookAfterMs !== undefined) this.lookAfterMs = options.lookAfterMs;
+    this.openHome = options.openHome;
   }
 
   /** Whether this server runs a person's own agent (the `me` route tells clients, so they offer its address only then). */
@@ -252,6 +263,9 @@ export class Invocations {
    *
    * - The author's own, addressed with `[@rowboat](#rowboat-server)` (Arjun:
    *   "when I say @Rowboat, then my personal agent gets invoked").
+   * - The author's own, for anything they type in their Home: their
+   *   notes-to-self space, once they turned Home on (`Member.home`). It is the
+   *   only other party there, so nothing needs addressing.
    * - The own agent of each person the message mentions who turned on
    *   answering mentions (`Member.answersMentions`; Arjun: "when other
    *   people mention me, then I can ask it to automatically be invoked on
@@ -270,8 +284,9 @@ export class Invocations {
   private async ownAgentsAsked(ctx: ActorCtx, space: Space, message: Message, depth: number, out: InvocationOutbox): Promise<Invocation[]> {
     if (!this.ownAgents || ctx.agent || ctx.ownAgent || message.author.actingMode !== 'direct') return [];
     const authorId = message.author.memberId;
-    if ((await this.k.store.getMember(authorId))?.kind !== 'human') return [];
-    const people: string[] = addressesServerRowboat(message.body) ? [authorId] : [];
+    const author = await this.k.store.getMember(authorId);
+    if (author?.kind !== 'human') return [];
+    const people: string[] = addressesServerRowboat(message.body) || (author.home === true && isOwnSpace(space, authorId)) ? [authorId] : [];
     for (const id of message.mentions) {
       if (id === authorId) continue;
       const person = await this.k.store.getMember(id);
@@ -305,27 +320,56 @@ export class Invocations {
   }
 
   /**
-   * A person's switch for their own agent on the server (2026-12-24): whether
-   * it answers a message that mentions them. Off for everyone until they turn
-   * it on. Refused where this server runs no such agent, and where a turn for
-   * them could not be paid for, so the switch never stands for mentions that
-   * would each fail in front of whoever asked.
+   * A person's switches for their own agent on the server (2026-12-24):
+   * whether it answers a message that mentions them, and whether they have a
+   * Home. Both off for everyone until they turn them on. Refused where this
+   * server runs no such agent, and where a turn for them could not be paid
+   * for, so a switch never stands for turns that would each fail.
    */
-  async setOwnAgent(ctx: ActorCtx, input: { answersMentions: boolean }): Promise<Member> {
+  async setOwnAgent(ctx: ActorCtx, input: { answersMentions?: boolean; home?: boolean }): Promise<Member> {
     const member = await this.k.store.getMember(ctx.memberId);
     if (!member) throw new HarborError('not_a_member', 'not a member of this org');
     enforce(canSetOwnAgent(ctx, member));
     if (!this.ownAgents) throw new HarborError('invalid_request', 'this server does not run your Rowboat');
-    if ((member.answersMentions === true) === input.answersMentions) return member; // idempotent no-op: no write
+    const answers = input.answersMentions !== undefined && input.answersMentions !== (member.answersMentions === true) ? input.answersMentions : undefined;
+    const home = input.home !== undefined && input.home !== (member.home === true) ? input.home : undefined;
+    if (answers === undefined && home === undefined) return member; // idempotent no-op: no write
     this.k.guardWrite();
-    if (input.answersMentions) {
+    if (answers || home) {
       const reason = await this.ownAgents.unpayable(member);
       if (reason) throw new HarborError('invalid_request', reason);
     }
-    await this.k.store.setMemberAnswersMentions(member.id, input.answersMentions);
+    // Home is their notes to self, made as it is turned on: it is there before the first look reports
+    // in it, and the profile change below is what has their apps list it (opening one's own notes
+    // tells no one, since the app that asked has the answer).
+    if (home) await this.openHome?.(ctx);
+    if (answers !== undefined) await this.k.store.setMemberAnswersMentions(member.id, answers);
+    if (home !== undefined) await this.k.store.setMemberHome(member.id, home);
     const saved = (await this.k.store.getMember(member.id))!;
     await this.k.publishProfile(saved);
     return saved;
+  }
+
+  /**
+   * Something was said in a space, inside that message's transaction
+   * (Feed.postWithin): every person in it who has a Home, but the author, is
+   * owed a look by their own agent a quarter of an hour on (2026-12-24, spec
+   * §8 Your Rowboat on the server). The store keeps a time already owed, so
+   * a burst across a person's spaces is one look. What a person's agent posts
+   * is authored by that person, so it never makes their own look due. What
+   * carries the look out is connectors/own-agent/looks.ts.
+   */
+  async said(space: Space, message: Message): Promise<void> {
+    if (!this.ownAgents || space.archived) return;
+    const at = Date.parse(message.postedAt);
+    await this.k.store.noteLookActivity({
+      spaceId: space.id,
+      authorId: message.author.memberId,
+      dueAt: new Date(at + this.lookAfterMs).toISOString(),
+      // Just before this message, so the first look reads it.
+      sinceAt: new Date(at - 1).toISOString(),
+      at: message.postedAt,
+    });
   }
 
   /**

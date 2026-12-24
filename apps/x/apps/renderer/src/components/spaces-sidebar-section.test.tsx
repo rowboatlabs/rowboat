@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ServerSpaceNavigation } from './spaces-sidebar-section'
-import { useSpacesOrgs } from '@/hooks/use-spaces'
+import { openSelfDirect, useSpacesOrgs } from '@/hooks/use-spaces'
 import { SidebarProvider } from '@/components/kit/sidebar'
 import { forgetOrg } from '@/lib/spaces-read-state'
 import { applyMemberPresence } from '@/hooks/use-space-members'
@@ -25,7 +25,7 @@ const { org, other, topics, activity, permissions, stream } = vi.hoisted(() => (
     },
     topics: [{ id: 'archived', rootMessageId: 'archived', title: 'Archived discussion', lastActivityAt: '2026-09-05', archived: true }, ...Array.from({ length: 4 }, (_, i) => ({ id: `topic${i}`, rootMessageId: `root${i}`, title: `Discussion ${i}`, lastActivityAt: `2026-09-0${i + 1}` }))],
     activity: {} as Record<string, string>,
-    permissions: { role: 'admin' },
+    permissions: { role: 'admin', home: false },
 }))
 vi.mock('@/hooks/use-spaces', () => ({ useSpacesOrgs: vi.fn(() => ({ orgs: [org], loading: false, refresh: vi.fn() })), useSpaceFeed: () => ({ topics, loaded: true }), useSpaceNames: () => new Map(), openSelfDirect: vi.fn() }))
 // The unread map is the ONE thing both surfaces read; here it is built from the
@@ -51,7 +51,7 @@ vi.mock('@/hooks/use-space-members', async importOriginal => ({
     ...await importOriginal<typeof import('@/hooks/use-space-members')>(),
     prefetchMembers: vi.fn(), useSelfDisplayName: () => 'Me',
     useSpaceMembers: () => [{ id: 'me', role: permissions.role }],
-    useOrgRoster: () => [{ id: 'me', kind: 'human', displayName: 'Me', role: permissions.role }, { id: 'p0', displayName: 'Person 0', kind: 'human' }, { id: 'p1', displayName: 'Person 1', kind: 'human' }, { id: 'claude', displayName: 'Claude', kind: 'agent', ownerId: 'me', agentKind: 'claude-code' }],
+    useOrgRoster: () => [{ id: 'me', kind: 'human', displayName: 'Me', role: permissions.role, ...(permissions.home ? { home: true } : {}) }, { id: 'p0', displayName: 'Person 0', kind: 'human' }, { id: 'p1', displayName: 'Person 1', kind: 'human' }, { id: 'claude', displayName: 'Claude', kind: 'agent', ownerId: 'me', agentKind: 'claude-code' }],
 }))
 vi.mock('@/components/spaces-view', () => ({}))
 vi.mock('@/components/spaces/atoms', () => ({ MemberAvatar: ({ name, online }: { name: string; online?: boolean }) => <span data-testid={`avatar-${name}`} data-online={online} />, MemberStatus: () => null, AgentBadge: () => null }))
@@ -66,6 +66,7 @@ vi.mock('@/lib/spaces-direct', async importOriginal => ({
 }))
 beforeEach(() => {
     permissions.role = 'admin'
+    permissions.home = false
     applyMemberPresence(org.id, 'p0', true)
     vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })))
     vi.stubGlobal('ipc', { on: vi.fn(() => () => {}), invoke: vi.fn(async () => ({ threads: [], spaces: [] })) })
@@ -111,6 +112,23 @@ describe('the chat list', () => {
         expect(names('Spaces')).toEqual(['founders', 'main', 'New space'])
         expect(names('People')).toEqual(['Person 1', 'Person 0', 'Me', 'New message'])
         expect(screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'))).toEqual(['Spaces', 'Agents', 'People'])
+    })
+
+    it('with Home on, leads the rail with Home and takes the self row out of People (2026-12-24)', () => {
+        nav()
+        expect(screen.queryByRole('button', { name: 'Home' })).toBeNull()
+        cleanup()
+        permissions.home = true
+        const onOpenSpace = vi.fn()
+        vi.mocked(openSelfDirect).mockResolvedValue('self')
+        nav({ onOpenSpace, onOpenActivity: vi.fn() })
+        const home = screen.getByRole('button', { name: 'Home' })
+        // Above Activity and every section.
+        expect(home.compareDocumentPosition(screen.getByRole('button', { name: /Activity/ })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+        expect(names('People')).not.toContain('Me')
+        // Not made yet: the first click makes the space, as the self row did.
+        fireEvent.click(home)
+        return vi.waitFor(() => expect(onOpenSpace).toHaveBeenCalledWith('server', 'self'))
     })
 
     it('lists five agents, newest first, keeps the open one, and ends with View all', () => {

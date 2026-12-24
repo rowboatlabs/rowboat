@@ -814,15 +814,15 @@ export class HarborService {
     this.invocations.start(everyMs);
   }
   /** People's own agents (spec §8 Your Rowboat on the server, 2026-12-24): what runs them, where the deployment has a model for it (runtime.ts). */
-  attachOwnAgents(runner: OwnAgentRunner): void {
-    this.invocations.attachOwnAgents(runner);
+  attachOwnAgents(runner: OwnAgentRunner, options: { lookAfterMs?: number } = {}): void {
+    this.invocations.attachOwnAgents(runner, { ...options, openHome: (ctx) => this.spaces.openDirect(ctx, ctx.memberId) });
   }
   /** Whether a person's own agent runs here: what `me` tells a client, so it offers the address only where it starts a turn. */
   get ownAgentsAvailable(): boolean {
     return this.invocations.ownAgentsAvailable;
   }
-  /** A person's switch for their own agent on the server (2026-12-24): whether it answers a message that mentions them. */
-  setOwnAgent(ctx: ActorCtx, input: { answersMentions: boolean }): Promise<Member> {
+  /** A person's switches for their own agent on the server (2026-12-24): whether it answers a message that mentions them, and whether they have a Home. */
+  setOwnAgent(ctx: ActorCtx, input: { answersMentions?: boolean; home?: boolean }): Promise<Member> {
     return this.invocations.setOwnAgent(ctx, input);
   }
   /** Every person's own agent's unfinished work, for Harbor's runner of them alone: no face calls this. */

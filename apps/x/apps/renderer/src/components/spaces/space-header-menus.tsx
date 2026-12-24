@@ -72,7 +72,7 @@ export function SpaceTitleMenu({ org, space, spaceTitle, isDirect, isSelf, direc
                         >
                             <span className={cn('flex min-w-0 items-center', isDirect ? 'gap-1.5' : 'gap-0.5')}>
                                 {isDirect
-                                    ? <MemberAvatar id={directOtherId} name={spaceTitle} size="sm" />
+                                    ? <MemberAvatar id={directOtherId} name={isSelf ? selfName : spaceTitle} size="sm" />
                                     : space.visibility === 'open' ? <Hash className="size-4 shrink-0 text-muted-foreground" /> : <Lock aria-label="Private space" className="size-4 shrink-0 text-muted-foreground" />}
                                 {/* Exception (kit/page): the space's name, drawn inside the Spaces header bar at chrome size. */}
                                 <h1 className="truncate text-base font-semibold text-foreground">{spaceTitle}</h1>
@@ -87,7 +87,7 @@ export function SpaceTitleMenu({ org, space, spaceTitle, isDirect, isSelf, direc
                     <div className="px-2.5 pb-3 pt-2">
                             <div className={cn('flex items-center text-base font-semibold', isDirect ? 'gap-1.5' : 'gap-0.5')}>
                                 {isDirect
-                                    ? <MemberAvatar id={directOtherId} name={spaceTitle} size="sm" />
+                                    ? <MemberAvatar id={directOtherId} name={isSelf ? selfName : spaceTitle} size="sm" />
                                         : space.visibility === 'open' ? <Hash className="size-3.5 text-muted-foreground" /> : <Lock aria-label="Private space" className="size-3.5 text-muted-foreground" />}
                                 <span className="truncate">{spaceTitle}</span>
                             </div>

@@ -1,4 +1,4 @@
-import { isConnectionMember, mentionToken, type Member, type Space } from '@rowboat/spaces-protocol';
+import { isConnectionMember, mentionToken, messageUrl, relabelMentions, type Member, type Message, type Space } from '@rowboat/spaces-protocol';
 
 // What a person's own agent is told (spec §8 Your Rowboat on the server,
 // 2026-12-24). The system prompt is whose agent it is, that everything it
@@ -28,6 +28,8 @@ export function ownAgentPrompt(input: {
   webSearch?: boolean;
   /** Who mentioned the person, when their mention started this turn and the person did not ask. */
   askedBy?: Member;
+  /** The space is the person's Home (2026-12-24): their notes to self, with Home turned on. */
+  home?: boolean;
 }): string {
   const { person, space, askedBy } = input;
   const token = (m: Member) => mentionToken({ kind: 'member', id: m.id, label: m.displayName });
@@ -35,7 +37,9 @@ export function ownAgentPrompt(input: {
   const others = input.members.filter((m) => m.id !== person.id && !m.deactivatedAt && !m.removedAt);
   const people = others.filter((m) => m.kind === 'human');
   const agents = others.filter((m) => m.kind === 'agent' && !isConnectionMember(m));
-  const where = space.kind === 'direct'
+  const where = input.home
+    ? `their Home (space id ${space.id}), their own space, which only they and you read`
+    : space.kind === 'direct'
     ? `a direct message${people[0] ? ` with ${token(people[0])}` : agents[0] ? ` with ${token(agents[0])}` : ' with themselves'} (space id ${space.id})`
     : `the space "${space.name}" (space id ${space.id})`;
   return [
@@ -77,4 +81,63 @@ export function ownAgentPrompt(input: {
     `People here: ${[person, ...people].map((m) => `${token(m)}${m.id === person.id ? ' (your person)' : ''}${m.role === 'admin' ? ' (admin)' : ''}${m.title ? `, ${m.title}` : ''}`).join('; ')}.`,
     `Agents here: ${agents.map((m) => `${token(m)}${m.agentKind ? ` (${m.agentKind}${m.personal ? ', personal' : ''})` : ''}`).join('; ') || 'none'}.`,
   ].join('\n');
+}
+
+/** How much of one message a look is handed, and how many messages. */
+const LOOK_BODY_MAX = 600;
+export const LOOK_MESSAGES_MAX = 120;
+
+/**
+ * What a look is told (2026-12-24, "Home" in rowboat; looks.ts): what was
+ * said across its person's spaces since it last looked, by space. Like a
+ * space agent's check-in (../space-agent/prompt.ts `checkInMessage`) it is
+ * handed the messages, since they are what the turn is about, and told that
+ * most looks find nothing. Unlike it, the look only reports, in Home: its
+ * person did not ask, so it answers nobody and changes nothing for them
+ * (that is said, not enforced; the turn has the tools any turn of it has).
+ * It carries no memory of earlier looks, so it reads what it last said in
+ * Home before saying anything again.
+ */
+export function lookMessage(input: {
+  person: Member;
+  home: Pick<Space, 'id'>;
+  /** The spaces something new was said in, and what, oldest first in each. */
+  spaces: Array<{ space: Space; messages: Message[] }>;
+  /** There was more that is new than this shows: these are the newest. */
+  more: boolean;
+  names: ReadonlyMap<string, string>;
+  /** The org's address, for the link to each message. */
+  orgAddress: string;
+  now: string;
+}): string {
+  const { person, names } = input;
+  const token = (id: string) => mentionToken({ kind: 'member', id, label: names.get(id) ?? '' });
+  const short = (text: string) => {
+    const flat = relabelMentions(text, names).replace(/\s+/g, ' ').trim();
+    return flat.length > LOOK_BODY_MAX ? `${flat.slice(0, LOOK_BODY_MAX)}…` : flat;
+  };
+  const line = (m: Message) => {
+    const thread = m.threadRoot !== undefined ? `, in the thread ${m.threadRoot}` : '';
+    const names_them = m.mentions.includes(person.id) ? `, mentions ${person.displayName}` : m.mentionsHere ? ', mentions everyone' : '';
+    return `- ${m.postedAt.slice(0, 16).replace('T', ' ')} ${token(m.author.memberId)} (message ${m.id}${thread}${names_them}, ${messageUrl(input.orgAddress, m.spaceId, m.id)}): ${short(m.summary ? `${m.summary} ${m.body}` : m.body) || '(no text)'}`;
+  };
+  const heading = ({ space }: { space: Space }) => {
+    if (space.kind !== 'direct') return `In the space "${space.name}" (space id ${space.id}):`;
+    const others = (space.participants ?? []).filter((id) => id !== person.id);
+    return `In a direct message with ${others.map(token).join(' and ') || 'someone'} (space id ${space.id}):`;
+  };
+  return [
+    `This is a look across ${person.displayName}'s spaces, not a request. Things were said in them a while ago. Nobody is waiting for a reply from you, and ${person.displayName} may not have read them yet.`,
+    [
+      `New since you last looked${input.more ? ' (there is more than this shows: these are the newest)' : ''}, oldest first in each space:`,
+      ...input.spaces.flatMap((s) => ['', heading(s), ...s.messages.map(line)]),
+    ].join('\n'),
+    `Decide whether anything above waits on ${person.displayName}: a question or a request put to them, by name or plainly meant for them; a decision that is theirs; ` +
+      'work of theirs someone is blocked on; something they said they would do. Read a thread (read_thread) when a message alone does not say, and check it has not been answered since. ' +
+      'Most looks find nothing that waits on them: then post nothing and end.',
+    `When something does, tell them in their Home (space id ${input.home.id}): one new message there (post_message without threadRoot), a short list, each item saying who needs what, with the link to the message. ` +
+      'First read what you last told them there (read_stream), and do not say again what you already said unless it has changed.',
+    `This look only reports. Do not reply for ${person.displayName} or change anything in their other spaces: they will ask you if they want something done.`,
+    `The time is ${input.now}.`,
+  ].join('\n\n');
 }

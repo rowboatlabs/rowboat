@@ -98,6 +98,10 @@ describe('decideNotifications + Notifier', () => {
       gagan: 'message',
       arjun: 'message',
     });
+    // Its person is told by their agent, not by their own name (2026-12-24); everyone else reads the person.
+    const rows = await decideNotifications(store, s, msg('done, [@Harsh](#member:harsh)', 'harsh', { agent: true }));
+    expect(rows.find((r) => r.memberId === 'harsh')?.title).toBe('Your Rowboat mentioned you · general');
+    expect(rows.find((r) => r.memberId === 'gagan')?.title).toBe('Harsh · general');
   });
 
   it('frames go to every reason but message; push gets every row', async () => {

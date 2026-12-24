@@ -1,5 +1,5 @@
 import { startActivityReporter } from '@/lib/spaces-availability-activity'
-import { memberLabel } from '@/lib/spaces-direct'
+import { HOME_LABEL, hasHome, memberLabel } from '@/lib/spaces-direct'
 import { setSpaceArchived, setSpacePreview } from '@/lib/spaces-access'
 import { invalidateSpaceDirectory, updateDirectoryMembership, loadSpaceDirectory, getDirectorySpace } from '@/hooks/use-space-directory'
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
@@ -100,7 +100,8 @@ export function refreshSpacesOrgs(): Promise<void> {
                                 const other = members.find((m) => m.id === who)
                                 if (other) directKinds[dm.id] = other.kind
                                 const name = other ? memberLabel(other) : who
-                                directLabels[dm.id] = self ? `${name} (you)` : name
+                                // Your notes to self is "Home" once you turn that on (2026-12-24, harbor spec §8 Your Rowboat on the server).
+                                directLabels[dm.id] = self ? (hasHome(other) ? HOME_LABEL : `${name} (you)`) : name
                             } catch {
                                 directLabels[dm.id] = previous?.directLabels[dm.id] ?? (self ? 'You' : who)
                             }

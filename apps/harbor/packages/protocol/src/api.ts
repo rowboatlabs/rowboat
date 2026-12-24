@@ -179,7 +179,9 @@ export type TopicListing = z.infer<typeof TopicListing>;
 /**
  * One space in the unread snapshot (read state, 2026-09-09). Counts exclude
  * the member's own messages and tombstones; `threads` lists only FOLLOWED
- * threads with live replies past the member's mark.
+ * threads with live replies past the member's mark. One exception
+ * (2026-12-24): what the member's agent starts in their notes to self counts,
+ * since it is how their agent tells them something.
  */
 export const UnreadSpace = z.object({
   spaceId: SpaceId,
@@ -350,16 +352,17 @@ export const routes = {
     response: z.object({ member: Member }),
   },
   /**
-   * Whether your own agent on the server answers when someone mentions you
-   * (2026-12-24, spec §8 Your Rowboat on the server). Yours alone to set, and
-   * a person's own decision: no tool, and an agent is refused. Refused where
-   * the server runs no such agent (`me` without `serverRowboat`). Unchanged
-   * is a no-op.
+   * Your switches for your own agent on the server (2026-12-24, spec §8 Your
+   * Rowboat on the server): whether it answers when someone mentions you, and
+   * whether you have a Home. Yours alone to set, and a person's own decision:
+   * no tool, and an agent is refused. Refused where the server runs no such
+   * agent (`me` without `serverRowboat`). A switch left out is left alone;
+   * unchanged is a no-op.
    */
   setOwnAgent: {
     method: 'PUT',
     path: '/v1/me/own-agent',
-    request: z.object({ answersMentions: z.boolean() }),
+    request: z.object({ answersMentions: z.boolean().optional(), home: z.boolean().optional() }),
     response: z.object({ member: Member }),
   },
   // --- profile images (2026-10-02) -------------------------------------------

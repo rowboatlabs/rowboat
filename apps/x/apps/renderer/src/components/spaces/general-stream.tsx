@@ -56,7 +56,7 @@ import { Button, IconButton, RowButton, TextButton } from '@/components/kit/butt
 import { toast as notify } from '@/components/kit/toast'
 import * as analytics from '@/lib/analytics'
 import { containsRowboatAddress } from '@/lib/spaces-mentions'
-import { directAvatarId, isOthersPersonalAgent, isSelfDirect } from '@/lib/spaces-direct'
+import { directAvatarId, hasHome, isOthersPersonalAgent, isSelfDirect } from '@/lib/spaces-direct'
 import { useSpaceMembers } from '@/hooks/use-space-members'
 import { PaneHeader } from '@/components/kit/page'
 import { useConfirm } from '@/components/kit/use-confirm'
@@ -586,6 +586,9 @@ export function GeneralStream({
     const tagSuggestions = useTagSuggestionsEnabled()
     // A tag is a mention, so Auto never offers someone else's personal agent (2026-10-30), as Jev doesn't.
     const roster = useSpaceMembers(org.id, space.id)
+    // Your notes to self is your Home once you turn that on (2026-12-24, harbor spec §8 Your Rowboat
+    // on the server): what you type there goes to your Rowboat, so the page says so.
+    const isHome = isSelfDirect(space, org.memberId) && hasHome(roster.find((m) => m.id === org.memberId))
     // Nor a space connection's member (harbor spec §8 Space connections, 2026-11-28): nothing answers a mention of it.
     const untaggable = useMemo(() => new Set(roster.filter((m) => isOthersPersonalAgent(m, org.memberId) || isConnectionMember(m)).map((m) => m.id)), [roster, org.memberId])
     const [currentDraft, setCurrentDraft] = useState('')
@@ -1256,7 +1259,9 @@ export function GeneralStream({
                 )}
                 {stream.ready && !snapping && messageRows === 0 && !(space.kind === 'shared' && !space.archived) && (
                     <div className="px-2 py-6 text-base text-muted-foreground">
-                        {space.kind === 'direct' && (space.participants ?? []).length === 1
+                        {isHome
+                            ? 'Your Home. Ask your Rowboat anything here, no @ needed. It also tells you here what is new in your spaces. Only you read this.'
+                            : space.kind === 'direct' && (space.participants ?? []).length === 1
                             ? `Your notes to self — drafts, links, files for later. Only you can see this${LOCAL_RUNTIME ? ', and @rowboat-local works here too' : ''}.`
                             : space.kind === 'direct'
                                 ? `Private to the two of you — say hello${LOCAL_RUNTIME ? ', or @rowboat-local to ask your agent' : ''}.`
@@ -1420,7 +1425,7 @@ export function GeneralStream({
                 placeholder={replyRoot !== undefined
                     ? `Message ${shortLabel(replyingTo ? replyingTo.label : quoteFor(replyRoot).label)}`
                     : space.kind === 'direct'
-                      ? (isSelfDirect(space, org.memberId) ? 'Note to self' : `Message ${memberNames.get(directAvatarId(space, org.memberId)) ?? 'them'}`)
+                      ? (isHome ? 'Ask your Rowboat' : isSelfDirect(space, org.memberId) ? 'Note to self' : `Message ${memberNames.get(directAvatarId(space, org.memberId)) ?? 'them'}`)
                       : `Message #${space.name}`}
                 busy={routing}
                 focusNonce={focusNonce}

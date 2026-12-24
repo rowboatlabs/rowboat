@@ -571,6 +571,19 @@ export interface Store {
   setMemberGuest(memberId: string, guest: boolean): Promise<void>;
   /** A person's switch for their own agent on the server (2026-12-24): whether it answers a message that mentions them. */
   setMemberAnswersMentions(memberId: string, on: boolean): Promise<void>;
+  /** A person's Home switch (2026-12-24). */
+  setMemberHome(memberId: string, on: boolean): Promise<void>;
+  // People's own agents' looks across their spaces (2026-12-24, connectors/own-agent/looks.ts): one row per person.
+  /** Something was said in a space: every person in it with a Home, but the author, is owed a look at `dueAt`, unless one is already owed. */
+  noteLookActivity(input: { spaceId: string; authorId: string; dueAt: string; sinceAt: string; at: string }): Promise<void>;
+  listDueLooks(now: string, lockedBefore: string, limit: number): Promise<Array<{ memberId: string; dueAt: string }>>;
+  /** Take a due look in one statement: clears `due_at`, sets the lock, answers the time it has read up to. Undefined when another worker took it. */
+  claimLook(input: { memberId: string; expected: string; lockedBefore: string; at: string }): Promise<{ sinceAt: string } | undefined>;
+  /** End a look: release the lock, and with `readTo` move on how far it has read. */
+  settleLook(input: { memberId: string; lockedAt: string; readTo?: string; at: string }): Promise<void>;
+  getLook(memberId: string): Promise<{ dueAt?: string; sinceAt: string; lockedAt?: string } | undefined>;
+  /** What was said in these spaces in a stretch of time by anyone but one member, newest first. */
+  listMessagesSaidSince(input: { spaceIds: string[]; after: string; upTo: string; exceptAuthor: string; limit: number }): Promise<Message[]>;
   /** A space's roster in join order — one statement (2026-09-22). */
   listSpaceMembers(spaceId: string): Promise<Member[]>;
   /**

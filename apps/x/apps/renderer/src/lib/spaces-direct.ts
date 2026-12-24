@@ -10,6 +10,18 @@ import { isConnectionMember } from '@x/shared/dist/spaces.js'
 /** The sidebar's name for your notes-to-self DM. Elsewhere it is "<your name> (you)". */
 export const SELF_DIRECT_LABEL = 'You'
 
+/**
+ * Your notes-to-self DM once you turn Home on (2026-12-24, harbor spec §8 Your Rowboat
+ * on the server): the same space, named for what it has become. Your Rowboat answers
+ * there without being asked and reports what is new in your spaces.
+ */
+export const HOME_LABEL = 'Home'
+
+/** Whether this member's notes to self is their Home. */
+export function hasHome(member: Pick<spaces.Member, 'home'> | undefined): boolean {
+    return member?.home === true
+}
+
 // An org whose server predates self-DMs refuses your own id. Remember that
 // per org (this session) so the "You" row says so instead of failing again.
 const selfUnsupported = new Set<string>()
@@ -53,10 +65,11 @@ export function directAvatarId(space: spaces.Space, selfId: string): string {
     return otherParticipant(space, selfId) ?? selfId
 }
 
-/** A DM's label from a roster: the other person's display name (their id until the roster lands), or "<you> (you)". */
+/** A DM's label from a roster: the other person's display name (their id until the roster lands), "<you> (you)", or "Home" once yours is one. */
 export function directLabel(space: spaces.Space, members: readonly spaces.Member[], selfId: string): string {
     if (isSelfDirect(space, selfId)) {
         const me = members.find((m) => m.id === selfId)
+        if (hasHome(me)) return HOME_LABEL
         return me ? `${me.displayName} (you)` : SELF_DIRECT_LABEL
     }
     const other = otherParticipant(space, selfId)

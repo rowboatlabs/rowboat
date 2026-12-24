@@ -74,6 +74,23 @@ describe('profile editing', () => {
         await waitFor(() => expect(toggle).not.toBeChecked())
         expect(invoke).toHaveBeenCalledWith('spaces:setOwnAgent', { orgId: 'agent-org', answersMentions: false })
     })
+    it('offers Home beside it, off until turned on, and changes only that switch (2026-12-24)', async () => {
+        invoke.mockImplementation(async (channel: string, args: Record<string, unknown>) => {
+            if (channel === 'spaces:getProfile') return { member, serverRowboat: true }
+            if (channel === 'spaces:setOwnAgent') return { member: { ...member, ...(args.home ? { home: true } : {}) } }
+            return { member }
+        })
+        render(<EditProfile orgId="home-org" onClose={close} />)
+        const home = await screen.findByRole('switch', { name: 'Home' })
+        expect(home).not.toBeChecked()
+        fireEvent.click(home)
+        await waitFor(() => expect(home).toBeChecked())
+        // The mention switch is not sent, so the server leaves it as it is.
+        expect(invoke).toHaveBeenCalledWith('spaces:setOwnAgent', { orgId: 'home-org', home: true })
+        expect(apply).toHaveBeenCalledWith('home-org', expect.objectContaining({ home: true }))
+        expect(screen.getByRole('switch', { name: 'Answer when I’m mentioned' })).not.toBeChecked()
+        expect(close).not.toHaveBeenCalled()
+    })
     it('says why when the server refuses the switch, and leaves it off', async () => {
         invoke.mockImplementation(async (channel: string) => {
             if (channel === 'spaces:getProfile') return { member, serverRowboat: true }

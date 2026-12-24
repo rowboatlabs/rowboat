@@ -117,6 +117,14 @@ export const Member = z.object({
    */
   answersMentions: z.boolean().optional(),
   /**
+   * The person has a Home (2026-12-24, spec §8 Your Rowboat on the server):
+   * their notes-to-self space is where their own agent on the server hears
+   * everything they type, and where it tells them what waits on them across
+   * their spaces, a quarter of an hour after something is said in one. Their
+   * own switch, off unless they turn it on. Absent = off. Never set on an agent.
+   */
+  home: z.boolean().optional(),
+  /**
    * An agent's instructions from its owner (2026-10-29, agent personalities):
    * how it should behave, in its owner's words, which its connector gives the
    * agent with every invocation (Invocation.instructions). Optional, set only

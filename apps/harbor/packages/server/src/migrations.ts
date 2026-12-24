@@ -2296,6 +2296,28 @@ export const MIGRATIONS: Migration[] = [
       `alter table members add constraint members_answers_mentions_check check (not answers_mentions or kind = 'human')`,
     ],
   },
+  {
+    // Home (2026-12-24, spec §8 Your Rowboat on the server; connectors/own-agent/looks.ts). `home` is a person's
+    // switch (Member.home), off for everyone. The table has one row per person whose agent has something new to look
+    // at across their spaces, or has looked before: `due_at` is when it looks next, null when nothing new has been
+    // said since it last did; `since_at` is the time it has read up to; `locked_at` is set while a look runs, so a
+    // person never has two. Keyed by member, so it carries the org and no space.
+    id: '098-own-agent-home',
+    statements: [
+      `alter table members add column home boolean not null default false`,
+      `alter table members add constraint members_home_check check (not home or kind = 'human')`,
+      `create table own_agent_looks (
+        org_id text not null,
+        member_id text not null,
+        due_at text,
+        since_at text not null,
+        locked_at text,
+        updated_at text not null,
+        primary key (org_id, member_id)
+      )`,
+      `create index own_agent_looks_due on own_agent_looks (org_id, due_at) where due_at is not null`,
+    ],
+  },
 ];
 
 /**
