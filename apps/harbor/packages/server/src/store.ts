@@ -1002,6 +1002,23 @@ export interface Store {
   /** The approvals riding on these messages (their cards). */
   listApprovalsForMessages(spaceId: string, messageIds: string[]): Promise<Approval[]>;
 
+  // --- the space agents' check-ins (2026-12-24, "Home" in rowboat; connectors/space-agent/check-ins.ts) ---
+  /**
+   * Something was said in a space whose own agent is proactive, in that
+   * message's own transaction: the agent is owed a look at `dueAt`, unless
+   * one is already owed sooner. The caller decides whether the space is one
+   * (core/space-agent.ts `said`).
+   */
+  noteCheckInActivity(input: { spaceId: string; offset: number; dueAt: string; at: string }): Promise<void>;
+  /** The org's checks that have come due, earliest first; one whose check is running is left out until `lockedBefore` passes its lock. */
+  listDueCheckIns(now: string, lockedBefore: string, limit: number): Promise<Array<{ spaceId: string; dueAt: string }>>;
+  /** Take a due check, in one statement: only if it is still due at `expected` and no check is running. Answers how far the agent has read; undefined when another worker took it. */
+  claimCheckIn(input: { spaceId: string; expected: string; lockedBefore: string; at: string }): Promise<{ sinceOffset: number } | undefined>;
+  /** Release a check taken at `lockedAt`. `readTo` moves how far the agent has read; without it the next check reads from where this one began. */
+  settleCheckIn(input: { spaceId: string; lockedAt: string; readTo?: number; at: string }): Promise<void>;
+  /** A space's check-in row, for tests: Harbor's own bookkeeping, never on the wire. */
+  getCheckIn(spaceId: string): Promise<{ dueAt?: string; sinceOffset: number; lockedAt?: string } | undefined>;
+
   // --- the space agent's wake-ups (2026-12-05; rules and runs since 2026-12-07) ---
   /** Keep an entry's rule: the next start it is owed, or null when it will not run again. Called in the entry's own write. */
   putWakeUp(spaceId: string, entryId: string, nextRunAt: string | null, at: string): Promise<void>;

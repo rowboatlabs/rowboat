@@ -623,12 +623,13 @@ export const routes = {
    * (default: the space's name plus "agent"); ignored otherwise. `homeOnly`
    * (2026-12-19), with `enabled: true`, sets or clears `Space.agentHomeOnly`
    * on an agent that is on or being turned on; left out, it is left as it is.
+   * `proactive` (2026-12-24) does the same for `Space.agentProactive`.
    */
   setSpaceAgent: {
     method: 'POST',
     path: '/v1/spaces/:spaceId/agent',
     params: z.object({ spaceId: SpaceId }),
-    request: z.object({ enabled: z.boolean(), name: z.string().max(128).optional(), homeOnly: z.boolean().optional(), actingMode: ActingMode, agentName: z.string().max(64).optional() }),
+    request: z.object({ enabled: z.boolean(), name: z.string().max(128).optional(), homeOnly: z.boolean().optional(), proactive: z.boolean().optional(), actingMode: ActingMode, agentName: z.string().max(64).optional() }),
     response: z.object({ space: Space }),
   },
   /**

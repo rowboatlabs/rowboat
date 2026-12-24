@@ -7,7 +7,9 @@ import { aloneWithSpaceAgent, describeCalendarWhen, isConnectionMember, mentionT
 // since the agent last heard it. Unlike buildPrompt (agent-prompt.ts), it
 // says nothing of installing skills, plugins or Composio: this agent's tools
 // are Harbor's own, listed to it with the turn. A wake-up's message
-// (2026-12-05) is the calendar entry that came due in place of a request.
+// (2026-12-05) is the calendar entry that came due in place of a request,
+// and a check-in's (2026-12-24) is what was said in its space since it last
+// looked.
 
 export function systemPrompt(input: {
   agent: Member;
@@ -228,6 +230,59 @@ export function wakeMessage(input: { entry: CalendarEntry; names: ReadonlyMap<st
     'When you post, start this run as a session by default (post_message without threadRoot, with session and a title of your choosing), ' +
       'unless there is a reason to continue an earlier thread or post a regular message. ' +
       'If you start a session, keep the rest of this run in its thread and end it with archive_thread on its root when the work is done.',
+    `The time is ${input.now}.`,
+  ].join('\n\n');
+}
+
+/** The most messages a check-in is handed, and the most of each one's text: a look, not a transcript. */
+export const CHECK_IN_MESSAGES_MAX = 80;
+const CHECK_IN_BODY_MAX = 700;
+
+/**
+ * What a check-in turn is told (2026-12-24, "Home" in rowboat): what was said
+ * in its space since it last looked. Arjun: "wake up every 15 minutes ...
+ * then check if something needs to happen". Unlike a wake-up it is handed
+ * the messages: they are what the turn is about, and reading them back with
+ * tools would cost more than the look is worth. It is told that most looks
+ * find nothing, and to act only on what nobody has, briefly: a turn nobody
+ * asked for, four times an hour, must not become a second voice in every
+ * thread.
+ */
+export function checkInMessage(input: {
+  space: Pick<Space, 'id' | 'name'>;
+  agentId: string;
+  /** What is new, oldest first, the agent's own posts among them. */
+  messages: Message[];
+  /** The roots of the threads those messages are in, by id. */
+  roots: ReadonlyMap<string, Message>;
+  /** There was more before the first of them than this shows. */
+  earlier: boolean;
+  names: ReadonlyMap<string, string>;
+  now: string;
+}): string {
+  const { space, names } = input;
+  const token = (id: string) => mentionToken({ kind: 'member', id, label: names.get(id) ?? '' });
+  const short = (text: string, max: number) => {
+    const flat = relabelMentions(text, names).replace(/\s+/g, ' ').trim();
+    return flat.length > max ? `${flat.slice(0, max)}…` : flat;
+  };
+  const line = (m: Message) => {
+    const root = m.threadRoot !== undefined ? input.roots.get(m.threadRoot) : undefined;
+    const where = m.threadRoot === undefined ? 'a new message' : `in the thread ${m.threadRoot}${root ? ` "${short(root.session?.title ?? root.body, 80)}"` : ''}`;
+    return `- ${m.postedAt.slice(0, 16).replace('T', ' ')} ${m.author.memberId === input.agentId ? 'you' : token(m.author.memberId)} (message ${m.id}, ${where}): ${short(m.body, CHECK_IN_BODY_MAX) || '(no text)'}`;
+  };
+  const first = input.messages[0];
+  return [
+    `This is a check-in on your space "${space.name}", not a request. Something new was said here a while ago, and nobody is waiting for a reply from you.`,
+    [
+      `New here since you last looked, oldest first${input.earlier && first ? ` (there is more before these: read_stream with includeReplies and beforeOffset ${first.offset})` : ''}:`,
+      ...input.messages.map(line),
+    ].join('\n'),
+    'Decide whether anything above needs you: a question or a piece of work put to no one that nobody picked up, a task that finished or is stuck and nobody has said so, ' +
+      'something you said you would follow up, a decision this space keeps a record of. Read a thread (read_thread) when a message alone does not say. ' +
+      'Most check-ins find nothing that needs you: then post nothing and end.',
+    'When something does, do it as you would had someone asked, in the thread it belongs to, once and briefly. ' +
+      'Leave alone what was put to someone else, do not press a person for a reply this soon, and do not say again what the space already knows.',
     `The time is ${input.now}.`,
   ].join('\n\n');
 }

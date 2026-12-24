@@ -445,8 +445,8 @@ export class SpacesClient {
   }
 
   /** Turn the space's own agent on or off (api.ts setSpaceAgent, 2026-12-02): an org admin's act. An unchanged value is a no-op. */
-  async setSpaceAgent(spaceId: string, enabled: boolean, name?: string, homeOnly?: boolean): Promise<Space> {
-    return (await this.request('POST', this.space(spaceId, '/agent'), routes.setSpaceAgent.response, { enabled, ...(name ? { name } : {}), ...(homeOnly !== undefined ? { homeOnly } : {}), actingMode: 'direct' })).space;
+  async setSpaceAgent(spaceId: string, enabled: boolean, name?: string, homeOnly?: boolean, proactive?: boolean): Promise<Space> {
+    return (await this.request('POST', this.space(spaceId, '/agent'), routes.setSpaceAgent.response, { enabled, ...(name ? { name } : {}), ...(homeOnly !== undefined ? { homeOnly } : {}), ...(proactive !== undefined ? { proactive } : {}), actingMode: 'direct' })).space;
   }
 
   /** Turn the space graph on or off (api.ts setSpaceGraph): an admin act. An unchanged value is a no-op. */
