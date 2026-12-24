@@ -28,7 +28,8 @@ import type { RailSelection } from '@/lib/spaces-selection'
 import { toast } from '@/components/kit/toast'
 import { hasUnread, unreadThreadCount, useMyThreads } from '@/lib/spaces-my-threads'
 import { NewSpaceDialog } from '@/components/spaces/new-space-dialog'
-import { RailSessions, useRailSessions } from '@/components/spaces/rail-sessions'
+import { RailSessions } from '@/components/spaces/rail-sessions'
+import { useRailSessions } from '@/lib/spaces-session-mute'
 import { useThreadsPreference } from '@/hooks/use-threads-view-memory'
 
 
@@ -321,7 +322,7 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
         </SidebarMenuItem>
     )
     const [railTab, setRailTab] = useThreadsPreference<'channels' | 'sessions'>(`spaces:rail-tab:${org.id}`, (raw) => (raw === 'sessions' ? 'sessions' : 'channels'))
-    const railSessions = useRailSessions(org).shown
+    const railSessions = useRailSessions(org.id).shown
     const sessionsUnread = railSessions.filter((t) => hasUnread(org.id, t)).length
     const navRows = !!(onOpenActivity || onOpenAgents || needsSignIn || org.error)
     return (
@@ -362,7 +363,7 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
                 {/* No My tasks or Org chart rows (2026-12-07, Arjun's ask): both views stay, reached from task and chart-proposal cards. */}
             </SidebarMenu>}
 
-            <section aria-label={railTab === 'sessions' ? 'Sessions' : 'Channels'} className="spaces-sec mt-3.5">
+            <section aria-label="Spaces" className="spaces-sec mt-3.5">
                 {/* Channels | Sessions (2026-12-23, "my sessions" in rowboat, Arjun): the section's heading is its two tabs;
                     Browse belongs to Channels. Kept per org on this device. */}
                 <div className="flex items-center gap-0.5">

@@ -8,18 +8,11 @@ import { UnreadBadge } from '@/components/spaces/unread-badge'
 import { threadTitleOf } from '@/lib/spaces-conventions'
 import { spaceDisplayName } from '@/lib/spaces-direct'
 import { resolveMentions } from '@/lib/spaces-presentation'
-import { hasUnread, sessionsOf, useMyThreads } from '@/lib/spaces-my-threads'
+import { hasUnread } from '@/lib/spaces-my-threads'
 import { threadBadge, useReadStateVersion } from '@/lib/spaces-read-state'
-import { muteSession, splitMuted, unmuteSession, useSessionMutes } from '@/lib/spaces-session-mute'
+import { muteSession, unmuteSession, useRailSessions } from '@/lib/spaces-session-mute'
 import { useState } from 'react'
 import { cn } from '@/lib/utils'
-
-/** Your active sessions, the rail's Sessions tab (2026-12-23, "my sessions" in rowboat). */
-export function useRailSessions(org: OrgWithSpaces) {
-    const sessions = sessionsOf(useMyThreads(org.id).threads)
-    const mutes = useSessionMutes(org.id)
-    return splitMuted(org.id, sessions, mutes)
-}
 
 /**
  * The Sessions tab (2026-12-23): every active session you started, were
@@ -33,7 +26,7 @@ export function RailSessions({ org, selectedThreadId, onOpenThread }: {
     selectedThreadId?: string
     onOpenThread: (spaceId: string, rootMessageId: string) => void
 }) {
-    const { shown, muted } = useRailSessions(org)
+    const { shown, muted } = useRailSessions(org.id)
     const [mutedOpen, setMutedOpen] = useState(false)
     useReadStateVersion() // each row reads its own badge
     if (shown.length === 0 && muted.length === 0) {

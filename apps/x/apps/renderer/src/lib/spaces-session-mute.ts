@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import type { spaces } from '@x/shared'
+import { sessionsOf, useMyThreads } from '@/lib/spaces-my-threads'
 
 // Muting a session in the rail's Sessions tab (2026-12-23, "my sessions" in
 // rowboat, Arjun: "a quick button to mute a session so it doesn't show up on
@@ -40,7 +41,8 @@ export function muteSession(orgId: string, t: spaces.ThreadListing): void {
 }
 
 export function unmuteSession(orgId: string, t: Pick<spaces.ThreadListing, 'spaceId' | 'root'>): void {
-    const { [keyOf(t)]: _gone, ...rest } = read(orgId)
+    const rest = { ...read(orgId) }
+    delete rest[keyOf(t)]
     write(orgId, rest)
 }
 
@@ -82,4 +84,10 @@ export function splitMuted(orgId: string, sessions: readonly spaces.ThreadListin
     // Written after render, never during it.
     if (next) { const settled = next; queueMicrotask(() => write(orgId, settled)) }
     return { shown, muted }
+}
+
+/** Your active sessions, shown and muted: the rail's Sessions tab and its tab's dot (2026-12-23). */
+export function useRailSessions(orgId: string) {
+    const sessions = sessionsOf(useMyThreads(orgId).threads)
+    return splitMuted(orgId, sessions, useSessionMutes(orgId))
 }
