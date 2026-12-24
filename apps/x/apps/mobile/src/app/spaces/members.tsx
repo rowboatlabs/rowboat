@@ -400,7 +400,7 @@ export default function MembersScreen() {
             onPress={() => router.push({ pathname: '/spaces/add-people', params: { org: params.org, space: params.space, title: name, me: params.me } })}
           >
             <Glyph icon="sf:person.2" />
-            <Text numberOfLines={1} style={{ flex: 1, ...type.body, color: colors.label }}>Add people from {org?.name ?? 'the org'}</Text>
+            <Text numberOfLines={1} style={{ flex: 1, ...type.body, color: colors.label }}>Add members to the space</Text>
             <Chevron />
           </Row>
         </Group>
