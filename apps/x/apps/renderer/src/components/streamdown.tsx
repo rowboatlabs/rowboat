@@ -1,6 +1,7 @@
 import type { ComponentProps } from 'react'
 import rehypeSanitize, { defaultSchema } from 'rehype-sanitize'
 import { Streamdown as BaseStreamdown, defaultRehypePlugins } from 'streamdown'
+import { rehypeTrimCodeBlock } from '@/lib/rehype-trim-code-block'
 
 // Every Markdown the renderer shows through Streamdown was written by someone
 // else: a Spaces message, a model's reply, a meeting summary. Streamdown parses
@@ -32,6 +33,7 @@ const schema = {
 export const safeRehypePlugins = [
     defaultRehypePlugins.raw,
     [rehypeSanitize, schema],
+    rehypeTrimCodeBlock,
     defaultRehypePlugins.katex,
     defaultRehypePlugins.harden,
 ] as NonNullable<ComponentProps<typeof BaseStreamdown>['rehypePlugins']>
