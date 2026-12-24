@@ -1,5 +1,6 @@
 "use client"
 
+import { setSessionsTabEnabled, useSessionsTabEnabled } from "@/lib/spaces-session-mute"
 import * as React from "react"
 import { useState, useEffect, useCallback, useMemo } from "react"
 import { Server, Key, Shield, ShieldCheck, Palette, Monitor, Sun, Moon, CheckCircle2, Plus, Minus, X, Wrench, ChevronRight, Link2, Tags, Mail, BookOpen, User, Plug, HelpCircle, MessageCircle, Terminal, AlertTriangle, RefreshCw, PanelRight, Bell, Smartphone, Keyboard, QrCode, PanelLeft } from "lucide-react"
@@ -1656,6 +1657,7 @@ const SIDEBAR_SECTIONS: { id: SidebarSectionId; label: string; description: stri
 
 function SidebarSectionSettings() {
   const { sections, loaded } = useSidebarSections()
+  const sessionsTab = useSessionsTabEnabled()
 
   const handleToggle = async (id: SidebarSectionId, enabled: boolean) => {
     try {
@@ -1679,6 +1681,9 @@ function SidebarSectionSettings() {
               disabled={!loaded}
             />} />
         ))}
+        {/* Spaces' Channels | Sessions tabs (2026-12-24, "my sessions" in rowboat): this device, every org, off by default. */}
+        <SettingsRow label="Sessions in Spaces" description="Add a Sessions tab beside Channels in the Spaces sidebar: your active sessions across every channel, with mute."
+          control={<Switch aria-label="Sessions in Spaces" checked={sessionsTab} onCheckedChange={setSessionsTabEnabled} />} />
       </div>
     </div>
   )

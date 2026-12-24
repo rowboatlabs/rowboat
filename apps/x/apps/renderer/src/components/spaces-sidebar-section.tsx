@@ -10,6 +10,7 @@ import {
 } from '@/components/kit/context-menu'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/kit/dropdown-menu'
 import { Input } from '@/components/kit/input'
+import { Tabs, TabsList, TabsTrigger } from '@/components/kit/tabs'
 import { type SpaceSelection } from '@/components/spaces-view'
 import { openSelfDirect, useSpaceFeed, useSpaceNames, useSpacesOrgs, type OrgWithSpaces } from '@/hooks/use-spaces'
 import { threadRows } from '@/components/spaces/space-threads-view'
@@ -26,8 +27,11 @@ import { prefetchMembers, useOrgRoster, useSelfDisplayName, usePeopleOnline } fr
 import { isSpaceExpanded, setSpaceExpanded, useSpaceExpansionVersion } from '@/lib/spaces-expansion'
 import type { RailSelection } from '@/lib/spaces-selection'
 import { toast } from '@/components/kit/toast'
-import { unreadThreadCount, useMyThreads } from '@/lib/spaces-my-threads'
+import { hasUnread, unreadThreadCount, useMyThreads } from '@/lib/spaces-my-threads'
 import { NewSpaceDialog } from '@/components/spaces/new-space-dialog'
+import { RailSessions } from '@/components/spaces/rail-sessions'
+import { useRailSessions, useSessionsTabEnabled } from '@/lib/spaces-session-mute'
+import { useThreadsPreference } from '@/hooks/use-threads-view-memory'
 
 
 
@@ -318,6 +322,12 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
             </SidebarMenuButton>
         </SidebarMenuItem>
     )
+    const sessionsTab = useSessionsTabEnabled()
+    const [savedRailTab, setRailTab] = useThreadsPreference<'channels' | 'sessions'>(`spaces:rail-tab:${org.id}`, (raw) => (raw === 'sessions' ? 'sessions' : 'channels'))
+    // Off in settings (2026-12-24): Channels only, under its old heading.
+    const railTab = sessionsTab ? savedRailTab : 'channels'
+    const railSessions = useRailSessions(org.id).shown
+    const sessionsUnread = railSessions.filter((t) => hasUnread(org.id, t)).length
     const navRows = !!(onOpenActivity || onOpenAgents || needsSignIn || org.error)
     return (
         <>
@@ -358,7 +368,26 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
             </SidebarMenu>}
 
             <section aria-label="Spaces" className="spaces-sec mt-3.5">
-                {sectionHead('Spaces', onOpenBrowse && !selfIsGuest ? { label: 'Browse spaces', text: 'Browse', onClick: () => onOpenBrowse(org.id), always: true } : undefined)}
+                {/* Channels | Sessions (2026-12-23, "my sessions" in rowboat, Arjun): the section's heading is its two tabs;
+                    Browse belongs to Channels. Kept per org on this device. */}
+                {!sessionsTab && sectionHead('Spaces', onOpenBrowse && !selfIsGuest ? { label: 'Browse spaces', text: 'Browse', onClick: () => onOpenBrowse(org.id), always: true } : undefined)}
+                {sessionsTab && <div className="flex items-center gap-0.5">
+                    <Tabs value={railTab} onValueChange={(v) => setRailTab(v as typeof railTab)} className="min-w-0 flex-1">
+                        <TabsList size="sm" aria-label="Show in the sidebar" className="h-6.5 gap-3 overflow-visible border-b-0 pl-1.5 pr-1">
+                            {(['channels', 'sessions'] as const).map((tab) => (
+                                <TabsTrigger key={tab} value={tab}
+                                    className="gap-1 py-0.5 text-xs font-semibold uppercase tracking-wide data-[state=active]:border-foreground">
+                                    {tab === 'channels' ? 'Channels' : 'Sessions'}
+                                    {tab === 'sessions' && sessionsUnread > 0 && <span aria-label={`${sessionsUnread} unread`} className="size-1.5 rounded-full bg-foreground" />}
+                                </TabsTrigger>
+                            ))}
+                        </TabsList>
+                    </Tabs>
+                    {railTab === 'channels' && onOpenBrowse && !selfIsGuest && <TextButton variant="muted" onClick={() => onOpenBrowse(org.id)} aria-label="Browse spaces" tooltip="Browse spaces" data-always
+                        className="spaces-sec-add mr-1.5 shrink-0 text-xs">Browse</TextButton>}
+                </div>}
+                {railTab === 'sessions' && onOpenThread && <RailSessions org={org} selectedThreadId={selectedThreadId} onOpenThread={onOpenThread} />}
+                {railTab === 'channels' && <>
                 <SidebarMenu className="mt-0.5 gap-0.5">
                     {groups.map((space) => spaceRow(space))}
                     {!selfIsGuest && actionRow('New space', 'A space for a project or a team: name it, add people and agents, share its link', () => setCreating(true))}
@@ -376,6 +405,7 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
                 {archivedSpaces.length > 0 && <RailCollapse open={archivedShown}>
                     <SidebarMenu className="gap-0.5 pt-0.5">{archivedSpaces.map((space) => spaceRow(space))}</SidebarMenu>
                 </RailCollapse>}
+                </>}
             </section>
 
             {/* Agents follow Spaces (2026-12-01, sidebar order Spaces → Agents → People): your five newest agent chats, Add an agent, then View all agents last. */}
