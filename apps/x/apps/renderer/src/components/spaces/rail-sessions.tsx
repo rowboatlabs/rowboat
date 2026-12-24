@@ -20,6 +20,8 @@ import { SpaceProfilesProvider, useSpaceProfiles } from '@/components/spaces/mem
 import { useOrgRoster } from '@/hooks/use-space-members'
 import { participantsOf } from '@/components/spaces/thread-list'
 import { sessionAgo, useMinuteClock } from '@/lib/spaces-session-time'
+import { isHuddleSession } from '@/lib/huddle-session'
+import { THREAD_KIND_ICON } from '@/lib/spaces-thread-kind'
 
 /**
  * The Sessions tab (2026-12-23): every active session you started, were
@@ -109,6 +111,7 @@ function SessionRow({ org, t, on, dim = false, onOpen, onOpenChannel, onEnd, mut
     const nameOf = (id: string) => byId.get(id)?.displayName ?? id
     const now = useMinuteClock()
     const ago = sessionAgo(t.lastActivityAt, now)
+    const huddle = isHuddleSession(t.root.session)
     return <ContextMenu>
         <ContextMenuTrigger asChild>
             <RowButton title={`${title} — ${where}`} selected={on} aria-current={on ? 'page' : undefined} onClick={onOpen}
@@ -122,6 +125,8 @@ function SessionRow({ org, t, on, dim = false, onOpen, onOpenChannel, onEnd, mut
                             className={cn('shrink-0 text-xs tabular-nums', unread ? 'font-semibold text-foreground' : 'text-muted-foreground')}>{ago}</time>}
                     </span>
                     <span className="flex items-center gap-1.5">
+                        {/* A huddle is a session too (2026-12-24, Arjun): its headphones say which. */}
+                        {huddle && <THREAD_KIND_ICON.huddle aria-label="Huddle" className="size-3 shrink-0 text-muted-foreground" />}
                         <span className="min-w-0 truncate text-xs text-muted-foreground">{where}</span>
                         {people.length > 0 && <span aria-label={`With ${people.map(nameOf).join(', ')}`} title={people.map(nameOf).join(', ')}
                             className="flex shrink-0 items-center -space-x-1">

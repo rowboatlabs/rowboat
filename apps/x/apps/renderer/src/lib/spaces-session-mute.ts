@@ -1,7 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import type { spaces } from '@x/shared'
 import { sessionsOf, useMyThreads } from '@/lib/spaces-my-threads'
-import { isHuddleSession } from '@/lib/huddle-session'
 
 // Muting a session in the rail's Sessions tab (2026-12-23, "my sessions" in
 // rowboat, Arjun: "a quick button to mute a session so it doesn't show up on
@@ -89,8 +88,10 @@ export function splitMuted(orgId: string, sessions: readonly spaces.ThreadListin
 
 /** Your active sessions, shown and muted: the rail's Sessions tab and its tab's dot (2026-12-23). */
 export function useRailSessions(orgId: string) {
-    // Huddles are left out (2026-12-24, Arjun in rowboat: "don't show it in this sidebar").
-    const sessions = sessionsOf(useMyThreads(orgId).threads).filter((t) => !isHuddleSession(t.root.session))
+    // Huddles are sessions here too (2026-12-24, Arjun in rowboat: "show huddles
+    // as a type of session", ended from the same menu). They were left out
+    // earlier the same day.
+    const sessions = sessionsOf(useMyThreads(orgId).threads)
     return splitMuted(orgId, sessions, useSessionMutes(orgId))
 }
 
