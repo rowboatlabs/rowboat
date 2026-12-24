@@ -26,8 +26,10 @@ import { prefetchMembers, useOrgRoster, useSelfDisplayName, usePeopleOnline } fr
 import { isSpaceExpanded, setSpaceExpanded, useSpaceExpansionVersion } from '@/lib/spaces-expansion'
 import type { RailSelection } from '@/lib/spaces-selection'
 import { toast } from '@/components/kit/toast'
-import { unreadThreadCount, useMyThreads } from '@/lib/spaces-my-threads'
+import { hasUnread, unreadThreadCount, useMyThreads } from '@/lib/spaces-my-threads'
 import { NewSpaceDialog } from '@/components/spaces/new-space-dialog'
+import { RailSessions, useRailSessions } from '@/components/spaces/rail-sessions'
+import { useThreadsPreference } from '@/hooks/use-threads-view-memory'
 
 
 
@@ -318,6 +320,9 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
             </SidebarMenuButton>
         </SidebarMenuItem>
     )
+    const [railTab, setRailTab] = useThreadsPreference<'channels' | 'sessions'>(`spaces:rail-tab:${org.id}`, (raw) => (raw === 'sessions' ? 'sessions' : 'channels'))
+    const railSessions = useRailSessions(org).shown
+    const sessionsUnread = railSessions.filter((t) => hasUnread(org.id, t)).length
     const navRows = !!(onOpenActivity || onOpenAgents || needsSignIn || org.error)
     return (
         <>
@@ -357,8 +362,25 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
                 {/* No My tasks or Org chart rows (2026-12-07, Arjun's ask): both views stay, reached from task and chart-proposal cards. */}
             </SidebarMenu>}
 
-            <section aria-label="Spaces" className="spaces-sec mt-3.5">
-                {sectionHead('Spaces', onOpenBrowse && !selfIsGuest ? { label: 'Browse spaces', text: 'Browse', onClick: () => onOpenBrowse(org.id), always: true } : undefined)}
+            <section aria-label={railTab === 'sessions' ? 'Sessions' : 'Channels'} className="spaces-sec mt-3.5">
+                {/* Channels | Sessions (2026-12-23, "my sessions" in rowboat, Arjun): the section's heading is its two tabs;
+                    Browse belongs to Channels. Kept per org on this device. */}
+                <div className="flex items-center gap-0.5">
+                    <div role="tablist" aria-label="Show in the sidebar" className="flex h-6.5 min-w-0 flex-1 items-center gap-3 pl-1.5 pr-1">
+                        {(['channels', 'sessions'] as const).map((tab) => (
+                            <button key={tab} type="button" role="tab" aria-selected={railTab === tab} onClick={() => setRailTab(tab)}
+                                className={cn('flex items-center gap-1 rounded-xs text-xs font-semibold uppercase tracking-wide outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                                    railTab === tab ? 'text-foreground underline decoration-2 underline-offset-[6px]' : 'text-muted-foreground hover:text-foreground')}>
+                                {tab === 'channels' ? 'Channels' : 'Sessions'}
+                                {tab === 'sessions' && sessionsUnread > 0 && <span aria-label={`${sessionsUnread} unread`} className="size-1.5 rounded-full bg-foreground" />}
+                            </button>
+                        ))}
+                    </div>
+                    {railTab === 'channels' && onOpenBrowse && !selfIsGuest && <TextButton variant="muted" onClick={() => onOpenBrowse(org.id)} aria-label="Browse spaces" tooltip="Browse spaces" data-always
+                        className="spaces-sec-add mr-1.5 shrink-0 text-xs">Browse</TextButton>}
+                </div>
+                {railTab === 'sessions' && onOpenThread && <RailSessions org={org} selectedThreadId={selectedThreadId} onOpenThread={onOpenThread} />}
+                {railTab === 'channels' && <>
                 <SidebarMenu className="mt-0.5 gap-0.5">
                     {groups.map((space) => spaceRow(space))}
                     {!selfIsGuest && actionRow('New space', 'A space for a project or a team: name it, add people and agents, share its link', () => setCreating(true))}
@@ -376,6 +398,7 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
                 {archivedSpaces.length > 0 && <RailCollapse open={archivedShown}>
                     <SidebarMenu className="gap-0.5 pt-0.5">{archivedSpaces.map((space) => spaceRow(space))}</SidebarMenu>
                 </RailCollapse>}
+                </>}
             </section>
 
             {/* Agents follow Spaces (2026-12-01, sidebar order Spaces → Agents → People): your five newest agent chats, Add an agent, then View all agents last. */}

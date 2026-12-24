@@ -49,8 +49,6 @@ import { ThreadPickerDialog } from '@/components/spaces/thread-picker-dialog'
 import { FindBanner } from '@/components/spaces/find-banner'
 import { sessionCommand } from '@/components/spaces/session-command'
 import { refreshMyThreads, sessionsOf, useMyThreads } from '@/lib/spaces-my-threads'
-import { filterStream, setStreamFilter as setOrgStreamFilter, useStreamFilter } from '@/lib/spaces-stream-filter'
-import { StreamFilterStrip } from '@/components/spaces/stream-filter-bar'
 import { runFind, searchInstead } from '@/lib/spaces-find'
 import { toast } from '@/components/kit/toast'
 import { Button, IconButton, RowButton, TextButton } from '@/components/kit/button'
@@ -332,10 +330,6 @@ export function GeneralStream({
     // roots exist above it) has no tail to keep: every pin below is off
     // until the reader pages forward to the head or jumps back to it.
     const memoryKey = `${org.id}/${space.id}`
-    // The org's filter, set in the top bar (2026-12-23, lib/spaces-stream-filter.ts).
-    const streamFilter = useStreamFilter(org.id)
-    const setStreamFilter = (next: typeof streamFilter) => setOrgStreamFilter(org.id, next)
-    const filtering = streamFilter !== 'all'
     const detached = stream.hasMoreAfter
     // For the observers created once (the ResizeObserver, the scroll handler's closures).
     const detachedRef = useRef(detached)
@@ -457,8 +451,6 @@ export function GeneralStream({
     // waits on the round trip.
     const postToStream = async (body: string, agent?: AgentOptions, toPeople?: boolean) => {
         if (detachedRef.current) await snapToLatest()
-        // A filter would hide what you just sent (2026-12-23): show everything again.
-        if (streamFilter !== 'all') setStreamFilter('all')
         postStreamMessage(org, space, body, agent, toPeople)
     }
 
@@ -792,8 +784,7 @@ export function GeneralStream({
     const openPollRef = useRef<(() => void) | null>(null)
     // /session (2026-11-05): a new session is a root with its title, marked
     // in the same post, opened at once so the request goes in its thread.
-    const myThreads = useMyThreads(org.id).threads
-    const mySessions = sessionsOf(myThreads)
+    const mySessions = sessionsOf(useMyThreads(org.id).threads)
     const startSession = async (title: string) => {
         if (!title) return
         try {
@@ -851,21 +842,11 @@ export function GeneralStream({
         setWasDetached(detached)
         if (!detached) setRenderCap((c) => Math.max(c, streamMessages.length + 10))
     }
-    // Filtered, the few rows left render whole: the cap would hide sessions among the rows it trims.
-    const hiddenCount = detached || filtering ? 0 : Math.max(0, streamMessages.length - renderCap)
+    const hiddenCount = detached ? 0 : Math.max(0, streamMessages.length - renderCap)
     const arrivingIds = useLiveArrivals(streamMessages, memoryKey, stream.ready, detached, org.memberId)
     const shownMessages = hiddenCount > 0 ? streamMessages.slice(hiddenCount) : streamMessages
     // Inline, an agent's "Ready." to a huddle starting would be a row of its own (2026-12-20).
-    const unfilteredMessages = inline ? shownMessages.filter((m) => m.threadRoot === undefined || !isHuddleReady(streamMessages.find((r) => r.id === m.threadRoot), m)) : shownMessages
-    const myThreadIds = useMemo(() => new Set(myThreads.filter((t) => t.spaceId === space.id).map((t) => t.root.id)), [myThreads, space.id])
-    const visibleMessages = filtering
-        ? filterStream(unfilteredMessages, streamFilter, {
-            selfMemberId: org.memberId,
-            myThreadIds,
-            rootOf: (id) => streamMessages.find((m) => m.id === id) ?? stream.threadRoots.get(id),
-        })
-        : unfilteredMessages
-    const filteredSessionCount = filtering ? visibleMessages.filter((m) => m.threadRoot === undefined && !m.deletedAt).length : 0
+    const visibleMessages = inline ? shownMessages.filter((m) => m.threadRoot === undefined || !isHuddleReady(streamMessages.find((r) => r.id === m.threadRoot), m)) : shownMessages
 
     // "Earlier" is one gesture with two gears: locally-hidden rows reveal
     // instantly (the render cap), and once local rows run out the page below
@@ -979,9 +960,8 @@ export function GeneralStream({
         setLastNewSince(newSince)
         setNewJumped(false)
     }
-    // Filtered (2026-12-23), only what the filter shows counts as new.
     const newCount = newSince
-        ? (filtering ? visibleMessages : stream.messages).filter((m) => !m.deletedAt && !m.pending && !m.failed && m.offset > newSince && m.author.memberId !== org.memberId).length
+        ? stream.messages.filter((m) => !m.deletedAt && !m.pending && !m.failed && m.offset > newSince && m.author.memberId !== org.memberId).length
         : 0
     const jumpToNew = () => {
         setRenderCap((c) => Math.max(c, stream.messages.length + 10))
@@ -1029,7 +1009,7 @@ export function GeneralStream({
     // after it, the newest after the last. Lines under rows the render cap
     // hides stay hidden with them. A DM's membership is fixed, so it has none.
     const lineFloor = hiddenCount > 0 ? streamMessages[hiddenCount - 1]!.offset : 0
-    const lines = space.kind === 'direct' || filtering ? [] : stream.events.filter((e) => e.offset > lineFloor)
+    const lines = space.kind === 'direct' ? [] : stream.events.filter((e) => e.offset > lineFloor)
     let lineAt = 0
     // Inline cards (2026-12-05, "zulip-style inline view" in rowboat): a run
     // of messages in one conversation sits in one card under a header naming
@@ -1220,7 +1200,6 @@ export function GeneralStream({
                     </IconButton>
                 )}
             </PaneHeader>}
-            {stream.ready && <StreamFilterStrip orgId={org.id} count={filteredSessionCount} />}
             <div className="relative flex-1 min-h-0 flex flex-col">
             <div
                 ref={scrollRef}
@@ -1272,18 +1251,10 @@ export function GeneralStream({
                 {/* One measurable child — the tail pin observes its size. */}
                 <div ref={contentRef}>
                 {(!stream.ready || snapping) && <StreamSkeleton />}
-                {stream.ready && !snapping && messageRows === 0 && filtering && (
-                    <div className="px-3 py-6 text-base text-muted-foreground">
-                        {streamFilter === 'mine' ? 'None of your sessions are here' : 'No sessions here'}
-                        {stream.hasMore ? ' in the messages loaded so far.' : ' yet.'}{' '}
-                        Start one with /session, or{' '}
-                        <TextButton onClick={() => setStreamFilter('all')}>show everything</TextButton>.
-                    </div>
-                )}
-                {stream.ready && !snapping && messageRows === 0 && !filtering && space.kind === 'shared' && !space.archived && (
+                {stream.ready && !snapping && messageRows === 0 && space.kind === 'shared' && !space.archived && (
                     <EmptySpaceStart orgId={org.id} space={space} onAddPeople={onAddPeople} onOpenFiles={onOpenFiles} guest={roster.find((m) => m.id === org.memberId)?.guest === true} />
                 )}
-                {stream.ready && !snapping && messageRows === 0 && !filtering && !(space.kind === 'shared' && !space.archived) && (
+                {stream.ready && !snapping && messageRows === 0 && !(space.kind === 'shared' && !space.archived) && (
                     <div className="px-2 py-6 text-base text-muted-foreground">
                         {space.kind === 'direct' && (space.participants ?? []).length === 1
                             ? `Your notes to self — drafts, links, files for later. Only you can see this${LOCAL_RUNTIME ? ', and @rowboat-local works here too' : ''}.`
