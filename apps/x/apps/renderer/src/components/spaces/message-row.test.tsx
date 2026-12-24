@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { spaces } from '@x/shared'
 
@@ -14,7 +15,7 @@ vi.mock('@/components/spaces/space-markdown', () => ({
 }))
 vi.mock('@/components/spaces/link-preview-card', () => ({ MessageLinkPreview: () => null }))
 vi.mock('@/components/spaces/poll-card', () => ({ PollCard: () => null }))
-vi.mock('@/components/spaces/composer-toolbar', () => ({ FormattingToolbar: () => null }))
+vi.mock('@/components/spaces/composer-toolbar', () => ({ FormattingToolbar: () => null, RichFormattingToolbar: () => null }))
 vi.mock('@/components/spaces/emoji-picker', () => ({
     EmojiPickerPopover: ({ children }: { children: ReactNode }) => <>{children}</>,
 }))
@@ -177,6 +178,60 @@ describe('a mirrored message’s Slack counterpart (harbor spec §8 Slack channe
 
 // The floating day (2026-12-11, "calm session view" in rowboat): the chip of
 // the last divider scrolled above the stream's top, and nothing before any has.
+// 2026-12-21, plans/double-click-to-edit.md.
+describe('double-click to edit', () => {
+    const mine = { ...message, author: { memberId: 'sam', actingMode: 'direct' } } as spaces.Message
+    const box = () => document.querySelector('.space-composer-edit')
+    const rowOf = (c: HTMLElement) => c.querySelector('[data-mid="message-1"]') as HTMLElement
+
+    it('opens the editor on a double-click in your own message\'s blank space', () => {
+        const { container } = render(<MessageRow message={mine} memberNames={memberNames} continuation={false} selfMemberId="sam" onEdit={vi.fn()} />)
+        fireEvent.doubleClick(rowOf(container))
+        expect(box()).toBeTruthy()
+    })
+
+    it('leaves a double-clicked word selected instead of editing', () => {
+        const { container } = render(<MessageRow message={mine} memberNames={memberNames} continuation={false} selfMemberId="sam" onEdit={vi.fn()} />)
+        const text = screen.getByText('The proposal is ready for review.')
+        const range = document.createRange()
+        range.setStart(text.firstChild!, 4)
+        range.setEnd(text.firstChild!, 12)
+        window.getSelection()!.removeAllRanges()
+        window.getSelection()!.addRange(range)
+        fireEvent.doubleClick(text)
+        expect(box()).toBeNull()
+        expect(window.getSelection()!.toString()).toBe('proposal')
+        window.getSelection()!.removeAllRanges()
+        expect(rowOf(container)).toBeTruthy()
+    })
+
+    it('does nothing on someone else\'s message, or without edit rights', () => {
+        const { container, unmount } = render(<MessageRow message={message} memberNames={memberNames} continuation={false} selfMemberId="sam" onEdit={vi.fn()} />)
+        fireEvent.doubleClick(rowOf(container))
+        expect(box()).toBeNull()
+        unmount()
+        const again = render(<MessageRow message={mine} memberNames={memberNames} continuation={false} selfMemberId="sam" />)
+        fireEvent.doubleClick(rowOf(again.container))
+        expect(box()).toBeNull()
+    })
+
+    // Found in QA: a link's dialog and the avatar's profile sheet portal out of
+    // the row, but React still bubbles their double-clicks through it.
+    it('ignores a double-click that bubbles in from a portal the row rendered', () => {
+        const portal = createPortal(<div data-testid="backdrop" />, document.body)
+        render(<MessageRow message={mine} memberNames={memberNames} continuation={false} selfMemberId="sam" onEdit={vi.fn()} card={<>{portal}</>} />)
+        fireEvent.doubleClick(screen.getByTestId('backdrop'))
+        expect(box()).toBeNull()
+    })
+
+    it('ignores a double-click on a button in the row (a reaction chip)', () => {
+        const reacted = { ...mine, reactions: [{ emoji: '👍', memberIds: ['alex'] }] } as spaces.Message
+        render(<MessageRow message={reacted} memberNames={memberNames} continuation={false} selfMemberId="sam" onEdit={vi.fn()} onReact={vi.fn()} />)
+        fireEvent.doubleClick(screen.getByRole('button', { name: /^👍,/ }))
+        expect(box()).toBeNull()
+    })
+})
+
 describe('the floating day', () => {
     afterEach(cleanup)
 
