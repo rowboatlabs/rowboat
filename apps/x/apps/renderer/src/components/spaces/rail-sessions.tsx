@@ -1,4 +1,4 @@
-import { Archive, Bell, BellOff, ChevronDown, Hash } from 'lucide-react'
+import { Bell, BellOff, ChevronDown, CircleCheck, Hash } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { RowButton } from '@/components/kit/button'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from '@/components/kit/context-menu'
@@ -29,8 +29,11 @@ import { sessionAgo, useMinuteClock } from '@/lib/spaces-session-time'
  * takes it out of the list until someone mentions you in it again. Mute and
  * Go to channel are the row's right-click menu (2026-12-24, Arjun in the same
  * thread: "move the mute button and instead open that on right click").
- * Archive session is there too (2026-12-24, Arjun): it ends the session for
- * everyone, as the thread's own menu does, where Mute is only yours.
+ * End session leads the menu (2026-12-24, Arjun: "add an end session option
+ * on right click - it should be the first option"). It is the thread menu's
+ * End session, a session's archive, so it ends it for everyone and it leaves
+ * the list until a new reply reopens it; Mute is only yours. It replaced the
+ * menu's Archive session from earlier the same day, which was the same act.
  */
 export function RailSessions({ org, selectedThreadId, onOpenThread, onOpenSpace }: {
     org: OrgWithSpaces
@@ -53,22 +56,22 @@ export function RailSessions({ org, selectedThreadId, onOpenThread, onOpenSpace 
             action: { label: 'Undo', onClick: () => unmuteSession(org.id, t) },
         })
     }
-    // Archiving is the thread's own archive (harbor archiveThread, or the
+    // Ending is the thread's own archive (harbor archiveThread, or the
     // discussion's when the session has one), so it leaves everyone's lists
     // until a new reply reopens it; Undo reopens it at once.
     const setArchived = (t: spaces.ThreadListing, archived: boolean) => (t.topic
         ? invokeSpace('spaces:manageTopic', { orgId: org.id, spaceId: t.spaceId, topicId: t.topic.id, action: { action: archived ? 'archive' : 'unarchive' } })
         : invokeSpace('spaces:archiveThread', { orgId: org.id, spaceId: t.spaceId, rootMessageId: t.root.id, archived }))
         .then(() => refreshMyThreads(org.id))
-    const archive = (t: spaces.ThreadListing) => {
-        setArchived(t, true).then(() => toast(`Archived “${threadTitleOf(t.topic, t.root)}”.`, {
+    const end = (t: spaces.ThreadListing) => {
+        setArchived(t, true).then(() => toast(`Ended “${threadTitleOf(t.topic, t.root)}”.`, {
             action: { label: 'Undo', onClick: () => void setArchived(t, false).catch((err) => toast.error(err instanceof Error ? err.message : 'Could not reopen the session')) },
-        }), (err) => toast.error(err instanceof Error ? err.message : 'Could not archive the session'))
+        }), (err) => toast.error(err instanceof Error ? err.message : 'Could not end the session'))
     }
     return <SpaceProfilesProvider members={roster} here={NO_ONE_HERE} selfId={org.memberId}><div className="flex flex-col gap-0.5 pt-0.5">
         {shown.length === 0 && <p className="px-2 py-2 text-sm text-muted-foreground">Nothing here: every session is muted.</p>}
         {shown.map((t) => <SessionRow key={`${t.spaceId}/${t.root.id}`} org={org} t={t} on={t.root.id === selectedThreadId}
-            onOpen={() => onOpenThread(t.spaceId, t.root.id)} onOpenChannel={() => onOpenSpace(t.spaceId)} mute={{ muted: false, onClick: () => mute(t) }} onArchive={() => archive(t)} />)}
+            onOpen={() => onOpenThread(t.spaceId, t.root.id)} onOpenChannel={() => onOpenSpace(t.spaceId)} mute={{ muted: false, onClick: () => mute(t) }} onEnd={() => end(t)} />)}
         {muted.length > 0 && <>
             <RowButton onClick={() => setMutedOpen((open) => !open)} aria-expanded={mutedOpen}
                 className="mt-1 flex h-7 items-center gap-2 px-2 text-sm text-muted-foreground">
@@ -77,21 +80,21 @@ export function RailSessions({ org, selectedThreadId, onOpenThread, onOpenSpace 
                 <ChevronDown data-closed={!mutedOpen || undefined} className="spaces-chev size-3.5 shrink-0" />
             </RowButton>
             {mutedOpen && muted.map((t) => <SessionRow key={`${t.spaceId}/${t.root.id}`} org={org} t={t} on={t.root.id === selectedThreadId} dim
-                onOpen={() => onOpenThread(t.spaceId, t.root.id)} onOpenChannel={() => onOpenSpace(t.spaceId)} mute={{ muted: true, onClick: () => unmuteSession(org.id, t) }} onArchive={() => archive(t)} />)}
+                onOpen={() => onOpenThread(t.spaceId, t.root.id)} onOpenChannel={() => onOpenSpace(t.spaceId)} mute={{ muted: true, onClick: () => unmuteSession(org.id, t) }} onEnd={() => end(t)} />)}
         </>}
     </div></SpaceProfilesProvider>
 }
 
 const NO_ONE_HERE: ReadonlySet<string> = new Set()
 
-function SessionRow({ org, t, on, dim = false, onOpen, onOpenChannel, onArchive, mute }: {
+function SessionRow({ org, t, on, dim = false, onOpen, onOpenChannel, onEnd, mute }: {
     org: OrgWithSpaces
     t: spaces.ThreadListing
     on: boolean
     dim?: boolean
     onOpen: () => void
     onOpenChannel: () => void
-    onArchive: () => void
+    onEnd: () => void
     mute: { muted: boolean; onClick: () => void }
 }) {
     const spaceNames = useSpaceNames(org.id)
@@ -132,14 +135,14 @@ function SessionRow({ org, t, on, dim = false, onOpen, onOpenChannel, onArchive,
             </RowButton>
         </ContextMenuTrigger>
         <ContextMenuContent>
+            <ContextMenuItem onClick={onEnd}>
+                <CircleCheck className="mr-2 size-3.5" /> End session
+            </ContextMenuItem>
             <ContextMenuItem onClick={mute.onClick}>
                 {mute.muted ? <Bell className="mr-2 size-3.5" /> : <BellOff className="mr-2 size-3.5" />} {mute.muted ? 'Unmute session' : 'Mute session'}
             </ContextMenuItem>
             <ContextMenuItem onClick={onOpenChannel}>
                 <Hash className="mr-2 size-3.5" /> Go to {where}
-            </ContextMenuItem>
-            <ContextMenuItem onClick={onArchive}>
-                <Archive className="mr-2 size-3.5" /> Archive session
             </ContextMenuItem>
         </ContextMenuContent>
     </ContextMenu>
