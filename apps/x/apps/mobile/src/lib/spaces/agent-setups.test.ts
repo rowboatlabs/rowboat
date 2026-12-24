@@ -37,3 +37,17 @@ describe('Muse on the phone', () => {
     expect(message).toContain('<the address on this agent’s page');
   });
 });
+
+// Desktop #1845 (2026-12-22): Agent37, Maritime and Conductor leave the
+// pickers; their setups stay for agents already connected through them.
+describe('hidden places', () => {
+  it('are not offered on New agent', () => {
+    const places = newAgentChoices([]).flatMap((c) => c.places.map((p) => p.id));
+    for (const id of ['agent37', 'maritime', 'conductor']) expect(places).not.toContain(id);
+    expect(places).toContain('replicas');
+  });
+
+  it('keep their setups for agents already connected', () => {
+    for (const id of ['agent37', 'maritime', 'conductor']) expect(CONNECT_SETUPS.find((s) => s.id === id)?.hidden).toBe(true);
+  });
+});

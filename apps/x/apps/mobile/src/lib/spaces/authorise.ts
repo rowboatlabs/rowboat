@@ -25,6 +25,9 @@ export async function authoriseConnection(client: SpacesClient, org: string, con
     rememberConnections(org, connection.spaceId, listed);
     return listed.connections.find((c) => c.id === connection.id);
   };
+  // Mail has nothing to authorise (desktop #1583, 2026-12-10): its "page" is a
+  // mailto: of the space's address, live at once. Read it back; open nothing.
+  if (!/^https?:/i.test(url)) return read();
   return authoriseInBrowser({
     open: () => WebBrowser.openAuthSessionAsync(url, RETURN_URL),
     dismiss: () => {

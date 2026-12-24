@@ -1,4 +1,5 @@
 import { Stack, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
 import * as WebBrowser from 'expo-web-browser';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -195,6 +196,16 @@ export default function ConnectionScreen() {
         </View>
       </View>
 
+      {/* The space's email address (desktop #1583, 2026-12-10): what people send to, shown whole; tap copies it. */}
+      {connection.address ? (
+        <Group label="Email address" footer="Email sent to this address is posted in the space.">
+          <Row first onPress={() => void Clipboard.setStringAsync(connection.address!)}>
+            <Glyph icon="sf:envelope" tint={colors.label} />
+            <Text selectable style={{ ...type.body, flex: 1, paddingVertical: 10, color: colors.label }}>{connection.address}</Text>
+            <Image source="sf:doc.on.doc" style={{ width: 15, height: 15 }} tintColor={colors.secondaryLabel} />
+          </Row>
+        </Group>
+      ) : null}
       {pending ? (
         <Group footer={`Waiting for ${admin ? 'you' : 'an admin'} to authorise ${app}. This updates on its own once it is done.`}>
           {admin ? (
