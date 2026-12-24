@@ -29,7 +29,7 @@ import { ApprovalCard } from '@/components/approval-card';
 import { copyMessageSecret } from '@/components/message-secrets';
 import { BrowserLoginCard } from '@/components/browser-login-card';
 import { useConnectionAppsOf } from '@/lib/spaces/use-connections';
-import { useVisitorCaptions } from '@/lib/spaces/use-visitors';
+import { useSpaceAgentId, useVisitorCaptions } from '@/lib/spaces/use-visitors';
 import { TaskCard, useTakeTask } from '@/components/task-parts';
 import { ChartProposalCard } from '@/components/chart-parts';
 import { AgentActivity, InvocationLines, cancelRequestActions } from '@/components/invocation-lines';
@@ -155,6 +155,7 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
   // A connection member's posts carry its app's logo (2026-12-12, #1465): its space's connections are read once it shows up.
   useConnectionAppsOf(client, org, space, members.values());
   // A visiting agent's mention says which space it is from (2026-12-22, #1774).
+  const managerId = useSpaceAgentId(org, space);
   const visitorNotes = useVisitorCaptions(client, org, space, members.values());
   const profiles = useProfiles(client, org, members);
   // A tapped name, avatar or mention opens that person's profile (2026-11-30).
@@ -1329,6 +1330,7 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
           onSend={send}
           secrets
           notes={visitorNotes}
+          managerId={managerId}
           {...(directWith ? { directWith } : {})}
           onPickMedia={uploadMedia}
           onEdit={saveEdit}

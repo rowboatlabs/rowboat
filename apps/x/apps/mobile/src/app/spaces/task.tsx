@@ -42,6 +42,7 @@ import { useKeyboardVisible } from '@/lib/use-keyboard-visible';
 import { useColors } from '@/theme/colors';
 import { type } from '@/theme/type';
 import { SkeletonDetail } from '@/components/skeleton';
+import { useSpaceAgentId } from '@/lib/spaces/use-visitors';
 
 // One task (2026-12-01, "pods, org charts and tasks"; harbor spec §7 Tasks;
 // the desktop's task-view.tsx): what is wanted, who has it, who checks it,
@@ -85,6 +86,7 @@ export default function SpaceTaskScreen() {
   const [startedThread, setStartedThread] = useState(false);
 
   const [roster, setRoster] = useState<Member[] | null>(() => peekRoster(org, space) ?? null);
+  const managerId = useSpaceAgentId(org, space);
   const members = useMemo(() => new Map((roster ?? []).map((m) => [m.id, m])), [roster]);
   // Whoever asked for a task may since have left the space: names reach the whole org, as in the stream.
   const profiles = useProfiles(client, org, members);
@@ -346,6 +348,7 @@ export default function SpaceTaskScreen() {
             sending={sending}
             onSend={postFirst}
             draftKey={`${org}:${space}:task:${task.id}`}
+            managerId={managerId}
           />
         </View>
       ) : null}

@@ -528,6 +528,22 @@ export type { MentionRef, MentionStamps, OrgLink } from '@rowboat/spaces-protoco
  */
 export const LOCAL_AGENT_HANDLE = 'rowboat-local';
 
+/**
+ * `@manager`: what people may type for a space's own agent (2026-12-24, Arjun:
+ * "create a alias called @manager for the space agent ... any channel which
+ * has a space agent will get this alias"). A composer alias, not an address:
+ * picking it inserts the agent's ordinary member token, so Harbor and the wire
+ * are unchanged and the alias follows whichever agent the space has. Here so
+ * the desktop, the web app and the phone say the same.
+ */
+export const MANAGER_HANDLE = 'manager';
+
+/** Whether an `@` query is heading for `@manager`: a prefix of it, at least one letter. */
+export function queriesManager(query: string): boolean {
+  const q = query.toLowerCase();
+  return q.length > 0 && MANAGER_HANDLE.startsWith(q);
+}
+
 /** Does the body deliberately address @rowboat — a token, never the bare word (spec §8)? */
 export function containsRowboatAddress(body: string): boolean {
   return addressesRowboat(body);

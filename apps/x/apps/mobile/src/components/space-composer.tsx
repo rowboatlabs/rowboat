@@ -10,6 +10,7 @@ import { TextInputWrapper, type PasteEventPayload } from 'expo-paste-input';
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { ActionSheetIOS, ActivityIndicator, Alert, Keyboard, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import type { Member } from '@rowboat/spaces-protocol';
+import { spaces } from '@x/shared';
 
 import { AddSecretSheet, DraftSecretChips } from '@/components/message-secrets';
 import { ComposerLinkPreviews } from '@/components/link-preview-card';
@@ -94,7 +95,9 @@ export const SpaceComposer = forwardRef<SpaceComposerHandle, {
   onCreatePoll?: () => void;
   /** A word after a suggestion's name, by member id: where a visiting agent is from (2026-12-22, #1774). */
   notes?: ReadonlyMap<string, string>;
-}>(function SpaceComposer({ placeholder, members, me, sending, onSend, onPickMedia, onEdit, onDraftChange, draftKey, onCreatePoll, notes, secrets: allowSecrets = false, directWith }, ref) {
+  /** This space's own agent, which `@manager` suggests (2026-12-24; @x/shared MANAGER_HANDLE). */
+  managerId?: string | undefined;
+}>(function SpaceComposer({ placeholder, members, me, sending, onSend, onPickMedia, onEdit, onDraftChange, draftKey, onCreatePoll, notes, managerId, secrets: allowSecrets = false, directWith }, ref) {
   const colors = useColors();
   const inputRef = useRef<TextInput>(null);
   const [text, setText] = useState('');
@@ -307,13 +310,16 @@ export const SpaceComposer = forwardRef<SpaceComposerHandle, {
   const suggestions = useMemo(() => {
     if (!active) return [];
     const q = active.query.toLowerCase();
+    // "@man…" puts the space's own agent first (2026-12-24, desktop's same rule):
+    // it is picked as itself, so the wire carries its ordinary member token.
+    const manager = managerId && spaces.queriesManager(q) ? members.find((m) => m.id === managerId) : undefined;
     const people: MentionPick[] = members
-      .filter((m) => m.id !== me && m.displayName.toLowerCase().includes(q))
-      .slice(0, 6)
+      .filter((m) => m.id !== me && m.id !== manager?.id && m.displayName.toLowerCase().includes(q))
+      .slice(0, manager ? 5 : 6)
       .map((m) => ({ label: m.displayName, id: m.id }));
     const fixed = FIXED_MENTIONS.filter((f) => f.label.startsWith(q));
-    return [...people, ...fixed];
-  }, [active, members, me]);
+    return [...(manager ? [{ label: manager.displayName, id: manager.id }] : []), ...people, ...fixed];
+  }, [active, members, me, managerId]);
 
   const pick = useCallback(
     (p: MentionPick) => {
@@ -477,6 +483,7 @@ export const SpaceComposer = forwardRef<SpaceComposerHandle, {
                 )}
               </View>
               <Text style={{ fontSize: 14, color: colors.label }}>@{s.label}</Text>
+              {s.id === managerId ? <Text style={{ fontSize: 12, color: colors.secondaryLabel }}>@{spaces.MANAGER_HANDLE}</Text> : null}
               {notes?.get(s.id) ? <Text style={{ fontSize: 12, color: colors.secondaryLabel }}>{notes.get(s.id)}</Text> : null}
             </Pressable>
           ))}
