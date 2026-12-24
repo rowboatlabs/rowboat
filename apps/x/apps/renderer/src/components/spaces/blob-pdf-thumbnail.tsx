@@ -3,20 +3,22 @@ import { Pressable } from '@/components/kit/button'
 import { loadPdfJs } from '@/lib/pdfjs'
 import { fetchBlob } from '@/lib/spaces-presentation'
 
-const THUMB_WIDTH = 240
+// Drawn at the card's widest; the canvas scales down with a narrower card.
+const THUMB_WIDTH = 420
+// The top of the page, as Slack shows it: enough to recognise the document.
+const THUMB_HEIGHT = 240
 
 /**
- * A PDF shared in a message shows its first page where it is (2026-12-24, Arjun in
- * rowboat: "add a preview for PDFs uploaded"), the way a video plays in place. Drawn
- * with the same pdf.js as the full viewer, so the web's frame policy is no obstacle.
- * The bytes are fetched only once the message scrolls near view; tapping opens the
- * full preview. A PDF that won't load or draw renders nothing, leaving its card.
+ * The top of a shared PDF's first page, the body of its card in a message (2026-12-24,
+ * Arjun in rowboat: "add a preview for PDFs uploaded"). Drawn with the same pdf.js as the
+ * full viewer, so the web's frame policy is no obstacle. The bytes are fetched only once
+ * the message scrolls near view; tapping opens the full preview. A PDF that won't load or
+ * draw renders nothing, leaving the card's header.
  */
-export function BlobPdfThumbnail({ src, name, onOpen }: { src: string; name: string; onOpen?: () => void }) {
+export function BlobPdfThumbnail({ src, onOpen }: { src: string; onOpen?: () => void }) {
     const frame = useRef<HTMLSpanElement>(null)
     const canvas = useRef<HTMLCanvasElement>(null)
     const [visible, setVisible] = useState(false)
-    const [aspect, setAspect] = useState(11 / 8.5)
     const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading')
 
     useEffect(() => {
@@ -51,7 +53,6 @@ export function BlobPdfThumbnail({ src, name, onOpen }: { src: string; name: str
                 const el = canvas.current
                 if (cancelled || !el) return
                 const base = page.getViewport({ scale: 1 })
-                setAspect(base.height / base.width)
                 const ratio = window.devicePixelRatio || 1
                 const viewport = page.getViewport({ scale: (THUMB_WIDTH / base.width) * ratio })
                 el.width = Math.floor(viewport.width)
@@ -74,20 +75,20 @@ export function BlobPdfThumbnail({ src, name, onOpen }: { src: string; name: str
 
     if (state === 'failed') return null
     return (
-        <span ref={frame} className="block">
-            {/* Exception (kit/button): the page itself is the control, like an image tile. */}
+        <span ref={frame} className="block border-t border-border">
+            {/* Exception (kit/button): the page itself is the control, like an image tile. Not named: the header is. */}
             <Pressable
                 type="button"
+                tabIndex={-1}
+                aria-hidden
                 onClick={onOpen}
-                aria-label={`Preview ${name}`}
-                className="block cursor-pointer overflow-hidden rounded-lg bg-content-paper ring-1 ring-border hover:ring-ring"
-                style={{ width: THUMB_WIDTH, height: Math.min(Math.round(THUMB_WIDTH * aspect), 320) }}
+                className="block w-full cursor-pointer overflow-hidden bg-content-paper"
+                style={{ height: THUMB_HEIGHT }}
             >
                 <canvas
                     ref={canvas}
                     data-testid="pdf-thumbnail"
-                    className={state === 'ready' ? 'block' : 'block opacity-0'}
-                    style={{ width: THUMB_WIDTH, height: Math.round(THUMB_WIDTH * aspect) }}
+                    className={state === 'ready' ? 'block w-full' : 'block w-full opacity-0'}
                 />
             </Pressable>
         </span>

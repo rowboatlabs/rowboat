@@ -219,7 +219,7 @@ describe('Space file attachments', () => {
         expect(screen.getByRole('button', { name: 'demo.mp4' })).toBeInTheDocument()
     })
 
-    it('shows a shared PDF\'s first page above its card, and opens the preview from it (2026-12-24)', async () => {
+    it('shows a shared PDF as one card, its name over its first page, and opens the preview from it (2026-12-24)', async () => {
         const openAttachment = vi.fn()
         const fetchMock = vi.fn(async () => new Response(new Uint8Array([0x25, 0x50, 0x44, 0x46]), { status: 200 }))
         vi.stubGlobal('fetch', fetchMock)
@@ -228,19 +228,20 @@ describe('Space file attachments', () => {
         </SpaceNavProvider></SpaceRefsProvider>)
         await waitFor(() => expect(pdfRender).toHaveBeenCalled())
         expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining(firstHash), expect.anything())
-        expect(screen.getByRole('button', { name: 'design doc.pdf' })).toBeInTheDocument()
+        expect(screen.getByTestId('pdf-thumbnail')).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: 'Download' })).toBeInTheDocument()
         fireEvent.click(screen.getByRole('button', { name: 'Preview design doc.pdf' }))
         expect(openAttachment).toHaveBeenCalledWith(expect.stringContaining(firstHash), 'design doc.pdf')
         vi.unstubAllGlobals()
     })
 
-    it('leaves only the card when a shared PDF cannot load', async () => {
+    it('keeps the card\'s header when a shared PDF cannot load', async () => {
         vi.stubGlobal('fetch', vi.fn(async () => new Response('no', { status: 404 })))
         render(<SpaceRefsProvider refs={refs}><SpaceNavProvider onOpenFile={vi.fn()} onOpenAttachment={vi.fn()}>
             <SpaceMarkdown body={`[report.pdf](${blobWireUrl(refs, firstHash, 'report.pdf')})`} />
         </SpaceNavProvider></SpaceRefsProvider>)
-        await waitFor(() => expect(screen.queryByRole('button', { name: 'Preview report.pdf' })).not.toBeInTheDocument())
-        expect(screen.getByRole('button', { name: 'report.pdf' })).toBeInTheDocument()
+        await waitFor(() => expect(screen.queryByTestId('pdf-thumbnail')).not.toBeInTheDocument())
+        expect(screen.getByRole('button', { name: 'Preview report.pdf' })).toBeInTheDocument()
         vi.unstubAllGlobals()
     })
 
