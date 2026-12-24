@@ -145,3 +145,10 @@ describe('edits', () => {
         expect(edit(parseTodoList('## Backlog\n'))).toBeNull()
     })
 })
+
+it('displays and round-trips a long block of item details', () => {
+    const content = '- [ ] item\n' + '  a\n'.repeat(150000)
+    const doc = parseTodoList(content)
+    expect(itemDetails(itemsOf(doc.sections[0]!)[0]!)).toBe('a\n'.repeat(150000).trim())
+    expect(serializeTodoList(doc)).toBe(content)
+})
