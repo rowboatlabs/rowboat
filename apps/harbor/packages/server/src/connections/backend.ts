@@ -45,8 +45,11 @@ export interface ConnectionsBackend {
   /** One page of the app catalogue, most used first. */
   apps(opts?: { search?: string; cursor?: string; limit?: number }): Promise<{ items: BackendApp[]; nextCursor?: string }>;
   triggerTypes(app: string): Promise<ConnectionTriggerType[]>;
-  /** A hosted address where a person authorises the app for this connection. Billed to `customer`, so refused without credits. */
-  link(ref: string, input: { customer: string; app: string; mailbox?: { org: string; orgName: string; channel: string } }): Promise<{ accountId: string; redirectUrl: string; address?: string }>;
+  /**
+   * A hosted address where a person authorises the app for this connection. Billed to `customer`, so refused without credits.
+   * `active` when the app needs no authorisation and its account is ready at once (the space's machine, 2026-12-17).
+   */
+  link(ref: string, input: { customer: string; app: string; mailbox?: { org: string; orgName: string; channel: string } }): Promise<{ accountId: string; redirectUrl: string; address?: string; active?: boolean }>;
   /** The account's status in Composio's words (INITIATED, ACTIVE, FAILED, EXPIRED, …); undefined when it is gone. */
   account(ref: string, accountId: string): Promise<{ status: string } | undefined>;
   createTrigger(ref: string, input: { customer: string; accountId: string; slug: string; config: Record<string, unknown>; deliverUrl: string }): Promise<{ triggerId: string }>;
@@ -73,6 +76,11 @@ export class ConnectionsBackendError extends Error {
 }
 
 const TIMEOUT_MS = 30_000;
+/**
+ * Running an action waits longer (2026-12-17): a command on the space's machine runs for up to five minutes
+ * (rowboatx-backend ROWBOAT_MACHINE_RUN), and the control plane answers when it ends.
+ */
+const EXECUTE_TIMEOUT_MS = 330_000;
 /** A signed delivery older or newer than this is refused: a captured one cannot be replayed later. */
 export const DELIVERY_TOLERANCE_S = 300;
 
@@ -94,14 +102,14 @@ export function httpConnectionsBackend(options: { url: string; key: string; fetc
   const base = `${options.url.replace(/\/+$/, '')}/internal/composio`;
   const doFetch = options.fetch ?? fetch;
 
-  async function call<T>(method: string, path: string, body?: unknown, accept: number[] = []): Promise<{ status: number; data: T }> {
+  async function call<T>(method: string, path: string, body?: unknown, accept: number[] = [], timeoutMs = TIMEOUT_MS): Promise<{ status: number; data: T }> {
     let res: Response;
     try {
       res = await doFetch(`${base}${path}`, {
         method,
         headers: { authorization: `Bearer ${options.key}`, ...(body !== undefined ? { 'content-type': 'application/json' } : {}) },
         ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-        signal: AbortSignal.timeout(TIMEOUT_MS),
+        signal: AbortSignal.timeout(timeoutMs),
       });
     } catch (err) {
       throw new ConnectionsBackendError(0, `the control plane could not be reached: ${(err as Error).message}`);
@@ -128,8 +136,13 @@ export function httpConnectionsBackend(options: { url: string; key: string; fetc
       return data.items ?? [];
     },
     async link(ref, input) {
-      const { data } = await call<{ accountId: string; redirectUrl: string; address?: unknown }>('POST', `${connection(ref)}/link`, input);
-      return { accountId: data.accountId, redirectUrl: data.redirectUrl, ...(typeof data.address === 'string' && data.address ? { address: data.address.slice(0, 320) } : {}) };
+      const { data } = await call<{ accountId: string; redirectUrl: string; address?: unknown; status?: string }>('POST', `${connection(ref)}/link`, input);
+      return {
+        accountId: data.accountId,
+        redirectUrl: data.redirectUrl,
+        ...(typeof data.address === 'string' && data.address ? { address: data.address.slice(0, 320) } : {}),
+        ...(data.status?.toUpperCase() === 'ACTIVE' ? { active: true } : {}),
+      };
     },
     async account(ref, accountId) {
       const { status, data } = await call<{ status?: string }>('GET', `${connection(ref)}/accounts/${encodeURIComponent(accountId)}`, undefined, [404]);
@@ -155,7 +168,7 @@ export function httpConnectionsBackend(options: { url: string; key: string; fetc
     },
     async execute(ref, input) {
       const { tool, ...body } = input;
-      const { data } = await call<BackendExecution>('POST', `${connection(ref)}/tools/${encodeURIComponent(tool)}/execute`, body);
+      const { data } = await call<BackendExecution>('POST', `${connection(ref)}/tools/${encodeURIComponent(tool)}/execute`, body, [], EXECUTE_TIMEOUT_MS);
       return { successful: data.successful === true, ...(data.data !== undefined ? { data: data.data } : {}), ...(typeof data.error === 'string' ? { error: data.error } : {}) };
     },
     async deleteConnection(ref) {
