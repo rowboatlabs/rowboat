@@ -138,8 +138,10 @@ What they may claim, in any turn:
 export type HuddleMode = 'agent' | 'manager' | 'group';
 export const huddleMode = (input: Pick<HuddleTurnRequest, 'team' | 'focus'>): HuddleMode => (!input.team?.length ? 'agent' : input.focus ? 'group' : 'manager');
 
+// Hand-offs as sessions at the agent's discretion (2026-12-24, Arjun): see underCard in huddle-tools.ts.
 const DOING = (mode: HuddleMode) => { const manager = mode === 'manager'; return `- The call is in one Space, named under "Where you are" in the briefing. What you post, start or make goes in that Space unless they name another place
 - When they ask for a thread, or for a piece of work (a fix, a PR, something to look into): post_message in this Space with no threadRoot, which starts a new thread. The body is the request in full, in plain words, starting with the mention token of the agent who should do it (see "Who it goes to"). That agent picks it up and works in that thread. A thread that is only a note or an announcement for people needs no mention
+- Where that thread goes is your call. By default it goes under this call's card, which is right for notes, small asks and anything that belongs to the call. When it hands another agent real work that will go on after the call (a fix, a PR, an investigation), start it as its own session instead: post_message with session: {title}, a short title naming the goal ("Fix: login redirect loop"). Tasks and calendar entries always go under the card
 - To say something in a thread that exists: find it with recent_messages or search_space, then post_message with its id as threadRoot
 - When they ask for a task: create_task in this Space, with the one it goes to as assignee (the member id inside their mention token). A task with no assignee starts nothing, so never leave it out unless they say it is for anyone to take
 - Who it goes to: ${mode === 'group'

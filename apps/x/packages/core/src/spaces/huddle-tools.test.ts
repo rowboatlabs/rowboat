@@ -351,6 +351,16 @@ describe("the space agent's tools (2026-12-10)", () => {
     expect(events.find((e) => e['type'] === 'did' && (e['item'] as { kind?: string } | undefined)?.kind === 'thread')).toMatchObject({ item: { rootMessageId: 'CARD' } });
   });
 
+  // 2026-12-24, Arjun: the agent may start a hand-off as its own session, which is not put under the card.
+  it('leaves a session the agent starts as a new root, and never a huddle session', async () => {
+    const lines: HuddleLine[] = [{ who: 'you', text: 'have Atlas fix the login redirect' }];
+    const callTool = vi.fn(async () => ({ text: JSON.stringify({ messageId: 'M9' }), isError: false }));
+    const { run, events } = setup({ lines, card: 'CARD', client: { callTool } });
+    await run('post_message', { body: 'Fix the login redirect', session: { title: 'Fix: login redirect', kind: 'huddle' }, quote: lines[0]!.text });
+    expect(callTool).toHaveBeenCalledWith('post_message', { body: 'Fix the login redirect', session: { title: 'Fix: login redirect' }, spaceId: 'S' }, { agentName: 'Huddle' });
+    expect(events.find((e) => e['type'] === 'did')).toMatchObject({ item: { kind: 'thread', rootMessageId: 'M9' } });
+  });
+
   // 2026-12-10: searching Discord's tools over and over left no step to answer in.
   it('searches one app’s tools at most twice a turn', async () => {
     const callTool = vi.fn(async () => ({ text: '{"tools":[]}', isError: false }));

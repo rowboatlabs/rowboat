@@ -425,7 +425,11 @@ function spaceTools(deps: { client: Client; spaceId: string; threadRoot?: string
     // What the call starts in its own Space goes under the huddle's card (2026-12-23, Gagan: "we dont want
     // seprate messages in the space"): a new thread is a reply there, and a task or calendar entry posts
     // its card there. Somewhere else, a thread or task named, or another Space, is left as asked.
+    // A hand-off the agent starts as its own session is left as a new root (2026-12-24, Arjun: "this
+    // should be up to the discretion of the agent itself"): work for another agent that outlives the
+    // call belongs on the Sessions rail, not under the card. Never a huddle's own kind of session.
     const underCard = (tool: string, args: Record<string, unknown>): Record<string, unknown> => {
+        if (tool === 'post_message' && args['session']) return { ...args, session: { title: sessionTitle(args['session']) } };
         if (!deps.threadRoot || args['spaceId'] !== spaceId || args['threadRoot'] || args['taskId'] || args['calendarEntryId']) return args;
         return CARD_TOOLS.has(tool) ? { ...args, threadRoot: deps.threadRoot } : args;
     };
@@ -471,7 +475,7 @@ function spaceTools(deps: { client: Client; spaceId: string; threadRoot?: string
                     if (!result.isError) {
                         const did = { tool: def.name, label: full, quote: words };
                         done.push({ ...did, now: true });
-                        const item = await huddleItem(def.name, args, result.text, deps.memberName, deps.threadRoot).catch(() => null);
+                        const item = await huddleItem(def.name, args, result.text, deps.memberName, args['session'] ? undefined : deps.threadRoot).catch(() => null);
                         emit({ type: 'did', ...did, ...(item ? { item } : {}) });
                     }
                     return clip(said(result), MAX_RESULT_CHARS);
@@ -483,6 +487,11 @@ function spaceTools(deps: { client: Client; spaceId: string; threadRoot?: string
     }
     return out;
 }
+
+const sessionTitle = (session: unknown): string => {
+    const title = typeof session === 'object' && session !== null ? (session as { title?: unknown }).title : undefined;
+    return typeof title === 'string' && title.trim() ? title : 'Work from a huddle';
+};
 
 /** The tools that start something in a thread they are given: under the huddle's card, in a call. */
 const CARD_TOOLS = new Set(['post_message', 'create_task', 'create_calendar_entry']);
