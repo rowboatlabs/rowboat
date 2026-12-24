@@ -35,6 +35,7 @@ import { useMemberNames } from '@/components/spaces/member-text'
 import { mentionsAnyone } from '@x/shared/dist/spaces.js'
 import type { AutoRouteMode } from '@/lib/spaces-auto-route'
 import { draftStorageKey, readComposerPicks, writeComposerPicks } from '@/lib/spaces-thread-draft'
+import { noteDraftWritten } from '@/lib/spaces-rail-drafts'
 import { schedulePresets } from '@/lib/spaces-schedule'
 import { blobWireUrl, isImageMime } from '@/lib/spaces-presentation'
 import { toast } from '@/components/kit/toast'
@@ -201,6 +202,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
         } catch {
             // Quota/private mode: the draft just doesn't persist.
         }
+        noteDraftWritten()
     }, [draftKey, draft])
     const [appliedSeed, setAppliedSeed] = useState<number | null>(null)
     // The pane's follower of the text, through a ref like the other callbacks.
