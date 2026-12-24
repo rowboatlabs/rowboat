@@ -40,12 +40,14 @@ import type { z } from 'zod';
 //     all of it as it was last sent, summarized only if pi's rule says so.
 //   - The window. Harbor does not know which model answers on the gateway
 //     ("Auto") nor an org's own model's window, so one number stands for
-//     all of them until it does.
+//     them until it does. A deployment that names a model of its own names
+//     its window too (models.ts, HARBOR_SPACE_AGENT_MODEL_WINDOW).
 
 type Message = z.infer<typeof ConversationMessage>;
 
-// The window compaction is measured against: the smallest among the models
-// space agents run on today (Rowboat's gateway serves a larger one).
+// The window compaction is measured against when the deployment names none:
+// the smallest among the models space agents run on today (Rowboat's gateway
+// serves a larger one).
 export const CONTEXT_WINDOW = 200_000;
 /** After this many turns a chain is ended and the next turn starts from what it held. */
 export const MAX_CHAINED_TURNS = 20;
@@ -67,6 +69,8 @@ export interface CompactInput {
   chained: number;
   model: z.infer<typeof ModelDescriptor>;
   registry: IModelRegistry;
+  /** The model's window, where the deployment says it; else CONTEXT_WINDOW. */
+  contextWindow?: number;
   /** The resolver the turns themselves use, so what is kept is what was sent. */
   resolver: IContextResolver;
   signal: AbortSignal;
@@ -91,15 +95,16 @@ export async function compactThread(input: CompactInput): Promise<Compacted | un
   const lastCall = [...state.modelCalls].reverse().find((call) => call.response !== undefined);
   const reported = contextTokens(lastCall?.usage);
   const ended = input.chained >= MAX_CHAINED_TURNS;
+  const window = input.contextWindow ?? CONTEXT_WINDOW;
   // Most turns end here: one read of the turn that just finished, and no more.
-  if (reported !== undefined && !shouldCompact(reported, CONTEXT_WINDOW) && !ended) return undefined;
+  if (reported !== undefined && !shouldCompact(reported, window) && !ended) return undefined;
 
   // The conversation as the next turn would be sent it: older tool results trimmed and long ones cut, as
   // the loop sends them, and without what only the model that wrote a message can be handed back.
   const projection = stripProviderContinuation(capToolResults(await input.resolver.resolve({ previousTurnId: input.lastTurnId }, input.model)));
   // A provider that reports no usage is estimated, as pi estimates when it has none.
   const tokensBefore = reported ?? projection.reduce((sum, message) => sum + estimateTokens(message), 0);
-  const plan = shouldCompact(tokensBefore, CONTEXT_WINDOW) ? prepareCompaction(projection, DEFAULT_COMPACTION_SETTINGS) : undefined;
+  const plan = shouldCompact(tokensBefore, window) ? prepareCompaction(projection, DEFAULT_COMPACTION_SETTINGS) : undefined;
   if (!plan) {
     // Under the window, or with nothing older than what would be kept: the chain is ended at twenty turns and otherwise goes on.
     return ended ? { context: projection, replaces: input.lastTurnId, tokensBefore, summarized: false } : undefined;

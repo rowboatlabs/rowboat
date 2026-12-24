@@ -27,6 +27,11 @@ export interface SpaceAgentModels {
    * own model: there is no backend to search through.
    */
   search?(key: string | undefined, request: WebSearchRequest, signal: AbortSignal): Promise<WebSearchResult[]>;
+  /**
+   * The model's context window in tokens, where the deployment says it (2026-12-24): what a long thread's
+   * compaction is measured against (compaction.ts). Absent, compaction's own default stands in.
+   */
+  contextWindow?: number;
 }
 
 export const WEB_SEARCH_CATEGORIES = ['general', 'company', 'research paper', 'news', 'tweet', 'personal site', 'financial report', 'people'] as const;
@@ -49,11 +54,12 @@ export interface WebSearchResult {
 /** The gateway's own choice of model, as for a managed Hermes and the desktop's "Auto" (hosting.ts GATEWAY_MODEL). */
 export const SPACE_AGENT_MODEL = 'Auto';
 
-export function gatewayModels(input: { baseUrl: string; apiKey?: string; model?: string; searchUrl?: string; fetch?: typeof fetch }): SpaceAgentModels {
+export function gatewayModels(input: { baseUrl: string; apiKey?: string; model?: string; searchUrl?: string; contextWindow?: number; fetch?: typeof fetch }): SpaceAgentModels {
   const descriptor = { provider: 'rowboat', model: input.model ?? SPACE_AGENT_MODEL };
   const searchUrl = input.searchUrl;
   return {
     descriptor,
+    ...(input.contextWindow ? { contextWindow: input.contextWindow } : {}),
     ...(searchUrl ? { search: (key: string | undefined, request: WebSearchRequest, signal: AbortSignal) => exaSearch(searchUrl, key ?? input.apiKey, request, signal, input.fetch ?? fetch) } : {}),
     registry(key) {
       return openAiFormatRegistry(input.baseUrl, key ?? input.apiKey);
@@ -144,12 +150,20 @@ function declare(descriptors: ModelStreamRequest['tools']): ToolSet {
  * The deployment's space-agent model, or none: on a deployment that bills,
  * the gateway with each agent's own key, and web search on it; else HARBOR_SPACE_AGENT_MODEL_URL
  * and HARBOR_SPACE_AGENT_MODEL_KEY, an OpenAI-format endpoint the deployment
- * pays for, with HARBOR_SPACE_AGENT_MODEL naming its model.
+ * pays for, with HARBOR_SPACE_AGENT_MODEL naming its model and, since 2026-12-24,
+ * HARBOR_SPACE_AGENT_MODEL_WINDOW its context window in tokens: Harbor cannot
+ * ask an endpoint it knows nothing of, and a thread's compaction is measured against it.
  */
 export function spaceAgentModelsFromEnv(billing: { gatewayUrl: string; searchUrl: string } | undefined): SpaceAgentModels | undefined {
   if (billing) return gatewayModels({ baseUrl: billing.gatewayUrl, searchUrl: billing.searchUrl });
   const url = process.env.HARBOR_SPACE_AGENT_MODEL_URL;
   const key = process.env.HARBOR_SPACE_AGENT_MODEL_KEY;
   if (!url || !key) return undefined;
-  return gatewayModels({ baseUrl: url, apiKey: key, ...(process.env.HARBOR_SPACE_AGENT_MODEL ? { model: process.env.HARBOR_SPACE_AGENT_MODEL } : {}) });
+  const window = Number(process.env.HARBOR_SPACE_AGENT_MODEL_WINDOW);
+  return gatewayModels({
+    baseUrl: url,
+    apiKey: key,
+    ...(process.env.HARBOR_SPACE_AGENT_MODEL ? { model: process.env.HARBOR_SPACE_AGENT_MODEL } : {}),
+    ...(Number.isInteger(window) && window > 0 ? { contextWindow: window } : {}),
+  });
 }

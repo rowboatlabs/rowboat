@@ -70,7 +70,7 @@ interface ThreadRecord {
 }
 
 /** What a turn ran on, kept for the compaction check that follows it: the same turns, model and view of earlier turns. */
-type TurnSession = Pick<CompactInput, 'repo' | 'model' | 'registry' | 'resolver'>;
+type TurnSession = Pick<CompactInput, 'repo' | 'model' | 'registry' | 'resolver' | 'contextWindow'>;
 
 /** What a turn needs to know of the space, read fresh for each one. */
 interface Scene {
@@ -346,7 +346,7 @@ class SpaceAgentConnector implements RunningConnector {
       const { error, ...stats } = turnContextStats(reduceTurn(await repo.read(turnId)));
       env.log('turn', { spaceId: space.id, turnId, ...stats, ...(error ? { error: error.slice(0, 200) } : {}) });
     }, undefined);
-    return { turnId, outcome, ownKey: own !== undefined, session: { repo, model, registry, resolver: contextResolver } };
+    return { turnId, outcome, ownKey: own !== undefined, session: { repo, model, registry, resolver: contextResolver, ...(!own && this.models.contextWindow ? { contextWindow: this.models.contextWindow } : {}) } };
   }
 
   /**

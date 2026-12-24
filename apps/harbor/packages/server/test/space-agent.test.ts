@@ -41,6 +41,8 @@ type Step = (request: ModelStreamRequest) => StepAnswer | Promise<StepAnswer>;
 class ScriptedModels implements SpaceAgentModels {
   readonly descriptor = { provider: 'rowboat', model: 'Auto' };
   readonly requests: Array<{ key: string | undefined; request: ModelStreamRequest }> = [];
+  /** The window the deployment names for its model, when a test sets one. */
+  contextWindow?: number;
   readonly searches: Array<{ key: string | undefined; query: string }> = [];
   async search(key: string | undefined, request: { query: string }) {
     this.searches.push({ key, query: request.query });
@@ -591,6 +593,22 @@ describe('a long thread is compacted, not forgotten (2026-12-23)', () => {
       expect(rest).not.toContain('remember the launch word');
       expect(rest).not.toContain('notes/long-1.md');
     } finally {
+      logged.mockRestore();
+    }
+  });
+
+  it('is measured against the window the deployment names for its model', async () => {
+    const logged = vi.spyOn(console, 'log').mockImplementation(() => {});
+    models.contextWindow = 60_000;
+    try {
+      const root = await first('the tree is ELM. Write note 1.', writes(1));
+      await ask(root, 'write note 2', writes(2), 2);
+      // 50,000 tokens: far under the default window, over this one less pi's reserve.
+      await ask(root, 'write note 3', [...writes(3, { inputTokens: 50_000 }), () => ({ text: '## Goal\nELM.' }), () => ({ text: '## Original Request\nNote 2.' })], 3);
+      const line = await until(async () => logged.mock.calls.find((args) => args[1] === 'compacted'), 'the compaction’s line in the log');
+      expect(line[2]).toMatchObject({ threadRootId: root, tokensBefore: 50_000, summarized: true });
+    } finally {
+      delete models.contextWindow;
       logged.mockRestore();
     }
   });
