@@ -45,7 +45,7 @@ export function RailSessions({ org, selectedThreadId, onOpenThread, onOpenSpace 
     const roster = useOrgRoster(org.id, spaceIds)
     useReadStateVersion() // each row reads its own badge
     if (shown.length === 0 && muted.length === 0) {
-        return <p className="px-2 py-2 text-sm text-muted-foreground">No active sessions. Start one with /session in any channel.</p>
+        return <p className="px-2 py-2 text-sm text-muted-foreground">No active sessions. Start one with + above, or /session in any channel.</p>
     }
     const mute = (t: spaces.ThreadListing) => {
         muteSession(org.id, t)

@@ -30,6 +30,7 @@ import { toast } from '@/components/kit/toast'
 import { hasUnread, unreadThreadCount, useMyThreads } from '@/lib/spaces-my-threads'
 import { NewSpaceDialog } from '@/components/spaces/new-space-dialog'
 import { RailSessions } from '@/components/spaces/rail-sessions'
+import { NewSessionDialog } from '@/components/spaces/new-session-dialog'
 import { useRailSessions, useSessionsTabEnabled } from '@/lib/spaces-session-mute'
 import { useThreadsPreference } from '@/hooks/use-threads-view-memory'
 
@@ -88,6 +89,7 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
     // The New chat sheet, opened on the screen the click meant: a group, a message, or the menu.
     const [importing, setImporting] = useState(false)
     const [creating, setCreating] = useState(false)
+    const [startingSession, setStartingSession] = useState(false)
     // Rename-in-place: the row's label becomes an input.
     const [renamingId, setRenamingId] = useState<string | null>(null)
     const [renameValue, setRenameValue] = useState('')
@@ -385,7 +387,12 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
                     </Tabs>
                     {railTab === 'channels' && onOpenBrowse && !selfIsGuest && <TextButton variant="muted" onClick={() => onOpenBrowse(org.id)} aria-label="Browse spaces" tooltip="Browse spaces" data-always
                         className="spaces-sec-add mr-1.5 shrink-0 text-xs">Browse</TextButton>}
+                    {/* New session (2026-12-24, Arjun): pick the channel and the title here, without opening the channel first. */}
+                    {railTab === 'sessions' && onOpenThread && <IconButton size="xs" variant="ghost" label="New session" tooltip="New session"
+                        onClick={() => setStartingSession(true)} className="mr-1.5 shrink-0"><Plus /></IconButton>}
                 </div>}
+                {startingSession && onOpenThread && <NewSessionDialog org={org} onClose={() => setStartingSession(false)} onStarted={onOpenThread}
+                    defaultSpaceId={activeSpace?.orgId === org.id ? activeSpace.spaceId : undefined} />}
                 {railTab === 'sessions' && onOpenThread && <RailSessions org={org} selectedThreadId={selectedThreadId} onOpenThread={onOpenThread} onOpenSpace={(spaceId) => onOpenSpace(org.id, spaceId)} />}
                 {railTab === 'channels' && <>
                 <SidebarMenu className="mt-0.5 gap-0.5">
