@@ -23,6 +23,8 @@ export function quickResult(event: HuddleToolEvent, nameOf?: (id: string) => str
         case 'lookup':
         case 'did':
             return null
+        case 'draw':
+            return `Drew ${event.label} on the whiteboard; it is on their screen now. Say in a few words what you drew.`
         case 'end_call':
             return 'They said yes to ending the call. Say a short, warm goodbye in a few words; the call ends when you finish.'
     }

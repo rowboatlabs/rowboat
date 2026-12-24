@@ -153,6 +153,8 @@ export function useHuddleWork(input: {
       return note('did', event.label);
     }
     if (event.type === 'end_call') return handlersRef.current.onEndCall();
+    // The phone's call has no whiteboard (2026-12-24), so nothing is drawn from it.
+    if (event.type === 'draw') return;
     const question = cancelCheck(event.questionId);
     if (question) note('stopped', `Stopped checking: ${question}`);
   }, [ask, cancelCheck, linesRef, endedRef]);
