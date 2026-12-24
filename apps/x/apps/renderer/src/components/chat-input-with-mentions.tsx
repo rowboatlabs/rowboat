@@ -485,6 +485,12 @@ function ChatInputInner({
         const config = JSON.parse(raw.data)
         if (config.apiKey) available = true
       } catch { /* not configured */ }
+      // Keenable (issue #1414, 2026-11-25) is an explicit opt-in file that counts as
+      // available on its own, with or without a key, matching web.ts isAvailable.
+      try {
+        const raw = await window.ipc.invoke('workspace:readFile', { path: 'config/keenable-search.json' })
+        if (JSON.parse(raw.data).enabled === true) available = true
+      } catch { /* not configured */ }
       setSearchAvailable(available)
     }
     checkSearch()
