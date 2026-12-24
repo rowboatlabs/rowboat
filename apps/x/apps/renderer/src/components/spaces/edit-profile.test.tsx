@@ -49,6 +49,43 @@ describe('profile editing', () => {
         // Reads only: the profile, and your Slack identities below it (harbor spec §8 Slack channels, 2026-12-10).
         expect(invoke.mock.calls.map(([channel]) => channel)).toEqual(['spaces:getProfile', 'spaces:getSlack'])
     })
+    it('offers “Answer when I’m mentioned” only where the server runs your agent, and it acts at once (2026-12-24)', async () => {
+        const { unmount } = render(<EditProfile orgId="plain-org" onClose={close} />)
+        await screen.findByLabelText('Display name')
+        expect(screen.queryByRole('switch', { name: 'Answer when I’m mentioned' })).toBeNull()
+        unmount()
+
+        invoke.mockImplementation(async (channel: string, args: Record<string, unknown>) => {
+            if (channel === 'spaces:getProfile') return { member, serverRowboat: true }
+            if (channel === 'spaces:setOwnAgent') return { member: { ...member, ...(args.answersMentions ? { answersMentions: true } : {}) } }
+            return { member }
+        })
+        render(<EditProfile orgId="agent-org" onClose={close} />)
+        const toggle = await screen.findByRole('switch', { name: 'Answer when I’m mentioned' })
+        // Off until the person turns it on.
+        expect(toggle).not.toBeChecked()
+        fireEvent.click(toggle)
+        await waitFor(() => expect(toggle).toBeChecked())
+        expect(invoke).toHaveBeenCalledWith('spaces:setOwnAgent', { orgId: 'agent-org', answersMentions: true })
+        expect(apply).toHaveBeenCalledWith('agent-org', expect.objectContaining({ answersMentions: true }))
+        // No Save needed, and the dialog stays open.
+        expect(close).not.toHaveBeenCalled()
+        fireEvent.click(toggle)
+        await waitFor(() => expect(toggle).not.toBeChecked())
+        expect(invoke).toHaveBeenCalledWith('spaces:setOwnAgent', { orgId: 'agent-org', answersMentions: false })
+    })
+    it('says why when the server refuses the switch, and leaves it off', async () => {
+        invoke.mockImplementation(async (channel: string) => {
+            if (channel === 'spaces:getProfile') return { member, serverRowboat: true }
+            if (channel === 'spaces:setOwnAgent') throw new Error("Error invoking remote method 'spaces:setOwnAgent': Error: Your Rowboat on the server bills to your Rowboat account, and you have none here.")
+            return { member }
+        })
+        render(<EditProfile orgId="no-account-org" onClose={close} />)
+        const toggle = await screen.findByRole('switch', { name: 'Answer when I’m mentioned' })
+        fireEvent.click(toggle)
+        expect(await screen.findByText('Your Rowboat on the server bills to your Rowboat account, and you have none here.')).toBeInTheDocument()
+        expect(toggle).not.toBeChecked()
+    })
     it('uploads a chosen photo only on Save', async () => {
         render(<EditProfile orgId="upload-org" onClose={close} />)
         await screen.findByLabelText('Display name')

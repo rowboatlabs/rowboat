@@ -7,6 +7,7 @@ import {
   canSignIn,
   agentsManagedBy,
   canCancelQueuedInvocation,
+  canSetOwnAgent,
   canStopInvocation,
   invocationRefusal,
   canAccessSpace,
@@ -427,6 +428,23 @@ describe('policy', () => {
     expect(canStopInvocation(person('ramnique', 'admin'), inv, true)).toBeNull();
     expect(canStopInvocation(person('gagan'), inv, true)).toMatchObject({ code: 'forbidden' });
     expect(canStopInvocation(person('harsh'), inv, false)).toMatchObject({ code: 'invalid_request' });
+  });
+
+  it('a person ends their own agent’s work, whoever asked it; and sets its switch themselves (2026-12-24)', () => {
+    // Harsh mentioned Gagan, whose own agent on the server answers mentions.
+    const inv = { agentId: 'gagan', ownAgent: true, trigger: { authorId: 'harsh' } } as Invocation;
+    const person = (id: string): Member => ({ id, displayName: id, role: 'member', kind: 'human' });
+    expect(canCancelQueuedInvocation({ memberId: 'gagan' }, inv)).toBeNull();
+    expect(canCancelQueuedInvocation({ memberId: 'harsh' }, inv)).toBeNull();
+    expect(canCancelQueuedInvocation({ memberId: 'arjun' }, inv)).toMatchObject({ code: 'forbidden' });
+    expect(canStopInvocation(person('gagan'), inv, true)).toBeNull();
+    expect(canStopInvocation(person('arjun'), inv, true)).toMatchObject({ code: 'forbidden' });
+    // An agent member that happens to share the id of nothing: an ordinary invocation's agent is no person.
+    expect(canStopInvocation(person('echo'), { agentId: 'echo', trigger: { authorId: 'harsh' } } as Invocation, true)).toMatchObject({ code: 'forbidden' });
+
+    expect(canSetOwnAgent({}, person('gagan'))).toBeNull();
+    expect(canSetOwnAgent({ agent: true }, { ...person('echo'), kind: 'agent' })).toMatchObject({ code: 'forbidden' });
+    expect(canSetOwnAgent({ ownAgent: true }, person('gagan'))).toMatchObject({ code: 'forbidden' });
   });
 });
 

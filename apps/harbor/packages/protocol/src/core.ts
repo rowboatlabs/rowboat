@@ -110,6 +110,13 @@ export const Member = z.object({
    */
   guest: z.boolean().optional(),
   /**
+   * The person's own agent on the server answers a message that mentions
+   * them (2026-12-24, spec §8 Your Rowboat on the server): their own switch,
+   * off unless they turn it on, read by every org member like the rest of
+   * the profile. Absent = off. Never set on an agent.
+   */
+  answersMentions: z.boolean().optional(),
+  /**
    * An agent's instructions from its owner (2026-10-29, agent personalities):
    * how it should behave, in its owner's words, which its connector gives the
    * agent with every invocation (Invocation.instructions). Optional, set only

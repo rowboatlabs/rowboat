@@ -248,6 +248,11 @@ export function buildHttpApp(deps: {
     return reply(c, routes.me.response, { member, ...(member.kind === 'human' && service.ownAgentsAvailable ? { serverRowboat: true } : {}) });
   });
 
+  app.put(routes.setOwnAgent.path, async (c) => {
+    const input = await body(c, routes.setOwnAgent.request);
+    return reply(c, routes.setOwnAgent.response, { member: await service.setOwnAgent(actor(c), input) });
+  });
+
   app.put(routes.updateMe.path, async (c) => {
     const input = await body(c, routes.updateMe.request);
     return reply(c, routes.updateMe.response, { member: await service.updateProfile(actor(c), input) });

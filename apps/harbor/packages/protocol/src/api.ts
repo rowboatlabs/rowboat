@@ -349,6 +349,19 @@ export const routes = {
     request: UpdateProfile,
     response: z.object({ member: Member }),
   },
+  /**
+   * Whether your own agent on the server answers when someone mentions you
+   * (2026-12-24, spec §8 Your Rowboat on the server). Yours alone to set, and
+   * a person's own decision: no tool, and an agent is refused. Refused where
+   * the server runs no such agent (`me` without `serverRowboat`). Unchanged
+   * is a no-op.
+   */
+  setOwnAgent: {
+    method: 'PUT',
+    path: '/v1/me/own-agent',
+    request: z.object({ answersMentions: z.boolean() }),
+    response: z.object({ member: Member }),
+  },
   // --- profile images (2026-10-02) -------------------------------------------
   /**
    * Your own avatar. The body is the image itself (PNG, JPEG, WebP or GIF,

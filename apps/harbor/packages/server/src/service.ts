@@ -821,6 +821,10 @@ export class HarborService {
   get ownAgentsAvailable(): boolean {
     return this.invocations.ownAgentsAvailable;
   }
+  /** A person's switch for their own agent on the server (2026-12-24): whether it answers a message that mentions them. */
+  setOwnAgent(ctx: ActorCtx, input: { answersMentions: boolean }): Promise<Member> {
+    return this.invocations.setOwnAgent(ctx, input);
+  }
   /** Every person's own agent's unfinished work, for Harbor's runner of them alone: no face calls this. */
   listOwnAgentInvocations(): Promise<Invocation[]> {
     return this.invocations.listForOwnAgents();

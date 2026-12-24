@@ -4625,6 +4625,11 @@ export const ipcSchemas = {
     req: z.object({ orgId: z.string(), displayName: z.string().max(128).optional(), title: z.string().max(128).optional(), availability: Availability.optional() }),
     res: z.object({ member: z.custom<SpacesTypes.Member>() }),
   },
+  // Whether your own agent on the server answers when someone mentions you (2026-12-24, harbor spec §8 Your Rowboat on the server).
+  'spaces:setOwnAgent': {
+    req: z.object({ orgId: z.string(), answersMentions: z.boolean() }),
+    res: z.object({ member: z.custom<SpacesTypes.Member>() }),
+  },
   'spaces:setAvatar': {
     req: z.object({ orgId: z.string(), bytes: z.string().max(1398104), mime: z.enum(['image/png', 'image/jpeg', 'image/webp', 'image/gif']) }),
     res: z.object({ member: z.custom<SpacesTypes.Member>() }),

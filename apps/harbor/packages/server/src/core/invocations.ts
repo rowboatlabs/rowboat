@@ -18,13 +18,14 @@ import {
   type InvocationOptionValues,
   type InvocationState,
   type InvocationUpdate,
+  type Member,
   type Message,
   type ServerFrame,
   type Space,
   type SpaceTeam,
 } from '@rowboat/spaces-protocol';
 import { HarborError } from '../errors.js';
-import { canCancelQueuedInvocation, canDecideApproval, canDecideSuperAgentRequest, canStopInvocation, enforce, invocationRefusal } from '../policy.js';
+import { canCancelQueuedInvocation, canDecideApproval, canDecideSuperAgentRequest, canSetOwnAgent, canStopInvocation, enforce, invocationRefusal } from '../policy.js';
 import type { ActorCtx, Kernel } from './kernel.js';
 import { homeOnlyFor, visitOf } from './reporting.js';
 
@@ -86,6 +87,8 @@ export type InvocationOutbox = Array<
  */
 export interface OwnAgentRunner {
   deliver(frame: ServerFrame): void;
+  /** Why a turn for this person could not be paid for, if it could not: asked when they turn on answering mentions. */
+  unpayable(person: Member): Promise<string | undefined>;
 }
 
 /**
@@ -239,46 +242,90 @@ export class Invocations {
       this.announce(invocation, out);
       created.push(invocation);
     }
-    const own = await this.ownAgentAsked(ctx, space, message, depth, out);
-    if (own) created.push(own);
+    created.push(...(await this.ownAgentsAsked(ctx, space, message, depth, out)));
     return created;
   }
 
   /**
-   * A person addressed their own agent on the server (2026-12-24, spec §8
-   * Your Rowboat on the server; `[@rowboat](#rowboat-server)`, Arjun: "when I
-   * say @Rowboat, then my personal agent gets invoked"). The work is an
-   * invocation like any agent's, so it shows as working, queues behind a
-   * turn already running in the thread, can be stopped and says why it
-   * failed; but its `agentId` is the author, since the agent is no member:
-   * what it does is theirs. Only a person's own message, typed by them,
-   * starts it: never an agent's post, and never the person's agent's own
-   * (acting mode `agent`), so it cannot start itself. Nothing refuses it,
-   * since nobody but its person can address it.
+   * People's own agents on the server that a message asks (2026-12-24, spec
+   * §8 Your Rowboat on the server). Two ways in:
+   *
+   * - The author's own, addressed with `[@rowboat](#rowboat-server)` (Arjun:
+   *   "when I say @Rowboat, then my personal agent gets invoked").
+   * - The own agent of each person the message mentions who turned on
+   *   answering mentions (`Member.answersMentions`; Arjun: "when other
+   *   people mention me, then I can ask it to automatically be invoked on
+   *   that"), where that person is in the space. Never the author's own by
+   *   a mention of themselves.
+   *
+   * The work is an invocation like any agent's, so it shows as working,
+   * queues behind a turn already running in the thread, can be stopped and
+   * says why it failed; but its `agentId` is the person, since the agent is
+   * no member: what it does is theirs. Only a message a person typed starts
+   * either: never an agent's post, and never a person's agent's own (acting
+   * mode `agent`), so own agents cannot start themselves or each other.
+   * Nothing refuses it: the address is its person's alone, and the mention
+   * is one its person chose to have answered.
    */
-  private async ownAgentAsked(ctx: ActorCtx, space: Space, message: Message, depth: number, out: InvocationOutbox): Promise<Invocation | undefined> {
-    if (!this.ownAgents || ctx.agent || ctx.ownAgent || message.author.actingMode !== 'direct') return undefined;
-    if (!addressesServerRowboat(message.body)) return undefined;
+  private async ownAgentsAsked(ctx: ActorCtx, space: Space, message: Message, depth: number, out: InvocationOutbox): Promise<Invocation[]> {
+    if (!this.ownAgents || ctx.agent || ctx.ownAgent || message.author.actingMode !== 'direct') return [];
     const authorId = message.author.memberId;
-    if ((await this.k.store.getMember(authorId))?.kind !== 'human') return undefined;
+    if ((await this.k.store.getMember(authorId))?.kind !== 'human') return [];
+    const people: string[] = addressesServerRowboat(message.body) ? [authorId] : [];
+    for (const id of message.mentions) {
+      if (id === authorId) continue;
+      const person = await this.k.store.getMember(id);
+      if (person?.kind !== 'human' || !person.answersMentions || person.deactivatedAt || person.removedAt) continue;
+      // It answers with its person's access, so only where its person is: a mention in a space they are not in reaches them as a notification alone.
+      if (await this.k.store.getMembership(space.id, id)) people.push(id);
+    }
     const threadRootId = message.threadRoot ?? message.id;
-    const now = this.k.now();
-    const invocation: Invocation = {
-      id: this.k.ulid(),
-      agentId: authorId,
-      ownAgent: true,
-      conversation: { spaceId: space.id, threadRootId },
-      trigger: { messageId: message.id, authorId, body: message.body },
-      where: { spaceKind: space.kind, spaceName: space.name, ...(await this.autonomyOf(space)), ...(await this.slackOf(space)) },
-      depth,
-      // One turn at a time in a thread: a second ask waits for the first to end (no steering, as for a space's agent).
-      state: (await this.settle(authorId, space.id, threadRootId, out)).some((i) => !i.answers && !i.steers) ? 'queued' : 'pending',
-      createdAt: now,
-      updatedAt: now,
-    };
-    await this.k.store.insertInvocation(invocation, message.offset);
-    this.announce(invocation, out);
-    return invocation;
+    const where = people.length > 0 ? { spaceKind: space.kind, spaceName: space.name, ...(await this.autonomyOf(space)), ...(await this.slackOf(space)) } : undefined;
+    const created: Invocation[] = [];
+    for (const personId of people) {
+      const now = this.k.now();
+      const invocation: Invocation = {
+        id: this.k.ulid(),
+        agentId: personId,
+        ownAgent: true,
+        conversation: { spaceId: space.id, threadRootId },
+        trigger: { messageId: message.id, authorId, body: message.body },
+        where: where!,
+        depth,
+        // One turn at a time in a thread: a second ask waits for the first to end (no steering, as for a space's agent).
+        state: (await this.settle(personId, space.id, threadRootId, out)).some((i) => !i.answers && !i.steers) ? 'queued' : 'pending',
+        createdAt: now,
+        updatedAt: now,
+      };
+      await this.k.store.insertInvocation(invocation, message.offset);
+      this.announce(invocation, out);
+      created.push(invocation);
+    }
+    return created;
+  }
+
+  /**
+   * A person's switch for their own agent on the server (2026-12-24): whether
+   * it answers a message that mentions them. Off for everyone until they turn
+   * it on. Refused where this server runs no such agent, and where a turn for
+   * them could not be paid for, so the switch never stands for mentions that
+   * would each fail in front of whoever asked.
+   */
+  async setOwnAgent(ctx: ActorCtx, input: { answersMentions: boolean }): Promise<Member> {
+    const member = await this.k.store.getMember(ctx.memberId);
+    if (!member) throw new HarborError('not_a_member', 'not a member of this org');
+    enforce(canSetOwnAgent(ctx, member));
+    if (!this.ownAgents) throw new HarborError('invalid_request', 'this server does not run your Rowboat');
+    if ((member.answersMentions === true) === input.answersMentions) return member; // idempotent no-op: no write
+    this.k.guardWrite();
+    if (input.answersMentions) {
+      const reason = await this.ownAgents.unpayable(member);
+      if (reason) throw new HarborError('invalid_request', reason);
+    }
+    await this.k.store.setMemberAnswersMentions(member.id, input.answersMentions);
+    const saved = (await this.k.store.getMember(member.id))!;
+    await this.k.publishProfile(saved);
+    return saved;
   }
 
   /**

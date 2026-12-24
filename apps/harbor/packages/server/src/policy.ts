@@ -808,10 +808,24 @@ export function invocationRefusal(
   return null;
 }
 
-/** Cancelling an invocation still in the queue is its invoker's act. */
+/** Whether the invocation is the actor's own agent's work (2026-12-24): someone who mentioned them asked, and it is still theirs to end. */
+const ownAgentOf = (memberId: string, invocation: Invocation) => invocation.ownAgent === true && invocation.agentId === memberId;
+
+/** Cancelling an invocation still in the queue is its invoker's act, or the person's whose own agent was asked. */
 export function canCancelQueuedInvocation(actor: { memberId: string }, invocation: Invocation): Decision {
-  if (invocation.trigger.authorId === actor.memberId) return null;
+  if (invocation.trigger.authorId === actor.memberId || ownAgentOf(actor.memberId, invocation)) return null;
   return { code: 'forbidden', message: 'only the person who asked can cancel it' };
+}
+
+/**
+ * A person's switches for their own agent on the server (2026-12-24, spec §8
+ * Your Rowboat on the server): theirs alone, and a person's own decision,
+ * since it lets the agent act for them unasked and spend on their account.
+ * An agent member has no such agent, and no agent's key may set it.
+ */
+export function canSetOwnAgent(ctx: { agent?: boolean; ownAgent?: boolean }, actor: Member): Decision {
+  if (actor.kind === 'human' && !ctx.agent && !ctx.ownAgent) return null;
+  return { code: 'forbidden', message: 'only a person sets this, for themselves' };
 }
 
 /**
@@ -826,7 +840,7 @@ export function canDecideApproval(ctx: { agent?: boolean }, actingMode: string):
 
 /** Stopping a running invocation: its invoker or an admin, and only when the agent's connector can stop. */
 export function canStopInvocation(actor: Member, invocation: Invocation, stopDeclared: boolean): Decision {
-  if (invocation.trigger.authorId !== actor.id && actor.role !== 'admin') {
+  if (invocation.trigger.authorId !== actor.id && actor.role !== 'admin' && !ownAgentOf(actor.id, invocation)) {
     return { code: 'forbidden', message: 'only the person who asked, or an admin, can stop it' };
   }
   if (!stopDeclared) return { code: 'invalid_request', message: 'this agent can’t be stopped from Spaces; open it in its own app' };

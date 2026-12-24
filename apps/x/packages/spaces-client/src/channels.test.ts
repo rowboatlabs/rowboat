@@ -136,6 +136,12 @@ it('reads and edits a profile through the shared desktop/web channel table', asy
   await expect(table['spaces:updateProfile']({ orgId: 'unknown', displayName: 'Wrong org' })).rejects.toThrow('unknown org');
 });
 
+it('sets whether your own agent answers mentions through the shared table, and passes on why a server refuses', async () => {
+  // This Harbor runs no agents of its own, so the switch is refused: the handler reached the route.
+  await expect(table['spaces:setOwnAgent']({ orgId, answersMentions: true })).rejects.toThrow('this server does not run your Rowboat');
+  await expect(table['spaces:setOwnAgent']({ orgId: 'unknown', answersMentions: true })).rejects.toThrow('unknown org');
+});
+
 it('uploads, reads, and clears an avatar through the shared handlers', async () => {
   const bytes = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
   const { member } = await table['spaces:setAvatar']({ orgId, bytes, mime: 'image/png' });

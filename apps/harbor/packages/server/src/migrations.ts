@@ -2285,6 +2285,17 @@ export const MIGRATIONS: Migration[] = [
       `create index space_agent_check_ins_due on space_agent_check_ins (org_id, due_at) where due_at is not null`,
     ],
   },
+  {
+    // A person's switch for their own agent on the server (2026-12-24, spec
+    // §8 Your Rowboat on the server): whether it answers a message that
+    // mentions them. A column like `guest`, off for everyone, and never an
+    // agent's: an agent member is mentioned to invoke it, not answered for.
+    id: '097-own-agent-answers-mentions',
+    statements: [
+      `alter table members add column answers_mentions boolean not null default false`,
+      `alter table members add constraint members_answers_mentions_check check (not answers_mentions or kind = 'human')`,
+    ],
+  },
 ];
 
 /**

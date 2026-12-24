@@ -338,6 +338,11 @@ export class SpacesClient {
     return (await this.request('PUT', routes.updateMe.path, routes.updateMe.response, input)).member;
   }
 
+  /** Whether your own agent on the server answers when someone mentions you (CONTRACT.md, Your Rowboat on the server, 2026-12-24). */
+  async setOwnAgent(input: { answersMentions: boolean }): Promise<Member> {
+    return (await this.request('PUT', routes.setOwnAgent.path, routes.setOwnAgent.response, input)).member;
+  }
+
   // --- profile images (CONTRACT.md, 2026-10-02) ------------------------------
 
   /** Your avatar on this org; the body is the image itself. */

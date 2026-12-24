@@ -569,6 +569,8 @@ export interface Store {
   listMemberIdsSharingSpaceWith(memberId: string): Promise<Set<string>>;
   /** Make a person a guest or a full member again; a guest is never an admin, so the caller has checked the role. */
   setMemberGuest(memberId: string, guest: boolean): Promise<void>;
+  /** A person's switch for their own agent on the server (2026-12-24): whether it answers a message that mentions them. */
+  setMemberAnswersMentions(memberId: string, on: boolean): Promise<void>;
   /** A space's roster in join order — one statement (2026-09-22). */
   listSpaceMembers(spaceId: string): Promise<Member[]>;
   /**

@@ -62,6 +62,8 @@ export interface OwnAgentsDeps {
   pollMs?: number;
 }
 
+const NO_ACCOUNT = 'your Rowboat on the server bills to your Rowboat account, and you have none here.';
+
 /** Sealed under a binding of its own, so it can never be read as an agent member's platform credential. */
 const keyBinding = (memberId: string) => `${memberId}#own-agent`;
 
@@ -92,6 +94,19 @@ export class OwnAgents implements OwnAgentRunner {
   deliver(frame: ServerFrame): void {
     if (frame.kind === 'invocation') this.intake(frame.invocation);
     if (frame.kind === 'invocation_stop') this.running.get(frame.invocationId)?.abort.abort();
+  }
+
+  /**
+   * Why a turn for this person could not be paid for, if it could not: the
+   * same reading `credential` makes when a turn starts, without minting.
+   * Asked when they turn on answering mentions (core/invocations.ts
+   * `setOwnAgent`), so the switch is refused once instead of every mention
+   * failing in front of whoever asked.
+   */
+  async unpayable(person: Member): Promise<string | undefined> {
+    const { billing, store, service } = this.deps;
+    if (!billing || (await service.orgModelForTurn()) || (await this.kept(person.id)) !== undefined) return undefined;
+    return billing.accountFor(await store.listIdentitiesOf(person.id)) ? undefined : `Y${NO_ACCOUNT.slice(1)}`;
   }
 
   private async boot(): Promise<void> {
@@ -144,6 +159,8 @@ export class OwnAgents implements OwnAgentRunner {
     if (!space) return this.fail(invocation, 'You are not in this space any more.');
     const members = await service.listMembers(ctx, spaceId);
     const names = new Map(members.map((m) => [m.id, m.displayName]));
+    // Someone who mentioned the person, where they have their agent answer mentions; absent when the person asked themselves.
+    const askedBy = invocation.trigger.authorId === person.id ? undefined : members.find((m) => m.id === invocation.trigger.authorId) ?? (await store.getMember(invocation.trigger.authorId));
 
     const record = ((await store.getConnectionThread(person.id, spaceId, threadRootId)) ?? {}) as ThreadRecord;
     const trigger = await this.quietly(() => service.getMessage(ctx, spaceId, invocation.trigger.messageId), undefined);
@@ -173,7 +190,7 @@ export class OwnAgents implements OwnAgentRunner {
       store,
       spaceId,
       agentId: person.id,
-      systemPrompt: ownAgentPrompt({ person, space, orgName: service.org.name, members, webSearch: search !== undefined }),
+      systemPrompt: ownAgentPrompt({ person, space, orgName: service.org.name, members, webSearch: search !== undefined, ...(askedBy ? { askedBy } : {}) }),
       model: { descriptor: own?.descriptor ?? this.deps.models.descriptor, registry: own?.registry ?? this.deps.models.registry(credential) },
       tools: (repo) => spaceAgentTools({
         env: { agent: person, ctx, service, orgUrl: this.deps.orgUrl() },
@@ -231,7 +248,7 @@ export class OwnAgents implements OwnAgentRunner {
     if (inFlight) return inFlight;
     const work = (async () => {
       const customer = billing.accountFor(await store.listIdentitiesOf(person.id));
-      if (!customer) throw new HarborError('invalid_request', 'I could not run: your Rowboat on the server bills to your Rowboat account, and you have none here.');
+      if (!customer) throw new HarborError('invalid_request', `I could not run: ${NO_ACCOUNT}`);
       assertSealingConfigured();
       let key: { key: string; hint: string };
       try {
