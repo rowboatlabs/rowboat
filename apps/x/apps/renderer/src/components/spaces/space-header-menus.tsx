@@ -211,7 +211,7 @@ export function SpacePeopleMenu({ org, space, members, hereSet, facepile, isDire
                                     </Button>
                                 )}
                                 <RowButton data-row type="button" className={MENU_ROW} onClick={() => { setPeopleOpen(false); onAddMembers() }}>
-                                    <Users /> Add people from {org.name}
+                                    <Users /> Add members to the space
                                 </RowButton>
                                 {mayInvite && (
                                     <RowButton data-row type="button" className={MENU_ROW} onClick={() => void onCopyInvite()}>
