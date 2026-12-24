@@ -11,7 +11,8 @@ import '@/styles/space-composer.css'
  * markdown input rules, toolbar and @mention popup, off the same pane refs)
  * minus the send-only machinery (attachments, slash commands, drafts,
  * scheduling). Enter saves and the other keys are the composer's
- * (ChatKeys: Shift+Enter breaks a line or leaves a block), Escape cancels. The
+ * (ChatKeys: Shift+Enter breaks a line or leaves a block), Escape cancels.
+ * It focuses itself at the end and scrolls into view when it opens. The
  * host owns the draft string (onChange fires with the doc's markdown on
  * every edit) and renders its own Save/Cancel row; extra rows inside the
  * bordered box (image thumbnails) ride in as children.
@@ -71,6 +72,36 @@ export function MessageEditBox({ initial, onChange, onSave, onCancel, children }
     useEffect(() => {
         if (editor) onChangeRef.current(composerMarkdown(editor))
     }, [editor])
+
+    // The box takes the focus and comes into view once it is on screen
+    // (2026-12-19, plans/message-edit-focus.md). `autofocus` alone lost to
+    // whatever ran after mount: the ⋯ menu handed the focus back to its
+    // trigger, so the first keys typed went nowhere. One frame later every
+    // opener has settled. `nearest` leaves a fully visible box where it is and
+    // lifts one clipped under the composer just enough to show its Save row.
+    // It runs again when the focus first lands: the editor then scrolls its
+    // caret into view instantly, which cut a smooth scroll short and left the
+    // Save row of a long message below the fold (seen in QA).
+    useEffect(() => {
+        if (!editor || !box) return
+        const reveal = () => {
+            const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+            box.scrollIntoView?.({ block: 'nearest', behavior: still ? 'auto' : 'smooth' })
+        }
+        let again = 0
+        const onFocus = () => { again = requestAnimationFrame(reveal) }
+        box.addEventListener('focusin', onFocus, { once: true })
+        const frame = requestAnimationFrame(() => {
+            if (editor.isDestroyed) return
+            if (!box.contains(document.activeElement)) editor.commands.focus('end')
+            reveal()
+        })
+        return () => {
+            cancelAnimationFrame(frame)
+            cancelAnimationFrame(again)
+            box.removeEventListener('focusin', onFocus)
+        }
+    }, [editor, box])
 
     return (
         <div ref={setBox} className="rounded-2xl border border-border bg-background">
