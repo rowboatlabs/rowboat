@@ -47,6 +47,42 @@ export type HuddleLine = z.infer<typeof HuddleLine>;
 export const HuddleItem = z.object({ kind: z.enum(['task', 'thread']), title: z.string(), to: z.string().optional(), spaceId: z.string(), rootMessageId: z.string().optional() });
 export type HuddleItem = z.infer<typeof HuddleItem>;
 
+/**
+ * The whiteboard in a GPT-Live huddle (2026-12-24, Arjun: "whiteboard something while I'm on the call,
+ * and the agent can see it … and the agent can draw back as well"). The call sends the open board with
+ * each handover: its shapes as text, and a picture of it for the backend's model to look at.
+ */
+export const HuddleBoard = z.object({
+    name: z.string(),
+    /** Every shape on it, one per line, with its id and where it is (lib/huddle-board.ts's boardSummary). */
+    summary: z.string(),
+    /** A PNG of the board as a data URL; absent when the board is empty or the picture couldn't be made. */
+    image: z.string().optional(),
+});
+export type HuddleBoard = z.infer<typeof HuddleBoard>;
+
+/**
+ * One thing the backend draws on the board. Flat rather than a union per kind, since a tool's schema
+ * with oneOf isn't taken by every model the backend runs on; the window checks each kind's fields.
+ * Coordinates are the board's own; absent, the window places it in free space beside what is there.
+ */
+export const HuddleBoardShape = z.object({
+    kind: z.enum(['box', 'ellipse', 'diamond', 'text', 'arrow']),
+    /** A name for this shape, for an arrow later in the same drawing to point at. */
+    ref: z.string().optional(),
+    x: z.number().optional(),
+    y: z.number().optional(),
+    width: z.number().optional(),
+    height: z.number().optional(),
+    /** The words in a shape, the text itself, or an arrow's label. */
+    text: z.string().optional(),
+    /** An arrow's ends: a `ref` from this drawing, or the id of a shape already on the board. */
+    from: z.string().optional(),
+    to: z.string().optional(),
+    color: z.enum(['black', 'gray', 'red', 'orange', 'yellow', 'green', 'blue', 'purple']).optional(),
+});
+export type HuddleBoardShape = z.infer<typeof HuddleBoardShape>;
+
 /** What the talker did in a turn, for the call to show and keep. `id` is once per event, so one that arrives twice counts once. */
 export const HuddleToolEvent = z.discriminatedUnion('type', [
     // `agentName` (2026-12-20): an agent in the Space a call with one agent named, which is on no team list.
@@ -57,6 +93,8 @@ export const HuddleToolEvent = z.discriminatedUnion('type', [
     z.object({ id: z.string(), type: z.literal('did'), tool: z.string(), label: z.string(), quote: z.string(), item: HuddleItem.optional() }),
     // The person said yes to ending the call (2026-12-10): the call says goodbye and hangs up.
     z.object({ id: z.string(), type: z.literal('end_call') }),
+    // Drawn on the call's whiteboard (2026-12-24): the window adds the shapes to the open board.
+    z.object({ id: z.string(), type: z.literal('draw'), label: z.string(), shapes: z.array(HuddleBoardShape) }),
 ]);
 export type HuddleToolEvent = z.infer<typeof HuddleToolEvent>;
 
@@ -99,6 +137,8 @@ export const HuddleTurnRequest = z.object({
      * particular goes to this one.
      */
     focus: z.string().optional(),
+    /** The whiteboard open in a GPT-Live call (2026-12-24): the backend sees it and may draw on it. */
+    board: HuddleBoard.optional(),
 });
 export type HuddleTurnRequest = z.infer<typeof HuddleTurnRequest>;
 
