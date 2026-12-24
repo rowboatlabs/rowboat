@@ -25,7 +25,7 @@ export type HarborChannel =
   | 'spaces:archiveSpace' | 'spaces:unarchiveSpace' | 'spaces:deleteSpace' | 'spaces:setSpaceVisibility' | 'spaces:setDefaultSpace'
   | 'spaces:removeMember' | 'spaces:removeOrgMember' | 'spaces:setMemberRole' | 'spaces:setMemberGuest' | 'spaces:getOrgSettings' | 'spaces:setInvitePolicy' | 'spaces:deleteAgent'
   | 'spaces:getOrgModelKey' | 'spaces:setOrgModelKey' | 'spaces:clearOrgModelKey' | 'spaces:listOrgModels'
-  | 'spaces:addMembers' | 'spaces:openDirect' | 'spaces:listMembers' | 'spaces:listOrgMembers'
+  | 'spaces:addMembers' | 'spaces:openDirect' | 'spaces:openHome' | 'spaces:listMembers' | 'spaces:listOrgMembers'
   | 'spaces:listAgents' | 'spaces:addAgent' | 'spaces:setAgentCredential' | 'spaces:testAgentCredential' | 'spaces:getAgentSignal' | 'spaces:replaceAgentSignal' | 'spaces:testAgentSignal' | 'spaces:setAgentHook' | 'spaces:clearAgentHook'
   | 'spaces:createAgentKey' | 'spaces:revokeAgentKey' | 'spaces:renameAgent' | 'spaces:setAgentPersonal' | 'spaces:setAgentSuper' | 'spaces:setupInstances' | 'spaces:createSetupInstance' | 'spaces:setAgentProfile'
   | 'spaces:managedAgentKinds' | 'spaces:createManagedAgent' | 'spaces:deleteManagedAgent' | 'spaces:setHostingLlm'
@@ -265,6 +265,8 @@ export function harborChannelHandlers({ getClient, getLive, subscriptions, emit,
     }),
 
     'spaces:openDirect': async (args) => getClient(args.orgId).openDirect(args.memberId),
+
+    'spaces:openHome': async (args) => getClient(args.orgId).openHome(),
 
     'spaces:listMembers': async (args) => ({
       members: await getClient(args.orgId).listMembers(args.spaceId),

@@ -113,6 +113,8 @@ export const Invocation = z.object({
       home: z.object({ spaceId: SpaceId, name: z.string() }),
       reports: z.boolean(),
       reportsTo: MemberId.optional(),
+      /** The space is this person's Home (2026-12-24, Space.homeOf): the agent is there to tell them of its own space. */
+      homeOf: MemberId.optional(),
     }).optional(),
   }),
   /** Agent hand-offs that led here: 0 for a person's mention. Harbor refuses past its limit. */

@@ -637,6 +637,10 @@ export interface Store {
   countSpacesByKind(): Promise<{ shared: number; direct: number }>;
   /** The space a space's own agent is the agent of (Space.agentId), if it is one. */
   getSpaceOfAgent(agentId: string): Promise<Space | undefined>;
+  /** The member's Home (Space.homeOf, 2026-12-24), if they have opened one. */
+  getHomeSpace(ownerId: string): Promise<Space | undefined>;
+  /** The Homes of the people in this space: each owner is active, a member of the space in their own right, and still in their Home. Archived Homes are left out. */
+  listHomesOfPeopleIn(spaceId: string): Promise<Space[]>;
   /** The DM whose participants encode to `directKey` (directKeyFor), if it exists. */
   getDirectSpace(directKey: string): Promise<Space | undefined>;
 

@@ -163,6 +163,14 @@ A space may report to another: Socials reports to Engineering. `read_reporting` 
 - **A space's own agent can also be added to another space by hand,** where it works as any agent member.
 - **To know what a space under yours did,** read what its agent posted in yours, or mention that agent there.
 
+## Home
+
+A person can have a Home: a private space where the own agent of each space they are in posts what happened there and what is waiting on them, a quarter of an hour after something new is said in that space. Only a space whose agent an org admin made proactive does this (`set_space_agent` with `proactive: true`, or Proactive in the space's settings); it is off by default.
+
+- **Open it for your person with `open_home`** when they ask for one. It is theirs alone: an agent has no Home, and nobody is added to one by hand.
+- **To know what is waiting on your person,** read their Home before asking around. To ask one of the agents there about its space, mention it there.
+- **To stop the updates,** your person deletes the space.
+
 ## App integrations through Composio
 
 When Composio tools are available, use them for app integration tasks such as reading Google Calendar events, searching email or working with GitHub issues. These tools use accounts explicitly connected to this agent. The owner's desktop accounts and other agents' accounts are separate. Anyone permitted to invoke this agent can use its connected accounts; usage bills to the agent owner's Rowboat account.

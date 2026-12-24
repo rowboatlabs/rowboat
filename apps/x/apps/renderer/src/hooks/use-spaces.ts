@@ -264,6 +264,17 @@ export async function openSelfDirect(orgId: string, memberId: string): Promise<s
     return space.id
 }
 
+/**
+ * Open (creating on first use) your Home on an org and return its space id
+ * (harbor spec §5 Home, 2026-12-24). Like "You", its row shows before the
+ * space exists: the org makes it the first time you click.
+ */
+export async function openHome(orgId: string): Promise<string> {
+    const { space } = await window.ipc.invoke('spaces:openHome', { orgId })
+    await refreshSpacesOrgs()
+    return space.id
+}
+
 /** Non-React read of the orgs store. */
 export function getSpacesOrgs(): OrgWithSpaces[] {
     return orgsState.orgs

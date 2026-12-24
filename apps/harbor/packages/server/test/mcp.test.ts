@@ -101,6 +101,7 @@ describe('agent face (MCP)', () => {
       'mark_all_read',
       'move_asset',
       'open_direct',
+      'open_home',
       'pin_asset',
       'post_message',
       'preview_slack_import',

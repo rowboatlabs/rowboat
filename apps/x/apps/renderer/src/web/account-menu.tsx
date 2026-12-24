@@ -1,4 +1,4 @@
-import { Bell, CreditCard, Download, ListTree, LogOut, Monitor, Moon, Palette, Sun } from 'lucide-react'
+import { Bell, CreditCard, Download, LogOut, Monitor, Moon, Palette, Sun } from 'lucide-react'
 import { useSyncExternalStore } from 'react'
 import { SpacesAccountMenu } from '@/components/spaces/account-menu'
 import { ACCOUNT_ROW } from '@/lib/spaces-account'
@@ -7,7 +7,6 @@ import { IconButton, RowButton } from '@/components/kit/button'
 import { useTheme, type Theme } from '@/contexts/theme-context'
 import { sessionEmail, signOut } from './account'
 import { ACCOUNT_URL, DEV_HARBOR } from './config'
-import { setSessionsTabEnabled, useSessionsTabEnabled } from '@/lib/spaces-session-mute'
 import { notificationState, subscribeNotificationState, turnOffNotifications, turnOnNotifications } from './notifications'
 
 // The web app's account (2026-10-13): first a slim rail beside Spaces, as
@@ -36,18 +35,6 @@ function NotificationsRow() {
             {state === 'blocked' && (
                 <p className="mt-1 pl-6 text-sm text-muted-foreground">Blocked for this site. Allow notifications in your browser&apos;s site settings.</p>
             )}
-        </div>
-    )
-}
-
-/** Sessions in the sidebar (2026-12-24): the desktop's Settings → Sidebar switch; the web has no settings page. Off by default. */
-function SessionsTabRow() {
-    const on = useSessionsTabEnabled()
-    return (
-        <div className="flex items-center gap-2 px-2 py-1.5 text-base">
-            <ListTree className="size-4 text-muted-foreground" />
-            <span className="flex-1">Sessions in sidebar</span>
-            <Switch aria-label="Sessions in sidebar" checked={on} onCheckedChange={setSessionsTabEnabled} />
         </div>
     )
 }
@@ -86,7 +73,6 @@ export function WebAccount() {
             <SpacesAccountMenu email={sessionEmail()} variant="row">
                 <ThemeRow />
                 <NotificationsRow />
-                <SessionsTabRow />
                 {/* Plan and credits (2026-11-04): agents Rowboat runs bill to them, and the web app has no settings of its
                     own yet, so this opens the account app, the same page the desktop's "Manage" and an agent's Upgrade open. */}
                 <a href={ACCOUNT_URL} target="_blank" rel="noreferrer" className={ACCOUNT_ROW}>

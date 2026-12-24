@@ -570,6 +570,52 @@ describe('autonomous spaces (2026-12-02)', () => {
   });
 });
 
+import { canGiveNewSpaceAgent, canListOnInvite, canOpenHome, isHome } from '../src/policy.js';
+describe('a person’s Home (2026-12-24)', () => {
+  const owner: Member = { id: 'arjun', displayName: 'Arjun', role: 'member', kind: 'human' };
+  const admin: Member = { id: 'priya', displayName: 'Priya', role: 'admin', kind: 'human' };
+  const home: Space = { ...shared, id: 'H', name: 'Home', homeOf: 'arjun' };
+  const there: Membership = { spaceId: 'H', memberId: 'arjun', joinedAt: NOW };
+  const fixed = { code: 'invalid_request', message: expect.stringContaining('this is a Home') };
+
+  it('a person opens one, a guest too; an agent member, or someone out of the org, does not', () => {
+    expect(canOpenHome({}, owner)).toBeNull();
+    expect(canOpenHome({}, { ...owner, guest: true })).toBeNull();
+    expect(canOpenHome({ agent: true }, owner)).toMatchObject({ code: 'forbidden' });
+    expect(canOpenHome({}, { ...owner, kind: 'agent' })).toMatchObject({ code: 'forbidden' });
+    expect(canOpenHome({}, undefined)).toMatchObject({ code: 'forbidden' });
+    expect(canOpenHome({}, { ...owner, removedAt: NOW })).toMatchObject({ code: 'not_a_member' });
+  });
+
+  it('its members are Harbor’s to keep: nobody is added, invited or removed, and its owner does not leave', () => {
+    expect(isHome(home)).toBe(true);
+    expect(isHome(shared)).toBe(false);
+    for (const act of ['add', 'invite', 'leave'] as const) expect(canChangeMembership(home, act)).toMatchObject(fixed);
+    expect(canListOnInvite(home, there)).toMatchObject(fixed);
+    expect(canRemoveFromSpace({ ...owner, role: 'admin' }, home, 'agent')).toMatchObject(fixed);
+  });
+
+  it('it stays what it is, whoever asks', () => {
+    const ownerAdmin: Member = { ...owner, role: 'admin' };
+    expect(canRenameSpace(home)).toMatchObject(fixed);
+    expect(canArchiveSpace(ownerAdmin, home, 'archive')).toMatchObject(fixed);
+    expect(canSetSpaceVisibility(ownerAdmin, home)).toMatchObject(fixed);
+    expect(canSetSpaceAgent(ownerAdmin, home, true)).toMatchObject(fixed);
+    expect(canGiveNewSpaceAgent(owner, home)).toMatchObject(fixed);
+    expect(canBeAutonomous(home)).toMatchObject(fixed);
+    expect(canChangeChartIn(home, there)).toMatchObject(fixed);
+    expect(canSetReportsTo(ownerAdmin, home, { space: shared, membership })).toMatchObject(fixed);
+    expect(canSetReportsTo(ownerAdmin, shared, { space: home, membership: there })).toMatchObject({ code: 'invalid_request', message: expect.stringContaining('not a Home') });
+  });
+
+  it('its owner deletes it, admin or not; nobody else does', () => {
+    expect(canDeleteSpace(owner, home)).toBeNull();
+    expect(canDeleteSpace(admin, home)).toMatchObject({ code: 'forbidden' });
+    // Any other space is still an admin's to delete.
+    expect(canDeleteSpace(owner, shared)).toMatchObject({ code: 'forbidden' });
+  });
+});
+
 import { canUseSlackImports } from '../src/policy.js';
 it('requires an active human organization admin to manage Slack imports', () => {
   const admin = { id: 'a', displayName: 'Admin', kind: 'human', role: 'admin' } as const;

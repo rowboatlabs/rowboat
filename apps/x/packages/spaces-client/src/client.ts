@@ -401,6 +401,11 @@ export class SpacesClient {
     return this.request('POST', routes.openDirect.path, routes.openDirect.response, { memberId });
   }
 
+  /** Get-or-create your Home, the private space where each of your spaces' agents tells you what changed (api.ts openHome, 2026-12-24). */
+  async openHome(): Promise<{ space: Space; created: boolean }> {
+    return this.request('POST', routes.openHome.path, routes.openHome.response, {});
+  }
+
   getSlackProfile(spaceId: string, messageId: string) {
     return this.request('GET', this.space(spaceId, `/messages/${encodeURIComponent(messageId)}/slack-profile`), routes.getSlackProfile.response);
   }

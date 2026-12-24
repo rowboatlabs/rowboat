@@ -51,7 +51,7 @@ import { StoreTurnRepo } from './turn-store.js';
 // Check-ins (2026-12-24, "Home" in rowboat): the third way a turn starts.
 // The org's worker (check-ins.ts) decides when a proactive space is owed a
 // look and calls `checkIn` here, which hands the agent what was said since
-// it last looked. Like a wake-up it is no
+// it last looked, and the Homes of the people there. Like a wake-up it is no
 // Invocation and chains to nothing; unlike one it is given the new messages,
 // since they are what the turn is about.
 
@@ -258,7 +258,8 @@ class SpaceAgentConnector implements RunningConnector {
       env,
       spaceId: space.id,
       // Reporting to this space, its file tools stay on its own space's files; added here as a member, they are this space's (2026-12-19).
-      ...(visiting?.reports ? { filesSpaceId: visiting.home.spaceId } : {}),
+      // In a person's Home (2026-12-24) they are its own space's too: it is there to tell of that space, and a Home's files are its owner's.
+      ...(visiting?.reports || visiting?.homeOf ? { filesSpaceId: visiting.home.spaceId } : {}),
       turnRepo: repo,
       ...(search ? { search: (request: WebSearchRequest, signal: AbortSignal) => search(credential, request, signal) } : {}),
       ...(input.threadRootId ? { threadRootId: input.threadRootId } : {}),
@@ -338,7 +339,8 @@ class SpaceAgentConnector implements RunningConnector {
 
   /**
    * One check-in (2026-12-24, check-ins.ts): a turn told what was said in the
-   * agent's space since it last looked, in no thread, to its end. The worker owns when; this reads the new messages
+   * agent's space since it last looked, and the Homes of the people there
+   * who have one, in no thread, to its end. The worker owns when; this reads the new messages
    * as the agent, so what it is handed is what it may read. With nothing
    * new from anyone else there is nothing to look at, and no turn runs.
    */
@@ -351,6 +353,8 @@ class SpaceAgentConnector implements RunningConnector {
       const page = await env.service.listStream(env.ctx, input.spaceId, { replies: true, limit: CHECK_IN_MESSAGES_MAX });
       const fresh = page.messages.filter((m) => m.offset > input.since && m.offset <= input.upTo && !m.deletedAt);
       if (!fresh.some((m) => m.author.memberId !== scene.agent.id)) return { status: 'nothing' };
+      const people = new Map(scene.members.filter((m) => m.kind === 'human' && !m.deactivatedAt && !m.removedAt).map((m) => [m.id, m]));
+      const homes = input.homes.filter((h) => people.has(h.ownerId));
       const roots = new Map([...page.threadRoots, ...page.messages.filter((m) => m.threadRoot === undefined)].map((m) => [m.id, m]));
       const { turnId, outcome, ownKey } = await this.turn(scene, {
         input: checkInMessage({
@@ -360,7 +364,9 @@ class SpaceAgentConnector implements RunningConnector {
           roots,
           // The page was full and all of it new: there is more below it that this does not show.
           earlier: page.hasMore && fresh.length === page.messages.length,
+          homes,
           names: new Map(scene.members.map((m) => [m.id, m.displayName])),
+          orgAddress: env.service.org.address,
           now: new Date().toISOString(),
         }),
         activity: () => {},

@@ -220,6 +220,7 @@ export async function buildOrgRuntime(input: OrgRuntimeInput): Promise<OrgRuntim
   const checkIns = spaceAgent
     ? new CheckIns(
         store,
+        (spaceId) => service.homesForCheckIn(spaceId),
         (agentId, check, signal) => (service.readOnly ? Promise.resolve({ status: 'cancelled' as const }) : connectors.checkIn(agentId, check, signal)),
         { ...(spaceAgent.checkInTickMs !== undefined ? { tickMs: spaceAgent.checkInTickMs } : {}) },
       )
@@ -300,6 +301,7 @@ export async function buildOrgRuntime(input: OrgRuntimeInput): Promise<OrgRuntim
     close: async () => {
       await service.stopImports();
       service.closePresence();
+      service.stopHomes();
       await service.stopInvocations();
       await service.stopHosting();
       await service.stopGraph();

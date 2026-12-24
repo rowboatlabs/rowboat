@@ -165,6 +165,18 @@ export const openDirect = tool({
   output: z.object({ space: Space, created: z.boolean() }),
 });
 
+export const openHome = tool({
+  name: 'open_home',
+  description:
+    "Open your person's Home (get-or-create: a person has one, so calling this again just returns it). Home is a private " +
+    'space where the own agent of each space they are in posts what happened there and what is waiting on them, checked ' +
+    'a quarter of an hour after something new is said in that space. Its members are the person and those agents, kept ' +
+    'by Rowboat as they join and leave spaces; nobody is added by hand. Returns it as a space: read it with read_stream, ' +
+    'and mention an agent there to ask it about its space. To stop the updates, delete the space.',
+  input: z.object({}),
+  output: z.object({ space: Space, created: z.boolean() }),
+});
+
 /** Browsers need file discovery without joining (spec §5, 2026-09-23). */
 export const listAssets = tool({
   name: 'list_assets',
@@ -257,7 +269,8 @@ export const setSpaceAgent = tool({
     'Turning it off deletes that agent. `homeOnly`, with enabled true, says who may ask it in a space that is not its ' +
     'own: true for only its owner, this space\'s members and the agent it reports to; false for anyone there. ' +
     '`proactive`, with enabled true, says whether it looks in on the space on its own: true and, fifteen minutes after ' +
-    'something new is said there, it reads it and does what it finds needs doing, often nothing; ' +
+    'something new is said there, it reads it and does what it finds needs doing, often nothing, and tells the people ' +
+    'there who have a Home (open_home) what is waiting on them; ' +
     'false (the default) and it works only when asked. ' +
     'Only when your person asked for it.',
   input: z.object({ spaceId: SpaceId, enabled: z.boolean(), name: z.string().max(128).optional(), homeOnly: z.boolean().optional(), proactive: z.boolean().optional() }),
@@ -1538,6 +1551,7 @@ export const mcpTools = [
   listAssets,
   joinSpace,
   openDirect,
+  openHome,
   createSpace,
   renameSpace,
   archiveSpace,
@@ -1637,7 +1651,7 @@ export const agentOnlyMcpToolNames: ReadonlySet<string> = new Set([createAgent.n
  */
 export const spaceWorkWithheldToolNames: ReadonlySet<string> = new Set([
   setSpaceAgent.name, updateProfile.name, createSpace.name, deleteSpace.name, renameSpace.name, archiveSpace.name, unarchiveSpace.name,
-  setSpaceVisibility.name, setDefaultSpace.name, joinSpace.name, browseSpaces.name, leaveSpace.name, openDirect.name,
+  setSpaceVisibility.name, setDefaultSpace.name, joinSpace.name, browseSpaces.name, leaveSpace.name, openDirect.name, openHome.name,
   removeOrgMember.name, setMemberRole.name, setMemberGuest.name, getOrgSettings.name, setInvitePolicy.name,
   // Naming who a space reports to is a person's, an org admin's (2026-12-18).
   setReportsTo.name,

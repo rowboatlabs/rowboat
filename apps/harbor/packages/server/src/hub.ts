@@ -33,9 +33,31 @@ export class SpaceHub {
     };
   }
 
+  /**
+   * Every space's frames, for Harbor's own parts that follow facts wherever
+   * they happen (2026-12-24, core/home.ts: a Home's members follow its
+   * owner's memberships in every space). Never a connection's: a member
+   * hears the spaces they are subscribed to and no others.
+   */
+  private observers = new Set<(spaceId: string, frame: ServerFrame) => void>();
+
+  observe(fn: (spaceId: string, frame: ServerFrame) => void): () => void {
+    this.observers.add(fn);
+    return () => {
+      this.observers.delete(fn);
+    };
+  }
+
   publish(spaceId: string, frame: ServerFrame): void {
     const listeners = this.listeners.get(spaceId);
     this.stats?.published(frame, listeners?.size ?? 0);
+    for (const fn of this.observers) {
+      try {
+        fn(spaceId, frame);
+      } catch {
+        // an observer never blocks a delivery
+      }
+    }
     for (const fn of listeners ?? []) {
       try {
         fn(frame);

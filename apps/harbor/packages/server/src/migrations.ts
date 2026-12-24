@@ -2285,6 +2285,15 @@ export const MIGRATIONS: Migration[] = [
       `create index space_agent_check_ins_due on space_agent_check_ins (org_id, due_at) where due_at is not null`,
     ],
   },
+  {
+    // A person's Home (2026-12-24, "Home" in rowboat; core/home.ts): `home_of` is the member whose Home a space is,
+    // null on every other space, and the index is what makes it one space per member.
+    id: '097-home-spaces',
+    statements: [
+      `alter table spaces add column home_of text`,
+      `create unique index spaces_home_of on spaces (org_id, home_of) where home_of is not null`,
+    ],
+  },
 ];
 
 /**

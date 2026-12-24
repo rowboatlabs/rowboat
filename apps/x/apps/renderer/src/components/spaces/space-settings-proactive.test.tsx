@@ -55,7 +55,7 @@ describe('the Runs the space switch', () => {
     })
 })
 
-// Proactive (2026-12-24, harbor Space.agentProactive): whether the agent looks in after something is said. Off by default.
+// Proactive (2026-12-24, harbor Space.agentProactive): whether the agent looks in after something is said and tells people's Homes. Off by default.
 describe('the Proactive switch', () => {
     it('turns the fifteen-minute look on and off, apart from who runs the space', async () => {
         render(<SpaceSettings org={org} space={base} members={members} onBack={vi.fn()} onShowSidebar={vi.fn()} />)

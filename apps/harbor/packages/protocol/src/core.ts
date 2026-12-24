@@ -823,10 +823,11 @@ export const Space = z.object({
    * said there (2026-12-24, "Home" in rowboat, Arjun: "add a toggle called
    * proactive, use that to enable the 15 minute thing"; spec §8 The space
    * agent). True: a quarter of an hour after the first new message it reads
-   * what is new and does what it finds needs doing. Absent or false: it
-   * works only when asked. An org admin sets it, with the agent's switch,
-   * since each look is a model call that bills to whoever turned the agent
-   * on.
+   * what is new and does what it finds needs doing, and tells the people
+   * there who have a Home (`homeOf`) what waits on them. Absent or false: it
+   * works only when asked, and nothing is said in anyone's Home of this
+   * space. An org admin sets it, with the agent's switch, since each look is
+   * a model call that bills to whoever turned the agent on.
    */
   agentProactive: z.boolean().optional(),
   /**
@@ -838,8 +839,21 @@ export const Space = z.object({
    * space before it. A reader who is not in that space is told its id alone.
    */
   reportsTo: z.object({ spaceId: SpaceId, agent: MemberId.optional() }).optional(),
+  /**
+   * A person's Home (2026-12-24, "Home" in rowboat; home.ts): the one private
+   * space where the own agents of the spaces this member is in tell them
+   * what happened there and what waits on them. Its members are that person
+   * and those agents, each a visitor (Membership.visitingFrom), kept by
+   * Harbor as the person joins and leaves spaces; nobody is added by hand.
+   * Absent on every other space. A client that does not know the field shows
+   * a private space named Home.
+   */
+  homeOf: MemberId.optional(),
 });
 export type Space = z.infer<typeof Space>;
+
+/** What a person's Home is called (Space.homeOf): fixed, as a DM's label is. */
+export const HOME_SPACE_NAME = 'Home';
 
 export const Membership = z.object({
   spaceId: SpaceId,

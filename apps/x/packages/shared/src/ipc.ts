@@ -4191,7 +4191,7 @@ export const ipcSchemas = {
   // admin turns it on or off; Harbor runs it.
   'spaces:setSpaceAgent': {
     // `homeOnly` (2026-12-19): who may ask the agent outside its own space (harbor Space.agentHomeOnly).
-    // `proactive` (2026-12-24): whether it looks in after something is said (harbor Space.agentProactive).
+    // `proactive` (2026-12-24): whether it looks in after something is said and tells people's Homes (harbor Space.agentProactive).
     req: z.object({ orgId: z.string(), spaceId: z.string(), enabled: z.boolean(), name: z.string().optional(), homeOnly: z.boolean().optional(), proactive: z.boolean().optional() }),
     res: z.object({ space: z.custom<SpacesTypes.Space>() }),
   },
@@ -4802,6 +4802,12 @@ export const ipcSchemas = {
   // frame on 'spaces:events' and shows it in their sidebar.
   'spaces:openDirect': {
     req: z.object({ orgId: z.string(), memberId: z.string() }),
+    res: z.object({ space: z.custom<SpacesTypes.Space>(), created: z.boolean() }),
+  },
+  // Home (harbor spec §5 Home, 2026-12-24): get-or-create your own private
+  // space, where the agent of each space you are in tells you what changed.
+  'spaces:openHome': {
+    req: z.object({ orgId: z.string() }),
     res: z.object({ space: z.custom<SpacesTypes.Space>(), created: z.boolean() }),
   },
   'spaces:listMembers': {
