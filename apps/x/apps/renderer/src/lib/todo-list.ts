@@ -170,7 +170,10 @@ export function serializeTodoList(doc: TodoDoc): string {
         if (section.heading !== null) lines.push(section.heading)
         for (const entry of section.entries) {
             if (entry.kind === 'raw') lines.push(entry.line)
-            else lines.push(entry.item.raw, ...entry.item.extra)
+            else {
+                lines.push(entry.item.raw)
+                for (const line of entry.item.extra) lines.push(line)
+            }
         }
     }
     if (lines.length === 0) return ''
@@ -184,7 +187,12 @@ function oneLine(text: string): string {
 /** The details as markdown: the indented lines with their shared indent removed. */
 export function itemDetails(item: Pick<TodoItem, 'extra'>): string {
     const lines = item.extra.map((l) => (l.trim() === '' ? '' : l))
-    const indent = Math.min(...lines.filter((l) => l !== '').map((l) => l.match(/^\s*/)![0].length))
+    let indent = Infinity
+    for (const l of lines) {
+        if (l === '') continue
+        const width = l.match(/^\s*/)![0].length
+        if (width < indent) indent = width
+    }
     return lines.map((l) => l.slice(Number.isFinite(indent) ? indent : 0)).join('\n').trim()
 }
 
