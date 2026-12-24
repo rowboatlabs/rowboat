@@ -4,6 +4,8 @@ import { FileConflictNotice, useSpaceFileSave, type SavedSpaceFile } from './fil
 import { Children, createContext, isValidElement, memo, useContext, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode } from 'react'
 import type { spaces } from '@x/shared'
 import { BlobPreview } from '@/components/spaces/blob-preview'
+import { BlobPdfThumbnail } from '@/components/spaces/blob-pdf-thumbnail'
+import { FileGlyph } from '@/components/spaces/file-glyph'
 import { getViewerType } from '@/lib/file-types'
 import { Streamdown } from '@/components/streamdown'
 import { Eye, FileDown, FilePlus2, FileText, X } from 'lucide-react'
@@ -117,23 +119,24 @@ export function SpaceNavProvider({ onOpenFile, onOpenSpaceFile, onOpenSpace, onO
     return <SpaceNavContext.Provider value={nav}><AttachmentNavContext.Provider value={onOpenAttachment ?? null}>{children}</AttachmentNavContext.Provider></SpaceNavContext.Provider>
 }
 
-/** Attachments preview on tap; saving to space files keeps the original link intact. */
-function BlobLinkCard({ href, children }: { href: string; children?: ReactNode }) {
+/** A blob link's suggested file name: the link's ?name, else its text. */
+function suggestedBlobName(href: string, children?: ReactNode): string | undefined {
+    try {
+        const name = new URL(href).searchParams.get('name')
+        if (name) return name
+    } catch {
+        // fall through to the link text
+    }
+    return typeof children === 'string' ? children : undefined
+}
+
+/** Save to space files and Download, for any attachment's card. */
+function BlobFileActions({ href, suggestedName }: { href: string; suggestedName?: string }) {
     const { writable } = useSpaceAccess()
     const parsed = parseBlobAppUrl(href)
-    const openAttachment = useContext(AttachmentNavContext)
     const [saveOpen, setSaveOpen] = useState(false)
     const [saving, setSaving] = useState(false)
     if (!parsed) return null
-    const suggestedName = (() => {
-        try {
-            const name = new URL(href).searchParams.get('name')
-            if (name) return name
-        } catch {
-            // fall through to the link text
-        }
-        return typeof children === 'string' ? children : undefined
-    })()
     const save = async () => {
         if (saving) return
         setSaving(true)
@@ -153,18 +156,29 @@ function BlobLinkCard({ href, children }: { href: string; children?: ReactNode }
     }
     return (
         <>
-            <span className="my-0.5 inline-flex max-w-full items-center rounded-lg border border-border bg-background text-sm font-medium text-foreground">
-                <Button type="button" variant="ghost" size="sm" onClick={() => openAttachment?.(href, suggestedName || 'Attachment')} tooltip="Preview file" className="min-w-0">
-                    <FileText className="size-3.5 shrink-0 text-muted-foreground" />
-                    <span className="truncate">{children}</span>
-                </Button>
-                <IconButton type="button" disabled={!writable} onClick={() => setSaveOpen(true)} tooltip="Save to space files" label="Save to space files"><FilePlus2 className="size-3.5" /></IconButton>
-                <IconButton type="button" disabled={saving} onClick={() => void save()} tooltip="Download" label="Download">
-                    {saving ? <Spinner size="sm" /> : <FileDown className="size-3.5" />}
-                </IconButton>
-            </span>
+            <IconButton type="button" disabled={!writable} onClick={() => setSaveOpen(true)} tooltip="Save to space files" label="Save to space files"><FilePlus2 className="size-3.5" /></IconButton>
+            <IconButton type="button" disabled={saving} onClick={() => void save()} tooltip="Download" label="Download">
+                {saving ? <Spinner size="sm" /> : <FileDown className="size-3.5" />}
+            </IconButton>
             {writable && saveOpen && <SaveToSpaceDialog src={href} suggestedName={suggestedName} onClose={() => setSaveOpen(false)} />}
         </>
+    )
+}
+
+/** Attachments preview on tap; saving to space files keeps the original link intact. */
+function BlobLinkCard({ href, children }: { href: string; children?: ReactNode }) {
+    const parsed = parseBlobAppUrl(href)
+    const openAttachment = useContext(AttachmentNavContext)
+    if (!parsed) return null
+    const suggestedName = suggestedBlobName(href, children)
+    return (
+        <span className="my-0.5 inline-flex max-w-full items-center rounded-lg border border-border bg-background text-sm font-medium text-foreground">
+            <Button type="button" variant="ghost" size="sm" onClick={() => openAttachment?.(href, suggestedName || 'Attachment')} tooltip="Preview file" className="min-w-0">
+                <FileText className="size-3.5 shrink-0 text-muted-foreground" />
+                <span className="truncate">{children}</span>
+            </Button>
+            <BlobFileActions href={href} suggestedName={suggestedName} />
+        </span>
     )
 }
 
@@ -207,6 +221,39 @@ function BlobVideo({ src, name }: { src: string; name: string }) {
                 />
             )}
             <BlobLinkCard href={src}>{name}</BlobLinkCard>
+        </span>
+    )
+}
+
+/** Whether a blob link names a PDF: by its file name, as for video. */
+function isPdfBlobLink(href: string, label?: string): boolean {
+    const name = blobLinkName(href, label)
+    return !!name && getViewerType(name) === 'pdf'
+}
+
+/**
+ * A PDF shared in a message is one card, as Slack draws it (2026-12-24, Arjun in rowboat):
+ * a header with the file's glyph, name and kind, and the top of its first page under it.
+ * The whole card opens the preview; save and download sit in the header. A PDF that won't
+ * draw keeps the header alone.
+ */
+function BlobPdf({ src, name }: { src: string; name: string }) {
+    const openAttachment = useContext(AttachmentNavContext)
+    const open = openAttachment ? () => openAttachment(src, name) : undefined
+    return (
+        <span className="my-1 block w-full max-w-[420px] overflow-hidden rounded-lg border border-border bg-background">
+            <span className="flex items-center gap-1 py-1.5 pl-3 pr-1.5">
+                {/* Exception (kit/button): the card's header is the control, like a file row. */}
+                <Pressable type="button" onClick={open} aria-label={`Preview ${name}`} className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-md text-left">
+                    <FileGlyph kind="file" path={name} size={32} />
+                    <span className="min-w-0">
+                        <span className="block truncate text-sm font-medium text-foreground">{name}</span>
+                        <span className="block text-xs text-muted-foreground">PDF</span>
+                    </span>
+                </Pressable>
+                <BlobFileActions href={src} suggestedName={name} />
+            </span>
+            <BlobPdfThumbnail src={src} onOpen={open} />
         </span>
     )
 }
@@ -865,6 +912,7 @@ function SpaceAnchor({ href, title, children }: ComponentProps<'a'>) {
     if (isBlobAppUrl(url)) {
         const label = plainLabel(children) ?? undefined
         if (isVideoBlobLink(url, label)) return <BlobVideo src={url} name={blobLinkName(url, label)!} />
+        if (isPdfBlobLink(url, label)) return <BlobPdf src={url} name={blobLinkName(url, label)!} />
         return <BlobLinkCard href={url}>{children}</BlobLinkCard>
     }
     const target = fileLinkTarget(url, refs, assets, nav)

@@ -21,6 +21,14 @@ const { listing } = vi.hoisted(() => ({
         directLabels: { '01ARZ3NDEKTSV4RRFFQ69G5FC0': 'Harsh' },
     },
 }))
+// pdf.js stands in for a one-page document: the thumbnail only needs a page to draw.
+const pdfRender = vi.fn(() => ({ promise: Promise.resolve(), cancel: vi.fn() }))
+const pdfGetDocument = vi.fn(() => ({ promise: Promise.resolve({
+    getPage: async () => ({ getViewport: ({ scale }: { scale: number }) => ({ width: 100 * scale, height: 130 * scale }), render: pdfRender }),
+    destroy: async () => {},
+}) }))
+vi.mock('@/lib/pdfjs', () => ({ loadPdfJs: async () => ({ getDocument: pdfGetDocument }) }))
+
 vi.mock('@/hooks/use-spaces', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@/hooks/use-spaces')>()),
     useSpacesOrgs: () => ({ orgs: [listing], loading: false, refresh: async () => {} }),
@@ -209,6 +217,32 @@ describe('Space file attachments', () => {
         fireEvent.error(demo)
         expect(screen.queryByLabelText('demo.mp4')).not.toBeInTheDocument()
         expect(screen.getByRole('button', { name: 'demo.mp4' })).toBeInTheDocument()
+    })
+
+    it('shows a shared PDF as one card, its name over its first page, and opens the preview from it (2026-12-24)', async () => {
+        const openAttachment = vi.fn()
+        const fetchMock = vi.fn(async () => new Response(new Uint8Array([0x25, 0x50, 0x44, 0x46]), { status: 200 }))
+        vi.stubGlobal('fetch', fetchMock)
+        render(<SpaceRefsProvider refs={refs}><SpaceNavProvider onOpenFile={vi.fn()} onOpenAttachment={openAttachment}>
+            <SpaceMarkdown body={`Deck\n\n[design doc.pdf](${blobWireUrl(refs, firstHash, 'design doc.pdf')})`} />
+        </SpaceNavProvider></SpaceRefsProvider>)
+        await waitFor(() => expect(pdfRender).toHaveBeenCalled())
+        expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining(firstHash), expect.anything())
+        expect(screen.getByTestId('pdf-thumbnail')).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: 'Download' })).toBeInTheDocument()
+        fireEvent.click(screen.getByRole('button', { name: 'Preview design doc.pdf' }))
+        expect(openAttachment).toHaveBeenCalledWith(expect.stringContaining(firstHash), 'design doc.pdf')
+        vi.unstubAllGlobals()
+    })
+
+    it('keeps the card\'s header when a shared PDF cannot load', async () => {
+        vi.stubGlobal('fetch', vi.fn(async () => new Response('no', { status: 404 })))
+        render(<SpaceRefsProvider refs={refs}><SpaceNavProvider onOpenFile={vi.fn()} onOpenAttachment={vi.fn()}>
+            <SpaceMarkdown body={`[report.pdf](${blobWireUrl(refs, firstHash, 'report.pdf')})`} />
+        </SpaceNavProvider></SpaceRefsProvider>)
+        await waitFor(() => expect(screen.queryByTestId('pdf-thumbnail')).not.toBeInTheDocument())
+        expect(screen.getByRole('button', { name: 'Preview report.pdf' })).toBeInTheDocument()
+        vi.unstubAllGlobals()
     })
 
     it('keeps a single uploaded image in the lightbox with save and download actions', async () => {
