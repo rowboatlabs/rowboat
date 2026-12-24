@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup: a quieter Spaces rail</title>
+<!--
+  Review mockup (2026-12-20, huddle with sparta-cloud and mimi, Gagan's ask:
+  "declutter the Spaces sidebar rail, simplifying badges, dots and count
+  indicators"). Static HTML, no build. Colours are the desktop theme
+  (apps/x/apps/renderer/src/styles/theme.css). "Today" is drawn from
+  components/spaces-sidebar-section.tsx, spaces/unread-badge.tsx and
+  spaces/atoms.tsx (MemberAvatar, MemberStatus) as of main on this date.
+-->
+<style>
+  :root {
+    --bg: #ffffff; --ground: #ededea; --fg: #0d0d0d; --muted: #6b6b6b;
+    --border: color-mix(in srgb, #0d0d0d 7%, transparent); --selected: color-mix(in srgb, #0d0d0d 6%, transparent);
+    --success: #1ea446; --destructive: #e5484d; --violet: #7c5cff; --amber: #d98b00;
+  }
+  .dark {
+    --bg: #212121; --ground: #1a1a18; --fg: #ececec; --muted: #949494;
+    --border: color-mix(in srgb, #ececec 8%, transparent); --selected: color-mix(in srgb, #ececec 8%, transparent);
+    --success: #3dcb70; --destructive: #f2555a;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 32px 24px 64px; background: #f6f5f2; color: #0d0d0d;
+    font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif; }
+  h1 { font-size: 24px; margin: 0 0 4px; }
+  h2 { font-size: 17px; margin: 40px 0 8px; }
+  .lede { color: #45423c; margin: 0 0 28px; max-width: 820px; }
+  .frames { display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start; }
+  figure { margin: 0; }
+  figcaption { font-size: 13px; color: #45423c; margin-top: 10px; max-width: 272px; }
+  figcaption b { color: #0d0d0d; }
+
+  /* The rail, on the ground */
+  .rail { width: 272px; background: var(--ground); color: var(--fg); border-radius: 12px; padding: 8px 8px 10px;
+    box-shadow: 0 0 0 1px rgba(0,0,0,0.06), 0 12px 30px rgba(0,0,0,0.08); font-size: 14px; }
+  .server { display: flex; align-items: center; gap: 6px; padding: 4px 6px 12px; font-weight: 600; font-size: 15px; }
+  .server .caret { color: var(--muted); font-size: 11px; }
+  .server .hide { margin-left: auto; color: var(--muted); font-size: 13px; }
+  .sec { margin-top: 14px; }
+  .head { display: flex; align-items: center; height: 26px; padding: 0 6px; font-size: 11px; font-weight: 600;
+    letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+  .head .act { margin-left: auto; text-transform: none; letter-spacing: 0; font-weight: 500; }
+  .row { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 8px; border-radius: 7px; white-space: nowrap; }
+  .row.on { background: var(--bg); box-shadow: 0 0 0 1px var(--border); }
+  .row .ico { width: 16px; text-align: center; color: var(--muted); flex: none; font-size: 13px; }
+  .row .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .row.bold .name { font-weight: 600; }
+  .row .chev { color: var(--muted); font-size: 10px; width: 10px; flex: none; }
+  .sub .row { padding-left: 30px; height: 28px; font-size: 13.5px; }
+  .sub .all { color: var(--muted); }
+  .new { color: var(--fg); }
+  .new .plus { width: 20px; height: 20px; border-radius: 6px; border: 1px dashed color-mix(in srgb, var(--fg) 60%, transparent);
+    display: grid; place-items: center; font-size: 12px; flex: none; }
+  .new .name { font-weight: 500; }
+  .foot { border-top: 1px solid var(--border); margin-top: 12px; padding-top: 8px; }
+
+  /* The unread badge as it is: a dot and a figure */
+  .badge { display: flex; align-items: center; gap: 5px; font-size: 13px; font-variant-numeric: tabular-nums; flex: none; }
+  .badge i { width: 6px; height: 6px; border-radius: 3px; background: var(--muted); }
+  .badge.you i { background: var(--destructive); }
+  .badge b { font-weight: 500; color: var(--muted); }
+  .badge.you b { font-weight: 600; color: var(--fg); }
+  .qcount { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+
+  /* Proposed: one red count, only when it is for you */
+  .mine { flex: none; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--destructive);
+    color: #fff; font-size: 11.5px; font-weight: 600; display: grid; place-items: center; font-variant-numeric: tabular-nums; }
+
+  /* Avatars */
+  .av { position: relative; width: 20px; height: 20px; flex: none; }
+  .av .face { width: 20px; height: 20px; border-radius: 5px; display: grid; place-items: center; color: #fff; font-size: 10px; font-weight: 700; }
+  .av.agent .face { border-radius: 10px; background: radial-gradient(circle at 35% 30%, #c7b8ff, #7c5cff 60%, #4b2fd6); }
+  .av .pres { position: absolute; right: -2px; bottom: -2px; width: 8px; height: 8px; border-radius: 4px; box-shadow: 0 0 0 2px var(--ground); }
+  .av .pres.here { background: var(--success); }
+  .av .pres.away { background: var(--ground); border: 1px solid var(--muted); }
+  .av .kind { position: absolute; left: -3px; bottom: -3px; width: 10px; height: 10px; border-radius: 3px; background: #d97757;
+    box-shadow: 0 0 0 1.5px var(--ground); font-size: 7px; color: #fff; display: grid; place-items: center; font-weight: 700; }
+  .av .paused { position: absolute; right: -3px; top: -3px; width: 10px; height: 10px; border-radius: 5px; background: var(--muted);
+    box-shadow: 0 0 0 1.5px var(--ground); font-size: 6px; color: #fff; display: grid; place-items: center; }
+  .emoji { margin-left: 6px; font-size: 12px; }
+  .you { margin-left: 6px; color: var(--muted); font-weight: 400; }
+
+  /* Annotations on Today */
+  .ann { outline: 1.5px dashed #e08a00; outline-offset: 1px; border-radius: 4px; }
+  .pin { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 8px; background: #e08a00; color: #fff;
+    font-size: 10px; font-weight: 700; margin-left: 4px; flex: none; }
+
+  table { border-collapse: collapse; max-width: 1100px; width: 100%; background: #fff; border-radius: 10px; overflow: hidden;
+    box-shadow: 0 0 0 1px rgba(0,0,0,0.07); font-size: 13.5px; }
+  th, td { text-align: left; vertical-align: top; padding: 9px 12px; border-bottom: 1px solid #eceae5; }
+  th { background: #faf9f6; font-weight: 600; }
+  td:first-child { white-space: nowrap; }
+  tr:last-child td { border-bottom: 0; }
+  .q { color: #8a5a00; }
+  ul.rules { max-width: 820px; padding-left: 20px; }
+  ul.rules li { margin: 4px 0; }
+  code { font-size: 12.5px; background: #efede8; padding: 1px 4px; border-radius: 4px; }
+</style>
+</head>
+<body>
+<h1>Mockup: a quieter Spaces rail</h1>
+<p class="lede">The same moment drawn three ways: what the rail shows today, what it would show, and that in dark. Today a busy rail has a dot and a number on nearly every row. A DM row can stack five marks: presence, agent kind, paused, a status emoji and the badge. The proposal keeps one rule: <b>bold means unread, and a red number means it's for you.</b> Everything else moves to hover or the profile card.</p>
+
+<div class="frames">
+
+<!-- ============ TODAY ============ -->
+<figure>
+<div class="rail">
+  <div class="server">Rowboat <span class="caret">▾</span><span class="hide">⇤</span></div>
+  <div class="row bold"><span class="ico">🔔</span><span class="name">Activity</span><span class="badge you ann"><i></i><b>3</b></span><span class="pin">1</span></div>
+
+  <div class="sec">
+    <div class="head">Spaces<span class="act">Browse</span></div>
+    <div class="row bold"><span class="chev">›</span><span class="ico">#</span><span class="name">engineering</span><span class="badge ann"><i></i><b>24</b></span><span class="pin">2</span></div>
+    <div class="row on"><span class="chev">⌄</span><span class="ico">#</span><span class="name">rowboat</span></div>
+    <div class="sub">
+      <div class="row bold"><span class="name">Fix: iOS channel open is clunky</span><span class="badge you"><i></i><b>2</b></span></div>
+      <div class="row bold"><span class="name">Mockup: quieter rail</span><span class="badge ann"><i></i><b>7</b></span><span class="pin">3</span></div>
+      <div class="row"><span class="name">Release notes 0.42</span></div>
+      <div class="row all"><span class="name">All threads</span></div>
+    </div>
+    <div class="row bold"><span class="chev">›</span><span class="ico">🔒</span><span class="name">design</span><span class="badge you"><i></i><b>1</b></span></div>
+    <div class="row bold"><span class="chev">›</span><span class="ico">#</span><span class="name">socials</span><span class="badge"><i></i><b>112</b></span></div>
+    <div class="row new"><span class="plus">+</span><span class="name">New space</span></div>
+  </div>
+
+  <div class="sec">
+    <div class="head">Agents</div>
+    <div class="row bold"><span class="av agent ann"><span class="face"></span><span class="kind">C</span><span class="pres here"></span></span><span class="pin" style="margin-left:-2px">4</span><span class="name">Claude Code</span><span class="badge you"><i></i><b>1</b></span></div>
+    <div class="row"><span class="av agent"><span class="face"></span><span class="kind">H</span><span class="pres away"></span></span><span class="name">Hermes</span></div>
+    <div class="row new"><span class="plus">+</span><span class="name">Add an agent</span></div>
+    <div class="row"><span class="ico">⋯</span><span class="name">View all agents</span><span class="qcount ann">9</span><span class="pin">5</span></div>
+  </div>
+
+  <div class="sec">
+    <div class="head">People</div>
+    <div class="row bold"><span class="av ann"><span class="face" style="background:#3b82f6">M</span><span class="pres here"></span><span class="paused">z</span></span><span class="name">mimi<span class="emoji ann">🌴</span></span><span class="pin">6</span><span class="badge you"><i></i><b>4</b></span></div>
+    <div class="row"><span class="av"><span class="face" style="background:#10b981">S</span><span class="pres away"></span></span><span class="name">sparta-cloud<span class="emoji">🎧</span></span></div>
+    <div class="row"><span class="av"><span class="face" style="background:#f59e0b">G</span><span class="pres here"></span></span><span class="name">Gagan<span class="you">you</span></span></div>
+    <div class="row new"><span class="plus">+</span><span class="name">New message</span></div>
+  </div>
+  <div class="foot"><div class="row"><span class="av"><span class="face" style="background:#f59e0b">G</span></span><span class="name">Gagan</span></div></div>
+</div>
+<figcaption><b>Today.</b> 9 numbers and 16 dots or corners. The orange pins match the table below.</figcaption>
+</figure>
+
+<!-- ============ PROPOSED (light) ============ -->
+<figure>
+<div class="rail" id="after">
+  <div class="server">Rowboat <span class="caret">▾</span><span class="hide">⇤</span></div>
+  <div class="row bold"><span class="ico">🔔</span><span class="name">Activity</span><span class="mine">3</span></div>
+
+  <div class="sec">
+    <div class="head">Spaces<span class="act">Browse</span></div>
+    <div class="row bold"><span class="chev">›</span><span class="ico">#</span><span class="name">engineering</span></div>
+    <div class="row on"><span class="chev">⌄</span><span class="ico">#</span><span class="name">rowboat</span></div>
+    <div class="sub">
+      <div class="row bold"><span class="name">Fix: iOS channel open is clunky</span><span class="mine">2</span></div>
+      <div class="row bold"><span class="name">Mockup: quieter rail</span></div>
+      <div class="row"><span class="name">Release notes 0.42</span></div>
+      <div class="row all"><span class="name">All threads</span></div>
+    </div>
+    <div class="row bold"><span class="chev">›</span><span class="ico">🔒</span><span class="name">design</span><span class="mine">1</span></div>
+    <div class="row bold"><span class="chev">›</span><span class="ico">#</span><span class="name">socials</span></div>
+    <div class="row new"><span class="plus">+</span><span class="name">New space</span></div>
+  </div>
+
+  <div class="sec">
+    <div class="head">Agents</div>
+    <div class="row bold"><span class="av agent"><span class="face"></span></span><span class="name">Claude Code</span><span class="mine">1</span></div>
+    <div class="row"><span class="av agent"><span class="face"></span></span><span class="name">Hermes</span></div>
+    <div class="row new"><span class="plus">+</span><span class="name">Add an agent</span></div>
+    <div class="row"><span class="ico">⋯</span><span class="name">View all agents</span></div>
+  </div>
+
+  <div class="sec">
+    <div class="head">People</div>
+    <div class="row bold"><span class="av"><span class="face" style="background:#3b82f6">M</span><span class="pres here"></span></span><span class="name">mimi</span><span class="mine">4</span></div>
+    <div class="row"><span class="av"><span class="face" style="background:#10b981">S</span></span><span class="name">sparta-cloud</span></div>
+    <div class="row"><span class="av"><span class="face" style="background:#f59e0b">G</span><span class="pres here"></span></span><span class="name">Gagan<span class="you">you</span></span></div>
+    <div class="row new"><span class="plus">+</span><span class="name">New message</span></div>
+  </div>
+  <div class="foot"><div class="row"><span class="av"><span class="face" style="background:#f59e0b">G</span></span><span class="name">Gagan</span></div></div>
+</div>
+<figcaption><b>Proposed.</b> 5 numbers, all red, all yours. 2 presence dots. The bold names still show where there's something new.</figcaption>
+</figure>
+
+<!-- ============ PROPOSED (dark) ============ -->
+<figure class="dark">
+<div class="rail">
+  <div class="server">Rowboat <span class="caret">▾</span><span class="hide">⇤</span></div>
+  <div class="row bold"><span class="ico">🔔</span><span class="name">Activity</span><span class="mine">3</span></div>
+  <div class="sec">
+    <div class="head">Spaces<span class="act">Browse</span></div>
+    <div class="row bold"><span class="chev">›</span><span class="ico">#</span><span class="name">engineering</span></div>
+    <div class="row on"><span class="chev">⌄</span><span class="ico">#</span><span class="name">rowboat</span></div>
+    <div class="sub">
+      <div class="row bold"><span class="name">Fix: iOS channel open is clunky</span><span class="mine">2</span></div>
+      <div class="row bold"><span class="name">Mockup: quieter rail</span></div>
+      <div class="row"><span class="name">Release notes 0.42</span></div>
+      <div class="row all"><span class="name">All threads</span></div>
+    </div>
+    <div class="row bold"><span class="chev">›</span><span class="ico">🔒</span><span class="name">design</span><span class="mine">1</span></div>
+    <div class="row bold"><span class="chev">›</span><span class="ico">#</span><span class="name">socials</span></div>
+    <div class="row new"><span class="plus">+</span><span class="name">New space</span></div>
+  </div>
+  <div class="sec">
+    <div class="head">Agents</div>
+    <div class="row bold"><span class="av agent"><span class="face"></span></span><span class="name">Claude Code</span><span class="mine">1</span></div>
+    <div class="row"><span class="av agent"><span class="face"></span></span><span class="name">Hermes</span></div>
+    <div class="row new"><span class="plus">+</span><span class="name">Add an agent</span></div>
+    <div class="row"><span class="ico">⋯</span><span class="name">View all agents</span></div>
+  </div>
+  <div class="sec">
+    <div class="head">People</div>
+    <div class="row bold"><span class="av"><span class="face" style="background:#3b82f6">M</span><span class="pres here"></span></span><span class="name">mimi</span><span class="mine">4</span></div>
+    <div class="row"><span class="av"><span class="face" style="background:#10b981">S</span></span><span class="name">sparta-cloud</span></div>
+    <div class="row"><span class="av"><span class="face" style="background:#f59e0b">G</span><span class="pres here"></span></span><span class="name">Gagan<span class="you">you</span></span></div>
+    <div class="row new"><span class="plus">+</span><span class="name">New message</span></div>
+  </div>
+  <div class="foot"><div class="row"><span class="av"><span class="face" style="background:#f59e0b">G</span></span><span class="name">Gagan</span></div></div>
+</div>
+<figcaption><b>Proposed, dark.</b> The red count is the one mark with a fill, so it holds on both grounds.</figcaption>
+</figure>
+</div>
+
+<h2>The rules</h2>
+<ul class="rules">
+  <li><b>Bold means unread.</b> A row with anything you haven't read is bold. It has no dot and no number.</li>
+  <li><b>A red number means it's for you</b>: mentions in a space or thread, and every unread message in a DM. It's the one mark on the right of a row, and the only one with a fill.</li>
+  <li><b>One mark on an avatar: green when they're here.</b> Away is no mark at all, not a hollow ring.</li>
+  <li><b>The rest goes to hover and the profile card</b>, where there's room to say it in words.</li>
+  <li><b>The hidden rail's edge dot shows only for something that's yours</b>, in red, so it means the same as the counts.</li>
+</ul>
+
+<h2>Each mark, today and proposed</h2>
+<table>
+  <tr><th>#</th><th>Mark today</th><th>Proposed</th><th>Where the fact goes</th></tr>
+  <tr><td>1</td><td>Activity: dot + figure (for you, else unread threads)</td><td>Red count of what's for you only; bold for unread threads</td><td>The Activity page's Needs you and Unread pills already count both</td></tr>
+  <tr><td>2</td><td>Space: grey dot + unread message count (often 100+)</td><td>Bold name only</td><td>Hover: "24 unread". The count of everything was the loudest mark and asked nothing of you</td></tr>
+  <tr><td>3</td><td>Thread under the open space: grey dot + count</td><td>Bold name only; red count when you're mentioned</td><td>Same as spaces</td></tr>
+  <tr><td>4</td><td>Agent avatar: kind corner + presence dot</td><td>The orb alone</td><td>Kind and "working" show on hover and on the agent's card. An agent's presence is about its runtime, not a person being around</td></tr>
+  <tr><td>5</td><td>"View all agents" count</td><td>Removed</td><td>The Agents page title carries its count</td></tr>
+  <tr><td>6</td><td>Person: presence dot (green or hollow), paused corner, status emoji</td><td>Green dot when here, nothing when away</td><td>Status emoji and paused show on hover and the profile card, and next to the name in the DM header</td></tr>
+  <tr><td>—</td><td>Hidden rail edge dot: any unread in the org</td><td>Red, and only for something that's yours</td><td>—</td></tr>
+</table>
+
+<h2>Open questions</h2>
+<ul class="rules">
+  <li class="q"><b>Status emoji.</b> People set them so others see them. Dropping them from the rail is the biggest change here. The other option is to keep the emoji and drop only the paused corner.</li>
+  <li class="q"><b>A muted space</b> would be grey, not bold. This mockup doesn't add muting.</li>
+  <li class="q"><b>Mobile</b> has its own unread marks in its space list (<code>apps/mobile/src/components/spaces-home.tsx</code>). If we adopt this, the same rules apply there in the same PR or a follow-up.</li>
+</ul>
+
+<h2>Build</h2>
+<p class="lede" style="margin-bottom:0">This is small: <code>UnreadBadge</code> draws nothing unless <code>forYou &gt; 0</code> and becomes the red count. <code>MemberAvatar</code> gets a <code>quiet</code> prop that the rail passes, which drops the kind corner, the paused corner and the away ring. The rail stops rendering <code>MemberStatus</code> and the View all count. <code>SecondaryRail</code>'s <code>edgeDot</code> reads <code>forYou</code>, not <code>unread</code>. The design language's Rail paragraph and <code>unread-badge.tsx</code>'s header comment (Ramnique's 2026-09-10 design) change in the same PR.</p>
+</body>
+</html>
