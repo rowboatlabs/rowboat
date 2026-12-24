@@ -10,7 +10,7 @@ import { messageUrl } from '@x/shared/dist/spaces.js'
 import { copySpacesLink } from '@/lib/spaces-copy-link'
 import { refreshSpaceFeed } from '@/hooks/use-spaces'
 import { prefetchThread, updateStreamMessage, type ChatMessage, type SpacePresence } from '@/hooks/use-space-chat'
-import { threadBadge, useReadStateVersion, useUnfollowedThreads } from '@/lib/spaces-read-state'
+import { getThreadReadState, threadBadge, useReadStateVersion, useUnfollowedThreads } from '@/lib/spaces-read-state'
 import { useFallbackReplyAuthors } from '@/lib/spaces-thread-participants'
 import { threadTitleOf } from '@/lib/spaces-conventions'
 import { resolveMentions } from '@/lib/spaces-presentation'
@@ -19,6 +19,7 @@ import { Button, TextButton } from '@/components/kit/button'
 import { Segmented } from '@/components/kit/segmented'
 import { ParticipantFilter, ThreadList, participantsOf, type ThreadItem } from '@/components/spaces/thread-list'
 import { isHuddleSession } from '@/lib/huddle-session'
+import { hasUnread, useMyThreads } from '@/lib/spaces-my-threads'
 
 /**
  * The Threads view (2026-10-15, "threads" discussion in Main): every thread
@@ -32,6 +33,8 @@ import { isHuddleSession } from '@/lib/huddle-session'
  * so "Load older" pages the stream itself rather than a new route.
  */
 type ThreadsFilter = 'all' | 'unread' | 'sessions' | 'huddles' | 'mine'
+
+const NO_LISTINGS: spaces.ThreadListing[] = []
 
 export interface ThreadRow {
     rootMessageId: string
@@ -108,6 +111,8 @@ export function SpaceThreadsView({ orgId, orgAddress, spaceId, direct, selfMembe
 }) {
     const { writable } = useSpaceAccess()
     useReadStateVersion()
+    const myThreads = useMyThreads(orgId).threads ?? NO_LISTINGS
+    const myListings = useMemo(() => new Map(myThreads.filter((t) => t.spaceId === spaceId).map((t) => [t.root.id, t])), [myThreads, spaceId])
     const memoryKey = `${orgId}:${spaceId}`
     const [filter, setFilter] = useThreadsPreference<ThreadsFilter>(`spaces:threads-filter:${memoryKey}`, (raw) => raw === 'unread' || raw === 'sessions' || raw === 'huddles' || raw === 'mine' ? raw : 'all')
     // Several participants at once (2026-11-03, "threads ui" in Main). A thread
@@ -135,8 +140,24 @@ export function SpaceThreadsView({ orgId, orgAddress, spaceId, direct, selfMembe
     const allRows = useMemo(() => {
         const rows = threadRows(topics, roots, archivedPlain, filter, archived, selfMemberId)
         if (archived) return rows
-        return archiveFilter === 'unfollowed' ? rows.filter((row) => unfollowed.has(row.rootMessageId)) : rows.filter((row) => !unfollowed.has(row.rootMessageId))
-    }, [topics, roots, archivedPlain, filter, archived, archiveFilter, unfollowed, selfMemberId])
+        if (archiveFilter === 'unfollowed') return rows.filter((row) => unfollowed.has(row.rootMessageId))
+        // Unread lists every thread the tab's badge counts (2026-12-23, Arjun in
+        // rowboat: the badge said 2 and Unread said caught up until "Load older"
+        // was clicked a few times). The badge reads your threads from Harbor,
+        // which are not limited to the stream's loaded window, so their unread
+        // ones join the list here (the unread filter below drops the read ones).
+        if (filter === 'unread') {
+            const listed = new Set(rows.map((row) => row.rootMessageId))
+            const archivedTopics = new Set(topics.filter((topic) => topic.archived).map((topic) => topic.rootMessageId))
+            for (const listing of myThreads) {
+                const id = listing.root.id
+                if (listing.spaceId !== spaceId || listed.has(id) || archivedTopics.has(id) || listing.root.archived) continue
+                rows.push({ rootMessageId: id, topic: topics.find((topic) => topic.rootMessageId === id), root: listing.root, activityAt: listing.lastActivityAt })
+            }
+            rows.sort((a, b) => b.activityAt.localeCompare(a.activityAt) || a.rootMessageId.localeCompare(b.rootMessageId))
+        }
+        return rows.filter((row) => !unfollowed.has(row.rootMessageId))
+    }, [topics, roots, archivedPlain, filter, archived, archiveFilter, unfollowed, selfMemberId, myThreads, spaceId])
     const unfollowedCount = useMemo(
         () => threadRows(topics, roots, [], filter, false, selfMemberId).filter((row) => unfollowed.has(row.rootMessageId)).length,
         [topics, roots, filter, unfollowed, selfMemberId],
@@ -145,7 +166,19 @@ export function SpaceThreadsView({ orgId, orgAddress, spaceId, direct, selfMembe
     const replyAuthors = useFallbackReplyAuthors(orgId, spaceId, shownRoots)
     const withPeople = participants.length ? allRows.filter((row) => participants.every((id) => participantsOf(row.root, replyAuthors).includes(id))) : allRows
     // Unread reads the same badge the row shows, so a thread leaves the list as it is read (useReadStateVersion above re-renders).
-    const rows = filter === 'unread' ? withPeople.filter((row) => threadBadge(orgId, spaceId, row.rootMessageId, direct).unread > 0) : withPeople
+    // A thread from your list counts as unread exactly as the badge counts it.
+    const isUnread = (rootMessageId: string) => {
+        const listing = myListings.get(rootMessageId)
+        return listing ? hasUnread(orgId, listing) : threadBadge(orgId, spaceId, rootMessageId, direct).unread > 0
+    }
+    // Before this device has read state for a thread, its listing's counts stand in, as they do for the badge.
+    const rowBadge = (rootMessageId: string) => {
+        const badge = threadBadge(orgId, spaceId, rootMessageId, direct)
+        const listing = myListings.get(rootMessageId)
+        if (badge.unread > 0 || !listing || getThreadReadState(orgId, spaceId, rootMessageId) || listing.unreadReplies === 0) return badge
+        return { unread: listing.unreadReplies, forYou: direct ? listing.unreadReplies : Math.min(listing.unreadReplies, listing.unreadMentions) }
+    }
+    const rows = filter === 'unread' ? withPeople.filter((row) => isUnread(row.rootMessageId)) : withPeople
     // The Archived list loads whole: no stream paging there.
     const pagesStream = !archived
     const scroll = useThreadsScroll(`spaces:threads-scroll:${memoryKey}:${filter}:${archived}:${savedParticipants ?? ''}`, {
@@ -188,7 +221,7 @@ export function SpaceThreadsView({ orgId, orgAddress, spaceId, direct, selfMembe
         spaceId, rootMessageId, root, topic, activityAt,
         title: resolveMentions(threadTitleOf(topic, root), memberNames, spaceNames),
         people: participantsOf(root, replyAuthors),
-        badge: threadBadge(orgId, spaceId, rootMessageId, direct),
+        badge: rowBadge(rootMessageId),
         direct,
         working: (presence.working.get(rootMessageId)?.length ?? 0) > 0,
     }))
