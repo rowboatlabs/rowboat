@@ -58,3 +58,22 @@ export function keepMembers(prev: Map<string, Member>, list: readonly Member[]):
   }));
   return sameEntries(prev, next) ? prev : next;
 }
+
+/**
+ * `list` with `patch` applied to each item; `list` itself when no item changed (2026-12-24).
+ * Every reaction, edit or delete in a space reaches its chat and every open thread, and a
+ * plain `.map` made a new array for each, so the screen and its list redrew for messages
+ * that weren't on it.
+ */
+export function patchList<T>(list: T[], patch: (item: T) => T): T[];
+export function patchList<T>(list: T[] | null, patch: (item: T) => T): T[] | null;
+export function patchList<T>(list: T[] | null, patch: (item: T) => T): T[] | null {
+  if (!list) return list;
+  let out: T[] | null = null;
+  for (let i = 0; i < list.length; i++) {
+    const item = list[i]!;
+    const next = patch(item);
+    if (next !== item) (out ??= list.slice())[i] = next;
+  }
+  return out ?? list;
+}

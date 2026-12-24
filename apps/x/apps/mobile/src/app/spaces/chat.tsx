@@ -67,7 +67,8 @@ const TAIL_ROWS = 8;
 const TAIL_WAIT_MS = 450;
 import { PAGE_ROWS, olderWindow, windowStart, withLatest, withOlder, type StreamWindow } from '@/lib/spaces/stream-window';
 import { useOrgClient } from '@/lib/spaces/invites';
-import { keepList, keepMembers } from '@/lib/spaces/keep';
+import { keepList, keepMembers, patchList } from '@/lib/spaces/keep';
+import { useStableCallback } from '@/lib/use-stable-callback';
 import { isDeparted, isOthersPersonalAgent, memberLabel, useFileNames, useMemberNames, useProfiles } from '@/lib/spaces/profiles';
 import { blockMember, reportMessage, useBlockedIds } from '@/lib/spaces/moderation';
 import { SpacesLive } from '@x/spaces-client';
@@ -283,7 +284,7 @@ export default function SpaceChatScreen() {
       if (message.threadRoot) {
         if (countedReplies.current.has(message.id)) return prev;
         countedReplies.current.add(message.id);
-        return prev.map((m) =>
+        return patchList(prev, (m) =>
           m.id === message.threadRoot && (!m.lastReplyAt || message.postedAt > m.lastReplyAt)
             ? { ...m, replyCount: m.replyCount + 1, lastReplyAt: message.postedAt }
             : m,
@@ -487,7 +488,7 @@ export default function SpaceChatScreen() {
         // Cards Harbor fetched after the post (2026-12-20): the message takes them, so its row redraws whole.
         if (frame.kind === 'link_previews') {
           primeLinkPreviews(frame.previews);
-          setMessages((prev) => prev?.map((m) => (m.id === frame.messageId ? { ...m, linkPreviews: frame.previews } : m)) ?? null);
+          setMessages((prev) => patchList(prev, (m) => (m.id === frame.messageId ? { ...m, linkPreviews: frame.previews } : m)));
           return;
         }
         if (frame.kind !== 'event') return;
@@ -504,24 +505,24 @@ export default function SpaceChatScreen() {
           // A deleted reply leaves its root's count (the server's count is live replies only).
           const { messageId, threadRoot, at } = event.deletion;
           setMessages((prev) =>
-            prev?.map((m) =>
+            patchList(prev, (m) =>
               m.id === messageId
                 ? { ...m, body: '', deletedAt: at }
                 : threadRoot && m.id === threadRoot && !countedDeletes.current.has(messageId)
                   ? (countedDeletes.current.add(messageId), { ...m, replyCount: Math.max(0, m.replyCount - 1) })
                   : m,
-            ) ?? null,
+            ),
           );
         } else if (event.type === 'message_edited') {
-          setMessages((prev) => prev?.map((m) => (m.id === event.edit.messageId ? { ...m, body: event.edit.body, editedAt: event.edit.at } : m)) ?? null);
+          setMessages((prev) => patchList(prev, (m) => (m.id === event.edit.messageId ? { ...m, body: event.edit.body, editedAt: event.edit.at } : m)));
         } else if (event.type === 'reaction') {
           // Reactions fold server-side on reads; refetch the one message set is
           // overkill — apply the toggle locally.
-          setMessages((prev) => prev?.map((m) => (m.id === event.reaction.messageId ? applyReaction(m, event.reaction.emoji, event.reaction.by.memberId, event.action) : m)) ?? null);
+          setMessages((prev) => patchList(prev, (m) => (m.id === event.reaction.messageId ? applyReaction(m, event.reaction.emoji, event.reaction.by.memberId, event.action) : m)));
         } else if (event.type === 'poll_vote') {
-          setMessages((prev) => prev?.map((m) => (m.id === event.vote.messageId && m.poll ? { ...m, poll: applyPollVote(m.poll, { answerId: event.vote.answerId, memberId: event.vote.by.memberId, action: event.action }) } : m)) ?? null);
+          setMessages((prev) => patchList(prev, (m) => (m.id === event.vote.messageId && m.poll ? { ...m, poll: applyPollVote(m.poll, { answerId: event.vote.answerId, memberId: event.vote.by.memberId, action: event.action }) } : m)));
         } else if (event.type === 'poll_ended') {
-          setMessages((prev) => prev?.map((m) => (m.id === event.end.messageId && m.poll ? { ...m, poll: { ...m.poll, endedAt: event.end.at } } : m)) ?? null);
+          setMessages((prev) => patchList(prev, (m) => (m.id === event.end.messageId && m.poll ? { ...m, poll: { ...m.poll, endedAt: event.end.at } } : m)));
         }
       },
       lastOffset.current,
@@ -637,7 +638,7 @@ export default function SpaceChatScreen() {
   }, [space, org]);
 
   const replaceMessage = useCallback((folded: Message) => {
-    setMessages((prev) => prev?.map((m) => (m.id === folded.id ? folded : m)) ?? null);
+    setMessages((prev) => patchList(prev, (m) => (m.id === folded.id ? folded : m)));
   }, []);
 
   // Agent lines under the messages that invoked an agent, and approval cards
@@ -669,7 +670,7 @@ export default function SpaceChatScreen() {
   const foldInvocation = useCallback((updated: Invocation) => setInvocations((prev) => foldInvocations(prev, [updated])), []);
   // An approval event carries the whole approval; keep whichever copy is newer.
   const patchApproval = useCallback((approval: Approval) => {
-    setMessages((prev) => prev?.map((m) => (m.approval?.id === approval.id && m.approval.updatedAt <= approval.updatedAt ? { ...m, approval } : m)) ?? null);
+    setMessages((prev) => patchList(prev, (m) => (m.approval?.id === approval.id && m.approval.updatedAt <= approval.updatedAt ? { ...m, approval } : m)));
   }, []);
   const vote = useCallback(
     (message: Message, answerIds: number[]) => {
@@ -709,13 +710,13 @@ export default function SpaceChatScreen() {
     (message: Message, emoji: string) => {
       const mine = message.reactions.some((g) => g.emoji === emoji && g.memberIds.includes(me));
       const action = mine ? ('removed' as const) : ('added' as const);
-      setMessages((prev) => prev?.map((m) => (m.id === message.id ? applyReaction(m, emoji, me, action) : m)) ?? null);
+      setMessages((prev) => patchList(prev, (m) => (m.id === message.id ? applyReaction(m, emoji, me, action) : m)));
       client
         .reactToMessage(space, message.id, { emoji, action: mine ? 'remove' : 'add', actingMode: 'direct' })
-        .then((folded) => setMessages((prev) => prev?.map((m) => (m.id === folded.id ? folded : m)) ?? null))
+        .then((folded) => setMessages((prev) => patchList(prev, (m) => (m.id === folded.id ? folded : m))))
         .catch(() => {
           // Revert the optimistic fold.
-          setMessages((prev) => prev?.map((m) => (m.id === message.id ? applyReaction(m, emoji, me, mine ? 'added' : 'removed') : m)) ?? null);
+          setMessages((prev) => patchList(prev, (m) => (m.id === message.id ? applyReaction(m, emoji, me, mine ? 'added' : 'removed') : m)));
         });
     },
     [client, space, me],
@@ -943,6 +944,18 @@ export default function SpaceChatScreen() {
     [org, profiles, memberNames, fileNames, me, toggleReaction, copySecret, openThread, openActions, openReactions, vote, removeVote, endPoll, openAssetLink, openBlobLink, openProfile, cardFor, taskCardFor, calendarCardFor, chartCardFor, linesFor, huddleCardFor, dividerRef],
   );
 
+  // The composer's props, kept stable so it skips the screen's redraws (2026-12-24).
+  // Nor a space connection's member (2026-12-12, #1465): nothing answers a mention of it.
+  const composerMembers = useMemo(() => [...members.values()].filter((m) => !isDeparted(m) && !isOthersPersonalAgent(m, me) && !isConnectionMember(m)), [members, me]);
+  const stableSend = useStableCallback(send);
+  const onDraftChange = useStableCallback((draft: string) => {
+    setDraftMentions(spaces.mentionsAnyone(draft));
+    // The same agents keep the same array: a new one re-rendered the screen on every keystroke (2026-12-20, #1449).
+    const ids = mentionedIds(draft).filter((id) => members.get(id)?.kind === 'agent');
+    setDraftAgentIds((prev) => (prev.length === ids.length && prev.every((id, i) => id === ids[i]) ? prev : ids));
+  });
+  const createPoll = useCallback(() => router.push({ pathname: '/spaces/new-poll', params: { org, space, me } }), [org, space, me]);
+
   const homeBack = useHomeBackButton();
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.background }} behavior="padding" keyboardVerticalOffset={0}>
@@ -1120,26 +1133,21 @@ export default function SpaceChatScreen() {
         ) : null}
         <SpaceComposer
           ref={composerRef}
-          onDraftChange={(draft) => {
-            setDraftMentions(spaces.mentionsAnyone(draft));
-            // The same agents keep the same array: a new one re-rendered the screen on every keystroke (2026-12-20, #1449).
-            const ids = mentionedIds(draft).filter((id) => members.get(id)?.kind === 'agent');
-            setDraftAgentIds((prev) => (prev.length === ids.length && prev.every((id, i) => id === ids[i]) ? prev : ids));
-          }}
+          onDraftChange={onDraftChange}
           // A DM is a person, not a channel: no # (2026-12-20).
           placeholder={direct ? `Message ${title ?? ''}` : `Message #${title ?? ''}`}
           // Nor a space connection's member (2026-12-12, #1465): nothing answers a mention of it.
-          members={[...members.values()].filter((m) => !isDeparted(m) && !isOthersPersonalAgent(m, me) && !isConnectionMember(m))}
+          members={composerMembers}
           me={me}
           sending={sending}
-          onSend={send}
+          onSend={stableSend}
           secrets
           notes={visitorNotes}
           {...(directWith ? { directWith } : {})}
           onPickMedia={uploadMedia}
           onEdit={saveEdit}
           draftKey={`${org}:${space}`}
-          onCreatePoll={() => router.push({ pathname: '/spaces/new-poll', params: { org, space, me } })}
+          onCreatePoll={createPoll}
         />
         </>
         )}
