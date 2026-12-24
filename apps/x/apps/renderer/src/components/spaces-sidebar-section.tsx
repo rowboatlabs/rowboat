@@ -386,7 +386,7 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
                     {railTab === 'channels' && onOpenBrowse && !selfIsGuest && <TextButton variant="muted" onClick={() => onOpenBrowse(org.id)} aria-label="Browse spaces" tooltip="Browse spaces" data-always
                         className="spaces-sec-add mr-1.5 shrink-0 text-xs">Browse</TextButton>}
                 </div>}
-                {railTab === 'sessions' && onOpenThread && <RailSessions org={org} selectedThreadId={selectedThreadId} onOpenThread={onOpenThread} />}
+                {railTab === 'sessions' && onOpenThread && <RailSessions org={org} selectedThreadId={selectedThreadId} onOpenThread={onOpenThread} onOpenSpace={(spaceId) => onOpenSpace(org.id, spaceId)} />}
                 {railTab === 'channels' && <>
                 <SidebarMenu className="mt-0.5 gap-0.5">
                     {groups.map((space) => spaceRow(space))}
