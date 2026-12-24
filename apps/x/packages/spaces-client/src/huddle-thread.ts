@@ -1,5 +1,5 @@
 import type { HuddleSummary } from '@x/shared/dist/huddle.js';
-import { huddleRootBody, huddleSessionTitle, type HuddleAgent } from './huddle-post.js';
+import { huddleRootBody, huddleSessionMark, type HuddleAgent } from './huddle-post.js';
 import type { HuddleSpaces } from './huddle-spaces.js';
 import { emptyRecap } from './huddle-talker.js';
 
@@ -23,7 +23,7 @@ export class HuddleThread {
     root(): Promise<string> {
         this.posted ??= this.spaces.postMessage(this.spaceId, {
             body: huddleRootBody(this.agent.name, { done: [], broken: [], asked: [] }),
-            session: { title: huddleSessionTitle(this.agent.name, this.at) },
+            session: huddleSessionMark(this.agent.name, this.at),
         }).then(({ message }) => (this.id = message.id), (err: unknown) => {
             this.posted = null;
             throw err;
@@ -47,7 +47,7 @@ export class HuddleThread {
         if (!id) {
             const { message } = await this.spaces.postMessage(this.spaceId, {
                 body: huddleRootBody(this.agent.name, recap),
-                session: { title: huddleSessionTitle(this.agent.name, this.at) },
+                session: huddleSessionMark(this.agent.name, this.at),
             });
             return (this.id = message.id);
         }

@@ -19,6 +19,11 @@ export function huddleSessionTitle(agentName: string, at: Date = new Date()): st
     return `${HUDDLE_TITLE_PREFIX}${agentName} · ${day}`.slice(0, 200);
 }
 
+/** A huddle's session mark: its title, and the kind that says it is a huddle (2026-12-24, Harbor's SessionMark.kind). */
+export function huddleSessionMark(agentName: string, at: Date = new Date()): { title: string; kind: 'huddle' } {
+    return { title: huddleSessionTitle(agentName, at), kind: 'huddle' };
+}
+
 /**
  * The members a summary names (2026-12-20, group huddles): "Atlas, Nova and Sparta" is three. The text names
  * them and nothing else, so they are found by name, and a name may itself hold an "and". Who can't be
@@ -79,7 +84,7 @@ export async function postHuddle(client: Pick<HuddleSpaces, 'postMessage'>, inpu
 }): Promise<Message> {
     const { message } = await client.postMessage(input.spaceId, {
         body: huddleRootBody(input.agent.name, input.summary),
-        session: { title: huddleSessionTitle(input.agent.name, input.at) },
+        session: huddleSessionMark(input.agent.name, input.at),
     });
     return message;
 }

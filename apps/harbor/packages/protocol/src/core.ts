@@ -1362,8 +1362,16 @@ export const SecretName = z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,63}$/, 'a s
 export const MessageSecrets = z.object({ names: z.array(SecretName).min(1), readers: z.array(MemberId).min(1) });
 export type MessageSecrets = z.infer<typeof MessageSecrets>;
 
-/** A session's mark on its root (Message.session, 2026-11-05): the title it was started with. */
-export const SessionMark = z.object({ title: z.string().trim().min(1).max(200) });
+/**
+ * What a session is, beyond plain work (2026-12-24, "my sessions" in rowboat): a huddle's thread is a
+ * session of kind `huddle`. Until then the app read a huddle from its title ("Huddle with …"); migration
+ * 095 marks those. Absent = a plain session.
+ */
+export const SessionKind = z.enum(['huddle']);
+export type SessionKind = z.infer<typeof SessionKind>;
+
+/** A session's mark on its root (Message.session, 2026-11-05): the title it was started with, and its kind (2026-12-24). */
+export const SessionMark = z.object({ title: z.string().trim().min(1).max(200), kind: SessionKind.optional() });
 export type SessionMark = z.infer<typeof SessionMark>;
 
 export const Message = z.object({

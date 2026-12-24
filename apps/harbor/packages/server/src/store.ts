@@ -1,4 +1,4 @@
-import type { ActivityKind, LinkPreview } from '@rowboat/spaces-protocol';
+import type { ActivityKind, LinkPreview, SessionMark } from '@rowboat/spaces-protocol';
 import type {
   CalendarEntry,
   ChartProposal,
@@ -751,7 +751,7 @@ export interface Store {
   /** The space's archived roots, newest activity first. */
   listArchivedRoots(spaceId: string): Promise<Message[]>;
   /** A session's mark (Message.session, 2026-11-05) on its root; null clears it. */
-  setThreadSession(spaceId: string, rootMessageId: string, title: string | null): Promise<void>;
+  setThreadSession(spaceId: string, rootMessageId: string, session: SessionMark | null): Promise<void>;
   /**
    * A member's threads in these spaces (myThreads, 2026-11-05): live roots
    * they posted that have replies or are sessions, and roots they follow,

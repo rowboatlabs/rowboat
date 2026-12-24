@@ -1,4 +1,4 @@
-import type { ActivityKind, Attribution, LinkPreview } from '@rowboat/spaces-protocol';
+import type { ActivityKind, Attribution, LinkPreview, SessionKind, SessionMark } from '@rowboat/spaces-protocol';
 import type { ActivityQuery, ActivityRow, StoredSlackIdentity, StoredSlackInbound, StoredSlackInstall, StoredSlackMessage, StoredSlackMirror, StoredSlackOutbound } from './store.js';
 import type { GraphTopicCategory } from '@rowboat/spaces-protocol';
 import type { BrowserLoginCard, ConnectionAgentAccess, ConnectionCallStatus, ConnectionEventOutcome, ConnectionStatus } from '@rowboat/spaces-protocol';
@@ -380,6 +380,7 @@ interface MessageRow {
   people_only?: boolean | null;
   archived?: boolean | null;
   session_title?: string | null;
+  session_kind?: SessionKind | null;
   secrets?: MessageSecrets | null;
 }
 
@@ -438,7 +439,7 @@ function rowToMessage(r: MessageRow): Message {
     ...(r.people_only ? { peopleOnly: true as const } : {}),
     ...(r.secrets ? { secrets: r.secrets } : {}),
     ...(r.archived ? { archived: true as const } : {}),
-    ...(r.session_title ? { session: { title: r.session_title } } : {}),
+    ...(r.session_title ? { session: { title: r.session_title, ...(r.session_kind ? { kind: r.session_kind } : {}) } } : {}),
     mentions: r.mentions ?? [],
     mentionsHere: r.mentions_here ?? false,
     mentionsRowboat: r.mentions_rowboat ?? false,
@@ -2123,8 +2124,8 @@ export class PgStore implements Store {
 
   async appendMessage(message: Message): Promise<void> {
     await this.sql.query(
-      `insert into messages (id, space_id, thread_root, author, body, posted_at, stream_offset, reply_count, last_reply_at, anchor_change_set_id, poll, mentions, mentions_here, mentions_rowboat, search_text, approval, summary, people_only, secrets, session_title, edited_at, deleted_at, calendar_entry, task, chart_proposal, browser_login)
-       values ($1, $2, $3, $4::jsonb, $5, $6, $7, $8, $9, $10, $11::jsonb, $12::jsonb, $13, $14, $15, $16::jsonb, $17, $18, $19::jsonb, $20, $21, $22, $23::jsonb, $24::jsonb, $25::jsonb, $26::jsonb)`,
+      `insert into messages (id, space_id, thread_root, author, body, posted_at, stream_offset, reply_count, last_reply_at, anchor_change_set_id, poll, mentions, mentions_here, mentions_rowboat, search_text, approval, summary, people_only, secrets, session_title, edited_at, deleted_at, calendar_entry, task, chart_proposal, browser_login, session_kind)
+       values ($1, $2, $3, $4::jsonb, $5, $6, $7, $8, $9, $10, $11::jsonb, $12::jsonb, $13, $14, $15, $16::jsonb, $17, $18, $19::jsonb, $20, $21, $22, $23::jsonb, $24::jsonb, $25::jsonb, $26::jsonb, $27)`,
       [
         message.id,
         message.spaceId,
@@ -2152,6 +2153,7 @@ export class PgStore implements Store {
         message.task ? JSON.stringify(message.task) : null,
         message.chartProposal ? JSON.stringify(message.chartProposal) : null,
         message.browserLogin ? JSON.stringify(message.browserLogin) : null,
+        message.session?.kind ?? null,
       ],
     );
   }
@@ -2183,8 +2185,10 @@ export class PgStore implements Store {
     return rows.map(rowToMessage);
   }
 
-  async setThreadSession(spaceId: string, rootMessageId: string, title: string | null): Promise<void> {
-    await this.sql.query('update messages set session_title = $3 where space_id = $1 and id = $2', [spaceId, rootMessageId, title]);
+  async setThreadSession(spaceId: string, rootMessageId: string, session: SessionMark | null): Promise<void> {
+    await this.sql.query('update messages set session_title = $3, session_kind = $4 where space_id = $1 and id = $2', [
+      spaceId, rootMessageId, session?.title ?? null, session?.kind ?? null,
+    ]);
   }
 
   async listMemberThreadRoots(memberId: string, spaceIds: string[], limit: number): Promise<Message[]> {
