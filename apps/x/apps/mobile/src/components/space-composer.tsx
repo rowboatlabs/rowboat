@@ -7,7 +7,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { shrinkPhoto } from '@/lib/spaces/shrink-photo';
 import * as Haptics from 'expo-haptics';
 import { TextInputWrapper, type PasteEventPayload } from 'expo-paste-input';
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { ActionSheetIOS, ActivityIndicator, Alert, Keyboard, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import type { Member } from '@rowboat/spaces-protocol';
 
@@ -71,7 +71,9 @@ function activeMention(text: string, cursor: number): { start: number; query: st
   return { start: at, query };
 }
 
-export const SpaceComposer = forwardRef<SpaceComposerHandle, {
+// Memoized (2026-12-24): the chat and thread screens redraw on every live frame, and the
+// box redrew with them. They pass it stable props (useStableCallback) so it doesn't.
+export const SpaceComposer = memo(forwardRef<SpaceComposerHandle, {
   placeholder: string;
   members: Member[];
   me: string;
@@ -631,7 +633,7 @@ export const SpaceComposer = forwardRef<SpaceComposerHandle, {
       </View>
     </View>
   );
-});
+}));
 
 /** A mention suggestion's face: an agent as it is everywhere, its orb or photo (2026-12-12, desktop #1609); else the initial. */
 function MentionFace({ id, label }: { id: string; label: string }) {

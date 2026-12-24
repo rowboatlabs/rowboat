@@ -57,7 +57,8 @@ import { toggleSaved, useSaved } from '@/lib/spaces/saved';
 import { sessionKind, sessionTitleFromBody, sessionTitleOf } from '@/lib/spaces/session';
 import { loadRoster, loadThread, peekRoster, peekThread, peekValue, saveRoster, saveThread } from '@/lib/spaces/cache';
 import { useOrgClient } from '@/lib/spaces/invites';
-import { keep, keepList, keepMembers } from '@/lib/spaces/keep';
+import { keep, keepList, keepMembers, patchList } from '@/lib/spaces/keep';
+import { useStableCallback } from '@/lib/use-stable-callback';
 import { withLatest, withOlder } from '@/lib/spaces/stream-window';
 import { isDeparted, isOthersPersonalAgent, memberLabel, useFileNames, useMemberNames, useProfiles } from '@/lib/spaces/profiles';
 import { blockMember, reportMessage, useBlockedIds } from '@/lib/spaces/moderation';
@@ -596,7 +597,7 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
           primeLinkPreviews(frame.previews);
           const patch = (m: Message) => (m.id === frame.messageId ? { ...m, linkPreviews: frame.previews } : m);
           setRootMessage((prev) => (prev ? patch(prev) : prev));
-          setReplies((prev) => prev?.map(patch) ?? null);
+          setReplies((prev) => patchList(prev, patch));
           return;
         }
         if (frame.kind !== 'event') return;
@@ -630,23 +631,23 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
         } else if (event.type === 'message_deleted') {
           const patch = (m: Message) => (m.id === event.deletion.messageId ? { ...m, body: '', deletedAt: event.deletion.at } : m);
           setRootMessage((prev) => (prev ? patch(prev) : prev));
-          setReplies((prev) => prev?.map(patch) ?? null);
+          setReplies((prev) => patchList(prev, patch));
         } else if (event.type === 'message_edited') {
           const patch = (m: Message) => (m.id === event.edit.messageId ? { ...m, body: event.edit.body, editedAt: event.edit.at } : m);
           setRootMessage((prev) => (prev ? patch(prev) : prev));
-          setReplies((prev) => prev?.map(patch) ?? null);
+          setReplies((prev) => patchList(prev, patch));
         } else if (event.type === 'reaction') {
           const patch = (m: Message) => (m.id === event.reaction.messageId ? applyReaction(m, event.reaction.emoji, event.reaction.by.memberId, event.action) : m);
           setRootMessage((prev) => (prev ? patch(prev) : prev));
-          setReplies((prev) => prev?.map(patch) ?? null);
+          setReplies((prev) => patchList(prev, patch));
         } else if (event.type === 'poll_vote') {
           const patch = (m: Message) => (m.id === event.vote.messageId && m.poll ? { ...m, poll: applyPollVote(m.poll, { answerId: event.vote.answerId, memberId: event.vote.by.memberId, action: event.action }) } : m);
           setRootMessage((prev) => (prev ? patch(prev) : prev));
-          setReplies((prev) => prev?.map(patch) ?? null);
+          setReplies((prev) => patchList(prev, patch));
         } else if (event.type === 'poll_ended') {
           const patch = (m: Message) => (m.id === event.end.messageId && m.poll ? { ...m, poll: { ...m.poll, endedAt: event.end.at } } : m);
           setRootMessage((prev) => (prev ? patch(prev) : prev));
-          setReplies((prev) => prev?.map(patch) ?? null);
+          setReplies((prev) => patchList(prev, patch));
         } else if (event.type === 'thread_archive' && event.rootMessageId === root) {
           // Archived, ended or revived from anywhere (2026-11-13): the header and menu follow.
           setRootMessage((prev) => (prev ? withArchived(prev, event.action === 'archived') : prev));
@@ -786,7 +787,7 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
 
   const patchBoth = useCallback((folded: Message) => {
     setRootMessage((prev) => (prev && prev.id === folded.id ? folded : prev));
-    setReplies((prev) => prev?.map((m) => (m.id === folded.id ? folded : m)) ?? null);
+    setReplies((prev) => patchList(prev, (m) => (m.id === folded.id ? folded : m)));
   }, []);
 
   // Agent lines and approval cards (2026-11-13, desktop parity). Roles are the
@@ -831,7 +832,7 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
   const patchApproval = useCallback((approval: Approval) => {
     const patch = (m: Message) => (m.approval?.id === approval.id && m.approval.updatedAt <= approval.updatedAt ? { ...m, approval } : m);
     setRootMessage((prev) => (prev ? patch(prev) : prev));
-    setReplies((prev) => prev?.map(patch) ?? null);
+    setReplies((prev) => patchList(prev, patch));
   }, []);
   // The card slots are kept per message (lib/spaces/row-nodes.ts, 2026-12-20, #1449): a new element each render broke the rows' memo.
   const cardFor = useRowNode(useCallback(
@@ -1019,7 +1020,7 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
       const mine = message.reactions.some((g) => g.emoji === emoji && g.memberIds.includes(me));
       const patchWith = (folded: Message) => {
         setRootMessage((prev) => (prev && prev.id === folded.id ? folded : prev));
-        setReplies((prev) => prev?.map((m) => (m.id === folded.id ? folded : m)) ?? null);
+        setReplies((prev) => patchList(prev, (m) => (m.id === folded.id ? folded : m)));
       };
       patchWith(applyReaction(message, emoji, me, mine ? 'removed' : 'added'));
       client
@@ -1087,6 +1088,9 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
     [hasNewer, invocations, root, profiles, memberNames, me, isAdmin, canStop, client, foldInvocation],
   );
   // The composer's roster, the same array while the roster is (it was a new one every render).
+  // The composer skips this screen's redraws when its props hold still (2026-12-24).
+  const stableSend = useStableCallback(send);
+  const createPoll = useCallback(() => router.push({ pathname: '/spaces/new-poll', params: { org, space, root, me } }), [org, space, root, me]);
   const composerMembers = useMemo(() => [...members.values()].filter((m) => !isDeparted(m) && !isOthersPersonalAgent(m, me) && !isConnectionMember(m)), [members, me]);
   const onDraftChange = useCallback(
     (draft: string) => {
@@ -1178,62 +1182,67 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
   );
 
   const homeBack = useHomeBackButton();
+  // The header's options, kept while what it shows holds still (2026-12-24): a new object
+  // each render made expo-router call setOptions, redrawing the navigator's header, on every
+  // live frame and keystroke this screen redrew for. (The React Compiler skips this screen.)
+  const hasRoot = !!rootMessage;
+  const rootSession = rootMessage?.session;
+  const rootDeleted = rootMessage?.deletedAt;
+  const screenOptions = useMemo(() => ({
+    headerLeft: homeBack,
+    // A discussion's or session's title leads the header, its kind and space
+    // under it (2026-11-13): a title line above the root message repeated the
+    // root's own text, since a session is usually named after it.
+    headerTitle: () => {
+      // Under a task the header is the task's; its title is the first thing on the screen.
+      const kind = task ? 'Task' : topic ? 'Discussion' : rootSession ? sessionKind(rootSession) : 'Thread';
+      const named = task ? undefined : topic?.title ?? rootSession?.title;
+      // A plain thread is "Thread · #space" on one line (2026-12-11, desktop #1635,
+      // issue #1636): a second line under the bare word made the header taller than its news.
+      if (!named && kind === 'Thread' && spaceName) {
+        return (
+          <Text numberOfLines={1} style={{ maxWidth: 240, fontSize: 17, fontWeight: '600', color: colors.label }}>
+            Thread<Text style={{ fontWeight: '400', color: colors.tertiaryLabel }}> · #{spaceName}</Text>
+          </Text>
+        );
+      }
+      return (
+        <View style={{ alignItems: 'center', maxWidth: 220 }}>
+          <Text numberOfLines={1} style={{ fontSize: 17, fontWeight: '600', color: colors.label }}>{named ?? kind}</Text>
+          {named || spaceName ? (
+            <Text numberOfLines={1} style={{ fontSize: 12, color: colors.tertiaryLabel }}>
+              {[named ? kind : null, spaceName ? `#${spaceName}` : null].filter(Boolean).join(' · ')}
+            </Text>
+          ) : null}
+        </View>
+      );
+    },
+    // The bell: every reply, following quietly, or unfollowed (FollowSheet, 2026-12-07).
+    // The ⋯ beside it is the thread's options (2026-11-13), once the thread has loaded.
+    headerRight: () => (
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 18 }}>
+        {followState === null ? null : (
+          <Pressable hitSlop={10} accessibilityRole="button" accessibilityLabel="Follow and notifications" onPress={() => setFollowOpen(true)}>
+            <Image source={followIcon(followState)} style={{ width: 20, height: 20 }} contentFit="contain" tintColor={followState === 'unfollowed' ? colors.tertiaryLabel : colors.label} />
+          </Pressable>
+        )}
+        {task ? (
+          task.onMenu ? (
+            <Pressable hitSlop={10} accessibilityLabel="Task options" onPress={task.onMenu}>
+              <Image source="sf:ellipsis.circle" style={{ width: 21, height: 21 }} contentFit="contain" tintColor={colors.label} />
+            </Pressable>
+          ) : null
+        ) : topic === undefined || !hasRoot || rootDeleted ? null : (
+          <Pressable hitSlop={10} accessibilityLabel="Thread options" onPress={() => setOptionsOpen(true)}>
+            <Image source="sf:ellipsis.circle" style={{ width: 21, height: 21 }} contentFit="contain" tintColor={colors.label} />
+          </Pressable>
+        )}
+      </View>
+    ),
+  }), [homeBack, task, topic, hasRoot, rootSession, rootDeleted, spaceName, followState, colors]);
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.background }} behavior="padding" keyboardVerticalOffset={0}>
-      <Stack.Screen
-        options={{
-          headerLeft: homeBack,
-          // A discussion's or session's title leads the header, its kind and space
-          // under it (2026-11-13): a title line above the root message repeated the
-          // root's own text, since a session is usually named after it.
-          headerTitle: () => {
-            // Under a task the header is the task's; its title is the first thing on the screen.
-            const kind = task ? 'Task' : topic ? 'Discussion' : rootMessage?.session ? sessionKind(rootMessage.session) : 'Thread';
-            const named = task ? undefined : topic?.title ?? rootMessage?.session?.title;
-            // A plain thread is "Thread · #space" on one line (2026-12-11, desktop #1635,
-            // issue #1636): a second line under the bare word made the header taller than its news.
-            if (!named && kind === 'Thread' && spaceName) {
-              return (
-                <Text numberOfLines={1} style={{ maxWidth: 240, fontSize: 17, fontWeight: '600', color: colors.label }}>
-                  Thread<Text style={{ fontWeight: '400', color: colors.tertiaryLabel }}> · #{spaceName}</Text>
-                </Text>
-              );
-            }
-            return (
-              <View style={{ alignItems: 'center', maxWidth: 220 }}>
-                <Text numberOfLines={1} style={{ fontSize: 17, fontWeight: '600', color: colors.label }}>{named ?? kind}</Text>
-                {named || spaceName ? (
-                  <Text numberOfLines={1} style={{ fontSize: 12, color: colors.tertiaryLabel }}>
-                    {[named ? kind : null, spaceName ? `#${spaceName}` : null].filter(Boolean).join(' · ')}
-                  </Text>
-                ) : null}
-              </View>
-            );
-          },
-          // The bell: every reply, following quietly, or unfollowed (FollowSheet, 2026-12-07).
-          // The ⋯ beside it is the thread's options (2026-11-13), once the thread has loaded.
-          headerRight: () => (
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 18 }}>
-              {followState === null ? null : (
-                <Pressable hitSlop={10} accessibilityRole="button" accessibilityLabel="Follow and notifications" onPress={() => setFollowOpen(true)}>
-                  <Image source={followIcon(followState)} style={{ width: 20, height: 20 }} contentFit="contain" tintColor={followState === 'unfollowed' ? colors.tertiaryLabel : colors.label} />
-                </Pressable>
-              )}
-              {task ? (
-                task.onMenu ? (
-                  <Pressable hitSlop={10} accessibilityLabel="Task options" onPress={task.onMenu}>
-                    <Image source="sf:ellipsis.circle" style={{ width: 21, height: 21 }} contentFit="contain" tintColor={colors.label} />
-                  </Pressable>
-                ) : null
-              ) : topic === undefined || !rootMessage || rootMessage.deletedAt ? null : (
-                <Pressable hitSlop={10} accessibilityLabel="Thread options" onPress={() => setOptionsOpen(true)}>
-                  <Image source="sf:ellipsis.circle" style={{ width: 21, height: 21 }} contentFit="contain" tintColor={colors.label} />
-                </Pressable>
-              )}
-            </View>
-          ),
-        }}
-      />
+      <Stack.Screen options={screenOptions} />
       {rootMessage === null && !error && !task ? (
         <SkeletonMessages count={4} style={{ flex: 1 }} />
       ) : (
@@ -1326,7 +1335,7 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
           members={composerMembers}
           me={me}
           sending={sending}
-          onSend={send}
+          onSend={stableSend}
           secrets
           notes={visitorNotes}
           {...(directWith ? { directWith } : {})}
@@ -1334,7 +1343,7 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
           onEdit={saveEdit}
           onDraftChange={onDraftChange}
           draftKey={`${org}:${space}:${root}`}
-          onCreatePoll={() => router.push({ pathname: '/spaces/new-poll', params: { org, space, root, me } })}
+          onCreatePoll={createPoll}
         />
       </View>
 

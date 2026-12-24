@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Member } from '@rowboat/spaces-protocol';
 
-import { keep, keepList, keepMembers, same, sameEntries } from './keep';
+import { keep, keepList, keepMembers, patchList, same, sameEntries } from './keep';
 
 describe('same', () => {
   it('compares by value, deeply', () => {
@@ -74,5 +74,18 @@ describe('sameEntries', () => {
     expect(sameEntries(new Map([['a', 1]]), new Map([['a', 1]]))).toBe(true);
     expect(sameEntries(new Map([['a', 1]]), new Map([['a', 2]]))).toBe(false);
     expect(sameEntries(new Map([['a', 1], ['b', 1]]), new Map([['b', 1], ['a', 1]]))).toBe(false);
+  });
+});
+
+describe('patchList', () => {
+  it('is the same list when the patch changes nothing, and a new one with only the patched item new when it does', () => {
+    const list = [{ id: 'a', n: 1 }, { id: 'b', n: 1 }];
+    expect(patchList(list, (m) => (m.id === 'z' ? { ...m, n: 2 } : m))).toBe(list);
+    const next = patchList(list, (m) => (m.id === 'b' ? { ...m, n: 2 } : m));
+    expect(next).not.toBe(list);
+    expect(next[0]).toBe(list[0]);
+    expect(next[1]).toEqual({ id: 'b', n: 2 });
+    expect(list[1]!.n).toBe(1);
+    expect(patchList(null, (m: { id: string }) => m)).toBeNull();
   });
 });
