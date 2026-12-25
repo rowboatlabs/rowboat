@@ -6,6 +6,7 @@ import { copySpacesLink } from '@/lib/spaces-copy-link'
 import { applyReaction } from '@/lib/spaces-conventions'
 import { applyPollVote, myPollVotes } from '@/lib/spaces-poll'
 import { resolveMentions } from '@/lib/spaces-presentation'
+import { quoteMarkdown } from '@/lib/spaces-quote-selection'
 import { toggleSaved, useSaved } from '@/lib/spaces-saved'
 import type { ConfirmOptions } from '@/components/kit/confirm-dialog'
 import { toast } from '@/components/kit/toast'
@@ -31,8 +32,8 @@ export function useMessageActions({ org, spaceId, memberNames, spaceNames, apply
     apply: (message: spaces.Message) => void
     /** The pane's confirm (kit/use-confirm), for delete and end-poll. */
     confirm: (options: ConfirmOptions) => Promise<boolean>
-    /** Seed the pane's composer: quote-reply. */
-    seed: (text: string) => void
+    /** Seed the pane's composer: quote-reply. `block` adds it after a draft in progress, as its own paragraphs (2026-12-25). */
+    seed: (text: string, block?: boolean) => void
 }) {
     const toggleReaction = async (message: spaces.Message, emoji: string) => {
         const mine = (message.reactions ?? []).find((g) => g.emoji === emoji)?.memberIds.includes(org.memberId)
@@ -101,11 +102,12 @@ export function useMessageActions({ org, spaceId, memberNames, spaceNames, apply
 
     // Quote-reply (the Discord gesture): the quoted copy seeds the composer, plain
     // markdown on the wire. Image embeds drop (a quote is text); names, not wire ids.
-    const quoteReply = (message: spaces.Message) => {
+    // `snippet`: the text selected inside the message (2026-12-25); empty quotes it whole.
+    const quoteReply = (message: spaces.Message, snippet?: string) => {
         const name = message.author.slack?.name ?? memberNames.get(message.author.memberId) ?? message.author.memberId
-        const text = resolveMentions(message.body, memberNames, spaceNames).replace(/!\[[^\]]*\]\([^)]*\)/g, '').trim()
+        const text = snippet?.trim() || resolveMentions(message.body, memberNames, spaceNames).replace(/!\[[^\]]*\]\([^)]*\)/g, '').trim()
         if (!text) return
-        seed(`${text.split('\n').map((l) => `> ${l}`).join('\n')}\n> — ${name}\n\n`)
+        seed(quoteMarkdown(text, name), true)
     }
 
     // Saved-for-later is personal and local; the row's menu label needs to know which messages are in it.
