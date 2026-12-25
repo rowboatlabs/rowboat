@@ -160,7 +160,7 @@ export function GeneralStream({
 }) {
     const { confirm, dialog: confirmDialog } = useConfirm()
     const { member, writable } = useSpaceAccess()
-    const [seed, setSeed] = useState<{ text: string; nonce: number; append?: boolean } | null>(null)
+    const [seed, setSeed] = useState<{ text: string; nonce: number; append?: boolean; block?: boolean } | null>(null)
     const scrollRef = useRef<HTMLDivElement | null>(null)
     const bottomRef = useRef<HTMLDivElement | null>(null)
     const { onType } = usePresenceSender(org.id, space.id, undefined, visible && member)
@@ -777,7 +777,7 @@ export function GeneralStream({
     const actions = useMessageActions({
         org, spaceId: space.id, memberNames, spaceNames, confirm,
         apply: (message) => updateStreamMessage(org.id, space.id, message),
-        seed: (text) => setSeed({ text, nonce: Date.now() }),
+        seed: (text, block) => setSeed({ text, nonce: Date.now(), block }),
     })
 
     /** Opens the poll dialog (state lives in PollDialogHost — see its doc). */
