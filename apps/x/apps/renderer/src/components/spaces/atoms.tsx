@@ -73,10 +73,16 @@ export function MemberKindBadge({ member }: { member: Pick<spaces.Member, 'kind'
     return isConnectionMember(member) ? <ConnectionBadge /> : <AgentBadge agentKind={member.agentKind} agentConnection={member.agentConnection} />
 }
 
-/** The label for an author known only by id, looked up in the roster. */
+/** Someone from outside the org who posted in a public space (harbor spec §5 Public spaces, 2026-12-25). */
+export function VisitorBadge() {
+    return <Badge className="self-center">Visitor</Badge>
+}
+
+/** The label for an author known only by id, looked up in the roster: an agent's kind, or that they are a visitor. */
 export function AgentMark({ id }: { id: string }) {
-    const agent = useAgent(id)
-    return agent ? <MemberKindBadge member={agent} /> : null
+    const member = useSpaceProfiles().byId.get(id)
+    if (member?.visitor) return <VisitorBadge />
+    return member?.kind === 'agent' ? <MemberKindBadge member={member} /> : null
 }
 
 /**
@@ -194,7 +200,7 @@ export function MemberProfilePopover({ id, children }: { id: string; children: R
     const connectionApp = useConnectionApp(refs?.orgId, id)
     const isHere = connection ? false : member?.kind === 'agent' ? here.has(id) : peopleOnline.has(id)
     // Someone else's personal agent answers its owner only (2026-10-30): no Mention or Message for it.
-    const reachable = !connection && (!member || !isOthersPersonalAgent(member, selfId ?? undefined))
+    const reachable = !connection && !member?.visitor && (!member || !isOthersPersonalAgent(member, selfId ?? undefined))
     const copyId = () => {
         void navigator.clipboard.writeText(id).then(
             () => toast.success('Member id copied'),
@@ -233,7 +239,7 @@ export function MemberProfilePopover({ id, children }: { id: string; children: R
                                 <Badge className="uppercase tracking-wide">admin</Badge>
                             )}
                             {/* Someone from outside the team (harbor spec §4 Guests, 2026-12-10): said wherever a profile opens. */}
-                            {member?.guest && (
+                            {member?.visitor ? <VisitorBadge /> : member?.guest && (
                                 <Badge className="uppercase tracking-wide">guest</Badge>
                             )}
                         </div>
@@ -249,6 +255,8 @@ export function MemberProfilePopover({ id, children }: { id: string; children: R
                         {connection ? (
                             // A Slack mirror's member posts for the channel's people who have not connected Slack (harbor spec §8 Slack channels, 2026-12-10).
                             <p className="text-sm text-muted-foreground">{isSlackMember(member) ? 'Posts messages from the Slack channel. It takes no requests.' : `Posts updates from ${connectionApp?.name ?? 'a connected app'}. It takes no requests.`}</p>
+                        ) : member?.visitor ? (
+                            <p className="text-sm text-muted-foreground">Not in the organization. They can only use its public spaces.</p>
                         ) : (
                             <>
                                 {member?.role === 'member' && !member.guest && <p className="text-sm text-muted-foreground">Member</p>}

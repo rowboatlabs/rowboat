@@ -9,6 +9,7 @@ import { webChannelHandlers } from './handlers'
 import { installBrowserHost } from './host'
 import { HUDDLE_PATH } from './huddle-window'
 import { captureOpenLink, forgetJoinClick } from './links'
+import { parsePublicPath } from './public-route'
 
 // The web app's entry (2026-10-09). The flags go in first (flags.ts), the host
 // before the app, which is a dynamic import. A sign-in callback is finished
@@ -36,6 +37,16 @@ async function start() {
             forgetJoinClick()
             signInError = err instanceof Error ? err.message : 'Sign-in failed.'
         }
+    }
+    // A public space (2026-12-25): a page of its own, with none of the app. After the callback, so a sign-in to post lands back on it.
+    if (parsePublicPath(window.location.pathname)) {
+        const [{ createRoot }, { ThemeProvider }, { PublicSpacePage }] = await Promise.all([
+            import('react-dom/client'),
+            import('@/contexts/theme-context'),
+            import('./public-space'),
+        ])
+        createRoot(document.getElementById('root')!).render(<StrictMode><ThemeProvider defaultTheme="system"><PublicSpacePage /></ThemeProvider></StrictMode>)
+        return
     }
     captureOpenLink()
 

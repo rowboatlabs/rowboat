@@ -22,7 +22,7 @@ export type HarborChannel =
   | 'spaces:previewSlackPeople' | 'spaces:previewSlackImport'
   | 'spaces:getOrgLogo' | 'spaces:setOrgLogo' | 'spaces:clearOrgLogo'
   | 'spaces:listSpaces' | 'spaces:browseSpaces' | 'spaces:joinSpace' | 'spaces:createSpace' | 'spaces:renameSpace'
-  | 'spaces:archiveSpace' | 'spaces:unarchiveSpace' | 'spaces:deleteSpace' | 'spaces:setSpaceVisibility' | 'spaces:setDefaultSpace'
+  | 'spaces:archiveSpace' | 'spaces:unarchiveSpace' | 'spaces:deleteSpace' | 'spaces:setSpaceVisibility' | 'spaces:setSpacePublicAccess' | 'spaces:setDefaultSpace'
   | 'spaces:removeMember' | 'spaces:removeOrgMember' | 'spaces:setMemberRole' | 'spaces:setMemberGuest' | 'spaces:getOrgSettings' | 'spaces:setInvitePolicy' | 'spaces:deleteAgent'
   | 'spaces:getOrgModelKey' | 'spaces:setOrgModelKey' | 'spaces:clearOrgModelKey' | 'spaces:listOrgModels'
   | 'spaces:addMembers' | 'spaces:openDirect' | 'spaces:listMembers' | 'spaces:listOrgMembers'
@@ -213,6 +213,9 @@ export function harborChannelHandlers({ getClient, getLive, subscriptions, emit,
       return { deleted: true as const };
     },
 
+    'spaces:setSpacePublicAccess': async ({ orgId, spaceId, ...access }) => ({
+      space: await getClient(orgId).setSpacePublicAccess(spaceId, access),
+    }),
     'spaces:setSpaceVisibility': async (args) => ({
       space: await getClient(args.orgId).setSpaceVisibility(args.spaceId, args.visibility),
     }),

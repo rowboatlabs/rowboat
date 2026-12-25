@@ -156,7 +156,7 @@ export function SlackImportPreviewPanel({ orgId, onOpenSpace, onFinish, selectAl
                 window.ipc.invoke('spaces:previewSlackPeople', { orgId, bytes, workspace, channelIds: [...selected] }),
                 window.ipc.invoke('spaces:listOrgMembers', { orgId }),
             ])
-            setRoster(orgRoster.members.filter(m => m.kind === 'human' && !m.deactivatedAt && !m.removedAt))
+            setRoster(orgRoster.members.filter(m => m.kind === 'human' && !m.visitor && !m.deactivatedAt && !m.removedAt))
             setLinks({})
             setPeople(result.people)
             setPersonPage(0); setStep(2)
