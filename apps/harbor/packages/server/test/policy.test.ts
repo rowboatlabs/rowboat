@@ -168,12 +168,13 @@ describe('policy', () => {
     expect(canManageConnections({ ...adminRow, role: 'member' }, shared)).toMatchObject({ code: 'forbidden' });
     expect(canManageConnections(undefined, shared)).toMatchObject({ code: 'forbidden' });
     expect(canManageConnections(adminRow, direct)).toMatchObject({ code: 'invalid_request' });
-    // A person's Home (2026-12-25): their notes to self take their own apps once their agent is on, admin or not, and nobody else's.
-    const home: Space = { ...direct, participants: ['p'] };
+    // A person's Home (2026-12-25) takes their own apps once their agent is on, admin or not, and nobody else's. Their notes to self, the same space without the mark, take none.
+    const home: Space = { ...direct, participants: ['p'], home: true };
     const person: Member = { id: 'p', displayName: 'P', role: 'member', kind: 'human', home: true };
     expect(canManageConnections(person, home)).toBeNull();
     expect(canManageConnections({ ...person, home: false }, home)).toMatchObject({ code: 'invalid_request', message: expect.stringContaining('turn on your Rowboat') });
     expect(canManageConnections(adminRow, home)).toMatchObject({ code: 'invalid_request' });
+    expect(canManageConnections(person, { ...direct, participants: ['p'] })).toMatchObject({ code: 'invalid_request', message: 'a direct message has no connections' });
     expect(canManageConnections(person, { ...direct, participants: ['p', 'q'] })).toMatchObject({ code: 'invalid_request' });
     expect(canManageConnections({ ...person, kind: 'agent' }, home)).toMatchObject({ code: 'invalid_request' });
 

@@ -180,8 +180,9 @@ export type TopicListing = z.infer<typeof TopicListing>;
  * One space in the unread snapshot (read state, 2026-09-09). Counts exclude
  * the member's own messages and tombstones; `threads` lists only FOLLOWED
  * threads with live replies past the member's mark. One exception
- * (2026-12-24): what the member's agent starts in their notes to self counts,
- * since it is how their agent tells them something.
+ * (2026-12-24): what the member's agent starts in their Home (`Space.home`;
+ * their notes to self until 2026-12-25) counts, since it is how their agent
+ * tells them something.
  */
 export const UnreadSpace = z.object({
   spaceId: SpaceId,
@@ -495,7 +496,13 @@ export const routes = {
   listSpaces: {
     method: 'GET',
     path: '/v1/spaces',
-    query: z.object({ includeDirect: z.coerce.boolean().optional() }),
+    /**
+     * `includeHome` (2026-12-25): also list the caller's Home (`Space.home`),
+     * with `includeDirect`. Left out unless asked for: a client from before
+     * Home reads a direct space of one as notes to self, and would open the
+     * wrong one of the two.
+     */
+    query: z.object({ includeDirect: z.coerce.boolean().optional(), includeHome: z.coerce.boolean().optional() }),
     response: z.object({
       spaces: z.array(Space),
       /**

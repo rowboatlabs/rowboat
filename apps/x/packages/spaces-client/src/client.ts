@@ -390,14 +390,17 @@ export class SpacesClient {
 
   // --- spaces & membership --------------------------------------------------
 
-  /** Shared spaces by default; `includeDirect` adds the member's DMs (api.ts listSpaces). */
-  async listSpaces(opts: { includeDirect?: boolean } = {}): Promise<Space[]> {
+  /**
+   * Shared spaces by default; `includeDirect` adds the member's DMs (api.ts listSpaces), and `includeHome`
+   * with it their Home (2026-12-25, `Space.home`): only for a caller that tells it from their notes to self.
+   */
+  async listSpaces(opts: { includeDirect?: boolean; includeHome?: boolean } = {}): Promise<Space[]> {
     return (await this.listing(opts)).spaces;
   }
 
   /** The listing whole: the spaces, and whether the org is a group chat (absent from older servers). */
-  async listing(opts: { includeDirect?: boolean } = {}) {
-    const qs = opts.includeDirect ? '?includeDirect=true' : '';
+  async listing(opts: { includeDirect?: boolean; includeHome?: boolean } = {}) {
+    const qs = opts.includeDirect ? `?includeDirect=true${opts.includeHome ? '&includeHome=true' : ''}` : '';
     return this.request('GET', `${routes.listSpaces.path}${qs}`, routes.listSpaces.response);
   }
 

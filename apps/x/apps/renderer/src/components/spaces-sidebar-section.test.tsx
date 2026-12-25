@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ServerSpaceNavigation } from './spaces-sidebar-section'
-import { openSelfDirect, useSpacesOrgs } from '@/hooks/use-spaces'
+import { useSpacesOrgs } from '@/hooks/use-spaces'
 import { SidebarProvider } from '@/components/kit/sidebar'
 import { forgetOrg } from '@/lib/spaces-read-state'
 import { applyMemberPresence } from '@/hooks/use-space-members'
@@ -114,21 +114,25 @@ describe('the chat list', () => {
         expect(screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'))).toEqual(['Spaces', 'Agents', 'People'])
     })
 
-    it('with Home on, leads the rail with Home and takes the self row out of People (2026-12-24)', () => {
+    it('with your Rowboat on, leads the rail with Home, its own space, and keeps notes to self under People (2026-12-25)', () => {
+        const withHome = { ...org, directs: [...org.directs, { id: 'home', name: 'Home', kind: 'direct', createdAt: '2026-09-06', participants: ['me'], home: true }] } as unknown as OrgWithSpaces
         nav()
+        expect(screen.queryByRole('button', { name: 'Home' })).toBeNull()
+        cleanup()
+        // The switch is off: the space is kept on the server and has no row.
+        nav({ org: withHome })
         expect(screen.queryByRole('button', { name: 'Home' })).toBeNull()
         cleanup()
         permissions.home = true
         const onOpenSpace = vi.fn()
-        vi.mocked(openSelfDirect).mockResolvedValue('self')
-        nav({ onOpenSpace, onOpenActivity: vi.fn() })
+        nav({ org: withHome, onOpenSpace, onOpenActivity: vi.fn() })
         const home = screen.getByRole('button', { name: 'Home' })
         // Above Activity and every section.
         expect(home.compareDocumentPosition(screen.getByRole('button', { name: /Activity/ })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-        expect(names('People')).not.toContain('Me')
-        // Not made yet: the first click makes the space, as the self row did.
+        // Notes to self is still a row among People, and Home is not one.
+        expect(names('People')).toEqual(['Person 1', 'Person 0', 'Me', 'New message'])
         fireEvent.click(home)
-        return vi.waitFor(() => expect(onOpenSpace).toHaveBeenCalledWith('server', 'self'))
+        expect(onOpenSpace).toHaveBeenCalledWith('server', 'home')
     })
 
     it('lists five agents, newest first, keeps the open one, and ends with View all', () => {

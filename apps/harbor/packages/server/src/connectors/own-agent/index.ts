@@ -6,7 +6,8 @@ import type { ActorCtx } from '../../core/kernel.js';
 import { HarborError } from '../../errors.js';
 import { assertSealingConfigured, seal, unseal } from '../../sealing.js';
 import type { HarborService } from '../../service.js';
-import { directKeyFor, type Store } from '../../store.js';
+import { isHomeOf } from '../../policy.js';
+import type { Store } from '../../store.js';
 import { ownKeyModels, type SpaceAgentModels, type WebSearchRequest } from '../space-agent/models.js';
 import { requestMessage } from '../space-agent/prompt.js';
 import { spaceAgentTools } from '../space-agent/tools.js';
@@ -157,7 +158,7 @@ export class OwnAgents implements OwnAgentRunner {
     const person = await store.getMember(invocation.agentId);
     if (!person || person.kind !== 'human' || person.removedAt || person.deactivatedAt) return this.fail(invocation, 'Its person is no longer in this org.');
     // Direct messages too: it is asked wherever its person can post, their notes to self included.
-    const space: Space | undefined = (await service.listSpaces(ctx, { includeDirect: true })).find((s) => s.id === spaceId);
+    const space: Space | undefined = (await service.listSpaces(ctx, { includeDirect: true, includeHome: true })).find((s) => s.id === spaceId);
     if (!space) return this.fail(invocation, 'You are not in this space any more.');
     const members = await service.listMembers(ctx, spaceId);
     const names = new Map(members.map((m) => [m.id, m.displayName]));
@@ -176,7 +177,7 @@ export class OwnAgents implements OwnAgentRunner {
     }
     const { own, credential, search } = funds;
     // In their Home (2026-12-24), where everything they type reaches it.
-    const home = person.home === true && space.kind === 'direct' && space.participants?.length === 1;
+    const home = person.home === true && isHomeOf(space, person.id);
 
     let lastActivity = 0;
     const activity = (line: string) => {
@@ -240,8 +241,8 @@ export class OwnAgents implements OwnAgentRunner {
     // Its person turned their agent off, or its looking (2026-12-25: its own switch, `proactive`), or left: what was said is not kept for a later look.
     if (!person || person.kind !== 'human' || !person.home || !person.proactive || person.removedAt || person.deactivatedAt) return { status: 'nothing' };
     const ctx: ActorCtx = { memberId, ownAgent: true };
-    // Home is their notes to self, made now if they never opened it.
-    const home = (await service.openDirect(ctx, memberId)).space;
+    // Their Home, where it reports: made as they turned the agent on, and here if that left none.
+    const home = (await service.openHome(ctx)).space;
     const spaces = (await service.listSpaces(ctx, { includeDirect: true })).filter((s) => s.id !== home.id && !s.archived);
     const found = await store.listMessagesSaidSince({ spaceIds: spaces.map((s) => s.id), after: input.since, upTo: input.upTo, exceptAuthor: memberId, limit: LOOK_MESSAGES_MAX + 1 });
     if (found.length === 0) return { status: 'nothing' };
@@ -377,7 +378,7 @@ export class OwnAgents implements OwnAgentRunner {
   /** The apps its person connected in their Home (2026-12-25), for the prompt; nothing when they have no Home or connected none. */
   private async ownApps(ctx: ActorCtx, person: Member): Promise<{ ownApps?: { homeId: string; connections: SpaceConnection[] } }> {
     if (!person.home) return {};
-    const home = await this.deps.store.getDirectSpace(directKeyFor([person.id]));
+    const home = await this.deps.store.getHomeSpace(person.id);
     if (!home) return {};
     const connections = await this.quietly(async () => (await this.deps.service.listSpaceConnections(ctx, home.id)).connections, []);
     return connections.length > 0 ? { ownApps: { homeId: home.id, connections } } : {};

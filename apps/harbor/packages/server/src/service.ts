@@ -631,7 +631,7 @@ export class HarborService {
   revokeAgentKey(ctx: ActorCtx, agentId: string, keyId: string): Promise<AgentKey> {
     return this.agents.revokeKey(ctx, agentId, keyId);
   }
-  listSpaces(ctx: ActorCtx, opts: { includeDirect?: boolean } = {}): Promise<Space[]> {
+  listSpaces(ctx: ActorCtx, opts: { includeDirect?: boolean; includeHome?: boolean } = {}): Promise<Space[]> {
     return this.spaces.listSpaces(ctx, opts);
   }
   requireSlackImportAdmin(ctx: ActorCtx) { return this.imports.requireAdmin(ctx); }
@@ -770,6 +770,10 @@ export class HarborService {
   openDirect(ctx: ActorCtx, otherMemberId: string): Promise<{ space: Space; created: boolean }> {
     return this.spaces.openDirect(ctx, otherMemberId);
   }
+  /** A person's Home (2026-12-25), made if they have none. No route: turning their own agent on makes it, and a look reports in it. */
+  openHome(ctx: ActorCtx): Promise<{ space: Space; created: boolean }> {
+    return this.spaces.openHome(ctx);
+  }
   listMembers(ctx: ActorCtx, spaceId: string): Promise<Member[]> {
     return this.spaces.listMembers(ctx, spaceId);
   }
@@ -815,7 +819,7 @@ export class HarborService {
   }
   /** People's own agents (spec §8 Your Rowboat on the server, 2026-12-24): what runs them, where the deployment has a model for it (runtime.ts). */
   attachOwnAgents(runner: OwnAgentRunner, options: { lookAfterMs?: number } = {}): void {
-    this.invocations.attachOwnAgents(runner, { ...options, openHome: (ctx) => this.spaces.openDirect(ctx, ctx.memberId) });
+    this.invocations.attachOwnAgents(runner, { ...options, openHome: (ctx) => this.spaces.openHome(ctx) });
   }
   /** Whether a person's own agent runs here: what `me` tells a client, so it offers the address only where it starts a turn. */
   get ownAgentsAvailable(): boolean {

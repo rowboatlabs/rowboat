@@ -385,7 +385,7 @@ async function dispatch(
     }
     case 'list_spaces': {
       const a = args as { includeDirect?: boolean };
-      const spaces = await service.listSpaces(ctx, { includeDirect: a.includeDirect ?? false });
+      const spaces = await service.listSpaces(ctx, { includeDirect: a.includeDirect ?? false, includeHome: a.includeDirect ?? false });
       return {
         spaces: await Promise.all(
           spaces.map(async (space) => ({
@@ -393,7 +393,8 @@ async function dispatch(
             name: space.name,
             kind: space.kind,
             visibility: space.visibility,
-            ...(space.participants ? { participants: space.participants, self: space.participants.length === 1 } : {}),
+            ...(space.participants ? { participants: space.participants, self: space.participants.length === 1 && !space.home } : {}),
+            ...(space.home ? { home: true } : {}),
             memberCount: (await service.listMembers(ctx, space.id)).length,
             assets: await service.listAssets(ctx, space.id),
           })),

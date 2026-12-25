@@ -120,10 +120,11 @@ export const Member = z.object({
   /**
    * The person turned their own agent on the server on (2026-12-24, spec §8
    * Your Rowboat on the server; the one switch for all of it since
-   * 2026-12-25): their notes-to-self space is their Home, where the agent
-   * hears everything they type and where they connect their own apps for it,
-   * and `@rowboat` asks it in any space they are in. Their own switch, off
-   * unless they turn it on. Absent = off. Never set on an agent.
+   * 2026-12-25): they have a Home (`Space.home`), a space of their own
+   * beside their notes to self, where the agent hears everything they type
+   * and where they connect their own apps for it, and `@rowboat` asks it in
+   * any space they are in. Their own switch, off unless they turn it on.
+   * Absent = off. Never set on an agent.
    */
   home: z.boolean().optional(),
   /**
@@ -789,6 +790,17 @@ export const Space = z.object({
    * and by the member's own agent.
    */
   participants: z.array(MemberId).min(1).optional(),
+  /**
+   * Direct spaces only: this is its one participant's Home (2026-12-25, spec
+   * §8 Your Rowboat on the server; Arjun: Home is added beside notes to
+   * self, which stays a place nothing reads). A second space of theirs
+   * alone, made when they first turn their own agent on (`Member.home`) and
+   * kept after: everything they type there reaches that agent. Absent on
+   * every other space, their notes to self included. `listSpaces` leaves it
+   * out unless asked (`includeHome`), so a client that does not know it
+   * never mistakes it for their notes to self.
+   */
+  home: z.boolean().optional(),
   /**
    * Archived (spec §6, built 2026-10-13): refuses writes, stays readable.
    * Listings still carry it — the client files it under Archived. Old

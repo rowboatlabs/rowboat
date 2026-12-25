@@ -22,7 +22,7 @@ import { UnreadBadge } from '@/components/spaces/unread-badge'
 import { MemberStatus, MemberAvatar } from '@/components/spaces/atoms'
 import { NewDirectDialog } from '@/components/spaces/new-direct-dialog'
 import { InviteDialog } from '@/components/spaces/invite-dialog'
-import { HOME_LABEL, directAvatarId, hasHome, isSelfDirect, isSelfDirectUnsupported, markSelfDirectUnsupported, selfDirectFailureMessage, selfDirectRefused, spaceDisplayName } from '@/lib/spaces-direct'
+import { HOME_LABEL, directAvatarId, hasHome, isHomeSpace, isSelfDirect, isSelfDirectUnsupported, markSelfDirectUnsupported, selfDirectFailureMessage, selfDirectRefused, spaceDisplayName } from '@/lib/spaces-direct'
 import { prefetchMembers, useOrgRoster, useSelfDisplayName, usePeopleOnline } from '@/hooks/use-space-members'
 import { isSpaceExpanded, setSpaceExpanded, useSpaceExpansionVersion } from '@/lib/spaces-expansion'
 import type { RailSelection } from '@/lib/spaces-selection'
@@ -149,10 +149,12 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
     )
     const selfName = useSelfDisplayName(org.id, org.memberId, selfRosterIds)
         ?? (selfDm ? spaceDisplayName(org, selfDm).replace(/ \(you\)$/, '') : org.memberId)
-    // With Home on, notes to self is the person's Home (2026-12-24, harbor spec §8 Your Rowboat
-    // on the server): one row at the top of the rail, not a person among People. Until
-    // the roster lands, the org's own label for the space says so, so the row does not jump.
-    const homeOn = selfMember ? hasHome(selfMember) : !!selfDm && org.directLabels[selfDm.id] === HOME_LABEL
+    // Home (2026-12-24, harbor spec §8 Your Rowboat on the server) is one row at the top of the
+    // rail, not a person among People. Its own space since 2026-12-25, beside notes to self,
+    // which keeps its row under People. The org lists it only while the person's Rowboat is on
+    // (use-spaces); the roster, once it lands, says so sooner than the next listing.
+    const homeDm = org.directs.find((dm) => isHomeSpace(dm, org.memberId))
+    const homeOn = !!homeDm && (selfMember ? hasHome(selfMember) : true)
     const [openingSelf, setOpeningSelf] = useState(false)
     const [selfUnsupported, setSelfUnsupported] = useState(() => isSelfDirectUnsupported(org.id))
     const openSelf = async () => {
@@ -191,8 +193,8 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
     // Five agents at most (2026-12-01), newest first; the rest are one "View all"
     // away. The open chat stays listed even when it is older than those five.
     const shownAgents = agentChats.filter((row, i) => i < AGENTS_SHOWN || (activeSpace?.orgId === org.id && activeSpace.spaceId === row.space.id))
-    const peopleChats = directs.filter((row) => !row.agent && !(homeOn && row.space.id === selfDm?.id))
-    const selfShown = !selfDm && !homeOn
+    const peopleChats = directs.filter((row) => !row.agent && row.space.id !== homeDm?.id)
+    const selfShown = !selfDm
 
     // Archived spaces (harbor #1186, 2026-10-14) leave the list for a
     // collapsed section at its foot — still readable, out of the way.
@@ -335,8 +337,8 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
     const railSessions = useRailSessions(org.id).shown
     const sessionsUnread = railSessions.filter((t) => hasUnread(org.id, t)).length
     const navRows = !!(onOpenActivity || onOpenAgents || needsSignIn || org.error || homeOn)
-    const homeActive = !!selfDm && activeSpace?.orgId === org.id && activeSpace.spaceId === selfDm.id
-    const homeBadge = (selfDm && unread.get(`${org.id}/${selfDm.id}`)) || NO_BADGE
+    const homeActive = !!homeDm && activeSpace?.orgId === org.id && activeSpace.spaceId === homeDm.id
+    const homeBadge = (homeDm && unread.get(`${org.id}/${homeDm.id}`)) || NO_BADGE
     return (
         <>
             {/* The rail starts with its navigation (2026-12-07, "clean up the sidebar" in
@@ -362,12 +364,12 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
                     </SidebarMenuItem>
                 ) : null}
                 {/* Home leads the rail (2026-12-24): what your Rowboat found for you is the first thing to read. */}
-                {homeOn && (
+                {homeOn && homeDm && (
                     <SidebarMenuItem>
-                        <SidebarMenuButton isActive={homeActive} onClick={() => void openSelf()}
-                            onMouseEnter={() => { if (selfDm) prefetchStream(org.id, selfDm.id) }}
-                            title={selfUnsupported ? 'Home needs a newer server' : 'Home — only you and your Rowboat read this'}
-                            className={cn('spaces-rail-row', selfUnsupported && 'opacity-50')}
+                        <SidebarMenuButton isActive={homeActive} onClick={() => onOpenSpace(org.id, homeDm.id)}
+                            onMouseEnter={() => prefetchStream(org.id, homeDm.id)}
+                            title="Home — only you and your Rowboat read this"
+                            className="spaces-rail-row"
                             data-rail-unread={railUnread(homeBadge, homeActive, true)}>
                             <HomeIcon className="size-4 shrink-0 text-muted-foreground" />
                             <span className={cn('flex-1 truncate', homeBadge.unread > 0 && !homeActive && 'font-semibold text-foreground')}>{HOME_LABEL}</span>

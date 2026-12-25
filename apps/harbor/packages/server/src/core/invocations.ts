@@ -25,8 +25,7 @@ import {
   type SpaceTeam,
 } from '@rowboat/spaces-protocol';
 import { HarborError } from '../errors.js';
-import { canCancelQueuedInvocation, canDecideApproval, canDecideSuperAgentRequest, canSetOwnAgent, canStopInvocation, enforce, invocationRefusal, isOwnSpace } from '../policy.js';
-import { directKeyFor } from '../store.js';
+import { canCancelQueuedInvocation, canDecideApproval, canDecideSuperAgentRequest, canSetOwnAgent, canStopInvocation, enforce, invocationRefusal, isHomeOf } from '../policy.js';
 import type { ActorCtx, Kernel } from './kernel.js';
 import { homeOnlyFor, visitOf } from './reporting.js';
 
@@ -117,12 +116,12 @@ export class Invocations {
 
   private ownAgents: OwnAgentRunner | undefined;
   private lookAfterMs = LOOK_AFTER_MS;
-  private openHome: ((ctx: ActorCtx) => Promise<unknown>) | undefined;
+  private openHome: ((ctx: ActorCtx) => Promise<{ space: Space; created: boolean }>) | undefined;
 
   constructor(private readonly k: Kernel) {}
 
-  /** `openHome` opens a person's notes to self, which is Spaces' to do: the facade passes it in. */
-  attachOwnAgents(runner: OwnAgentRunner, options: { lookAfterMs?: number; openHome?: (ctx: ActorCtx) => Promise<unknown> } = {}): void {
+  /** `openHome` makes a person's Home, which is Spaces' to do: the facade passes it in. */
+  attachOwnAgents(runner: OwnAgentRunner, options: { lookAfterMs?: number; openHome?: (ctx: ActorCtx) => Promise<{ space: Space; created: boolean }> } = {}): void {
     this.ownAgents = runner;
     if (options.lookAfterMs !== undefined) this.lookAfterMs = options.lookAfterMs;
     this.openHome = options.openHome;
@@ -265,9 +264,9 @@ export class Invocations {
    *
    * - The author's own, addressed with `[@rowboat](#rowboat-server)` (Arjun:
    *   "when I say @Rowboat, then my personal agent gets invoked").
-   * - The author's own, for anything they type in their Home: their
-   *   notes-to-self space. It is the only other party there, so nothing
-   *   needs addressing.
+   * - The author's own, for anything they type in their Home (`Space.home`;
+   *   its own space since 2026-12-25, so their notes to self asks nothing).
+   *   It is the only other party there, so nothing needs addressing.
    * - The own agent of each person the message mentions who also turned on
    *   answering mentions (`Member.answersMentions`; Arjun: "when other
    *   people mention me, then I can ask it to automatically be invoked on
@@ -288,7 +287,7 @@ export class Invocations {
     const authorId = message.author.memberId;
     const author = await this.k.store.getMember(authorId);
     if (author?.kind !== 'human') return [];
-    const people: string[] = author.home === true && (addressesServerRowboat(message.body) || isOwnSpace(space, authorId)) ? [authorId] : [];
+    const people: string[] = author.home === true && (addressesServerRowboat(message.body) || isHomeOf(space, authorId)) ? [authorId] : [];
     for (const id of message.mentions) {
       if (id === authorId) continue;
       const person = await this.k.store.getMember(id);
@@ -358,16 +357,17 @@ export class Invocations {
       if (reason) throw new HarborError('invalid_request', reason);
     }
     if (changed.includes('home') && !next.home) {
-      const own = await this.k.store.getDirectSpace(directKeyFor([member.id]));
+      const own = await this.k.store.getHomeSpace(member.id);
       if (own && (await this.k.store.listConnections(own.id)).length > 0) throw new HarborError('invalid_request', 'Disconnect the apps in your Home first');
     }
-    // Home is their notes to self, made as the agent is turned on: it is there before the first look reports
-    // in it, and the profile change below is what has their apps list it (opening one's own notes
-    // tells no one, since the app that asked has the answer).
-    if (changed.includes('home') && next.home) await this.openHome?.(ctx);
+    // Home is made as the agent is first turned on, and found again each time after: it is there before the
+    // first look reports in it.
+    const home = changed.includes('home') && next.home ? await this.openHome?.(ctx) : undefined;
     if (changed.includes('answersMentions')) await this.k.store.setMemberAnswersMentions(member.id, next.answersMentions);
     if (changed.includes('proactive')) await this.k.store.setMemberProactive(member.id, next.proactive);
     if (changed.includes('home')) await this.k.store.setMemberHome(member.id, next.home);
+    // Their own devices learn of a new Home after the switch is written, since an app lists Home only while it is on.
+    if (home?.created) this.k.hub.publishToMember(member.id, { kind: 'space_added', spaceId: home.space.id, spaceKind: 'direct', by: member.id, at: this.k.now() });
     const saved = (await this.k.store.getMember(member.id))!;
     await this.k.publishProfile(saved);
     return saved;

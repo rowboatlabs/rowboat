@@ -105,7 +105,7 @@ export function harborChannelHandlers({ getClient, getLive, subscriptions, emit,
       return {};
     },
     'spaces:listSpaces': async (args) => {
-      const { spaces, groupChat } = await getClient(args.orgId).listing({ includeDirect: args.includeDirect ?? false });
+      const { spaces, groupChat } = await getClient(args.orgId).listing({ includeDirect: args.includeDirect ?? false, includeHome: args.includeHome ?? false });
       return { spaces, ...(groupChat !== undefined ? { groupChat } : {}) };
     },
 

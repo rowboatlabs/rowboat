@@ -6,9 +6,10 @@ import type { RunningHarbor } from '../src/server.js';
 import { restClient, startTestHarbor } from './helpers.js';
 
 // Home (spec §8 Your Rowboat on the server, 2026-12-24), over the wire with a
-// scripted model: a person's switch, their notes to self as the place their
-// own agent hears everything they type, and the look it owes them across
-// their spaces a while after something is said. The quarter hour is 200ms here.
+// scripted model: a person's switch, their Home as the place their own agent
+// hears everything they type (its own space beside their notes to self since
+// 2026-12-25), and the look it owes them across their spaces a while after
+// something is said. The quarter hour is 200ms here.
 
 type Step = (request: ModelStreamRequest) => { text?: string; calls?: Array<{ name: string; args: unknown }> };
 
@@ -40,7 +41,9 @@ let harbor: RunningHarbor;
 let models: ScriptedModels;
 let engineering: Space;
 let board: Space;
+let notes: Space;
 let home: Space;
+const homeOf = async (client: ReturnType<typeof restClient>) => ((await client.get('/v1/spaces?includeDirect=true&includeHome=true')).body as { spaces: Space[] }).spaces.find((s) => s.home);
 const ramnique = () => restClient(harbor, 'dev-ramnique');
 const gagan = () => restClient(harbor, 'dev-gagan');
 const harsh = () => restClient(harbor, 'dev-harsh');
@@ -79,12 +82,12 @@ beforeAll(async () => {
     seedSpaces: [{ name: 'Lobby', creator: 'ramnique' }],
     spaceAgent: { models, pollMs: 20, lookAfterMs: LOOK_AFTER_MS, lookTickMs: 25 },
   });
-  // Engineering: Ramnique and Gagan. Board: private, Ramnique and Harsh. Home: Ramnique's notes to self.
+  // Engineering: Ramnique and Gagan. Board: private, Ramnique and Harsh. Notes: Ramnique's notes to self. Home is made as they turn it on.
   engineering = ((await ramnique().post('/v1/spaces', { name: 'Engineering' })).body as { space: Space }).space;
   await ramnique().post(`/v1/spaces/${engineering.id}/members`, { memberIds: ['gagan'], actingMode: 'direct' });
   board = ((await ramnique().post('/v1/spaces', { name: 'Board', visibility: 'private' })).body as { space: Space }).space;
   await ramnique().post(`/v1/spaces/${board.id}/members`, { memberIds: ['harsh'], actingMode: 'direct' });
-  home = ((await ramnique().post('/v1/direct', { memberId: 'ramnique' })).body as { space: Space }).space;
+  notes = ((await ramnique().post('/v1/direct', { memberId: 'ramnique' })).body as { space: Space }).space;
 });
 
 afterAll(async () => {
@@ -94,10 +97,11 @@ afterAll(async () => {
 describe('the Home switch', () => {
   it('is off for everyone: notes to self reach no agent, and nothing said makes a look due', async () => {
     expect(((await ramnique().get('/v1/me')).body as { member: Member }).member.home).toBeUndefined();
-    const note = await post(ramnique(), home.id, 'buy milk');
+    expect(await homeOf(ramnique())).toBeUndefined();
+    const note = await post(ramnique(), notes.id, 'buy milk');
     await post(gagan(), engineering.id, `${at('ramnique', 'Ramnique')} can you approve the budget?`);
     await quiet();
-    expect(await invocationOf(home.id, note.id)).toEqual([]);
+    expect(await invocationOf(notes.id, note.id)).toEqual([]);
     expect(await harbor.store.getLook('ramnique')).toBeUndefined();
     expect(models.requests).toHaveLength(0);
   });
@@ -110,20 +114,50 @@ describe('the Home switch', () => {
     // Setting it again changes nothing, and an empty request is a no-op.
     expect((await setHome(ramnique(), true)).body).toMatchObject({ member: { home: true } });
     expect((await ramnique().put('/v1/me/own-agent', {})).body).toMatchObject({ member: { home: true } });
+    // Their Home: a space of theirs alone, and not their notes to self (2026-12-25).
+    home = (await homeOf(ramnique()))!;
+    expect(home).toMatchObject({ kind: 'direct', visibility: 'private', participants: ['ramnique'], home: true });
+    expect(home.id).not.toBe(notes.id);
+    // Listed only to a client that asks for it: one from before Home would read it as a second notes to self.
+    expect(((await ramnique().get('/v1/spaces?includeDirect=true')).body as { spaces: Space[] }).spaces.filter((s) => s.kind === 'direct').map((s) => s.id)).toEqual([notes.id]);
+    expect(((await ramnique().post('/v1/direct', { memberId: 'ramnique' })).body as { space: Space; created: boolean })).toMatchObject({ space: { id: notes.id }, created: false });
+    expect(((await ramnique().get('/v1/spaces?includeDirect=true&includeHome=true')).body as { spaces: Space[] }).spaces.find((s) => s.id === notes.id)?.home).toBeUndefined();
   });
 
-  it('makes their notes to self as it turns on, so Home is there before anything is reported in it', async () => {
-    const own = async () => ((await harsh().get('/v1/spaces?includeDirect=true')).body as { spaces: Space[] }).spaces.filter((s) => s.kind === 'direct' && s.participants?.length === 1);
+  it('makes their Home as it first turns on, and keeps that one: off hides nothing on the server, on again finds it', async () => {
+    const own = async () => ((await harsh().get('/v1/spaces?includeDirect=true&includeHome=true')).body as { spaces: Space[] }).spaces.filter((s) => s.kind === 'direct' && s.participants?.length === 1);
     expect(await own()).toEqual([]);
     expect((await setHome(harsh(), true)).status).toBe(200);
-    expect(await own()).toEqual([expect.objectContaining({ participants: ['harsh'] })]);
-    // Turning it off leaves the space: it is their notes to self again.
+    const [made] = await own();
+    expect(await own()).toEqual([expect.objectContaining({ participants: ['harsh'], home: true })]);
     expect((await setHome(harsh(), false)).status).toBe(200);
-    expect((await own()).length).toBe(1);
+    expect((await setHome(harsh(), true)).status).toBe(200);
+    expect((await own()).map((s) => s.id)).toEqual([made!.id]);
+    // Opening their notes to self makes a second space, which is not their Home.
+    const opened = ((await harsh().post('/v1/direct', { memberId: 'harsh' })).body as { space: Space; created: boolean });
+    expect(opened).toMatchObject({ created: true, space: { participants: ['harsh'] } });
+    expect(opened.space.id).not.toBe(made!.id);
+    expect(opened.space.home).toBeUndefined();
+    expect((await setHome(harsh(), false)).status).toBe(200);
+  });
+
+  it('is theirs alone, as their notes to self are: nobody is added to it, and it is not renamed or deleted', async () => {
+    expect((await ramnique().post(`/v1/spaces/${home.id}/members`, { memberIds: ['gagan'], actingMode: 'direct' })).status).toBe(400);
+    expect((await ramnique().post(`/v1/spaces/${home.id}/rename`, { name: 'Den', actingMode: 'direct' })).status).toBe(400);
+    expect((await ramnique().delete(`/v1/spaces/${home.id}`)).status).toBe(400);
+    expect((await gagan().get(`/v1/spaces/${home.id}/stream`)).status).toBe(403);
   });
 });
 
 describe('in Home', () => {
+  it('leaves their notes to self alone: what they jot there reaches no agent', async () => {
+    const before = models.requests.length;
+    const note = await post(ramnique(), notes.id, 'buy oat milk');
+    await quiet();
+    expect(await invocationOf(notes.id, note.id)).toEqual([]);
+    expect(models.requests.length).toBe(before);
+  });
+
   it('everything its person types reaches their agent, with no address', async () => {
     const before = models.requests.length;
     models.script = [(request) => ({ calls: [{ name: 'post_message', args: { spaceId: home.id, threadRoot: /Thread root id: ([0-9A-HJKMNP-TV-Z]{26})/.exec(told(request))![1], body: 'Nothing is on your plate.' } }] }), end];

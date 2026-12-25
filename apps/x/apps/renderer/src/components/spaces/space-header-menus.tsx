@@ -94,7 +94,9 @@ export function SpaceTitleMenu({ org, space, spaceTitle, isDirect, isSelf, direc
                                 <span className="truncate">{spaceTitle}</span>
                             </div>
                             <div className="mt-1 text-sm leading-relaxed text-muted-foreground">
-                                {isSelf
+                                {space.home
+                                    ? `Your Home in ${org.name} — just you and your Rowboat`
+                                    : isSelf
                                     ? `Your notes in ${org.name} — just you and your agent`
                                     : isDirect ? `A direct message in ${org.name} — just the two of you` : `${space.visibility === 'open' ? 'An open' : 'A private'} ${space.autonomous ? 'autonomous ' : ''}space in ${org.name}`}
                                 {/* Who runs an autonomous space (2026-12-02): its DRI, named for everyone, since settings are an admin's. */}

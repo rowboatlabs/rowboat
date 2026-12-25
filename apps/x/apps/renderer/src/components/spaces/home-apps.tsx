@@ -10,7 +10,7 @@ import { SpaceConnectionsPanel } from './space-connections'
 
 export function HomeAppsDialog({ org, space, names, onClose }: {
     org: { id: string }
-    /** The person's notes to self, which is their Home. */
+    /** The person's Home (`Space.home`). */
     space: spaces.Space
     names: ReadonlyMap<string, string>
     onClose: () => void

@@ -53,7 +53,7 @@ export function OwnAgentSettings({ orgId, member, onChange }: { orgId: string; m
         <section aria-labelledby={id} className="space-y-3 border-t border-border pt-5">
             <SectionTitle id={id} size="sm">Your Rowboat</SectionTitle>
             {row(ON,
-                'Your own agent, run on the server so it works from any device. Ask it in any space with @rowboat. Your notes to self becomes Home, at the top of the sidebar: it answers what you write there, no @ needed, and it is where you connect your own apps for it, like your email. It reads what you can read. Billed to your Rowboat account.',
+                'Your own agent, run on the server so it works from any device. Ask it in any space with @rowboat. You also get Home, at the top of the sidebar: it answers what you write there, no @ needed, and it is where you connect your own apps for it, like your email. Your notes to self stay as they are. It reads what you can read. Billed to your Rowboat account.',
                 on, (home) => ({ home }))}
             {/* What it does unasked, offered only once it is on: Harbor refuses either without it, and turns both off with it. */}
             {on && (

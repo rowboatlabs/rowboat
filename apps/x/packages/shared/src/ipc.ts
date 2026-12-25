@@ -4151,7 +4151,8 @@ export const ipcSchemas = {
   // Shared spaces by default; includeDirect adds the member's DMs (kind
   // 'direct') — opt-in on the wire so a pre-DM build never renders one as a space.
   'spaces:listSpaces': {
-    req: z.object({ orgId: z.string(), includeDirect: z.boolean().optional() }),
+    // includeHome (2026-12-25): also the member's Home, which Harbor lists only to a client that asks for it.
+    req: z.object({ orgId: z.string(), includeDirect: z.boolean().optional(), includeHome: z.boolean().optional() }),
     // groupChat (2026-10-07): the org is one space and no DMs — a chat for
     // every member, DMs off. Absent from servers that predate it.
     res: z.object({ spaces: z.array(z.custom<SpacesTypes.Space>()), groupChat: z.boolean().optional() }),

@@ -29,7 +29,7 @@ import type { UpdateWriter } from '../connections/writer.js';
 import { HarborError } from '../errors.js';
 import { TOPIC_MIN } from '../graph/questions.js';
 import type { JevApi } from '../jev.js';
-import { canManageConnections, canOpenConnectionBrowser, canUseConnectionTool, enforce, isOwnSpace } from '../policy.js';
+import { canManageConnections, canOpenConnectionBrowser, canUseConnectionTool, enforce, isHomeOf } from '../policy.js';
 import type { StoredConnection, StoredConnectionCall, StoredConnectionEvent, StoredConnectionTrigger } from '../store.js';
 import { approvalCardBody } from './approval-card.js';
 import type { Feed } from './feed.js';
@@ -684,7 +684,7 @@ export class Connections {
     // Who may ask for a change: an agent on its own key, and (2026-12-25, spec §8 Your Rowboat on the server) a
     // person's own agent on the server through an app its person connected in their Home. In a channel it reads
     // the space's apps as its person can and changes nothing through them, as before.
-    const ownApp = ctx.ownAgent === true && isOwnSpace(space, ctx.memberId);
+    const ownApp = ctx.ownAgent === true && isHomeOf(space, ctx.memberId);
     const asAgent = ctx.agent === true || ownApp;
     // The turn the caller is working on in the thread it names: whose request this is, and where a card goes.
     // An own agent's turns carry its person's member id, so `ownAgent` tells them from that person's own calls.

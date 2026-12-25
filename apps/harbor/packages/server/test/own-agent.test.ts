@@ -260,8 +260,9 @@ describe('asking it', () => {
     models.script = [say(notes.id, 'Noted.'), end];
     const noted = await post(ramnique(), notes.id, `${SERVER_ROWBOAT_TOKEN} remember the release is Friday`);
     expect((await ended(notes.id, noted.id)).state).toBe('done');
-    // Their notes to self are their Home now that it is on.
-    expect(told(models.requests[before]!)).toContain('their Home');
+    // Their notes to self are a direct message with themselves, not their Home (2026-12-25): it is asked there as anywhere.
+    expect(told(models.requests[before]!)).toContain('a direct message with themselves');
+    expect(told(models.requests[before]!)).not.toContain('You are asked in their Home');
   });
 
   it('says why when its person no longer has an account to bill', async () => {

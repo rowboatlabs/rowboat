@@ -121,6 +121,7 @@ let harbor: RunningHarbor;
 let backend: FakeBackend;
 let models: ScriptedModels;
 let engineering: Space;
+let notes: Space;
 let home: Space;
 let gmail: SpaceConnection;
 const ramnique = () => restClient(harbor, 'dev-ramnique');
@@ -164,10 +165,10 @@ beforeAll(async () => {
   });
   await harbor.store.putIdentity(ISSUER, 'ramnique-sub', 'ramnique');
   await harbor.store.putIdentity(ISSUER, 'gagan-sub', 'gagan');
-  // Engineering: Ramnique (the org's admin) and Gagan. Home: Gagan's notes to self.
+  // Engineering: Ramnique (the org's admin) and Gagan. Notes: Gagan's notes to self. Their Home is made as they turn their agent on.
   engineering = ((await ramnique().post('/v1/spaces', { name: 'Engineering' })).body as { space: Space }).space;
   await ramnique().post(`/v1/spaces/${engineering.id}/members`, { memberIds: ['gagan'], actingMode: 'direct' });
-  home = ((await gagan().post('/v1/direct', { memberId: 'gagan' })).body as { space: Space }).space;
+  notes = ((await gagan().post('/v1/direct', { memberId: 'gagan' })).body as { space: Space }).space;
 });
 
 afterAll(async () => {
@@ -177,12 +178,13 @@ afterAll(async () => {
 
 describe('connecting an app in Home', () => {
   it('is its person’s own act once their agent is on, admin or not; a direct message with someone else still has none', async () => {
-    // Gagan is no admin: a shared space's connections are not theirs to change, and their notes take none until their agent is on.
+    // Gagan is no admin: a shared space's connections are not theirs to change, and their notes to self take none, before or after.
     expect((await connect(gagan(), engineering.id, 'gmail')).status).toBe(403);
-    const early = await connect(gagan(), home.id, 'gmail');
-    expect(early.status).toBe(400);
-    expect((early.body as { message: string }).message).toContain('turn on your Rowboat');
+    expect((await connect(gagan(), notes.id, 'gmail')).body).toMatchObject({ code: 'invalid_request', message: 'a direct message has no connections' });
     expect((await gagan().put('/v1/me/own-agent', { home: true })).status).toBe(200);
+    home = ((await gagan().get('/v1/spaces?includeDirect=true&includeHome=true')).body as { spaces: Space[] }).spaces.find((s) => s.home)!;
+    expect(home.id).not.toBe(notes.id);
+    expect((await connect(gagan(), notes.id, 'gmail')).body).toMatchObject({ code: 'invalid_request', message: 'a direct message has no connections' });
 
     const made = await connect(gagan(), home.id, 'gmail');
     expect(made.status).toBe(200);
@@ -201,7 +203,7 @@ describe('connecting an app in Home', () => {
     const dm = ((await gagan().post('/v1/direct', { memberId: 'ramnique' })).body as { space: Space }).space;
     expect((await connect(gagan(), dm.id, 'gmail')).body).toMatchObject({ code: 'invalid_request', message: 'a direct message has no connections' });
     // Home is still theirs alone to post in: the connection's member is no participant.
-    expect(((await gagan().get('/v1/spaces?includeDirect=true')).body as { spaces: Space[] }).spaces.find((s) => s.id === home.id)?.participants).toEqual(['gagan']);
+    expect(((await gagan().get('/v1/spaces?includeDirect=true&includeHome=true')).body as { spaces: Space[] }).spaces.find((s) => s.id === home.id)?.participants).toEqual(['gagan']);
   });
 
   it('takes their own accounts, and not what Rowboat serves a channel itself', async () => {
@@ -358,5 +360,9 @@ describe('disconnecting', () => {
     expect((await gagan().delete(`/v1/spaces/${home.id}/connections/${gmail.id}`)).status).toBe(200);
     expect(((await gagan().get(`/v1/spaces/${home.id}/connections`)).body as { connections: SpaceConnection[] }).connections).toEqual([]);
     expect((await gagan().put('/v1/me/own-agent', { home: false })).status).toBe(200);
+    // Home is kept, and takes no app while the agent is off.
+    const late = await connect(gagan(), home.id, 'gmail');
+    expect(late.status).toBe(400);
+    expect((late.body as { message: string }).message).toContain('turn on your Rowboat');
   });
 });

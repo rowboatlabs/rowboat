@@ -59,7 +59,7 @@ import { useSlackMirrorOf } from '@/hooks/use-slack'
 import { findSpace, refreshSpacesAccountState, refreshSpacesOrgs, useSpaceFeed, useSpaceLive, useSpaceNames, useSpacesAccountState, useSpacesOrgs, type OrgWithSpaces } from '@/hooks/use-spaces'
 import { isConnectionMember, messageLinkThread, onServer } from '@x/shared/dist/spaces.js'
 import { noteListingFromEntries } from '@/hooks/use-space-boards'
-import { directAvatarId, directLabel, hasHome, isDeparted, isSelfDirect, memberLabel } from '@/lib/spaces-direct'
+import { directAvatarId, directLabel, hasHome, isDeparted, isHomeSpace, isSelfDirect, memberLabel } from '@/lib/spaces-direct'
 import { requestJump } from '@/lib/spaces-jump'
 import { chord } from '@/lib/shortcuts'
 import { SpaceMembersProvider, SpaceProfilesProvider } from '@/components/spaces/member-text'
@@ -548,7 +548,9 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
     // A direct message is this same pane with a two-person roster: named by
     // the other person, no invites.
     const isDirect = space.kind === 'direct'
-    const isSelf = isSelfDirect(space, org.memberId)
+    // A space of yours alone: your notes to self, or your Home (2026-12-25: its own space, harbor spec §8 Your Rowboat on the server).
+    const homeSpace = isHomeSpace(space, org.memberId)
+    const isSelf = isSelfDirect(space, org.memberId) || homeSpace
     const directOtherId = directAvatarId(space, org.memberId)
     const spaceTitle = isDirect ? directLabel(space, members, org.memberId) : space.name
 
@@ -1101,7 +1103,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
     const hereSet = new Set(here)
     // Who the header counts and lists. In Home that is you alone (2026-12-25): an app you connected there has a member to
     // post as, but it is one of Your apps in Home's menu and no one you share the space with.
-    const people = isSelf ? members.filter((m) => !isConnectionMember(m)) : members
+    const people = homeSpace ? members.filter((m) => !isConnectionMember(m)) : members
     // The header's face pile: people before integrations, whoever is here first.
     const facepile = [...people].sort((a, b) => Number(a.kind === 'agent') - Number(b.kind === 'agent')
         || Number(hereSet.has(b.id)) - Number(hereSet.has(a.id))).slice(0, 3)
@@ -1179,8 +1181,8 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
     useTitlebarTabsClearance(titleRef)
     // Archive and delete are a space admin's, on a shared space (harbor #1186, #1189; spec §4 Roles, 2026-11-09).
     const canAdminSpace = selfIsAdmin && !isDirect
-    // Their notes to self with their own agent on (harbor spec §8 Your Rowboat on the server): where they connect their own apps.
-    const isHome = isSelf && hasHome(profiles.find((m) => m.id === org.memberId))
+    // Their Home with their own agent on (harbor spec §8 Your Rowboat on the server): where they connect their own apps.
+    const isHome = homeSpace && hasHome(profiles.find((m) => m.id === org.memberId))
     // Anyone in a space invites to it (2026-11-09): no policy knob.
     const inviteSettings = useOrgSettings(org.id)
     // A guest brings nobody in (harbor spec §4 Guests, 2026-12-10): no invite, and no adding people or agents either.

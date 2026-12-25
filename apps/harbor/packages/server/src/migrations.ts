@@ -2335,6 +2335,20 @@ export const MIGRATIONS: Migration[] = [
     id: '100-own-agent-answers-need-home',
     statements: [`update members set answers_mentions = false where answers_mentions and not home`],
   },
+  {
+    // A person's Home is its own space (2026-12-25, spec §8 Your Rowboat on the server; Arjun: keep both, Home
+    // beside notes to self, so notes nothing reads stay possible). It has the shape of their notes to self, a
+    // direct space of one, so it has that space's key: the one-per-key guard now leaves Homes out and a second
+    // guard holds one Home per person. Nothing is moved: no deployment had 097's switch before this.
+    id: '101-home-space',
+    statements: [
+      `alter table spaces add column home boolean not null default false`,
+      `alter table spaces add constraint spaces_home_check check (not home or kind = 'direct')`,
+      `drop index if exists spaces_direct_key`,
+      `create unique index spaces_direct_key on spaces (org_id, direct_key) where kind = 'direct' and not home`,
+      `create unique index spaces_home on spaces (org_id, direct_key) where kind = 'direct' and home`,
+    ],
+  },
 ];
 
 /**

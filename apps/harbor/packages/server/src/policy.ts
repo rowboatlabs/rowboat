@@ -189,8 +189,12 @@ export function canSetSpaceAgent(actor: Member | undefined, space: Space, enable
   return null;
 }
 
-/** A person's notes to self: the direct space they alone are in, which is their Home once they turn their own agent on (2026-12-24). */
-export const isOwnSpace = (space: Space, memberId: string): boolean => space.kind === 'direct' && space.participants?.length === 1 && space.participants[0] === memberId;
+/**
+ * A person's Home (2026-12-25, `Space.home`): the space of theirs alone that their own agent on the server
+ * answers in. Not their notes to self, which is the same shape without the mark and which nothing reads.
+ */
+export const isHomeOf = (space: Space, memberId: string): boolean =>
+  space.kind === 'direct' && space.home === true && space.participants?.length === 1 && space.participants[0] === memberId;
 
 /**
  * A space's connections are an org admin's to change (spec §8 Space
@@ -205,7 +209,7 @@ export const isOwnSpace = (space: Space, memberId: string): boolean => space.kin
  */
 export function canManageConnections(actor: Member | undefined, space: Space): Decision {
   if (space.kind === 'direct') {
-    if (actor?.kind === 'human' && isOwnSpace(space, actor.id)) {
+    if (actor?.kind === 'human' && isHomeOf(space, actor.id)) {
       return actor.home ? null : { code: 'invalid_request', message: 'turn on your Rowboat to connect apps in your Home' };
     }
     return { code: 'invalid_request', message: 'a direct message has no connections' };

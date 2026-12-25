@@ -127,7 +127,8 @@ export const listSpaces = tool({
     'also list your direct messages (kind "direct": a private conversation with exactly one other ' +
     'member — its participants are listed; label it by the other member, its name is a placeholder). ' +
     "A DM flagged self: true is your person's own notes-to-self space (they are its only participant) — " +
-    'the right place for "save this for me". Every other tool works on a DM exactly as on a space.',
+    'the right place for "save this for me". One flagged home: true is their Home instead, where what they type ' +
+    'is put to their own agent on the server: not a place for notes. Every other tool works on a DM exactly as on a space.',
   input: z.object({
     /** Also list the member's direct messages (kind 'direct'). Default false: pre-DM skills never see one. */
     includeDirect: z.boolean().optional(),
@@ -143,6 +144,8 @@ export const listSpaces = tool({
         participants: z.array(MemberId).optional(),
         /** Direct spaces only: true when the caller is the only participant — their notes to self. */
         self: z.boolean().optional(),
+        /** Direct spaces only: true on the caller's Home (2026-12-25, `Space.home`), which is not their notes to self. */
+        home: z.boolean().optional(),
         memberCount: z.number().int().nonnegative(),
         /** Every live file: its id (what every file tool takes), its path (the display name), version, and blob metadata for binaries. */
         assets: z.array(Asset.omit({ state: true })),

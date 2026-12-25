@@ -39,7 +39,7 @@ export function ownAgentPrompt(input: {
   webSearch?: boolean;
   /** Who mentioned the person, when their mention started this turn and the person did not ask. */
   askedBy?: Member;
-  /** The space is the person's Home (2026-12-24): their notes to self, with their agent turned on. */
+  /** The space is the person's Home (2026-12-24; its own space, `Space.home`, since 2026-12-25), with their agent turned on. */
   home?: boolean;
   /** The apps the person connected in their Home (2026-12-25), and that space's id: theirs, so its to use wherever it is asked. */
   ownApps?: { homeId: string; connections: SpaceConnection[] };
