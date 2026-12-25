@@ -122,6 +122,25 @@
   --bubble: #0d0d0d;
   --bubble-foreground: #ffffff;
 
+  /* Agent roles (2026-12-25, "agent roles" in rowboat): the colour an agent's
+     role label is drawn in, by the name Harbor stores (protocol agent-roles.ts
+     ROLE_COLORS). Each hue makes a wash behind the label and an ink for its
+     words, both mixed with the background and the ink, so dark follows. */
+  --role-blue: #3b82f6;
+  --role-violet: #8b5cf6;
+  --role-orange: #f97316;
+  --role-indigo: #6366f1;
+  --role-teal: #14b8a6;
+  --role-cyan: #06b6d4;
+  --role-pink: #ec4899;
+  --role-green: #22c55e;
+  --role-amber: #f59e0b;
+  --role-slate: #64748b;
+  --role-red: #ef4444;
+  --role-lime: #84cc16;
+  --role-wash: 16%;
+  --role-ink: 62%;
+
   /* Identity: one hue per person or agent, picked by a hash of their id
      (avatars, the huddle orb, agent faces). Eight that stay apart, each deep
      enough for white initials at 4.5:1 (2026-12-07, "avatar colours" in
@@ -491,6 +510,42 @@ html {
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-role-blue: var(--role-blue);
+  --color-role-blue-wash: color-mix(in oklab, var(--role-blue) var(--role-wash), var(--background));
+  --color-role-blue-ink: color-mix(in oklab, var(--role-blue) var(--role-ink), var(--foreground));
+  --color-role-violet: var(--role-violet);
+  --color-role-violet-wash: color-mix(in oklab, var(--role-violet) var(--role-wash), var(--background));
+  --color-role-violet-ink: color-mix(in oklab, var(--role-violet) var(--role-ink), var(--foreground));
+  --color-role-orange: var(--role-orange);
+  --color-role-orange-wash: color-mix(in oklab, var(--role-orange) var(--role-wash), var(--background));
+  --color-role-orange-ink: color-mix(in oklab, var(--role-orange) var(--role-ink), var(--foreground));
+  --color-role-indigo: var(--role-indigo);
+  --color-role-indigo-wash: color-mix(in oklab, var(--role-indigo) var(--role-wash), var(--background));
+  --color-role-indigo-ink: color-mix(in oklab, var(--role-indigo) var(--role-ink), var(--foreground));
+  --color-role-teal: var(--role-teal);
+  --color-role-teal-wash: color-mix(in oklab, var(--role-teal) var(--role-wash), var(--background));
+  --color-role-teal-ink: color-mix(in oklab, var(--role-teal) var(--role-ink), var(--foreground));
+  --color-role-cyan: var(--role-cyan);
+  --color-role-cyan-wash: color-mix(in oklab, var(--role-cyan) var(--role-wash), var(--background));
+  --color-role-cyan-ink: color-mix(in oklab, var(--role-cyan) var(--role-ink), var(--foreground));
+  --color-role-pink: var(--role-pink);
+  --color-role-pink-wash: color-mix(in oklab, var(--role-pink) var(--role-wash), var(--background));
+  --color-role-pink-ink: color-mix(in oklab, var(--role-pink) var(--role-ink), var(--foreground));
+  --color-role-green: var(--role-green);
+  --color-role-green-wash: color-mix(in oklab, var(--role-green) var(--role-wash), var(--background));
+  --color-role-green-ink: color-mix(in oklab, var(--role-green) var(--role-ink), var(--foreground));
+  --color-role-amber: var(--role-amber);
+  --color-role-amber-wash: color-mix(in oklab, var(--role-amber) var(--role-wash), var(--background));
+  --color-role-amber-ink: color-mix(in oklab, var(--role-amber) var(--role-ink), var(--foreground));
+  --color-role-slate: var(--role-slate);
+  --color-role-slate-wash: color-mix(in oklab, var(--role-slate) var(--role-wash), var(--background));
+  --color-role-slate-ink: color-mix(in oklab, var(--role-slate) var(--role-ink), var(--foreground));
+  --color-role-red: var(--role-red);
+  --color-role-red-wash: color-mix(in oklab, var(--role-red) var(--role-wash), var(--background));
+  --color-role-red-ink: color-mix(in oklab, var(--role-red) var(--role-ink), var(--foreground));
+  --color-role-lime: var(--role-lime);
+  --color-role-lime-wash: color-mix(in oklab, var(--role-lime) var(--role-wash), var(--background));
+  --color-role-lime-ink: color-mix(in oklab, var(--role-lime) var(--role-ink), var(--foreground));
   --color-identity-1: var(--identity-1);
   --color-identity-2: var(--identity-2);
   --color-identity-3: var(--identity-3);

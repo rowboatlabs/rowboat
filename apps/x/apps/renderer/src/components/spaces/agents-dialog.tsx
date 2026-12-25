@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useState, type ReactNode } from 'react'
+import { RoleLabel } from '@/components/spaces/role-label'
 import { ArrowLeft, Bot, Check, ChevronDown, ChevronRight, Hash, KeyRound, MessageSquare, Plus, Server, UserRound, Zap } from 'lucide-react'
 import { ConnectIcon, ThisComputerIcon } from '@/components/spaces/path-icons'
 import { ChoiceRow, ChoiceTag, GettingReady, RowboatMark } from '@/components/spaces/agent-onboarding'
@@ -18,6 +19,9 @@ import { AgentLogo, ConnectAgent } from '@/components/spaces/agent-setup'
 import { needsWakeUrl } from '@/lib/agent-wake'
 import { EngineCard, LocalAgentFields, useLocalAgents, useLocalEngine } from '@/components/spaces/local-agent'
 import { PersonalityFields, saveAgentProfile } from '@/components/spaces/agent-personality'
+import { RoleFields, RoleGrid } from '@/components/spaces/agent-role-fields'
+import { useAgentRole, type RoleChoice } from '@/hooks/use-agent-role'
+import { agentRolePreset } from '@x/shared/dist/spaces.js'
 import { LOCAL_RUNTIME } from '@/lib/feature-flags'
 import { MemberAvatar } from '@/components/spaces/atoms'
 import { applyProfileUpdate, refreshMembers, refreshOrgRoster, useOrgRoster } from '@/hooks/use-space-members'
@@ -76,7 +80,8 @@ import { EmptyState, LoadingState, SectionTitle, Spinner } from '@/components/ki
 // setup and kind fixed. It replaces both doors, the "where does it run"
 // screens and Advanced setup; environment variables stay on the agent's page.
 
-type SimpleStep = 'funding' | 'name'
+// The quick path: what it runs on, what it does (2026-12-25, agent roles), then its name.
+type SimpleStep = 'funding' | 'role' | 'name'
 type Screen =
     | { name: 'list' }
     | { name: 'start' }
@@ -359,6 +364,18 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
     // Its description and personality (2026-10-29): optional, saved right after it is added.
     const [profileTitle, setProfileTitle] = useState('')
     const [profileInstructions, setProfileInstructions] = useState('')
+    // Its role (2026-12-25): a preset fills both in and labels its messages in its color.
+    const role = useAgentRole()
+    const resetRole = role.reset
+    // A preset's text replaces the description and personality only where the person hasn't written their own.
+    const applyRole = (next: RoleChoice | null) => {
+        const before = role.preset
+        role.pick(next)
+        const preset = next && next !== 'custom' ? agentRolePreset(next) : null
+        const untouched = (text: string, was: string | undefined) => !text.trim() || text === was
+        if (untouched(profileTitle, before?.title)) setProfileTitle(preset?.title ?? '')
+        if (untouched(profileInstructions, before?.instructions)) setProfileInstructions(preset?.instructions ?? '')
+    }
     // On this computer: where it works (code mode's default project until picked), how it approves, and whether its engine is ready.
     const local = useLocalAgents(open)
     const [localCwd, setLocalCwd] = useState('')
@@ -389,7 +406,7 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
     const kind = setup.bindsInstance ? instance?.kind ?? setup.kinds[0]! : chosenKind && setup.kinds.includes(chosenKind) ? chosenKind : setup.kinds[0]!
     // The name suggests the setup's own, or the kind's, until the person types
     // one; a personal one's is yours ("Gagan's Claude Code", 2026-10-26).
-    const baseName = setup.defaultName || kindInfo(kind).label
+    const baseName = role.preset?.suggestedName ?? (setup.defaultName || kindInfo(kind).label)
     const ownName = roster.find((m) => m.id === org.memberId)?.displayName
     // A local agent is always personal: it runs on your computer.
     const isPersonal = personal || setup.local === true
@@ -429,10 +446,11 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
         setPersonal(false)
         setProfileTitle('')
         setProfileInstructions('')
+        resetRole()
         setLocalCwd('')
         setLocalPolicy('yolo')
         setScreen({ name: 'add', bot, ...(local ? { local: true } : {}) })
-    }, [])
+    }, [resetRole])
 
     const startCreating = useCallback((simple = false) => {
         setCreateKind(null)
@@ -447,11 +465,12 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
         setPersonal(false)
         setProfileTitle('')
         setProfileInstructions('')
+        resetRole()
         setFunding(null)
         setLlmProvider('openai')
         setLlmKey('')
         setScreen(simple ? { name: 'simple', step: 'funding' } : { name: 'create' })
-    }, [])
+    }, [resetRole])
 
     // What the super agent asked for, filled in: the kind and name, its one space, no DM; the owner gives the rest.
     const startRequest = useCallback((approval: spaces.Approval) => {
@@ -509,7 +528,8 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
     const viaStart = start?.name === 'choose' || !start
     const back = () => {
         if ((fromChooser || (screen.name === 'simple' && screen.step === 'funding')) && viaStart) setScreen({ name: 'start' })
-        else if (screen.name === 'simple' && screen.step === 'name') setScreen({ name: 'simple', step: 'funding' })
+        else if (screen.name === 'simple' && screen.step === 'name') setScreen({ name: 'simple', step: 'role' })
+        else if (screen.name === 'simple' && screen.step === 'role') setScreen({ name: 'simple', step: 'funding' })
         else if (start) onOpenChange(false)
         else setScreen({ name: 'list' })
     }
@@ -535,7 +555,8 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
     const chosenManaged = createKind && managedKinds.includes(createKind) ? createKind : offeredKinds[0]?.kind ?? 'hermes'
     const simple = screen.name === 'simple'
     const createLabel = kindInfo(chosenManaged).label
-    const createName = nameEdited ? name : personal ? personalAgentName(ownName, createLabel) : createLabel
+    const createBase = role.preset?.suggestedName ?? createLabel
+    const createName = nameEdited ? name : personal ? personalAgentName(ownName, createBase) : createBase
     const choices = agentChoices({ managedKinds: offeredKinds.map((m) => m.kind), local: LOCAL_RUNTIME })
     const keyProviders = LLM_PROVIDERS_FOR_KIND[chosenManaged] ?? []
     const keyProvider = keyProviders.includes(llmProvider as never) ? llmProvider : (keyProviders[0] ?? 'openai')
@@ -583,7 +604,7 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
             })
             setAnthropicKey('')
             setEnvText('')
-            await saveAgentProfile(org.id, agent.id, { title: profileTitle, instructions: profileInstructions })
+            await saveAgentProfile(org.id, agent.id, { title: profileTitle, instructions: profileInstructions, agentRole: role.role })
             await settle(agent, false)
             if (simple) {
                 // Its last screen follows it to ready, then adds the key or starts the sign-in.
@@ -620,7 +641,7 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                     cwd: shownCwd,
                     policy: localPolicy,
                 })
-                await saveAgentProfile(org.id, agent.id, { title: profileTitle, instructions: profileInstructions })
+                await saveAgentProfile(org.id, agent.id, { title: profileTitle, instructions: profileInstructions, agentRole: role.role })
                 await settle(agent, false)
                 setScreen({ name: 'agent', agentId: agent.id })
                 return
@@ -657,7 +678,7 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
             })
             setCredential('')
             setInstance(null)
-            if (!addingBot) await saveAgentProfile(org.id, agent.id, { title: profileTitle, instructions: profileInstructions })
+            if (!addingBot) await saveAgentProfile(org.id, agent.id, { title: profileTitle, instructions: profileInstructions, agentRole: role.role })
             await settle(agent, setup.wantsHomeChannel === true)
             setScreen({ name: 'connect', agentId: agent.id, agentName: agent.displayName, secret: key.secret, setupId: setup.id, kind, ...(agent.agentInstance ? { instance: agent.agentInstance } : {}) })
         } catch (err) {
@@ -704,7 +725,10 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                                                                 >
                                                                     <MemberAvatar id={agent.id} name={agent.displayName} size="md" agent agentKind={agent.agentKind} />
                                                                     <div className="min-w-0 flex-1">
-                                                                        <div className="truncate text-base font-medium">{agent.displayName}</div>
+                                                                        <div className="flex items-center gap-1.5">
+                                                                            <span className="min-w-0 truncate text-base font-medium">{agent.displayName}</span>
+                                                                            <RoleLabel role={agent.agentRole} />
+                                                                        </div>
                                                                         <div className="truncate text-xs text-muted-foreground">
                                                                             {agentLabel(agent.agentKind, agent.agentConnection)}
                                                                             {accessLabel(agent) && ` · ${accessLabel(agent)}`}
@@ -758,7 +782,7 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                         className="contents"
                         onSubmit={(e) => {
                             e.preventDefault()
-                            if (fundingReady) setScreen({ name: 'simple', step: 'name' })
+                            if (fundingReady) setScreen({ name: 'simple', step: 'role' })
                         }}
                     >
                         <Header
@@ -856,6 +880,25 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                     </form>
                 )}
 
+                {screen.name === 'simple' && screen.step === 'role' && (
+                    <form
+                        className="contents"
+                        onSubmit={(e) => {
+                            e.preventDefault()
+                            if (role.choice) setScreen({ name: 'simple', step: 'name' })
+                        }}
+                    >
+                        <Header large title="What will it do?" description="Pick a role. You can change anything it fills in." onBack={back} />
+                        <Body>
+                            <RoleGrid value={role.choice} onPick={applyRole} />
+                        </Body>
+                        <Footer>
+                            <Button type="button" size="sm" variant="outline" onClick={cancel}>Cancel</Button>
+                            <Button type="submit" size="sm" disabled={!role.choice}>Continue</Button>
+                        </Footer>
+                    </form>
+                )}
+
                 {screen.name === 'simple' && screen.step === 'name' && (
                     <form
                         className="contents"
@@ -882,6 +925,12 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                                 />
                                 <span className="text-xs text-muted-foreground">How it appears in Spaces, and what people type to mention it.</span>
                             </label>
+                            <div className="mt-4">
+                                <RoleFields state={role} name={createName} onChange={() => setScreen({ name: 'simple', step: 'role' })} />
+                            </div>
+                            <div className="mt-4">
+                                <PersonalityFields name={createName} kind={kindInfo(chosenManaged).label} title={profileTitle} onTitle={setProfileTitle} instructions={profileInstructions} onInstructions={setProfileInstructions} />
+                            </div>
                             <AccessChoice className="mt-4" personal={personal} onChange={setPersonal} note="You can change this later from its page." />
                             <SpacePicker spaces={org.spaces} skipped={skippedSpaces} onChange={setSkippedSpaces} direct={withDirect} onDirectChange={setWithDirect} personal={personal} />
                             {managedBilling && <p className="mt-3 text-xs text-muted-foreground">Its machine bills to your Rowboat plan, at cost.</p>}
@@ -1008,7 +1057,8 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                                 <span className="text-xs text-muted-foreground">How it appears in Spaces, and what people type to mention it.</span>
                             </label>
                             {!addingBot && (
-                                <div className="mt-4">
+                                <div className="mt-4 flex flex-col gap-4">
+                                    <RoleFields state={role} name={shownName} onPick={applyRole} />
                                     <PersonalityFields name={shownName} kind={kindInfo(kind).label} title={profileTitle} onTitle={setProfileTitle} instructions={profileInstructions} onInstructions={setProfileInstructions} />
                                 </div>
                             )}
@@ -1104,7 +1154,8 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                                 />
                                 <span className="text-xs text-muted-foreground">How it appears in Spaces, and what people type to mention it.</span>
                             </label>
-                            <div className="mt-4">
+                            <div className="mt-4 flex flex-col gap-4">
+                                <RoleFields state={role} name={createName} onPick={applyRole} />
                                 <PersonalityFields name={createName} kind={kindInfo(chosenManaged).label} title={profileTitle} onTitle={setProfileTitle} instructions={profileInstructions} onInstructions={setProfileInstructions} />
                             </div>
                             {chosenManaged === 'claude-code' && (

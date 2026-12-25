@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { RoleLabel } from '@/components/spaces/role-label'
 import { Bot, Hash, MoreHorizontal, Pencil, Plus } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { Input } from '@/components/kit/input'
@@ -352,7 +353,11 @@ function AgentCard({ orgId, selfId, home, actions, agent, owner, spaceNames, unf
                             className="relative z-10 -mx-2 text-base font-medium"
                         />
                     ) : (
-                        <div className="truncate text-base font-medium" title={shownName}>{shownName}</div>
+                        <div className="flex items-center gap-1.5">
+                            <span className="min-w-0 truncate text-base font-medium" title={shownName}>{shownName}</span>
+                            {/* What it does, in its colour (2026-12-25, agent roles). */}
+                            <RoleLabel role={agent.agentRole} />
+                        </div>
                     )}
                     <div className="mt-0.5 truncate text-sm text-ink-secondary">
                         {agentLabel(agent.agentKind, agent.agentConnection)}

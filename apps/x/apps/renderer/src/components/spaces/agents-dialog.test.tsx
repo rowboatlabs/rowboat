@@ -864,6 +864,11 @@ describe('AgentsDialog', () => {
         const ready = (id: string, more: Partial<spaces.AgentHosting> = {}) => {
             listing = listing.map((l) => (l.agent.id === id ? { ...l, hosting: { ...hosting('ready'), ...more } } : l))
         }
+        // What will it do? (2026-12-25, agent roles): between what it runs on and its name.
+        const pickRole = async (role = 'Custom') => {
+            fireEvent.click(await screen.findByRole('radio', { name: role }))
+            fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+        }
 
         it('Hermes asks what it runs on, with nothing preselected, and follows it to ready', async () => {
             managedKinds = ['hermes', 'claude-code', 'codex']
@@ -879,10 +884,21 @@ describe('AgentsDialog', () => {
             expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled()
             fireEvent.click(screen.getByRole('radio', { name: 'Free trial credit' }))
             fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
-            expect(await screen.findByLabelText('Agent name')).toHaveValue('Hermes')
+            // A role: nothing picked until the person does; a preset names it, fills its profile in and colors its label.
+            expect(await screen.findByRole('heading', { name: 'What will it do?' })).toBeInTheDocument()
+            expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled()
+            await pickRole('Customer Support & Success')
+            expect(await screen.findByLabelText('Agent name')).toHaveValue('Support')
+            expect(screen.getByLabelText('Description')).toHaveValue('Answers users, files bugs with repro steps, follows up after a fix')
+            expect(screen.getByRole('radio', { name: 'amber' })).toHaveAttribute('aria-checked', 'true')
+            fireEvent.click(screen.getByRole('radio', { name: 'teal' }))
+            expect(within(screen.getByLabelText('Preview')).getByText('Customer Support')).toHaveAttribute('data-role-color', 'teal')
             fireEvent.change(screen.getByLabelText('Agent name'), { target: { value: 'Scout' } })
             fireEvent.click(screen.getByRole('button', { name: 'Create agent' }))
             await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:createManagedAgent', { orgId: 'org-1', displayName: 'Scout', kind: 'hermes' }))
+            await waitFor(() =>
+                expect(invoke).toHaveBeenCalledWith('spaces:setAgentProfile', expect.objectContaining({ agentId: 'new', title: 'Answers users, files bugs with repro steps, follows up after a fix', agentRole: { preset: 'support', label: 'Customer Support', color: 'teal' } })),
+            )
             expect(await screen.findByRole('heading', { name: 'Scout is getting ready' })).toBeInTheDocument()
             expect(screen.getByText('Setting up its machine…')).toBeInTheDocument()
             ready('new')
@@ -900,6 +916,7 @@ describe('AgentsDialog', () => {
             expect(within(screen.getByRole('radiogroup', { name: 'What it runs on' })).getAllByRole('radio').map((r) => r.getAttribute('aria-label'))).toEqual(['My ChatGPT subscription', 'An OpenAI API key', 'Free trial credit'])
             fireEvent.click(screen.getByRole('radio', { name: 'My ChatGPT subscription' }))
             fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+            await pickRole()
             expect(await screen.findByLabelText('Agent name')).toHaveValue('Codex')
             fireEvent.click(screen.getByRole('button', { name: 'Create agent' }))
             await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:createManagedAgent', { orgId: 'org-1', displayName: 'Codex', kind: 'codex' }))
@@ -923,6 +940,7 @@ describe('AgentsDialog', () => {
             await newAgent('Hermes', 'Rowboat cloud')
             fireEvent.click(await screen.findByRole('radio', { name: 'My ChatGPT subscription' }))
             fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+            await pickRole()
             expect(await screen.findByLabelText('Agent name')).toHaveValue('Hermes')
             fireEvent.click(screen.getByRole('button', { name: 'Create agent' }))
             await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:createManagedAgent', { orgId: 'org-1', displayName: 'Hermes', kind: 'hermes' }))
@@ -945,10 +963,17 @@ describe('AgentsDialog', () => {
             expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled()
             fireEvent.change(screen.getByLabelText('Anthropic API key'), { target: { value: 'sk-ant-api03-mine' } })
             fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+            await pickRole()
             await screen.findByLabelText('Agent name')
+            // Custom with no label: no label, and nothing written to its profile.
+            expect(screen.getByLabelText('Role label')).toHaveValue('')
+            fireEvent.click(screen.getByRole('button', { name: 'Back' }))
+            expect(await screen.findByRole('heading', { name: 'What will it do?' })).toBeInTheDocument()
             fireEvent.click(screen.getByRole('button', { name: 'Back' }))
             expect(await screen.findByText('What should it run on?')).toBeInTheDocument()
             fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+            // The role it had is still picked.
+            fireEvent.click(await screen.findByRole('button', { name: 'Continue' }))
             fireEvent.click(await screen.findByRole('button', { name: 'Create agent' }))
             await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:createManagedAgent', { orgId: 'org-1', displayName: 'Claude Code', kind: 'claude-code', anthropicApiKey: 'sk-ant-api03-mine' }))
             expect(await screen.findByRole('heading', { name: 'Claude Code is getting ready' })).toBeInTheDocument()
@@ -964,6 +989,7 @@ describe('AgentsDialog', () => {
             fireEvent.change(screen.getByLabelText('Provider'), { target: { value: 'anthropic' } })
             fireEvent.change(screen.getByLabelText('API key'), { target: { value: 'sk-ant-api03-mine-wxyz' } })
             fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+            await pickRole()
             fireEvent.click(await screen.findByRole('button', { name: 'Create agent' }))
             expect(await screen.findByText('Keep this open: your key is added as soon as the machine is up.')).toBeInTheDocument()
             expect(invoke.mock.calls.some(([c]) => c === 'spaces:setHostingLlm')).toBe(false)

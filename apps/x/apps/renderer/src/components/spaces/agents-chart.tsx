@@ -1,4 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react'
+import { RoleLabel } from '@/components/spaces/role-label'
 import { ArrowUp, Hash, Lock, MoreHorizontal, Plus, Settings } from 'lucide-react'
 import { spaces } from '@x/shared'
 import { Badge } from '@/components/kit/badge'
@@ -213,7 +214,11 @@ function AgentRow({ agent, runs = false, menu, hot, onHot, offline, onOpen }: { 
                     <span className="min-w-0 truncate text-base font-medium">{member.displayName}</span>
                     {role && <Badge variant={role === 'own' ? 'info' : 'neutral'}>{role === 'own' ? 'Space agent' : 'DRI'}</Badge>}
                 </span>
-                <span className="block truncate text-sm text-muted-foreground">{what}</span>
+                {/* What it does, in its colour, before what it runs on (2026-12-25, agent roles): a narrow pod keeps the name whole. */}
+                <span className="flex min-w-0 items-center gap-1.5">
+                    <RoleLabel role={member.agentRole} />
+                    <span className="min-w-0 truncate text-sm text-muted-foreground">{what}</span>
+                </span>
                 {hears.length > 0 && <span className="block truncate text-sm text-foreground">Hears {hears.join(', ')}</span>}
                 {/* Two names fit a row; the rest are counted, and all of them are in the tooltip. */}
                 {alsoIn.length > 0 && <span className="block truncate text-sm text-muted-foreground" title={`Also in ${alsoIn.join(', ')}`}>Also in {alsoIn.slice(0, 2).join(', ')}{alsoIn.length > 2 ? ` +${alsoIn.length - 2}` : ''}</span>}

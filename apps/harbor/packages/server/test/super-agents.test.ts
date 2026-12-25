@@ -351,3 +351,21 @@ describe('setup cards: agents that need their owner’s details', () => {
     expect((await as('dev-harsh').post('/v1/agents', { displayName: 'Scout', kind: 'custom', connection: 'contract', request: approval.id })).status).toBe(400);
   });
 });
+
+describe('creating with a role (2026-12-25)', () => {
+  it('gives the agent the preset’s label, description and instructions once it is made', async () => {
+    const { rootId } = await turn();
+    const result = await call('create_agent', { spaceId, threadRootId: rootId, displayName: 'Desk', kind: 'hermes', role: 'support', reason: 'answer users' });
+    // The suite left approval waived; asked, the card carries the role to the same place (createNow).
+    const madeId = result.status === 'done' ? result.agent!.id : ((await decide(result.approval!, 'allow_once')).body.approval as Approval).outcome!.agentId!;
+    const made = (await listing(madeId))!.agent;
+    expect(made.agentRole).toEqual({ preset: 'support', label: 'Customer Support', color: 'amber' });
+    expect(made.title).toMatch(/Answers users/);
+    expect(made.instructions).toMatch(/customer support agent/);
+  });
+
+  it('refuses a role that is no preset', async () => {
+    const { rootId } = await turn();
+    expect(await refused('create_agent', { spaceId, threadRootId: rootId, displayName: 'X', kind: 'hermes', role: 'wizard', reason: 'r' })).toBeTruthy();
+  });
+});

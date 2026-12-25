@@ -101,7 +101,8 @@ export function useMentionAutocomplete(editor: Editor | null) {
 
     // A local agent whose owner's computer isn't running it says so (2026-10-28): the mention waits until it is.
     const online = useAgentsOnline(orgId)
-    const agentHint = (m: spaces.Member) => `${agentLabel(m.agentKind, m.agentConnection)}${m.personal ? ' · personal' : ''}${isAgentOffline(m, online) ? ' · offline' : ''}`
+    // Its role leads (2026-12-25, agent roles): what it does tells agents with like names apart.
+    const agentHint = (m: spaces.Member) => `${m.agentRole ? `${m.agentRole.label} · ` : ''}${agentLabel(m.agentKind, m.agentConnection)}${m.personal ? ' · personal' : ''}${isAgentOffline(m, online) ? ' · offline' : ''}`
     const candidates = useMemo<MentionCandidate[]>(() => {
         if (!match) return []
         const q = match.query

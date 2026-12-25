@@ -9,7 +9,7 @@ import { cn } from '@/lib/utils'
 //
 //   Badge   a label. `neutral` (muted fill) by default; `outline` for a quiet
 //           status; `info` / `success` / `warning` / `danger` tinted by meaning;
-//           `solid` for the one that must be seen; `overlay` on a picture or
+//           `solid` for the one that must be seen; `role-<colour>` an agent's role label; `overlay` on a picture or
 //           a video; `live` and `alert` solid in the voice and danger colours. `sm` sits in a line of 13px text, `md` beside 15px, `lg`
 //           is a status chip of its own. `pill` rounds it fully.
 //   Count   a number: unread, a tally on a tab.
@@ -30,6 +30,19 @@ const badgeVariants = cva(
                 // Solid, for a signal that has to be seen even over a picture: live (sharing, now on) and alert (muted, recording).
                 live: 'bg-voice text-on-color',
                 alert: 'bg-destructive text-on-color',
+                // An agent's role label (2026-12-25, agent roles), one per colour Harbor names: theme.css's wash and ink.
+                'role-blue': 'bg-role-blue-wash text-role-blue-ink',
+                'role-violet': 'bg-role-violet-wash text-role-violet-ink',
+                'role-orange': 'bg-role-orange-wash text-role-orange-ink',
+                'role-indigo': 'bg-role-indigo-wash text-role-indigo-ink',
+                'role-teal': 'bg-role-teal-wash text-role-teal-ink',
+                'role-cyan': 'bg-role-cyan-wash text-role-cyan-ink',
+                'role-pink': 'bg-role-pink-wash text-role-pink-ink',
+                'role-green': 'bg-role-green-wash text-role-green-ink',
+                'role-amber': 'bg-role-amber-wash text-role-amber-ink',
+                'role-slate': 'bg-role-slate-wash text-role-slate-ink',
+                'role-red': 'bg-role-red-wash text-role-red-ink',
+                'role-lime': 'bg-role-lime-wash text-role-lime-ink',
             },
             size: {
                 sm: 'h-4 rounded-xs px-1 text-2xs [&_svg:not([class*="size-"])]:size-2.5',

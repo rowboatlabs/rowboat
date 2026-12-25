@@ -1,5 +1,5 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
-import { CREDENTIAL_LATER_CONNECTIONS, HARBOR_RUN_CONNECTIONS, INSTANCE_CONNECTIONS, NO_CREDENTIAL_CONNECTIONS, WATCH_CONNECTION, type SignalEvent, type SignalNote, PERSONAL_ONLY_CONNECTIONS, isAgentPair, isConnectionMember, isSpaceAgent, type AgentCredential, type AgentHook, type AgentKey, type AgentKeySecret, type AgentListing, type InvocationOptionValues, type Member, type PlatformInstance, type SuperAgent } from '@rowboat/spaces-protocol';
+import { CREDENTIAL_LATER_CONNECTIONS, HARBOR_RUN_CONNECTIONS, INSTANCE_CONNECTIONS, NO_CREDENTIAL_CONNECTIONS, WATCH_CONNECTION, type SignalEvent, type SignalNote, PERSONAL_ONLY_CONNECTIONS, isAgentPair, isConnectionMember, isSpaceAgent, type AgentCredential, type AgentHook, type AgentKey, type AgentKeySecret, type AgentListing, type AgentRole, type InvocationOptionValues, type Member, type PlatformInstance, type SuperAgent } from '@rowboat/spaces-protocol';
 import { hashAgentKey, mintAgentKeySecret } from '../agent-keys.js';
 import { HarborError } from '../errors.js';
 import { agentsManagedBy, canAddAgent, canClearAgentHook, canCreateAgentKey, canDeleteAgent, canRenameAgent, canRevokeAgentKey, canSetAgentHook, canSetAgentPersonal, canSetAgentProfile, canSetSuperAgent, enforce, canRemoveSpaceAgent } from '../policy.js';
@@ -196,14 +196,25 @@ export class Agents {
    * instructions keep their lines. An org fact like a rename, told to every
    * member as a profile change so rosters show the new description.
    */
-  async setProfile(ctx: ActorCtx, agentId: string, input: { title?: string; instructions?: string }): Promise<Member> {
+  async setProfile(ctx: ActorCtx, agentId: string, input: { title?: string; instructions?: string; agentRole?: AgentRole | null }): Promise<Member> {
     const agent = await this.agent(agentId);
     enforce(canSetAgentProfile(await this.actor(ctx), agent));
+    return this.writeProfile(agent, input);
+  }
+
+  /**
+   * The write behind setProfile, past its owner check: also how a super
+   * agent's create_agent gives the agent it made its role (2026-12-25), on
+   * its owner's behalf. The role label is one line like the description.
+   */
+  async writeProfile(agent: Member, input: { title?: string; instructions?: string; agentRole?: AgentRole | null }): Promise<Member> {
+    const agentId = agent.id;
     const title = input.title === undefined ? agent.title : oneLine(input.title) || undefined;
     const instructions = input.instructions === undefined ? agent.instructions : input.instructions.trim() || undefined;
-    if (title === agent.title && instructions === agent.instructions) return agent; // idempotent no-op: no write
+    const agentRole = input.agentRole === undefined ? agent.agentRole : input.agentRole === null ? undefined : { ...input.agentRole, label: oneLine(input.agentRole.label) };
+    if (title === agent.title && instructions === agent.instructions && sameRole(agentRole, agent.agentRole)) return agent; // idempotent no-op: no write
     this.k.guardWrite();
-    await this.k.store.setAgentProfile(agentId, { title: title ?? null, instructions: instructions ?? null });
+    await this.k.store.setAgentProfile(agentId, { title: title ?? null, instructions: instructions ?? null, agentRole: agentRole ?? null });
     const updated = await this.agent(agentId);
     await this.k.publishProfile(updated);
     return updated;
@@ -494,4 +505,8 @@ export class Agents {
     const { hash: _hash, ...metadata } = key;
     return { ...metadata, secret };
   }
+}
+
+function sameRole(a: AgentRole | undefined, b: AgentRole | undefined): boolean {
+  return a?.preset === b?.preset && a?.label === b?.label && a?.color === b?.color;
 }
