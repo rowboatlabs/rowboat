@@ -113,17 +113,27 @@ export const Member = z.object({
    * The person's own agent on the server answers a message that mentions
    * them (2026-12-24, spec §8 Your Rowboat on the server): their own switch,
    * off unless they turn it on, read by every org member like the rest of
-   * the profile. Absent = off. Never set on an agent.
+   * the profile. Absent = off. Never set on an agent. Since 2026-12-25 it is
+   * on only while `home` is.
    */
   answersMentions: z.boolean().optional(),
   /**
-   * The person has a Home (2026-12-24, spec §8 Your Rowboat on the server):
-   * their notes-to-self space is where their own agent on the server hears
-   * everything they type, and where it tells them what waits on them across
-   * their spaces, a quarter of an hour after something is said in one. Their
-   * own switch, off unless they turn it on. Absent = off. Never set on an agent.
+   * The person turned their own agent on the server on (2026-12-24, spec §8
+   * Your Rowboat on the server; the one switch for all of it since
+   * 2026-12-25): their notes-to-self space is their Home, where the agent
+   * hears everything they type and where they connect their own apps for it,
+   * and `@rowboat` asks it in any space they are in. Their own switch, off
+   * unless they turn it on. Absent = off. Never set on an agent.
    */
   home: z.boolean().optional(),
+  /**
+   * The person's own agent looks without being asked (2026-12-25; part of
+   * `home` on 2026-12-24): a quarter of an hour after something is said in
+   * one of their spaces it reads what is new and tells them in their Home
+   * what waits on them. Their own switch, on only while `home` is, off
+   * unless they turn it on. Absent = off. Never set on an agent.
+   */
+  proactive: z.boolean().optional(),
   /**
    * An agent's instructions from its owner (2026-10-29, agent personalities):
    * how it should behave, in its owner's words, which its connector gives the

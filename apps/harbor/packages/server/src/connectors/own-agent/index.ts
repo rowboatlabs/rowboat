@@ -1,4 +1,4 @@
-import type { Invocation, Member, Message, ServerFrame, Space } from '@rowboat/spaces-protocol';
+import type { Invocation, Member, Message, ServerFrame, Space, SpaceConnection } from '@rowboat/spaces-protocol';
 import { monotonicFactory } from 'ulid';
 import type { BillingAccounts } from '../../billing.js';
 import type { OwnAgentRunner } from '../../core/invocations.js';
@@ -6,7 +6,7 @@ import type { ActorCtx } from '../../core/kernel.js';
 import { HarborError } from '../../errors.js';
 import { assertSealingConfigured, seal, unseal } from '../../sealing.js';
 import type { HarborService } from '../../service.js';
-import type { Store } from '../../store.js';
+import { directKeyFor, type Store } from '../../store.js';
 import { ownKeyModels, type SpaceAgentModels, type WebSearchRequest } from '../space-agent/models.js';
 import { requestMessage } from '../space-agent/prompt.js';
 import { spaceAgentTools } from '../space-agent/tools.js';
@@ -189,7 +189,7 @@ export class OwnAgents implements OwnAgentRunner {
       store,
       spaceId,
       agentId: person.id,
-      systemPrompt: ownAgentPrompt({ person, space, orgName: service.org.name, members, webSearch: search !== undefined, ...(askedBy ? { askedBy } : {}), ...(home ? { home } : {}) }),
+      systemPrompt: ownAgentPrompt({ person, space, orgName: service.org.name, members, webSearch: search !== undefined, ...(askedBy ? { askedBy } : {}), ...(home ? { home } : {}), ...(await this.ownApps(ctx, person)) }),
       model: { descriptor: own?.descriptor ?? this.deps.models.descriptor, registry: own?.registry ?? this.deps.models.registry(credential) },
       tools: (repo) => spaceAgentTools({
         env: { agent: person, ctx, service, orgUrl: this.deps.orgUrl() },
@@ -237,8 +237,8 @@ export class OwnAgents implements OwnAgentRunner {
     if (this.stopped) return { status: 'cancelled' };
     const { store, service } = this.deps;
     const person = await store.getMember(memberId);
-    // Its person turned Home off, or left: what was said is not kept for a later look.
-    if (!person || person.kind !== 'human' || !person.home || person.removedAt || person.deactivatedAt) return { status: 'nothing' };
+    // Its person turned their agent off, or its looking (2026-12-25: its own switch, `proactive`), or left: what was said is not kept for a later look.
+    if (!person || person.kind !== 'human' || !person.home || !person.proactive || person.removedAt || person.deactivatedAt) return { status: 'nothing' };
     const ctx: ActorCtx = { memberId, ownAgent: true };
     // Home is their notes to self, made now if they never opened it.
     const home = (await service.openDirect(ctx, memberId)).space;
@@ -270,7 +270,7 @@ export class OwnAgents implements OwnAgentRunner {
         store,
         spaceId: home.id,
         agentId: person.id,
-        systemPrompt: ownAgentPrompt({ person, space: home, orgName: service.org.name, members: [person], webSearch: search !== undefined, home: true }),
+        systemPrompt: ownAgentPrompt({ person, space: home, orgName: service.org.name, members: [person], webSearch: search !== undefined, home: true, ...(await this.ownApps(ctx, person)) }),
         model: { descriptor: own?.descriptor ?? this.deps.models.descriptor, registry: own?.registry ?? this.deps.models.registry(credential) },
         tools: (repo) => spaceAgentTools({
           env: { agent: person, ctx, service, orgUrl: this.deps.orgUrl() },
@@ -372,6 +372,15 @@ export class OwnAgents implements OwnAgentRunner {
   private log(message: string, detail?: unknown): void {
     if (detail === undefined) console.log('[harbor] own agents:', message);
     else console.log('[harbor] own agents:', message, detail);
+  }
+
+  /** The apps its person connected in their Home (2026-12-25), for the prompt; nothing when they have no Home or connected none. */
+  private async ownApps(ctx: ActorCtx, person: Member): Promise<{ ownApps?: { homeId: string; connections: SpaceConnection[] } }> {
+    if (!person.home) return {};
+    const home = await this.deps.store.getDirectSpace(directKeyFor([person.id]));
+    if (!home) return {};
+    const connections = await this.quietly(async () => (await this.deps.service.listSpaceConnections(ctx, home.id)).connections, []);
+    return connections.length > 0 ? { ownApps: { homeId: home.id, connections } } : {};
   }
 
   private async quietly<T>(fn: () => Promise<T>, fallback: T): Promise<T> {

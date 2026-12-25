@@ -142,6 +142,27 @@ describe('in Home', () => {
 });
 
 describe('the look', () => {
+  const setLook = (client: ReturnType<typeof restClient>, on: boolean) => client.put('/v1/me/own-agent', { proactive: on });
+
+  it('is its own switch, off with the agent on: nothing said makes a look due until its person turns it on (2026-12-25)', async () => {
+    const before = models.requests.length;
+    expect(((await ramnique().get('/v1/me')).body as { member: Member }).member).toMatchObject({ home: true });
+    expect(((await ramnique().get('/v1/me')).body as { member: Member }).member.proactive).toBeUndefined();
+    await post(gagan(), engineering.id, 'standup moved to ten');
+    await quiet();
+    expect(await harbor.store.getLook('ramnique')).toBeUndefined();
+    expect(models.requests.length).toBe(before);
+    // It is part of the agent being on: Harsh, whose agent is off, is told to turn that on first.
+    const refused = await setLook(harsh(), true);
+    expect(refused.status).toBe(400);
+    expect((refused.body as { message: string }).message).toContain('turn on your Rowboat first');
+    const on = await setLook(ramnique(), true);
+    expect(on.status).toBe(200);
+    expect(on.body).toMatchObject({ member: { id: 'ramnique', home: true, proactive: true } });
+    // What was said before it was on is not owed a look.
+    expect(await harbor.store.getLook('ramnique')).toBeUndefined();
+  });
+
   it('a while after something is said in its person’s spaces, it is handed what is new across them and reports in Home', async () => {
     const before = models.requests.length;
     models.script = [
@@ -193,20 +214,34 @@ describe('the look', () => {
     expect((await reports()).length).toBe(reported);
   });
 
-  it('is owed to no one for what only they said, and to nobody without a Home', async () => {
+  it('is owed to no one for what only they said, and to nobody who has not turned it on', async () => {
     const before = models.requests.length;
     await post(ramnique(), engineering.id, 'a note from me alone');
     await quiet();
     expect((await harbor.store.getLook('ramnique'))?.dueAt).toBeUndefined();
-    // Gagan read all of the above and has no Home.
+    // Gagan read all of the above and has not turned their agent on.
     expect(await harbor.store.getLook('gagan')).toBeUndefined();
     expect(models.requests.length).toBe(before);
   });
 
-  it('stops when Home is turned off', async () => {
+  it('stops when it is turned off, with the agent left on', async () => {
     const before = models.requests.length;
-    expect((await setHome(ramnique(), false)).body).toMatchObject({ member: { id: 'ramnique' } });
-    expect(((await ramnique().get('/v1/me')).body as { member: Member }).member.home).toBeUndefined();
+    const off = await setLook(ramnique(), false);
+    expect(off.body).toMatchObject({ member: { id: 'ramnique', home: true } });
+    expect((off.body as { member: Member }).member.proactive).toBeUndefined();
+    await post(gagan(), engineering.id, `${at('ramnique', 'Ramnique')} and another`);
+    await quiet();
+    expect((await harbor.store.getLook('ramnique'))?.dueAt).toBeUndefined();
+    expect(models.requests.length).toBe(before);
+    expect((await setLook(ramnique(), true)).body).toMatchObject({ member: { proactive: true } });
+  });
+
+  it('stops when the agent is turned off, which turns it off too', async () => {
+    const before = models.requests.length;
+    const off = await setHome(ramnique(), false);
+    expect(off.body).toMatchObject({ member: { id: 'ramnique' } });
+    expect((off.body as { member: Member }).member.home).toBeUndefined();
+    expect((off.body as { member: Member }).member.proactive).toBeUndefined();
     await post(gagan(), engineering.id, `${at('ramnique', 'Ramnique')} one more thing`);
     const note = await post(ramnique(), home.id, 'back to plain notes');
     await quiet();

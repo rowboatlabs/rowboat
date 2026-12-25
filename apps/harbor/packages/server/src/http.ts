@@ -908,6 +908,7 @@ export function buildHttpApp(deps: {
     const q = parseWith(routes.listConnectionApps.query, {
       ...(c.req.query('search') !== undefined ? { search: c.req.query('search') } : {}),
       ...(c.req.query('limit') !== undefined ? { limit: c.req.query('limit') } : {}),
+      ...(c.req.query('spaceId') !== undefined ? { spaceId: c.req.query('spaceId') } : {}),
     });
     return reply(c, routes.listConnectionApps.response, await service.listConnectionApps(actor(c), q));
   });

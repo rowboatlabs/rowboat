@@ -571,10 +571,12 @@ export interface Store {
   setMemberGuest(memberId: string, guest: boolean): Promise<void>;
   /** A person's switch for their own agent on the server (2026-12-24): whether it answers a message that mentions them. */
   setMemberAnswersMentions(memberId: string, on: boolean): Promise<void>;
-  /** A person's Home switch (2026-12-24). */
+  /** A person's switch for their own agent on the server as a whole (2026-12-24 as Home; the one switch since 2026-12-25). */
   setMemberHome(memberId: string, on: boolean): Promise<void>;
+  /** A person's switch for their agent looking at their spaces unasked (2026-12-25). */
+  setMemberProactive(memberId: string, on: boolean): Promise<void>;
   // People's own agents' looks across their spaces (2026-12-24, connectors/own-agent/looks.ts): one row per person.
-  /** Something was said in a space: every person in it with a Home, but the author, is owed a look at `dueAt`, unless one is already owed. */
+  /** Something was said in a space: every person in it whose agent looks unasked (`proactive`), but the author, is owed a look at `dueAt`, unless one is already owed. */
   noteLookActivity(input: { spaceId: string; authorId: string; dueAt: string; sinceAt: string; at: string }): Promise<void>;
   listDueLooks(now: string, lockedBefore: string, limit: number): Promise<Array<{ memberId: string; dueAt: string }>>;
   /** Take a due look in one statement: clears `due_at`, sets the lock, answers the time it has read up to. Undefined when another worker took it. */

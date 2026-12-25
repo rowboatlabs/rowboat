@@ -29,7 +29,7 @@ import type { UpdateWriter } from '../connections/writer.js';
 import { HarborError } from '../errors.js';
 import { TOPIC_MIN } from '../graph/questions.js';
 import type { JevApi } from '../jev.js';
-import { canManageConnections, canOpenConnectionBrowser, canUseConnectionTool, enforce } from '../policy.js';
+import { canManageConnections, canOpenConnectionBrowser, canUseConnectionTool, enforce, isOwnSpace } from '../policy.js';
 import type { StoredConnection, StoredConnectionCall, StoredConnectionEvent, StoredConnectionTrigger } from '../store.js';
 import { approvalCardBody } from './approval-card.js';
 import type { Feed } from './feed.js';
@@ -100,6 +100,8 @@ const BROWSER_REQUEST_LOGIN = 'ROWBOAT_BROWSER_REQUEST_LOGIN';
  */
 const MAIL_APP = 'rowboat_mail';
 const MAIL_RECEIVED = 'ROWBOAT_MAIL_RECEIVED';
+/** What Rowboat serves a space itself. A channel's, not a person's Home's (2026-12-25): Home takes the person's own accounts. */
+const ROWBOAT_APPS = new Set([BROWSER_APP, MACHINE_APP, MAIL_APP]);
 /** What the org's inbox is named for: the first label of its host ("acme" of acme.spaces.example.com), else its name. */
 const orgMailbox = (org: { name: string; address: string }) => {
   const host = org.address.split(':')[0]!;
@@ -191,11 +193,15 @@ export class Connections {
    * most of the catalogue, so it answers the first few and says when more
    * matched.
    */
-  async apps(ctx: ActorCtx, opts: { search?: string; limit?: number } = {}): Promise<{ apps: ConnectionApp[]; available: boolean; truncated?: boolean }> {
+  async apps(ctx: ActorCtx, opts: { search?: string; limit?: number; spaceId?: string } = {}): Promise<{ apps: ConnectionApp[]; available: boolean; truncated?: boolean }> {
     await this.k.requireOrgMember(ctx);
+    // Asked for one space (2026-12-25): what that space can connect, which for a person's Home leaves out what Rowboat serves a channel (create).
+    const own = opts.spaceId !== undefined && (await this.k.requireMember(ctx, opts.spaceId)).kind === 'direct';
     if (!this.deps) return { apps: [], available: false };
     const needle = opts.search?.trim().toLowerCase() ?? '';
-    const found = [...(await this.allApps()).values()].filter((app) => app.managedAuth && (!needle || app.slug.toLowerCase().includes(needle) || app.name.toLowerCase().includes(needle)));
+    const found = [...(await this.allApps()).values()].filter(
+      (app) => app.managedAuth && !(own && ROWBOAT_APPS.has(app.slug)) && (!needle || app.slug.toLowerCase().includes(needle) || app.name.toLowerCase().includes(needle)),
+    );
     const limit = opts.limit ?? APPS_LISTED;
     return { apps: found.slice(0, limit).map(appOf), available: true, ...(found.length > limit ? { truncated: true } : {}) };
   }
@@ -273,6 +279,9 @@ export class Connections {
     const deps = this.requireDeps();
     this.k.guardWrite();
     const app = await this.connectableApp(input.app);
+    // A person's Home takes their own accounts (2026-12-25). What Rowboat serves a space itself is a channel's
+    // for now: its address is named for the space, and its browser and machine change things without a card.
+    if (space.kind === 'direct' && ROWBOAT_APPS.has(app.slug)) throw new HarborError('invalid_request', `${app.name} is connected to a channel, not to your Home`);
     const customer = deps.billing.accountFor(await this.k.store.listIdentitiesOf(ctx.memberId));
     if (!customer) throw new HarborError('invalid_request', 'A connection bills to the Rowboat account of whoever connects it, and you have none here');
     const name = input.name?.trim() || app.name;
@@ -662,7 +671,7 @@ export class Connections {
   }
 
   async call(ctx: ActorCtx, spaceId: string, connectionId: string, input: CallInput): Promise<CallResult> {
-    const { connection, deps } = await this.usable(ctx, spaceId, connectionId);
+    const { connection, deps, space } = await this.usable(ctx, spaceId, connectionId);
     if (input.approvalId !== undefined) return this.decided(ctx, connection, input.approvalId);
     if (!input.tool) throw new HarborError('invalid_request', 'name the tool to run');
     enforce(canUseConnectionTool(connection.agentAccess, undefined, connection.name));
@@ -672,10 +681,24 @@ export class Connections {
     const args = input.arguments ?? {};
     if (JSON.stringify(args).length > CONNECTION_CALL_ARGUMENTS_MAX) throw new HarborError('payload_too_large', `a call's arguments are limited to ${CONNECTION_CALL_ARGUMENTS_MAX} bytes`);
     this.k.guardWrite();
+    // Who may ask for a change: an agent on its own key, and (2026-12-25, spec §8 Your Rowboat on the server) a
+    // person's own agent on the server through an app its person connected in their Home. In a channel it reads
+    // the space's apps as its person can and changes nothing through them, as before.
+    const ownApp = ctx.ownAgent === true && isOwnSpace(space, ctx.memberId);
+    const asAgent = ctx.agent === true || ownApp;
     // The turn the caller is working on in the thread it names: whose request this is, and where a card goes.
+    // An own agent's turns carry its person's member id, so `ownAgent` tells them from that person's own calls.
     const turn = input.threadRootId
-      ? (await this.k.store.listSpaceInvocations(spaceId, input.threadRootId, 50)).find((i) => i.agentId === ctx.memberId && (i.state === 'working' || i.state === 'waiting'))
+      ? (await this.k.store.listSpaceInvocations(spaceId, input.threadRootId, 50)).find(
+          (i) => i.agentId === ctx.memberId && (i.ownAgent === true) === (ctx.ownAgent === true) && (i.state === 'working' || i.state === 'waiting'),
+        )
       : undefined;
+    // So a change through a person's own app is asked for in their Home, by them: a turn someone else's mention
+    // started is in another space, has no turn here, and so reads the app and changes nothing in it. Said to the
+    // agent in words it can pass on, since the general refusal below reads as a missing argument.
+    if (ownApp && !tool.readOnly && !turn) {
+      throw new HarborError('invalid_request', `${tool.name} changes ${connection.app.name}, which your person connected in their Home: a change there is asked for in their Home. Say what you would do, and that they can ask you for it there.`);
+    }
     const record: StoredConnectionCall = {
       id: this.k.ulid(),
       connectionId: connection.id,
@@ -694,11 +717,11 @@ export class Connections {
     // The browser asking someone to sign in (2026-12-07): a read (it only brings the tab to the front), but it posts a card in
     // the agent's thread, so like a change it comes from an agent's turn there.
     const login = connection.app.slug === BROWSER_APP && tool.slug === BROWSER_REQUEST_LOGIN;
-    if (login && (!ctx.agent || !input.threadRootId || !turn)) {
+    if (login && (!asAgent || !input.threadRootId || !turn)) {
       throw new HarborError('invalid_request', 'ask for a sign-in from the thread you are working in: pass its threadRootId');
     }
     if (unasked) {
-      if (!ctx.agent) throw new HarborError('forbidden', `${tool.name} changes ${connection.app.name}: an agent asks for it, from the thread it is working in`);
+      if (!asAgent) throw new HarborError('forbidden', `${tool.name} changes ${connection.app.name}: an agent asks for it, from the thread it is working in`);
       if (!input.threadRootId || !input.reason?.trim() || !turn) throw new HarborError('invalid_request', `${tool.name} changes ${connection.app.name}: pass the threadRootId you are working in and a reason`);
     }
     if (tool.readOnly || unasked) {
@@ -717,11 +740,13 @@ export class Connections {
     }
     // A write. The card is the agent's own message on its own turn, as a super agent's request is (super-agents.ts),
     // so only an agent that is working in the thread can ask: a person's assistant has no turn to put a card on.
-    if (!ctx.agent) throw new HarborError('forbidden', `${tool.name} changes ${connection.app.name}: an agent asks for it, from the thread it is working in`);
+    if (!asAgent) throw new HarborError('forbidden', `${tool.name} changes ${connection.app.name}: an agent asks for it, from the thread it is working in`);
     const reason = input.reason?.trim();
     if (!input.threadRootId || !reason) throw new HarborError('invalid_request', `${tool.name} changes ${connection.app.name}, so it needs a person's OK: pass the threadRootId you are working in and a reason`);
     if (!turn) throw new HarborError('invalid_request', 'ask from the thread you are working in: pass its threadRootId');
     const agent = await this.k.store.getMember(ctx.memberId);
+    // A person's own agent is no member: the card names it as its posts do.
+    const asking = ctx.ownAgent && agent ? `${agent.displayName}'s Rowboat` : agent?.displayName ?? 'The agent';
     const action: ApprovalAction = { kind: 'connection_tool', connectionId: connection.id, connectionName: connection.name, appName: connection.app.name, tool: tool.slug, toolName: tool.name.slice(0, 200), arguments: args };
     const request: ApprovalRequest = {
       requestKey: `connection:${this.k.ulid()}`,
@@ -733,7 +758,7 @@ export class Connections {
     const { message } = await this.feed.postMessage(
       ctx,
       spaceId,
-      { body: approvalCardBody(agent?.displayName ?? 'The agent', request), threadRoot: turn.conversation.threadRootId, actingMode: 'direct' },
+      { body: approvalCardBody(asking, request), threadRoot: turn.conversation.threadRootId, actingMode: 'direct' },
       { approval: { invocationId: turn.id, request, action } },
     );
     const approval = message.approval!;
@@ -850,7 +875,9 @@ export class Connections {
       if (!connection || !space || space.archived || !approval.decidedBy) return;
       const by = (await this.k.store.getMember(approval.decidedBy))?.displayName ?? 'Someone';
       const { message } = await this.post(connection, clean(`${by} ${what}`), approval.conversation.threadRootId);
-      await this.invocations.resume(space, message, approval.agentId, approval.decidedBy);
+      // Whose agent asked: an agent member, or (2026-12-25) a person's own, which the approval names by its person.
+      const ownAgent = (await this.k.store.getInvocation(approval.invocationId))?.ownAgent === true;
+      await this.invocations.resume(space, message, approval.agentId, approval.decidedBy, ownAgent);
     } catch (err) {
       console.log('[harbor] connections: could not say what came of a request', { approvalId: approval.id, error: (err as Error).message });
     }
@@ -876,11 +903,11 @@ export class Connections {
   }
 
   /** The gate every use shares: a member of the space, a connection of it, on a server that connects apps. */
-  private async usable(ctx: ActorCtx, spaceId: string, connectionId: string): Promise<{ connection: StoredConnection; deps: ConnectionsDeps }> {
-    await this.k.requireMember(ctx, spaceId);
+  private async usable(ctx: ActorCtx, spaceId: string, connectionId: string): Promise<{ connection: StoredConnection; deps: ConnectionsDeps; space: Space }> {
+    const space = await this.k.requireMember(ctx, spaceId);
     const connection = await this.k.store.getConnection(connectionId);
     if (!connection || connection.spaceId !== spaceId) throw new HarborError('not_found', 'no such connection in this space');
-    return { connection, deps: this.requireDeps() };
+    return { connection, deps: this.requireDeps(), space };
   }
 
   /** One of the connection's own app's actions: another app's is not found, so a Linear connection never runs a Gmail tool. */

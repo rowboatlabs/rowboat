@@ -288,7 +288,7 @@ async function dispatch(
     case 'list_connections':
       return service.listSpaceConnections(ctx, (args as { spaceId: string }).spaceId);
     case 'list_connection_apps':
-      return service.listConnectionApps(ctx, args as { search?: string; limit?: number });
+      return service.listConnectionApps(ctx, args as { search?: string; limit?: number; spaceId?: string });
     case 'list_connection_tools': {
       const { spaceId, connectionId, ...opts } = args as { spaceId: string; connectionId: string; search?: string; limit?: number };
       return { tools: await service.listConnectionTools(ctx, spaceId, connectionId, opts) };

@@ -189,15 +189,27 @@ export function canSetSpaceAgent(actor: Member | undefined, space: Space, enable
   return null;
 }
 
+/** A person's notes to self: the direct space they alone are in, which is their Home once they turn their own agent on (2026-12-24). */
+export const isOwnSpace = (space: Space, memberId: string): boolean => space.kind === 'direct' && space.participants?.length === 1 && space.participants[0] === memberId;
+
 /**
  * A space's connections are an org admin's to change (spec §8 Space
  * connections, 2026-11-28): connecting an app shows the whole space what the
  * connecting person's account can see there, and may send its events to Jev,
  * so it is the space's call, as its graph is. A DM has no admin, so it has
- * no connections. Any member of the space reads the list.
+ * no connections; but a person's Home is theirs alone (2026-12-25, spec §8
+ * Your Rowboat on the server, Arjun: Home is where a person connects their
+ * own tools), so they connect their own apps there, admin or not, while
+ * their agent is on (`Member.home`): nobody else is in it to be shown
+ * anything. Any member of the space reads the list.
  */
 export function canManageConnections(actor: Member | undefined, space: Space): Decision {
-  if (space.kind === 'direct') return { code: 'invalid_request', message: 'a direct message has no connections' };
+  if (space.kind === 'direct') {
+    if (actor?.kind === 'human' && isOwnSpace(space, actor.id)) {
+      return actor.home ? null : { code: 'invalid_request', message: 'turn on your Rowboat to connect apps in your Home' };
+    }
+    return { code: 'invalid_request', message: 'a direct message has no connections' };
+  }
   if (actor?.role === 'admin') return null;
   return { code: 'forbidden', message: 'only an org admin can change a space’s connections' };
 }
@@ -833,8 +845,9 @@ export function canSetOwnAgent(ctx: { agent?: boolean; ownAgent?: boolean }, act
  * it, for now, but a person acting directly. An agent, or a person's Rowboat
  * assistant acting for them, may not: an approval is a person's OK.
  */
-export function canDecideApproval(ctx: { agent?: boolean }, actingMode: string): Decision {
-  if (ctx.agent || actingMode !== 'direct') return { code: 'forbidden', message: 'only a person, acting directly, can decide an approval' };
+export function canDecideApproval(ctx: { agent?: boolean; ownAgent?: boolean }, actingMode: string): Decision {
+  // A person's own agent on the server (2026-12-25) is no person either: it asks its person on a card and never answers one.
+  if (ctx.agent || ctx.ownAgent || actingMode !== 'direct') return { code: 'forbidden', message: 'only a person, acting directly, can decide an approval' };
   return null;
 }
 

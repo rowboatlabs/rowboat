@@ -2318,6 +2318,23 @@ export const MIGRATIONS: Migration[] = [
       `create index own_agent_looks_due on own_agent_looks (org_id, due_at) where due_at is not null`,
     ],
   },
+  {
+    // The look is its own switch (2026-12-25, spec §8 Your Rowboat on the server): `home` now turns a person's agent
+    // on as a whole, and whether it looks at their spaces unasked is `proactive` (Member.proactive), off for everyone.
+    // A look owed from before is taken and finds the switch off (OwnAgents.look).
+    id: '099-own-agent-proactive',
+    statements: [
+      `alter table members add column proactive boolean not null default false`,
+      `alter table members add constraint members_proactive_check check (not proactive or kind = 'human')`,
+    ],
+  },
+  {
+    // Answering mentions needs the agent on (2026-12-25): `answers_mentions` is on only while `home` is, which
+    // setOwnAgent keeps from here on. A person who turned it on before the one switch has it off until they turn
+    // their Rowboat on, so nothing answers for them behind a switch that reads off.
+    id: '100-own-agent-answers-need-home',
+    statements: [`update members set answers_mentions = false where answers_mentions and not home`],
+  },
 ];
 
 /**

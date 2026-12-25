@@ -5,6 +5,7 @@ import type { spaces } from '@x/shared'
 vi.mock('@/components/kit/toast', () => import('@/test/toast'))
 
 import { SpaceConnectionsPanel } from './space-connections'
+import { HomeAppsDialog } from './home-apps'
 
 // Space settings → Connections (spec §8 Space connections, 2026-11-28) against
 // a stand-in for Harbor's routes: what the panel says in each state a space
@@ -673,5 +674,47 @@ describe('agent activity', () => {
         refusals['spaces:listConnectionCalls'] = 'only an org admin can change a space’s connections'
         await open()
         expect(await screen.findByText('only an org admin can change a space’s connections')).toBeInTheDocument()
+    })
+})
+
+// A person's own apps, in their Home (harbor spec §8 Your Rowboat on the
+// server, 2026-12-25): the same panel from Home's menu, worded for their own
+// accounts and their own agent.
+describe('in a person’s Home (2026-12-25)', () => {
+    const home = { ...space, id: 'H1', name: 'Direct message', kind: 'direct', participants: ['arjun'] } as spaces.Space
+    const showHome = () => render(<HomeAppsDialog org={{ id: orgId }} space={home} names={names} onClose={() => {}} />)
+
+    it('is “Your apps”: empty it says so, and the picker asks for what Home can connect', async () => {
+        showHome()
+        expect(await screen.findByRole('heading', { name: 'Your apps' })).toBeInTheDocument()
+        expect(screen.getByText(/Connect your own accounts, like your email or calendar\./)).toBeInTheDocument()
+        expect(await screen.findByText('No apps are connected yet')).toBeInTheDocument()
+        expect(screen.queryByText('No apps are connected to this space')).not.toBeInTheDocument()
+
+        fireEvent.click(screen.getByRole('button', { name: 'Connect an app' }))
+        const dialog = await screen.findByRole('dialog', { name: 'Connect an app' })
+        expect(within(dialog).getByText('Choose an app of your own to connect to your Home.')).toBeInTheDocument()
+        // Harbor leaves out what Rowboat serves a channel when asked for Home's list.
+        await waitFor(() => expect(sent('spaces:listConnectionApps')).toContainEqual({ orgId, spaceId: 'H1' }))
+        fireEvent.click(await within(dialog).findByRole('button', { name: /Linear/ }))
+        expect(await screen.findByText('Your Rowboat can use it, and the updates you choose are posted in Home.')).toBeInTheDocument()
+        fireEvent.click(screen.getByRole('button', { name: 'Connect' }))
+        await waitFor(() => expect(sent('spaces:createSpaceConnection')).toEqual([{ orgId, spaceId: 'H1', app: 'linear', name: 'Linear' }]))
+    })
+
+    it('says what their own agent may do with each app, and where a change is made', async () => {
+        server.connections = [connection({ spaceId: 'H1', agentAccess: 'write' })]
+        showHome()
+        const listed = await row('Linear – Eng')
+        expect(await within(listed).findByText(/Your Rowboat can read it and, with your OK, change it/)).toBeInTheDocument()
+        expect(within(listed).queryByText(/Agents can/)).not.toBeInTheDocument()
+        fireEvent.click(within(listed).getByRole('button', { name: 'Edit' }))
+        const editor = await screen.findByRole('form', { name: 'Edit Linear – Eng' })
+        const group = within(editor).getByRole('radiogroup', { name: 'Your Rowboat' })
+        // Reading reaches wherever the agent is asked, a mention of them included: said plainly, since it is held by instructions.
+        expect(within(group).getByText('Your Rowboat can look things up in Linear wherever it is asked, also when it answers a mention of you. It is told to use its discretion with your privacy in mind. It changes nothing.')).toBeInTheDocument()
+        expect(within(group).getByText('It reads Linear the same way. A change is made only when you ask for it in Home, and waits there on a card until you allow it.')).toBeInTheDocument()
+        expect(within(editor).getByText('Each change waits on a card in Home until you allow it.')).toBeInTheDocument()
+        expect(within(editor).getByText(/Each use is billed to your Rowboat account\./)).toBeInTheDocument()
     })
 })

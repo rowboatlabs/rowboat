@@ -136,7 +136,7 @@ export function harborChannelHandlers({ getClient, getLive, subscriptions, emit,
 
     // Space connections (spec §8 Space connections, 2026-11-28): one Harbor call each, so the desktop and the web app serve them alike.
     'spaces:listConnectionApps': async (args) =>
-      getClient(args.orgId).listConnectionApps({ ...(args.search !== undefined ? { search: args.search } : {}), ...(args.limit !== undefined ? { limit: args.limit } : {}) }),
+      getClient(args.orgId).listConnectionApps({ ...(args.search !== undefined ? { search: args.search } : {}), ...(args.limit !== undefined ? { limit: args.limit } : {}), ...(args.spaceId !== undefined ? { spaceId: args.spaceId } : {}) }),
     'spaces:listConnectionTriggers': async (args) => ({ triggers: await getClient(args.orgId).listConnectionTriggers(args.app) }),
     'spaces:listSpaceConnections': async (args) => getClient(args.orgId).listSpaceConnections(args.spaceId),
     'spaces:createSpaceConnection': async (args) =>

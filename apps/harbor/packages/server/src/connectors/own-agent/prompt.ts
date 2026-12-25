@@ -1,4 +1,4 @@
-import { isConnectionMember, mentionToken, messageUrl, relabelMentions, type Member, type Message, type Space } from '@rowboat/spaces-protocol';
+import { isConnectionMember, mentionToken, messageUrl, relabelMentions, type Member, type Message, type Space, type SpaceConnection } from '@rowboat/spaces-protocol';
 
 // What a person's own agent is told (spec §8 Your Rowboat on the server,
 // 2026-12-24). The system prompt is whose agent it is, that everything it
@@ -22,6 +22,13 @@ import { isConnectionMember, mentionToken, messageUrl, relabelMentions, type Mem
 // here narrows that (Arjun: "it should see everything, that is the whole
 // point"). What keeps one space's talk out of another is that its person is
 // the one asking, in front of the people the answer is for.
+//
+// Its person's own apps (2026-12-25, Arjun: Home is where a person connects
+// their tools, their email and the like): the accounts they connected in
+// their Home are named in every turn, wherever it is asked, with how to use
+// them. A change through one is asked for in Home alone, which Harbor holds
+// to (core/connections.ts `call`); what it may say of what it reads there is
+// left to the same discretion as the rest, in words and not a wall.
 
 export function ownAgentPrompt(input: {
   person: Member;
@@ -32,8 +39,10 @@ export function ownAgentPrompt(input: {
   webSearch?: boolean;
   /** Who mentioned the person, when their mention started this turn and the person did not ask. */
   askedBy?: Member;
-  /** The space is the person's Home (2026-12-24): their notes to self, with Home turned on. */
+  /** The space is the person's Home (2026-12-24): their notes to self, with their agent turned on. */
   home?: boolean;
+  /** The apps the person connected in their Home (2026-12-25), and that space's id: theirs, so its to use wherever it is asked. */
+  ownApps?: { homeId: string; connections: SpaceConnection[] };
 }): string {
   const { person, space, askedBy } = input;
   const token = (m: Member) => mentionToken({ kind: 'member', id: m.id, label: m.displayName });
@@ -69,6 +78,7 @@ export function ownAgentPrompt(input: {
           '',
         ]
       : []),
+    ...ownAppsLines(input),
     'How you work:',
     '- Use post_message in this thread for every reply, including your final answer. Ordinary assistant text stays in this session. Keep it short enough to read in a chat; Markdown renders.',
     `- Write as ${person.displayName}'s assistant, in your own voice: never as if they had typed it themselves, and never promise something on their behalf that they did not ask you to.`,
@@ -85,6 +95,29 @@ export function ownAgentPrompt(input: {
     `People here: ${[person, ...people].map((m) => `${token(m)}${m.id === person.id ? ' (your person)' : ''}${m.role === 'admin' ? ' (admin)' : ''}${m.title ? `, ${m.title}` : ''}`).join('; ')}.`,
     `Agents here: ${agents.map((m) => `${token(m)}${m.agentKind ? ` (${m.agentKind}${m.personal ? ', personal' : ''})` : ''}`).join('; ') || 'none'}.`,
   ].join('\n');
+}
+
+/** What it is told of its person's own apps: which, how to use them, where a change is asked for, and that what is in them is private. */
+function ownAppsLines(input: { person: Member; askedBy?: Member; home?: boolean; ownApps?: { homeId: string; connections: SpaceConnection[] } }): string[] {
+  const usable = (input.ownApps?.connections ?? []).filter((c) => c.status === 'active' && c.agentAccess !== 'off');
+  if (!input.ownApps || usable.length === 0) return [];
+  const name = input.person.displayName;
+  const can = (c: SpaceConnection) => (c.agentAccess === 'read' ? 'you can read it' : c.askBeforeChanges === false ? 'you can read it, and change it when asked in their Home' : 'you can read it, and ask to change it in their Home');
+  return [
+    `${name}'s own apps, which they connected in their Home (space id ${input.ownApps.homeId}): ${usable.map((c) => `${c.name} (${c.app.name}, connection id ${c.id}; ${can(c)})`).join('; ')}.`,
+    `- They are ${name}'s own accounts, for you to use for them: list_connection_tools, then call_connection_tool, with their Home's space id and the connection's id. Reading runs at once, from any space.`,
+    input.home
+      ? `- A change (sending, creating, editing, deleting) is asked for here in their Home: call it with this thread's threadRootId and a reason. It posts a card for ${name}'s OK unless they set that app not to ask; when it answers pending, say you asked and end your turn.`
+      : `- A change (sending, creating, editing, deleting) is made only when ${name} asks you in their Home, and is refused from here. Say what you would do, and that they can ask you for it there.`,
+    `- What is in these accounts is ${name}'s alone: nobody else here can read it. Use your discretion, with their privacy in mind. ${
+      input.askedBy
+        ? `Bring into this thread only what plainly answers the question and what ${name} would be content to have said here; when you are unsure, leave it out and say that part is theirs to answer.`
+        : input.home
+        ? 'Here only they read it.'
+        : 'Bring into this space only what they asked you for.'
+    }`,
+    '',
+  ];
 }
 
 /** How much of one message a look is handed, and how many messages. */

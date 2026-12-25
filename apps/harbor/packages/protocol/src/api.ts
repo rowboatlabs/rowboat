@@ -331,9 +331,11 @@ export const routes = {
   /**
    * Who the caller is. `serverRowboat` (2026-12-24, spec §8 Your Rowboat on
    * the server) is true where this server runs a person's own agent, so a
-   * client offers its address (`[@rowboat](#rowboat-server)`) only where
-   * posting it starts a turn. Absent on a server that has no model for it,
-   * and for an agent member, which has no agent of its own.
+   * client offers its switch only there, and its address
+   * (`[@rowboat](#rowboat-server)`) only where posting it starts a turn:
+   * since 2026-12-25, once the person turned it on (`member.home`). Absent on
+   * a server that has no model for it, and for an agent member, which has no
+   * agent of its own.
    */
   me: {
     method: 'GET',
@@ -353,16 +355,20 @@ export const routes = {
   },
   /**
    * Your switches for your own agent on the server (2026-12-24, spec §8 Your
-   * Rowboat on the server): whether it answers when someone mentions you, and
-   * whether you have a Home. Yours alone to set, and a person's own decision:
-   * no tool, and an agent is refused. Refused where the server runs no such
-   * agent (`me` without `serverRowboat`). A switch left out is left alone;
-   * unchanged is a no-op.
+   * Rowboat on the server; one switch over the others since 2026-12-25).
+   * `home` turns it on: your Home, `@rowboat`, and connecting your own apps.
+   * `answersMentions` (it answers when someone mentions you) and `proactive`
+   * (it looks at your spaces unasked) are on only while `home` is: turning
+   * either on with `home` off is refused, and turning `home` off turns both
+   * off, and is refused while an app is connected in your Home. Yours alone
+   * to set, and a person's own decision: no tool, and an agent is refused.
+   * Refused where the server runs no such agent (`me` without
+   * `serverRowboat`). A switch left out is left alone; unchanged is a no-op.
    */
   setOwnAgent: {
     method: 'PUT',
     path: '/v1/me/own-agent',
-    request: z.object({ answersMentions: z.boolean().optional(), home: z.boolean().optional() }),
+    request: z.object({ answersMentions: z.boolean().optional(), home: z.boolean().optional(), proactive: z.boolean().optional() }),
     response: z.object({ member: Member }),
   },
   // --- profile images (2026-10-02) -------------------------------------------
@@ -676,12 +682,16 @@ export const routes = {
   /**
    * The apps a space can connect (spec §8 Space connections, 2026-11-28):
    * any org member. `available` is false on a server without the control
-   * plane, where the list is empty and no space can connect anything.
+   * plane, where the list is empty and no space can connect anything. With
+   * `spaceId` (2026-12-25), a space the caller is in, the list is what that
+   * space can connect: a person's Home takes their own accounts, so what
+   * Rowboat serves a channel itself (its browser, machine and email address)
+   * is left out there.
    */
   listConnectionApps: {
     method: 'GET',
     path: '/v1/connections/apps',
-    query: z.object({ search: z.string().max(100).optional(), limit: z.coerce.number().int().positive().max(200).optional() }),
+    query: z.object({ search: z.string().max(100).optional(), limit: z.coerce.number().int().positive().max(200).optional(), spaceId: SpaceId.optional() }),
     response: z.object({ apps: z.array(ConnectionApp), available: z.boolean(), /** More apps matched than were returned: narrow the search. */ truncated: z.boolean().optional() }),
   },
   /** The kinds of event one app can send, each with the config its setup needs: any org member. */

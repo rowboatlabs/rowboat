@@ -338,8 +338,8 @@ export class SpacesClient {
     return (await this.request('PUT', routes.updateMe.path, routes.updateMe.response, input)).member;
   }
 
-  /** What your own agent on the server does unasked: answers your mentions, keeps your Home (CONTRACT.md, Your Rowboat on the server, 2026-12-24). A switch left out stays as it is. */
-  async setOwnAgent(input: { answersMentions?: boolean; home?: boolean }): Promise<Member> {
+  /** Your own agent on the server: `home` turns it on, and with it on whether it answers your mentions and looks at your spaces unasked (CONTRACT.md, Your Rowboat on the server, 2026-12-24; The switches, 2026-12-25). A switch left out stays as it is. */
+  async setOwnAgent(input: { answersMentions?: boolean; home?: boolean; proactive?: boolean }): Promise<Member> {
     return (await this.request('PUT', routes.setOwnAgent.path, routes.setOwnAgent.response, input)).member;
   }
 
@@ -478,10 +478,11 @@ export class SpacesClient {
   // one method per route; what each means is api.ts's doc comment.
 
   /** The apps a space can connect (api.ts listConnectionApps). `available` false = this server connects none; `truncated` = more matched than came back (2026-12-01). */
-  async listConnectionApps(opts: { search?: string; limit?: number } = {}): Promise<{ apps: ConnectionApp[]; available: boolean; truncated?: boolean }> {
+  async listConnectionApps(opts: { search?: string; limit?: number; spaceId?: string } = {}): Promise<{ apps: ConnectionApp[]; available: boolean; truncated?: boolean }> {
     const qs = new URLSearchParams();
     if (opts.search) qs.set('search', opts.search);
     if (opts.limit !== undefined) qs.set('limit', String(opts.limit));
+    if (opts.spaceId) qs.set('spaceId', opts.spaceId);
     const query = qs.toString();
     const { truncated, ...listed } = await this.request('GET', `${routes.listConnectionApps.path}${query ? `?${query}` : ''}`, routes.listConnectionApps.response);
     return { ...listed, ...(truncated !== undefined ? { truncated } : {}) };

@@ -50,10 +50,13 @@ const files: Record<string, unknown[]> = {
 }
 // Whether this org runs people's own agents on its server (2026-12-24): `me` says so.
 let serverRowboat = false
+// Whether you turned yours on (2026-12-25): your member says so, on every roster.
+let rowboatOn = false
+const withSwitch = (members: ReturnType<typeof member>[]) => members.map((m) => (m.id === 'me' && rowboatOn ? { ...m, home: true } : m))
 const invoke = vi.fn(async (channel: string, args: { spaceId?: string }) => {
-    if (channel === 'spaces:getProfile') return { member: here[0], ...(serverRowboat ? { serverRowboat: true } : {}) }
-    if (channel === 'spaces:listMembers') return { members: here }
-    if (channel === 'spaces:listOrgMembers') return { members: org }
+    if (channel === 'spaces:getProfile') return { member: withSwitch(here)[0], ...(serverRowboat ? { serverRowboat: true } : {}) }
+    if (channel === 'spaces:listMembers') return { members: withSwitch(here) }
+    if (channel === 'spaces:listOrgMembers') return { members: withSwitch(org) }
     if (channel === 'spaces:listAssets') return { entries: files[args.spaceId ?? ''] ?? [] }
     throw new Error(`unexpected ${channel}`)
 })
@@ -66,6 +69,7 @@ beforeEach(() => {
 afterEach(() => {
     editor.destroy()
     serverRowboat = false
+    rowboatOn = false
     resetServerRowboat()
 })
 
@@ -159,8 +163,9 @@ describe('useMentionAutocomplete', () => {
         expect(composerMarkdown(editor)).toBe(`read [plan-brief.md](https://spaces.example.com/s/${DESIGN}/a/A-brief) `)
     })
 
-    it('an org that runs your agent on its server offers @rowboat ahead of the one on this computer, each said apart (2026-12-24)', async () => {
+    it('an org that runs your agent on its server offers @rowboat once you turned it on, ahead of the one on this computer, each said apart (2026-12-24)', async () => {
         serverRowboat = true
+        rowboatOn = true
         const { result } = await mountAndType('hey @')
         await waitFor(() => expect(result.current.candidates[0]?.id).toBe('rowboat-server'))
         expect(result.current.candidates.slice(0, 2)).toMatchObject([
@@ -170,6 +175,14 @@ describe('useMentionAutocomplete', () => {
         act(() => result.current.pick(result.current.candidates[0]!))
         // Its own token: Harbor starts the turn, and this computer's agent is not asked.
         expect(composerMarkdown(editor)).toBe('hey [@rowboat](#rowboat-server) ')
+    })
+
+    it('is not offered while yours is off, though the org runs it: the address would ask nothing (2026-12-25)', async () => {
+        serverRowboat = true
+        const { result } = await mountAndType('hey @')
+        await waitFor(() => expect(result.current.candidates.length).toBe(10))
+        expect(ids(result.current.candidates)).not.toContain('rowboat-server')
+        expect(result.current.candidates[0]).toMatchObject({ id: 'rowboat', hint: 'your agent — acts only when asked' })
     })
 
     it('an org that does not is never offered it, and the one here keeps its line', async () => {

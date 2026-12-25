@@ -25,6 +25,7 @@ import { FileColumn, TrashDialog, UploadFilesDialog } from '@/components/spaces/
 import { folderOf } from '@/lib/spaces-files-browse'
 import { GeneralStream } from '@/components/spaces/general-stream'
 import { ScheduledDialog } from '@/components/spaces/scheduled-dialog'
+import { HomeAppsDialog } from '@/components/spaces/home-apps'
 import { MANAGER_NAME, buildManagerBriefing, huddleKeyterms, huddleSpaceApps, huddleTeam, huddleWindowAgents } from '@/lib/huddle-briefing'
 import { loadSpaceConnections } from '@/hooks/use-space-connections'
 import { cleanKeyterms } from '@/lib/huddle-stt'
@@ -56,9 +57,9 @@ import { useNotifyToasts } from '@/hooks/use-notify-toasts'
 import { useConnectionAppsOf } from '@/hooks/use-space-connections'
 import { useSlackMirrorOf } from '@/hooks/use-slack'
 import { findSpace, refreshSpacesAccountState, refreshSpacesOrgs, useSpaceFeed, useSpaceLive, useSpaceNames, useSpacesAccountState, useSpacesOrgs, type OrgWithSpaces } from '@/hooks/use-spaces'
-import { messageLinkThread, onServer } from '@x/shared/dist/spaces.js'
+import { isConnectionMember, messageLinkThread, onServer } from '@x/shared/dist/spaces.js'
 import { noteListingFromEntries } from '@/hooks/use-space-boards'
-import { directAvatarId, directLabel, isDeparted, isSelfDirect, memberLabel } from '@/lib/spaces-direct'
+import { directAvatarId, directLabel, hasHome, isDeparted, isSelfDirect, memberLabel } from '@/lib/spaces-direct'
 import { requestJump } from '@/lib/spaces-jump'
 import { chord } from '@/lib/shortcuts'
 import { SpaceMembersProvider, SpaceProfilesProvider } from '@/components/spaces/member-text'
@@ -621,6 +622,8 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
 
     // The scheduled sends/reminders list (⋯ menu).
     const [scheduledOpen, setScheduledOpen] = useState(false)
+    // Your apps, from Home's menu (2026-12-25): a person's own connections, which a shared space keeps in its settings.
+    const [appsOpen, setAppsOpen] = useState(false)
     // Huddles (2026-11-24, docs/huddles.md): the desktop, and the browsers that can hold one (2026-12-01).
     // Since 2026-11-25 the huddle runs in its own window: this hands it the space, your agents
     // here, and each one's briefing from what this window has loaded.
@@ -1096,8 +1099,11 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
     const peopleOnline = usePeopleOnline(org.id)
     const here = members.filter(m => m.kind === 'human' && peopleOnline.has(m.id)).map(m => m.id)
     const hereSet = new Set(here)
+    // Who the header counts and lists. In Home that is you alone (2026-12-25): an app you connected there has a member to
+    // post as, but it is one of Your apps in Home's menu and no one you share the space with.
+    const people = isSelf ? members.filter((m) => !isConnectionMember(m)) : members
     // The header's face pile: people before integrations, whoever is here first.
-    const facepile = [...members].sort((a, b) => Number(a.kind === 'agent') - Number(b.kind === 'agent')
+    const facepile = [...people].sort((a, b) => Number(a.kind === 'agent') - Number(b.kind === 'agent')
         || Number(hereSet.has(b.id)) - Number(hereSet.has(a.id))).slice(0, 3)
 
     // The chat surface keeps its context while a file has focus: a thread
@@ -1173,6 +1179,8 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
     useTitlebarTabsClearance(titleRef)
     // Archive and delete are a space admin's, on a shared space (harbor #1186, #1189; spec §4 Roles, 2026-11-09).
     const canAdminSpace = selfIsAdmin && !isDirect
+    // Their notes to self with their own agent on (harbor spec §8 Your Rowboat on the server): where they connect their own apps.
+    const isHome = isSelf && hasHome(profiles.find((m) => m.id === org.memberId))
     // Anyone in a space invites to it (2026-11-09): no policy knob.
     const inviteSettings = useOrgSettings(org.id)
     // A guest brings nobody in (harbor spec §4 Guests, 2026-12-10): no invite, and no adding people or agents either.
@@ -1254,9 +1262,9 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                     <span aria-hidden="true" className="-mx-1 shrink-0 text-ink-faint">/</span>
                 </>}
                 <SpaceTitleMenu org={org} space={space} spaceTitle={spaceTitle} isDirect={isDirect} isSelf={isSelf} directOtherId={directOtherId}
-                    members={members} online={here.length} selfName={selfName} canAdminSpace={canAdminSpace} member={!!member} writable={writable}
+                    members={people} online={here.length} selfName={selfName} canAdminSpace={canAdminSpace} member={!!member} writable={writable}
                     streamView={streamView} topics={feed.topics} titleRef={titleRef} onNavigate={navigateToMessage}
-                    onOpenSettings={() => select({ kind: 'settings' })} onOpenScheduled={() => setScheduledOpen(true)}
+                    onOpenSettings={() => select({ kind: 'settings' })} {...(isHome ? { onOpenApps: () => setAppsOpen(true) } : {})} onOpenScheduled={() => setScheduledOpen(true)}
                     onMarkAllRead={() => markAllRead()} onToggleRepliesInline={() => setRepliesInline(streamView !== 'inline')} />
 
                 {/* The tabs take the free room and fold into More when it runs out (2026-12-07); search shrinks to its icon partway. */}
@@ -1273,7 +1281,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                 )}
 
                 {/* Members and invites are one control: the face pile opens the roster with Invite on top (a DM's membership is fixed). */}
-                <SpacePeopleMenu org={org} space={space} members={members} hereSet={hereSet} facepile={facepile} isDirect={isDirect}
+                <SpacePeopleMenu org={org} space={space} members={people} hereSet={hereSet} facepile={facepile} isDirect={isDirect}
                     writable={writable} mayInvite={!!mayInvite} mayAdd={!selfIsGuest} onAddMembers={() => setAddMembersOpen(true)} onCopyInvite={invite} />
                 {!docOpen && lastDocEntry && !lastDocEntry.state && (
                     <Button
@@ -1586,6 +1594,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                 </div>
             </div>
             {writable && scheduledOpen && <ScheduledDialog orgId={org.id} spaceId={space.id} onClose={() => setScheduledOpen(false)} />}
+            {isHome && appsOpen && <HomeAppsDialog org={org} space={space} names={memberNames} onClose={() => setAppsOpen(false)} />}
             {writable && !isDirect && (
                 <AddMembersDialog org={org} space={space} members={members} open={addMembersOpen} onOpenChange={setAddMembersOpen} />
             )}

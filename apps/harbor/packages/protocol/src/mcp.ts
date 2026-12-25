@@ -290,8 +290,8 @@ export const listConnections = tool({
 
 export const listConnectionApps = tool({
   name: 'list_connection_apps',
-  description: 'The apps a space can connect, optionally narrowed by a search word. `available` false = this server connects none.',
-  input: z.object({ search: z.string().max(100).optional(), limit: z.number().int().positive().max(200).optional() }),
+  description: 'The apps a space can connect, optionally narrowed by a search word. Pass `spaceId` for what that space can connect (a person\'s Home takes their own accounts only). `available` false = this server connects none.',
+  input: z.object({ search: z.string().max(100).optional(), limit: z.number().int().positive().max(200).optional(), spaceId: SpaceId.optional() }),
   output: z.object({ apps: z.array(ConnectionApp), available: z.boolean(), truncated: z.boolean().optional() }),
 });
 
@@ -307,7 +307,7 @@ export const listConnectionTriggers = tool({
 export const createConnection = tool({
   name: 'create_connection',
   description:
-    'Connect an app to a shared space (org admins only; DMs refuse). Returns the connection, still pending, and an ' +
+    'Connect an app to a shared space (org admins only; DMs refuse, but a person connects their own apps in their Home). Returns the connection, still pending, and an ' +
     '`authorizeUrl`: give it to your person to authorise the app, then check list_connections until it is active and ' +
     'set what it listens for with update_connection. What it uses bills to your person\'s Rowboat account. Only when ' +
     'your person asked for it.',

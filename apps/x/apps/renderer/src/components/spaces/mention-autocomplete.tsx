@@ -17,7 +17,7 @@ import { isAgentOffline, useAgentsOnline, useOrgRoster, useSpaceMembers } from '
 import { useSpacesOrgs } from '@/hooks/use-spaces'
 import { assetWireUrl } from '@/lib/spaces-presentation'
 import { byRank, matchRank } from '@/lib/mention-rank'
-import { isDeparted, isOthersPersonalAgent, isRetiredAgent } from '@/lib/spaces-direct'
+import { hasHome, isDeparted, isOthersPersonalAgent, isRetiredAgent } from '@/lib/spaces-direct'
 import { isConnectionMember, MANAGER_HANDLE, queriesManager } from '@x/shared/dist/spaces.js'
 
 // The @ autocomplete behind every mention surface — the composer and the
@@ -62,7 +62,7 @@ export function useMentionAutocomplete(editor: Editor | null) {
     const { orgs } = useSpacesOrgs()
     const org = orgs.find((o) => o.id === orgId)
     const selfMemberId = org?.memberId
-    const serverRowboat = useServerRowboat(orgId || undefined)
+    const serverRuns = useServerRowboat(orgId || undefined)
     const sharedIds = useMemo(() => org?.spaces.map((s) => s.id) ?? NO_SPACE_IDS, [org])
     // Files: every shared space's, plus this one's when it is a DM (a DM's
     // own files open for its participants; other DMs' files open for nobody).
@@ -108,8 +108,11 @@ export function useMentionAutocomplete(editor: Editor | null) {
         if (!match) return []
         const q = match.query
         const people: MentionCandidate[] = []
-        // Your own agent on the server (2026-12-24, harbor spec §8 Your Rowboat on the server): offered where the org runs it,
-        // in a browser too, and ahead of the one on this computer, which keeps its own name.
+        // Your own agent on the server (2026-12-24, harbor spec §8 Your Rowboat on the server): offered where the org runs it
+        // and, since 2026-12-25, once you turned it on in your profile (until then the address asks nothing), in a browser
+        // too, and ahead of the one on this computer, which keeps its own name.
+        const self = orgRoster.find((m) => m.id === selfMemberId) ?? spaceMembers.find((m) => m.id === selfMemberId)
+        const serverRowboat = serverRuns && hasHome(self)
         if (serverRowboat && SERVER_AGENT_HANDLE.startsWith(q)) people.push({ id: 'rowboat-server', label: SERVER_AGENT_HANDLE, hint: 'your agent on the server', isAgent: true })
         if (LOCAL_RUNTIME && LOCAL_AGENT_HANDLE.startsWith(q)) people.push({ id: 'rowboat', label: LOCAL_AGENT_HANDLE, hint: serverRowboat ? 'your agent on this computer' : 'your agent — acts only when asked', isAgent: true })
         if ('here'.startsWith(q)) people.push({ id: 'here', label: 'here', hint: 'notify everyone online', isBroadcast: true })
@@ -179,7 +182,7 @@ export function useMentionAutocomplete(editor: Editor | null) {
         return [...[...people, ...spaceRows].slice(0, MAX_ROWS - fileQuota), ...files].slice(0, MAX_ROWS)
     // agentHint reads `online`; it changes with it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [match, spaceMembers, orgRoster, org, listings, spaceId, selfMemberId, online, serverRowboat])
+    }, [match, spaceMembers, orgRoster, org, listings, spaceId, selfMemberId, online, serverRuns])
 
     // Reset the highlighted row whenever the query changes (adjust-on-change, not an effect).
     const query = match?.query ?? null

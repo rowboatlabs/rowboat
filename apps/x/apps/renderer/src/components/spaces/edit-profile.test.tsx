@@ -49,56 +49,74 @@ describe('profile editing', () => {
         // Reads only: the profile, and your Slack identities below it (harbor spec §8 Slack channels, 2026-12-10).
         expect(invoke.mock.calls.map(([channel]) => channel)).toEqual(['spaces:getProfile', 'spaces:getSlack'])
     })
-    it('offers “Answer when I’m mentioned” only where the server runs your agent, and it acts at once (2026-12-24)', async () => {
+    it('offers the one switch for your Rowboat only where the server runs it; off, it shows nothing else, and it acts at once (2026-12-25)', async () => {
         const { unmount } = render(<EditProfile orgId="plain-org" onClose={close} />)
         await screen.findByLabelText('Display name')
-        expect(screen.queryByRole('switch', { name: 'Answer when I’m mentioned' })).toBeNull()
+        expect(screen.queryByRole('switch', { name: 'Turn on your Rowboat' })).toBeNull()
         unmount()
 
-        invoke.mockImplementation(async (channel: string, args: Record<string, unknown>) => {
-            if (channel === 'spaces:getProfile') return { member, serverRowboat: true }
-            if (channel === 'spaces:setOwnAgent') return { member: { ...member, ...(args.answersMentions ? { answersMentions: true } : {}) } }
-            return { member }
-        })
-        render(<EditProfile orgId="agent-org" onClose={close} />)
-        const toggle = await screen.findByRole('switch', { name: 'Answer when I’m mentioned' })
-        // Off until the person turns it on.
-        expect(toggle).not.toBeChecked()
-        fireEvent.click(toggle)
-        await waitFor(() => expect(toggle).toBeChecked())
-        expect(invoke).toHaveBeenCalledWith('spaces:setOwnAgent', { orgId: 'agent-org', answersMentions: true })
-        expect(apply).toHaveBeenCalledWith('agent-org', expect.objectContaining({ answersMentions: true }))
-        // No Save needed, and the dialog stays open.
-        expect(close).not.toHaveBeenCalled()
-        fireEvent.click(toggle)
-        await waitFor(() => expect(toggle).not.toBeChecked())
-        expect(invoke).toHaveBeenCalledWith('spaces:setOwnAgent', { orgId: 'agent-org', answersMentions: false })
-    })
-    it('offers Home beside it, off until turned on, and changes only that switch (2026-12-24)', async () => {
         invoke.mockImplementation(async (channel: string, args: Record<string, unknown>) => {
             if (channel === 'spaces:getProfile') return { member, serverRowboat: true }
             if (channel === 'spaces:setOwnAgent') return { member: { ...member, ...(args.home ? { home: true } : {}) } }
             return { member }
         })
-        render(<EditProfile orgId="home-org" onClose={close} />)
-        const home = await screen.findByRole('switch', { name: 'Home' })
-        expect(home).not.toBeChecked()
-        fireEvent.click(home)
-        await waitFor(() => expect(home).toBeChecked())
-        // The mention switch is not sent, so the server leaves it as it is.
-        expect(invoke).toHaveBeenCalledWith('spaces:setOwnAgent', { orgId: 'home-org', home: true })
-        expect(apply).toHaveBeenCalledWith('home-org', expect.objectContaining({ home: true }))
+        render(<EditProfile orgId="agent-org" onClose={close} />)
+        const on = await screen.findByRole('switch', { name: 'Turn on your Rowboat' })
+        // Off until the person turns it on, and what it does unasked is not offered before then.
+        expect(on).not.toBeChecked()
+        expect(screen.queryByRole('switch', { name: 'Proactive' })).toBeNull()
+        expect(screen.queryByRole('switch', { name: 'Answer when I’m mentioned' })).toBeNull()
+        fireEvent.click(on)
+        await waitFor(() => expect(on).toBeChecked())
+        // Only that switch is sent, so the server turns on nothing that acts unasked.
+        expect(invoke).toHaveBeenCalledWith('spaces:setOwnAgent', { orgId: 'agent-org', home: true })
+        expect(apply).toHaveBeenCalledWith('agent-org', expect.objectContaining({ home: true }))
+        expect(screen.getByRole('switch', { name: 'Proactive' })).not.toBeChecked()
         expect(screen.getByRole('switch', { name: 'Answer when I’m mentioned' })).not.toBeChecked()
+        // No Save needed, and the dialog stays open.
+        expect(close).not.toHaveBeenCalled()
+        // Off again: the server turns the rest off with it, and they are no longer offered.
+        fireEvent.click(on)
+        await waitFor(() => expect(on).not.toBeChecked())
+        expect(invoke).toHaveBeenCalledWith('spaces:setOwnAgent', { orgId: 'agent-org', home: false })
+        expect(screen.queryByRole('switch', { name: 'Proactive' })).toBeNull()
+    })
+    it('with it on, Proactive and “Answer when I’m mentioned” are each their own switch (2026-12-25)', async () => {
+        let current: typeof member & { home?: boolean; proactive?: boolean; answersMentions?: boolean } = { ...member, home: true }
+        invoke.mockImplementation(async (channel: string, args: Record<string, unknown>) => {
+            if (channel === 'spaces:getProfile') return { member: current, serverRowboat: true }
+            if (channel === 'spaces:setOwnAgent') {
+                current = { ...current, ...args, orgId: undefined } as typeof current
+                return { member: current }
+            }
+            return { member }
+        })
+        render(<EditProfile orgId="on-org" onClose={close} />)
+        const proactive = await screen.findByRole('switch', { name: 'Proactive' })
+        const answers = screen.getByRole('switch', { name: 'Answer when I’m mentioned' })
+        expect(proactive).not.toBeChecked()
+        expect(answers).not.toBeChecked()
+        fireEvent.click(proactive)
+        await waitFor(() => expect(proactive).toBeChecked())
+        expect(invoke).toHaveBeenCalledWith('spaces:setOwnAgent', { orgId: 'on-org', proactive: true })
+        expect(answers).not.toBeChecked()
+        fireEvent.click(answers)
+        await waitFor(() => expect(answers).toBeChecked())
+        expect(invoke).toHaveBeenCalledWith('spaces:setOwnAgent', { orgId: 'on-org', answersMentions: true })
+        expect(apply).toHaveBeenCalledWith('on-org', expect.objectContaining({ home: true, proactive: true, answersMentions: true }))
+        fireEvent.click(answers)
+        await waitFor(() => expect(answers).not.toBeChecked())
+        expect(invoke).toHaveBeenCalledWith('spaces:setOwnAgent', { orgId: 'on-org', answersMentions: false })
         expect(close).not.toHaveBeenCalled()
     })
-    it('says why when the server refuses the switch, and leaves it off', async () => {
+    it('says why when the server refuses the switch, and leaves it as it was', async () => {
         invoke.mockImplementation(async (channel: string) => {
             if (channel === 'spaces:getProfile') return { member, serverRowboat: true }
             if (channel === 'spaces:setOwnAgent') throw new Error("Error invoking remote method 'spaces:setOwnAgent': Error: Your Rowboat on the server bills to your Rowboat account, and you have none here.")
             return { member }
         })
         render(<EditProfile orgId="no-account-org" onClose={close} />)
-        const toggle = await screen.findByRole('switch', { name: 'Answer when I’m mentioned' })
+        const toggle = await screen.findByRole('switch', { name: 'Turn on your Rowboat' })
         fireEvent.click(toggle)
         expect(await screen.findByText('Your Rowboat on the server bills to your Rowboat account, and you have none here.')).toBeInTheDocument()
         expect(toggle).not.toBeChecked()

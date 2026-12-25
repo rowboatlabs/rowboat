@@ -8,6 +8,7 @@ import {
   mentionsAsText,
   parseMentions,
   type Invocation,
+  type Member,
   type Message,
   type Space,
   type SpaceTeam,
@@ -127,6 +128,9 @@ beforeAll(async () => {
   await ramnique().post(`/v1/spaces/${board.id}/members`, { memberIds: ['harsh'], actingMode: 'direct' });
 });
 
+/** Turn a person's agent on (2026-12-25: the one switch, `home`, which everything else here needs). */
+const turnOn = (client: ReturnType<typeof restClient>) => client.put('/v1/me/own-agent', { home: true });
+
 afterAll(async () => {
   await harbor.close();
   delete process.env.HARBOR_INTEGRATION_KEY;
@@ -157,6 +161,28 @@ describe('the address', () => {
     const key = ((await ramnique().post(`/v1/agents/${agentId}/keys`, {})).body as { key?: { secret?: string }; secret?: string });
     const secret = key.secret ?? key.key?.secret;
     if (secret) expect(((await restClient(harbor, secret).get('/v1/me')).body as { serverRowboat?: boolean }).serverRowboat).toBeUndefined();
+  });
+});
+
+describe('turning it on', () => {
+  it('is off until its person turns it on: @rowboat asks nothing, and then it does (2026-12-25)', async () => {
+    const before = models.requests.length;
+    const unasked = await post(ramnique(), engineering.id, `${SERVER_ROWBOAT_TOKEN} are you there?`);
+    await quiet();
+    expect(await invocationOf(engineering.id, unasked.id)).toEqual([]);
+    expect(models.requests.length).toBe(before);
+
+    const on = await turnOn(ramnique());
+    expect(on.status).toBe(200);
+    expect(on.body).toMatchObject({ member: { id: 'ramnique', home: true } });
+    // The one switch turns on nothing that acts unasked.
+    expect((on.body as { member: Member }).member).not.toHaveProperty('answersMentions');
+    expect((on.body as { member: Member }).member).not.toHaveProperty('proactive');
+    expect((await turnOn(gagan())).status).toBe(200);
+    // Harsh has no Rowboat account here: the switch is refused once, rather than every turn failing.
+    const refused = await turnOn(harsh());
+    expect(refused.status).toBe(400);
+    expect((refused.body as { message: string }).message).toContain('you have none here');
   });
 });
 
@@ -234,12 +260,15 @@ describe('asking it', () => {
     models.script = [say(notes.id, 'Noted.'), end];
     const noted = await post(ramnique(), notes.id, `${SERVER_ROWBOAT_TOKEN} remember the release is Friday`);
     expect((await ended(notes.id, noted.id)).state).toBe('done');
-    expect(told(models.requests[before]!)).toContain('a direct message with themselves');
+    // Their notes to self are their Home now that it is on.
+    expect(told(models.requests[before]!)).toContain('their Home');
   });
 
-  it('says why when its person has no account to bill', async () => {
+  it('says why when its person no longer has an account to bill', async () => {
     const lobby = await lobbyOf();
     await ramnique().post(`/v1/spaces/${lobby.id}/members`, { memberIds: ['harsh'], actingMode: 'direct' });
+    // Harsh cannot turn it on without an account (above): this is one that was there when they did and is gone since.
+    await harbor.store.setMemberHome('harsh', true);
     const before = models.requests.length;
     const asked = await post(harsh(), lobby.id, `${SERVER_ROWBOAT_TOKEN} hello`);
     const failed = await ended(lobby.id, asked.id);
@@ -248,6 +277,7 @@ describe('asking it', () => {
     // No model was called and nothing was posted.
     expect(models.requests.length).toBe(before);
     expect(await thread(lobby.id, asked.id)).toEqual([]);
+    await harbor.store.setMemberHome('harsh', false);
   });
 });
 
@@ -353,10 +383,10 @@ describe('answering when its person is mentioned', () => {
     const roster = ((await ramnique().get(`/v1/spaces/${engineering.id}/members`)).body as { members: Array<{ id: string; answersMentions?: boolean }> }).members;
     expect(roster.find((m) => m.id === 'gagan')?.answersMentions).toBe(true);
     expect((await setAnswers(gagan(), true)).body).toMatchObject({ member: { answersMentions: true } });
-    // Harsh has no Rowboat account here: the switch is refused once, rather than every mention failing in front of whoever asked.
+    // It is part of the agent being on (2026-12-25): Harsh, who has not turned theirs on, is told to.
     const refused = await setAnswers(harsh(), true);
     expect(refused.status).toBe(400);
-    expect((refused.body as { message: string }).message).toContain('you have none here');
+    expect((refused.body as { message: string }).message).toContain('turn on your Rowboat first');
     // An agent has no agent of its own to switch on.
     const made = await ramnique().post(`/v1/agents/${engineering.agentId!}/keys`, {});
     const key = (made.body as { key: { secret: string } }).key.secret;
@@ -422,5 +452,27 @@ describe('answering when its person is mentioned', () => {
     const asked = await post(ramnique(), engineering.id, `${at('gagan', 'Gagan')} still there?`);
     await quiet();
     expect(await invocationOf(engineering.id, asked.id)).toEqual([]);
+  });
+
+  it('turning the agent off turns answering off with it, so turning it on again never starts answering on its own (2026-12-25)', async () => {
+    expect((await setAnswers(gagan(), true)).body).toMatchObject({ member: { home: true, answersMentions: true } });
+    const off = await gagan().put('/v1/me/own-agent', { home: false });
+    expect(off.status).toBe(200);
+    expect((off.body as { member: Member }).member).not.toHaveProperty('home');
+    expect((off.body as { member: Member }).member).not.toHaveProperty('answersMentions');
+    // Off: neither a mention nor their own @rowboat asks anything.
+    const mentioned = await post(ramnique(), engineering.id, `${at('gagan', 'Gagan')} one more?`);
+    const own = await post(gagan(), engineering.id, `${SERVER_ROWBOAT_TOKEN} hello?`);
+    await quiet();
+    expect(await invocationOf(engineering.id, mentioned.id)).toEqual([]);
+    expect(await invocationOf(engineering.id, own.id)).toEqual([]);
+    // On again: the agent, and nothing that acts unasked.
+    const on = await turnOn(gagan());
+    expect(on.body).toMatchObject({ member: { home: true } });
+    expect((on.body as { member: Member }).member).not.toHaveProperty('answersMentions');
+    // Both in one request is one change.
+    expect((await gagan().put('/v1/me/own-agent', { home: false })).status).toBe(200);
+    expect((await gagan().put('/v1/me/own-agent', { home: true, answersMentions: true })).body).toMatchObject({ member: { home: true, answersMentions: true } });
+    expect((await setAnswers(gagan(), false)).status).toBe(200);
   });
 });

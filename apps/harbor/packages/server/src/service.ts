@@ -230,7 +230,7 @@ export class HarborService {
   stopConnections(): Promise<void> {
     return this.connections.stop();
   }
-  listConnectionApps(ctx: ActorCtx, opts: { search?: string; limit?: number } = {}): Promise<{ apps: ConnectionApp[]; available: boolean; truncated?: boolean }> {
+  listConnectionApps(ctx: ActorCtx, opts: { search?: string; limit?: number; spaceId?: string } = {}): Promise<{ apps: ConnectionApp[]; available: boolean; truncated?: boolean }> {
     return this.connections.apps(ctx, opts);
   }
   listConnectionTools(ctx: ActorCtx, spaceId: string, connectionId: string, opts: { search?: string; limit?: number } = {}): Promise<ConnectionTool[]> {
@@ -821,8 +821,8 @@ export class HarborService {
   get ownAgentsAvailable(): boolean {
     return this.invocations.ownAgentsAvailable;
   }
-  /** A person's switches for their own agent on the server (2026-12-24): whether it answers a message that mentions them, and whether they have a Home. */
-  setOwnAgent(ctx: ActorCtx, input: { answersMentions?: boolean; home?: boolean }): Promise<Member> {
+  /** A person's switches for their own agent on the server (2026-12-24): whether it is on (`home`), and with it on whether it answers a message that mentions them and whether it looks at their spaces unasked (2026-12-25). */
+  setOwnAgent(ctx: ActorCtx, input: { answersMentions?: boolean; home?: boolean; proactive?: boolean }): Promise<Member> {
     return this.invocations.setOwnAgent(ctx, input);
   }
   /** Every person's own agent's unfinished work, for Harbor's runner of them alone: no face calls this. */

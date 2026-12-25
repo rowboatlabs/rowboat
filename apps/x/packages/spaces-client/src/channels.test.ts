@@ -140,6 +140,7 @@ it('sets whether your own agent answers mentions through the shared table, and p
   // This Harbor runs no agents of its own, so the switch is refused: the handler reached the route.
   await expect(table['spaces:setOwnAgent']({ orgId, answersMentions: true })).rejects.toThrow('this server does not run your Rowboat');
   await expect(table['spaces:setOwnAgent']({ orgId, home: true })).rejects.toThrow('this server does not run your Rowboat');
+  await expect(table['spaces:setOwnAgent']({ orgId, home: true, proactive: true })).rejects.toThrow('this server does not run your Rowboat');
   await expect(table['spaces:setOwnAgent']({ orgId: 'unknown', answersMentions: true })).rejects.toThrow('unknown org');
 });
 

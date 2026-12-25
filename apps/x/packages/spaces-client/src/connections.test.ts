@@ -97,6 +97,9 @@ describe('the space-connection channels', () => {
     // More matched than the limit let through: the picker says so.
     expect(await table['spaces:listConnectionApps']({ orgId, limit: 1 })).toMatchObject({ apps: [{ slug: 'linear' }], truncated: true });
     expect((await table['spaces:listConnectionApps']({ orgId, search: 'nothing like it' })).apps).toEqual([]);
+    // Asked for one space (2026-12-25): a shared space can connect everything; the handler passes the space on, so one you are not in is refused.
+    expect((await table['spaces:listConnectionApps']({ orgId, spaceId })).apps.map((a) => a.slug)).toEqual(['linear', 'cal']);
+    await expect(table['spaces:listConnectionApps']({ orgId, spaceId: '01ARZ3NDEKTSV4RRFFQ69G5FAV' })).rejects.toThrow();
     // The panel reads "this app sends no events" from an empty list here, since a connection does not say.
     expect(await table['spaces:listConnectionTriggers']({ orgId, app: 'cal' })).toEqual({ triggers: [] });
     const { triggers } = await table['spaces:listConnectionTriggers']({ orgId, app: 'linear' });

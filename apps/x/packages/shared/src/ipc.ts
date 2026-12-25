@@ -4218,8 +4218,9 @@ export const ipcSchemas = {
   // is why the settings panel asks again instead of listening.
   // `limit` and `truncated` (2026-12-01, tools): the catalogue now holds every
   // app with actions, so Harbor answers the first few and says when more matched.
+  // `spaceId` (2026-12-25): what that space can connect. A person's Home takes their own accounts, not what Rowboat serves a channel.
   'spaces:listConnectionApps': {
-    req: z.object({ orgId: z.string(), search: z.string().optional(), limit: z.number().optional() }),
+    req: z.object({ orgId: z.string(), search: z.string().optional(), limit: z.number().optional(), spaceId: z.string().optional() }),
     res: z.object({ apps: z.array(z.custom<SpacesTypes.ConnectionApp>()), available: z.boolean(), truncated: z.boolean().optional() }),
   },
   'spaces:listConnectionTriggers': {
@@ -4625,10 +4626,11 @@ export const ipcSchemas = {
     req: z.object({ orgId: z.string(), displayName: z.string().max(128).optional(), title: z.string().max(128).optional(), availability: Availability.optional() }),
     res: z.object({ member: z.custom<SpacesTypes.Member>() }),
   },
-  // What your own agent on the server does without being asked (2026-12-24, harbor spec §8 Your Rowboat on the server):
-  // answers when someone mentions you, and keeps your Home. A switch left out stays as it is.
+  // Your own agent on the server (2026-12-24, harbor spec §8 Your Rowboat on the server; one switch over the others since
+  // 2026-12-25): `home` turns it on, and with it on `answersMentions` and `proactive` are what it does without being asked.
+  // A switch left out stays as it is.
   'spaces:setOwnAgent': {
-    req: z.object({ orgId: z.string(), answersMentions: z.boolean().optional(), home: z.boolean().optional() }),
+    req: z.object({ orgId: z.string(), answersMentions: z.boolean().optional(), home: z.boolean().optional(), proactive: z.boolean().optional() }),
     res: z.object({ member: z.custom<SpacesTypes.Member>() }),
   },
   'spaces:setAvatar': {

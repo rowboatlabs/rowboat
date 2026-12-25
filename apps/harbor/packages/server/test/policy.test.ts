@@ -8,6 +8,7 @@ import {
   agentsManagedBy,
   canCancelQueuedInvocation,
   canSetOwnAgent,
+  canDecideApproval,
   canStopInvocation,
   invocationRefusal,
   canAccessSpace,
@@ -167,6 +168,14 @@ describe('policy', () => {
     expect(canManageConnections({ ...adminRow, role: 'member' }, shared)).toMatchObject({ code: 'forbidden' });
     expect(canManageConnections(undefined, shared)).toMatchObject({ code: 'forbidden' });
     expect(canManageConnections(adminRow, direct)).toMatchObject({ code: 'invalid_request' });
+    // A person's Home (2026-12-25): their notes to self take their own apps once their agent is on, admin or not, and nobody else's.
+    const home: Space = { ...direct, participants: ['p'] };
+    const person: Member = { id: 'p', displayName: 'P', role: 'member', kind: 'human', home: true };
+    expect(canManageConnections(person, home)).toBeNull();
+    expect(canManageConnections({ ...person, home: false }, home)).toMatchObject({ code: 'invalid_request', message: expect.stringContaining('turn on your Rowboat') });
+    expect(canManageConnections(adminRow, home)).toMatchObject({ code: 'invalid_request' });
+    expect(canManageConnections(person, { ...direct, participants: ['p', 'q'] })).toMatchObject({ code: 'invalid_request' });
+    expect(canManageConnections({ ...person, kind: 'agent' }, home)).toMatchObject({ code: 'invalid_request' });
 
     const connection: Member = { id: 'c', displayName: 'Linear – Eng', role: 'member', kind: 'agent', ownerId: 'a', agentKind: 'connection', agentConnection: 'composio' };
     const hermes: Member = { id: 'h', displayName: 'Hermes', role: 'member', kind: 'agent', ownerId: 'a', agentKind: 'hermes', agentConnection: 'plugin' };
@@ -445,6 +454,11 @@ describe('policy', () => {
     expect(canSetOwnAgent({}, person('gagan'))).toBeNull();
     expect(canSetOwnAgent({ agent: true }, { ...person('echo'), kind: 'agent' })).toMatchObject({ code: 'forbidden' });
     expect(canSetOwnAgent({ ownAgent: true }, person('gagan'))).toMatchObject({ code: 'forbidden' });
+    // A card is a person's to answer (2026-12-25): never an agent's, and never a person's own agent's, which raises them.
+    expect(canDecideApproval({}, 'direct')).toBeNull();
+    expect(canDecideApproval({}, 'agent')).toMatchObject({ code: 'forbidden' });
+    expect(canDecideApproval({ agent: true }, 'direct')).toMatchObject({ code: 'forbidden' });
+    expect(canDecideApproval({ ownAgent: true }, 'direct')).toMatchObject({ code: 'forbidden' });
   });
 });
 
