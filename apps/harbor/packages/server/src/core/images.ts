@@ -109,6 +109,11 @@ export class Images {
   /** `inline`: through Harbor, not a redirect (core/assets.ts downloadBlob). */
   async getImage(ctx: ActorCtx, hash: string, opts: { inline?: boolean } = {}): Promise<{ blob: BlobInfo; url?: string; bytes?: Uint8Array; stream?: ReadableStream<Uint8Array> }> {
     await this.k.requireOrgMember(ctx);
+    return this.serveImage(hash, opts);
+  }
+
+  /** The image, once the caller has decided it may be seen (core/public.ts serves an author's picture to the public). */
+  async serveImage(hash: string, opts: { inline?: boolean } = {}): Promise<{ blob: BlobInfo; url?: string; bytes?: Uint8Array; stream?: ReadableStream<Uint8Array> }> {
     const blobs = this.requireBlobStore();
     const stored = await this.k.store.getOrgImage(hash);
     if (!stored) throw new HarborError('not_found', 'no such image on this org');

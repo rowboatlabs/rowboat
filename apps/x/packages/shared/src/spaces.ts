@@ -20,6 +20,9 @@ export { reportsTo, directReports, rootPositions, teamHeadedBy, positionsAbove, 
 export type { Chart, Position, PositionId, Team, TeamId, ChartOp, ChartRef, ManualSpec, ChartProposal, ChartTemplateId, ChartTemplateInfo } from '@rowboat/spaces-protocol';
 // Autonomous spaces (harbor spec §5 Autonomous spaces, 2026-12-02, "autonomous channels").
 export { CHARTER_PATH, CHARTER_MAX } from '@rowboat/spaces-protocol';
+// Public spaces (harbor spec §5 Public spaces, 2026-12-25): the one answer to what a space's switches come to, and what the public is sent.
+export { PUBLIC_MESSAGE_MAX, publicAccessOf, publicSpaceUrl } from '@rowboat/spaces-protocol';
+export type { PublicAccess, PublicAuthor, PublicMessage, PublicSpace, PublicStream, PublicThread } from '@rowboat/spaces-protocol';
 // Spaces that report to spaces (harbor spec §5, 2026-12-18): the one answer to which agent hears a space's reports, so the app and the server agree.
 export { REPORTS_TO_DEPTH_MAX, reportsToAgent } from '@rowboat/spaces-protocol';
 export type { SetAutonomy } from '@rowboat/spaces-protocol';

@@ -2285,6 +2285,16 @@ export const MIGRATIONS: Migration[] = [
       `create index space_agent_check_ins_due on space_agent_check_ins (org_id, due_at) where due_at is not null`,
     ],
   },
+  {
+    // Public spaces (2026-12-25, "public showcase" in rowboat; core/public.ts). `public_access` is an admin's three
+    // switches (Space.publicAccess), null until one is turned on. `visitor` marks a member row that is only the
+    // author of what someone from the public posted.
+    id: '097-public-spaces',
+    statements: [
+      `alter table spaces add column public_access jsonb`,
+      `alter table members add column visitor boolean not null default false`,
+    ],
+  },
 ];
 
 /**

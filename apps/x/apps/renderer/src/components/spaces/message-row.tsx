@@ -284,7 +284,10 @@ function MessageRowImpl({
     // Unconfirmed sends (pending or failed) have no server id yet — nothing
     // can act on them either.
     const unconfirmed = !!message.pending || !!message.failed
-    const canDelete = !!onDelete && !deleted && !unconfirmed && selfMemberId === message.author.memberId
+    // An admin takes down a visitor's message (harbor policy.ts canDeleteMessage, 2026-12-25); anyone else's is theirs.
+    const { byId: profiles } = useSpaceProfiles()
+    const moderates = profiles.get(message.author.memberId)?.visitor === true && profiles.get(selfMemberId ?? '')?.role === 'admin'
+    const canDelete = !!onDelete && !deleted && !unconfirmed && (selfMemberId === message.author.memberId || moderates)
     // Poll messages are immutable once posted (the org refuses too).
     const atWork = useThreadAtWork(thread?.rootMessageId ?? message.id)
     const canEdit = !message.author.slack && !!onEdit && !deleted && !unconfirmed && !message.poll && selfMemberId === message.author.memberId

@@ -22,6 +22,7 @@ export * from './graph.js';
 export * from './connection.js';
 export * from './slack.js';
 export * from './mentions.js';
+export * from './public.js';
 export * from './agent-prompt.js';
 export * from './link-preview.js';
 export * from './api.js';

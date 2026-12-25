@@ -9,7 +9,7 @@ import {
   type SpaceMentionTarget,
   type SpacesMentionTargets,
 } from '@/lib/mention-targets'
-import { isDeparted, isOthersPersonalAgent, isRetiredAgent } from '@/lib/spaces-direct'
+import { isInOrg, isOthersPersonalAgent, isRetiredAgent } from '@/lib/spaces-direct'
 import { isConnectionMember } from '@x/shared/dist/spaces.js'
 
 /**
@@ -46,7 +46,7 @@ export function useSpacesMentionTargets(): SpacesMentionTargets {
       for (const member of rosters.get(org.id) ?? []) {
         // Someone else's personal agent can't be messaged (2026-10-26), so it isn't offered; nor Ro while it is off (2026-10-30).
         // Nor a space connection's member (harbor spec §8 Space connections, 2026-11-28): it takes no messages and answers no mention.
-        if (member.id === org.memberId || isDeparted(member) || isOthersPersonalAgent(member, org.memberId) || isRetiredAgent(member) || isConnectionMember(member)) continue
+        if (member.id === org.memberId || !isInOrg(member) || isOthersPersonalAgent(member, org.memberId) || isRetiredAgent(member) || isConnectionMember(member)) continue
         members.push({ kind: 'member', orgId: org.id, orgName: org.name, memberId: member.id, displayName: member.displayName })
       }
     }

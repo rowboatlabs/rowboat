@@ -1,3 +1,4 @@
+import { Kernel } from '../../core/kernel.js';
 import type { Invocation, Message } from '@rowboat/spaces-protocol';
 import type { ConnectorEnv } from '../platforms.js';
 import { attachmentLinks, buildPrompt, type Attachment } from './prompt.js';
@@ -9,7 +10,7 @@ import { attachmentLinks, buildPrompt, type Attachment } from './prompt.js';
 /** The prompt for this invocation: the request, the thread after `deliveredOffset`, the files. */
 export async function requestPrompt(env: ConnectorEnv, invocation: Invocation, deliveredOffset: number | undefined, continuingSession = deliveredOffset !== undefined): Promise<string> {
   const { spaceId, threadRootId } = invocation.conversation;
-  const names = new Map((await quietly(env, () => env.service.listOrgMembers(env.ctx), [])).map((m) => [m.id, m.displayName]));
+  const names = Kernel.namesOf(await quietly(env, () => env.service.listOrgMembers(env.ctx), []));
   const trigger = await quietly(env, () => env.service.getMessage(env.ctx, spaceId, invocation.trigger.messageId), undefined);
   const after = deliveredOffset ?? 0;
   const context: Message[] = [];

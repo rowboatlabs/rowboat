@@ -325,6 +325,7 @@ export const RPC_CHANNELS = [
   'spaces:deleteSpace',
   'spaces:setDefaultSpace',
   'spaces:setSpaceVisibility',
+  'spaces:setSpacePublicAccess',
   'spaces:removeMember',
   'spaces:removeOrgMember',
   'spaces:setMemberRole',

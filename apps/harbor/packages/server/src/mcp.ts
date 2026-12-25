@@ -1,3 +1,4 @@
+import { Kernel } from './core/kernel.js';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
@@ -815,7 +816,7 @@ async function dispatch(
       });
       if (a.format !== 'text') return found;
       // A search spans spaces, so authors are named from the whole org.
-      const names = new Map((await service.listOrgMembers(ctx)).map((m) => [m.id, m.displayName]));
+      const names = Kernel.namesOf(await service.listOrgMembers(ctx));
       return { format: 'text', text: searchText(found, names, await spaceNamesFor(service, ctx)), truncated: found.truncated };
     }
     default:

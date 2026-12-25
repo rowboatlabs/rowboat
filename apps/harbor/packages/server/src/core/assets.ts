@@ -429,6 +429,16 @@ export class Assets {
     opts: { expiresInSeconds?: number; inline?: boolean; attachment?: boolean } = {},
   ): Promise<{ blob: BlobInfo; disposition: string; url?: string; bytes?: Uint8Array; stream?: ReadableStream<Uint8Array> }> {
     await this.k.requireReadableSpace(ctx, spaceId);
+    return this.serveBlob(spaceId, hash, name, opts);
+  }
+
+  /** The bytes, once the caller has decided they may be read: a member's gate above, or the public's (core/public.ts). */
+  async serveBlob(
+    spaceId: string,
+    hash: string,
+    name?: string,
+    opts: { expiresInSeconds?: number; inline?: boolean; attachment?: boolean } = {},
+  ): Promise<{ blob: BlobInfo; disposition: string; url?: string; bytes?: Uint8Array; stream?: ReadableStream<Uint8Array> }> {
     const blobs = this.requireBlobStore();
     const stored = await this.k.store.getSpaceBlob(spaceId, hash);
     if (!stored) throw new HarborError('not_found', 'no such blob in this space');

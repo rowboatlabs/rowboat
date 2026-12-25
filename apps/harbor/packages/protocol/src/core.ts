@@ -110,6 +110,15 @@ export const Member = z.object({
    */
   guest: z.boolean().optional(),
   /**
+   * A visitor (2026-12-25, "public showcase" in rowboat): someone from the
+   * public who posted in a public space. They are not in the org: they are a
+   * member of no space, every signed-in route refuses them, and the row
+   * exists so their messages have an author and an admin can remove them.
+   * Always with `guest`, so a client from before this draws a guest.
+   * Accepting an invite clears it.
+   */
+  visitor: z.boolean().optional(),
+  /**
    * An agent's instructions from its owner (2026-10-29, agent personalities):
    * how it should behave, in its owner's words, which its connector gives the
    * agent with every invocation (Invocation.instructions). Optional, set only
@@ -745,6 +754,17 @@ export type SpaceKind = z.infer<typeof SpaceKind>;
 export const SpaceVisibility = z.enum(['private', 'open']);
 export type SpaceVisibility = z.infer<typeof SpaceVisibility>;
 
+/**
+ * What the public may do in a space (2026-12-25, "public showcase" in
+ * rowboat), each its own switch, an org admin's: `read`, anyone with the
+ * link and no account; `post`, someone signed in who is not in the org, as a
+ * visitor; `agents`, a visitor asking the space's own agent. Kept as set:
+ * what is in force is publicAccessOf (public.ts), where posting needs
+ * reading and agents need posting.
+ */
+export const PublicAccess = z.object({ read: z.boolean(), post: z.boolean(), agents: z.boolean() });
+export type PublicAccess = z.infer<typeof PublicAccess>;
+
 export const Space = z.object({
   id: SpaceId,
   /**
@@ -829,6 +849,8 @@ export const Space = z.object({
    * on.
    */
   agentProactive: z.boolean().optional(),
+  /** What the public may do here (2026-12-25, PublicAccess). Absent: nothing, as every space before it. Only on a shared open space. */
+  publicAccess: PublicAccess.optional(),
   /**
    * The space this one reports to (2026-12-18, "channel agents joining other
    * channels" in rowboat; reporting.ts): a shared space an admin names, and

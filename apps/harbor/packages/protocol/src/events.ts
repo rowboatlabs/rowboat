@@ -239,6 +239,12 @@ export const SpaceEvent = z.discriminatedUnion('type', [
     space: Space,
     by: Attribution,
   }),
+  /** What the public may do in the space changed (2026-12-25, PublicAccess); the space rides whole. */
+  z.object({
+    type: z.literal('space_public_access_changed'),
+    space: Space,
+    by: Attribution,
+  }),
   /**
    * An admin made the space a default space or took it off the defaults
    * (api.ts setDefaultSpace, 2026-10-19) — the full row, whose `isDefault`

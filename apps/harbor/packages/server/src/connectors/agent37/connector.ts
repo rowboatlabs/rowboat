@@ -1,3 +1,4 @@
+import { Kernel } from '../../core/kernel.js';
 import { createHash } from 'node:crypto';
 import type { ConnectorCapabilities, Invocation, InvocationOption, InvocationUpdate, Message, ServerFrame } from '@rowboat/spaces-protocol';
 import { HarborError } from '../../errors.js';
@@ -519,7 +520,7 @@ export class Agent37Connector implements RunningConnector {
   /** The prompt for this invocation: the request, the thread since the session last heard it, earlier files. */
   private async prompt(invocation: Invocation, record: ThreadRecord): Promise<string> {
     const { spaceId, threadRootId } = invocation.conversation;
-    const names = new Map((await this.safe(() => this.env.service.listOrgMembers(this.env.ctx), [])).map((m) => [m.id, m.displayName]));
+    const names = Kernel.namesOf(await this.safe(() => this.env.service.listOrgMembers(this.env.ctx), []));
     const trigger = await this.safe(() => this.env.service.getMessage(this.env.ctx, spaceId, invocation.trigger.messageId), undefined);
     const after = record.deliveredOffset ?? 0;
     const context: Message[] = [];
