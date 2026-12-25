@@ -31,6 +31,7 @@ import { approvalCardBody } from './core/approval-card.js';
 import { Invocations } from './core/invocations.js';
 import { Kernel, type ActorCtx, type BindIdentity, type OrgInfo } from './core/kernel.js';
 import { ReadState } from './core/read-state.js';
+import { PublicSpaces } from './core/public.js';
 import { Spaces } from './core/spaces.js';
 import { SuperAgents, type CompleteSetupInput } from './core/super-agents.js';
 import { OrgModelKeys, type SetOrgModelKeyInput } from './core/model-key.js';
@@ -150,6 +151,9 @@ export class HarborService {
   private readonly spaceAgents: SpaceAgents;
   private readonly orgModelKeys: OrgModelKeys;
 
+  /** What the public may read and post (core/public.ts, 2026-12-25): a face of its own, so its callers name it. */
+  readonly publicSpaces: PublicSpaces;
+
   constructor(
     store: Store,
     hub: SpaceHub,
@@ -170,6 +174,7 @@ export class HarborService {
     // Link cards (2026-12-20): the process-wide cache, or a stand-in fetcher in tests.
     this.linkPreviews = options.linkPreviews ?? sharedLinkPreviews;
     this.feed = new Feed(this.k, this.assets, notifier, this.invocations, new LinkCards(this.k, this.linkPreviews));
+    this.publicSpaces = new PublicSpaces(this.k, this.feed, this.assets, this.images);
     this.calendar = new Calendar(this.k, this.feed);
     this.tasks = new Tasks(this.k, this.feed);
     this.autonomy = new Autonomy(this.k, this.assets);
@@ -723,6 +728,9 @@ export class HarborService {
   }
   setSpaceVisibility(ctx: ActorCtx, spaceId: string, input: SetSpaceVisibilityInput): Promise<Space> {
     return this.spaces.setSpaceVisibility(ctx, spaceId, input);
+  }
+  setSpacePublicAccess(ctx: ActorCtx, spaceId: string, input: Parameters<Spaces['setSpacePublicAccess']>[2]): Promise<Space> {
+    return this.spaces.setSpacePublicAccess(ctx, spaceId, input);
   }
   removeMember(ctx: ActorCtx, spaceId: string, memberId: string, input: RemoveMemberInput): Promise<{ removed: boolean }> {
     return this.spaces.removeMember(ctx, spaceId, memberId, input);

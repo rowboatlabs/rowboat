@@ -1,4 +1,4 @@
-import { mcpTools, mentionToken, preferTextReads, spaceWorkWithheldToolNames, relabelMentions, type Asset, type Message } from '@rowboat/spaces-protocol';
+import { mcpTools, mentionToken, preferTextReads, spaceWorkWithheldToolNames, relabelMentions, withoutMentions, type Asset, type Message, type PublicMessage } from '@rowboat/spaces-protocol';
 import type { ITurnRepo } from '@rowboat/agent-runtime/dist/runtime/repo.js';
 import type { IToolRegistry, RuntimeTool, SyncRuntimeTool, ToolExecutionContext } from '@rowboat/agent-runtime/dist/runtime/tool-registry.js';
 import { READ_TOOL_RESULT_DESCRIPTION, READ_TOOL_RESULT_TOOL_NAME, ReadToolResultInput, readToolResult } from '@rowboat/agent-runtime/dist/runtime/tool-results.js';
@@ -6,6 +6,7 @@ import type { JsonValue, ToolDescriptor } from '@rowboat/agent-runtime/dist/turn
 import { z } from 'zod';
 import { HarborError } from '../../errors.js';
 import { runMcpTool, type McpActor } from '../../mcp.js';
+import { publicLine } from './prompt.js';
 import type { ConnectorEnv } from '../platforms.js';
 import { DocumentError, DocumentTexts, MAX_DOCUMENT_BYTES, documentFormat, drain, extractDocument, tooLarge, type DocumentText } from './documents.js';
 import { WEB_SEARCH_CATEGORIES, type WebSearchRequest, type WebSearchResult } from './models.js';
@@ -72,10 +73,8 @@ export interface SpaceAgentToolsInput {
   pollMs?: number;
 }
 
-export function spaceAgentTools(input: SpaceAgentToolsInput): { descriptors: Descriptor[]; registry: IToolRegistry } {
-  const { env, spaceId, threadRootId } = input;
-  const actor: McpActor = { memberId: env.agent.id, actingMode: 'direct', agent: true };
-  const ctx = env.ctx;
+/** The registry the loop takes, filled a tool at a time: arguments checked against the schema, a refusal an answer the model reads. */
+function toolSet() {
   const tools = new Map<string, SyncRuntimeTool>();
   const add = (name: string, description: string, schema: z.ZodType, run: (args: never, c: ToolExecutionContext) => Promise<ToolResult>) => {
     const descriptor = { toolId: `space-agent:${name}`, name, description, // Round-tripped: toJSONSchema builds null-prototype objects, which the turn's JSON schema refuses.
@@ -93,6 +92,24 @@ export function spaceAgentTools(input: SpaceAgentToolsInput): { descriptors: Des
       },
     });
   };
+  const built = (): { descriptors: Descriptor[]; registry: IToolRegistry } => ({
+    descriptors: [...tools.values()].map((t) => t.descriptor),
+    registry: {
+      async resolve(descriptor): Promise<RuntimeTool> {
+        const found = tools.get(descriptor.name);
+        if (!found || found.descriptor.toolId !== descriptor.toolId) throw new Error(`no tool ${descriptor.name}`);
+        return found;
+      },
+    },
+  });
+  return { add, built };
+}
+
+export function spaceAgentTools(input: SpaceAgentToolsInput): { descriptors: Descriptor[]; registry: IToolRegistry } {
+  const { env, spaceId, threadRootId } = input;
+  const actor: McpActor = { memberId: env.agent.id, actingMode: 'direct', agent: true };
+  const ctx = env.ctx;
+  const { add, built } = toolSet();
 
   // --- the agent face --------------------------------------------------------------
   for (const def of mcpTools) {
@@ -287,16 +304,49 @@ export function spaceAgentTools(input: SpaceAgentToolsInput): { descriptors: Des
       return { output: { timedOut: true } as JsonValue, isError: false };
     });
 
-  return {
-    descriptors: [...tools.values()].map((t) => t.descriptor),
-    registry: {
-      async resolve(descriptor): Promise<RuntimeTool> {
-        const found = tools.get(descriptor.name);
-        if (!found || found.descriptor.toolId !== descriptor.toolId) throw new Error(`no tool ${descriptor.name}`);
-        return found;
-      },
-    },
-  };
+  return built();
+}
+
+/**
+ * What the agent can do for a visitor to a public space (2026-12-25): read
+ * what the public can, through the public face itself, and reply in the
+ * thread it was asked in, once, mentioning no one, so a stranger can hand
+ * work to no other agent through this one.
+ */
+export function visitorTools(input: { env: ConnectorEnv; spaceId: string; threadRootId: string; activity(line: string): void }): { descriptors: Descriptor[]; registry: IToolRegistry } {
+  const { env, spaceId, threadRootId } = input;
+  const { add, built } = toolSet();
+  const lines = (messages: PublicMessage[], hasMore: boolean) =>
+    [...(hasMore && messages[0] ? [`(older messages exist: pass beforeOffset ${messages[0].offset})`] : []), ...messages.map(publicLine)].join('\n') || '(no messages)';
+  const before = z.number().int().positive().optional();
+
+  add('read_space', 'Read this public space: its newest messages, oldest first, or those before an offset. Replies are in threads: read_thread.',
+    z.object({ beforeOffset: before }),
+    async ({ beforeOffset }: { beforeOffset?: number }) => {
+      input.activity('reading the space');
+      const page = await env.service.publicSpaces.readStream(spaceId, beforeOffset !== undefined ? { beforeOffset } : {});
+      return { output: lines(page.messages, page.hasMore), isError: false };
+    });
+
+  add('read_thread', 'Read a thread in this public space by the id of its first message.',
+    z.object({ messageId: z.string().max(64), beforeOffset: before }),
+    async ({ messageId, beforeOffset }: { messageId: string; beforeOffset?: number }) => {
+      input.activity('reading a thread');
+      const page = await env.service.publicSpaces.readThread(spaceId, messageId, beforeOffset !== undefined ? { beforeOffset } : {});
+      return { output: `${publicLine(page.root)}\n${lines(page.messages, page.hasMore)}`, isError: false };
+    });
+
+  let replied = false;
+  add('reply', 'Answer the visitor in this thread. Once: say all of it.',
+    z.object({ body: z.string().trim().min(1).max(8_000) }),
+    async ({ body }: { body: string }) => {
+      if (replied) return { output: 'you have already replied; end here', isError: true };
+      await env.service.postMessage(env.ctx, spaceId, { body: withoutMentions(body), threadRoot: threadRootId, actingMode: 'direct' });
+      replied = true;
+      return { output: 'posted', isError: false };
+    });
+
+  return built();
 }
 
 /**

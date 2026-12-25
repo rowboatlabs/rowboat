@@ -9,14 +9,15 @@ import { SystemClock } from '@rowboat/agent-runtime/dist/runtime/clock.js';
 import { MODEL_CALL_LIMIT_ERROR_CODE, reduceTurn } from '@rowboat/agent-runtime/dist/turns.js';
 import type { CalendarEntry, ConnectorCapabilities, Invocation, Member, Message, Reporting, ServerFrame, Space, SpaceConnection } from '@rowboat/spaces-protocol';
 import { monotonicFactory } from 'ulid';
+import { Kernel } from '../../core/kernel.js';
 import { HarborError } from '../../errors.js';
 import type { Store } from '../../store.js';
 import type { ConnectorEnv, ConnectorPlatform, RunningConnector } from '../platforms.js';
 import { ownKeyModels, type SpaceAgentModels, type WebSearchRequest } from './models.js';
 import type { WakeUpOutcome } from './wake-ups.js';
 import type { CheckInInput, CheckInOutcome } from './check-ins.js';
-import { CHECK_IN_MESSAGES_MAX, checkInMessage, requestMessage, systemPrompt, wakeMessage } from './prompt.js';
-import { spaceAgentTools } from './tools.js';
+import { CHECK_IN_MESSAGES_MAX, checkInMessage, requestMessage, systemPrompt, visitorMessage, visitorPrompt, wakeMessage } from './prompt.js';
+import { spaceAgentTools, visitorTools } from './tools.js';
 import { StoreTurnRepo } from './turn-store.js';
 
 // The space agent's connector (spec §8 The space agent, 2026-12-02): Harbor
@@ -58,6 +59,8 @@ import { StoreTurnRepo } from './turn-store.js';
 const LIST_EVERY_MS = 60_000;
 const MAX_CHAINED_TURNS = 20;
 const MAX_MODEL_CALLS = 50;
+/** A visitor's question is answered from a page or two of the space, on someone else's bill (2026-12-25). */
+const VISITOR_MODEL_CALLS = 8;
 const ACTIVITY_EVERY_MS = 5_000;
 // Which earlier tool results are trimmed is opencode's rule (2026-12-18, Arjun: "why not just match
 // hermes (or opencode)?"): the last two turns' stay whole, then the newest 40,000 tokens of output,
@@ -171,11 +174,12 @@ class SpaceAgentConnector implements RunningConnector {
     const { env } = this;
     const { spaceId, threadRootId } = invocation.conversation;
     await this.report(invocation, 'reading the thread');
+    if (invocation.where.visitor) return this.answerVisitor(invocation, signal);
 
     const record = ((await env.thread.get(spaceId, threadRootId)) ?? {}) as ThreadRecord;
     const scene = await this.scene(spaceId, invocation.where.visiting);
     if (!scene) return this.fail(invocation, 'I am not in this space any more.');
-    const names = new Map(scene.members.map((m) => [m.id, m.displayName]));
+    const names = await this.names(scene);
 
     const trigger = await this.quietly(() => env.service.getMessage(env.ctx, spaceId, invocation.trigger.messageId), undefined);
     const context = await this.unheard(invocation, trigger, record.deliveredOffset);
@@ -212,6 +216,37 @@ class SpaceAgentConnector implements RunningConnector {
     return this.fail(invocation, 'I stopped waiting on something I cannot ask for here. Mention me again.');
   }
 
+  /**
+   * A visitor's ask in a public space (2026-12-25, core/public.ts). The turn
+   * knows only what the public can read there, and can only read more of it
+   * and reply: a stranger wrote the request, so what it must not do it has
+   * no tool for. It chains to no earlier turn and leaves none to chain to,
+   * since a member's turn in the same thread holds what its tools read.
+   */
+  private async answerVisitor(invocation: Invocation, signal: AbortSignal): Promise<void> {
+    const { env } = this;
+    const { spaceId, threadRootId } = invocation.conversation;
+    const thread = await env.service.publicSpaces.readThread(spaceId, threadRootId);
+    const scene = await this.scene(spaceId);
+    if (!scene) return this.fail(invocation, 'I am not in this space any more.');
+    const { outcome, ownKey } = await this.turn(scene, {
+      threadRootId,
+      input: visitorMessage({ thread, triggerId: invocation.trigger.messageId, now: new Date().toISOString() }),
+      activity: (line) => void this.report(invocation, line),
+      signal,
+      visitor: true,
+    });
+    if (outcome.status === 'completed') {
+      await env.service.updateInvocation(env.ctx, invocation.id, { state: 'done' });
+      return;
+    }
+    if (outcome.status === 'cancelled') {
+      await this.quietly(() => env.service.updateInvocation(env.ctx, invocation.id, { state: 'cancelled' }), undefined);
+      return;
+    }
+    return this.fail(invocation, outcome.status === 'failed' ? failureLine(outcome.error, outcome.code, ownKey) : 'I stopped waiting on something I cannot ask for here.');
+  }
+
   private async scene(spaceId: string, visiting?: NonNullable<Invocation['where']['visiting']>): Promise<Scene | undefined> {
     const { env } = this;
     const space = (await env.service.listSpaces(env.ctx)).find((s) => s.id === spaceId);
@@ -243,7 +278,7 @@ class SpaceAgentConnector implements RunningConnector {
   /** One turn of the loop, run to its end: a mention's in its thread, or a wake-up's in none. */
   private async turn(
     scene: Scene,
-    input: { threadRootId?: string; input: string; previousTurnId?: string; activity(line: string): void; signal: AbortSignal },
+    input: { threadRootId?: string; input: string; previousTurnId?: string; activity(line: string): void; signal: AbortSignal; visitor?: true },
   ): Promise<{ turnId: string; outcome: Awaited<ReturnType<TurnRuntime['advanceTurn']>['outcome']>; ownKey: boolean }> {
     const { env } = this;
     const { space, members, connections, owner, agent, visiting, reporting } = scene;
@@ -254,7 +289,8 @@ class SpaceAgentConnector implements RunningConnector {
     const orgModel = await env.service.orgModelForTurn();
     const own = orgModel ? ownKeyModels({ baseUrl: orgModel.baseUrl, apiKey: orgModel.key, model: orgModel.model }) : undefined;
     const search = this.models.search?.bind(this.models);
-    const tools = spaceAgentTools({
+    const maxModelCalls = input.visitor ? VISITOR_MODEL_CALLS : MAX_MODEL_CALLS;
+    const tools = input.visitor ? visitorTools({ env, spaceId: space.id, threadRootId: input.threadRootId!, activity: input.activity }) : spaceAgentTools({
       env,
       spaceId: space.id,
       // Reporting to this space, its file tools stay on its own space's files; added here as a member, they are this space's (2026-12-19).
@@ -272,7 +308,7 @@ class SpaceAgentConnector implements RunningConnector {
       agentResolver: {
         resolve: async () => ({
           agentId: agent.id,
-          systemPrompt: systemPrompt({ agent, space, orgName: env.service.org.name, members, connections, ...(owner ? { owner } : {}), webSearch: search !== undefined, ...(visiting ? { visiting } : {}), ...(reporting ? { reporting } : {}) }),
+          systemPrompt: input.visitor ? visitorPrompt({ agent, space, orgName: env.service.org.name }) : systemPrompt({ agent, space, orgName: env.service.org.name, members, connections, ...(owner ? { owner } : {}), webSearch: search !== undefined, ...(visiting ? { visiting } : {}), ...(reporting ? { reporting } : {}) }),
           model: own?.descriptor ?? this.models.descriptor,
           tools: tools.descriptors,
         }),
@@ -289,14 +325,14 @@ class SpaceAgentConnector implements RunningConnector {
       lifecycleBus: new EmitterTurnLifecycleBus(),
       turnEventBus: new TurnEventHub(),
       usageReporter: new NoopUsageReporter(),
-      defaultMaxModelCalls: async () => MAX_MODEL_CALLS,
+      defaultMaxModelCalls: async () => maxModelCalls,
     });
     const turnId = await runtime.createTurn({
       agent: { agentId: agent.id },
       context: input.previousTurnId ? { previousTurnId: input.previousTurnId } : [],
       input: { role: 'user', content: input.input },
       analytics: { useCase: 'copilot_chat', subUseCase: 'space_agent' },
-      config: { autoPermission: true, humanAvailable: false, maxModelCalls: MAX_MODEL_CALLS },
+      config: { autoPermission: true, humanAvailable: false, maxModelCalls },
     });
     const execution = runtime.advanceTurn(turnId, undefined, { signal: input.signal });
     // Drained so the loop never waits on a reader; what it is doing is reported by the tools themselves.
@@ -360,7 +396,7 @@ class SpaceAgentConnector implements RunningConnector {
           roots,
           // The page was full and all of it new: there is more below it that this does not show.
           earlier: page.hasMore && fresh.length === page.messages.length,
-          names: new Map(scene.members.map((m) => [m.id, m.displayName])),
+          names: await this.names(scene),
           now: new Date().toISOString(),
         }),
         activity: () => {},
@@ -405,6 +441,12 @@ class SpaceAgentConnector implements RunningConnector {
     return [page.root, ...page.messages]
       .filter((m) => m.offset > after && m.offset < trigger.offset && m.author.memberId !== this.env.agent.id && !m.deletedAt)
       .slice(-50);
+  }
+
+  /** Who wrote what it reads: the space's members, and in a public space its visitors, who are in none (2026-12-25). */
+  private async names(scene: Scene): Promise<Map<string, string>> {
+    const everyone = scene.space.publicAccess ? await this.quietly(() => this.env.service.listOrgMembers(this.env.ctx), []) : [];
+    return Kernel.namesOf([...everyone, ...scene.members]);
   }
 
   private async report(invocation: Invocation, activity: string): Promise<void> {

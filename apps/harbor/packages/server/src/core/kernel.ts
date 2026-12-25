@@ -100,6 +100,11 @@ export class Kernel {
     return members.filter((m) => shared.has(m.id));
   }
 
+  /** Member ids to names, as an agent is given them: a visitor's says so, since visitors choose their own and their words are the public's (2026-12-25). */
+  static namesOf(members: readonly Member[]): Map<string, string> {
+    return new Map(members.map((m) => [m.id, m.visitor ? `${m.displayName} (visitor, not in this org)` : m.displayName]));
+  }
+
   /**
    * Who is told an org fact (2026-12-10): every active member, less the
    * guests who don't share a space with `subjectId`, the member the fact is

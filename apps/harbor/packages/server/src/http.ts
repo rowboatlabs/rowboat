@@ -182,20 +182,7 @@ export function buildHttpApp(deps: {
     );
   }
 
-  // Auth on everything under /v1 except pre-auth invite resolution (spec §4)
-  // and the health probe. Accept-invite is the one route whose caller is
-  // legitimately authenticated-but-not-yet-a-member: it gets the identity and
-  // the handler runs the bind ceremony instead.
-  app.use('/v1/*', async (c, next) => {
-    if (c.req.path === routes.resolveInvite.path || c.req.path === '/v1/health' || c.req.path === routes.createSession.path) return next();
-    // A service's alert carries no bearer: the secret in its address is the credential (spec §8 Alerts, 2026-10-03).
-    if (c.req.path.startsWith('/v1/hooks/')) return next();
-    // An agent's signal is read without a bearer: the token in its address is the credential (2026-12-17, Muse).
-    if (c.req.path.startsWith('/v1/signals/')) return next();
-    // The control plane's delivery of a connection's event is signed, not bearer-authenticated (spec §8 Space connections, 2026-11-28).
-    if (c.req.path === routes.receiveConnectionEvent.path) return next();
-    // Slack's events are signed by Slack, and its sign-in redirect carries a state Harbor signed (spec §8 Slack channels, 2026-12-10).
-    if (c.req.path === routes.receiveSlackEvent.path || c.req.path === routes.slackOAuthCallback.path) return next();
+  const credentialsOf = (c: Context<Env>) => {
     const authorization = c.req.header('authorization');
     const query = new URL(c.req.url).searchParams.get('token');
     // The web app's cookie (session.ts) counts only when neither the header
@@ -204,8 +191,27 @@ export function buildHttpApp(deps: {
     const cookie = authorization || query
       ? undefined
       : sessionToken({ cookie: c.req.header('cookie'), origin: c.req.header('origin') }, session.webOrigins, { originless: blobRead(c.req.method, c.req.path) });
+    return { credentials: { authorization, queryToken: query ?? cookie }, cookie };
+  };
+
+  // Auth on everything under /v1 except pre-auth invite resolution (spec §4)
+  // and the health probe. Accept-invite is the one route whose caller is
+  // legitimately authenticated-but-not-yet-a-member: it gets the identity and
+  // the handler runs the bind ceremony instead.
+  app.use('/v1/*', async (c, next) => {
+    if (c.req.path === routes.resolveInvite.path || c.req.path === '/v1/health' || c.req.path === routes.createSession.path) return next();
+    // A service's alert carries no bearer: the secret in its address is the credential (spec §8 Alerts, 2026-10-03).
+    if (c.req.path.startsWith('/v1/hooks/')) return next();
+    // The public face (2026-12-25): its reads take no credential, and its one post checks its own.
+    if (c.req.path.startsWith('/v1/public/')) return next();
+    // An agent's signal is read without a bearer: the token in its address is the credential (2026-12-17, Muse).
+    if (c.req.path.startsWith('/v1/signals/')) return next();
+    // The control plane's delivery of a connection's event is signed, not bearer-authenticated (spec §8 Space connections, 2026-11-28).
+    if (c.req.path === routes.receiveConnectionEvent.path) return next();
+    // Slack's events are signed by Slack, and its sign-in redirect carries a state Harbor signed (spec §8 Slack channels, 2026-12-10).
+    if (c.req.path === routes.receiveSlackEvent.path || c.req.path === routes.slackOAuthCallback.path) return next();
+    const { credentials, cookie } = credentialsOf(c);
     if (cookie) c.set('viaSession', true);
-    const credentials = { authorization, queryToken: query ?? cookie };
     if (c.req.path === routes.acceptInvite.path) {
       const { identity, member } = await authenticateRequest(auth, credentials, { allowUnmapped: true });
       c.set('identity', identity);
@@ -292,6 +298,63 @@ export function buildHttpApp(deps: {
     c.header('x-content-type-options', 'nosniff');
     c.header('content-security-policy', "default-src 'none'");
     return c.body(bodyOf(result));
+  });
+
+  // --- the public face (core/public.ts, 2026-12-25) ----------------------------
+  // Never cached: turning a space's switch off must be the end of it.
+  const pageQuery = (c: Context) => (c.req.query('beforeOffset') !== undefined ? { beforeOffset: c.req.query('beforeOffset') } : {});
+  const upTo = (q: { beforeOffset?: number | undefined }) => (q.beforeOffset !== undefined ? { beforeOffset: q.beforeOffset } : {});
+
+  app.get(routes.readPublicSpace.path, async (c) => {
+    c.header('cache-control', 'no-store');
+    const { spaceId } = parseWith(routes.readPublicSpace.params, c.req.param());
+    const q = parseWith(routes.readPublicSpace.query, pageQuery(c));
+    return reply(c, routes.readPublicSpace.response, await service.publicSpaces.readStream(spaceId, upTo(q)));
+  });
+
+  app.get(routes.readPublicThread.path, async (c) => {
+    c.header('cache-control', 'no-store');
+    const { spaceId, messageId } = parseWith(routes.readPublicThread.params, c.req.param());
+    const q = parseWith(routes.readPublicThread.query, pageQuery(c));
+    return reply(c, routes.readPublicThread.response, await service.publicSpaces.readThread(spaceId, messageId, upTo(q)));
+  });
+
+  app.post(routes.postPublicMessage.path, async (c) => {
+    c.header('cache-control', 'no-store');
+    const { spaceId } = parseWith(routes.postPublicMessage.params, c.req.param());
+    const identity = await auth.authenticatePerson(credentialsOf(c).credentials);
+    const input = await body(c, routes.postPublicMessage.request);
+    return reply(c, routes.postPublicMessage.response, await service.publicSpaces.post(identity, spaceId, input));
+  });
+
+  const publicBytes = (c: Context, result: { blob: { mime: string; size: number }; url?: string; bytes?: Uint8Array; stream?: ReadableStream<Uint8Array> }, disposition: string) => {
+    c.header('cache-control', 'no-store');
+    if (result.url) return c.redirect(result.url, 302);
+    c.header('content-type', result.blob.mime);
+    c.header('content-length', String(result.blob.size));
+    c.header('content-disposition', disposition);
+    c.header('x-content-type-options', 'nosniff');
+    c.header('content-security-policy', "default-src 'none'");
+    return c.body(bodyOf(result));
+  };
+
+  app.get(routes.getPublicBlob.path, async (c) => {
+    const { spaceId, hash } = parseWith(routes.getPublicBlob.params, c.req.param());
+    const q = parseWith(routes.getPublicBlob.query, c.req.query('name') !== undefined ? { name: c.req.query('name') } : {});
+    const result = await service.publicSpaces.readBlob(spaceId, hash, q.name);
+    return publicBytes(c, result, result.disposition);
+  });
+
+  app.get(routes.getPublicImage.path, async (c) => {
+    const { spaceId, hash } = parseWith(routes.getPublicImage.params, c.req.param());
+    return publicBytes(c, await service.publicSpaces.readImage(spaceId, hash), 'inline');
+  });
+
+  // The link an admin shares (protocol publicSpaceUrl). It looks nothing up: the page says when a space is not public.
+  app.get('/p/:spaceId', (c) => {
+    const { spaceId } = parseWith(routes.readPublicSpace.params, c.req.param());
+    if (!deps.webAppUrl) throw new HarborError('not_found', 'this server has no web app to show public spaces in');
+    return c.redirect(`${deps.webAppUrl.replace(/\/$/, '')}/public/${encodeURIComponent(service.org.address)}/${spaceId}`, 302);
   });
 
   // --- spaces & membership ---------------------------------------------------
@@ -426,6 +489,11 @@ export function buildHttpApp(deps: {
     const { spaceId } = parseWith(routes.setSpaceVisibility.params, c.req.param());
     const input = await body(c, routes.setSpaceVisibility.request);
     return reply(c, routes.setSpaceVisibility.response, { space: await service.setSpaceVisibility(actor(c), spaceId, input) });
+  });
+  app.post(routes.setSpacePublicAccess.path, async (c) => {
+    const { spaceId } = parseWith(routes.setSpacePublicAccess.params, c.req.param());
+    const input = await body(c, routes.setSpacePublicAccess.request);
+    return reply(c, routes.setSpacePublicAccess.response, { space: await service.setSpacePublicAccess(actor(c), spaceId, input) });
   });
 
   app.post(routes.removeMember.path, async (c) => {
