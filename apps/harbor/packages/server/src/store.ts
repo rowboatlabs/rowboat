@@ -1,4 +1,4 @@
-import type { ActivityKind, LinkPreview, SessionMark } from '@rowboat/spaces-protocol';
+import type { ActivityKind, AgentRole, LinkPreview, SessionMark } from '@rowboat/spaces-protocol';
 import type {
   CalendarEntry,
   ChartProposal,
@@ -554,8 +554,8 @@ export interface Store {
   setAgentPersonal(id: string, personal: boolean): Promise<void>;
   /** Make an agent a super agent or an ordinary one again (2026-11-02): the one write of the setting. */
   setAgentSuper(id: string, superAgent: SuperAgent | null): Promise<void>;
-  /** An agent's description (its title) and instructions, both whole: null clears one (2026-10-29). */
-  setAgentProfile(id: string, profile: { title: string | null; instructions: string | null }): Promise<void>;
+  /** An agent's description (its title), instructions and role label (2026-12-25), each whole: null clears one (2026-10-29). */
+  setAgentProfile(id: string, profile: { title: string | null; instructions: string | null; agentRole: AgentRole | null }): Promise<void>;
   recordProfileEmail(memberId: string, email: string | null): Promise<void>;
   reviewEmails(): Promise<{ id: string; email: string }[]>;
   /** The email a person signs in with, lowercased, as their last sign-in gave it; undefined when it gave none. */

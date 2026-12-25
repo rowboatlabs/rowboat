@@ -1,4 +1,4 @@
-import type { ActivityKind, Attribution, LinkPreview, SessionKind, SessionMark } from '@rowboat/spaces-protocol';
+import type { ActivityKind, AgentRole, Attribution, LinkPreview, SessionKind, SessionMark } from '@rowboat/spaces-protocol';
 import type { ActivityQuery, ActivityRow, StoredSlackIdentity, StoredSlackInbound, StoredSlackInstall, StoredSlackMessage, StoredSlackMirror, StoredSlackOutbound } from './store.js';
 import type { GraphTopicCategory } from '@rowboat/spaces-protocol';
 import type { BrowserLoginCard, ConnectionAgentAccess, ConnectionCallStatus, ConnectionEventOutcome, ConnectionStatus } from '@rowboat/spaces-protocol';
@@ -103,6 +103,7 @@ interface MemberRow {
   guest: boolean;
   super_agent: SuperAgent | null;
   instructions: string | null;
+  agent_role: AgentRole | null;
   deactivated_at: string | null;
   removed_at: string | null;
 }
@@ -236,6 +237,7 @@ function rowToMember(r: MemberRow): Member {
     ...(r.guest ? { guest: true } : {}),
     ...(r.super_agent ? { superAgent: r.super_agent } : {}),
     ...(r.instructions !== null ? { instructions: r.instructions } : {}),
+    ...(r.agent_role ? { agentRole: r.agent_role } : {}),
     ...(r.deactivated_at !== null ? { deactivatedAt: r.deactivated_at } : {}),
     ...(r.removed_at !== null ? { removedAt: r.removed_at } : {}),
   };
@@ -833,7 +835,7 @@ export class PgStore implements Store {
 
   async getMember(id: string): Promise<Member | undefined> {
     const rows = await this.sql.query<MemberRow>(
-      'select id, display_name, title, avatar_url, role, kind, owner_id, agent_kind, agent_connection, agent_instance, personal, guest, super_agent, instructions, deactivated_at, removed_at, availability from members where org_id = $1 and id = $2',
+      'select id, display_name, title, avatar_url, role, kind, owner_id, agent_kind, agent_connection, agent_instance, personal, guest, super_agent, instructions, agent_role, deactivated_at, removed_at, availability from members where org_id = $1 and id = $2',
       [this.orgId, id],
     );
     return rows[0] ? rowToMember(rows[0]) : undefined;
@@ -841,7 +843,7 @@ export class PgStore implements Store {
 
   async listAllMembers(): Promise<Member[]> {
     const rows = await this.sql.query<MemberRow>(
-      'select id, display_name, title, avatar_url, role, kind, owner_id, agent_kind, agent_connection, agent_instance, personal, guest, super_agent, instructions, deactivated_at, removed_at, availability from members where org_id = $1 order by id',
+      'select id, display_name, title, avatar_url, role, kind, owner_id, agent_kind, agent_connection, agent_instance, personal, guest, super_agent, instructions, agent_role, deactivated_at, removed_at, availability from members where org_id = $1 order by id',
       [this.orgId],
     );
     return rows.map(rowToMember);
@@ -849,7 +851,7 @@ export class PgStore implements Store {
 
   async listSpaceMembers(spaceId: string): Promise<Member[]> {
     const rows = await this.sql.query<MemberRow>(
-      `select m.id, m.display_name, m.title, m.avatar_url, m.role, m.kind, m.owner_id, m.agent_kind, m.agent_connection, m.agent_instance, m.personal, m.guest, m.super_agent, m.instructions, m.deactivated_at, m.removed_at, m.availability from memberships ms
+      `select m.id, m.display_name, m.title, m.avatar_url, m.role, m.kind, m.owner_id, m.agent_kind, m.agent_connection, m.agent_instance, m.personal, m.guest, m.super_agent, m.instructions, m.agent_role, m.deactivated_at, m.removed_at, m.availability from memberships ms
        join members m on m.org_id = $1 and m.id = ms.member_id
        where ms.space_id = $2
        order by ms.joined_at, ms.member_id`,
@@ -892,8 +894,14 @@ export class PgStore implements Store {
     await this.sql.query(`update members set guest = $3 where org_id = $1 and id = $2`, [this.orgId, memberId, guest]);
   }
 
-  async setAgentProfile(id: string, profile: { title: string | null; instructions: string | null }): Promise<void> {
-    await this.sql.query(`update members set title = $3, instructions = $4 where org_id = $1 and id = $2 and kind = 'agent'`, [this.orgId, id, profile.title, profile.instructions]);
+  async setAgentProfile(id: string, profile: { title: string | null; instructions: string | null; agentRole: AgentRole | null }): Promise<void> {
+    await this.sql.query(`update members set title = $3, instructions = $4, agent_role = $5 where org_id = $1 and id = $2 and kind = 'agent'`, [
+      this.orgId,
+      id,
+      profile.title,
+      profile.instructions,
+      profile.agentRole ? JSON.stringify(profile.agentRole) : null,
+    ]);
   }
 
   async setAgentPersonal(id: string, personal: boolean): Promise<void> {
@@ -906,7 +914,7 @@ export class PgStore implements Store {
 
   async getMemberByIdentity(iss: string, sub: string): Promise<Member | undefined> {
     const rows = await this.sql.query<MemberRow>(
-      `select m.id, m.display_name, m.title, m.avatar_url, m.role, m.kind, m.owner_id, m.agent_kind, m.agent_connection, m.agent_instance, m.personal, m.guest, m.super_agent, m.instructions, m.deactivated_at, m.removed_at, m.availability from member_identities mi
+      `select m.id, m.display_name, m.title, m.avatar_url, m.role, m.kind, m.owner_id, m.agent_kind, m.agent_connection, m.agent_instance, m.personal, m.guest, m.super_agent, m.instructions, m.agent_role, m.deactivated_at, m.removed_at, m.availability from member_identities mi
        join members m on m.org_id = mi.org_id and m.id = mi.member_id
        where mi.org_id = $1 and mi.iss = $2 and mi.sub = $3`,
       [this.orgId, iss, sub],
@@ -2815,7 +2823,7 @@ export class PgStore implements Store {
 
   async listAgents(ownerId: string | null): Promise<Member[]> {
     const rows = await this.sql.query<MemberRow>(
-      `select id, display_name, title, avatar_url, role, kind, owner_id, agent_kind, agent_connection, agent_instance, personal, guest, super_agent, instructions, deactivated_at, removed_at, availability from members
+      `select id, display_name, title, avatar_url, role, kind, owner_id, agent_kind, agent_connection, agent_instance, personal, guest, super_agent, instructions, agent_role, deactivated_at, removed_at, availability from members
        where org_id = $1 and kind = 'agent' and ($2::text is null or owner_id = $2)
        order by lower(display_name), id`,
       [this.orgId, ownerId],
@@ -3458,7 +3466,7 @@ export class PgStore implements Store {
   async listAgentsByConnection(connections: readonly string[]): Promise<Member[]> {
     if (connections.length === 0) return [];
     const rows = await this.sql.query<MemberRow>(
-      `select id, display_name, title, avatar_url, role, kind, owner_id, agent_kind, agent_connection, agent_instance, personal, guest, super_agent, instructions, deactivated_at, removed_at, availability from members
+      `select id, display_name, title, avatar_url, role, kind, owner_id, agent_kind, agent_connection, agent_instance, personal, guest, super_agent, instructions, agent_role, deactivated_at, removed_at, availability from members
        where org_id = $1 and kind = 'agent' and deactivated_at is null and removed_at is null and agent_connection = any($2::text[]) order by id`,
       [this.orgId, [...connections]],
     );

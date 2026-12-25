@@ -1,6 +1,6 @@
 import { Imports } from './core/imports.js';
 import { isManagedHermesPlugin } from '@rowboat/spaces-protocol';
-import type { LinkPreview } from '@rowboat/spaces-protocol';
+import type { AgentRole, AgentRoleId, LinkPreview } from '@rowboat/spaces-protocol';
 import { linkPreviews as sharedLinkPreviews, type LinkPreviews } from './link-previews.js';
 import { LinkCards } from './core/link-cards.js';
 import { Graph, type GraphOptions, type SetSpaceGraphInput } from './core/graph.js';
@@ -415,7 +415,7 @@ export class HarborService {
     return this.agents.setSuper(ctx, agentId, input);
   }
   /** A super agent's create_agent and delete_agent (spec §4 Agent members, 2026-11-02). */
-  superAgentCreate(ctx: ActorCtx, input: { spaceId: string; threadRootId: string; displayName: string; kind: string; connection?: string; reason: string }): Promise<SuperAgentResult> {
+  superAgentCreate(ctx: ActorCtx, input: { spaceId: string; threadRootId: string; displayName: string; kind: string; connection?: string; role?: AgentRoleId; reason: string }): Promise<SuperAgentResult> {
     return this.superAgents.create(ctx, input);
   }
   /** A super agent finishing its setup card from its owner's secret in the thread (2026-12-02). */
@@ -774,7 +774,7 @@ export class HarborService {
     return this.spaces.listMembers(ctx, spaceId);
   }
   /** An agent's description and instructions, by its owner (2026-10-29). */
-  setAgentProfile(ctx: ActorCtx, agentId: string, input: { title?: string; instructions?: string }): Promise<Member> {
+  setAgentProfile(ctx: ActorCtx, agentId: string, input: { title?: string; instructions?: string; agentRole?: AgentRole | null }): Promise<Member> {
     return this.agents.setProfile(ctx, agentId, input);
   }
   listOrgMembers(ctx: ActorCtx): Promise<Member[]> {

@@ -17,6 +17,7 @@ import { OrbFace } from '@/components/spaces/huddle-orb'
 import { useSpaceNav, useSpaceRefs } from '@/components/spaces/space-nav'
 import { requestComposeInsert } from '@/lib/spaces-compose'
 import { agentLabel, kindInfo } from '@/lib/agent-kinds'
+import { RoleLabel } from '@/components/spaces/role-label'
 import { CONNECTION_KIND, isConnectionMember, memberUrl, mentionToken } from '@x/shared/dist/spaces.js'
 import { useConnectionApp } from '@/hooks/use-space-connections'
 import { ConnectionLogo, SlackLogo } from '@/components/spaces/connection-logo'
@@ -68,9 +69,16 @@ export function ConnectionBadge({ className }: { className?: string }) {
 }
 
 /** The label a member row carries after the name: an agent's kind, a connection's one word, nothing for a person. */
-export function MemberKindBadge({ member }: { member: Pick<spaces.Member, 'kind' | 'agentKind' | 'agentConnection'> }) {
+export function MemberKindBadge({ member }: { member: Pick<spaces.Member, 'kind' | 'agentKind' | 'agentConnection' | 'agentRole'> }) {
     if (member.kind !== 'agent') return null
-    return isConnectionMember(member) ? <ConnectionBadge /> : <AgentBadge agentKind={member.agentKind} agentConnection={member.agentConnection} />
+    if (isConnectionMember(member)) return <ConnectionBadge />
+    // Its role first, in its color (2026-12-25, agent roles): what it does, then what it is.
+    return (
+        <>
+            <RoleLabel role={member.agentRole} />
+            <AgentBadge agentKind={member.agentKind} agentConnection={member.agentConnection} />
+        </>
+    )
 }
 
 /** The label for an author known only by id, looked up in the roster. */

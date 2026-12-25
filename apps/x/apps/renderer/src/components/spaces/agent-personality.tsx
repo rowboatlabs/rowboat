@@ -10,6 +10,13 @@ import { applyProfileUpdate } from '@/hooks/use-space-members'
 import { LOCAL_RUNTIME } from '@/lib/feature-flags'
 import { toast } from '@/components/kit/toast'
 import { Spinner } from '@/components/kit/page'
+import { RoleFields } from '@/components/spaces/agent-role-fields'
+import { useAgentRole } from '@/hooks/use-agent-role'
+import { RoleLabel } from '@/components/spaces/role-label'
+
+function sameRole(a: spaces.AgentRole | undefined, b: spaces.AgentRole | undefined): boolean {
+    return a?.preset === b?.preset && a?.label === b?.label && a?.color === b?.color
+}
 
 // An agent's description and personality (Harbor spec §4 Agent members,
 // 2026-10-29). Both optional, both set by its owner, both readable by every
@@ -113,12 +120,19 @@ export function PersonalityFields({ name, kind, title, onTitle, instructions, on
 }
 
 /** Save a new agent's description and personality, when the form had any. A failure doesn't undo the agent. */
-export async function saveAgentProfile(orgId: string, agentId: string, profile: { title: string; instructions: string }): Promise<void> {
+export async function saveAgentProfile(orgId: string, agentId: string, profile: { title: string; instructions: string; agentRole?: spaces.AgentRole }): Promise<void> {
     const title = profile.title.trim()
     const instructions = profile.instructions.trim()
-    if (!title && !instructions) return
+    if (!title && !instructions && !profile.agentRole) return
     try {
-        const { agent } = await window.ipc.invoke('spaces:setAgentProfile', { orgId, agentId, ...(title ? { title } : {}), ...(instructions ? { instructions } : {}) })
+        const { agent } = await window.ipc.invoke('spaces:setAgentProfile', {
+            orgId,
+            agentId,
+            ...(title ? { title } : {}),
+            ...(instructions ? { instructions } : {}),
+            // Its role label (2026-12-25, agent roles), picked on the Add form.
+            ...(profile.agentRole ? { agentRole: profile.agentRole } : {}),
+        })
         applyProfileUpdate(orgId, agent)
     } catch (err) {
         toast.error(err instanceof Error ? `Added, but its personality wasn’t saved: ${err.message}` : 'Added, but its personality wasn’t saved')
@@ -130,12 +144,18 @@ export function PersonalitySection({ orgId, agent, canEdit, onSaved }: { orgId: 
     const [title, setTitle] = useState(agent.title ?? '')
     const [instructions, setInstructions] = useState(agent.instructions ?? '')
     const [busy, setBusy] = useState(false)
-    const dirty = title.trim() !== (agent.title ?? '') || instructions.trim() !== (agent.instructions ?? '')
+    // Its role label (2026-12-25, agent roles): changed here, it shows everywhere at once.
+    const role = useAgentRole(agent.agentRole)
+    const roleChanged = !sameRole(role.role, agent.agentRole)
+    const dirty = title.trim() !== (agent.title ?? '') || instructions.trim() !== (agent.instructions ?? '') || roleChanged
+    // A preset picked here offers its text, and never replaces what is written without asking.
+    const offersTemplate = role.preset && (title.trim() !== role.preset.title || instructions.trim() !== role.preset.instructions)
 
     if (!canEdit) {
         return (
             <section aria-label="Description and personality" className="flex flex-col gap-2">
                 <ScreenHeader title="Description and personality" />
+                {agent.agentRole && <p className="flex items-center gap-2 text-sm text-muted-foreground">Role <RoleLabel role={agent.agentRole} /></p>}
                 {agent.title ? <p className="text-sm text-foreground">{agent.title}</p> : <p className="text-sm text-muted-foreground">No description.</p>}
                 {agent.instructions ? (
                     <Card asChild variant="soft" size="sm">
@@ -152,10 +172,11 @@ export function PersonalitySection({ orgId, agent, canEdit, onSaved }: { orgId: 
         if (busy || !dirty) return
         setBusy(true)
         try {
-            const { agent: updated } = await window.ipc.invoke('spaces:setAgentProfile', { orgId, agentId: agent.id, title, instructions })
+            const { agent: updated } = await window.ipc.invoke('spaces:setAgentProfile', { orgId, agentId: agent.id, title, instructions, ...(roleChanged ? { agentRole: role.role ?? null } : {}) })
             applyProfileUpdate(orgId, updated)
             setTitle(updated.title ?? '')
             setInstructions(updated.instructions ?? '')
+            role.reset(updated.agentRole)
             toast.success('Saved. It applies from the next mention.', { duration: 2000 })
             await onSaved?.()
         } catch (err) {
@@ -168,6 +189,22 @@ export function PersonalitySection({ orgId, agent, canEdit, onSaved }: { orgId: 
     return (
         <section aria-label="Description and personality" className="flex flex-col gap-3">
             <ScreenHeader title="Description and personality" note="It reads its personality before every request. Changes apply from the next mention." />
+            <RoleFields state={role} name={agent.displayName} onPick={role.pick} />
+            {offersTemplate && (
+                <div>
+                    <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={busy}
+                        onClick={() => {
+                            setTitle(role.preset!.title)
+                            setInstructions(role.preset!.instructions)
+                        }}
+                    >
+                        Use the {role.preset!.name} description and personality
+                    </Button>
+                </div>
+            )}
             <PersonalityFields name={agent.displayName} {...(agent.agentKind ? { kind: agent.agentKind } : {})} title={title} onTitle={setTitle} instructions={instructions} onInstructions={setInstructions} disabled={busy} />
             <div className="flex justify-end gap-2">
                 {dirty && (
@@ -178,6 +215,7 @@ export function PersonalitySection({ orgId, agent, canEdit, onSaved }: { orgId: 
                         onClick={() => {
                             setTitle(agent.title ?? '')
                             setInstructions(agent.instructions ?? '')
+                            role.reset(agent.agentRole)
                         }}
                     >
                         Discard

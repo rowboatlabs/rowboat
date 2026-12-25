@@ -18,6 +18,9 @@ export type { Task, TaskStatus, TaskRef, TaskOutput, TaskRefInfo, NewTask, TaskP
 // The org chart (harbor spec §5 The org chart and teams, 2026-12-01; a tree of positions with named teams since 2026-12-02): the questions asked of a chart, answered by the protocol so the app and the server agree.
 export { reportsTo, directReports, rootPositions, teamHeadedBy, positionsAbove, teamOf, positionsInTeam, teamsUnder, summarizeChartOps, describeChartOps, chartTemplate, CHART_TEMPLATES, CHART_OPS_MAX } from '@rowboat/spaces-protocol';
 export type { Chart, Position, PositionId, Team, TeamId, ChartOp, ChartRef, ManualSpec, ChartProposal, ChartTemplateId, ChartTemplateInfo } from '@rowboat/spaces-protocol';
+// Agent roles (2026-12-25): the presets the Add flow offers and the label beside an agent's name.
+export { AGENT_ROLES, AGENT_ROLE_IDS, AGENT_ROLE_LABEL_MAX, ROLE_COLORS, CUSTOM_ROLE_COLOR, agentRolePreset, presetRole } from '@rowboat/spaces-protocol';
+export type { AgentRole, AgentRoleId, AgentRolePreset, RoleColor } from '@rowboat/spaces-protocol';
 // Autonomous spaces (harbor spec §5 Autonomous spaces, 2026-12-02, "autonomous channels").
 export { CHARTER_PATH, CHARTER_MAX } from '@rowboat/spaces-protocol';
 // Spaces that report to spaces (harbor spec §5, 2026-12-18): the one answer to which agent hears a space's reports, so the app and the server agree.

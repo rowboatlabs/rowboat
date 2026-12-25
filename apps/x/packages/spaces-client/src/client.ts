@@ -1,4 +1,4 @@
-import type { ActivityKind, ActivityPage, LinkPreview, Reporting, ThreadListing } from '@rowboat/spaces-protocol';
+import type { ActivityKind, ActivityPage, AgentRole, LinkPreview, Reporting, ThreadListing } from '@rowboat/spaces-protocol';
 import {
   routes,
   type AcceptInviteResult,
@@ -841,8 +841,8 @@ export class SpacesClient {
     return (await this.request('PUT', `/v1/agents/${encodeURIComponent(agentId)}/name`, routes.renameAgent.response, { displayName })).agent;
   }
 
-  /** Set an agent's description and instructions: its owner only; a field left out is left alone, an empty one clears it (api.ts setAgentProfile, 2026-10-29). */
-  async setAgentProfile(agentId: string, profile: { title?: string; instructions?: string }): Promise<Member> {
+  /** Set an agent's description, instructions and role label (2026-12-25): its owner only; a field left out is left alone, an empty one (or a null role) clears it (api.ts setAgentProfile, 2026-10-29). */
+  async setAgentProfile(agentId: string, profile: { title?: string; instructions?: string; agentRole?: AgentRole | null }): Promise<Member> {
     return (await this.request('PUT', `/v1/agents/${encodeURIComponent(agentId)}/profile`, routes.setAgentProfile.response, profile)).agent;
   }
 

@@ -1,4 +1,4 @@
-import { INSTANCE_CONNECTIONS, setupTakesKeyInChat, mentionsAsText, mentionToken, ownerSetsUp, SKILL_URL, superAgentMayCreate, type Approval, type ApprovalAction, type ApprovalRequest, type Member, type SuperAgentResult } from '@rowboat/spaces-protocol';
+import { INSTANCE_CONNECTIONS, agentRolePreset, presetRole, setupTakesKeyInChat, mentionsAsText, mentionToken, ownerSetsUp, SKILL_URL, superAgentMayCreate, type AgentRoleId, type Approval, type ApprovalAction, type ApprovalRequest, type Member, type SuperAgentResult } from '@rowboat/spaces-protocol';
 import { HarborError } from '../errors.js';
 import { canCompleteSetupInChat, canSuperAgentCreate, canSuperAgentDelete, enforce } from '../policy.js';
 import type { Agents } from './agents.js';
@@ -72,7 +72,7 @@ export class SuperAgents {
     private readonly agents: Agents,
   ) {}
 
-  async create(ctx: ActorCtx, input: { spaceId: string; threadRootId: string; displayName: string; kind: string; connection?: string; reason: string }): Promise<SuperAgentResult> {
+  async create(ctx: ActorCtx, input: { spaceId: string; threadRootId: string; displayName: string; kind: string; connection?: string; role?: AgentRoleId; reason: string }): Promise<SuperAgentResult> {
     const superAgent = await this.caller(ctx);
     enforce(canSuperAgentCreate(superAgent));
     if (!superAgentMayCreate(input.kind, input.connection)) {
@@ -82,7 +82,7 @@ export class SuperAgents {
     // The new agent joins this space so the super agent can hand it work: a DM takes no third member.
     if (space.kind !== 'shared') throw new HarborError('invalid_request', 'a new agent joins a shared space; ask in one');
     const displayName = input.displayName.trim();
-    const action: ApprovalAction = { kind: 'create_agent', displayName, agentKind: input.kind, ...(input.connection ? { connection: input.connection } : {}) };
+    const action: ApprovalAction = { kind: 'create_agent', displayName, agentKind: input.kind, ...(input.connection ? { connection: input.connection } : {}), ...(input.role ? { role: input.role } : {}) };
     const setup = ownerSetsUp(action);
     if (!setup && superAgent.superAgent?.askBeforeCreate === false) return { status: 'done', ...(await this.createNow(superAgent, input.spaceId, action)) };
     const owner = await this.k.store.getMember(superAgent.ownerId!);
@@ -125,6 +125,7 @@ export class SuperAgents {
   /** The agent is added: the card records it, and the agent joins the card's space for the super agent to hand it work. */
   async completeSetup(ctx: ActorCtx, request: Approval, agent: Member): Promise<Approval> {
     const done = await this.invocations.fulfilRequest(request.id, ctx.memberId, { agentId: agent.id });
+    if (request.action?.kind === 'create_agent') await this.giveRole(agent, request.action.role);
     await this.join(request.agentId, request.conversation.spaceId, agent.id);
     return done;
   }
@@ -266,9 +267,25 @@ export class SuperAgents {
   }
 
   private async createNow(superAgent: Member, spaceId: string, action: Extract<ApprovalAction, { kind: 'create_agent' }>) {
-    const { agent, hosting } = await this.hosting.createForSuperAgent(superAgent, { displayName: action.displayName, kind: action.agentKind });
+    const created = await this.hosting.createForSuperAgent(superAgent, { displayName: action.displayName, kind: action.agentKind });
+    const agent = await this.giveRole(created.agent, action.role);
     await this.join(superAgent.id, spaceId, agent.id);
-    return { agent, hosting };
+    return { agent, hosting: created.hosting };
+  }
+
+  /**
+   * The role create_agent named (2026-12-25), on the owner's behalf: its
+   * label, and the preset's description and instructions where the agent has
+   * none yet, so what its owner wrote on a setup card stays theirs.
+   */
+  private async giveRole(agent: Member, role: AgentRoleId | undefined): Promise<Member> {
+    if (!role) return agent;
+    const preset = agentRolePreset(role);
+    return this.agents.writeProfile(agent, {
+      agentRole: presetRole(role),
+      ...(agent.title ? {} : { title: preset.title }),
+      ...(agent.instructions ? {} : { instructions: preset.instructions }),
+    });
   }
 
   /** The super agent brings the new agent into the space, best effort: the agent exists either way, and its owner can add it from its page. */
