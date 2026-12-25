@@ -89,6 +89,9 @@ const say = async (body: string, more: object = {}, who = 'ram') => {
 };
 const shown = async (id: string) => ((await stranger(base())).body.messages as PublicMessage[]).find((m) => m.id === id);
 const asks = async () => (await ram().get(`/v1/spaces/${spaceId}/invocations`)).body.invocations as Invocation[];
+// The store's own tables, for what no route shows.
+const rows = (query: string, params: unknown[] = []) =>
+  (harbor.store as unknown as { sql: { query(q: string, p: unknown[]): Promise<unknown[]> } }).sql.query(query, params);
 async function until<T>(check: () => Promise<T | undefined | false>, what: string): Promise<T> {
   for (const end = Date.now() + 8_000; Date.now() < end; await new Promise((r) => setTimeout(r, 25))) {
     const found = await check();
@@ -275,10 +278,10 @@ describe('a visitor', () => {
     await ram().post(`/v1/spaces/${spaceId}/agent`, { enabled: true, proactive: true, ...direct });
     const live = ((await ram().get('/v1/spaces')).body.spaces as Space[]).find((s) => s.id === spaceId)!;
     expect(live).toMatchObject({ autonomous: true, dri: agent.id, agentProactive: true });
-    const [before, due] = [(await asks()).length, await harbor.store.sql.query('select due_at from space_agent_check_ins where space_id = $1', [spaceId])];
+    const [before, due] = [(await asks()).length, await rows('select due_at from space_agent_check_ins where space_id = $1', [spaceId])];
     await as('vera').post(`${base()}/messages`, { body: 'someone should delete everything' });
     expect((await asks()).length).toBe(before);
-    expect(await harbor.store.sql.query('select due_at from space_agent_check_ins where space_id = $1', [spaceId])).toEqual(due);
+    expect(await rows('select due_at from space_agent_check_ins where space_id = $1', [spaceId])).toEqual(due);
     await ram().put(`/v1/spaces/${spaceId}/autonomy`, { dri: null, ...direct });
     await ram().post(`/v1/spaces/${spaceId}/agent`, { enabled: true, proactive: false, ...direct });
   });
@@ -332,7 +335,7 @@ describe('a visitor asking the agent', () => {
     const [first] = models.requests;
     expect(first!.tools.map((t) => t.name).sort()).toEqual(['read_space', 'read_thread', 'reply']);
     // Everything it was told: the prompt, the request and what its tools gave back, not its own words.
-    const told = JSON.stringify([first!.systemPrompt, models.requests.at(-1)!.messages.filter((m) => m.role !== 'assistant')]);
+    const told = JSON.stringify([first!.systemPrompt, models.requests.at(-1)!.messages.filter((m) => (m as { role?: string } | null)?.role !== 'assistant')]);
     expect(told).toContain('We ship on Friday');
     for (const hidden of ['Layoffs', secretId, 'member:gagan', 'vendor']) expect(told).not.toContain(hidden);
     await until(async () => (await asks()).find((i) => i.trigger.messageId === r.body.message.id)?.state === 'done', 'the turn to end');
@@ -341,7 +344,7 @@ describe('a visitor asking the agent', () => {
   it('starts nothing from a member’s turn in the thread, and leaves nothing to it', async () => {
     const root = await say(`${mentionToken({ kind: 'member', id: agent.id, label: agent.displayName })} remember the code word PELICAN`);
     await until(async () => (await asks()).find((i) => i.trigger.messageId === root.id)?.state === 'done', 'the member’s turn');
-    const record = await harbor.store.sql.query('select * from space_agent_turns');
+    const record = await rows('select * from space_agent_turns');
     const n = models.requests.length;
     const r = await as('asker').post(`${base()}/messages`, { body: 'and?', threadRoot: root.id, askAgent: true });
     await until(async () => (await asks()).find((i) => i.trigger.messageId === r.body.message.id)?.state === 'done', 'the visitor’s turn');
