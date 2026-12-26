@@ -299,7 +299,7 @@ export interface StoredInvite {
  * displayed: clients label a DM by its other participant's current name.
  */
 export const DIRECT_SPACE_NAME = 'Direct message';
-/** A person's Home (`Space.home`, 2026-12-25): a direct space, so a placeholder too, and the one a client that knows no Home would show. */
+/** What a person's Home is named (`Space.home`, 2026-12-25): a channel's name, and what a client that knows no Home shows it as. */
 export const HOME_SPACE_NAME = 'Home';
 
 /**
@@ -656,7 +656,7 @@ export interface Store {
   countSpacesByKind(): Promise<{ shared: number; direct: number }>;
   /** The space a space's own agent is the agent of (Space.agentId), if it is one. */
   getSpaceOfAgent(agentId: string): Promise<Space | undefined>;
-  /** The DM whose participants encode to `directKey` (directKeyFor), if it exists. Never a person's Home, which has its one participant's key too. */
+  /** The DM whose participants encode to `directKey` (directKeyFor), if it exists. */
   getDirectSpace(directKey: string): Promise<Space | undefined>;
   /** A person's Home (`Space.home`, 2026-12-25), if they ever turned their own agent on. */
   getHomeSpace(memberId: string): Promise<Space | undefined>;

@@ -391,8 +391,7 @@ export function CommandPalette({ open, onOpenChange, chats, notes, defaultScope,
       }
       // People: those you already have a DM with, then everyone else on the
       // roster (picking one starts the DM). Yourself is the self-DM row.
-      // Not your Home (2026-12-25): it is yours alone too, and is no notes to self.
-      const withDm = new Set(org.directs.filter((d) => !d.home).flatMap((d) => d.participants ?? []))
+      const withDm = new Set(org.directs.flatMap((d) => d.participants ?? []))
       for (const d of org.directs) {
         const name = org.directLabels[d.id] ?? d.name
         items.push({

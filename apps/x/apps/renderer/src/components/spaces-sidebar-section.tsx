@@ -150,10 +150,11 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
     const selfName = useSelfDisplayName(org.id, org.memberId, selfRosterIds)
         ?? (selfDm ? spaceDisplayName(org, selfDm).replace(/ \(you\)$/, '') : org.memberId)
     // Home (2026-12-24, harbor spec §8 Your Rowboat on the server) is one row at the top of the
-    // rail, not a person among People. Its own space since 2026-12-25, beside notes to self,
-    // which keeps its row under People. The org lists it only while the person's Rowboat is on
-    // (use-spaces); the roster, once it lands, says so sooner than the next listing.
-    const homeDm = org.directs.find((dm) => isHomeSpace(dm, org.memberId))
+    // rail. Its own space since 2026-12-25, beside notes to self, which keeps its row under
+    // People, and a channel since 2026-12-26: it comes among the org's spaces and is shown here
+    // in place of a row under Spaces. Harbor lists it only while the person's Rowboat is on;
+    // the roster, once it lands, says so sooner than the next listing.
+    const homeDm = org.spaces.find((space) => isHomeSpace(space, org.memberId))
     const homeOn = !!homeDm && (selfMember ? hasHome(selfMember) : true)
     const [openingSelf, setOpeningSelf] = useState(false)
     const [selfUnsupported, setSelfUnsupported] = useState(() => isSelfDirectUnsupported(org.id))
@@ -184,7 +185,7 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
     type Direct = { space: OrgWithSpaces['directs'][number]; otherId: string; agent: boolean }
     const lastActivity = (space: { id: string; createdAt: string }) => spaceLastActivityAt(org.id, space.id) ?? space.createdAt
     const byActivity = <T extends { space: { id: string; createdAt: string } }>(a: T, b: T) => lastActivity(b.space).localeCompare(lastActivity(a.space))
-    const groups = org.spaces.filter((space) => !space.archived).sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
+    const groups = org.spaces.filter((space) => !space.archived && space.id !== homeDm?.id).sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
     const directs: Direct[] = org.directs.map((space) => {
         const otherId = directAvatarId(space, org.memberId)
         return { space, otherId, agent: (org.directKinds?.[space.id] ?? profileRoster.find((m) => m.id === otherId)?.kind) === 'agent' }
@@ -193,7 +194,7 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
     // Five agents at most (2026-12-01), newest first; the rest are one "View all"
     // away. The open chat stays listed even when it is older than those five.
     const shownAgents = agentChats.filter((row, i) => i < AGENTS_SHOWN || (activeSpace?.orgId === org.id && activeSpace.spaceId === row.space.id))
-    const peopleChats = directs.filter((row) => !row.agent && row.space.id !== homeDm?.id)
+    const peopleChats = directs.filter((row) => !row.agent)
     const selfShown = !selfDm
 
     // Archived spaces (harbor #1186, 2026-10-14) leave the list for a
@@ -368,7 +369,7 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
                     <SidebarMenuItem>
                         <SidebarMenuButton isActive={homeActive} onClick={() => onOpenSpace(org.id, homeDm.id)}
                             onMouseEnter={() => prefetchStream(org.id, homeDm.id)}
-                            title="Home — only you and your Rowboat read this"
+                            title="Home — your own channel, where your Rowboat answers"
                             className="spaces-rail-row"
                             data-rail-unread={railUnread(homeBadge, homeActive, true)}>
                             <HomeIcon className="size-4 shrink-0 text-muted-foreground" />

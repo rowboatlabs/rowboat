@@ -43,7 +43,7 @@ let engineering: Space;
 let board: Space;
 let notes: Space;
 let home: Space;
-const homeOf = async (client: ReturnType<typeof restClient>) => ((await client.get('/v1/spaces?includeDirect=true&includeHome=true')).body as { spaces: Space[] }).spaces.find((s) => s.home);
+const homeOf = async (client: ReturnType<typeof restClient>) => ((await client.get('/v1/spaces')).body as { spaces: Space[] }).spaces.find((s) => s.home);
 const ramnique = () => restClient(harbor, 'dev-ramnique');
 const gagan = () => restClient(harbor, 'dev-gagan');
 const harsh = () => restClient(harbor, 'dev-harsh');
@@ -114,38 +114,50 @@ describe('the Home switch', () => {
     // Setting it again changes nothing, and an empty request is a no-op.
     expect((await setHome(ramnique(), true)).body).toMatchObject({ member: { home: true } });
     expect((await ramnique().put('/v1/me/own-agent', {})).body).toMatchObject({ member: { home: true } });
-    // Their Home: a space of theirs alone, and not their notes to self (2026-12-25).
+    // Their Home: a channel of theirs alone, and not their notes to self (2026-12-25; a channel since 2026-12-26).
     home = (await homeOf(ramnique()))!;
-    expect(home).toMatchObject({ kind: 'direct', visibility: 'private', participants: ['ramnique'], home: true });
+    expect(home).toMatchObject({ name: 'Home', kind: 'shared', visibility: 'private', home: 'ramnique' });
+    expect(home.participants).toBeUndefined();
     expect(home.id).not.toBe(notes.id);
-    // Listed only to a client that asks for it: one from before Home would read it as a second notes to self.
+    expect(((await ramnique().get(`/v1/spaces/${home.id}/members`)).body as { members: Member[] }).members.map((m) => m.id)).toEqual(['ramnique']);
+    // Their notes to self are the one direct space of theirs alone, as before.
     expect(((await ramnique().get('/v1/spaces?includeDirect=true')).body as { spaces: Space[] }).spaces.filter((s) => s.kind === 'direct').map((s) => s.id)).toEqual([notes.id]);
     expect(((await ramnique().post('/v1/direct', { memberId: 'ramnique' })).body as { space: Space; created: boolean })).toMatchObject({ space: { id: notes.id }, created: false });
-    expect(((await ramnique().get('/v1/spaces?includeDirect=true&includeHome=true')).body as { spaces: Space[] }).spaces.find((s) => s.id === notes.id)?.home).toBeUndefined();
+    expect(((await ramnique().get('/v1/spaces?includeDirect=true')).body as { spaces: Space[] }).spaces.find((s) => s.id === notes.id)?.home).toBeUndefined();
   });
 
-  it('makes their Home as it first turns on, and keeps that one: off hides nothing on the server, on again finds it', async () => {
-    const own = async () => ((await harsh().get('/v1/spaces?includeDirect=true&includeHome=true')).body as { spaces: Space[] }).spaces.filter((s) => s.kind === 'direct' && s.participants?.length === 1);
+  it('makes their Home as it first turns on, and keeps that one: listed only while the agent is on, and found again', async () => {
+    const own = async () => ((await harsh().get('/v1/spaces')).body as { spaces: Space[] }).spaces.filter((s) => s.home);
     expect(await own()).toEqual([]);
     expect((await setHome(harsh(), true)).status).toBe(200);
     const [made] = await own();
-    expect(await own()).toEqual([expect.objectContaining({ participants: ['harsh'], home: true })]);
+    expect(await own()).toEqual([expect.objectContaining({ kind: 'shared', home: 'harsh' })]);
+    // Off, it is kept and listed to no client, old or new; on again, it is the same one.
     expect((await setHome(harsh(), false)).status).toBe(200);
+    expect(await own()).toEqual([]);
+    expect((await harbor.store.getHomeSpace('harsh'))?.id).toBe(made!.id);
     expect((await setHome(harsh(), true)).status).toBe(200);
     expect((await own()).map((s) => s.id)).toEqual([made!.id]);
-    // Opening their notes to self makes a second space, which is not their Home.
+    // Opening their notes to self makes a direct space, which is not their Home.
     const opened = ((await harsh().post('/v1/direct', { memberId: 'harsh' })).body as { space: Space; created: boolean });
-    expect(opened).toMatchObject({ created: true, space: { participants: ['harsh'] } });
+    expect(opened).toMatchObject({ created: true, space: { kind: 'direct', participants: ['harsh'] } });
     expect(opened.space.id).not.toBe(made!.id);
     expect(opened.space.home).toBeUndefined();
     expect((await setHome(harsh(), false)).status).toBe(200);
   });
 
-  it('is theirs alone, as their notes to self are: nobody is added to it, and it is not renamed or deleted', async () => {
-    expect((await ramnique().post(`/v1/spaces/${home.id}/members`, { memberIds: ['gagan'], actingMode: 'direct' })).status).toBe(400);
+  it('is a channel that stays theirs alone: no second person, no rename, no end, and nobody else reads it', async () => {
+    expect((await ramnique().post(`/v1/spaces/${home.id}/members`, { memberIds: ['gagan'], actingMode: 'direct' })).body).toMatchObject({ code: 'invalid_request', message: expect.stringContaining('nobody else can be added') });
     expect((await ramnique().post(`/v1/spaces/${home.id}/rename`, { name: 'Den', actingMode: 'direct' })).status).toBe(400);
     expect((await ramnique().delete(`/v1/spaces/${home.id}`)).status).toBe(400);
+    expect((await ramnique().post(`/v1/spaces/${home.id}/leave`, { actingMode: 'direct' })).status).toBe(400);
+    // Ramnique is the org's admin: an admin's acts on a channel are refused on a Home too, their own included.
+    expect((await ramnique().post(`/v1/spaces/${home.id}/archive`, { actingMode: 'direct' })).status).toBe(400);
+    expect((await ramnique().post(`/v1/spaces/${home.id}/agent`, { enabled: true, actingMode: 'direct' })).body).toMatchObject({ code: 'invalid_request', message: expect.stringContaining('person’s own') });
+    // Nobody else reads it, joins it, or finds it.
     expect((await gagan().get(`/v1/spaces/${home.id}/stream`)).status).toBe(403);
+    expect((await gagan().post(`/v1/spaces/${home.id}/join`, {})).status).toBe(403);
+    expect(await homeOf(gagan())).toBeUndefined();
   });
 });
 

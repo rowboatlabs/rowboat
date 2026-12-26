@@ -114,8 +114,8 @@ describe('the chat list', () => {
         expect(screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'))).toEqual(['Spaces', 'Agents', 'People'])
     })
 
-    it('with your Rowboat on, leads the rail with Home, its own space, and keeps notes to self under People (2026-12-25)', () => {
-        const withHome = { ...org, directs: [...org.directs, { id: 'home', name: 'Home', kind: 'direct', createdAt: '2026-09-06', participants: ['me'], home: true }] } as unknown as OrgWithSpaces
+    it('with your Rowboat on, leads the rail with Home, a channel of your own shown there and not under Spaces, and keeps notes to self under People (2026-12-26)', () => {
+        const withHome = { ...org, spaces: [...org.spaces, { id: 'home', name: 'Home', kind: 'shared', visibility: 'private', createdAt: '2026-09-06', home: 'me' }] } as unknown as OrgWithSpaces
         nav()
         expect(screen.queryByRole('button', { name: 'Home' })).toBeNull()
         cleanup()
@@ -129,8 +129,9 @@ describe('the chat list', () => {
         const home = screen.getByRole('button', { name: 'Home' })
         // Above Activity and every section.
         expect(home.compareDocumentPosition(screen.getByRole('button', { name: /Activity/ })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-        // Notes to self is still a row among People, and Home is not one.
+        // Notes to self is still a row among People, and Home is no second row under Spaces.
         expect(names('People')).toEqual(['Person 1', 'Person 0', 'Me', 'New message'])
+        expect(screen.getAllByRole('button', { name: 'Home' })).toHaveLength(1)
         fireEvent.click(home)
         expect(onOpenSpace).toHaveBeenCalledWith('server', 'home')
     })

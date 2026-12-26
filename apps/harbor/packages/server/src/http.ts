@@ -309,9 +309,8 @@ export function buildHttpApp(deps: {
     // Any present value counts as true (coerce semantics; clients send the flag only when they mean it).
     const q = parseWith(routes.listSpaces.query, {
       ...(c.req.query('includeDirect') !== undefined ? { includeDirect: c.req.query('includeDirect') } : {}),
-      ...(c.req.query('includeHome') !== undefined ? { includeHome: c.req.query('includeHome') } : {}),
     });
-    const spaces = await service.listSpaces(actor(c), { includeDirect: q.includeDirect ?? false, includeHome: q.includeHome ?? false });
+    const spaces = await service.listSpaces(actor(c), { includeDirect: q.includeDirect ?? false });
     return reply(c, routes.listSpaces.response, { spaces, groupChat: false });
   });
 
@@ -909,7 +908,6 @@ export function buildHttpApp(deps: {
     const q = parseWith(routes.listConnectionApps.query, {
       ...(c.req.query('search') !== undefined ? { search: c.req.query('search') } : {}),
       ...(c.req.query('limit') !== undefined ? { limit: c.req.query('limit') } : {}),
-      ...(c.req.query('spaceId') !== undefined ? { spaceId: c.req.query('spaceId') } : {}),
     });
     return reply(c, routes.listConnectionApps.response, await service.listConnectionApps(actor(c), q));
   });

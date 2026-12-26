@@ -105,7 +105,7 @@ export function harborChannelHandlers({ getClient, getLive, subscriptions, emit,
       return {};
     },
     'spaces:listSpaces': async (args) => {
-      const { spaces, groupChat } = await getClient(args.orgId).listing({ includeDirect: args.includeDirect ?? false, includeHome: args.includeHome ?? false });
+      const { spaces, groupChat } = await getClient(args.orgId).listing({ includeDirect: args.includeDirect ?? false });
       return { spaces, ...(groupChat !== undefined ? { groupChat } : {}) };
     },
 
@@ -136,7 +136,7 @@ export function harborChannelHandlers({ getClient, getLive, subscriptions, emit,
 
     // Space connections (spec §8 Space connections, 2026-11-28): one Harbor call each, so the desktop and the web app serve them alike.
     'spaces:listConnectionApps': async (args) =>
-      getClient(args.orgId).listConnectionApps({ ...(args.search !== undefined ? { search: args.search } : {}), ...(args.limit !== undefined ? { limit: args.limit } : {}), ...(args.spaceId !== undefined ? { spaceId: args.spaceId } : {}) }),
+      getClient(args.orgId).listConnectionApps({ ...(args.search !== undefined ? { search: args.search } : {}), ...(args.limit !== undefined ? { limit: args.limit } : {}) }),
     'spaces:listConnectionTriggers': async (args) => ({ triggers: await getClient(args.orgId).listConnectionTriggers(args.app) }),
     'spaces:listSpaceConnections': async (args) => getClient(args.orgId).listSpaceConnections(args.spaceId),
     'spaces:createSpaceConnection': async (args) =>

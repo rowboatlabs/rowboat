@@ -100,8 +100,6 @@ const BROWSER_REQUEST_LOGIN = 'ROWBOAT_BROWSER_REQUEST_LOGIN';
  */
 const MAIL_APP = 'rowboat_mail';
 const MAIL_RECEIVED = 'ROWBOAT_MAIL_RECEIVED';
-/** What Rowboat serves a space itself. A channel's, not a person's Home's (2026-12-25): Home takes the person's own accounts. */
-const ROWBOAT_APPS = new Set([BROWSER_APP, MACHINE_APP, MAIL_APP]);
 /** What the org's inbox is named for: the first label of its host ("acme" of acme.spaces.example.com), else its name. */
 const orgMailbox = (org: { name: string; address: string }) => {
   const host = org.address.split(':')[0]!;
@@ -193,15 +191,11 @@ export class Connections {
    * most of the catalogue, so it answers the first few and says when more
    * matched.
    */
-  async apps(ctx: ActorCtx, opts: { search?: string; limit?: number; spaceId?: string } = {}): Promise<{ apps: ConnectionApp[]; available: boolean; truncated?: boolean }> {
+  async apps(ctx: ActorCtx, opts: { search?: string; limit?: number } = {}): Promise<{ apps: ConnectionApp[]; available: boolean; truncated?: boolean }> {
     await this.k.requireOrgMember(ctx);
-    // Asked for one space (2026-12-25): what that space can connect, which for a person's Home leaves out what Rowboat serves a channel (create).
-    const own = opts.spaceId !== undefined && (await this.k.requireMember(ctx, opts.spaceId)).kind === 'direct';
     if (!this.deps) return { apps: [], available: false };
     const needle = opts.search?.trim().toLowerCase() ?? '';
-    const found = [...(await this.allApps()).values()].filter(
-      (app) => app.managedAuth && !(own && ROWBOAT_APPS.has(app.slug)) && (!needle || app.slug.toLowerCase().includes(needle) || app.name.toLowerCase().includes(needle)),
-    );
+    const found = [...(await this.allApps()).values()].filter((app) => app.managedAuth && (!needle || app.slug.toLowerCase().includes(needle) || app.name.toLowerCase().includes(needle)));
     const limit = opts.limit ?? APPS_LISTED;
     return { apps: found.slice(0, limit).map(appOf), available: true, ...(found.length > limit ? { truncated: true } : {}) };
   }
@@ -279,9 +273,6 @@ export class Connections {
     const deps = this.requireDeps();
     this.k.guardWrite();
     const app = await this.connectableApp(input.app);
-    // A person's Home takes their own accounts (2026-12-25). What Rowboat serves a space itself is a channel's
-    // for now: its address is named for the space, and its browser and machine change things without a card.
-    if (space.kind === 'direct' && ROWBOAT_APPS.has(app.slug)) throw new HarborError('invalid_request', `${app.name} is connected to a channel, not to your Home`);
     const customer = deps.billing.accountFor(await this.k.store.listIdentitiesOf(ctx.memberId));
     if (!customer) throw new HarborError('invalid_request', 'A connection bills to the Rowboat account of whoever connects it, and you have none here');
     const name = input.name?.trim() || app.name;
@@ -289,7 +280,8 @@ export class Connections {
     // Checked before anything is made on the control plane: a deployment that cannot seal holds no key.
     deps.seal('', id);
     // The control plane first: a refused link (no credits) makes nothing here.
-    const link = await this.platform(() => deps.backend.link(id, { customer, app: app.slug, ...this.mailbox(deps, app.slug, space.name) }));
+    const mailbox = await this.mailbox(deps, app.slug, space);
+    const link = await this.platform(() => deps.backend.link(id, { customer, app: app.slug, ...mailbox }));
     let memberId: string | undefined;
     let made: StoredConnection;
     try {
@@ -334,9 +326,15 @@ export class Connections {
     return { connection: (await this.wire([made]))[0]!, authorizeUrl: link.redirectUrl };
   }
 
-  /** Whose inbox a Mail connection's address is in, and what to tag it: the org (its id and name) and the space's name. Nothing for any other app. */
-  private mailbox(deps: ConnectionsDeps, app: string, spaceName: string): { mailbox?: { org: string; orgName: string; channel: string } } {
-    return app === MAIL_APP ? { mailbox: { org: deps.orgId, orgName: orgMailbox(this.k.org), channel: spaceName } } : {};
+  /**
+   * Whose inbox a Mail connection's address is in, and what to tag it: the org (its id and name) and the space's name.
+   * Nothing for any other app. Every person's Home is named Home, so a Home's tag is its person's name instead
+   * (2026-12-26, when Home became a channel and so connects Mail): two people's addresses are never one.
+   */
+  private async mailbox(deps: ConnectionsDeps, app: string, space: Space): Promise<{ mailbox?: { org: string; orgName: string; channel: string } }> {
+    if (app !== MAIL_APP) return {};
+    const channel = (space.home ? (await this.k.store.getMember(space.home))?.displayName : undefined) ?? space.name;
+    return { mailbox: { org: deps.orgId, orgName: orgMailbox(this.k.org), channel } };
   }
 
   /**
@@ -364,7 +362,8 @@ export class Connections {
   async authorize(ctx: ActorCtx, spaceId: string, connectionId: string, _input: AuthorizeInput): Promise<{ connection: SpaceConnection; authorizeUrl: string }> {
     const { space, connection, deps } = await this.managed(ctx, spaceId, connectionId);
     this.k.guardWrite();
-    const link = await this.platform(() => deps.backend.link(connection.id, { customer: connection.customer, app: connection.app.slug, ...this.mailbox(deps, connection.app.slug, space.name) }));
+    const mailbox = await this.mailbox(deps, connection.app.slug, space);
+    const link = await this.platform(() => deps.backend.link(connection.id, { customer: connection.customer, app: connection.app.slug, ...mailbox }));
     // A new account on the control plane. The old one's trigger instances go with it, and each is owed again once this one is authorised (rearm).
     for (const old of connection.triggers) {
       if (old.triggerId) await deps.backend.deleteTrigger(connection.id, old.triggerId).catch(() => undefined);
@@ -729,7 +728,7 @@ export class Connections {
       await this.k.store.putConnectionCall({ ...record, successful: ran.successful }, CALLS_KEPT);
       if (login && ran.successful) {
         const site = typeof args.site === 'string' ? args.site : '';
-        await this.askToSignIn(connection, site, ctx.memberId, turn!.conversation.threadRootId, turn!.trigger.authorId);
+        await this.askToSignIn(connection, site, ctx.memberId, turn!.conversation.threadRootId, turn!.trigger.authorId, ownApp);
         return {
           status: 'done',
           successful: true,
@@ -772,8 +771,10 @@ export class Connections {
    * agent on it and no address. Pressing Open browser asks
    * openConnectionBrowser; I've signed in is the person's own reply to the agent.
    */
-  private async askToSignIn(connection: StoredConnection, site: string, agentId: string, threadRootId: string, askedBy: string | undefined): Promise<void> {
-    const agent = (await this.k.store.getMember(agentId))?.displayName ?? 'An agent';
+  private async askToSignIn(connection: StoredConnection, site: string, agentId: string, threadRootId: string, askedBy: string | undefined, ownAgent = false): Promise<void> {
+    const member = (await this.k.store.getMember(agentId))?.displayName;
+    // A person's own agent is no member (2026-12-26, the browser in Home): the card names it as its posts do.
+    const agent = ownAgent && member ? `${member}'s Rowboat` : member ?? 'An agent';
     const asker = askedBy ? await this.k.store.getMember(askedBy) : undefined;
     // What came from the agent is cleaned; the mention of the person who asked is Harbor's own.
     const what = clean(`**${agent.replace(/\*/g, '')}** needs someone to sign in to **${site.replace(/\*/g, '')}** in this space's browser. Open the browser from this card, sign in, then tell ${agent} you're done.`);

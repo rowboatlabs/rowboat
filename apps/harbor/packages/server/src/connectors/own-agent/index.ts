@@ -158,7 +158,7 @@ export class OwnAgents implements OwnAgentRunner {
     const person = await store.getMember(invocation.agentId);
     if (!person || person.kind !== 'human' || person.removedAt || person.deactivatedAt) return this.fail(invocation, 'Its person is no longer in this org.');
     // Direct messages too: it is asked wherever its person can post, their notes to self included.
-    const space: Space | undefined = (await service.listSpaces(ctx, { includeDirect: true, includeHome: true })).find((s) => s.id === spaceId);
+    const space: Space | undefined = (await service.listSpaces(ctx, { includeDirect: true })).find((s) => s.id === spaceId);
     if (!space) return this.fail(invocation, 'You are not in this space any more.');
     const members = await service.listMembers(ctx, spaceId);
     const names = new Map(members.map((m) => [m.id, m.displayName]));

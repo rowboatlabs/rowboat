@@ -288,7 +288,7 @@ async function dispatch(
     case 'list_connections':
       return service.listSpaceConnections(ctx, (args as { spaceId: string }).spaceId);
     case 'list_connection_apps':
-      return service.listConnectionApps(ctx, args as { search?: string; limit?: number; spaceId?: string });
+      return service.listConnectionApps(ctx, args as { search?: string; limit?: number });
     case 'list_connection_tools': {
       const { spaceId, connectionId, ...opts } = args as { spaceId: string; connectionId: string; search?: string; limit?: number };
       return { tools: await service.listConnectionTools(ctx, spaceId, connectionId, opts) };
@@ -385,7 +385,7 @@ async function dispatch(
     }
     case 'list_spaces': {
       const a = args as { includeDirect?: boolean };
-      const spaces = await service.listSpaces(ctx, { includeDirect: a.includeDirect ?? false, includeHome: a.includeDirect ?? false });
+      const spaces = await service.listSpaces(ctx, { includeDirect: a.includeDirect ?? false });
       return {
         spaces: await Promise.all(
           spaces.map(async (space) => ({
@@ -393,7 +393,7 @@ async function dispatch(
             name: space.name,
             kind: space.kind,
             visibility: space.visibility,
-            ...(space.participants ? { participants: space.participants, self: space.participants.length === 1 && !space.home } : {}),
+            ...(space.participants ? { participants: space.participants, self: space.participants.length === 1 } : {}),
             ...(space.home ? { home: true } : {}),
             memberCount: (await service.listMembers(ctx, space.id)).length,
             assets: await service.listAssets(ctx, space.id),

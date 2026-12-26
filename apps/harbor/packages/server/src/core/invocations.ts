@@ -356,18 +356,18 @@ export class Invocations {
       const reason = await this.ownAgents.unpayable(member);
       if (reason) throw new HarborError('invalid_request', reason);
     }
-    if (changed.includes('home') && !next.home) {
-      const own = await this.k.store.getHomeSpace(member.id);
-      if (own && (await this.k.store.listConnections(own.id)).length > 0) throw new HarborError('invalid_request', 'Disconnect the apps in your Home first');
-    }
+    const off = changed.includes('home') && !next.home ? await this.k.store.getHomeSpace(member.id) : undefined;
+    if (off && (await this.k.store.listConnections(off.id)).length > 0) throw new HarborError('invalid_request', 'Disconnect the apps in your Home first');
     // Home is made as the agent is first turned on, and found again each time after: it is there before the
     // first look reports in it.
     const home = changed.includes('home') && next.home ? await this.openHome?.(ctx) : undefined;
     if (changed.includes('answersMentions')) await this.k.store.setMemberAnswersMentions(member.id, next.answersMentions);
     if (changed.includes('proactive')) await this.k.store.setMemberProactive(member.id, next.proactive);
     if (changed.includes('home')) await this.k.store.setMemberHome(member.id, next.home);
-    // Their own devices learn of a new Home after the switch is written, since an app lists Home only while it is on.
-    if (home?.created) this.k.hub.publishToMember(member.id, { kind: 'space_added', spaceId: home.space.id, spaceKind: 'direct', by: member.id, at: this.k.now() });
+    // Their own devices learn of it after the switch is written, since Home is listed only while it is on
+    // (Spaces.listSpaces): added as it comes on, made now or found again, and removed as it goes off.
+    if (home) this.k.hub.publishToMember(member.id, { kind: 'space_added', spaceId: home.space.id, spaceKind: 'shared', by: member.id, at: this.k.now() });
+    if (off) this.k.hub.publishToMember(member.id, { kind: 'space_removed', spaceId: off.id, by: member.id, at: this.k.now() });
     const saved = (await this.k.store.getMember(member.id))!;
     await this.k.publishProfile(saved);
     return saved;

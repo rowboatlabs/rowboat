@@ -180,9 +180,8 @@ export type TopicListing = z.infer<typeof TopicListing>;
  * One space in the unread snapshot (read state, 2026-09-09). Counts exclude
  * the member's own messages and tombstones; `threads` lists only FOLLOWED
  * threads with live replies past the member's mark. One exception
- * (2026-12-24): what the member's agent starts in their Home (`Space.home`;
- * their notes to self until 2026-12-25) counts, since it is how their agent
- * tells them something.
+ * (2026-12-24): what the member's agent starts in their Home (`Space.home`)
+ * counts, since it is how their agent tells them something.
  */
 export const UnreadSpace = z.object({
   spaceId: SpaceId,
@@ -496,13 +495,7 @@ export const routes = {
   listSpaces: {
     method: 'GET',
     path: '/v1/spaces',
-    /**
-     * `includeHome` (2026-12-25): also list the caller's Home (`Space.home`),
-     * with `includeDirect`. Left out unless asked for: a client from before
-     * Home reads a direct space of one as notes to self, and would open the
-     * wrong one of the two.
-     */
-    query: z.object({ includeDirect: z.coerce.boolean().optional(), includeHome: z.coerce.boolean().optional() }),
+    query: z.object({ includeDirect: z.coerce.boolean().optional() }),
     response: z.object({
       spaces: z.array(Space),
       /**
@@ -689,16 +682,12 @@ export const routes = {
   /**
    * The apps a space can connect (spec §8 Space connections, 2026-11-28):
    * any org member. `available` is false on a server without the control
-   * plane, where the list is empty and no space can connect anything. With
-   * `spaceId` (2026-12-25), a space the caller is in, the list is what that
-   * space can connect: a person's Home takes their own accounts, so what
-   * Rowboat serves a channel itself (its browser, machine and email address)
-   * is left out there.
+   * plane, where the list is empty and no space can connect anything.
    */
   listConnectionApps: {
     method: 'GET',
     path: '/v1/connections/apps',
-    query: z.object({ search: z.string().max(100).optional(), limit: z.coerce.number().int().positive().max(200).optional(), spaceId: SpaceId.optional() }),
+    query: z.object({ search: z.string().max(100).optional(), limit: z.coerce.number().int().positive().max(200).optional() }),
     response: z.object({ apps: z.array(ConnectionApp), available: z.boolean(), /** More apps matched than were returned: narrow the search. */ truncated: z.boolean().optional() }),
   },
   /** The kinds of event one app can send, each with the config its setup needs: any org member. */

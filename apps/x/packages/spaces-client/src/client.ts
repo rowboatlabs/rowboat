@@ -390,17 +390,14 @@ export class SpacesClient {
 
   // --- spaces & membership --------------------------------------------------
 
-  /**
-   * Shared spaces by default; `includeDirect` adds the member's DMs (api.ts listSpaces), and `includeHome`
-   * with it their Home (2026-12-25, `Space.home`): only for a caller that tells it from their notes to self.
-   */
-  async listSpaces(opts: { includeDirect?: boolean; includeHome?: boolean } = {}): Promise<Space[]> {
+  /** Shared spaces by default; `includeDirect` adds the member's DMs (api.ts listSpaces). */
+  async listSpaces(opts: { includeDirect?: boolean } = {}): Promise<Space[]> {
     return (await this.listing(opts)).spaces;
   }
 
   /** The listing whole: the spaces, and whether the org is a group chat (absent from older servers). */
-  async listing(opts: { includeDirect?: boolean; includeHome?: boolean } = {}) {
-    const qs = opts.includeDirect ? `?includeDirect=true${opts.includeHome ? '&includeHome=true' : ''}` : '';
+  async listing(opts: { includeDirect?: boolean } = {}) {
+    const qs = opts.includeDirect ? '?includeDirect=true' : '';
     return this.request('GET', `${routes.listSpaces.path}${qs}`, routes.listSpaces.response);
   }
 
@@ -481,11 +478,10 @@ export class SpacesClient {
   // one method per route; what each means is api.ts's doc comment.
 
   /** The apps a space can connect (api.ts listConnectionApps). `available` false = this server connects none; `truncated` = more matched than came back (2026-12-01). */
-  async listConnectionApps(opts: { search?: string; limit?: number; spaceId?: string } = {}): Promise<{ apps: ConnectionApp[]; available: boolean; truncated?: boolean }> {
+  async listConnectionApps(opts: { search?: string; limit?: number } = {}): Promise<{ apps: ConnectionApp[]; available: boolean; truncated?: boolean }> {
     const qs = new URLSearchParams();
     if (opts.search) qs.set('search', opts.search);
     if (opts.limit !== undefined) qs.set('limit', String(opts.limit));
-    if (opts.spaceId) qs.set('spaceId', opts.spaceId);
     const query = qs.toString();
     const { truncated, ...listed } = await this.request('GET', `${routes.listConnectionApps.path}${query ? `?${query}` : ''}`, routes.listConnectionApps.response);
     return { ...listed, ...(truncated !== undefined ? { truncated } : {}) };

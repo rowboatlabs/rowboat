@@ -264,7 +264,7 @@ interface SpaceRow {
   reports_to_agent: string | null;
   agent_home_only: boolean;
   agent_proactive: boolean;
-  home: boolean;
+  home: string | null;
 }
 
 interface MembershipRow {
@@ -295,7 +295,7 @@ function rowToSpace(r: SpaceRow): Space {
     ...(r.agent_proactive ? { agentProactive: true } : {}),
     ...(r.reports_to !== null ? { reportsTo: { spaceId: r.reports_to, ...(r.reports_to_agent !== null ? { agent: r.reports_to_agent } : {}) } } : {}),
     ...(r.kind === 'direct' && r.direct_key !== null ? { participants: JSON.parse(r.direct_key) as string[] } : {}),
-    ...(r.home ? { home: true } : {}),
+    ...(r.home ? { home: r.home } : {}),
   };
 }
 
@@ -1070,7 +1070,7 @@ export class PgStore implements Store {
         space.reportsTo?.spaceId ?? null, space.reportsTo?.agent ?? null, space.agentHomeOnly === true,
         space.agentProactive === true,
         // Set when the space is made and never after (2026-12-25): a Home stays one, and nothing becomes one.
-        space.kind === 'direct' && space.home === true,
+        space.kind === 'shared' ? space.home ?? null : null,
       ],
     );
   }
@@ -1143,7 +1143,7 @@ export class PgStore implements Store {
   async getDirectSpace(directKey: string): Promise<Space | undefined> {
     const rows = await this.sql.query<SpaceRow>(
       `select id, name, created_at, kind, visibility, direct_key, archived, graph, is_default, autonomous, dri, agent_id, reports_to, reports_to_agent, agent_home_only, agent_proactive, home from spaces
-       where org_id = $1 and kind = 'direct' and direct_key = $2 and not home`,
+       where org_id = $1 and kind = 'direct' and direct_key = $2`,
       [this.orgId, directKey],
     );
     return rows[0] ? rowToSpace(rows[0]) : undefined;
@@ -1152,8 +1152,8 @@ export class PgStore implements Store {
   async getHomeSpace(memberId: string): Promise<Space | undefined> {
     const rows = await this.sql.query<SpaceRow>(
       `select id, name, created_at, kind, visibility, direct_key, archived, graph, is_default, autonomous, dri, agent_id, reports_to, reports_to_agent, agent_home_only, agent_proactive, home from spaces
-       where org_id = $1 and kind = 'direct' and direct_key = $2 and home`,
-      [this.orgId, directKeyFor([memberId])],
+       where org_id = $1 and home = $2`,
+      [this.orgId, memberId],
     );
     return rows[0] ? rowToSpace(rows[0]) : undefined;
   }
@@ -2633,10 +2633,10 @@ export class PgStore implements Store {
               -- What I wrote is read, but for what my agent posted in my Home (2026-12-24, spec §8 Your
               -- Rowboat on the server; its own space since 2026-12-25): it is how it tells me something.
               and (m.author_member_id <> $2 or (m.author->>'actingMode' = 'agent'
-                   and exists (select 1 from spaces sp where sp.id = s.space_id and sp.kind = 'direct' and sp.home and sp.direct_key = $4)))
+                   and exists (select 1 from spaces sp where sp.id = s.space_id and sp.home = $2)))
          ) c
         order by s.ord`,
-      [spaceIds, memberId, JSON.stringify([memberId]), directKeyFor([memberId])],
+      [spaceIds, memberId, JSON.stringify([memberId])],
     );
     return rows.map((r) => ({
       spaceId: r.space_id,
@@ -2664,7 +2664,8 @@ export class PgStore implements Store {
            select m.*, s.kind as space_kind,
                   case when m.mentions @> $2::jsonb then 'mention'
                        when m.mentions_here then 'here'
-                       when s.kind = 'direct' then 'dm'
+                       -- A Home is a channel (2026-12-26), and what is said to its person there is said to them alone, as in a DM.
+                       when s.kind = 'direct' or s.home = $1 then 'dm'
                        when m.thread_root is not null and t.following then 'reply'
                   end as kind,
                   case when m.thread_root is null then m.stream_offset > coalesce(r.read_offset, 0)
@@ -2677,7 +2678,7 @@ export class PgStore implements Store {
               -- My own messages never enter it, but for what my agent started in my Home
               -- (2026-12-24, spec §8 Your Rowboat on the server): the same exception the unread count makes.
               and (m.author_member_id <> $1 or (m.thread_root is null and m.author->>'actingMode' = 'agent'
-                   and s.kind = 'direct' and s.home and s.direct_key = $9))
+                   and s.home = $1))
          ) x
          where x.kind is not null
            and ($4::text[] is null or x.kind = any($4::text[]))
@@ -2685,7 +2686,7 @@ export class PgStore implements Store {
            and ($6::text is null or x.posted_at < $6 or (x.posted_at = $6 and ('m:' || x.id) < $7))
          order by x.posted_at desc, x.id desc
          limit $8`,
-        [memberId, JSON.stringify([memberId]), q.spaceIds, kinds, q.unreadOnly, q.before?.at ?? null, q.before?.id ?? null, q.limit, directKeyFor([memberId])],
+        [memberId, JSON.stringify([memberId]), q.spaceIds, kinds, q.unreadOnly, q.before?.at ?? null, q.before?.id ?? null, q.limit],
       );
       for (const r of rows) {
         const message = rowToMessage(r);

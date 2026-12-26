@@ -23,6 +23,8 @@ const MAIL: BackendApp = { slug: 'rowboat_mail', name: 'Mail', triggersCount: 1,
 const BROWSER: BackendApp = { slug: 'rowboat_browser', name: 'Browser', triggersCount: 0, toolsCount: 3, managedAuth: true };
 const MACHINE: BackendApp = { slug: 'rowboat_machine', name: 'Machine', triggersCount: 0, toolsCount: 2, managedAuth: true };
 const TOOLS: BackendTool[] = [
+  { slug: 'ROWBOAT_BROWSER_OPEN', app: 'rowboat_browser', name: 'Open a page', description: 'Open a page in the browser', input: { type: 'object' }, readOnly: false },
+  { slug: 'ROWBOAT_BROWSER_REQUEST_LOGIN', app: 'rowboat_browser', name: 'Ask someone to sign in', description: 'Ask a person to sign in', input: { type: 'object' }, readOnly: true },
   { slug: 'GMAIL_FETCH_EMAILS', app: 'gmail', name: 'Fetch emails', description: 'Read the inbox', input: { type: 'object' }, readOnly: true },
   { slug: 'GMAIL_SEND_EMAIL', app: 'gmail', name: 'Send email', description: 'Send an email', input: { type: 'object' }, readOnly: false },
 ];
@@ -39,7 +41,10 @@ class FakeBackend implements ConnectionsBackend {
   async triggerTypes(app: string) {
     return app === 'gmail' ? [{ slug: 'GMAIL_NEW_GMAIL_MESSAGE', name: 'New email', description: 'An email arrived', config: { type: 'object', properties: {} } }] : [];
   }
-  async link(ref: string) {
+  /** What each link was asked for: a Mail link carries whose inbox its address is in and what to tag it. */
+  readonly linked: Array<{ ref: string; app?: string; mailbox?: { org: string; orgName: string; channel: string } }> = [];
+  async link(ref: string, input?: { app?: string; mailbox?: { org: string; orgName: string; channel: string } }) {
+    this.linked.push({ ref, ...(input?.app ? { app: input.app } : {}), ...(input?.mailbox ? { mailbox: input.mailbox } : {}) });
     const accountId = `ca_${++this.made}`;
     this.accounts.set(accountId, { ref, status: 'INITIATED' });
     return { accountId, redirectUrl: `https://connect.test/link/${accountId}` };
@@ -124,6 +129,7 @@ let engineering: Space;
 let notes: Space;
 let home: Space;
 let gmail: SpaceConnection;
+let browser: SpaceConnection;
 const ramnique = () => restClient(harbor, 'dev-ramnique');
 const gagan = () => restClient(harbor, 'dev-gagan');
 const at = (id: string, label: string) => mentionToken({ kind: 'member', id, label });
@@ -182,7 +188,7 @@ describe('connecting an app in Home', () => {
     expect((await connect(gagan(), engineering.id, 'gmail')).status).toBe(403);
     expect((await connect(gagan(), notes.id, 'gmail')).body).toMatchObject({ code: 'invalid_request', message: 'a direct message has no connections' });
     expect((await gagan().put('/v1/me/own-agent', { home: true })).status).toBe(200);
-    home = ((await gagan().get('/v1/spaces?includeDirect=true&includeHome=true')).body as { spaces: Space[] }).spaces.find((s) => s.home)!;
+    home = ((await gagan().get('/v1/spaces')).body as { spaces: Space[] }).spaces.find((s) => s.home)!;
     expect(home.id).not.toBe(notes.id);
     expect((await connect(gagan(), notes.id, 'gmail')).body).toMatchObject({ code: 'invalid_request', message: 'a direct message has no connections' });
 
@@ -202,19 +208,31 @@ describe('connecting an app in Home', () => {
     // A direct message between two people has no connections, as before.
     const dm = ((await gagan().post('/v1/direct', { memberId: 'ramnique' })).body as { space: Space }).space;
     expect((await connect(gagan(), dm.id, 'gmail')).body).toMatchObject({ code: 'invalid_request', message: 'a direct message has no connections' });
-    // Home is still theirs alone to post in: the connection's member is no participant.
-    expect(((await gagan().get('/v1/spaces?includeDirect=true&includeHome=true')).body as { spaces: Space[] }).spaces.find((s) => s.id === home.id)?.participants).toEqual(['gagan']);
+    // The connection is a member of Home, as it is of a channel, and Home's one person is still Gagan.
+    const inHome = ((await gagan().get(`/v1/spaces/${home.id}/members`)).body as { members: Member[] }).members;
+    expect(inHome.filter((m) => m.kind === 'human').map((m) => m.id)).toEqual(['gagan']);
+    expect(inHome.map((m) => m.id)).toContain(connection.memberId);
   });
 
-  it('takes their own accounts, and not what Rowboat serves a channel itself', async () => {
+  it('connects what a channel connects: its browser, its machine and its mail too, the address named for its person (2026-12-26)', async () => {
+    // One list of apps, whatever the space.
     expect(await appsFor(gagan())).toEqual(['gmail', 'rowboat_mail', 'rowboat_browser', 'rowboat_machine']);
-    expect(await appsFor(gagan(), engineering.id)).toEqual(['gmail', 'rowboat_mail', 'rowboat_browser', 'rowboat_machine']);
-    expect(await appsFor(gagan(), home.id)).toEqual(['gmail']);
+    const made: SpaceConnection[] = [];
     for (const app of ['rowboat_mail', 'rowboat_browser', 'rowboat_machine']) {
-      expect((await connect(gagan(), home.id, app)).body).toMatchObject({ code: 'invalid_request', message: expect.stringContaining('not to your Home') });
+      const res = await connect(gagan(), home.id, app);
+      expect(res.status).toBe(200);
+      made.push((res.body as { connection: SpaceConnection }).connection);
     }
-    // What a space can connect is told only to someone in it.
-    expect((await ramnique().get(`/v1/connections/apps?spaceId=${home.id}`)).status).toBe(403);
+    // The browser and the machine change without asking, as a channel's do; Mail asks, as any app does.
+    expect(made.map((c) => [c.app.slug, c.askBeforeChanges])).toEqual([['rowboat_mail', true], ['rowboat_browser', false], ['rowboat_machine', false]]);
+    // Every Home is named Home, so its address is tagged with its person's name; a channel's with the channel's.
+    expect(backend.linked.find((l) => l.ref === made[0]!.id)?.mailbox).toEqual({ org: expect.any(String), orgName: expect.any(String), channel: 'Gagan' });
+    const channelMail = (await connect(ramnique(), engineering.id, 'rowboat_mail')).body as { connection: SpaceConnection };
+    expect(backend.linked.find((l) => l.ref === channelMail.connection.id)?.mailbox).toMatchObject({ channel: 'Engineering' });
+    expect((await ramnique().delete(`/v1/spaces/${engineering.id}/connections/${channelMail.connection.id}`)).status).toBe(200);
+    browser = made[1]!;
+    backend.accounts.get([...backend.accounts].find(([, a]) => a.ref === browser.id)![0])!.status = 'ACTIVE';
+    for (const c of [made[0]!, made[2]!]) expect((await gagan().delete(`/v1/spaces/${home.id}/connections/${c.id}`)).status).toBe(200);
   });
 
   it('keeps the agent on while an app is connected: nothing stays connected behind a switch that reads off', async () => {
@@ -328,6 +346,49 @@ describe('their agent using it', () => {
     const set = await gagan().post(`/v1/spaces/${home.id}/connections/${gmail.id}`, { askBeforeChanges: false, actingMode: 'direct' });
     expect((set.body as { connection: SpaceConnection }).connection).toMatchObject({ askBeforeChanges: false });
     expect((await gagan().post(`/v1/spaces/${home.id}/connections/${gmail.id}`, { askBeforeChanges: true, actingMode: 'direct' })).status).toBe(200);
+  });
+});
+
+describe('the browser in their Home (2026-12-26)', () => {
+  const open = (extra: (request: ModelStreamRequest) => Record<string, unknown> = () => ({})): Step => (request) => ({
+    calls: [{ name: 'call_connection_tool', args: { spaceId: home.id, connectionId: browser.id, tool: 'ROWBOAT_BROWSER_OPEN', arguments: { url: 'https://example.com' }, ...extra(request) } }],
+  });
+
+  it('is driven when its person asks in Home, with no card, as a channel’s is by its agents', async () => {
+    const before = models.requests.length;
+    const ran = backend.executions.length;
+    models.script = [open((request) => ({ threadRootId: rootOf(request), reason: 'Gagan asked' })), end];
+    const asked = await post(gagan(), home.id, 'open example.com');
+    expect((await ended(home.id, asked.id)).state).toBe('done');
+    expect(told(models.requests[before]!)).toContain(`Browser (Browser, connection id ${browser.id}; you can read it, and change it when asked in their Home)`);
+    expect(backend.executions.slice(ran)).toEqual([{ ref: browser.id, customer: 'gagan-sub', tool: 'ROWBOAT_BROWSER_OPEN', arguments: { url: 'https://example.com' } }]);
+    expect((await thread(home.id, asked.id)).some((m) => m.approval)).toBe(false);
+  });
+
+  it('is not driven from another space, where its person asked or someone mentioned them', async () => {
+    const ran = backend.executions.length;
+    const before = models.requests.length;
+    models.script = [open((request) => ({ threadRootId: rootOf(request), reason: 'Gagan asked' })), end];
+    const asked = await post(gagan(), engineering.id, `${SERVER_ROWBOAT_TOKEN} open example.com`);
+    expect((await ended(engineering.id, asked.id)).state).toBe('done');
+    expect(told(models.requests[before + 1]!)).toContain('a change there is asked for in their Home');
+    expect(backend.executions).toHaveLength(ran);
+  });
+
+  it('asks its person to sign in on a card that names their agent, not them', async () => {
+    models.script = [
+      (request) => ({ calls: [{ name: 'call_connection_tool', args: { spaceId: home.id, connectionId: browser.id, tool: 'ROWBOAT_BROWSER_REQUEST_LOGIN', arguments: { site: 'linkedin.com' }, threadRootId: rootOf(request) } }] }),
+      end,
+    ];
+    const asked = await post(gagan(), home.id, 'check my LinkedIn inbox');
+    expect((await ended(home.id, asked.id)).state).toBe('done');
+    const card = (await thread(home.id, asked.id)).find((m) => m.browserLogin)!;
+    expect(card).toMatchObject({ author: { memberId: browser.memberId }, browserLogin: { connectionId: browser.id, site: 'linkedin.com', agentId: 'gagan' } });
+    expect(card.body).toContain('**Gagan\'s Rowboat** needs someone to sign in to **linkedin.com**');
+    // Its person opens the browser from the card; nobody else is in Home to.
+    expect((await gagan().post(`/v1/spaces/${home.id}/connections/${browser.id}/browser`, {})).status).toBe(200);
+    expect((await ramnique().post(`/v1/spaces/${home.id}/connections/${browser.id}/browser`, {})).status).toBe(403);
+    expect((await gagan().delete(`/v1/spaces/${home.id}/connections/${browser.id}`)).status).toBe(200);
   });
 });
 

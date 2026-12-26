@@ -127,8 +127,9 @@ export const listSpaces = tool({
     'also list your direct messages (kind "direct": a private conversation with exactly one other ' +
     'member — its participants are listed; label it by the other member, its name is a placeholder). ' +
     "A DM flagged self: true is your person's own notes-to-self space (they are its only participant) — " +
-    'the right place for "save this for me". One flagged home: true is their Home instead, where what they type ' +
-    'is put to their own agent on the server: not a place for notes. Every other tool works on a DM exactly as on a space.',
+    'the right place for "save this for me". Every other tool works on a DM exactly as on a space. ' +
+    'A shared space flagged home: true is your person\'s Home: a private channel of theirs alone, where what they type ' +
+    'is put to their own agent on the server. Not a place for notes.',
   input: z.object({
     /** Also list the member's direct messages (kind 'direct'). Default false: pre-DM skills never see one. */
     includeDirect: z.boolean().optional(),
@@ -144,7 +145,7 @@ export const listSpaces = tool({
         participants: z.array(MemberId).optional(),
         /** Direct spaces only: true when the caller is the only participant — their notes to self. */
         self: z.boolean().optional(),
-        /** Direct spaces only: true on the caller's Home (2026-12-25, `Space.home`), which is not their notes to self. */
+        /** True on the caller's Home (2026-12-25, `Space.home`; a channel since 2026-12-26), which is not their notes to self. */
         home: z.boolean().optional(),
         memberCount: z.number().int().nonnegative(),
         /** Every live file: its id (what every file tool takes), its path (the display name), version, and blob metadata for binaries. */
@@ -293,8 +294,8 @@ export const listConnections = tool({
 
 export const listConnectionApps = tool({
   name: 'list_connection_apps',
-  description: 'The apps a space can connect, optionally narrowed by a search word. Pass `spaceId` for what that space can connect (a person\'s Home takes their own accounts only). `available` false = this server connects none.',
-  input: z.object({ search: z.string().max(100).optional(), limit: z.number().int().positive().max(200).optional(), spaceId: SpaceId.optional() }),
+  description: 'The apps a space can connect, optionally narrowed by a search word. `available` false = this server connects none.',
+  input: z.object({ search: z.string().max(100).optional(), limit: z.number().int().positive().max(200).optional() }),
   output: z.object({ apps: z.array(ConnectionApp), available: z.boolean(), truncated: z.boolean().optional() }),
 });
 

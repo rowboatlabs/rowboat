@@ -37,11 +37,13 @@ import { EmptyState, LoadingState, SectionTitle, Spinner } from '@/components/ki
 // alone, and then nothing here speaks of posts.
 //
 // Home (harbor spec §8 Your Rowboat on the server, 2026-12-25): the same panel
-// in a person's own space, opened from Home's menu, where they connect their
-// own accounts for their own agent (`home`). Only the words differ: there is
-// no admin and no "agents in this space", a change is made in Home alone, and
-// what a read reaches is said plainly, since their agent reads the app when
-// it answers a mention of them too.
+// in a person's Home, where they connect apps for their own agent (`home`). A
+// channel since 2026-12-26 (Arjun: "why isn't this experience the same as a
+// channel"), so it is this tab of Home's settings and offers what a channel
+// is offered. The words differ only where the fact does: the agent is their
+// Rowboat, a change is made in Home alone, and what a read reaches is said
+// plainly, since their agent reads the app when it answers a mention of them
+// too.
 
 const POLL_MS = 2_000
 
@@ -87,7 +89,7 @@ export function SpaceConnectionsPanel({ org, space, names, writable, home = fals
     names: ReadonlyMap<string, string>
     /** False on an archived space, where nothing new is connected. */
     writable: boolean
-    /** The space is the person's Home (2026-12-25): their own apps, for their own agent. */
+    /** The space is the person's Home (2026-12-25): what they connect is for their own agent. */
     home?: boolean
 }) {
     const listed = useSpaceConnections(org.id, space.id)
@@ -155,10 +157,10 @@ export function SpaceConnectionsPanel({ org, space, names, writable, home = fals
         <section className="py-7" aria-labelledby="space-connections-heading">
             <div className="flex flex-wrap items-start justify-between gap-4">
                 <div className="max-w-xl">
-                    <SectionTitle id="space-connections-heading">{home ? 'Your apps' : 'Connections'}</SectionTitle>
+                    <SectionTitle id="space-connections-heading">Connections</SectionTitle>
                     <p className="mt-1 text-base text-muted-foreground">
                         {home
-                            ? 'Connect your own accounts, like your email or calendar. Your Rowboat reads them wherever you ask it. To change something it asks you here in Home first.'
+                            ? 'Connect an app, like your email or a browser, and what happens in it is posted here by the connection itself. Your Rowboat can use it too, if you allow that: it reads it wherever you ask it, and changes something only when you ask here in Home.'
                             : 'Connect an app, and what happens in it is posted here by the connection itself. Agents in this space can use it too, if you allow that.'}
                     </p>
                 </div>
@@ -826,8 +828,7 @@ function ConnectAppDialog({ org, space, home, onClose, onConnected }: {
     useEffect(() => {
         let gone = false
         const timer = window.setTimeout(() => {
-            // In Home the list is what Home can connect (2026-12-25): your own accounts, not what Rowboat serves a channel.
-            window.ipc.invoke('spaces:listConnectionApps', { orgId: org.id, ...(search ? { search } : {}), ...(home ? { spaceId: space.id } : {}) }).then(
+            window.ipc.invoke('spaces:listConnectionApps', { orgId: org.id, ...(search ? { search } : {}) }).then(
                 (res) => { if (!gone) { setApps(res.apps); setAvailable(res.available); setTruncated(res.truncated === true); setError(null) } },
                 (err: unknown) => { if (!gone) setError(refusalText(err, 'Could not load apps')) },
             )
@@ -836,7 +837,7 @@ function ConnectAppDialog({ org, space, home, onClose, onConnected }: {
             gone = true
             window.clearTimeout(timer)
         }
-    }, [org.id, search, home, space.id])
+    }, [org.id, search])
 
     const pick = (app: spaces.ConnectionApp) => {
         setPicked(app)
@@ -867,7 +868,7 @@ function ConnectAppDialog({ org, space, home, onClose, onConnected }: {
                     <DialogTitle>{picked ? `Connect ${picked.name}` : 'Connect an app'}</DialogTitle>
                     <DialogDescription>
                         {home
-                            ? !picked ? 'Choose an app of your own to connect to your Home.'
+                            ? !picked ? 'Choose an app to connect to your Home.'
                                 : picked.triggersCount === 0 ? 'It sends no events: it is connected for your Rowboat to use.'
                                 : 'Your Rowboat can use it, and the updates you choose are posted in Home.'
                             : !picked ? `Choose an app to connect to ${space.name}.`

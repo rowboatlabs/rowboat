@@ -13,7 +13,9 @@ export const SELF_DIRECT_LABEL = 'You'
 /**
  * Your Home (2026-12-24, harbor spec §8 Your Rowboat on the server): the space your
  * Rowboat answers in without being asked, and reports in. Its own space beside your
- * notes to self since 2026-12-25 (`Space.home`), so notes nothing reads stay possible.
+ * notes to self since 2026-12-25 (`Space.home`), so notes nothing reads stay possible,
+ * and a channel since 2026-12-26 (Arjun: "Just make it a channel"): a private space
+ * with a channel's settings, connections and agents, and only you in it.
  */
 export const HOME_LABEL = 'Home'
 
@@ -22,9 +24,9 @@ export function hasHome(member: Pick<spaces.Member, 'home'> | undefined): boolea
     return member?.home === true
 }
 
-/** Your Home: the direct space of yours alone that is marked as one. Never your notes to self. */
+/** Your Home: the channel marked as yours (`Space.home` is whose it is). Never your notes to self, which is a DM. */
 export function isHomeSpace(space: spaces.Space, selfId: string): boolean {
-    return space.kind === 'direct' && space.home === true && (space.participants ?? []).length === 1 && space.participants![0] === selfId
+    return space.home !== undefined && space.home === selfId
 }
 
 // An org whose server predates self-DMs refuses your own id. Remember that
@@ -54,9 +56,9 @@ export function selfDirectFailureMessage(orgName: string, err: unknown): string 
     return err instanceof Error ? err.message : 'Could not open your notes'
 }
 
-/** Your self-DM: a direct space whose only participant is you (2026-09-08). Not your Home, which has that shape too (2026-12-25). */
+/** Your self-DM: a direct space whose only participant is you (2026-09-08). */
 export function isSelfDirect(space: spaces.Space, selfId: string): boolean {
-    return space.kind === 'direct' && !space.home && (space.participants ?? []).length === 1 && space.participants![0] === selfId
+    return space.kind === 'direct' && (space.participants ?? []).length === 1 && space.participants![0] === selfId
 }
 
 /** The member on the other side of a DM; undefined on shared spaces AND on your self-DM. */
@@ -70,9 +72,8 @@ export function directAvatarId(space: spaces.Space, selfId: string): string {
     return otherParticipant(space, selfId) ?? selfId
 }
 
-/** A DM's label from a roster: the other person's display name (their id until the roster lands), "<you> (you)", or "Home" for yours. */
+/** A DM's label from a roster: the other person's display name (their id until the roster lands), or "<you> (you)". */
 export function directLabel(space: spaces.Space, members: readonly spaces.Member[], selfId: string): string {
-    if (isHomeSpace(space, selfId)) return HOME_LABEL
     if (isSelfDirect(space, selfId)) {
         const me = members.find((m) => m.id === selfId)
         return me ? `${me.displayName} (you)` : SELF_DIRECT_LABEL

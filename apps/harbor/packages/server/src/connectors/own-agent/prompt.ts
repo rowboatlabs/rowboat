@@ -51,7 +51,7 @@ export function ownAgentPrompt(input: {
   const people = others.filter((m) => m.kind === 'human');
   const agents = others.filter((m) => m.kind === 'agent' && !isConnectionMember(m));
   const where = input.home
-    ? `their Home (space id ${space.id}), their own space, which only they and you read`
+    ? `their Home (space id ${space.id}), a channel of their own: no other person is in it`
     : space.kind === 'direct'
     ? `a direct message${people[0] ? ` with ${token(people[0])}` : agents[0] ? ` with ${token(agents[0])}` : ' with themselves'} (space id ${space.id})`
     : `the space "${space.name}" (space id ${space.id})`;

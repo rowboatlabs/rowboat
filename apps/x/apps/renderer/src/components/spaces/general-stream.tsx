@@ -586,7 +586,7 @@ export function GeneralStream({
     const tagSuggestions = useTagSuggestionsEnabled()
     // A tag is a mention, so Auto never offers someone else's personal agent (2026-10-30), as Jev doesn't.
     const roster = useSpaceMembers(org.id, space.id)
-    // Your Home (2026-12-24, harbor spec §8 Your Rowboat on the server; its own space since 2026-12-25):
+    // Your Home (2026-12-24, harbor spec §8 Your Rowboat on the server; its own space since 2026-12-25, a channel since 2026-12-26):
     // what you type there goes to your Rowboat, so the page says so.
     const isHome = isHomeSpace(space, org.memberId) && hasHome(roster.find((m) => m.id === org.memberId))
     // Nor a space connection's member (harbor spec §8 Space connections, 2026-11-28): nothing answers a mention of it.
@@ -1254,13 +1254,13 @@ export function GeneralStream({
                 {/* One measurable child — the tail pin observes its size. */}
                 <div ref={contentRef}>
                 {(!stream.ready || snapping) && <StreamSkeleton />}
-                {stream.ready && !snapping && messageRows === 0 && space.kind === 'shared' && !space.archived && (
+                {stream.ready && !snapping && messageRows === 0 && space.kind === 'shared' && !space.archived && !isHome && (
                     <EmptySpaceStart orgId={org.id} space={space} onAddPeople={onAddPeople} onOpenFiles={onOpenFiles} guest={roster.find((m) => m.id === org.memberId)?.guest === true} />
                 )}
-                {stream.ready && !snapping && messageRows === 0 && !(space.kind === 'shared' && !space.archived) && (
+                {stream.ready && !snapping && messageRows === 0 && (isHome || !(space.kind === 'shared' && !space.archived)) && (
                     <div className="px-2 py-6 text-base text-muted-foreground">
                         {isHome
-                            ? 'Your Home. Ask your Rowboat anything here, no @ needed. Connect your own apps for it, like your email, with Your apps above. Only you read this.'
+                            ? 'Your Home. Ask your Rowboat anything here, no @ needed. It is a space like any other, with only you in it: connect apps for it, like your email or a browser, in Space settings, from the menu on Home above.'
                             : isSelfDirect(space, org.memberId)
                             ? `Your notes to self — drafts, links, files for later. Only you can see this${LOCAL_RUNTIME ? ', and @rowboat-local works here too' : ''}.`
                             : space.kind === 'direct'
@@ -1425,8 +1425,8 @@ export function GeneralStream({
                 placeholder={replyRoot !== undefined
                     ? `Message ${shortLabel(replyingTo ? replyingTo.label : quoteFor(replyRoot).label)}`
                     : space.kind === 'direct'
-                      ? (isHome ? 'Ask your Rowboat' : isSelfDirect(space, org.memberId) ? 'Note to self' : `Message ${memberNames.get(directAvatarId(space, org.memberId)) ?? 'them'}`)
-                      : `Message #${space.name}`}
+                      ? (isSelfDirect(space, org.memberId) ? 'Note to self' : `Message ${memberNames.get(directAvatarId(space, org.memberId)) ?? 'them'}`)
+                      : isHome ? 'Ask your Rowboat' : `Message #${space.name}`}
                 busy={routing}
                 focusNonce={focusNonce}
                 draftKey={memoryKey}

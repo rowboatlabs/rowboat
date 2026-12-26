@@ -5,7 +5,6 @@ import type { spaces } from '@x/shared'
 vi.mock('@/components/kit/toast', () => import('@/test/toast'))
 
 import { SpaceConnectionsPanel } from './space-connections'
-import { HomeAppsDialog } from './home-apps'
 
 // Space settings → Connections (spec §8 Space connections, 2026-11-28) against
 // a stand-in for Harbor's routes: what the panel says in each state a space
@@ -677,25 +676,26 @@ describe('agent activity', () => {
     })
 })
 
-// A person's own apps, in their Home (harbor spec §8 Your Rowboat on the
-// server, 2026-12-25): the same panel from Home's menu, worded for their own
-// accounts and their own agent.
-describe('in a person’s Home (2026-12-25)', () => {
-    const home = { ...space, id: 'H1', name: 'Direct message', kind: 'direct', participants: ['arjun'] } as spaces.Space
-    const showHome = () => render(<HomeAppsDialog org={{ id: orgId }} space={home} names={names} onClose={() => {}} />)
+// A person's Home (harbor spec §8 Your Rowboat on the server, 2026-12-25; a
+// channel since 2026-12-26): the same panel, in its settings as a channel's
+// is, offering what a channel is offered, and worded for their own agent
+// where the fact differs.
+describe('in a person’s Home (2026-12-26)', () => {
+    const home = { ...space, id: 'H1', name: 'Home', home: 'arjun' } as spaces.Space
+    const showHome = () => render(<SpaceConnectionsPanel org={{ id: orgId }} space={home} names={names} writable home />)
 
-    it('is “Your apps”: empty it says so, and the picker asks for what Home can connect', async () => {
+    it('is Connections, as in a channel: empty it says so, and the picker is the one every space gets', async () => {
         showHome()
-        expect(await screen.findByRole('heading', { name: 'Your apps' })).toBeInTheDocument()
-        expect(screen.getByText(/Connect your own accounts, like your email or calendar\./)).toBeInTheDocument()
+        expect(await screen.findByRole('heading', { name: 'Connections' })).toBeInTheDocument()
+        expect(screen.getByText(/Your Rowboat can use it too, if you allow that: it reads it wherever you ask it, and changes something only when you ask here in Home\./)).toBeInTheDocument()
         expect(await screen.findByText('No apps are connected yet')).toBeInTheDocument()
         expect(screen.queryByText('No apps are connected to this space')).not.toBeInTheDocument()
 
         fireEvent.click(screen.getByRole('button', { name: 'Connect an app' }))
         const dialog = await screen.findByRole('dialog', { name: 'Connect an app' })
-        expect(within(dialog).getByText('Choose an app of your own to connect to your Home.')).toBeInTheDocument()
-        // Harbor leaves out what Rowboat serves a channel when asked for Home's list.
-        await waitFor(() => expect(sent('spaces:listConnectionApps')).toContainEqual({ orgId, spaceId: 'H1' }))
+        expect(within(dialog).getByText('Choose an app to connect to your Home.')).toBeInTheDocument()
+        // One list of apps for every space: Home is asked for nothing narrower.
+        await waitFor(() => expect(sent('spaces:listConnectionApps')).toContainEqual({ orgId }))
         fireEvent.click(await within(dialog).findByRole('button', { name: /Linear/ }))
         expect(await screen.findByText('Your Rowboat can use it, and the updates you choose are posted in Home.')).toBeInTheDocument()
         fireEvent.click(screen.getByRole('button', { name: 'Connect' }))

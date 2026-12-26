@@ -80,7 +80,7 @@ import { NO_BADGE } from "@/lib/spaces-read-state"
 import { UnreadBadge } from "@/components/spaces/unread-badge"
 import { MemberAvatar } from "@/components/spaces/atoms"
 import { NewDirectDialog } from "@/components/spaces/new-direct-dialog"
-import { HOME_LABEL, directAvatarId, isHomeSpace, isSelfDirect, isSelfDirectUnsupported, markSelfDirectUnsupported, selfDirectFailureMessage, selfDirectRefused, spaceDisplayName } from "@/lib/spaces-direct"
+import { directAvatarId, isSelfDirect, isSelfDirectUnsupported, markSelfDirectUnsupported, selfDirectFailureMessage, selfDirectRefused, spaceDisplayName } from "@/lib/spaces-direct"
 import { useOrgRoster, useOrgRosters, useSelfDisplayName } from "@/hooks/use-space-members"
 import { MascotFaceIcon } from "@/components/talking-head"
 import { extractConferenceLink } from "@/lib/calendar-event"
@@ -2080,9 +2080,7 @@ function FlyoutOrgRows({ org, activeSpace, unread, onOpenSpace, onOpenActivity, 
         const active = activeSpace?.orgId === org.id && activeSpace.spaceId === dm.id
         const badge = unread.get(`${org.id}/${dm.id}`) ?? NO_BADGE
         const self = isSelfDirect(dm, org.memberId)
-        // Your Home (2026-12-24, harbor spec §8 Your Rowboat on the server; its own space beside notes to self since 2026-12-25).
-        const home = isHomeSpace(dm, org.memberId)
-        const label = home ? HOME_LABEL : self ? selfName : profileRoster.find(m => m.id === directAvatarId(dm, org.memberId))?.displayName ?? spaceDisplayName(org, dm)
+        const label = self ? selfName : profileRoster.find(m => m.id === directAvatarId(dm, org.memberId))?.displayName ?? spaceDisplayName(org, dm)
         return (
           <RowButton
             key={dm.id}
@@ -2092,10 +2090,10 @@ function FlyoutOrgRows({ org, activeSpace, unread, onOpenSpace, onOpenActivity, 
             selected={active}
             className="flex items-center gap-2.5 py-2 pl-5 pr-2.5 text-sm text-foreground"
           >
-            <MemberAvatar orgId={org.id} avatarUrl={profileRoster.find(m => m.id === directAvatarId(dm, org.memberId))?.avatarUrl} id={directAvatarId(dm, org.memberId)} name={home ? selfName : label} size="sm" className="size-4 rounded-xs text-2xs" />
+            <MemberAvatar orgId={org.id} avatarUrl={profileRoster.find(m => m.id === directAvatarId(dm, org.memberId))?.avatarUrl} id={directAvatarId(dm, org.memberId)} name={label} size="sm" className="size-4 rounded-xs text-2xs" />
             <span className={cn('min-w-0 flex-1 truncate', badge.unread > 0 && !active && 'font-medium text-foreground')}>
               {label}
-              {self && !home && <span className="ml-1.5 font-normal text-muted-foreground">you</span>}
+              {self && <span className="ml-1.5 font-normal text-muted-foreground">you</span>}
             </span>
             {!active && <UnreadBadge badge={badge} direct />}
           </RowButton>

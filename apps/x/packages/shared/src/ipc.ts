@@ -4151,8 +4151,7 @@ export const ipcSchemas = {
   // Shared spaces by default; includeDirect adds the member's DMs (kind
   // 'direct') — opt-in on the wire so a pre-DM build never renders one as a space.
   'spaces:listSpaces': {
-    // includeHome (2026-12-25): also the member's Home, which Harbor lists only to a client that asks for it.
-    req: z.object({ orgId: z.string(), includeDirect: z.boolean().optional(), includeHome: z.boolean().optional() }),
+    req: z.object({ orgId: z.string(), includeDirect: z.boolean().optional() }),
     // groupChat (2026-10-07): the org is one space and no DMs — a chat for
     // every member, DMs off. Absent from servers that predate it.
     res: z.object({ spaces: z.array(z.custom<SpacesTypes.Space>()), groupChat: z.boolean().optional() }),
@@ -4219,9 +4218,8 @@ export const ipcSchemas = {
   // is why the settings panel asks again instead of listening.
   // `limit` and `truncated` (2026-12-01, tools): the catalogue now holds every
   // app with actions, so Harbor answers the first few and says when more matched.
-  // `spaceId` (2026-12-25): what that space can connect. A person's Home takes their own accounts, not what Rowboat serves a channel.
   'spaces:listConnectionApps': {
-    req: z.object({ orgId: z.string(), search: z.string().optional(), limit: z.number().optional(), spaceId: z.string().optional() }),
+    req: z.object({ orgId: z.string(), search: z.string().optional(), limit: z.number().optional() }),
     res: z.object({ apps: z.array(z.custom<SpacesTypes.ConnectionApp>()), available: z.boolean(), truncated: z.boolean().optional() }),
   },
   'spaces:listConnectionTriggers': {

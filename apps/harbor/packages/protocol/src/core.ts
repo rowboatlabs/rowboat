@@ -120,7 +120,7 @@ export const Member = z.object({
   /**
    * The person turned their own agent on the server on (2026-12-24, spec §8
    * Your Rowboat on the server; the one switch for all of it since
-   * 2026-12-25): they have a Home (`Space.home`), a space of their own
+   * 2026-12-25): they have a Home (`Space.home`), a channel of their own
    * beside their notes to self, where the agent hears everything they type
    * and where they connect their own apps for it, and `@rowboat` asks it in
    * any space they are in. Their own switch, off unless they turn it on.
@@ -791,16 +791,18 @@ export const Space = z.object({
    */
   participants: z.array(MemberId).min(1).optional(),
   /**
-   * Direct spaces only: this is its one participant's Home (2026-12-25, spec
-   * §8 Your Rowboat on the server; Arjun: Home is added beside notes to
-   * self, which stays a place nothing reads). A second space of theirs
-   * alone, made when they first turn their own agent on (`Member.home`) and
-   * kept after: everything they type there reaches that agent. Absent on
-   * every other space, their notes to self included. `listSpaces` leaves it
-   * out unless asked (`includeHome`), so a client that does not know it
-   * never mistakes it for their notes to self.
+   * Whose Home this is (2026-12-25, spec §8 Your Rowboat on the server): the
+   * member id of the one person in it. A channel since 2026-12-26 (Arjun:
+   * "Just make it a channel"): a private shared space like any other, with
+   * a channel's settings, connections and agents, made when they first turn
+   * their own agent on (`Member.home`) and kept after. What marks it: nobody
+   * else is ever added, and its agent is that person's own, which hears
+   * everything they type there. Absent on every other space, their notes to
+   * self included. Listed to its person only, and only while their agent is
+   * on; a client that does not know the mark shows a private channel named
+   * Home.
    */
-  home: z.boolean().optional(),
+  home: MemberId.optional(),
   /**
    * Archived (spec §6, built 2026-10-13): refuses writes, stays readable.
    * Listings still carry it — the client files it under Archived. Old

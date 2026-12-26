@@ -1,5 +1,5 @@
 import { startActivityReporter } from '@/lib/spaces-availability-activity'
-import { HOME_LABEL, hasHome, memberLabel } from '@/lib/spaces-direct'
+import { memberLabel } from '@/lib/spaces-direct'
 import { setSpaceArchived, setSpacePreview } from '@/lib/spaces-access'
 import { invalidateSpaceDirectory, updateDirectoryMembership, loadSpaceDirectory, getDirectorySpace } from '@/hooks/use-space-directory'
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
@@ -79,16 +79,15 @@ export function refreshSpacesOrgs(): Promise<void> {
                 records.map(async (org): Promise<OrgWithSpaces> => {
                     const previous = orgsState.orgs.find((o) => o.id === org.id)
                     try {
-                        const { spaces: list, groupChat } = await window.ipc.invoke('spaces:listSpaces', { orgId: org.id, includeDirect: true, includeHome: true })
+                        const { spaces: list, groupChat } = await window.ipc.invoke('spaces:listSpaces', { orgId: org.id, includeDirect: true })
                         const shared = list.filter((s) => s.kind !== 'direct')
-                        let directs = list.filter((s) => s.kind === 'direct')
+                        const directs = list.filter((s) => s.kind === 'direct')
                         // A DM is labelled by the other person's CURRENT name — its
                         // stored name is a placeholder. The DM's own two-member
                         // roster is the lookup (one exact fetch per DM, no
                         // dependency on the org roster's cache state).
                         const directLabels: Record<string, string> = {}
                         const directKinds: Record<string, spaces.Member['kind']> = {}
-                        const hidden = new Set<string>()
                         await Promise.all(directs.map(async (dm) => {
                             // One participant = your self-DM; its roster is you.
                             const self = (dm.participants ?? []).length === 1 && dm.participants![0] === org.memberId
@@ -101,15 +100,11 @@ export function refreshSpacesOrgs(): Promise<void> {
                                 const other = members.find((m) => m.id === who)
                                 if (other) directKinds[dm.id] = other.kind
                                 const name = other ? memberLabel(other) : who
-                                // Your Home is its own space (2026-12-25, harbor spec §8 Your Rowboat on the server), shown only
-                                // while your Rowboat is on: turned off it is kept on the server and listed nowhere here.
-                                if (dm.home && !hasHome(other)) hidden.add(dm.id)
-                                directLabels[dm.id] = dm.home ? HOME_LABEL : self ? `${name} (you)` : name
+                                directLabels[dm.id] = self ? `${name} (you)` : name
                             } catch {
-                                directLabels[dm.id] = previous?.directLabels[dm.id] ?? (dm.home ? HOME_LABEL : self ? 'You' : who)
+                                directLabels[dm.id] = previous?.directLabels[dm.id] ?? (self ? 'You' : who)
                             }
                         }))
-                        directs = directs.filter((dm) => !hidden.has(dm.id))
                         return { ...org, spaces: shared, directs, directLabels, directKinds, ...(groupChat !== undefined ? { groupChat } : {}) }
                     } catch (err) {
                         const message = err instanceof Error ? err.message : String(err)

@@ -230,7 +230,7 @@ export class HarborService {
   stopConnections(): Promise<void> {
     return this.connections.stop();
   }
-  listConnectionApps(ctx: ActorCtx, opts: { search?: string; limit?: number; spaceId?: string } = {}): Promise<{ apps: ConnectionApp[]; available: boolean; truncated?: boolean }> {
+  listConnectionApps(ctx: ActorCtx, opts: { search?: string; limit?: number } = {}): Promise<{ apps: ConnectionApp[]; available: boolean; truncated?: boolean }> {
     return this.connections.apps(ctx, opts);
   }
   listConnectionTools(ctx: ActorCtx, spaceId: string, connectionId: string, opts: { search?: string; limit?: number } = {}): Promise<ConnectionTool[]> {
@@ -631,7 +631,7 @@ export class HarborService {
   revokeAgentKey(ctx: ActorCtx, agentId: string, keyId: string): Promise<AgentKey> {
     return this.agents.revokeKey(ctx, agentId, keyId);
   }
-  listSpaces(ctx: ActorCtx, opts: { includeDirect?: boolean; includeHome?: boolean } = {}): Promise<Space[]> {
+  listSpaces(ctx: ActorCtx, opts: { includeDirect?: boolean } = {}): Promise<Space[]> {
     return this.spaces.listSpaces(ctx, opts);
   }
   requireSlackImportAdmin(ctx: ActorCtx) { return this.imports.requireAdmin(ctx); }

@@ -1,5 +1,5 @@
 import { useRef, useState, type RefObject } from 'react'
-import { Bookmark, Check, ChevronDown, ChevronLeft, ChevronRight, Clock, Hash, Link as LinkIcon, Lock, MessagesSquare, Plug, Rows3, Settings, UserPlus, Users } from 'lucide-react'
+import { Bookmark, Check, ChevronDown, ChevronLeft, ChevronRight, Clock, Hash, Link as LinkIcon, Lock, MessagesSquare, Rows3, Settings, UserPlus, Users } from 'lucide-react'
 import { spaces } from '@x/shared'
 import { Button, RowButton } from '@/components/kit/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/kit/dropdown-menu'
@@ -26,7 +26,7 @@ import { cn } from '@/lib/utils'
 /** A row in the menus' panels (Pinned & saved, Invite): the kit's RowButton at menu size. */
 const MENU_ROW = 'flex min-h-8 items-center gap-2.5 px-2.5 py-1.5 text-sm [&>svg]:size-[15px] [&>svg]:shrink-0 [&>svg]:text-muted-foreground'
 
-export function SpaceTitleMenu({ org, space, spaceTitle, isDirect, isSelf, directOtherId, members, online, selfName, canAdminSpace, member, writable, streamView, topics, titleRef, onNavigate, onOpenSettings, onOpenApps, onOpenScheduled, onMarkAllRead, onToggleRepliesInline }: {
+export function SpaceTitleMenu({ org, space, spaceTitle, isDirect, isSelf, directOtherId, members, online, selfName, canAdminSpace, member, writable, streamView, topics, titleRef, onNavigate, onOpenSettings, onOpenScheduled, onMarkAllRead, onToggleRepliesInline }: {
     org: { id: string; name: string; address: string; memberId: string }
     space: spaces.Space
     spaceTitle: string
@@ -46,8 +46,6 @@ export function SpaceTitleMenu({ org, space, spaceTitle, isDirect, isSelf, direc
     titleRef: RefObject<HTMLButtonElement | null>
     onNavigate: Parameters<typeof BookmarksPanel>[0]['onNavigate']
     onOpenSettings: () => void
-    /** Home only (2026-12-25): opens the person's own apps, which a shared space keeps in its settings. Absent anywhere else. */
-    onOpenApps?: () => void
     onOpenScheduled: () => void
     onMarkAllRead: () => void
     onToggleRepliesInline: () => void
@@ -74,7 +72,7 @@ export function SpaceTitleMenu({ org, space, spaceTitle, isDirect, isSelf, direc
                         >
                             <span className={cn('flex min-w-0 items-center', isDirect ? 'gap-1.5' : 'gap-0.5')}>
                                 {isDirect
-                                    ? <MemberAvatar id={directOtherId} name={isSelf ? selfName : spaceTitle} size="sm" />
+                                    ? <MemberAvatar id={directOtherId} name={spaceTitle} size="sm" />
                                     : space.visibility === 'open' ? <Hash className="size-4 shrink-0 text-muted-foreground" /> : <Lock aria-label="Private space" className="size-4 shrink-0 text-muted-foreground" />}
                                 {/* Exception (kit/page): the space's name, drawn inside the Spaces header bar at chrome size. */}
                                 <h1 className="truncate text-base font-semibold text-foreground">{spaceTitle}</h1>
@@ -89,13 +87,13 @@ export function SpaceTitleMenu({ org, space, spaceTitle, isDirect, isSelf, direc
                     <div className="px-2.5 pb-3 pt-2">
                             <div className={cn('flex items-center text-base font-semibold', isDirect ? 'gap-1.5' : 'gap-0.5')}>
                                 {isDirect
-                                    ? <MemberAvatar id={directOtherId} name={isSelf ? selfName : spaceTitle} size="sm" />
+                                    ? <MemberAvatar id={directOtherId} name={spaceTitle} size="sm" />
                                         : space.visibility === 'open' ? <Hash className="size-3.5 text-muted-foreground" /> : <Lock aria-label="Private space" className="size-3.5 text-muted-foreground" />}
                                 <span className="truncate">{spaceTitle}</span>
                             </div>
                             <div className="mt-1 text-sm leading-relaxed text-muted-foreground">
                                 {space.home
-                                    ? `Your Home in ${org.name} — just you and your Rowboat`
+                                    ? `Your Home in ${org.name}: a private space of your own, where your Rowboat answers`
                                     : isSelf
                                     ? `Your notes in ${org.name} — just you and your agent`
                                     : isDirect ? `A direct message in ${org.name} — just the two of you` : `${space.visibility === 'open' ? 'An open' : 'A private'} ${space.autonomous ? 'autonomous ' : ''}space in ${org.name}`}
@@ -108,7 +106,6 @@ export function SpaceTitleMenu({ org, space, spaceTitle, isDirect, isSelf, direc
                             </div>
                         </div>
                     {canAdminSpace && <DropdownMenuItem onSelect={() => onOpenSettings()}><Settings aria-hidden="true" /> Space settings</DropdownMenuItem>}
-                    {onOpenApps && <DropdownMenuItem onSelect={() => onOpenApps()}><Plug aria-hidden="true" /> Your apps</DropdownMenuItem>}
                     <DropdownMenuSeparator />
                     <DropdownMenuItem onSelect={() => { panelOpening.current = true; setTitleMenuView('bookmarks') }}>
                         <Bookmark /> Pinned & saved <ChevronRight className="ml-auto" />
