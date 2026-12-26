@@ -19,6 +19,18 @@ export const InvocationsContext = createContext<InvocationsContextValue>({ byMes
 
 export const RUNNING: readonly spaces.InvocationState[] = ['working', 'waiting']
 
+/**
+ * Whose work an invocation is, in words. An agent member's is its name. A
+ * person's own agent on the server (2026-12-24, harbor Invocation.ownAgent)
+ * has no member: `agentId` is the person, so it reads "<Name>’s Rowboat",
+ * never as the person working.
+ */
+export function invocationAgentName(invocation: spaces.Invocation, names: ReadonlyMap<string, string>): string {
+    const name = names.get(invocation.agentId)
+    if (invocation.ownAgent) return name ? `${name}’s Rowboat` : 'Their Rowboat'
+    return name ?? 'The agent'
+}
+
 export type InvocationAct = { label: 'Cancel' | 'Stop' | 'Stopping…'; stops: boolean; disabled: boolean; run: () => void }
 
 /**

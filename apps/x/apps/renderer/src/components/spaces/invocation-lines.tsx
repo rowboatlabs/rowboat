@@ -2,7 +2,7 @@ import { useContext, useMemo, useState, useLayoutEffect, useRef, type ReactNode 
 import { AlertCircle, Ban, ExternalLink, Hand, Square, XCircle } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { useMemberNames } from '@/components/spaces/member-text'
-import { InvocationsContext, RUNNING, atWork, plainActivity, sentence, useInvocationAct, type InvocationsContextValue } from '@/hooks/use-message-invocations'
+import { InvocationsContext, RUNNING, atWork, invocationAgentName, plainActivity, sentence, useInvocationAct, type InvocationsContextValue } from '@/hooks/use-message-invocations'
 import { cn } from '@/lib/utils'
 import { IconButton, TextButton } from '@/components/kit/button'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/kit/hover-card'
@@ -44,7 +44,7 @@ export function InvocationLines({ messageId }: { messageId: string }) {
     return (
         <div className="mt-1 flex flex-col gap-0.5">
             {list.map((invocation) => {
-                const name = names.get(invocation.agentId) ?? 'The agent'
+                const name = invocationAgentName(invocation, names)
                 const act = actOn(invocation)
                 const { Icon, text, tone } = attention(invocation, name)
                 return (
@@ -109,7 +109,7 @@ export function AgentActivity({ threadRootId }: { threadRootId: string }) {
 
 function AgentRow({ invocation }: { invocation: spaces.Invocation }) {
     const names = useMemberNames()
-    const name = names.get(invocation.agentId) ?? 'The agent'
+    const name = invocationAgentName(invocation, names)
     const act = useInvocationAct([invocation])(invocation)
     const stop = act?.stops ? act : null
     // A status line, not a message (2026-12-07, option A in rowboat): no avatar or name block, which made it
@@ -156,7 +156,7 @@ export function CancelRequestItems({ messageId }: { messageId: string }) {
         if (!act || act.stops) return null
         return (
             <DropdownMenuItem key={invocation.id} disabled={act.disabled} onClick={act.run}>
-                <XCircle className="size-3.5 mr-2" /> Cancel request to {names.get(invocation.agentId) ?? 'the agent'}
+                <XCircle className="size-3.5 mr-2" /> Cancel request to {invocation.ownAgent ? invocationAgentName(invocation, names) : names.get(invocation.agentId) ?? 'the agent'}
             </DropdownMenuItem>
         )
     })}</>

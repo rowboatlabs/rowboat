@@ -7,6 +7,8 @@ import {
   canSignIn,
   agentsManagedBy,
   canCancelQueuedInvocation,
+  canSetOwnAgent,
+  canDecideApproval,
   canStopInvocation,
   invocationRefusal,
   canAccessSpace,
@@ -71,6 +73,8 @@ import {
   canWriteSpace,
   enforce,
   isAuthor,
+  canGiveNewSpaceAgent,
+  isHomeOf,
 } from '../src/policy.js';
 
 // The rules, without a store: policy.ts is pure over loaded facts, so every
@@ -166,6 +170,15 @@ describe('policy', () => {
     expect(canManageConnections({ ...adminRow, role: 'member' }, shared)).toMatchObject({ code: 'forbidden' });
     expect(canManageConnections(undefined, shared)).toMatchObject({ code: 'forbidden' });
     expect(canManageConnections(adminRow, direct)).toMatchObject({ code: 'invalid_request' });
+    // A person's Home (2026-12-25; a channel since 2026-12-26) takes what a channel connects once their agent is on, admin or not, and from nobody else. Their notes to self, a DM, take none.
+    const home: Space = { ...shared, id: 'H', name: 'Home', home: 'p' };
+    const person: Member = { id: 'p', displayName: 'P', role: 'member', kind: 'human', home: true };
+    expect(canManageConnections(person, home)).toBeNull();
+    expect(canManageConnections({ ...person, home: false }, home)).toMatchObject({ code: 'invalid_request', message: expect.stringContaining('turn on your Rowboat') });
+    expect(canManageConnections(adminRow, home)).toMatchObject({ code: 'forbidden' });
+    expect(canManageConnections(person, { ...direct, participants: ['p'] })).toMatchObject({ code: 'invalid_request', message: 'a direct message has no connections' });
+    expect(canManageConnections(person, { ...direct, participants: ['p', 'q'] })).toMatchObject({ code: 'invalid_request' });
+    expect(canManageConnections({ ...person, kind: 'agent' }, home)).toMatchObject({ code: 'forbidden' });
 
     const connection: Member = { id: 'c', displayName: 'Linear – Eng', role: 'member', kind: 'agent', ownerId: 'a', agentKind: 'connection', agentConnection: 'composio' };
     const hermes: Member = { id: 'h', displayName: 'Hermes', role: 'member', kind: 'agent', ownerId: 'a', agentKind: 'hermes', agentConnection: 'plugin' };
@@ -320,6 +333,37 @@ describe('policy', () => {
     expect(canRenameSpace(direct)).toMatchObject({ code: 'invalid_request', message: /cannot be renamed/ });
   });
 
+  it('a Home is a channel, kept its person’s: no second person, no end, no other agent of its own (2026-12-26)', () => {
+    const home: Space = { ...shared, id: 'H', name: 'Home', home: 'p' };
+    const person: Member = { id: 'p', displayName: 'P', role: 'member', kind: 'human', home: true };
+    const admin: Member = { id: 'a', displayName: 'A', role: 'admin', kind: 'human' };
+    const hermes: Member = { id: 'h', displayName: 'Hermes', role: 'member', kind: 'agent', ownerId: 'p', agentKind: 'hermes', agentConnection: 'plugin' };
+    expect(isHomeOf(home, 'p')).toBe(true);
+    expect(isHomeOf(home, 'a')).toBe(false);
+    expect(isHomeOf(shared, 'p')).toBe(false);
+    // It takes agents, as a channel does, and its person takes them out again, admin or not.
+    expect(canChangeMembership(home, 'add')).toBeNull();
+    expect(canAddToSpace(person, home, hermes)).toBeNull();
+    expect(canAddToSpace(person, home, admin)).toMatchObject({ code: 'invalid_request', message: /nobody else can be added/ });
+    expect(canAddToSpace(admin, home, admin)).toMatchObject({ code: 'invalid_request' });
+    expect(canRemoveFromSpace(person, home, 'h')).toBeNull();
+    expect(canRemoveFromSpace(person, home, 'p')).toMatchObject({ code: 'forbidden' });
+    expect(canRemoveFromSpace(person, shared, 'h')).toMatchObject({ code: 'forbidden' });
+    expect(canChangeMembership(home, 'invite')).toMatchObject({ code: 'invalid_request', message: /nobody can be invited/ });
+    expect(canChangeMembership(home, 'leave')).toMatchObject({ code: 'invalid_request', message: /cannot be left/ });
+    // What would end it or open it, an admin's on a channel, is nobody's here.
+    expect(canRenameSpace(home)).toMatchObject({ code: 'invalid_request', message: /keeps its name/ });
+    expect(canArchiveSpace(admin, home, 'archive')).toMatchObject({ code: 'invalid_request' });
+    expect(canDeleteSpace(admin, home)).toMatchObject({ code: 'invalid_request' });
+    expect(canSetSpaceVisibility(admin, home)).toMatchObject({ code: 'invalid_request', message: /always private/ });
+    // Its agent is its person's own: it gets no space agent, runs as no autonomous space, and is in no reporting line.
+    expect(canGiveNewSpaceAgent(person, home)).toMatchObject({ code: 'invalid_request' });
+    expect(canSetSpaceAgent(admin, home, true)).toMatchObject({ code: 'invalid_request', message: /person’s own/ });
+    expect(canBeAutonomous(home)).toMatchObject({ code: 'invalid_request' });
+    expect(canSetReportsTo(admin, home)).toMatchObject({ code: 'invalid_request' });
+    expect(canSetReportsTo(admin, shared, { space: home, membership: { spaceId: 'H', memberId: 'a', joinedAt: NOW } })).toMatchObject({ code: 'invalid_request' });
+  });
+
   it('isAuthor: the member id decides, never the acting mode', () => {
     expect(isAuthor({ memberId: 'a' }, byA, 'edit a message')).toBeNull();
     expect(isAuthor({ memberId: 'a' }, { author: { memberId: 'a', actingMode: 'agent', agentName: 'Claude' } } as Message, 'end a poll')).toBeNull();
@@ -427,6 +471,28 @@ describe('policy', () => {
     expect(canStopInvocation(person('ramnique', 'admin'), inv, true)).toBeNull();
     expect(canStopInvocation(person('gagan'), inv, true)).toMatchObject({ code: 'forbidden' });
     expect(canStopInvocation(person('harsh'), inv, false)).toMatchObject({ code: 'invalid_request' });
+  });
+
+  it('a person ends their own agent’s work, whoever asked it; and sets its switch themselves (2026-12-24)', () => {
+    // Harsh mentioned Gagan, whose own agent on the server answers mentions.
+    const inv = { agentId: 'gagan', ownAgent: true, trigger: { authorId: 'harsh' } } as Invocation;
+    const person = (id: string): Member => ({ id, displayName: id, role: 'member', kind: 'human' });
+    expect(canCancelQueuedInvocation({ memberId: 'gagan' }, inv)).toBeNull();
+    expect(canCancelQueuedInvocation({ memberId: 'harsh' }, inv)).toBeNull();
+    expect(canCancelQueuedInvocation({ memberId: 'arjun' }, inv)).toMatchObject({ code: 'forbidden' });
+    expect(canStopInvocation(person('gagan'), inv, true)).toBeNull();
+    expect(canStopInvocation(person('arjun'), inv, true)).toMatchObject({ code: 'forbidden' });
+    // An agent member that happens to share the id of nothing: an ordinary invocation's agent is no person.
+    expect(canStopInvocation(person('echo'), { agentId: 'echo', trigger: { authorId: 'harsh' } } as Invocation, true)).toMatchObject({ code: 'forbidden' });
+
+    expect(canSetOwnAgent({}, person('gagan'))).toBeNull();
+    expect(canSetOwnAgent({ agent: true }, { ...person('echo'), kind: 'agent' })).toMatchObject({ code: 'forbidden' });
+    expect(canSetOwnAgent({ ownAgent: true }, person('gagan'))).toMatchObject({ code: 'forbidden' });
+    // A card is a person's to answer (2026-12-25): never an agent's, and never a person's own agent's, which raises them.
+    expect(canDecideApproval({}, 'direct')).toBeNull();
+    expect(canDecideApproval({}, 'agent')).toMatchObject({ code: 'forbidden' });
+    expect(canDecideApproval({ agent: true }, 'direct')).toMatchObject({ code: 'forbidden' });
+    expect(canDecideApproval({ ownAgent: true }, 'direct')).toMatchObject({ code: 'forbidden' });
   });
 });
 

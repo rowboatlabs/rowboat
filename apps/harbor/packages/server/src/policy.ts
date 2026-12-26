@@ -16,6 +16,20 @@ export function enforce(decision: Decision): void {
   if (decision) throw new HarborError(decision.code, decision.message);
 }
 
+/**
+ * A person's Home (2026-12-25, `Space.home`): the channel of theirs alone that their own agent on the server
+ * answers in. Not their notes to self, which is a direct space and which nothing reads.
+ */
+export const isHomeOf = (space: Space, memberId: string): boolean => space.home !== undefined && space.home === memberId;
+
+/**
+ * What keeps a Home its person's (2026-12-26, spec §8 Your Rowboat on the server; Arjun: "Just make it a
+ * channel", and from the first, "nothing special about it, except that the space agent then becomes your
+ * personal agent. You can't add other people to it"). It is a channel in every other way, so each of a
+ * channel's rules that would add a person to it, end it, or give it another agent of its own answers this.
+ */
+const homeKeeps = (space: Space, what: string): Decision => (space.home !== undefined ? { code: 'invalid_request', message: what } : null);
+
 /** Membership remains the write boundary (spec §5, 2026-09-22). */
 export function canAccessSpace(space: Space, membership: Membership | undefined): Decision {
   if (membership) return null;
@@ -76,6 +90,8 @@ export function canAddMembers(actor: Member | undefined): Decision {
  * its members'. Anyone who is not a guest is added as before.
  */
 export function canAddToSpace(actor: Member | undefined, space: Space, target: Member): Decision {
+  // A Home takes agents, as a channel does, and no second person (2026-12-26).
+  if (space.home !== undefined && target.kind === 'human') return { code: 'invalid_request', message: 'a Home is its person’s alone: nobody else can be added' };
   if (!target.guest || space.visibility !== 'open' || actor?.role === 'admin') return null;
   return { code: 'forbidden', message: `${target.displayName} is a guest: only an admin can add a guest to an open space` };
 }
@@ -121,6 +137,7 @@ export function canWrite(org: { readOnly: boolean }): Decision {
 
 /** A direct space has a fixed membership: nobody is invited, nobody leaves. */
 export function canChangeMembership(space: Space, act: 'invite' | 'add' | 'leave'): Decision {
+  if (space.home !== undefined && act !== 'add') return homeKeeps(space, act === 'invite' ? 'a Home is its person’s alone: nobody can be invited' : 'a Home cannot be left');
   if (space.kind !== 'direct') return null;
   return {
     code: 'invalid_request',
@@ -136,6 +153,7 @@ export function canChangeMembership(space: Space, act: 'invite' | 'add' | 'leave
 /** A direct space is named by its other participant, never by a stored name. */
 export function canRenameSpace(space: Space): Decision {
   if (space.isDefault) return { code: 'invalid_request', message: 'general cannot be renamed' };
+  if (space.home !== undefined) return homeKeeps(space, 'a Home keeps its name');
   if (space.kind !== 'direct') return null;
   return { code: 'invalid_request', message: 'a direct message cannot be renamed — its name is the other person' };
 }
@@ -146,6 +164,7 @@ export function canRenameSpace(space: Space): Decision {
  */
 export function canArchiveSpace(actor: Member, space: Space, act: 'archive' | 'unarchive'): Decision {
   if (space.isDefault && act === 'archive') return { code: 'invalid_request', message: 'general cannot be archived' };
+  if (space.home !== undefined) return homeKeeps(space, `a Home cannot be ${act}d`);
   if (space.kind === 'direct') return { code: 'invalid_request', message: `a direct message cannot be ${act}d` };
   if (actor.role === 'admin') return null;
   return { code: 'forbidden', message: `only an admin can ${act} a space` };
@@ -177,12 +196,14 @@ export function canSetSpaceGraph(actor: Member | undefined, space: Space): Decis
  * it. Turning it on or off afterwards stays an admin's (canSetSpaceAgent).
  */
 export function canGiveNewSpaceAgent(actor: Member | undefined, space: Space): Decision {
+  if (space.home !== undefined) return homeKeeps(space, 'a Home’s agent is its person’s own');
   if (space.kind === 'direct') return { code: 'invalid_request', message: 'a direct message has no agent of its own' };
   if (actor?.kind !== 'human') return { code: 'forbidden', message: 'only a person’s new space gets its agent' };
   return null;
 }
 
 export function canSetSpaceAgent(actor: Member | undefined, space: Space, enabled: boolean): Decision {
+  if (space.home !== undefined) return homeKeeps(space, 'a Home’s agent is its person’s own: they turn it on and off in their profile');
   if (space.kind === 'direct') return { code: 'invalid_request', message: 'a direct message has no agent of its own' };
   if (actor?.kind !== 'human' || actor.role !== 'admin') return { code: 'forbidden', message: 'only an org admin can turn a space’s agent on or off' };
   if (enabled && space.archived) return { code: 'invalid_request', message: 'this space is archived' };
@@ -194,10 +215,18 @@ export function canSetSpaceAgent(actor: Member | undefined, space: Space, enable
  * connections, 2026-11-28): connecting an app shows the whole space what the
  * connecting person's account can see there, and may send its events to Jev,
  * so it is the space's call, as its graph is. A DM has no admin, so it has
- * no connections. Any member of the space reads the list.
+ * no connections. A person's Home is a channel of theirs alone (2026-12-25,
+ * spec §8 Your Rowboat on the server, Arjun: Home is where a person connects
+ * their own tools), so they connect what a channel connects there, admin or
+ * not, while their agent is on (`Member.home`): nobody else is in it to be
+ * shown anything. Any member of the space reads the list.
  */
 export function canManageConnections(actor: Member | undefined, space: Space): Decision {
   if (space.kind === 'direct') return { code: 'invalid_request', message: 'a direct message has no connections' };
+  if (space.home !== undefined) {
+    if (actor?.kind !== 'human' || !isHomeOf(space, actor.id)) return { code: 'forbidden', message: 'only its person changes a Home’s connections' };
+    return actor.home ? null : { code: 'invalid_request', message: 'turn on your Rowboat to connect apps in your Home' };
+  }
   if (actor?.role === 'admin') return null;
   return { code: 'forbidden', message: 'only an org admin can change a space’s connections' };
 }
@@ -273,6 +302,7 @@ export function canRemoveSpaceAgent(target: Member | undefined, space: Pick<Spac
 /** Deleting a space is an admin act too, on the same terms as archiving it (spec §6, built 2026-10-14). */
 export function canDeleteSpace(actor: Member, space: Space): Decision {
   if (space.isDefault) return { code: 'invalid_request', message: 'general cannot be deleted' };
+  if (space.home !== undefined) return homeKeeps(space, 'a Home cannot be deleted');
   if (space.kind === 'direct') return { code: 'invalid_request', message: 'a direct message cannot be deleted' };
   if (actor.role === 'admin') return null;
   return { code: 'forbidden', message: 'only an admin can delete a space' };
@@ -284,6 +314,8 @@ export function canDeleteSpace(actor: Member, space: Space): Decision {
  */
 export function canRemoveFromSpace(actor: Member, space: Space, targetId: string): Decision {
   if (space.kind === 'direct') return { code: 'invalid_request', message: 'a direct message has a fixed membership — nobody can be removed' };
+  // A Home's person takes out the agents they added, admin or not (2026-12-26): nobody else is there to ask.
+  if (isHomeOf(space, actor.id) && targetId !== actor.id) return null;
   if (actor.role !== 'admin') return { code: 'forbidden', message: 'only an admin can remove someone from a space' };
   if (targetId === actor.id) return { code: 'invalid_request', message: 'to take yourself out of a space, leave it' };
   return null;
@@ -291,6 +323,7 @@ export function canRemoveFromSpace(actor: Member, space: Space, targetId: string
 
 /** Changing who may find a space is an admin act on a shared space (spec §4 Roles, 2026-10-19); a DM is private forever. */
 export function canSetSpaceVisibility(actor: Member, space: Space): Decision {
+  if (space.home !== undefined) return homeKeeps(space, 'a Home is always private');
   if (space.kind === 'direct') return { code: 'invalid_request', message: 'a direct message is always private' };
   if (actor.role === 'admin') return null;
   return { code: 'forbidden', message: 'only an admin can change who can see a space' };
@@ -381,6 +414,7 @@ export function canSetReportsTo(
   space: Space,
   target?: { space: Space; membership: Membership | undefined },
 ): Decision {
+  if (space.home !== undefined || target?.space.home !== undefined) return { code: 'invalid_request', message: 'a Home reports to no space, and no space reports to it' };
   if (space.kind === 'direct') return { code: 'invalid_request', message: 'a direct message reports to no space' };
   if (actor?.kind !== 'human' || actor.role !== 'admin') return { code: 'forbidden', message: 'only an org admin can say which space a space reports to' };
   if (!target) return null;
@@ -761,6 +795,7 @@ export function canBeDri(member: Member | undefined, memberId: string, space?: P
 
 /** Only a shared space can be autonomous: a DM is two members talking, and has no one to run it for. */
 export function canBeAutonomous(space: Space): Decision {
+  if (space.home !== undefined) return homeKeeps(space, 'a Home cannot be an autonomous space');
   if (space.kind === 'shared') return null;
   return { code: 'invalid_request', message: 'a direct message cannot be an autonomous space' };
 }
@@ -808,10 +843,24 @@ export function invocationRefusal(
   return null;
 }
 
-/** Cancelling an invocation still in the queue is its invoker's act. */
+/** Whether the invocation is the actor's own agent's work (2026-12-24): someone who mentioned them asked, and it is still theirs to end. */
+const ownAgentOf = (memberId: string, invocation: Invocation) => invocation.ownAgent === true && invocation.agentId === memberId;
+
+/** Cancelling an invocation still in the queue is its invoker's act, or the person's whose own agent was asked. */
 export function canCancelQueuedInvocation(actor: { memberId: string }, invocation: Invocation): Decision {
-  if (invocation.trigger.authorId === actor.memberId) return null;
+  if (invocation.trigger.authorId === actor.memberId || ownAgentOf(actor.memberId, invocation)) return null;
   return { code: 'forbidden', message: 'only the person who asked can cancel it' };
+}
+
+/**
+ * A person's switches for their own agent on the server (2026-12-24, spec §8
+ * Your Rowboat on the server): theirs alone, and a person's own decision,
+ * since it lets the agent act for them unasked and spend on their account.
+ * An agent member has no such agent, and no agent's key may set it.
+ */
+export function canSetOwnAgent(ctx: { agent?: boolean; ownAgent?: boolean }, actor: Member): Decision {
+  if (actor.kind === 'human' && !ctx.agent && !ctx.ownAgent) return null;
+  return { code: 'forbidden', message: 'only a person sets this, for themselves' };
 }
 
 /**
@@ -819,14 +868,15 @@ export function canCancelQueuedInvocation(actor: { memberId: string }, invocatio
  * it, for now, but a person acting directly. An agent, or a person's Rowboat
  * assistant acting for them, may not: an approval is a person's OK.
  */
-export function canDecideApproval(ctx: { agent?: boolean }, actingMode: string): Decision {
-  if (ctx.agent || actingMode !== 'direct') return { code: 'forbidden', message: 'only a person, acting directly, can decide an approval' };
+export function canDecideApproval(ctx: { agent?: boolean; ownAgent?: boolean }, actingMode: string): Decision {
+  // A person's own agent on the server (2026-12-25) is no person either: it asks its person on a card and never answers one.
+  if (ctx.agent || ctx.ownAgent || actingMode !== 'direct') return { code: 'forbidden', message: 'only a person, acting directly, can decide an approval' };
   return null;
 }
 
 /** Stopping a running invocation: its invoker or an admin, and only when the agent's connector can stop. */
 export function canStopInvocation(actor: Member, invocation: Invocation, stopDeclared: boolean): Decision {
-  if (invocation.trigger.authorId !== actor.id && actor.role !== 'admin') {
+  if (invocation.trigger.authorId !== actor.id && actor.role !== 'admin' && !ownAgentOf(actor.id, invocation)) {
     return { code: 'forbidden', message: 'only the person who asked, or an admin, can stop it' };
   }
   if (!stopDeclared) return { code: 'invalid_request', message: 'this agent can’t be stopped from Spaces; open it in its own app' };

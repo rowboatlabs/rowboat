@@ -101,6 +101,9 @@ interface MemberRow {
   agent_instance: string | null;
   personal: boolean;
   guest: boolean;
+  answers_mentions: boolean;
+  home: boolean;
+  proactive: boolean;
   super_agent: SuperAgent | null;
   instructions: string | null;
   deactivated_at: string | null;
@@ -234,6 +237,9 @@ function rowToMember(r: MemberRow): Member {
     ...(r.agent_instance !== null ? { agentInstance: r.agent_instance } : {}),
     ...(r.personal ? { personal: true } : {}),
     ...(r.guest ? { guest: true } : {}),
+    ...(r.answers_mentions ? { answersMentions: true } : {}),
+    ...(r.home ? { home: true } : {}),
+    ...(r.proactive ? { proactive: true } : {}),
     ...(r.super_agent ? { superAgent: r.super_agent } : {}),
     ...(r.instructions !== null ? { instructions: r.instructions } : {}),
     ...(r.deactivated_at !== null ? { deactivatedAt: r.deactivated_at } : {}),
@@ -258,6 +264,7 @@ interface SpaceRow {
   reports_to_agent: string | null;
   agent_home_only: boolean;
   agent_proactive: boolean;
+  home: string | null;
 }
 
 interface MembershipRow {
@@ -288,6 +295,7 @@ function rowToSpace(r: SpaceRow): Space {
     ...(r.agent_proactive ? { agentProactive: true } : {}),
     ...(r.reports_to !== null ? { reportsTo: { spaceId: r.reports_to, ...(r.reports_to_agent !== null ? { agent: r.reports_to_agent } : {}) } } : {}),
     ...(r.kind === 'direct' && r.direct_key !== null ? { participants: JSON.parse(r.direct_key) as string[] } : {}),
+    ...(r.home ? { home: r.home } : {}),
   };
 }
 
@@ -833,7 +841,7 @@ export class PgStore implements Store {
 
   async getMember(id: string): Promise<Member | undefined> {
     const rows = await this.sql.query<MemberRow>(
-      'select id, display_name, title, avatar_url, role, kind, owner_id, agent_kind, agent_connection, agent_instance, personal, guest, super_agent, instructions, deactivated_at, removed_at, availability from members where org_id = $1 and id = $2',
+      'select id, display_name, title, avatar_url, role, kind, owner_id, agent_kind, agent_connection, agent_instance, personal, guest, answers_mentions, home, proactive, super_agent, instructions, deactivated_at, removed_at, availability from members where org_id = $1 and id = $2',
       [this.orgId, id],
     );
     return rows[0] ? rowToMember(rows[0]) : undefined;
@@ -841,7 +849,7 @@ export class PgStore implements Store {
 
   async listAllMembers(): Promise<Member[]> {
     const rows = await this.sql.query<MemberRow>(
-      'select id, display_name, title, avatar_url, role, kind, owner_id, agent_kind, agent_connection, agent_instance, personal, guest, super_agent, instructions, deactivated_at, removed_at, availability from members where org_id = $1 order by id',
+      'select id, display_name, title, avatar_url, role, kind, owner_id, agent_kind, agent_connection, agent_instance, personal, guest, answers_mentions, home, proactive, super_agent, instructions, deactivated_at, removed_at, availability from members where org_id = $1 order by id',
       [this.orgId],
     );
     return rows.map(rowToMember);
@@ -849,7 +857,7 @@ export class PgStore implements Store {
 
   async listSpaceMembers(spaceId: string): Promise<Member[]> {
     const rows = await this.sql.query<MemberRow>(
-      `select m.id, m.display_name, m.title, m.avatar_url, m.role, m.kind, m.owner_id, m.agent_kind, m.agent_connection, m.agent_instance, m.personal, m.guest, m.super_agent, m.instructions, m.deactivated_at, m.removed_at, m.availability from memberships ms
+      `select m.id, m.display_name, m.title, m.avatar_url, m.role, m.kind, m.owner_id, m.agent_kind, m.agent_connection, m.agent_instance, m.personal, m.guest, m.answers_mentions, m.home, m.proactive, m.super_agent, m.instructions, m.deactivated_at, m.removed_at, m.availability from memberships ms
        join members m on m.org_id = $1 and m.id = ms.member_id
        where ms.space_id = $2
        order by ms.joined_at, ms.member_id`,
@@ -888,6 +896,18 @@ export class PgStore implements Store {
     return new Set([memberId, ...rows.map((r) => r.member_id)]);
   }
 
+  async setMemberAnswersMentions(memberId: string, on: boolean): Promise<void> {
+    await this.sql.query(`update members set answers_mentions = $3 where org_id = $1 and id = $2`, [this.orgId, memberId, on]);
+  }
+
+  async setMemberHome(memberId: string, on: boolean): Promise<void> {
+    await this.sql.query(`update members set home = $3 where org_id = $1 and id = $2`, [this.orgId, memberId, on]);
+  }
+
+  async setMemberProactive(memberId: string, on: boolean): Promise<void> {
+    await this.sql.query(`update members set proactive = $3 where org_id = $1 and id = $2`, [this.orgId, memberId, on]);
+  }
+
   async setMemberGuest(memberId: string, guest: boolean): Promise<void> {
     await this.sql.query(`update members set guest = $3 where org_id = $1 and id = $2`, [this.orgId, memberId, guest]);
   }
@@ -906,7 +926,7 @@ export class PgStore implements Store {
 
   async getMemberByIdentity(iss: string, sub: string): Promise<Member | undefined> {
     const rows = await this.sql.query<MemberRow>(
-      `select m.id, m.display_name, m.title, m.avatar_url, m.role, m.kind, m.owner_id, m.agent_kind, m.agent_connection, m.agent_instance, m.personal, m.guest, m.super_agent, m.instructions, m.deactivated_at, m.removed_at, m.availability from member_identities mi
+      `select m.id, m.display_name, m.title, m.avatar_url, m.role, m.kind, m.owner_id, m.agent_kind, m.agent_connection, m.agent_instance, m.personal, m.guest, m.answers_mentions, m.home, m.proactive, m.super_agent, m.instructions, m.deactivated_at, m.removed_at, m.availability from member_identities mi
        join members m on m.org_id = mi.org_id and m.id = mi.member_id
        where mi.org_id = $1 and mi.iss = $2 and mi.sub = $3`,
       [this.orgId, iss, sub],
@@ -1032,7 +1052,7 @@ export class PgStore implements Store {
     // archive and visibility (2026-10-19) change; kind never does, and the
     // schema keeps a DM private.
     await this.sql.query(
-      `insert into spaces (org_id, id, name, created_at, kind, visibility, direct_key, archived, is_default, graph, autonomous, dri, agent_id, reports_to, reports_to_agent, agent_home_only, agent_proactive) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+      `insert into spaces (org_id, id, name, created_at, kind, visibility, direct_key, archived, is_default, graph, autonomous, dri, agent_id, reports_to, reports_to_agent, agent_home_only, agent_proactive, home) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
        on conflict (id) do update set name = excluded.name, archived = excluded.archived, graph = excluded.graph, is_default = excluded.is_default, visibility = excluded.visibility,
          autonomous = excluded.autonomous, dri = excluded.dri, agent_id = excluded.agent_id,
          reports_to = excluded.reports_to, reports_to_agent = excluded.reports_to_agent, agent_home_only = excluded.agent_home_only, agent_proactive = excluded.agent_proactive`,
@@ -1049,6 +1069,8 @@ export class PgStore implements Store {
         space.autonomous === true, space.dri ?? null, space.agentId ?? null,
         space.reportsTo?.spaceId ?? null, space.reportsTo?.agent ?? null, space.agentHomeOnly === true,
         space.agentProactive === true,
+        // Set when the space is made and never after (2026-12-25): a Home stays one, and nothing becomes one.
+        space.kind === 'shared' ? space.home ?? null : null,
       ],
     );
   }
@@ -1057,7 +1079,7 @@ export class PgStore implements Store {
     // Org-scoped on purpose: this is what makes a foreign org's space ids
     // (and invite tokens, which resolve through here) not_found.
     const rows = await this.sql.query<SpaceRow>(
-      'select id, name, created_at, kind, visibility, direct_key, archived, graph, is_default, autonomous, dri, agent_id, reports_to, reports_to_agent, agent_home_only, agent_proactive from spaces where org_id = $1 and id = $2',
+      'select id, name, created_at, kind, visibility, direct_key, archived, graph, is_default, autonomous, dri, agent_id, reports_to, reports_to_agent, agent_home_only, agent_proactive, home from spaces where org_id = $1 and id = $2',
       [this.orgId, id],
     );
     return rows[0] ? rowToSpace(rows[0]) : undefined;
@@ -1065,7 +1087,7 @@ export class PgStore implements Store {
 
   async browseSpaces(memberId: string): Promise<Array<{ space: Space; joined: boolean }>> {
     const rows = await this.sql.query<SpaceRow & { joined: boolean }>(
-      `select s.id, s.name, s.created_at, s.kind, s.visibility, s.direct_key, s.archived, s.graph, s.is_default, s.autonomous, s.dri, s.agent_id, s.reports_to, s.reports_to_agent, s.agent_home_only, s.agent_proactive,
+      `select s.id, s.name, s.created_at, s.kind, s.visibility, s.direct_key, s.archived, s.graph, s.is_default, s.autonomous, s.dri, s.agent_id, s.reports_to, s.reports_to_agent, s.agent_home_only, s.agent_proactive, s.home,
         exists (select 1 from memberships m where m.space_id = s.id and m.member_id = $2) as joined
        from spaces s where s.org_id = $1 and s.kind = 'shared' and s.visibility = 'open'
        order by lower(s.name), s.id`,
@@ -1076,7 +1098,7 @@ export class PgStore implements Store {
 
   async listSpacesFor(memberId: string, opts: { includeDirect?: boolean } = {}): Promise<Space[]> {
     const rows = await this.sql.query<SpaceRow>(
-      `select s.id, s.name, s.created_at, s.kind, s.visibility, s.direct_key, s.archived, s.graph, s.is_default, s.autonomous, s.dri, s.agent_id, s.reports_to, s.reports_to_agent, s.agent_home_only, s.agent_proactive from spaces s
+      `select s.id, s.name, s.created_at, s.kind, s.visibility, s.direct_key, s.archived, s.graph, s.is_default, s.autonomous, s.dri, s.agent_id, s.reports_to, s.reports_to_agent, s.agent_home_only, s.agent_proactive, s.home from spaces s
        join memberships m on m.space_id = s.id
        where s.org_id = $1 and m.member_id = $2 and ($3::boolean or s.kind <> 'direct')
        order by s.created_at, s.id`,
@@ -1087,7 +1109,7 @@ export class PgStore implements Store {
 
   async listAllSpaces(): Promise<Space[]> {
     const rows = await this.sql.query<SpaceRow>(
-      'select id, name, created_at, kind, visibility, direct_key, archived, graph, is_default, autonomous, dri, agent_id, reports_to, reports_to_agent, agent_home_only, agent_proactive from spaces where org_id = $1 order by created_at, id',
+      'select id, name, created_at, kind, visibility, direct_key, archived, graph, is_default, autonomous, dri, agent_id, reports_to, reports_to_agent, agent_home_only, agent_proactive, home from spaces where org_id = $1 order by created_at, id',
       [this.orgId],
     );
     return rows.map(rowToSpace);
@@ -1095,7 +1117,7 @@ export class PgStore implements Store {
 
   async listDefaultSpaces(): Promise<Space[]> {
     const rows = await this.sql.query<SpaceRow>(
-      'select id, name, created_at, kind, visibility, direct_key, archived, graph, is_default, autonomous, dri, agent_id, reports_to, reports_to_agent, agent_home_only, agent_proactive from spaces where org_id = $1 and is_default order by created_at, id',
+      'select id, name, created_at, kind, visibility, direct_key, archived, graph, is_default, autonomous, dri, agent_id, reports_to, reports_to_agent, agent_home_only, agent_proactive, home from spaces where org_id = $1 and is_default order by created_at, id',
       [this.orgId],
     );
     return rows.map(rowToSpace);
@@ -1112,7 +1134,7 @@ export class PgStore implements Store {
 
   async getSpaceOfAgent(agentId: string): Promise<Space | undefined> {
     const rows = await this.sql.query<SpaceRow>(
-      'select id, name, created_at, kind, visibility, direct_key, archived, graph, is_default, autonomous, dri, agent_id, reports_to, reports_to_agent, agent_home_only, agent_proactive from spaces where org_id = $1 and agent_id = $2',
+      'select id, name, created_at, kind, visibility, direct_key, archived, graph, is_default, autonomous, dri, agent_id, reports_to, reports_to_agent, agent_home_only, agent_proactive, home from spaces where org_id = $1 and agent_id = $2',
       [this.orgId, agentId],
     );
     return rows[0] ? rowToSpace(rows[0]) : undefined;
@@ -1120,9 +1142,18 @@ export class PgStore implements Store {
 
   async getDirectSpace(directKey: string): Promise<Space | undefined> {
     const rows = await this.sql.query<SpaceRow>(
-      `select id, name, created_at, kind, visibility, direct_key, archived, graph, is_default, autonomous, dri, agent_id, reports_to, reports_to_agent, agent_home_only, agent_proactive from spaces
+      `select id, name, created_at, kind, visibility, direct_key, archived, graph, is_default, autonomous, dri, agent_id, reports_to, reports_to_agent, agent_home_only, agent_proactive, home from spaces
        where org_id = $1 and kind = 'direct' and direct_key = $2`,
       [this.orgId, directKey],
+    );
+    return rows[0] ? rowToSpace(rows[0]) : undefined;
+  }
+
+  async getHomeSpace(memberId: string): Promise<Space | undefined> {
+    const rows = await this.sql.query<SpaceRow>(
+      `select id, name, created_at, kind, visibility, direct_key, archived, graph, is_default, autonomous, dri, agent_id, reports_to, reports_to_agent, agent_home_only, agent_proactive, home from spaces
+       where org_id = $1 and home = $2`,
+      [this.orgId, memberId],
     );
     return rows[0] ? rowToSpace(rows[0]) : undefined;
   }
@@ -1147,7 +1178,7 @@ export class PgStore implements Store {
 
   async listSpacesReportingTo(spaceId: string): Promise<Space[]> {
     const rows = await this.sql.query<SpaceRow>(
-      'select id, name, created_at, kind, visibility, direct_key, archived, graph, is_default, autonomous, dri, agent_id, reports_to, reports_to_agent, agent_home_only, agent_proactive from spaces where org_id = $1 and reports_to = $2 order by created_at, id',
+      'select id, name, created_at, kind, visibility, direct_key, archived, graph, is_default, autonomous, dri, agent_id, reports_to, reports_to_agent, agent_home_only, agent_proactive, home from spaces where org_id = $1 and reports_to = $2 order by created_at, id',
       [this.orgId, spaceId],
     );
     return rows.map(rowToSpace);
@@ -2598,7 +2629,11 @@ export class PgStore implements Store {
                   count(*) filter (where m.mentions_here or m.mentions @> $3::jsonb)::int as unread_root_mentions
              from messages m
             where m.space_id = s.space_id and m.thread_root is null and m.deleted_at is null
-              and m.stream_offset > coalesce(rm.read_offset, 0) and m.author_member_id <> $2
+              and m.stream_offset > coalesce(rm.read_offset, 0)
+              -- What I wrote is read, but for what my agent posted in my Home (2026-12-24, spec §8 Your
+              -- Rowboat on the server; its own space since 2026-12-25): it is how it tells me something.
+              and (m.author_member_id <> $2 or (m.author->>'actingMode' = 'agent'
+                   and exists (select 1 from spaces sp where sp.id = s.space_id and sp.home = $2)))
          ) c
         order by s.ord`,
       [spaceIds, memberId, JSON.stringify([memberId])],
@@ -2629,7 +2664,8 @@ export class PgStore implements Store {
            select m.*, s.kind as space_kind,
                   case when m.mentions @> $2::jsonb then 'mention'
                        when m.mentions_here then 'here'
-                       when s.kind = 'direct' then 'dm'
+                       -- A Home is a channel (2026-12-26), and what is said to its person there is said to them alone, as in a DM.
+                       when s.kind = 'direct' or s.home = $1 then 'dm'
                        when m.thread_root is not null and t.following then 'reply'
                   end as kind,
                   case when m.thread_root is null then m.stream_offset > coalesce(r.read_offset, 0)
@@ -2638,7 +2674,11 @@ export class PgStore implements Store {
              join spaces s on s.id = m.space_id
              left join space_read_marks r on r.space_id = m.space_id and r.member_id = $1
              left join thread_read_marks t on t.space_id = m.space_id and t.root_message_id = m.thread_root and t.member_id = $1
-            where m.space_id = any($3::text[]) and m.deleted_at is null and m.author_member_id <> $1
+            where m.space_id = any($3::text[]) and m.deleted_at is null
+              -- My own messages never enter it, but for what my agent started in my Home
+              -- (2026-12-24, spec §8 Your Rowboat on the server): the same exception the unread count makes.
+              and (m.author_member_id <> $1 or (m.thread_root is null and m.author->>'actingMode' = 'agent'
+                   and s.home = $1))
          ) x
          where x.kind is not null
            and ($4::text[] is null or x.kind = any($4::text[]))
@@ -2815,7 +2855,7 @@ export class PgStore implements Store {
 
   async listAgents(ownerId: string | null): Promise<Member[]> {
     const rows = await this.sql.query<MemberRow>(
-      `select id, display_name, title, avatar_url, role, kind, owner_id, agent_kind, agent_connection, agent_instance, personal, guest, super_agent, instructions, deactivated_at, removed_at, availability from members
+      `select id, display_name, title, avatar_url, role, kind, owner_id, agent_kind, agent_connection, agent_instance, personal, guest, answers_mentions, home, proactive, super_agent, instructions, deactivated_at, removed_at, availability from members
        where org_id = $1 and kind = 'agent' and ($2::text is null or owner_id = $2)
        order by lower(display_name), id`,
       [this.orgId, ownerId],
@@ -2906,6 +2946,14 @@ export class PgStore implements Store {
     return rows.map((r) => r.data);
   }
 
+  async listOwnAgentInvocations(states: InvocationState[]): Promise<Invocation[]> {
+    const rows = await this.sql.query<{ data: Invocation }>(
+      `select data from invocations where org_id = $1 and state = any($2::text[]) and data->>'ownAgent' = 'true' order by created_at, id`,
+      [this.orgId, states],
+    );
+    return rows.map((r) => r.data);
+  }
+
   async listConversationInvocations(agentId: string, spaceId: string, threadRootId: string): Promise<Invocation[]> {
     const rows = await this.sql.query<{ data: Invocation }>(
       `select data from invocations
@@ -2946,6 +2994,8 @@ export class PgStore implements Store {
       `select data->'trigger'->>'authorId' as from_id, agent_id, count(*)::int as count, max(created_at) as last_at
        from invocations
        where space_id = $1 and org_id = $2 and created_at >= $3 and state <> 'refused'
+         -- A person asking their own agent (2026-12-24) is no link between a person and an agent of the space.
+         and data->>'ownAgent' is distinct from 'true'
        group by 1, 2
        order by count desc, from_id, agent_id`,
       [spaceId, this.orgId, since],
@@ -3071,6 +3121,66 @@ export class PgStore implements Store {
     );
     const r = rows[0];
     return r ? { ...(r.due_at ? { dueAt: r.due_at } : {}), sinceOffset: Number(r.since_offset), ...(r.locked_at ? { lockedAt: r.locked_at } : {}) } : undefined;
+  }
+
+  // --- people's own agents' looks across their spaces (2026-12-24, connectors/own-agent/looks.ts) ---
+
+  async noteLookActivity(input: { spaceId: string; authorId: string; dueAt: string; sinceAt: string; at: string }): Promise<void> {
+    // One statement in the message's own transaction, for every person in the space whose agent looks unasked (2026-12-25: `proactive`, with it on), but the author.
+    // A row that is already due keeps its time, so a burst of messages across a person's spaces is one look.
+    await this.sql.query(
+      `insert into own_agent_looks (org_id, member_id, due_at, since_at, updated_at)
+       select $1, m.id, $4, $5, $6 from memberships ms
+       join members m on m.org_id = $1 and m.id = ms.member_id
+       where ms.space_id = $2 and m.home and m.proactive and m.kind = 'human' and m.id <> $3 and m.deactivated_at is null and m.removed_at is null
+       on conflict (org_id, member_id) do update set due_at = excluded.due_at, updated_at = excluded.updated_at
+         where own_agent_looks.due_at is null`,
+      [this.orgId, input.spaceId, input.authorId, input.dueAt, input.sinceAt, input.at],
+    );
+  }
+  async listDueLooks(now: string, lockedBefore: string, limit: number): Promise<Array<{ memberId: string; dueAt: string }>> {
+    const rows = await this.sql.query<{ member_id: string; due_at: string }>(
+      `select member_id, due_at from own_agent_looks
+       where org_id = $1 and due_at is not null and due_at <= $2 and (locked_at is null or locked_at < $3)
+       order by due_at limit $4`,
+      [this.orgId, now, lockedBefore, limit],
+    );
+    return rows.map((r) => ({ memberId: r.member_id, dueAt: r.due_at }));
+  }
+  async claimLook(input: { memberId: string; expected: string; lockedBefore: string; at: string }): Promise<{ sinceAt: string } | undefined> {
+    const rows = await this.sql.query<{ since_at: string }>(
+      `update own_agent_looks set due_at = null, locked_at = $4, updated_at = $4
+       where org_id = $5 and member_id = $1 and due_at = $2 and (locked_at is null or locked_at < $3)
+       returning since_at`,
+      [input.memberId, input.expected, input.lockedBefore, input.at, this.orgId],
+    );
+    return rows[0] ? { sinceAt: rows[0].since_at } : undefined;
+  }
+  async settleLook(input: { memberId: string; lockedAt: string; readTo?: string; at: string }): Promise<void> {
+    await this.sql.query(
+      `update own_agent_looks set locked_at = null, since_at = greatest(since_at, coalesce($3, since_at)), updated_at = $4
+       where org_id = $5 and member_id = $1 and locked_at = $2`,
+      [input.memberId, input.lockedAt, input.readTo ?? null, input.at, this.orgId],
+    );
+  }
+  async getLook(memberId: string): Promise<{ dueAt?: string; sinceAt: string; lockedAt?: string } | undefined> {
+    const rows = await this.sql.query<{ due_at: string | null; since_at: string; locked_at: string | null }>(
+      'select due_at, since_at, locked_at from own_agent_looks where org_id = $1 and member_id = $2',
+      [this.orgId, memberId],
+    );
+    const r = rows[0];
+    return r ? { ...(r.due_at ? { dueAt: r.due_at } : {}), sinceAt: r.since_at, ...(r.locked_at ? { lockedAt: r.locked_at } : {}) } : undefined;
+  }
+  async listMessagesSaidSince(input: { spaceIds: string[]; after: string; upTo: string; exceptAuthor: string; limit: number }): Promise<Message[]> {
+    if (input.spaceIds.length === 0) return [];
+    // The newest first, on messages_space_posted, so a long silence hands over what was said lately.
+    const rows = await this.sql.query<MessageRow>(
+      `select m.* from messages m
+       where m.space_id = any($1::text[]) and m.posted_at > $2 and m.posted_at <= $3 and m.deleted_at is null and m.author_member_id <> $4
+       order by m.posted_at desc, m.id desc limit $5`,
+      [input.spaceIds, input.after, input.upTo, input.exceptAuthor, input.limit],
+    );
+    return rows.map(rowToMessage);
   }
 
   // --- the space agent's wake-ups (2026-12-05; rules and runs since 2026-12-07) ---
@@ -3458,7 +3568,7 @@ export class PgStore implements Store {
   async listAgentsByConnection(connections: readonly string[]): Promise<Member[]> {
     if (connections.length === 0) return [];
     const rows = await this.sql.query<MemberRow>(
-      `select id, display_name, title, avatar_url, role, kind, owner_id, agent_kind, agent_connection, agent_instance, personal, guest, super_agent, instructions, deactivated_at, removed_at, availability from members
+      `select id, display_name, title, avatar_url, role, kind, owner_id, agent_kind, agent_connection, agent_instance, personal, guest, answers_mentions, home, proactive, super_agent, instructions, deactivated_at, removed_at, availability from members
        where org_id = $1 and kind = 'agent' and deactivated_at is null and removed_at is null and agent_connection = any($2::text[]) order by id`,
       [this.orgId, [...connections]],
     );

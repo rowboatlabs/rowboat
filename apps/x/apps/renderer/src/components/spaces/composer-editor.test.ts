@@ -48,6 +48,7 @@ describe('markdown round trip', () => {
         ['member mention token', '[@Ada Lovelace](#member:01HADA) can you look?'],
         ['here token', 'standup [@here](#here)'],
         ['rowboat token', '[@rowboat](#rowboat) summarise this'],
+        ['server rowboat token', '[@rowboat](#rowboat-server) summarise this'],
         ['space token', 'see [#General](#space:01HSPACEGENERAL0000000000) for that'],
     ]
     it.each(cases)('%s', (_name, md) => {
@@ -97,7 +98,7 @@ describe('formatting commands produce wire markdown', () => {
     })
 
     it('a mention token parses to ONE atom node and serializes back to the same token', () => {
-        const body = 'hey [@Ada Lovelace](#member:01HADA) and [@here](#here), [@rowboat](#rowboat) go'
+        const body = 'hey [@Ada Lovelace](#member:01HADA) and [@here](#here), [@rowboat](#rowboat) go [@rowboat](#rowboat-server)'
         const editor = makeEditor(body)
         const mentions: Array<{ kind: string; id: string | null; label: string }> = []
         editor.state.doc.descendants((node) => {
@@ -107,6 +108,8 @@ describe('formatting commands produce wire markdown', () => {
             { kind: 'member', id: '01HADA', label: 'Ada Lovelace' },
             { kind: 'here', id: null, label: 'here' },
             { kind: 'rowboat', id: null, label: 'rowboat' },
+            // Your agent on the server (2026-12-24) is its own kind, so the two never serialize as each other.
+            { kind: 'rowboat-server', id: null, label: 'rowboat' },
         ])
         expect(composerMarkdown(editor)).toBe(body)
     })

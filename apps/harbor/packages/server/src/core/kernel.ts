@@ -20,6 +20,14 @@ export interface ActorCtx {
    * acts as itself, so attribution is always direct — never "via" anything.
    */
   agent?: boolean;
+  /**
+   * Harbor running this person's own agent (2026-12-24, spec §8 Your Rowboat
+   * on the server; connectors/own-agent/): `memberId` is the person, and
+   * everything done is theirs, made through their agent, so attribution is
+   * always "via Rowboat" whatever the input says. Never set from a request:
+   * only Harbor's own runner builds one.
+   */
+  ownAgent?: boolean;
 }
 
 export type BindIdentity = import('../auth.js').AuthIdentity;
@@ -250,6 +258,8 @@ export class Kernel {
   /** Who did it and how (core.ts Attribution): the caller, in the mode the request declares, under its display label. */
   attributionOf(ctx: ActorCtx, input: { actingMode: ActingMode; agentName?: string }): Attribution {
     if (ctx.agent) return { memberId: ctx.memberId, actingMode: 'direct' };
+    // Named, so every client reads "Arjun (via Rowboat)" and not "via agent" (2026-12-24).
+    if (ctx.ownAgent) return { memberId: ctx.memberId, actingMode: 'agent', agentName: 'Rowboat' };
     return { memberId: ctx.memberId, actingMode: input.actingMode, ...(input.agentName ? { agentName: input.agentName } : {}) };
   }
 }

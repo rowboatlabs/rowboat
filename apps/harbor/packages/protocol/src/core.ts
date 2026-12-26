@@ -110,6 +110,32 @@ export const Member = z.object({
    */
   guest: z.boolean().optional(),
   /**
+   * The person's own agent on the server answers a message that mentions
+   * them (2026-12-24, spec §8 Your Rowboat on the server): their own switch,
+   * off unless they turn it on, read by every org member like the rest of
+   * the profile. Absent = off. Never set on an agent. Since 2026-12-25 it is
+   * on only while `home` is.
+   */
+  answersMentions: z.boolean().optional(),
+  /**
+   * The person turned their own agent on the server on (2026-12-24, spec §8
+   * Your Rowboat on the server; the one switch for all of it since
+   * 2026-12-25): they have a Home (`Space.home`), a channel of their own
+   * beside their notes to self, where the agent hears everything they type
+   * and where they connect their own apps for it, and `@rowboat` asks it in
+   * any space they are in. Their own switch, off unless they turn it on.
+   * Absent = off. Never set on an agent.
+   */
+  home: z.boolean().optional(),
+  /**
+   * The person's own agent looks without being asked (2026-12-25; part of
+   * `home` on 2026-12-24): a quarter of an hour after something is said in
+   * one of their spaces it reads what is new and tells them in their Home
+   * what waits on them. Their own switch, on only while `home` is, off
+   * unless they turn it on. Absent = off. Never set on an agent.
+   */
+  proactive: z.boolean().optional(),
+  /**
    * An agent's instructions from its owner (2026-10-29, agent personalities):
    * how it should behave, in its owner's words, which its connector gives the
    * agent with every invocation (Invocation.instructions). Optional, set only
@@ -764,6 +790,19 @@ export const Space = z.object({
    * and by the member's own agent.
    */
   participants: z.array(MemberId).min(1).optional(),
+  /**
+   * Whose Home this is (2026-12-25, spec §8 Your Rowboat on the server): the
+   * member id of the one person in it. A channel since 2026-12-26 (Arjun:
+   * "Just make it a channel"): a private shared space like any other, with
+   * a channel's settings, connections and agents, made when they first turn
+   * their own agent on (`Member.home`) and kept after. What marks it: nobody
+   * else is ever added, and its agent is that person's own, which hears
+   * everything they type there. Absent on every other space, their notes to
+   * self included. Listed to its person only, and only while their agent is
+   * on; a client that does not know the mark shows a private channel named
+   * Home.
+   */
+  home: MemberId.optional(),
   /**
    * Archived (spec §6, built 2026-10-13): refuses writes, stays readable.
    * Listings still carry it — the client files it under Archived. Old

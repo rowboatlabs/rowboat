@@ -242,7 +242,16 @@ export function buildHttpApp(deps: {
     return reply(c, routes.deleteSession.response, { ok: true });
   });
 
-  app.get(routes.me.path, async (c) => reply(c, routes.me.response, { member: await service.me(actor(c)) }));
+  app.get(routes.me.path, async (c) => {
+    const member = await service.me(actor(c));
+    // Where this server runs a person's own agent (2026-12-24), the app offers its address.
+    return reply(c, routes.me.response, { member, ...(member.kind === 'human' && service.ownAgentsAvailable ? { serverRowboat: true } : {}) });
+  });
+
+  app.put(routes.setOwnAgent.path, async (c) => {
+    const input = await body(c, routes.setOwnAgent.request);
+    return reply(c, routes.setOwnAgent.response, { member: await service.setOwnAgent(actor(c), input) });
+  });
 
   app.put(routes.updateMe.path, async (c) => {
     const input = await body(c, routes.updateMe.request);

@@ -4618,10 +4618,18 @@ export const ipcSchemas = {
   // Profile bytes use base64 across the JSON RPC boundary (2026-10-22, Spaces profiles).
   'spaces:getProfile': {
     req: z.object({ orgId: z.string() }),
-    res: z.object({ member: z.custom<SpacesTypes.Member>() }),
+    // `serverRowboat` (2026-12-24): the org runs a person's own agent, so the composer offers `@rowboat` (harbor spec §8 Your Rowboat on the server).
+    res: z.object({ member: z.custom<SpacesTypes.Member>(), serverRowboat: z.boolean().optional() }),
   },
   'spaces:updateProfile': {
     req: z.object({ orgId: z.string(), displayName: z.string().max(128).optional(), title: z.string().max(128).optional(), availability: Availability.optional() }),
+    res: z.object({ member: z.custom<SpacesTypes.Member>() }),
+  },
+  // Your own agent on the server (2026-12-24, harbor spec §8 Your Rowboat on the server; one switch over the others since
+  // 2026-12-25): `home` turns it on, and with it on `answersMentions` and `proactive` are what it does without being asked.
+  // A switch left out stays as it is.
+  'spaces:setOwnAgent': {
+    req: z.object({ orgId: z.string(), answersMentions: z.boolean().optional(), home: z.boolean().optional(), proactive: z.boolean().optional() }),
     res: z.object({ member: z.custom<SpacesTypes.Member>() }),
   },
   'spaces:setAvatar': {

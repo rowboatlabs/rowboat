@@ -28,7 +28,7 @@ import { OrgChart, type ApplyChartResult, type DismissChartProposalInput } from 
 import { HarborError } from './errors.js';
 import { canGiveNewSpaceAgent, enforce } from './policy.js';
 import { approvalCardBody } from './core/approval-card.js';
-import { Invocations } from './core/invocations.js';
+import { Invocations, type OwnAgentRunner } from './core/invocations.js';
 import { Kernel, type ActorCtx, type BindIdentity, type OrgInfo } from './core/kernel.js';
 import { ReadState } from './core/read-state.js';
 import { Spaces } from './core/spaces.js';
@@ -770,6 +770,10 @@ export class HarborService {
   openDirect(ctx: ActorCtx, otherMemberId: string): Promise<{ space: Space; created: boolean }> {
     return this.spaces.openDirect(ctx, otherMemberId);
   }
+  /** A person's Home (2026-12-25), made if they have none. No route: turning their own agent on makes it, and a look reports in it. */
+  openHome(ctx: ActorCtx): Promise<{ space: Space; created: boolean }> {
+    return this.spaces.openHome(ctx);
+  }
   listMembers(ctx: ActorCtx, spaceId: string): Promise<Member[]> {
     return this.spaces.listMembers(ctx, spaceId);
   }
@@ -812,6 +816,22 @@ export class HarborService {
   /** The minute check for turns gone silent (core/invocations.ts). */
   startInvocations(everyMs?: number): void {
     this.invocations.start(everyMs);
+  }
+  /** People's own agents (spec §8 Your Rowboat on the server, 2026-12-24): what runs them, where the deployment has a model for it (runtime.ts). */
+  attachOwnAgents(runner: OwnAgentRunner, options: { lookAfterMs?: number } = {}): void {
+    this.invocations.attachOwnAgents(runner, { ...options, openHome: (ctx) => this.spaces.openHome(ctx) });
+  }
+  /** Whether a person's own agent runs here: what `me` tells a client, so it offers the address only where it starts a turn. */
+  get ownAgentsAvailable(): boolean {
+    return this.invocations.ownAgentsAvailable;
+  }
+  /** A person's switches for their own agent on the server (2026-12-24): whether it is on (`home`), and with it on whether it answers a message that mentions them and whether it looks at their spaces unasked (2026-12-25). */
+  setOwnAgent(ctx: ActorCtx, input: { answersMentions?: boolean; home?: boolean; proactive?: boolean }): Promise<Member> {
+    return this.invocations.setOwnAgent(ctx, input);
+  }
+  /** Every person's own agent's unfinished work, for Harbor's runner of them alone: no face calls this. */
+  listOwnAgentInvocations(): Promise<Invocation[]> {
+    return this.invocations.listForOwnAgents();
   }
   stopInvocations(): Promise<void> {
     return this.invocations.stop();

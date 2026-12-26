@@ -2285,6 +2285,68 @@ export const MIGRATIONS: Migration[] = [
       `create index space_agent_check_ins_due on space_agent_check_ins (org_id, due_at) where due_at is not null`,
     ],
   },
+  {
+    // A person's switch for their own agent on the server (2026-12-24, spec
+    // §8 Your Rowboat on the server): whether it answers a message that
+    // mentions them. A column like `guest`, off for everyone, and never an
+    // agent's: an agent member is mentioned to invoke it, not answered for.
+    id: '097-own-agent-answers-mentions',
+    statements: [
+      `alter table members add column answers_mentions boolean not null default false`,
+      `alter table members add constraint members_answers_mentions_check check (not answers_mentions or kind = 'human')`,
+    ],
+  },
+  {
+    // Home (2026-12-24, spec §8 Your Rowboat on the server; connectors/own-agent/looks.ts). `home` is a person's
+    // switch (Member.home), off for everyone. The table has one row per person whose agent has something new to look
+    // at across their spaces, or has looked before: `due_at` is when it looks next, null when nothing new has been
+    // said since it last did; `since_at` is the time it has read up to; `locked_at` is set while a look runs, so a
+    // person never has two. Keyed by member, so it carries the org and no space.
+    id: '098-own-agent-home',
+    statements: [
+      `alter table members add column home boolean not null default false`,
+      `alter table members add constraint members_home_check check (not home or kind = 'human')`,
+      `create table own_agent_looks (
+        org_id text not null,
+        member_id text not null,
+        due_at text,
+        since_at text not null,
+        locked_at text,
+        updated_at text not null,
+        primary key (org_id, member_id)
+      )`,
+      `create index own_agent_looks_due on own_agent_looks (org_id, due_at) where due_at is not null`,
+    ],
+  },
+  {
+    // The look is its own switch (2026-12-25, spec §8 Your Rowboat on the server): `home` now turns a person's agent
+    // on as a whole, and whether it looks at their spaces unasked is `proactive` (Member.proactive), off for everyone.
+    // A look owed from before is taken and finds the switch off (OwnAgents.look).
+    id: '099-own-agent-proactive',
+    statements: [
+      `alter table members add column proactive boolean not null default false`,
+      `alter table members add constraint members_proactive_check check (not proactive or kind = 'human')`,
+    ],
+  },
+  {
+    // Answering mentions needs the agent on (2026-12-25): `answers_mentions` is on only while `home` is, which
+    // setOwnAgent keeps from here on. A person who turned it on before the one switch has it off until they turn
+    // their Rowboat on, so nothing answers for them behind a switch that reads off.
+    id: '100-own-agent-answers-need-home',
+    statements: [`update members set answers_mentions = false where answers_mentions and not home`],
+  },
+  {
+    // A person's Home is its own space (2026-12-25, spec §8 Your Rowboat on the server; Arjun: keep both, Home
+    // beside notes to self, so notes nothing reads stay possible), and a channel (2026-12-26, Arjun: "Just make
+    // it a channel"): a shared space marked with the member whose Home it is, one per person. Nothing is moved:
+    // no deployment had 097's switch before this.
+    id: '101-home-space',
+    statements: [
+      `alter table spaces add column home text`,
+      `alter table spaces add constraint spaces_home_check check (home is null or kind = 'shared')`,
+      `create unique index spaces_home on spaces (org_id, home) where home is not null`,
+    ],
+  },
 ];
 
 /**

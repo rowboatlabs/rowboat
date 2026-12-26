@@ -675,3 +675,46 @@ describe('agent activity', () => {
         expect(await screen.findByText('only an org admin can change a space’s connections')).toBeInTheDocument()
     })
 })
+
+// A person's Home (harbor spec §8 Your Rowboat on the server, 2026-12-25; a
+// channel since 2026-12-26): the same panel, in its settings as a channel's
+// is, offering what a channel is offered, and worded for their own agent
+// where the fact differs.
+describe('in a person’s Home (2026-12-26)', () => {
+    const home = { ...space, id: 'H1', name: 'Home', home: 'arjun' } as spaces.Space
+    const showHome = () => render(<SpaceConnectionsPanel org={{ id: orgId }} space={home} names={names} writable home />)
+
+    it('is Connections, as in a channel: empty it says so, and the picker is the one every space gets', async () => {
+        showHome()
+        expect(await screen.findByRole('heading', { name: 'Connections' })).toBeInTheDocument()
+        expect(screen.getByText(/Your Rowboat can use it too, if you allow that: it reads it wherever you ask it, and changes something only when you ask here in Home\./)).toBeInTheDocument()
+        expect(await screen.findByText('No apps are connected yet')).toBeInTheDocument()
+        expect(screen.queryByText('No apps are connected to this space')).not.toBeInTheDocument()
+
+        fireEvent.click(screen.getByRole('button', { name: 'Connect an app' }))
+        const dialog = await screen.findByRole('dialog', { name: 'Connect an app' })
+        expect(within(dialog).getByText('Choose an app to connect to your Home.')).toBeInTheDocument()
+        // One list of apps for every space: Home is asked for nothing narrower.
+        await waitFor(() => expect(sent('spaces:listConnectionApps')).toContainEqual({ orgId }))
+        fireEvent.click(await within(dialog).findByRole('button', { name: /Linear/ }))
+        expect(await screen.findByText('Your Rowboat can use it, and the updates you choose are posted in Home.')).toBeInTheDocument()
+        fireEvent.click(screen.getByRole('button', { name: 'Connect' }))
+        await waitFor(() => expect(sent('spaces:createSpaceConnection')).toEqual([{ orgId, spaceId: 'H1', app: 'linear', name: 'Linear' }]))
+    })
+
+    it('says what their own agent may do with each app, and where a change is made', async () => {
+        server.connections = [connection({ spaceId: 'H1', agentAccess: 'write' })]
+        showHome()
+        const listed = await row('Linear – Eng')
+        expect(await within(listed).findByText(/Your Rowboat can read it and, with your OK, change it/)).toBeInTheDocument()
+        expect(within(listed).queryByText(/Agents can/)).not.toBeInTheDocument()
+        fireEvent.click(within(listed).getByRole('button', { name: 'Edit' }))
+        const editor = await screen.findByRole('form', { name: 'Edit Linear – Eng' })
+        const group = within(editor).getByRole('radiogroup', { name: 'Your Rowboat' })
+        // Reading reaches wherever the agent is asked, a mention of them included: said plainly, since it is held by instructions.
+        expect(within(group).getByText('Your Rowboat can look things up in Linear wherever it is asked, also when it answers a mention of you. It is told to use its discretion with your privacy in mind. It changes nothing.')).toBeInTheDocument()
+        expect(within(group).getByText('It reads Linear the same way. A change is made only when you ask for it in Home, and waits there on a card until you allow it.')).toBeInTheDocument()
+        expect(within(editor).getByText('Each change waits on a card in Home until you allow it.')).toBeInTheDocument()
+        expect(within(editor).getByText(/Each use is billed to your Rowboat account\./)).toBeInTheDocument()
+    })
+})

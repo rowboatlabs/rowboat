@@ -133,3 +133,22 @@ describe('an agent’s "Ready." to a huddle starting', () => {
         expect(invoke).not.toHaveBeenCalledWith('spaces:markRead', expect.anything())
     })
 })
+
+// Your agent's report in Home is authored as you, and is still yours to read (2026-12-24,
+// harbor spec §8 Your Rowboat on the server). The org counts it; the fold asks the org.
+describe('a message my agent starts', () => {
+    const root = (offset: number, actingMode: 'direct' | 'agent') => feed.deliver({ orgId: 'org', frame: { kind: 'event', spaceId: 'home', offset, event: { type: 'message', message: { id: `m${offset}`, offset, body: 'One thing waits on you.', author: { memberId: 'me', actingMode }, mentions: [], mentionsHere: false } } } })
+    const withReport = { spaces: [...snapshot.spaces, { spaceId: 'home', head: 4, readOffset: 3, unreadRoots: 1, unreadMentions: 0, threads: [] }] }
+
+    it('asks the org for the count, which shows it unread; what I type myself does not', async () => {
+        const invoke = vi.fn().mockResolvedValue(withReport)
+        vi.stubGlobal('ipc', { invoke })
+        root(3, 'direct')
+        await new Promise((r) => setTimeout(r, 1_700))
+        expect(invoke).not.toHaveBeenCalledWith('spaces:getUnread', expect.anything())
+        expect(spaceBadge('org', 'home', true)).toBe(NO_BADGE)
+        root(4, 'agent')
+        await vi.waitFor(() => expect(spaceBadge('org', 'home', true)).toEqual({ unread: 1, forYou: 1 }), { timeout: 4_000 })
+        expect(invoke).toHaveBeenCalledWith('spaces:getUnread', { orgId: 'org' })
+    })
+})

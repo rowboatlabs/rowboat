@@ -9,11 +9,14 @@ import { initials } from '@/lib/spaces-presentation'
 import { ImageCropDialog } from './image-crop-dialog'
 import { IMAGE_TYPES, type CroppedImage } from '@/lib/image-crop'
 import { SlackIdentities } from './slack-identities'
+import { OwnAgentSettings } from './own-agent-settings'
 
 type Photo = CroppedImage
 
 export function EditProfile({ orgId, orgName, onClose }: { orgId: string; orgName?: string; onClose: () => void }) {
     const [member, setMember] = useState<spaces.Member>()
+    // Whether this org runs your own agent on its server (2026-12-24): its switch shows only then.
+    const [serverRowboat, setServerRowboat] = useState(false)
     const [name, setName] = useState('')
     const [title, setTitle] = useState('')
     const [photo, setPhoto] = useState<Photo | null | undefined>()
@@ -25,9 +28,10 @@ export function EditProfile({ orgId, orgName, onClose }: { orgId: string; orgNam
     const avatar = useProfileImage(orgId, member?.avatarUrl)
     useEffect(() => {
         let cancelled = false
-        void window.ipc.invoke('spaces:getProfile', { orgId }).then(({ member }) => {
+        void window.ipc.invoke('spaces:getProfile', { orgId }).then(({ member, serverRowboat }) => {
             if (cancelled) return
             setMember(member)
+            setServerRowboat(serverRowboat === true)
             setName(member.displayName)
             setTitle(member.title ?? '')
         }, () => { if (!cancelled) setError('Could not load your profile. Please try again.') })
@@ -85,6 +89,8 @@ export function EditProfile({ orgId, orgName, onClose }: { orgId: string; orgNam
                     <div className="flex justify-end gap-2"><Button type="button" variant="outline" disabled={saving || reading} onClick={onClose}>Cancel</Button><Button type="submit" disabled={saving || reading || !name.trim()}>{saving ? 'Saving…' : 'Save changes'}</Button></div>
                 </form>}
             {/* Your Slack identities (harbor spec §8 Slack channels, 2026-12-10): they act at once, so they sit below the form's Save. Read after the profile. */}
+            {/* Your own agent on the server (harbor spec §8 Your Rowboat on the server, 2026-12-24): its switches act at once too. */}
+            {member && serverRowboat && <OwnAgentSettings orgId={orgId} member={member} onChange={setMember} />}
             {member && <SlackIdentities orgId={orgId} />}
         </DialogContent>
         {cropping && <ImageCropDialog file={cropping} title="Crop your photo" round onCancel={() => setCropping(undefined)} onCropped={(image) => { setPhoto(image); setCropping(undefined) }} />}

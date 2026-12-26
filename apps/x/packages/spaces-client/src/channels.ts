@@ -16,7 +16,7 @@ import type { SpaceSubscriptions } from './subscriptions.js';
 type IPCChannels = ipc.IPCChannels;
 
 export type HarborChannel =
-  | 'spaces:getProfile' | 'spaces:updateProfile' | 'spaces:setAvatar' | 'spaces:clearAvatar' | 'spaces:getProfileImage'
+  | 'spaces:getProfile' | 'spaces:updateProfile' | 'spaces:setOwnAgent' | 'spaces:setAvatar' | 'spaces:clearAvatar' | 'spaces:getProfileImage'
   | 'spaces:getSlackProfile' | 'spaces:linkSlackProfile'
   | 'spaces:listSlackSuggestions' | 'spaces:reviewSlackSuggestion' | 'spaces:startSlackImport' | 'spaces:listSlackImports' | 'spaces:getSlackImport' | 'spaces:retrySlackImport'
   | 'spaces:previewSlackPeople' | 'spaces:previewSlackImport'
@@ -86,6 +86,7 @@ export function harborChannelHandlers({ getClient, getLive, subscriptions, emit,
     'spaces:previewSlackImport': args => getClient(args.orgId).previewSlackImport(Uint8Array.from(atob(args.bytes), c => c.charCodeAt(0))),
     'spaces:getProfile': (args) => getClient(args.orgId).me(),
     'spaces:updateProfile': async ({ orgId, ...input }) => ({ member: await getClient(orgId).updateProfile(input) }),
+    'spaces:setOwnAgent': async ({ orgId, ...switches }) => ({ member: await getClient(orgId).setOwnAgent(switches) }),
     'spaces:setAvatar': async (args) => ({ member: await getClient(args.orgId).setAvatar({ bytes: Uint8Array.from(atob(args.bytes), c => c.charCodeAt(0)), mime: args.mime }) }),
     'spaces:clearAvatar': async (args) => ({ member: await getClient(args.orgId).clearAvatar() }),
     'spaces:getProfileImage': async (args) => {

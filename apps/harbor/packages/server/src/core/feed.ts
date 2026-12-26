@@ -564,6 +564,8 @@ export class Feed {
       batch.posted.push(message);
       // In the message's own transaction, so what is said is never missed by the look it is owed (core/space-agent.ts).
       await this.checkIns?.said(space, message);
+      // And by the looks people's own agents owe them across their spaces (2026-12-24, core/invocations.ts `said`).
+      await this.invocations?.said(space, message);
       // What arrives from Slack addresses no one (spec §8 Slack channels): it notifies as any message does, and wakes
       // no agent, even one a person was talking to in that thread or an autonomous space's DRI (Ramnique's review, 2026-12-10).
       if (opts.slack) return { message, invocations: [] };
