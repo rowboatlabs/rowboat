@@ -47,6 +47,7 @@ import { getStreamView, setStreamView, useStreamView } from '@/lib/spaces-stream
 import { SpaceThreadsView } from '@/components/spaces/space-threads-view'
 import { SpaceFilesView } from '@/components/spaces/space-files-view'
 import { SpaceGraphView } from '@/components/spaces/space-graph-view'
+import { SpacesShortcutsSheet } from '@/components/spaces/spaces-shortcuts-dialog'
 import { SpacesSearchBar } from '@/components/spaces/spaces-search-bar'
 import { railKey, type RailSelection } from '@/lib/spaces-selection'
 import { ThreadPane } from '@/components/spaces/thread-pane'
@@ -297,6 +298,8 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
             else onSwitchSpace(selectedOrg.id, spaceId, rail)
         }
         return <div className="spaces-surface spaces-canvas flex min-h-0 flex-1 flex-col">
+            {/* ? or ⌘/ opens the Spaces shortcuts sheet (2026-12-26). */}
+            <SpacesShortcutsSheet active={active} />
             {searchAtTop && (
                 <div className="spaces-topbar grid shrink-0 items-center">
                     {/* The sidebar's one toggle, always here (2026-12-10, "search" in rowboat), so neither
