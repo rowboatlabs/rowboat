@@ -109,7 +109,7 @@ export function useNavigation({
       case 'apps': return 'Apps'
       case 'spaces': {
         const org = spacesOrgs.find((o) => o.id === currentViewState.orgId)
-        if (org && currentViewState.view) return currentViewState.view === 'browse' ? 'Browse spaces' : currentViewState.view === 'agents' ? 'Agents' : currentViewState.view === 'chart' ? 'Org chart' : 'Activity'
+        if (org && currentViewState.view) return currentViewState.view === 'browse' ? 'Browse spaces' : currentViewState.view === 'agents' ? 'Agents' : currentViewState.view === 'chart' ? 'Org chart' : currentViewState.view === 'apps' ? 'Apps' : 'Activity'
         const space = org ? findSpace(org, currentViewState.spaceId) : undefined
         return org && space ? spaceDisplayName(org, space) : 'Spaces'
       }
@@ -363,6 +363,11 @@ export function useNavigation({
     void navigateToView({ type: 'spaces', orgId, view: 'chart' })
   }, [navigateToView])
 
+  /** The server's own apps (2026-12-26, harbor spec §8 Server apps). */
+  const openApps = useCallback((orgId: string) => {
+    void navigateToView({ type: 'spaces', orgId, view: 'apps' })
+  }, [navigateToView])
+
   /**
    * Re-entering the section (the nav item, the ⌥Tab switcher, the assistant)
    * lands exactly where Spaces was left: the same space AND what was open
@@ -553,7 +558,7 @@ export function useNavigation({
     currentViewState, currentViewTitle, navigateToView, navigateToViewRef, navigateBack, navigateForward,
     canNavigateBack, canNavigateForward, navigateToFile, switchFileTab, closeFileTabs, openNoteFromEmail,
     openAssistantRun, openAssistant, openProjects, openEmailView, openBgTasksView, openAppsView, openAppsGrid,
-    openSpace, openBrowse, openActivity, openAgents, openChart, openSpaces, openMeetingsView, openCodeView,
+    openSpace, openBrowse, openActivity, openAgents, openChart, openApps, openSpaces, openMeetingsView, openCodeView,
     appMode, selectAppMode,
   }
 }

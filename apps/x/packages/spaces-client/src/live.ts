@@ -385,7 +385,9 @@ export class SpacesLive {
         frame.kind === 'notify' || frame.kind === 'space_directory_changed' || frame.kind === 'invite_policy_changed' || frame.kind === 'agent_presence' || frame.kind === 'member_presence' ||
         frame.kind === 'invocation' || frame.kind === 'invocation_stop' || frame.kind === 'approval_decided' ||
         // The org chart changed (2026-12-01, "pods, org charts and tasks"; a pod's channel's autonomy too, 2026-12-02): it says only that, since each member's chart is their own to read again.
-        frame.kind === 'chart_changed'
+        frame.kind === 'chart_changed' ||
+        // The org's apps changed (2026-12-26, harbor spec §8 Server apps): each client reads the list again.
+        frame.kind === 'apps_changed'
       ) {
         for (const h of this.memberHandlers) h(frame);
         return;

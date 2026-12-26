@@ -1,4 +1,5 @@
 import { SpaceSettings } from '@/components/spaces/space-settings'
+import { AppsView } from '@/components/spaces/apps/apps-view'
 import { useFileViewers } from '@/hooks/use-file-viewers'
 import { SpacesSkeleton } from '@/components/spaces/spaces-skeleton'
 import { SpacePeopleMenu, SpaceTitleMenu } from '@/components/spaces/space-header-menus'
@@ -148,7 +149,7 @@ const SpaceCalendarView = lazy(() => import('@/components/spaces/space-calendar-
 // Root view: the selected space (the org/space list lives in the app sidebar)
 // ---------------------------------------------------------------------------
 
-export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, onRailSelect, onOpenSession, onOpenMessage, onOpenActivity, onOpenBrowse, onOpenAgents, onOpenChart, active = true, accountMenu, searchAtTop = false, navigation }: {
+export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, onRailSelect, onOpenSession, onOpenMessage, onOpenActivity, onOpenBrowse, onOpenAgents, onOpenChart, onOpenApps, active = true, accountMenu, searchAtTop = false, navigation }: {
     selection: SpaceSelection
     onSelect: (selection: SpaceSelection) => void
     /** Navigate to the destination and its rail together, without using the current space's selection. */
@@ -166,6 +167,8 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
     /** Your threads across the org, sessions among them (2026-11-05); absent = no row. */
     /** The org chart (2026-12-01), opened from a chart proposal's card; no longer a sidebar row (2026-12-07). */
     onOpenChart?: (orgId: string) => void
+    /** The server's own apps (2026-12-26, harbor spec §8 Server apps). */
+    onOpenApps?: (orgId: string) => void
     /** The Activity page, on one of its tabs (2026-12-19, "common cal and tasks"): Messages unless named. */
     onOpenActivity?: (orgId: string, section?: ActivitySection) => void
     /**
@@ -359,6 +362,7 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
                 }}
                 selectedThreadId={selectedSpace && railSelection.kind === 'thread' && railSelection.focus ? railSelection.rootMessageId : undefined}
                 onOpenAgents={onOpenAgents} agentsActive={selection?.view === 'agents'}
+                onOpenApps={onOpenApps} appsActive={selection?.view === 'apps'}
                 onOpenActivity={onOpenActivity} activityActive={activitySectionOf(selection?.view) !== null}
                 open={railPinned}
                 onTogglePin={toggleRailPin}
@@ -420,6 +424,8 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
                 <ActivityCalendar key={selectedOrg.id} org={selectedOrg} active={active} tabs={activityTabs}
                     onOpenEntry={(spaceId, entryId) => onSwitchSpace(selectedOrg.id, spaceId, { kind: 'calendar', entryId })}
                     onOpenThread={(spaceId, rootMessageId) => onSwitchSpace(selectedOrg.id, spaceId, { kind: 'thread', rootMessageId, focus: true })} />
+            ) : selection?.view === 'apps' ? (
+                <AppsView key={selectedOrg.id} org={selectedOrg} active={active} />
             ) : selection?.view === 'chart' ? (
                 <ChartView key={selectedOrg.id} org={selectedOrg} active={active}
                     onOpenSpace={(spaceId, rail) => onSwitchSpace(selectedOrg.id, spaceId, rail)}

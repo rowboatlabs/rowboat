@@ -11,6 +11,7 @@ export * from './calendar.js';
 export * from './task.js';
 export * from './chart.js';
 export * from './reporting.js';
+export * from './app.js';
 export * from './availability.js';
 export * from './changeset.js';
 export * from './events.js';

@@ -2717,7 +2717,7 @@ function App() {
     currentViewState, currentViewTitle, navigateToView, navigateToViewRef, navigateBack, navigateForward,
     canNavigateBack, canNavigateForward, navigateToFile, switchFileTab, closeFileTabs, openNoteFromEmail,
     openAssistantRun, openAssistant, openProjects, openEmailView, openBgTasksView, openAppsView, openAppsGrid,
-    openSpace, openBrowse, openActivity, openAgents, openChart, openSpaces, openMeetingsView, openCodeView,
+    openSpace, openBrowse, openActivity, openAgents, openChart, openApps, openSpaces, openMeetingsView, openCodeView,
     appMode, selectAppMode,
   } = navigation
 
@@ -3723,7 +3723,7 @@ function App() {
               )}
               {sectionMounted('spaces') && (
                 <KeepAliveSection visible={activeMiddle === 'spaces'}>
-                <SpacesPage {...{ active: activeMiddle === 'spaces', setMenuSettings, spaceSelection, selectSpace, railSelection, setRailSelection, navigateToView, openSpace, openBrowse, openAgents, openChart, openActivity, openAssistantRun }} />
+                <SpacesPage {...{ active: activeMiddle === 'spaces', setMenuSettings, spaceSelection, selectSpace, railSelection, setRailSelection, navigateToView, openSpace, openBrowse, openAgents, openChart, openApps, openActivity, openAssistantRun }} />
                 </KeepAliveSection>
               )}
               {sectionMounted('email') && (
