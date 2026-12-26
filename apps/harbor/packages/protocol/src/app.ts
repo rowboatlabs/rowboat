@@ -89,12 +89,14 @@ export type AppDataEntry = z.infer<typeof AppDataEntry>;
  */
 export const APP_AUTHORING_GUIDE =
   'An app is ONE self-contained HTML document. Inline its CSS and JavaScript: it runs in a sealed frame with no ' +
-  'network, so a CDN script, a remote stylesheet, a remote image, fetch and XMLHttpRequest all fail. Use plain ' +
+  'network, so a CDN script, a remote stylesheet, a remote image, fetch and XMLHttpRequest all fail, and so do ' +
+  'links out, popups, cookies and localStorage (use `rowboat.data`). Use plain ' +
   'HTML, CSS and JavaScript; images as data: URLs or inline SVG. It fills the pane it is shown in, so lay it out ' +
   'responsively and support light and dark. ' +
   'The page reaches Rowboat only through `window.rowboat`, which is there before its scripts run: ' +
   '`rowboat.context` is `{ app: { id, name, version }, me: { id, displayName, role }, theme: "light" | "dark" }`; ' +
-  '`rowboat.onTheme(fn)` calls fn with the theme when it changes; ' +
+  '`rowboat.onTheme(fn)` calls fn with the theme when it changes, and the frame keeps `data-theme` ("light" or ' +
+  '"dark") and `color-scheme` on `<html>` current, so `[data-theme="dark"]` in CSS is enough; ' +
   '`await rowboat.call(tool, args)` runs one agent-face tool as the person using the app, with the same name and ' +
   'arguments you would use yourself (for example `rowboat.call("list_spaces", {})`, ' +
   '`rowboat.call("post_message", { spaceId, body })`), and resolves to its result, or rejects with an Error whose ' +

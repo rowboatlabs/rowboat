@@ -25,6 +25,8 @@ export type HarborChannel =
   | 'spaces:archiveSpace' | 'spaces:unarchiveSpace' | 'spaces:deleteSpace' | 'spaces:setSpaceVisibility' | 'spaces:setDefaultSpace'
   | 'spaces:removeMember' | 'spaces:removeOrgMember' | 'spaces:setMemberRole' | 'spaces:setMemberGuest' | 'spaces:getOrgSettings' | 'spaces:setInvitePolicy' | 'spaces:deleteAgent'
   | 'spaces:getOrgModelKey' | 'spaces:setOrgModelKey' | 'spaces:clearOrgModelKey' | 'spaces:listOrgModels'
+  | 'spaces:listApps' | 'spaces:getApp' | 'spaces:createApp' | 'spaces:updateApp' | 'spaces:deleteApp' | 'spaces:enableApp'
+  | 'spaces:callApp' | 'spaces:listAppData' | 'spaces:setAppData' | 'spaces:deleteAppData'
   | 'spaces:addMembers' | 'spaces:openDirect' | 'spaces:listMembers' | 'spaces:listOrgMembers'
   | 'spaces:listAgents' | 'spaces:addAgent' | 'spaces:setAgentCredential' | 'spaces:testAgentCredential' | 'spaces:getAgentSignal' | 'spaces:replaceAgentSignal' | 'spaces:testAgentSignal' | 'spaces:setAgentHook' | 'spaces:clearAgentHook'
   | 'spaces:createAgentKey' | 'spaces:revokeAgentKey' | 'spaces:renameAgent' | 'spaces:setAgentPersonal' | 'spaces:setAgentSuper' | 'spaces:setupInstances' | 'spaces:createSetupInstance' | 'spaces:setAgentProfile'
@@ -232,6 +234,26 @@ export function harborChannelHandlers({ getClient, getLive, subscriptions, emit,
     'spaces:setMemberGuest': async (args) => ({
       member: await getClient(args.orgId).setMemberGuest(args.memberId, args.guest),
     }),
+
+    // Server apps (2026-12-26, harbor spec §8 Server apps).
+    'spaces:listApps': async (args) => ({ apps: await getClient(args.orgId).listApps() }),
+    'spaces:getApp': (args) => getClient(args.orgId).getApp(args.appId, args.version),
+    'spaces:createApp': async (args) => ({ app: await getClient(args.orgId).createApp(args.app) }),
+    'spaces:updateApp': async (args) => ({ app: await getClient(args.orgId).updateApp(args.appId, args.patch) }),
+    'spaces:deleteApp': async (args) => {
+      await getClient(args.orgId).deleteApp(args.appId);
+      return {};
+    },
+    'spaces:enableApp': async (args) => ({ app: await getClient(args.orgId).enableApp(args.appId, args.version) }),
+    'spaces:callApp': (args) => getClient(args.orgId).callApp(args.appId, args.version, args.tool, args.arguments),
+    'spaces:listAppData': async (args) => ({
+      entries: await getClient(args.orgId).listAppData(args.appId, { ...(args.scope ? { scope: args.scope } : {}), ...(args.key !== undefined ? { key: args.key } : {}) }),
+    }),
+    'spaces:setAppData': async (args) => ({ entry: await getClient(args.orgId).setAppData(args.appId, args.key, args.value, args.scope) }),
+    'spaces:deleteAppData': async (args) => {
+      await getClient(args.orgId).deleteAppData(args.appId, args.key, args.scope);
+      return {};
+    },
 
     'spaces:getOrgSettings': async (args) => ({
       settings: await getClient(args.orgId).getOrgSettings(),

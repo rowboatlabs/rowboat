@@ -7,6 +7,7 @@ import type { spaces } from '@x/shared'
 import { subscribeSpacesFeed } from '@/lib/spaces-feed'
 import { applyMemberPresence, applyAgentPresence, applyProfileUpdate, refreshOrgRoster } from '@/hooks/use-space-members'
 import { refreshOrgSettings } from '@/hooks/use-org-settings'
+import { refreshOrgApps } from '@/hooks/use-org-apps'
 import { SPACES_ENABLED } from '@/lib/feature-flags'
 import { getSpaceReadState, loadUnread, dropSpaceReadState } from '@/lib/spaces-read-state'
 import { applyFeedEvent, type FeedPart, type SpaceEvent } from '@/lib/spaces-feed-events'
@@ -573,6 +574,10 @@ function wireFeedBus(): void {
         }
         if (frame.kind === 'invite_policy_changed') {
             void refreshOrgSettings(event.orgId)
+            return
+        }
+        if (frame.kind === 'apps_changed') {
+            void refreshOrgApps(event.orgId)
             return
         }
         if (frame.kind === 'space_directory_changed') {
