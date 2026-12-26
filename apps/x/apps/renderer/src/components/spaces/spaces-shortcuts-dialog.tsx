@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ShortcutSheetDialog } from '@/components/email-shortcuts-dialog'
 import { isMac } from '@/lib/shortcuts'
 import { opensShortcutSheet, SPACES_SHORTCUT_CATEGORIES, spacesShortcuts } from '@/lib/spaces-shortcuts'
@@ -12,11 +12,15 @@ import { opensShortcutSheet, SPACES_SHORTCUT_CATEGORIES, spacesShortcuts } from 
 export function SpacesShortcutsSheet({ active }: { active: boolean }) {
     const [open, setOpen] = useState(false)
     const shortcuts = useMemo(() => spacesShortcuts(isMac), [])
+    // Opened by a key, the sheet has no trigger to hand the focus back to, so
+    // it keeps what had it (a message, the composer) and returns it on close.
+    const returnTo = useRef<HTMLElement | null>(null)
     useEffect(() => {
         if (!active) return
         const onKey = (e: KeyboardEvent) => {
             if (e.defaultPrevented || !opensShortcutSheet(e, isMac)) return
             e.preventDefault()
+            if (!document.activeElement?.closest('[role="dialog"]')) returnTo.current = document.activeElement as HTMLElement | null
             // ⌘/ toggles; ? only opens (inside the sheet it types into the filter).
             setOpen((o) => (e.key === '/' ? !o : true))
         }
@@ -30,6 +34,13 @@ export function SpacesShortcutsSheet({ active }: { active: boolean }) {
             shortcuts={shortcuts}
             categories={SPACES_SHORTCUT_CATEGORIES}
             placeholder="Filter by action or key (bold, esc, ⌘K)…"
+            onCloseAutoFocus={(event) => {
+                const target = returnTo.current
+                returnTo.current = null
+                if (!target?.isConnected) return
+                event.preventDefault()
+                target.focus({ preventScroll: true })
+            }}
         />
     )
 }

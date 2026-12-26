@@ -29,4 +29,19 @@ describe('SpacesShortcutsSheet', () => {
         fireEvent.keyDown(window, { key: '?' })
         expect(dialog()).toBeNull()
     })
+
+    it('hands the focus back to what had it when the sheet opened', async () => {
+        render(<SpacesShortcutsSheet active />)
+        const row = document.createElement('div')
+        row.tabIndex = 0
+        document.body.appendChild(row)
+        row.focus()
+        act(() => { fireEvent.keyDown(row, { key: '?' }) })
+        const sheet = await screen.findByRole('dialog', { name: 'Keyboard shortcuts' })
+        expect(sheet).toHaveAttribute('aria-modal', 'true')
+        fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+        await new Promise((r) => setTimeout(r, 0))
+        expect(document.activeElement).toBe(row)
+        row.remove()
+    })
 })

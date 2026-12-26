@@ -46,12 +46,14 @@ export function EmailShortcutsDialog({ open, onOpenChange }: { open: boolean; on
 // the window by the kit's DialogContent (2026-12-22): the title and the filter stay put and only the list
 // scrolls, so a long sheet never runs off-screen, as it did with no way to
 // scroll to its end.
-export function ShortcutSheetDialog({ open, onOpenChange, shortcuts: all, categories, placeholder }: {
+export function ShortcutSheetDialog({ open, onOpenChange, shortcuts: all, categories, placeholder, onCloseAutoFocus }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   shortcuts: SheetShortcut[]
   categories: readonly string[]
   placeholder: string
+  /** Where the focus goes on close, for a sheet opened by a key rather than a trigger (Spaces, 2026-12-26). */
+  onCloseAutoFocus?: (event: Event) => void
 }) {
   const [query, setQuery] = useState('')
   const shown = useMemo(() => filterEmailShortcuts(all, query), [all, query])
@@ -66,7 +68,10 @@ export function ShortcutSheetDialog({ open, onOpenChange, shortcuts: all, catego
       <DialogContent
         size="xl"
         aria-describedby={undefined}
+        // It is modal (focus trapped, the page behind inert); say so (2026-12-26).
+        aria-modal="true"
         className="flex flex-col overflow-hidden font-sans"
+        onCloseAutoFocus={onCloseAutoFocus}
         onEscapeKeyDown={(event) => {
           if (!query) return
           event.preventDefault()

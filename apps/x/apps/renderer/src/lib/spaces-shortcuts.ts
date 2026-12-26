@@ -29,7 +29,8 @@ export function spacesShortcuts(isMac: boolean): SpacesShortcut[] {
         { id: 'bold', category: 'Formatting', label: 'Bold', keys: [mod, 'B'], inComposer: true },
         { id: 'italic', category: 'Formatting', label: 'Italic', keys: [mod, 'I'], inComposer: true },
         { id: 'strike', category: 'Formatting', label: 'Strikethrough', keys: [mod, shift, 'X'], inComposer: true },
-        { id: 'code', category: 'Formatting', label: 'Inline code', keys: [mod, 'E'], alt: [mod, shift, 'C'], inComposer: true },
+        // Not ⌘⇧C too: browsers keep it for Inspect element (found in QA).
+        { id: 'code', category: 'Formatting', label: 'Inline code', keys: [mod, 'E'], inComposer: true },
         { id: 'codeblock', category: 'Formatting', label: 'Code block', keys: [mod, alt, shift, 'C'], keywords: ['fence', 'snippet'], inComposer: true },
         { id: 'ordered', category: 'Formatting', label: 'Numbered list', keys: [mod, shift, '7'], keywords: ['ordered'], inComposer: true },
         { id: 'bullet', category: 'Formatting', label: 'Bulleted list', keys: [mod, shift, '8'], keywords: ['unordered'], inComposer: true },
