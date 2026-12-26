@@ -2285,6 +2285,52 @@ export const MIGRATIONS: Migration[] = [
       `create index space_agent_check_ins_due on space_agent_check_ins (org_id, due_at) where due_at is not null`,
     ],
   },
+  {
+    // Server apps (spec §8 Server apps, 2026-12-26, "extending" in rowboat; core/apps.ts). An app is the org's, not a
+    // space's. `org_apps` is the app and which version an admin turned on; `org_app_versions` is every version, each
+    // with its whole document, so the one turned on never changes under the people using it; `org_app_data` is what
+    // an app stored, where `owner` is '' for the store everyone shares and a member's id for that member's own.
+    id: '097-org-apps',
+    statements: [
+      `create table org_apps (
+        org_id text not null,
+        id text not null,
+        created_by text not null,
+        created_at text not null,
+        updated_at text not null,
+        latest_version integer not null,
+        enabled_version integer,
+        enabled_by text,
+        enabled_at text,
+        primary key (org_id, id)
+      )`,
+      `create table org_app_versions (
+        org_id text not null,
+        app_id text not null,
+        version integer not null,
+        name text not null,
+        description text not null,
+        icon text,
+        tools jsonb not null,
+        html text not null,
+        by jsonb not null,
+        at text not null,
+        primary key (org_id, app_id, version),
+        constraint org_app_versions_app_fk foreign key (org_id, app_id) references org_apps(org_id, id) on delete cascade
+      )`,
+      `create table org_app_data (
+        org_id text not null,
+        app_id text not null,
+        owner text not null,
+        key text not null,
+        value jsonb not null,
+        updated_by text not null,
+        updated_at text not null,
+        primary key (org_id, app_id, owner, key),
+        constraint org_app_data_app_fk foreign key (org_id, app_id) references org_apps(org_id, id) on delete cascade
+      )`,
+    ],
+  },
 ];
 
 /**

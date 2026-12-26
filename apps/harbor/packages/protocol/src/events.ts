@@ -384,6 +384,13 @@ export const ServerFrame = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('space_directory_changed'), at: z.iso.datetime() }),
   z.object({ kind: z.literal('invite_policy_changed'), at: z.iso.datetime() }),
   /**
+   * The org's apps changed (spec §8 Server apps, 2026-12-26): one was made,
+   * changed, turned on or off, or deleted. It says nothing of which: each
+   * client reads the list again (api.ts listApps). Sent to every member who
+   * browses the org.
+   */
+  z.object({ kind: z.literal('apps_changed'), at: z.iso.datetime() }),
+  /**
    * The org chart changed (2026-12-01, "pods, org charts and tasks" in
    * rowboat): a pod or a position was made, changed, filled, emptied or
    * removed, or a pod's channel was renamed, archived, made autonomous or

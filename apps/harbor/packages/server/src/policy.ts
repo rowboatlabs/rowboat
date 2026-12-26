@@ -842,3 +842,37 @@ export function canUseSlackImports(actor: Member | undefined): Decision {
   return actor?.kind === 'human' && actor.role === 'admin' && !actor.deactivatedAt && !actor.removedAt
     ? null : { code: 'forbidden', message: 'Only organization admins can manage Slack imports' };
 }
+
+// --- server apps (spec §8 Server apps, 2026-12-26) ------------------------------
+// An app is content the org's members write, so making one and changing one
+// are role-flat, as files are. What an admin holds is the switch: which
+// version every member is shown.
+
+/** The org's apps are for those who see the org: a guest is in their spaces and nowhere else. */
+export function canUseApps(actor: Member | undefined): Decision {
+  if (browsesOrg(actor)) return null;
+  return { code: 'forbidden', message: 'a guest is not shown the org’s apps' };
+}
+
+/**
+ * Turning a version on, or the app off: an admin, a person acting directly.
+ * It is a person's OK that a page may act as whoever opens it, so an agent,
+ * and a person's assistant acting for them, may not give it.
+ */
+export function canEnableApp(ctx: { agent?: boolean }, actingMode: string, actor: Member): Decision {
+  if (ctx.agent || actingMode !== 'direct') return { code: 'forbidden', message: 'only a person, acting directly, can turn an app on or off: ask an admin' };
+  if (actor.role === 'admin') return null;
+  return { code: 'forbidden', message: 'only an admin can turn an app on or off' };
+}
+
+/** Deleting an app: an admin, or whoever made it. */
+export function canDeleteApp(actor: Member, app: { createdBy: string }): Decision {
+  if (actor.role === 'admin' || app.createdBy === actor.id) return null;
+  return { code: 'forbidden', message: 'only an admin or whoever made the app can delete it' };
+}
+
+/** An app's call is the act of the person looking at it: an agent has its own tools. */
+export function canCallAsApp(ctx: { agent?: boolean }): Decision {
+  if (!ctx.agent) return null;
+  return { code: 'forbidden', message: 'an app runs for the person using it: an agent uses its own tools' };
+}

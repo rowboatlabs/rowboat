@@ -579,3 +579,36 @@ it('requires an active human organization admin to manage Slack imports', () => 
     expect(canUseSlackImports(actor)?.code).toBe('forbidden');
   }
 });
+
+import { canCallAsApp, canDeleteApp, canEnableApp, canUseApps } from '../src/policy.js';
+describe('server apps (2026-12-26)', () => {
+  const admin: Member = { id: 'a', displayName: 'Admin', kind: 'human', role: 'admin' };
+  const member: Member = { ...admin, id: 'm', role: 'member' };
+
+  it('are for those who see the org', () => {
+    expect(canUseApps(member)).toBeNull();
+    expect(canUseApps({ ...member, kind: 'agent' })).toBeNull();
+    for (const actor of [undefined, { ...member, guest: true }, { ...member, removedAt: '2026-12-26' }, { ...member, deactivatedAt: '2026-12-26' }]) {
+      expect(canUseApps(actor)?.code).toBe('forbidden');
+    }
+  });
+
+  it('are turned on by an admin, a person acting directly', () => {
+    expect(canEnableApp({}, 'direct', admin)).toBeNull();
+    expect(canEnableApp({}, 'direct', member)?.code).toBe('forbidden');
+    expect(canEnableApp({}, 'agent', admin)?.code).toBe('forbidden');
+    expect(canEnableApp({}, 'scheduled', admin)?.code).toBe('forbidden');
+    expect(canEnableApp({ agent: true }, 'direct', admin)?.code).toBe('forbidden');
+  });
+
+  it('are deleted by an admin or whoever made them', () => {
+    expect(canDeleteApp(admin, { createdBy: 'm' })).toBeNull();
+    expect(canDeleteApp(member, { createdBy: 'm' })).toBeNull();
+    expect(canDeleteApp(member, { createdBy: 'someone' })?.code).toBe('forbidden');
+  });
+
+  it('call for a person, never for an agent on its own key', () => {
+    expect(canCallAsApp({})).toBeNull();
+    expect(canCallAsApp({ agent: true })?.code).toBe('forbidden');
+  });
+});
