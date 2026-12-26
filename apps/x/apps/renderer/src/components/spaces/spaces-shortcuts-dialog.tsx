@@ -34,6 +34,8 @@ export function SpacesShortcutsSheet({ active }: { active: boolean }) {
             shortcuts={shortcuts}
             categories={SPACES_SHORTCUT_CATEGORIES}
             placeholder="Filter by action or key (bold, esc, ⌘K)…"
+            // ⌘K is search here, not a palette of these (2026-12-26).
+            paletteRuns={false}
             onCloseAutoFocus={(event) => {
                 const target = returnTo.current
                 returnTo.current = null

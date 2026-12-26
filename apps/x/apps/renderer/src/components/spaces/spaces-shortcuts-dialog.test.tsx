@@ -14,6 +14,8 @@ describe('SpacesShortcutsSheet', () => {
         act(() => { fireEvent.keyDown(window, { key: '?' }) })
         expect(await screen.findByRole('dialog', { name: 'Keyboard shortcuts' })).toBeInTheDocument()
         for (const name of ['Writing', 'Formatting', 'Messages & threads', 'Search & help']) expect(screen.getByRole('region', { name })).toBeInTheDocument()
+        // ⌘K is search in Spaces, not a palette that runs these.
+        expect(screen.queryByText(/runs any of these by name/)).toBeNull()
         fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
         expect(dialog()).toBeNull()
     })
