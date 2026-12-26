@@ -1260,7 +1260,7 @@ export function GeneralStream({
                 {stream.ready && !snapping && messageRows === 0 && !(space.kind === 'shared' && !space.archived) && (
                     <div className="px-2 py-6 text-base text-muted-foreground">
                         {isHome
-                            ? 'Your Home. Ask your Rowboat anything here, no @ needed. Connect your own apps for it, like your email, from the menu on Home above. Only you read this.'
+                            ? 'Your Home. Ask your Rowboat anything here, no @ needed. Connect your own apps for it, like your email, with Your apps above. Only you read this.'
                             : isSelfDirect(space, org.memberId)
                             ? `Your notes to self — drafts, links, files for later. Only you can see this${LOCAL_RUNTIME ? ', and @rowboat-local works here too' : ''}.`
                             : space.kind === 'direct'

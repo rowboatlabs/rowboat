@@ -25,7 +25,7 @@ import { FileColumn, TrashDialog, UploadFilesDialog } from '@/components/spaces/
 import { folderOf } from '@/lib/spaces-files-browse'
 import { GeneralStream } from '@/components/spaces/general-stream'
 import { ScheduledDialog } from '@/components/spaces/scheduled-dialog'
-import { HomeAppsDialog } from '@/components/spaces/home-apps'
+import { HomeAppsButton, HomeAppsDialog } from '@/components/spaces/home-apps'
 import { MANAGER_NAME, buildManagerBriefing, huddleKeyterms, huddleSpaceApps, huddleTeam, huddleWindowAgents } from '@/lib/huddle-briefing'
 import { loadSpaceConnections } from '@/hooks/use-space-connections'
 import { cleanKeyterms } from '@/lib/huddle-stt'
@@ -624,7 +624,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
 
     // The scheduled sends/reminders list (⋯ menu).
     const [scheduledOpen, setScheduledOpen] = useState(false)
-    // Your apps, from Home's menu (2026-12-25): a person's own connections, which a shared space keeps in its settings.
+    // Your apps, from Home's header and its menu (2026-12-25, the header 2026-12-26): a person's own connections, which a shared space keeps in its settings.
     const [appsOpen, setAppsOpen] = useState(false)
     // Huddles (2026-11-24, docs/huddles.md): the desktop, and the browsers that can hold one (2026-12-01).
     // Since 2026-11-25 the huddle runs in its own window: this hands it the space, your agents
@@ -1282,6 +1282,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                     </div>
                 )}
 
+                {isHome && <HomeAppsButton onOpen={() => setAppsOpen(true)} />}
                 {/* Members and invites are one control: the face pile opens the roster with Invite on top (a DM's membership is fixed). */}
                 <SpacePeopleMenu org={org} space={space} members={people} hereSet={hereSet} facepile={facepile} isDirect={isDirect}
                     writable={writable} mayInvite={!!mayInvite} mayAdd={!selfIsGuest} onAddMembers={() => setAddMembersOpen(true)} onCopyInvite={invite} />

@@ -1,4 +1,6 @@
 import type { spaces } from '@x/shared'
+import { Plug } from 'lucide-react'
+import { Button } from '@/components/kit/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/kit/dialog'
 import { SpaceConnectionsPanel } from './space-connections'
 
@@ -24,5 +26,17 @@ export function HomeAppsDialog({ org, space, names, onClose }: {
                 <SpaceConnectionsPanel org={org} space={space} names={names} writable={!space.archived} home />
             </DialogContent>
         </Dialog>
+    )
+}
+
+// The way in, in Home's header (2026-12-26). It was only an item of the title's
+// menu, and Arjun, testing, could not find it: "I see home, but I don't see the
+// space connections". So Home's header carries it by name; the menu item stays.
+export function HomeAppsButton({ onOpen }: { onOpen: () => void }) {
+    return (
+        <Button type="button" variant="ghost" data-home-apps onClick={onOpen} tooltip="Connect your own apps, like your email, for your Rowboat">
+            <Plug aria-hidden="true" className="size-3.5 shrink-0" />
+            <span>Your apps</span>
+        </Button>
     )
 }
