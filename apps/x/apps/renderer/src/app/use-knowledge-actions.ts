@@ -23,7 +23,7 @@ type ActionsArgs = {
   knowledgeTree: Pick<ReturnType<typeof useKnowledgeTree>,
     'tree' | 'setTree' | 'expandedPaths' | 'setExpandedPaths' | 'loadDirectory' | 'knowledgeFiles' | 'recentWikiFiles'>
   editor: Pick<ReturnType<typeof useFileEditor>,
-    'setBaseConfigByPath' | 'reloadMarkdownFileIntoEditor' | 'moveEditorState' | 'dropEditorState'>
+    'setBaseConfigByPath' | 'moveEditorState' | 'dropEditorState'>
   selectedPath: string | null
   selectedPathRef: RefObject<string | null>
   setSelectedPath: (path: string | null) => void
@@ -40,7 +40,7 @@ export function useKnowledgeActions({
   navigateToFile, navigateToView, openProjects, isFullScreenChat, setIsRightPaneMaximized, workspaceRoot,
 }: ActionsArgs) {
   const { tree, setTree, expandedPaths, setExpandedPaths, loadDirectory, knowledgeFiles, recentWikiFiles } = knowledgeTree
-  const { setBaseConfigByPath, reloadMarkdownFileIntoEditor, moveEditorState, dropEditorState } = editor
+  const { setBaseConfigByPath, moveEditorState, dropEditorState } = editor
   const [googleDocPickerOpen, setGoogleDocPickerOpen] = useState(false)
   const [googleDocPickerTargetFolder, setGoogleDocPickerTargetFolder] = useState('knowledge')
   const [newPresentationOpen, setNewPresentationOpen] = useState(false)
@@ -255,20 +255,14 @@ export function useKnowledgeActions({
       return newSet
     })
 
-    // If the note is already on screen (e.g. second call after transcription),
-    // force a content reload instead of re-navigating.
-    if (selectedPathRef.current === notePath) {
-      try {
-        await reloadMarkdownFileIntoEditor(notePath)
-      } catch {
-        // File read failed — ignore
-      }
-      return
-    }
+    // Already on screen (the second call, after transcription): the watcher
+    // brings the new text in. Reloading here dropped whatever the user had typed
+    // in the last half second (2026-12-27, safe note saves).
+    if (selectedPathRef.current === notePath) return
 
     // First call — open the file
     navigateToFile(notePath)
-  }, [loadDirectory, navigateToFile, reloadMarkdownFileIntoEditor, selectedPathRef, setExpandedPaths, setTree])
+  }, [loadDirectory, navigateToFile, selectedPathRef, setExpandedPaths, setTree])
 
   const resolveWikiFilePath = useCallback((wikiPath: string) => {
     const normalized = normalizeWikiPath(wikiPath)

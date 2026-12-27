@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { useMeetingTranscription, CalendarEventMeta } from '@/hooks/useMeetingTranscription'
-import { splitFrontmatter } from '@/lib/frontmatter'
+import { withMeetingNotes } from '@/lib/recording-note'
+import { updateNote } from '@/lib/save-note'
 import { isMac } from '@/lib/shortcuts'
 import { sayFailed } from '@/lib/say-failed'
 import * as analytics from '@/lib/analytics'
@@ -79,21 +80,12 @@ export function useMeetingRecording({ meetingTranscription, handleVoiceNoteCreat
             const calendarEventJson = calEventMatch?.[1]?.replace(/''/g, "'")
             const { notes } = await window.ipc.invoke('meeting:summarize', { transcript: fileContent, meetingStartTime, calendarEventJson })
             if (notes) {
-              // Prepend meeting notes above the existing transcript block
-              const { raw: fm, body } = splitFrontmatter(fileContent)
               const fmTitleMatch = fileContent.match(/^title:\s*(.+)$/m)
               const noteTitle = fmTitleMatch?.[1]?.trim() || 'Meeting Notes'
               const cleanedNotes = notes.replace(/^#{1,2}\s+.+\n+/, '')
-              // Extract the existing transcript block and preserve it as-is
-              const transcriptBlockMatch = body.match(/(```transcript\n[\s\S]*?\n```)/)
-              const transcriptBlock = transcriptBlockMatch?.[1] || ''
-              const newBody = `# ${noteTitle}\n\n` + cleanedNotes + (transcriptBlock ? '\n\n' + transcriptBlock : '')
-              const newContent = fm ? `${fm}\n${newBody}` : newBody
-              await window.ipc.invoke('workspace:writeFile', {
-                path: notePath,
-                data: newContent,
-                opts: { encoding: 'utf8' },
-              })
+              // Into the note as it is now: the user may have written in it
+              // during the meeting, and while these were generated.
+              await updateNote(notePath, (note) => withMeetingNotes(note ?? fileContent, cleanedNotes))
               // Refresh the file view
               await handleVoiceNoteCreated(notePath)
               // Notes are done — bring Rowboat to the foreground on the

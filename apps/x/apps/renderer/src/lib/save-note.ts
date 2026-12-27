@@ -37,3 +37,25 @@ export async function saveNote(path: string, data: string, base: NoteOnDisk): Pr
   }
   throw new Error('The file keeps changing on disk')
 }
+
+/**
+ * Change a note that something other than its editor writes to, such as a
+ * recording. `change` gets the file as it is now (null if it is gone) and is
+ * asked again if someone else writes first, so it must only touch its own part.
+ * It returns null to leave the file alone.
+ */
+export async function updateNote(path: string, change: (current: string | null) => string | null): Promise<void> {
+  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+    const { exists } = await window.ipc.invoke('workspace:exists', { path })
+    const disk = exists ? await window.ipc.invoke('workspace:readFile', { path, encoding: 'utf8' }) : null
+    const data = change(disk?.data ?? null)
+    if (data === null || data === disk?.data) return
+    try {
+      await window.ipc.invoke('workspace:writeFile', { path, data, opts: { encoding: 'utf8', expectedEtag: disk?.etag } })
+      return
+    } catch (err) {
+      if (!isEtagMismatch(err)) throw err
+    }
+  }
+  throw new Error('The file keeps changing on disk')
+}
