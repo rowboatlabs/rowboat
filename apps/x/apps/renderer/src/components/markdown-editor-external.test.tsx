@@ -28,7 +28,8 @@ function mount(content: string) {
     editor.commands.setTextSelection(at)
   })
   const type = (text: string) => act(() => { editor.view.dispatch(editor.state.tr.insertText(text)) })
-  return { onChange, history, caretAfter, type, saved: () => onChange.mock.lastCall?.[0] as string, show: (text: string) => { view.rerender(ui(text)) } }
+  const enter = () => act(() => { editor.commands.splitBlock() })
+  return { onChange, history, caretAfter, type, enter, saved: () => onChange.mock.lastCall?.[0] as string, show: (text: string) => { view.rerender(ui(text)) } }
 }
 
 describe('text arriving from disk in an open note', () => {
@@ -50,6 +51,34 @@ describe('text arriving from disk in an open note', () => {
     expect(note.saved().trimEnd()).toBe('- [ ] zero\n- [ ] one\n- [ ] two!!')
   })
 
+  it('keeps the space just typed, and the caret after it, when the next block changes', () => {
+    const block = (said: string) => '```transcript\n' + JSON.stringify({ transcript: said }) + '\n```'
+    const note = mount(`# Call\n\nAsk\n\n${block('one')}`)
+    note.caretAfter('Ask')
+    note.type(' about ')
+    note.show(`# Call\n\nAsk about \n\n${block('one two')}`)
+    note.type('parking')
+    expect(note.saved().trimEnd()).toBe(`# Call\n\nAsk about parking\n\n${block('one two')}`)
+  })
+
+  it('does so in a list item, with an item added above', () => {
+    const note = mount('- one\n- two')
+    note.caretAfter('two')
+    note.type(' and ')
+    note.show('- zero\n- one\n- two and ')
+    note.type('three')
+    expect(note.saved().trimEnd()).toBe('- zero\n- one\n- two and three')
+  })
+
+  it('keeps the empty line the user has just started at the end', () => {
+    const note = mount('one\n\ntwo')
+    note.caretAfter('two')
+    note.enter()
+    note.show('zero\n\none\n\ntwo')
+    note.type('three')
+    expect(note.saved()).toBe('zero\n\none\n\ntwo\n\nthree')
+  })
+
   it('is not reported as an edit, and undo takes back only the user\'s', () => {
     const note = mount('one\n\ntwo')
     note.caretAfter('two')
@@ -68,6 +97,10 @@ describe('text arriving from disk in an open note', () => {
     ['> quote\n\ntext', 'text\n\n> quote more\n\n## Head'],
     ['a a a', 'a a a a'],
     ['one', 'one\n\n\n\ntwo'],
+    ['one **two** three', 'one two *three* four'],
+    ['- a\n  - b\n  - c\n- d', '- a\n  - b!\n- d\n- e'],
+    ['- [ ] a\n- [ ] b', '- [x] a\n- [ ] b!'],
+    ['# A\n\n- a\n\ntext', '## A\n\n1. a\n\ntext!'],
     ['| a | b |\n| --- | --- |\n| 1 | 2 |', '| a | b |\n| --- | --- |\n| 1 | 2 |\n| 3 | 4 |'],
   ])('shows exactly the new text: %j to %j', (from, to) => {
     const note = mount(from)
