@@ -26,7 +26,7 @@ import { cn } from '@/lib/utils'
 /** A row in the menus' panels (Pinned & saved, Invite): the kit's RowButton at menu size. */
 const MENU_ROW = 'flex min-h-8 items-center gap-2.5 px-2.5 py-1.5 text-sm [&>svg]:size-[15px] [&>svg]:shrink-0 [&>svg]:text-muted-foreground'
 
-export function SpaceTitleMenu({ org, space, spaceTitle, isDirect, isSelf, directOtherId, members, online, selfName, canAdminSpace, member, writable, streamView, topics, titleRef, onNavigate, onOpenSettings, onOpenScheduled, onMarkAllRead, onToggleRepliesInline }: {
+export function SpaceTitleMenu({ org, space, spaceTitle, isDirect, isSelf, directOtherId, members, online, selfName, canAdminSpace, member, writable, streamView, topics, titleRef, onNavigate, onOpenSettings, onOpenScheduled, onMarkAllRead, hasUnread = true, onToggleRepliesInline }: {
     org: { id: string; name: string; address: string; memberId: string }
     space: spaces.Space
     spaceTitle: string
@@ -48,6 +48,8 @@ export function SpaceTitleMenu({ org, space, spaceTitle, isDirect, isSelf, direc
     onOpenSettings: () => void
     onOpenScheduled: () => void
     onMarkAllRead: () => void
+    /** Whether anything here is unread: Mark all as read is off when not (2026-12-27). */
+    hasUnread?: boolean
     onToggleRepliesInline: () => void
 }) {
     const [titleMenuOpen, setTitleMenuOpen] = useState(false)
@@ -113,7 +115,7 @@ export function SpaceTitleMenu({ org, space, spaceTitle, isDirect, isSelf, direc
                             <Clock /> Scheduled messages
                         </DropdownMenuItem>
                     )}
-                    <DropdownMenuItem disabled={!member} onSelect={() => onMarkAllRead()}>
+                    <DropdownMenuItem disabled={!member || !hasUnread} onSelect={() => onMarkAllRead()}>
                         <Check /> Mark all as read
                     </DropdownMenuItem>
                     {/* Replies inline or in threads (2026-10-25): this space's choice, kept on this device. */}
