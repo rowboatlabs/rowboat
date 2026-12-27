@@ -10,7 +10,7 @@ import {
 } from "@/components/kit/tooltip"
 import { toast } from "@/components/kit/toast"
 import { VOICE_NOTE_RECORDING, VOICE_NOTE_TRANSCRIBING, replaceVoicePlaceholder, withVoiceTranscript } from "@/lib/recording-note"
-import { updateNote } from "@/lib/save-note"
+import { followNote, updateNote, type RecordedNote } from "@/lib/save-note"
 import { sayFailed } from "@/lib/say-failed"
 
 async function transcribeWithDeepgram(audioBlob: Blob): Promise<string | null> {
@@ -75,6 +75,8 @@ export function VoiceNoteButton({ onNoteCreated, variant = 'icon' }: { onNoteCre
       const noteName = `voice-memo-${timestamp}`
       const notePath = `knowledge/Voice Memos/${dateStr}/${noteName}.md`
 
+      const recorded: RecordedNote = { path: notePath, startedAt: now.toISOString() }
+
       timestampRef.current = timestamp
       // Relative path for linking (from knowledge/ root, without .md extension)
       const relativePath = `Voice Memos/${dateStr}/${noteName}`
@@ -87,7 +89,7 @@ export function VoiceNoteButton({ onNoteCreated, variant = 'icon' }: { onNoteCre
 
       const initialContent = `---
 type: voice memo
-recorded: "${now.toISOString()}"
+recorded: "${recorded.startedAt}"
 path: ${relativePath}
 ---
 # Voice Memo
@@ -149,12 +151,12 @@ ${VOICE_NOTE_RECORDING}
 
         // Only the placeholder changes: the user may be writing in the note
         // (2026-12-27, safe note saves).
-        await updateNote(notePath, (note) => note && replaceVoicePlaceholder(note, VOICE_NOTE_TRANSCRIBING))
+        await updateNote(recorded, (note) => note && replaceVoicePlaceholder(note, VOICE_NOTE_TRANSCRIBING))
           .catch((err) => sayFailed('Could not update the voice note', err))
 
         const transcript = await transcribeWithDeepgram(blob)
         try {
-          await updateNote(notePath, (note) => transcript
+          await updateNote(recorded, (note) => transcript
             ? withVoiceTranscript(note ?? initialContent, transcript)
             : note && replaceVoicePlaceholder(note, '*Transcription failed. Please try again.*'))
         } catch (err) {
@@ -163,7 +165,8 @@ ${VOICE_NOTE_RECORDING}
         }
 
         // Show the note, if the user has left it
-        onNoteCreatedRef.current?.(notePath)
+        await followNote(recorded)
+        onNoteCreatedRef.current?.(recorded.path)
 
         if (transcript) {
           toast.success('Voice note transcribed')

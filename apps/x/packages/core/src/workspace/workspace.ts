@@ -349,7 +349,9 @@ export async function rename(
   // Create parent directory for destination
   await fs.mkdir(path.dirname(toPath), { recursive: true });
 
-  await fs.rename(fromPath, toPath);
+  // Waits for a write in progress, which would otherwise put the file back at
+  // its old path (2026-12-27, recordings follow their note).
+  await withFileLock(fromPath, () => fs.rename(fromPath, toPath));
 
   if (
     fromStats.isFile()

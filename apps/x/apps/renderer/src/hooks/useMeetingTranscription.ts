@@ -5,7 +5,7 @@ import { finalizeDeepgramStream } from '@/lib/deepgram-finalize';
 import { useRowboatAccount } from '@/hooks/useRowboatAccount';
 import { fetchRowboatConfig } from '@/hooks/use-rowboat-config';
 import { withTranscript } from '@/lib/recording-note';
-import { updateNote } from '@/lib/save-note';
+import { updateNote, type RecordedNote } from '@/lib/save-note';
 import { sayFailed } from '@/lib/say-failed';
 import { isMac } from '@/lib/shortcuts';
 
@@ -161,7 +161,7 @@ export function useMeetingTranscription(onAutoStop?: () => void) {
     const audioCtxRef = useRef<AudioContext | null>(null);
     const transcriptRef = useRef<TranscriptEntry[]>([]);
     const interimRef = useRef<Map<number, { speaker: string; text: string }>>(new Map());
-    const notePathRef = useRef<string>('');
+    const noteRef = useRef<RecordedNote | null>(null);
     const lastWriteRef = useRef<Promise<void>>(Promise.resolve());
     const writeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     // Silence detection: timestamp of the last speech-level audio on either
@@ -177,7 +177,6 @@ export function useMeetingTranscription(onAutoStop?: () => void) {
     const trackPollingRef = useRef<ReturnType<typeof setInterval> | null>(null);
     const onAutoStopRef = useRef(onAutoStop);
     onAutoStopRef.current = onAutoStop;
-    const dateRef = useRef<string>('');
     const calendarEventRef = useRef<CalendarEventMeta | undefined>(undefined);
 
     const spokenSoFar = useCallback((): TranscriptEntry[] => {
@@ -196,14 +195,14 @@ export function useMeetingTranscription(onAutoStop?: () => void) {
     // One write at a time: stop() waits for them all, so none lands after the
     // meeting notes or in the next recording.
     const writeTranscriptToFile = useCallback(() => {
-        const path = notePathRef.current;
-        if (!path) return Promise.resolve();
+        const recorded = noteRef.current;
+        if (!recorded) return Promise.resolve();
         lastWriteRef.current = lastWriteRef.current.then(async () => {
             const entries = spokenSoFar();
             if (entries.length === 0) return;
             try {
-                await updateNote(path, (note) => note === null
-                    ? formatMeetingNote(entries, dateRef.current, calendarEventRef.current)
+                await updateNote(recorded, (note) => note === null
+                    ? formatMeetingNote(entries, recorded.startedAt, calendarEventRef.current)
                     : withTranscript(note, formatTranscriptBlock(entries)));
             } catch (err) {
                 sayFailed('Could not save the meeting transcript', err);
@@ -263,7 +262,7 @@ export function useMeetingTranscription(onAutoStop?: () => void) {
         }
     }, [stopInputCapture]);
 
-    const start = useCallback(async (calendarEvent?: CalendarEventMeta): Promise<string | null> => {
+    const start = useCallback(async (calendarEvent?: CalendarEventMeta): Promise<RecordedNote | null> => {
         if (state !== 'idle') return null;
         setState('connecting');
 
@@ -529,7 +528,6 @@ export function useMeetingTranscription(onAutoStop?: () => void) {
         // Create the note file, organized by date like voice memos
         const now = new Date();
         const dateStr = now.toISOString();
-        dateRef.current = dateStr;
         const dateFolder = dateStr.split('T')[0]; // YYYY-MM-DD
         const timestamp = dateStr.replace(/:/g, '-').replace(/\.\d+Z$/, '');
         const filename = calendarEvent?.summary
@@ -545,7 +543,8 @@ export function useMeetingTranscription(onAutoStop?: () => void) {
                 if (exists) notePath = `knowledge/Meetings/rowboat/${dateFolder}/${filename}-${timestamp}.md`;
             } catch { /* fall through with the unsuffixed path */ }
         }
-        notePathRef.current = notePath;
+        const recorded: RecordedNote = { path: notePath, startedAt: dateStr };
+        noteRef.current = recorded;
         calendarEventRef.current = calendarEvent;
 
         // Parse the linked event's end time (timed events only) so the silence
@@ -600,7 +599,7 @@ export function useMeetingTranscription(onAutoStop?: () => void) {
         }, SILENCE_CHECK_INTERVAL_MS);
 
         setState('recording');
-        return notePath;
+        return recorded;
     }, [state, cleanup, scheduleDebouncedWrite, refreshRowboatAccount]);
 
     const stop = useCallback(async () => {
