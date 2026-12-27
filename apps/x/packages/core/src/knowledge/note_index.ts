@@ -212,7 +212,7 @@ export function diskNoteIndexIO(root: string = WorkDir): NoteIndexIO {
     } catch {
       return out;
     }
-    const found = await Promise.all(entries.map(async (entry) => {
+    const visit = async (entry: import('node:fs').Dirent) => {
       const rel = `${dir}/${entry.name}`;
       if (entry.isDirectory()) return list(rel);
       if (!entry.isFile() || !isIndexedNote(rel)) return [];
@@ -221,8 +221,13 @@ export function diskNoteIndexIO(root: string = WorkDir): NoteIndexIO {
       } catch {
         return []; // Gone between the listing and the stat; the watcher will say so.
       }
-    }));
-    for (const f of found) out.push(...f);
+    };
+    for (let i = 0; i < entries.length; i += READ_BATCH) {
+      const found = await Promise.all(entries.slice(i, i + READ_BATCH).map(visit));
+      for (const group of found) {
+        for (const file of group) out.push(file);
+      }
+    }
     return out;
   };
   return {
