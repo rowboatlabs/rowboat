@@ -25,6 +25,8 @@ import { Markdown } from 'tiptap-markdown'
 import { useEffect, useCallback, useMemo, useRef, useState, forwardRef, useImperativeHandle, type ReactNode } from 'react'
 import { Calendar, ChevronDown, ExternalLink } from 'lucide-react'
 import { Button } from '@/components/kit/button'
+import { replaceChangedBlocks } from '@/lib/replace-changed-blocks'
+import { saveNote } from '@/lib/save-note'
 import { sayFailed } from '@/lib/say-failed'
 
 // Zero-width space used as invisible marker for blank lines
@@ -1303,33 +1305,18 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
       // Normalize for comparison (trim trailing whitespace from lines)
       const normalizeForCompare = (s: string) => s.split('\n').map(line => line.trimEnd()).join('\n').trim()
       if (normalizeForCompare(currentContent) !== normalizeForCompare(content)) {
-        // Preserve scroll + selection across an external content sync. setContent()
-        // resets the selection to the top of the doc and ProseMirror scrolls it into
-        // view; without restoring, a background writer touching the open file (graph
-        // builder, live-note runner, version-history commit) yanks the viewport back
+        // Preserve scroll across an external content sync. ProseMirror can scroll the
+        // selection into view; without restoring, a background writer touching the open
+        // file (graph builder, live-note runner, version-history commit) yanks the viewport back
         // to the top repeatedly — making the note impossible to scroll. This editor
         // instance is bound to a single note path, so the prior scrollTop is always
         // valid for the reloaded content.
         const wrapper = wrapperRef.current
         const prevScrollTop = wrapper?.scrollTop ?? 0
-        const hadFocus = editor.isFocused
-        const { from: prevFrom, to: prevTo } = editor.state.selection
-
         isInternalUpdate.current = true
-        const preprocessed = preprocessMarkdown(content)
-        // Treat tab-open content as baseline: do not add hydration to undo history.
-        editor.chain().setMeta('addToHistory', false).setContent(preprocessed).run()
-
-        // Only restore the caret for a focused editor, so we never steal focus or
-        // scroll for a passive viewer. Clamp to the (possibly shorter) new doc.
-        if (hadFocus) {
-          const docSize = editor.state.doc.content.size
-          const from = Math.min(prevFrom, docSize)
-          const to = Math.min(prevTo, docSize)
-          try {
-            editor.chain().setMeta('addToHistory', false).setTextSelection({ from, to }).run()
-          } catch { /* selection no longer valid in the new doc — ignore */ }
-        }
+        // Only the blocks that differ, so the caret stays with its text. Not in
+        // undo history: tab-open content is the baseline.
+        replaceChangedBlocks(editor, preprocessMarkdown(content))
         isInternalUpdate.current = false
 
         // Restore scroll last so it wins over any scrollIntoView triggered above.
@@ -1540,11 +1527,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                     const before = content.slice(0, insertAt)
                     const after = content.slice(insertAt)
                     const updated = before + '\n\n' + openTag + '\n' + closeTag + after
-                    await window.ipc.invoke('workspace:writeFile', {
-                      path: notePath,
-                      data: updated,
-                      opts: { encoding: 'utf8' },
-                    })
+                    await saveNote(notePath, updated, { data: content, etag: file.etag })
                   }
                 }
               } catch (err) {

@@ -3,6 +3,7 @@ import path from 'path';
 import { CronExpressionParser } from 'cron-parser';
 import { generateText } from 'ai';
 import { WorkDir } from '../config/config.js';
+import { updateTextFile } from '../filesystem/update-text-file.js';
 import { runWhenPossible } from '../runtime/assembly/headless-app.js';
 import { asRunModelOptions, getKgModel, resolveProviderConfig } from '../models/defaults.js';
 import { directCallReasoningOptions } from '../models/reasoning.js';
@@ -139,6 +140,7 @@ interface InlineTask {
     endLine: number;
     /** Target region ID for recurring tasks */
     targetId: string | null;
+    lastRunAt: string | null;
 }
 
 /**
@@ -253,9 +255,9 @@ function isScheduledTaskDue(schedule: InlineTaskSchedule, lastRunAt: string | nu
 
 
 /**
- * Find ```tell-rowboat code blocks in a note body and return tasks that are pending execution.
+ * Find the ```tell-rowboat code blocks in a note body.
  */
-function findPendingTasks(body: string): InlineTask[] {
+function findTasks(body: string): InlineTask[] {
     const tasks: InlineTask[] = [];
     const lines = body.split('\n');
     let i = 0;
@@ -273,23 +275,51 @@ function findPendingTasks(body: string): InlineTask[] {
 
             const parsed = parseBlockContent(contentLines);
             if (parsed) {
-                const { instruction, schedule, lastRunAt, targetId } = parsed;
-
-                if (schedule) {
-                    if (isScheduledTaskDue(schedule, lastRunAt)) {
-                        tasks.push({ instruction, schedule, startLine, endLine, targetId });
-                    }
-                } else {
-                    // One-time task: skip if already ran
-                    if (!lastRunAt) {
-                        tasks.push({ instruction, schedule: null, startLine, endLine, targetId });
-                    }
-                }
+                tasks.push({ ...parsed, startLine, endLine });
             }
         }
         i++;
     }
     return tasks;
+}
+
+/** The tasks that should run now. One with no schedule runs once. */
+function findPendingTasks(body: string): InlineTask[] {
+    return findTasks(body).filter(({ schedule, lastRunAt }) => schedule ? isScheduledTaskDue(schedule, lastRunAt) : !lastRunAt);
+}
+
+/**
+ * Put a finished task's result into the note as it is now. The agent can run
+ * for minutes, and the note may have been edited meanwhile, so the task is
+ * looked up again instead of trusting the lines it was read at (2026-12-27,
+ * safe note saves). Returns null if it is gone or was reworded: then the
+ * result answers something the note no longer asks.
+ */
+export function applyTaskResult(
+    content: string,
+    task: Pick<InlineTask, 'instruction' | 'targetId' | 'lastRunAt'>,
+    result: string,
+    ranAt: string,
+): string | null {
+    const { raw, body } = splitFrontmatter(content);
+    const now = findTasks(body).filter((t) =>
+        t.instruction === task.instruction && t.targetId === task.targetId && t.lastRunAt === task.lastRunAt).at(-1);
+    if (!now) return null;
+    // The block first: a result written above it would shift its lines.
+    const stamped = updateBlockData(body, now.startLine, now.endLine, ranAt);
+    const endLine = now.endLine + stamped.split('\n').length - body.split('\n').length;
+    const next = now.targetId
+        ? replaceTargetRegion(stamped, now.targetId, result, endLine)
+        : insertResultBelow(stamped, endLine, result);
+    return joinFrontmatter(withLiveFlag(raw, hasLiveTasks(next)), next);
+}
+
+/** The frontmatter with live_note set, and the legacy rowboat_tasks gone. */
+function withLiveFlag(raw: string | null, live: boolean): string | null {
+    const fields = extractAllFrontmatterValues(raw);
+    fields['live_note'] = live ? 'true' : 'false';
+    delete fields['rowboat_tasks'];
+    return buildFrontmatter(fields);
 }
 
 /**
@@ -439,15 +469,14 @@ async function processInlineTasks(): Promise<void> {
 
         if (tasks.length === 0) {
             // No pending tasks — check if still live, update if not
-            const live = hasLiveTasks(body);
-            if (!live) {
-                fields['live_note'] = 'false';
-                // Remove rowboat_tasks if present (legacy cleanup)
-                delete fields['rowboat_tasks'];
-                const newRaw = buildFrontmatter(fields);
-                const newContent = joinFrontmatter(newRaw, body);
+            if (!hasLiveTasks(body)) {
                 try {
-                    fs.writeFileSync(filePath, newContent, 'utf-8');
+                    await updateTextFile(filePath, (current) => {
+                        if (current === null) return null;
+                        const note = splitFrontmatter(current);
+                        // A task may have been added since the read above.
+                        return hasLiveTasks(note.body) ? null : joinFrontmatter(withLiveFlag(note.raw, false), note.body);
+                    });
                     const rel = path.relative(WorkDir, filePath);
                     console.log(`[InlineTasks] Marked ${rel} as no longer live`);
                 } catch { /* ignore */ }
@@ -458,13 +487,9 @@ async function processInlineTasks(): Promise<void> {
         const relativePath = path.relative(WorkDir, filePath);
         console.log(`[InlineTasks] Found ${tasks.length} pending task(s) in ${relativePath}`);
 
-        // Process tasks one at a time, bottom-up so line indices stay valid
-        // (inserting content shifts lines below, so process from bottom to top)
-        const sortedTasks = [...tasks].sort((a, b) => b.endLine - a.endLine);
-
-        let currentBody = body;
-
-        for (const task of sortedTasks) {
+        // One at a time, from the bottom of the note up. Each result is written
+        // as it arrives, into the note as it is by then.
+        for (const task of tasks.reverse()) {
             console.log(`[InlineTasks] Running task: "${task.instruction.slice(0, 80)}..."`);
 
             try {
@@ -487,38 +512,24 @@ async function processInlineTasks(): Promise<void> {
                     ...asRunModelOptions(await getKgModel()),
                 });
                 if (result) {
-                    if (task.targetId) {
-                        // Recurring task with target region — replace content inside the region
-                        currentBody = replaceTargetRegion(currentBody, task.targetId, result, task.endLine);
+                    let written = false;
+                    await updateTextFile(filePath, (current) => {
+                        const next = current === null ? null : applyTaskResult(current, task, result, new Date().toISOString());
+                        written = next !== null;
+                        return next;
+                    });
+                    if (written) {
+                        totalProcessed++;
+                        console.log(`[InlineTasks] Task completed, updated ${relativePath}`);
                     } else {
-                        // No target region — insert below the block
-                        currentBody = insertResultBelow(currentBody, task.endLine, result);
+                        console.log(`[InlineTasks] The task was changed or removed while it ran; result dropped`);
                     }
-                    // Update the block JSON with lastRunAt
-                    const timestamp = new Date().toISOString();
-                    currentBody = updateBlockData(currentBody, task.startLine, task.endLine, timestamp);
-                    totalProcessed++;
-                    console.log(`[InlineTasks] Task completed`);
                 } else {
                     console.warn(`[InlineTasks] No response from agent for task`);
                 }
             } catch (error) {
                 console.error(`[InlineTasks] Error processing task:`, error);
             }
-        }
-
-        // Update frontmatter — only manage live_note, remove legacy rowboat_tasks
-        const live = hasLiveTasks(currentBody);
-        fields['live_note'] = live ? 'true' : 'false';
-        delete fields['rowboat_tasks'];
-        const newRaw = buildFrontmatter(fields);
-        const newContent = joinFrontmatter(newRaw, currentBody);
-
-        try {
-            fs.writeFileSync(filePath, newContent, 'utf-8');
-            console.log(`[InlineTasks] Updated ${relativePath}`);
-        } catch (error) {
-            console.error(`[InlineTasks] Error writing ${relativePath}:`, error);
         }
     }
 

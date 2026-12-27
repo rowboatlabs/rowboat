@@ -62,6 +62,7 @@
     "clsx": "^2.1.1",
     "cmdk": "^1.1.1",
     "codemirror": "^6.0.2",
+    "diff": "^9.0.0",
     "fast-xml-parser": "^5.10.1",
     "force-graph": "1.52.0",
     "jszip": "^3.10.1",
