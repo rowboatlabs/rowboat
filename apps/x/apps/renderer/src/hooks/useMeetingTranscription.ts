@@ -4,6 +4,8 @@ import { buildDeepgramListenUrl } from '@/lib/deepgram-listen-url';
 import { finalizeDeepgramStream } from '@/lib/deepgram-finalize';
 import { useRowboatAccount } from '@/hooks/useRowboatAccount';
 import { fetchRowboatConfig } from '@/hooks/use-rowboat-config';
+import { withTranscript } from '@/lib/recording-note';
+import { updateNote } from '@/lib/save-note';
 import { sayFailed } from '@/lib/say-failed';
 import { isMac } from '@/lib/shortcuts';
 
@@ -99,7 +101,20 @@ export interface CalendarEventMeta {
     source?: string
 }
 
-function formatTranscript(entries: TranscriptEntry[], date: string, calendarEvent?: CalendarEventMeta): string {
+function formatTranscriptBlock(entries: TranscriptEntry[]): string {
+    const transcriptLines: string[] = [];
+    for (let i = 0; i < entries.length; i++) {
+        if (i > 0 && entries[i].speaker !== entries[i - 1].speaker) {
+            transcriptLines.push('');
+        }
+        transcriptLines.push(`**${entries[i].speaker}:** ${entries[i].text}`);
+        transcriptLines.push('');
+    }
+    const transcriptText = transcriptLines.join('\n').trim();
+    return ['```transcript', JSON.stringify({ transcript: transcriptText }), '```'].join('\n');
+}
+
+function formatMeetingNote(entries: TranscriptEntry[], date: string, calendarEvent?: CalendarEventMeta): string {
     const noteTitle = calendarEvent?.summary || 'Meeting Notes';
     const lines = [
         '---',
@@ -129,18 +144,7 @@ function formatTranscript(entries: TranscriptEntry[], date: string, calendarEven
         `# ${noteTitle}`,
         '',
     );
-    // Build the raw transcript text
-    const transcriptLines: string[] = [];
-    for (let i = 0; i < entries.length; i++) {
-        if (i > 0 && entries[i].speaker !== entries[i - 1].speaker) {
-            transcriptLines.push('');
-        }
-        transcriptLines.push(`**${entries[i].speaker}:** ${entries[i].text}`);
-        transcriptLines.push('');
-    }
-    const transcriptText = transcriptLines.join('\n').trim();
-    const transcriptData = JSON.stringify({ transcript: transcriptText });
-    lines.push('```transcript', transcriptData, '```');
+    lines.push(formatTranscriptBlock(entries));
     return lines.join('\n');
 }
 
@@ -158,6 +162,7 @@ export function useMeetingTranscription(onAutoStop?: () => void) {
     const transcriptRef = useRef<TranscriptEntry[]>([]);
     const interimRef = useRef<Map<number, { speaker: string; text: string }>>(new Map());
     const notePathRef = useRef<string>('');
+    const lastWriteRef = useRef<Promise<void>>(Promise.resolve());
     const writeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     // Silence detection: timestamp of the last speech-level audio on either
     // channel, plus the interval that checks it. calendarEndMsRef holds the
@@ -175,8 +180,7 @@ export function useMeetingTranscription(onAutoStop?: () => void) {
     const dateRef = useRef<string>('');
     const calendarEventRef = useRef<CalendarEventMeta | undefined>(undefined);
 
-    const writeTranscriptToFile = useCallback(async () => {
-        if (!notePathRef.current) return;
+    const spokenSoFar = useCallback((): TranscriptEntry[] => {
         const entries = [...transcriptRef.current];
         for (const interim of interimRef.current.values()) {
             if (!interim.text) continue;
@@ -186,18 +190,27 @@ export function useMeetingTranscription(onAutoStop?: () => void) {
                 entries.push({ speaker: interim.speaker, text: interim.text });
             }
         }
-        if (entries.length === 0) return;
-        const content = formatTranscript(entries, dateRef.current, calendarEventRef.current);
-        try {
-            await window.ipc.invoke('workspace:writeFile', {
-                path: notePathRef.current,
-                data: content,
-                opts: { encoding: 'utf8' },
-            });
-        } catch (err) {
-            sayFailed('Could not save the meeting transcript', err);
-        }
+        return entries;
     }, []);
+
+    // One write at a time: stop() waits for them all, so none lands after the
+    // meeting notes or in the next recording.
+    const writeTranscriptToFile = useCallback(() => {
+        const path = notePathRef.current;
+        if (!path) return Promise.resolve();
+        lastWriteRef.current = lastWriteRef.current.then(async () => {
+            const entries = spokenSoFar();
+            if (entries.length === 0) return;
+            try {
+                await updateNote(path, (note) => note === null
+                    ? formatMeetingNote(entries, dateRef.current, calendarEventRef.current)
+                    : withTranscript(note, formatTranscriptBlock(entries)));
+            } catch (err) {
+                sayFailed('Could not save the meeting transcript', err);
+            }
+        });
+        return lastWriteRef.current;
+    }, [spokenSoFar]);
 
     const scheduleDebouncedWrite = useCallback(() => {
         if (writeTimerRef.current) clearTimeout(writeTimerRef.current);
@@ -540,7 +553,7 @@ export function useMeetingTranscription(onAutoStop?: () => void) {
         const calEndMs = calendarEvent?.end?.dateTime ? Date.parse(calendarEvent.end.dateTime) : NaN;
         calendarEndMsRef.current = Number.isFinite(calEndMs) ? calEndMs : null;
 
-        const initialContent = formatTranscript([], dateStr, calendarEvent);
+        const initialContent = formatMeetingNote([], dateStr, calendarEvent);
         await window.ipc.invoke('workspace:writeFile', {
             path: notePath,
             data: initialContent,
