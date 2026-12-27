@@ -1,6 +1,6 @@
 # Checkbox sync between Brain notes and Todo
 
-Design for review, 2026-12-26. Code references are to `main` at 26b310399, paths relative to `apps/x`. No production code changes until Arjun approves.
+Design for review, 2026-12-26. Updated 2026-12-27: step 1 now merges the whole note, and is being built on its own. Code references are to `main` at 26b310399, paths relative to `apps/x`. No sync code until Arjun approves; step 1 doesn't depend on the decisions below.
 
 ## Summary
 
@@ -9,7 +9,7 @@ A checkbox in a Brain note can be **tracked** in Todo. Its text, checked state, 
 - **Opt-in.** Only checkboxes the user adds are tracked. Rowboat's own agents already write `- [ ]` lines into notes, many of them other people's action items, so tracking everything would flood Todo.
 - **Joined by one id.** The note line ends in `^t8k2m4q9z` and the `todo.md` line keeps its `<!-- id:t8k2m4q9z -->`. The note can't use the comment form, because our editor deletes it (section 2).
 - **Synced by comparing states.** Core compares each side with the last state they agreed on, field by field. Its own writes compare as "no change", so there is no loop.
-- **One prerequisite.** Note autosave overwrites the file without checking whether it changed. Today that can lose a write; with sync it would also undo a completed todo. This has to be fixed first (section 5).
+- **One prerequisite.** Note autosave overwrites the file without checking whether it changed. Today that loses what an agent or another app wrote; with sync it would also undo a completed todo. Step 1 fixes it for the whole note, whether or not sync is built (section 5).
 
 ### Decisions for Arjun
 
@@ -117,7 +117,7 @@ Checked state can never conflict: it has two values, so if both sides moved away
 
 Each write is a read-change-write of one line under that file's lock. It first checks that the fields still match what step 1 read; if not, the id is queued again. The two locks are never held together, so they can't deadlock.
 
-Note writes need a new `workspace.updateFile(path, fn)` that shares `writeFile`'s lock, atomic rename and version-history commit.
+Note writes use `updateTextFile(path, fn)`, which step 1 adds: it reads, changes and writes under the lock `writeFile` takes. Sync must also schedule the version-history commit that `writeFile` does.
 
 ### Why it can't loop
 
@@ -168,13 +168,16 @@ The user completes a todo and it reopens a second later.
 
 **Fix, which ships first:**
 
-1. Keep the etag from each read and write, and pass it as `expectedEtag` on every note save.
-2. On a mismatch, re-read the note and merge tracked lines by id. Where disk differs from the editor's last saved copy and the user hasn't changed that field, apply disk's value to the open document as an edit outside undo history. Then save again with the new etag.
-3. If the user changed the same field, the user's value wins.
+1. Keep the file's text and etag from each read and write, and pass the etag as `expectedEtag` on every note save. Saves run one at a time.
+2. On a mismatch, re-read the note and do a three-way merge by line: the text the editor started from, the editor's text, and the file. Edits that only one side made are all kept, including two that meet at a line boundary, such as typing on the last line while an agent appends after it. Frontmatter is merged apart from the body.
+3. If both changed the same line, the user's version wins. A line the editor only re-spaced on save doesn't count as the user's edit.
+4. Save the result with the new etag, and put it into the open editor by replacing only the blocks that differ. The caret stays with its text, and undo skips the change.
 
-Everything outside tracked lines keeps today's rule: the editor wins. Merging whole notes is a separate project.
+This replaces the first draft, which merged only tracked checkboxes. That would have fixed nothing until sync existed.
 
-**Other writers with the same problem.** `inline_tasks.ts` reads a note, runs an agent, then writes back the old body with no lock. `version_history.ts` restores without a lock. The first needs to re-read before writing; both should use `updateFile`. Until then, a slow agent run can undo a checkbox change.
+For sync it means a checkbox completed in Todo reaches a note that is being edited, unless the user is editing that same line. Then the note's line wins whole, and the todo can reopen. If that matters in practice, step 3 can merge tracked lines field by field.
+
+**Other writers with the same problem.** `inline_tasks.ts` read a note, ran an agent, then wrote back the old body with no lock. It now finds the task again in the note as it is when the agent finishes; if the task was removed or reworded, the result is dropped. `version_history.ts` now restores under the lock, and first commits what it is about to replace.
 
 **Todo's side** already copes: edits go one item at a time, and refetches wait while edits are pending (`todo-view.tsx`).
 
@@ -216,7 +219,7 @@ The implementation should add a benchmark beside `note_index.bench.test.ts`: one
 
 ## 8. Build order
 
-1. **Safe note saves.** Etag on every save, merge on mismatch, and the two unlocked writers. Useful even if sync is never built, though the merge by id does nothing until step 3.
+1. **Safe note saves.** Etag on every save, whole-note merge on mismatch, and the two unlocked writers. Useful even if sync is never built.
 2. **Scanner and merge.** Pure functions in `packages/shared`, plus path encoding for `from:`.
 3. **Sync engine.** Does nothing until something is tracked.
 4. **Editor and Todo UI.** The hidden id, "Add to Todo", and the tracked mark, with screenshots and the 600px / 150% zoom check from the charter.
