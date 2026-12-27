@@ -16,6 +16,8 @@ export interface LiveNoteAgentResult {
     contentAfter: string | null;
     summary: string | null;
     error?: string;
+    /** Set when nothing ran because another run of this target was in flight. */
+    busy?: boolean;
 }
 
 const SUMMARY_LOG_LIMIT = 120;
@@ -94,7 +96,7 @@ export async function runLiveNoteAgent(
 ): Promise<LiveNoteAgentResult> {
     if (runningLiveNotes.has(filePath)) {
         log.log(`${filePath} — skip: already running`);
-        return { filePath, runId: null, action: 'no_update', contentBefore: null, contentAfter: null, summary: null, error: 'Already running' };
+        return { filePath, runId: null, action: 'no_update', contentBefore: null, contentAfter: null, summary: null, error: 'Already running', busy: true };
     }
     runningLiveNotes.add(filePath);
 

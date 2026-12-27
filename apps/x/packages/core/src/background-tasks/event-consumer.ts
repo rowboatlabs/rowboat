@@ -58,6 +58,6 @@ export const backgroundTaskEventConsumer: EventConsumer = {
 
     fireCandidate: async (event, slug) => {
         const result = await runBackgroundTask(slug, 'event', event.payload);
-        return { runId: result.runId, error: result.error };
+        return { runId: result.runId, error: result.error, busy: result.busy };
     },
 };

@@ -4,7 +4,7 @@ import { generateObjectSafe } from '../models/structured.js';
 import type { RowboatEvent } from '@x/shared/dist/events.js';
 import { captureLlmUsage } from '../analytics/usage.js';
 import { withUseCase, type UseCase } from '../analytics/use_case.js';
-import type { EventConsumerTarget } from './consumer.js';
+import { RoutingError, type EventConsumerTarget } from './consumer.js';
 
 const log = new PrefixLogger('Events:Routing');
 
@@ -68,7 +68,8 @@ ${list}`;
 
 /**
  * Run Pass-1 routing for one consumer. Returns the subset of `targets` whose
- * ids the classifier flagged as relevant. Batched in groups of 20.
+ * ids the classifier flagged as relevant. Batched in groups of 20. Throws a
+ * `RoutingError` carrying the partial result if any batch failed.
  */
 export async function routeBatch(
     event: RowboatEvent,
@@ -85,6 +86,7 @@ export async function routeBatch(
     const { model, modelId, providerName } = await opts.resolveModel();
     const systemPrompt = buildSystemPrompt(opts);
     const matched = new Set<string>();
+    let failure: string | undefined;
 
     for (let i = 0; i < targets.length; i += BATCH_SIZE) {
         const batch = targets.slice(i, i + BATCH_SIZE);
@@ -107,11 +109,13 @@ export async function routeBatch(
                 matched.add(id);
             }
         } catch (err) {
-            log.log(`event:${event.id} — Pass1 batch ${Math.floor(i / BATCH_SIZE)} failed: ${err instanceof Error ? err.message : String(err)}`);
+            failure = err instanceof Error ? err.message : String(err);
+            log.log(`event:${event.id} — Pass1 batch ${Math.floor(i / BATCH_SIZE)} failed: ${failure}`);
         }
     }
 
     const candidateIds = targets.filter(t => matched.has(t.id)).map(t => t.id);
     log.log(`event:${event.id} — Pass1 → ${candidateIds.length} candidate${candidateIds.length === 1 ? '' : 's'}${candidateIds.length > 0 ? `: ${candidateIds.join(', ')}` : ''}`);
+    if (failure !== undefined) throw new RoutingError(failure, candidateIds);
     return candidateIds;
 }

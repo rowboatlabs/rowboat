@@ -75,6 +75,6 @@ export const liveNoteEventConsumer: EventConsumer = {
 
     fireCandidate: async (event, filePath) => {
         const result = await runLiveNoteAgent(filePath, 'event', event.payload);
-        return { runId: result.runId, error: result.error };
+        return { runId: result.runId, error: result.error, busy: result.busy };
     },
 };

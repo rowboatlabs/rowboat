@@ -14,6 +14,8 @@ export interface BackgroundTaskAgentResult {
     runId: string | null;
     summary: string | null;
     error?: string;
+    /** Set when nothing ran because another run of this target was in flight. */
+    busy?: boolean;
 }
 
 const SUMMARY_LOG_LIMIT = 120;
@@ -113,7 +115,7 @@ export async function runBackgroundTask(
 ): Promise<BackgroundTaskAgentResult> {
     if (runningTasks.has(slug)) {
         log.log(`${slug} — skip: already running`);
-        return { slug, runId: null, summary: null, error: 'Already running' };
+        return { slug, runId: null, summary: null, error: 'Already running', busy: true };
     }
     runningTasks.add(slug);
 
