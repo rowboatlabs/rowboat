@@ -39,14 +39,48 @@ export async function saveNote(path: string, data: string, base: NoteOnDisk): Pr
 }
 
 /**
+ * The note a recording writes to. `startedAt` is the ISO time its frontmatter
+ * was created with, which tells it from every other note wherever it goes.
+ */
+export type RecordedNote = { path: string; startedAt: string }
+
+const startedAtIn = (data: string, startedAt: string) => /^---\n[\s\S]*?\n---/.exec(data)?.[0].includes(startedAt)
+
+/**
+ * Point `note` at its file if that was renamed or moved, and say whether there
+ * is one. It is looked up on disk (2026-12-27, recordings follow their note)
+ * because no event tells of a rename: the watcher sees one path go and another
+ * come, for a rename in the app, in Finder, by an agent or of a folder above.
+ * A rename keeps the file's mtime, so only notes written since the recording
+ * began are read.
+ */
+export async function followNote(note: RecordedNote): Promise<boolean> {
+  if ((await window.ipc.invoke('workspace:exists', { path: note.path })).exists) return true
+  const files = await window.ipc.invoke('workspace:readdir', {
+    path: 'knowledge', opts: { recursive: true, includeStats: true, allowedExtensions: ['.md'] },
+  })
+  const since = Date.parse(note.startedAt) - 1000 // Some disks round the mtime down.
+  for (const file of files) {
+    if (file.kind !== 'file' || !file.stat || file.stat.mtimeMs < since) continue
+    // It may be gone again since the listing.
+    const disk = await window.ipc.invoke('workspace:readFile', { path: file.path, encoding: 'utf8' }).catch(() => null)
+    if (!disk || !startedAtIn(disk.data, note.startedAt)) continue
+    note.path = file.path
+    return true
+  }
+  return false
+}
+
+/**
  * Change a note that something other than its editor writes to, such as a
- * recording. `change` gets the file as it is now (null if it is gone) and is
+ * recording, wherever the note is now. `change` gets the file as it is now (null if it is gone) and is
  * asked again if someone else writes first, so it must only touch its own part.
  * It returns null to leave the file alone.
  */
-export async function updateNote(path: string, change: (current: string | null) => string | null): Promise<void> {
+export async function updateNote(note: RecordedNote, change: (current: string | null) => string | null): Promise<void> {
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
-    const { exists } = await window.ipc.invoke('workspace:exists', { path })
+    const exists = await followNote(note)
+    const { path } = note
     const disk = exists ? await window.ipc.invoke('workspace:readFile', { path, encoding: 'utf8' }) : null
     const data = change(disk?.data ?? null)
     if (data === null || data === disk?.data) return

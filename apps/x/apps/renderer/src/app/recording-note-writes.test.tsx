@@ -16,13 +16,15 @@ import { useMeetingRecording } from './use-meeting-recording'
 // A recording writes to its note while the user takes notes in it (2026-12-27,
 // safe note saves). The disk below keeps the etag promise core's writeFile makes.
 
-let disk: Map<string, { data: string; rev: number }>
+let disk: Map<string, { data: string; rev: number; mtimeMs: number }>
 let rev = 0
 /** Runs once, just before the next write reaches the disk. */
 let beforeWrite: (() => void) | null
 let summarize: () => Promise<{ notes: string }>
 
-const put = (path: string, data: string) => { disk.set(path, { data, rev: ++rev }) }
+const put = (path: string, data: string) => { disk.set(path, { data, rev: ++rev, mtimeMs: Date.now() }) }
+/** A rename, a move, or a folder's rename, from the app or from outside it. The file keeps its mtime. */
+const rename = (from: string, to: string) => { disk.set(to, disk.get(from)!); disk.delete(from) }
 const text = (path: string) => disk.get(path)!.data
 const etag = (path: string) => `${disk.get(path)!.rev}`
 /** What an editor save does: the user's words go into the file. */
@@ -37,6 +39,8 @@ const invoke = vi.fn(async (channel: string, args: { path: string; data: string;
       if (args.path === 'config/deepgram.json') return { data: '{"apiKey":"k"}', etag: '0' }
       if (!disk.has(args.path)) throw new Error('ENOENT: no such file or directory')
       return { data: text(args.path), etag: etag(args.path) }
+    case 'workspace:readdir': return [...disk].filter(([path]) => path.startsWith(`${args.path}/`))
+      .map(([path, { mtimeMs }]) => ({ path, name: path.split('/').pop(), kind: 'file', stat: { size: 1, mtimeMs } }))
     case 'workspace:exists': return { exists: disk.has(args.path) }
     case 'workspace:writeFile': {
       if (args.opts?.encoding === 'base64') return {}
@@ -81,6 +85,7 @@ beforeEach(() => {
   beforeWrite = null
   summarize = async () => ({ notes: '## Notes\n\n### Decisions\n\nSign on Friday.' })
   invoke.mockClear()
+  shown.mockClear()
   ;(globalThis as { ipc?: unknown }).ipc = { invoke, on: () => () => {}, send: () => {} }
   vi.stubGlobal('WebSocket', FakeSocket)
   vi.stubGlobal('MediaRecorder', FakeRecorder)
@@ -102,10 +107,12 @@ const say = (transcript: string, is_final = true) => act(() => {
 })
 const TRANSCRIPT_WRITE = 1200
 
+const shown = vi.fn(async (path: string) => { void path })
+
 async function record() {
   const view = renderHook(() => {
     const meetingTranscription = useMeetingTranscription()
-    return { ...useMeetingRecording({ meetingTranscription, handleVoiceNoteCreated: async () => {} }), state: meetingTranscription.state }
+    return { ...useMeetingRecording({ meetingTranscription, handleVoiceNoteCreated: shown }), state: meetingTranscription.state }
   })
   await act(() => view.result.current.handleToggleMeeting())
   await waitFor(() => expect(view.result.current.state).toBe('recording'))
@@ -156,6 +163,45 @@ describe('a meeting note while the meeting is recorded', () => {
     await pause(20)
     expect(text(path)).toContain('one two')
   })
+
+  it('follows the note when it is renamed, and moved again as the notes are generated', async () => {
+    const { path, stop } = await record()
+    // Another note changed during the meeting, and a copy of its date in a note's text.
+    put('knowledge/Notes/Plan.md', `---\ntype: note\n---\n${text(path).match(/^date:.*$/m)![0]}`)
+    const other = text('knowledge/Notes/Plan.md')
+    say('Hello')
+    await pause(TRANSCRIPT_WRITE)
+    rename(path, 'knowledge/Meetings/Lease call.md')
+    say('everyone')
+    await pause(TRANSCRIPT_WRITE)
+    expect([...disk.keys()].sort()).toEqual(['knowledge/Meetings/Lease call.md', 'knowledge/Notes/Plan.md'])
+    expect(text('knowledge/Meetings/Lease call.md')).toContain('Hello everyone')
+
+    const finish = summarize
+    summarize = async () => { rename('knowledge/Meetings/Lease call.md', 'knowledge/Home/Lease call.md'); return finish() }
+    await stop()
+    expect([...disk.keys()].sort()).toEqual(['knowledge/Home/Lease call.md', 'knowledge/Notes/Plan.md'])
+    expect(text('knowledge/Home/Lease call.md')).toContain('Sign on Friday.')
+    expect(text('knowledge/Notes/Plan.md')).toBe(other)
+    expect(shown).toHaveBeenLastCalledWith('knowledge/Home/Lease call.md')
+  })
+
+  it('follows the note when it is renamed just as the transcript is written', async () => {
+    const { path } = await record()
+    say('Hello')
+    beforeWrite = () => rename(path, 'knowledge/Lease call.md')
+    await pause(TRANSCRIPT_WRITE)
+    expect([...disk.keys()]).toEqual(['knowledge/Lease call.md'])
+    expect(text('knowledge/Lease call.md')).toContain('Hello')
+  })
+
+  it('keeps the transcript when the note is deleted', async () => {
+    const { path } = await record()
+    disk.delete(path)
+    say('Hello')
+    await pause(TRANSCRIPT_WRITE)
+    expect(text(path)).toContain('Hello')
+  })
 })
 
 describe('a voice note while it is recorded and transcribed', () => {
@@ -165,13 +211,13 @@ describe('a voice note while it is recorded and transcribed', () => {
       const transcript = await new Promise<string | null>((r) => { transcribed = r })
       return { ok: transcript !== null, json: async () => ({ results: { channels: [{ alternatives: [{ transcript }] }] } }) }
     })
-    render(<TooltipProvider><VoiceNoteButton /></TooltipProvider>)
+    render(<TooltipProvider><VoiceNoteButton onNoteCreated={shown} /></TooltipProvider>)
     fireEvent.click(await screen.findByLabelText('New voice note'))
     const stop = await screen.findByLabelText('Stop recording')
     const path = [...disk.keys()][0]
     return {
       path,
-      stop: async () => { fireEvent.click(stop); await waitFor(() => expect(text(path)).not.toContain('Recording in progress')); await pause(20) },
+      stop: async () => { fireEvent.click(stop); await waitFor(() => expect([...disk.values()].some((f) => f.data.includes('Recording in progress'))).toBe(false)); await pause(20) },
       transcribe: async (transcript: string | null) => { transcribed(transcript); await pause(20) },
     }
   }
@@ -195,5 +241,17 @@ describe('a voice note while it is recorded and transcribed', () => {
     await stop()
     await transcribe('Call Sam.')
     expect(text(path)).toMatch(/My own words\.\n\nCall Sam\.\n$/)
+  })
+
+  it('follows the note when it is renamed while recording and while transcribing', async () => {
+    const { path, stop, transcribe } = await memo()
+    rename(path, 'knowledge/Voice Memos/Parking.md')
+    await stop()
+    expect(text('knowledge/Voice Memos/Parking.md')).toContain('*Transcribing...*')
+    rename('knowledge/Voice Memos/Parking.md', 'knowledge/Home/Parking.md')
+    await transcribe('Call Sam.')
+    expect([...disk.keys()]).toEqual(['knowledge/Home/Parking.md'])
+    expect(text('knowledge/Home/Parking.md')).toContain('## Transcript\n\nCall Sam.\n')
+    expect(shown).toHaveBeenLastCalledWith('knowledge/Home/Parking.md')
   })
 })
