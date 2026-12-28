@@ -389,7 +389,9 @@ export function MentionMenu({ anchor, candidates, index, onPick }: {
                     )}
                     <span className="min-w-0 flex-1">
                         {c.group ? (
-                            <span style={roleMentionStyle(c.group.role)} className="inline-block max-w-full truncate rounded-sm bg-[var(--stream-mention-wash)] px-1 text-sm font-medium text-[var(--stream-link)]">
+                            // 2026-12-28: drawn as the composer's own mention chip (.composer-mention), so the
+                            // message colours stay in the message styles (theme.test.ts).
+                            <span style={roleMentionStyle(c.group.role)} className="composer-mention inline-block max-w-full truncate px-1 text-sm">
                                 @{c.label}
                             </span>
                         ) : <span className="block truncate text-sm font-medium">{c.label}</span>}
