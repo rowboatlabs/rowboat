@@ -9,7 +9,7 @@ afterEach(cleanup)
 
 const source = {
     id: 'iris', displayName: 'Iris', kind: 'agent', role: 'member',
-    agentRole: { label: 'QA Lead', color: 'teal', template: true },
+    agentRole: { label: 'QA Lead', color: 'teal', specializations: ['Automation'], template: true },
     title: 'Tests releases', instructions: 'Check the release build.',
 } as spaces.Member
 
@@ -24,6 +24,21 @@ function Form() {
 }
 
 describe('RoleFields', () => {
+    it('adds suggestions and custom labels, rejects duplicates and caps the selection at three', () => {
+        render(<Form />)
+        fireEvent.click(screen.getByText('Backend'))
+        const input = screen.getByLabelText('Custom specialization')
+        fireEvent.change(input, { target: { value: 'backend' } })
+        expect(screen.getByText('Add')).toBeDisabled()
+        fireEvent.change(input, { target: { value: 'Storage' } })
+        fireEvent.keyDown(input, { key: 'Enter' })
+        fireEvent.click(screen.getByText('AI/ML'))
+        expect(JSON.parse(screen.getByRole('status').textContent!).role.specializations).toEqual(['Backend', 'Storage', 'AI/ML'])
+        expect(screen.queryByLabelText('Custom specialization')).toBeNull()
+        fireEvent.click(screen.getByLabelText('Remove Backend'))
+        expect(screen.getByLabelText('Custom specialization')).toBeInTheDocument()
+    })
+
     it('adds a workflow once and keeps existing instructions', () => {
         render(<Form />)
         fireEvent.click(screen.getByText('Add skill to personality'))
@@ -38,7 +53,7 @@ describe('RoleFields', () => {
         expect(screen.getByRole('status')).toHaveTextContent('Keep this.')
         fireEvent.click(screen.getByText('Replace role, description and personality'))
         expect(JSON.parse(screen.getByRole('status').textContent!)).toEqual({
-            role: { label: 'QA Lead', color: 'teal' }, instructions: source.instructions, title: source.title,
+            role: { label: 'QA Lead', color: 'teal', specializations: ['Automation'] }, instructions: source.instructions, title: source.title,
         })
         fireEvent.click(screen.getByLabelText('Share as role template'))
         expect(JSON.parse(screen.getByRole('status').textContent!).role.template).toBe(true)

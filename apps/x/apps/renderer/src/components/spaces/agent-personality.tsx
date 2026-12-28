@@ -1,3 +1,4 @@
+import { sameAgentRole } from '@x/shared/dist/spaces.js'
 import { useState } from 'react'
 import { Sparkles } from 'lucide-react'
 import type { spaces } from '@x/shared'
@@ -13,10 +14,6 @@ import { Spinner } from '@/components/kit/page'
 import { RoleFields } from '@/components/spaces/agent-role-fields'
 import { useAgentRole } from '@/hooks/use-agent-role'
 import { RoleLabel } from '@/components/spaces/role-label'
-
-function sameRole(a: spaces.AgentRole | undefined, b: spaces.AgentRole | undefined): boolean {
-    return a?.preset === b?.preset && a?.label === b?.label && a?.color === b?.color && a?.template === b?.template
-}
 
 // An agent's description and personality (Harbor spec §4 Agent members,
 // 2026-10-29). Both optional, both set by its owner, both readable by every
@@ -119,6 +116,16 @@ export function PersonalityFields({ name, kind, title, onTitle, instructions, on
     )
 }
 
+// 2026-12-28, specialization rollout. Older Harbor versions accept profile
+// writes but strip unfamiliar role fields from the response.
+function checkSpecializations(requested?: spaces.AgentRole, saved?: spaces.AgentRole) {
+    if (requested?.specializations?.length && !saved?.specializations?.length) {
+        toast.error('Specializations weren’t saved. Update Harbor and try again.')
+        return false
+    }
+    return true
+}
+
 /** Save a new agent's description and personality, when the form had any. A failure doesn't undo the agent. */
 export async function saveAgentProfile(orgId: string, agentId: string, profile: { title: string; instructions: string; agentRole?: spaces.AgentRole }): Promise<void> {
     const title = profile.title.trim()
@@ -134,6 +141,7 @@ export async function saveAgentProfile(orgId: string, agentId: string, profile: 
             ...(profile.agentRole ? { agentRole: profile.agentRole } : {}),
         })
         applyProfileUpdate(orgId, agent)
+        checkSpecializations(profile.agentRole, agent.agentRole)
     } catch (err) {
         toast.error(err instanceof Error ? `Added, but its personality wasn’t saved: ${err.message}` : 'Added, but its personality wasn’t saved')
     }
@@ -146,7 +154,7 @@ export function PersonalitySection({ orgId, agent, canEdit, onSaved, roster }: {
     const [busy, setBusy] = useState(false)
     // Its role label (2026-12-25, agent roles): changed here, it shows everywhere at once.
     const role = useAgentRole(agent.agentRole)
-    const roleChanged = !sameRole(role.role, agent.agentRole)
+    const roleChanged = !sameAgentRole(role.role, agent.agentRole)
     const dirty = title.trim() !== (agent.title ?? '') || instructions.trim() !== (agent.instructions ?? '') || roleChanged
     // A preset picked here offers its text, and never replaces what is written without asking.
     const offersTemplate = role.preset && (title.trim() !== role.preset.title || instructions.trim() !== role.preset.instructions)
@@ -176,8 +184,10 @@ export function PersonalitySection({ orgId, agent, canEdit, onSaved, roster }: {
             applyProfileUpdate(orgId, updated)
             setTitle(updated.title ?? '')
             setInstructions(updated.instructions ?? '')
-            role.reset(updated.agentRole)
-            toast.success('Saved. It applies from the next mention.', { duration: 2000 })
+            if (checkSpecializations(role.role, updated.agentRole)) {
+                role.reset(updated.agentRole)
+                toast.success('Saved. It applies from the next mention.', { duration: 2000 })
+            }
             await onSaved?.()
         } catch (err) {
             toast.error(err instanceof Error ? err.message : 'Couldn’t save')

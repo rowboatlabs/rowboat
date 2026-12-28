@@ -50,19 +50,27 @@ export function RoleLabel({ role, description, className }: { role: spaces.Agent
     const preset = role.preset && agentRolePreset(role.preset)
     const workflow = role.preset && capabilities[role.preset]
     return (
-        <HoverCard openDelay={300}>
-            <HoverCardTrigger asChild>
-                <Badge data-role-color={role.color} variant={`role-${role.color}`} size="md" className={cn('max-w-40 self-center truncate', className)}>
-                    <RoleIcon preset={role.preset} />{role.label}
+        <>
+            <HoverCard openDelay={300}>
+                <HoverCardTrigger asChild>
+                    <Badge data-role-color={role.color} variant={`role-${role.color}`} size="md" className={cn('max-w-40 self-center truncate', className)}>
+                        <RoleIcon preset={role.preset} />{role.label}
+                    </Badge>
+                </HoverCardTrigger>
+                <HoverCardContent className="space-y-2 text-sm">
+                    <p className="flex items-center gap-2 font-medium"><RoleIcon preset={role.preset} />{role.label}</p>
+                    <p className="break-words text-muted-foreground">{description || preset?.title || 'Custom agent role'}</p>
+                    {!!role.specializations?.length && <p className="break-words">{role.specializations.join(' · ')}</p>}
+                    {workflow && <p>Suggested tools · {workflow[0]}</p>}
+                    <p className="text-xs text-muted-foreground">Select @{role.label} from the mention menu to choose an agent with this role.</p>
+                </HoverCardContent>
+            </HoverCard>
+            {role.specializations?.map(label => (
+                <Badge key={label} variant={`role-${role.color}`} size="sm" style={{ backgroundColor: `color-mix(in oklab, var(--role-${role.color}) 9%, var(--background))` }} title={label} className="max-w-32 shrink self-center overflow-hidden">
+                    <span className="truncate">{label}</span>
                 </Badge>
-            </HoverCardTrigger>
-            <HoverCardContent className="space-y-2 text-sm">
-                <p className="flex items-center gap-2 font-medium"><RoleIcon preset={role.preset} />{role.label}</p>
-                <p className="break-words text-muted-foreground">{description || preset?.title || 'Custom agent role'}</p>
-                {workflow && <p>Suggested tools · {workflow[0]}</p>}
-                <p className="text-xs text-muted-foreground">Select @{role.label} from the mention menu to choose an agent with this role.</p>
-            </HoverCardContent>
-        </HoverCard>
+            ))}
+        </>
     )
 }
 

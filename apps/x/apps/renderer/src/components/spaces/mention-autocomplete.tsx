@@ -29,12 +29,20 @@ import { isConnectionMember, MANAGER_HANDLE, queriesManager } from '@x/shared/di
 // sources): the whole org's people, its shared spaces, and the files of
 // every shared space the reader is in — this space's ranking first.
 
+interface RoleGroup {
+    key: string
+    label: string
+    role: spaces.AgentRole
+    members: spaces.Member[]
+    specialization: boolean
+}
+
 export interface MentionCandidate {
     id: string
     label: string
     hint?: string
     choosingRole?: string
-    group?: { role: spaces.AgentRole; members: spaces.Member[] }
+    group?: RoleGroup
     isAgent?: boolean
     isBroadcast?: boolean
     /** A space suggestion — picking it inserts a `#Name` reference (a space mention node). */
@@ -111,7 +119,7 @@ export function useMentionAutocomplete(editor: Editor | null) {
     // A local agent whose owner's computer isn't running it says so (2026-10-28): the mention waits until it is.
     const online = useAgentsOnline(orgId)
     // Its role leads (2026-12-25, agent roles): what it does tells agents with like names apart.
-    const agentHint = (m: spaces.Member) => `${m.agentRole ? `${m.agentRole.label} · ` : ''}${agentLabel(m.agentKind, m.agentConnection)}${m.personal ? ' · personal' : ''}${isAgentOffline(m, online) ? ' · offline' : ''}`
+    const agentHint = (m: spaces.Member) => `${m.agentRole ? `${[m.agentRole.label, ...(m.agentRole.specializations ?? [])].join(' · ')} · ` : ''}${agentLabel(m.agentKind, m.agentConnection)}${m.personal ? ' · personal' : ''}${isAgentOffline(m, online) ? ' · offline' : ''}`
     const candidates = useMemo<MentionCandidate[]>(() => {
         if (!match) return []
         const q = match.query
@@ -145,13 +153,21 @@ export function useMentionAutocomplete(editor: Editor | null) {
         if (managerFirst && manager) people.push(memberRow(manager))
         // 2026-12-28, single-recipient role mentions. Recompute eligibility
         // while the picker is open so a departed agent cannot be selected.
-        const groups = new Map<string, { role: spaces.AgentRole; members: spaces.Member[] }>()
+        const groups = new Map<string, RoleGroup>()
+        const include = (member: spaces.Member, role: spaces.AgentRole, label: string, specialization = false) => {
+            const key = (specialization ? 'specialization:' : '') + label.toLowerCase()
+            const group = groups.get(key) ?? { key, label, role, members: [], specialization }
+            group.members.push(member)
+            groups.set(key, group)
+        }
         for (const m of spaceMembers) {
             if (!m.agentRole || m.kind !== 'agent' || !pickable(m)) continue
-            const key = m.agentRole.label.toLowerCase()
-            const group = groups.get(key) ?? { role: m.agentRole, members: [] }
-            group.members.push(m)
-            groups.set(key, group)
+            const role = m.agentRole
+            include(m, role, role.label)
+            for (const label of role.specializations ?? []) {
+                include(m, role, label, true)
+                if (q.includes('/')) include(m, role, `${role.label}/${label}`, true)
+            }
         }
         const selected = rolePicker && groups.get(rolePicker.key)
         if (selected) {
@@ -159,13 +175,13 @@ export function useMentionAutocomplete(editor: Editor | null) {
             return selected.members.map(m => {
                 const row = memberRow(m)
                 if (m.id === recent) row.hint = `Recently used · ${row.hint}`
-                return { ...row, choosingRole: selected.role.label }
+                return { ...row, choosingRole: selected.label }
             }).sort((a, b) => Number(b.id === recent) - Number(a.id === recent))
         }
         const roles = Array.from(groups, ([key, group]) => ({
-            rank: matchRank(key, q),
-            row: { id: 'role:' + key, label: group.role.label, group,
-                hint: group.members.length > 1 ? `Choose one of ${group.members.length} agents ›` : `Role · ${group.members[0]?.displayName}` },
+            rank: matchRank(group.label.replace(/\s+/g, '-'), q),
+            row: { id: 'role:' + key, label: group.label, group,
+                hint: group.members.length > 1 ? `Choose one of ${group.members.length} agents ›` : `${group.specialization ? 'Specialization' : 'Role'} · ${group.members[0]?.displayName}` },
         }))
         const localRows = spaceMembers
             .filter(m => pickable(m) && !(managerFirst && m.id === manager?.id))
@@ -232,10 +248,10 @@ export function useMentionAutocomplete(editor: Editor | null) {
     // never re-parsed as markdown.
     const pick = (c: MentionCandidate) => {
         if (!match || !editor) return
-        const recipientRole = c.group?.role.label.toLowerCase() ?? (c.choosingRole && rolePicker?.key)
+        const recipientRole = c.group?.key ?? (c.choosingRole && rolePicker?.key)
         if (c.group) {
             if (c.group.members.length > 1) {
-                const key = c.group.role.label.toLowerCase()
+                const key = c.group.key
                 let recent = null
                 try {
                     if (selfMemberId) recent = window.localStorage.getItem(recentKey(key))

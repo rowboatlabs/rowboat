@@ -34,9 +34,9 @@ const here = [
     { id: 'me', displayName: 'Gagan', role: 'member', kind: 'human' },
     { id: 'harsh', displayName: 'Harsh', role: 'member', kind: 'human' },
     agent('mine', "Gagan's Claude Code", 'me', true),
-    agent('theirs', "Harsh's Claude Code", 'harsh', true),
-    agent('shared', 'Claude Scout', 'harsh'),
-    { ...agent('iris', 'Iris', 'me'), agentRole: { label: 'QA Lead', color: 'teal' } },
+    { ...agent('theirs', "Harsh's Claude Code", 'harsh', true), agentRole: { label: 'Engineering', color: 'blue', specializations: ['Backend'] } },
+    { ...agent('shared', 'Claude Scout', 'harsh'), agentRole: { label: 'Engineering', color: 'blue', specializations: ['Backend', 'Full Stack'] } },
+    { ...agent('iris', 'Iris', 'me'), agentRole: { label: 'QA Lead', color: 'teal', specializations: ['Backend'] } },
 ]
 const org = [...here, agent('elsewhere', "Ada's Claude Code", 'ada', true)]
 const invoke = vi.fn(async (channel: string) => {
@@ -98,4 +98,22 @@ it('inserts the only matching agent immediately', async () => {
     act(() => result.current.pick(result.current.candidates[0]!))
     expect(editor.state.doc.firstChild?.child(1).attrs.id).toBe('iris')
     expect(result.current.show).toBe(false)
+})
+
+it('offers a specialization across roles or scoped to a single role', async () => {
+    const { result } = renderHook(() => useMentionAutocomplete(editor), { wrapper })
+    act(() => { editor.chain().focus('end').insertContent('@backend').run() })
+    await waitFor(() => expect(result.current.candidates[0]?.label).toBe('Backend'))
+    act(() => result.current.pick(result.current.candidates[0]!))
+    expect(result.current.candidates.map(c => c.id).sort()).toEqual(['iris', 'shared'])
+    act(() => { editor.commands.clearContent(); editor.chain().focus('end').insertContent('@engineering/back').run() })
+    await waitFor(() => expect(result.current.candidates[0]?.label).toBe('Engineering/Backend'))
+    act(() => result.current.pick(result.current.candidates[0]!))
+    expect(editor.state.doc.firstChild?.firstChild?.attrs.id).toBe('shared')
+})
+
+it('matches a multiword specialization with a hyphen', async () => {
+    const { result } = renderHook(() => useMentionAutocomplete(editor), { wrapper })
+    act(() => { editor.chain().focus('end').insertContent('@full-stack').run() })
+    await waitFor(() => expect(result.current.candidates[0]?.label).toBe('Full Stack'))
 })

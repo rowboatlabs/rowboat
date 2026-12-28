@@ -19,7 +19,7 @@ export type { Task, TaskStatus, TaskRef, TaskOutput, TaskRefInfo, NewTask, TaskP
 export { reportsTo, directReports, rootPositions, teamHeadedBy, positionsAbove, teamOf, positionsInTeam, teamsUnder, summarizeChartOps, describeChartOps, chartTemplate, CHART_TEMPLATES, CHART_OPS_MAX } from '@rowboat/spaces-protocol';
 export type { Chart, Position, PositionId, Team, TeamId, ChartOp, ChartRef, ManualSpec, ChartProposal, ChartTemplateId, ChartTemplateInfo } from '@rowboat/spaces-protocol';
 // Agent roles (2026-12-25): the presets the Add flow offers and the label beside an agent's name.
-export { AGENT_ROLES, AGENT_ROLE_IDS, AGENT_ROLE_LABEL_MAX, ROLE_COLORS, CUSTOM_ROLE_COLOR, agentRolePreset, presetRole } from '@rowboat/spaces-protocol';
+export { SPECIALIZATION_LIMIT, sameAgentRole, AGENT_ROLES, AGENT_ROLE_IDS, AGENT_ROLE_LABEL_MAX, ROLE_COLORS, CUSTOM_ROLE_COLOR, agentRolePreset, presetRole } from '@rowboat/spaces-protocol';
 export type { AgentRole, AgentRoleId, AgentRolePreset, RoleColor } from '@rowboat/spaces-protocol';
 // Autonomous spaces (harbor spec §5 Autonomous spaces, 2026-12-02, "autonomous channels").
 export { CHARTER_PATH, CHARTER_MAX } from '@rowboat/spaces-protocol';

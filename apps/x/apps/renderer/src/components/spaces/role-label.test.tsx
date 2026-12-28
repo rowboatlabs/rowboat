@@ -16,6 +16,14 @@ describe('RoleLabel', () => {
         expect(container).toBeEmptyDOMElement()
     })
 
+    it('shows each specialization beside its parent role', () => {
+        render(<RoleLabel role={{ label: 'DevOps', color: 'orange', specializations: ['Infrastructure', 'SRE'] }} />)
+        for (const label of ['Infrastructure', 'SRE']) {
+            expect(screen.getByTitle(label)).toHaveTextContent(label)
+            expect(screen.getByTitle(label)).toHaveClass('text-role-orange-ink')
+        }
+    })
+
     it('leads an agent’s badges, before its kind; a person gets neither', () => {
         const { container, rerender } = render(<MemberKindBadge member={{ kind: 'agent', agentKind: 'hermes', agentConnection: 'plugin', agentRole: { label: 'Meme Lord', color: 'red' } }} />)
         const labels = Array.from(container.querySelectorAll('span')).map((s) => s.textContent)

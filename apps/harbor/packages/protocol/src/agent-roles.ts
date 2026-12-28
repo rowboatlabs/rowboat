@@ -35,6 +35,10 @@ export type RoleColor = z.infer<typeof RoleColor>;
 export const CUSTOM_ROLE_COLOR: RoleColor = 'red';
 
 export const AGENT_ROLE_LABEL_MAX = 24;
+export const SPECIALIZATION_LIMIT = 3;
+const specializations = z.array(z.string().trim().min(1).max(AGENT_ROLE_LABEL_MAX).regex(/^[^\r\n\t]+$/))
+  .max(SPECIALIZATION_LIMIT)
+  .refine(labels => new Set(labels.map(label => label.toLowerCase())).size === labels.length, 'Duplicate specialization');
 
 /**
  * An agent's role as it is stored and shown: the label beside its name and its
@@ -45,10 +49,16 @@ export const AGENT_ROLE_LABEL_MAX = 24;
 export const AgentRole = z.object({
   preset: AgentRoleId.optional(),
   template: z.literal(true).optional(),
+  specializations: specializations.optional(),
   label: z.string().trim().min(1).max(AGENT_ROLE_LABEL_MAX),
   color: RoleColor,
 });
 export type AgentRole = z.infer<typeof AgentRole>;
+
+export function sameAgentRole(a?: AgentRole, b?: AgentRole): boolean {
+  return a?.preset === b?.preset && a?.label === b?.label && a?.color === b?.color && a?.template === b?.template
+    && JSON.stringify(a?.specializations ?? []) === JSON.stringify(b?.specializations ?? []);
+}
 
 export interface AgentRolePreset {
   id: AgentRoleId;

@@ -1,3 +1,4 @@
+import { SpecializationFields } from './specialization-fields'
 import { useState, type ReactNode } from 'react'
 import { Plus } from 'lucide-react'
 import type { spaces } from '@x/shared'
@@ -111,7 +112,7 @@ export function RoleFields({ state, name, onChange, onPick, profile }: {
                             <p>{source.title || 'No description'}</p>
                             <p className="max-h-32 overflow-auto whitespace-pre-wrap break-words">{source.instructions || 'No personality'}</p>
                             <Button size="sm" variant="outline" onClick={() => {
-                                state.reset({ label: source.agentRole!.label, color: source.agentRole!.color })
+                                state.reset({ label: source.agentRole!.label, color: source.agentRole!.color, specializations: source.agentRole!.specializations })
                                 profile.setTitle(source.title ?? '')
                                 profile.setInstructions(source.instructions ?? '')
                                 setSourceId('')
@@ -129,11 +130,12 @@ export function RoleFields({ state, name, onChange, onPick, profile }: {
                     <span className="text-xs text-muted-foreground">Shown next to its name on every message.</span>
                 </label>
             )}
+            {role && <SpecializationFields key={choice} role={role} onChange={state.setSpecializations} />}
             {choice && (
                 <div className="flex flex-col gap-1.5">
                     <span className="text-sm font-medium text-foreground">Label color</span>
                     <RoleColorSwatches value={color} onChange={setColor} />
-                    <Card variant="soft" size="sm" aria-label="Preview" className="mt-1 flex items-center gap-2 text-sm">
+                    <Card variant="soft" size="sm" aria-label="Preview" className="mt-1 flex flex-wrap items-center gap-2 text-sm">
                         <span className="font-bold">{name.trim() || 'Your agent'}</span>
                         {role ? <RoleLabel role={role} /> : <span className="text-xs text-muted-foreground">no label</span>}
                     </Card>

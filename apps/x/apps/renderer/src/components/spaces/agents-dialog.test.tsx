@@ -892,13 +892,17 @@ describe('AgentsDialog', () => {
             expect(screen.getByLabelText('Description')).toHaveValue('Answers users, files bugs with repro steps, follows up after a fix')
             expect(screen.getByRole('radio', { name: 'amber' })).toHaveAttribute('aria-checked', 'true')
             fireEvent.click(screen.getByRole('radio', { name: 'teal' }))
+            fireEvent.click(screen.getByRole('button', { name: 'Technical Support' }))
+            expect(within(screen.getByLabelText('Preview')).getByText('Technical Support')).toBeInTheDocument()
             expect(within(screen.getByLabelText('Preview')).getByText('Customer Support')).toHaveAttribute('data-role-color', 'teal')
             fireEvent.change(screen.getByLabelText('Agent name'), { target: { value: 'Scout' } })
             fireEvent.click(screen.getByRole('button', { name: 'Create agent' }))
             await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:createManagedAgent', { orgId: 'org-1', displayName: 'Scout', kind: 'hermes' }))
             await waitFor(() =>
-                expect(invoke).toHaveBeenCalledWith('spaces:setAgentProfile', expect.objectContaining({ agentId: 'new', title: 'Answers users, files bugs with repro steps, follows up after a fix', agentRole: { preset: 'support', label: 'Customer Support', color: 'teal' } })),
+                expect(invoke).toHaveBeenCalledWith('spaces:setAgentProfile', expect.objectContaining({ agentId: 'new', title: 'Answers users, files bugs with repro steps, follows up after a fix', agentRole: { preset: 'support', label: 'Customer Support', color: 'teal', specializations: ['Technical Support'] } })),
             )
+            // 2026-12-28, rollout. This fixture returns a legacy profile without the requested labels.
+            await waitFor(() => expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('Specializations weren’t saved')))
             expect(await screen.findByRole('heading', { name: 'Scout is getting ready' })).toBeInTheDocument()
             expect(screen.getByText('Setting up its machine…')).toBeInTheDocument()
             ready('new')
