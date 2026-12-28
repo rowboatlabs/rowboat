@@ -1,3 +1,4 @@
+import { roleMentionStyle } from './role-mention'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { LOCAL_RUNTIME } from '@/lib/feature-flags'
 import { createPortal } from 'react-dom'
@@ -7,6 +8,7 @@ import type { spaces } from '@x/shared'
 import { RowButton } from '@/components/kit/button'
 import { Card } from '@/components/kit/card'
 import { agentLabel } from '@/lib/agent-kinds'
+import { RoleIcon } from './role-label'
 import { MemberAvatar } from '@/components/spaces/atoms'
 import { caretContext, type CaretContext } from '@/components/spaces/composer-editor'
 import { LOCAL_AGENT_HANDLE } from '@/components/spaces/composer-mention'
@@ -31,6 +33,8 @@ export interface MentionCandidate {
     id: string
     label: string
     hint?: string
+    choosingRole?: string
+    group?: { role: spaces.AgentRole; members: spaces.Member[] }
     isAgent?: boolean
     isBroadcast?: boolean
     /** A space suggestion — picking it inserts a `#Name` reference (a space mention node). */
@@ -40,7 +44,7 @@ export interface MentionCandidate {
 }
 
 // "/" so typing into a folder ("@design/sc…") keeps the file query alive.
-export const MENTION_RE = /(^|[\s([{])@([\w./-]*)$/
+export const MENTION_RE = /(^|[\s([{])@([\p{L}\p{N}_./-]*)$/u
 
 /** The menu's row cap — ten fit the scroll box; a narrower query brings the rest up. */
 const MAX_ROWS = 10
@@ -51,6 +55,7 @@ export function useMentionAutocomplete(editor: Editor | null) {
     /** Where the caret sits (text-before-caret + doc position) — what the trigger matches against. */
     const [context, setContext] = useState<CaretContext | null>(null)
     const [open, setOpen] = useState(false)
+    const [rolePicker, setRolePicker] = useState<{ key: string; recent: string | null } | null>(null)
     const [index, setIndex] = useState(0)
 
     // The sources. Without refs (a host outside a space pane) every store
@@ -61,6 +66,9 @@ export function useMentionAutocomplete(editor: Editor | null) {
     const { orgs } = useSpacesOrgs()
     const org = orgs.find((o) => o.id === orgId)
     const selfMemberId = org?.memberId
+    // 2026-12-28, recent role recipients. Store only the last chosen id.
+    // The live space roster still determines who can be offered.
+    const recentKey = (key: string) => 'spaces:role-recipient:' + JSON.stringify([orgId, selfMemberId, spaceId, key])
     const sharedIds = useMemo(() => org?.spaces.map((s) => s.id) ?? NO_SPACE_IDS, [org])
     // Files: every shared space's, plus this one's when it is a DM (a DM's
     // own files open for its participants; other DMs' files open for nobody).
@@ -79,6 +87,7 @@ export function useMentionAutocomplete(editor: Editor | null) {
         if (!editor) return
         const onUpdate = ({ editor: ed }: { editor: Editor }) => {
             const ctx = caretContext(ed)
+            setRolePicker(null)
             setContext(ctx)
             setOpen(!!ctx && MENTION_RE.test(ctx.text))
         }
@@ -134,7 +143,34 @@ export function useMentionAutocomplete(editor: Editor | null) {
         }
         const managerFirst = manager !== undefined && queriesManager(q)
         if (managerFirst && manager) people.push(memberRow(manager))
-        people.push(...byRank(spaceMembers.filter((m) => pickable(m) && !(managerFirst && m.id === manager?.id)).map((m) => ({ row: memberRow(m), rank: rank(m) }))))
+        // 2026-12-28, single-recipient role mentions. Recompute eligibility
+        // while the picker is open so a departed agent cannot be selected.
+        const groups = new Map<string, { role: spaces.AgentRole; members: spaces.Member[] }>()
+        for (const m of spaceMembers) {
+            if (!m.agentRole || m.kind !== 'agent' || !pickable(m)) continue
+            const key = m.agentRole.label.toLowerCase()
+            const group = groups.get(key) ?? { role: m.agentRole, members: [] }
+            group.members.push(m)
+            groups.set(key, group)
+        }
+        const selected = rolePicker && groups.get(rolePicker.key)
+        if (selected) {
+            const recent = rolePicker?.recent
+            return selected.members.map(m => {
+                const row = memberRow(m)
+                if (m.id === recent) row.hint = `Recently used · ${row.hint}`
+                return { ...row, choosingRole: selected.role.label }
+            }).sort((a, b) => Number(b.id === recent) - Number(a.id === recent))
+        }
+        const roles = Array.from(groups, ([key, group]) => ({
+            rank: matchRank(key, q),
+            row: { id: 'role:' + key, label: group.role.label, group,
+                hint: group.members.length > 1 ? `Choose one of ${group.members.length} agents ›` : `Role · ${group.members[0]?.displayName}` },
+        }))
+        const localRows = spaceMembers
+            .filter(m => pickable(m) && !(managerFirst && m.id === manager?.id))
+            .map(m => ({ row: memberRow(m), rank: rank(m) }))
+        people.push(...byRank<MentionCandidate>([...localRows, ...roles]))
         people.push(...byRank(orgRoster.filter((m) => !inSpace.has(m.id) && pickable(m)).map((m) => {
             const hint = m.kind === 'agent' ? `${agentHint(m)} · not in this space` : 'not in this space'
             return { row: { id: m.id, label: m.displayName, hint }, rank: rank(m) }
@@ -175,12 +211,13 @@ export function useMentionAutocomplete(editor: Editor | null) {
         return [...[...people, ...spaceRows].slice(0, MAX_ROWS - fileQuota), ...files].slice(0, MAX_ROWS)
     // agentHint reads `online`; it changes with it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [match, spaceMembers, orgRoster, org, listings, spaceId, selfMemberId, online])
+    }, [rolePicker, match, spaceMembers, orgRoster, org, listings, spaceId, selfMemberId, online])
 
     // Reset the highlighted row whenever the query changes (adjust-on-change, not an effect).
     const query = match?.query ?? null
     const [lastQuery, setLastQuery] = useState<string | null>(null)
     if (query !== lastQuery) {
+        setRolePicker(null)
         setLastQuery(query)
         setIndex(0)
     }
@@ -195,6 +232,22 @@ export function useMentionAutocomplete(editor: Editor | null) {
     // never re-parsed as markdown.
     const pick = (c: MentionCandidate) => {
         if (!match || !editor) return
+        const recipientRole = c.group?.role.label.toLowerCase() ?? (c.choosingRole && rolePicker?.key)
+        if (c.group) {
+            if (c.group.members.length > 1) {
+                const key = c.group.role.label.toLowerCase()
+                let recent = null
+                try {
+                    if (selfMemberId) recent = window.localStorage.getItem(recentKey(key))
+                } catch { /* Storage may be disabled. */ }
+                setRolePicker({ key, recent })
+                setIndex(0)
+                return
+            }
+            const member = c.group.members[0]
+            if (!member) return
+            c = { id: member.id, label: member.displayName }
+        }
         const chain = editor.chain().focus().deleteRange({ from: match.from, to: match.to })
         if (c.file) {
             // Files come from the org listing, so refs are there whenever a file is.
@@ -209,7 +262,12 @@ export function useMentionAutocomplete(editor: Editor | null) {
         } else if (c.isAgent || c.isBroadcast) {
             chain.insertContent([{ type: 'mention', attrs: { kind: c.id, id: null, label: c.id } }, { type: 'text', text: ' ' }]).run()
         } else {
-            chain.insertContent([{ type: 'mention', attrs: { kind: 'member', id: c.id, label: c.label } }, { type: 'text', text: ' ' }]).run()
+            const inserted = chain.insertContent([{ type: 'mention', attrs: { kind: 'member', id: c.id, label: c.label } }, { type: 'text', text: ' ' }]).run()
+            if (inserted && selfMemberId && recipientRole) {
+                try {
+                    window.localStorage.setItem(recentKey(recipientRole), c.id)
+                } catch { /* A mention works without local history. */ }
+            }
         }
         setOpen(false)
     }
@@ -231,7 +289,10 @@ export function useMentionAutocomplete(editor: Editor | null) {
             return true
         }
         if (e.key === 'Escape') {
-            setOpen(false)
+            if (rolePicker) {
+                setRolePicker(null)
+                setIndex(0)
+            } else setOpen(false)
             return true
         }
         return false
@@ -253,6 +314,7 @@ export function MentionMenu({ anchor, candidates, index, onPick }: {
     index: number
     onPick: (c: MentionCandidate) => void
 }) {
+    const choosingRole = candidates[0]?.choosingRole
     const menuRef = useRef<HTMLDivElement | null>(null)
     // Placement writes straight to the node instead of going through state:
     // a scroll handler that setState'd would re-render the menu on every
@@ -302,6 +364,7 @@ export function MentionMenu({ anchor, candidates, index, onPick }: {
             style={{ position: 'fixed', visibility: 'hidden' }}
             className="z-50 max-h-80 w-72 overflow-y-auto p-1.5"
         >
+            {choosingRole && <div className="px-2 py-1 text-xs font-medium text-muted-foreground">Choose one agent · {choosingRole}</div>}
             {candidates.map((c, i) => (
                 <RowButton
                     key={c.id}
@@ -311,7 +374,9 @@ export function MentionMenu({ anchor, candidates, index, onPick }: {
                     onClick={() => onPick(c)}
                     className="flex items-center gap-2 px-2 py-1.5"
                 >
-                    {c.isAgent ? (
+                    {c.group ? (
+                        <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-muted"><RoleIcon preset={c.group.role.preset} /></span>
+                    ) : c.isAgent ? (
                         <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-foreground text-background"><Bot className="size-3.5" /></span>
                     ) : c.isBroadcast ? (
                         <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground"><Megaphone className="size-3.5" /></span>
@@ -323,12 +388,16 @@ export function MentionMenu({ anchor, candidates, index, onPick }: {
                         <MemberAvatar id={c.id} name={c.label} size="sm" className="size-6 text-2xs" />
                     )}
                     <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-medium">{c.label}</span>
+                        {c.group ? (
+                            <span style={roleMentionStyle(c.group.role)} className="inline-block max-w-full truncate rounded-sm bg-[var(--stream-mention-wash)] px-1 text-sm font-medium text-[var(--stream-link)]">
+                                @{c.label}
+                            </span>
+                        ) : <span className="block truncate text-sm font-medium">{c.label}</span>}
                         {c.hint && <span className="block truncate text-xs text-muted-foreground">{c.hint}</span>}
                     </span>
                 </RowButton>
             ))}
-            <div className="px-2 pb-0.5 pt-1 text-xs text-muted-foreground">↑↓ · ↵ or ⇥ to pick · esc</div>
+            <div className="px-2 pb-0.5 pt-1 text-xs text-muted-foreground">↑↓ · ↵ or ⇥ to pick · {choosingRole ? 'esc to go back' : 'esc'}</div>
         </Card>,
         document.body,
     )

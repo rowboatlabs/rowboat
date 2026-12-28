@@ -216,7 +216,7 @@ function AgentRow({ agent, runs = false, menu, hot, onHot, offline, onOpen }: { 
                 </span>
                 {/* What it does, in its colour, before what it runs on (2026-12-25, agent roles): a narrow pod keeps the name whole. */}
                 <span className="flex min-w-0 items-center gap-1.5">
-                    <RoleLabel role={member.agentRole} />
+                    <RoleLabel description={member.title} role={member.agentRole} />
                     <span className="min-w-0 truncate text-sm text-muted-foreground">{what}</span>
                 </span>
                 {hears.length > 0 && <span className="block truncate text-sm text-foreground">Hears {hears.join(', ')}</span>}

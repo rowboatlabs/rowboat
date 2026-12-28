@@ -69,13 +69,13 @@ export function ConnectionBadge({ className }: { className?: string }) {
 }
 
 /** The label a member row carries after the name: an agent's kind, a connection's one word, nothing for a person. */
-export function MemberKindBadge({ member }: { member: Pick<spaces.Member, 'kind' | 'agentKind' | 'agentConnection' | 'agentRole'> }) {
+export function MemberKindBadge({ member }: { member: Pick<spaces.Member, 'kind' | 'agentKind' | 'agentConnection' | 'agentRole' | 'title'> }) {
     if (member.kind !== 'agent') return null
     if (isConnectionMember(member)) return <ConnectionBadge />
     // Its role first, in its color (2026-12-25, agent roles): what it does, then what it is.
     return (
         <>
-            <RoleLabel role={member.agentRole} />
+            <RoleLabel description={member.title} role={member.agentRole} />
             <AgentBadge agentKind={member.agentKind} agentConnection={member.agentConnection} />
         </>
     )

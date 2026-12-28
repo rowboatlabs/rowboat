@@ -1,3 +1,4 @@
+import { capabilities } from './role-capabilities'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { FileText, Folder, Play, RefreshCw, Square } from 'lucide-react'
 import type { spaces } from '@x/shared'
@@ -592,7 +593,7 @@ export function FilesScreen({ orgId, agentId, home }: { orgId: string; agentId: 
 }
 
 /** Skills on a Hermes VM, and the platform catalog's matches to install; each installed one has its Remove. */
-export function SkillsScreen({ orgId, agentId, state }: { orgId: string; agentId: string; state: HostingState }) {
+export function SkillsScreen({ orgId, agentId, state, role }: { role?: spaces.AgentRole; orgId: string; agentId: string; state: HostingState }) {
     const { skills, setSkills, loadSkills } = state
     const [q, setQ] = useState('')
     const [found, setFound] = useState<spaces.HostingSkill[] | null>(null)
@@ -600,11 +601,11 @@ export function SkillsScreen({ orgId, agentId, state }: { orgId: string; agentId
     useEffect(() => {
         if (skills === null) void loadSkills()
     }, [skills, loadSkills])
-    const search = async () => {
-        if (!q.trim()) return
+    const search = async (query = q) => {
+        if (!query.trim()) return
         setBusy(true)
         try {
-            setFound((await window.ipc.invoke('spaces:listHostingSkills', { orgId, agentId, q: q.trim() })).skills)
+            setFound((await window.ipc.invoke('spaces:listHostingSkills', { orgId, agentId, q: query.trim() })).skills)
         } catch (err) {
             fail(err, 'Could not search the catalog')
         } finally {
@@ -658,6 +659,17 @@ export function SkillsScreen({ orgId, agentId, state }: { orgId: string; agentId
                 )}
             </div>
             <FormCard title="Add from the catalog" onSubmit={() => void search()}>
+                {role?.preset && (
+                    <div className="flex flex-wrap items-center gap-2 text-sm">
+                        <span>Find tools for {role.label}</span>
+                        {capabilities[role.preset][0].split(', ').map(tool => (
+                            <Button key={tool} type="button" variant="outline" size="sm" disabled={busy} onClick={() => {
+                                setQ(tool)
+                                void search(tool)
+                            }}>{tool}</Button>
+                        ))}
+                    </div>
+                )}
                 <div className="flex items-center gap-1.5">
                     <SearchField value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search the catalog" aria-label="Skill search" className="flex-1" />
                     <Button type="submit" size="sm" variant="outline" disabled={!q.trim() || busy}>Search</Button>

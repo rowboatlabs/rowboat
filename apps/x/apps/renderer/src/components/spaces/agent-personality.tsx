@@ -15,7 +15,7 @@ import { useAgentRole } from '@/hooks/use-agent-role'
 import { RoleLabel } from '@/components/spaces/role-label'
 
 function sameRole(a: spaces.AgentRole | undefined, b: spaces.AgentRole | undefined): boolean {
-    return a?.preset === b?.preset && a?.label === b?.label && a?.color === b?.color
+    return a?.preset === b?.preset && a?.label === b?.label && a?.color === b?.color && a?.template === b?.template
 }
 
 // An agent's description and personality (Harbor spec §4 Agent members,
@@ -140,7 +140,7 @@ export async function saveAgentProfile(orgId: string, agentId: string, profile: 
 }
 
 /** On the agent's page: its owner edits both and saves; everyone else reads them. */
-export function PersonalitySection({ orgId, agent, canEdit, onSaved }: { orgId: string; agent: spaces.Member; canEdit: boolean; onSaved?: () => Promise<void> }) {
+export function PersonalitySection({ orgId, agent, canEdit, onSaved, roster }: { roster: readonly spaces.Member[]; orgId: string; agent: spaces.Member; canEdit: boolean; onSaved?: () => Promise<void> }) {
     const [title, setTitle] = useState(agent.title ?? '')
     const [instructions, setInstructions] = useState(agent.instructions ?? '')
     const [busy, setBusy] = useState(false)
@@ -154,8 +154,8 @@ export function PersonalitySection({ orgId, agent, canEdit, onSaved }: { orgId: 
     if (!canEdit) {
         return (
             <section aria-label="Description and personality" className="flex flex-col gap-2">
-                <ScreenHeader title="Description and personality" />
-                {agent.agentRole && <p className="flex items-center gap-2 text-sm text-muted-foreground">Role <RoleLabel role={agent.agentRole} /></p>}
+                <ScreenHeader title="Role, description and personality" />
+                {agent.agentRole && <p className="flex items-center gap-2 text-sm text-muted-foreground">Role <RoleLabel description={agent.title} role={agent.agentRole} /></p>}
                 {agent.title ? <p className="text-sm text-foreground">{agent.title}</p> : <p className="text-sm text-muted-foreground">No description.</p>}
                 {agent.instructions ? (
                     <Card asChild variant="soft" size="sm">
@@ -188,8 +188,8 @@ export function PersonalitySection({ orgId, agent, canEdit, onSaved }: { orgId: 
 
     return (
         <section aria-label="Description and personality" className="flex flex-col gap-3">
-            <ScreenHeader title="Description and personality" note="It reads its personality before every request. Changes apply from the next mention." />
-            <RoleFields state={role} name={agent.displayName} onPick={role.pick} />
+            <ScreenHeader title="Role, description and personality" note="It reads its personality before every request. Changes apply from the next mention." />
+            <RoleFields profile={{ roster, agentId: agent.id, instructions, setInstructions, setTitle }} state={role} name={agent.displayName} onPick={role.pick} />
             {offersTemplate && (
                 <div>
                     <Button

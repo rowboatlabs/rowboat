@@ -1,6 +1,8 @@
 import type { spaces } from '@x/shared'
-import { ROLE_COLORS } from '@x/shared/dist/spaces.js'
-import { Check } from 'lucide-react'
+import { agentRolePreset, ROLE_COLORS } from '@x/shared/dist/spaces.js'
+import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/kit/hover-card'
+import { capabilities } from './role-capabilities'
+import { Check, Tags, BarChart3, BookOpen, ClipboardList, Code, Compass, GitPullRequest, LifeBuoy, Megaphone, Server, TrendingUp, type LucideIcon } from 'lucide-react'
 import { Badge } from '@/components/kit/badge'
 import { Pressable } from '@/components/kit/button'
 import { cn } from '@/lib/utils'
@@ -25,13 +27,42 @@ const SWATCH: Record<spaces.RoleColor, string> = {
     lime: 'bg-role-lime',
 }
 
-/** An agent's role, beside its name. Nothing for an agent without one. */
-export function RoleLabel({ role, className }: { role: spaces.AgentRole | undefined; className?: string }) {
+const ICONS: Record<spaces.AgentRoleId, LucideIcon> = {
+    engineering: Code,
+    'code-review': GitPullRequest,
+    devops: Server,
+    product: Compass,
+    research: BookOpen,
+    data: BarChart3,
+    growth: Megaphone,
+    sales: TrendingUp,
+    support: LifeBuoy,
+    'chief-of-staff': ClipboardList,
+}
+
+export function RoleIcon({ preset }: { preset?: spaces.AgentRoleId }) {
+    const Icon = preset ? ICONS[preset] : Tags
+    return <Icon aria-hidden className="size-[1em]" />
+}
+
+export function RoleLabel({ role, description, className }: { role: spaces.AgentRole | undefined; description?: string; className?: string }) {
     if (!role) return null
+    const preset = role.preset && agentRolePreset(role.preset)
+    const workflow = role.preset && capabilities[role.preset]
     return (
-        <Badge data-role-color={role.color} variant={`role-${role.color}`} size="md" className={cn('max-w-40 self-center truncate', className)}>
-            {role.label}
-        </Badge>
+        <HoverCard openDelay={300}>
+            <HoverCardTrigger asChild>
+                <Badge data-role-color={role.color} variant={`role-${role.color}`} size="md" className={cn('max-w-40 self-center truncate', className)}>
+                    <RoleIcon preset={role.preset} />{role.label}
+                </Badge>
+            </HoverCardTrigger>
+            <HoverCardContent className="space-y-2 text-sm">
+                <p className="flex items-center gap-2 font-medium"><RoleIcon preset={role.preset} />{role.label}</p>
+                <p className="break-words text-muted-foreground">{description || preset?.title || 'Custom agent role'}</p>
+                {workflow && <p>Suggested tools · {workflow[0]}</p>}
+                <p className="text-xs text-muted-foreground">Select @{role.label} from the mention menu to choose an agent with this role.</p>
+            </HoverCardContent>
+        </HoverCard>
     )
 }
 

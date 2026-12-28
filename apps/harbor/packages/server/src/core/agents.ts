@@ -508,5 +508,5 @@ export class Agents {
 }
 
 function sameRole(a: AgentRole | undefined, b: AgentRole | undefined): boolean {
-  return a?.preset === b?.preset && a?.label === b?.label && a?.color === b?.color;
+  return a?.preset === b?.preset && a?.label === b?.label && a?.color === b?.color && a?.template === b?.template;
 }

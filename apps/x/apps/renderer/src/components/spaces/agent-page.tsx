@@ -161,7 +161,7 @@ export function AgentPage({ org, listing, isAdmin, onChanged }: {
                     )}
                     {hosting && <HostingOverview orgId={org.id} agent={agent} hosting={hosting} canManage={canManage} state={hostingState} onChanged={onChanged} />}
                     {/* Keyed on the saved values: a save elsewhere resets the form to them. */}
-                    {agent.ownerId && <PersonalitySection key={`${agent.title ?? ''}|${agent.instructions ?? ''}`} orgId={org.id} agent={agent} canEdit={mine} onSaved={onChanged} />}
+                    {agent.ownerId && <PersonalitySection roster={roster} key={`${agent.id}|${JSON.stringify(agent.agentRole)}|${agent.title ?? ''}|${agent.instructions ?? ''}`} orgId={org.id} agent={agent} canEdit={mine} onSaved={onChanged} />}
                     {isLocal && <LocalAgentSection orgId={org.id} agent={agent} mine={mine} ownerName={ownerName} />}
                     {agent.ownerId && !isLocal && <AccessSection orgId={org.id} agent={agent} canSwitch={mine || isAdmin} onChanged={onChanged} />}
                     {agent.ownerId && <SuperAgentSection orgId={org.id} agent={agent} isAdmin={isAdmin} ownerName={ownerName} onChanged={onChanged} />}
@@ -330,7 +330,7 @@ function vmTabs({ orgId, agent, hermes, state, signIn }: { orgId: string; agent:
     ]
     if (hermes) {
         tabs.push(
-            { id: 'skills', label: 'Skills', icon: <Sparkles />, count: state.skills?.length, content: <SkillsScreen orgId={orgId} agentId={agentId} state={state} /> },
+            { id: 'skills', label: 'Skills', icon: <Sparkles />, count: state.skills?.length, content: <SkillsScreen role={agent.agentRole} orgId={orgId} agentId={agentId} state={state} /> },
             { id: 'automations', label: 'Automations', icon: <Clock />, count: state.triggers?.length, content: <TriggersScreen orgId={orgId} agentId={agentId} state={state} /> },
         )
     }

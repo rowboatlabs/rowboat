@@ -35,3 +35,11 @@ describe('RoleColorSwatches', () => {
         expect(onChange).toHaveBeenCalledWith('lime')
     })
 })
+
+it('shows a role icon and workflow on hover', async () => {
+    render(<RoleLabel role={{ preset: 'engineering', label: 'Engineering', color: 'blue' }} />)
+    const tag = screen.getByText('Engineering')
+    expect(tag.querySelector('svg')).toBeTruthy()
+    fireEvent.pointerEnter(tag, { pointerType: 'mouse' })
+    expect(await screen.findByText(/Suggested tools · GitHub/)).toBeInTheDocument()
+})

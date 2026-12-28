@@ -68,6 +68,15 @@ describe('setting it', () => {
     expect(cleared.title).toBe('Answers users');
   });
 
+  it('publishes and withdraws a template without changing the label', async () => {
+    const role = { label: 'QA Lead', color: 'teal' };
+    await setProfile('dev-gagan', { agentRole: role });
+    await setProfile('dev-gagan', { agentRole: { ...role, template: true } });
+    const roster = routes.listOrgMembers.response.parse((await as('dev-harsh').get('/v1/members')).body);
+    expect(roster.members.find(m => m.id === agent.id)?.agentRole?.template).toBe(true);
+    expect((await setProfile('dev-gagan', { agentRole: role })).body.agent.agentRole).toEqual(role);
+  });
+
   it('is for agents only', async () => {
     expect((await as('dev-gagan').put('/v1/agents/harsh/profile', { agentRole: presetRole('sales') })).status).toBe(404);
   });

@@ -44,6 +44,7 @@ export const AGENT_ROLE_LABEL_MAX = 24;
  */
 export const AgentRole = z.object({
   preset: AgentRoleId.optional(),
+  template: z.literal(true).optional(),
   label: z.string().trim().min(1).max(AGENT_ROLE_LABEL_MAX),
   color: RoleColor,
 });

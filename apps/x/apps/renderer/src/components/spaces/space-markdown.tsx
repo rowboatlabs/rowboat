@@ -1,3 +1,4 @@
+import { roleMentionStyle } from './role-mention'
 import { onServer } from '@x/shared/dist/spaces.js'
 import { useSpaceAccess } from '@/lib/spaces-access'
 import { FileConflictNotice, useSpaceFileSave, type SavedSpaceFile } from './file-conflict'
@@ -724,7 +725,7 @@ const CHIP_CLASS = 'rounded-xs px-[3px] py-px font-medium bg-[var(--stream-menti
  */
 function MentionChip({ memberId, broadcast, fallback }: { memberId?: string; broadcast?: 'here' | 'rowboat'; fallback: string }) {
     const names = useMemberNames()
-    const { selfId } = useSpaceProfiles()
+    const { selfId, byId } = useSpaceProfiles()
     const label = broadcast ? `@${broadcast === 'rowboat' ? LOCAL_AGENT_HANDLE : broadcast}` : `@${(memberId !== undefined ? names.get(memberId) : undefined) ?? fallback.replace(/^@/, '')}`
     const addressesMe = broadcast === 'here' || (!!selfId && memberId === selfId)
     const chip = addressesMe ? 'rounded-xs px-[3px] py-px font-medium bg-[var(--stream-you-wash)] text-[var(--stream-you-ink)]' : CHIP_CLASS
@@ -735,7 +736,7 @@ function MentionChip({ memberId, broadcast, fallback }: { memberId?: string; bro
     return (
         <MemberProfilePopover id={memberId}>
             {/* Exception (kit/button): a mention token, its tint (you or someone else) is the content and matches the plain token. */}
-            <Pressable type="button" className={cn(chip, 'cursor-pointer hover:brightness-95 dark:hover:brightness-110')}>
+            <Pressable type="button" style={roleMentionStyle(addressesMe ? undefined : byId.get(memberId)?.agentRole)} className={cn(chip, 'cursor-pointer hover:brightness-95 dark:hover:brightness-110')}>
                 {label}
             </Pressable>
         </MemberProfilePopover>

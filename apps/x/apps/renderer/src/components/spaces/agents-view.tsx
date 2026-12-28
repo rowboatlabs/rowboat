@@ -356,7 +356,7 @@ function AgentCard({ orgId, selfId, home, actions, agent, owner, spaceNames, unf
                         <div className="flex items-center gap-1.5">
                             <span className="min-w-0 truncate text-base font-medium" title={shownName}>{shownName}</span>
                             {/* What it does, in its colour (2026-12-25, agent roles). */}
-                            <RoleLabel role={agent.agentRole} />
+                            <RoleLabel description={agent.title} role={agent.agentRole} />
                         </div>
                     )}
                     <div className="mt-0.5 truncate text-sm text-ink-secondary">

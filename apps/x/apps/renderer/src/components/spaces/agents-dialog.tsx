@@ -368,6 +368,7 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
     const role = useAgentRole()
     const resetRole = role.reset
     // A preset's text replaces the description and personality only where the person hasn't written their own.
+    const roleProfile = { roster, instructions: profileInstructions, setInstructions: setProfileInstructions, setTitle: setProfileTitle }
     const applyRole = (next: RoleChoice | null) => {
         const before = role.preset
         role.pick(next)
@@ -727,7 +728,7 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                                                                     <div className="min-w-0 flex-1">
                                                                         <div className="flex items-center gap-1.5">
                                                                             <span className="min-w-0 truncate text-base font-medium">{agent.displayName}</span>
-                                                                            <RoleLabel role={agent.agentRole} />
+                                                                            <RoleLabel description={agent.title} role={agent.agentRole} />
                                                                         </div>
                                                                         <div className="truncate text-xs text-muted-foreground">
                                                                             {agentLabel(agent.agentKind, agent.agentConnection)}
@@ -926,7 +927,7 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                                 <span className="text-xs text-muted-foreground">How it appears in Spaces, and what people type to mention it.</span>
                             </label>
                             <div className="mt-4">
-                                <RoleFields state={role} name={createName} onChange={() => setScreen({ name: 'simple', step: 'role' })} />
+                                <RoleFields profile={roleProfile} state={role} name={createName} onChange={() => setScreen({ name: 'simple', step: 'role' })} />
                             </div>
                             <div className="mt-4">
                                 <PersonalityFields name={createName} kind={kindInfo(chosenManaged).label} title={profileTitle} onTitle={setProfileTitle} instructions={profileInstructions} onInstructions={setProfileInstructions} />
@@ -1058,7 +1059,7 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                             </label>
                             {!addingBot && (
                                 <div className="mt-4 flex flex-col gap-4">
-                                    <RoleFields state={role} name={shownName} onPick={applyRole} />
+                                    <RoleFields profile={roleProfile} state={role} name={shownName} onPick={applyRole} />
                                     <PersonalityFields name={shownName} kind={kindInfo(kind).label} title={profileTitle} onTitle={setProfileTitle} instructions={profileInstructions} onInstructions={setProfileInstructions} />
                                 </div>
                             )}
@@ -1155,7 +1156,7 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                                 <span className="text-xs text-muted-foreground">How it appears in Spaces, and what people type to mention it.</span>
                             </label>
                             <div className="mt-4 flex flex-col gap-4">
-                                <RoleFields state={role} name={createName} onPick={applyRole} />
+                                <RoleFields profile={roleProfile} state={role} name={createName} onPick={applyRole} />
                                 <PersonalityFields name={createName} kind={kindInfo(chosenManaged).label} title={profileTitle} onTitle={setProfileTitle} instructions={profileInstructions} onInstructions={setProfileInstructions} />
                             </div>
                             {chosenManaged === 'claude-code' && (
