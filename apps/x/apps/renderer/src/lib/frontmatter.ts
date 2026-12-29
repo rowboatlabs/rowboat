@@ -14,12 +14,10 @@ export function splitFrontmatter(content: string): { raw: string | null; body: s
   }
   // raw includes both delimiters and the trailing newline after closing ---
   const closingEnd = endIndex + 4 // '\n---' is 4 chars
-  const raw = content.slice(0, closingEnd)
+  // the parsers below match line by line, where a trailing '\r' breaks every key
+  const raw = content.slice(0, closingEnd).replace(/\r\n/g, '\n')
   // body starts after the closing --- and its trailing newline
-  let body = content.slice(closingEnd)
-  if (body.startsWith('\n')) {
-    body = body.slice(1)
-  }
+  const body = content.slice(closingEnd).replace(/^\r?\n/, '')
   return { raw, body }
 }
 

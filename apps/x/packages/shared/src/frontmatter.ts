@@ -17,8 +17,8 @@ export function parseFrontmatter(content: string): { fields: Record<string, stri
     return { fields: {}, body: content };
   }
 
-  const rawBlock = content.slice(4, endIndex); // skip opening '---\n'
-  const body = content.slice(endIndex + 4).replace(/^\n/, '');
+  const rawBlock = content.slice(4, endIndex).replace(/\r(?=\n|$)/g, ''); // skip opening '---\n'
+  const body = content.slice(endIndex + 4).replace(/^\r?\n/, '');
   const fields: Record<string, string | string[]> = {};
   let currentKey: string | null = null;
 
