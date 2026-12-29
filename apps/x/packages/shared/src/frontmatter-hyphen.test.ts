@@ -12,6 +12,11 @@ describe('hyphenated frontmatter properties', () => {
       first: ['one'], 'related-notes': ['two'],
     });
   });
+  it('retains leading and trailing hyphens in keys', () => {
+    expect(parseFrontmatter('---\n-order: open\nother_ids:\n  - one\norder-:\n  - two\n---\n').fields).toEqual({
+      '-order': 'open', other_ids: ['one'], 'order-': ['two'],
+    });
+  });
   it('preserves existing space and single-character keys', () => {
     expect(parseFrontmatter('---\na: yes\nfull name: Ada\n---\n').fields).toEqual({ a: 'yes', 'full name': 'Ada' });
   });

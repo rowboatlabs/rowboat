@@ -163,7 +163,7 @@ export function extractAllFrontmatterValues(raw: string | null): Record<string, 
     }
 
     // Top-level key: value
-    const topMatch = line.match(/^(\w[\w\s-]*\w|\w+):\s*(.*)$/)
+    const topMatch = line.match(/^([\w-](?:[\w\s-]*[\w-])?):\s*(.*)$/)
     if (topMatch) {
       const key = topMatch[1]
       const value = topMatch[2].trim()
