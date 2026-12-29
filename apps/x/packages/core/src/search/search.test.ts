@@ -95,6 +95,13 @@ describe('knowledge search', () => {
         }
     });
 
+    it('skips Git metadata in both title and body searches', async () => {
+        await note('.git/HiddenTitle.md', 'hiddenbody');
+        await note('Notes/Visible.md', 'hiddenbody');
+        expect(await run('HiddenTitle')).toEqual([]);
+        expect(await run('hiddenbody')).toEqual(['Visible']);
+    });
+
     it('respects the limit', async () => {
         expect(await run('pricing', 2)).toEqual(['Pricing', 'Standup']);
     });

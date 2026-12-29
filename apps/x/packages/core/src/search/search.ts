@@ -266,7 +266,7 @@ function grepFilesContaining(query: string, dir: string, includeGlobs: string[])
   return new Promise((resolve, reject) => {
     execFile(
       'grep',
-      ['-rilF', ...includeGlobs.map((g) => '--include=' + g), '--', query, dir],
+      ['-rilF', '--exclude-dir=.git', ...includeGlobs.map((g) => '--include=' + g), '--', query, dir],
       { maxBuffer: 8 * 1024 * 1024 },
       (error, stdout) => {
         // Exit code 1 = no matches.
@@ -413,6 +413,7 @@ async function listKnowledgeFiles(dir: string): Promise<string[]> {
     for (const entry of entries) {
       const fullPath = path.join(dir, entry.name);
       if (entry.isDirectory()) {
+        if (entry.name === '.git') continue;
         const nested = await listKnowledgeFiles(fullPath);
         results.push(...nested);
       } else if (entry.isFile()) {
