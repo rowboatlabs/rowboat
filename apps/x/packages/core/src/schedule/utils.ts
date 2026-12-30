@@ -19,7 +19,9 @@ export const RETRY_BACKOFF_MS = 5 * 60 * 1000; // 5 minutes
  * - `windows` are forgiving: each window fires at most once per day per
  *   successful run, anywhere inside its time-of-day band. Cycles anchored at
  *   `startTime`. Adjacent windows sharing an endpoint (e.g. 08–12 and 12–15)
- *   each still fire on the same day.
+ *   each still fire on the same day. A window whose end is before its start
+ *   runs past midnight, and the hours after midnight belong to the cycle that
+ *   started the evening before.
  *
  * Returns the source ('cron' | 'window') or null if no cycle is ready.
  */
@@ -81,11 +83,18 @@ function isWindowDue(startTime: string, endTime: string, lastRunAt: string | nul
     const startMinutes = startHour * 60 + startMin;
     const endMinutes = endHour * 60 + endMin;
     const nowMinutes = now.getHours() * 60 + now.getMinutes();
-    if (nowMinutes < startMinutes || nowMinutes > endMinutes) return false;
+    // An end before the start is the next day's: 22:00–06:00 is one band.
+    // Read as a same-day band it was empty and never fired (2026-12-30).
+    const overnight = endMinutes < startMinutes;
+    const inBand = overnight
+        ? nowMinutes >= startMinutes || nowMinutes <= endMinutes
+        : nowMinutes >= startMinutes && nowMinutes <= endMinutes;
+    if (!inBand) return false;
 
     if (!lastRunAt) return true;
 
     const cycleStart = new Date(now);
+    if (overnight && nowMinutes < startMinutes) cycleStart.setDate(cycleStart.getDate() - 1);
     cycleStart.setHours(startHour, startMin, 0, 0);
     if (new Date(lastRunAt).getTime() > cycleStart.getTime()) return false;
     return true;

@@ -66,7 +66,7 @@ const TriggerWindowSchema = z.object({
     // general safety net; keeping the source GBNF-safe avoids the issue at origin
     // (and in the schema text embedded in skill prompts).
     startTime: z.string().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/).describe('24h HH:MM, local time. Also the daily cycle anchor — once the agent fires after this time, the window is done for the day.'),
-    endTime: z.string().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/).describe('24h HH:MM, local time. After this, the window is closed for the day.'),
+    endTime: z.string().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/).describe('24h HH:MM, local time. After this, the window is closed for the day. An end before the start is on the next day: 22:00 to 06:00 runs overnight.'),
 });
 
 export const TriggersSchema = z.object({
